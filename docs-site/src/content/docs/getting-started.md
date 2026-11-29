@@ -25,6 +25,8 @@ Sign-in asks only for the basics. When you first turn on a feature that writes t
 
 ## Your first few minutes
 
+New here? **Home** opens with **Start with a two-minute tour**, a short piece on what Skyreader does. It opens in the reader, so you can try highlighting on it and save the articles it links to.
+
 A new account starts nearly empty. Start with what you already do on the web, saving things to read, and let following grow from there:
 
 1. **Save something.** On **Home**, paste a link to any article into **Save something to read**, or use the **+** button's **Link** tab. Skyreader keeps a clean copy with its full text, ready to read and highlight. [Saving](/guide/saving-and-highlights/#saving)

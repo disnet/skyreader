@@ -53,6 +53,7 @@
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
   import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
+  import { WELCOME_KEY, isWelcomeKey, welcomeArticle } from '$lib/content/welcome';
   import HomeFollowsStart from '$lib/components/feed/HomeFollowsStart.svelte';
   import HomeFollowsAsk from '$lib/components/feed/HomeFollowsAsk.svelte';
   import HomeSiteSuggestions from '$lib/components/feed/HomeSiteSuggestions.svelte';
@@ -1276,6 +1277,8 @@
         onOpenFollowLink={openFollowLinkItem}
         onAddFeed={() => sidebarStore.openAddFeedModal()}
         onAddHandle={() => sidebarStore.openAddHandleModal()}
+        onOpenWelcome={() =>
+          reader.openReader({ type: 'article', item: welcomeArticle(), key: WELCOME_KEY })}
       />
     {:else}
       <!-- In the reader's order (Customize). Highlights and the daily magazine work
@@ -1383,8 +1386,12 @@
   <SavedReader
     {readerItem}
     onClose={reader.closeReader}
-    onArchive={openRoomRef ? undefined : () => handleArchive(readerItem!)}
-    onRemove={openRoomRef ? undefined : () => handleRemove(readerItem!)}
+    onArchive={openRoomRef || isWelcomeKey(readerItem.key)
+      ? undefined
+      : () => handleArchive(readerItem!)}
+    onRemove={openRoomRef || isWelcomeKey(readerItem.key)
+      ? undefined
+      : () => handleRemove(readerItem!)}
     onMarkRead={openRoomRef
       ? () => roomsStore.markRead(openRoomRef.subject, openRoomRef.item)
       : undefined}

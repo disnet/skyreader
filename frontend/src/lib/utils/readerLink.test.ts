@@ -70,6 +70,13 @@ describe('readerUrl', () => {
 });
 
 describe('resolveReaderItem', () => {
+  it('opens the welcome piece on any device, the same object each time', () => {
+    const a = resolveReaderItem('skyreader:welcome', empty);
+    expect(a).toMatchObject({ type: 'article', key: 'skyreader:welcome' });
+    expect(a?.type === 'article' && a.item.title).toBe('Welcome to Skyreader');
+    expect(resolveReaderItem('skyreader:welcome', empty)?.item).toBe(a?.item);
+  });
+
   it('matches a save by any of its keys and re-keys it to the current one', () => {
     const item = save({ itemGuid: 'guid-1' });
     const sources = { ...empty, saves: [item] };

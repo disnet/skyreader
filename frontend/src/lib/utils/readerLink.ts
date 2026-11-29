@@ -11,6 +11,7 @@
 // and the highlight aliases use. Resolution matches every alias of a save, so a
 // link written before an external backing engine attached a `uri` still opens.
 import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
+import { WELCOME_KEY, welcomeArticle } from '$lib/content/welcome';
 import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import type { Article, SavedItem, SocialDocument } from '$lib/types';
 
@@ -51,6 +52,8 @@ export interface ReaderKeySources {
  * the list underneath simply won't contain the item, and closing lands on its top.
  */
 export function resolveReaderItem(key: string, sources: ReaderKeySources): FeedDisplayItem | null {
+  // The welcome piece lives in the app, on every device.
+  if (key === WELCOME_KEY) return { type: 'article', item: welcomeArticle(), key };
   // Search hits key a save with neither a guid nor a record uri of its own (a
   // Semble/Margin-backed save) as `saved:<rkey>` (backend `savedItemKey`). An
   // exact uri/guid match still wins, so the result never depends on list order.
