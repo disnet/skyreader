@@ -82,9 +82,14 @@ const REDIRECT_HOSTS = new Set([
   'out.reddit.com',
   'news.google.com',
   'apple.news',
+  'l.instagram.com',
+  'hubs.ly',
+  'amzn.to',
+  'eepurl.com',
   'feedproxy.google.com',
 ]);
-// Hosts whose every subdomain is a mail provider's tracking.
+// Hosts whose every subdomain is a mail provider's tracking or a mail
+// client's link wrapping.
 const REDIRECT_SUFFIXES = [
   'mail.beehiiv.com',
   'list-manage.com',
@@ -97,23 +102,44 @@ const REDIRECT_SUFFIXES = [
   'kit-mail.com',
   'mcsv.net',
   'exacttarget.com',
+  'exct.net',
   'rs6.net',
+  'safelinks.protection.outlook.com',
+  'urldefense.com',
+  'urldefense.proofpoint.com',
 ];
-// The first label of a sender's own tracking subdomain: link.example.com,
-// click.example.com, elink835.www.example.email, email.mg1.substack.com.
-const TRACKING_LABEL =
+// Campaign Monitor's tracking hosts: <sender>.createsend1.com and so on.
+const CREATESEND = /(^|\.)createsend\d*\.com$/;
+// The first label of a sender's own tracking subdomain. Plain enough names
+// (link., links., e., t.) are also real sites' (link.springer.com, a
+// links.substack.com roundup), so a three-label host needs an unmistakable
+// one (click.example.com); the looser ones count only deeper down
+// (elink835.www.garbageday.email, email.mg1.substack.com), where the first
+// label can't be the site's own name, even under a co.uk-style suffix.
+const TRACKING_LABEL_STRICT = /^(?:clicks?\d*|elink\d*|email\d*|trk|track(?:ing)?|ablink)$/;
+const TRACKING_LABEL_LOOSE =
   /^(?:e?links?\d*|clicks?\d*|email\d*|e\d*|em\d*|t|trk|track(?:ing)?|url\d*|r|lnk|ablink|mg\d*)$/;
+// Second-level labels of country suffixes (mg.co.za, abc.net.au): a
+// three-label host under one is a site's bare name.
+const COUNTRY_SLD = new Set(['co', 'com', 'net', 'org', 'ac', 'gov', 'edu', 'or', 'ne', 'go']);
 // Click-tracking paths, whatever the host (SendGrid's /ss/c/, SES's /CL0/,
 // /ls/click, /wf/click).
 const TRACKING_PATH = /^\/(?:ss\/c|cl0|ls\/click|wf\/click|track\/click)\//i;
 
 function isRedirect(host: string, url: URL): boolean {
-  if (REDIRECT_HOSTS.has(host)) return true;
+  if (REDIRECT_HOSTS.has(host) || CREATESEND.test(host)) return true;
   if (REDIRECT_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) return true;
+  // Gmail's own wrapping: google.com/url?q=…
+  if (host === 'google.com' && url.pathname === '/url') return true;
   const labels = host.split('.');
-  if (labels.length >= 3 && TRACKING_LABEL.test(labels[0])) return true;
+  const first = labels[0];
+  if (labels.length >= 4 && TRACKING_LABEL_LOOSE.test(first)) return true;
+  if (labels.length === 3 && !COUNTRY_SLD.has(labels[1]) && TRACKING_LABEL_STRICT.test(first)) {
+    return true;
+  }
   return TRACKING_PATH.test(url.pathname);
 }
+
 // Hosts where one page says nothing about the next: each video, repo, thread or
 // post is a different channel or person's. A key there is the page itself, so
 // what one page offered is never offered on another, and following one

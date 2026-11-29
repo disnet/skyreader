@@ -100,6 +100,15 @@ describe('siteCandidates', () => {
     ]);
   });
 
+  it('counts Substack share links toward the publication, and looks at the publication', () => {
+    const saves = [1, 2, 3].map((i) =>
+      save(`https://open.substack.com/pub/ada/p/post-${i}?r=x`, `2026-11-0${i}T00:00:00Z`)
+    );
+    expect(siteCandidates(saves, [], new Set())).toEqual([
+      expect.objectContaining({ key: 'ada.substack.com', sampleUrl: 'https://ada.substack.com/' }),
+    ]);
+  });
+
   it("doesn't count uploads, PDFs, books or URL-less saves", () => {
     const saves = [
       save('https://docs.example/a.pdf', '2026-11-01T00:00:00Z', { contentType: 'pdf' }),

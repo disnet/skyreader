@@ -66,6 +66,12 @@ describe('followSiteKey', () => {
       'https://substack.com/profile/12345-ada',
       'https://t.co/AbC123',
       'https://bit.ly/3xyz',
+      'https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com',
+      'https://www.google.com/url?q=https://example.com/a',
+      'https://urldefense.com/v3/__https://example.com__;!!abc',
+      'https://example.createsend1.com/t/d-l-abc/',
+      'https://cl.exct.net/?qs=abc',
+      'https://click.example.com/abc',
     ]) {
       expect(isPageKey(followSiteKey(url)!), url).toBe(true);
     }
@@ -75,6 +81,17 @@ describe('followSiteKey', () => {
     // A publication on beehiiv itself is a site.
     expect(followSiteKey('https://ada.beehiiv.com/p/a-post')).toBe('ada.beehiiv.com');
     expect(followSiteKey('https://blog.example.com/a')).toBe('blog.example.com');
+    // Real sites whose first label looks like tracking: a country suffix, or a
+    // plain name on a three-label host.
+    for (const [url, key] of [
+      ['https://mg.co.za/politics/a-story/', 'mg.co.za'],
+      ['https://link.springer.com/article/10.1007/x', 'link.springer.com'],
+      ['https://e.vnexpress.net/news/a', 'e.vnexpress.net'],
+      ['https://links.substack.com/p/roundup', 'links.substack.com'],
+      ['https://t.substack.com/p/x', 't.substack.com'],
+    ]) {
+      expect(followSiteKey(url), url).toBe(key);
+    }
   });
 
   it('reads a Substack share link as the publication it names', () => {

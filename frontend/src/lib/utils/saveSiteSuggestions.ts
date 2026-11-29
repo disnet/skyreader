@@ -4,6 +4,18 @@
 // has waved away. The same site keys as the reader's Follow button
 // (utils/followSource), so a site followed from either place counts for both.
 import { followedSiteKeys, followSiteKey, isPageKey } from '$lib/utils/followSource';
+
+// The page discovery looks at, and whose origin a follow records as the site:
+// the save's own, except a Substack share link (open.substack.com/pub/ada/…),
+// which stands for the publication it names.
+function siteSampleUrl(key: string, url: string): string {
+  try {
+    if (new URL(url).hostname === 'open.substack.com') return `https://${key}/`;
+  } catch {
+    // Not a URL; the key would be null and the save skipped.
+  }
+  return url;
+}
 import type { SavedItem, Subscription } from '$lib/types';
 
 /** Saves from one site before Home suggests following it. */
@@ -58,12 +70,18 @@ export function siteCandidates(
       seen.count++;
       if (at > seen.latestSavedAt) {
         seen.latestSavedAt = at;
-        seen.sampleUrl = save.url;
+        seen.sampleUrl = siteSampleUrl(key, save.url);
       }
     } else {
       // The key names the site already: the bare host, a writer's path on a
       // platform (substack.com/@ada), a publication behind a share link.
-      bySite.set(key, { key, sampleUrl: save.url, domain: key, count: 1, latestSavedAt: at });
+      bySite.set(key, {
+        key,
+        sampleUrl: siteSampleUrl(key, save.url),
+        domain: key,
+        count: 1,
+        latestSavedAt: at,
+      });
     }
   }
   // Followed sites' keys once, not a scan of every source per site: a big
