@@ -29,6 +29,8 @@ When the site publishes on the Atmosphere (a standard.site publication, from app
 
 **Home** offers the same thing for the sites you save from most. Once you've saved three or more articles from a site you don't follow, **Authors and publications you frequently read** lists it with a **Follow** button (up to three sites at a time, and only ones Skyreader found something to follow on). Links that only pass through, like a newsletter's tracked links or a shortened link, don't count toward any site. **×** stops suggesting that site, and **Not now** hides the list for a month, on that device.
 
+Following a site doesn't mean reading everything it posts. Its newest post shows up on Home under [New from what you follow](/guide/reading/#home), one per site, and the rest wait in **Feeds** for when you want them.
+
 It's offered on saved web pages, not on PDFs, books, or uploads. To follow a site you haven't saved anything from, use [Add a feed](#add-a-feed).
 
 ## Follow a person

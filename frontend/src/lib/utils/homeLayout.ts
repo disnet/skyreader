@@ -45,6 +45,7 @@ export const HOME_SECTION = {
   follows: 'follows',
   random: 'random',
   recent: 'recent',
+  followed: 'followed',
   shelf: 'shelf',
 } as const;
 

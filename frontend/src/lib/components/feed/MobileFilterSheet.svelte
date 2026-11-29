@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { preferences } from '$lib/stores/preferences.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import AppearanceToolbar from './AppearanceToolbar.svelte';
   import SourcePicker from './SourcePicker.svelte';
@@ -307,6 +308,17 @@
             >
               <Icon name="inbox" size={16} />
               All
+            </button>
+          {/if}
+          {#if feedViewStore.canFoldOnePerSite}
+            <button
+              class="toggle-btn"
+              class:active={preferences.feedsOnePerSite}
+              aria-pressed={preferences.feedsOnePerSite}
+              onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
+            >
+              <Icon name="layers" size={16} />
+              One per site
             </button>
           {/if}
         </div>

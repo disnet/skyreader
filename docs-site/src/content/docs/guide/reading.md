@@ -11,6 +11,8 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
 
+**New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
+
 **Continue reading** shows anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through. **New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
@@ -25,7 +27,7 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 
 ### Choosing what shows
 
-Choose **Filter** at the top of the page to sort newest or oldest first, show only unread or everything, and pick sources and tags. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
+Choose **Filter** at the top of the page to sort newest or oldest first, show only unread or everything, and pick sources and tags. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
 
 - **From Bluesky**: **Your likes** and **Your bookmarks** (the links in posts you liked or bookmarked, if you've turned them on), and **People you follow** (the links they share).
 - **Newsletters**: every sender, together or one by one.
@@ -34,7 +36,13 @@ Choose **Filter** at the top of the page to sort newest or oldest first, show on
 
 Everything starts checked. Uncheck a source, a folder or a whole group to leave it out. Choose **only** beside one to see just that. **Show everything** puts it all back. A group or folder stays whole as it grows: hide **Newsletters** and a newsletter that arrives tomorrow stays hidden too. On **Feeds**, the filter and the unread/all choice stay put when you come back or reload, on that device. Choose **Save as channel** to keep a filter as a channel.
 
+**One per site**, in the same menu (and in **View options** on a phone), shows only the newest post from each source, with a line under it like **4 more from The Daily Example** that opens the rest. A site that posts all day then takes one row, like a site that posts once a month. It works in Feeds, a folder or a channel, and stays on until you turn it off, on that device. Links people shared and your saves aren't folded, and it steps aside in a saved search or while you filter by tag, where every match counts. Sorted oldest first, it keeps each site's oldest post instead.
+
 Items you scroll past can be marked read automatically (a toggle in **Settings → Reading**).
+
+### Unread counts
+
+The numbers beside **Feeds**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**; the numbers go from the sidebar, the feed switcher and the browser tab, and everything else stays the same. A new account starts with them off, so turn them on there if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
 ### Making a channel
 

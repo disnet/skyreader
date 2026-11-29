@@ -285,7 +285,7 @@
   });
 
   $effect(() => {
-    viewTitleStore.set(pageTitle, viewUnreadCount);
+    viewTitleStore.set(pageTitle, preferences.showUnreadCounts ? viewUnreadCount : 0);
     return () => viewTitleStore.set('');
   });
 

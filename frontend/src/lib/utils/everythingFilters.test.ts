@@ -59,7 +59,8 @@ describe('everythingFilters', () => {
     expect(loadEverythingFilters('did:plc:a')).toEqual({
       sourceMode: 'include',
       sourceKeys: ['ok'],
-      showOnlyUnread: true,
+      // No read filter stored: Feeds' default applies.
+      showOnlyUnread: null,
     });
   });
 });
