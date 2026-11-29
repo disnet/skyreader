@@ -82,10 +82,10 @@ function pdfjsDecoders(): Plugin {
   };
 }
 
-// The single source of the in-app welcome tour (see lib/content/welcome.ts).
-const WELCOME_DOC = fileURLToPath(
-  new URL('../docs-site/src/content/docs/welcome.md', import.meta.url)
-);
+// Where the in-app welcome tour's text lives (see lib/content/welcome.ts). The
+// directory, not the file: Vite also checks the id with its query (welcome.md?raw),
+// which only a directory prefix matches.
+const DOCS_PAGES = fileURLToPath(new URL('../docs-site/src/content/docs', import.meta.url));
 
 export default defineConfig({
   plugins: [
@@ -169,7 +169,7 @@ export default defineConfig({
     fs: {
       // The welcome tour's text is the docs page (lib/content/welcome.ts imports it),
       // which sits outside this package. SvelteKit adds its own dirs to this list.
-      allow: [WELCOME_DOC],
+      allow: [DOCS_PAGES],
     },
     proxy: {
       '/api': {
