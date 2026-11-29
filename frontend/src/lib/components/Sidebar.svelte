@@ -75,6 +75,7 @@
       closeViewContextMenu();
     }
     collectionMenu = null;
+    feedsMenu = null;
     if (feedContextMenu) {
       closeFeedContextMenu();
     }
@@ -85,6 +86,7 @@
       if (viewContextMenu) closeViewContextMenu();
       if (feedContextMenu) closeFeedContextMenu();
       collectionMenu = null;
+      feedsMenu = null;
       channelDrag.cancel();
       collectionDrag.cancel();
     }
@@ -321,6 +323,33 @@
   });
   let dragging = $derived(channelDrag.active || collectionDrag.active);
 
+  // Feeds' own menu (right-click, or a long press on touch): turns unread counts on or
+  // off from beside the numbers, not only from Settings.
+  let feedsMenu = $state<{ x: number; y: number } | null>(null);
+  let feedsLongPress: ReturnType<typeof setTimeout> | null = null;
+  let feedsLongPressed = false;
+
+  function handleFeedsTouchStart(e: TouchEvent) {
+    feedsLongPressed = false;
+    const touch = e.touches[0];
+    feedsLongPress = setTimeout(() => {
+      feedsLongPressed = true;
+      feedsMenu = { x: touch.clientX, y: touch.clientY };
+    }, 500);
+  }
+
+  function handleFeedsTouchEnd(e: TouchEvent) {
+    if (feedsLongPress) clearTimeout(feedsLongPress);
+    feedsLongPress = null;
+    // The long press opened the menu; don't let the lift open Feeds too.
+    if (feedsLongPressed) e.preventDefault();
+  }
+
+  function handleFeedsTouchMove() {
+    if (feedsLongPress) clearTimeout(feedsLongPress);
+    feedsLongPress = null;
+  }
+
   let collectionMenu = $state<{ x: number; y: number; id: string } | null>(null);
   let collectionLongPress: ReturnType<typeof setTimeout> | null = null;
   let collectionLongPressed = false;
@@ -459,7 +488,17 @@
 
     <!-- Feeds: every followed source's river -->
     <div class="nav-row" class:active={currentFilter().type === 'all'}>
-      <button class="nav-row-main" onclick={() => selectFilter('all')}>
+      <button
+        class="nav-row-main"
+        onclick={() => selectFilter('all')}
+        oncontextmenu={(e) => {
+          e.preventDefault();
+          feedsMenu = { x: e.clientX, y: e.clientY };
+        }}
+        ontouchstart={handleFeedsTouchStart}
+        ontouchend={handleFeedsTouchEnd}
+        ontouchmove={handleFeedsTouchMove}
+      >
         <span class="nav-icon"><Icon name="inbox" /></span>
         <span class="nav-label">Feeds</span>
       </button>
@@ -878,6 +917,21 @@
       }
     : undefined}
 />
+
+{#if feedsMenu}
+  <ContextMenu
+    x={feedsMenu.x}
+    y={feedsMenu.y}
+    actions={[
+      {
+        label: showCounts ? 'Hide unread counts' : 'Show unread counts',
+        icon: 'list',
+        run: () => preferences.setUnreadCounts(!showCounts),
+      },
+    ]}
+    onClose={() => (feedsMenu = null)}
+  />
+{/if}
 
 {#if collectionMenu}
   {@const id = collectionMenu.id}

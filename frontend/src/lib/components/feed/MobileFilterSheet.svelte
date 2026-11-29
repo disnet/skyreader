@@ -311,18 +311,31 @@
             </button>
           {/if}
         </div>
-        <!-- An on/off switch, not one of the choices above, so it gets its own row. -->
-        {#if feedViewStore.canFoldOnePerSite}
+        <!-- On/off switches, not choices like the ones above, so they get their own row.
+             Unread counts is the account's setting (also in Settings), offered here where
+             the reader is already deciding about unread. -->
+        {#if feedViewStore.canFoldOnePerSite || !feedViewStore.myLinkblogFilter}
           <div class="toggle-row fold-row">
-            <button
-              class="toggle-btn"
-              class:active={preferences.feedsOnePerSite}
-              aria-pressed={preferences.feedsOnePerSite}
-              onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
-            >
-              <Icon name="layers" size={16} />
-              One per site
-            </button>
+            {#if feedViewStore.canFoldOnePerSite}
+              <button
+                class="toggle-btn"
+                class:active={preferences.feedsOnePerSite}
+                aria-pressed={preferences.feedsOnePerSite}
+                onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
+              >
+                <Icon name="layers" size={16} />
+                One per site
+              </button>
+            {/if}
+            {#if !feedViewStore.myLinkblogFilter}
+              <button
+                class="toggle-btn"
+                onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
+              >
+                <Icon name="list" size={16} />
+                {preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}
+              </button>
+            {/if}
           </div>
         {/if}
       </div>

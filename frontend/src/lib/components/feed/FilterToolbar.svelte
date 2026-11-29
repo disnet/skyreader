@@ -299,6 +299,18 @@
         </button>
       {/each}
     </div>
+    <!-- The account's unread-counts setting (also in Settings), offered where the reader
+         is already deciding about unread. An action naming what it will do, since it
+         changes the sidebar for every view, not this list. -->
+    <button
+      class="menu-row"
+      onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
+    >
+      <span class="row-icon"><Icon name="list" size={18} /></span>
+      <span class="row-label"
+        >{preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}</span
+      >
+    </button>
   {/if}
 
   <!-- One per site: each source's newest post, with a count of the rest. Only
