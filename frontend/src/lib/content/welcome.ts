@@ -55,7 +55,10 @@ export function welcomeArticle(): Article {
     // Undated: the reader shows no date for it.
     publishedAt: '',
     fetchedAt: 0,
-    wordCount: html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length,
+    wordCount: html
+      .replace(/<[^>]+>/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean).length,
   });
 }
 
