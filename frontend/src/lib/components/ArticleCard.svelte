@@ -1435,6 +1435,7 @@
   {matchSnippet}
   {isFollowLink}
   isLibrarySave={Boolean(save)}
+  showReadDot={preferences.showUnreadCounts}
   followLinkCard={followLinkCardVM}
   keptLinkCard={keptLinkCardVM}
   socialContext={socialContext ? { quoteCount: socialContext.quoteCount } : undefined}

@@ -42,7 +42,7 @@ Items you scroll past can be marked read automatically (a toggle in **Settings �
 
 ### Unread counts
 
-The numbers beside **Feeds**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**; the numbers go from the sidebar, the feed switcher and the browser tab, and everything else stays the same. A new account starts with them off, so turn them on there if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
+The numbers beside **Feeds**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**; the numbers go from the sidebar, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim, and everything else stays the same. A new account starts with them off, so turn them on there if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
 ### Making a channel
 

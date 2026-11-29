@@ -310,7 +310,10 @@
               All
             </button>
           {/if}
-          {#if feedViewStore.canFoldOnePerSite}
+        </div>
+        <!-- An on/off switch, not one of the choices above, so it gets its own row. -->
+        {#if feedViewStore.canFoldOnePerSite}
+          <div class="toggle-row fold-row">
             <button
               class="toggle-btn"
               class:active={preferences.feedsOnePerSite}
@@ -320,8 +323,8 @@
               <Icon name="layers" size={16} />
               One per site
             </button>
-          {/if}
-        </div>
+          </div>
+        {/if}
       </div>
 
       {#if feedViewStore.isEverythingView}
@@ -460,6 +463,10 @@
 
   .sort-row {
     margin-bottom: 0.5rem;
+  }
+
+  .fold-row {
+    margin-top: 0.5rem;
   }
 
   .toggle-row {
