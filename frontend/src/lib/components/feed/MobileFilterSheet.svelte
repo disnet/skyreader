@@ -324,7 +324,7 @@
                 onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
               >
                 <Icon name="layers" size={16} />
-                One per site
+                Group by site
               </button>
             {/if}
             {#if !feedViewStore.myLinkblogFilter}

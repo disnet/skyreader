@@ -1200,7 +1200,7 @@ function createFeedViewStore() {
   // loadedArticleCount total — otherwise an account with many linkblog
   // documents would render hundreds of rows at once. Infinite scroll grows
   // loadedArticleCount, revealing older items of either type.
-  // "One per site" (utils/onePerSite.ts): in a list that mixes sources, each
+  // "Group by site" (utils/onePerSite.ts): in a list that mixes sources, each
   // source shows only its first post, with a count of the rest. Not in a saved
   // search, whose matches are the point, nor in one source's own view.
   // A tag filter already narrows to a few posts, and folding first would drop
@@ -2040,11 +2040,11 @@ function createFeedViewStore() {
 
   return {
     // State
-    /** Whether "One per site" applies to this view (a list that mixes sources). */
+    /** Whether "Group by site" applies to this view (a list that mixes sources). */
     get canFoldOnePerSite() {
       return canFoldOnePerSite;
     },
-    /** How many more posts the row's source has in the list, when "One per site" folded them. */
+    /** How many more posts the row's source has in the list, when "Group by site" folded them. */
     moreFromSource(key: string): number {
       return folded.more.get(key) ?? 0;
     },
