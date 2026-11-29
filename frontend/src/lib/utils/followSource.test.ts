@@ -52,6 +52,39 @@ describe('followSiteKey', () => {
     expect(isPageKey(followSiteKey('https://example.com/a')!)).toBe(false);
   });
 
+  it('never groups links that only pass through: shorteners and newsletter click tracking', () => {
+    for (const url of [
+      'https://link.mail.beehiiv.com/ss/c/u001.abc/4uh/xyz',
+      'https://elink835.www.garbageday.email/ss/c/u001.Qr6/4uh/a3R',
+      'https://email.mg1.substack.com/c/eJxVkM1',
+      'https://click.convertkit-mail2.com/abc/def',
+      'https://example.us5.list-manage.com/track/click?u=1&id=2',
+      'https://abc.r.us-east-1.awstrack.me/L0/https:%2F%2Fexample.com/1/2',
+      'https://news.example.com/CL0/https:%2F%2Fexample.com%2Fpost/1/abc',
+      'https://substack.com/redirect/2/eyJlIjoiaHR0cHM6',
+      'https://substack.com/app-link/post?publication_id=1&post_id=2',
+      'https://substack.com/profile/12345-ada',
+      'https://t.co/AbC123',
+      'https://bit.ly/3xyz',
+    ]) {
+      expect(isPageKey(followSiteKey(url)!), url).toBe(true);
+    }
+    expect(followSiteKey('https://link.mail.beehiiv.com/ss/c/one')).not.toBe(
+      followSiteKey('https://link.mail.beehiiv.com/ss/c/two')
+    );
+    // A publication on beehiiv itself is a site.
+    expect(followSiteKey('https://ada.beehiiv.com/p/a-post')).toBe('ada.beehiiv.com');
+    expect(followSiteKey('https://blog.example.com/a')).toBe('blog.example.com');
+  });
+
+  it('reads a Substack share link as the publication it names', () => {
+    expect(
+      followSiteKey('https://open.substack.com/pub/sentinelteam/p/consider-cyberarmageddon?r=qos5')
+    ).toBe('sentinelteam.substack.com');
+    expect(isPageKey(followSiteKey('https://open.substack.com/home')!)).toBe(true);
+    expect(followSiteKey('https://substack.com/@ada/note/c-1')).toBe('substack.com/@ada');
+  });
+
   it('has no key for what is not a web page', () => {
     expect(followSiteKey(null)).toBeNull();
     expect(followSiteKey('')).toBeNull();

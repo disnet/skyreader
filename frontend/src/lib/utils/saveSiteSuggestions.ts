@@ -1,4 +1,4 @@
-// "Sites you keep saving from": the sites a reader has saved from again and
+// "Authors and publications you frequently read": the sites a reader has saved from again and
 // again but doesn't follow, for Home to offer (feed/HomeSiteSuggestions). The
 // pure half: which saves count, how they group into sites, and what the reader
 // has waved away. The same site keys as the reader's Follow button
@@ -14,7 +14,8 @@ export interface SiteCandidate {
   key: string;
   /** The newest save from the site: its page is where discovery looks. */
   sampleUrl: string;
-  /** The bare host, for a label until discovery names the site. */
+  /** The host (or host and path, on a writers' platform), for a label until
+   * discovery names the site. */
   domain: string;
   count: number;
   latestSavedAt: number;
@@ -60,13 +61,9 @@ export function siteCandidates(
         seen.sampleUrl = save.url;
       }
     } else {
-      let domain = key;
-      try {
-        domain = new URL(save.url).hostname.replace(/^www\./, '');
-      } catch {
-        // The key will do.
-      }
-      bySite.set(key, { key, sampleUrl: save.url, domain, count: 1, latestSavedAt: at });
+      // The key names the site already: the bare host, a writer's path on a
+      // platform (substack.com/@ada), a publication behind a share link.
+      bySite.set(key, { key, sampleUrl: save.url, domain: key, count: 1, latestSavedAt: at });
     }
   }
   // Followed sites' keys once, not a scan of every source per site: a big
