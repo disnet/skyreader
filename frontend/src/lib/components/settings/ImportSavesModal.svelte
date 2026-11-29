@@ -531,8 +531,8 @@
     {/if}
     <!-- The fastest way from a pile of imported saves to a feed list: the sites
          that show up most in it, one tap to follow. Renders only when there are some. -->
-    {#if totals && totals.added > 0}
-      <HomeSiteSuggestions afterImport />
+    {#if totals && totals.rkeys.length > 0}
+      <HomeSiteSuggestions afterImport onlyRkeys={totals.rkeys} />
     {/if}
   {/if}
 

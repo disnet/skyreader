@@ -309,7 +309,7 @@ test('Feeds stays quiet until something is followed', async ({ authedPage }) => 
   await expect(authedPage.getByText("You're not following anything yet")).toBeVisible({
     timeout: 15_000,
   });
-  await expect(authedPage.getByRole('link', { name: 'Save something to read' })).toBeVisible();
+  await expect(authedPage.getByRole('button', { name: 'Save something to read' })).toBeVisible();
   await expect(authedPage.getByRole('button', { name: 'Follow a site or RSS feed' })).toBeVisible();
   // The feed-reader tools fold away.
   const opml = authedPage.getByRole('button', { name: 'Import OPML' });

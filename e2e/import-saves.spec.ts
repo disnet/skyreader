@@ -30,7 +30,7 @@ test.describe('Import saves', () => {
     await authedPage.getByRole('button', { name: 'Import 3 articles' }).click();
     await expect(authedPage.getByText('Added to your Library')).toBeVisible({ timeout: 15_000 });
     const sites = authedPage.getByRole('region', {
-      name: 'Sites that show up most in what you saved',
+      name: 'Sites that show up most in what you imported',
     });
     await expect(sites.getByRole('button', { name: 'Follow ada.example' })).toBeVisible({
       timeout: 15_000,

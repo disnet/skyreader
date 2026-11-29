@@ -28,9 +28,15 @@
      * since the reader is looking at exactly this.
      */
     afterImport?: boolean;
+    /** Only these saves count (the import's new ones), not the whole Library. */
+    onlyRkeys?: string[];
   }
 
-  let { afterImport = false }: Props = $props();
+  let { afterImport = false, onlyRkeys }: Props = $props();
+  let onlySet = $derived(onlyRkeys ? new Set(onlyRkeys) : null);
+  let counted = $derived(
+    onlySet ? savesStore.articles.filter((a) => onlySet.has(a.rkey)) : savesStore.articles
+  );
 
   /** Sites shown at once. */
   let SHOWN = $derived(afterImport ? 5 : 3);
@@ -48,7 +54,7 @@
 
   let candidates = $derived(
     auth.isAuthenticated && did && !snoozed
-      ? siteCandidates(savesStore.articles, subscriptionsStore.subscriptions, dismissed)
+      ? siteCandidates(counted, subscriptionsStore.subscriptions, dismissed)
       : []
   );
 
@@ -144,7 +150,7 @@
     <div class="head">
       <h2 id={titleId}>
         {afterImport
-          ? 'Sites that show up most in what you saved'
+          ? 'Sites that show up most in what you imported'
           : 'Authors and publications you frequently read'}
       </h2>
       {#if !afterImport}

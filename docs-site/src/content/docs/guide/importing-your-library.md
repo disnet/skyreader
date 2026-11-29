@@ -29,7 +29,7 @@ Below the list, choose where the articles land in your [Queue](/guide/your-libra
 
 Articles already in your Library join the collection too (unless you untick the Shelf box). They keep their tags and archive state, and take the export's highlights only if you haven't highlighted them in Skyreader. Importing the same file twice adds nothing new, so if an import stops partway, run it again.
 
-When the import finishes, Skyreader lists the sites that show up most in what you brought over. Choose **Follow** on any of them, and their new posts come to you in Feeds.
+When the import finishes, Skyreader lists the sites that show up most in what you brought over: three or more articles from a site you don't follow yet. Choose **Follow**, and its new posts come to you in Feeds. **×** stops suggesting that site, here and on Home.
 
 Imports don't count toward the monthly limit on saving links.
 
