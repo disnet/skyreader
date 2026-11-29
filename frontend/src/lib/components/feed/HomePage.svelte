@@ -54,6 +54,7 @@
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
   import HomeFollowsStart from '$lib/components/feed/HomeFollowsStart.svelte';
   import HomeFollowsAsk from '$lib/components/feed/HomeFollowsAsk.svelte';
+  import HomeSiteSuggestions from '$lib/components/feed/HomeSiteSuggestions.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import type { IconName } from '$lib/components/Icon.svelte';
   import { auth } from '$lib/stores/auth.svelte';
@@ -1259,8 +1260,13 @@
       <!-- In the reader's order (Customize). Highlights and the daily magazine work
            from local data for a guest (the server half queues until sign-in), so
            both surfaces show. Empty lanes render nothing. -->
-      {#each visibleSectionIds as id (id)}
+      {#each visibleSectionIds as id, i (id)}
         {@render homeSection(id)}
+        {#if i === 0}
+          <!-- Under the first lane: the sites the reader keeps saving from, to follow.
+               Renders itself only when there are some. -->
+          <HomeSiteSuggestions />
+        {/if}
       {/each}
 
       {#if !hasAnyLane}

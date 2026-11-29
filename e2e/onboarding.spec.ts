@@ -136,3 +136,68 @@ test('a saved article with no feed offers nothing', async ({ authedPage, testUse
   await answered;
   await expect(reader.locator('.follow-source')).toHaveCount(0);
 });
+
+async function seedThree(testUser: Parameters<typeof seedSavedArticle>[0], host: string) {
+  const now = Date.now();
+  for (let i = 1; i <= 3; i++) {
+    await seedSavedArticle(testUser, {
+      url: `https://${host}/post-${i}`,
+      title: `${host} post ${i}`,
+      domain: host,
+      content: '<p>' + 'Words worth reading. '.repeat(40) + '</p>',
+      wordCount: 120,
+      savedAt: now - i * 60_000,
+    });
+  }
+}
+
+test('Home suggests following a site saved from three times', async ({ authedPage, testUser }) => {
+  await seedThree(testUser, 'essays.example');
+  await seedThree(testUser, 'nofeed.example');
+  await authedPage.route('**/api/v2/feeds/discover?**', (route) => {
+    const url = new URL(route.request().url()).searchParams.get('url') ?? '';
+    return route.fulfill({
+      json: url.includes('essays.example')
+        ? { feeds: ['https://essays.example/feed.xml'], standardSite: null }
+        : { feeds: [], standardSite: null },
+    });
+  });
+  await authedPage.route('**/api/v2/feeds/fetch?**', (route) =>
+    route.fulfill({ json: { items: [], title: 'Essays' } })
+  );
+
+  await authedPage.goto('/home');
+  const card = authedPage.getByRole('region', { name: 'Sites you keep saving from' });
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText('essays.example')).toBeVisible();
+  await expect(card.getByText('3 saves')).toBeVisible();
+  // Nothing to follow there, so not offered.
+  await expect(card.getByText('nofeed.example')).toHaveCount(0);
+  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/home-suggestions.png` });
+
+  const created = authedPage.waitForResponse(
+    (r) => r.url().includes('/api/subscriptions') && r.request().method() === 'POST'
+  );
+  await card.getByRole('button', { name: 'Follow essays.example' }).click();
+  expect((await created).request().postDataJSON()).toMatchObject({
+    feedUrl: 'https://essays.example/feed.xml',
+  });
+  // Followed, so it's no longer a suggestion, and the card has nothing left.
+  await expect(card).toHaveCount(0);
+});
+
+test('a dismissed site suggestion stays dismissed', async ({ authedPage, testUser }) => {
+  await seedThree(testUser, 'essays.example');
+  await authedPage.route('**/api/v2/feeds/discover?**', (route) =>
+    route.fulfill({ json: { feeds: ['https://essays.example/feed.xml'], standardSite: null } })
+  );
+  await authedPage.goto('/home');
+  const card = authedPage.getByRole('region', { name: 'Sites you keep saving from' });
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await card.getByRole('button', { name: "Don't suggest essays.example again" }).click();
+  await expect(card).toHaveCount(0);
+  await authedPage.reload();
+  await expect(authedPage.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+  await expect(authedPage.locator('.lane, .home-lane').first()).toBeVisible({ timeout: 15_000 });
+  await expect(card).toHaveCount(0);
+});

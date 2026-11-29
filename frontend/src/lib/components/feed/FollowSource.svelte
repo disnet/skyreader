@@ -10,18 +10,12 @@
   // so opening more saves from the same site doesn't ask again.
   import { untrack } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { syncStore } from '$lib/stores/sync.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
-  import { toastStore } from '$lib/stores/toast.svelte';
-  import { api } from '$lib/services/api';
-  import { addPublication, addWebFeed } from '$lib/services/addSource';
+  import { followFoundSource, lookUpFoundSource } from '$lib/services/addSource';
   import {
     findFollowing,
     followSiteKey,
     isPageKey,
-    foundSourceFrom,
-    readFoundSource,
-    writeFoundSource,
     type FoundSource,
   } from '$lib/utils/followSource';
   import Icon from '$lib/components/Icon.svelte';
@@ -56,60 +50,23 @@
     const key = siteKey;
     const pageUrl = url;
     found = null;
+    adding = false;
     if (!key || !pageUrl || !auth.isAuthenticated) return;
     if (untrack(() => findFollowing(subscriptionsStore.subscriptions, key))) return;
-    const cached = readFoundSource(key);
-    if (cached) {
-      found = cached;
-      return;
-    }
-    if (!syncStore.isOnline) return;
     let stale = false;
-    api
-      .discoverFeedsV2(pageUrl)
-      .then((result) => {
-        const answer = foundSourceFrom(result);
-        writeFoundSource(key, answer);
-        if (!stale) found = answer;
-      })
-      .catch(() => {
-        // A site that won't answer (blocking automated readers, say) offers
-        // nothing, and isn't asked again on every open.
-        writeFoundSource(key, 'failed');
-      });
+    void lookUpFoundSource(key, pageUrl).then((answer) => {
+      if (!stale) found = answer;
+    });
     return () => {
       stale = true;
     };
   });
 
   async function follow() {
-    if (!found || adding) return;
+    if (!found || adding || !url) return;
     adding = true;
-    const name = label;
-    try {
-      const id = found.publication
-        ? await addPublication(found.publication)
-        : await addWebFeed(found.feedUrl!, {
-            title: name,
-            siteUrl: url ? new URL(url).origin : undefined,
-          });
-      const toastId = toastStore.add('');
-      toastStore.update(
-        toastId,
-        'success',
-        `Following ${name}. Its new posts will show up in Feeds.`,
-        { label: 'Open', href: `/feeds?feed=${id}` }
-      );
-    } catch (e) {
-      const toastId = toastStore.add('');
-      toastStore.update(
-        toastId,
-        'error',
-        e instanceof Error && e.message ? e.message : `Couldn't follow ${name}.`
-      );
-    } finally {
-      adding = false;
-    }
+    await followFoundSource(found, label, url);
+    adding = false;
   }
 </script>
 

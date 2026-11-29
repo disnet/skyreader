@@ -1,0 +1,282 @@
+<script lang="ts">
+  // Home's "Sites you keep saving from": the next step from read-it-later into
+  // following. A site the reader has saved from three or more times but doesn't
+  // follow is offered with one-tap Follow, an Atmosphere publication ahead of
+  // its web feed, like the reader's Follow button. Quiet by design: at most
+  // three sites, only ones discovery found something to follow on, each
+  // dismissible for good, and "Not now" hides the card for a month.
+  import { untrack } from 'svelte';
+  import { auth } from '$lib/stores/auth.svelte';
+  import { savesStore } from '$lib/stores/saves.svelte';
+  import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
+  import { followFoundSource, lookUpFoundSource } from '$lib/services/addSource';
+  import { getFaviconUrl } from '$lib/utils/favicon';
+  import {
+    SNOOZE_MS,
+    readDismissState,
+    siteCandidates,
+    writeDismissState,
+    type SiteCandidate,
+  } from '$lib/utils/saveSiteSuggestions';
+  import type { FoundSource } from '$lib/utils/followSource';
+  import Icon from '$lib/components/Icon.svelte';
+
+  /** Sites shown at once. */
+  const SHOWN = 3;
+  /** Sites looked up per visit, to find SHOWN with something to follow. */
+  const LOOKUPS = 6;
+
+  let dismissState = $state(readDismissState());
+  let dismissed = $derived(new Set(dismissState.dismissed));
+  let snoozed = $derived(dismissState.snoozedUntil > Date.now());
+
+  let candidates = $derived(
+    auth.isAuthenticated && !snoozed
+      ? siteCandidates(savesStore.articles, subscriptionsStore.subscriptions, dismissed).slice(
+          0,
+          LOOKUPS
+        )
+      : []
+  );
+
+  // What discovery found per site key; absent while looking, null for nothing.
+  let found = $state<Record<string, FoundSource | null>>({});
+  let adding = $state<string | null>(null);
+
+  interface Row {
+    candidate: SiteCandidate;
+    source: FoundSource;
+    name: string;
+  }
+
+  let rows = $derived(
+    candidates
+      .flatMap((candidate): Row[] => {
+        const source = found[candidate.key];
+        if (!source || !(source.publication || source.feedUrl)) return [];
+        return [{ candidate, source, name: source.publication?.name || candidate.domain }];
+      })
+      .slice(0, SHOWN)
+  );
+
+  // Look up each candidate once, one at a time (most are remembered on this
+  // device after the first visit, so this is usually no requests at all).
+  $effect(() => {
+    const todo = candidates.filter((c) => !(c.key in untrack(() => found)));
+    if (todo.length === 0) return;
+    let stale = false;
+    void (async () => {
+      for (const c of todo) {
+        if (stale) return;
+        const answer = await lookUpFoundSource(c.key, c.sampleUrl);
+        if (stale) return;
+        found = { ...found, [c.key]: answer };
+      }
+    })();
+    return () => {
+      stale = true;
+    };
+  });
+
+  async function follow(row: Row) {
+    if (adding) return;
+    adding = row.candidate.key;
+    await followFoundSource(row.source, row.name, row.candidate.sampleUrl);
+    adding = null;
+  }
+
+  function dismiss(key: string) {
+    dismissState = { ...dismissState, dismissed: [...dismissState.dismissed, key] };
+    writeDismissState(dismissState);
+  }
+
+  function snooze() {
+    dismissState = { ...dismissState, snoozedUntil: Date.now() + SNOOZE_MS };
+    writeDismissState(dismissState);
+  }
+
+  function savesLabel(n: number): string {
+    return `${n} saves`;
+  }
+</script>
+
+{#if rows.length > 0}
+  <section class="site-suggestions" aria-labelledby="site-suggestions-title">
+    <div class="head">
+      <h2 id="site-suggestions-title">Sites you keep saving from</h2>
+      <button type="button" class="not-now" onclick={snooze}>Not now</button>
+    </div>
+    <p class="lede">Follow one and its new posts come to you in Feeds.</p>
+    <ul class="rows">
+      {#each rows as row (row.candidate.key)}
+        <li class="row">
+          <img class="favicon" src={getFaviconUrl(row.candidate.sampleUrl)} alt="" loading="lazy" />
+          <span class="text">
+            <span class="name">{row.name}</span>
+            <span class="meta">{savesLabel(row.candidate.count)}</span>
+          </span>
+          <button
+            type="button"
+            class="follow"
+            disabled={adding !== null}
+            onclick={() => follow(row)}
+            aria-label={`Follow ${row.name}`}
+          >
+            <Icon name="plus" size={14} />
+            {adding === row.candidate.key ? 'Following…' : 'Follow'}
+          </button>
+          <button
+            type="button"
+            class="dismiss"
+            onclick={() => dismiss(row.candidate.key)}
+            aria-label={`Don't suggest ${row.name} again`}
+            title="Don't suggest this again"
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
+<style>
+  /* A standing offer on the page, flat: a hairline box, no shadow, the one
+     blue only on what you can press. */
+  .site-suggestions {
+    max-width: 36rem;
+    margin: 0.5rem 0.25rem 1.5rem;
+    padding: 1rem 1.125rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+  }
+
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-snug);
+    color: var(--color-text);
+  }
+
+  .lede {
+    margin: 0.25rem 0 0.5rem;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    color: var(--color-text-secondary);
+  }
+
+  .not-now {
+    padding: 0.25rem 0;
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .not-now:hover {
+    color: var(--color-text);
+  }
+
+  .rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+  }
+
+  .row + .row {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .favicon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .name {
+    overflow: hidden;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meta {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .follow {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.3125rem 0.75rem;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-primary);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .follow:hover:not(:disabled) {
+    border-color: var(--color-primary);
+  }
+
+  .follow:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
+
+  .dismiss {
+    display: inline-flex;
+    flex: none;
+    padding: 0.375rem;
+    color: var(--color-text-secondary);
+    background: none;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .dismiss:hover {
+    color: var(--color-text);
+    background: var(--color-bg-secondary);
+  }
+
+  .follow:focus-visible,
+  .dismiss:focus-visible,
+  .not-now:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+</style>
