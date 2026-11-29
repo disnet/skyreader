@@ -2,6 +2,7 @@
   import Modal from '$lib/components/common/Modal.svelte';
   import { api } from '$lib/services/api';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import HomeSiteSuggestions from '$lib/components/feed/HomeSiteSuggestions.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import {
@@ -527,6 +528,11 @@
     {/if}
     {#if error}
       <p class="error">{error}</p>
+    {/if}
+    <!-- The fastest way from a pile of imported saves to a feed list: the sites
+         that show up most in it, one tap to follow. Renders only when there are some. -->
+    {#if totals && totals.added > 0}
+      <HomeSiteSuggestions afterImport />
     {/if}
   {/if}
 

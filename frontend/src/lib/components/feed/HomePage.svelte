@@ -1366,11 +1366,13 @@
             aria-controls="home-more-sections"
             onclick={() => (showMore = !showMore)}
           >
-            {showMore ? 'Show less' : 'Show more'}
+            <span class="more-title">
+              {showMore ? 'Show less' : 'Show more'}
+              <Icon name={showMore ? 'chevron-up' : 'chevron-down'} size={16} />
+            </span>
             {#if !showMore}
               <span class="more-names">{moreSections.map((o) => o.label).join(', ')}</span>
             {/if}
-            <Icon name={showMore ? 'chevron-up' : 'chevron-down'} size={16} />
           </button>
           <div id="home-more-sections">
             {#if showMore}
@@ -1672,15 +1674,26 @@
     color: var(--color-text-secondary);
   }
 
-  .more-names {
-    overflow: hidden;
-    font-weight: var(--weight-regular);
-    text-overflow: ellipsis;
+  /* The title on one line, what's under it on the next, wrapping as it needs
+     to: a phone has no room to put them side by side. */
+  .more-toggle {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    text-align: left;
+  }
+
+  .more-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
     white-space: nowrap;
   }
 
-  .more-names::before {
-    content: '· ';
+  .more-names {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-normal);
   }
 
   .more-add {
