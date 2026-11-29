@@ -140,4 +140,38 @@ test.describe('New from what you follow', () => {
       authedPage.getByRole('link', { name: 'Already Read Post', exact: true })
     ).toBeVisible({ timeout: 20_000 });
   });
+  test('unread counts turn off from the Filter menu and back on from the Feeds row', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedSubscription(testUser, { feedUrl: FEED_URL, title: FEED_TITLE });
+    await seedFeedItems(FEED_URL, [{ guid: 'nff-menu', title: 'Menu Counted Post' }], {
+      title: FEED_TITLE,
+    });
+
+    await authedPage.goto('/feeds');
+    const feedsRow = authedPage.locator('.nav-row', { hasText: 'Feeds' }).first();
+    await expect(feedsRow.locator('.nav-count')).toBeVisible({ timeout: 20_000 });
+
+    await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
+    const menu = authedPage.getByRole('dialog', { name: 'Filter' });
+    const counts = menu.getByRole('switch', { name: /Unread counts/ });
+    await expect(counts).toHaveAttribute('aria-checked', 'true');
+    const off = authedPage.waitForResponse(
+      (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
+    );
+    await counts.click();
+    await off;
+    await expect(counts).toHaveAttribute('aria-checked', 'false');
+    await expect(feedsRow.locator('.nav-count')).toHaveCount(0);
+    await authedPage.keyboard.press('Escape');
+
+    await feedsRow.getByRole('button', { name: 'Feeds' }).click({ button: 'right' });
+    const on = authedPage.waitForResponse(
+      (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
+    );
+    await authedPage.getByRole('menuitem', { name: 'Show unread counts' }).click();
+    await on;
+    await expect(feedsRow.locator('.nav-count')).toBeVisible();
+  });
 });

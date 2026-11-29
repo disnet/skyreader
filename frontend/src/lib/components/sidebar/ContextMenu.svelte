@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import Icon from '../Icon.svelte';
+  import Icon, { type IconName } from '../Icon.svelte';
 
   interface Props {
     x: number;
@@ -13,6 +13,8 @@
     onDelete?: () => void;
     onClose: () => void;
     deleteLabel?: string;
+    /** Rows of the menu's own, listed first (e.g. Feeds' Show / Hide unread counts). */
+    actions?: { label: string; icon: IconName; run: () => void }[];
   }
 
   let {
@@ -25,6 +27,7 @@
     onDelete,
     onClose,
     deleteLabel = 'Delete',
+    actions = [],
   }: Props = $props();
 
   let menuRef: HTMLDivElement | null = $state(null);
@@ -75,8 +78,8 @@
     onClose();
   }
 
-  function handleMove(move: () => void) {
-    move();
+  function handleMove(run: () => void) {
+    run();
     onClose();
   }
 
@@ -92,6 +95,12 @@
   style="left: {adjustedX}px; top: {adjustedY}px;"
   role="menu"
 >
+  {#each actions as action (action.label)}
+    <button class="context-menu-item" onclick={() => handleMove(action.run)} role="menuitem">
+      <span class="context-menu-icon"><Icon name={action.icon} size={16} /></span>
+      {action.label}
+    </button>
+  {/each}
   {#if onEdit}
     <button class="context-menu-item" onclick={handleEdit} role="menuitem">
       <span class="context-menu-icon"><Icon name="edit" size={16} /></span>
