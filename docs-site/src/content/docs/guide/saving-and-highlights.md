@@ -105,7 +105,9 @@ Click or tap a highlight for everything else: a note, publishing it, posting it 
 
 ### All of an article's highlights
 
-Once an article has highlights, **Highlights** at the top of the reader lists them in the order they appear (on a phone, it's in **Style & Actions**, the sliders button at the bottom; on a computer, `Shift H` opens it too). Choose one to go to it, with its own options ready. Tick a few to act on them together: **Post** them to Bluesky (up to four in one post), **Copy** them as Markdown quotes with your notes and the article's link, save one as an **Image**, or **Remove** them. Removing shows an **Undo** for the lot.
+Once an article has highlights, **Highlights** at the top of the reader lists them in the order they appear (on a phone, it's in **Style & Actions**, the sliders button at the bottom; on a computer, `Shift H` opens it too). Choose one to go to it, with its own options ready. Tick a few to act on them together: **Post** them to Bluesky (up to four in one post), **Copy** them as Markdown quotes with your notes and the article's link, save one as an **Image**, **Make public** or **Make private** on Margin, or **Remove** them. Removing shows an **Undo** for the lot.
+
+Each highlight in the list shows who can see it: a lock while it's yours alone, a globe once it's public on [Margin](https://margin.at), where anyone can see it. The top of the list counts how many are public. Choose the lock or globe to change just that one; there's an **Undo** if you change your mind. You need to be signed in to see or change this.
 
 ### Notes in the margin
 

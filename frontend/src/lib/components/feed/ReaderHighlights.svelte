@@ -3,8 +3,10 @@
    * The open article's highlights, in reading order, to go back to or act on
    * together. A row goes to its passage (where the highlight's own toolbar
    * takes over); ticking rows offers what makes sense for several at once:
-   * one Bluesky post of up to four, a copy of the lot, removing them. It only
-   * lists and reports; the reader does the work.
+   * one Bluesky post of up to four, a copy of the lot, making them public on
+   * Margin or private again, removing them. Each row says whether it's public,
+   * and its lock or globe flips just that one. It only lists and reports; the
+   * reader does the work.
    */
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
@@ -25,9 +27,26 @@
     /** Absent when there's nothing to draw it from. */
     onimage?: (id: string) => void;
     onremove: (ids: string[]) => void;
+    /** Public on Margin (or queued to be). */
+    isPublic?: (hl: Highlight) => boolean;
+    /** Absent when publishing isn't possible here (a guest, no link). */
+    onpublic?: (ids: string[]) => void;
+    /** Absent for a guest. */
+    onprivate?: (ids: string[]) => void;
   }
 
-  let { highlights, onjump, anchored, onpost, oncopy, onimage, onremove }: Props = $props();
+  let {
+    highlights,
+    onjump,
+    anchored,
+    onpost,
+    oncopy,
+    onimage,
+    onremove,
+    isPublic = () => false,
+    onpublic,
+    onprivate,
+  }: Props = $props();
 
   const canJump = (id: string) => !!onjump && (!anchored || anchored.has(id));
 
@@ -42,6 +61,27 @@
   let chosen = $derived(highlights.filter((h) => selected.has(h.id)).map((h) => h.id));
   let allChosen = $derived(highlights.length > 0 && chosen.length === highlights.length);
   let tooManyToPost = $derived(chosen.length > BLUESKY_MAX_IMAGES);
+
+  let publicIds = $derived(new Set(highlights.filter((h) => isPublic(h)).map((h) => h.id)));
+  // Visibility is worth showing where it can change, or where something is public.
+  let showVisibility = $derived(!!onpublic || !!onprivate || publicIds.size > 0);
+  let chosenPrivate = $derived(chosen.filter((id) => !publicIds.has(id)));
+  let chosenPublic = $derived(chosen.filter((id) => publicIds.has(id)));
+
+  let countLabel = $derived(
+    `${highlights.length} ${highlights.length === 1 ? 'highlight' : 'highlights'}` +
+      (publicIds.size > 0 ? ` · ${publicIds.size} public on Margin` : '')
+  );
+
+  function flip(id: string) {
+    if (publicIds.has(id)) onprivate?.([id]);
+    else onpublic?.([id]);
+  }
+
+  function visibilityTitle(id: string): string {
+    if (publicIds.has(id)) return onprivate ? 'Public on Margin. Make private' : 'Public on Margin';
+    return onpublic ? 'Only you can see this. Publish to Margin' : 'Only you can see this';
+  }
 
   function toggle(id: string) {
     if (selected.has(id)) selected.delete(id);
@@ -62,9 +102,7 @@
 
 <section class="reader-highlights" aria-label="Highlights in this article">
   <header class="rh-head">
-    <span class="rh-count"
-      >{highlights.length} {highlights.length === 1 ? 'highlight' : 'highlights'}</span
-    >
+    <span class="rh-count">{countLabel}</span>
     {#if highlights.length > 1}
       <button type="button" class="rh-link" onclick={toggleAll}>
         {allChosen ? 'Clear' : 'Select all'}
@@ -99,6 +137,20 @@
             <span class="rh-note">{hl.note}</span>
           {/if}
         </button>
+        {#if showVisibility}
+          {@const pub = publicIds.has(hl.id)}
+          <button
+            type="button"
+            class="rh-visibility"
+            class:public={pub}
+            disabled={pub ? !onprivate : !onpublic}
+            title={visibilityTitle(hl.id)}
+            aria-label={visibilityTitle(hl.id)}
+            onclick={() => flip(hl.id)}
+          >
+            <Icon name={pub ? 'globe' : 'lock'} size={14} />
+          </button>
+        {/if}
       </li>
     {/each}
   </ol>
@@ -130,6 +182,28 @@
           <Icon name="copy" size={16} />
           <span>Copy</span>
         </button>
+        {#if onpublic && chosenPrivate.length > 0}
+          <button
+            type="button"
+            class="rh-action"
+            title="Publish to Margin, where anyone can see them"
+            onclick={() => onpublic(chosen)}
+          >
+            <Icon name="globe" size={16} />
+            <span>Make public</span>
+          </button>
+        {/if}
+        {#if onprivate && chosenPublic.length > 0}
+          <button
+            type="button"
+            class="rh-action"
+            title="Remove from Margin"
+            onclick={() => onprivate(chosen)}
+          >
+            <Icon name="lock" size={16} />
+            <span>Make private</span>
+          </button>
+        {/if}
         {#if onimage && chosen.length === 1}
           <button
             type="button"
@@ -238,6 +312,39 @@
     background: var(--color-bg-secondary, #f5f5f5);
   }
 
+  .rh-visibility {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    margin: 0.3rem 0.35rem 0 -0.5rem;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--color-text-secondary);
+    opacity: 0.6;
+    cursor: pointer;
+  }
+
+  .rh-visibility.public {
+    color: var(--color-primary, #0066cc);
+    opacity: 1;
+  }
+
+  .rh-visibility:hover:not(:disabled) {
+    opacity: 1;
+    background: var(--color-bg-secondary, #f5f5f5);
+  }
+
+  .rh-row.chosen .rh-visibility:hover:not(:disabled) {
+    background: var(--color-bg, #ffffff);
+  }
+
+  .rh-visibility:disabled {
+    cursor: default;
+  }
+
   .rh-quote {
     overflow: hidden;
     display: -webkit-box;
@@ -317,7 +424,8 @@
 
   .rh-link:focus-visible,
   .rh-body:focus-visible,
-  .rh-action:focus-visible {
+  .rh-action:focus-visible,
+  .rh-visibility:focus-visible {
     outline: 2px solid var(--color-primary, #0066cc);
     outline-offset: -2px;
   }
@@ -357,6 +465,12 @@
 
     .rh-action {
       padding: 0.6rem 0.7rem;
+    }
+
+    .rh-visibility {
+      width: 2.75rem;
+      height: 2.75rem;
+      margin-top: 0.2rem;
     }
   }
 </style>

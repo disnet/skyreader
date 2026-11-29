@@ -16,6 +16,8 @@ import { highlightQuote } from '$lib/utils/highlightSource';
 import { noteFromPassage, sembleConnectionStore } from '$lib/stores/sembleConnection.svelte';
 import { mentionLaneItemsStore } from '$lib/stores/mentionLaneItems.svelte';
 import {
+  isHighlightOnMargin,
+  setHighlightsMarginVisibility,
   saveHighlightToMargin as saveToMargin,
   removeHighlightFromMargin,
   updateHighlightNoteOnMargin,
@@ -66,6 +68,10 @@ const NOTE_MARKER_SVG =
 export type HighlightLayout = 'legacy' | 'margin' | 'gloss';
 
 const MARGINALIA_SELECTOR = `[${MARGINALIA_ATTR}]`;
+
+function isWebUrl(url: string | null | undefined): url is string {
+  return !!url && /^https?:\/\//i.test(url);
+}
 
 function canHover(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover)').matches;
@@ -1132,6 +1138,8 @@ export function useHighlights(params: HighlightParams) {
     });
   }
 
+  const isOnMargin = isHighlightOnMargin;
+
   /** Publish a highlight (and its note) to Margin. */
   async function publishToMargin(highlightId: string) {
     await pendingNoteSave.catch(() => {});
@@ -1147,13 +1155,64 @@ export function useHighlights(params: HighlightParams) {
    */
   async function unpublishFromMargin(highlightId: string) {
     await pendingNoteSave.catch(() => {});
-    const hl = findHighlight(highlightId);
-    if (!hl) return;
-    if (!hl.marginUri && !marginPublishQueue.has(highlightId)) return;
-    if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
-    await removeFromMargin(hl);
+    if (!(await takePrivate(highlightId))) return;
     const id = toastStore.add('Private again');
     toastStore.update(id, 'success');
+  }
+
+  /** Unpublish one highlight, without a word. False when it wasn't public. */
+  async function takePrivate(highlightId: string): Promise<boolean> {
+    const hl = findHighlight(highlightId);
+    if (!hl || !isOnMargin(hl)) return false;
+    if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
+    await removeFromMargin(hl);
+    return true;
+  }
+
+  /**
+   * Make several highlights public on Margin, or private again, reported as
+   * one toast with an undo. Bound to the article it started on, so switching
+   * articles mid-run, or before Undo, still finishes the job there.
+   */
+  async function setMarginVisibility(
+    highlightIds: readonly string[],
+    makePublic: boolean,
+    target = { itemKey: params.itemKey(), url: params.itemUrl?.(), title: params.itemTitle?.() }
+  ) {
+    await pendingNoteSave.catch(() => {});
+    const toast = toastStore.add(makePublic ? 'Publishing to Margin…' : 'Making private…');
+    let changed: string[] = [];
+    try {
+      changed = await setHighlightsMarginVisibility(
+        target.itemKey,
+        highlightIds,
+        makePublic,
+        target.url,
+        target.title
+      );
+    } catch (err) {
+      console.error('Changing Margin visibility failed:', err);
+      toastStore.update(toast, 'error', 'Couldn’t change who can see them');
+      return;
+    } finally {
+      if (params.itemKey() === target.itemKey) requestAnimationFrame(applyHighlights);
+    }
+    if (changed.length === 0) {
+      toastStore.remove(toast);
+      return;
+    }
+    const n = changed.length;
+    const what = n === 1 ? '1 highlight' : `${n} highlights`;
+    // Undoing "private" publishes again, which needs the article's link.
+    const canUndo = makePublic || isWebUrl(target.url);
+    toastStore.update(
+      toast,
+      'success',
+      makePublic ? `${what} public on Margin` : `${what} private again`,
+      canUndo
+        ? { label: 'Undo', run: () => void setMarginVisibility(changed, !makePublic, target) }
+        : undefined
+    );
   }
 
   async function commitSelectorAdjustment(highlightId: string, selector: TextQuoteSelector) {
@@ -1824,6 +1883,19 @@ export function useHighlights(params: HighlightParams) {
     },
     get unpublishFromMargin() {
       return auth.isGuest ? undefined : unpublishFromMargin;
+    },
+    /** Public on Margin, or about to be (a publish queued offline counts). */
+    isOnMargin,
+    // Publishing needs an account and the article's link; taking one private
+    // again only an account.
+    get makeHighlightsPublic() {
+      // A Margin note points at the article's web address.
+      return auth.isGuest || !isWebUrl(params.itemUrl?.())
+        ? undefined
+        : (ids: readonly string[]) => setMarginVisibility(ids, true);
+    },
+    get makeHighlightsPrivate() {
+      return auth.isGuest ? undefined : (ids: readonly string[]) => setMarginVisibility(ids, false);
     },
   };
 }

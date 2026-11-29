@@ -81,12 +81,15 @@ function notePayload(
  * resulting uri/rkey locally. No-op if it's already saved. Surfaces progress via
  * toasts and falls back to the offline sync queue. Returns true once the highlight
  * is saved (or queued), false on a hard failure (e.g. missing source URL).
+ * `quiet` keeps it to the toasts that need the reader (a failure, a permission
+ * to grant), for a caller publishing several and reporting them as one.
  */
 export async function saveHighlightToMargin(
   itemKey: string,
   highlight: Highlight,
   source: string | null | undefined,
-  title?: string
+  title?: string,
+  { quiet = false }: { quiet?: boolean } = {}
 ): Promise<boolean> {
   if (highlight.marginUri) return true; // already saved
   if (marginPublishQueue.has(highlight.id)) return true; // already queued
@@ -113,12 +116,13 @@ export async function saveHighlightToMargin(
 
   if (!syncStore.isOnline) {
     await enqueueCreate(itemKey, highlight, source, title);
+    if (quiet) return true;
     const id = toastStore.add('Queued save to Margin');
     toastStore.update(id, 'success');
     return true;
   }
 
-  const id = toastStore.add('Saving to Margin...');
+  const id = quiet ? null : toastStore.add('Saving to Margin...');
   try {
     const result = await api.createMarginNote({
       source,
@@ -134,19 +138,71 @@ export async function saveHighlightToMargin(
       { uri: result.uri, rkey: result.rkey },
       highlight.note ?? ''
     );
-    toastStore.update(id, 'success', 'Saved to Margin');
+    if (id !== null) toastStore.update(id, 'success', 'Saved to Margin');
     return true;
   } catch (err) {
     if (err instanceof ScopeUpgradeError) {
       const prompt = permissionToast(err, 'margin');
-      toastStore.update(id, 'error', prompt.message, prompt.action);
+      toastStore.update(
+        id ?? toastStore.add(prompt.message),
+        'error',
+        prompt.message,
+        prompt.action
+      );
       return false;
     }
     console.error('Failed to save highlight to Margin, queueing:', err);
     await enqueueCreate(itemKey, highlight, source, title, rateLimitRetryAt(err));
-    toastStore.update(id, 'success', 'Queued save to Margin');
+    if (id !== null) toastStore.update(id, 'success', 'Queued save to Margin');
     return true;
   }
+}
+
+/** Public on Margin, or about to be (a publish queued offline counts). */
+export function isHighlightOnMargin(highlight: Highlight): boolean {
+  return !!highlight.marginUri || marginPublishQueue.has(highlight.id);
+}
+
+// Visibility runs go one at a time, and a newer one stops an older one after
+// the highlight it's on: a second click, or "Make private" while "Make public"
+// is still working through a list, must never publish twice or keep going.
+let visibilityRun: Promise<unknown> = Promise.resolve();
+let visibilityGeneration = 0;
+
+/**
+ * Make several of one item's highlights public on Margin, or private again,
+ * quietly and one at a time. Each highlight is read as it stands when its turn
+ * comes, so one already where it's asked to be is skipped. Resolves with the
+ * ids it changed; a permission still to grant stops the run (after its one
+ * prompt) rather than asking once per highlight.
+ */
+export function setHighlightsMarginVisibility(
+  itemKey: string,
+  highlightIds: readonly string[],
+  makePublic: boolean,
+  source: string | null | undefined,
+  title?: string
+): Promise<string[]> {
+  const generation = ++visibilityGeneration;
+  const run = visibilityRun.then(async () => {
+    const changed: string[] = [];
+    for (const id of highlightIds) {
+      if (generation !== visibilityGeneration) break;
+      const hl = itemLabelsStore.getHighlights(itemKey).find((h) => h.id === id);
+      if (!hl || isHighlightOnMargin(hl) === makePublic) continue;
+      if (makePublic) {
+        if (!(await saveHighlightToMargin(itemKey, hl, source, title, { quiet: true }))) break;
+      } else {
+        if (hl.marginUri) await itemLabelsStore.setHighlightMargin(itemKey, id, null);
+        await removeHighlightFromMargin(itemKey, hl);
+      }
+      changed.push(id);
+    }
+    return changed;
+  });
+  // A failed run doesn't hold up the next one.
+  visibilityRun = run.catch(() => {});
+  return run;
 }
 
 /**
