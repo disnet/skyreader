@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Home's "Sites you keep saving from": the next step from read-it-later into
+  // Home's "Authors and publications you frequently read": the next step from read-it-later into
   // following. A site the reader has saved from three or more times but doesn't
   // follow is offered with one-tap Follow, an Atmosphere publication ahead of
   // its web feed, like the reader's Follow button. Quiet by design: at most
@@ -130,10 +130,12 @@
 {#if rows.length > 0}
   <section class="site-suggestions" aria-labelledby="site-suggestions-title">
     <div class="head">
-      <h2 id="site-suggestions-title">Sites you keep saving from</h2>
+      <h2 id="site-suggestions-title">Authors and publications you frequently read</h2>
       <button type="button" class="not-now" onclick={snooze}>Not now</button>
     </div>
-    <p class="lede">Follow one and its new posts come to you in Feeds.</p>
+    <p class="lede">
+      Follow an author or publication and get all their new posts in the Feeds list.
+    </p>
     <ul class="rows">
       {#each rows as row (row.candidate.key)}
         <li class="row">

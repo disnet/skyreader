@@ -167,7 +167,9 @@ test('Home suggests following a site saved from three times', async ({ authedPag
   );
 
   await authedPage.goto('/home');
-  const card = authedPage.getByRole('region', { name: 'Sites you keep saving from' });
+  const card = authedPage.getByRole('region', {
+    name: 'Authors and publications you frequently read',
+  });
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.getByText('essays.example')).toBeVisible();
   await expect(card.getByText('3 saves')).toBeVisible();
@@ -194,7 +196,9 @@ test('a dismissed site suggestion stays dismissed', async ({ authedPage, testUse
     return route.fulfill({ json: { feeds: [`https://${host}/feed.xml`], standardSite: null } });
   });
   await authedPage.goto('/home');
-  const card = authedPage.getByRole('region', { name: 'Sites you keep saving from' });
+  const card = authedPage.getByRole('region', {
+    name: 'Authors and publications you frequently read',
+  });
   await expect(card.getByText('essays.example')).toBeVisible({ timeout: 15_000 });
   await card.getByRole('button', { name: "Don't suggest essays.example again" }).click();
   await expect(card.getByText('essays.example')).toHaveCount(0);

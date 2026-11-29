@@ -52,6 +52,56 @@ describe('followSiteKey', () => {
     expect(isPageKey(followSiteKey('https://example.com/a')!)).toBe(false);
   });
 
+  it('never groups links that only pass through: shorteners and newsletter click tracking', () => {
+    for (const url of [
+      'https://link.mail.beehiiv.com/ss/c/u001.abc/4uh/xyz',
+      'https://elink835.www.garbageday.email/ss/c/u001.Qr6/4uh/a3R',
+      'https://email.mg1.substack.com/c/eJxVkM1',
+      'https://click.convertkit-mail2.com/abc/def',
+      'https://example.us5.list-manage.com/track/click?u=1&id=2',
+      'https://abc.r.us-east-1.awstrack.me/L0/https:%2F%2Fexample.com/1/2',
+      'https://news.example.com/CL0/https:%2F%2Fexample.com%2Fpost/1/abc',
+      'https://substack.com/redirect/2/eyJlIjoiaHR0cHM6',
+      'https://substack.com/app-link/post?publication_id=1&post_id=2',
+      'https://substack.com/profile/12345-ada',
+      'https://t.co/AbC123',
+      'https://bit.ly/3xyz',
+      'https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com',
+      'https://www.google.com/url?q=https://example.com/a',
+      'https://urldefense.com/v3/__https://example.com__;!!abc',
+      'https://example.createsend1.com/t/d-l-abc/',
+      'https://cl.exct.net/?qs=abc',
+      'https://click.example.com/abc',
+    ]) {
+      expect(isPageKey(followSiteKey(url)!), url).toBe(true);
+    }
+    expect(followSiteKey('https://link.mail.beehiiv.com/ss/c/one')).not.toBe(
+      followSiteKey('https://link.mail.beehiiv.com/ss/c/two')
+    );
+    // A publication on beehiiv itself is a site.
+    expect(followSiteKey('https://ada.beehiiv.com/p/a-post')).toBe('ada.beehiiv.com');
+    expect(followSiteKey('https://blog.example.com/a')).toBe('blog.example.com');
+    // Real sites whose first label looks like tracking: a country suffix, or a
+    // plain name on a three-label host.
+    for (const [url, key] of [
+      ['https://mg.co.za/politics/a-story/', 'mg.co.za'],
+      ['https://link.springer.com/article/10.1007/x', 'link.springer.com'],
+      ['https://e.vnexpress.net/news/a', 'e.vnexpress.net'],
+      ['https://links.substack.com/p/roundup', 'links.substack.com'],
+      ['https://t.substack.com/p/x', 't.substack.com'],
+    ]) {
+      expect(followSiteKey(url), url).toBe(key);
+    }
+  });
+
+  it('reads a Substack share link as the publication it names', () => {
+    expect(
+      followSiteKey('https://open.substack.com/pub/sentinelteam/p/consider-cyberarmageddon?r=qos5')
+    ).toBe('sentinelteam.substack.com');
+    expect(isPageKey(followSiteKey('https://open.substack.com/home')!)).toBe(true);
+    expect(followSiteKey('https://substack.com/@ada/note/c-1')).toBe('substack.com/@ada');
+  });
+
   it('has no key for what is not a web page', () => {
     expect(followSiteKey(null)).toBeNull();
     expect(followSiteKey('')).toBeNull();

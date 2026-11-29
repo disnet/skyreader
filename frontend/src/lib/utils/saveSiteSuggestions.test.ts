@@ -85,6 +85,30 @@ describe('siteCandidates', () => {
     );
   });
 
+  it('names a writer on a platform by their path, and skips newsletter tracking links', () => {
+    const saves = [
+      ...[1, 2, 3].map((i) => save(`https://substack.com/@ada/p-${i}`, '2026-11-01T00:00:00Z')),
+      ...[1, 2, 3].map((i) =>
+        save(`https://link.mail.beehiiv.com/ss/c/u00${i}/x`, '2026-11-01T00:00:00Z')
+      ),
+      ...[1, 2, 3].map((i) =>
+        save(`https://substack.com/redirect/2/token-${i}`, '2026-11-01T00:00:00Z')
+      ),
+    ];
+    expect(siteCandidates(saves, [], new Set())).toEqual([
+      expect.objectContaining({ key: 'substack.com/@ada', domain: 'substack.com/@ada', count: 3 }),
+    ]);
+  });
+
+  it('counts Substack share links toward the publication, and looks at the publication', () => {
+    const saves = [1, 2, 3].map((i) =>
+      save(`https://open.substack.com/pub/ada/p/post-${i}?r=x`, `2026-11-0${i}T00:00:00Z`)
+    );
+    expect(siteCandidates(saves, [], new Set())).toEqual([
+      expect.objectContaining({ key: 'ada.substack.com', sampleUrl: 'https://ada.substack.com/' }),
+    ]);
+  });
+
   it("doesn't count uploads, PDFs, books or URL-less saves", () => {
     const saves = [
       save('https://docs.example/a.pdf', '2026-11-01T00:00:00Z', { contentType: 'pdf' }),

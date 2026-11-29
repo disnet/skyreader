@@ -26,9 +26,120 @@ export interface FoundSource {
 // medium.com/@b are different sites. Mirrors services/followSites.ts.
 const PATH_PLATFORMS = ['medium.com', 'write.as', 'substack.com'];
 const PAGE_PREFIX = 'page:';
-// First path segments on those platforms that aren't a writer (app and short
-// links: substack.com/home/post/…, medium.com/p/…).
-const GENERIC_SEGMENTS = new Set(['p', 'home', 'inbox', 'post', 'feed', 'notes', 'tag', 'topic']);
+// First path segments on those platforms that aren't a writer: the app's own
+// pages and links (substack.com/home/post/…, substack.com/redirect/…, the
+// app-link a Substack email sends, medium.com/p/…, medium.com/m/…).
+const GENERIC_SEGMENTS = new Set([
+  'p',
+  'm',
+  'home',
+  'inbox',
+  'post',
+  'feed',
+  'notes',
+  'tag',
+  'tags',
+  'topic',
+  'topics',
+  'redirect',
+  'app-link',
+  'browse',
+  'discover',
+  'chat',
+  'profile',
+  'search',
+  'subscribe',
+  'account',
+  'sign-in',
+  'signin',
+  'library',
+  'activity',
+  'settings',
+  'me',
+  'read',
+  'api',
+]);
+
+// Links that only pass through on the way to the page: shorteners, and the
+// click tracking newsletters wrap every link in. A save made from an email
+// often keeps the tracked link, so a hundred saves from a dozen newsletters
+// would all share link.mail.beehiiv.com. Each is its own page, never a site.
+const REDIRECT_HOSTS = new Set([
+  't.co',
+  'bit.ly',
+  'buff.ly',
+  'ow.ly',
+  'lnkd.in',
+  'tinyurl.com',
+  'goo.gl',
+  'trib.al',
+  'dlvr.it',
+  'ift.tt',
+  'flip.it',
+  'mailchi.mp',
+  'l.facebook.com',
+  'lm.facebook.com',
+  'out.reddit.com',
+  'news.google.com',
+  'apple.news',
+  'l.instagram.com',
+  'hubs.ly',
+  'amzn.to',
+  'eepurl.com',
+  'feedproxy.google.com',
+]);
+// Hosts whose every subdomain is a mail provider's tracking or a mail
+// client's link wrapping.
+const REDIRECT_SUFFIXES = [
+  'mail.beehiiv.com',
+  'list-manage.com',
+  'awstrack.me',
+  'sendgrid.net',
+  'mailgun.org',
+  'hubspotlinks.com',
+  'convertkit-mail.com',
+  'convertkit-mail2.com',
+  'kit-mail.com',
+  'mcsv.net',
+  'exacttarget.com',
+  'exct.net',
+  'rs6.net',
+  'safelinks.protection.outlook.com',
+  'urldefense.com',
+  'urldefense.proofpoint.com',
+];
+// Campaign Monitor's tracking hosts: <sender>.createsend1.com and so on.
+const CREATESEND = /(^|\.)createsend\d*\.com$/;
+// The first label of a sender's own tracking subdomain. Plain enough names
+// (link., links., e., t.) are also real sites' (link.springer.com, a
+// links.substack.com roundup), so a three-label host needs an unmistakable
+// one (click.example.com); the looser ones count only deeper down
+// (elink835.www.garbageday.email, email.mg1.substack.com), where the first
+// label can't be the site's own name, even under a co.uk-style suffix.
+const TRACKING_LABEL_STRICT = /^(?:clicks?\d*|elink\d*|email\d*|trk|track(?:ing)?|ablink)$/;
+const TRACKING_LABEL_LOOSE =
+  /^(?:e?links?\d*|clicks?\d*|email\d*|e\d*|em\d*|t|trk|track(?:ing)?|url\d*|r|lnk|ablink|mg\d*)$/;
+// Second-level labels of country suffixes (mg.co.za, abc.net.au): a
+// three-label host under one is a site's bare name.
+const COUNTRY_SLD = new Set(['co', 'com', 'net', 'org', 'ac', 'gov', 'edu', 'or', 'ne', 'go']);
+// Click-tracking paths, whatever the host (SendGrid's /ss/c/, SES's /CL0/,
+// /ls/click, /wf/click).
+const TRACKING_PATH = /^\/(?:ss\/c|cl0|ls\/click|wf\/click|track\/click)\//i;
+
+function isRedirect(host: string, url: URL): boolean {
+  if (REDIRECT_HOSTS.has(host) || CREATESEND.test(host)) return true;
+  if (REDIRECT_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) return true;
+  // Gmail's own wrapping: google.com/url?q=…
+  if (host === 'google.com' && url.pathname === '/url') return true;
+  const labels = host.split('.');
+  const first = labels[0];
+  if (labels.length >= 4 && TRACKING_LABEL_LOOSE.test(first)) return true;
+  if (labels.length === 3 && !COUNTRY_SLD.has(labels[1]) && TRACKING_LABEL_STRICT.test(first)) {
+    return true;
+  }
+  return TRACKING_PATH.test(url.pathname);
+}
+
 // Hosts where one page says nothing about the next: each video, repo, thread or
 // post is a different channel or person's. A key there is the page itself, so
 // what one page offered is never offered on another, and following one
@@ -68,7 +179,8 @@ function bareHost(host: string): string {
  * The site a page belongs to, as a key: its host without `www.`, plus the first
  * path segment on a platform that hosts many writers under one host. On a host
  * where every page is someone else's (SHARED_HOSTS, or a platform's app link)
- * it is the page itself, which `isPageKey` tells apart. Null for anything that
+ * or one a link only passes through (a shortener, a newsletter's click
+ * tracking) it is the page itself, which `isPageKey` tells apart. Null for anything that
  * isn't a web page (no URL, an upload, a mailto).
  */
 export function followSiteKey(pageUrl: string | null | undefined): string | null {
@@ -83,7 +195,13 @@ export function followSiteKey(pageUrl: string | null | undefined): string | null
   const host = bareHost(url.hostname);
   if (!host.includes('.')) return null;
   const pageKey = `${PAGE_PREFIX}${host}${url.pathname}${url.search}`;
-  if (SHARED_HOSTS.has(host)) return pageKey;
+  if (SHARED_HOSTS.has(host) || isRedirect(host, url)) return pageKey;
+  // Substack's share links name the publication in the path:
+  // open.substack.com/pub/<name>/p/… is <name>.substack.com.
+  if (host === 'open.substack.com') {
+    const [pub, name] = url.pathname.split('/').filter(Boolean);
+    return pub === 'pub' && name ? `${name.toLowerCase()}.substack.com` : pageKey;
+  }
   if (PATH_PLATFORMS.includes(host)) {
     const first = url.pathname.split('/').filter(Boolean)[0]?.toLowerCase();
     if (!first) return null;

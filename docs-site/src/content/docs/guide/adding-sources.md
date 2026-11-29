@@ -27,7 +27,7 @@ You don't have to hunt for feeds. Open an article you saved, and if its site can
 
 When the site publishes on the Atmosphere (a standard.site publication, from apps like Leaflet), Skyreader follows the publication rather than its RSS feed, since it usually carries the full text. When Skyreader finds nothing to follow, nothing extra shows.
 
-**Home** offers the same thing for the sites you save from most. Once you've saved three or more articles from a site you don't follow, **Sites you keep saving from** lists it with a **Follow** button (up to three sites at a time, and only ones Skyreader found something to follow on). **×** stops suggesting that site, and **Not now** hides the list for a month, on that device.
+**Home** offers the same thing for the sites you save from most. Once you've saved three or more articles from a site you don't follow, **Authors and publications you frequently read** lists it with a **Follow** button (up to three sites at a time, and only ones Skyreader found something to follow on). Links that only pass through, like a newsletter's tracked links or a shortened link, don't count toward any site. **×** stops suggesting that site, and **Not now** hides the list for a month, on that device.
 
 It's offered on saved web pages, not on PDFs, books, or uploads. To follow a site you haven't saved anything from, use [Add a feed](#add-a-feed).
 
