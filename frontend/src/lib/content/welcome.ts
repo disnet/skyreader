@@ -5,8 +5,9 @@
 // Save, so the reader's first save is one they chose. Resolved by its key in
 // utils/readerLink.ts, so `?read=skyreader:welcome` opens it on any surface.
 //
-// Its text is the docs page (docs-site/src/content/docs/welcome.md), read at build
-// time, so the two can't drift: edit the page and the app follows. That page is
+// Its text is the docs page (docs-site/src/content/docs/welcome.md), bundled at
+// build time and rendered the first time the tour is asked for, so the two can't
+// drift: edit the page and the app follows on its next deploy. That page is
 // also the article's url: a highlight published to Margin or quoted on Bluesky, a
 // recommend or a share all point at a page that holds the words, and saving the
 // tour saves that page.
@@ -25,15 +26,12 @@ export const WELCOME_FEEDBACK_URL = 'https://skyreader.app/feedback';
  */
 export function welcomeFromMarkdown(doc: string): { title: string; html: string } {
   const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(doc);
-  const title = front?.[1].match(/^title:\s*(.+?)\s*$/m)?.[1] ?? 'Welcome to Skyreader';
+  const raw = front?.[1].match(/^title:\s*(.+?)\s*$/m)?.[1];
+  // YAML allows the title quoted (as it must be if it holds a colon).
+  const title = raw?.replace(/^(['"])(.*)\1$/, '$2') ?? 'Welcome to Skyreader';
   const body = (front ? doc.slice(front[0].length) : doc).replace(/<!--[\s\S]*?-->/g, '');
   return { title, html: (new Marked().parse(body, { async: false }) as string).trim() };
 }
-
-const { title: WELCOME_TITLE, html: WELCOME_HTML } = welcomeFromMarkdown(WELCOME_DOC);
-const WELCOME_WORDS = WELCOME_HTML.replace(/<[^>]+>/g, ' ')
-  .split(/\s+/)
-  .filter(Boolean).length;
 
 export const WELCOME_URL = 'https://docs.skyreader.app/welcome/';
 
@@ -45,17 +43,19 @@ export const WELCOME_URL = 'https://docs.skyreader.app/welcome/';
 let welcome: Article | null = null;
 
 export function welcomeArticle(): Article {
-  return (welcome ??= {
+  if (welcome) return welcome;
+  const { title, html } = welcomeFromMarkdown(WELCOME_DOC);
+  return (welcome = {
     subscriptionId: 0,
     guid: WELCOME_KEY,
     url: WELCOME_URL,
-    title: WELCOME_TITLE,
+    title,
     author: 'Tim',
-    content: WELCOME_HTML,
+    content: html,
     // Undated: the reader shows no date for it.
     publishedAt: '',
     fetchedAt: 0,
-    wordCount: WELCOME_WORDS,
+    wordCount: html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length,
   });
 }
 

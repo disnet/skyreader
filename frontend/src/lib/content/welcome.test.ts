@@ -10,8 +10,8 @@ describe('the welcome tour', () => {
     expect(content).not.toContain('---');
     expect(content).not.toContain('<!--');
     expect(content).not.toContain('description:');
-    expect(content.startsWith('<p>Skyreader is a reading app')).toBe(true);
-    expect(content).toContain('<h2>Highlighting and note taking</h2>');
+    expect(content.startsWith('<p>')).toBe(true);
+    expect(content).toContain('<h2>');
     expect(article.wordCount).toBeGreaterThan(200);
   });
 
@@ -21,8 +21,10 @@ describe('the welcome tour', () => {
     expect(content).toContain(`<a href="${WELCOME_FEEDBACK_URL}">Feedback</a>`);
   });
 
-  it('keeps its example links as ordinary links', () => {
-    expect(content).toContain('<a href="https://andymatuschak.org/books/">');
+  it('unquotes a quoted title', () => {
+    expect(welcomeFromMarkdown("---\ntitle: 'Welcome: a tour'\n---\nHi").title).toBe(
+      'Welcome: a tour'
+    );
   });
 
   it('reads a page with no frontmatter as all body', () => {

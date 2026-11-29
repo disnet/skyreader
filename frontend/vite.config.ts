@@ -2,7 +2,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 // The /dev/* component harness is a local-only playground. src/routes/dev/+layout.ts
 // already 404s the whole tree in production, but that's a runtime guard — the page
@@ -168,9 +168,8 @@ export default defineConfig({
     port: 5173,
     fs: {
       // The welcome tour's text is the docs page (lib/content/welcome.ts imports it),
-      // which sits outside this package. Vite's defaults (the workspace root, here
-      // just frontend/) are kept: setting allow replaces them.
-      allow: [searchForWorkspaceRoot(process.cwd()), WELCOME_DOC],
+      // which sits outside this package. SvelteKit adds its own dirs to this list.
+      allow: [WELCOME_DOC],
     },
     proxy: {
       '/api': {

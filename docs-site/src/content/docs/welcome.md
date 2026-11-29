@@ -4,8 +4,8 @@ description: A two-minute tour of what Skyreader does, the same one new readers 
 ---
 
 <!-- This page is also the in-app welcome tour new readers open from first-run Home:
-     frontend/src/lib/content/welcome.ts renders it at build time, so an edit here ships
-     to the app on its next deploy. Keep it plain Markdown (no Starlight components), and
+     frontend/src/lib/content/welcome.ts bundles it at build time, so an edit here ships
+     to the app on its next deploy (and orphans readers' highlights on reworded sentences). Keep it plain Markdown (no Starlight components), and
      keep the Feedback link at https://skyreader.app/feedback: the reader sends that one
      straight to the in-app board. -->
 
