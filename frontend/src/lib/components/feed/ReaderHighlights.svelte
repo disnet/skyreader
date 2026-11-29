@@ -163,16 +163,22 @@
           {@const why = visibilityTitle(hl.id)}
           <label class="rh-visibility" class:disabled={!canChange} title={why}>
             <span class="rh-visibility-label" aria-hidden="true">Public</span>
-            <input
-              type="checkbox"
-              role="switch"
-              class="switch"
-              checked={shown}
-              disabled={!canChange}
-              title={why}
-              aria-label={`Public on Margin: “${quote.slice(0, 60)}”`}
-              onchange={(e) => setPublic(hl.id, e.currentTarget.checked)}
-            />
+            <span class="rh-switch" class:on={shown}>
+              <input
+                type="checkbox"
+                role="switch"
+                class="switch"
+                checked={shown}
+                disabled={!canChange}
+                title={why}
+                aria-label={`Public on Margin: “${quote.slice(0, 60)}”`}
+                onchange={(e) => setPublic(hl.id, e.currentTarget.checked)}
+              />
+              <!-- Rides the knob: a lock while it's yours alone, a globe once public. -->
+              <span class="rh-knob-icon" aria-hidden="true">
+                <Icon name={shown ? 'globe' : 'lock'} size={10} />
+              </span>
+            </span>
           </label>
         {/if}
       </li>
@@ -357,6 +363,40 @@
 
   .rh-visibility.disabled .rh-visibility-label {
     opacity: 0.6;
+  }
+
+  .rh-switch {
+    position: relative;
+    display: flex;
+  }
+
+  /* Sits over the global .switch knob (16px, 2px in) and slides with it. */
+  .rh-knob-icon {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    display: grid;
+    place-items: center;
+    width: calc(1.25rem - 4px);
+    height: calc(1.25rem - 4px);
+    color: var(--color-text-secondary);
+    pointer-events: none;
+    transition: transform 0.15s ease;
+  }
+
+  .rh-switch.on .rh-knob-icon {
+    color: var(--color-primary, #0066cc);
+    transform: translateX(1rem);
+  }
+
+  .rh-visibility.disabled .rh-knob-icon {
+    opacity: 0.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rh-knob-icon {
+      transition: none;
+    }
   }
 
   .rh-quote {
