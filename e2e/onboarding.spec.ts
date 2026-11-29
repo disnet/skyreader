@@ -96,6 +96,11 @@ test('the welcome tour opens in the reader, and its links offer Save', async ({ 
   await expect(reader.locator('.reader-body mark').first()).toBeVisible();
   await authedPage.goBack();
   await expect(authedPage.getByRole('heading', { name: 'Save something to read' })).toBeVisible();
+  // Feedback is the app's own board: it goes straight there, no menu.
+  await authedPage.goto('/home?read=skyreader%3Awelcome');
+  await tapLink('Feedback');
+  await expect(authedPage).toHaveURL(/\/feedback$/);
+  await expect(menu).toHaveCount(0);
 });
 
 test("Home keeps a paste box in the masthead once there's something saved", async ({

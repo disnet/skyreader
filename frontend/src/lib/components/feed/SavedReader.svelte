@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatReadTime } from '$lib/utils/readTime';
+  import { goto } from '$app/navigation';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import {
     normalizeDisplayItem,
@@ -109,7 +110,7 @@
   import { holdFocus, offerToWorkspace, workspace } from '$lib/workspace/bridge.svelte';
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
-  import { isWelcomeKey } from '$lib/content/welcome';
+  import { isWelcomeKey, WELCOME_FEEDBACK_URL } from '$lib/content/welcome';
   import { formatReadingWhen, ordinal, readingLayers, readingTallies } from '$lib/utils/readings';
 
   let {
@@ -1856,6 +1857,12 @@
     // Paged mode: a footnote jump turns to the target's page (scrolling would
     // slide the paged viewport sideways and desync every later page turn).
     pagedController: () => pagedController,
+    // The tour's Feedback link is the app's own board: go there, no menu.
+    follow: (href) => {
+      if (!isWelcome || href !== WELCOME_FEEDBACK_URL) return false;
+      void goto('/feedback');
+      return true;
+    },
   });
 
   // Room beside the paged spread, measured by PagedView.
