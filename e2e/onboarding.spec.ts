@@ -31,7 +31,7 @@ test("a new account's Home leads with saving, and folds the feed options away", 
 test('the welcome tour opens in the reader, and its links offer Save', async ({ authedPage }) => {
   await authedPage.goto('/home');
   await authedPage
-    .getByRole('button', { name: /Start with a two-minute tour/ })
+    .getByRole('button', { name: 'New here? Start with a two-minute tour' })
     .click({ timeout: 15_000 });
   const reader = authedPage.locator('.reader-overlay');
   await expect(reader.locator('.reader-title')).toHaveText('Welcome to Skyreader');

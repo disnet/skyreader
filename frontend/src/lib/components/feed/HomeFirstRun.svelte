@@ -44,11 +44,18 @@
 </script>
 
 <div class="first-run">
-  <button type="button" class="welcome" onclick={onOpenWelcome}>
+  <button
+    type="button"
+    class="welcome"
+    aria-describedby="first-run-welcome-sub"
+    onclick={onOpenWelcome}
+  >
     <span class="welcome-icon"><Icon name="book-open" size={20} /></span>
     <span class="welcome-text">
       <span class="welcome-title">New here? Start with a two-minute tour</span>
-      <span class="welcome-sub">What Skyreader does, and a few good articles to try saving.</span>
+      <span class="welcome-sub" id="first-run-welcome-sub"
+        >What Skyreader does, and a few good articles to try saving.</span
+      >
     </span>
     <Icon name="chevron-right" size={18} />
   </button>
@@ -149,14 +156,17 @@
     font: inherit;
     text-align: left;
     color: var(--color-text-secondary);
-    background: var(--color-bg-secondary);
+    background: var(--color-bg);
     border: 1px solid var(--color-border);
-    border-radius: 10px;
+    border-radius: 8px;
     cursor: pointer;
+    transition: background-color 0.15s ease;
   }
 
-  .welcome:hover {
-    border-color: var(--color-primary);
+  @media (hover: hover) {
+    .welcome:hover {
+      background: var(--color-bg-secondary);
+    }
   }
 
   .welcome:focus-visible {
@@ -330,6 +340,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .welcome,
     .add-action,
     .feed-reader summary :global(.icon) {
       transition: none;
