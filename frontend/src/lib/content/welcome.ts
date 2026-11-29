@@ -5,47 +5,33 @@
 // Save, so the reader's first save is one they chose. Resolved by its key in
 // utils/readerLink.ts, so `?read=skyreader:welcome` opens it on any surface.
 //
-// The same text is a page on the docs site (docs-site/src/content/docs/welcome.md),
-// and that page is the article's url: a highlight published to Margin or quoted
-// on Bluesky, a recommend or a share all point at a page that holds the words,
-// and saving the tour saves that page. Change one, change both.
+// Its text is the docs page (docs-site/src/content/docs/welcome.md), bundled at
+// build time and rendered the first time the tour is asked for, so the two can't
+// drift: edit the page and the app follows on its next deploy. That page is
+// also the article's url: a highlight published to Margin or quoted on Bluesky, a
+// recommend or a share all point at a page that holds the words, and saving the
+// tour saves that page.
+import { Marked } from 'marked';
 import type { Article } from '$lib/types';
+import WELCOME_DOC from '../../../../docs-site/src/content/docs/welcome.md?raw';
 
 export const WELCOME_KEY = 'skyreader:welcome';
 // Tapped in the reader, this one goes straight to the in-app board (no link menu).
+// The docs page links it as written here; welcome.test.ts holds the two together.
 export const WELCOME_FEEDBACK_URL = 'https://skyreader.app/feedback';
 
-const WELCOME_HTML = `
-<p>Skyreader is a reading app that helps you track the articles, people, and publications you care about and want to deeply read.</p>
-<p>With Skyreader you can:</p>
-<ul>
-  <li>save articles from anywhere on the web to read later</li>
-  <li>highlight and take notes to deepen your understanding while reading</li>
-  <li>discover connections and conversations happening on the articles you read</li>
-  <li>follow authors and publications to find new articles to read</li>
-</ul>
-<h2>Highlighting and note taking</h2>
-<p>Double-tap or double-click any paragraph to quickly make a highlight. Take a note in the margin to start deeply engaging with the text. Try it here!</p>
-<p>Your highlights and notes are private by default, but you can also share them publicly to start a conversation. Tap the Margin button to make it public or the Bluesky button to draft a Bluesky post with the quoted text.</p>
-<h2>Saving articles to read later</h2>
-<p>Tapping a link lets you save the article to Skyreader to read later. Try it on these articles you might want to read:</p>
-<ul>
-  <li><a href="https://andymatuschak.org/books/">Why books don’t work</a></li>
-  <li><a href="https://maggieappleton.com/garden-history">A Brief History &amp; Ethos of the Digital Garden</a></li>
-  <li><a href="https://augmentingcognition.com/ltm.html">Augmenting Long-term Memory</a></li>
-  <li><a href="https://overreacted.io/a-social-filesystem/">A Social Filesystem</a></li>
-  <li><a href="https://www.robinsloan.com/notes/home-cooked-app/">An app can be a home-cooked meal</a></li>
-  <li><a href="https://blog.cosmik.network/change-world-tft">From Users to Sense-Makers</a></li>
-</ul>
-<p>Saved articles wait in your Library queue with their full text. You can even read them offline. When you're done with one, archive it. If you want to organize your reading material you can also create collections in the Library shelf.</p>
-<h2>Saving from anywhere</h2>
-<p>Save an article from anywhere by pasting the link into Skyreader or by installing the Chrome or Firefox extension.</p>
-<h2>Discover connections and conversations</h2>
-<p>At the end of a saved article you can see the conversations about it happening across the web. This includes posts from Bluesky, connections to other articles and links made on Semble, and citations for papers.</p>
-<h2>Much more</h2>
-<p>Skyreader has many more features to help you get more out of your reading that you will eventually discover, but this should be enough to get you going. Let me know if you run into any issues by posting in <a href="${WELCOME_FEEDBACK_URL}">Feedback</a> or emailing <a href="mailto:support@skyreader.app">support@skyreader.app</a>.</p>
-<p>I hope Skyreader is helpful for you and happy reading!</p>
-`.trim();
+/**
+ * The docs page as the reader's article: its frontmatter `title`, and its body
+ * (less the frontmatter and HTML comments, which are notes for editors) as HTML.
+ */
+export function welcomeFromMarkdown(doc: string): { title: string; html: string } {
+  const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(doc);
+  const raw = front?.[1].match(/^title:\s*(.+?)\s*$/m)?.[1];
+  // YAML allows the title quoted (as it must be if it holds a colon).
+  const title = raw?.replace(/^(['"])(.*)\1$/, '$2') ?? 'Welcome to Skyreader';
+  const body = (front ? doc.slice(front[0].length) : doc).replace(/<!--[\s\S]*?-->/g, '');
+  return { title, html: (new Marked().parse(body, { async: false }) as string).trim() };
+}
 
 export const WELCOME_URL = 'https://docs.skyreader.app/welcome/';
 
@@ -57,17 +43,22 @@ export const WELCOME_URL = 'https://docs.skyreader.app/welcome/';
 let welcome: Article | null = null;
 
 export function welcomeArticle(): Article {
-  return (welcome ??= {
+  if (welcome) return welcome;
+  const { title, html } = welcomeFromMarkdown(WELCOME_DOC);
+  return (welcome = {
     subscriptionId: 0,
     guid: WELCOME_KEY,
     url: WELCOME_URL,
-    title: 'Welcome to Skyreader',
+    title,
     author: 'Tim',
-    content: WELCOME_HTML,
+    content: html,
     // Undated: the reader shows no date for it.
     publishedAt: '',
     fetchedAt: 0,
-    wordCount: 360,
+    wordCount: html
+      .replace(/<[^>]+>/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean).length,
   });
 }
 
