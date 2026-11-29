@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { seedSavedArticle } from './seed';
+import { addToHome } from './home';
 
 // A piece read in pages reopens on the page it was left on, even when the
 // reader closes right after the turn (the place's write is debounced, and the
@@ -81,6 +82,7 @@ test('the daily magazine keeps the page when it closes right after a turn', asyn
     });
   }
   await page.goto('/home');
+  await addToHome(page, 'Daily magazine');
   await page.getByRole('button', { name: 'Generate issue' }).click({ timeout: 15_000 });
   await expect(page).toHaveURL(/\/daily$/);
   await expect(page.locator('.issue-article')).toHaveCount(2, { timeout: 15_000 });
