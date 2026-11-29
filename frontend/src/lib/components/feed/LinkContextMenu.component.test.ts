@@ -20,6 +20,13 @@ const deskAdd = vi.fn((entry: { key: string; source: string }) => {
   return true;
 });
 const deskRemove = vi.fn((key: string) => deskRows.delete(key));
+const openKeyInReader = vi.fn((_key: string) => true);
+const goto = vi.fn();
+
+vi.mock('$lib/utils/openInReader', () => ({
+  openKeyInReader: (key: string) => openKeyInReader(key),
+}));
+vi.mock('$app/navigation', () => ({ goto: (...args: unknown[]) => goto(...args) }));
 
 vi.mock('$lib/stores/savedWatches.svelte', () => ({
   // Online-only and unused here; the real store pulls in the sync store's Dexie.
@@ -124,6 +131,9 @@ describe('LinkContextMenu', () => {
     deskRows.clear();
     deskAdd.mockClear();
     deskRemove.mockClear();
+    openKeyInReader.mockReset();
+    openKeyInReader.mockImplementation(() => true);
+    goto.mockReset();
     vi.mocked(savesStore.saveFromUrl).mockImplementation(() => Promise.resolve({}) as never);
     document.body.innerHTML = '';
   });
@@ -131,7 +141,11 @@ describe('LinkContextMenu', () => {
   function open(
     url: string,
     linkText = 'A long enough link title',
-    extra: { connectFrom?: { url: string; title?: string }; connectLabel?: string } = {}
+    extra: {
+      connectFrom?: { url: string; title?: string };
+      savedFrom?: { url: string; title?: string };
+      connectLabel?: string;
+    } = {}
   ) {
     const onClose = vi.fn();
     const target = document.createElement('div');
@@ -212,17 +226,11 @@ describe('LinkContextMenu', () => {
     return onClose;
   }
 
-  it('saves the link and opens the Save panel on it', async () => {
+  it('saves the link, closes the menu and confirms with a toast', async () => {
     const url = 'https://example.com/post/1';
     let land!: () => void;
     vi.mocked(savesStore.saveFromUrl).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          land = () => {
-            savedRows.set(url, { rkey: 'r1', url });
-            resolve({} as never);
-          };
-        })
+      () => new Promise((resolve) => (land = () => resolve({} as never)))
     );
     const onClose = openThrowing(url);
 
@@ -231,23 +239,18 @@ describe('LinkContextMenu', () => {
     expect(savesStore.saveFromUrl).toHaveBeenLastCalledWith(url, {
       title: 'A long enough link title',
     });
-    expect(onClose).not.toHaveBeenCalled();
-    const panel = document.querySelector('.save-panel');
-    expect(panel?.textContent).toContain('Saving…');
-    // In the menu's own box, in place of its actions.
-    expect(document.querySelector('.link-menu .save-panel')).not.toBeNull();
-    expect(item('Open link')).toBeUndefined();
+    // No Save panel: the menu is gone, and the toast speaks for the save.
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.save-panel')).toBeNull();
+    expect(toastStore.add).toHaveBeenCalledWith('Saving to your Queue…');
 
     land();
-    await vi.waitFor(() => {
-      flushSync();
-      expect(document.querySelector('.save-panel')?.textContent).toContain('Saved to your Queue');
-    });
-    expect(onClose).not.toHaveBeenCalled();
-    expect(toastStore.update).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Saved to your Queue')
+    );
   });
 
-  it('closes the panel and says so when the save fails, props or not', async () => {
+  it('says so when the save fails, props or not', async () => {
     vi.mocked(savesStore.saveFromUrl).mockImplementation(() => Promise.reject(new Error('x')));
     const onClose = openThrowing('https://example.com/post/1');
     item('Save to Skyreader')!.click();
@@ -255,22 +258,6 @@ describe('LinkContextMenu', () => {
       expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'error', 'Failed to save article')
     );
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('confirms a save that lands after the panel closed', async () => {
-    let land!: () => void;
-    vi.mocked(savesStore.saveFromUrl).mockImplementation(
-      () => new Promise((resolve) => (land = () => resolve({} as never)))
-    );
-    openThrowing('https://example.com/post/1');
-    item('Save to Skyreader')!.click();
-    flushSync();
-    unmount(component!);
-    component = undefined;
-    land();
-    await vi.waitFor(() =>
-      expect(toastStore.update).toHaveBeenLastCalledWith('toast', 'success', 'Saved to your Queue')
-    );
   });
 
   it('shows where a saved link is kept, and Edit save… opens the panel on it', () => {
@@ -290,6 +277,42 @@ describe('LinkContextMenu', () => {
     (document.querySelector('.save-panel .unsave') as HTMLButtonElement).click();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(savesStore.remove).toHaveBeenCalledWith('r1');
+  });
+
+  it('opens a saved link in the reader', () => {
+    const url = 'https://example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
+    const onClose = open(url);
+    item('Open in Skyreader')!.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(openKeyInReader).toHaveBeenCalledWith('at://did:plc:reader/saved/r1');
+    expect(goto).not.toHaveBeenCalled();
+  });
+
+  it('opens a saved link under the Queue where there is no reader to push onto', () => {
+    const url = 'https://example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url, uri: 'at://did:plc:reader/saved/r1' });
+    openKeyInReader.mockImplementation(() => false);
+    open(url);
+    item('Open in Skyreader')!.click();
+    expect(goto).toHaveBeenCalledWith(
+      '/saved?read=' + encodeURIComponent('at://did:plc:reader/saved/r1')
+    );
+  });
+
+  it('does not offer to open the article the link sits in', () => {
+    const url = 'https://example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url });
+    open(url, 'A long enough link title', { savedFrom: { url: url + '#top' } });
+    expect(item('Open in Skyreader')).toBeUndefined();
+  });
+
+  it('offers to open only a link in the Library', () => {
+    open('https://example.com/post/1');
+    expect(item('Open in Skyreader')).toBeUndefined();
   });
 
   it('goes back to the link actions from the panel, keeping the save', () => {
@@ -546,13 +569,21 @@ describe('LinkContextMenu', () => {
       open(url);
       item('Save to Skyreader')!.click();
       flushSync();
-      (document.querySelector('.save-panel .back') as HTMLButtonElement).click();
-      flushSync();
+      unmount(component!);
+      document.body.innerHTML = '';
+      // The link tapped again while the save is on its way.
+      open(url);
+      expect(item('Saving…')).toBeDefined();
+      item('Saving…')!.click();
+      expect(savesStore.saveFromUrl).toHaveBeenCalledTimes(1);
+      unmount(component!);
+      document.body.innerHTML = '';
+      open(url);
       item('Add to Desk')!.click();
       expect(savesStore.saveFromUrl).toHaveBeenCalledTimes(1);
       land();
       await vi.waitFor(() =>
-        expect(toastStore.update).toHaveBeenLastCalledWith(
+        expect(toastStore.update).toHaveBeenCalledWith(
           'toast',
           'success',
           'Saved and added to your Desk'
@@ -561,8 +592,6 @@ describe('LinkContextMenu', () => {
       expect(deskAdd).toHaveBeenCalledWith(
         expect.objectContaining({ key: 'at://did:plc:reader/saved/r3' })
       );
-      // One toast for the one tap: the Save row's own "Saved" stays quiet.
-      expect(toastStore.update).not.toHaveBeenCalledWith('toast', 'success', 'Saved to your Queue');
     });
 
     it('knows the page is on the Desk under another of its keys', () => {

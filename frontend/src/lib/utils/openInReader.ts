@@ -8,13 +8,25 @@ import { pushState, replaceState } from '$app/navigation';
 import { page } from '$app/state';
 import { readerUrl } from '$lib/utils/readerLink';
 
+// Page reader stacks mounted now (`useReaderStack`, not the search overlay's).
+// A page without one (/daily) would take the push and open nothing.
+let pageStacks = 0;
+
+/** Count a page reader stack in while it's mounted; returns the count-out. */
+export function registerPageReaderStack(): () => void {
+  pageStacks += 1;
+  return () => {
+    pageStacks -= 1;
+  };
+}
+
 /**
  * Push the item with reader key `key` onto the open reader stack. False where
- * there is no page stack to take it (the search overlay keeps its own), so the
- * caller can open the page another way.
+ * there is no page stack to take it (the search overlay keeps its own, and some
+ * pages have none), so the caller can open the page another way.
  */
 export function openKeyInReader(key: string): boolean {
-  if (page.state.searchOpen) return false;
+  if (page.state.searchOpen || pageStacks === 0) return false;
   const depth = page.state.readerDepth ?? 0;
   pushState(readerUrl(new URL(location.href), key), { ...page.state, readerDepth: depth + 1 });
   return true;
