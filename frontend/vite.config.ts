@@ -2,7 +2,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 
 // The /dev/* component harness is a local-only playground. src/routes/dev/+layout.ts
 // already 404s the whole tree in production, but that's a runtime guard — the page
@@ -81,6 +81,11 @@ function pdfjsDecoders(): Plugin {
     },
   };
 }
+
+// The single source of the in-app welcome tour (see lib/content/welcome.ts).
+const WELCOME_DOC = fileURLToPath(
+  new URL('../docs-site/src/content/docs/welcome.md', import.meta.url)
+);
 
 export default defineConfig({
   plugins: [
@@ -161,6 +166,12 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    fs: {
+      // The welcome tour's text is the docs page (lib/content/welcome.ts imports it),
+      // which sits outside this package. Vite's defaults (the workspace root, here
+      // just frontend/) are kept: setting allow replaces them.
+      allow: [searchForWorkspaceRoot(process.cwd()), WELCOME_DOC],
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8787',

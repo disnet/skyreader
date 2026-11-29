@@ -3,8 +3,11 @@ title: Welcome to Skyreader
 description: A two-minute tour of what Skyreader does, the same one new readers open from Home.
 ---
 
-<!-- The same text opens in the app's reader from first-run Home
-     (frontend/src/lib/content/welcome.ts), with this page as its address. Change one, change both. -->
+<!-- This page is also the in-app welcome tour new readers open from first-run Home:
+     frontend/src/lib/content/welcome.ts renders it at build time, so an edit here ships
+     to the app on its next deploy. Keep it plain Markdown (no Starlight components), and
+     keep the Feedback link at https://skyreader.app/feedback: the reader sends that one
+     straight to the in-app board. -->
 
 Skyreader is a reading app that helps you track the articles, people, and publications you care about and want to deeply read.
 

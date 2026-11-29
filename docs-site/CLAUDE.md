@@ -18,6 +18,9 @@ npm run preview   # Preview the built site
 
 - `src/content/docs/` — the pages, plain Markdown with Starlight frontmatter (`title`,
   `description`). The sidebar is defined in `astro.config.mjs`; adding a page means adding both.
+- `src/content/docs/welcome.md` — also the app's welcome tour: the frontend renders it at build
+  time (`frontend/src/lib/content/welcome.ts`), so keep it plain Markdown and keep its Feedback
+  link at `https://skyreader.app/feedback` (`frontend/src/lib/content/welcome.test.ts` checks).
 - `src/styles/skyreader.css` — maps Starlight's theme tokens onto the root DESIGN.md palette. Any
   color change starts from DESIGN.md, not from here.
 - `public/favicon.svg` — copy of `frontend/static/icons/icon-512.svg`.
