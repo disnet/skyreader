@@ -420,7 +420,12 @@ function createPreferencesStore() {
   }
 
   function setHomeLayout(layout: HomeLayout) {
-    state.homeLayout = { order: [...layout.order], hidden: [...layout.hidden] };
+    state.homeLayout = {
+      ...layout,
+      order: [...layout.order],
+      hidden: [...layout.hidden],
+      shown: [...layout.shown],
+    };
     save();
   }
 

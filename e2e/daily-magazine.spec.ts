@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { seedSavedArticle, type TestUser } from './seed';
+import { addToHome } from './home';
 
 // The magazine orders articles by a per-day shuffle (a hash of each URL), so which
 // story renders first is deterministic-per-day but NOT insertion order — tests must
@@ -51,6 +52,7 @@ async function seedMagazine(user: TestUser) {
 
 async function openMagazineFromHome(page: Page) {
   await page.goto('/home');
+  await addToHome(page, 'Daily magazine');
   // Magazines are now durable, explicitly-generated issues: the magazine rail
   // offers "Generate issue" (frozen from the saved pile), which mints the issue
   // and opens it straight away. The rail only renders after saves hydrate, so a
@@ -72,6 +74,7 @@ test.describe('Daily magazine reader', () => {
   }) => {
     await seedMagazine(testUser);
     await authedPage.goto('/home');
+    await addToHome(authedPage, 'Daily magazine');
     await expect(authedPage.getByRole('button', { name: 'Generate issue' })).toBeVisible({
       timeout: 15_000,
     });

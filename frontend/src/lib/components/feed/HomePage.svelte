@@ -52,6 +52,7 @@
   import GuestModeBanner from '$lib/components/feed/GuestModeBanner.svelte';
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
+  import HomeWelcome from '$lib/components/feed/HomeWelcome.svelte';
   import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
   import { WELCOME_KEY, welcomeArticle } from '$lib/content/welcome';
   import HomeFollowsStart from '$lib/components/feed/HomeFollowsStart.svelte';
@@ -67,6 +68,8 @@
     HOME_SECTION,
     mergeHomeOrder,
     orderHomeSections,
+    isSectionVisible,
+    setSectionVisible,
     pruneHomeLayout,
     roomSectionId,
     type HomeLayout,
@@ -643,11 +646,15 @@
   // Every section Home can show right now, in its built-in order. Rooms,
   // collections and channels are listed even while empty (their lanes still
   // hide then), so the reader can place one before it has anything in it.
+  // What the reader is reading and just saved leads, then what's due, then the
+  // rest of what they have. Skyreader's own suggestions (magazine, follows, random picks, the
+  // Shelf) are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
+  // wait under "Show more"; their place here is where they land once added.
   let builtInSections = $derived.by((): HomeSectionOption[] => [
-    { id: HOME_SECTION.highlights, label: 'Revisit your highlights', icon: 'highlighter' },
-    { id: HOME_SECTION.magazine, label: 'Daily magazine', icon: 'newspaper' },
-    { id: HOME_SECTION.backAgain, label: 'Back again', icon: 'clock' },
+    { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
     { id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' },
+    { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
+    { id: HOME_SECTION.backAgain, label: 'Back again', icon: 'clock' },
     ...(auth.isAuthenticated
       ? [
           { id: HOME_SECTION.connections, label: 'New connections', icon: 'semble' as const },
@@ -656,6 +663,12 @@
             label: "Updates on what you're watching",
             icon: 'bell' as const,
           },
+        ]
+      : []),
+    { id: HOME_SECTION.highlights, label: 'Revisit your highlights', icon: 'highlighter' },
+    { id: HOME_SECTION.magazine, label: 'Daily magazine', icon: 'newspaper' },
+    ...(auth.isAuthenticated
+      ? [
           {
             id: HOME_SECTION.follows,
             label: 'Shared by people you follow',
@@ -664,7 +677,6 @@
         ]
       : []),
     { id: HOME_SECTION.random, label: 'Random picks', icon: 'layers' },
-    { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
     { id: HOME_SECTION.shelf, label: 'From your Shelf', icon: 'shelf' },
     ...roomsStore.rooms.map((room): HomeSectionOption => ({
       id: roomSectionId(room.subject),
@@ -693,7 +705,10 @@
       preferences.homeLayout.order
     ).map((id) => byId.get(id)!);
   });
-  let hiddenSections = $derived(new Set(preferences.homeLayout.hidden));
+  // Not on Home: hidden by the reader, or off by default and not added.
+  let hiddenSections = $derived(
+    new Set(sections.map((o) => o.id).filter((id) => !isSectionVisible(preferences.homeLayout, id)))
+  );
   let visibleSectionIds = $derived(
     sections.map((o) => o.id).filter((id) => !hiddenSections.has(id))
   );
@@ -704,6 +719,11 @@
 
   function laneHasItems(id: string): boolean {
     switch (id) {
+      case HOME_SECTION.welcome:
+      case HOME_SECTION.magazine:
+        return true;
+      case HOME_SECTION.highlights:
+        return highlightReviewStore.hasHighlights;
       case HOME_SECTION.continue:
         return continueItems.length > 0;
       case HOME_SECTION.backAgain:
@@ -713,7 +733,7 @@
       case HOME_SECTION.watching:
         return watchedSaves.length > 0;
       case HOME_SECTION.follows:
-        return followItems.length > 0;
+        return askForFollows || followItems.length > 0;
       case HOME_SECTION.random:
         return randomItems.length > 0;
       case HOME_SECTION.recent:
@@ -724,8 +744,13 @@
         return roomLaneById.has(id) || collectionLaneById.has(id) || channelLaneById.has(id);
     }
   }
-  // There is something to read, but the reader has hidden every lane holding it.
-  let allLanesHidden = $derived(hasAnyLane && !visibleSectionIds.some(laneHasItems));
+  // "Show more": what isn't on Home but has something to show, in Home's order,
+  // each previewed with a way to add it. A section the reader hid lands here
+  // too, so a dismissed welcome tour can be found again.
+  let moreSections = $derived(
+    sections.filter((o) => hiddenSections.has(o.id) && laneHasItems(o.id))
+  );
+  let showMore = $state(false);
 
   let customizeOpen = $state(false);
 
@@ -744,17 +769,17 @@
 
   function reorderSections(order: string[]) {
     saveLayout({
+      ...preferences.homeLayout,
       order: mergeHomeOrder(preferences.homeLayout.order, order),
-      hidden: preferences.homeLayout.hidden,
     });
   }
 
   function toggleSection(id: string) {
-    const hidden = preferences.homeLayout.hidden;
-    saveLayout({
-      order: preferences.homeLayout.order,
-      hidden: hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id],
-    });
+    saveLayout(setSectionVisible(preferences.homeLayout, id, hiddenSections.has(id)));
+  }
+
+  function openWelcome() {
+    reader.openReader({ type: 'article', item: welcomeArticle(), key: WELCOME_KEY });
   }
 
   // --- Reader stack (shared with the saved list) ---
@@ -919,6 +944,7 @@
   // Keep in step with homeSection below: the snapshot is that, as data.
   function snapshotSectionFor(id: string): SnapshotSection | null {
     switch (id) {
+      case HOME_SECTION.welcome:
       case HOME_SECTION.highlights:
       case HOME_SECTION.magazine:
       case HOME_SECTION.connections:
@@ -1057,7 +1083,12 @@
 {/snippet}
 
 {#snippet homeSection(id: string)}
-  {#if id === HOME_SECTION.highlights}
+  {#if id === HOME_SECTION.welcome}
+    <HomeWelcome
+      onOpen={openWelcome}
+      onDismiss={hiddenSections.has(id) ? undefined : () => toggleSection(id)}
+    />
+  {:else if id === HOME_SECTION.highlights}
     <HighlightReviewCard />
   {:else if id === HOME_SECTION.magazine}
     <MagazineRail
@@ -1117,7 +1148,9 @@
     {/if}
   {:else if id === HOME_SECTION.follows}
     {#if askForFollows}
-      <HomeFollowsAsk onDismiss={() => toggleSection(HOME_SECTION.follows)} />
+      <HomeFollowsAsk
+        onDismiss={hiddenSections.has(id) ? undefined : () => toggleSection(HOME_SECTION.follows)}
+      />
     {:else if followItems.length > 0}
       <HomeLane
         title="Shared by people you follow"
@@ -1272,13 +1305,16 @@
         <HomeLane title="Random picks" icon="layers" items={[]} loading onOpen={() => {}} />
       {/if}
     {:else if isFirstRun}
+      {#if !hiddenSections.has(HOME_SECTION.welcome)}
+        {@render homeSection(HOME_SECTION.welcome)}
+      {/if}
+      <!-- The follows start belongs to the first run whether or not its lane is
+           on Home yet; only an explicit hide drops it. -->
       <HomeFirstRun
-        showFollows={!hiddenSections.has(HOME_SECTION.follows)}
+        showFollows={!preferences.homeLayout.hidden.includes(HOME_SECTION.follows)}
         onOpenFollowLink={openFollowLinkItem}
         onAddFeed={() => sidebarStore.openAddFeedModal()}
         onAddHandle={() => sidebarStore.openAddHandleModal()}
-        onOpenWelcome={() =>
-          reader.openReader({ type: 'article', item: welcomeArticle(), key: WELCOME_KEY })}
       />
     {:else}
       <!-- In the reader's order (Customize). Highlights and the daily magazine work
@@ -1291,6 +1327,37 @@
       <!-- After the lanes, so arriving late moves nothing above it: the sites the
            reader keeps saving from, to follow. Renders itself only when there are some. -->
       <HomeSiteSuggestions />
+
+      {#if moreSections.length > 0}
+        <section class="more" aria-label="More for Home">
+          {#if showMore}
+            {#each moreSections as section (section.id)}
+              <div class="more-section">
+                {@render homeSection(section.id)}
+                <button type="button" class="more-add" onclick={() => toggleSection(section.id)}>
+                  <Icon name="plus" size={14} />
+                  Add {section.label} to Home
+                </button>
+              </div>
+            {/each}
+            <button type="button" class="more-toggle" onclick={() => (showMore = false)}>
+              Show less
+              <Icon name="chevron-up" size={16} />
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="more-toggle"
+              aria-expanded="false"
+              onclick={() => (showMore = true)}
+            >
+              Show more
+              <span class="more-names">{moreSections.map((o) => o.label).join(', ')}</span>
+              <Icon name="chevron-down" size={16} />
+            </button>
+          {/if}
+        </section>
+      {/if}
 
       {#if !hasAnyLane}
         {#if subscriptionsStore.subscriptions.length === 0}
@@ -1312,13 +1379,6 @@
             icon="📚"
           />
         {/if}
-      {:else if allLanesHidden}
-        <p class="all-hidden">
-          Every lane is hidden.
-          <button type="button" class="link-button" onclick={() => (customizeOpen = true)}>
-            Customize Home
-          </button>
-        </p>
       {/if}
     {/if}
   </div>
@@ -1564,8 +1624,7 @@
     background: var(--color-bg-secondary);
   }
 
-  .customize-button:focus-visible,
-  .link-button:focus-visible {
+  .customize-button:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
   }
@@ -1575,23 +1634,83 @@
     margin: 0.75rem 0.25rem 0;
   }
 
-  .all-hidden {
-    margin: 2rem 0;
-    text-align: center;
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
+  /* Below the lanes, quiet: one line naming what else Home could show, then
+     each previewed with its own way onto Home. */
+  .more {
+    margin: 2rem 0 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
   }
 
-  .link-button {
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--color-primary);
+  .more-section + .more-section {
+    margin-top: 1.5rem;
+  }
+
+  .more-toggle,
+  .more-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
     font: inherit;
+    background: none;
+    border: none;
     cursor: pointer;
   }
 
-  .link-button:hover {
-    text-decoration: underline;
+  .more-toggle {
+    max-width: 100%;
+    padding: 0.25rem;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+  }
+
+  .more-section ~ .more-toggle {
+    margin-top: 1.5rem;
+  }
+
+  .more-names {
+    overflow: hidden;
+    font-weight: var(--weight-regular);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .more-names::before {
+    content: '· ';
+  }
+
+  .more-add {
+    margin: 0.5rem 0.25rem 0;
+    padding: 0.375rem 0.625rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-primary);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    transition: background-color 0.15s ease;
+  }
+
+  @media (hover: hover) {
+    .more-toggle:hover {
+      color: var(--color-text);
+    }
+
+    .more-add:hover {
+      background: var(--color-bg-secondary);
+    }
+  }
+
+  .more-toggle:focus-visible,
+  .more-add:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .more-add {
+      transition: none;
+    }
   }
 </style>

@@ -25,11 +25,9 @@
     onOpenFollowLink: (link: FollowLink) => void;
     onAddFeed: () => void;
     onAddHandle: () => void;
-    /** Opens the welcome piece in the reader. */
-    onOpenWelcome: () => void;
   }
 
-  let { showFollows, onOpenFollowLink, onAddFeed, onAddHandle, onOpenWelcome }: Props = $props();
+  let { showFollows, onOpenFollowLink, onAddFeed, onAddHandle }: Props = $props();
 
   let showImportModal = $state(false);
 
@@ -44,22 +42,6 @@
 </script>
 
 <div class="first-run">
-  <button
-    type="button"
-    class="welcome"
-    aria-describedby="first-run-welcome-sub"
-    onclick={onOpenWelcome}
-  >
-    <span class="welcome-icon"><Icon name="book-open" size={20} /></span>
-    <span class="welcome-text">
-      <span class="welcome-title">New here? Start with a two-minute tour</span>
-      <span class="welcome-sub" id="first-run-welcome-sub"
-        >What Skyreader does, and a few good articles to try saving.</span
-      >
-    </span>
-    <Icon name="chevron-right" size={18} />
-  </button>
-
   <section class="save-first" aria-labelledby="first-run-save-title">
     <h2 id="first-run-save-title">Save something to read</h2>
     <p class="lede">Paste a link to any article to read it later.</p>
@@ -141,62 +123,6 @@
     min-width: 0;
     padding-top: 2rem;
     border-top: 1px solid var(--color-border);
-  }
-
-  /* The first thing on the page for someone new: a whole-row button in a
-     hairline box, flat, with the one blue on its title. */
-  .welcome {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    width: 100%;
-    max-width: 36rem;
-    margin: 0;
-    padding: 0.875rem 1rem;
-    font: inherit;
-    text-align: left;
-    color: var(--color-text-secondary);
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.15s ease;
-  }
-
-  @media (hover: hover) {
-    .welcome:hover {
-      background: var(--color-bg-secondary);
-    }
-  }
-
-  .welcome:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-  }
-
-  .welcome-icon {
-    display: inline-flex;
-    flex: none;
-    color: var(--color-primary);
-  }
-
-  .welcome-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-  }
-
-  .welcome-title {
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    color: var(--color-primary);
-  }
-
-  .welcome-sub {
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
   }
 
   h2 {
@@ -340,7 +266,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .welcome,
     .add-action,
     .feed-reader summary :global(.icon) {
       transition: none;
