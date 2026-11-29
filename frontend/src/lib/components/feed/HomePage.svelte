@@ -52,6 +52,7 @@
   import GuestModeBanner from '$lib/components/feed/GuestModeBanner.svelte';
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
+  import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
   import HomeFollowsStart from '$lib/components/feed/HomeFollowsStart.svelte';
   import HomeFollowsAsk from '$lib/components/feed/HomeFollowsAsk.svelte';
   import HomeSiteSuggestions from '$lib/components/feed/HomeSiteSuggestions.svelte';
@@ -1218,6 +1219,24 @@
       <!-- In the phone layout the toolbar strip is gone (mobile uses the bottom bar), so
            the button rides in the masthead there instead. -->
       <div class="masthead-customize">{@render customizeButton()}</div>
+
+      <!-- Saving stays one paste away after the first run's box is gone; + opens
+           the Add dialog for everything else (follow, import, upload). The first
+           run has its own, larger box, so not twice. -->
+      {#if !isFirstRun}
+        <div class="masthead-add">
+          <SaveLinkPanel compact placeholder="Paste a link to save it" />
+          <button
+            type="button"
+            class="masthead-add-more"
+            onclick={() => sidebarStore.openAddModal()}
+            aria-label="Add a source, import, or upload"
+            title="Add a source, import, or upload"
+          >
+            <Icon name="plus" size={16} />
+          </button>
+        </div>
+      {/if}
     </div>
 
     <!-- Renders itself only for a guest, and only until dismissed. -->
@@ -1427,7 +1446,8 @@
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 0.5rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
     padding: 1rem 0.25rem 0.875rem;
     margin-bottom: 0.875rem;
     border-bottom: 1px solid var(--color-border);
@@ -1437,7 +1457,56 @@
     display: none;
   }
 
+  /* The paste box opposite the greeting, as wide as a URL needs and no wider. */
+  .masthead-add {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    flex: 0 1 26rem;
+    min-width: 0;
+  }
+
+  .masthead-add :global(.panel) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .masthead-add-more {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    color: var(--color-text-secondary);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .masthead-add-more:hover {
+    color: var(--color-text);
+    border-color: var(--color-text-secondary);
+  }
+
+  .masthead-add-more:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
   @media (--shell-mobile) {
+    /* Under the greeting, the row's full width. */
+    .masthead-add {
+      flex-basis: 100%;
+      order: 3;
+    }
+
+    /* The bottom bar has its own +. */
+    .masthead-add-more {
+      display: none;
+    }
+
     .masthead-customize {
       display: block;
       flex-shrink: 0;
