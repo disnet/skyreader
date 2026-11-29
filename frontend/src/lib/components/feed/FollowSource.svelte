@@ -18,6 +18,7 @@
   import {
     findFollowing,
     followSiteKey,
+    isPageKey,
     foundSourceFrom,
     readFoundSource,
     writeFoundSource,
@@ -30,9 +31,12 @@
     url: string | null | undefined;
     /** What to call the site when it isn't a publication: its domain, say. */
     siteName: string;
+    /** The page's author or channel, named instead of the host where the host
+        is shared by everyone (a YouTube video, a GitHub repo). */
+    authorName?: string;
   }
 
-  let { url, siteName }: Props = $props();
+  let { url, siteName, authorName = '' }: Props = $props();
 
   let siteKey = $derived(followSiteKey(url));
   let found = $state<FoundSource | null>(null);
@@ -42,7 +46,10 @@
     siteKey ? findFollowing(subscriptionsStore.subscriptions, siteKey, found) : undefined
   );
 
-  let label = $derived(found?.publication?.name || siteName);
+  let label = $derived(
+    found?.publication?.name ||
+      (siteKey && isPageKey(siteKey) ? authorName || 'this source' : siteName)
+  );
 
   // Look the site up once per page. Following it already needs no lookup.
   $effect(() => {
@@ -66,7 +73,9 @@
         if (!stale) found = answer;
       })
       .catch(() => {
-        // A site that won't answer stays as it was; nothing to offer.
+        // A site that won't answer (blocking automated readers, say) offers
+        // nothing, and isn't asked again on every open.
+        writeFoundSource(key, 'failed');
       });
     return () => {
       stale = true;
@@ -105,7 +114,11 @@
 </script>
 
 {#if following}
-  <a class="follow-source following" href="/feeds?feed={following.id}">
+  <a
+    class="follow-source following"
+    href="/feeds?feed={following.id}"
+    aria-label={`Following ${following.customTitle || following.title}`}
+  >
     <Icon name="check" size={12} />
     Following
   </a>
@@ -168,6 +181,14 @@
     border-color: transparent;
     padding-left: 0;
     padding-right: 0;
+  }
+
+  /* A bigger target for a finger, same look. */
+  @media (hover: none) and (pointer: coarse) {
+    .follow-source {
+      padding-top: 0.3125rem;
+      padding-bottom: 0.3125rem;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

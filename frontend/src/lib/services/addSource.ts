@@ -36,7 +36,8 @@ export async function addWebFeed(
         try {
           await subscriptionsStore.update(id, {
             title: result.title,
-            siteUrl: result.siteUrl,
+            // Keep the site address given here when the feed names none.
+            siteUrl: result.siteUrl || options.siteUrl,
           });
         } catch {
           // Keep the stand-in title.

@@ -663,13 +663,15 @@
 
   // A save of a web page can offer to follow the site it came from (the title
   // area's Follow button). Not an upload, a PDF or a book: those have no site
-  // worth following, and discovering one would fetch the whole file.
+  // worth following (a book's link is a store page), and discovering one in a
+  // PDF or EPUB would fetch the whole file.
   let followableSave = $derived(
     readerItem.type === 'saved' &&
       readerItem.item.url &&
       readerItem.item.source !== 'upload' &&
       readerItem.item.contentType !== 'pdf' &&
-      readerItem.item.contentType !== 'epub'
+      readerItem.item.contentType !== 'epub' &&
+      readerItem.item.contentType !== 'book'
       ? readerItem.item
       : null
   );
@@ -2725,7 +2727,11 @@
             </span>
           {/if}
           {#if followableSave}
-            <FollowSource url={followableSave.url} siteName={siteDomain} />
+            <FollowSource
+              url={followableSave.url}
+              siteName={siteDomain}
+              authorName={followableSave.author ?? ''}
+            />
           {/if}
         </div>
         {#if rereading}

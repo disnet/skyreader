@@ -58,7 +58,7 @@
       {:else if isPhone}
         Or <a href={saveAnywhereHref}>save from any app's share menu</a>.
       {:else}
-        <a href={saveAnywhereHref}>More ways to save from anywhere</a>
+        <a href={saveAnywhereHref}>More ways to save from anywhere</a>.
       {/if}
       Coming from Pocket or Instapaper? <a href="/settings#saved">Import your saves</a>.
     </p>

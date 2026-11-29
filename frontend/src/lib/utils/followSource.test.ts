@@ -8,7 +8,9 @@ import {
   writeFoundSource,
   FOUND_TTL_MS,
   NONE_TTL_MS,
+  FAILED_TTL_MS,
   MAX_ENTRIES,
+  isPageKey,
 } from './followSource';
 import type { Subscription } from '$lib/types';
 
@@ -38,6 +40,16 @@ describe('followSiteKey', () => {
   it('keeps a writer apart on a platform that hosts many', () => {
     expect(followSiteKey('https://medium.com/@ada/some-post')).toBe('medium.com/@ada');
     expect(followSiteKey('https://medium.com/')).toBeNull();
+  });
+
+  it('keys a page on a host shared by everyone by the page itself', () => {
+    const a = followSiteKey('https://www.youtube.com/watch?v=one');
+    const b = followSiteKey('https://www.youtube.com/watch?v=two');
+    expect(a).not.toBe(b);
+    expect(isPageKey(a!)).toBe(true);
+    expect(isPageKey(followSiteKey('https://substack.com/home/post/p-123')!)).toBe(true);
+    expect(isPageKey(followSiteKey('https://medium.com/p/abc123')!)).toBe(true);
+    expect(isPageKey(followSiteKey('https://example.com/a')!)).toBe(false);
   });
 
   it('has no key for what is not a web page', () => {
@@ -115,6 +127,28 @@ describe('findFollowing', () => {
     ).toBe(s);
   });
 
+  it('matches the found feed however its scheme or host is spelled', () => {
+    const s = sub({ feedUrl: 'http://Feeds.Example.net/blog' });
+    expect(
+      findFollowing([s], 'example.com', {
+        publication: null,
+        feedUrl: 'https://feeds.example.net/blog',
+      })
+    ).toBe(s);
+  });
+
+  it("doesn't take one channel on a shared host for the host", () => {
+    const s = sub({
+      feedUrl: 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1',
+      siteUrl: 'https://www.youtube.com/channel/UC1',
+    });
+    expect(findFollowing([s], followSiteKey('https://www.youtube.com/watch?v=x')!)).toBeUndefined();
+    const bsky = sub({ feedUrl: 'https://bsky.app/profile/did:plc:alice/rss' });
+    expect(
+      findFollowing([bsky], followSiteKey('https://bsky.app/profile/bob.com/post/1')!)
+    ).toBeUndefined();
+  });
+
   it("doesn't take one writer on a shared platform for another", () => {
     const s = sub({ siteUrl: 'https://medium.com/@bob' });
     expect(findFollowing([s], 'medium.com/@ada')).toBeUndefined();
@@ -143,6 +177,20 @@ describe('found-source memory', () => {
     const storage = memoryStorage();
     for (let i = 0; i <= MAX_ENTRIES; i++) writeFoundSource(`s${i}.example`, found, i, storage);
     expect(readFoundSource('s0.example', MAX_ENTRIES, storage)).toBeUndefined();
+    expect(readFoundSource(`s${MAX_ENTRIES}.example`, MAX_ENTRIES, storage)).toEqual(found);
+  });
+
+  it('remembers a failed lookup for a few hours', () => {
+    const storage = memoryStorage();
+    writeFoundSource('blocked.example', 'failed', 0, storage);
+    expect(readFoundSource('blocked.example', FAILED_TTL_MS - 1, storage)).toEqual(none);
+    expect(readFoundSource('blocked.example', FAILED_TTL_MS + 1, storage)).toBeUndefined();
+  });
+
+  it('drops a junk entry rather than failing on it', () => {
+    const storage = memoryStorage();
+    storage.setItem('skyreader-follow-source:v1', JSON.stringify({ 'bad.example': null }));
+    for (let i = 0; i <= MAX_ENTRIES; i++) writeFoundSource(`s${i}.example`, found, i, storage);
     expect(readFoundSource(`s${MAX_ENTRIES}.example`, MAX_ENTRIES, storage)).toEqual(found);
   });
 
