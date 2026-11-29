@@ -28,10 +28,41 @@ test("a new account's Home leads with saving, and folds the feed options away", 
   await expect(authedPage.getByRole('button', { name: 'Import OPML' })).toBeVisible();
 });
 
+test('the welcome tour stays on top of Home until dismissed, and Show more brings it back', async ({
+  authedPage,
+  testUser,
+}) => {
+  await seedSavedArticle(testUser, { url: 'https://example.com/kept', title: 'A Kept Piece' });
+  await authedPage.goto('/home');
+  const tour = authedPage.getByRole('button', { name: 'New here? Start with a two-minute tour' });
+  await expect(tour).toBeVisible({ timeout: 15_000 });
+  await expect(authedPage.getByText('A Kept Piece').first()).toBeVisible();
+
+  // Skyreader's suggestions wait under Show more rather than filling Home.
+  const more = authedPage.getByRole('region', { name: 'More for Home' });
+  await expect(more.getByRole('button', { name: /^Show more/ })).toContainText('Random picks');
+  await expect(authedPage.getByRole('region', { name: 'Random picks' })).toHaveCount(0);
+  if (SHOTS)
+    await authedPage.screenshot({ path: `${SHOTS}/home-welcome-lanes.png`, fullPage: true });
+
+  await authedPage.getByRole('button', { name: 'Dismiss the welcome tour' }).click();
+  await expect(tour).toHaveCount(0);
+  await authedPage.reload();
+  await expect(authedPage.getByText('A Kept Piece').first()).toBeVisible({ timeout: 15_000 });
+  await expect(tour).toHaveCount(0);
+
+  await more.getByRole('button', { name: /^Show more/ }).click();
+  await expect(tour).toBeVisible();
+  await expect(authedPage.getByRole('button', { name: 'Dismiss the welcome tour' })).toHaveCount(0);
+  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/home-show-more.png`, fullPage: true });
+  await more.getByRole('button', { name: 'Add Welcome tour to Home' }).click();
+  await expect(authedPage.getByRole('button', { name: 'Dismiss the welcome tour' })).toBeVisible();
+});
+
 test('the welcome tour opens in the reader, and its links offer Save', async ({ authedPage }) => {
   await authedPage.goto('/home');
   await authedPage
-    .getByRole('button', { name: 'Start with a two-minute tour' })
+    .getByRole('button', { name: 'New here? Start with a two-minute tour' })
     .click({ timeout: 15_000 });
   const reader = authedPage.locator('.reader-overlay');
   await expect(reader.locator('.reader-title')).toHaveText('Welcome to Skyreader');

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { seedSavedArticle, type TestUser } from './seed';
+import { addToHome } from './home';
 
 // Fullscreen paged reading is a touch surface, and the rule these tests pin down is
 // that a *tap* is never a page turn: taps belong to the text (selection, links,
@@ -611,6 +612,7 @@ test.describe('Paged reader interactions', () => {
     }
 
     await authedPage.goto('/home');
+    await addToHome(authedPage, 'Daily magazine');
     await authedPage.getByRole('button', { name: 'Generate issue' }).click({ timeout: 15_000 });
     await expect(authedPage).toHaveURL(/\/daily$/);
     await expect(authedPage.locator('.issue-article')).toHaveCount(2, { timeout: 15_000 });

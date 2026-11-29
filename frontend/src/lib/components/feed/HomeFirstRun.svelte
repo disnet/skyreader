@@ -25,11 +25,9 @@
     onOpenFollowLink: (link: FollowLink) => void;
     onAddFeed: () => void;
     onAddHandle: () => void;
-    /** Opens the welcome piece in the reader. */
-    onOpenWelcome: () => void;
   }
 
-  let { showFollows, onOpenFollowLink, onAddFeed, onAddHandle, onOpenWelcome }: Props = $props();
+  let { showFollows, onOpenFollowLink, onAddFeed, onAddHandle }: Props = $props();
 
   let showImportModal = $state(false);
 
@@ -44,13 +42,6 @@
 </script>
 
 <div class="first-run">
-  <p class="welcome">
-    New here?
-    <button type="button" class="welcome-link" onclick={onOpenWelcome}
-      >Start with a two-minute tour</button
-    >
-  </p>
-
   <section class="save-first" aria-labelledby="first-run-save-title">
     <h2 id="first-run-save-title">Save something to read</h2>
     <p class="lede">Paste a link to any article to read it later.</p>
@@ -132,32 +123,6 @@
     min-width: 0;
     padding-top: 2rem;
     border-top: 1px solid var(--color-border);
-  }
-
-  /* One quiet line above the box: a link in the one blue, nothing more. */
-  .welcome {
-    margin: 0 0 1rem;
-    font-size: var(--text-md);
-    color: var(--color-text-secondary);
-  }
-
-  .welcome-link {
-    padding: 0;
-    font: inherit;
-    color: var(--color-primary);
-    background: none;
-    border: none;
-    cursor: pointer;
-  }
-
-  .welcome-link:hover {
-    text-decoration: underline;
-  }
-
-  .welcome-link:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-    border-radius: 2px;
   }
 
   h2 {
