@@ -217,7 +217,6 @@ test.describe('From your follows', () => {
     await expect(follows.getByText('First Read')).toBeVisible({ timeout: 15_000 });
     await expect(follows.getByText('Maya Ortiz shared this')).toBeVisible();
     await expect(follows.getByText('“Start with this one.”')).toBeVisible();
-    await expect(authedPage.getByRole('button', { name: 'Add a site or RSS feed' })).toBeVisible();
   });
 
   test("leads an article's Discussion with the people you follow", async ({

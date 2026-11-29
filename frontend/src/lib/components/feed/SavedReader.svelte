@@ -91,6 +91,7 @@
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import OtherVersions from '$lib/components/feed/OtherVersions.svelte';
+  import FollowSource from '$lib/components/feed/FollowSource.svelte';
   import TouchSelectionBar from '$lib/components/feed/TouchSelectionBar.svelte';
   import HighlightHandles from '$lib/components/feed/HighlightHandles.svelte';
   import CommunityHighlightPopover from '$lib/components/feed/CommunityHighlightPopover.svelte';
@@ -658,6 +659,28 @@
       return linkPostArticle?.author ? `by ${linkPostArticle.author}` : '';
     }
     return getAuthorLabel(shownItem, authorProfile);
+  });
+
+  // A save of a web page can offer to follow the site it came from (the title
+  // area's Follow button). Not an upload, a PDF or a book: those have no site
+  // worth following (a book's link is a store page), and discovering one in a
+  // PDF or EPUB would fetch the whole file.
+  let followableSave = $derived(
+    readerItem.type === 'saved' &&
+      readerItem.item.url &&
+      readerItem.item.source !== 'upload' &&
+      readerItem.item.contentType !== 'pdf' &&
+      readerItem.item.contentType !== 'epub' &&
+      readerItem.item.contentType !== 'book'
+      ? readerItem.item
+      : null
+  );
+  let siteDomain = $derived.by(() => {
+    try {
+      return followableSave ? new URL(followableSave.url).hostname.replace(/^www\./, '') : '';
+    } catch {
+      return '';
+    }
   });
 
   // The bar's subtitle: the most specific source we know — the feed, then the
@@ -2702,6 +2725,13 @@
               <Icon name="clock" size={12} />
               {formatReadTime(readTimeMinutes)} read
             </span>
+          {/if}
+          {#if followableSave}
+            <FollowSource
+              url={followableSave.url}
+              siteName={siteDomain}
+              authorName={followableSave.author ?? ''}
+            />
           {/if}
         </div>
         {#if rereading}

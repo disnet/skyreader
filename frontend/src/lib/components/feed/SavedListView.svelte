@@ -4,6 +4,8 @@
   import SavedReader from './SavedReader.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
   import {
     feedViewStore,
     archiveSaves,
@@ -229,8 +231,13 @@
     {:else if feedViewStore.savedView === 'inbox'}
       <EmptyState
         title="Your Queue is empty"
-        description="Save an article, share, or document and it waits here to be read."
+        description="Paste a link to any article and it waits here to be read."
       />
+      {#if auth.isAuthenticated}
+        <div class="queue-paste">
+          <SaveLinkPanel inline />
+        </div>
+      {/if}
     {:else}
       <EmptyState
         title="Nothing archived yet"
@@ -247,6 +254,13 @@
 </div>
 
 <style>
+  /* The empty Queue's paste box, under its message. */
+  .queue-paste {
+    max-width: 32rem;
+    margin: -1.5rem auto 2rem;
+    padding: 0 1rem;
+  }
+
   .bookmark-list {
     display: flex;
     flex-direction: column;

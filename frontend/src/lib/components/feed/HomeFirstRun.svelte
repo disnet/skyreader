@@ -1,13 +1,22 @@
 <script lang="ts">
   // Home for an account with nothing in it yet: no sources, no saves. It leads
-  // with something to read (what your Bluesky follows are sharing), then offers
-  // to bring in what you already read, then suggestions. Portability is one
-  // line pointing at Settings, where the real controls live. The lanes take
-  // over as soon as there is a library to draw them from.
+  // with saving, since a link pasted in is something everyone already knows how
+  // to do, and the reader then follows the sites they keep saving from (the
+  // Follow button in the reader's title area). What your Bluesky follows are
+  // sharing comes second, as more to save. Bringing feeds over from another
+  // reader folds away under one line: it's the right first step only for people
+  // who already use one. The lanes take over as soon as there is a library.
+  import { browser } from '$app/environment';
   import Icon from '$lib/components/Icon.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
+  import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
   import SourcesDiscovery from '$lib/components/sources/SourcesDiscovery.svelte';
   import HomeFollowsStart from './HomeFollowsStart.svelte';
+  import {
+    CHROME_EXTENSION_URL,
+    FIREFOX_EXTENSION_URL,
+    saveAnywhereUrl,
+  } from '$lib/utils/saveAnywhere';
   import type { FollowLink } from '$lib/types';
 
   interface Props {
@@ -21,28 +30,62 @@
   let { showFollows, onOpenFollowLink, onAddFeed, onAddHandle }: Props = $props();
 
   let showImportModal = $state(false);
+
+  // The one other way to save that fits this device: the extension on a desktop
+  // browser that has one, the share sheet (set up in Settings) anywhere else.
+  const saveAnywhereHref = browser
+    ? saveAnywhereUrl(navigator.userAgent)
+    : '/settings#save-anywhere';
+  const saveAnywhereIsExtension =
+    saveAnywhereHref === CHROME_EXTENSION_URL || saveAnywhereHref === FIREFOX_EXTENSION_URL;
+  const isPhone = browser && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 </script>
 
-<div class="first-run" class:solo={!showFollows}>
+<div class="first-run">
+  <section class="save-first" aria-labelledby="first-run-save-title">
+    <h2 id="first-run-save-title">Save something to read</h2>
+    <p class="lede">Paste a link to any article to read it later.</p>
+    <SaveLinkPanel inline />
+    <p class="save-anywhere">
+      {#if saveAnywhereIsExtension}
+        Easily save from anywhere with the
+        <a href={saveAnywhereHref} target="_blank" rel="noopener noreferrer"
+          >{saveAnywhereHref === FIREFOX_EXTENSION_URL ? 'Firefox' : 'Chrome'} extension</a
+        >.
+      {:else if isPhone}
+        Easily save from any app with <a href={saveAnywhereHref}>its share menu</a>.
+      {:else}
+        <a href={saveAnywhereHref}>Easily save from anywhere</a>.
+      {/if}
+      Coming from Pocket or Instapaper? <a href="/settings#saved">Import your saves</a>.
+    </p>
+  </section>
+
   {#if showFollows}
     <div class="read-now">
-      <HomeFollowsStart onOpen={onOpenFollowLink} />
+      <HomeFollowsStart onOpen={onOpenFollowLink} limit={4} quiet />
     </div>
   {/if}
 
-  <aside class="build" aria-labelledby="first-run-add-title">
-    <h2 id="first-run-add-title">Bring in what you already read</h2>
-    <p class="lede">Sites, blogs, and Atmosphere publications, together in one calm list.</p>
+  <details class="feed-reader">
+    <summary>
+      <span>Coming from another feed reader?</span>
+      <Icon name="chevron-down" size={16} />
+    </summary>
+    <p class="lede">
+      Follow sites, blogs, and Atmosphere publications, and their new posts come to you in Feeds.
+      You can also follow a site from any article you save.
+    </p>
 
     <div class="add-actions">
       <button type="button" class="add-action" onclick={onAddFeed}>
         <Icon name="rss" size={16} />
-        <span class="label">Add a site or RSS feed</span>
+        <span class="label">Follow a site or RSS feed</span>
         <Icon name="chevron-right" size={16} />
       </button>
       <button type="button" class="add-action" onclick={onAddHandle}>
         <Icon name="at-sign" size={16} />
-        <span class="label">Add an Atmosphere publication</span>
+        <span class="label">Follow an Atmosphere publication</span>
         <Icon name="chevron-right" size={16} />
       </button>
       <button type="button" class="add-action" onclick={() => (showImportModal = true)}>
@@ -60,58 +103,26 @@
       What you follow stays private on Skyreader. Atmospheric sync makes it portable across the
       Atmosphere, and public. <a href="/settings#subscriptions">Turn it on in Settings</a>
     </p>
-  </aside>
+  </details>
 </div>
 
 <ImportOPMLModal open={showImportModal} onclose={() => (showImportModal = false)} />
 
 <style>
-  /* Two columns on a wide card: reading on the left (the wider share, since it's
-     the point), building the library on the right. Stacks below 1000px, reading
-     first. */
+  /* One column, in order of how likely each is to be a new reader's first
+     step: save, then what follows share, then (folded) bringing feeds over. */
   .first-run {
-    display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    gap: 2.5rem 3.5rem;
-    align-items: start;
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+    max-width: 44rem;
     padding: 0.75rem 0.25rem 1rem;
-  }
-
-  /* Follows hidden in Customize: the build column is all there is. */
-  .first-run.solo {
-    grid-template-columns: minmax(0, 1fr);
-    max-width: 40rem;
-  }
-
-  @media (max-width: 1000px) {
-    .first-run {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 2.75rem;
-    }
   }
 
   .read-now {
     min-width: 0;
-    max-width: 48rem;
-  }
-
-  .build {
-    min-width: 0;
-  }
-
-  /* On the wide layout the column reads as a side rail: a hairline, not a card. */
-  @media (min-width: 1001px) {
-    .first-run:not(.solo) .build {
-      padding-left: 2rem;
-      border-left: 1px solid var(--color-border);
-    }
-  }
-
-  @media (max-width: 1000px) {
-    .first-run:not(.solo) .build {
-      padding-top: 2rem;
-      border-top: 1px solid var(--color-border);
-    }
+    padding-top: 2rem;
+    border-top: 1px solid var(--color-border);
   }
 
   h2 {
@@ -124,15 +135,76 @@
 
   .lede {
     margin: 0 0 1rem;
-    max-width: 42ch;
+    max-width: 52ch;
     font-size: var(--text-md);
     line-height: var(--leading-normal);
     color: var(--color-text-secondary);
   }
 
+  .save-anywhere {
+    margin: 0.875rem 0 0;
+    max-width: 60ch;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    color: var(--color-text-secondary);
+  }
+
+  .save-anywhere a,
+  .ownership a {
+    color: var(--color-primary);
+    text-underline-offset: 2px;
+  }
+
+  /* Folded: a single quiet line under a hairline, like a section that's there
+     when it's wanted. */
+  .feed-reader {
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .feed-reader summary {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: fit-content;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .feed-reader summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .feed-reader summary:hover {
+    color: var(--color-text);
+  }
+
+  .feed-reader summary:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .feed-reader summary :global(.icon) {
+    transition: transform 0.15s ease;
+  }
+
+  .feed-reader[open] summary :global(.icon) {
+    transform: rotate(180deg);
+  }
+
+  .feed-reader[open] summary {
+    margin-bottom: 0.75rem;
+    color: var(--color-text);
+  }
+
   .add-actions {
     display: flex;
     flex-direction: column;
+    max-width: 28rem;
     border: 1px solid var(--color-border);
     border-radius: 8px;
     overflow: hidden;
@@ -193,13 +265,9 @@
     color: var(--color-text-secondary);
   }
 
-  .ownership a {
-    color: var(--color-primary);
-    text-underline-offset: 2px;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .add-action {
+    .add-action,
+    .feed-reader summary :global(.icon) {
       transition: none;
     }
   }

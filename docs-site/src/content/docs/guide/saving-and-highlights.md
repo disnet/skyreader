@@ -13,6 +13,8 @@ Everything you save lands in your Library, at the top of your **Queue**. Saves k
 
 ![The Queue: articles kept with their full text, newest first](../../../assets/screenshots/saved.png)
 
+Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
+
 Saves are **private to Skyreader** by default. Nothing is published unless you [back your saves with Semble or Margin](#backing-your-saves-with-semble-or-margin).
 
 ### Filing a save

@@ -21,6 +21,14 @@ A feed you add starts with its newest 10 articles unread. Its older ones are the
 
 A paid or member-only feed (Patreon, Supercast, a link with a personal key in it) is meant for you alone. If you have Atmospheric sync on, which makes your feed list public, Skyreader asks before publishing a link like that and lets you keep that one feed private. An OPML import keeps such feeds private without asking. See [Private feeds](/your-data/#private-feeds).
 
+## Follow a site from an article you saved
+
+You don't have to hunt for feeds. Open an article you saved, and if its site can be followed, **Follow** and the site's name appear in the line under its title, after the date. One tap and that site's new posts come to you in **Feeds**. Afterwards the same place reads **Following**, which opens the site in Feeds.
+
+When the site publishes on the Atmosphere (a standard.site publication, from apps like Leaflet), Skyreader follows the publication rather than its RSS feed, since it usually carries the full text. When Skyreader finds nothing to follow, nothing extra shows.
+
+It's offered on saved web pages, not on PDFs, books, or uploads. To follow a site you haven't saved anything from, use [Add a feed](#add-a-feed).
+
 ## Follow a person
 
 The **Atmosphere** tab follows an Atmosphere account (Bluesky, Blacksky, and others). Search by handle or name, pick the account, and Skyreader finds their standard.site publications for you to subscribe to.
