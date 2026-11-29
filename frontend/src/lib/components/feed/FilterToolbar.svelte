@@ -313,7 +313,7 @@
     </button>
   {/if}
 
-  <!-- One per site: each source's newest post, with a count of the rest. Only
+  <!-- Group by site: each source's newest post, with a count of the rest. Only
        where sources mix (utils/onePerSite.ts). -->
   {#if feedViewStore.canFoldOnePerSite}
     <button
@@ -325,7 +325,7 @@
       <span class="row-icon" class:on={preferences.feedsOnePerSite}
         ><Icon name="layers" size={18} /></span
       >
-      <span class="row-label">One per site</span>
+      <span class="row-label">Group by site</span>
       <span class="row-check" aria-hidden="true">
         {#if preferences.feedsOnePerSite}<Icon name="check" size={16} />{/if}
       </span>

@@ -141,7 +141,7 @@ interface PreferencesState {
   // on for an account (most accounts that reach a fresh device are older than
   // the setting, and a new one has no sources to count yet) and off for a guest.
   unreadCounts: boolean | null;
-  // Feeds' "One per site": each source shows only its newest post in a list
+  // Feeds' "Group by site": each source shows only its newest post in a list
   // that mixes sources (utils/onePerSite.ts). Device-local, like the toolbar.
   feedsOnePerSite: boolean;
   // "Ask an agent" in the reader's Share menu: the one-tap agent ('off' hides

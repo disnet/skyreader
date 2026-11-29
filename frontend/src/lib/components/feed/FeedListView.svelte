@@ -61,7 +61,7 @@
     return subs[0];
   }
 
-  // "One per site" folded the rest of this row's source: where its own view is.
+  // "Group by site" folded the rest of this row's source: where its own view is.
   function moreFrom(item: RiverItem): { count: number; href: string; name: string } | null {
     const count = feedViewStore.moreFromSource(item.key);
     if (count === 0) return null;
@@ -507,7 +507,7 @@
     scroll-margin-top: 0.5rem;
   }
 
-  /* One per site: a quiet line under the source's newest post. */
+  /* Group by site: a quiet line under the source's newest post. */
   .more-from-site {
     display: block;
     padding: 0.25rem 1rem 0.375rem;

@@ -81,7 +81,7 @@ test.describe('New from what you follow', () => {
     await expect(sourceRow.locator('.nav-count')).toHaveCount(0);
   });
 
-  test('One per site folds a busy source to its newest post', async ({ authedPage, testUser }) => {
+  test('Group by site folds a busy source to its newest post', async ({ authedPage, testUser }) => {
     await seedSubscription(testUser, { feedUrl: FEED_URL, title: FEED_TITLE });
     await seedFeedItems(
       FEED_URL,
@@ -100,7 +100,7 @@ test.describe('New from what you follow', () => {
 
     await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
     const menu = authedPage.getByRole('dialog', { name: 'Filter' });
-    const fold = menu.getByRole('switch', { name: 'One per site' });
+    const fold = menu.getByRole('switch', { name: 'Group by site' });
     await fold.click();
     await expect(fold).toHaveAttribute('aria-checked', 'true');
     await authedPage.keyboard.press('Escape');

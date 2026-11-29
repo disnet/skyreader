@@ -1,4 +1,4 @@
-// Feeds' "One per site": each source shows only its first post in the list's
+// Feeds' "Group by site": each source shows only its first post in the list's
 // order (the newest, unless the list is sorted oldest first), with a count of
 // the rest. A site that posts ten times a day then takes one row like a site
 // that posts once a month. Links people shared and saves from the Library
