@@ -4,8 +4,8 @@
    * together. A row goes to its passage (where the highlight's own toolbar
    * takes over); ticking rows offers what makes sense for several at once:
    * one Bluesky post of up to four, a copy of the lot, making them public on
-   * Margin or private again, removing them. Each row carries a labelled Public
-   * switch for just that one. It only lists and reports; the
+   * Margin or private again, removing them. Each row carries a Public switch,
+   * a lock or globe in its knob, for just that one. It only lists and reports; the
    * reader does the work.
    */
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -162,7 +162,6 @@
           {@const canChange = shown ? !!onprivate : !!onpublic}
           {@const why = visibilityTitle(hl.id)}
           <label class="rh-visibility" class:disabled={!canChange} title={why}>
-            <span class="rh-visibility-label" aria-hidden="true">Public</span>
             <span class="rh-switch" class:on={shown}>
               <input
                 type="checkbox"
@@ -342,27 +341,20 @@
     background: var(--color-bg-secondary, #f5f5f5);
   }
 
-  /* The word and the switch together, level with the quote's first line; the
-     whole label is the target. */
+  /* The switch, level with the quote's first line, in a target bigger than it. */
   .rh-visibility {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    justify-content: center;
     min-height: 2rem;
     margin: 0.2rem 0.6rem 0 0;
     padding: 0 0.15rem;
-    font-size: var(--text-xs, 0.75rem);
-    color: var(--color-text-secondary);
     cursor: pointer;
   }
 
   .rh-visibility.disabled {
     cursor: default;
-  }
-
-  .rh-visibility.disabled .rh-visibility-label {
-    opacity: 0.6;
   }
 
   .rh-switch {
