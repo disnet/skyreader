@@ -362,7 +362,7 @@ export function createFakePds(
         throw error('InvalidRequest', 'spaceType and policy required');
       }
       const policy = normalizePolicy(body.policy);
-      const uri = `at://${did}/space/${body.spaceType}/${body.skey ?? next()}`;
+      const uri = `at:space/${did}/${body.spaceType}/${body.skey ?? next()}`;
       if (spaces.has(uri)) throw error('SpaceAlreadyExists', 'already exists');
       spaces.set(uri, { authority: did, policy, members: new Map() });
       return { space: uri };

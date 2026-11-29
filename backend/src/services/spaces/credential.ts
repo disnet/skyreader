@@ -99,7 +99,7 @@ export interface ExchangeCredentialInput {
   authorityPdsUrl: string;
   /** The single-use delegation token from leg 1. */
   delegationToken: string;
-  /** `at://…/space/…` reference. */
+  /** `at:space/…` reference. */
   space: string;
   /** The key the credential gets bound to. */
   key: SpaceSigningKey;

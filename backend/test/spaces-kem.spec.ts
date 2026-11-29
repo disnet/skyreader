@@ -24,7 +24,8 @@ import { recordCid } from '../src/services/archive/dag-cbor';
 // @noble/hashes and plain strings rather than WebCrypto and structured-headers,
 // so it is an independent implementation, and VECTOR pins both to what
 // @atproto/space's own `decapsulate`, `formatMacRequest` and
-// `createRecordMacHeaders` produce at that version.
+// `createRecordMacHeaders` produce at 0.0.0-spaces-alpha-20261124235736, where
+// the covered record uri takes the `at:space/` form (the MAC itself is unchanged).
 
 const VECTOR = {
   authorPrivateKey: '11'.repeat(32),
@@ -35,14 +36,14 @@ const VECTOR = {
   secret: '19ac581c03a25905d77bbcad0b8f9b3eca96089a62b7e7d2984a502a913516d1',
   request:
     'mac=("atproto-space-record";sf);keyid="did:key:zDnaex62me84JZnkEzmeYRa8FCLNe7y1asoSwBMK26GBYpL7c";tag="atproto-space-record"',
-  uri: 'at://did:plc:spaceproto/space/app.skyreader.space.saved/self/did:plc:spaceproto/app.skyreader.feed.saved/3kabc',
+  uri: 'at:space/did:plc:spaceproto/app.skyreader.space.saved/self/did:plc:spaceproto/app.skyreader.feed.saved/3kabc',
   cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
   headers: {
     'atproto-space-record':
-      'uri="at://did:plc:spaceproto/space/app.skyreader.space.saved/self/did:plc:spaceproto/app.skyreader.feed.saved/3kabc", cid="bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"',
+      'uri="at:space/did:plc:spaceproto/app.skyreader.space.saved/self/did:plc:spaceproto/app.skyreader.feed.saved/3kabc", cid="bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"',
     'signature-input':
       'mac=("atproto-space-record";sf);keyid="did:key:zDnaex62me84JZnkEzmeYRa8FCLNe7y1asoSwBMK26GBYpL7c";tag="atproto-space-record"',
-    signature: 'mac=:ncw+wBv2k0u6IWVo9Uyx58bJ5Esf7dDwy3hSawTIyag=:',
+    signature: 'mac=:XTi6z1xeqPwpWBa8KSpyubGBUL5EESzq07v5/NPWkVo=:',
   },
 };
 

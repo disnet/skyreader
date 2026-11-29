@@ -34,6 +34,9 @@ export const SAVED_COLLECTION = 'app.skyreader.feed.saved';
  */
 export const SAVED_SPACE_PERMISSION_SET = 'app.skyreader.space.savedAccess';
 
+/** What tells a space URI apart from a public `at://` one. */
+export const SPACE_URI_PREFIX = 'at:space/';
+
 export interface SpaceRef {
   /** DID of the space authority. For a personal space this is the user's own DID. */
   authority: string;
@@ -41,13 +44,17 @@ export interface SpaceRef {
   type: string;
   /** Space key. */
   skey: string;
-  /** The canonical `at://…/space/…` reference. */
+  /** The canonical `at:space/…` reference. */
   uri: string;
 }
 
-/** `at://{authority}/space/{type}/{skey}` — the alpha's space-ref string format. */
+/**
+ * `at:space/{authority}/{type}/{skey}`: the space-ref string format since
+ * `0.0.0-spaces-alpha-20261124235736` (proposals#146). It was
+ * `at://{authority}/space/{type}/{skey}` before, which hosts now refuse.
+ */
 export function formatSpaceRef(authority: string, type: string, skey: string): string {
-  return `at://${authority}/space/${type}/${skey}`;
+  return `${SPACE_URI_PREFIX}${authority}/${type}/${skey}`;
 }
 
 /** The saved-articles space owned by (and hosted for) `did`. */
@@ -55,16 +62,20 @@ export function savedSpaceRef(did: string): string {
   return formatSpaceRef(did, SAVED_SPACE_TYPE, SAVED_SPACE_SKEY);
 }
 
-/** Parse a space-ref, returning null when it isn't one. */
+/**
+ * Parse a space-ref, returning null when it isn't one. New form only: the old
+ * `at://…/space/…` form survives only inside alpha-era record values, and the
+ * spike's records embed no space URIs.
+ */
 export function parseSpaceRef(uri: string): SpaceRef | null {
-  const match = /^at:\/\/(did:[^/]+)\/space\/([^/]+)\/([^/]+)$/.exec(uri);
+  const match = /^at:space\/(did:[^/]+)\/([^/]+)\/([^/]+)$/.exec(uri);
   if (!match) return null;
   return { authority: match[1], type: match[2], skey: match[3], uri };
 }
 
 /**
  * Address of a single record inside a space:
- * `at://{authority}/space/{type}/{skey}/{authorDid}/{collection}/{rkey}`.
+ * `at:space/{authority}/{type}/{skey}/{authorDid}/{collection}/{rkey}`.
  */
 export function spaceRecordUri(
   space: string,

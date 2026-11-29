@@ -182,7 +182,7 @@ describe('spaces mirror — best effort with the flag on', () => {
         throw new SpaceXrpcError('No such space', 'SpaceNotFound', 400);
       }
       if (endpoint === 'com.atproto.space.createSpace') {
-        return { uri: `at://${DID}/space/app.skyreader.space.saved/self` } as T;
+        return { uri: `at:space/${DID}/app.skyreader.space.saved/self` } as T;
       }
       throw new Error(`Unexpected endpoint: ${endpoint}`);
     };
@@ -196,7 +196,7 @@ describe('spaces mirror — best effort with the flag on', () => {
       expiresAt: Date.now() + 3_600_000,
     };
 
-    const expected = `at://${DID}/space/app.skyreader.space.saved/self`;
+    const expected = `at:space/${DID}/app.skyreader.space.saved/self`;
     expect(await mirror.ensureSavedSpace(session, new SpacesClient(call))).toBe(expected);
     expect(endpoints).toHaveLength(2);
 
@@ -233,7 +233,7 @@ describe('spaces mirror — best effort with the flag on', () => {
     dpopPrivateKey: JSON.stringify({ kty: 'EC' }),
     expiresAt: Date.now() + 3_600_000,
   };
-  const SPACE = `at://${DID}/space/app.skyreader.space.saved/self`;
+  const SPACE = `at:space/${DID}/app.skyreader.space.saved/self`;
 
   it('treats SpaceAlreadyExists from a concurrent create as success', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});

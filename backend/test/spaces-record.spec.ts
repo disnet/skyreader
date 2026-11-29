@@ -131,9 +131,9 @@ describe('savedRowToSpaceRecord', () => {
 });
 
 describe('space refs', () => {
-  it('formats and parses the alpha space-ref shape', () => {
+  it('formats and parses the at:space/ space-ref shape', () => {
     const ref = savedSpaceRef(DID);
-    expect(ref).toBe(`at://${DID}/space/app.skyreader.space.saved/self`);
+    expect(ref).toBe(`at:space/${DID}/app.skyreader.space.saved/self`);
 
     const parsed = parseSpaceRef(ref);
     expect(parsed).toEqual({
@@ -149,9 +149,17 @@ describe('space refs', () => {
     expect(parseSpaceRef('not-a-uri')).toBeNull();
   });
 
+  it('rejects the pre-Nov 24 form, a handle authority, and a record uri', () => {
+    expect(parseSpaceRef(`at://${DID}/space/app.skyreader.space.saved/self`)).toBeNull();
+    expect(parseSpaceRef('at:space/alice.test/app.skyreader.space.saved/self')).toBeNull();
+    expect(
+      parseSpaceRef(`at:space/${DID}/app.skyreader.space.saved/self/${DID}/${SAVED_COLLECTION}/r1`)
+    ).toBeNull();
+  });
+
   it('addresses a record inside a space', () => {
     expect(spaceRecordUri(formatSpaceRef(DID, 'x.y.z', 'self'), DID, SAVED_COLLECTION, 'r1')).toBe(
-      `at://${DID}/space/x.y.z/self/${DID}/${SAVED_COLLECTION}/r1`
+      `at:space/${DID}/x.y.z/self/${DID}/${SAVED_COLLECTION}/r1`
     );
   });
 });

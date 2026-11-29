@@ -14,14 +14,14 @@ a protocol question, not a "does the script work" question.
 
 ## Pinned versions
 
-| Artifact         | Version / ref                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------- |
-| `@atproto/api`   | `0.0.0-spaces-alpha-20261029171913` (npm tag `alpha`; first read at `…20260818163953`)            |
-| `@atproto/space` | `0.0.0-spaces-alpha-20261112204144`                                                               |
-| `@atproto/pds`   | `0.0.0-spaces-alpha-20261029171913`; Nov 12 shapes from the migration notes, not the source       |
-| Reference app    | `bluesky-social/bulletin`, `main`, read 2026-08-23 (not re-read for the October update)           |
-| Proposal         | `bluesky-social/proposals` `0016-permissioned-data`                                               |
-| PDS image        | `ghcr.io/bluesky-social/atproto:pds-spaces-alpha` (digest not pinned — fill in on first live run) |
+| Artifact         | Version / ref                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `@atproto/api`   | `0.0.0-spaces-alpha-20261029171913` (npm tag `alpha`; first read at `…20260818163953`)                     |
+| `@atproto/space` | `0.0.0-spaces-alpha-20261124235736` (MAC and credential signature re-checked; ported at `…20261112204144`) |
+| `@atproto/pds`   | `0.0.0-spaces-alpha-20261029171913`; Nov 12 and Nov 24 shapes from the migration notes, not the source     |
+| Reference app    | `bluesky-social/bulletin`, `main`, read 2026-08-23 (not re-read for the October update)                    |
+| Proposal         | `bluesky-social/proposals` `0016-permissioned-data`                                                        |
+| PDS image        | `ghcr.io/bluesky-social/atproto:pds-spaces-alpha` (digest not pinned — fill in on first live run)          |
 
 The alpha updates on Thursdays with breaking changes, so treat every shape below
 as accurate for that snapshot and nothing later. The spike was first written
@@ -29,10 +29,10 @@ against `…20260818163953`; what changed since is listed at the end
 ([through Oct 1](#what-changed-through-20261001173819),
 [Oct 22](#what-changed-in-20261022141228),
 [Oct 29](#what-changed-in-20261029171913),
-[Nov 5 and Nov 12](#what-changed-in-20261105160032-and-20261112204144)), and the
-client, tests and fake PDS follow the Nov 12 shape. Bluesky's Nov 12 forum post calls
-it probably the last breaking change before beta, except perhaps the space URI
-format (likely `at:space/…`, pending IETF feedback the week of Nov 16).
+[Nov 5 and Nov 12](#what-changed-in-20261105160032-and-20261112204144),
+[Nov 24](#what-changed-in-20261124235736)), and the client, tests and fake PDS
+follow the Nov 24 shape. Nov 24 made the URI change Nov 12's forum post had
+held open (`at:space/…`); the public beta follows on Dec 1.
 There is still no stable release with Spaces: `@atproto/pds@0.5.38` (2026-10-07)
 ships no `space` or `simplespace` handlers.
 
@@ -40,7 +40,9 @@ Note the alpha packages don't install from npm as published: their `^0.0.0-…`
 ranges also match other `0.0.0` prereleases whose manifests carry
 `workspace:*`. Pinning every `@atproto/*` package to the one alpha version with
 npm `overrides` works; that's how the Nov 12 cross-check ran. Earlier ones
-loaded `dist/` files out of the tarballs.
+loaded `dist/` files out of the tarballs. From Nov 24 the alpha packages pin each
+other exactly, and `npm i --save-exact @atproto/space@0.0.0-spaces-alpha-20261124235736`
+installs with no overrides.
 
 ## The API surface, as implemented _(observed)_
 
@@ -100,9 +102,10 @@ before Nov 12). A
 session reading a repo that isn't its own gets `RepoNotFound` — deliberately the
 same answer as an absent repo.
 
-Space refs are `at://{authorityDid}/space/{type}/{skey}` (string format
+Space refs are `at:space/{authorityDid}/{type}/{skey}` (string format
 `space-ref`); a record inside one is
-`at://{authorityDid}/space/{type}/{skey}/{authorDid}/{collection}/{rkey}`.
+`at:space/{authorityDid}/{type}/{skey}/{authorDid}/{collection}/{rkey}`. Both
+were `at://{authorityDid}/space/…` until Nov 24.
 
 ## Where the implementation differs from what the plan assumed
 
@@ -283,7 +286,8 @@ signs in with its own session, and tries both read paths. Read off
   `CLIENT_SIGNING_KEY` and the spike flag on.
 - **App passwords can't get delegation tokens.** `getDelegationToken` requires
   full access (`com.atproto.access`), so an app-password session can't mint a
-  credential. The second client uses the test account's password, or would
+  credential. Since Nov 24 an app password can't call any space method with its
+  own session (`InvalidToken`, "Bad token scope"). The second client uses the test account's password, or would
   need OAuth with a `space:` read permission for the space.
 
 How to run it: in a dev session, save something, then
@@ -393,6 +397,27 @@ the credential call); the spike reads no STAR and needs nothing for either. Nov
 `transport.ts` if it runs on Workers; that's untested and out of scope here.
 Reauthorizing with a `notify` registration is how a syncer would now get push
 updates of a reader's saves; the spike reads on demand and registers none.
+
+## What changed in `…20261124235736`
+
+Read off Bluesky's `alpha-migrations/prompt-11-24-26.md` and checked against the
+`@atproto/space` and `@atproto/syntax` packages at that version.
+
+| Change                                                                                                                                                                          | Spec PR / impl         | Where it hit us                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Space URIs move to `at:space/{spaceDid}/{type}/{skey}[/{authorDid}/{collection}/{rkey}]`; hosts emit and accept only that form in params, outputs, token `sub`s and MAC headers | proposals #146 / #6010 | `formatSpaceRef` / `parseSpaceRef` (`refs.ts`), fake `createSpace`, test fixtures, the fixed MAC vector (new signature, same secret) |
+| Space methods refuse app-password sessions (`InvalidToken`)                                                                                                                     | #5923                  | none: the backend uses OAuth sessions, and the scripts sign in with the account password                                             |
+| `@atproto/lex-space` typed helpers take NSIDs or built records; `l.space()` takes record schemas                                                                                | #5929                  | none (not used)                                                                                                                      |
+| `reserveKemKey`; `activateAccount` checks the published `#atproto_kem` key                                                                                                      | #5974                  | none (no migration tooling)                                                                                                          |
+| PDS space table remodel and URI rewrite migrations                                                                                                                              | #6011                  | none (we run no PDS)                                                                                                                 |
+
+No stored state needed a rewrite: the space ref is derived from the DID on every
+call and never written to D1, the credential cache is in memory, and the space
+record (`app.skyreader.feed.saved`) embeds no space URI. `parseSpaceRef` accepts
+only the new form, since the old one survives only inside alpha-era record
+values, which the spike never reads. The MAC algorithm didn't change; the vector
+moved only because the covered `uri` did. Our record MAC and credential
+signature still verify both ways against the reference package at this version.
 
 ## What changed in `…20261022141228`
 

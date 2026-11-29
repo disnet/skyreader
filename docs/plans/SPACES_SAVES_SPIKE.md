@@ -31,7 +31,7 @@ whether it's real.
 One personal space per user, owned by the user:
 
 - **Authority** = the user's own DID; the space is hosted on their PDS.
-- **Space ref** `at://{did}/space/app.skyreader.space.saved/self` — derivable
+- **Space ref** `at:space/{did}/app.skyreader.space.saved/self` — derivable
   from the DID, so no lookup table.
 - **Policy** `com.atproto.personalspace.policy`: only the owner reads, and no
   other writer is tracked. No app allow-list, by choice: which apps may touch a
@@ -82,15 +82,17 @@ Three findings changed the plan (details and citations in FINDINGS.md):
 3. **`createSpace` takes no member list** — read/write policies and app access
    only, membership afterwards. A personal space needs no `putMember` call.
 
-The alpha has broken the wire format five times since the spike was written
+The alpha has broken the wire format six times since the spike was written
 (read/write policies and `putMember` in September; `spaceType`, and HTTP message
 signatures replacing DPoP for credentials, on Oct 1; an unsigned credential
 exchange, renamed signature and auth scheme, and MAC-authenticated reads on Oct
 22; `simplespace` replaced by a single space `policy` on Oct 29; renamed methods,
-fields and errors, and MACs as HPKE-keyed HTTP signatures, on Nov 12). The client
-tracks `0.0.0-spaces-alpha-20261112204144`; FINDINGS.md lists each change.
-Bluesky's Oct 22 notes called Oct 29 the last breaking alpha; its Nov 12 forum post
-say the same of Nov 12, except perhaps the space URI format. That churn is itself evidence for the recommendation below.
+fields and errors, and MACs as HPKE-keyed HTTP signatures, on Nov 12; space URIs
+moved to `at:space/…` on Nov 24). The client tracks
+`0.0.0-spaces-alpha-20261124235736`; FINDINGS.md lists each change. Bluesky's Oct
+22 notes called Oct 29 the last breaking alpha, and its Nov 12 post said the same
+of Nov 12 except for the URI format, which then changed on Nov 24. The public beta
+starts Dec 1. That churn is itself evidence for the recommendation below.
 
 ## Demo checklist
 
