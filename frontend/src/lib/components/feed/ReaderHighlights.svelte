@@ -435,22 +435,31 @@
     color: var(--color-text-secondary);
   }
 
+  /* One row however many actions apply (Image comes and goes with a single
+     pick, Make public and Make private with a mixed one, five at most): icon
+     over label, sharing the width, so the row never wraps one action onto its
+     own line. A label takes a second line only on the narrowest screens. */
   .rh-buttons {
     display: flex;
-    flex-wrap: wrap;
+    flex: 1 1 100%;
     gap: 0.25rem;
   }
 
   .rh-action {
+    flex: 1 1 auto;
+    min-width: 0;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.55rem;
+    gap: 0.2rem;
+    padding: 0.4rem 0.25rem;
+    text-align: center;
     border: none;
     border-radius: 6px;
     background: none;
     font: inherit;
     font-size: var(--text-sm, 0.875rem);
+    line-height: 1.2;
     color: var(--color-text);
     cursor: pointer;
   }
@@ -489,7 +498,6 @@
     }
 
     .rh-body,
-    .rh-action,
     .rh-head {
       font-size: var(--text-base, 1rem);
     }
@@ -510,7 +518,7 @@
     }
 
     .rh-action {
-      padding: 0.6rem 0.7rem;
+      padding: 0.5rem 0.25rem;
     }
 
     .rh-visibility {
