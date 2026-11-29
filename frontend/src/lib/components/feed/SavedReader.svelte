@@ -2163,6 +2163,9 @@
     oncopy={copyHighlights}
     onimage={highlightsHook.downloadHighlightImage}
     onremove={highlightsHook.removeHighlightsWithUndo}
+    isPublic={highlightsHook.isOnMargin}
+    onpublic={highlightsHook.makeHighlightsPublic}
+    onprivate={highlightsHook.makeHighlightsPrivate}
   />
 {/snippet}
 

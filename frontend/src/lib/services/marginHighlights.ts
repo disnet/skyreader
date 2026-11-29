@@ -81,12 +81,15 @@ function notePayload(
  * resulting uri/rkey locally. No-op if it's already saved. Surfaces progress via
  * toasts and falls back to the offline sync queue. Returns true once the highlight
  * is saved (or queued), false on a hard failure (e.g. missing source URL).
+ * `quiet` keeps it to the toasts that need the reader (a failure, a permission
+ * to grant), for a caller publishing several and reporting them as one.
  */
 export async function saveHighlightToMargin(
   itemKey: string,
   highlight: Highlight,
   source: string | null | undefined,
-  title?: string
+  title?: string,
+  { quiet = false }: { quiet?: boolean } = {}
 ): Promise<boolean> {
   if (highlight.marginUri) return true; // already saved
   if (marginPublishQueue.has(highlight.id)) return true; // already queued
@@ -113,12 +116,13 @@ export async function saveHighlightToMargin(
 
   if (!syncStore.isOnline) {
     await enqueueCreate(itemKey, highlight, source, title);
+    if (quiet) return true;
     const id = toastStore.add('Queued save to Margin');
     toastStore.update(id, 'success');
     return true;
   }
 
-  const id = toastStore.add('Saving to Margin...');
+  const id = quiet ? null : toastStore.add('Saving to Margin...');
   try {
     const result = await api.createMarginNote({
       source,
@@ -134,17 +138,22 @@ export async function saveHighlightToMargin(
       { uri: result.uri, rkey: result.rkey },
       highlight.note ?? ''
     );
-    toastStore.update(id, 'success', 'Saved to Margin');
+    if (id) toastStore.update(id, 'success', 'Saved to Margin');
     return true;
   } catch (err) {
     if (err instanceof ScopeUpgradeError) {
       const prompt = permissionToast(err, 'margin');
-      toastStore.update(id, 'error', prompt.message, prompt.action);
+      toastStore.update(
+        id ?? toastStore.add(prompt.message),
+        'error',
+        prompt.message,
+        prompt.action
+      );
       return false;
     }
     console.error('Failed to save highlight to Margin, queueing:', err);
     await enqueueCreate(itemKey, highlight, source, title, rateLimitRetryAt(err));
-    toastStore.update(id, 'success', 'Queued save to Margin');
+    if (id) toastStore.update(id, 'success', 'Queued save to Margin');
     return true;
   }
 }

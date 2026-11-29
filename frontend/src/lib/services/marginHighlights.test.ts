@@ -116,6 +116,35 @@ describe('saveHighlightToMargin', () => {
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(api.createMarginNote).not.toHaveBeenCalled();
   });
+
+  it('says nothing when quiet, for a caller reporting several as one', async () => {
+    authState.isGuest = false;
+    expect(await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A', { quiet: true })).toBe(
+      true
+    );
+    syncState.isOnline = false;
+    expect(
+      await saveHighlightToMargin('item-1', { ...HIGHLIGHT, id: 'h-2' }, SOURCE, 'A', {
+        quiet: true,
+      })
+    ).toBe(true);
+    expect(toastStore.add).not.toHaveBeenCalled();
+  });
+
+  it('still asks for a missing permission when quiet', async () => {
+    authState.isGuest = false;
+    api.createMarginNote.mockRejectedValueOnce(new ScopeUpgradeError());
+    const ok = await saveHighlightToMargin('item-1', { ...HIGHLIGHT, id: 'h-3' }, SOURCE, 'A', {
+      quiet: true,
+    });
+    expect(ok).toBe(false);
+    expect(toastStore.update).toHaveBeenCalledWith(
+      1,
+      'error',
+      expect.anything(),
+      expect.anything()
+    );
+  });
 });
 
 describe('an offline publish, and taking it back', () => {

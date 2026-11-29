@@ -1132,6 +1132,10 @@ export function useHighlights(params: HighlightParams) {
     });
   }
 
+  function isOnMargin(hl: Highlight): boolean {
+    return !!hl.marginUri || marginPublishQueue.has(hl.id);
+  }
+
   /** Publish a highlight (and its note) to Margin. */
   async function publishToMargin(highlightId: string) {
     await pendingNoteSave.catch(() => {});
@@ -1147,13 +1151,68 @@ export function useHighlights(params: HighlightParams) {
    */
   async function unpublishFromMargin(highlightId: string) {
     await pendingNoteSave.catch(() => {});
-    const hl = findHighlight(highlightId);
-    if (!hl) return;
-    if (!hl.marginUri && !marginPublishQueue.has(highlightId)) return;
-    if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
-    await removeFromMargin(hl);
+    if (!(await takePrivate(highlightId))) return;
     const id = toastStore.add('Private again');
     toastStore.update(id, 'success');
+  }
+
+  /** Unpublish one highlight, without a word. False when it wasn't public. */
+  async function takePrivate(highlightId: string): Promise<boolean> {
+    const hl = findHighlight(highlightId);
+    if (!hl || !isOnMargin(hl)) return false;
+    if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
+    await removeFromMargin(hl);
+    return true;
+  }
+
+  /**
+   * Make several highlights public on Margin, or private again, reporting them
+   * as one (with an undo). One at a time, so a permission still to grant stops
+   * the rest rather than asking once per highlight.
+   */
+  async function setMarginVisibility(highlightIds: readonly string[], makePublic: boolean) {
+    await pendingNoteSave.catch(() => {});
+    const itemKey = params.itemKey();
+    const targets = highlightIds.filter((id) => {
+      const hl = findHighlight(id);
+      return hl && isOnMargin(hl) !== makePublic;
+    });
+    if (targets.length === 0) return;
+    const toast = toastStore.add(makePublic ? 'Publishing to Margin…' : 'Making private…');
+    const changed: string[] = [];
+    for (const id of targets) {
+      // The reader may have moved on to another article meanwhile.
+      if (params.itemKey() !== itemKey) break;
+      if (makePublic) {
+        const hl = findHighlight(id);
+        if (!hl) continue;
+        const ok = await saveToMargin(itemKey, hl, params.itemUrl?.(), params.itemTitle?.(), {
+          quiet: true,
+        });
+        if (!ok) break;
+      } else if (!(await takePrivate(id))) {
+        continue;
+      }
+      changed.push(id);
+    }
+    if (params.itemKey() === itemKey) requestAnimationFrame(applyHighlights);
+    if (changed.length === 0) {
+      toastStore.remove(toast);
+      return;
+    }
+    const n = changed.length;
+    const what = n === 1 ? '1 highlight' : `${n} highlights`;
+    toastStore.update(
+      toast,
+      'success',
+      makePublic ? `${what} public on Margin` : `${what} private again`,
+      {
+        label: 'Undo',
+        run: () => {
+          if (params.itemKey() === itemKey) void setMarginVisibility(changed, !makePublic);
+        },
+      }
+    );
   }
 
   async function commitSelectorAdjustment(highlightId: string, selector: TextQuoteSelector) {
@@ -1824,6 +1883,18 @@ export function useHighlights(params: HighlightParams) {
     },
     get unpublishFromMargin() {
       return auth.isGuest ? undefined : unpublishFromMargin;
+    },
+    /** Public on Margin, or about to be (a publish queued offline counts). */
+    isOnMargin,
+    // Publishing needs an account and the article's link; taking one private
+    // again only an account.
+    get makeHighlightsPublic() {
+      return auth.isGuest || !params.itemUrl?.()
+        ? undefined
+        : (ids: readonly string[]) => setMarginVisibility(ids, true);
+    },
+    get makeHighlightsPrivate() {
+      return auth.isGuest ? undefined : (ids: readonly string[]) => setMarginVisibility(ids, false);
     },
   };
 }
