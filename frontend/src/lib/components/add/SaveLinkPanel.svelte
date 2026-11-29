@@ -16,9 +16,20 @@
     /** On a page rather than in the Add dialog (first-run Home, the empty
         Queue): one row, no description or upsell, and no grabbing the caret. */
     inline?: boolean;
+    /** Inline and slimmer, for a page's header (Home's masthead). */
+    compact?: boolean;
+    /** The field's placeholder. */
+    placeholder?: string;
   }
 
-  let { onclose = () => {}, initialValue = '', inline = false }: Props = $props();
+  let {
+    onclose = () => {},
+    initialValue = '',
+    inline: inlineProp = false,
+    compact = false,
+    placeholder = 'Paste an article URL',
+  }: Props = $props();
+  let inline = $derived(inlineProp || compact);
 
   let urlValue = $state('');
   let error = $state<string | null>(null);
@@ -95,6 +106,10 @@
       <LimitNotice kind="saves">
         <p>{saveLimitLine(limitInfo.limit, limitInfo.resetsAt)}</p>
         <p class="limit-aside">Saving from a feed you subscribe to doesn't count against this.</p>
+        {#if inline}
+          <!-- On a page the panel outlives the save, so the box can come back. -->
+          <button class="dismiss-btn" onclick={() => (limitInfo = null)}>Dismiss</button>
+        {/if}
       </LimitNotice>
     </div>
   {:else if showScopeUpgrade}
@@ -111,7 +126,7 @@
       </div>
     </div>
   {:else}
-    <div class="form" class:inline>
+    <div class="form" class:inline class:compact>
       {#if !inline}
         <p class="modal-desc">
           {canSavePdf
@@ -123,7 +138,7 @@
         bind:this={inputEl}
         bind:value={urlValue}
         type="url"
-        placeholder="Paste an article URL"
+        {placeholder}
         aria-label="Article URL"
         class="url-input"
         onkeydown={handleKeydown}
@@ -194,6 +209,16 @@
 
   .form.inline .error {
     flex-basis: 100%;
+  }
+
+  /* Compact: the same row at a header's height. Only the padding shrinks, so
+     the touch-screen font floor below still holds. */
+  .form.compact .url-input {
+    padding: 0.4375rem 0.625rem;
+  }
+
+  .form.compact .save-btn {
+    padding: 0.4375rem 1rem;
   }
 
   .url-input {

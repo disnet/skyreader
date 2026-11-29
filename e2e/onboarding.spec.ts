@@ -28,6 +28,30 @@ test("a new account's Home leads with saving, and folds the feed options away", 
   await expect(authedPage.getByRole('button', { name: 'Import OPML' })).toBeVisible();
 });
 
+test("Home keeps a paste box in the masthead once there's something saved", async ({
+  authedPage,
+  testUser,
+}) => {
+  await seedSavedArticle(testUser, {
+    url: 'https://essays.example/already-saved',
+    title: 'Already Saved',
+    domain: 'essays.example',
+    content: '<p>' + 'Words worth reading. '.repeat(40) + '</p>',
+    wordCount: 120,
+  });
+  await authedPage.goto('/home');
+  const masthead = authedPage.locator('.masthead');
+  // The library has loaded (its lanes show the save), so this isn't the first run.
+  await expect(authedPage.getByText('Already Saved').first()).toBeVisible({ timeout: 15_000 });
+  await expect(masthead.getByRole('heading', { level: 1 })).not.toHaveText('Welcome to Skyreader');
+  // One paste box, the masthead's: the first run's is gone.
+  await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toHaveCount(1);
+  await expect(masthead.getByRole('textbox', { name: 'Article URL' })).toBeVisible();
+  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/home-masthead-add.png` });
+  await masthead.getByRole('button', { name: 'Add a source, import, or upload' }).click();
+  await expect(authedPage.getByRole('dialog')).toBeVisible();
+});
+
 test('the empty Queue has a paste box', async ({ authedPage }) => {
   await authedPage.goto('/saved');
   await expect(authedPage.getByText('Your Queue is empty')).toBeVisible({ timeout: 15_000 });
