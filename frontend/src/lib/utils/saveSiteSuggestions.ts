@@ -3,7 +3,7 @@
 // pure half: which saves count, how they group into sites, and what the reader
 // has waved away. The same site keys as the reader's Follow button
 // (utils/followSource), so a site followed from either place counts for both.
-import { findFollowing, followSiteKey, isPageKey } from '$lib/utils/followSource';
+import { followedSiteKeys, followSiteKey, isPageKey } from '$lib/utils/followSource';
 import type { SavedItem, Subscription } from '$lib/types';
 
 /** Saves from one site before Home suggests following it. */
@@ -69,14 +69,31 @@ export function siteCandidates(
       bySite.set(key, { key, sampleUrl: save.url, domain, count: 1, latestSavedAt: at });
     }
   }
+  // Followed sites' keys once, not a scan of every source per site: a big
+  // library has hundreds of sites and this runs whenever the saves change.
+  const followedKeys = followedSiteKeys(subs);
   return [...bySite.values()]
-    .filter((c) => c.count >= min && !findFollowing(subs, c.key))
+    .filter((c) => c.count >= min && !followedKeys.has(c.key))
     .sort((a, b) => b.count - a.count || b.latestSavedAt - a.latestSavedAt);
 }
 
 // --- What the reader waved away -------------------------------------------
 
-const STORAGE_KEY = 'skyreader-site-suggestions:v1';
+// Per account, like the Home snapshot and the Desk: one reader's "Not now"
+// isn't another's.
+const STORAGE_PREFIX = 'skyreader-site-suggestions:v1:';
+const storageKey = (did: string) => `${STORAGE_PREFIX}${did}`;
+
+/** Forget every account's dismissals on this device (sign-out). */
+export function clearSiteSuggestionState(): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(STORAGE_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch {
+    // No storage to clear.
+  }
+}
 /** "Not now" hides every suggestion for this long. */
 export const SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -87,19 +104,23 @@ interface DismissState {
   snoozedUntil: number;
 }
 
-function deviceStorage(): Storage | undefined {
+function deviceStorage(): Storage | null {
   try {
-    return globalThis.localStorage ?? undefined;
+    return globalThis.localStorage ?? null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 
-export function readDismissState(storage: Storage | undefined = deviceStorage()): DismissState {
+/** What this account waved away on this device. `storage` null: none to read. */
+export function readDismissState(
+  did: string,
+  storage: Storage | null = deviceStorage()
+): DismissState {
   const empty = { dismissed: [], snoozedUntil: 0 };
   if (!storage) return empty;
   try {
-    const parsed = JSON.parse(storage.getItem(STORAGE_KEY) || '{}');
+    const parsed = JSON.parse(storage.getItem(storageKey(did)) || '{}');
     return {
       dismissed: Array.isArray(parsed?.dismissed)
         ? parsed.dismissed.filter((k: unknown) => typeof k === 'string')
@@ -112,12 +133,13 @@ export function readDismissState(storage: Storage | undefined = deviceStorage())
 }
 
 export function writeDismissState(
+  did: string,
   state: DismissState,
-  storage: Storage | undefined = deviceStorage()
+  storage: Storage | null = deviceStorage()
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    storage.setItem(storageKey(did), JSON.stringify(state));
   } catch {
     // Blocked or full: the suggestion comes back next visit, no worse than that.
   }

@@ -188,16 +188,21 @@ test('Home suggests following a site saved from three times', async ({ authedPag
 
 test('a dismissed site suggestion stays dismissed', async ({ authedPage, testUser }) => {
   await seedThree(testUser, 'essays.example');
-  await authedPage.route('**/api/v2/feeds/discover?**', (route) =>
-    route.fulfill({ json: { feeds: ['https://essays.example/feed.xml'], standardSite: null } })
-  );
+  await seedThree(testUser, 'notes.example');
+  await authedPage.route('**/api/v2/feeds/discover?**', (route) => {
+    const host = new URL(new URL(route.request().url()).searchParams.get('url') ?? '').host;
+    return route.fulfill({ json: { feeds: [`https://${host}/feed.xml`], standardSite: null } });
+  });
   await authedPage.goto('/home');
   const card = authedPage.getByRole('region', { name: 'Sites you keep saving from' });
-  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText('essays.example')).toBeVisible({ timeout: 15_000 });
   await card.getByRole('button', { name: "Don't suggest essays.example again" }).click();
-  await expect(card).toHaveCount(0);
+  await expect(card.getByText('essays.example')).toHaveCount(0);
+  await expect(card.getByText('notes.example')).toBeVisible();
+
+  // Back again: the other site shows, so the card has loaded, and the
+  // dismissed one doesn't.
   await authedPage.reload();
-  await expect(authedPage.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
-  await expect(authedPage.locator('.lane, .home-lane').first()).toBeVisible({ timeout: 15_000 });
-  await expect(card).toHaveCount(0);
+  await expect(card.getByText('notes.example')).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText('essays.example')).toHaveCount(0);
 });

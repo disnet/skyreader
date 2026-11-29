@@ -5,10 +5,10 @@
   // its web feed, like the reader's Follow button. Quiet by design: at most
   // three sites, only ones discovery found something to follow on, each
   // dismissible for good, and "Not now" hides the card for a month.
-  import { untrack } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
+  import { syncStore } from '$lib/stores/sync.svelte';
   import { followFoundSource, lookUpFoundSource } from '$lib/services/addSource';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import {
@@ -18,30 +18,34 @@
     writeDismissState,
     type SiteCandidate,
   } from '$lib/utils/saveSiteSuggestions';
-  import type { FoundSource } from '$lib/utils/followSource';
+  import { findFollowing, readFoundSource, type FoundSource } from '$lib/utils/followSource';
   import Icon from '$lib/components/Icon.svelte';
 
   /** Sites shown at once. */
   const SHOWN = 3;
-  /** Sites looked up per visit, to find SHOWN with something to follow. */
+  /** Sites asked about over the network per visit; remembered ones are free. */
   const LOOKUPS = 6;
 
-  let dismissState = $state(readDismissState());
+  let did = $derived(auth.user?.did ?? '');
+  let dismissState = $state({ dismissed: [] as string[], snoozedUntil: 0 });
+  $effect(() => {
+    dismissState = did ? readDismissState(did) : { dismissed: [], snoozedUntil: 0 };
+  });
   let dismissed = $derived(new Set(dismissState.dismissed));
   let snoozed = $derived(dismissState.snoozedUntil > Date.now());
 
   let candidates = $derived(
-    auth.isAuthenticated && !snoozed
-      ? siteCandidates(savesStore.articles, subscriptionsStore.subscriptions, dismissed).slice(
-          0,
-          LOOKUPS
-        )
+    auth.isAuthenticated && did && !snoozed
+      ? siteCandidates(savesStore.articles, subscriptionsStore.subscriptions, dismissed)
       : []
   );
 
-  // What discovery found per site key; absent while looking, null for nothing.
+  // What discovery found per site key; absent until looked up, null for nothing.
   let found = $state<Record<string, FoundSource | null>>({});
   let adding = $state<string | null>(null);
+  // Plain bookkeeping for the lookups, not shown, so not reactive.
+  const inFlight = new Set<string>();
+  let networkLookups = 0;
 
   interface Row {
     candidate: SiteCandidate;
@@ -54,28 +58,51 @@
       .flatMap((candidate): Row[] => {
         const source = found[candidate.key];
         if (!source || !(source.publication || source.feedUrl)) return [];
+        // Followed by what was found here, though the site key didn't match
+        // (a feed on another host, a publication's own domain).
+        if (findFollowing(subscriptionsStore.subscriptions, candidate.key, source)) return [];
         return [{ candidate, source, name: source.publication?.name || candidate.domain }];
       })
       .slice(0, SHOWN)
   );
 
-  // Look up each candidate once, one at a time (most are remembered on this
-  // device after the first visit, so this is usually no requests at all).
+  // Look candidates up, most saved first, until there are enough to show:
+  // what this device remembers at once, the rest one request at a time, at most
+  // LOOKUPS a visit. A lookup in flight is never sent twice, however often the
+  // saves list changes underneath (it does, a lot, while the app starts).
   $effect(() => {
-    const todo = candidates.filter((c) => !(c.key in untrack(() => found)));
-    if (todo.length === 0) return;
-    let stale = false;
+    const list = candidates;
+    const online = syncStore.isOnline;
+    if (rows.length >= SHOWN) return;
+    const known = { ...found };
+    let changed = false;
+    const toFetch: SiteCandidate[] = [];
+    for (const c of list) {
+      if (c.key in known || inFlight.has(c.key)) continue;
+      const cached = readFoundSource(c.key);
+      if (cached) {
+        known[c.key] = cached;
+        changed = true;
+      } else {
+        toFetch.push(c);
+      }
+    }
+    if (changed) found = known;
+    if (!online) return;
     void (async () => {
-      for (const c of todo) {
-        if (stale) return;
-        const answer = await lookUpFoundSource(c.key, c.sampleUrl);
-        if (stale) return;
-        found = { ...found, [c.key]: answer };
+      for (const c of toFetch) {
+        if (networkLookups >= LOOKUPS || inFlight.has(c.key)) continue;
+        if (rows.length >= SHOWN) return;
+        inFlight.add(c.key);
+        networkLookups++;
+        try {
+          const answer = await lookUpFoundSource(c.key, c.sampleUrl);
+          found = { ...found, [c.key]: answer };
+        } finally {
+          inFlight.delete(c.key);
+        }
       }
     })();
-    return () => {
-      stale = true;
-    };
   });
 
   async function follow(row: Row) {
@@ -87,12 +114,12 @@
 
   function dismiss(key: string) {
     dismissState = { ...dismissState, dismissed: [...dismissState.dismissed, key] };
-    writeDismissState(dismissState);
+    if (did) writeDismissState(did, dismissState);
   }
 
   function snooze() {
     dismissState = { ...dismissState, snoozedUntil: Date.now() + SNOOZE_MS };
-    writeDismissState(dismissState);
+    if (did) writeDismissState(did, dismissState);
   }
 
   function savesLabel(n: number): string {
@@ -118,9 +145,11 @@
           <button
             type="button"
             class="follow"
-            disabled={adding !== null}
+            aria-disabled={adding !== null}
             onclick={() => follow(row)}
-            aria-label={`Follow ${row.name}`}
+            aria-label={adding === row.candidate.key
+              ? `Following ${row.name}`
+              : `Follow ${row.name}`}
           >
             <Icon name="plus" size={14} />
             {adding === row.candidate.key ? 'Following…' : 'Follow'}
@@ -248,11 +277,11 @@
     cursor: pointer;
   }
 
-  .follow:hover:not(:disabled) {
+  .follow:hover:not([aria-disabled='true']) {
     border-color: var(--color-primary);
   }
 
-  .follow:disabled {
+  .follow[aria-disabled='true'] {
     cursor: default;
     opacity: 0.7;
   }

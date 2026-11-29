@@ -99,14 +99,19 @@ describe('siteCandidates', () => {
 describe('dismiss state', () => {
   it('round-trips, and reads junk as nothing dismissed', () => {
     const storage = memoryStorage();
-    expect(readDismissState(storage)).toEqual({ dismissed: [], snoozedUntil: 0 });
-    writeDismissState({ dismissed: ['a.example'], snoozedUntil: 5 }, storage);
-    expect(readDismissState(storage)).toEqual({ dismissed: ['a.example'], snoozedUntil: 5 });
+    expect(readDismissState('did:plc:me', storage)).toEqual({ dismissed: [], snoozedUntil: 0 });
+    writeDismissState('did:plc:me', { dismissed: ['a.example'], snoozedUntil: 5 }, storage);
+    expect(readDismissState('did:plc:me', storage)).toEqual({
+      dismissed: ['a.example'],
+      snoozedUntil: 5,
+    });
+    // Another account on the device has its own.
+    expect(readDismissState('did:plc:other', storage)).toEqual({ dismissed: [], snoozedUntil: 0 });
     storage.setItem(
-      'skyreader-site-suggestions:v1',
+      'skyreader-site-suggestions:v1:did:plc:me',
       '{"dismissed": [1, "b"], "snoozedUntil": "x"}'
     );
-    expect(readDismissState(storage)).toEqual({ dismissed: ['b'], snoozedUntil: 0 });
-    expect(readDismissState(undefined)).toEqual({ dismissed: [], snoozedUntil: 0 });
+    expect(readDismissState('did:plc:me', storage)).toEqual({ dismissed: ['b'], snoozedUntil: 0 });
+    expect(readDismissState('did:plc:me', null)).toEqual({ dismissed: [], snoozedUntil: 0 });
   });
 });

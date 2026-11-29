@@ -161,6 +161,27 @@ export function findFollowing(
   });
 }
 
+/** The site keys of every source, for checking many sites at once. */
+export function followedSiteKeys(subs: readonly Subscription[]): Set<string> {
+  const keys = new Set<string>();
+  for (const s of subs) {
+    const site = urlSiteKey(s.siteUrl);
+    const feed = urlSiteKey(s.feedUrl);
+    if (site) keys.add(site);
+    if (feed) keys.add(feed);
+  }
+  return keys;
+}
+
+/** Forget what discovery found on this device (sign-out). */
+export function clearFoundSources(): void {
+  try {
+    localStorage.removeItem(CACHE_KEY);
+  } catch {
+    // No storage to clear.
+  }
+}
+
 // --- Per-device memory of what discovery found -----------------------------
 
 const CACHE_KEY = 'skyreader-follow-source:v1';

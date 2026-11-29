@@ -1260,14 +1260,13 @@
       <!-- In the reader's order (Customize). Highlights and the daily magazine work
            from local data for a guest (the server half queues until sign-in), so
            both surfaces show. Empty lanes render nothing. -->
-      {#each visibleSectionIds as id, i (id)}
+      {#each visibleSectionIds as id (id)}
         {@render homeSection(id)}
-        {#if i === 0}
-          <!-- Under the first lane: the sites the reader keeps saving from, to follow.
-               Renders itself only when there are some. -->
-          <HomeSiteSuggestions />
-        {/if}
       {/each}
+
+      <!-- After the lanes, so arriving late moves nothing above it: the sites the
+           reader keeps saving from, to follow. Renders itself only when there are some. -->
+      <HomeSiteSuggestions />
 
       {#if !hasAnyLane}
         {#if subscriptionsStore.subscriptions.length === 0}
