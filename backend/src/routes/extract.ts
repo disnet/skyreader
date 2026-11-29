@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import { getSessionFromRequest } from '../services/oauth';
 import { FeedProxyClient, FeedProxyError } from '../services/feed-proxy-client';
+import { unwrapLink } from '../utils/saved-cleanup';
 
 // POST /api/extract — fetch a URL and return extracted article content via the
 // feed proxy (which runs Defuddle and caches the result).
@@ -48,7 +49,9 @@ export async function handleExtract(request: Request, env: Env): Promise<Respons
 
   try {
     const proxyClient = new FeedProxyClient(env);
-    const extracted = await proxyClient.extract(body.url, { userDid: session.did });
+    // A mail client's wrapper (Gmail's google.com/url?q=) answers with a page of
+    // its own, not a redirect: fetch what it wraps.
+    const extracted = await proxyClient.extract(unwrapLink(body.url), { userDid: session.did });
     return new Response(JSON.stringify(extracted), {
       headers: { 'Content-Type': 'application/json' },
     });

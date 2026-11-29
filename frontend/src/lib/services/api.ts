@@ -267,12 +267,15 @@ export class ApiError extends Error {
   status: number;
   /** The body's machine-readable `code`, when it carries one. */
   code?: string;
+  /** The save a 409 `already_saved` names. */
+  rkey?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, rkey?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.rkey = rkey;
   }
 }
 
@@ -724,6 +727,8 @@ export interface ExtractedArticle {
   contentType?: 'pdf' | 'epub';
   /** The DOI the page named in its <head> (citation_doi and kin), if any. */
   doi?: string | null;
+  /** Where the URL's redirects ended, when that wasn't the URL itself. */
+  finalUrl?: string | null;
 }
 
 // How many times a single request transparently retries a transient
@@ -928,7 +933,10 @@ class ApiClient {
       throw new ApiError(
         (error as { error: string }).error || `HTTP ${response.status}`,
         response.status,
-        (error as { code?: string }).code
+        (error as { code?: string }).code,
+        typeof (error as { rkey?: unknown }).rkey === 'string'
+          ? (error as { rkey: string }).rkey
+          : undefined
       );
     }
 
@@ -2725,6 +2733,8 @@ class ApiClient {
       // The article this link was saved out of.
       savedFromUrl?: string;
       savedFromTitle?: string;
+      // Where the extraction's redirects ended: a tracking link is saved there.
+      finalUrl?: string;
     }
   ): Promise<{
     rkey: string;
@@ -2746,6 +2756,8 @@ class ApiClient {
     // save's own link).
     savedFromUrl?: string | null;
     savedFromTitle?: string | null;
+    // Set when `url` is the article a tracking link led to, not the link posted.
+    originalUrl?: string | null;
   }> {
     return this.fetch('/api/saved', {
       method: 'POST',

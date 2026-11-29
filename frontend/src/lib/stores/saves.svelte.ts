@@ -122,6 +122,11 @@ function createSavesStore() {
         if (key) byUrlKey.set(key, bm);
       }
     }
+    // The tracking link a save was resolved from still finds it, though never
+    // in place of a save stored under that address.
+    for (const bm of articles) {
+      if (bm.originalUrl && !byUrl.has(bm.originalUrl)) byUrl.set(bm.originalUrl, bm);
+    }
     savedByGuid = byGuid;
     savedByUrl = byUrl;
     savedByUrlKey = byUrlKey;
@@ -982,23 +987,36 @@ function createSavesStore() {
       // An upgrade posts the stored URL: getByUrl also matches a normalized
       // spelling, but the server finds the save to replace by exact URL.
       const saveUrl = noteSave?.url ?? url;
-      const result = await api.saveFromUrl(saveUrl, rkey, {
-        ...(noteSave ? { updateContent: true } : {}),
-        title: extracted.title || undefined,
-        author: extracted.author || undefined,
-        description: extracted.description || undefined,
-        content: extracted.content || undefined,
-        domain: extracted.domain || undefined,
-        image: extracted.image || undefined,
-        publishedAt: extracted.published || undefined,
-        wordCount: wordCount || undefined,
-        contentType: extracted.contentType,
-        captureMethod: 'server',
-        doi: extracted.doi || undefined,
-        ...(hint.from?.url
-          ? { savedFromUrl: hint.from.url, savedFromTitle: hint.from.title || undefined }
-          : {}),
-      });
+      let result: Awaited<ReturnType<typeof api.saveFromUrl>>;
+      try {
+        result = await api.saveFromUrl(saveUrl, rkey, {
+          ...(noteSave ? { updateContent: true } : {}),
+          title: extracted.title || undefined,
+          author: extracted.author || undefined,
+          description: extracted.description || undefined,
+          content: extracted.content || undefined,
+          domain: extracted.domain || undefined,
+          image: extracted.image || undefined,
+          publishedAt: extracted.published || undefined,
+          wordCount: wordCount || undefined,
+          contentType: extracted.contentType,
+          captureMethod: 'server',
+          doi: extracted.doi || undefined,
+          ...(!noteSave && extracted.finalUrl ? { finalUrl: extracted.finalUrl } : {}),
+          ...(hint.from?.url
+            ? { savedFromUrl: hint.from.url, savedFromTitle: hint.from.title || undefined }
+            : {}),
+        });
+      } catch (err) {
+        // A newsletter link that led to an article already saved another way:
+        // the server resolved it to that save, which this link now opens.
+        const conflict = err instanceof ApiError && err.status === 409 ? err : null;
+        const known =
+          (conflict?.rkey ? getByRkey(conflict.rkey) : undefined) ??
+          (conflict && extracted.finalUrl ? getByUrl(extracted.finalUrl) : undefined);
+        if (known) return known;
+        throw err;
+      }
 
       const savedItem: SavedItem = {
         // An upgrade is the same save: keep what it had, like the server's
@@ -1006,7 +1024,9 @@ function createSavesStore() {
         ...(noteSave ?? {}),
         rkey: noteSave?.rkey ?? rkey,
         uri: result.uri,
-        url: saveUrl,
+        // The server stores a tracking link under the article it led to.
+        url: result.url || saveUrl,
+        ...(result.originalUrl ? { originalUrl: result.originalUrl } : {}),
         // The server answers with what it stored, which keeps a field the
         // reader edited by hand over this extraction's.
         title:
