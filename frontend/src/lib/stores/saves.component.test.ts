@@ -621,6 +621,30 @@ describe('savesStore.saveFromUrl when the article cannot be fetched', () => {
     expect(again.rkey).toBe(first.rkey);
   });
 
+  it('opens the save the server names when a wrapped link leads to it', async () => {
+    const page = {
+      title: 'Wrapped',
+      author: null,
+      description: null,
+      content: '<p>text</p>',
+      domain: 'example.com',
+      image: null,
+      published: null,
+      wordCount: 1,
+    };
+    extractArticle.mockResolvedValueOnce(page);
+    const first = await savesStore.saveFromUrl('https://www.example.com/wrapped');
+    extractArticle.mockResolvedValueOnce(page);
+    const conflict = Object.assign(new ApiError('Article already saved', 409), {
+      rkey: first.rkey,
+    });
+    api.saveFromUrl.mockRejectedValueOnce(conflict);
+    const again = await savesStore.saveFromUrl(
+      'https://www.google.com/url?q=https%3A%2F%2Fwww.example.com%2Fwrapped'
+    );
+    expect(again.rkey).toBe(first.rkey);
+  });
+
   it('never asks to replace a save that holds real text', async () => {
     extractArticle.mockResolvedValue({
       title: 'Real',

@@ -93,7 +93,23 @@ const CREATESEND = /(^|\.)createsend\d*\.com$/;
 // down (elink835.www.garbageday.email, email.mg1.substack.com).
 const TRACKING_LABEL_STRICT = /^(?:clicks?\d*|elink\d*|email\d*|trk|track(?:ing)?|ablink)$/;
 const TRACKING_LABEL_LOOSE =
-  /^(?:e?links?\d*|clicks?\d*|email\d*|e\d*|em\d*|t|trk|track(?:ing)?|url\d*|r|lnk|ablink|mg\d*)$/;
+  /^(?:e?links?\d*|clicks?\d*|email\d*|e\d*|em\d*|t|trk|track(?:ing)?|url\d+|r|lnk|ablink|mg\d*)$/;
+// Hosts that give each writer a subdomain (tracking.substack.com is a
+// newsletter, track.github.io a blog): a three-label name there is someone's.
+const PLATFORM_SUFFIXES = [
+  'substack.com',
+  'github.io',
+  'wordpress.com',
+  'blogspot.com',
+  'tumblr.com',
+  'ghost.io',
+  'medium.com',
+  'bearblog.dev',
+  'micro.blog',
+  'netlify.app',
+  'pages.dev',
+  'vercel.app',
+];
 // Second-level labels of country suffixes (mg.co.za): a three-label host under
 // one is a site's bare name.
 const COUNTRY_SLD = new Set(['co', 'com', 'net', 'org', 'ac', 'gov', 'edu', 'or', 'ne', 'go']);
@@ -131,7 +147,10 @@ export function isClickTrackingUrl(value: string | URL | null | undefined): bool
   const depth = COUNTRY_SLD.has(labels[labels.length - 2]) ? labels.length - 1 : labels.length;
   if (depth >= 4 && TRACKING_LABEL_LOOSE.test(labels[0])) return true;
   return (
-    labels.length === 3 && !COUNTRY_SLD.has(labels[1]) && TRACKING_LABEL_STRICT.test(labels[0])
+    labels.length === 3 &&
+    !COUNTRY_SLD.has(labels[1]) &&
+    !PLATFORM_SUFFIXES.includes(labels.slice(1).join('.')) &&
+    TRACKING_LABEL_STRICT.test(labels[0])
   );
 }
 

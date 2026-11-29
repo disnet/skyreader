@@ -267,12 +267,15 @@ export class ApiError extends Error {
   status: number;
   /** The body's machine-readable `code`, when it carries one. */
   code?: string;
+  /** The save a 409 `already_saved` names. */
+  rkey?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, rkey?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.rkey = rkey;
   }
 }
 
@@ -930,7 +933,10 @@ class ApiClient {
       throw new ApiError(
         (error as { error: string }).error || `HTTP ${response.status}`,
         response.status,
-        (error as { code?: string }).code
+        (error as { code?: string }).code,
+        typeof (error as { rkey?: unknown }).rkey === 'string'
+          ? (error as { rkey: string }).rkey
+          : undefined
       );
     }
 

@@ -51,6 +51,9 @@ describe('isClickTrackingUrl', () => {
     expect(isClickTrackingUrl('https://email.co.uk/story')).toBe(false);
     expect(isClickTrackingUrl('https://substack.com/@writer')).toBe(false);
     expect(isClickTrackingUrl('https://link.example.co.uk/story')).toBe(false);
+    expect(isClickTrackingUrl('https://url.spec.whatwg.org/')).toBe(false);
+    expect(isClickTrackingUrl('https://track.github.io/post')).toBe(false);
+    expect(isClickTrackingUrl('https://tracking.substack.com/p/x')).toBe(false);
     expect(isClickTrackingUrl('https://mailchi.mp/example/issue-12')).toBe(false);
     expect(isClickTrackingUrl('https://example.us1.list-manage.com/subscribe?u=1')).toBe(false);
   });

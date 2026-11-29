@@ -273,10 +273,11 @@ export async function handleCreateSaved(
   }
 
   // A URL save is the article's own address, not the newsletter's tracking link
-  // or the mail client's wrapper it was clicked through. Not on a content
-  // upgrade, which names the save it replaces by the URL it's stored under.
+  // or the mail client's wrapper it was clicked through. A content upgrade
+  // posting the address a save is stored under still finds it: the duplicate
+  // check matches the link as posted too.
   let originalUrl: string | null = null;
-  if (source === 'url' && body.url && !body.updateContent) {
+  if (source === 'url' && body.url) {
     const resolved = resolvedSaveUrl(
       body.url,
       typeof body.finalUrl === 'string' ? body.finalUrl : null
@@ -1436,7 +1437,7 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
 // GET /api/saved/status?url=<url> — is this exact URL already in the user's Saved
 // list? A lightweight existence check for clients (the browser extension) that
 // have no local cache to consult. Matches the pre-save dedup gate in
-// handleCreateSaved (exact-URL match on saved_articles.url).
+// handleCreateSaved: the stored URL, or the tracking link a save was resolved from.
 export async function handleSavedStatus(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
@@ -1463,9 +1464,11 @@ export async function handleSavedStatus(request: Request, env: Env): Promise<Res
 
   try {
     const existing = await env.DB.prepare(
-      'SELECT 1 FROM saved_articles WHERE user_did = ? AND url = ? LIMIT 1'
+      `SELECT 1 FROM saved_articles
+       WHERE user_did = ?1 AND (url = ?2 OR url = ?3 OR original_url = ?2 OR original_url = ?3)
+       LIMIT 1`
     )
-      .bind(session.did, url)
+      .bind(session.did, url, unwrapLink(url))
       .first();
     return new Response(JSON.stringify({ saved: !!existing }), {
       headers: { 'Content-Type': 'application/json' },

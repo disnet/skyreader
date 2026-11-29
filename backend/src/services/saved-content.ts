@@ -34,7 +34,15 @@ export function resolvedTrackingUrl(
   // A link that ended on a site's front page has expired or been bounced, not
   // reached its article; another tracker is no better than the first.
   if (url.pathname === '/' || isClickTrackingUrl(url)) return null;
-  return withoutTrackingParams(url).href;
+  const clean = withoutTrackingParams(url);
+  // Substack's ?r= is the reader's own referral id, added on the way out of
+  // the email: not part of the post's address.
+  if (/(^|\.)substack\.com$/.test(clean.hostname) && clean.searchParams.has('r')) {
+    const bare = new URL(clean.href);
+    bare.searchParams.delete('r');
+    return bare.href;
+  }
+  return clean.href;
 }
 
 /**

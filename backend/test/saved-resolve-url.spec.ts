@@ -60,6 +60,12 @@ describe('resolvedSaveUrl', () => {
     );
     expect(resolvedSaveUrl('https://bit.ly/3abc', ARTICLE)).toBe(ARTICLE);
     expect(resolvedSaveUrl('https://substack.com/redirect/2/eyJ1', ARTICLE)).toBe(ARTICLE);
+    expect(
+      resolvedSaveUrl(
+        'https://open.substack.com/pub/name/p/post',
+        'https://name.substack.com/p/post?r=abc&utm_campaign=post'
+      )
+    ).toBe('https://name.substack.com/p/post');
   });
 
   it('leaves a link alone when it is the page, or nothing better is known', () => {
@@ -159,6 +165,30 @@ describe('POST /api/saved — a tracking link', () => {
     const again = await call(post({ url: TRACKED, rkey: 'bbbbbbbbbbbbb', finalUrl: ARTICLE }));
     expect(again.status).toBe(409);
     expect(again.body).toMatchObject({ code: 'already_saved', rkey: 'aaaaaaaaaaaaa' });
+  });
+
+  it('unwraps a link the extension saves with its text, and upgrades a save through its old link', async () => {
+    const gmail = `https://www.google.com/url?q=${encodeURIComponent(ARTICLE)}&sa=D`;
+    const first = await call(
+      post({ url: gmail, rkey: 'aaaaaaaaaaaaa', updateContent: true, content: '<p>One.</p>' })
+    );
+    expect(first.body.url).toBe(ARTICLE);
+    // The tracking link of a save resolved before, re-saved with better text.
+    await call(post({ url: TRACKED, rkey: 'bbbbbbbbbbbbb', finalUrl: `${ARTICLE}-2` }));
+    const upgrade = await call(
+      post({ url: TRACKED, rkey: 'ccccccccccccc', updateContent: true, content: '<p>Two.</p>' })
+    );
+    expect(upgrade.body).toMatchObject({ rkey: 'bbbbbbbbbbbbb', updated: true });
+  });
+
+  it('reports a tracking link as saved', async () => {
+    await call(post({ url: TRACKED, rkey: 'aaaaaaaaaaaaa', finalUrl: ARTICLE }));
+    const status = await call(
+      new IncomingRequest(`http://localhost/api/saved/status?url=${encodeURIComponent(TRACKED)}`, {
+        headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
+      })
+    );
+    expect(status.body).toEqual({ saved: true });
   });
 
   it('leaves an ordinary link that redirected as it was posted', async () => {

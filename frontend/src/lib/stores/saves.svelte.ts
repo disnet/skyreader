@@ -1010,10 +1010,10 @@ function createSavesStore() {
       } catch (err) {
         // A newsletter link that led to an article already saved another way:
         // the server resolved it to that save, which this link now opens.
+        const conflict = err instanceof ApiError && err.status === 409 ? err : null;
         const known =
-          err instanceof ApiError && err.status === 409 && extracted.finalUrl
-            ? getByUrl(extracted.finalUrl)
-            : undefined;
+          (conflict?.rkey ? getByRkey(conflict.rkey) : undefined) ??
+          (conflict && extracted.finalUrl ? getByUrl(extracted.finalUrl) : undefined);
         if (known) return known;
         throw err;
       }
