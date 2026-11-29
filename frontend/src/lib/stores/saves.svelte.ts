@@ -122,6 +122,11 @@ function createSavesStore() {
         if (key) byUrlKey.set(key, bm);
       }
     }
+    // The tracking link a save was resolved from still finds it, though never
+    // in place of a save stored under that address.
+    for (const bm of articles) {
+      if (bm.originalUrl && !byUrl.has(bm.originalUrl)) byUrl.set(bm.originalUrl, bm);
+    }
     savedByGuid = byGuid;
     savedByUrl = byUrl;
     savedByUrlKey = byUrlKey;
@@ -995,6 +1000,7 @@ function createSavesStore() {
         contentType: extracted.contentType,
         captureMethod: 'server',
         doi: extracted.doi || undefined,
+        ...(!noteSave && extracted.finalUrl ? { finalUrl: extracted.finalUrl } : {}),
         ...(hint.from?.url
           ? { savedFromUrl: hint.from.url, savedFromTitle: hint.from.title || undefined }
           : {}),
@@ -1006,7 +1012,9 @@ function createSavesStore() {
         ...(noteSave ?? {}),
         rkey: noteSave?.rkey ?? rkey,
         uri: result.uri,
-        url: saveUrl,
+        // The server stores a tracking link under the article it led to.
+        url: result.url || saveUrl,
+        ...(result.originalUrl ? { originalUrl: result.originalUrl } : {}),
         // The server answers with what it stored, which keeps a field the
         // reader edited by hand over this extraction's.
         title:

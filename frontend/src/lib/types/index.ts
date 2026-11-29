@@ -1368,6 +1368,10 @@ export interface SavedItem {
   // was kept. Private to Skyreader, like the save.
   savedFromUrl?: string | null;
   savedFromTitle?: string | null;
+  // The link as it was clicked when the server saved this under the article's
+  // own address instead: a newsletter's click tracking, a shortener, a mail
+  // client's wrapper. Matched like `url`, so that link still reads as saved.
+  originalUrl?: string | null;
   // The DOI the page declared in its <head> when it was saved, if any: with a
   // DOI in the URL, it's what tells a paper's versions apart from other saves
   // (utils/paperVersions.ts). Absent on rows cached before it was sent.

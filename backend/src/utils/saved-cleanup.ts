@@ -50,12 +50,65 @@ export function withoutTrackingParams(url: URL): URL {
   return clean;
 }
 
+// Links that only pass through on the way to the page: shorteners, and the
+// click tracking newsletters wrap every link in. Mirrors the frontend's
+// utils/followSource.ts, which keeps them out of "sites you read".
+const PASS_THROUGH_HOSTS = new Set([
+  't.co',
+  'bit.ly',
+  'buff.ly',
+  'ow.ly',
+  'lnkd.in',
+  'tinyurl.com',
+  'goo.gl',
+  'trib.al',
+  'dlvr.it',
+  'ift.tt',
+  'flip.it',
+  'mailchi.mp',
+  'hubs.ly',
+  'amzn.to',
+  'eepurl.com',
+  'feedproxy.google.com',
+]);
+// Hosts whose every subdomain is a mail provider's click tracking.
+const TRACKING_SUFFIXES = [
+  'mail.beehiiv.com',
+  'list-manage.com',
+  'awstrack.me',
+  'sendgrid.net',
+  'mailgun.org',
+  'hubspotlinks.com',
+  'convertkit-mail.com',
+  'convertkit-mail2.com',
+  'kit-mail.com',
+  'mcsv.net',
+  'exacttarget.com',
+  'exct.net',
+  'rs6.net',
+];
+// Campaign Monitor's tracking hosts: <sender>.createsend1.com and so on.
+const CREATESEND = /(^|\.)createsend\d*\.com$/;
+// The first label of a sender's own tracking subdomain. Plain names (link.,
+// e., t.) are also real sites' (link.springer.com), so a three-label host needs
+// an unmistakable one (click.example.com); the looser ones count only deeper
+// down (elink835.www.garbageday.email, email.mg1.substack.com).
+const TRACKING_LABEL_STRICT = /^(?:clicks?\d*|elink\d*|email\d*|trk|track(?:ing)?|ablink)$/;
+const TRACKING_LABEL_LOOSE =
+  /^(?:e?links?\d*|clicks?\d*|email\d*|e\d*|em\d*|t|trk|track(?:ing)?|url\d*|r|lnk|ablink|mg\d*)$/;
+// Second-level labels of country suffixes (mg.co.za): a three-label host under
+// one is a site's bare name.
+const COUNTRY_SLD = new Set(['co', 'com', 'net', 'org', 'ac', 'gov', 'edu', 'or', 'ne', 'go']);
+// Click-tracking paths, whatever the host: SendGrid and beehiiv's /ss/c/, SES's
+// /CL0/, /ls/click, /wf/click, Mailchimp's /track/click.
+const TRACKING_PATH = /^\/(?:ss\/c|cl0|ls\/click|wf\/click|track\/click)\//i;
+
 /**
- * A newsletter's click-tracking link: the address the reader clicked in an
- * email, which redirects to the article. beehiiv and SendGrid write them as
- * /ss/c/<token> on the sender's own tracking host (link.mail.beehiiv.com,
- * elink123.www.garbageday.email), Substack as substack.com/redirect/…, and
- * Mailchimp as …list-manage.com/track/click.
+ * A link that redirects to the page rather than being it: a newsletter's click
+ * tracking (beehiiv and SendGrid's /ss/c/<token> on the sender's own tracking
+ * host, link.mail.beehiiv.com or elink123.www.garbageday.email; Substack's
+ * substack.com/redirect/… and app links; Mailchimp's list-manage.com), or a
+ * shortener (bit.ly, t.co). Where its redirects end is the article.
  */
 export function isClickTrackingUrl(value: string | URL | null | undefined): boolean {
   if (!value) return false;
@@ -65,12 +118,64 @@ export function isClickTrackingUrl(value: string | URL | null | undefined): bool
   } catch {
     return false;
   }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
   const path = url.pathname;
-  if (path.startsWith('/ss/c/')) return true;
-  if ((host === 'substack.com' || host.endsWith('.substack.com')) && path.startsWith('/redirect/'))
-    return true;
-  return host.endsWith('.list-manage.com') && path.startsWith('/track/click');
+  if (TRACKING_PATH.test(path)) return true;
+  if (host === 'substack.com' || host.endsWith('.substack.com')) {
+    // open.substack.com/pub/<name>/p/<post> is a share link to the post.
+    if (host === 'open.substack.com') return true;
+    if (/^\/(?:redirect|app-link)\//.test(path)) return true;
+  }
+  if (PASS_THROUGH_HOSTS.has(host) || CREATESEND.test(host)) return true;
+  if (TRACKING_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) return true;
+  const labels = host.split('.');
+  if (labels.length >= 4 && TRACKING_LABEL_LOOSE.test(labels[0])) return true;
+  return (
+    labels.length === 3 && !COUNTRY_SLD.has(labels[1]) && TRACKING_LABEL_STRICT.test(labels[0])
+  );
+}
+
+// Link wrappers that carry their target in a query parameter: a mail client's
+// (Gmail's google.com/url?q=, Outlook's safelinks) or a site's exit link. They
+// answer with a page of their own, not a redirect, so they're unwrapped without
+// fetching anything.
+function wrappedTarget(url: URL): string | null {
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const q = url.searchParams;
+  if (host === 'google.com' && url.pathname === '/url') return q.get('q') || q.get('url');
+  if (host.endsWith('.safelinks.protection.outlook.com')) return q.get('url');
+  if (host === 'l.facebook.com' || host === 'lm.facebook.com' || host === 'l.instagram.com') {
+    return q.get('u');
+  }
+  if (host === 'out.reddit.com') return q.get('url');
+  return null;
+}
+
+/**
+ * `value` with any link wrappers taken off (a Gmail or Outlook link around a
+ * link), else as it came. Only an http(s) target counts.
+ */
+export function unwrapLink(value: string): string {
+  let current = value;
+  // A forwarded email can wrap a wrapped link; a few layers is plenty.
+  for (let i = 0; i < 3; i++) {
+    let url: URL;
+    try {
+      url = new URL(current);
+    } catch {
+      return current;
+    }
+    const target = wrappedTarget(url);
+    if (!target) return current;
+    try {
+      const inner = new URL(target);
+      if (inner.protocol !== 'http:' && inner.protocol !== 'https:') return current;
+      current = inner.href;
+    } catch {
+      return current;
+    }
+  }
+  return current;
 }
 
 /** The domain a save is labelled with: its own URL's host, without `www.`. */

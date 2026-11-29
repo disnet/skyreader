@@ -10,6 +10,7 @@ import {
   isClickTrackingUrl,
   saveDescription,
   saveDomain,
+  unwrapLink,
   withoutTrackingParams,
 } from '../utils/saved-cleanup';
 
@@ -34,6 +35,23 @@ export function resolvedTrackingUrl(
   // reached its article; another tracker is no better than the first.
   if (url.pathname === '/' || isClickTrackingUrl(url)) return null;
   return withoutTrackingParams(url).href;
+}
+
+/**
+ * The address to save a link under, when it isn't the link as given: a mail
+ * client's wrapper taken off (Gmail's google.com/url?q=, Outlook's safelinks),
+ * then, for a newsletter's click tracking or a shortener, where the
+ * extraction's redirects ended (`finalUrl`). Null when the link is already the
+ * page's own, or nothing better is known.
+ */
+export function resolvedSaveUrl(url: string, finalUrl: string | null | undefined): string | null {
+  const unwrapped = unwrapLink(url);
+  const resolved = resolvedTrackingUrl(unwrapped, finalUrl);
+  if (resolved) return resolved;
+  if (unwrapped === url) return null;
+  // Unwrapped but not resolved: the inner link is still nearer the page. A
+  // tracking link keeps its query whole, since that's what it redirects by.
+  return isClickTrackingUrl(unwrapped) ? unwrapped : withoutTrackingParams(new URL(unwrapped)).href;
 }
 
 // Whether an extracted body has anything to read: text, or media standing in for

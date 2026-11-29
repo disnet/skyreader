@@ -13,6 +13,8 @@ Everything you save lands in your Library, at the top of your **Queue**. Saves k
 
 ![The Queue: articles kept with their full text, newest first](../../../assets/screenshots/saved.png)
 
+Links in email newsletters rarely point straight at the article: most pass through the newsletter's own tracking address first, and a link copied from Gmail or Outlook can be wrapped in theirs. When you save one, from a newsletter you read in Skyreader or a link you paste in, Skyreader follows it and saves the article under its own address, so it shows the right site and matches the article if you save it again another way. Saving the same newsletter link twice finds the save you already have.
+
 Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
 Saves are **private to Skyreader** by default. Nothing is published unless you [back your saves with Semble or Margin](#backing-your-saves-with-semble-or-margin).

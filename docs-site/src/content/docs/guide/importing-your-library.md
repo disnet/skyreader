@@ -35,7 +35,7 @@ Imports don't count toward the monthly limit on saving links.
 
 Links often pick up tracking on the way to your library, such as the `utm_source=newsletter` a newsletter adds. Skyreader leaves that off, so each article is saved under its own address. A gift link's access code stays, since it's what lets you read the article.
 
-An article you saved by clicking a link in an email newsletter is often saved under the newsletter's click-tracking address (beehiiv and Substack links look like this). Once Skyreader fetches the text, it follows that link and saves the article under the address it led to.
+An article you saved by clicking a link in an email newsletter is often saved under the newsletter's click-tracking address (beehiiv and Substack links look like this). Once Skyreader fetches the text, it follows that link and saves the article under the address it led to. Links you save in Skyreader itself get the same treatment as you save them (see [Saving](/guide/saving-and-highlights/#saving)).
 
 ### The article text
 
