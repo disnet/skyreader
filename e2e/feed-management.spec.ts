@@ -119,6 +119,8 @@ test.describe('Feed Management on a phone', () => {
     await expect(armed).toBeVisible();
     await expect(sourceRow).toBeVisible();
 
+    // A second tap right after the first is a double-tap and doesn't count.
+    await authedPage.waitForTimeout(500);
     await armed.tap();
     await expect(authedPage.getByRole('menu')).toHaveCount(0);
     await expect(sourceRow).not.toBeVisible({ timeout: 10_000 });

@@ -84,6 +84,7 @@
   });
 
   const errorPopoverId = $props.id();
+  const removeNoteId = `${errorPopoverId}-remove-note`;
 
   let showErrorPopover = $state(false);
   let errorBadge: HTMLButtonElement | null = $state(null);
@@ -198,17 +199,19 @@
   // Remove confirms inside the phone menu, the way the linkblog's Delete post
   // does: the first tap arms it and keeps the menu open, the second removes.
   // A native confirm() opened from the menu as it closed didn't hold on phones.
+  // It stays armed until the menu closes, so a long note can be read first.
+  // A second tap inside this window is a double-tap, not a confirmation.
   let confirmingRemove = $state(false);
-  let removeTimer: ReturnType<typeof setTimeout> | undefined;
+  let armedAt = 0;
 
   function handleMenuRemove() {
     if (!onRemove) return;
     if (!confirmingRemove) {
       confirmingRemove = true;
-      removeTimer = setTimeout(() => (confirmingRemove = false), 4000);
+      armedAt = Date.now();
       return;
     }
-    clearTimeout(removeTimer);
+    if (Date.now() - armedAt < 400) return;
     confirmingRemove = false;
     menuOpen = false;
     onRemove(true);
@@ -216,12 +219,16 @@
 
   // Reopening the menu never presents an armed Remove.
   $effect(() => {
-    if (!menuOpen && confirmingRemove) {
-      clearTimeout(removeTimer);
-      confirmingRemove = false;
-    }
+    if (!menuOpen) confirmingRemove = false;
   });
-  $effect(() => () => clearTimeout(removeTimer));
+
+  // The note makes the menu taller than toggleMenu planned for: keep it on screen.
+  $effect(() => {
+    if (!confirmingRemove || !menuEl) return;
+    const rect = menuEl.getBoundingClientRect();
+    const overflow = rect.bottom - (window.innerHeight - 8);
+    if (overflow > 0) menuPos = { ...menuPos, top: Math.max(8, rect.top - overflow) };
+  });
 
   $effect(() => {
     if (!menuOpen) return;
@@ -277,7 +284,8 @@
             ...item,
             label: confirmingRemove ? 'Remove?' : 'Remove',
             note: confirmingRemove ? removeNote : null,
-            keepOpen: !confirmingRemove,
+            // handleMenuRemove closes the menu itself, once it removes.
+            keepOpen: true,
             onclick: handleMenuRemove,
           }
         : { ...item, note: null, keepOpen: false }
@@ -394,12 +402,15 @@
             class="row-menu-item"
             class:danger={item.variant === 'danger'}
             role="menuitem"
+            aria-describedby={item.note ? removeNoteId : undefined}
             onclick={() => pick(item)}
           >
             <Icon name={item.icon as any} size={16} />
             <span class="row-menu-label">
-              {item.label}
-              {#if item.note}<span class="row-menu-note">{item.note}</span>{/if}
+              <span>{item.label}</span>
+              {#if item.note}
+                <span id={removeNoteId} class="row-menu-note" aria-hidden="true">{item.note}</span>
+              {/if}
             </span>
           </button>
         {/each}
