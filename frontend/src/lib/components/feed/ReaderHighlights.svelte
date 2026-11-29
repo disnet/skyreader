@@ -438,16 +438,20 @@
   /* One row however many actions apply (Image comes and goes with a single
      pick, Make public and Make private with a mixed one, five at most): icon
      over label, sharing the width, so the row never wraps one action onto its
-     own line. A label takes a second line only on the narrowest screens. */
+     own line. A two-word label takes a second line on the narrowest screens,
+     and a button never shrinks past its longest word, so labels don't run
+     into each other with text enlarged; past even that, the row scrolls
+     rather than clipping the last action. */
   .rh-buttons {
     display: flex;
     flex: 1 1 100%;
+    overflow-x: auto;
     gap: 0.25rem;
   }
 
   .rh-action {
     flex: 1 1 auto;
-    min-width: 0;
+    min-width: min-content;
     display: inline-flex;
     flex-direction: column;
     align-items: center;
