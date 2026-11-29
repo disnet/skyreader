@@ -10,10 +10,10 @@ Skyreader is a reading app that helps you track the articles, people, and public
 
 With Skyreader you can:
 
-- save articles from anywhere on the web to read later
-- highlight and take notes to deepen your understanding while reading
-- discover connections and conversations happening on the articles you read
-- follow authors and publications to find new articles to read
+- save articles from anywhere on the web and read them later
+- highlight and take notes to deepen your understanding
+- discover connections and conversations happening on what you read
+- follow authors and publications to discover new reading material
 
 ## Highlighting and note taking
 
@@ -23,7 +23,7 @@ Your highlights and notes are private by default, but you can also share them pu
 
 ## Saving articles to read later
 
-Tapping a link lets you save the article to Skyreader to read later. Try it on these articles you might want to read:
+Tapping a link lets you save the article to Skyreader to read later. Try it on these articles you might enjoy:
 
 - [Why books don’t work](https://andymatuschak.org/books/)
 - [A Brief History & Ethos of the Digital Garden](https://maggieappleton.com/garden-history)
@@ -32,15 +32,15 @@ Tapping a link lets you save the article to Skyreader to read later. Try it on t
 - [An app can be a home-cooked meal](https://www.robinsloan.com/notes/home-cooked-app/)
 - [From Users to Sense-Makers](https://blog.cosmik.network/change-world-tft)
 
-Saved articles wait in your Library queue with their full text. You can even read them offline. When you're done with one, archive it. If you want to organize your reading material you can also create collections in the Library shelf.
+Saved articles wait in your Queue with their full text. You can even read them offline. When you're done with one, archive it. If you want to organize your reading material you can also create collections in the Shelf.
 
 ## Saving from anywhere
 
-Save an article from anywhere by pasting the link into Skyreader or by installing the Chrome or Firefox extension.
+Save an article from anywhere by pasting the link into Skyreader or by installing the [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension.
 
 ## Discover connections and conversations
 
-At the end of a saved article you can see the conversations about it happening across the web. This includes posts from Bluesky, connections to other articles and links made on Semble, and citations for papers.
+At the end of a saved article you can see the conversations about it happening across the web. This includes posts from Bluesky, connections made on Atmospheric apps like [Semble](https://semble.so/) and [Margin](https://margin.at/), and citations for papers.
 
 ## Much more
 
