@@ -11,11 +11,14 @@
 
   interface Props {
     /** Called once the save landed, just before the panel navigates to it. */
-    onclose: () => void;
+    onclose?: () => void;
     initialValue?: string;
+    /** On a page rather than in the Add dialog (first-run Home, the empty
+        Queue): one row, no description or upsell, and no grabbing the caret. */
+    inline?: boolean;
   }
 
-  let { onclose, initialValue = '' }: Props = $props();
+  let { onclose = () => {}, initialValue = '', inline = false }: Props = $props();
 
   let urlValue = $state('');
   let error = $state<string | null>(null);
@@ -33,7 +36,7 @@
   // just carry over a URL handed in and put the caret in the field.
   onMount(() => {
     urlValue = initialValue;
-    requestAnimationFrame(() => inputEl?.focus());
+    if (!inline) requestAnimationFrame(() => inputEl?.focus());
   });
 
   async function handleSave() {
@@ -108,12 +111,14 @@
       </div>
     </div>
   {:else}
-    <div class="form">
-      <p class="modal-desc">
-        {canSavePdf
-          ? 'Paste a link to an article, PDF, or EPUB to save it to your Library, ready to read and highlight.'
-          : 'Paste a link to save the article to your Queue, ready to read.'}
-      </p>
+    <div class="form" class:inline>
+      {#if !inline}
+        <p class="modal-desc">
+          {canSavePdf
+            ? 'Paste a link to an article, PDF, or EPUB to save it to your Library, ready to read and highlight.'
+            : 'Paste a link to save the article to your Queue, ready to read.'}
+        </p>
+      {/if}
       <input
         bind:this={inputEl}
         bind:value={urlValue}
@@ -124,7 +129,7 @@
         onkeydown={handleKeydown}
         disabled={savesStore.saving}
       />
-      {#if error}
+      {#if error && !inline}
         <p class="error">{error}</p>
       {/if}
       <div class="actions">
@@ -140,7 +145,10 @@
           {/if}
         </button>
       </div>
-      {#if !canSavePdf && auth.user}
+      {#if error && inline}
+        <p class="error">{error}</p>
+      {/if}
+      {#if !canSavePdf && auth.user && !inline}
         <p class="pdf-upsell">
           Supporters can save PDFs and EPUBs too, and highlight them like any article.
           <a href="/supporter" onclick={onclose}>Become a Supporter</a>
@@ -169,6 +177,23 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+  }
+
+  /* Inline: the field and Save on one row, the error under both. */
+  .form.inline {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .form.inline .url-input {
+    flex: 1 1 10rem;
+    min-width: 0;
+    width: auto;
+  }
+
+  .form.inline .error {
+    flex-basis: 100%;
   }
 
   .url-input {
@@ -275,6 +300,14 @@
   @media (max-width: 600px) {
     .url-input {
       font-size: var(--text-base); /* Prevents iOS zoom on focus */
+    }
+  }
+
+  /* iOS Safari zooms the viewport when a focused input is smaller than 16px,
+     a wide touch screen (an iPad) included. */
+  @media (hover: none) and (pointer: coarse) {
+    .url-input {
+      font-size: 1rem;
     }
   }
 </style>

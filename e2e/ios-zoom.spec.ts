@@ -8,7 +8,8 @@ import { PHONE, expectNoZoomingFields } from './ios-zoom';
 // fields show on load goes in PAGES; one behind a tap gets its own test.
 test.use(PHONE);
 
-const PAGES = ['/feeds', '/settings', '/sources', '/discover', '/rooms'];
+// /home and /saved: a new account's paste-a-link box.
+const PAGES = ['/feeds', '/settings', '/sources', '/discover', '/rooms', '/home', '/saved'];
 
 for (const path of PAGES) {
   test(`text fields on ${path} are at least 16px`, async ({ authedPage: page }) => {
