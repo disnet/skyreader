@@ -31,7 +31,7 @@
       class="welcome-dismiss"
       onclick={onDismiss}
       aria-label="Dismiss the welcome tour"
-      title="Dismiss. Customize or Show more brings it back."
+      title="Dismiss. Customize brings it back."
     >
       <Icon name="x" size={16} />
     </button>

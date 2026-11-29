@@ -720,10 +720,12 @@
   function laneHasItems(id: string): boolean {
     switch (id) {
       case HOME_SECTION.welcome:
-      case HOME_SECTION.magazine:
         return true;
+      case HOME_SECTION.magazine:
+        return magazineStore.magazines.length > 0 || savesStore.articles.length > 0;
+      // What HighlightReviewCard itself waits for.
       case HOME_SECTION.highlights:
-        return highlightReviewStore.hasHighlights;
+        return highlightReviewStore.status === 'available' && highlightReviewStore.dueCount > 0;
       case HOME_SECTION.continue:
         return continueItems.length > 0;
       case HOME_SECTION.backAgain:
@@ -1298,6 +1300,9 @@
         {/if}
       {/each}
     {:else if isLoading}
+      {#if !hiddenSections.has(HOME_SECTION.welcome)}
+        {@render homeSection(HOME_SECTION.welcome)}
+      {/if}
       {#if !hiddenSections.has(HOME_SECTION.continue)}
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}
@@ -1328,37 +1333,6 @@
            reader keeps saving from, to follow. Renders itself only when there are some. -->
       <HomeSiteSuggestions />
 
-      {#if moreSections.length > 0}
-        <section class="more" aria-label="More for Home">
-          {#if showMore}
-            {#each moreSections as section (section.id)}
-              <div class="more-section">
-                {@render homeSection(section.id)}
-                <button type="button" class="more-add" onclick={() => toggleSection(section.id)}>
-                  <Icon name="plus" size={14} />
-                  Add {section.label} to Home
-                </button>
-              </div>
-            {/each}
-            <button type="button" class="more-toggle" onclick={() => (showMore = false)}>
-              Show less
-              <Icon name="chevron-up" size={16} />
-            </button>
-          {:else}
-            <button
-              type="button"
-              class="more-toggle"
-              aria-expanded="false"
-              onclick={() => (showMore = true)}
-            >
-              Show more
-              <span class="more-names">{moreSections.map((o) => o.label).join(', ')}</span>
-              <Icon name="chevron-down" size={16} />
-            </button>
-          {/if}
-        </section>
-      {/if}
-
       {#if !hasAnyLane}
         {#if subscriptionsStore.subscriptions.length === 0}
           <LibraryEmptyState
@@ -1366,7 +1340,7 @@
             onAddHandle={() => sidebarStore.openAddHandleModal()}
           />
         {:else}
-          {#if auth.isAuthenticated && followLinksStore.scopeRequired && !hiddenSections.has(HOME_SECTION.follows)}
+          {#if auth.isAuthenticated && followLinksStore.scopeRequired && !preferences.homeLayout.hidden.includes(HOME_SECTION.follows)}
             <div class="follows-ask">
               <HomeFollowsStart onOpen={openFollowLinkItem} />
             </div>
@@ -1379,6 +1353,39 @@
             icon="📚"
           />
         {/if}
+      {/if}
+
+      <!-- Last, so it never sits above an empty state: what else Home could
+           show, each previewed with its own way onto Home. -->
+      {#if moreSections.length > 0}
+        <section class="more" aria-label="More for Home">
+          <button
+            type="button"
+            class="more-toggle"
+            aria-expanded={showMore}
+            aria-controls="home-more-sections"
+            onclick={() => (showMore = !showMore)}
+          >
+            {showMore ? 'Show less' : 'Show more'}
+            {#if !showMore}
+              <span class="more-names">{moreSections.map((o) => o.label).join(', ')}</span>
+            {/if}
+            <Icon name={showMore ? 'chevron-up' : 'chevron-down'} size={16} />
+          </button>
+          <div id="home-more-sections">
+            {#if showMore}
+              {#each moreSections as section (section.id)}
+                <div class="more-section">
+                  {@render homeSection(section.id)}
+                  <button type="button" class="more-add" onclick={() => toggleSection(section.id)}>
+                    <Icon name="plus" size={14} />
+                    Add {section.label} to Home
+                  </button>
+                </div>
+              {/each}
+            {/if}
+          </div>
+        </section>
       {/if}
     {/if}
   </div>
@@ -1642,7 +1649,7 @@
     border-top: 1px solid var(--color-border);
   }
 
-  .more-section + .more-section {
+  .more-section {
     margin-top: 1.5rem;
   }
 
@@ -1663,10 +1670,6 @@
     font-size: var(--text-md);
     font-weight: var(--weight-medium);
     color: var(--color-text-secondary);
-  }
-
-  .more-section ~ .more-toggle {
-    margin-top: 1.5rem;
   }
 
   .more-names {

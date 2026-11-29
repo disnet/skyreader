@@ -68,7 +68,10 @@ export function isSectionOnByDefault(id: string): boolean {
 /** Whether a section shows on Home under this layout. */
 export function isSectionVisible(layout: HomeLayout, id: string): boolean {
   if (layout.hidden.includes(id)) return false;
-  return layout.legacy === true || isSectionOnByDefault(id) || layout.shown.includes(id);
+  if (layout.shown.includes(id)) return true;
+  // Someone who arranged Home before the tour existed isn't new here.
+  if (layout.legacy) return id !== HOME_SECTION.welcome;
+  return isSectionOnByDefault(id);
 }
 
 /** The layout with `id` shown (true) or hidden (false). */
@@ -76,7 +79,7 @@ export function setSectionVisible(layout: HomeLayout, id: string, visible: boole
   const hidden = layout.hidden.filter((h) => h !== id);
   const shown = layout.shown.filter((s) => s !== id);
   if (visible) {
-    if (!isSectionOnByDefault(id) && !layout.legacy) shown.push(id);
+    if (!isSectionVisible({ ...layout, hidden, shown }, id)) shown.push(id);
   } else {
     hidden.push(id);
   }
