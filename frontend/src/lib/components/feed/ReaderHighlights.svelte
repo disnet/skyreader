@@ -84,17 +84,22 @@
     switching.set(id, makePublic);
     try {
       await (makePublic ? onpublic : onprivate)?.([id]);
+    } catch {
+      // The host reports its own failures; the switch just falls back below.
     } finally {
       // A later throw of the same switch owns it now.
       if (switching.get(id) === makePublic) switching.delete(id);
     }
   }
 
+  // Follows the switch as shown, so the words agree with it mid-change.
   function visibilityTitle(id: string): string {
-    if (publicIds.has(id))
+    if (shownPublic(id))
       return onprivate ? 'Public on Margin, where anyone can see it' : 'Public on Margin';
-    return onpublic
-      ? 'Only you can see this. Turn on to publish it to Margin'
+    if (onpublic) return 'Only you can see this. Turn on to publish it to Margin';
+    // Signed in, but a Margin note points at a web address this item lacks.
+    return onprivate
+      ? 'Only you can see this. Publishing needs the article’s web link'
       : 'Only you can see this';
   }
 
@@ -153,16 +158,18 @@
           {/if}
         </button>
         {#if showVisibility}
-          {@const pub = publicIds.has(hl.id)}
-          {@const canChange = pub ? !!onprivate : !!onpublic}
-          <label class="rh-visibility" class:disabled={!canChange} title={visibilityTitle(hl.id)}>
+          {@const shown = shownPublic(hl.id)}
+          {@const canChange = shown ? !!onprivate : !!onpublic}
+          {@const why = visibilityTitle(hl.id)}
+          <label class="rh-visibility" class:disabled={!canChange} title={why}>
             <span class="rh-visibility-label" aria-hidden="true">Public</span>
             <input
               type="checkbox"
               role="switch"
               class="switch"
-              checked={shownPublic(hl.id)}
+              checked={shown}
               disabled={!canChange}
+              title={why}
               aria-label={`Public on Margin: “${quote.slice(0, 60)}”`}
               onchange={(e) => setPublic(hl.id, e.currentTarget.checked)}
             />
@@ -337,7 +344,7 @@
     align-items: center;
     gap: 0.4rem;
     min-height: 2rem;
-    margin: 0.2rem 0.6rem 0 -0.25rem;
+    margin: 0.2rem 0.6rem 0 0;
     padding: 0 0.15rem;
     font-size: var(--text-xs, 0.75rem);
     color: var(--color-text-secondary);
@@ -346,6 +353,10 @@
 
   .rh-visibility.disabled {
     cursor: default;
+  }
+
+  .rh-visibility.disabled .rh-visibility-label {
+    opacity: 0.6;
   }
 
   .rh-quote {

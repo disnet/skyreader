@@ -286,6 +286,25 @@ describe('setHighlightsMarginVisibility', () => {
     expect(store.every((h) => !h.marginUri)).toBe(true);
   });
 
+  it('keeps a queued run for one highlight when another is flipped after it', async () => {
+    let release!: () => void;
+    api.createMarginNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ uri: 'at://u', rkey: 'rk' });
+        })
+    );
+    const [a, b, c] = ids();
+    const first = setHighlightsMarginVisibility('item-1', [a], true, SOURCE);
+    await vi.waitFor(() => expect(api.createMarginNote).toHaveBeenCalledTimes(1));
+    const second = setHighlightsMarginVisibility('item-1', [b], true, SOURCE);
+    const third = setHighlightsMarginVisibility('item-1', [c], true, SOURCE);
+    release();
+    expect(await first).toEqual([a]);
+    expect(await second).toEqual([b]);
+    expect(await third).toEqual([c]);
+  });
+
   it('stops at a permission still to grant', async () => {
     api.createMarginNote.mockRejectedValueOnce(new ScopeUpgradeError());
     expect(await setHighlightsMarginVisibility('item-1', ids(), true, SOURCE)).toEqual([]);
