@@ -41,9 +41,9 @@ test("Home keeps a paste box in the masthead once there's something saved", asyn
   });
   await authedPage.goto('/home');
   const masthead = authedPage.locator('.masthead');
-  await expect(masthead.getByRole('heading', { level: 1 })).not.toHaveText('Welcome to Skyreader', {
-    timeout: 15_000,
-  });
+  // The library has loaded (its lanes show the save), so this isn't the first run.
+  await expect(authedPage.getByText('Already Saved').first()).toBeVisible({ timeout: 15_000 });
+  await expect(masthead.getByRole('heading', { level: 1 })).not.toHaveText('Welcome to Skyreader');
   // One paste box, the masthead's: the first run's is gone.
   await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toHaveCount(1);
   await expect(masthead.getByRole('textbox', { name: 'Article URL' })).toBeVisible();

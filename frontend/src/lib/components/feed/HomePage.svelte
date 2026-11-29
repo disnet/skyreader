@@ -1222,8 +1222,10 @@
 
       <!-- Saving stays one paste away after the first run's box is gone; + opens
            the Add dialog for everything else (follow, import, upload). The first
-           run has its own, larger box, so not twice. -->
-      {#if !isFirstRun}
+           run has its own, larger box, so not twice, and not before Home knows
+           which it is (a new account's would show, then give way to the first
+           run's). Saving by link needs an account, so not for a guest. -->
+      {#if auth.isAuthenticated && !isFirstRun && (libraryKnown || hasAnyLane || showSnapshot)}
         <div class="masthead-add">
           <SaveLinkPanel compact placeholder="Paste a link to save it" />
           <button

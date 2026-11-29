@@ -35,7 +35,7 @@ A new account starts nearly empty. Start with what you already do on the web, sa
 
 ## Finding your way around
 
-- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box sits beside the greeting.
+- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home.
 - **Feeds** is everything you follow, with the sidebar of sources and channels.
 - **Library** holds everything you've saved, from your feeds or from anywhere on the web. Read it two ways: the **Queue** is what to read next, and the **Shelf** is what you keep and come back to, like books and PDFs. See [Your Library](/guide/your-library/).
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).

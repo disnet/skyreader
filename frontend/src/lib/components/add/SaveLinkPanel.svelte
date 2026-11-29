@@ -106,6 +106,10 @@
       <LimitNotice kind="saves">
         <p>{saveLimitLine(limitInfo.limit, limitInfo.resetsAt)}</p>
         <p class="limit-aside">Saving from a feed you subscribe to doesn't count against this.</p>
+        {#if inline}
+          <!-- On a page the panel outlives the save, so the box can come back. -->
+          <button class="dismiss-btn" onclick={() => (limitInfo = null)}>Dismiss</button>
+        {/if}
       </LimitNotice>
     </div>
   {:else if showScopeUpgrade}
