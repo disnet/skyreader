@@ -33,6 +33,7 @@ const WELCOME_HTML = `
   <li><a href="https://augmentingcognition.com/ltm.html">Augmenting Long-term Memory</a></li>
   <li><a href="https://overreacted.io/a-social-filesystem/">A Social Filesystem</a></li>
   <li><a href="https://www.robinsloan.com/notes/home-cooked-app/">An app can be a home-cooked meal</a></li>
+  <li><a href="https://blog.cosmik.network/change-world-tft">From Users to Sense-Makers</a></li>
 </ul>
 <p>Saved articles wait in your Library queue with their full text. You can even read them offline. When you're done with one, archive it. If you want to organize your reading material you can also create collections in the Library shelf.</p>
 <h2>Saving from anywhere</h2>

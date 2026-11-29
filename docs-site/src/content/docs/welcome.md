@@ -30,6 +30,7 @@ Tapping a link lets you save the article to Skyreader to read later. Try it on t
 - [Augmenting Long-term Memory](https://augmentingcognition.com/ltm.html)
 - [A Social Filesystem](https://overreacted.io/a-social-filesystem/)
 - [An app can be a home-cooked meal](https://www.robinsloan.com/notes/home-cooked-app/)
+- [From Users to Sense-Makers](https://blog.cosmik.network/change-world-tft)
 
 Saved articles wait in your Library queue with their full text. You can even read them offline. When you're done with one, archive it. If you want to organize your reading material you can also create collections in the Library shelf.
 
