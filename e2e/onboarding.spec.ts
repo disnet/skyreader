@@ -66,6 +66,7 @@ test('the welcome tour opens in the reader, and its links offer Save', async ({ 
     .click({ timeout: 15_000 });
   const reader = authedPage.locator('.reader-overlay');
   await expect(reader.locator('.reader-title')).toHaveText('Welcome to Skyreader');
+  await expect(reader.locator('.reader-favicon')).toHaveAttribute('src', '/icons/icon-192.svg');
   await expect(reader.getByRole('heading', { name: 'Highlighting and note taking' })).toBeVisible();
   // Lives in the app: a reload reopens it from the URL.
   await expect(authedPage).toHaveURL(/read=skyreader%3Awelcome/);
@@ -95,6 +96,11 @@ test('the welcome tour opens in the reader, and its links offer Save', async ({ 
   await expect(reader.locator('.reader-body mark').first()).toBeVisible();
   await authedPage.goBack();
   await expect(authedPage.getByRole('heading', { name: 'Save something to read' })).toBeVisible();
+  // Feedback is the app's own board: it goes straight there, no menu.
+  await authedPage.goto('/home?read=skyreader%3Awelcome');
+  await tapLink('Feedback');
+  await expect(authedPage).toHaveURL(/\/feedback$/);
+  await expect(menu).toHaveCount(0);
 });
 
 test("Home keeps a paste box in the masthead once there's something saved", async ({

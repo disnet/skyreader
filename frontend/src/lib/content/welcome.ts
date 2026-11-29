@@ -12,6 +12,8 @@
 import type { Article } from '$lib/types';
 
 export const WELCOME_KEY = 'skyreader:welcome';
+// Tapped in the reader, this one goes straight to the in-app board (no link menu).
+export const WELCOME_FEEDBACK_URL = 'https://skyreader.app/feedback';
 
 const WELCOME_HTML = `
 <p>Skyreader is a reading app that helps you track the articles, people, and publications you care about and want to deeply read.</p>
@@ -41,7 +43,7 @@ const WELCOME_HTML = `
 <h2>Discover connections and conversations</h2>
 <p>At the end of a saved article you can see the conversations about it happening across the web. This includes posts from Bluesky, connections to other articles and links made on Semble, and citations for papers.</p>
 <h2>Much more</h2>
-<p>Skyreader has many more features to help you get more out of your reading that you will eventually discover, but this should be enough to get you going. Let me know if you run into any issues by posting in <a href="https://skyreader.app/feedback">Feedback</a> or emailing <a href="mailto:support@skyreader.app">support@skyreader.app</a>.</p>
+<p>Skyreader has many more features to help you get more out of your reading that you will eventually discover, but this should be enough to get you going. Let me know if you run into any issues by posting in <a href="${WELCOME_FEEDBACK_URL}">Feedback</a> or emailing <a href="mailto:support@skyreader.app">support@skyreader.app</a>.</p>
 <p>I hope Skyreader is helpful for you and happy reading!</p>
 `.trim();
 
