@@ -8,6 +8,7 @@ import type {
 } from '$lib/types';
 import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import { decodeEntities } from '$lib/utils/entities';
+import { WELCOME_KEY, welcomeArticle } from '$lib/content/welcome';
 import { savedItemDisplayKey, savedItemLabelKeys } from '$lib/utils/dailyMagazine';
 
 // Resolving "what article is this highlight from" is shared by the Highlights
@@ -89,7 +90,9 @@ export function resolveHighlightSource(
   let displayItem: FeedDisplayItem | null = null;
 
   if (itemType === 'article') {
-    const article = lookups.articlesByGuid.get(itemKey);
+    // The welcome tour is in no feed: it's built in.
+    const article =
+      itemKey === WELCOME_KEY ? welcomeArticle() : lookups.articlesByGuid.get(itemKey);
     if (article) {
       title = article.title;
       author = article.author ?? null;

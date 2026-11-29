@@ -504,7 +504,8 @@ param is what makes a reload, a bookmark, a shared link and Forward-reopen work 
 on a cold load the hook rewrites the current entry to the bare list URL and pushes
 the reader's, so closing always lands on the container list. Resolution
 (`src/lib/utils/readerLink.ts`) goes saves → articles → documents, with an
-`at://` network fallback; an unresolvable key toasts and strips the param. The
+`at://` network fallback (and one built-in key first: `skyreader:welcome`, the
+welcome tour in `src/lib/content/welcome.ts`, an article with no save behind it); an unresolvable key toasts and strips the param. The
 hook only gives up (network fallback, then toast) once `appManager.phase` reaches
 `ready`/`error` — `isInitialized` is already true all through `refreshing`, which
 is exactly when the sync that supplies a feed article is still running.

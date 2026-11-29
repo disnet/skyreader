@@ -28,6 +28,44 @@ test("a new account's Home leads with saving, and folds the feed options away", 
   await expect(authedPage.getByRole('button', { name: 'Import OPML' })).toBeVisible();
 });
 
+test('the welcome tour opens in the reader, and its links offer Save', async ({ authedPage }) => {
+  await authedPage.goto('/home');
+  await authedPage
+    .getByRole('button', { name: 'Start with a two-minute tour' })
+    .click({ timeout: 15_000 });
+  const reader = authedPage.locator('.reader-overlay');
+  await expect(reader.locator('.reader-title')).toHaveText('Welcome to Skyreader');
+  await expect(reader.getByRole('heading', { name: 'Highlighting and note taking' })).toBeVisible();
+  // Lives in the app: a reload reopens it from the URL.
+  await expect(authedPage).toHaveURL(/read=skyreader%3Awelcome/);
+  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/welcome.png` });
+  // Scrolled to first and left to settle, as a reader would: the menu closes on
+  // a scroll, and Playwright's own scroll-into-view lands its event late.
+  const tapLink = async (name: string) => {
+    const link = reader.locator('.reader-body').getByRole('link', { name });
+    await link.scrollIntoViewIfNeeded();
+    await authedPage.waitForTimeout(300);
+    await link.click();
+  };
+  await tapLink('An app can be a home-cooked meal');
+  const menu = authedPage.locator('.link-menu');
+  await expect(menu.getByRole('menuitem', { name: 'Save to Skyreader' })).toBeVisible();
+  await authedPage.keyboard.press('Escape');
+  await authedPage.reload();
+  await expect(reader.locator('.reader-title')).toHaveText('Welcome to Skyreader', {
+    timeout: 15_000,
+  });
+  await tapLink('Augmenting Long-term Memory');
+  await expect(menu.getByRole('menuitem', { name: 'Save to Skyreader' })).toBeVisible();
+  await authedPage.keyboard.press('Escape');
+
+  // The practice highlight it asks for doesn't end the first run.
+  await reader.locator('.reader-body p').first().dblclick();
+  await expect(reader.locator('.reader-body mark').first()).toBeVisible();
+  await authedPage.goBack();
+  await expect(authedPage.getByRole('heading', { name: 'Save something to read' })).toBeVisible();
+});
+
 test("Home keeps a paste box in the masthead once there's something saved", async ({
   authedPage,
   testUser,
