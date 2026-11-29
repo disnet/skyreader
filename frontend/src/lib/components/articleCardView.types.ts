@@ -213,6 +213,9 @@ export interface ArticleCardViewProps {
   isFollowLink?: boolean;
   /** A save a channel takes in from the Library: labelled as such, read once archived. */
   isLibrarySave?: boolean;
+  /** The read/unread dot before the title. Off when the reader turned unread counts off
+   *  (a Library save keeps it: there it's Inbox / Archive, not unread). */
+  showReadDot?: boolean;
   /** A follows link's body until its page is fetched: the sharer's words, then
    *  the link card they posted. */
   followLinkCard?: FollowLinkCardVM;
