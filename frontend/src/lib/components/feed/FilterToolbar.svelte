@@ -300,22 +300,16 @@
       {/each}
     </div>
     <!-- The account's unread-counts setting (also in Settings), offered where the reader
-         is already deciding about unread. -->
+         is already deciding about unread. An action naming what it will do, since it
+         changes the sidebar for every view, not this list. -->
     <button
       class="menu-row"
-      role="switch"
-      aria-checked={preferences.showUnreadCounts}
       onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
     >
-      <span class="row-icon" class:on={preferences.showUnreadCounts}
-        ><Icon name="list" size={18} /></span
-      >
+      <span class="row-icon"><Icon name="list" size={18} /></span>
       <span class="row-label"
-        >Unread counts<span class="row-hint">In the sidebar, for every view</span></span
+        >{preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}</span
       >
-      <span class="row-check" aria-hidden="true">
-        {#if preferences.showUnreadCounts}<Icon name="check" size={16} />{/if}
-      </span>
     </button>
   {/if}
 
@@ -532,12 +526,6 @@
   .row-label {
     flex: 1;
     min-width: 0;
-  }
-
-  .row-hint {
-    display: block;
-    color: var(--color-text-secondary);
-    font-size: var(--text-xs);
   }
 
   .row-value {

@@ -155,14 +155,12 @@ test.describe('New from what you follow', () => {
 
     await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
     const menu = authedPage.getByRole('dialog', { name: 'Filter' });
-    const counts = menu.getByRole('switch', { name: /Unread counts/ });
-    await expect(counts).toHaveAttribute('aria-checked', 'true');
     const off = authedPage.waitForResponse(
       (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
     );
-    await counts.click();
+    await menu.getByRole('button', { name: 'Hide unread counts' }).click();
     await off;
-    await expect(counts).toHaveAttribute('aria-checked', 'false');
+    await expect(menu.getByRole('button', { name: 'Show unread counts' })).toBeVisible();
     await expect(feedsRow.locator('.nav-count')).toHaveCount(0);
     await authedPage.keyboard.press('Escape');
 

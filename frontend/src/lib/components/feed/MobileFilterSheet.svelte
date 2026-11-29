@@ -330,12 +330,10 @@
             {#if !feedViewStore.myLinkblogFilter}
               <button
                 class="toggle-btn"
-                class:active={preferences.showUnreadCounts}
-                aria-pressed={preferences.showUnreadCounts}
                 onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
               >
                 <Icon name="list" size={16} />
-                Unread counts
+                {preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}
               </button>
             {/if}
           </div>
