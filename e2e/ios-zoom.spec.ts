@@ -9,7 +9,7 @@ import { PHONE, expectNoZoomingFields } from './ios-zoom';
 test.use(PHONE);
 
 // /home and /saved: a new account's paste-a-link box.
-const PAGES = ['/feeds', '/settings', '/sources', '/discover', '/rooms', '/home', '/saved'];
+const PAGES = ['/settings', '/sources', '/discover', '/rooms', '/home', '/saved'];
 
 for (const path of PAGES) {
   test(`text fields on ${path} are at least 16px`, async ({ authedPage: page }) => {
@@ -18,6 +18,16 @@ for (const path of PAGES) {
     await expectNoZoomingFields(page, path);
   });
 }
+
+// An empty Feeds folds its fields (discovery search, sync) under one line.
+test('the folded feed-reader tools on an empty /feeds are at least 16px', async ({
+  authedPage: page,
+}) => {
+  await page.goto('/feeds');
+  await page.getByText('Coming from another feed reader?').click({ timeout: 15_000 });
+  await expect(page.locator('input, textarea, select').first()).toBeVisible({ timeout: 15_000 });
+  await expectNoZoomingFields(page, '/feeds');
+});
 
 test("a folder's rename field on /sources is at least 16px", async ({
   authedPage: page,

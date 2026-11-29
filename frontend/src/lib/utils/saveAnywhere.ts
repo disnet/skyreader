@@ -46,6 +46,34 @@ export function openSaveAnywhere(): void {
 }
 
 /**
+ * The one-time tip after a reader's first save by pasting a link: the quicker
+ * way to save that fits this device, at the moment it pays off (rather than a
+ * tour beforehand). Settings keeps the full list.
+ */
+export function firstSaveTip(userAgent: string): { message: string; label: string; href: string } {
+  const href = saveAnywhereUrl(userAgent);
+  if (href === CHROME_EXTENSION_URL || href === FIREFOX_EXTENSION_URL) {
+    const browser = href === FIREFOX_EXTENSION_URL ? 'Firefox' : 'Chrome';
+    return {
+      message: 'Saved. Next time, save straight from the page.',
+      label: `Get the ${browser} extension`,
+      href,
+    };
+  }
+  if (isMobile(userAgent)) {
+    return {
+      message: "Saved. Next time, save from any app's share menu.",
+      label: 'Set it up',
+      href,
+    };
+  }
+  return { message: 'Saved. You can also save from anywhere you read.', label: 'See how', href };
+}
+
+/** localStorage: the first-save tip has been shown on this device. */
+export const FIRST_SAVE_TIP_KEY = 'skyreader-first-save-tip';
+
+/**
  * What a reader is told when the site refused the server's fetcher. Deliberately
  * not an apology and not a technical account of bot filters: the page is open in
  * their browser, so there is a way through, and the line's whole job is to point

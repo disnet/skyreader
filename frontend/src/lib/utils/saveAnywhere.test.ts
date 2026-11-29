@@ -15,6 +15,7 @@ import {
   saveAnywhereLabel,
   saveAnywhereUrl,
   extensionCanHelp,
+  firstSaveTip,
   failedSaveBody,
   failedSaveLine,
   hasReadableContent,
@@ -201,5 +202,28 @@ describe('linkTitle', () => {
     const long = linkTitle(`https://example.com/${'a'.repeat(200)}`);
     expect(long).toHaveLength(80);
     expect(long.endsWith('…')).toBe(true);
+  });
+});
+
+describe('firstSaveTip', () => {
+  it('offers the extension on a desktop browser that has one', () => {
+    expect(firstSaveTip(CHROME_USER_AGENT)).toEqual({
+      message: 'Saved. Next time, save straight from the page.',
+      label: 'Get the Chrome extension',
+      href: CHROME_EXTENSION_URL,
+    });
+    expect(firstSaveTip(FIREFOX_USER_AGENT).label).toBe('Get the Firefox extension');
+  });
+
+  it('offers the share menu on a phone, and the list anywhere else', () => {
+    const phone = firstSaveTip(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'
+    );
+    expect(phone.message).toContain('share menu');
+    expect(phone.href).toBe(SAVE_ANYWHERE_SETTINGS_URL);
+    const safari = firstSaveTip(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'
+    );
+    expect(safari).toMatchObject({ label: 'See how', href: SAVE_ANYWHERE_SETTINGS_URL });
   });
 });

@@ -8,6 +8,9 @@
   import type { ScopeFeature } from '$lib/types';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { saveLimitLine } from '$lib/utils/limitCopy';
+  import { toastStore } from '$lib/stores/toast.svelte';
+  import { appManager } from '$lib/stores/app.svelte';
+  import { FIRST_SAVE_TIP_KEY, firstSaveTip } from '$lib/utils/saveAnywhere';
 
   interface Props {
     /** Called once the save landed, just before the panel navigates to it. */
@@ -66,6 +69,10 @@
     try {
       // A page Skyreader couldn't fetch still saves, as the link plus a note
       // pointing at the extension — so opening it below is right either way.
+      // A library's first save is the moment to mention faster ways to save.
+      // Only once this device knows the library (an empty list before the
+      // first load says nothing about the account).
+      const firstSave = libraryKnown() && savesStore.articles.length === 0;
       const saved = await savesStore.saveFromUrl(url);
       urlValue = '';
       // Take the user to the saved article. Navigate first, THEN signal which
@@ -73,6 +80,8 @@
       // after the goto navigation has settled (otherwise the navigation resets
       // page.state and the reader is torn down mid-render → null deref crash).
       await openSaved(saved.uri || saved.itemGuid || saved.rkey);
+      // A save whose fetch failed already opens on a note about the extension.
+      if (firstSave && !saved.fetchFailed) offerSaveAnywhere();
     } catch (err) {
       if (err instanceof ScopeUpgradeError) {
         scopeFeature = err.feature;
@@ -83,6 +92,28 @@
         error = err instanceof Error ? err.message : 'Failed to save article';
       }
     }
+  }
+
+  // The same test as Home's: the backend has answered on this device.
+  function libraryKnown(): boolean {
+    return (
+      appManager.phase === 'ready' ||
+      (appManager.phase === 'refreshing' && appManager.lastRefreshAt !== null)
+    );
+  }
+
+  // Once per device, after a library's first save by paste: the quicker way to save that
+  // fits this browser. Lingers long enough to read over the opening reader.
+  function offerSaveAnywhere() {
+    try {
+      if (localStorage.getItem(FIRST_SAVE_TIP_KEY)) return;
+      localStorage.setItem(FIRST_SAVE_TIP_KEY, String(Date.now()));
+    } catch {
+      return; // No storage: it would show on every save.
+    }
+    const tip = firstSaveTip(navigator.userAgent);
+    const id = toastStore.add(tip.message);
+    toastStore.update(id, 'success', tip.message, { label: tip.label, href: tip.href }, 9000);
   }
 
   // Open the save in the reader, the same way a saved link does.

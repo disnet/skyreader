@@ -21,10 +21,28 @@
   import { findFollowing, readFoundSource, type FoundSource } from '$lib/utils/followSource';
   import Icon from '$lib/components/Icon.svelte';
 
+  interface Props {
+    /**
+     * Right after a Pocket or Instapaper import (ImportSavesModal): the sites
+     * that show up most in what came over, a few more of them, and no "Not now",
+     * since the reader is looking at exactly this.
+     */
+    afterImport?: boolean;
+    /** Only these saves count (the import's new ones), not the whole Library. */
+    onlyRkeys?: string[];
+  }
+
+  let { afterImport = false, onlyRkeys }: Props = $props();
+  let onlySet = $derived(onlyRkeys ? new Set(onlyRkeys) : null);
+  let counted = $derived(
+    onlySet ? savesStore.articles.filter((a) => onlySet.has(a.rkey)) : savesStore.articles
+  );
+
   /** Sites shown at once. */
-  const SHOWN = 3;
+  let SHOWN = $derived(afterImport ? 5 : 3);
   /** Sites asked about over the network per visit; remembered ones are free. */
-  const LOOKUPS = 6;
+  let LOOKUPS = $derived(afterImport ? 12 : 6);
+  let titleId = $derived(afterImport ? 'import-site-suggestions-title' : 'site-suggestions-title');
 
   let did = $derived(auth.user?.did ?? '');
   let dismissState = $state({ dismissed: [] as string[], snoozedUntil: 0 });
@@ -32,11 +50,11 @@
     dismissState = did ? readDismissState(did) : { dismissed: [], snoozedUntil: 0 };
   });
   let dismissed = $derived(new Set(dismissState.dismissed));
-  let snoozed = $derived(dismissState.snoozedUntil > Date.now());
+  let snoozed = $derived(!afterImport && dismissState.snoozedUntil > Date.now());
 
   let candidates = $derived(
     auth.isAuthenticated && did && !snoozed
-      ? siteCandidates(savesStore.articles, subscriptionsStore.subscriptions, dismissed)
+      ? siteCandidates(counted, subscriptionsStore.subscriptions, dismissed)
       : []
   );
 
@@ -128,10 +146,16 @@
 </script>
 
 {#if rows.length > 0}
-  <section class="site-suggestions" aria-labelledby="site-suggestions-title">
+  <section class="site-suggestions" class:after-import={afterImport} aria-labelledby={titleId}>
     <div class="head">
-      <h2 id="site-suggestions-title">Authors and publications you frequently read</h2>
-      <button type="button" class="not-now" onclick={snooze}>Not now</button>
+      <h2 id={titleId}>
+        {afterImport
+          ? 'Sites that show up most in what you imported'
+          : 'Authors and publications you frequently read'}
+      </h2>
+      {#if !afterImport}
+        <button type="button" class="not-now" onclick={snooze}>Not now</button>
+      {/if}
     </div>
     <p class="lede">
       Follow an author or publication and get all their new posts in the Feeds list.
@@ -180,6 +204,11 @@
     padding: 1rem 1.125rem 0.5rem;
     border: 1px solid var(--color-border);
     border-radius: 10px;
+  }
+
+  .site-suggestions.after-import {
+    max-width: none;
+    margin: 1.25rem 0 0;
   }
 
   .head {

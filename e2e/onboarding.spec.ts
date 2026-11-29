@@ -303,3 +303,64 @@ test('a dismissed site suggestion stays dismissed', async ({ authedPage, testUse
   await expect(card.getByText('notes.example')).toBeVisible({ timeout: 15_000 });
   await expect(card.getByText('essays.example')).toHaveCount(0);
 });
+
+test('Feeds stays quiet until something is followed', async ({ authedPage }) => {
+  await authedPage.goto('/feeds');
+  await expect(authedPage.getByText("You're not following anything yet")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(authedPage.getByRole('button', { name: 'Save something to read' })).toBeVisible();
+  await expect(authedPage.getByRole('button', { name: 'Follow a site or RSS feed' })).toBeVisible();
+  // The feed-reader tools fold away.
+  const opml = authedPage.getByRole('button', { name: 'Import OPML' });
+  await expect(opml).toBeHidden();
+  await expect(authedPage.getByText('Turn on Atmospheric sync', { exact: true })).toBeHidden();
+  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/feeds-empty.png`, fullPage: true });
+  await authedPage.getByText('Coming from another feed reader?').click();
+  await expect(opml).toBeVisible();
+});
+
+test('the first save by paste offers the quicker way to save, once', async ({
+  authedPage,
+  testUser,
+}) => {
+  // The extractor and the save API aren't reachable from this stack, so both
+  // answer here.
+  await authedPage.route('**/api/extract', (route) =>
+    route.fulfill({
+      json: {
+        title: 'A First Save',
+        content: '<p>' + 'Words worth reading. '.repeat(40) + '</p>',
+        textContent: 'Words worth reading.',
+        excerpt: null,
+        byline: null,
+        siteName: null,
+        image: null,
+        published: null,
+        wordCount: 120,
+      },
+    })
+  );
+  await authedPage.route('**/api/saved', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const posted = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        rkey: posted.rkey,
+        uri: `at://${testUser.did}/app.skyreader.feed.saved/${posted.rkey}`,
+        url: posted.url,
+        savedAt: new Date().toISOString(),
+      },
+    });
+  });
+  await authedPage.goto('/home');
+  const field = authedPage.getByRole('textbox', { name: 'Article URL' });
+  await field.fill('https://essays.example/first', { timeout: 15_000 });
+  await field.press('Enter');
+  const tip = authedPage.getByText('Saved. Next time, save straight from the page.');
+  await expect(tip).toBeVisible({ timeout: 15_000 });
+  await expect(authedPage.getByRole('link', { name: 'Get the Chrome extension' })).toBeVisible();
+  expect(
+    await authedPage.evaluate(() => localStorage.getItem('skyreader-first-save-tip'))
+  ).not.toBeNull();
+});

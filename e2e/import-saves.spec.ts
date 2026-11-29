@@ -10,6 +10,34 @@ const POCKET_CSV =
   'Imported Archived Article,https://example.com/import-archived,1690000000,history,archive\n';
 
 test.describe('Import saves', () => {
+  test('ends with the sites that show up most, to follow', async ({ authedPage }) => {
+    const csv =
+      'title,url,time_added,tags,status\n' +
+      [1, 2, 3]
+        .map((n) => `Ada Essay ${n},https://ada.example/essay-${n},170000000${n},,unread`)
+        .join('\n') +
+      '\n';
+    await authedPage.route('**/api/v2/feeds/discover?**', (route) =>
+      route.fulfill({ json: { feeds: ['https://ada.example/rss'], standardSite: null } })
+    );
+    await authedPage.goto('/settings');
+    await authedPage.getByRole('button', { name: 'Import saves' }).click();
+    await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
+      name: 'part_000000.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv),
+    });
+    await authedPage.getByRole('button', { name: 'Import 3 articles' }).click();
+    await expect(authedPage.getByText('Added to your Library')).toBeVisible({ timeout: 15_000 });
+    const sites = authedPage.getByRole('region', {
+      name: 'Sites that show up most in what you imported',
+    });
+    await expect(sites.getByRole('button', { name: 'Follow ada.example' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(sites.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+  });
+
   test('imports a Pocket export into the Queue and Archive', async ({ authedPage }) => {
     await authedPage.goto('/settings');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
