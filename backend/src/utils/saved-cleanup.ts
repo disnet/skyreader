@@ -65,7 +65,6 @@ const PASS_THROUGH_HOSTS = new Set([
   'dlvr.it',
   'ift.tt',
   'flip.it',
-  'mailchi.mp',
   'hubs.ly',
   'amzn.to',
   'eepurl.com',
@@ -74,7 +73,6 @@ const PASS_THROUGH_HOSTS = new Set([
 // Hosts whose every subdomain is a mail provider's click tracking.
 const TRACKING_SUFFIXES = [
   'mail.beehiiv.com',
-  'list-manage.com',
   'awstrack.me',
   'sendgrid.net',
   'mailgun.org',
@@ -101,7 +99,7 @@ const TRACKING_LABEL_LOOSE =
 const COUNTRY_SLD = new Set(['co', 'com', 'net', 'org', 'ac', 'gov', 'edu', 'or', 'ne', 'go']);
 // Click-tracking paths, whatever the host: SendGrid and beehiiv's /ss/c/, SES's
 // /CL0/, /ls/click, /wf/click, Mailchimp's /track/click.
-const TRACKING_PATH = /^\/(?:ss\/c|cl0|ls\/click|wf\/click|track\/click)\//i;
+const TRACKING_PATH = /^\/(?:ss\/c|cl0|ls\/click|wf\/click|track\/click)(?:\/|$)/i;
 
 /**
  * A link that redirects to the page rather than being it: a newsletter's click
@@ -129,11 +127,16 @@ export function isClickTrackingUrl(value: string | URL | null | undefined): bool
   if (PASS_THROUGH_HOSTS.has(host) || CREATESEND.test(host)) return true;
   if (TRACKING_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) return true;
   const labels = host.split('.');
-  if (labels.length >= 4 && TRACKING_LABEL_LOOSE.test(labels[0])) return true;
+  // Under a country suffix (example.co.uk) a label more is still the site's.
+  const depth = COUNTRY_SLD.has(labels[labels.length - 2]) ? labels.length - 1 : labels.length;
+  if (depth >= 4 && TRACKING_LABEL_LOOSE.test(labels[0])) return true;
   return (
     labels.length === 3 && !COUNTRY_SLD.has(labels[1]) && TRACKING_LABEL_STRICT.test(labels[0])
   );
 }
+
+// Google's own hosts, by country: google.com, google.co.uk, google.de.
+const GOOGLE = /^google\.(?:com|com?\.[a-z]{2}|[a-z]{2})$/;
 
 // Link wrappers that carry their target in a query parameter: a mail client's
 // (Gmail's google.com/url?q=, Outlook's safelinks) or a site's exit link. They
@@ -142,7 +145,7 @@ export function isClickTrackingUrl(value: string | URL | null | undefined): bool
 function wrappedTarget(url: URL): string | null {
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   const q = url.searchParams;
-  if (host === 'google.com' && url.pathname === '/url') return q.get('q') || q.get('url');
+  if (GOOGLE.test(host) && url.pathname === '/url') return q.get('q') || q.get('url');
   if (host.endsWith('.safelinks.protection.outlook.com')) return q.get('url');
   if (host === 'l.facebook.com' || host === 'lm.facebook.com' || host === 'l.instagram.com') {
     return q.get('u');

@@ -138,6 +138,29 @@ describe('POST /api/saved — a tracking link', () => {
     ).toBe(409);
   });
 
+  it('labels a wrapped link it could not fetch with the article’s site, not the wrapper’s', async () => {
+    const gmail = `https://www.google.com/url?q=${encodeURIComponent(ARTICLE)}`;
+    const { body } = await call(post({ url: gmail, rkey: 'aaaaaaaaaaaaa', domain: 'google.com' }));
+    expect(body.url).toBe(ARTICLE);
+    expect(body.domain).toBe('example.com');
+  });
+
+  it('keeps a tracker bare when a mail client wrapped it', async () => {
+    const wrapped = `https://nam12.safelinks.protection.outlook.com/?url=${encodeURIComponent(TRACKED)}`;
+    const { body } = await call(post({ url: wrapped, rkey: 'aaaaaaaaaaaaa', finalUrl: ARTICLE }));
+    expect(body.originalUrl).toBe(TRACKED);
+    // The bare tracker, fetched or not, is the same save.
+    expect((await call(post({ url: TRACKED, rkey: 'bbbbbbbbbbbbb' }))).status).toBe(409);
+  });
+
+  it('matches the article saved under another spelling, and says which save it is', async () => {
+    const first = await call(post({ url: `${ARTICLE}/`, rkey: 'aaaaaaaaaaaaa' }));
+    expect(first.status).toBe(200);
+    const again = await call(post({ url: TRACKED, rkey: 'bbbbbbbbbbbbb', finalUrl: ARTICLE }));
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'already_saved', rkey: 'aaaaaaaaaaaaa' });
+  });
+
   it('leaves an ordinary link that redirected as it was posted', async () => {
     const { body } = await call(
       post({ url: ARTICLE, rkey: 'aaaaaaaaaaaaa', finalUrl: 'https://example.com/elsewhere' })

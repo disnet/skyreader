@@ -50,6 +50,9 @@ describe('isClickTrackingUrl', () => {
     expect(isClickTrackingUrl('https://link.springer.com/article/10.1/x')).toBe(false);
     expect(isClickTrackingUrl('https://email.co.uk/story')).toBe(false);
     expect(isClickTrackingUrl('https://substack.com/@writer')).toBe(false);
+    expect(isClickTrackingUrl('https://link.example.co.uk/story')).toBe(false);
+    expect(isClickTrackingUrl('https://mailchi.mp/example/issue-12')).toBe(false);
+    expect(isClickTrackingUrl('https://example.us1.list-manage.com/subscribe?u=1')).toBe(false);
   });
 });
 
@@ -63,6 +66,7 @@ describe('unwrapLink', () => {
       )
     ).toBe(target);
     expect(unwrapLink(`https://l.facebook.com/l.php?u=${encodeURIComponent(target)}`)).toBe(target);
+    expect(unwrapLink(`https://www.google.co.uk/url?q=${encodeURIComponent(target)}`)).toBe(target);
     // Wrapped twice.
     const inner = `https://www.google.com/url?q=${encodeURIComponent(target)}`;
     expect(

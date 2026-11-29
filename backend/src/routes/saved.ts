@@ -31,7 +31,13 @@ import {
   uncopiedSaves,
 } from '../services/backing/copy-queue';
 import { normalizeArticleUrl } from '../utils/url-normalize';
-import { saveDescription, saveDomain } from '../utils/saved-cleanup';
+import {
+  domainOf,
+  isClickTrackingUrl,
+  saveDescription,
+  saveDomain,
+  unwrapLink,
+} from '../utils/saved-cleanup';
 import { resolvedSaveUrl } from '../services/saved-content';
 import { chunkArray } from './reading';
 import { deleteSavedFile, storeLinkedOriginalForUrl } from './saved-pdf';
@@ -276,7 +282,17 @@ export async function handleCreateSaved(
       typeof body.finalUrl === 'string' ? body.finalUrl : null
     );
     if (resolved && resolved !== body.url) {
-      originalUrl = body.url;
+      // A tracker inside a mail client's wrapper is kept bare: that's the link
+      // the newsletter shows, and what a later save of it will carry.
+      const unwrapped = unwrapLink(body.url);
+      originalUrl = isClickTrackingUrl(unwrapped) ? unwrapped : body.url;
+      // A domain the client took from the link as posted (a failed extraction
+      // labels the save with its host) is the wrapper's or tracker's, not the
+      // article's.
+      const claimed = typeof body.domain === 'string' ? body.domain.toLowerCase() : null;
+      if (claimed && (claimed === domainOf(body.url) || claimed === domainOf(originalUrl))) {
+        body.domain = undefined;
+      }
       body.url = resolved;
     }
   }
@@ -308,11 +324,19 @@ export async function handleCreateSaved(
   } else if (body.url) {
     // A link saved before under its tracking address, or resolved before from
     // this same one, is the same save.
+    // A resolved link also matches the article saved under another spelling
+    // (url_key), as the import's resolution does.
     const existing = await env.DB.prepare(
       `SELECT id, rkey, record_uri FROM saved_articles
-       WHERE user_did = ?1 AND (url = ?2 OR url = ?3 OR original_url = ?3)`
+       WHERE user_did = ?1 AND (url = ?2 OR url = ?3 OR original_url = ?3
+         OR (?4 IS NOT NULL AND url_key = ?4))`
     )
-      .bind(session.did, body.url, originalUrl ?? body.url)
+      .bind(
+        session.did,
+        body.url,
+        originalUrl ?? unwrapLink(body.url),
+        originalUrl ? savedUrlKey(body.url) || null : null
+      )
       .first<Pick<SavedRow, 'id' | 'rkey' | 'record_uri'>>();
 
     if (existing) {
@@ -323,10 +347,19 @@ export async function handleCreateSaved(
       if (body.updateContent && body.content) {
         return keepPdfOriginal(await handleContentUpdate(env, ctx, session, body, existing));
       }
-      return new Response(JSON.stringify({ error: 'Article already saved' }), {
-        status: 409,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      // Which save it is: a link that resolved to an article saved another way
+      // has no other way of finding it.
+      return new Response(
+        JSON.stringify({
+          error: 'Article already saved',
+          code: 'already_saved',
+          rkey: existing.rkey,
+        }),
+        {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
   }
 

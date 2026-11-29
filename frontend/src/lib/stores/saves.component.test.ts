@@ -601,6 +601,26 @@ describe('savesStore.saveFromUrl when the article cannot be fetched', () => {
     expect(savesStore.getByUrl(article)?.rkey).toBe(saved.rkey);
   });
 
+  it('opens the save a newsletter link led to when the article was saved another way', async () => {
+    const article = 'https://www.example.com/saved-before';
+    const page = {
+      title: 'Saved before',
+      author: null,
+      description: null,
+      content: '<p>text</p>',
+      domain: 'example.com',
+      image: null,
+      published: null,
+      wordCount: 1,
+    };
+    extractArticle.mockResolvedValueOnce(page);
+    const first = await savesStore.saveFromUrl(article);
+    extractArticle.mockResolvedValueOnce({ ...page, finalUrl: `${article}?utm_source=x` });
+    api.saveFromUrl.mockRejectedValueOnce(new ApiError('Article already saved', 409));
+    const again = await savesStore.saveFromUrl('https://bit.ly/abc');
+    expect(again.rkey).toBe(first.rkey);
+  });
+
   it('never asks to replace a save that holds real text', async () => {
     extractArticle.mockResolvedValue({
       title: 'Real',
