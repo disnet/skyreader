@@ -405,7 +405,8 @@
   // copy has nothing to save there (or open in a browser).
   let canSaveToIntegration = $derived(Boolean(auth.user) && Boolean(itemUrl));
   let publishedAt = $derived(normalized.publishedAt);
-  let faviconUrl = $derived(normalized.faviconUrl);
+  // The welcome tour is Skyreader's own piece: its icon, not the docs site's.
+  let faviconUrl = $derived(isWelcome ? '/icons/icon-192.svg' : normalized.faviconUrl);
 
   // Link post: the external article URL, if this reader item is one. Opening the
   // reader fetches the full article in-app (the leaflet note + card is the
