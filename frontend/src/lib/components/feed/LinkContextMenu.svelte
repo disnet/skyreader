@@ -10,6 +10,7 @@
 
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
+  import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import { auth } from '$lib/stores/auth.svelte';
@@ -31,6 +32,8 @@
   import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
   import { DESK_FULL_LINE, DESK_LIMIT, type DeskEntry } from '$lib/utils/desk';
   import { savedItemDisplayKey, savedItemLabelKeys } from '$lib/utils/dailyMagazine';
+  import { openKeyInReader } from '$lib/utils/openInReader';
+  import { readerUrl } from '$lib/utils/readerLink';
   import type { SavedItem } from '$lib/types';
 
   interface Props {
@@ -96,14 +99,12 @@
   let canSave = $derived(!!webUrl && !auth.isGuest);
   let alreadySaved = $derived(canSave && savesStore.isSaved(url));
 
-  // Save turns the menu into the reader's Save panel (Shelf, collections,
-  // Remove), the one the feed card's and the reader's Save buttons open, in
-  // the same box: Back returns to the link's actions.
+  // Edit save… turns the menu into the reader's Save panel (Shelf,
+  // collections, Remove), the one the feed card's and the reader's Save buttons
+  // open, in the same box: Back returns to the link's actions.
   let panelOpen = $state(false);
-  // Save was pressed and its row hasn't landed: the panel says "Saving…".
-  let saving = $state(false);
   let panelSave = $derived(panelOpen ? savesStore.find(url) : undefined);
-  // For picks made before the save lands; read only while the panel is up.
+  // Read only while the panel is up.
   let landingKey = $derived(panelOpen ? url : undefined);
 
   // Where a saved link is kept, for the header's quiet status line.
@@ -177,11 +178,6 @@
   });
   let onDesk = $derived(deskKey !== null);
   let deskFull = $derived(!onDesk && deskStore.entries.length >= DESK_LIMIT);
-  // A save still on its way from Save to Skyreader, for Add to Desk to wait on
-  // rather than start a second one; `deskAfterSave` says the Desk's toast speaks
-  // for it.
-  let inflight: ReturnType<typeof savesStore.saveFromUrl> | null = null;
-  let deskAfterSave = false;
 
   function deskEntryForSave(save: SavedItem, source: string): DeskEntry {
     return deskEntryFor(
@@ -210,15 +206,31 @@
   // but only when it reads like one: not a bare URL, not "here" or "this".
   const titleHint = linkTitleHint;
 
-  // Save, then show the Save panel in the menu's place; a saved link opens
-  // it straight away, to file it or take it out.
-  function handleOpenPanel() {
+  // A saved link opens the Save panel in the menu's place, to file it or take
+  // it out; an unsaved one is saved and the menu closes, the toast saying when
+  // it's there.
+  function handleSave() {
     // Copy link is about to close the menu: a panel opened now would go with it.
     if (copyState === 'copied') return;
+    if (!alreadySaved) {
+      save();
+      closePanel();
+      return;
+    }
     panelOpen = true;
-    // A save still on its way (Back, then Save again) is the same save.
-    if (!alreadySaved && !saving) save();
     void tick().then(() => positionMenu(false));
+  }
+
+  // A link already in the Library opens its save in the reader: over the
+  // reader that's up, or the page's list, else under the Queue (a page with no
+  // reader of its own, or the search overlay's).
+  function handleOpenInReader() {
+    if (copyState === 'copied') return;
+    const save = savesStore.find(url);
+    if (!save) return;
+    const key = savedItemDisplayKey(save);
+    closePanel();
+    if (!openKeyInReader(key)) void goto(readerUrl(new URL('/saved', location.origin), key));
   }
 
   // Back to the link's actions; a save made on the way stays made.
@@ -227,38 +239,29 @@
     void tick().then(() => positionMenu());
   }
 
-  // The props are read up front, as in handleCollect: once the menu or panel
-  // closes, the host clears its state and they throw.
+  // The props are read up front, as in handleCollect: once the menu closes,
+  // the host clears its state and they throw.
   function save() {
     const saveUrl = url;
     const title = titleHint(linkText);
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
-    const settle = () => toastStore.add('');
-    saving = true;
-    const pending = savesStore.saveFromUrl(saveUrl, { title, from });
-    inflight = pending;
-    pending
+    const id = toastStore.add('Saving to your Queue…');
+    savesStore
+      .saveFromUrl(saveUrl, { title, from })
       .then((saved) => {
-        // Add to Desk was waiting on this save, and its toast speaks for it.
-        if (deskAfterSave) return;
         // Only the link was kept: say so, and offer the way to the full text.
         if (saved.fetchFailed) {
           toastStore.update(
-            settle(),
+            id,
             'success',
             failedSaveLine(saved.fetchFailed),
             extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
           );
-        } else if (destroyed) {
-          // The panel that would have said so is gone.
-          toastStore.update(settle(), 'success', 'Saved to your Queue');
+        } else {
+          toastStore.update(id, 'success', 'Saved to your Queue');
         }
       })
       .catch((err) => {
-        // The panel goes with the save; the link's actions, if that's where the
-        // reader went back to, stay.
-        if (panelOpen) closePanel();
-        const id = settle();
         // The monthly save cap has a reason and a way out, so it says so
         // instead of hiding behind a generic failure.
         if (err instanceof UrlSaveLimitError) {
@@ -269,10 +272,6 @@
           return;
         }
         toastStore.update(id, 'error', 'Failed to save article');
-      })
-      .finally(() => {
-        saving = false;
-        inflight = null;
       });
   }
 
@@ -301,12 +300,10 @@
     }
     const title = titleHint(linkText);
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
-    // Save to Skyreader, then Back, then here: the save under way is this one.
-    const waiting = inflight;
-    if (waiting) deskAfterSave = true;
     closePanel();
     const id = toastStore.add('Saving to your Desk…');
-    (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
+    savesStore
+      .saveFromUrl(saveUrl, { title, from })
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
         const added = row ? deskStore.add(deskEntryForSave(row, source)) : false;
@@ -326,11 +323,6 @@
         }
       })
       .catch((err) => {
-        // The save that was already under way has said why it failed.
-        if (waiting) {
-          toastStore.remove(id);
-          return;
-        }
         if (err instanceof UrlSaveLimitError) {
           toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), {
             label: 'Become a Supporter',
@@ -354,7 +346,7 @@
   // Unsaved some other way while the panel is up (another device): nothing
   // left to file.
   $effect(() => {
-    if (panelOpen && !saving && !panelSave) closePanel();
+    if (panelOpen && !panelSave) closePanel();
   });
 
   // While the panel is up, its keys are its own: j/k mustn't move the page.
@@ -594,9 +586,15 @@
       <!-- A URL save runs server-side extraction, and Semble/Margin write to the
          reader's own repo — both need a session, so guests don't see them. -->
       <div class="menu-group">
-        <button class="menu-item" role="menuitem" onclick={handleOpenPanel}>
+        {#if alreadySaved}
+          <button class="menu-item" role="menuitem" onclick={handleOpenInReader}>
+            <Icon name="book-open" size={16} />
+            <span>Open in Skyreader</span>
+          </button>
+        {/if}
+        <button class="menu-item" role="menuitem" onclick={handleSave}>
           <Icon name="bookmark" size={16} />
-          <span>{alreadySaved ? 'Edit save…' : saving ? 'Saving…' : 'Save to Skyreader'}</span>
+          <span>{alreadySaved ? 'Edit save…' : 'Save to Skyreader'}</span>
         </button>
         <button
           class="menu-item"
