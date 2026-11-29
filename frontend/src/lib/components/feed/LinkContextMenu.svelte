@@ -1,5 +1,13 @@
 <script lang="ts" module>
-  import type { IntegrationStatus } from '$lib/types';
+  import { SvelteMap } from 'svelte/reactivity';
+  import type { IntegrationStatus, SavedItem as Saved } from '$lib/types';
+  import type { SaveFetchFailure } from '$lib/utils/saveAnywhere';
+
+  // Saves started from a link menu and still on their way, by URL. The menu
+  // closes as a save starts, and the row lands only once the page is fetched,
+  // so a menu opened again on the link meanwhile waits on this one (Saving…,
+  // and Add to Desk) rather than starting a second.
+  const pendingSaves = new SvelteMap<string, Promise<Saved & { fetchFailed?: SaveFetchFailure }>>();
 
   // Which of Semble and Margin this session may read, asked once a page load:
   // a membership lookup without the scope answers 403, and that raises the
@@ -98,15 +106,16 @@
 
   let canSave = $derived(!!webUrl && !auth.isGuest);
   let alreadySaved = $derived(canSave && savesStore.isSaved(url));
+  let saving = $derived(canSave && !alreadySaved && pendingSaves.has(url));
+  // Not for a link back to the article it sits in (a footer permalink): that's
+  // already open.
+  let canOpenSave = $derived(alreadySaved && !(savedFrom?.url && sameArticle(url, savedFrom.url)));
 
   // Edit save… turns the menu into the reader's Save panel (Shelf,
   // collections, Remove), the one the feed card's and the reader's Save buttons
   // open, in the same box: Back returns to the link's actions.
   let panelOpen = $state(false);
   let panelSave = $derived(panelOpen ? savesStore.find(url) : undefined);
-  // Read only while the panel is up.
-  let landingKey = $derived(panelOpen ? url : undefined);
-
   // Where a saved link is kept, for the header's quiet status line.
   let savedRow = $derived(alreadySaved && !panelOpen ? savesStore.find(url) : undefined);
   let keptLine = $derived.by(() => {
@@ -213,7 +222,7 @@
     // Copy link is about to close the menu: a panel opened now would go with it.
     if (copyState === 'copied') return;
     if (!alreadySaved) {
-      save();
+      if (!saving) save();
       closePanel();
       return;
     }
@@ -246,8 +255,10 @@
     const title = titleHint(linkText);
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
     const id = toastStore.add('Saving to your Queue…');
-    savesStore
-      .saveFromUrl(saveUrl, { title, from })
+    const pending = savesStore.saveFromUrl(saveUrl, { title, from });
+    pendingSaves.set(saveUrl, pending);
+    pending.finally(() => pendingSaves.delete(saveUrl)).catch(() => {});
+    pending
       .then((saved) => {
         // Only the link was kept: say so, and offer the way to the full text.
         if (saved.fetchFailed) {
@@ -300,10 +311,11 @@
     }
     const title = titleHint(linkText);
     const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
+    // Saved from a link menu a moment ago and still on its way: that's this save.
+    const waiting = pendingSaves.get(saveUrl);
     closePanel();
     const id = toastStore.add('Saving to your Desk…');
-    savesStore
-      .saveFromUrl(saveUrl, { title, from })
+    (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
         const added = row ? deskStore.add(deskEntryForSave(row, source)) : false;
@@ -323,6 +335,11 @@
         }
       })
       .catch((err) => {
+        // The save that was already under way says why it failed.
+        if (waiting) {
+          toastStore.remove(id);
+          return;
+        }
         if (err instanceof UrlSaveLimitError) {
           toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), {
             label: 'Become a Supporter',
@@ -464,7 +481,7 @@
     if (!panelOpen) closePanel();
   }
 
-  // The panel grows as collections load and the save lands, and a phone's
+  // The panel grows as collections load, and a phone's
   // keyboard shrinks the room it has: place it again, and keep the field being
   // typed in visible (iOS won't scroll it into view inside a fixed box).
   function replacePanel() {
@@ -537,7 +554,6 @@
       anchorEl={null}
       onBack={backToMenu}
       backLabel="Back to link actions"
-      {landingKey}
       onUnsave={unsaveFromPanel}
       onClose={closePanel}
     />
@@ -586,7 +602,7 @@
       <!-- A URL save runs server-side extraction, and Semble/Margin write to the
          reader's own repo — both need a session, so guests don't see them. -->
       <div class="menu-group">
-        {#if alreadySaved}
+        {#if canOpenSave}
           <button class="menu-item" role="menuitem" onclick={handleOpenInReader}>
             <Icon name="book-open" size={16} />
             <span>Open in Skyreader</span>
@@ -594,7 +610,7 @@
         {/if}
         <button class="menu-item" role="menuitem" onclick={handleSave}>
           <Icon name="bookmark" size={16} />
-          <span>{alreadySaved ? 'Edit save…' : 'Save to Skyreader'}</span>
+          <span>{alreadySaved ? 'Edit save…' : saving ? 'Saving…' : 'Save to Skyreader'}</span>
         </button>
         <button
           class="menu-item"

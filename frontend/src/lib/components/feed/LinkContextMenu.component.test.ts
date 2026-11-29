@@ -141,7 +141,11 @@ describe('LinkContextMenu', () => {
   function open(
     url: string,
     linkText = 'A long enough link title',
-    extra: { connectFrom?: { url: string; title?: string }; connectLabel?: string } = {}
+    extra: {
+      connectFrom?: { url: string; title?: string };
+      savedFrom?: { url: string; title?: string };
+      connectLabel?: string;
+    } = {}
   ) {
     const onClose = vi.fn();
     const target = document.createElement('div');
@@ -296,6 +300,14 @@ describe('LinkContextMenu', () => {
     expect(goto).toHaveBeenCalledWith(
       '/saved?read=' + encodeURIComponent('at://did:plc:reader/saved/r1')
     );
+  });
+
+  it('does not offer to open the article the link sits in', () => {
+    const url = 'https://example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url });
+    open(url, 'A long enough link title', { savedFrom: { url: url + '#top' } });
+    expect(item('Open in Skyreader')).toBeUndefined();
   });
 
   it('offers to open only a link in the Library', () => {
@@ -540,6 +552,45 @@ describe('LinkContextMenu', () => {
         'toast',
         'error',
         'The Desk holds 6. Take one off first.'
+      );
+    });
+
+    it('waits on a save already under way instead of starting another', async () => {
+      let land!: () => void;
+      vi.mocked(savesStore.saveFromUrl).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            land = () => {
+              savedRows.set(url, { rkey: 'r3', url, uri: 'at://did:plc:reader/saved/r3' });
+              resolve({ url } as never);
+            };
+          })
+      );
+      open(url);
+      item('Save to Skyreader')!.click();
+      flushSync();
+      unmount(component!);
+      document.body.innerHTML = '';
+      // The link tapped again while the save is on its way.
+      open(url);
+      expect(item('Saving…')).toBeDefined();
+      item('Saving…')!.click();
+      expect(savesStore.saveFromUrl).toHaveBeenCalledTimes(1);
+      unmount(component!);
+      document.body.innerHTML = '';
+      open(url);
+      item('Add to Desk')!.click();
+      expect(savesStore.saveFromUrl).toHaveBeenCalledTimes(1);
+      land();
+      await vi.waitFor(() =>
+        expect(toastStore.update).toHaveBeenCalledWith(
+          'toast',
+          'success',
+          'Saved and added to your Desk'
+        )
+      );
+      expect(deskAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'at://did:plc:reader/saved/r3' })
       );
     });
 
