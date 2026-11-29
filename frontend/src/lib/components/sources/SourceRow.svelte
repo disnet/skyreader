@@ -29,7 +29,13 @@
     onToggleSelect?: () => void;
     onEdit?: (() => void) | null;
     onRefresh?: (() => void) | null;
-    onRemove?: (() => void) | null;
+    /**
+     * Called with `confirmed: true` when the phone menu has already asked (a
+     * second tap on Remove), so the caller can skip its own confirm().
+     */
+    onRemove?: ((confirmed?: boolean) => void) | null;
+    /** Said under the armed Remove in the phone menu (e.g. what removing costs). */
+    removeNote?: string | null;
     onSubscribe?: (() => void) | null;
     onPark?: (() => void) | null;
     onReactivate?: (() => void) | null;
@@ -59,6 +65,7 @@
     onEdit = null,
     onRefresh = null,
     onRemove = null,
+    removeNote = null,
     onSubscribe = null,
     onPark = null,
     onReactivate = null,
@@ -183,10 +190,38 @@
     menuOpen = !menuOpen;
   }
 
-  function pick(action: () => void) {
-    menuOpen = false;
-    action();
+  function pick(item: { onclick: () => void; keepOpen?: boolean }) {
+    if (!item.keepOpen) menuOpen = false;
+    item.onclick();
   }
+
+  // Remove confirms inside the phone menu, the way the linkblog's Delete post
+  // does: the first tap arms it and keeps the menu open, the second removes.
+  // A native confirm() opened from the menu as it closed didn't hold on phones.
+  let confirmingRemove = $state(false);
+  let removeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function handleMenuRemove() {
+    if (!onRemove) return;
+    if (!confirmingRemove) {
+      confirmingRemove = true;
+      removeTimer = setTimeout(() => (confirmingRemove = false), 4000);
+      return;
+    }
+    clearTimeout(removeTimer);
+    confirmingRemove = false;
+    menuOpen = false;
+    onRemove(true);
+  }
+
+  // Reopening the menu never presents an armed Remove.
+  $effect(() => {
+    if (!menuOpen && confirmingRemove) {
+      clearTimeout(removeTimer);
+      confirmingRemove = false;
+    }
+  });
+  $effect(() => () => clearTimeout(removeTimer));
 
   $effect(() => {
     if (!menuOpen) return;
@@ -229,10 +264,25 @@
         label: 'Remove',
         icon: 'trash',
         variant: 'danger',
-        onclick: onRemove,
+        onclick: () => onRemove(),
       });
     return items;
   });
+
+  // The phone menu's items: the same actions, with Remove confirming in place.
+  let menuItems = $derived(
+    actions.map((item) =>
+      item.label === 'Remove'
+        ? {
+            ...item,
+            label: confirmingRemove ? 'Remove?' : 'Remove',
+            note: confirmingRemove ? removeNote : null,
+            keepOpen: !confirmingRemove,
+            onclick: handleMenuRemove,
+          }
+        : { ...item, note: null, keepOpen: false }
+    )
+  );
 </script>
 
 <div class="source-row" class:inactive={!subscribed && !onSubscribe}>
@@ -339,15 +389,18 @@
         role="menu"
         style="top: {menuPos.top}px; right: {menuPos.right}px;"
       >
-        {#each actions as item (item.label)}
+        {#each menuItems as item (item.icon)}
           <button
             class="row-menu-item"
             class:danger={item.variant === 'danger'}
             role="menuitem"
-            onclick={() => pick(item.onclick)}
+            onclick={() => pick(item)}
           >
             <Icon name={item.icon as any} size={16} />
-            {item.label}
+            <span class="row-menu-label">
+              {item.label}
+              {#if item.note}<span class="row-menu-note">{item.note}</span>{/if}
+            </span>
           </button>
         {/each}
       </div>
@@ -637,6 +690,18 @@
     border: none;
     border-radius: var(--radius-md, 6px);
     cursor: pointer;
+  }
+
+  .row-menu-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .row-menu-note {
+    max-width: 15rem;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
   }
 
   .row-menu-item > :global(svg) {

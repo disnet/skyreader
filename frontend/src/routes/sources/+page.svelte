@@ -433,15 +433,21 @@
     editModalOpen = true;
   }
 
-  async function handleRemove(sub: Subscription) {
-    // A newsletter can't be unsubscribed at the source from here, so removing
-    // one blocks its sender (unblock from Settings → Newsletters).
-    const prompt = isNewsletterSubscription(sub)
-      ? `Remove "${sub.customTitle || sub.title}"? Its mail will stop reaching Skyreader.`
-      : isPushSubscription(sub)
-        ? `Remove "${sub.customTitle || sub.title}"? If an app posts to it again, it comes back. To stop that, revoke the app's password or disconnect it in Settings.`
-        : `Remove "${sub.customTitle || sub.title}"?`;
-    if (sub.id && confirm(prompt)) {
+  // What removing costs, beyond the source itself. A newsletter can't be
+  // unsubscribed at the source from here, so removing one blocks its sender
+  // (unblock from Settings → Newsletters).
+  function removeNote(sub: Subscription): string | null {
+    if (isNewsletterSubscription(sub)) return 'Its mail will stop reaching Skyreader.';
+    if (isPushSubscription(sub))
+      return "If an app posts to it again, it comes back. To stop that, revoke the app's password or disconnect it in Settings.";
+    return null;
+  }
+
+  // `confirmed`: the row's phone menu already asked, with a second tap.
+  async function handleRemove(sub: Subscription, confirmed = false) {
+    const note = removeNote(sub);
+    const prompt = `Remove "${sub.customTitle || sub.title}"?${note ? ` ${note}` : ''}`;
+    if (sub.id && (confirmed || confirm(prompt))) {
       await subscriptionsStore.remove(sub.id);
     }
   }
@@ -628,8 +634,8 @@
     }
   }
 
-  async function removeParked(rec: ParkedRecord) {
-    if (!confirm(`Remove "${rec.title}"? This deletes it from your account.`)) return;
+  async function removeParked(rec: ParkedRecord, confirmed = false) {
+    if (!confirmed && !confirm(`Remove "${rec.title}"? This deletes it from your account.`)) return;
     try {
       await api.deleteSubscription(rec.rkey);
       parkedFeeds = parkedFeeds.filter((p) => p.rkey !== rec.rkey);
@@ -727,7 +733,8 @@
     onEdit={() => handleEdit(sub)}
     onRefresh={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
     onPark={auth.isGuest ? null : () => park(sub)}
-    onRemove={() => handleRemove(sub)}
+    onRemove={(confirmed) => handleRemove(sub, confirmed)}
+    removeNote={removeNote(sub)}
   />
 {/snippet}
 
@@ -742,7 +749,8 @@
     selected={row.sub.id != null && selectedIds.has(row.sub.id)}
     fallbackIcon={display.iconName}
     onToggleSelect={selecting ? () => row.sub.id && toggleSelect(row.sub.id) : undefined}
-    onRemove={() => handleRemove(row.sub)}
+    onRemove={(confirmed) => handleRemove(row.sub, confirmed)}
+    removeNote={removeNote(row.sub)}
     onPark={() => park(row.sub)}
     onEdit={row.sub.sourceType === 'atproto.documents' ? () => handleEdit(row.sub) : null}
   />
@@ -759,7 +767,8 @@
     onToggleSelect={selecting ? () => sub.id && toggleSelect(sub.id) : undefined}
     onEdit={() => handleEdit(sub)}
     onPark={() => park(sub)}
-    onRemove={() => handleRemove(sub)}
+    onRemove={(confirmed) => handleRemove(sub, confirmed)}
+    removeNote={removeNote(sub)}
   />
 {/snippet}
 
@@ -774,7 +783,8 @@
     onToggleSelect={selecting ? () => sub.id && toggleSelect(sub.id) : undefined}
     onEdit={() => handleEdit(sub)}
     onPark={() => park(sub)}
-    onRemove={() => handleRemove(sub)}
+    onRemove={(confirmed) => handleRemove(sub, confirmed)}
+    removeNote={removeNote(sub)}
   />
 {/snippet}
 
@@ -1054,7 +1064,8 @@
             subscribed={false}
             fallbackIcon={rec.fallbackIcon}
             onReactivate={() => reactivate(rec)}
-            onRemove={() => removeParked(rec)}
+            onRemove={(confirmed) => removeParked(rec, confirmed)}
+            removeNote="This deletes it from your account."
           />
         {/each}
       </SourceList>

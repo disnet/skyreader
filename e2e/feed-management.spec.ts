@@ -88,3 +88,40 @@ test.describe('Feed Management', () => {
     ).toBeVisible();
   });
 });
+
+test.describe('Feed Management on a phone', () => {
+  test.use({ viewport: { width: 393, height: 727 }, hasTouch: true, isMobile: true });
+
+  test('remove feed confirms inside the row menu', async ({ authedPage, testUser }) => {
+    await seedSubscription(testUser, {
+      feedUrl: 'https://example.com/phone-delete-test.xml',
+      title: 'Phone Delete Feed',
+    });
+
+    await authedPage.goto('/sources');
+    const sourceRow = authedPage.locator('.source-row', {
+      has: authedPage.locator('.source-title', { hasText: 'Phone Delete Feed' }),
+    });
+    await expect(sourceRow).toBeVisible({ timeout: 15_000 });
+
+    // The menu asks itself; a native confirm() from it didn't hold on phones.
+    const dialogs: string[] = [];
+    authedPage.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    await sourceRow.getByRole('button', { name: /More actions/ }).tap();
+    await authedPage.getByRole('menuitem', { name: 'Remove', exact: true }).tap();
+
+    // First tap arms Remove and keeps the menu open.
+    const armed = authedPage.getByRole('menuitem', { name: 'Remove?' });
+    await expect(armed).toBeVisible();
+    await expect(sourceRow).toBeVisible();
+
+    await armed.tap();
+    await expect(authedPage.getByRole('menu')).toHaveCount(0);
+    await expect(sourceRow).not.toBeVisible({ timeout: 10_000 });
+    expect(dialogs).toEqual([]);
+  });
+});
