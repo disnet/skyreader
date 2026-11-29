@@ -104,9 +104,8 @@ describe('section visibility', () => {
     const legacy = { order: ['recent'], hidden: ['shelf'], shown: [], legacy: true };
     expect(isSectionVisible(legacy, 'random')).toBe(true);
     expect(isSectionVisible(legacy, 'shelf')).toBe(false);
-    // Not new here: the tour waits under Show more, and can still be added.
-    expect(isSectionVisible(legacy, 'welcome')).toBe(false);
-    expect(isSectionVisible(setSectionVisible(legacy, 'welcome', true), 'welcome')).toBe(true);
+    // Everyone gets the tour until they dismiss it.
+    expect(isSectionVisible(legacy, 'welcome')).toBe(true);
   });
 });
 

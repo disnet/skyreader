@@ -68,10 +68,7 @@ export function isSectionOnByDefault(id: string): boolean {
 /** Whether a section shows on Home under this layout. */
 export function isSectionVisible(layout: HomeLayout, id: string): boolean {
   if (layout.hidden.includes(id)) return false;
-  if (layout.shown.includes(id)) return true;
-  // Someone who arranged Home before the tour existed isn't new here.
-  if (layout.legacy) return id !== HOME_SECTION.welcome;
-  return isSectionOnByDefault(id);
+  return layout.legacy === true || isSectionOnByDefault(id) || layout.shown.includes(id);
 }
 
 /** The layout with `id` shown (true) or hidden (false). */

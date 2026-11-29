@@ -9,7 +9,7 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 **Home** gathers what you're in the middle of: pick up where you left off, recent saves, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
 
-More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. On a new account, Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
+More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
 
 **Continue reading** shows anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through. **New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
 
