@@ -92,6 +92,7 @@
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import OtherVersions from '$lib/components/feed/OtherVersions.svelte';
   import FollowSource from '$lib/components/feed/FollowSource.svelte';
+  import { isFollowableSave } from '$lib/utils/saveSiteSuggestions';
   import TouchSelectionBar from '$lib/components/feed/TouchSelectionBar.svelte';
   import HighlightHandles from '$lib/components/feed/HighlightHandles.svelte';
   import CommunityHighlightPopover from '$lib/components/feed/CommunityHighlightPopover.svelte';
@@ -666,14 +667,7 @@
   // worth following (a book's link is a store page), and discovering one in a
   // PDF or EPUB would fetch the whole file.
   let followableSave = $derived(
-    readerItem.type === 'saved' &&
-      readerItem.item.url &&
-      readerItem.item.source !== 'upload' &&
-      readerItem.item.contentType !== 'pdf' &&
-      readerItem.item.contentType !== 'epub' &&
-      readerItem.item.contentType !== 'book'
-      ? readerItem.item
-      : null
+    readerItem.type === 'saved' && isFollowableSave(readerItem.item) ? readerItem.item : null
   );
   let siteDomain = $derived.by(() => {
     try {

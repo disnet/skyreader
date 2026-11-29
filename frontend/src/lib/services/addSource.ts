@@ -1,13 +1,22 @@
 // The two ways a site becomes a source, shared by the Add dialog
-// (add/AddFeedPanel) and the reader's Follow button (feed/FollowSource): a web
-// feed by URL, or a standard.site publication. Each subscribes, then starts the
+// (add/AddFeedPanel), the reader's Follow button (feed/FollowSource) and Home's
+// site suggestions: a web feed by URL, or a standard.site publication. Each subscribes, then starts the
 // first fetch so the source isn't empty when it's opened. Questions the Add
 // dialog asks around an add (a private-looking feed, a duplicate across types)
 // stay with the dialog.
 import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
 import { articlesStore } from '$lib/stores/articles.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
+import { syncStore } from '$lib/stores/sync.svelte';
+import { toastStore } from '$lib/stores/toast.svelte';
 import { fetchSingleFeed, fetchAllDocuments } from '$lib/services/feedFetcher';
+import { api } from '$lib/services/api';
+import {
+  foundSourceFrom,
+  readFoundSource,
+  writeFoundSource,
+  type FoundSource,
+} from '$lib/utils/followSource';
 
 export interface PublicationToAdd {
   did: string;
@@ -70,4 +79,73 @@ export async function addPublication(site: PublicationToAdd): Promise<number> {
   // regular cycle refreshes them too).
   void fetchAllDocuments(subscriptionsStore.subscriptions);
   return id;
+}
+
+// --- Following a site found from a save ------------------------------------
+// The reader's Follow button (feed/FollowSource) and Home's "Sites you keep
+// saving from" (feed/HomeSiteSuggestions) share these.
+
+/**
+ * What can be followed for a site, from this device's memory or, failing that,
+ * one discover call on a page of it. Null when the lookup failed (remembered
+ * for a few hours, so a blocked site isn't asked on every visit) or the device
+ * is offline with nothing remembered.
+ */
+export async function lookUpFoundSource(
+  siteKey: string,
+  pageUrl: string
+): Promise<FoundSource | null> {
+  const cached = readFoundSource(siteKey);
+  if (cached) return cached;
+  if (!syncStore.isOnline) return null;
+  try {
+    const answer = foundSourceFrom(await api.discoverFeedsV2(pageUrl));
+    writeFoundSource(siteKey, answer);
+    return answer;
+  } catch {
+    writeFoundSource(siteKey, 'failed');
+    return null;
+  }
+}
+
+/**
+ * Follow what was found (the publication ahead of the feed) and say so in a
+ * toast that opens it. Resolves to the new source's id, or null when the add
+ * failed (the toast says why).
+ */
+export async function followFoundSource(
+  found: FoundSource,
+  name: string,
+  pageUrl: string
+): Promise<number | null> {
+  let siteUrl: string | undefined;
+  try {
+    siteUrl = new URL(pageUrl).origin;
+  } catch {
+    siteUrl = undefined;
+  }
+  try {
+    const id = found.publication
+      ? await addPublication(found.publication)
+      : found.feedUrl
+        ? await addWebFeed(found.feedUrl, { title: name, siteUrl })
+        : null;
+    if (id == null) return null;
+    const toastId = toastStore.add('');
+    toastStore.update(
+      toastId,
+      'success',
+      `Following ${name}. Its new posts will show up in Feeds.`,
+      { label: 'Open', href: `/feeds?feed=${id}` }
+    );
+    return id;
+  } catch (e) {
+    const toastId = toastStore.add('');
+    toastStore.update(
+      toastId,
+      'error',
+      e instanceof Error && e.message ? e.message : `Couldn't follow ${name}.`
+    );
+    return null;
+  }
 }
