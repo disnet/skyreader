@@ -44,21 +44,18 @@
 <div class="first-run">
   <section class="save-first" aria-labelledby="first-run-save-title">
     <h2 id="first-run-save-title">Save something to read</h2>
-    <p class="lede">
-      Paste a link to any article. Skyreader keeps a clean copy to read, highlight, and come back
-      to.
-    </p>
+    <p class="lede">Paste a link to any article to read it later.</p>
     <SaveLinkPanel inline />
     <p class="save-anywhere">
       {#if saveAnywhereIsExtension}
-        Or save the page you're on in one click with the
+        Easily save from anywhere with the
         <a href={saveAnywhereHref} target="_blank" rel="noopener noreferrer"
           >{saveAnywhereHref === FIREFOX_EXTENSION_URL ? 'Firefox' : 'Chrome'} extension</a
         >.
       {:else if isPhone}
-        Or <a href={saveAnywhereHref}>save from any app's share menu</a>.
+        Easily save from any app with <a href={saveAnywhereHref}>its share menu</a>.
       {:else}
-        <a href={saveAnywhereHref}>More ways to save from anywhere</a>.
+        <a href={saveAnywhereHref}>Easily save from anywhere</a>.
       {/if}
       Coming from Pocket or Instapaper? <a href="/settings#saved">Import your saves</a>.
     </p>
