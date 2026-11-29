@@ -163,11 +163,14 @@ export function isHighlightOnMargin(highlight: Highlight): boolean {
   return !!highlight.marginUri || marginPublishQueue.has(highlight.id);
 }
 
-// Visibility runs go one at a time, and a newer one stops an older one after
-// the highlight it's on: a second click, or "Make private" while "Make public"
-// is still working through a list, must never publish twice or keep going.
+// Visibility runs go one at a time, and a newer one takes over the highlights it
+// names from an older one, after the highlight that one is on: a second click,
+// or "Make private" while "Make public" is still working through a list, must
+// never publish twice or keep going. Highlights the newer run doesn't name are
+// left to the older one, so flipping one row's switch doesn't drop another's.
 let visibilityRun: Promise<unknown> = Promise.resolve();
 let visibilityGeneration = 0;
+const latestVisibilityRun = new Map<string, number>();
 
 /**
  * Make several of one item's highlights public on Margin, or private again,
@@ -184,19 +187,26 @@ export function setHighlightsMarginVisibility(
   title?: string
 ): Promise<string[]> {
   const generation = ++visibilityGeneration;
+  for (const id of highlightIds) latestVisibilityRun.set(id, generation);
   const run = visibilityRun.then(async () => {
     const changed: string[] = [];
-    for (const id of highlightIds) {
-      if (generation !== visibilityGeneration) break;
-      const hl = itemLabelsStore.getHighlights(itemKey).find((h) => h.id === id);
-      if (!hl || isHighlightOnMargin(hl) === makePublic) continue;
-      if (makePublic) {
-        if (!(await saveHighlightToMargin(itemKey, hl, source, title, { quiet: true }))) break;
-      } else {
-        if (hl.marginUri) await itemLabelsStore.setHighlightMargin(itemKey, id, null);
-        await removeHighlightFromMargin(itemKey, hl);
+    try {
+      for (const id of highlightIds) {
+        if (latestVisibilityRun.get(id) !== generation) continue;
+        const hl = itemLabelsStore.getHighlights(itemKey).find((h) => h.id === id);
+        if (!hl || isHighlightOnMargin(hl) === makePublic) continue;
+        if (makePublic) {
+          if (!(await saveHighlightToMargin(itemKey, hl, source, title, { quiet: true }))) break;
+        } else {
+          if (hl.marginUri) await itemLabelsStore.setHighlightMargin(itemKey, id, null);
+          await removeHighlightFromMargin(itemKey, hl);
+        }
+        changed.push(id);
       }
-      changed.push(id);
+    } finally {
+      for (const id of highlightIds) {
+        if (latestVisibilityRun.get(id) === generation) latestVisibilityRun.delete(id);
+      }
     }
     return changed;
   });

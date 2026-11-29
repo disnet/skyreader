@@ -4,11 +4,11 @@
    * together. A row goes to its passage (where the highlight's own toolbar
    * takes over); ticking rows offers what makes sense for several at once:
    * one Bluesky post of up to four, a copy of the lot, making them public on
-   * Margin or private again, removing them. Each row says whether it's public,
-   * and its lock or globe flips just that one. It only lists and reports; the
+   * Margin or private again, removing them. Each row carries a Public switch,
+   * a lock or globe in its knob, for just that one. It only lists and reports; the
    * reader does the work.
    */
-  import { SvelteSet } from 'svelte/reactivity';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
   import { highlightQuote } from '$lib/utils/highlightSource';
   import { BLUESKY_MAX_IMAGES } from '$lib/utils/blueskyPost';
@@ -29,10 +29,10 @@
     onremove: (ids: string[]) => void;
     /** Public on Margin (or queued to be). */
     isPublic?: (hl: Highlight) => boolean;
-    /** Absent when publishing isn't possible here (a guest, no link). */
-    onpublic?: (ids: string[]) => void;
-    /** Absent for a guest. */
-    onprivate?: (ids: string[]) => void;
+    /** Absent when publishing isn't possible here (a guest, no link). Settles when done. */
+    onpublic?: (ids: string[]) => void | Promise<unknown>;
+    /** Absent for a guest. Settles when done. */
+    onprivate?: (ids: string[]) => void | Promise<unknown>;
   }
 
   let {
@@ -73,14 +73,34 @@
       (publicIds.size > 0 ? ` · ${publicIds.size} public on Margin` : '')
   );
 
-  function flip(id: string) {
-    if (publicIds.has(id)) onprivate?.([id]);
-    else onpublic?.([id]);
+  // Where a row's switch was just thrown, until the change lands. Publishing
+  // goes over the network, so the switch shows the reader's choice meanwhile,
+  // and falls back to the real state if the change didn't happen.
+  const switching = new SvelteMap<string, boolean>();
+
+  const shownPublic = (id: string) => switching.get(id) ?? publicIds.has(id);
+
+  async function setPublic(id: string, makePublic: boolean) {
+    switching.set(id, makePublic);
+    try {
+      await (makePublic ? onpublic : onprivate)?.([id]);
+    } catch {
+      // The host reports its own failures; the switch just falls back below.
+    } finally {
+      // A later throw of the same switch owns it now.
+      if (switching.get(id) === makePublic) switching.delete(id);
+    }
   }
 
+  // Follows the switch as shown, so the words agree with it mid-change.
   function visibilityTitle(id: string): string {
-    if (publicIds.has(id)) return onprivate ? 'Public on Margin. Make private' : 'Public on Margin';
-    return onpublic ? 'Only you can see this. Publish to Margin' : 'Only you can see this';
+    if (shownPublic(id))
+      return onprivate ? 'Public on Margin, where anyone can see it' : 'Public on Margin';
+    if (onpublic) return 'Only you can see this. Turn on to publish it to Margin';
+    // Signed in, but a Margin note points at a web address this item lacks.
+    return onprivate
+      ? 'Only you can see this. Publishing needs the article’s web link'
+      : 'Only you can see this';
   }
 
   function toggle(id: string) {
@@ -138,18 +158,27 @@
           {/if}
         </button>
         {#if showVisibility}
-          {@const pub = publicIds.has(hl.id)}
-          <button
-            type="button"
-            class="rh-visibility"
-            class:public={pub}
-            disabled={pub ? !onprivate : !onpublic}
-            title={visibilityTitle(hl.id)}
-            aria-label={visibilityTitle(hl.id)}
-            onclick={() => flip(hl.id)}
-          >
-            <Icon name={pub ? 'globe' : 'lock'} size={14} />
-          </button>
+          {@const shown = shownPublic(hl.id)}
+          {@const canChange = shown ? !!onprivate : !!onpublic}
+          {@const why = visibilityTitle(hl.id)}
+          <label class="rh-visibility" class:disabled={!canChange} title={why}>
+            <span class="rh-switch" class:on={shown}>
+              <input
+                type="checkbox"
+                role="switch"
+                class="switch"
+                checked={shown}
+                disabled={!canChange}
+                title={why}
+                aria-label={`Public on Margin: “${quote.slice(0, 60)}”`}
+                onchange={(e) => setPublic(hl.id, e.currentTarget.checked)}
+              />
+              <!-- Rides the knob: a lock while it's yours alone, a globe once public. -->
+              <span class="rh-knob-icon" aria-hidden="true">
+                <Icon name={shown ? 'globe' : 'lock'} size={10} />
+              </span>
+            </span>
+          </label>
         {/if}
       </li>
     {/each}
@@ -312,37 +341,54 @@
     background: var(--color-bg-secondary, #f5f5f5);
   }
 
+  /* The switch, level with the quote's first line, in a target bigger than it. */
   .rh-visibility {
     flex: none;
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    margin: 0.3rem 0.35rem 0 -0.5rem;
-    border: none;
-    border-radius: 6px;
-    background: none;
-    color: var(--color-text-secondary);
-    opacity: 0.6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2rem;
+    margin: 0.2rem 0.6rem 0 0;
+    padding: 0 0.15rem;
     cursor: pointer;
   }
 
-  .rh-visibility.public {
-    color: var(--color-primary, #0066cc);
-    opacity: 1;
-  }
-
-  .rh-visibility:hover:not(:disabled) {
-    opacity: 1;
-    background: var(--color-bg-secondary, #f5f5f5);
-  }
-
-  .rh-row.chosen .rh-visibility:hover:not(:disabled) {
-    background: var(--color-bg, #ffffff);
-  }
-
-  .rh-visibility:disabled {
+  .rh-visibility.disabled {
     cursor: default;
+  }
+
+  .rh-switch {
+    position: relative;
+    display: flex;
+  }
+
+  /* Sits over the global .switch knob (16px, 2px in) and slides with it. */
+  .rh-knob-icon {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    display: grid;
+    place-items: center;
+    width: calc(1.25rem - 4px);
+    height: calc(1.25rem - 4px);
+    color: var(--color-text-secondary);
+    pointer-events: none;
+    transition: transform 0.15s ease;
+  }
+
+  .rh-switch.on .rh-knob-icon {
+    color: var(--color-primary, #0066cc);
+    transform: translateX(1rem);
+  }
+
+  .rh-visibility.disabled .rh-knob-icon {
+    opacity: 0.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rh-knob-icon {
+      transition: none;
+    }
   }
 
   .rh-quote {
