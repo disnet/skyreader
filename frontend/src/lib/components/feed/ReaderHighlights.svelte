@@ -187,7 +187,7 @@
             type="button"
             class="rh-action"
             title="Publish to Margin, where anyone can see them"
-            onclick={() => onpublic(chosenPrivate)}
+            onclick={() => onpublic(chosen)}
           >
             <Icon name="globe" size={16} />
             <span>Make public</span>
@@ -198,7 +198,7 @@
             type="button"
             class="rh-action"
             title="Remove from Margin"
-            onclick={() => onprivate(chosenPublic)}
+            onclick={() => onprivate(chosen)}
           >
             <Icon name="lock" size={16} />
             <span>Make private</span>
