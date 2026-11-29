@@ -53,7 +53,7 @@
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
   import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
-  import { WELCOME_KEY, isWelcomeKey, welcomeArticle } from '$lib/content/welcome';
+  import { WELCOME_KEY, welcomeArticle } from '$lib/content/welcome';
   import HomeFollowsStart from '$lib/components/feed/HomeFollowsStart.svelte';
   import HomeFollowsAsk from '$lib/components/feed/HomeFollowsAsk.svelte';
   import HomeSiteSuggestions from '$lib/components/feed/HomeSiteSuggestions.svelte';
@@ -1386,12 +1386,8 @@
   <SavedReader
     {readerItem}
     onClose={reader.closeReader}
-    onArchive={openRoomRef || isWelcomeKey(readerItem.key)
-      ? undefined
-      : () => handleArchive(readerItem!)}
-    onRemove={openRoomRef || isWelcomeKey(readerItem.key)
-      ? undefined
-      : () => handleRemove(readerItem!)}
+    onArchive={openRoomRef ? undefined : () => handleArchive(readerItem!)}
+    onRemove={openRoomRef ? undefined : () => handleRemove(readerItem!)}
     onMarkRead={openRoomRef
       ? () => roomsStore.markRead(openRoomRef.subject, openRoomRef.item)
       : undefined}

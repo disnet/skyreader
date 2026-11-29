@@ -109,14 +109,15 @@
   import { holdFocus, offerToWorkspace, workspace } from '$lib/workspace/bridge.svelte';
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
+  import { isWelcomeKey } from '$lib/content/welcome';
   import { formatReadingWhen, ordinal, readingLayers, readingTallies } from '$lib/utils/readings';
 
   let {
     readerItem,
     onClose,
-    onArchive,
-    onRemove,
-    onToggleSave,
+    onArchive: onArchiveProp,
+    onRemove: onRemoveProp,
+    onToggleSave: onToggleSaveProp,
     onMarkRead,
     markedRead = false,
   }: {
@@ -131,6 +132,14 @@
     onMarkRead?: () => void;
     markedRead?: boolean;
   } = $props();
+
+  // The welcome tour lives in the app with no save behind it, wherever it opens
+  // (the Desk carries it to other surfaces): its host's Save, Archive and Remove
+  // would act on a save that doesn't exist, or make one, so it gets none.
+  let isWelcome = $derived(isWelcomeKey(readerItem.key));
+  let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
+  let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
+  let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
 
   // Saving out to Semble / Margin. The picker is global (mounted in AppShell),
   // so the reader offers these wherever it is hosted rather than only on the

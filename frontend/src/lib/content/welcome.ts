@@ -4,6 +4,11 @@
 // reader's library. Its example links are ordinary links: tapping one offers
 // Save, so the reader's first save is one they chose. Resolved by its key in
 // utils/readerLink.ts, so `?read=skyreader:welcome` opens it on any surface.
+//
+// The same text is a page on the docs site (docs-site/src/content/docs/welcome.md),
+// and that page is the article's url: a highlight published to Margin or quoted
+// on Bluesky, a recommend or a share all point at a page that holds the words,
+// and saving the tour saves that page. Change one, change both.
 import type { Article } from '$lib/types';
 
 export const WELCOME_KEY = 'skyreader:welcome';
@@ -35,14 +40,14 @@ const WELCOME_HTML = `
 <h2>Discover connections and conversations</h2>
 <p>At the end of a saved article you can see the conversations about it happening across the web. This includes posts from Bluesky, connections to other articles and links made on Semble, and citations for papers.</p>
 <h2>Much more</h2>
-<p>Skyreader has many more features to help you get more out of your reading that you will eventually discover, but this should be enough to get you going. Let me know if you run into any issues by posting in <a href="/feedback">Feedback</a> or emailing <a href="mailto:support@skyreader.app">support@skyreader.app</a>.</p>
+<p>Skyreader has many more features to help you get more out of your reading that you will eventually discover, but this should be enough to get you going. Let me know if you run into any issues by posting in <a href="https://skyreader.app/feedback">Feedback</a> or emailing <a href="mailto:support@skyreader.app">support@skyreader.app</a>.</p>
 <p>I hope Skyreader is helpful for you and happy reading!</p>
 `.trim();
 
+export const WELCOME_URL = 'https://docs.skyreader.app/welcome/';
+
 /**
- * The welcome piece as an article for the reader. Its url is Skyreader's own
- * page, so "open original" goes somewhere real and the conversations at the end
- * are the ones about Skyreader. One object for the app's life: the reader
+ * The welcome piece as an article for the reader, at its docs page. One object for the app's life: the reader
  * re-resolves its key as the stores change, and a new object each time would
  * read as a new item, resetting it under the reader (closing the link menu).
  */
@@ -52,7 +57,7 @@ export function welcomeArticle(): Article {
   return (welcome ??= {
     subscriptionId: 0,
     guid: WELCOME_KEY,
-    url: 'https://skyreader.app/',
+    url: WELCOME_URL,
     title: 'Welcome to Skyreader',
     author: 'Tim',
     content: WELCOME_HTML,

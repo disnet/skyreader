@@ -57,6 +57,13 @@ test('the welcome tour opens in the reader, and its links offer Save', async ({ 
   });
   await tapLink('Augmenting Long-term Memory');
   await expect(menu.getByRole('menuitem', { name: 'Save to Skyreader' })).toBeVisible();
+  await authedPage.keyboard.press('Escape');
+
+  // The practice highlight it asks for doesn't end the first run.
+  await reader.locator('.reader-body p').first().dblclick();
+  await expect(reader.locator('.reader-body mark').first()).toBeVisible();
+  await authedPage.goBack();
+  await expect(authedPage.getByRole('heading', { name: 'Save something to read' })).toBeVisible();
 });
 
 test("Home keeps a paste box in the masthead once there's something saved", async ({
