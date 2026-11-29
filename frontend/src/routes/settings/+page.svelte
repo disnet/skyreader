@@ -1333,6 +1333,15 @@
             Articles you scroll past in the feed count as read.
           </SettingToggle>
         </div>
+        <div class="row">
+          <SettingToggle
+            label="Show unread counts"
+            checked={preferences.showUnreadCounts}
+            onchange={(checked) => preferences.setUnreadCounts(checked)}
+          >
+            Numbers beside Feeds, each source and channel, and in the tab title.
+          </SettingToggle>
+        </div>
       </div>
 
       <!-- Content labels: the writer's own labels on a post (utils/contentLabels.ts).

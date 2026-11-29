@@ -740,3 +740,31 @@ describe('PUT /api/settings — content labels', () => {
     expect((cleared.body as { contentLabels: unknown }).contentLabels).toEqual({});
   });
 });
+
+describe('/api/settings — unread counts', () => {
+  beforeEach(() => reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  const get = () =>
+    new IncomingRequest('http://localhost/api/settings', {
+      headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
+    });
+
+  it('starts off for an account made after the setting, with no settings row', async () => {
+    const { status, body } = await call(get());
+    expect(status).toBe(200);
+    expect(body.unreadCounts).toBe(false);
+  });
+
+  it('turns on and off, and is left alone by other writes and non-booleans', async () => {
+    const on = await call(post('/api/settings', { unreadCounts: true }, 'PUT'));
+    expect(on.body.unreadCounts).toBe(true);
+    const other = await call(post('/api/settings', { pdsSyncEnabled: true }, 'PUT'));
+    expect(other.body.unreadCounts).toBe(true);
+    const junk = await call(post('/api/settings', { unreadCounts: 'no' }, 'PUT'));
+    expect(junk.body.unreadCounts).toBe(true);
+    const off = await call(post('/api/settings', { unreadCounts: false }, 'PUT'));
+    expect(off.body.unreadCounts).toBe(false);
+    expect((await call(get())).body.unreadCounts).toBe(false);
+  });
+});

@@ -42,6 +42,7 @@
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { isSavesChannel } from '$lib/utils/savesChannel';
   import { canUseSearch } from '$lib/utils/search';
   import { searchStore } from '$lib/stores/search.svelte';
 
@@ -119,6 +120,9 @@
   });
 
   let totalUnread = $derived(unreadCounts.totalArticles + unreadCounts.totalSocial);
+  // The reader can turn unread counts off (Settings › Reading). The numbers
+  // still drive "only unread" filtering; only their display goes.
+  let showCounts = $derived(preferences.showUnreadCounts);
 
   // Current filter from URL. Feed filters are active on /feeds, saved on /saved;
   // a channel (?view=) can live under either base depending on its mode.
@@ -459,7 +463,7 @@
         <span class="nav-icon"><Icon name="inbox" /></span>
         <span class="nav-label">Feeds</span>
       </button>
-      {#if totalUnread > 0}
+      {#if showCounts && totalUnread > 0}
         <span class="nav-count">{totalUnread}</span>
       {/if}
     </div>
@@ -568,7 +572,9 @@
                 onMoveKey={(delta) => view.id != null && moveChannelStep(view.id, delta)}
                 isActive={currentFilter().type === 'view' && currentFilter().id === view.uuid}
                 isRenaming={renamingViewId === view.id}
-                unreadCount={view.id != null ? (unreadCounts.channelCounts.get(view.id) ?? 0) : 0}
+                unreadCount={view.id != null && (showCounts || isSavesChannel(view))
+                  ? (unreadCounts.channelCounts.get(view.id) ?? 0)
+                  : 0}
                 onSelect={() => selectFilter('view', view.uuid)}
                 onContextMenu={(e) => view.id != null && handleViewContextMenu(e, view.id)}
                 onTouchStart={(e) => view.id != null && handleViewTouchStart(e, view.id)}
@@ -776,7 +782,7 @@
                 <Icon name="folder" size={14} />
                 <span class="category-label">{cat.name}</span>
               </button>
-              {#if cat.unreadCount > 0}
+              {#if showCounts && cat.unreadCount > 0}
                 <span class="category-count">{cat.unreadCount}</span>
               {/if}
             </div>
@@ -791,7 +797,7 @@
                   {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
                     <FeedItem
                       subscription={sub}
-                      unreadCount={subUnread}
+                      unreadCount={showCounts ? subUnread : 0}
                       isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
                       {hasError}
                       errorMessage={status?.errorMessage ?? ''}
@@ -818,7 +824,7 @@
           {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
             <FeedItem
               subscription={sub}
-              unreadCount={subUnread}
+              unreadCount={showCounts ? subUnread : 0}
               isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
               {hasError}
               errorMessage={status?.errorMessage ?? ''}

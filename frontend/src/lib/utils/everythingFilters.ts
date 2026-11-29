@@ -17,7 +17,8 @@ const KEY = 'skyreader-everything-filters';
 export interface EverythingFilters {
   sourceMode: 'all' | 'include' | 'exclude';
   sourceKeys: string[];
-  showOnlyUnread: boolean;
+  /** null: the default Feeds opens on (unread only while unread counts show). */
+  showOnlyUnread: boolean | null;
 }
 
 interface Stored extends EverythingFilters {
@@ -55,7 +56,7 @@ export function loadEverythingFilters(owner: string | null): EverythingFilters |
     return {
       sourceMode: s.sourceMode,
       sourceKeys: s.sourceMode === 'all' ? [] : sourceKeys,
-      showOnlyUnread: s.showOnlyUnread !== false,
+      showOnlyUnread: typeof s.showOnlyUnread === 'boolean' ? s.showOnlyUnread : null,
     };
   } catch {
     return null;

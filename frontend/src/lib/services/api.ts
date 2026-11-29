@@ -2281,6 +2281,8 @@ class ApiClient {
     linkblogDisabled: boolean;
     /** Show / Warn / Hide per content label (utils/contentLabels.ts); absent on an older server. */
     contentLabels?: Record<string, string>;
+    /** Whether unread counts show; absent on an older server. */
+    unreadCounts?: boolean;
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2291,11 +2293,13 @@ class ApiClient {
     pdsSyncEnabled?: boolean;
     /** The whole map: it replaces what the server holds. */
     contentLabels?: Record<string, string>;
+    unreadCounts?: boolean;
   }): Promise<{
     pdsSyncEnabled: boolean;
     lastPdsSyncSubscriptions: number | null;
     backing: SaveBacking;
     contentLabels?: Record<string, string>;
+    unreadCounts?: boolean;
     createdAt: number;
     updatedAt: number;
   }> {

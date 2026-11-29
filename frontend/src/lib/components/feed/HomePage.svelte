@@ -2,6 +2,9 @@
   import { formatReadTime } from '$lib/utils/readTime';
   // Home's "From your saved" sample, kept across visits for the session.
   let sessionSample: string[] | null = null;
+  // Posts opened from "New from what you follow" this session: they stay in the
+  // lane (dimmed, as read) rather than vanishing under the reader.
+  const openedFromFollowed = new Set<string>();
   // The sample the next cold start opens with, drawn once a session and
   // written into Home's snapshot (see utils/homeSnapshot.ts).
   let nextSample: string[] | null = null;
@@ -114,7 +117,11 @@
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { isInProgress, progressFraction, sortShelf } from '$lib/utils/shelf';
-  import { collectionPath, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
+  import { collectionPath, FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
+  import { articlesStore } from '$lib/stores/articles.svelte';
+  import { socialStore } from '$lib/stores/social.svelte';
+  import { contentLabelVerdict } from '$lib/utils/contentLabels';
+  import { pickNewFromFollows, type FollowPick } from '$lib/utils/newFromFollows';
   import {
     datePresetToMs,
     isSavedRowArchived,
@@ -577,6 +584,92 @@
     }));
   });
 
+  // New from what you follow: one recent post per followed source, newest
+  // first (utils/newFromFollows.ts). A few picks, not an inbox: no count, and a
+  // post older than a week drops out whether it was read or not. The feed items
+  // are already on the device (the app-wide refresh keeps them), so this asks
+  // nothing of the network.
+  let followedTick = $state(0);
+  let followedPicks = $derived.by((): FollowPick[] => {
+    void followedTick;
+    return pickNewFromFollows({
+      articles: articlesStore.allArticles,
+      documents: socialStore.documents,
+      subscriptions: subscriptionsStore.subscriptions,
+      isArticleRead: (guid) => itemLabelsStore.isRead(guid),
+      isDocumentRead: (uri) => itemLabelsStore.isSocialRead(uri),
+      // A tile can't hold a label's warning, so a post set to Warn (or Hide)
+      // stays in Feeds, where it opens behind one.
+      isDocumentShown: (doc) => !contentLabelVerdict(doc.labels, preferences.contentLabels).warn,
+      keep: openedFromFollowed,
+      now,
+    });
+  });
+  let followedPickByKey = $derived(new Map(followedPicks.map((p) => [p.key, p])));
+
+  function followedVM(pick: FollowPick): LaneCardVM {
+    const site = pick.sub.customTitle || pick.sub.title;
+    if (pick.type === 'article') {
+      const a = pick.item;
+      const minutes = a.wordCount ? Math.max(1, Math.round(a.wordCount / WORDS_PER_MIN)) : null;
+      return {
+        key: pick.key,
+        displayItem: { type: 'article', item: a, key: pick.key },
+        title: decodeEntities(a.title || '') || a.url,
+        domain: site || domainFromUrl(a.url),
+        image: a.imageUrl ?? null,
+        faviconUrl: pick.sub.customIconUrl || getFaviconUrl(a.url || pick.sub.siteUrl || ''),
+        metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
+        progress: null,
+        read: itemLabelsStore.isRead(pick.key),
+      };
+    }
+    const d = pick.item;
+    const url = d.canonicalUrl || pick.sub.siteUrl || '';
+    const minutes = d.wordCount ? Math.max(1, Math.round(d.wordCount / WORDS_PER_MIN)) : null;
+    return {
+      key: pick.key,
+      displayItem: { type: 'document', item: d, key: pick.key },
+      title: decodeEntities(d.title || '') || site,
+      domain: site || domainFromUrl(url),
+      image: d.coverImageCid
+        ? `https://cdn.bsky.app/img/feed_thumbnail/plain/${d.authorDid}/${d.coverImageCid}@jpeg`
+        : null,
+      faviconUrl: pick.sub.customIconUrl || (url ? getFaviconUrl(url) : ''),
+      metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
+      progress: null,
+      read: itemLabelsStore.isSocialRead(pick.key),
+    };
+  }
+  let followedItems = $derived(followedPicks.map(followedVM));
+
+  // Opening a post reads it, as opening it in Feeds does. It keeps its tile
+  // for the session, so the lane doesn't reshuffle under the reader.
+  function openFollowedItem(vm: LaneCardVM) {
+    const pick = followedPickByKey.get(vm.key);
+    if (!pick) return;
+    openedFromFollowed.add(pick.key);
+    followedTick++;
+    if (pick.type === 'article') {
+      if (!itemLabelsStore.isRead(pick.key)) {
+        itemLabelsStore.markAsRead(pick.sub.rkey, pick.key, pick.item.url, pick.item.title);
+      }
+      reader.openReader({ type: 'article', item: pick.item, key: pick.key });
+    } else {
+      const d = pick.item;
+      if (!itemLabelsStore.isSocialRead(d.recordUri)) {
+        itemLabelsStore.markSocialAsRead(
+          'document',
+          d.recordUri,
+          d.authorDid,
+          d.canonicalUrl || '',
+          d.title
+        );
+      }
+      reader.openReader({ type: 'document', item: d, key: pick.key });
+    }
+  }
+
   // The Shelf's New connections lane, over the whole Library: saves other
   // people connected something to on Semble since the reader last looked.
   let connectedSaves = $derived(savedConnectionsStore.unseenFor(savesStore.articles));
@@ -603,7 +696,7 @@
       roomLanes.length > 0 ||
       collectionLanes.length > 0
   );
-  let hasAnyLane = $derived(hasLibraryLane || followItems.length > 0);
+  let hasAnyLane = $derived(hasLibraryLane || followItems.length > 0 || followedItems.length > 0);
 
   // Whether Home knows what this account holds yet: the cache has hydrated and
   // the backend has answered at least once on this device (a persisted last
@@ -654,6 +747,7 @@
     { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
     { id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' },
     { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
+    { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
     { id: HOME_SECTION.backAgain, label: 'Back again', icon: 'clock' },
     ...(auth.isAuthenticated
       ? [
@@ -740,6 +834,8 @@
         return randomItems.length > 0;
       case HOME_SECTION.recent:
         return recentItems.length > 0;
+      case HOME_SECTION.followed:
+        return followedItems.length > 0;
       case HOME_SECTION.shelf:
         return shelfItems.length > 0;
       default:
@@ -787,6 +883,12 @@
   // --- Reader stack (shared with the saved list) ---
   const reader = useReaderStack();
   let readerItem = $derived(reader.readerItem);
+
+  // A post from the lane open in the reader: a feed post, not a save, so the
+  // reader offers no Archive or Remove for it.
+  let openedFollowed = $derived(
+    readerItem != null && readerItem.type !== 'saved' && followedPickByKey.has(readerItem.key)
+  );
 
   function handleArchive(item: FeedDisplayItem) {
     void setSavedRowArchived(item, !isSavedRowArchived(item));
@@ -889,6 +991,8 @@
         return randomItems;
       case HOME_SECTION.recent:
         return recentItems;
+      case HOME_SECTION.followed:
+        return followedItems;
       case HOME_SECTION.shelf:
         return shelfItems;
       default:
@@ -900,6 +1004,11 @@
     if (sectionId === HOME_SECTION.follows) {
       const link = followLinkByKey.get(key);
       if (link) void openFollowLink(link, reader);
+      return;
+    }
+    if (sectionId === HOME_SECTION.followed) {
+      const vm = followedItems.find((v) => v.key === key);
+      if (vm) openFollowedItem(vm);
       return;
     }
     const room = roomLaneById.get(sectionId);
@@ -973,6 +1082,12 @@
           label: 'View all in Queue',
           href: SAVED_PATH,
         });
+      case HOME_SECTION.followed:
+        return snapshotLane(id, 'New from what you follow', 'rss', followedItems, {
+          kind: 'link',
+          label: 'Open Feeds',
+          href: FEEDS_PATH,
+        });
       case HOME_SECTION.shelf:
         return snapshotLane(id, 'From your Shelf', 'shelf', shelfItems, {
           kind: 'link',
@@ -1029,6 +1144,7 @@
       recentItems,
       shelfItems,
       followItems,
+      followedItems,
       roomLanes,
       collectionLanes,
       channelLanes,
@@ -1185,6 +1301,16 @@
         action={{ kind: 'link', label: 'View all in Queue', href: SAVED_PATH }}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
+      />
+    {/if}
+  {:else if id === HOME_SECTION.followed}
+    {#if followedItems.length > 0}
+      <HomeLane
+        title="New from what you follow"
+        icon="rss"
+        items={followedItems}
+        action={{ kind: 'link', label: 'Open Feeds', href: FEEDS_PATH }}
+        onOpen={openFollowedItem}
       />
     {/if}
   {:else if id === HOME_SECTION.shelf}
@@ -1455,8 +1581,8 @@
   <SavedReader
     {readerItem}
     onClose={reader.closeReader}
-    onArchive={openRoomRef ? undefined : () => handleArchive(readerItem!)}
-    onRemove={openRoomRef ? undefined : () => handleRemove(readerItem!)}
+    onArchive={openRoomRef || openedFollowed ? undefined : () => handleArchive(readerItem!)}
+    onRemove={openRoomRef || openedFollowed ? undefined : () => handleRemove(readerItem!)}
     onMarkRead={openRoomRef
       ? () => roomsStore.markRead(openRoomRef.subject, openRoomRef.item)
       : undefined}

@@ -5,6 +5,7 @@
   // popover on a popover; Save (or Update, on a channel) sits at the foot.
   // Every pick applies at once and the menu stays up. FeedPageHeader owns
   // opening and closing it.
+  import { preferences } from '$lib/stores/preferences.svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import SourcePicker from './SourcePicker.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
@@ -298,6 +299,25 @@
         </button>
       {/each}
     </div>
+  {/if}
+
+  <!-- One per site: each source's newest post, with a count of the rest. Only
+       where sources mix (utils/onePerSite.ts). -->
+  {#if feedViewStore.canFoldOnePerSite}
+    <button
+      class="menu-row"
+      role="switch"
+      aria-checked={preferences.feedsOnePerSite}
+      onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
+    >
+      <span class="row-icon" class:on={preferences.feedsOnePerSite}
+        ><Icon name="layers" size={18} /></span
+      >
+      <span class="row-label">One per site</span>
+      <span class="row-check" aria-hidden="true">
+        {#if preferences.feedsOnePerSite}<Icon name="check" size={16} />{/if}
+      </span>
+    </button>
   {/if}
 
   {#if isEditingView && onEditChannel}

@@ -10,6 +10,7 @@
     isSavedRowArchived,
     setSavedRowArchived,
     type FeedDisplayItem,
+    type RiverItem,
   } from '$lib/stores/feedView.svelte';
   import { feedArchiveStore } from '$lib/stores/feedArchive.svelte';
   import { MAX_ARTICLES_PER_FEED } from '$lib/services/articleMerge';
@@ -27,6 +28,7 @@
   import { savedItemArticle } from '$lib/utils/savesChannel';
   import { followLinkArticle, markFollowLinkRead, openFollowLink } from '$lib/utils/followLinks';
   import type { Article, FollowLink, SocialDocument } from '$lib/types';
+  import { feedPath } from '$lib/utils/viewNav';
   import { getDocumentEffectiveUrl } from '$lib/utils/linkPost';
   import { countWork } from '$lib/utils/workCounters';
 
@@ -57,6 +59,20 @@
     if (scoped) return scoped;
     // Fall back to any author-level sub
     return subs[0];
+  }
+
+  // "One per site" folded the rest of this row's source: where its own view is.
+  function moreFrom(item: RiverItem): { count: number; href: string; name: string } | null {
+    const count = feedViewStore.moreFromSource(item.key);
+    if (count === 0) return null;
+    const sub =
+      item.type === 'article'
+        ? subscriptionsStore.byId.get(item.item.subscriptionId)
+        : item.type === 'document'
+          ? findDocumentSubscription(item.item)
+          : undefined;
+    if (!sub?.id) return null;
+    return { count, href: feedPath(sub.id), name: sub.customTitle || sub.title };
   }
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
@@ -301,6 +317,7 @@
           displayItem.type === 'saved' ? displayItem.item.rkey : displayItem.key
         )
       : undefined}
+    {@const more = moreFrom(displayItem)}
     <div class="article-item-anchor" bind:this={articleElements[index]}>
       {#if displayItem.type === 'article'}
         {@const article = displayItem.item}
@@ -412,6 +429,11 @@
           onOpenFullscreen={() => openReader(displayItem)}
         />
       {/if}
+      {#if more}
+        <a class="more-from-site" href={more.href}>
+          {more.count} more from {more.name}
+        </a>
+      {/if}
     </div>
   {/each}
 
@@ -483,6 +505,20 @@
      now, not clearance. */
   .article-item-anchor {
     scroll-margin-top: 0.5rem;
+  }
+
+  /* One per site: a quiet line under the source's newest post. */
+  .more-from-site {
+    display: block;
+    padding: 0.25rem 1rem 0.375rem;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+  }
+
+  .more-from-site:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
   }
 
   .hidden-behind-reader {
