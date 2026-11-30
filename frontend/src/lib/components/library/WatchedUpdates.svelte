@@ -9,10 +9,9 @@
   import Icon from '$lib/components/Icon.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
-  import { decodeEntities } from '$lib/utils/entities';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatRelativeTime } from '$lib/utils/date';
-  import { shelfKind } from '$lib/utils/shelf';
+  import { shelfByline, shelfKind, shelfTitle } from '$lib/utils/shelf';
   import { updatesLabel, watchEventIcon, watchEventLine } from '$lib/utils/watchEvents';
   import type { SaveWatch, SavedItem } from '$lib/types';
 
@@ -39,7 +38,7 @@
   let items = $derived(
     entries.map(({ save }): LaneCardVM => ({
       key: save.rkey,
-      title: saveTitle(save),
+      title: shelfTitle(save),
       domain: null,
       image: null,
       faviconUrl: '',
@@ -48,16 +47,8 @@
     }))
   );
 
-  function saveTitle(save: SavedItem): string {
-    return decodeEntities(save.title || '') || save.url || 'Untitled';
-  }
-
   function isArticle(save: SavedItem): boolean {
     return shelfKind(save) === 'article';
-  }
-
-  function saveSite(save: SavedItem): string | null {
-    return (isArticle(save) ? save.domain || save.author : save.author) || null;
   }
 
   // Clearing a tile takes it out of the lane, so focus moves to a neighbour's
@@ -114,8 +105,8 @@
 
       <span class="meta">
         <span class="meta-text">
-          {#if saveSite(save)}<span class="site">{saveSite(save)}</span><span aria-hidden="true"
-              >·</span
+          {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span
+              aria-hidden="true">·</span
             >{/if}
           {#if entry.watch.latestAt}<span>{formatRelativeTime(entry.watch.latestAt)}</span>{/if}
           {#if more > 0}<span aria-hidden="true">·</span><span>+{more} more</span>{/if}

@@ -6,10 +6,9 @@
   import Icon from '$lib/components/Icon.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
-  import { decodeEntities } from '$lib/utils/entities';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatAskedWhen, type ResurfaceProps } from '$lib/utils/resurface';
-  import { shelfKind } from '$lib/utils/shelf';
+  import { shelfByline, shelfKind, shelfTitle } from '$lib/utils/shelf';
   import type { SavedItem } from '$lib/types';
 
   interface Entry {
@@ -31,7 +30,7 @@
   let items = $derived(
     entries.map(({ save }): LaneCardVM => ({
       key: save.rkey,
-      title: saveTitle(save),
+      title: shelfTitle(save),
       domain: null,
       image: null,
       faviconUrl: '',
@@ -40,16 +39,8 @@
     }))
   );
 
-  function saveTitle(save: SavedItem): string {
-    return decodeEntities(save.title || '') || save.url || 'Untitled';
-  }
-
   function isArticle(save: SavedItem): boolean {
     return shelfKind(save) === 'article';
-  }
-
-  function saveSite(save: SavedItem): string | null {
-    return (isArticle(save) ? save.domain || save.author : save.author) || null;
   }
 </script>
 
@@ -77,7 +68,7 @@
 
       <span class="meta">
         <span class="meta-text">
-          {#if saveSite(save)}<span class="site">{saveSite(save)}</span>{/if}
+          {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span>{/if}
         </span>
         <button class="not-yet" onclick={() => onNotYet(save)}>Not yet</button>
       </span>

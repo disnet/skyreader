@@ -1,4 +1,5 @@
 import type { SavedItem } from '$lib/types';
+import { decodeEntities } from './entities';
 import { savedAtMs } from './savedPile';
 
 /**
@@ -16,6 +17,18 @@ export function shelfKind(save: Pick<SavedItem, 'contentType'>): ShelfKind {
   if (save.contentType === 'epub' || save.contentType === 'book') return 'book';
   if (save.contentType === 'pdf') return 'pdf';
   return 'article';
+}
+
+/** A save's title as its tile shows it: the title, else its address. */
+export function shelfTitle(save: Pick<SavedItem, 'title' | 'url'>): string {
+  return decodeEntities(save.title || '') || save.url || 'Untitled';
+}
+
+/** Who a save is credited to: a book or PDF its author, an article its site. */
+export function shelfByline(
+  save: Pick<SavedItem, 'contentType' | 'domain' | 'author'>
+): string | null {
+  return (shelfKind(save) === 'article' ? save.domain || save.author : save.author) || null;
 }
 
 export const SHELF_KIND_LABEL: Record<ShelfKind, string> = {
