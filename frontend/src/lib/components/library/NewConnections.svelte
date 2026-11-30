@@ -22,7 +22,7 @@
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatRelativeTime } from '$lib/utils/date';
   import { connectionTargetLabel, connectionTypeLabel } from '$lib/utils/connectionLabels';
-  import { shelfKind } from '$lib/utils/shelf';
+  import { shelfByline, shelfKind, shelfTitle } from '$lib/utils/shelf';
   import {
     NON_DIRECTIONAL_CONNECTION_TYPES,
     type BlueskyProfile,
@@ -100,7 +100,7 @@
   let items = $derived(
     entries.map(({ save }): LaneCardVM => ({
       key: save.rkey,
-      title: saveTitle(save),
+      title: shelfTitle(save),
       domain: null,
       image: null,
       faviconUrl: '',
@@ -141,16 +141,6 @@
   function curatorName(did: string): string {
     const profile = profiles.get(did);
     return profile?.displayName?.trim() || (profile?.handle ? `@${profile.handle}` : 'Someone');
-  }
-
-  function saveTitle(save: SavedItem): string {
-    return decodeEntities(save.title || '') || save.url || 'Untitled';
-  }
-
-  // As the Shelf's other lanes: a book or PDF is credited to its author, an
-  // article to its site.
-  function saveSite(save: SavedItem): string | null {
-    return (isArticle(save) ? save.domain || save.author : save.author) || null;
   }
 
   function isArticle(save: SavedItem): boolean {
@@ -291,8 +281,8 @@
 
       <span class="meta">
         <span class="meta-text">
-          {#if saveSite(save)}<span class="site">{saveSite(save)}</span><span aria-hidden="true"
-              >·</span
+          {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span
+              aria-hidden="true">·</span
             >{/if}
           {#if connections.length === 0}
             <span>{count}</span>

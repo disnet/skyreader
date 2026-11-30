@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedItem } from '$lib/types';
 import {
+  shelfByline,
+  shelfTitle,
   collectionRow,
   continueReading,
   filterShelf,
@@ -216,5 +218,22 @@ describe('pushRecent', () => {
   it('moves the id to the front without duplicates, capped', () => {
     expect(pushRecent(['a', 'b', 'c'], 'b')).toEqual(['b', 'a', 'c']);
     expect(pushRecent(['a', 'b'], 'c', 2)).toEqual(['c', 'a']);
+  });
+});
+
+describe('shelfTitle and shelfByline', () => {
+  it('decodes the title, falling back to the address', () => {
+    expect(shelfTitle({ title: 'Ben &amp; Jerry', url: 'https://a.example' })).toBe('Ben & Jerry');
+    expect(shelfTitle({ title: '', url: 'https://a.example' })).toBe('https://a.example');
+    expect(shelfTitle({ title: null, url: '' })).toBe('Untitled');
+  });
+
+  it('credits an article to its site, a book or PDF to its author', () => {
+    expect(shelfByline({ contentType: null, domain: 'a.example', author: 'Ann' })).toBe(
+      'a.example'
+    );
+    expect(shelfByline({ contentType: null, domain: '', author: 'Ann' })).toBe('Ann');
+    expect(shelfByline({ contentType: 'pdf', domain: 'a.example', author: 'Ann' })).toBe('Ann');
+    expect(shelfByline({ contentType: 'epub', domain: 'a.example', author: '' })).toBeNull();
   });
 });

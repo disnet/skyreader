@@ -30,7 +30,6 @@
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
   import { savedCoverUrl } from '$lib/services/api';
-  import { decodeEntities } from '$lib/utils/entities';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatReadTime } from '$lib/utils/readTime';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
@@ -55,7 +54,9 @@
     continueReading,
     filterShelf,
     progressFraction,
+    shelfByline,
     shelfKind,
+    shelfTitle,
     sortShelf,
     type ShelfEntry,
     type ShelfKindFilter,
@@ -159,8 +160,8 @@
         : null;
       return {
         key: save.rkey,
-        title: decodeEntities(save.title || '') || save.url || 'Untitled',
-        domain: (isArticle ? save.domain || save.author : save.author) || null,
+        title: shelfTitle(save),
+        domain: shelfByline(save),
         image: savedCoverUrl(save),
         faviconUrl: isArticle && save.url ? getFaviconUrl(save.url) : '',
         metaLabel: totalMin
