@@ -225,7 +225,7 @@ describe('shelfTitle and shelfByline', () => {
   it('decodes the title, falling back to the address', () => {
     expect(shelfTitle({ title: 'Ben &amp; Jerry', url: 'https://a.example' })).toBe('Ben & Jerry');
     expect(shelfTitle({ title: '', url: 'https://a.example' })).toBe('https://a.example');
-    expect(shelfTitle({ title: undefined, url: undefined } as never)).toBe('Untitled');
+    expect(shelfTitle({ title: null, url: '' })).toBe('Untitled');
   });
 
   it('credits an article to its site, a book or PDF to its author', () => {
