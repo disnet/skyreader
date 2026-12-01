@@ -947,7 +947,10 @@ test.describe('Landing page', () => {
     await setUnreadCounts(testUser, false);
     try {
       await prettifyAccountForBoot(authedPage);
+      // The fixture's boot cached counts on; wait for the account's setting.
+      const settings = authedPage.waitForResponse((r) => r.url().includes('/api/settings'));
       await authedPage.goto('/feeds');
+      await settings;
       const card = authedPage.locator('.article-item-anchor', {
         has: authedPage.getByText('Annotation is thinking', { exact: true }),
       });

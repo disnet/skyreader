@@ -100,8 +100,8 @@
       <span>Keep what matters.</span>
     </h1>
     <p class="hero-lead">
-      Save articles, newsletters and threads in one tap, from your browser or your phone. Read them
-      later in a calm, clean reader, highlight the good parts, and they come back to you.
+      Save articles, threads and videos in one tap, from your browser or your phone. Read them later
+      in a calm, clean reader, highlight the good parts, and they come back to you.
     </p>
     <div class="actions">
       <a class="btn btn-primary" href="/auth/login">Start reading</a>
@@ -116,7 +116,7 @@
     <img
       src="/landing/reader.jpg"
       width="2080"
-      height="992"
+      height="984"
       alt="An essay open in Skyreader's reader. One paragraph is highlighted in yellow, and a handwritten note beside it in the margin reads: the decisions are the understanding. Keep the pen."
       fetchpriority="high"
     />
@@ -139,8 +139,8 @@
           if the page changes or goes away.
         </p>
         <ul class="points">
-          <li>Articles, newsletters, Bluesky threads and YouTube videos</li>
-          <li>PDFs and books too, on the Supporter plan</li>
+          <li>Articles, Bluesky threads and YouTube videos</li>
+          <li>PDFs and EPUBs too, on the Supporter plan</li>
           <li>A Queue for what's next, a Shelf for what you keep</li>
         </ul>
       </div>
@@ -223,7 +223,7 @@
           and no unread count to clear.
         </p>
         <ul class="points">
-          <li>The links people you follow on Bluesky share, in their own quiet list</li>
+          <li>Group the sites you follow into channels</li>
           <li>Newsletters by email, on the Supporter plan</li>
           <li>Bring your subscriptions from any feed reader with an OPML file</li>
         </ul>
@@ -310,8 +310,8 @@
       <h2 id="yours-h">Yours, and built to last</h2>
       <p>
         What you save, highlight and write is private by default, kept on Skyreader's servers. You
-        sign in with an account you own, not a Skyreader password, and you can download all of it at
-        any time.
+        sign in with an account you own, not a Skyreader password, and you can download your saves,
+        highlights and notes at any time.
       </p>
       <p>
         Skyreader is built on the Atmosphere, the open network behind Bluesky. Turn on Atmospheric
@@ -358,7 +358,7 @@
         </div>
         <ul class="points">
           <li>Up to {supporterLimits.saves} saves a month and {supporterLimits.feeds} feeds</li>
-          <li>PDFs and books, read and highlighted like articles</li>
+          <li>PDFs and EPUBs, read and highlighted like articles</li>
           <li>Search everything you've saved, read and highlighted</li>
           <li>Highlights in Obsidian and Zotero</li>
           <li>Newsletters by email</li>
@@ -558,6 +558,10 @@
   .steps {
     max-width: var(--wide);
     margin: var(--space-section) auto 0;
+  }
+  /* "See how it works" lands here; clear the layout's sticky header. */
+  .steps {
+    scroll-margin-top: 5rem;
   }
   .section-head {
     max-width: var(--measure);

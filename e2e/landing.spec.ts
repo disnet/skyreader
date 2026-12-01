@@ -17,7 +17,16 @@ test.describe('Landing page', () => {
     }
 
     await page.getByRole('link', { name: 'See how it works' }).click();
-    await expect(page.getByRole('heading', { name: /From saved to understood/ })).toBeInViewport();
+    // Clear of the sticky header, not just somewhere in the viewport.
+    const heading = page.getByRole('heading', { name: /From saved to understood/ });
+    await expect(heading).toBeInViewport();
+    await expect
+      .poll(async () => {
+        const header = await page.locator('header.header-full').boundingBox();
+        const box = await heading.boundingBox();
+        return header && box ? box.y - (header.y + header.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
 
     await starts.first().click();
     await expect(page).toHaveURL(/\/auth\/login/, { timeout: 15_000 });
