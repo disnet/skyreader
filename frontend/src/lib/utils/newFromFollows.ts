@@ -99,5 +99,12 @@ export function pickNewFromFollows(input: PickInput): FollowPick[] {
     }
   }
 
-  return [...best.values()].sort((a, b) => b.at - a.at).slice(0, cap);
+  // One tile per post: a site followed at two addresses (with and without
+  // www, its /atom/entries and /atom/everything) delivers the same post under
+  // each subscription, and the lane is keyed by the post.
+  const seen = new Set<string>();
+  return [...best.values()]
+    .sort((a, b) => b.at - a.at)
+    .filter((pick) => !seen.has(pick.key) && seen.add(pick.key))
+    .slice(0, cap);
 }

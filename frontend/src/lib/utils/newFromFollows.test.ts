@@ -101,6 +101,20 @@ describe('pickNewFromFollows', () => {
     expect(picks).toEqual([]);
   });
 
+  it('shows a post once when two subscriptions carry it', () => {
+    // The same site followed at two addresses: each feed delivers the post.
+    const picks = pickNewFromFollows({
+      ...base,
+      subscriptions: [sub(1), sub(2), sub(3)],
+      articles: [
+        article('shared', 1, ago(1)),
+        article('shared', 2, ago(1)),
+        article('other', 3, ago(2)),
+      ],
+    });
+    expect(picks.map((p) => p.key)).toEqual(['shared', 'other']);
+  });
+
   it('caps the lane', () => {
     const subs = Array.from({ length: 10 }, (_, i) => sub(i + 1));
     const picks = pickNewFromFollows({
