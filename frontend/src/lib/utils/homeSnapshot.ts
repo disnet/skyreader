@@ -107,7 +107,10 @@ function isSection(v: unknown): v is SnapshotSection {
     isString(lane.icon) &&
     (lane.action === undefined || isAction(lane.action)) &&
     Array.isArray(lane.items) &&
-    lane.items.every(isCard)
+    lane.items.every(isCard) &&
+    // A lane is keyed by its tiles, so one that repeats a tile can't paint (one
+    // written before the "New from what you follow" lane showed a post once).
+    new Set(lane.items.map((c: SnapshotCard) => c.key)).size === lane.items.length
   );
 }
 

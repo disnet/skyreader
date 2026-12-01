@@ -75,6 +75,9 @@ describe('parseHomeSnapshot', () => {
     (badCard.sections[1].lane!.items[0] as unknown as Record<string, unknown>).title = 7;
     expect(parseHomeSnapshot(JSON.stringify(badCard), NOW)).toBeNull();
     expect(parseHomeSnapshot(JSON.stringify({ ...snapshot(), sample: [1] }), NOW)).toBeNull();
+    const repeated = snapshot();
+    repeated.sections[1].lane!.items.push(toSnapshotCard(card('a')));
+    expect(parseHomeSnapshot(JSON.stringify(repeated), NOW)).toBeNull();
   });
 
   it('reads a snapshot with no lanes as none, since it would paint nothing', () => {
