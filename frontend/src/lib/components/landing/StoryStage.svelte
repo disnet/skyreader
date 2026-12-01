@@ -286,6 +286,11 @@
   .where-label.on {
     opacity: 1;
   }
+  /* On a phone the beat's heading sits just above the frame, so the bar
+     needn't repeat the place. */
+  .fit .where {
+    display: none;
+  }
   .sample {
     margin-left: auto;
     font-size: var(--text-2xs);

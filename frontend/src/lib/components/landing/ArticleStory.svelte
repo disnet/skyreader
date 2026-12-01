@@ -1,8 +1,10 @@
 <script lang="ts">
   // The landing page's middle: one article's life, told by the scroll. On a
   // wide screen the stage stays put beside the beats and changes scene as each
-  // beat reaches the middle of the viewport. On a phone there's no room for a stage beside the text, so each beat carries
-  // its own frame above it and nothing depends on scroll position.
+  // beat reaches the middle of the viewport. On a phone there's no room for a
+  // stage beside the text, so each beat carries its own frame, between its
+  // heading and its words so the two read as one unit, and nothing depends on
+  // scroll position.
   //
   // A short wide window (a landscape phone, a squat laptop window) gets the
   // phone layout: there's no room to hold the stage on screen beside the text.
@@ -34,11 +36,14 @@
       <ol class="beats" aria-label="One article, from being saved to being quoted">
         {#each STORY_BEATS as beat, i (beat.id)}
           <li class="beat" class:on={i === active} use:track={i}>
+            <p class="beat-place">
+              <span class="beat-num" aria-hidden="true">{i + 1} of {STORY_BEATS.length}{' '}</span
+              >{beat.place}
+            </p>
+            <h2 class="beat-title">{beat.title}</h2>
             <div class="beat-frame">
               <StoryStage step={i} fit />
             </div>
-            <p class="beat-place">{beat.place}</p>
-            <h2 class="beat-title">{beat.title}</h2>
             <p class="beat-body">{beat.body}</p>
             {#if beat.aside}<p class="beat-aside">{beat.aside}</p>{/if}
           </li>
@@ -71,15 +76,25 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: clamp(3.5rem, 10vw, 5rem);
+    gap: clamp(2.5rem, 8vw, 3.5rem);
   }
   .beat {
     max-width: 34rem;
     margin: 0 auto;
     width: 100%;
   }
+  /* A rule between beats, so where one ends and the next begins is plain. */
+  .beat + .beat {
+    padding-top: clamp(2.5rem, 8vw, 3.5rem);
+    border-top: 1px solid var(--color-border);
+  }
   .beat-frame {
-    margin-bottom: 1.25rem;
+    margin: 1rem 0 1.25rem;
+  }
+  .beat-num {
+    margin-right: 0.25rem;
+    color: var(--color-text-secondary);
+    font-weight: var(--weight-medium);
   }
   .beat-place {
     margin: 0 0 0.35rem;
@@ -135,8 +150,13 @@
     .beat:not(.on) .beat-place {
       color: var(--color-text-secondary);
     }
-    .beat-frame {
+    .beat-frame,
+    .beat-num {
       display: none;
+    }
+    .beat + .beat {
+      padding-top: 0;
+      border-top: none;
     }
     .stage-col {
       display: block;
