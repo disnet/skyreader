@@ -176,7 +176,7 @@
   const stream = [
     { title: 'Maintenance over novelty', src: 'The Quiet Web', time: '2h' },
     { title: 'A field guide to RSS in 2026', src: 'Field Notes', time: '6h' },
-    { title: 'Why I still keep a reading list', src: 'shared by @maya', time: '1d' },
+    { title: 'Why I still keep a reading list', src: 'Small Hours', time: '1d' },
   ];
 
   onMount(() => {
@@ -384,7 +384,7 @@
       <h2 id="sources-h">Follow the sites you love, too.</h2>
       <p>
         Keep saving from the same blog? Follow it, and its new posts come to you. In order, with no
-        algorithm, and nothing piles up into a count to clear.
+        algorithm, and no count to clear unless you want one.
       </p>
     </div>
 
@@ -396,7 +396,7 @@
             <span class="source-text">
               <span class="source-label-row">
                 <span class="source-label">{s.label}</span>
-                {#if s.supporter}<span class="soon-badge">Supporter</span>{/if}
+                {#if s.supporter}<span class="tier-badge">Supporter</span>{/if}
               </span>
               <span class="source-kind">{s.kind}</span>
             </span>
@@ -431,10 +431,10 @@
     <div class="foundation-inner" use:reveal>
       <h2 id="found-h">Yours, and built to last.</h2>
       <p>
-        What you save and highlight stays private to you, and you can download all of it any time.
-        Skyreader is built on the Atmosphere, the open network behind Bluesky, so you sign in with
-        an account you own. Choose to keep the sites you follow there too, publicly, and they go
-        with you to other apps.
+        What you save and highlight stays private to you unless you choose to publish it, and you
+        can download all of it any time. Skyreader is built on the Atmosphere, the open network
+        behind Bluesky, so you sign in with an account you own. Choose to keep the sites you follow
+        there too, publicly, and they go with you to other apps.
       </p>
     </div>
   </section>
@@ -741,7 +741,7 @@
     font-weight: var(--weight-semibold);
     font-size: var(--text-lg);
   }
-  .soon-badge {
+  .tier-badge {
     flex-shrink: 0;
     font-size: var(--text-2xs);
     font-weight: var(--weight-semibold);
@@ -758,7 +758,6 @@
     font-size: var(--text-sm);
     color: var(--muted);
   }
-  /* Forward-looking placeholder row: reads as "not yet", not "broken". */
 
   .merge-arrow {
     display: grid;
@@ -857,7 +856,7 @@
     flex-shrink: 0;
     color: var(--muted);
   }
-  /* Ways in: four quiet rows under the demo, two columns wide where there's room. */
+  /* Ways in: four quiet items under the demo, in a row (two by two on narrow screens). */
   .ways {
     list-style: none;
     display: grid;
