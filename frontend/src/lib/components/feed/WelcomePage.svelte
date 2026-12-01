@@ -112,7 +112,7 @@
       </span>
     </h1>
     <p class="hero-lead" use:reveal={{ delay: 180 }}>
-        Save articles, read deeply, discover connections, and make sense of your world.
+      Save articles, read deeply, discover connections, and make sense of your world.
     </p>
     <div class="hero-actions" use:reveal={{ delay: 260 }}>
       <a class="cta-primary" href="/auth/login">Start Reading</a>
@@ -171,9 +171,9 @@
     <div class="foundation-inner" use:reveal>
       <h2 id="found-h">Yours, and built to last.</h2>
       <p>
-        What you save and what you mark stay private unless you share them. Export your highlights and
-        notes whenever you like. Your account and data works across the Atmosphere, the open network
-        behind apps like Bluesky, and isn't locked inside one app.
+        What you save and what you mark stay private unless you share them. Export your highlights
+        and notes whenever you like. Your account and data work across the Atmosphere, the open
+        network behind apps like Bluesky, and aren't locked inside one app.
       </p>
     </div>
   </section>

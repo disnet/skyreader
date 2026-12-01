@@ -78,7 +78,7 @@ export const STORY_BEATS: StoryBeat[] = [
     id: 'connect',
     place: 'Home',
     title: 'Then someone connects it to something new.',
-    body: 'A few days later, another reader publically links the article you read to a piece you hadn’t seen. One good article leads to another.',
+    body: 'A few days later, another reader publicly links the article you read to a piece you hadn’t seen. One good article leads to another.',
     aside:
       'Connections come from Semble, where people collect and link what they read. You don’t need to use it to see them.',
   },
