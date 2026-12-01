@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatReadTime } from '$lib/utils/readTime';
+  import { goto } from '$app/navigation';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import {
     normalizeDisplayItem,
@@ -30,6 +31,7 @@
   import { failedSaveBody, hasReadableContent, isFailedSaveBody } from '$lib/utils/saveAnywhere';
   import { mathRender } from '$lib/actions/math-render';
   import { imageLightbox } from '$lib/actions/image-lightbox';
+  import { noteMarkers } from '$lib/utils/footnoteNav';
   import { videoTranscript } from '$lib/actions/video-transcript';
   import Icon from '$lib/components/Icon.svelte';
   import {
@@ -44,6 +46,9 @@
   import { epubViewMode, setEpubViewMode } from '$lib/utils/epubViewMode';
   import PdfViewer from '$lib/components/feed/PdfViewer.svelte';
   import ReaderToc from '$lib/components/feed/ReaderToc.svelte';
+  import ReaderHighlights from '$lib/components/feed/ReaderHighlights.svelte';
+  import { highlightQuote } from '$lib/utils/highlightSource';
+  import { highlightsMarkdown } from '$lib/utils/highlightsMarkdown';
   import { buildReaderToc, currentTocIndex, type TocEntry } from '$lib/utils/readerToc';
   import type { PdfOutlineEntry } from '$lib/utils/pdfOutline';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
@@ -56,6 +61,9 @@
   import ReadingModeToggle from '$lib/components/feed/ReadingModeToggle.svelte';
   import ReaderDiscussion from '$lib/components/feed/ReaderDiscussion.svelte';
   import SavedFromHere from '$lib/components/feed/SavedFromHere.svelte';
+  import ComeBackLater from '$lib/components/feed/ComeBackLater.svelte';
+  import { resurfaceStore } from '$lib/stores/resurface.svelte';
+  import { isResurfaceDue, resurfaceMenuLabel } from '$lib/utils/resurface';
   import { savedFromLabel } from '$lib/utils/savedFrom';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { openKeyInReader, switchKeyInReader } from '$lib/utils/openInReader';
@@ -67,6 +75,8 @@
   import { useHighlights } from '$lib/hooks/useHighlights.svelte';
   import { useSavePanel } from '$lib/hooks/useSavePanel.svelte';
   import { useCommunityHighlights } from '$lib/hooks/useCommunityHighlights.svelte';
+  import type { CommunityHighlightGroup } from '$lib/stores/communityHighlights.svelte';
+  import { visibleClientRect } from '$lib/utils/paginatedSelection';
   import { auth } from '$lib/stores/auth.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
@@ -77,9 +87,13 @@
   import { recommendsStore, isRecommendable } from '$lib/stores/recommends.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shareTargetForDisplayItem } from '$lib/utils/shareTarget';
+  import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
   import { isSavedItemSaved } from '$lib/utils/readerSave';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
+  import OtherVersions from '$lib/components/feed/OtherVersions.svelte';
+  import FollowSource from '$lib/components/feed/FollowSource.svelte';
+  import { isFollowableSave } from '$lib/utils/saveSiteSuggestions';
   import TouchSelectionBar from '$lib/components/feed/TouchSelectionBar.svelte';
   import HighlightHandles from '$lib/components/feed/HighlightHandles.svelte';
   import CommunityHighlightPopover from '$lib/components/feed/CommunityHighlightPopover.svelte';
@@ -88,20 +102,23 @@
   import CollectionMagazine from '$lib/components/feed/CollectionMagazine.svelte';
   import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import PagedView, { type PagedController } from '$lib/components/feed/PagedView.svelte';
-  import { lastIndexOnOrBefore, stillLaidOut } from '$lib/utils/pagedProgress';
+  import { debouncedWrite, lastIndexOnOrBefore, paragraphCache } from '$lib/utils/pagedProgress';
   import { magazineThemeVars } from '$lib/utils/magazineTheme';
   import { preferences, type ReaderViewMode } from '$lib/stores/preferences.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { tick, onMount, onDestroy, untrack } from 'svelte';
   import { holdFocus, offerToWorkspace, workspace } from '$lib/workspace/bridge.svelte';
   import { itemForReader } from '$lib/workspace/items';
+  import ThenAndNow from './ThenAndNow.svelte';
+  import { isWelcomeKey, WELCOME_FEEDBACK_URL } from '$lib/content/welcome';
+  import { formatReadingWhen, ordinal, readingLayers, readingTallies } from '$lib/utils/readings';
 
   let {
     readerItem,
     onClose,
-    onArchive,
-    onRemove,
-    onToggleSave,
+    onArchive: onArchiveProp,
+    onRemove: onRemoveProp,
+    onToggleSave: onToggleSaveProp,
     onMarkRead,
     markedRead = false,
   }: {
@@ -116,6 +133,14 @@
     onMarkRead?: () => void;
     markedRead?: boolean;
   } = $props();
+
+  // The welcome tour lives in the app with no save behind it, wherever it opens
+  // (the Desk carries it to other surfaces): its host's Save, Archive and Remove
+  // would act on a save that doesn't exist, or make one, so it gets none.
+  let isWelcome = $derived(isWelcomeKey(readerItem.key));
+  let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
+  let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
+  let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
 
   // Saving out to Semble / Margin. The picker is global (mounted in AppShell),
   // so the reader offers these wherever it is hosted rather than only on the
@@ -167,8 +192,15 @@
   // Contents: a panel under the desktop header, a sheet on mobile.
   let tocOpen = $state(false);
   let tocSheetOpen = $state(false);
+  let highlightsOpen = $state(false);
+  let highlightsSheetOpen = $state(false);
   let headerHidden = $derived(
-    !controlsVisible && !styleMenuOpen && !tagMenuOpen && !overflowMenuOpen && !tocOpen
+    !controlsVisible &&
+      !styleMenuOpen &&
+      !tagMenuOpen &&
+      !overflowMenuOpen &&
+      !tocOpen &&
+      !highlightsOpen
   );
   let lastScrollY = $state(0);
   let suppressScrollHide = $state(false);
@@ -374,7 +406,8 @@
   // copy has nothing to save there (or open in a browser).
   let canSaveToIntegration = $derived(Boolean(auth.user) && Boolean(itemUrl));
   let publishedAt = $derived(normalized.publishedAt);
-  let faviconUrl = $derived(normalized.faviconUrl);
+  // The welcome tour is Skyreader's own piece: its icon, not the docs site's.
+  let faviconUrl = $derived(isWelcome ? '/icons/icon-192.svg' : normalized.faviconUrl);
 
   // Link post: the external article URL, if this reader item is one. Opening the
   // reader fetches the full article in-app (the leaflet note + card is the
@@ -640,6 +673,21 @@
     return getAuthorLabel(shownItem, authorProfile);
   });
 
+  // A save of a web page can offer to follow the site it came from (the title
+  // area's Follow button). Not an upload, a PDF or a book: those have no site
+  // worth following (a book's link is a store page), and discovering one in a
+  // PDF or EPUB would fetch the whole file.
+  let followableSave = $derived(
+    readerItem.type === 'saved' && isFollowableSave(readerItem.item) ? readerItem.item : null
+  );
+  let siteDomain = $derived.by(() => {
+    try {
+      return followableSave ? new URL(followableSave.url).hostname.replace(/^www\./, '') : '';
+    } catch {
+      return '';
+    }
+  });
+
   // The bar's subtitle: the most specific source we know — the feed, then the
   // author, then the bare domain.
   let sourceLabel = $derived.by(() => {
@@ -723,6 +771,36 @@
     return savesStore.find(itemKey) ?? (itemUrl ? savesStore.find(itemUrl) : undefined);
   });
   let onShelf = $derived(shelfSave ? shelfStore.isOnShelf(shelfSave) : false);
+
+  // "Come back to this": on a save, or on anything Save can make one of (the
+  // picker saves it first). An upload has no guid or url for `shelfSave` to
+  // find it by, so the rkey lookup comes first.
+  let comeBackSave = $derived(liveSave ?? shelfSave);
+  let comesBack = $derived(comeBackSave ? resurfaceStore.get(comeBackSave) : null);
+  let canComeBack = $derived(Boolean(comeBackSave) || Boolean(onToggleSave));
+  // Opening a piece that's come back is the reread it asked for: it leaves the
+  // Back again lane. Only a due one: setting a date while reading keeps it.
+  $effect(() => {
+    const save = comeBackSave;
+    const due = comesBack !== null && isResurfaceDue(comesBack, Date.now());
+    if (save && due) untrack(() => void resurfaceStore.clear(save));
+  });
+  function openComeBack() {
+    // Pinned to this item, not to whatever the reader shows by the time a save
+    // made from the picker lands (the reader can move on meanwhile).
+    const rkey = comeBackSave?.rkey;
+    const key = itemKey;
+    const url = itemUrl;
+    const toggle = onToggleSave;
+    resurfaceStore.open({
+      title: normalized.title || url || 'Untitled',
+      getSave: () =>
+        (rkey ? savesStore.getByRkey(rkey) : undefined) ??
+        savesStore.find(key) ??
+        (url ? savesStore.find(url) : undefined),
+      save: !comeBackSave && !isSaved && toggle ? toggle : undefined,
+    });
+  }
 
   // One Save control for the Library, the Shelf and collections. Where there's
   // a toggle (onToggleSave), it's split: the button saves and unsaves, and the
@@ -873,7 +951,21 @@
         onclick: openDiscussionPage,
       });
     }
+    items.push(...askAgentMenuItems(askSubject));
     return items;
+  });
+
+  // What "Ask an agent" names in its prompt: the article, and how an agent with
+  // the Skyreader connector reads it (by the save's rkey, or the feed item's
+  // feed and guid).
+  let askSubject = $derived({
+    title,
+    url: itemUrl,
+    // The live save only: an unsaved one would send the agent to a missing rkey.
+    rkey: liveSave?.rkey ?? shelfSave?.rkey,
+    ...(readerItem.type === 'article' && sub?.feedUrl && !sub.sourceType?.startsWith('atproto.')
+      ? { feedUrl: sub.feedUrl, guid: readerItem.item.guid }
+      : {}),
   });
   let showShareMenu = $derived(shareItems.length > 0);
   let shareLabel = $derived(sharedNow ? 'Shared' : hasShareDraft ? 'Draft' : 'Share');
@@ -989,8 +1081,7 @@
   // Opening an item pulls label deltas (see the effect after the scroll
   // restore); this keeps flipping quickly between items from re-asking.
   const OPEN_DELTA_MIN_INTERVAL_MS = 10_000;
-  let pagedSaveTimer: ReturnType<typeof setTimeout> | undefined;
-  let pagedSavePending: (() => void) | null = null;
+  const pagedSave = debouncedWrite(500);
   // The page the restore left the reader on, so a place that syncs in later
   // can tell whether they have turned a page since.
   let pagedLandedPage = 0;
@@ -1069,7 +1160,8 @@
       return;
     }
     if (!hasToc) return;
-    deskPanelOpen = false;
+    highlightsOpen = highlightsSheetOpen = false;
+    deskPanelOpen = deskSheetOpen = false;
     tocCurrent = findTocCurrent();
     if (mobileStore.isMobile) tocSheetOpen = true;
     else tocOpen = true;
@@ -1086,6 +1178,109 @@
     if (!el?.isConnected) return;
     if (paged && pagedController) pagedController.goToElement(el);
     else el.scrollIntoView({ block: 'start' });
+  }
+
+  // --- Highlights: this article's, in reading order, to go back to or act on together.
+
+  /** The marks of one highlight in the article, first to last. */
+  function marksOf(id: string): HTMLElement[] {
+    if (!readerBodyEl) return [];
+    return Array.from(
+      readerBodyEl.querySelectorAll<HTMLElement>(
+        `mark.highlight[data-highlight-id="${CSS.escape(id)}"]`
+      )
+    );
+  }
+
+  // Ordered by where each first appears in the article (re-read whenever the
+  // marks are redrawn); one that didn't anchor goes last, oldest first.
+  let articleHighlights = $derived.by(() => {
+    void highlightsHook.marksVersion;
+    const list = itemLabelsStore.getHighlights(itemKey);
+    const order = new Map<string, number>();
+    readerBodyEl
+      ?.querySelectorAll<HTMLElement>('mark.highlight[data-highlight-id]')
+      .forEach((mark, i) => {
+        const id = mark.dataset.highlightId;
+        if (id && !order.has(id)) order.set(id, i);
+      });
+    return [...list].sort(
+      (a, b) =>
+        (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity) || a.createdAt - b.createdAt
+    );
+  });
+
+  // The ones with a passage on the page now, to go to (re-read with the marks).
+  let anchoredHighlightIds = $derived.by(() => {
+    void highlightsHook.marksVersion;
+    void articleHighlights;
+    const ids = new Set<string>();
+    readerBodyEl
+      ?.querySelectorAll<HTMLElement>('mark.highlight[data-highlight-id]')
+      .forEach((mark) => mark.dataset.highlightId && ids.add(mark.dataset.highlightId));
+    return ids;
+  });
+
+  $effect(() => {
+    if (articleHighlights.length === 0) highlightsOpen = highlightsSheetOpen = false;
+  });
+
+  function toggleHighlights() {
+    if (highlightsOpen || highlightsSheetOpen) {
+      highlightsOpen = highlightsSheetOpen = false;
+      return;
+    }
+    if (articleHighlights.length === 0) return;
+    tocOpen = tocSheetOpen = false;
+    deskPanelOpen = deskSheetOpen = false;
+    if (mobileStore.isMobile) highlightsSheetOpen = true;
+    else highlightsOpen = true;
+  }
+
+  /** Take the reader to a highlight and put its own toolbar on it. */
+  function goToHighlight(id: string) {
+    const first = marksOf(id)[0];
+    if (!first) return;
+    highlightsOpen = highlightsSheetOpen = false;
+    if (paged && pagedController) pagedController.goToElement(first, { instant: true });
+    else first.scrollIntoView({ block: 'center' });
+    // Once the page has settled under it: the toolbar measures where the mark is.
+    requestAnimationFrame(() => requestAnimationFrame(() => highlightsHook.selectHighlight(id)));
+  }
+
+  function chosenHighlights(ids: string[]) {
+    const wanted = new Set(ids);
+    return articleHighlights.filter((h) => wanted.has(h.id));
+  }
+
+  function postHighlights(ids: string[]) {
+    const chosen = chosenHighlights(ids);
+    if (!itemUrl || chosen.length === 0) return;
+    highlightsOpen = highlightsSheetOpen = false;
+    blueskyComposerStore.open({
+      source: { url: itemUrl, title },
+      // As recorded: the dialog lists the article's highlights by the same text.
+      // One quote per passage: the dialog keys them by text.
+      quotes: [...new Set(chosen.map((h) => highlightsHook.quoteFor(h.id) ?? highlightQuote(h)))],
+      // One highlight's note is the post's words, as from its own toolbar.
+      note: chosen.length === 1 ? chosen[0].note : undefined,
+      itemKey,
+    });
+  }
+
+  async function copyHighlights(ids: string[]) {
+    const text = highlightsMarkdown(
+      chosenHighlights(ids).map((h) => ({ ...h, passage: highlightsHook.quoteFor(h.id) })),
+      { title, url: itemUrl }
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      const toast = toastStore.add(ids.length === 1 ? 'Highlight copied' : 'Highlights copied');
+      toastStore.update(toast, 'success');
+    } catch {
+      const toast = toastStore.add('Couldn’t copy');
+      toastStore.update(toast, 'error');
+    }
   }
 
   // Paged mode: the H1 lives on page one, so the bar takes the title from page two.
@@ -1107,25 +1302,8 @@
     );
   }
 
-  // The paragraphs a page turn measures against, kept per body: a long book has
-  // thousands, and finding them inside every turn held the page still. Pictures
-  // loading or a reflow move them but don't change which they are. A body drawn
-  // again finds them afresh: a removed paragraph measures as roughly the page on
-  // screen, so it would win the search and save a place far ahead.
-  let pagedParas: { root: HTMLElement; content: string; paras: HTMLElement[] } | null = null;
-  function pagedParagraphs(): HTMLElement[] {
-    const root = readerBodyEl;
-    if (!root) return [];
-    const content = sanitizedContent;
-    if (
-      pagedParas?.root !== root ||
-      pagedParas.content !== content ||
-      !stillLaidOut(pagedParas.paras)
-    ) {
-      pagedParas = { root, content, paras: detectReaderParagraphs() };
-    }
-    return pagedParas.paras;
-  }
+  const pagedParas = paragraphCache();
+  const pagedParagraphs = () => pagedParas(readerBodyEl, sanitizedContent, detectReaderParagraphs);
 
   // Save the furthest paragraph that has been paged past, reusing the same
   // read-progress store the scroll reader writes — so position is stable across
@@ -1152,13 +1330,7 @@
     const total = paras.length;
     const key = itemKey;
     const type = labelItemType;
-    if (pagedSaveTimer) clearTimeout(pagedSaveTimer);
-    pagedSavePending = () => {
-      pagedSavePending = null;
-      pagedSaveTimer = undefined;
-      itemLabelsStore.setReadProgress(key, type, furthest, total);
-    };
-    pagedSaveTimer = setTimeout(pagedSavePending, 500);
+    pagedSave.schedule(() => itemLabelsStore.setReadProgress(key, type, furthest, total));
   }
 
   // Leaving pages (for Scroll or the original PDF) writes a turn still waiting,
@@ -1169,11 +1341,7 @@
 
   /** Write a page turn still waiting out its debounce (closing, or hidden). */
   function flushPagedSave() {
-    if (pagedSaveTimer) clearTimeout(pagedSaveTimer);
-    pagedSaveTimer = undefined;
-    if (!pagedSavePending) return;
-    pagedSavePending();
-    itemLabelsStore.flushReadProgress();
+    if (pagedSave.flush()) itemLabelsStore.flushReadProgress();
   }
 
   // A saved item's body is still being read back: what's shown is its
@@ -1216,7 +1384,7 @@
     const key = itemKey;
     if (pagedRestoredForKey === key || pagedRestoringKey === key) return;
     const saved = savedProgress();
-    if (!saved || saved.paragraphIndex <= 0) {
+    if (!saved || saved.paragraphIndex <= 0 || untrack(() => startsFresh(key))) {
       pagedRestoredForKey = key;
       // The controller's own page: the bound `pagedPage` may still hold the last
       // piece's until the reset above propagates.
@@ -1311,6 +1479,15 @@
       });
     }
 
+    if (canComeBack) {
+      items.push({
+        label: resurfaceMenuLabel(comesBack, Date.now()),
+        icon: 'clock',
+        active: Boolean(comesBack),
+        onclick: openComeBack,
+      });
+    }
+
     if (liveSave) {
       const rkey = liveSave.rkey;
       items.push({
@@ -1375,8 +1552,16 @@
     // instead. Ignore keystrokes coming from an editable element (e.g. the share
     // note box) so letters like t/e/s type normally rather than firing shortcuts.
     const target = e.target as HTMLElement | null;
+    // A ticked row's checkbox in the Highlights panel still lets Escape and
+    // Shift+H put the panel away.
+    const panelCheckbox =
+      target instanceof HTMLInputElement &&
+      target.type === 'checkbox' &&
+      !!target.closest('.reader-highlights') &&
+      (e.key === 'Escape' || e.key === 'H');
     if (
       target &&
+      !panelCheckbox &&
       (target.isContentEditable ||
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
@@ -1411,6 +1596,10 @@
       e.preventDefault();
       e.stopPropagation();
       tocOpen = tocSheetOpen = false;
+    } else if (e.key === 'Escape' && (highlightsOpen || highlightsSheetOpen)) {
+      e.preventDefault();
+      e.stopPropagation();
+      highlightsOpen = highlightsSheetOpen = false;
     } else if (e.key === 'Escape' && (deskPanelOpen || deskSheetOpen)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1436,6 +1625,10 @@
       e.preventDefault();
       e.stopPropagation();
       toggleToc();
+    } else if (e.key === 'H' && noMod && articleHighlights.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleHighlights();
     } else if (e.key === 't' && noMod) {
       e.preventDefault();
       e.stopPropagation();
@@ -1476,7 +1669,7 @@
   // Dismiss the contents panel when clicking outside the header. (The Style
   // menu puts itself away.)
   function handleClickOutside(e: MouseEvent) {
-    if (!tocOpen && !deskPanelOpen) return;
+    if (!tocOpen && !deskPanelOpen && !highlightsOpen) return;
     const target = e.target as Node;
     // A Desk row's × removes its own row before this runs: a detached target
     // was inside the panel, not outside the header.
@@ -1484,6 +1677,7 @@
     if (headerRef && !headerRef.contains(target)) {
       tocOpen = false;
       deskPanelOpen = false;
+      highlightsOpen = false;
     }
   }
 
@@ -1526,6 +1720,125 @@
     overlayEl?.removeEventListener('touchend', stopTouchPropagation);
   });
 
+  // Readings (utils/readings.ts): opening a piece after a long gap starts a new
+  // reading, and the marks from before it show as an earlier layer. Counted
+  // once per piece opened, before this opening records any progress of its own.
+  // A book is read over many sittings, so an EPUB has one reading.
+  const readingsOn = $derived(!epubSave);
+  // Decided on fresh labels: once the cache has loaded, from what this device
+  // knew when the piece opened plus what the open-time pull brings from other
+  // devices, so a laptop asleep for weeks doesn't call yesterday's read on the
+  // phone a new reading. Activity is counted from before the opening, so this
+  // opening's own progress never hides the gap.
+  let openedFor: { key: string; at: number } | null = null;
+  let readingNotedFor: string | null = null;
+  $effect(() => {
+    const key = itemKey;
+    if (openedFor?.key !== key) openedFor = { key, at: Date.now() };
+    if (!readingsOn || readingNotedFor === key) return;
+    if (itemLabelsStore.isLoading || savesStore.loading) return;
+    readingNotedFor = key;
+    const openedAt = openedFor.at;
+    untrack(() => {
+      const keys = progressKeys;
+      const type = labelItemType;
+      const earlier = itemLabelsStore.readingActivity(key, keys, openedAt);
+      const pull = auth.isAuthenticated
+        ? itemLabelsStore.pullDelta(OPEN_DELTA_MIN_INTERVAL_MS)
+        : Promise.resolve();
+      void pull
+        .then(() => itemLabelsStore.noteReadingOpened(key, type, keys, openedAt, earlier))
+        .then((started) => {
+          // Not a new reading after all (another device read it lately): go
+          // back to the place, unless the reader has already moved.
+          if (started || resumePlace?.key !== key || openedFor?.key !== key) return;
+          const moved = paged ? pagedTurned : paragraphTracking.readerMoved;
+          if (!moved) resumeEarlierPlace();
+        });
+    });
+  });
+  let layers = $derived(
+    readingsOn
+      ? readingLayers(itemLabelsStore.getReadings(itemKey), itemLabelsStore.getHighlights(itemKey))
+      : null
+  );
+  // Worth a word only when there's something from before to show.
+  let rereading = $derived(
+    layers && layers.count > 1 && layers.earlier.size + layers.markedAgain.size > 0 ? layers : null
+  );
+  let tallies = $derived(
+    rereading
+      ? readingTallies(itemLabelsStore.getReadings(itemKey), itemLabelsStore.getHighlights(itemKey))
+      : []
+  );
+  function readingLine(l: { count: number; firstReadAt: number | null }): string {
+    const first = l.firstReadAt ? ` · first read ${formatReadingWhen(l.firstReadAt)}` : '';
+    return `Your ${ordinal(l.count)} reading${first}`;
+  }
+  // The first opening of a new reading starts at the top, not where the last
+  // reading stopped; the old place is kept here for "Back to where you were".
+  // Asked before restoring, from what this device holds; if the decision made
+  // on fresh labels says it isn't a new reading after all, the place comes back
+  // by itself while the reader hasn't moved.
+  let resumePlace = $state<{ key: string; paragraphIndex: number; total: number } | null>(null);
+  function startsFresh(key: string): boolean {
+    if (!readingsOn || itemLabelsStore.isLoading) return false;
+    const saved = savedProgress();
+    if (!saved || saved.paragraphIndex <= 0) return false;
+    const openedAt = openedFor?.key === key ? openedFor.at : Date.now();
+    // This opening may already have been counted (the decision can land before
+    // the body does): a reading begun since it opened is this one.
+    const readings = itemLabelsStore.getReadings(key);
+    const begunNow = readings.length > 1 && readings[readings.length - 1].startedAt >= openedAt;
+    if (!begunNow && !itemLabelsStore.wouldStartReading(key, progressKeys, openedAt)) return false;
+    resumePlace = { key, paragraphIndex: saved.paragraphIndex, total: saved.totalParagraphs };
+    return true;
+  }
+  function resumeEarlierPlace() {
+    const place = resumePlace;
+    if (!place || place.key !== itemKey) return;
+    resumePlace = null;
+    if (paged && pagedController) {
+      const paras = detectReaderParagraphs();
+      const el = paras[Math.min(place.paragraphIndex, paras.length - 1)];
+      if (el) pagedController.goToElement(el, { instant: true });
+    } else {
+      paragraphTracking.scrollToParagraph(place.paragraphIndex, { instant: true });
+    }
+  }
+  let resumeLabel = $derived.by(() => {
+    if (!resumePlace || resumePlace.key !== itemKey) return null;
+    const { paragraphIndex, total } = resumePlace;
+    const pct = total > 0 ? Math.round((paragraphIndex / total) * 100) : 0;
+    return pct > 0 && pct < 100 ? `Back to where you were (${pct}%)` : 'Back to where you were';
+  });
+
+  // Show or hide the earlier marks: per device, like the PDF view.
+  const EARLIER_MARKS_KEY = 'skyreader-earlier-marks';
+  let hideEarlier = $state(
+    (() => {
+      try {
+        return localStorage.getItem(EARLIER_MARKS_KEY) === 'hide';
+      } catch {
+        return false;
+      }
+    })()
+  );
+  function toggleEarlier() {
+    hideEarlier = !hideEarlier;
+    try {
+      localStorage.setItem(EARLIER_MARKS_KEY, hideEarlier ? 'hide' : 'show');
+    } catch {
+      // Private mode: the choice lasts this session.
+    }
+  }
+  // When an earlier highlight was made, for its note and its toolbar.
+  function earlierWhen(highlightId: string): string | null {
+    if (!layers?.earlier.has(highlightId) && !layers?.markedAgain.has(highlightId)) return null;
+    const h = itemLabelsStore.getHighlights(itemKey).find((x) => x.id === highlightId);
+    return h ? formatReadingWhen(h.createdAt) : null;
+  }
+
   // Paragraph tracking for read progress
   const paragraphTracking = useParagraphTracking({
     contentEl: () => readerBodyEl,
@@ -1544,6 +1857,12 @@
     // Paged mode: a footnote jump turns to the target's page (scrolling would
     // slide the paged viewport sideways and desync every later page turn).
     pagedController: () => pagedController,
+    // The tour's Feedback link is the app's own board: go there, no menu.
+    follow: (href) => {
+      if (!isWelcome || href !== WELCOME_FEEDBACK_URL) return false;
+      void goto('/feedback');
+      return true;
+    },
   });
 
   // Room beside the paged spread, measured by PagedView.
@@ -1566,6 +1885,8 @@
     itemUrl: () => itemUrl,
     itemTitle: () => title,
     layout: () => marginaliaLayout,
+    earlier: () => layers?.earlier ?? new Set(),
+    hideEarlier: () => hideEarlier,
   });
   const communityHighlightsHook = useCommunityHighlights({
     contentEl: () => readerBodyEl,
@@ -1573,6 +1894,119 @@
     enabled: () => communityEnabled,
     // Paged, other readers' notes stay inline: the left margin is the spread's.
     inMargin: () => marginaliaLayout === 'margin' && !paged,
+  });
+
+  // Where the reader's own highlight covers other readers' marks, a tap there
+  // opens the reader's toolbar, not their card. Without a margin (the gloss
+  // layout, or paged) nothing else leads to those readers, so the toolbar
+  // names them, a row per passage, and each row opens that passage's card.
+  function communityUnder(highlightId: string) {
+    const body = readerBodyEl;
+    if (!body) return [];
+    const byGroup = new Map<string, HTMLElement[]>();
+    const add = (el: HTMLElement) => {
+      const id = el.dataset.communityId;
+      if (!id) return;
+      const list = byGroup.get(id) ?? [];
+      if (!list.includes(el)) list.push(el);
+      byGroup.set(id, list);
+    };
+    const own = body.querySelectorAll<HTMLElement>(
+      `mark.highlight[data-highlight-id="${CSS.escape(highlightId)}"]`
+    );
+    for (const mark of own) {
+      // Every enclosing community mark (two passages can nest), then any inside.
+      let outer = mark.parentElement?.closest<HTMLElement>('mark.community-highlight');
+      while (outer && body.contains(outer)) {
+        add(outer);
+        outer = outer.parentElement?.closest<HTMLElement>('mark.community-highlight');
+      }
+      mark.querySelectorAll<HTMLElement>('mark.community-highlight').forEach(add);
+    }
+    const groups = communityHighlightsHook.groups;
+    return [...byGroup].flatMap(([id, marks]) => {
+      const group = groups.find((g) => g.id === id);
+      return group ? [{ group, marks }] : [];
+    });
+  }
+
+  function readerNames(group: CommunityHighlightGroup): string {
+    const seen = new Set<string>();
+    const named: string[] = [];
+    let unnamed = 0;
+    for (const person of group.people) {
+      if (seen.has(person.did)) continue;
+      seen.add(person.did);
+      const name = person.displayName || person.handle;
+      if (name) named.push(name);
+      else unnamed++;
+    }
+    const names = [...named, ...Array<string>(unnamed).fill('a reader')];
+    if (names.length <= 2) return names.join(' and ');
+    return `${names[0]} and ${names.length - 1} others`;
+  }
+
+  // An earlier reading's highlight, tapped: when it was, and "Still matters",
+  // which marks it into this reading (and a second tap takes that back).
+  const fromReading = $derived.by(() => {
+    const state = highlightsHook.popoverState;
+    const id = state?.mode === 'remove' ? state.highlightId : undefined;
+    if (!id || !layers) return undefined;
+    const markedAgain = layers.markedAgain.has(id);
+    if (!markedAgain && !layers.earlier.has(id)) return undefined;
+    const when = earlierWhen(id);
+    return {
+      label: when ? `Marked in ${when}` : 'Marked in an earlier reading',
+      markedAgain,
+      onToggle: () => {
+        void itemLabelsStore.setHighlightMarkedAgain(itemKey, id, !markedAgain);
+      },
+    };
+  });
+
+  const alsoHighlightedBy = $derived.by(() => {
+    const state = highlightsHook.popoverState;
+    void communityHighlightsHook.version;
+    if (state?.mode !== 'remove' || !state.highlightId) return undefined;
+    if (marginaliaLayout === 'margin' && !paged) return undefined;
+    const highlightId = state.highlightId;
+    const rows = communityUnder(highlightId).map(({ group }) => ({
+      label: readerNames(group),
+      open: () => {
+        // Look again: the marks may have been re-drawn since the toolbar opened.
+        const marks = communityUnder(highlightId).find((c) => c.group.id === group.id)?.marks;
+        if (!marks?.length) return;
+        // Paged, anchor on a mark on the page in view, not one a page away; if
+        // none of theirs is on it, on the highlight the toolbar was open on.
+        const viewport = readerBodyEl?.closest('.paged-viewport');
+        const onPage = (m: HTMLElement) =>
+          !!viewport && !!visibleClientRect(m.getClientRects(), viewport.getBoundingClientRect());
+        const own = readerBodyEl?.querySelectorAll<HTMLElement>(
+          `mark.highlight[data-highlight-id="${CSS.escape(highlightId)}"]`
+        );
+        const anchor = viewport
+          ? (marks.find(onPage) ?? [...(own ?? [])].find(onPage) ?? marks[0])
+          : marks[0];
+        highlightsHook.closePopover();
+        highlightsHook.deselectHighlight();
+        communityHighlightsHook.open(group.id, anchor);
+        // The row that had focus is gone with the toolbar: hand it to the card.
+        void tick().then(() => document.querySelector<HTMLElement>('.community-popover')?.focus());
+      },
+    }));
+    return rows.length ? rows : undefined;
+  });
+
+  // Which marks are earlier, or whether they show, changed (a reading began, a
+  // highlight was marked again, the toggle): re-draw. Keyed on the set's
+  // contents, since a new Set comes with every highlight change.
+  let lastEarlierKey: string | null = null;
+  $effect(() => {
+    const next = `${hideEarlier}|${[...(layers?.earlier ?? [])].sort().join(',')}`;
+    if (lastEarlierKey !== null && lastEarlierKey !== next) {
+      untrack(() => highlightsHook.applyHighlights());
+    }
+    lastEarlierKey = next;
   });
 
   // Switching between margin and gloss (a resize across the mobile breakpoint,
@@ -1629,6 +2063,10 @@
   });
 
   function restoreScrollPosition(key: string) {
+    if (untrack(() => startsFresh(key))) {
+      restoredForKey = key;
+      return;
+    }
     suppressScrollHide = true;
     const result = paragraphTracking.restorePosition();
     // 'exact'/'none' are terminal; 'partial' means retry on the next
@@ -1727,6 +2165,21 @@
   }
 </script>
 
+{#snippet highlightsList()}
+  <ReaderHighlights
+    highlights={articleHighlights}
+    onjump={showOriginalPdf ? undefined : goToHighlight}
+    anchored={anchoredHighlightIds}
+    onpost={highlightsHook.postPopoverHighlightToBluesky ? postHighlights : undefined}
+    oncopy={copyHighlights}
+    onimage={highlightsHook.downloadHighlightImage}
+    onremove={highlightsHook.removeHighlightsWithUndo}
+    isPublic={highlightsHook.isOnMargin}
+    onpublic={highlightsHook.makeHighlightsPublic}
+    onprivate={highlightsHook.makeHighlightsPrivate}
+  />
+{/snippet}
+
 <div
   class="reader-overlay"
   class:magazine-mode={!!collection}
@@ -1780,6 +2233,19 @@
             <span class="action-label">Contents</span>
           </button>
         {/if}
+        {#if articleHighlights.length > 0}
+          <button
+            class="action-btn"
+            class:active={highlightsOpen}
+            aria-haspopup="dialog"
+            aria-expanded={highlightsOpen}
+            onclick={toggleHighlights}
+            title="Highlights in this article (Shift+H)"
+          >
+            <Icon name="highlighter" size={16} />
+            <span class="action-label">Highlights · {articleHighlights.length}</span>
+          </button>
+        {/if}
         {#if canDesk}
           <button
             class="action-btn"
@@ -1788,6 +2254,7 @@
             aria-expanded={deskPanelOpen}
             onclick={() => {
               tocOpen = false;
+              highlightsOpen = false;
               deskPanelOpen = !deskPanelOpen;
             }}
             title="Desk: what you're reading now (` for the last piece)"
@@ -1959,6 +2426,12 @@
       </div>
     {/if}
 
+    {#if highlightsOpen && !mobileStore.isMobile}
+      <div class="reader-toc-panel reader-highlights-panel" role="dialog" aria-label="Highlights">
+        {@render highlightsList()}
+      </div>
+    {/if}
+
     {#if deskPanelOpen && canDesk && !mobileStore.isMobile}
       <div class="reader-toc-panel" role="dialog" aria-label="Desk">
         <ReaderDesk current={deskCurrent} showShortcut onswitch={switchDesk} />
@@ -2062,6 +2535,18 @@
           <div class="style-sheet-section">
             <div class="style-sheet-label">Actions</div>
             <div class="style-sheet-actions">
+              {#if articleHighlights.length > 0}
+                <button
+                  class="sheet-action-btn"
+                  onclick={() => {
+                    styleSheetOpen = false;
+                    highlightsSheetOpen = true;
+                  }}
+                >
+                  <Icon name="highlighter" size={18} />
+                  <span>Highlights ({articleHighlights.length})</span>
+                </button>
+              {/if}
               {#if canDesk}
                 <button
                   class="sheet-action-btn"
@@ -2118,6 +2603,18 @@
                 >
                   <Icon name="link" size={18} />
                   <span>Connect on Semble</span>
+                </button>
+              {/if}
+              {#if canComeBack}
+                <button
+                  class="sheet-action-btn"
+                  onclick={() => {
+                    openComeBack();
+                    styleSheetOpen = false;
+                  }}
+                >
+                  <Icon name="clock" size={18} />
+                  <span>{resurfaceMenuLabel(comesBack, Date.now())}</span>
                 </button>
               {/if}
               {#if liveSave}
@@ -2185,6 +2682,13 @@
           <ReaderDesk current={deskCurrent} showTitle={false} onswitch={switchDesk} />
         </BottomSheet>
       {/if}
+      <BottomSheet
+        open={highlightsSheetOpen}
+        onclose={() => (highlightsSheetOpen = false)}
+        title="Highlights"
+      >
+        {@render highlightsList()}
+      </BottomSheet>
       <BottomSheet open={tocSheetOpen} onclose={() => (tocSheetOpen = false)} title="Contents">
         <ReaderToc entries={tocEntries} current={tocCurrent} onselect={goToTocEntry} />
       </BottomSheet>
@@ -2236,7 +2740,30 @@
               {formatReadTime(readTimeMinutes)} read
             </span>
           {/if}
+          {#if followableSave}
+            <FollowSource
+              url={followableSave.url}
+              siteName={siteDomain}
+              authorName={followableSave.author ?? ''}
+            />
+          {/if}
         </div>
+        {#if rereading}
+          <p class="reader-reading">
+            {readingLine(rereading)} ·
+            <button type="button" class="reader-reading-toggle" onclick={toggleEarlier}
+              >{hideEarlier ? 'Show earlier marks' : 'Hide earlier marks'}</button
+            >
+          </p>
+        {/if}
+        {#if resumeLabel}
+          <p class="reader-reading">
+            Starting from the top ·
+            <button type="button" class="reader-reading-toggle" onclick={resumeEarlierPlace}
+              >{resumeLabel}</button
+            >
+          </p>
+        {/if}
         {#if savedFrom}
           <p class="reader-saved-from">
             From <a
@@ -2246,6 +2773,9 @@
               onclick={openSavedFrom}>{savedFrom.label}</a
             >
           </p>
+        {/if}
+        {#if readerItem.type === 'saved'}
+          <OtherVersions save={readerItem.item} place="header" />
         {/if}
         {@render pdfViewToggle()}
         {#if epubPicturesNote}
@@ -2283,6 +2813,7 @@
             use:mathRender
             use:videoTranscript={{ pin: !paged, follow: !paged }}
             use:imageLightbox
+            use:noteMarkers
           >
             {@html sanitizedContent}
           </div>
@@ -2317,16 +2848,30 @@
         </div>
       {/if}
 
-      <!-- Share-to-linkblog + discussion rails. Part of the shared content so they
-           sit at the end in scroll mode and flow onto the final page(s) when
-           paged. -->
-      <SavedFromHere
-        url={sembleSource().url}
-        title={sembleSource().title}
-        html={collection || epubSave || isFailedSaveBody(displayContent) ? '' : sanitizedContent}
-      />
+      {#if readerItem.type === 'saved'}
+        <OtherVersions save={readerItem.item} place="end" />
+      {/if}
 
-      <ReaderDiscussion {readerItem} eager />
+      <!-- The afterword: links in this article, connect, discussion, as
+           tiles. Part of the shared content so it sits at the end in scroll
+           mode and flows onto the final page(s) when paged. -->
+      <ReaderDiscussion {readerItem} eager>
+        {#snippet before()}
+          {#if canComeBack}
+            <ComeBackLater at={comesBack?.at ?? null} onOpen={openComeBack} />
+          {/if}
+          {#if rereading && tallies.length > 1}
+            <ThenAndNow {tallies} markedAgain={rereading.markedAgain.size} />
+          {/if}
+          <SavedFromHere
+            url={sembleSource().url}
+            title={sembleSource().title}
+            html={collection || epubSave || isFailedSaveBody(displayContent)
+              ? ''
+              : sanitizedContent}
+          />
+        {/snippet}
+      </ReaderDiscussion>
     {/snippet}
 
     <!-- Paged, it hangs over the page window rather than the column flow, so the
@@ -2339,6 +2884,7 @@
         itemKey={() => itemKey}
         layout={marginaliaLayout}
         {communityEnabled}
+        datedFor={earlierWhen}
         pager={paged ? () => pagedController : undefined}
       />
     {/snippet}
@@ -2372,6 +2918,9 @@
       <article class="reader-article">
         <div class="reader-article-header" bind:this={articleHeaderEl}>
           <h1 class="reader-title">{title}</h1>
+          {#if readerItem.type === 'saved'}
+            <OtherVersions save={readerItem.item} place="header" />
+          {/if}
           {@render pdfViewToggle()}
         </div>
         {#key originalPdfSrc}
@@ -2392,6 +2941,9 @@
             }}
           />
         {/key}
+        {#if readerItem.type === 'saved'}
+          <OtherVersions save={readerItem.item} place="end" />
+        {/if}
       </article>
     {:else if paged}
       <!-- Kindle-style paged reading. -->
@@ -2428,6 +2980,7 @@
     onRemove={highlightsHook.removePopoverHighlightWithUndo}
     onSaveToMargin={highlightsHook.savePopoverHighlightToMargin}
     onPostToBluesky={highlightsHook.postPopoverHighlightToBluesky}
+    onDownloadImage={highlightsHook.downloadPopoverHighlightImage}
     onConnectOnSemble={highlightsHook.connectPopoverOnSemble}
     onSendTo={workspaceItem
       ? () => highlightsHook.sendPopoverPassageToWorkspace(workspaceItem!)
@@ -2439,6 +2992,8 @@
     marginSaved={highlightsHook.popoverHighlightSavedToMargin}
     selectionUnit={highlightsHook.selectionUnit}
     onSelectionUnit={highlightsHook.setSelectionUnit}
+    {alsoHighlightedBy}
+    {fromReading}
     onClose={highlightsHook.closePopover}
   />
 {/if}
@@ -2902,6 +3457,10 @@
     }
   }
 
+  .reader-highlights-panel {
+    width: min(26rem, calc(100vw - 2rem));
+  }
+
   /* A contents jump lands clear of the sticky bar. */
   .reader-body :global(:is(h1, h2, h3, h4, h5, h6, [data-toc-title])) {
     scroll-margin-top: 4.5rem;
@@ -2917,6 +3476,32 @@
     line-height: var(--leading-tight);
     color: var(--color-text);
     margin: 0 0 0.75rem;
+  }
+
+  /* A reread: which reading this is, and the earlier marks' switch. */
+  .reader-reading {
+    margin: 0.5rem 0 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .reader-reading-toggle {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  .reader-reading-toggle:hover {
+    text-decoration: underline;
+  }
+
+  .reader-reading-toggle:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 
   .reader-meta {

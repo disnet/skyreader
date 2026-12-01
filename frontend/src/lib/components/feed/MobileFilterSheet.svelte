@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { preferences } from '$lib/stores/preferences.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import AppearanceToolbar from './AppearanceToolbar.svelte';
   import SourcePicker from './SourcePicker.svelte';
@@ -310,6 +311,33 @@
             </button>
           {/if}
         </div>
+        <!-- On/off switches, not choices like the ones above, so they get their own row.
+             Unread counts is the account's setting (also in Settings), offered here where
+             the reader is already deciding about unread. -->
+        {#if feedViewStore.canFoldOnePerSite || !feedViewStore.myLinkblogFilter}
+          <div class="toggle-row fold-row">
+            {#if feedViewStore.canFoldOnePerSite}
+              <button
+                class="toggle-btn"
+                class:active={preferences.feedsOnePerSite}
+                aria-pressed={preferences.feedsOnePerSite}
+                onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
+              >
+                <Icon name="layers" size={16} />
+                Group by site
+              </button>
+            {/if}
+            {#if !feedViewStore.myLinkblogFilter}
+              <button
+                class="toggle-btn"
+                onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
+              >
+                <Icon name="list" size={16} />
+                {preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}
+              </button>
+            {/if}
+          </div>
+        {/if}
       </div>
 
       {#if feedViewStore.isEverythingView}
@@ -448,6 +476,10 @@
 
   .sort-row {
     margin-bottom: 0.5rem;
+  }
+
+  .fold-row {
+    margin-top: 0.5rem;
   }
 
   .toggle-row {

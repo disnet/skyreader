@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
+import { seedSavedArticle, seedShelfCollection, seedSubscription, type TestUser } from './seed';
 import { PHONE, expectNoZoomingFields } from './ios-zoom';
 
 // iOS Safari zooms into any text field under 16px on focus (see ios-zoom.ts).
@@ -8,7 +8,8 @@ import { PHONE, expectNoZoomingFields } from './ios-zoom';
 // fields show on load goes in PAGES; one behind a tap gets its own test.
 test.use(PHONE);
 
-const PAGES = ['/feeds', '/settings', '/sources', '/discover', '/rooms'];
+// /home and /saved: a new account's paste-a-link box.
+const PAGES = ['/settings', '/sources', '/discover', '/rooms', '/home', '/saved'];
 
 for (const path of PAGES) {
   test(`text fields on ${path} are at least 16px`, async ({ authedPage: page }) => {
@@ -17,6 +18,49 @@ for (const path of PAGES) {
     await expectNoZoomingFields(page, path);
   });
 }
+
+// An empty Feeds folds its fields (discovery search, sync) under one line.
+test('the folded feed-reader tools on an empty /feeds are at least 16px', async ({
+  authedPage: page,
+}) => {
+  await page.goto('/feeds');
+  await page.getByText('Coming from another feed reader?').click({ timeout: 15_000 });
+  await expect(page.locator('input, textarea, select').first()).toBeVisible({ timeout: 15_000 });
+  await expectNoZoomingFields(page, '/feeds');
+});
+
+test("a folder's rename field on /sources is at least 16px", async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedSubscription(testUser, {
+    feedUrl: 'https://example.com/ios-zoom/feed.xml',
+    title: 'Filed Feed',
+    category: 'Reading',
+  });
+  await page.goto('/sources');
+  await page
+    .getByRole('button', { name: 'Rename folder Reading' })
+    .first()
+    .click({ timeout: 15_000 });
+  await expect(page.getByRole('textbox', { name: 'Folder name' })).toBeVisible();
+  await expectNoZoomingFields(page, '/sources rename');
+});
+
+test('the Come back to this day field is at least 16px', async ({ authedPage: page, testUser }) => {
+  await seedSavedArticle(testUser, {
+    url: 'https://example.com/ios-zoom/come-back',
+    title: 'Come Back Zoom',
+    domain: 'example.com',
+    content: '<p>Text.</p>',
+  });
+  await page.goto('/saved');
+  const card = page.locator('.bookmark-card', { hasText: 'Come Back Zoom' });
+  await card.locator('.menu-trigger').click({ timeout: 15_000 });
+  await page.getByRole('menuitem', { name: 'Come back to this' }).click();
+  await expect(page.getByLabel('On a day')).toBeVisible();
+  await expectNoZoomingFields(page, 'Come back to this');
+});
 
 async function setArticleFontSize(page: Page, px: number) {
   await page.evaluate((size) => {

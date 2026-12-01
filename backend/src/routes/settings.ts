@@ -97,6 +97,12 @@ export interface UserSettings {
   linkblogDisabled: boolean;
   /** Show / Warn / Hide per content label; labels absent here read their default. */
   contentLabels: ContentLabelPreferences;
+  /**
+   * Whether the reader sees unread counts (sidebar, sources, channels, tab title).
+   * Off for a new account, on for every account from before the setting
+   * (migration 0130). Lives on `users`, so it's there with no settings row.
+   */
+  unreadCounts: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -113,7 +119,10 @@ interface UserSettingsRow {
   updated_at: number;
 }
 
-function rowToSettings(row: UserSettingsRow | null): UserSettings {
+/** What a settings row holds; `unreadCounts` lives on `users` and is added by the routes. */
+type StoredSettings = Omit<UserSettings, 'unreadCounts'>;
+
+function rowToSettings(row: UserSettingsRow | null): StoredSettings {
   if (!row) {
     return {
       pdsSyncEnabled: false,
@@ -138,6 +147,13 @@ function rowToSettings(row: UserSettingsRow | null): UserSettings {
   };
 }
 
+async function readUnreadCounts(env: Env, did: string): Promise<boolean> {
+  const user = await env.DB.prepare(`SELECT unread_counts FROM users WHERE did = ?`)
+    .bind(did)
+    .first<{ unread_counts: number }>();
+  return user?.unread_counts === 1;
+}
+
 // GET /api/settings - Get user settings
 export async function handleGetSettings(request: Request, env: Env): Promise<Response> {
   const session = await getSessionFromRequest(request, env);
@@ -153,9 +169,13 @@ export async function handleGetSettings(request: Request, env: Env): Promise<Res
       .bind(session.did)
       .first<UserSettingsRow>();
 
-    return new Response(JSON.stringify(rowToSettings(row)), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        ...rowToSettings(row),
+        unreadCounts: await readUnreadCounts(env, session.did),
+      } satisfies UserSettings),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
   } catch (error) {
     console.error('Failed to get settings:', error);
     return new Response(JSON.stringify({ error: 'Failed to get settings' }), {
@@ -182,13 +202,14 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
     });
   }
 
-  let body: { pdsSyncEnabled?: boolean; backing?: SaveBacking; contentLabels?: unknown };
+  let body: {
+    pdsSyncEnabled?: boolean;
+    backing?: SaveBacking;
+    contentLabels?: unknown;
+    unreadCounts?: unknown;
+  };
   try {
-    body = (await request.json()) as {
-      pdsSyncEnabled?: boolean;
-      backing?: SaveBacking;
-      contentLabels?: unknown;
-    };
+    body = (await request.json()) as typeof body;
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
       status: 400,
@@ -269,10 +290,22 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
       contentLabelsValue
     );
 
+    // Only a real boolean changes it; anything else leaves it as it was.
+    const unreadCountsWrite =
+      typeof body.unreadCounts === 'boolean'
+        ? [
+            env.DB.prepare(`UPDATE users SET unread_counts = ? WHERE did = ?`).bind(
+              body.unreadCounts ? 1 : 0,
+              session.did
+            ),
+          ]
+        : [];
+
     await env.DB.batch(
       backingChanged
         ? [
             upsert,
+            ...unreadCountsWrite,
             env.DB.prepare(`DELETE FROM backed_collection_members WHERE user_did = ?`).bind(
               session.did
             ),
@@ -282,7 +315,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
             env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
             ...clearBackingCopy(env, session.did),
           ]
-        : [upsert]
+        : [upsert, ...unreadCountsWrite]
     );
 
     // Fetch the updated settings
@@ -290,9 +323,15 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
       .bind(session.did)
       .first<UserSettingsRow>();
 
-    return new Response(JSON.stringify(rowToSettings(row)), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        ...rowToSettings(row),
+        unreadCounts: await readUnreadCounts(env, session.did),
+      } satisfies UserSettings),
+      {
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     console.error('Failed to update settings:', error);
     return new Response(JSON.stringify({ error: 'Failed to update settings' }), {
@@ -305,7 +344,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
 /**
  * Get user settings from database (for internal use)
  */
-export async function getUserSettings(env: Env, did: string): Promise<UserSettings> {
+export async function getUserSettings(env: Env, did: string): Promise<StoredSettings> {
   const row = await env.DB.prepare(`SELECT * FROM user_settings WHERE user_did = ?`)
     .bind(did)
     .first<UserSettingsRow>();

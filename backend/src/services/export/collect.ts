@@ -18,7 +18,7 @@ import {
 } from '../archive/records';
 import { log } from '../../utils/logger';
 import { normalizeArticleUrl } from '../../utils/url-normalize';
-import { idsFromUrl, scholarlyIds } from './identifiers';
+import { idsFromUrl, scholarlyIds, VERSION_CANDIDATES_SQL, workKey } from './identifiers';
 import type { ExportDocument, ExportHighlight, ExportSource } from './render';
 
 // How much of a saved PDF's body is read for its first page. A first page is a
@@ -395,6 +395,76 @@ async function rowsFor(
   return { saveRows, labels, fileRows: fileRows.results ?? [] };
 }
 
+type Rows = Awaited<ReturnType<typeof rowsFor>>;
+
+/**
+ * `rows`, plus the other versions of any paper among its saves (workKey) and
+ * their highlights: a sync that sends a paper sends it whole, as one source,
+ * the same as a full export does. `urls`: the pages changed highlight rows are
+ * on (their URL keys and stamped URLs), whose papers' versions come too, so a
+ * row left by a deleted version still finds the paper (joinByWork).
+ */
+async function withVersions(env: Env, did: string, rows: Rows, urls: string[] = []): Promise<Rows> {
+  const works = new Set([
+    ...rows.saveRows.flatMap((r) => workKey(r) ?? []),
+    ...urls.flatMap((url) => workKey({ url }) ?? []),
+  ]);
+  if (works.size === 0) return rows;
+  const saves = new Map(rows.saveRows.map((r) => [r.id, r]));
+  const labels = new Map(rows.labels.map((l) => [l.id, l]));
+
+  const have = new Set(rows.saveRows.map((r) => r.rkey));
+  const candidates = await env.DB.prepare(
+    `SELECT rkey, url, doi FROM saved_articles WHERE user_did = ? AND ${VERSION_CANDIDATES_SQL}`
+  )
+    .bind(did)
+    .all<{ rkey: string; url: string | null; doi: string | null }>();
+  const more = (candidates.results ?? []).filter((c) => {
+    const work = workKey(c);
+    return !have.has(c.rkey) && !!work && works.has(work);
+  });
+  if (more.length > 0) {
+    const extra = await rowsFor(
+      env,
+      did,
+      [],
+      more.map((c) => c.rkey)
+    );
+    for (const row of extra.saveRows) saves.set(row.id, row);
+    for (const label of extra.labels) labels.set(label.id, label);
+  }
+
+  // And the rows the full export joins to these papers by work (joinByWork):
+  // left by a version since deleted, or on a version highlighted unsaved.
+  // Their key or stamped URL holds the paper's DOI suffix, or for an arXiv
+  // paper its id (a prefilter; workKey decides).
+  const needles = [...works].map((work) => {
+    const doi = work.slice('doi:'.length);
+    const arxiv = doi.match(/^10\.48550\/arxiv\.(.+)$/);
+    return arxiv ? arxiv[1] : doi.slice(doi.indexOf('/') + 1);
+  });
+  for (const batch of chunk([...new Set(needles)], IN_CHUNK / 2)) {
+    const found = await env.DB.prepare(
+      `SELECT ${LABEL_COLUMNS} FROM item_labels_cache
+        WHERE user_did = ? AND label = 'highlights' AND deleted_at IS NULL
+          AND (${batch.map(() => '(instr(lower(item_key), ?) > 0 OR instr(lower(props), ?) > 0)').join(' OR ')})`
+    )
+      .bind(did, ...batch.flatMap((n) => [n, n]))
+      .all<HighlightLabelRow>();
+    for (const row of found.results ?? []) {
+      const onPaper = [...keyUrls(row.item_key), ...stampedUrls(row, did)].some((url) =>
+        works.has(workKey({ url }) ?? '')
+      );
+      if (onPaper) labels.set(row.id, row);
+    }
+  }
+  return {
+    saveRows: [...saves.values()].sort((a, b) => b.saved_at - a.saved_at || b.id - a.id),
+    labels: [...labels.values()].sort(byUpdated),
+    fileRows: rows.fileRows,
+  };
+}
+
 async function allRows(env: Env, did: string) {
   // `content` stays NULL: the export carries no bodies, and a PDF's first page
   // (for its identifiers) is read as a prefix rather than the whole book.
@@ -500,22 +570,34 @@ export async function collectExport(
     rows =
       (since <= 0 && !members) || backed
         ? await allRows(env, did)
-        : await rowsFor(
+        : await withVersions(
             env,
             did,
-            keys.filter((k) => !k.startsWith('saved:')),
-            keys.flatMap((k) => (k.startsWith('saved:') ? [k.slice('saved:'.length)] : [])),
-            changedSaveKeyed.flatMap((row) => stampedUrls(row, did))
+            await rowsFor(
+              env,
+              did,
+              keys.filter((k) => !k.startsWith('saved:')),
+              keys.flatMap((k) => (k.startsWith('saved:') ? [k.slice('saved:'.length)] : [])),
+              changedSaveKeyed.flatMap((row) => stampedUrls(row, did))
+            ),
+            [...keys.flatMap(keyUrls), ...changedSaveKeyed.flatMap((row) => stampedUrls(row, did))]
           );
   } else if (members) {
-    rows = await rowsFor(env, did, [], [...members.keys()]);
+    rows = await withVersions(env, did, await rowsFor(env, did, [], [...members.keys()]));
   } else if (options.rkeys && !backed) {
-    rows = await rowsFor(env, did, [], options.rkeys);
+    rows = await withVersions(env, did, await rowsFor(env, did, [], options.rkeys));
   } else {
     rows = await allRows(env, did);
   }
   const { labels, fileRows } = rows;
-  const saveRows = members ? rows.saveRows.filter((r) => members.has(r.rkey)) : rows.saveRows;
+  // A paper in a chosen collection brings its other versions with it: the
+  // paper is one note, whichever version was filed.
+  const memberWorks = new Set(
+    members ? rows.saveRows.flatMap((r) => (members.has(r.rkey) ? (workKey(r) ?? []) : [])) : []
+  );
+  const saveRows = members
+    ? rows.saveRows.filter((r) => members.has(r.rkey) || memberWorks.has(workKey(r) ?? ''))
+    : rows.saveRows;
   const files = new Map(fileRows.map(({ rkey, ...file }) => [rkey, file]));
 
   // With Semble or Margin backing, the Saved list is the collection, and a row
@@ -535,21 +617,31 @@ export async function collectExport(
   // row's highlights are all deleted and its props go with them, nothing names
   // its page any more, and an empty page under a key the save also went by
   // would empty the save's note.
-  const saves: { source: ExportSource; listed: boolean; aliases: Set<string> }[] = [];
+  // `work`: the paper it's a version of (workKey), to merge its versions by.
+  const saves: {
+    source: ExportSource;
+    listed: boolean;
+    aliases: Set<string>;
+    work?: string;
+  }[] = [];
   const saveByKey = new Map<string, number>();
   // And by URL (keyUrls), a listed save before one that left the list.
   const saveByUrl = new Map<string, number>();
+  // And by the paper it's a version of (workKey), listed saves only.
+  const saveByWork = new Map<string, number>();
   const addSave = (
     source: ExportSource,
     listed: boolean,
     keys: (string | null | undefined)[],
-    urls: string[]
+    urls: string[],
+    work: string | undefined
   ) => {
     const index = saves.length;
     const known = [...new Set(keys.filter((k): k is string => !!k))];
     source.id = known[0];
     source.keys = known;
-    saves.push({ source, listed, aliases: new Set() });
+    saves.push({ source, listed, aliases: new Set(), work });
+    if (listed && work && !saveByWork.has(work)) saveByWork.set(work, index);
     for (const key of known) if (!saveByKey.has(key)) saveByKey.set(key, index);
     for (const url of urls) {
       const held = saveByUrl.get(url);
@@ -572,7 +664,8 @@ export async function collectExport(
       sourceFromSaveRecord(record, first_page_html),
       !views || !!view,
       [`saved:${row.rkey}`, row.item_guid, row.record_uri, view?.uri, view?.itemGuid],
-      saveUrls(row)
+      saveUrls(row),
+      workKey(row)
     );
   }
   for (const view of views ?? []) {
@@ -593,7 +686,8 @@ export async function collectExport(
       },
       true,
       [view.uri, view.itemGuid],
-      view.url ? [view.url, normalizeArticleUrl(view.url) ?? view.url] : []
+      view.url ? [view.url, normalizeArticleUrl(view.url) ?? view.url] : [],
+      workKey({ url: view.url })
     );
   }
 
@@ -637,10 +731,32 @@ export async function collectExport(
     }
     return index;
   };
-  for (const key of touched ?? []) if (!saveByKey.has(key)) joinByUrl(key);
-  for (const row of changedSaveKeyed) if (!saveByKey.has(row.item_key)) joinByStamp(row);
+  // Last, a row on another version of a saved paper joins it: one left by a
+  // version since deleted, or a page highlighted before a version was saved.
+  // Without this it would come back as a page of its own, under keys a sync
+  // already gave the paper's note.
+  const joinByWork = (row: { item_key: string; props: string | null }) => {
+    if (owned.has(row.item_key)) return undefined;
+    const index = [...keyUrls(row.item_key), ...stampedUrls(row, did)]
+      .map((url) => workKey({ url }))
+      .map((work) => (work ? saveByWork.get(work) : undefined))
+      .find((i) => i !== undefined);
+    if (index !== undefined) {
+      if (isSaveKey(row.item_key, did)) saves[index].aliases.add(row.item_key);
+      else saves[index].source.keys?.push(row.item_key);
+      saveByKey.set(row.item_key, index);
+    }
+    return index;
+  };
+  for (const key of touched ?? []) {
+    if (!saveByKey.has(key)) joinByUrl(key) ?? joinByWork({ item_key: key, props: null });
+  }
+  for (const row of changedSaveKeyed) {
+    if (!saveByKey.has(row.item_key)) joinByStamp(row) ?? joinByWork(row);
+  }
   for (const row of labels) {
-    const saveIndex = saveByKey.get(row.item_key) ?? joinByUrl(row.item_key) ?? joinByStamp(row);
+    const saveIndex =
+      saveByKey.get(row.item_key) ?? joinByUrl(row.item_key) ?? joinByStamp(row) ?? joinByWork(row);
     // Asked for some collections: a page outside them stays out.
     if (saveIndex === undefined && members) continue;
     let target: Map<string, PendingHighlight>;
@@ -657,9 +773,15 @@ export async function collectExport(
     }
   }
 
+  const mergedAway = mergeVersions(saves, highlightsBySave);
+
   const sources: ExportSource[] = [];
   const highlightedPages: { source: ExportSource; latest: number }[] = [];
+  // Every key a save's readings label may be filed under: its own keys and the
+  // alias rows joined by stamped URL.
+  const readingKeys = new Map<ExportSource, string[]>();
   saves.forEach(({ source, listed, aliases }, index) => {
+    if (mergedAway.has(index)) return;
     const highlights = [...(highlightsBySave.get(index)?.values() ?? [])].sort(byCreated);
     source.highlights = highlights.map((h) => h.entry);
     // A sync asked only for what changed.
@@ -670,11 +792,17 @@ export async function collectExport(
     ) {
       return;
     }
-    if (listed) sources.push(source);
+    const keys = [...(source.keys ?? []), ...aliases];
+    if (listed) {
+      sources.push(source);
+      readingKeys.set(source, keys);
+    }
     // A save no longer on a backed list keeps its highlights, as a highlighted page.
     else if (highlights.length > 0) {
+      const page: ExportSource = { ...source, kind: 'highlighted', savedAt: undefined };
+      readingKeys.set(page, keys);
       highlightedPages.push({
-        source: { ...source, kind: 'highlighted', savedAt: undefined },
+        source: page,
         latest: Math.max(...highlights.map((h) => h.createdAt)),
       });
     }
@@ -721,8 +849,132 @@ export async function collectExport(
   }
   highlightedPages.sort((a, b) => b.latest - a.latest);
   sources.push(...highlightedPages.map((p) => p.source));
+  await stampReadings(env, did, sources, readingKeys);
 
   return { sources, exportedAt, skipped };
+}
+
+// Two starts closer than this are one return seen twice (frontend
+// utils/readings.ts READING_GAP_MS; the two must match).
+const READING_GAP_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** A `readings` label's start times, merged across a page's keys, oldest first. */
+export function mergeReadingStarts(propsList: (string | null)[]): number[] {
+  const starts: number[] = [];
+  for (const props of propsList) {
+    try {
+      const list = (JSON.parse(props ?? 'null') as { readings?: unknown } | null)?.readings;
+      if (!Array.isArray(list)) continue;
+      for (const r of list) {
+        const t = (r as { startedAt?: unknown } | null)?.startedAt;
+        if (typeof t === 'number' && Number.isFinite(t)) starts.push(t);
+      }
+    } catch {
+      // A label that isn't JSON says nothing about readings.
+    }
+  }
+  starts.sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const t of starts) {
+    if (out.length === 0 || t - out[out.length - 1] >= READING_GAP_MS) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * Each highlight on a page read more than once gets its reading: one query for
+ * every key the sources go by, chunked like the rest.
+ */
+async function stampReadings(
+  env: Env,
+  did: string,
+  sources: ExportSource[],
+  readingKeys: Map<ExportSource, string[]>
+) {
+  const keysOf = (s: ExportSource) => readingKeys.get(s) ?? s.keys ?? (s.id ? [s.id] : []);
+  const keys = [...new Set(sources.flatMap(keysOf))];
+  if (keys.length === 0) return;
+  const byKey = new Map<string, string | null>();
+  for (const batch of chunk(keys, IN_CHUNK)) {
+    const rows = await env.DB.prepare(
+      `SELECT item_key, props FROM item_labels_cache
+        WHERE user_did = ? AND label = 'readings' AND deleted_at IS NULL
+          AND item_key IN (${marks(batch)})`
+    )
+      .bind(did, ...batch)
+      .all<{ item_key: string; props: string | null }>();
+    for (const row of rows.results ?? []) byKey.set(row.item_key, row.props);
+  }
+  if (byKey.size === 0) return;
+  for (const source of sources) {
+    const own = keysOf(source)
+      .filter((k) => byKey.has(k))
+      .map((k) => byKey.get(k)!);
+    const starts = mergeReadingStarts(own);
+    if (starts.length < 2) continue;
+    for (const highlight of source.highlights) {
+      const at = highlight.createdAt ? Date.parse(highlight.createdAt) : NaN;
+      if (!Number.isFinite(at)) continue;
+      let index = 0;
+      for (let i = 1; i < starts.length; i++) if (at >= starts[i]) index = i;
+      highlight.reading = index + 1;
+      highlight.readAt = new Date(starts[index]).toISOString();
+    }
+  }
+}
+
+const METADATA_FIELDS = [
+  'title',
+  'author',
+  'domain',
+  'publishedAt',
+  'filename',
+  'doi',
+  'arxivId',
+] as const;
+
+/**
+ * The saves that are versions of one paper (its landing page, its PDF, its
+ * doi.org link: the same work key) become one source: the first saved, with
+ * every version's keys and highlights, and any metadata it lacks filled in
+ * from the others. Only saves on the Saved list merge. Returns the saves
+ * merged into another, which are left out.
+ */
+function mergeVersions(
+  saves: { source: ExportSource; listed: boolean; aliases: Set<string>; work?: string }[],
+  highlightsBySave: Map<number, Map<string, PendingHighlight>>
+): Set<number> {
+  const byWork = new Map<string, number[]>();
+  saves.forEach(({ listed, work }, index) => {
+    if (!listed || !work) return;
+    byWork.set(work, [...(byWork.get(work) ?? []), index]);
+  });
+  const mergedAway = new Set<number>();
+  // Saves arrive newest first: the first saved is the last, unless one has no
+  // save time (a backed member added elsewhere), which counts as newest.
+  const savedAt = (index: number) =>
+    (saves[index].source.savedAt && Date.parse(saves[index].source.savedAt!)) || Infinity;
+  for (const members of byWork.values()) {
+    if (members.length < 2) continue;
+    const primary = members.reduce((best, i) => (savedAt(i) <= savedAt(best) ? i : best));
+    const into = saves[primary];
+    const highlights = highlightsBySave.get(primary) ?? new Map<string, PendingHighlight>();
+    for (const index of members) {
+      if (index === primary) continue;
+      const other = saves[index];
+      into.source.keys = [...new Set([...(into.source.keys ?? []), ...(other.source.keys ?? [])])];
+      for (const alias of other.aliases) into.aliases.add(alias);
+      for (const [id, highlight] of highlightsBySave.get(index) ?? []) {
+        if (!highlights.has(id)) highlights.set(id, highlight);
+      }
+      for (const field of METADATA_FIELDS) {
+        if (!into.source[field] && other.source[field]) into.source[field] = other.source[field];
+      }
+      mergedAway.add(index);
+    }
+    highlightsBySave.set(primary, highlights);
+  }
+  return mergedAway;
 }
 
 interface ReadProps {

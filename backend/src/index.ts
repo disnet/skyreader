@@ -98,6 +98,7 @@ import {
   handleSavedStatus,
   handleGetSavedBodies,
   handleGetSavedUpdates,
+  handleGetSavedDois,
   handleUpdateSaved,
   handleDeleteSaved,
   handleDeleteSavedByGuid,
@@ -108,6 +109,9 @@ import {
 } from './routes/saved';
 import { handleShelfCollections } from './routes/shelf';
 import { handleSavedConnections } from './routes/saved-connections';
+import { handleSaveWatches } from './routes/save-watches';
+import { handlePaperCitations } from './routes/paper-citations';
+import { prunePaperCitations } from './services/paper-citations';
 import { handleNotificationSeen } from './routes/notifications';
 import { handleAppPasswords } from './routes/app-passwords';
 import { greaderSubpath, handleGReader } from './routes/greader';
@@ -131,6 +135,7 @@ import {
 } from './routes/saved-pdf';
 import { handleImportSaved } from './routes/saved-import';
 import { handleExtract } from './routes/extract';
+import { handlePageTitles } from './routes/page-titles';
 import {
   handleCreateRoom,
   handleGetRoom,
@@ -234,6 +239,11 @@ import {
 import { log, serializeError } from './utils/logger';
 import { enqueueStaleAuthors, runJobs, type Job } from './services/jobs';
 import { GRAPH_SCANS_PER_CRON, enqueueDueGraphScans } from './services/atmosphere-graph-import';
+import {
+  enqueueDueWatchChecks,
+  pruneSaveWatches,
+  WATCH_CHECKS_PER_CRON,
+} from './services/save-watches';
 import { withTimeout } from './utils/with-timeout';
 import { d1Summary } from './utils/d1-timing';
 import { isCrossSiteWrite } from './utils/cross-site';
@@ -671,7 +681,7 @@ async function route(
       break;
     case url.pathname === '/api/v2/margin-highlights':
       if (!session) return unauthorizedResponse(headers);
-      response = await handleV2MarginHighlights(request, env);
+      response = await handleV2MarginHighlights(request, env, session.did);
       break;
 
     // Social routes
@@ -860,6 +870,11 @@ async function route(
       response = await handleBulkAddLabels(request, env);
       break;
 
+    case url.pathname === '/api/page-titles':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handlePageTitles(request, env);
+      break;
+
     // Article extraction route (fetch + Defuddle via the feed proxy)
     case url.pathname === '/api/extract':
       if (!session) return unauthorizedResponse(headers);
@@ -959,6 +974,10 @@ async function route(
       if (!session) return unauthorizedResponse(headers);
       response = await handleImportSaved(request, env, ctx);
       break;
+    case url.pathname === '/api/saved/dois':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleGetSavedDois(request, env);
+      break;
     case url.pathname === '/api/saved/updates':
       if (!session) return unauthorizedResponse(headers);
       response = await handleGetSavedUpdates(request, env);
@@ -990,6 +1009,16 @@ async function route(
       url.pathname === '/api/saved/connections/seen':
       if (!session) return unauthorizedResponse(headers);
       response = await handleSavedConnections(request, env, session.did);
+      break;
+    // Watch for updates on saves (routes/save-watches.ts)
+    case url.pathname === '/api/saved/watches' || url.pathname === '/api/saved/watches/seen':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSaveWatches(request, env, session.did);
+      break;
+    // The works citing a paper, for the discussion's Cited by tab (routes/paper-citations.ts)
+    case url.pathname === '/api/papers/citations':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handlePaperCitations(request, env, session.did);
       break;
     // Uploaded PDFs and EPUBs (Supporter) — routes/saved-pdf.ts
     case url.pathname === '/api/saved/pdf':
@@ -1587,6 +1616,17 @@ async function runScheduled(
       reportError(error, { tags: { source: 'cron', phase: 'atmosphere-graph-scan' } });
     }
 
+    // Phase 1i: news on saves readers watch (services/save-watches.ts). A few
+    // targets a minute, so a day's mention checks and a week's citation checks
+    // spread out rather than landing at once; each batch is a queued job.
+    try {
+      const queued = await enqueueDueWatchChecks(env, WATCH_CHECKS_PER_CRON * cronCadenceMinutes);
+      if (queued > 0) log.info('cron_watch_checks', { targets: queued });
+    } catch (error) {
+      log.error('cron_phase_failed', { phase: 'watch-checks', ...serializeError(error) });
+      reportError(error, { tags: { source: 'cron', phase: 'watch-checks' } });
+    }
+
     // Phase 2: Clean up rate limit records
     let rateLimitDuration = 0;
     let rateLimitDeleted = 0;
@@ -1707,6 +1747,22 @@ async function runScheduled(
           ...serializeError(error),
         });
         reportError(error, { tags: { source: 'cron', phase: 'magazine-tombstone-purge' } });
+      }
+
+      // Watches on deleted saves, URLs nobody watches, events past 90 days.
+      try {
+        await pruneSaveWatches(env, now);
+      } catch (error) {
+        log.error('cron_phase_failed', { phase: 'watch-prune', ...serializeError(error) });
+        reportError(error, { tags: { source: 'cron', phase: 'watch-prune' } });
+      }
+
+      // Cited by answers a month past their fetch.
+      try {
+        await prunePaperCitations(env, now);
+      } catch (error) {
+        log.error('cron_phase_failed', { phase: 'citations-prune', ...serializeError(error) });
+        reportError(error, { tags: { source: 'cron', phase: 'citations-prune' } });
       }
 
       // Purge old share-draft tombstones (same 90-day retention, same reason:

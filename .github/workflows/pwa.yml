@@ -10,6 +10,7 @@ on:
     # PWA test harness — no backend involved, so only run when those change.
     paths:
       - 'frontend/**'
+      - 'docs-site/src/content/docs/welcome.md'
       - 'e2e-pwa/**'
       - 'playwright.pwa.config.ts'
       - 'package.json'

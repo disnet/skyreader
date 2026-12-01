@@ -1,7 +1,8 @@
 <script lang="ts">
   // End of an article: "Links in this article". Folded, the links the reader
   // saved out of it, so a reading session's trail can be picked up where it
-  // started; unfolded, every link the article points to, each a tap from saved.
+  // started (or, with none, the article's first few links, so the fold is never
+  // empty); unfolded, every link the article points to, each a tap from saved.
   // One list, one row style, and only there when there's something in it.
   import { savesStore } from '$lib/stores/saves.svelte';
   import { auth } from '$lib/stores/auth.svelte';
@@ -10,6 +11,9 @@
   import { openKeyInReader } from '$lib/utils/openInReader';
   import { articleLinks, linkTitleHint, type ArticleLink } from '$lib/utils/articleLinks';
   import { saveLink } from '$lib/utils/saveLink';
+  import { knownPageTitle, loadPageTitles } from '$lib/utils/pageTitles';
+  import { api } from '$lib/services/api';
+  import { untrack } from 'svelte';
   import { decodeEntities } from '$lib/utils/entities';
   import Icon from '$lib/components/Icon.svelte';
   import type { SavedItem } from '$lib/types';
@@ -27,6 +31,9 @@
 
   /** Saved links shown before the list unfolds; the Library holds them all. */
   const SHOWN = 5;
+  /** With nothing saved from here, the fold shows the article's first few
+      links instead, so it never folds down to a heading with nothing under it. */
+  const PREVIEW = 3;
   /** Past this many links, the list gets a filter. */
   const FILTER_AT = 8;
 
@@ -45,15 +52,14 @@
     save?: SavedItem;
     /** The link's own words, when the row is a link in the article. */
     text?: string;
+    /** The page's own title, once the server has read it. */
+    pageTitle?: string;
   }
 
   function saveRow(save: SavedItem): Row {
     const h = host(save.url, save.domain);
     return { url: save.url, label: label(save), host: save.title ? h : '', save };
   }
-
-  // Folded: the links already saved from here, newest first, to pick up the trail.
-  let foldedRows = $derived(saves.slice(0, SHOWN).map(saveRow));
 
   // Unfolded: every link in reading order, after any save from here that the
   // article's body doesn't link to (a link from its comments, say).
@@ -63,11 +69,26 @@
     const fromLinks = links.map((l): Row => {
       const save = savesStore.getByUrl(l.url);
       if (save?.title) return { ...saveRow(save), url: l.url, text: l.text };
+      // The page's own title says what's behind a link; the article's words
+      // for it ("here", "an influential ally") stand in until it arrives.
+      const pageTitle = titles[l.url] ?? knownPageTitle(l.url);
       const h = host(l.url);
-      return { url: l.url, label: l.text || h, host: l.text ? h : '', save, text: l.text };
+      const label = pageTitle || l.text || h;
+      return { url: l.url, label, host: label === h ? '' : h, save, text: l.text, pageTitle };
     });
     return [...extra, ...fromLinks];
   });
+
+  // Folded: the links already saved from here, newest first, to pick up the
+  // trail; with none, the article's first few links. Saving one of those keeps
+  // them in place, rather than the list folding to that one save under the
+  // pointer.
+  let keepPreview = $state(false);
+  let foldedRows = $derived(
+    saves.length > 0 && !keepPreview
+      ? saves.slice(0, SHOWN).map(saveRow)
+      : allRows.slice(0, PREVIEW)
+  );
 
   let savedCount = $derived(allRows.filter((r) => r.save).length);
   let canUnfold = $derived(allRows.length > foldedRows.length);
@@ -90,10 +111,33 @@
     );
   });
 
+  // Titles that arrived while this list was open (the rest come from the
+  // session's cache in pageTitles.ts).
+  let titles = $state<Record<string, string>>({});
+
+  // Unfolded, look up the real titles of the links a save doesn't already name.
+  $effect(() => {
+    if (!open || auth.isGuest || links.length === 0) return;
+    const urls = untrack(() =>
+      links.map((l) => l.url).filter((u) => !savesStore.getByUrl(u)?.title)
+    );
+    const controller = new AbortController();
+    void loadPageTitles(
+      urls,
+      (chunk) => api.pageTitles(chunk),
+      (found) => {
+        if (Object.keys(found).length > 0) titles = { ...titles, ...found };
+      },
+      controller.signal
+    );
+    return () => controller.abort();
+  });
+
   // A new article starts folded, with no filter.
   $effect(() => {
     void url;
     open = false;
+    keepPreview = false;
     query = '';
   });
 
@@ -130,10 +174,11 @@
 
   async function save(row: Row) {
     if (saving.has(row.url) || savesStore.getByUrl(row.url)) return;
+    if (!open && saves.length === 0) keepPreview = true;
     saving = new Set(saving).add(row.url);
     try {
       await saveLink(row.url, {
-        title: linkTitleHint(row.text ?? ''),
+        title: row.pageTitle ?? linkTitleHint(row.text ?? ''),
         from: url ? { url, title } : undefined,
       });
     } finally {
@@ -222,9 +267,9 @@
 
 <style>
   /* One list, one row style: what you saved from here first, every link on
-     request. Flat, ruled like the footnotes above it, quieter than the prose. */
+     request. Flat and unruled, quieter than the prose. It leads the reader's
+     afterword, whose tile sets its room. */
   .saved-from-here {
-    margin: 2.5rem 0 0;
     font-family: var(--font-sans-serif);
   }
 
@@ -233,8 +278,6 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--color-border);
   }
 
   .heading {
@@ -292,18 +335,26 @@
     list-style: none;
   }
 
-  /* An article can link to hundreds of pages: unfolded, the list scrolls on its own. */
+  /* An article can link to hundreds of pages: unfolded, the list scrolls on its
+     own. A scroller clips everything past its padding box: the Save button's hover
+     (its negative margin) made it scroll sideways, and focus rings lost an
+     edge. It reaches into the tile's padding and pads it back by enough for
+     both, so nothing overflows and the rows sit where the folded list's do
+     (less a classic scrollbar's width, where the platform draws one). */
   .rows.scrolls {
     max-height: 24rem;
+    margin: -0.25rem -0.75rem -0.25rem -0.25rem;
+    padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
+  /* Rows go by their own height, not rules: the tile already frames them. */
   .row {
     display: flex;
     align-items: center;
     gap: 1rem;
-    border-bottom: 1px solid var(--color-border);
   }
 
   .link {
@@ -333,8 +384,13 @@
     white-space: nowrap;
   }
 
+  /* The title gives way first, but a long host can't push the row wider. */
   .host {
     flex-shrink: 0;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--color-text-secondary);
     font-size: var(--text-xs);
   }
@@ -373,8 +429,9 @@
     transition: background-color 0.2s;
   }
 
+  /* The list sits on the afterword's sunken tile: the hover lifts to the page's ground. */
   .save:hover:not(:disabled) {
-    background: var(--color-bg-secondary);
+    background: var(--color-bg);
   }
 
   .save:disabled {
@@ -388,11 +445,15 @@
     font-size: var(--text-sm);
   }
 
+  /* Its hit area runs into the tile's padding, so the tile doesn't end on a
+     band of empty space under it. */
   .unfold {
-    display: inline-flex;
+    display: flex;
+    width: fit-content;
     align-items: center;
     gap: 0.375rem;
     min-height: 44px;
+    margin-bottom: -0.625rem;
     padding: 0;
     border: none;
     background: none;

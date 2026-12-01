@@ -10,6 +10,7 @@
   import type { SyncLimitNotice } from '$lib/services/api';
   import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import { sidebarStore } from '$lib/stores/sidebar.svelte';
 
   interface Props {
     onAddFeed: () => void;
@@ -19,6 +20,8 @@
   let { onAddFeed, onAddHandle }: Props = $props();
 
   let showImportModal = $state(false);
+  // The folded tools mount when opened, so their loads wait until wanted.
+  let feedToolsOpen = $state(false);
   let pdsSyncEnabled = $state(false);
   let isLoading = $state(true);
   let isToggling = $state(false);
@@ -142,84 +145,110 @@
       </a>
     </div>
   {:else}
-    <p class="lede">Subscribe to a few feeds.</p>
-
+    <!-- Quiet until there's something to follow: the way in is saving, then
+         following the site you keep saving from (the reader's Follow button).
+         The feed-reader tools fold away for people who already use one. -->
+    <p class="lede">
+      Follow a site and its new posts come to you in Feeds. The easiest way in: save an article you
+      like, then choose Follow at the top of it.
+    </p>
     <div class="add-actions">
-      <button type="button" class="add-action primary" onclick={onAddFeed}>
+      <button
+        type="button"
+        class="add-action primary"
+        onclick={() => sidebarStore.openAddModal('save')}
+      >
+        <Icon name="bookmark" size={18} />
+        <span class="label">Save something to read</span>
+        <Icon name="chevron-right" size={18} />
+      </button>
+      <button type="button" class="add-action" onclick={onAddFeed}>
         <Icon name="rss" size={18} />
-        <span class="label">Add an RSS feed</span>
-        <Icon name="chevron-right" size={18} />
-      </button>
-      <button type="button" class="add-action" onclick={onAddHandle}>
-        <Icon name="at-sign" size={18} />
-        <span class="label">Add an Atmosphere publication</span>
-        <Icon name="chevron-right" size={18} />
-      </button>
-      <button type="button" class="add-action" onclick={() => (showImportModal = true)}>
-        <Icon name="file-text" size={18} />
-        <span class="label">Import OPML</span>
+        <span class="label">Follow a site or RSS feed</span>
         <Icon name="chevron-right" size={18} />
       </button>
     </div>
 
-    <div class="portability">
-      <h3>Take your subscriptions with you</h3>
-      <p>
-        By default your feed list is stored privately on the Skyreader servers. Turn on Atmospheric
-        sync to also store your subscriptions on your atproto PDS, portable to other Atmospheric
-        apps and kept in step with your standard.site subscriptions. Your subscription list becomes
-        <strong>publicly visible</strong> when synced.
-      </p>
+    <details class="feed-reader" bind:open={feedToolsOpen}>
+      <summary>
+        <span>Coming from another feed reader?</span>
+        <Icon name="chevron-down" size={16} />
+      </summary>
+      {#if feedToolsOpen}
+        <div class="add-actions">
+          <button type="button" class="add-action" onclick={onAddHandle}>
+            <Icon name="at-sign" size={18} />
+            <span class="label">Follow an Atmosphere publication</span>
+            <Icon name="chevron-right" size={18} />
+          </button>
+          <button type="button" class="add-action" onclick={() => (showImportModal = true)}>
+            <Icon name="file-text" size={18} />
+            <span class="label">Import OPML</span>
+            <Icon name="chevron-right" size={18} />
+          </button>
+        </div>
 
-      {#if isLoading}
-        <p class="status">Checking your sync setting…</p>
-      {:else}
-        <label class="toggle" class:disabled={isToggling}>
-          <input
-            type="checkbox"
-            checked={pdsSyncEnabled}
-            disabled={isToggling}
-            onchange={handleToggle}
-          />
-          <span>Turn on Atmospheric sync</span>
-        </label>
-
-        {#if isToggling}
-          <p class="status">Saving…</p>
-        {:else if pdsSyncEnabled}
-          <p class="status confirm">
-            On. Feeds you add, rename, or remove go to your PDS as you change them.
-            {#if auth.user}
-              <a
-                href="https://pdsls.dev/at://{auth.user.did}"
-                target="_blank"
-                rel="noopener noreferrer">View your PDS data</a
-              >
-            {/if}
+        <div class="portability">
+          <h3>Take your subscriptions with you</h3>
+          <p>
+            By default your feed list is stored privately on the Skyreader servers. Turn on
+            Atmospheric sync to also store your subscriptions on your atproto PDS, portable to other
+            Atmospheric apps and kept in step with your standard.site subscriptions. Your
+            subscription list becomes
+            <strong>publicly visible</strong> when synced.
           </p>
-        {/if}
 
-        {#if error}
-          <p class="status error">{error}</p>
-        {/if}
+          {#if isLoading}
+            <p class="status">Checking your sync setting…</p>
+          {:else}
+            <label class="toggle" class:disabled={isToggling}>
+              <input
+                type="checkbox"
+                checked={pdsSyncEnabled}
+                disabled={isToggling}
+                onchange={handleToggle}
+              />
+              <span>Turn on Atmospheric sync</span>
+            </label>
 
-        <p class="footnote">You can change this anytime in Settings.</p>
+            {#if isToggling}
+              <p class="status">Saving…</p>
+            {:else if pdsSyncEnabled}
+              <p class="status confirm">
+                On. Feeds you add, rename, or remove go to your PDS as you change them.
+                {#if auth.user}
+                  <a
+                    href="https://pdsls.dev/at://{auth.user.did}"
+                    target="_blank"
+                    rel="noopener noreferrer">View your PDS data</a
+                  >
+                {/if}
+              </p>
+            {/if}
+
+            {#if error}
+              <p class="status error">{error}</p>
+            {/if}
+
+            <p class="footnote">You can change this anytime in Settings.</p>
+          {/if}
+        </div>
+
+        <div class="portability">
+          <h3>Where your saves live</h3>
+          <p>
+            Your saves stay private on Skyreader. To turn your whole Library into a collection you
+            can edit in another app, back it with Semble or Margin. That collection is public. You
+            can change this anytime.
+          </p>
+          <SaveBackingPicker allowExport={false} returnUrl="/" />
+        </div>
+
+        <div class="discovery-wrap">
+          <SourcesDiscovery />
+        </div>
       {/if}
-    </div>
-
-    <div class="portability">
-      <h3>Where your saves live</h3>
-      <p>
-        Your saves stay private on Skyreader. To turn your whole Library into a collection you can
-        edit in another app, back it with Semble or Margin. That collection is public. You can
-        change this anytime.
-      </p>
-      <SaveBackingPicker allowExport={false} returnUrl="/" />
-    </div>
-
-    <div class="discovery-wrap">
-      <SourcesDiscovery />
-    </div>
+    </details>
   {/if}
 </div>
 
@@ -281,7 +310,7 @@
     text-align: left;
   }
 
-  /* The guest branch renders this as a link, not a button. */
+  /* Some actions are links rather than buttons. */
   a.add-action {
     text-decoration: none;
   }
@@ -318,6 +347,60 @@
   .add-action.primary:hover {
     background: var(--color-primary-dark);
     border-color: var(--color-primary-dark);
+  }
+
+  /* Folded: one quiet line, like first-run Home's. */
+  .feed-reader {
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--color-border);
+    text-align: left;
+  }
+
+  .feed-reader summary {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: fit-content;
+    margin-bottom: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .feed-reader summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .feed-reader summary:hover,
+  .feed-reader[open] summary {
+    color: var(--color-text);
+  }
+
+  .feed-reader[open] summary {
+    margin-bottom: 1rem;
+  }
+
+  .feed-reader summary:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .feed-reader summary :global(.icon) {
+    transition: transform 0.15s ease;
+  }
+
+  .feed-reader[open] summary :global(.icon) {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .feed-reader summary :global(.icon) {
+      transition: none;
+    }
   }
 
   .portability {

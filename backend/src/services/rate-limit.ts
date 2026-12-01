@@ -82,6 +82,9 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   '/api/v2/feeds/discover-sites': EXPENSIVE_LIMIT,
   '/api/leaflet/resolve': EXPENSIVE_LIMIT,
   '/api/extract': EXPENSIVE_LIMIT,
+  // Each asks the proxy to read up to 50 outside pages: one per 50 links of an
+  // unfolded list, and a retry for slow pages, is well under this.
+  '/api/page-titles': EXPENSIVE_LIMIT,
   // Each upload is up to 50 MB streamed to R2 and one PDF parse; the plan's
   // monthly and daily PDF caps bound the total, this bounds the burst.
   '/api/saved/pdf': { limit: 10, windowMs: 60000 },
@@ -100,6 +103,10 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // A notes-app plugin syncing highlights (routes/highlight-sync.ts), per reader;
   // a wrong app password spends the per-IP sign-in allowance instead.
   '/api/highlights/sync': { limit: 10, windowMs: 60000 },
+  // Each uncached paper is an OpenAlex list call on the key's daily budget.
+  '/api/papers/citations': { limit: 20, windowMs: 60000 },
+  // And a day's worth, so one account can't spend the whole key on its own.
+  '/api/papers/citations:day': { limit: 300, windowMs: 86_400_000 },
   // Posts to push feeds (services/push-feeds.ts), per reader, from the HTTP API
   // and the MCP tool together: a burst bound and a daily one. A wrong app
   // password spends the per-IP sign-in allowance instead.

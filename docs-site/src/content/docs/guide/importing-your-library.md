@@ -29,13 +29,15 @@ Below the list, choose where the articles land in your [Queue](/guide/your-libra
 
 Articles already in your Library join the collection too (unless you untick the Shelf box). They keep their tags and archive state, and take the export's highlights only if you haven't highlighted them in Skyreader. Importing the same file twice adds nothing new, so if an import stops partway, run it again.
 
+When the import finishes, Skyreader lists the sites that show up most in what you brought over: three or more articles from a site you don't follow yet. Choose **Follow**, and its new posts come to you in Feeds. **×** stops suggesting that site, here and on Home.
+
 Imports don't count toward the monthly limit on saving links.
 
 ### Links come across clean
 
 Links often pick up tracking on the way to your library, such as the `utm_source=newsletter` a newsletter adds. Skyreader leaves that off, so each article is saved under its own address. A gift link's access code stays, since it's what lets you read the article.
 
-An article you saved by clicking a link in an email newsletter is often saved under the newsletter's click-tracking address (beehiiv and Substack links look like this). Once Skyreader fetches the text, it follows that link and saves the article under the address it led to.
+An article you saved by clicking a link in an email newsletter is often saved under the newsletter's click-tracking address (beehiiv and Substack links look like this). Once Skyreader fetches the text, it follows that link and saves the article under the address it led to. Links you save in Skyreader itself get the same treatment as you save them (see [Saving](/guide/saving-and-highlights/#saving)).
 
 ### The article text
 

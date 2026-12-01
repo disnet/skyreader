@@ -24,18 +24,19 @@
   import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
+  import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
   import { savedCoverUrl } from '$lib/services/api';
-  import { decodeEntities } from '$lib/utils/entities';
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { formatReadTime } from '$lib/utils/readTime';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
+  import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import {
     isSavedRowArchived,
     setSavedRowArchived,
@@ -53,7 +54,9 @@
     continueReading,
     filterShelf,
     progressFraction,
+    shelfByline,
     shelfKind,
+    shelfTitle,
     sortShelf,
     type ShelfEntry,
     type ShelfKindFilter,
@@ -157,8 +160,8 @@
         : null;
       return {
         key: save.rkey,
-        title: decodeEntities(save.title || '') || save.url || 'Untitled',
-        domain: (isArticle ? save.domain || save.author : save.author) || null,
+        title: shelfTitle(save),
+        domain: shelfByline(save),
         image: savedCoverUrl(save),
         faviconUrl: isArticle && save.url ? getFaviconUrl(save.url) : '',
         metaLabel: totalMin
@@ -177,6 +180,13 @@
   let connectedSaves = $derived.by(() => {
     if (collection || kind !== 'all' || query.trim()) return [];
     return savedConnectionsStore.unseenFor(savesStore.articles);
+  });
+
+  // Updates on what you're watching: saves the reader switched Watch on, with
+  // new mentions or citations since they last looked.
+  let watchedSaves = $derived.by(() => {
+    if (collection || kind !== 'all' || query.trim()) return [];
+    return savedWatchesStore.unseenFor(savesStore.articles);
   });
 
   let loadedCount = $state(PAGE_SIZE);
@@ -294,6 +304,7 @@
   $effect(() => {
     void shelfStore.load();
     void savedConnectionsStore.load();
+    void savedWatchesStore.load();
   });
 
   // --- Mobile chrome, matching the other top-level pages ---
@@ -487,6 +498,16 @@
         onHover={(save) => void savesStore.prefetchContent(save.rkey)}
         onMarkSeen={(save) => savedConnectionsStore.markSeen(save.rkey)}
         onClearAll={() => savedConnectionsStore.markAllSeen()}
+      />
+    {/if}
+
+    {#if watchedSaves.length > 0 && !selecting}
+      <WatchedUpdates
+        entries={watchedSaves}
+        onOpen={open}
+        onHover={(save) => void savesStore.prefetchContent(save.rkey)}
+        onMarkSeen={(save) => savedWatchesStore.markSeen(save.rkey)}
+        onClearAll={() => savedWatchesStore.markAllSeen()}
       />
     {/if}
 

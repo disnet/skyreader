@@ -100,8 +100,10 @@
 
   // Derive data from stores
   let subscriptions = $derived(subscriptionsStore.subscriptions);
-  let feedUnreadCounts = $derived(unreadCounts.feedCounts);
-  let totalUnread = $derived(unreadCounts.totalArticles);
+  // Hidden when the reader turned unread counts off (Settings › Reading).
+  let showCounts = $derived(preferences.showUnreadCounts);
+  let feedUnreadCounts = $derived(showCounts ? unreadCounts.feedCounts : new Map<number, number>());
+  let totalUnread = $derived(showCounts ? unreadCounts.totalArticles : 0);
   let savedCount = $derived(itemLabelsStore.savedCount);
 
   type IconName =
@@ -361,7 +363,10 @@
       type: 'filteredView' as const,
       id: v.uuid,
       label: v.name,
-      count: v.id != null ? (unreadCounts.channelCounts.get(v.id) ?? 0) : 0,
+      count:
+        v.id != null && (showCounts || isSavesChannel(v))
+          ? (unreadCounts.channelCounts.get(v.id) ?? 0)
+          : 0,
       icon: isSavesChannel(v)
         ? ('bookmark' as const)
         : channelQuery(v)

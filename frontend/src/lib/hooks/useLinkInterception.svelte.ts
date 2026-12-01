@@ -1,5 +1,6 @@
 import { onDestroy } from 'svelte';
 import { handleFootnoteClick, type FootnotePagedController } from '$lib/utils/footnoteNav';
+import { closeFootnotePreviewWithin } from '$lib/utils/footnotePreview';
 
 export interface LinkMenuState {
   url: string;
@@ -19,6 +20,10 @@ interface LinkInterceptionParams {
   // The paginator when this content is laid out in paged mode, so a footnote
   // jump turns the page instead of scrolling (which would desync the columns).
   pagedController?: () => FootnotePagedController | null | undefined;
+  // A link the host follows itself instead of offering the menu (the welcome
+  // tour's Feedback link goes straight to the in-app board). Return true when
+  // handled; the click is already stopped.
+  follow?: (href: string) => boolean;
 }
 
 export function useLinkInterception(params: LinkInterceptionParams) {
@@ -57,6 +62,7 @@ export function useLinkInterception(params: LinkInterceptionParams) {
 
     const href = link.getAttribute('href');
     if (!href) return;
+    if (params.follow?.(href)) return;
 
     menuState = {
       url: href,
@@ -78,6 +84,7 @@ export function useLinkInterception(params: LinkInterceptionParams) {
   function detach() {
     if (currentEl && currentHandler) {
       currentEl.removeEventListener('click', currentHandler, true);
+      closeFootnotePreviewWithin(currentEl);
     }
     currentEl = null;
     currentHandler = null;

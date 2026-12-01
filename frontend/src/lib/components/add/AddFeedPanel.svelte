@@ -1,10 +1,8 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
-  import { articlesStore } from '$lib/stores/articles.svelte';
-  import { socialStore } from '$lib/stores/social.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { fetchSingleFeed, fetchAllDocuments } from '$lib/services/feedFetcher';
+  import { addWebFeed, addPublication } from '$lib/services/addSource';
   import { api } from '$lib/services/api';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { auth } from '$lib/stores/auth.svelte';
@@ -180,25 +178,7 @@
       }
     }
     try {
-      const tempTitle = new URL(url).hostname;
-      const id = await subscriptionsStore.add(url, tempTitle, { keepPrivate });
-      const sub = subscriptionsStore.getById(id);
-
-      if (sub) {
-        fetchSingleFeed(sub, true, articlesStore.savedGuids).then(async (result) => {
-          if (result.success && result.title) {
-            try {
-              await subscriptionsStore.update(id, {
-                title: result.title,
-                siteUrl: result.siteUrl,
-              });
-            } catch {
-              // Ignore errors updating title
-            }
-          }
-        });
-      }
-
+      const id = await addWebFeed(url, { keepPrivate });
       finishAdd(id);
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to add feed';
@@ -212,27 +192,7 @@
     isAdding = true;
     error = null;
     try {
-      const id = await subscriptionsStore.add(site.publicationUri, site.name, {
-        sourceType: 'atproto.documents',
-        subjectDid: site.did,
-        siteUrl: site.url,
-        feedUrl: site.publicationUri,
-      });
-
-      if (site.iconUrl) {
-        try {
-          await subscriptionsStore.updateLocal(id, {
-            customIconUrl: site.iconUrl,
-          });
-        } catch {
-          // Ignore errors setting the icon
-        }
-      }
-
-      socialStore.loadFeed(true);
-      // Fetch this publication's documents now so they appear immediately
-      // (also refreshed on the regular cycle).
-      void fetchAllDocuments(subscriptionsStore.subscriptions);
+      const id = await addPublication(site);
       finishAdd(id);
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to add subscription';

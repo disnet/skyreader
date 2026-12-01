@@ -1,6 +1,10 @@
 import Dexie, { type Table } from 'dexie';
 import { clearDigests } from './documentDigests';
 import { clearStoredDesks } from '$lib/utils/desk';
+import { clearHomeSnapshots } from '$lib/utils/homeSnapshot';
+import { clearFoundSources } from '$lib/utils/followSource';
+import { clearSiteSuggestionState } from '$lib/utils/saveSiteSuggestions';
+import { clearCardImages } from '$lib/services/cardImages';
 import type {
   Subscription,
   Article,
@@ -551,7 +555,14 @@ export async function clearAllData(options?: { holdSyncQueueFor?: string }): Pro
   clearDigests();
   // So does the Desk: the titles of what this reader had open.
   clearStoredDesks();
+  // And Home's snapshot (the titles on its lanes) and the pictures it paints.
+  clearHomeSnapshots();
+  // And the sites this reader saves from: what was found to follow on each,
+  // and the suggestions they waved away.
+  clearFoundSources();
+  clearSiteSuggestionState();
   await Promise.all([
+    clearCardImages(),
     db.subscriptions.clear(),
     db.articles.clear(),
     db.socialDocuments.clear(),

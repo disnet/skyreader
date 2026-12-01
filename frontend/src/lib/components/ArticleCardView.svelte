@@ -15,7 +15,7 @@
   import { appScrollElement } from '$lib/utils/appScroll';
   import type { ArticleCardViewProps } from './articleCardView.types';
   import { safeHref } from '$lib/utils/sanitize';
-  import { handleFootnoteClick } from '$lib/utils/footnoteNav';
+  import { handleFootnoteClick, noteMarkers } from '$lib/utils/footnoteNav';
 
   let {
     // data
@@ -45,6 +45,7 @@
     matchSnippet,
     isFollowLink = false,
     isLibrarySave = false,
+    showReadDot = true,
     followLinkCard,
     keptLinkCard,
     socialContext,
@@ -301,26 +302,28 @@
 >
   <div class="article-sticky-header">
     <div class="article-header-row">
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <span
-        class="read-toggle"
-        class:unread={!isRead}
-        title={isLibrarySave
-          ? isRead
-            ? 'Move back to Inbox'
-            : 'Archive'
-          : isRead
-            ? 'Mark unread'
-            : 'Mark read'}
-        onclick={(e) => {
-          e.stopPropagation();
-          onToggleRead?.();
-        }}
-        role="button"
-        tabindex="-1"
-      >
-        <span class="read-dot"></span>
-      </span>
+      {#if showReadDot || isLibrarySave}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <span
+          class="read-toggle"
+          class:unread={!isRead}
+          title={isLibrarySave
+            ? isRead
+              ? 'Move back to Inbox'
+              : 'Archive'
+            : isRead
+              ? 'Mark unread'
+              : 'Mark read'}
+          onclick={(e) => {
+            e.stopPropagation();
+            onToggleRead?.();
+          }}
+          role="button"
+          tabindex="-1"
+        >
+          <span class="read-dot"></span>
+        </span>
+      {/if}
       <button class="article-header" onclick={() => onHeaderClick?.()}>
         <span class="title-line">
           {#if faviconUrl}
@@ -521,6 +524,7 @@
             use:mathRender
             use:videoTranscript={{ follow: true }}
             use:imageLightbox={{ enabled: selected && !bodyClamped }}
+            use:noteMarkers
           >
             {@html sanitizedContent}
           </div>

@@ -16,6 +16,7 @@
   import NotificationList from '$lib/components/NotificationList.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
+  import { saveHighlightImage } from '$lib/utils/highlightImage';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
@@ -33,7 +34,11 @@
     updateHighlightNoteOnMargin,
   } from '$lib/services/marginHighlights';
   import { formatRelativeTime } from '$lib/utils/date';
-  import { buildHighlightSourceLookups, resolveHighlightSource } from '$lib/utils/highlightSource';
+  import {
+    buildHighlightSourceLookups,
+    highlightQuote,
+    resolveHighlightSource,
+  } from '$lib/utils/highlightSource';
   import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
   import { REVIEW_INTENT_DEFAULT } from '$lib/utils/highlightReview';
   import { maybeImportMarginHighlights } from '$lib/services/marginHighlightImport';
@@ -54,6 +59,7 @@
     type HighlightView,
   } from '$lib/utils/highlightLibrary';
   import type { ReviewIntent } from '$lib/types';
+  import { readingIndexAt, readingName, type Reading } from '$lib/utils/readings';
 
   // Set the browser-tab title while this page is mounted.
   $effect(() => {
@@ -100,6 +106,17 @@
     // already seen so such a transient duplicate never renders twice.
     const seenIds = new Set<string>();
     const out: HighlightLibraryRow[] = [];
+    // Which reading of its piece a highlight was made in, for a piece read more
+    // than once (utils/readings.ts). Looked up once per source.
+    const readingsBySource = new Map<string, Reading[]>();
+    const readingOf = (sourceKey: string, at: number): number | undefined => {
+      let readings = readingsBySource.get(sourceKey);
+      if (!readings) {
+        readings = itemLabelsStore.getReadings(sourceKey);
+        readingsBySource.set(sourceKey, readings);
+      }
+      return readings.length > 1 ? readingIndexAt(readings, at) + 1 : undefined;
+    };
 
     for (const { itemKey, itemType, highlight } of itemLabelsStore.allHighlights) {
       if (seenIds.has(highlight.id)) continue;
@@ -131,6 +148,7 @@
         tags: highlight.tags ?? [],
         isMargin: Boolean(highlight.marginUri) || marginPublishQueue.has(highlight.id),
         intent: highlight.reviewIntent ?? REVIEW_INTENT_DEFAULT,
+        reading: readingOf(sourceKey, highlight.createdAt),
         highlight,
         source,
       });
@@ -153,6 +171,7 @@
     { id: 'all', label: 'All highlights', icon: 'highlighter' },
     { id: 'pinned', label: 'Pinned', icon: 'pin' },
     { id: 'notes', label: 'With notes', icon: 'message-circle' },
+    { id: 'rereads', label: 'From rereads', icon: 'refresh-cw' },
     { id: 'published', label: 'On Margin', icon: 'margin' },
     { id: 'not-in-review', label: 'Not in review', icon: 'circle-slash' },
   ];
@@ -294,7 +313,7 @@
     if (!row.source.url) return;
     blueskyComposerStore.open({
       source: { url: row.source.url, title: row.source.title },
-      quote: row.text,
+      quote: highlightQuote(row.highlight),
       note: row.note,
       itemKey: row.source.itemKey,
     });
@@ -373,6 +392,15 @@
         onclick: () => handlePostToBluesky(row),
       });
     }
+    items.push({
+      label: 'Download as image',
+      icon: 'download',
+      onclick: () =>
+        void saveHighlightImage(highlightQuote(row.highlight), {
+          url: row.source.url,
+          title: row.source.title,
+        }),
+    });
     items.push({
       label: row.intent === 'never' ? 'Put back in review' : 'Never show in review',
       icon: 'circle-slash',
@@ -535,6 +563,9 @@
       <span class="dot">·</span>
     {/if}
     <span class="time">{formatRelativeTime(row.createdAt)}</span>
+    {#if row.reading}
+      <span class="flag">{readingName(row.reading)}</span>
+    {/if}
     {#if REVIEW_INTENT_BADGE[row.intent]}
       <span class="flag">
         <Icon name={row.intent === 'never' ? 'circle-slash' : 'clock'} size={12} />

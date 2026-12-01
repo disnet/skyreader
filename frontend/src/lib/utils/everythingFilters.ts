@@ -17,7 +17,8 @@ const KEY = 'skyreader-everything-filters';
 export interface EverythingFilters {
   sourceMode: 'all' | 'include' | 'exclude';
   sourceKeys: string[];
-  showOnlyUnread: boolean;
+  /** null: the default Feeds opens on (unread only while unread counts show). */
+  showOnlyUnread: boolean | null;
 }
 
 interface Stored extends EverythingFilters {
@@ -55,10 +56,27 @@ export function loadEverythingFilters(owner: string | null): EverythingFilters |
     return {
       sourceMode: s.sourceMode,
       sourceKeys: s.sourceMode === 'all' ? [] : sourceKeys,
-      showOnlyUnread: s.showOnlyUnread !== false,
+      showOnlyUnread: typeof s.showOnlyUnread === 'boolean' ? s.showOnlyUnread : null,
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Rewrite the stored source keys, whoever owns them (a folder rename). Returns
+ * nothing; a key `map` leaves alone stays as it was.
+ */
+export function mapEverythingSourceKeys(map: (keys: string[]) => string[] | null): void {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (!parsed || typeof parsed !== 'object') return;
+    const s = parsed as Partial<Stored>;
+    if (!Array.isArray(s.sourceKeys)) return;
+    const next = map(s.sourceKeys.filter((k): k is string => typeof k === 'string'));
+    if (next) localStorage.setItem(KEY, JSON.stringify({ ...s, sourceKeys: next }));
+  } catch {
+    // Unreadable or no storage: nothing to rewrite.
   }
 }
 

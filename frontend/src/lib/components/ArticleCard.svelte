@@ -49,6 +49,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
   import { isFailedSaveBody } from '$lib/utils/saveAnywhere';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
   import { integrationSaveStore } from '$lib/stores/integrationSave.svelte';
@@ -76,6 +77,7 @@
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { loadStoredBody, prefetchStoredBody } from '$lib/services/itemBody';
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
+  import { appScrollElement } from '$lib/utils/appScroll';
   import { useLinkInterception } from '$lib/hooks/useLinkInterception.svelte';
   import { useHighlights } from '$lib/hooks/useHighlights.svelte';
   import { useSavePanel } from '$lib/hooks/useSavePanel.svelte';
@@ -694,7 +696,25 @@
         onclick: () => window.open(url, '_blank', 'noopener'),
       });
     }
+    items.push(...askAgentMenuItems(askSubject));
     return items;
+  });
+
+  // What "Ask an agent" names in its prompt (see the reader's): the save's
+  // rkey, else a followed feed's item by its feed and guid.
+  let askSubject = $derived.by(() => {
+    const feed =
+      article && !save && !isFollowLink
+        ? subscriptionsStore.subscriptions.find((s) => s.id === article.subscriptionId)
+        : undefined;
+    return {
+      title: itemTitle,
+      url: itemUrl,
+      rkey: shelfSave?.rkey ?? save?.rkey,
+      ...(article && feed?.feedUrl && !feed.sourceType?.startsWith('atproto.')
+        ? { feedUrl: feed.feedUrl, guid: article.guid }
+        : {}),
+    };
   });
 
   function handleOpenUrl() {
@@ -1174,7 +1194,8 @@
   // Paragraph tracking for read progress
   const paragraphTracking = useParagraphTracking({
     contentEl: () => bodyEl,
-    scrollRoot: () => null, // ArticleCard scrolls on window (null = viewport)
+    // The framed pane above the shell breakpoint, else the window (null).
+    scrollRoot: () => appScrollElement(),
     itemKey: () => itemGuid,
     itemType: () => itemTagType as ItemLabelType,
     enabled: () => expanded && hasContent,
@@ -1414,6 +1435,7 @@
   {matchSnippet}
   {isFollowLink}
   isLibrarySave={Boolean(save)}
+  showReadDot={preferences.showUnreadCounts}
   followLinkCard={followLinkCardVM}
   keptLinkCard={keptLinkCardVM}
   socialContext={socialContext ? { quoteCount: socialContext.quoteCount } : undefined}
@@ -1552,6 +1574,7 @@
       onRemove={highlights.removeHighlightFromPopover}
       onSaveToMargin={highlights.savePopoverHighlightToMargin}
       onPostToBluesky={highlights.postPopoverHighlightToBluesky}
+      onDownloadImage={highlights.downloadPopoverHighlightImage}
       onConnectOnSemble={highlights.connectPopoverOnSemble}
       onSendTo={workspaceItem
         ? () => highlights.sendPopoverPassageToWorkspace(workspaceItem!)

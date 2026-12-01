@@ -38,7 +38,9 @@
   let subscriptions = $derived(subscriptionsStore.subscriptions);
 
   let feedUnreadCounts = $derived(unreadCounts.feedCounts);
-  let totalUnread = $derived(unreadCounts.totalArticles);
+  // Hidden when the reader turned unread counts off (Settings › Reading).
+  let showCounts = $derived(preferences.showUnreadCounts);
+  let totalUnread = $derived(showCounts ? unreadCounts.totalArticles : 0);
 
   let savedCount = $derived(itemLabelsStore.savedCount);
 
@@ -313,7 +315,7 @@
         type: 'feed' as const,
         id: s.id!,
         label: s.customTitle || s.title,
-        count: feedUnreadCounts.get(s.id!) || 0,
+        count: showCounts ? feedUnreadCounts.get(s.id!) || 0 : 0,
         iconUrl:
           s.customIconUrl ||
           (s.sourceType?.startsWith('atproto.')

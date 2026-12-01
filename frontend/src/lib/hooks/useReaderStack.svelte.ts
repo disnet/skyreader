@@ -40,6 +40,7 @@ import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
 import { feedViewStore, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
 import { deskStore } from '$lib/stores/desk.svelte';
+import { registerPageReaderStack } from '$lib/utils/openInReader';
 import { openFollowLink } from '$lib/utils/followLinks';
 import { getItemTitle } from '$lib/utils/displayItem';
 import {
@@ -67,6 +68,9 @@ export function useReaderStack(
   let resolvingKey: string | null = null;
   // The last Desk switch this stack acted on (`page.state.readerSwap`).
   let handledSwap: number | undefined;
+
+  // So a push from inside the page knows a stack is here to take it.
+  if (!config.searchOverlay) $effect(() => registerPageReaderStack());
 
   /** What the address bar actually says right now — see the restore effect. */
   function currentUrl(): URL {

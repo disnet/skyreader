@@ -572,6 +572,79 @@ describe('savesStore.saveFromUrl when the article cannot be fetched', () => {
     expect(api.saveFromUrl.mock.calls[0][2].doi).toBe('10.1145/3290605.3300233');
   });
 
+  it('keeps the address the server saved a tracking link under, and still knows the link', async () => {
+    const tracked = 'https://link.mail.beehiiv.com/ss/c/u001.abc/4s4/x';
+    const article = 'https://www.example.com/the-piece';
+    extractArticle.mockResolvedValueOnce({
+      title: 'The piece',
+      author: null,
+      description: null,
+      content: '<p>the piece</p>',
+      domain: 'example.com',
+      image: null,
+      published: null,
+      wordCount: 2,
+      finalUrl: `${article}?utm_source=beehiiv`,
+    });
+    api.saveFromUrl.mockClear();
+    api.saveFromUrl.mockImplementationOnce(async (_url: string, rkey: string) => ({
+      uri: `at://did:plc:me/app.skyreader.feed.saved/${rkey}`,
+      savedAt: '2026-09-28T00:00:00.000Z',
+      url: article,
+      originalUrl: tracked,
+    }));
+    const saved = await savesStore.saveFromUrl(tracked);
+    expect(api.saveFromUrl.mock.calls[0][2].finalUrl).toBe(`${article}?utm_source=beehiiv`);
+    expect(saved.url).toBe(article);
+    expect(saved.originalUrl).toBe(tracked);
+    expect(savesStore.getByUrl(tracked)?.rkey).toBe(saved.rkey);
+    expect(savesStore.getByUrl(article)?.rkey).toBe(saved.rkey);
+  });
+
+  it('opens the save a newsletter link led to when the article was saved another way', async () => {
+    const article = 'https://www.example.com/saved-before';
+    const page = {
+      title: 'Saved before',
+      author: null,
+      description: null,
+      content: '<p>text</p>',
+      domain: 'example.com',
+      image: null,
+      published: null,
+      wordCount: 1,
+    };
+    extractArticle.mockResolvedValueOnce(page);
+    const first = await savesStore.saveFromUrl(article);
+    extractArticle.mockResolvedValueOnce({ ...page, finalUrl: `${article}?utm_source=x` });
+    api.saveFromUrl.mockRejectedValueOnce(new ApiError('Article already saved', 409));
+    const again = await savesStore.saveFromUrl('https://bit.ly/abc');
+    expect(again.rkey).toBe(first.rkey);
+  });
+
+  it('opens the save the server names when a wrapped link leads to it', async () => {
+    const page = {
+      title: 'Wrapped',
+      author: null,
+      description: null,
+      content: '<p>text</p>',
+      domain: 'example.com',
+      image: null,
+      published: null,
+      wordCount: 1,
+    };
+    extractArticle.mockResolvedValueOnce(page);
+    const first = await savesStore.saveFromUrl('https://www.example.com/wrapped');
+    extractArticle.mockResolvedValueOnce(page);
+    const conflict = Object.assign(new ApiError('Article already saved', 409), {
+      rkey: first.rkey,
+    });
+    api.saveFromUrl.mockRejectedValueOnce(conflict);
+    const again = await savesStore.saveFromUrl(
+      'https://www.google.com/url?q=https%3A%2F%2Fwww.example.com%2Fwrapped'
+    );
+    expect(again.rkey).toBe(first.rkey);
+  });
+
   it('never asks to replace a save that holds real text', async () => {
     extractArticle.mockResolvedValue({
       title: 'Real',

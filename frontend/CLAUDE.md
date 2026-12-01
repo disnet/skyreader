@@ -92,6 +92,19 @@ The legacy per-feed `/api/v2/feeds/batch` path (`fetchAllFeedsViaBatch`, with pe
 the server reports `ingestActive: false` (this environment's crawler isn't pushing into D1). See
 `docs/plans/D1_FEED_TIMELINE.md`.
 
+### Home's first paint
+
+A cold start paints Home's lanes as they were last time, not skeletons. `HomePage` writes what it
+shows (titles, sources, image URLs; no reader items) to `localStorage['skyreader-home-snapshot:<did>']`
+(`utils/homeSnapshot.ts`) once the live lanes settle, and on a cold start reads it synchronously
+and paints it until every store behind it has hydrated (saves and labels from the cache; rooms,
+collections and follows from their own loads), or 4s pass. A tile tapped meanwhile opens once its
+live lane is there. Random picks for the next start are drawn when the snapshot is written, so the
+live lane opens on the same tiles. Those tiles' pictures go into the `skyreader-card-images-v1`
+Cache API cache (`services/cardImages.ts`: CORS where the host allows it, opaque otherwise (at most
+24, refetched once a session), kept to exactly the snapshot's set), which the service worker answers image requests from; anything not in
+it goes to the network. `clearAllData` drops both.
+
 ### Label sync (read state, tags, progress, highlights)
 
 Two forward deltas, both in `itemLabels.svelte.ts`: `GET /api/reading/positions` for `read`, and
@@ -415,7 +428,8 @@ book's markup is already the text, so there is no Original view and no `PdfViewe
 pictures arrive as `<img data-epub-src>` (a path in the kept book), which `SavedReader` points at
 `savedAssetUrl` after sanitizing (`utils/epubContent.ts`); it's sanitized with no base URL, so the
 book's own `#epub-c…` links stay hash links, and `handleFootnoteClick` (`utils/footnoteNav.ts`, run by
-the link interception) jumps to them in place, turning the page in paged mode. A book opens paged
+the link interception) follows them in place: a note opens beside its marker
+(`utils/footnotePreview.ts`), a chapter or heading jumps, turning the page in paged mode. A book opens paged
 whatever the reader-wide `readerViewMode`; a switch made while reading it is remembered for that
 book alone (`utils/epubViewMode.ts`, `localStorage['skyreader-epub-view']`, keyed by rkey), so
 `SavedReader`'s toggles write there, not to the preference, for an EPUB. It shares
@@ -490,7 +504,8 @@ param is what makes a reload, a bookmark, a shared link and Forward-reopen work 
 on a cold load the hook rewrites the current entry to the bare list URL and pushes
 the reader's, so closing always lands on the container list. Resolution
 (`src/lib/utils/readerLink.ts`) goes saves → articles → documents, with an
-`at://` network fallback; an unresolvable key toasts and strips the param. The
+`at://` network fallback (and one built-in key first: `skyreader:welcome`, the
+welcome tour in `src/lib/content/welcome.ts`, an article with no save behind it, whose text is the docs page `docs-site/src/content/docs/welcome.md` bundled at build time and rendered with marked); an unresolvable key toasts and strips the param. The
 hook only gives up (network fallback, then toast) once `appManager.phase` reaches
 `ready`/`error` — `isInitialized` is already true all through `refreshing`, which
 is exactly when the sync that supplies a feed article is still running.

@@ -29,6 +29,9 @@ import type {
   ArticleMentions,
   MentionLaneEntry,
   CommunityHighlightNote,
+  SaveWatch,
+  PaperCitations,
+  WatchRefusal,
   SembleContext,
   SocialDocument,
   RoomInfo,
@@ -264,12 +267,15 @@ export class ApiError extends Error {
   status: number;
   /** The body's machine-readable `code`, when it carries one. */
   code?: string;
+  /** The save a 409 `already_saved` names. */
+  rkey?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, rkey?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.rkey = rkey;
   }
 }
 
@@ -721,6 +727,8 @@ export interface ExtractedArticle {
   contentType?: 'pdf' | 'epub';
   /** The DOI the page named in its <head> (citation_doi and kin), if any. */
   doi?: string | null;
+  /** Where the URL's redirects ended, when that wasn't the URL itself. */
+  finalUrl?: string | null;
 }
 
 // How many times a single request transparently retries a transient
@@ -925,7 +933,10 @@ class ApiClient {
       throw new ApiError(
         (error as { error: string }).error || `HTTP ${response.status}`,
         response.status,
-        (error as { code?: string }).code
+        (error as { code?: string }).code,
+        typeof (error as { rkey?: unknown }).rkey === 'string'
+          ? (error as { rkey: string }).rkey
+          : undefined
       );
     }
 
@@ -1760,6 +1771,65 @@ class ApiClient {
     });
   }
 
+  // --- Watch for updates on saves (routes/save-watches.ts) ---
+
+  /** The works citing the paper with this DOI (OpenAlex, cached a week server-side). */
+  async getPaperCitations(doi: string): Promise<PaperCitations> {
+    return this.fetch(`/api/papers/citations?doi=${encodeURIComponent(doi)}`);
+  }
+
+  async getSaveWatches(): Promise<{ items: SaveWatch[]; limit: number }> {
+    return this.fetch('/api/saved/watches');
+  }
+
+  async setSaveWatches(
+    rkeys: string[],
+    watch: boolean
+  ): Promise<{
+    watched: string[];
+    refused: { rkey: string; reason: WatchRefusal }[];
+    limit: number;
+  }> {
+    // The route takes 200 rkeys a call; a bigger selection goes in turns.
+    const out = {
+      watched: [] as string[],
+      refused: [] as { rkey: string; reason: WatchRefusal }[],
+      limit: 0,
+    };
+    for (let i = 0; i < rkeys.length; i += 200) {
+      const res: {
+        watched: string[];
+        refused: { rkey: string; reason: WatchRefusal }[];
+        limit: number;
+      } = await this.fetch('/api/saved/watches', {
+        method: 'POST',
+        body: JSON.stringify({ rkeys: rkeys.slice(i, i + 200), watch }),
+      });
+      out.watched.push(...res.watched);
+      out.refused.push(...res.refused);
+      out.limit = res.limit;
+    }
+    return out;
+  }
+
+  /** `until`: the newest update the reader was shown; later ones stay new. */
+  async markSaveWatchesSeen(rkeys: string[] | 'all', until?: number): Promise<void> {
+    if (rkeys === 'all') {
+      await this.fetch('/api/saved/watches/seen', {
+        method: 'POST',
+        body: JSON.stringify({ all: true, until }),
+      });
+      return;
+    }
+    // The route takes 200 rkeys a call.
+    for (let i = 0; i < rkeys.length; i += 200) {
+      await this.fetch('/api/saved/watches/seen', {
+        method: 'POST',
+        body: JSON.stringify({ rkeys: rkeys.slice(i, i + 200), until }),
+      });
+    }
+  }
+
   // --- The notification bell (routes/notifications.ts, routes/updates.ts) ---
 
   async getNotificationSeen(): Promise<{ ids: string[]; primed: boolean }> {
@@ -2211,6 +2281,8 @@ class ApiClient {
     linkblogDisabled: boolean;
     /** Show / Warn / Hide per content label (utils/contentLabels.ts); absent on an older server. */
     contentLabels?: Record<string, string>;
+    /** Whether unread counts show; absent on an older server. */
+    unreadCounts?: boolean;
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2221,11 +2293,13 @@ class ApiClient {
     pdsSyncEnabled?: boolean;
     /** The whole map: it replaces what the server holds. */
     contentLabels?: Record<string, string>;
+    unreadCounts?: boolean;
   }): Promise<{
     pdsSyncEnabled: boolean;
     lastPdsSyncSubscriptions: number | null;
     backing: SaveBacking;
     contentLabels?: Record<string, string>;
+    unreadCounts?: boolean;
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2451,6 +2525,14 @@ class ApiClient {
     });
   }
 
+  /** The real titles of up to 50 pages, keyed by the URL as sent. */
+  async pageTitles(urls: string[]): Promise<{ titles: Record<string, string>; pending: boolean }> {
+    return this.fetch('/api/page-titles', {
+      method: 'POST',
+      body: JSON.stringify({ urls }),
+    });
+  }
+
   // Reading Rooms (spike) — see docs/plans/READING_ROOMS_SPIKE.md
   async getRoom(uri: string): Promise<RoomInfo> {
     return this.fetch(`/api/rooms?uri=${encodeURIComponent(uri)}`);
@@ -2655,6 +2737,8 @@ class ApiClient {
       // The article this link was saved out of.
       savedFromUrl?: string;
       savedFromTitle?: string;
+      // Where the extraction's redirects ended: a tracking link is saved there.
+      finalUrl?: string;
     }
   ): Promise<{
     rkey: string;
@@ -2676,6 +2760,8 @@ class ApiClient {
     // save's own link).
     savedFromUrl?: string | null;
     savedFromTitle?: string | null;
+    // Set when `url` is the article a tracking link led to, not the link posted.
+    originalUrl?: string | null;
   }> {
     return this.fetch('/api/saved', {
       method: 'POST',
@@ -2728,6 +2814,10 @@ class ApiClient {
   // edit first. The newest-first list refresh stops at the first cached rkey, so
   // it can't see an older save whose body changed (an extension re-save); this
   // can. Store `next` and pass it back as `since`; `more` means another page.
+  async getSavedDois(): Promise<{ dois: { rkey: string; doi: string }[] }> {
+    return this.fetch('/api/saved/dois');
+  }
+
   async getSavedUpdates(since: number): Promise<{
     articles: SavedItem[];
     next: number;

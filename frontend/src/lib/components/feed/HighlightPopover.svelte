@@ -33,6 +33,9 @@
     onConnectOnSemble?: () => void;
     /** Inside an atworkplace workspace: hand this passage to another app there. */
     onSendTo?: () => void;
+    /** Save this highlight as an image: the passage drawn as a Bluesky text
+     *  shot is, as a file. Existing highlights only. */
+    onDownloadImage?: () => void;
     existingNote?: string;
     marginSaved?: boolean;
     // Which sub-view to open into: 'toolbar' (action buttons, the default) or
@@ -49,6 +52,12 @@
      *  paragraph (or back) before highlighting. Without it, no steps. */
     onSelectionUnit?: (unit: SelectionUnit) => void;
     selectionUnit?: SelectionUnit;
+    /** Other readers' passages under this highlight, where nothing else leads
+     *  to them (no margin): a row each, naming them, that opens their card. */
+    alsoHighlightedBy?: { label: string; open: () => void }[];
+    /** A highlight from an earlier reading: when, and "Still matters", which
+     *  marks it into this reading too (utils/readings.ts). */
+    fromReading?: { label: string; markedAgain: boolean; onToggle: () => void };
     onClose: () => void;
   }
 
@@ -65,12 +74,15 @@
     onPostToBluesky,
     onConnectOnSemble,
     onSendTo,
+    onDownloadImage,
     existingNote = '',
     marginSaved = false,
     initialView = 'toolbar',
     onNote,
     onSelectionUnit,
     selectionUnit = 'word',
+    alsoHighlightedBy,
+    fromReading,
     onClose,
   }: Props = $props();
 
@@ -101,9 +113,31 @@
   // handle. A fresh selection has no handles, so it keeps the tight gap.
   const gap = untrack(() => (mode === 'create' ? 4 : 26));
 
+  // The gap is vertical clearance for the grab handles; sideways, the bar only
+  // needs to stay off the screen's edge, so a phone gets nearly its full width.
+  const EDGE = 8;
+
+  // An existing highlight's bar that still won't fit on one row (a narrow
+  // phone, or an extra action) drops the note's label before it wraps.
+  let compact = $state(false);
+
+  function toolbarWraps(el: HTMLElement): boolean {
+    const buttons = el.querySelectorAll<HTMLElement>(':scope > .popover-btn');
+    if (buttons.length < 2) return false;
+    return buttons[buttons.length - 1].offsetTop > buttons[0].offsetTop;
+  }
+
   function positionMenu() {
     if (!menuEl) return;
-    positionFloating(currentAnchorRect(), menuEl, { gap, align: 'center' });
+    // Measured from the left edge, as positionFloating does: a fixed element
+    // shrinks to the room right of where it sits.
+    menuEl.style.left = '0px';
+    if (!compact && view === 'toolbar' && mode === 'remove' && toolbarWraps(menuEl)) {
+      compact = true;
+      void tick().then(positionMenu);
+      return;
+    }
+    positionFloating(currentAnchorRect(), menuEl, { gap, edge: EDGE, align: 'center' });
   }
 
   // The on-screen keyboard (raised by focusing the note editor) shrinks the
@@ -158,6 +192,7 @@
     if (getAnchorRect) {
       stopFollowing = followAnchor(() => menuEl, getAnchorRect, {
         gap,
+        edge: EDGE,
         align: 'center',
         onLost: () => {
           if (view === 'toolbar') onClose();
@@ -202,6 +237,8 @@
   class:note-view={view === 'note'}
   class:read-view={view === 'toolbar' && mode === 'view'}
   class:with-steps={view === 'toolbar' && mode === 'create' && !!onSelectionUnit}
+  class:edit-toolbar={view === 'toolbar' && mode === 'remove'}
+  class:compact
   style="position: fixed; z-index: 200;"
   bind:this={menuEl}
   onclick={(e) => e.stopPropagation()}
@@ -483,7 +520,20 @@
         <Icon name="send" size={20} />
       </button>
     {/if}
-    {#if onSaveNote || onQuoteToShare || onSaveToMargin || onPostToBluesky || onConnectOnSemble || onSendTo}
+    {#if onDownloadImage}
+      <button
+        class="popover-btn icon-only"
+        use:tooltip={'Download as image'}
+        aria-label="Download as image"
+        onclick={() => {
+          onDownloadImage?.();
+          onClose();
+        }}
+      >
+        <Icon name="download" size={20} />
+      </button>
+    {/if}
+    {#if onSaveNote || onQuoteToShare || onSaveToMargin || onPostToBluesky || onConnectOnSemble || onSendTo || onDownloadImage}
       <span class="divider" aria-hidden="true"></span>
     {/if}
     <!-- Trash, not ✕: an ✕ on a floating bar reads as "close this bar". -->
@@ -498,6 +548,25 @@
     >
       <Icon name="trash" size={20} />
     </button>
+    {#if fromReading}
+      <div class="from-reading">
+        <span>{fromReading.label}</span>
+        <button
+          class="still-matters"
+          class:on={fromReading.markedAgain}
+          aria-pressed={fromReading.markedAgain}
+          onclick={fromReading.onToggle}
+        >
+          {#if fromReading.markedAgain}<Icon name="check" size={13} />{/if}
+          Still matters
+        </button>
+      </div>
+    {/if}
+    {#each alsoHighlightedBy ?? [] as row, i (i)}
+      <button class="also-highlighted" onclick={row.open}>
+        Also highlighted by <span class="also-names">{row.label}</span>
+      </button>
+    {/each}
   {/if}
 </div>
 
@@ -528,6 +597,114 @@
     gap: 0.5rem;
     padding: 0.5rem;
     width: 19rem;
+  }
+
+  /* An existing highlight's bar: one row whenever it can be (the note's label
+     goes first, see `compact`), and only then a second, rather than running
+     off the edge. */
+  .highlight-popover.edit-toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: calc(100vw - 1rem);
+  }
+
+  /* Other readers' marks under this one: a quiet line under the bar, in the
+     muted ink their pencil marks are drawn in. */
+  .also-highlighted {
+    /* A full row that doesn't widen the bar past its buttons. */
+    flex-basis: 100%;
+    width: 0;
+    min-width: 100%;
+    margin-top: 0.125rem;
+    padding: 0.5rem 0.5rem 0.375rem;
+    border: none;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0 0 var(--btn-radius) var(--btn-radius);
+    background: none;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* An earlier reading's mark: when it was, and the one thing to do about it
+     now. Same quiet row as "Also highlighted by". */
+  .from-reading {
+    flex-basis: 100%;
+    width: 0;
+    min-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.125rem;
+    padding: 0.375rem 0.25rem 0.125rem 0.5rem;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .still-matters {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .still-matters:hover {
+    background: var(--color-bg-secondary);
+  }
+
+  .still-matters.on {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .still-matters:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .also-highlighted + .also-highlighted {
+    margin-top: 0;
+  }
+
+  .also-highlighted:hover {
+    color: var(--color-text);
+  }
+
+  .also-highlighted:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .also-names {
+    color: var(--color-text);
+    font-weight: 500;
+  }
+
+  @media (pointer: coarse) {
+    .also-highlighted {
+      min-height: 2.75rem;
+    }
+  }
+
+  .highlight-popover.compact .popover-btn.labeled {
+    width: var(--btn-size);
+    padding: 0;
+  }
+
+  .highlight-popover.compact .btn-label {
+    display: none;
   }
 
   /* A fresh selection's toolbar: the steps, then Highlight, as on touch. */

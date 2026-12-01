@@ -34,6 +34,10 @@
   import { SHELF_KIND_LABEL, shelfKind } from '$lib/utils/shelf';
   import LibraryChip from '$lib/components/library/LibraryChip.svelte';
   import ConnectionsBadge from '$lib/components/library/ConnectionsBadge.svelte';
+  import WatchBadge from '$lib/components/library/WatchBadge.svelte';
+  import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
+  import { resurfaceStore } from '$lib/stores/resurface.svelte';
+  import { resurfaceMenuLabel } from '$lib/utils/resurface';
   import SelectCheck from '$lib/components/library/SelectCheck.svelte';
   import { saveForRow } from '$lib/stores/librarySelection.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
@@ -584,6 +588,9 @@
   let shelfSave = $derived(saveForRow(displayItem));
   let onShelf = $derived(shelfSave ? shelfStore.isOnShelf(shelfSave) : false);
   let newConnections = $derived(shelfSave ? savedConnectionsStore.unseen(shelfSave.rkey) : 0);
+  let watchUpdates = $derived(shelfSave ? savedWatchesStore.unseen(shelfSave.rkey) : 0);
+  let watching = $derived(shelfSave ? savedWatchesStore.isWatched(shelfSave.rkey) : false);
+  let comesBack = $derived(shelfSave ? resurfaceStore.get(shelfSave) : null);
 
   let popoverMenuItems = $derived.by(() => {
     const items: {
@@ -624,6 +631,20 @@
           onclick: () => shelfStore.openPicker(save),
         });
       }
+      if (auth.user && !auth.isGuest && save.url) {
+        items.push({
+          label: watching ? 'Stop watching' : 'Watch for updates',
+          icon: 'bell',
+          active: watching,
+          onclick: () => void savedWatchesStore.setWatching([save.rkey], !watching),
+        });
+      }
+      items.push({
+        label: resurfaceMenuLabel(comesBack, Date.now()),
+        icon: 'clock',
+        active: Boolean(comesBack),
+        onclick: () => resurfaceStore.openFor(save),
+      });
     }
     items.push({
       label: 'Tag',
@@ -780,6 +801,9 @@
             {/if}
             {#if newConnections > 0}
               <ConnectionsBadge count={newConnections} />
+            {/if}
+            {#if watchUpdates > 0}
+              <WatchBadge count={watchUpdates} />
             {/if}
             {#if onShelf}
               <LibraryChip label="On Shelf" title="Also on your Shelf" />

@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { seedFollowLinks, seedSavedArticle } from './seed';
+import { addToHome } from './home';
 
 // From your follows (docs/plans/FOLLOWS_LINKS_PLAN.md) is a source, not a page:
 // the links your Bluesky follows share arrive as rows of a channel, read and
@@ -156,6 +157,7 @@ test.describe('From your follows', () => {
     // A library to draw lanes from; an empty one gets the first-run Home instead.
     await seedSavedArticle(testUser, { url: 'https://example.com/saved', title: 'A Saved Piece' });
     await authedPage.goto('/home');
+    await addToHome(authedPage, 'Shared by people you follow');
     await expect(
       authedPage.getByRole('heading', { name: 'Shared by people you follow' })
     ).toBeVisible({ timeout: 15_000 });
@@ -183,14 +185,23 @@ test.describe('From your follows', () => {
     // An account from before the feature: saves, lanes, no timeline permission.
     await seedSavedArticle(testUser, { url: 'https://example.com/saved', title: 'A Saved Piece' });
     await authedPage.goto('/home');
+    // Off Home until added: Show more previews the ask, without "Not now".
+    await authedPage
+      .getByRole('region', { name: 'More for Home' })
+      .getByRole('button', { name: /^Show more/ })
+      .click({ timeout: 15_000 });
     const ask = authedPage.getByRole('region', { name: 'New: links from people you follow' });
     await expect(ask).toBeVisible({ timeout: 15_000 });
+    await expect(ask.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+    await addToHome(authedPage, 'Shared by people you follow');
+    await expect(ask).toBeVisible();
     await expect(ask.getByRole('button', { name: 'Allow access' })).toBeVisible();
     await expect(authedPage.getByText('A Saved Piece').first()).toBeVisible();
 
-    // "Not now" hides the section; it stays hidden on the next visit.
+    // "Not now" hides the section (back under the open Show more, without its
+    // own "Not now"); it stays off Home on the next visit.
     await ask.getByRole('button', { name: 'Not now' }).click();
-    await expect(ask).toHaveCount(0);
+    await expect(ask.getByRole('button', { name: 'Not now' })).toHaveCount(0);
     await authedPage.reload();
     await expect(authedPage.getByText('A Saved Piece').first()).toBeVisible({ timeout: 15_000 });
     await expect(ask).toHaveCount(0);
@@ -217,7 +228,6 @@ test.describe('From your follows', () => {
     await expect(follows.getByText('First Read')).toBeVisible({ timeout: 15_000 });
     await expect(follows.getByText('Maya Ortiz shared this')).toBeVisible();
     await expect(follows.getByText('“Start with this one.”')).toBeVisible();
-    await expect(authedPage.getByRole('button', { name: 'Add a site or RSS feed' })).toBeVisible();
   });
 
   test("leads an article's Discussion with the people you follow", async ({

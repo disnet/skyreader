@@ -1,5 +1,5 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { ARTICLE_TEXT_CHARS } from '../src/services/mcp/tools';
 import { ARTICLE_WINDOW_PER_FEED } from '../src/config/window';
@@ -93,9 +93,9 @@ function cookiesFrom(response: Response, existing = ''): string {
 /** The whole dance: register, consent, exchange. Returns an access token for `user`. */
 async function connect(
   user: User,
-  { push = false }: { push?: boolean } = {}
+  { push = false, clientId: given }: { push?: boolean; clientId?: string } = {}
 ): Promise<{ accessToken: string; refreshToken: string; clientId: string }> {
-  const clientId = await registerClient();
+  const clientId = given ?? (await registerClient());
   const { url, verifier } = await authorizeUrl(clientId);
   const sessionCookie = `session_id=${user.session}`;
   const consent = await call(url, { headers: { Cookie: sessionCookie } });
@@ -542,6 +542,31 @@ describe('MCP server', () => {
     const notYours = await tool(accessToken, 'get_feed_item', { itemId: secret });
     expect(notYours.isError).toBe(true);
     expect((await tool(accessToken, 'get_feed_item', {})).isError).toBe(true);
+
+    // By feed and guid, as a prompt opened from the article names it.
+    const byKey = await tool(accessToken, 'get_feed_item', {
+      feedUrl: news,
+      guid: `n1-${user.did}`,
+    });
+    expect(byKey.structuredContent).toMatchObject({ itemId: n1, source: 'My News' });
+    const nullId = await tool(accessToken, 'get_feed_item', {
+      itemId: null,
+      feedUrl: news,
+      guid: `n1-${user.did}`,
+    });
+    expect(nullId.structuredContent).toMatchObject({ itemId: n1 });
+    const theirsByKey = await tool(accessToken, 'get_feed_item', {
+      feedUrl: theirs,
+      guid: `t1-${user.did}`,
+    });
+    expect(theirsByKey.isError).toBe(true);
+    // A guid alone, or one from another feed, finds nothing.
+    expect((await tool(accessToken, 'get_feed_item', { guid: `n1-${user.did}` })).isError).toBe(
+      true
+    );
+    expect(
+      (await tool(accessToken, 'get_feed_item', { feedUrl: blog, guid: `n1-${user.did}` })).isError
+    ).toBe(true);
   });
 
   it('counts unread across many feeds within each feed’s window, and reads a stored body', async () => {
@@ -1218,6 +1243,43 @@ describe('MCP connections in Settings', () => {
     expect(
       ((await (await settings(user)).json()) as { connections: unknown[] }).connections
     ).toEqual([]);
+  });
+
+  describe('an app that names itself by a metadata URL', () => {
+    const CIMD_CLIENT = 'https://cimd.example/oauth/client.json';
+    afterEach(() => vi.restoreAllMocks());
+
+    function serveMetadata() {
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url !== CIMD_CLIENT) return realFetch(input, init);
+        return Response.json({
+          client_id: CIMD_CLIENT,
+          client_name: 'Metadata App',
+          redirect_uris: [REDIRECT_URI],
+          token_endpoint_auth_method: 'none',
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+        });
+      });
+    }
+
+    it('replaces its earlier connection when it reconnects, so unticking posting sticks', async () => {
+      serveMetadata();
+      const user = await createUser();
+      const first = await connect(user, { clientId: CIMD_CLIENT, push: true });
+      const second = await connect(user, { clientId: CIMD_CLIENT });
+
+      const { connections } = (await (await settings(user)).json()) as {
+        connections: { name: string; canPost: boolean }[];
+      };
+      expect(connections).toHaveLength(1);
+      expect(connections[0]).toMatchObject({ name: 'Metadata App', canPost: false });
+      expect((await rpc(first.accessToken, 'tools/list')).status).toBe(401);
+      expect((await rpc(second.accessToken, 'tools/list')).status).toBe(200);
+    });
   });
 });
 

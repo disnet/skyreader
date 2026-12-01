@@ -95,8 +95,10 @@ export async function seedTestUser(): Promise<TestUser> {
   const futureExpiryMs = Date.now() + 30 * 24 * 60 * 60 * 1000; // 30 days from now (milliseconds, matching Date.now())
 
   await execD1([
-    // Insert user (pds_url is NOT NULL, timestamps are unix integers)
-    `INSERT OR REPLACE INTO users (did, handle, pds_url, created_at, updated_at) VALUES ('${did}', '${handle}', 'https://bsky.social', ${now}, ${now})`,
+    // Insert user (pds_url is NOT NULL, timestamps are unix integers). Unread
+    // counts on, as every account from before the setting has them; a test of a
+    // new account's default turns them off itself.
+    `INSERT OR REPLACE INTO users (did, handle, pds_url, created_at, updated_at, unread_counts) VALUES ('${did}', '${handle}', 'https://bsky.social', ${now}, ${now}, 1)`,
     // Insert session — columns: session_id, did, handle, pds_url, access_token,
     // refresh_token, dpop_private_key, expires_at, created_at
     `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token, dpop_private_key, expires_at, created_at) VALUES ('${sessionId}', '${did}', '${handle}', 'https://bsky.social', 'test-access-token', 'test-refresh-token', '{}', ${futureExpiryMs}, ${now})`,

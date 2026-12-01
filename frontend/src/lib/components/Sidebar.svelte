@@ -42,6 +42,7 @@
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { isSavesChannel } from '$lib/utils/savesChannel';
   import { canUseSearch } from '$lib/utils/search';
   import { searchStore } from '$lib/stores/search.svelte';
 
@@ -74,6 +75,7 @@
       closeViewContextMenu();
     }
     collectionMenu = null;
+    feedsMenu = null;
     if (feedContextMenu) {
       closeFeedContextMenu();
     }
@@ -84,6 +86,7 @@
       if (viewContextMenu) closeViewContextMenu();
       if (feedContextMenu) closeFeedContextMenu();
       collectionMenu = null;
+      feedsMenu = null;
       channelDrag.cancel();
       collectionDrag.cancel();
     }
@@ -119,6 +122,9 @@
   });
 
   let totalUnread = $derived(unreadCounts.totalArticles + unreadCounts.totalSocial);
+  // The reader can turn unread counts off (Settings › Reading). The numbers
+  // still drive "only unread" filtering; only their display goes.
+  let showCounts = $derived(preferences.showUnreadCounts);
 
   // Current filter from URL. Feed filters are active on /feeds, saved on /saved;
   // a channel (?view=) can live under either base depending on its mode.
@@ -317,6 +323,33 @@
   });
   let dragging = $derived(channelDrag.active || collectionDrag.active);
 
+  // Feeds' own menu (right-click, or a long press on touch): turns unread counts on or
+  // off from beside the numbers, not only from Settings.
+  let feedsMenu = $state<{ x: number; y: number } | null>(null);
+  let feedsLongPress: ReturnType<typeof setTimeout> | null = null;
+  let feedsLongPressed = false;
+
+  function handleFeedsTouchStart(e: TouchEvent) {
+    feedsLongPressed = false;
+    const touch = e.touches[0];
+    feedsLongPress = setTimeout(() => {
+      feedsLongPressed = true;
+      feedsMenu = { x: touch.clientX, y: touch.clientY };
+    }, 500);
+  }
+
+  function handleFeedsTouchEnd(e: TouchEvent) {
+    if (feedsLongPress) clearTimeout(feedsLongPress);
+    feedsLongPress = null;
+    // The long press opened the menu; don't let the lift open Feeds too.
+    if (feedsLongPressed) e.preventDefault();
+  }
+
+  function handleFeedsTouchMove() {
+    if (feedsLongPress) clearTimeout(feedsLongPress);
+    feedsLongPress = null;
+  }
+
   let collectionMenu = $state<{ x: number; y: number; id: string } | null>(null);
   let collectionLongPress: ReturnType<typeof setTimeout> | null = null;
   let collectionLongPressed = false;
@@ -455,11 +488,21 @@
 
     <!-- Feeds: every followed source's river -->
     <div class="nav-row" class:active={currentFilter().type === 'all'}>
-      <button class="nav-row-main" onclick={() => selectFilter('all')}>
+      <button
+        class="nav-row-main"
+        onclick={() => selectFilter('all')}
+        oncontextmenu={(e) => {
+          e.preventDefault();
+          feedsMenu = { x: e.clientX, y: e.clientY };
+        }}
+        ontouchstart={handleFeedsTouchStart}
+        ontouchend={handleFeedsTouchEnd}
+        ontouchmove={handleFeedsTouchMove}
+      >
         <span class="nav-icon"><Icon name="inbox" /></span>
         <span class="nav-label">Feeds</span>
       </button>
-      {#if totalUnread > 0}
+      {#if showCounts && totalUnread > 0}
         <span class="nav-count">{totalUnread}</span>
       {/if}
     </div>
@@ -568,7 +611,9 @@
                 onMoveKey={(delta) => view.id != null && moveChannelStep(view.id, delta)}
                 isActive={currentFilter().type === 'view' && currentFilter().id === view.uuid}
                 isRenaming={renamingViewId === view.id}
-                unreadCount={view.id != null ? (unreadCounts.channelCounts.get(view.id) ?? 0) : 0}
+                unreadCount={view.id != null && (showCounts || isSavesChannel(view))
+                  ? (unreadCounts.channelCounts.get(view.id) ?? 0)
+                  : 0}
                 onSelect={() => selectFilter('view', view.uuid)}
                 onContextMenu={(e) => view.id != null && handleViewContextMenu(e, view.id)}
                 onTouchStart={(e) => view.id != null && handleViewTouchStart(e, view.id)}
@@ -776,7 +821,7 @@
                 <Icon name="folder" size={14} />
                 <span class="category-label">{cat.name}</span>
               </button>
-              {#if cat.unreadCount > 0}
+              {#if showCounts && cat.unreadCount > 0}
                 <span class="category-count">{cat.unreadCount}</span>
               {/if}
             </div>
@@ -791,7 +836,7 @@
                   {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
                     <FeedItem
                       subscription={sub}
-                      unreadCount={subUnread}
+                      unreadCount={showCounts ? subUnread : 0}
                       isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
                       {hasError}
                       errorMessage={status?.errorMessage ?? ''}
@@ -818,7 +863,7 @@
           {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
             <FeedItem
               subscription={sub}
-              unreadCount={subUnread}
+              unreadCount={showCounts ? subUnread : 0}
               isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
               {hasError}
               errorMessage={status?.errorMessage ?? ''}
@@ -872,6 +917,21 @@
       }
     : undefined}
 />
+
+{#if feedsMenu}
+  <ContextMenu
+    x={feedsMenu.x}
+    y={feedsMenu.y}
+    actions={[
+      {
+        label: showCounts ? 'Hide unread counts' : 'Show unread counts',
+        icon: 'list',
+        run: () => preferences.setUnreadCounts(!showCounts),
+      },
+    ]}
+    onClose={() => (feedsMenu = null)}
+  />
+{/if}
 
 {#if collectionMenu}
   {@const id = collectionMenu.id}

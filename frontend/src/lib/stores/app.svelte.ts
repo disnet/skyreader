@@ -208,8 +208,8 @@ function createAppManager() {
         // then reconcile prunes any local share the (complete) pull says is gone.
         ['linkblog', myLinkblogStore.load(true).then(() => linkblogStore.reconcile())],
         ['recommends', recommendsStore.load()],
-        // Content-label choices are account-wide; this device holds a cached copy.
-        ['contentLabels', preferences.syncContentLabels()],
+        // Content-label and unread-count choices are account-wide; this device holds a cached copy.
+        ['accountSettings', preferences.syncAccountSettings()],
       ];
       const storeLoads = Promise.allSettled(loads.map(([, p]) => p));
 
