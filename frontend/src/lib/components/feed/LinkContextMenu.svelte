@@ -1,5 +1,13 @@
 <script lang="ts" module>
-  import type { IntegrationStatus } from '$lib/types';
+  import { SvelteMap } from 'svelte/reactivity';
+  import type { IntegrationStatus, SavedItem as Saved } from '$lib/types';
+  import type { SaveFetchFailure } from '$lib/utils/saveAnywhere';
+
+  // Saves started from a link menu and still on their way, by URL. The menu
+  // closes as a save starts, and the row lands only once the page is fetched,
+  // so a menu opened again on the link meanwhile waits on this one (Saving…,
+  // and Add to Desk) rather than starting a second.
+  const pendingSaves = new SvelteMap<string, Promise<Saved & { fetchFailed?: SaveFetchFailure }>>();
 
   // Which of Semble and Margin this session may read, asked once a page load:
   // a membership lookup without the scope answers 403, and that raises the
@@ -10,10 +18,12 @@
 
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
+  import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import SaveToLibraryPanel from '$lib/components/shelf/SaveToLibraryPanel.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { linkTitleHint } from '$lib/utils/articleLinks';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
@@ -27,6 +37,12 @@
   import { api, UrlSaveLimitError } from '$lib/services/api';
   import { saveLimitLine } from '$lib/utils/limitCopy';
   import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
+  import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
+  import { DESK_FULL_LINE, DESK_LIMIT, type DeskEntry } from '$lib/utils/desk';
+  import { savedItemDisplayKey, savedItemLabelKeys } from '$lib/utils/dailyMagazine';
+  import { openKeyInReader } from '$lib/utils/openInReader';
+  import { readerUrl } from '$lib/utils/readerLink';
+  import type { SavedItem } from '$lib/types';
 
   interface Props {
     url: string;
@@ -36,6 +52,9 @@
      *  cited link appears in, or the save a New connections tile is about.
      *  Absent where there's nothing to connect from. */
     connectFrom?: SembleConnectionSource;
+    /** The article this link sits in, kept on a save made from here as where it
+     *  came from ("From …"). Absent where the link isn't in an article. */
+    savedFrom?: { url: string; title?: string };
     /** The menu item's wording; "Connect on Semble…" by default. */
     connectLabel?: string;
     onClose: () => void;
@@ -46,6 +65,7 @@
     linkText,
     anchorRect,
     connectFrom,
+    savedFrom,
     connectLabel = 'Connect on Semble…',
     onClose,
   }: Props = $props();
@@ -84,19 +104,18 @@
     }
   });
 
-  let canSave = $derived(!!webUrl && !auth.isGuest);
+  let canSave = $derived(!!webUrl);
   let alreadySaved = $derived(canSave && savesStore.isSaved(url));
+  let saving = $derived(canSave && !alreadySaved && pendingSaves.has(url));
+  // Not for a link back to the article it sits in (a footer permalink): that's
+  // already open.
+  let canOpenSave = $derived(alreadySaved && !(savedFrom?.url && sameArticle(url, savedFrom.url)));
 
-  // Save turns the menu into the reader's Save panel (Shelf, collections,
-  // Remove), the one the feed card's and the reader's Save buttons open, in
-  // the same box: Back returns to the link's actions.
+  // Edit save… turns the menu into the reader's Save panel (Shelf,
+  // collections, Remove), the one the feed card's and the reader's Save buttons
+  // open, in the same box: Back returns to the link's actions.
   let panelOpen = $state(false);
-  // Save was pressed and its row hasn't landed: the panel says "Saving…".
-  let saving = $state(false);
   let panelSave = $derived(panelOpen ? savesStore.find(url) : undefined);
-  // For picks made before the save lands; read only while the panel is up.
-  let landingKey = $derived(panelOpen ? url : undefined);
-
   // Where a saved link is kept, for the header's quiet status line.
   let savedRow = $derived(alreadySaved && !panelOpen ? savesStore.find(url) : undefined);
   let keptLine = $derived.by(() => {
@@ -147,16 +166,35 @@
       // Two cards for one page can sit in the same collection: count it once.
       const collections = new Set(res.memberships.map((m) => m.collectionUri)).size;
       stored[kind] = res.items.length > 0 ? { collections } : null;
-      // A longer row can widen the menu past the screen's edge. Only then is
-      // it moved: the reader may be reaching for a row.
-      requestAnimationFrame(() => {
-        const right = menuEl?.getBoundingClientRect().right ?? 0;
-        if (!panelOpen && right > window.innerWidth - 8) positionMenu(false);
-      });
     } catch {
       // Left unknown: the row offers to save, and the picker reads it again.
     }
   }
+  // The Desk (stores/desk.svelte.ts) names a piece by its reader key, and only
+  // a save resolves from a key after a reload, so a link goes on the Desk as a
+  // save: saved first when it isn't yet, then put on.
+  // The Desk row already holding this page, under any of its save's keys: the
+  // reader puts a piece on under the key it opened it by (a feed article's guid,
+  // say), not always the save's.
+  let deskKey = $derived.by(() => {
+    const save = canSave ? savesStore.find(url) : undefined;
+    if (!save) return null;
+    const aliases = new Set(savedItemLabelKeys(save));
+    const entry = deskStore.entries.find(
+      (e) => aliases.has(e.key) || e.progressKeys.some((k) => aliases.has(k))
+    );
+    return entry?.key ?? null;
+  });
+  let onDesk = $derived(deskKey !== null);
+  let deskFull = $derived(!onDesk && deskStore.entries.length >= DESK_LIMIT);
+
+  function deskEntryForSave(save: SavedItem, source: string): DeskEntry {
+    return deskEntryFor(
+      { type: 'saved', item: save, key: savedItemDisplayKey(save) },
+      save.domain?.replace(/^www\./, '') || source
+    );
+  }
+
   // A connection is written from the reader's account, as every other way into
   // the dialog requires; between two web pages (a document can fall back to a
   // bare path); and a page can't be connected to itself.
@@ -175,21 +213,33 @@
 
   // Link text makes a fallback title for a save whose page can't be fetched,
   // but only when it reads like one: not a bare URL, not "here" or "this".
-  function titleHint(text: string): string | undefined {
-    const t = text.trim();
-    if (t.length < 12 || /^(https?:\/\/|www\.)/i.test(t)) return undefined;
-    return t;
-  }
+  const titleHint = linkTitleHint;
 
-  // Save, then show the Save panel in the menu's place; a saved link opens
-  // it straight away, to file it or take it out.
-  function handleOpenPanel() {
+  // A saved link opens the Save panel in the menu's place, to file it or take
+  // it out; an unsaved one is saved and the menu closes, the toast saying when
+  // it's there.
+  function handleSave() {
     // Copy link is about to close the menu: a panel opened now would go with it.
     if (copyState === 'copied') return;
+    if (!alreadySaved) {
+      if (!saving) save();
+      closePanel();
+      return;
+    }
     panelOpen = true;
-    // A save still on its way (Back, then Save again) is the same save.
-    if (!alreadySaved && !saving) save();
     void tick().then(() => positionMenu(false));
+  }
+
+  // A link already in the Library opens its save in the reader: over the
+  // reader that's up, or the page's list, else under the Queue (a page with no
+  // reader of its own, or the search overlay's).
+  function handleOpenInReader() {
+    if (copyState === 'copied') return;
+    const save = savesStore.find(url);
+    if (!save) return;
+    const key = savedItemDisplayKey(save);
+    closePanel();
+    if (!openKeyInReader(key)) void goto(readerUrl(new URL('/saved', location.origin), key));
   }
 
   // Back to the link's actions; a save made on the way stays made.
@@ -198,34 +248,31 @@
     void tick().then(() => positionMenu());
   }
 
-  // The props are read up front, as in handleCollect: once the menu or panel
-  // closes, the host clears its state and they throw.
+  // The props are read up front, as in handleCollect: once the menu closes,
+  // the host clears its state and they throw.
   function save() {
     const saveUrl = url;
     const title = titleHint(linkText);
-    const settle = () => toastStore.add('');
-    saving = true;
-    savesStore
-      .saveFromUrl(saveUrl, { title })
+    const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
+    const id = toastStore.add('Saving to your Queue…');
+    const pending = savesStore.saveFromUrl(saveUrl, { title, from });
+    pendingSaves.set(saveUrl, pending);
+    pending.finally(() => pendingSaves.delete(saveUrl)).catch(() => {});
+    pending
       .then((saved) => {
         // Only the link was kept: say so, and offer the way to the full text.
         if (saved.fetchFailed) {
           toastStore.update(
-            settle(),
+            id,
             'success',
             failedSaveLine(saved.fetchFailed),
             extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
           );
-        } else if (destroyed) {
-          // The panel that would have said so is gone.
-          toastStore.update(settle(), 'success', 'Saved to your Queue');
+        } else {
+          toastStore.update(id, 'success', 'Saved to your Queue');
         }
       })
       .catch((err) => {
-        // The panel goes with the save; the link's actions, if that's where the
-        // reader went back to, stay.
-        if (panelOpen) closePanel();
-        const id = settle();
         // The monthly save cap has a reason and a way out, so it says so
         // instead of hiding behind a generic failure.
         if (err instanceof UrlSaveLimitError) {
@@ -236,9 +283,71 @@
           return;
         }
         toastStore.update(id, 'error', 'Failed to save article');
+      });
+  }
+
+  // Put the link on the Desk, saving it first when it isn't saved; or take it
+  // off. The menu closes at once: a save can take a few seconds, and the toast
+  // says when it's there. Props are read up front, as in save().
+  function handleDesk() {
+    if (copyState === 'copied') return;
+    if (onDesk && deskKey) {
+      deskStore.remove(deskKey);
+      closePanel();
+      return;
+    }
+    if (deskFull) {
+      toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
+      return;
+    }
+    const saveUrl = url;
+    const source = host;
+    const existing = savesStore.find(saveUrl);
+    if (existing) {
+      const added = deskStore.add(deskEntryForSave(existing, source));
+      closePanel();
+      if (added) toastStore.update(toastStore.add(''), 'success', 'Added to your Desk');
+      return;
+    }
+    const title = titleHint(linkText);
+    const from = savedFrom?.url ? { url: savedFrom.url, title: savedFrom.title } : undefined;
+    // Saved from a link menu a moment ago and still on its way: that's this save.
+    const waiting = pendingSaves.get(saveUrl);
+    closePanel();
+    const id = toastStore.add('Saving to your Desk…');
+    (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
+      .then((saved) => {
+        const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
+        const added = row ? deskStore.add(deskEntryForSave(row, source)) : false;
+        if (saved.fetchFailed) {
+          toastStore.update(
+            id,
+            'success',
+            failedSaveLine(saved.fetchFailed),
+            extensionCanHelp(saved.fetchFailed) ? blockedSaveAction() : undefined
+          );
+        } else {
+          toastStore.update(
+            id,
+            'success',
+            added ? 'Saved and added to your Desk' : 'Saved to your Queue'
+          );
+        }
       })
-      .finally(() => {
-        saving = false;
+      .catch((err) => {
+        // The save that was already under way says why it failed.
+        if (waiting) {
+          toastStore.remove(id);
+          return;
+        }
+        if (err instanceof UrlSaveLimitError) {
+          toastStore.update(id, 'error', saveLimitLine(err.limit, err.resetsAt), {
+            label: 'Become a Supporter',
+            href: '/supporter',
+          });
+          return;
+        }
+        toastStore.update(id, 'error', 'Failed to save article');
       });
   }
 
@@ -254,7 +363,7 @@
   // Unsaved some other way while the panel is up (another device): nothing
   // left to file.
   $effect(() => {
-    if (panelOpen && !saving && !panelSave) closePanel();
+    if (panelOpen && !panelSave) closePanel();
   });
 
   // While the panel is up, its keys are its own: j/k mustn't move the page.
@@ -306,9 +415,11 @@
     }
     // The panel's boxes and fields take their own keys.
     if (panelOpen) return;
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') {
-      return;
-    }
+    // Up and down only, through every button in reading order (the side-by-side
+    // ones left to right): the paged reader turns its page on left and right.
+    const forward = e.key === 'ArrowDown';
+    const back = e.key === 'ArrowUp';
+    if (!forward && !back && e.key !== 'Home' && e.key !== 'End') return;
     const items = menuItems().filter((b) => !b.disabled);
     if (items.length === 0) return;
     e.preventDefault();
@@ -316,7 +427,7 @@
     let next: number;
     if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = items.length - 1;
-    else if (e.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
+    else if (forward) next = current < 0 ? 0 : (current + 1) % items.length;
     else next = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
     items[next].focus();
   }
@@ -349,8 +460,12 @@
       top = Math.max(visibleTop + gap, visibleBottom - menuRect.height - gap);
     }
 
-    let left = Math.min(anchorRect.left, window.innerWidth - menuRect.width - gap);
-    left = Math.max(gap, left);
+    // The visible strip's edges too: a page wider than the phone's screen
+    // makes the layout viewport wider than what can be seen.
+    const visibleLeft = viewport ? viewport.offsetLeft : 0;
+    const visibleRight = viewport ? viewport.offsetLeft + viewport.width : window.innerWidth;
+    let left = Math.min(anchorRect.left, visibleRight - menuRect.width - gap);
+    left = Math.max(visibleLeft + gap, left);
 
     menuEl.style.top = `${top}px`;
     menuEl.style.left = `${left}px`;
@@ -366,7 +481,7 @@
     if (!panelOpen) closePanel();
   }
 
-  // The panel grows as collections load and the save lands, and a phone's
+  // The panel grows as collections load, and a phone's
   // keyboard shrinks the room it has: place it again, and keep the field being
   // typed in visible (iOS won't scroll it into view inside a fixed box).
   function replacePanel() {
@@ -439,7 +554,6 @@
       anchorEl={null}
       onBack={backToMenu}
       backLabel="Back to link actions"
-      {landingKey}
       onUnsave={unsaveFromPanel}
       onClose={closePanel}
     />
@@ -462,13 +576,19 @@
       {/if}
     </div>
 
-    <div class="menu-group">
-      <button class="menu-item" role="menuitem" onclick={handleOpenInNewTab}>
+    <!-- The two quick ones side by side: everything else is a row of its own. -->
+    <div class="menu-pair">
+      <button
+        class="menu-item tile"
+        role="menuitem"
+        title="Open in a new tab"
+        onclick={handleOpenInNewTab}
+      >
         <Icon name="external-link" size={16} />
-        <span>Open in new tab</span>
+        <span>Open link</span>
       </button>
       <button
-        class="menu-item"
+        class="menu-item tile"
         class:done={copyState === 'copied'}
         role="menuitem"
         onclick={handleCopy}
@@ -479,38 +599,66 @@
     </div>
 
     {#if canSave}
-      <!-- A URL save runs server-side extraction, and Semble/Margin write to the
-         reader's own repo — both need a session, so guests don't see them. -->
       <div class="menu-group">
-        <button class="menu-item" role="menuitem" onclick={handleOpenPanel}>
+        {#if canOpenSave}
+          <button class="menu-item" role="menuitem" onclick={handleOpenInReader}>
+            <Icon name="book-open" size={16} />
+            <span>Open in Skyreader</span>
+          </button>
+        {/if}
+        <button class="menu-item" role="menuitem" onclick={handleSave}>
           <Icon name="bookmark" size={16} />
           <span>{alreadySaved ? 'Edit save…' : saving ? 'Saving…' : 'Save to Skyreader'}</span>
         </button>
+        <button
+          class="menu-item"
+          class:done={onDesk}
+          role="menuitem"
+          title={onDesk ? 'On your Desk: tap to take it off' : undefined}
+          onclick={handleDesk}
+        >
+          <Icon name={onDesk ? 'check' : 'layers'} size={16} />
+          <span>{onDesk ? 'On your Desk' : 'Add to Desk'}</span>
+          {#if onDesk}
+            <span class="hint">Take off</span>
+          {:else if deskFull}
+            <span class="hint">Full</span>
+          {/if}
+        </button>
+        <!-- With the other things to do with this page, not after the chips:
+           those close the menu like a footer. An account implies canSave. -->
+        {#if canConnect}
+          <button class="menu-item" role="menuitem" onclick={handleConnect}>
+            <Icon name="link" size={16} />
+            <span>{connectLabel}</span>
+          </button>
+        {/if}
+      </div>
+
+      <div class="menu-also" role="group" aria-labelledby="link-menu-also">
+        <span class="also-label" id="link-menu-also">Save to</span>
         {#each [{ kind: 'semble', name: 'Semble' }, { kind: 'margin', name: 'Margin' }] as const as row (row.kind)}
           {@const there = stored[row.kind]}
           <button
-            class="menu-item"
+            class="menu-item chip"
             class:done={Boolean(there)}
             role="menuitem"
             aria-haspopup="dialog"
+            aria-label={there
+              ? `Saved to ${row.name}${there.collections > 0 ? `, in ${collectionCount(there.collections)}` : ''}`
+              : `Save to ${row.name}…`}
+            title={there && there.collections > 0
+              ? `In ${collectionCount(there.collections)} on ${row.name}`
+              : undefined}
             onclick={() => handleCollect(row.kind)}
           >
-            <Icon name={row.kind} size={16} />
-            <span>{there ? `Saved to ${row.name}` : `Save to ${row.name}…`}</span>
-            {#if there && there.collections > 0}
-              <span class="hint">{collectionCount(there.collections)}</span>
+            <Icon name={row.kind} size={14} />
+            <span>{row.name}</span>
+            {#if there}
+              <Icon name="check" size={12} />
             {/if}
           </button>
         {/each}
-      </div>
-    {/if}
-
-    {#if canConnect}
-      <div class="menu-group">
-        <button class="menu-item" role="menuitem" onclick={handleConnect}>
-          <Icon name="link" size={16} />
-          <span>{connectLabel}</span>
-        </button>
       </div>
     {/if}
   {/if}
@@ -522,9 +670,9 @@
     top: 0;
     left: 0;
     z-index: 200;
-    width: max-content;
-    min-width: 220px;
-    max-width: min(300px, calc(100vw - 16px));
+    /* One width, the Save panel's, whatever the rows say: the side-by-side
+       buttons need it, and the box doesn't jump when it turns into the panel. */
+    width: min(300px, calc(100vw - 16px));
     background: var(--color-bg);
     border: 1px solid var(--color-border);
     border-radius: 8px;
@@ -537,9 +685,7 @@
     transform: translateY(-2px);
   }
 
-  /* As wide as the Save panel it turns into. */
   .link-menu.wide {
-    width: min(300px, calc(100vw - 16px));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -650,9 +796,86 @@
     cursor: default;
   }
 
+  .menu-item > span:not(.hint) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Open and Copy: two halves of one row. */
+  .menu-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px 6px 6px;
+  }
+
+  .menu-item.tile {
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--color-bg-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .menu-item.tile:hover:not(:disabled),
+  .menu-item.tile:focus-visible {
+    background: var(--color-border);
+  }
+
+  /* Semble and Margin: where else to keep it, on one line. */
+  .menu-also {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-top: 1px solid var(--color-border);
+    padding: 8px 14px;
+  }
+
+  .also-label {
+    flex-shrink: 0;
+    margin-right: auto;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .menu-item.chip {
+    position: relative;
+    width: auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    font-size: var(--text-sm);
+  }
+
+  .menu-item.chip.done {
+    border-color: color-mix(in srgb, var(--color-primary, #0066cc) 40%, var(--color-border));
+  }
+
   @media (hover: none) and (pointer: coarse) {
     .menu-item {
       min-height: 44px;
+    }
+
+    /* The chips keep their pill, with the tap target reaching past it. */
+    .menu-item.chip {
+      min-height: 36px;
+      padding-inline: 12px;
+    }
+
+    .menu-item.chip::before {
+      content: '';
+      position: absolute;
+      inset: -4px 0;
+    }
+
+    .menu-also {
+      padding-block: 6px;
     }
   }
 

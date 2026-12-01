@@ -304,6 +304,9 @@ export interface ArticleMentionsResult {
   // grow (a cold URL, or one whose document target is only now being resolved).
   // The client re-polls on it rather than guessing from a zero total.
   pending?: boolean;
+  // When the proxy computed these counts (unix ms); null before its first look.
+  // Absent from an older proxy.
+  checkedAt?: number | null;
 }
 
 interface RawMentionsResponse {
@@ -763,11 +766,17 @@ export class FeedProxyClient {
    */
   async fetchArticleMentions(
     urls: string[],
-    docUris?: Record<string, string>
+    docUris?: Record<string, string>,
+    // A watcher's freshness: counts no older than this (services/save-watches.ts).
+    opts: { maxAgeMs?: number } = {}
   ): Promise<ArticleMentionsResult[]> {
     const raw = await this.fetch<RawMentionsResponse>('/mentions', {
       method: 'POST',
-      body: JSON.stringify({ urls, ...(docUris ? { docUris } : {}) }),
+      body: JSON.stringify({
+        urls,
+        ...(docUris ? { docUris } : {}),
+        ...(opts.maxAgeMs ? { maxAgeMs: opts.maxAgeMs } : {}),
+      }),
     });
 
     if (!raw.items) {
@@ -801,6 +810,28 @@ export class FeedProxyClient {
       entries: raw.entries,
       ...(raw.sembleContext ? { sembleContext: raw.sembleContext } : {}),
     };
+  }
+
+  /**
+   * The real titles of up to 50 pages (POST /page-titles), keyed by the URL as
+   * sent, for the reader's list of an article's links. `pending` means some
+   * page was still being read: asking again may find more.
+   */
+  async fetchPageTitles(
+    urls: string[]
+  ): Promise<{ titles: Record<string, string>; pending: boolean }> {
+    const raw = await this.fetch<{ titles?: unknown; pending?: unknown; error?: string }>(
+      '/page-titles',
+      { method: 'POST', body: JSON.stringify({ urls }) }
+    );
+    if (!raw.titles || typeof raw.titles !== 'object') {
+      throw new FeedProxyError(raw.error || 'Invalid response from feed proxy');
+    }
+    const titles: Record<string, string> = {};
+    for (const [url, title] of Object.entries(raw.titles as Record<string, unknown>)) {
+      if (typeof title === 'string') titles[url] = title;
+    }
+    return { titles, pending: raw.pending === true };
   }
 
   /**
@@ -841,12 +872,14 @@ export class FeedProxyClient {
     };
   }
 
+  /** `doi`: the DOI the page declared, so notes on the paper's other addresses come too. */
   async fetchMarginHighlights(
-    url: string
+    url: string,
+    doi?: string | null
   ): Promise<{ notes: MarginHighlightResult[]; capped: boolean }> {
     const raw = await this.fetch<RawMarginHighlightsResponse>('/margin-highlights', {
       method: 'POST',
-      body: JSON.stringify({ url }),
+      body: JSON.stringify(doi ? { url, doi } : { url }),
     });
     if (!raw.notes) throw new FeedProxyError(raw.error || 'Invalid response from feed proxy');
     return { notes: raw.notes, capped: raw.capped === true };

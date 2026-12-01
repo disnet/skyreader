@@ -184,8 +184,7 @@
   }
 
   // A Semble card / Margin bookmark is a record in the reader's own atproto
-  // repo. Every other reader host gates these the same way; this one handed
-  // them to guests, whose save could only ever queue and never drain.
+  // repo. Every other reader host gates these the same way.
   let canSaveToIntegration = $derived(Boolean(auth.user));
 
   function saveActiveTo(kind: 'semble' | 'margin') {

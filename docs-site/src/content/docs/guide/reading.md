@@ -7,13 +7,17 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 ## Home
 
-**Home** gathers what you're in the middle of: pick up where you left off, recent saves, a few things from your Shelf, your daily magazine. It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
+**Home** gathers what you're in the middle of: pick up where you left off, recent saves, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
+
+More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
+
+**New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
 **Continue reading** shows anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through. **New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
 
-To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device.
+To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device.
 
 ## Feeds
 
@@ -23,7 +27,7 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 
 ### Choosing what shows
 
-Choose **Filter** at the top of the page to sort newest or oldest first, show only unread or everything, and pick sources and tags. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
+Choose **Filter** at the top of the page to sort newest or oldest first, show only unread or everything, and pick sources and tags. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
 
 - **From Bluesky**: **Your likes** and **Your bookmarks** (the links in posts you liked or bookmarked, if you've turned them on), and **People you follow** (the links they share).
 - **Newsletters**: every sender, together or one by one.
@@ -32,7 +36,13 @@ Choose **Filter** at the top of the page to sort newest or oldest first, show on
 
 Everything starts checked. Uncheck a source, a folder or a whole group to leave it out. Choose **only** beside one to see just that. **Show everything** puts it all back. A group or folder stays whole as it grows: hide **Newsletters** and a newsletter that arrives tomorrow stays hidden too. On **Feeds**, the filter and the unread/all choice stay put when you come back or reload, on that device. Choose **Save as channel** to keep a filter as a channel.
 
+**Group by site**, in the same menu (and in **View options** on a phone), shows only the newest post from each source, with a line under it like **4 more from The Daily Example** that opens the rest. A site that posts all day then takes one row, like a site that posts once a month. It works in Feeds, a folder or a channel, and stays on until you turn it off, on that device. Links people shared and your saves aren't folded, and it steps aside in a saved search or while you filter by tag, where every match counts. Sorted oldest first, it keeps each site's oldest post instead.
+
 Items you scroll past can be marked read automatically (a toggle in **Settings → Reading**).
+
+### Unread counts
+
+The numbers beside **Feeds**, each source and each channel count what you haven't read. If you'd rather not keep score, choose **Hide unread counts** under **Filter** (on a phone, **View options**), or right-click **Feeds** in the sidebar (long-press on a touch screen) and choose it there. It's also **Show unread counts** in **Settings → Reading**. Either way, the numbers go from the sidebar, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim, and everything else stays the same. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
 ### Making a channel
 
@@ -78,15 +88,39 @@ leaving content out. Members-only sections stay on their publication.
 - **Font and size**: change the reading font and the text size from the reader's appearance controls.
 - **Paged mode**: a toggle in the reader switches from scrolling to page turns, one page at a time, or two columns side by side on a wide screen. On a phone, swipe left for the next page and right to go back. If you'd rather swipe up and down, open **Style & Actions** (the sliders button at the right end of the bar at the bottom) and, under **Swipe to turn**, choose **Up & down**: swipe up for the next page, down to go back.
 - **Contents**: an article with sections, a PDF or a book lists them under **Contents**: beside **Back** on a wide screen, in the bar at the bottom on a phone, or press **c**. The section you're in is marked; choose another to go there. A PDF or a book lists its own table of contents where it has one, in either view of a PDF.
+- **Highlights**: once you've highlighted an article, **Highlights** lists every passage, to go back to one or act on several together. See [All of an article's highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights).
+- **Footnotes**: a footnote's number shows as a small button. Tap it, or tab to it and press **Enter**, to read the note beside it without losing your place. Tap anywhere else, or press **Esc**, to put it away. A note that points to another note opens that one in the same spot. A link to a section further on still takes you there.
 - **Light and dark**: Skyreader follows your device's setting. To keep it light or dark regardless, pick a theme in **Settings → Reading → Appearance**.
-- **Highlighting**: double-click a paragraph or select text. See [Saving and highlights](/guide/saving-and-highlights/).
+- **Highlighting**: double-click a paragraph or select text, then grow it to the whole sentence or paragraph if you like. See [Saving and highlights](/guide/saving-and-highlights/).
 - **Images**: click an image to see it full screen. Click again or press **Esc** to close it.
 
 ![Paged mode: the same article flowed into two side-by-side columns, turned a page at a time](../../../assets/screenshots/paged-reader.png)
 
+### Reading a few at once: the Desk
+
+Sometimes one article sends you to another, or you're reading two pieces side by side in your head. The **Desk** holds the few things you're reading right now, so you can flip between them without going back to a list. Each one opens where you left off.
+
+- **Put something on the Desk**: in the reader, choose **Desk** (beside **Back** on a wide screen; on a phone, in **Style & Actions**), then **Put this on the Desk**. It holds up to six.
+- **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to. If you haven't saved it yet, it's saved to your Queue first.
+- **Switch**: open **Desk** and choose another piece. On a phone, once there's something to switch to, a Desk button appears in the bar at the bottom.
+- **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
+- **Back** still closes the reader, however many times you've switched.
+
+A piece leaves the Desk when you finish it or archive it, or when you take it off with its **×**. The Desk is for one sitting, not for keeping: your [Queue and Shelf](/guide/your-library/) are where things stay, and **Continue reading** on Home lists everything you've started. The Desk is private, and it stays on the device you made it on.
+
 ## Discussion
 
 Articles carry a **Discussion** section at the end that gathers what people across the Atmosphere have written about that link: linkblog notes, Leaflet comments, Bluesky posts, Margin annotations, Semble connections, merged into one stream.
+
+### Papers: Cited by
+
+When you're reading a paper, the Discussion also has a **Cited by** tab: the papers and books that cite it, most cited first. Skyreader knows a page is a paper when it has a DOI, the permanent ID most journals and arXiv give a paper, in its link (doi.org, arXiv, bioRxiv, and publisher pages) or in the citation details the page declared when you saved it. The list comes from [OpenAlex](https://openalex.org), an open index of scholarly works, and is refreshed about once a week.
+
+Each entry shows the title, the first few authors, the year, and where it was published. Tap the title to open it (on the publisher's site, or on OpenAlex for a work without a DOI), or the bookmark to save it and read it in Skyreader. One you already saved, in any version, says **In your Library** and opens in the reader. The ten most cited are listed, five at first and the rest under **more**; **See all on OpenAlex** shows every one. Cited by needs you to be signed in. A paper OpenAlex doesn't know yet, or one nobody has cited, has no tab.
+
+To hear when a paper you saved gets new citations, turn on [Watch for updates](/guide/your-library/#watching-for-updates).
+
+### Adding yours
 
 To add yours, use the buttons under **Add yours**. **Bluesky** writes a post from your own account, with the article's link card under your words; it's public like any Bluesky post.
 

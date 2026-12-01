@@ -4,7 +4,6 @@ import { syncQueue, rateLimitRetryAt, type MarginNotePayload } from '$lib/servic
 import { syncStore } from '$lib/stores/sync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
-import { auth } from '$lib/stores/auth.svelte';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
 import type { Highlight } from '$lib/types';
 
@@ -81,29 +80,18 @@ function notePayload(
  * resulting uri/rkey locally. No-op if it's already saved. Surfaces progress via
  * toasts and falls back to the offline sync queue. Returns true once the highlight
  * is saved (or queued), false on a hard failure (e.g. missing source URL).
+ * `quiet` keeps it to the toasts that need the reader (a failure, a permission
+ * to grant), for a caller publishing several and reporting them as one.
  */
 export async function saveHighlightToMargin(
   itemKey: string,
   highlight: Highlight,
   source: string | null | undefined,
-  title?: string
+  title?: string,
+  { quiet = false }: { quiet?: boolean } = {}
 ): Promise<boolean> {
   if (highlight.marginUri) return true; // already saved
   if (marginPublishQueue.has(highlight.id)) return true; // already queued
-
-  // A Margin note is a record in the reader's own atproto repo, so it needs an
-  // account — and unlike a local highlight, queueing it would be a false
-  // promise: the entry could never drain without both a session and a granted
-  // Margin scope. The surfaces hide this action for a guest; this is the
-  // backstop, and it says what to do instead of silently dropping the write.
-  if (auth.isGuest) {
-    const id = toastStore.add('Sign in to save highlights to Margin');
-    toastStore.update(id, 'error', undefined, {
-      label: 'Sign in',
-      href: '/auth/login?returnUrl=/highlights',
-    });
-    return false;
-  }
 
   if (!source) {
     const id = toastStore.add('No article URL to save to Margin');
@@ -113,12 +101,13 @@ export async function saveHighlightToMargin(
 
   if (!syncStore.isOnline) {
     await enqueueCreate(itemKey, highlight, source, title);
+    if (quiet) return true;
     const id = toastStore.add('Queued save to Margin');
     toastStore.update(id, 'success');
     return true;
   }
 
-  const id = toastStore.add('Saving to Margin...');
+  const id = quiet ? null : toastStore.add('Saving to Margin...');
   try {
     const result = await api.createMarginNote({
       source,
@@ -134,19 +123,81 @@ export async function saveHighlightToMargin(
       { uri: result.uri, rkey: result.rkey },
       highlight.note ?? ''
     );
-    toastStore.update(id, 'success', 'Saved to Margin');
+    if (id !== null) toastStore.update(id, 'success', 'Saved to Margin');
     return true;
   } catch (err) {
     if (err instanceof ScopeUpgradeError) {
       const prompt = permissionToast(err, 'margin');
-      toastStore.update(id, 'error', prompt.message, prompt.action);
+      toastStore.update(
+        id ?? toastStore.add(prompt.message),
+        'error',
+        prompt.message,
+        prompt.action
+      );
       return false;
     }
     console.error('Failed to save highlight to Margin, queueing:', err);
     await enqueueCreate(itemKey, highlight, source, title, rateLimitRetryAt(err));
-    toastStore.update(id, 'success', 'Queued save to Margin');
+    if (id !== null) toastStore.update(id, 'success', 'Queued save to Margin');
     return true;
   }
+}
+
+/** Public on Margin, or about to be (a publish queued offline counts). */
+export function isHighlightOnMargin(highlight: Highlight): boolean {
+  return !!highlight.marginUri || marginPublishQueue.has(highlight.id);
+}
+
+// Visibility runs go one at a time, and a newer one takes over the highlights it
+// names from an older one, after the highlight that one is on: a second click,
+// or "Make private" while "Make public" is still working through a list, must
+// never publish twice or keep going. Highlights the newer run doesn't name are
+// left to the older one, so flipping one row's switch doesn't drop another's.
+let visibilityRun: Promise<unknown> = Promise.resolve();
+let visibilityGeneration = 0;
+const latestVisibilityRun = new Map<string, number>();
+
+/**
+ * Make several of one item's highlights public on Margin, or private again,
+ * quietly and one at a time. Each highlight is read as it stands when its turn
+ * comes, so one already where it's asked to be is skipped. Resolves with the
+ * ids it changed; a permission still to grant stops the run (after its one
+ * prompt) rather than asking once per highlight.
+ */
+export function setHighlightsMarginVisibility(
+  itemKey: string,
+  highlightIds: readonly string[],
+  makePublic: boolean,
+  source: string | null | undefined,
+  title?: string
+): Promise<string[]> {
+  const generation = ++visibilityGeneration;
+  for (const id of highlightIds) latestVisibilityRun.set(id, generation);
+  const run = visibilityRun.then(async () => {
+    const changed: string[] = [];
+    try {
+      for (const id of highlightIds) {
+        if (latestVisibilityRun.get(id) !== generation) continue;
+        const hl = itemLabelsStore.getHighlights(itemKey).find((h) => h.id === id);
+        if (!hl || isHighlightOnMargin(hl) === makePublic) continue;
+        if (makePublic) {
+          if (!(await saveHighlightToMargin(itemKey, hl, source, title, { quiet: true }))) break;
+        } else {
+          if (hl.marginUri) await itemLabelsStore.setHighlightMargin(itemKey, id, null);
+          await removeHighlightFromMargin(itemKey, hl);
+        }
+        changed.push(id);
+      }
+    } finally {
+      for (const id of highlightIds) {
+        if (latestVisibilityRun.get(id) === generation) latestVisibilityRun.delete(id);
+      }
+    }
+    return changed;
+  });
+  // A failed run doesn't hold up the next one.
+  visibilityRun = run.catch(() => {});
+  return run;
 }
 
 /**

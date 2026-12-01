@@ -29,7 +29,7 @@ function createFollowLinkSharersStore() {
 
   function load(url: string) {
     const user = auth.user;
-    if (!url || !user || auth.isGuest) return;
+    if (!url || !user) return;
     if (forDid !== user.did) {
       // Another account's answers aren't this one's.
       byUrl = {};

@@ -9,7 +9,7 @@ Syncing is part of the [Supporter plan](/supporter/). Downloading everything onc
 
 ## Obsidian
 
-The Skyreader plugin keeps one note per article in your vault.
+The Skyreader plugin keeps one note per article in your vault. A paper you saved in more than one version, such as its arXiv page and its PDF, gets one note with all of their highlights. If you already had a note for each version, the next change to that paper updates one of them and leaves the other as it was.
 
 1. In Obsidian, open **Settings → Community plugins**, choose **Browse**, and install **Skyreader**. Turn it on.
 2. In Skyreader, open **Settings → Notes & references** and choose **Create a password for Obsidian**. Copy the password: it's shown once.
@@ -24,7 +24,7 @@ The plugin syncs when Obsidian starts and every 30 minutes after, or when you ru
 
 ### Your notes stay yours
 
-Each note has a part Skyreader keeps up to date, between two markers that reading view hides: the title, citation details, and your highlights and notes in reading order. Write anything you like above or below it, and add your own properties: a sync never touches them. Edit inside the markers and the next change in Skyreader replaces it.
+Each note has a part Skyreader keeps up to date, between two markers that reading view hides: the title, citation details, and your highlights and notes in reading order, grouped by reading for a piece you've [read more than once](/guide/your-library/#reading-it-again). Write anything you like above or below it, and add your own properties: a sync never touches them. Edit inside the markers and the next change in Skyreader replaces it.
 
 Rename or move a note and it stays synced. Delete one and it comes back the next time that article's highlights change.
 
@@ -50,7 +50,7 @@ Each article becomes an item in a **Skyreader** collection: a preprint for an ar
 
 Your highlights and notes go in a note on the item, titled **Skyreader highlights**, and that note is updated when they change. Write your own notes in a note of their own: Skyreader rewrites only its note.
 
-If a paper is already in your library with the same DOI, the note goes on that item instead of a second copy.
+If a paper is already in your library with the same DOI, the note goes on that item instead of a second copy. A paper you saved in more than one version, such as its arXiv page and its PDF, is one item with one note.
 
 An item is yours once it's in Zotero. Edit it as you like: Skyreader doesn't change it again. Delete it and it isn't added back. Removing a save in Skyreader leaves its item in Zotero, and so does disconnecting. Removing a highlight takes it out of the note.
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import type { Article, BlueskyProfile } from '$lib/types';
+  import { untrack, type Snippet } from 'svelte';
+  import type { Article, BlueskyProfile, SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import type { LaneId } from '$lib/components/articleCardView.types';
   import { auth } from '$lib/stores/auth.svelte';
@@ -28,14 +28,21 @@
     extractMarginMetadata,
   } from '$lib/utils/displayItem';
   import { toggleSavedLink } from '$lib/utils/saveLink';
+  import { paperDoi, paperKey } from '$lib/utils/paperVersions';
+  import { paperCitationsStore } from '$lib/stores/paperCitations.svelte';
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
+  import { openKeyInReader } from '$lib/utils/openInReader';
+  import type { CitedByVM } from '$lib/components/articleCardView.types';
   import AtmospherePanel from './AtmospherePanel.svelte';
   import ConnectToPrevious from './ConnectToPrevious.svelte';
+  import ReaderAfterword from './ReaderAfterword.svelte';
   import Icon from '$lib/components/Icon.svelte';
 
   let {
     readerItem,
     panelId = 'reader-discussion-panel',
     eager = false,
+    before,
   }: {
     readerItem: FeedDisplayItem;
     panelId?: string;
@@ -43,6 +50,9 @@
         it open a few seconds is reason enough to start resolving the discussion.
         Off where many readers stack on one page (the daily magazine). */
     eager?: boolean;
+    /** A section of the host's own that leads the afterword (the reader's
+        "Links in this article"), so it sits on the same ground. */
+    before?: Snippet;
   } = $props();
 
   let sub = $derived(
@@ -170,9 +180,6 @@
   function laneCanCreate(id: LaneId): boolean {
     if (id === 'linkblog') return false;
     if (id === 'leaflet') return false;
-    // Bluesky's compose intent needs no Skyreader session, but adding to the
-    // discussion is an account action across the board — a guest reads every
-    // lane and writes to none.
     return Boolean(auth.user);
   }
 
@@ -190,6 +197,44 @@
   let sembleContext = $derived(
     withLocalConnections(atmosphere.sembleContext, localConnections, curatorProfiles)
   );
+
+  // A paper (it has a DOI, by its address or as declared when saved) gets a
+  // Cited by tab: the works citing it, from OpenAlex through the backend's
+  // weekly cache. Asked when the discussion is.
+  let doi = $derived(
+    readerItem.type === 'saved'
+      ? paperDoi({ url: readerItem.item.url, doi: readerItem.item.doi })
+      : paperDoi({ url: itemUrl })
+  );
+  // Tracked rather than asked once: a Desk switch swaps the article under a
+  // discussion that's already open, and the new paper needs its own lookup.
+  let discussionOpened = $state(false);
+  function openDiscussion() {
+    atmosphere.openStream();
+    discussionOpened = true;
+  }
+  $effect(() => {
+    if (discussionOpened && doi && auth.user) void paperCitationsStore.load(doi);
+  });
+  // A citing work the reader saved (any version of it) opens here, in the reader.
+  let citedBy = $derived.by((): CitedByVM | undefined => {
+    const found = paperCitationsStore.get(doi);
+    if (!found || found.total === 0) return undefined;
+    const savedByPaper = new Map<string, SavedItem>();
+    for (const save of savesStore.articles) {
+      const key = paperKey(save);
+      if (key && !savedByPaper.has(key)) savedByPaper.set(key, save);
+    }
+    return {
+      total: found.total,
+      allUrl: found.allUrl,
+      works: found.works.map((work) => {
+        const key = paperKey({ url: work.url, doi: work.doi });
+        const save = key ? savedByPaper.get(key) : undefined;
+        return { ...work, readerKey: save ? savedItemDisplayKey(save) : undefined };
+      }),
+    };
+  });
 
   // The counts are one batched, proxy-cached lookup, so they start as soon as the
   // article opens: by the time the reader reaches the end, the section already
@@ -209,16 +254,16 @@
   // the section filled in while the reader was looking at it. In paged mode the
   // observer can't see a page that hasn't been turned to at all.
   function loadWhenNear(node: HTMLElement) {
-    const dwell = eager ? setTimeout(() => atmosphere.openStream(), DWELL_MS) : undefined;
+    const dwell = eager ? setTimeout(openDiscussion, DWELL_MS) : undefined;
     if (typeof IntersectionObserver === 'undefined') {
       clearTimeout(dwell);
-      atmosphere.openStream();
+      openDiscussion();
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          atmosphere.openStream();
+          openDiscussion();
           observer.disconnect();
         }
       },
@@ -282,57 +327,57 @@
     } else if (id === 'margin') {
       integrationSaveStore.openPicker('margin', extractMarginMetadata(readerItem));
     } else if (id === 'bluesky') {
-      // Signed in, post from here; a guest has no account to post from, so
-      // Bluesky's own composer takes the link.
-      if (auth.user && itemUrl) {
-        blueskyComposerStore.open({ source: shareTarget?.article ?? { url: itemUrl, title } });
-      } else {
-        window.open(
-          `https://bsky.app/intent/compose?text=${encodeURIComponent(itemUrl)}`,
-          '_blank',
-          'noopener'
-        );
-      }
+      if (!itemUrl) return;
+      blueskyComposerStore.open({
+        source: shareTarget?.article ?? { url: itemUrl, title },
+        itemKey: readerItem.key,
+      });
     }
   }
 </script>
 
-<!-- Everything here is keyed on the URL: an emailed newsletter with no web copy
-     has nothing to discuss, share or save out, so the section stays away. -->
-{#if connectSuggestion}
-  <div class="reader-connect-previous">
-    <ConnectToPrevious suggestion={connectSuggestion} />
-  </div>
-{/if}
+<!-- Everything Skyreader adds below an article, as tiles (ReaderAfterword).
+     The Discussion is keyed on the URL: an emailed newsletter with no web copy
+     has nothing to discuss, share or save out, so that section stays away. -->
+<ReaderAfterword>
+  {@render before?.()}
 
-{#if itemUrl}
-  <section class="reader-discussion" aria-label="Discussion" use:loadWhenNear use:noteReadAtEnd>
-    <AtmospherePanel
-      laneRow={atmosphere.laneRow}
-      filters={atmosphere.filters}
-      activeFilter={atmosphere.activeFilter}
-      stream={atmosphere.stream}
-      {sembleContext}
-      lanesOpen={true}
-      {panelId}
-      {itemUrl}
-      onSelectFilter={atmosphere.setFilter}
-      onRetry={atmosphere.retry}
-      onCreateInLane={createInLane}
-      onOpenAuthor={(did) => sidebarStore.openAddFeedModalForDid(did)}
-      onSaveConnection={auth.user ? toggleSavedLink : undefined}
-      onCreateConnection={auth.user && itemUrl ? createConnection : undefined}
-      isConnectionSaved={(url) => savesStore.isSaved(url)}
-      {connectionsNewSince}
-      newConnections={savedItem ? savedConnectionsStore.unseen(savedItem.rkey) : 0}
-      onMarkConnectionsSeen={savedItem
-        ? () => savedConnectionsStore.markSeen(savedItem.rkey)
-        : undefined}
-      viewerDid={auth.user?.did}
-      composeLead={canShareLinkblog ? shareControl : undefined}
-    />
-  </section>
-{/if}
+  {#if connectSuggestion}
+    <ConnectToPrevious suggestion={connectSuggestion} />
+  {/if}
+
+  {#if itemUrl}
+    <section class="reader-discussion" aria-label="Discussion" use:loadWhenNear use:noteReadAtEnd>
+      <AtmospherePanel
+        laneRow={atmosphere.laneRow}
+        filters={atmosphere.filters}
+        activeFilter={atmosphere.activeFilter}
+        stream={atmosphere.stream}
+        {sembleContext}
+        lanesOpen={true}
+        framed={false}
+        {panelId}
+        {itemUrl}
+        onSelectFilter={atmosphere.setFilter}
+        onRetry={atmosphere.retry}
+        onCreateInLane={createInLane}
+        onOpenAuthor={(did) => sidebarStore.openAddFeedModalForDid(did)}
+        onSaveConnection={auth.user ? toggleSavedLink : undefined}
+        onCreateConnection={auth.user && itemUrl ? createConnection : undefined}
+        isConnectionSaved={(url) => savesStore.isSaved(url)}
+        {connectionsNewSince}
+        newConnections={savedItem ? savedConnectionsStore.unseen(savedItem.rkey) : 0}
+        onMarkConnectionsSeen={savedItem
+          ? () => savedConnectionsStore.markSeen(savedItem.rkey)
+          : undefined}
+        viewerDid={auth.user?.did}
+        {citedBy}
+        onOpenInReader={eager ? openKeyInReader : undefined}
+        composeLead={canShareLinkblog ? shareControl : undefined}
+      />
+    </section>
+  {/if}
+</ReaderAfterword>
 
 <!-- One control for the linkblog, in both states: it says where the article
      stands and opens the composer on it. It leads the "Add yours" row because
@@ -360,11 +405,6 @@
 {/snippet}
 
 <style>
-  .reader-discussion,
-  .reader-connect-previous {
-    margin-top: 2.5rem;
-  }
-
   /* The linkblog's own control, in the compose row's vocabulary but carrying
      more weight than its neighbours — it is the one that writes to the reader's
      own publication. */

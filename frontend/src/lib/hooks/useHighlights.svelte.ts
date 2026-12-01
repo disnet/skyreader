@@ -6,13 +6,18 @@ import {
   createSelectorForElement,
   exceedsSelectorLimit,
   findTextInDOM,
+  passageText,
 } from '$lib/utils/textSelector';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { auth } from '$lib/stores/auth.svelte';
 import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
+import { saveHighlightImage } from '$lib/utils/highlightImage';
+import { highlightQuote } from '$lib/utils/highlightSource';
 import { noteFromPassage, sembleConnectionStore } from '$lib/stores/sembleConnection.svelte';
 import { mentionLaneItemsStore } from '$lib/stores/mentionLaneItems.svelte';
 import {
+  isHighlightOnMargin,
+  setHighlightsMarginVisibility,
   saveHighlightToMargin as saveToMargin,
   removeHighlightFromMargin,
   updateHighlightNoteOnMargin,
@@ -21,12 +26,16 @@ import type { ItemLabelType, Highlight, TextQuoteSelector } from '$lib/types';
 import { wrapTextRange } from '$lib/utils/wrapTextRange';
 import { offerToWorkspace } from '$lib/workspace/bridge.svelte';
 import type { WorkspaceItem } from '$lib/workspace/protocol';
-import { visibleClientRect } from '$lib/utils/paginatedSelection';
+import { notePlacedSelection, visibleClientRect } from '$lib/utils/paginatedSelection';
 import { MARGINALIA_ATTR } from '$lib/utils/textSelector';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
 import { GLOSS_MARKER_SVG, inkVariant } from '$lib/utils/marginaliaInk';
-
-const BLOCK_SELECTORS = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, figure, li';
+import {
+  BLOCK_SELECTORS,
+  SELECTION_UNITS,
+  expandRange,
+  type SelectionUnit,
+} from '$lib/utils/selectionUnits';
 const INTERACTIVE_MEDIA_SELECTOR = 'video, audio, iframe, embed, object';
 
 // How far a finger may travel and still count as a tap rather than a drag.
@@ -60,6 +69,10 @@ export type HighlightLayout = 'legacy' | 'margin' | 'gloss';
 
 const MARGINALIA_SELECTOR = `[${MARGINALIA_ATTR}]`;
 
+function isWebUrl(url: string | null | undefined): url is string {
+  return !!url && /^https?:\/\//i.test(url);
+}
+
 function canHover(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover)').matches;
 }
@@ -76,7 +89,7 @@ function generateId(): string {
  */
 function makeHighlight(
   selector: TextQuoteSelector,
-  source: { url?: string; title?: string },
+  source: { url?: string; title?: string; passage?: string },
   note?: string
 ): Highlight {
   const trimmed = note?.trim();
@@ -89,6 +102,7 @@ function makeHighlight(
     ...(trimmed ? { note: trimmed } : {}),
     ...(url ? { sourceUrl: url } : {}),
     ...(title ? { sourceTitle: title } : {}),
+    ...(source.passage ? { passage: source.passage } : {}),
   };
 }
 
@@ -102,11 +116,38 @@ interface HighlightParams {
   itemTitle?: () => string | undefined;
   /** How notes are laid out; `legacy` when omitted. See `HighlightLayout`. */
   layout?: () => HighlightLayout;
+  /** Highlights from an earlier reading of the piece (utils/readings.ts):
+   *  drawn fainter, or inkless while `hideEarlier` says so. */
+  earlier?: () => Set<string>;
+  hideEarlier?: () => boolean;
 }
 
 export function useHighlights(params: HighlightParams) {
-  function highlightSource() {
-    return { url: params.itemUrl?.(), title: params.itemTitle?.() };
+  /**
+   * The passage as it reads in the article, blocks kept (`passageText`), when
+   * that differs from the selector's run-together `exact`. Undefined where the
+   * text body isn't on the page (the original PDF's pages) or nothing differs.
+   */
+  function passageOf(selector: TextQuoteSelector): string | undefined {
+    const container = params.contentEl();
+    if (!container) return undefined;
+    const range = findTextInDOM(selector, container);
+    if (!range) return undefined;
+    const text = passageText(range);
+    return text && text !== selector.exact.replace(/\s+/g, ' ').trim() ? text : undefined;
+  }
+
+  /** A highlight's passage to show: as recorded, else as the page reads now. */
+  function quoteOf(hl: Highlight): string {
+    return hl.passage ?? passageOf(hl.selector) ?? highlightQuote(hl);
+  }
+
+  function highlightSource(selector?: TextQuoteSelector) {
+    return {
+      url: params.itemUrl?.(),
+      title: params.itemTitle?.(),
+      passage: selector ? passageOf(selector) : undefined,
+    };
   }
 
   // State exposed for the component to render the popover. `view` mode is the
@@ -126,7 +167,26 @@ export function useHighlights(params: HighlightParams) {
     // A highlight drawn by another view of the text (the original PDF's pages),
     // which knows where its passage is now.
     getRect?: () => DOMRect | null;
+    // A selection in the article body, which can be grown to its sentence or
+    // paragraph (see `setSelectionUnit`). Not one on the PDF's pages.
+    steppable?: boolean;
   } | null>(null);
+
+  // --- Selection steps ---
+  // The selection the reader made (snapped to whole words), which every step is
+  // taken from; the unit it is currently grown to; and the range we last put on
+  // the page, so `selectionchange` can tell our own step from the reader
+  // dragging a handle (which starts over from their new selection).
+  let stepOrigin: Range | null = null;
+  let stepUnit = $state<SelectionUnit>('word');
+  let stepApplied: Range | null = null;
+  // A touch selection in the article is live: the host shows the selection bar.
+  let touchSelectionLive = $state(false);
+  // A finger is down on the touch selection bar. A selection that collapses
+  // meanwhile is the press's doing, not the reader letting go, and is only
+  // acted on once the press ends without having put a new selection up.
+  let barPressed = false;
+  let collapsedDuringPress = false;
 
   // Desktop-only hover peek: a read-only preview of a note when the pointer
   // rests on its marker. Never set on touch (gated by `canHover`).
@@ -143,6 +203,7 @@ export function useHighlights(params: HighlightParams) {
   let touchendHandler: ((e: TouchEvent) => void) | null = null;
   let selectionchangeHandler: (() => void) | null = null;
   let keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+  let selectionKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   let mouseoverHandler: ((e: MouseEvent) => void) | null = null;
   let mouseoutHandler: ((e: MouseEvent) => void) | null = null;
   let appliedMarks: HTMLElement[] = [];
@@ -206,6 +267,12 @@ export function useHighlights(params: HighlightParams) {
   // collapse came from a touch.
   let pressStartedInContent = false;
   let lastPointerWasMouse = false;
+  // The paragraph a double-click has just highlighted (or un-highlighted),
+  // cleared by the next fresh press. The second click's `mouseup` has already
+  // scheduled its selection check by then, and the word the browser selected
+  // on that click must not come back as a toolbar offering a second highlight;
+  // nor must the paragraph a triple-click's third press selects.
+  let dblclickBlock: HTMLElement | null = null;
   // The highlight the reader has tapped, and so the one wearing grab handles.
   // Reactive: the host renders the handles from it. It outlives the popover on
   // purpose — grabbing a handle is a press outside the popover, which closes it,
@@ -228,15 +295,26 @@ export function useHighlights(params: HighlightParams) {
 
     const mode = layout();
     const highlights = itemLabelsStore.getHighlights(params.itemKey());
+    const earlier = params.earlier?.() ?? new Set<string>();
+    const hideEarlier = params.hideEarlier?.() ?? false;
     for (const highlight of highlights) {
+      const isEarlier = earlier.has(highlight.id);
+      const hidden = isEarlier && hideEarlier;
       const range = findTextInDOM(highlight.selector, el);
       if (!range) continue;
       const before = appliedMarks.length;
       wrapRange(range, highlight.id);
+      // Hidden still gets its marks, inkless (app.css), so a tap on the passage
+      // finds this highlight rather than making a second one.
+      if (isEarlier) {
+        for (const mark of appliedMarks.slice(before)) {
+          mark.dataset.reading = hidden ? 'hidden' : 'earlier';
+        }
+      }
       if (mode !== 'legacy') inkMarks(appliedMarks.slice(before), highlight.id);
       // A note gets an inline marker after the highlight's final mark — except
       // in the margin layout, where the note itself is on the page.
-      if (highlight.note && mode !== 'margin') {
+      if (highlight.note && mode !== 'margin' && !hidden) {
         const lastMark = appliedMarks[appliedMarks.length - 1];
         if (lastMark && appliedMarks.length > before) insertNoteMarker(lastMark, highlight.id);
       }
@@ -353,10 +431,12 @@ export function useHighlights(params: HighlightParams) {
 
   /**
    * Toggle a whole-paragraph highlight for the block element containing `target`.
-   * Shared by desktop double-click and mobile double-tap. Returns true when a
-   * highlight was created or removed (so callers can suppress default gestures).
+   * Shared by desktop double-click and mobile double-tap. Returns `'toggled'`
+   * when a highlight was created or removed and `'too-long'` when the paragraph
+   * was refused as too long to store (both truthy, so callers can suppress
+   * default gestures), else false.
    */
-  function highlightParagraph(target: HTMLElement | null): boolean {
+  function highlightParagraph(target: HTMLElement | null): 'toggled' | 'too-long' | false {
     if (!target) return false;
     // A note drawn into the body (the gloss) is not article text.
     if (target.closest(MARGINALIA_SELECTOR)) return false;
@@ -375,24 +455,27 @@ export function useHighlights(params: HighlightParams) {
     const existingHighlight = highlights.find((h) => h.selector.exact === paragraphText);
 
     if (existingHighlight) {
-      // Toggle off: remove the highlight
+      // Toggle off: remove the highlight, and the toolbar and handles the
+      // gesture's own clicks raised on it.
       void removeFromMargin(existingHighlight);
       itemLabelsStore.removeHighlight(params.itemKey(), existingHighlight.id);
+      if (popoverState?.highlightId === existingHighlight.id) popoverState = null;
+      if (selectedHighlightId === existingHighlight.id) selectedHighlightId = null;
       requestAnimationFrame(applyHighlights);
-      return true;
+      return 'toggled';
     }
 
     // Create a highlight for the whole paragraph
     if (exceedsSelectorLimit(paragraphText)) {
       reportTooLong();
-      return true;
+      return 'too-long';
     }
     const selector = createSelectorForElement(blockEl, container);
-    const highlight = makeHighlight(selector, highlightSource());
+    const highlight = makeHighlight(selector, highlightSource(selector));
     itemLabelsStore.addHighlight(params.itemKey(), params.itemType(), highlight);
     freshId = highlight.id;
     requestAnimationFrame(applyHighlights);
-    return true;
+    return 'toggled';
   }
 
   function handleDblClick(e: MouseEvent) {
@@ -405,7 +488,13 @@ export function useHighlights(params: HighlightParams) {
     // the gesture would look like it did nothing at all. The touch path owns
     // double-tap; this handler is for real mouse double-clicks only.
     if (Date.now() - lastTouchEndAt < EMULATED_MOUSE_MS) return;
-    highlightParagraph(e.target as HTMLElement);
+    // A paragraph refused as too long leaves the word, and its toolbar, to be
+    // highlighted instead.
+    if (highlightParagraph(e.target as HTMLElement) !== 'toggled') return;
+    // The paragraph is the answer to a double-click; the word the browser
+    // selected on the way is not a second one.
+    dblclickBlock = (e.target as HTMLElement).closest(BLOCK_SELECTORS) as HTMLElement | null;
+    window.getSelection()?.removeAllRanges();
   }
 
   /** Record where the finger landed, so `touchend` can tell a tap from a drag. */
@@ -494,13 +583,36 @@ export function useHighlights(params: HighlightParams) {
     // Pointer devices commit from the mouseup popover. This asks for a touch
     // *gesture*, not merely a touch-capable device: on a hybrid machine the
     // sticky `sawTouch` would otherwise route mouse drags down here too.
-    if (!touchGesture()) return;
+    if (!touchGesture()) {
+      // A mouse selection on a hybrid machine replaces a touch one: the touch
+      // bar, and what it would have highlighted, go with it. (A step the bar
+      // itself took, clicked with the mouse, is not a replacement.)
+      if (touchSelectionLive) {
+        const current = window.getSelection();
+        const ours =
+          !!stepApplied && !!current?.rangeCount && rangesEqual(current.getRangeAt(0), stepApplied);
+        if (!ours) {
+          touchSelectionLive = false;
+          pendingTouchSelector = null;
+          touchSelectionTooLong = false;
+        }
+      }
+      return;
+    }
 
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed && selection.rangeCount) {
       const range = selection.getRangeAt(0);
       const container = params.contentEl();
       if (container && container.contains(range.commonAncestorContainer)) {
+        // The bar's steps start from what the reader selected; a selection we
+        // put there ourselves (a step) keeps the origin it was taken from.
+        if (!stepApplied || !rangesEqual(range, stepApplied)) {
+          stepOrigin = range.cloneRange();
+          stepUnit = 'word';
+          stepApplied = null;
+        }
+        touchSelectionLive = true;
         const selectedText = range.toString().trim();
         if (selectedText.length >= 3) {
           // Report over-long only once the reader lets go: `selectionchange`
@@ -519,8 +631,22 @@ export function useHighlights(params: HighlightParams) {
       // Selection is outside our content or too short — nothing to highlight.
       pendingTouchSelector = null;
       touchSelectionTooLong = false;
+      if (!container || !container.contains(range.commonAncestorContainer)) {
+        touchSelectionLive = false;
+      }
       return;
     }
+
+    // A tap on the selection bar can dismiss the native selection on its way to
+    // the button. That's the bar's press, not the reader letting go: the step
+    // (or Highlight) it lands on decides what happens. See `releaseTouchSelection`.
+    if (touchSelectionLive && barPressed) {
+      collapsedDuringPress = true;
+      return;
+    }
+    touchSelectionLive = false;
+    stepOrigin = null;
+    stepApplied = null;
 
     // Selection collapsed: realize the pending highlight, if any.
     if (!pendingTouchSelector) {
@@ -534,7 +660,7 @@ export function useHighlights(params: HighlightParams) {
     }
     const selector = pendingTouchSelector;
     pendingTouchSelector = null;
-    const highlight = makeHighlight(selector, highlightSource());
+    const highlight = makeHighlight(selector, highlightSource(selector));
     itemLabelsStore.addHighlight(params.itemKey(), params.itemType(), highlight);
     freshId = highlight.id;
     requestAnimationFrame(applyHighlights);
@@ -553,8 +679,141 @@ export function useHighlights(params: HighlightParams) {
     return !!container && container.contains(selection.getRangeAt(0).commonAncestorContainer);
   }
 
+  function rangesEqual(a: Range, b: Range): boolean {
+    return (
+      a.startContainer === b.startContainer &&
+      a.startOffset === b.startOffset &&
+      a.endContainer === b.endContainer &&
+      a.endOffset === b.endOffset
+    );
+  }
+
+  /** Put `range` on the page as the live selection. */
+  function showSelection(range: Range) {
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    notePlacedSelection(selection);
+  }
+
+  /**
+   * Grow the live selection to `unit` around what the reader selected (or back
+   * down to it): the toolbar's and the touch bar's Words · Sentence · Paragraph.
+   */
+  function setSelectionUnit(unit: SelectionUnit) {
+    const container = params.contentEl();
+    if (!container || !stepOrigin) return;
+    const range = expandRange(stepOrigin, unit, container);
+    if (!range) return;
+    if (exceedsSelectorLimit(range.toString())) {
+      reportTooLong();
+      return;
+    }
+    stepUnit = unit;
+    stepApplied = range.cloneRange();
+    showSelection(range);
+    const selector = createSelector(range, container);
+    if (popoverState?.mode === 'create' && popoverState.steppable) {
+      const rect = selectionAnchorRect(range);
+      popoverState = {
+        ...popoverState,
+        anchorRect: rect ?? popoverState.anchorRect,
+        pendingSelector: selector,
+        anchorRange: range.cloneRange(),
+      };
+    }
+    if (touchSelectionLive) {
+      pendingTouchSelector = selector;
+      touchSelectionTooLong = false;
+    }
+  }
+
+  /** One step bigger (+1) or smaller (-1) than the selection is now. */
+  function stepSelection(direction: 1 | -1) {
+    const next = SELECTION_UNITS[SELECTION_UNITS.indexOf(stepUnit) + direction];
+    if (next) setSelectionUnit(next);
+  }
+
+  /** The touch bar is being pressed: a selection that collapses now is the press's doing. */
+  function holdTouchSelection() {
+    barPressed = true;
+    collapsedDuringPress = false;
+  }
+
+  /**
+   * The press on the touch bar has ended, after whatever it pressed has run. If
+   * it dismissed the selection and nothing put one back (a finger slid off a
+   * button, a tap on the bar's edge), that collapse is the reader letting go
+   * after all.
+   */
+  function releaseTouchSelection() {
+    barPressed = false;
+    if (!collapsedDuringPress) return;
+    collapsedDuringPress = false;
+    if (!selectionInContent()) handleSelectionChange();
+  }
+
+  /** The touch bar's Highlight: the selection, highlighted now rather than on letting go. */
+  function highlightTouchSelection() {
+    let selector = pendingTouchSelector;
+    // Letting go ignores a selection under three letters (an accidental
+    // touch); pressing Highlight on one is no accident.
+    const container = params.contentEl();
+    const selection = window.getSelection();
+    if (!selector && !touchSelectionTooLong && container && selectionInContent() && selection) {
+      const range = selection.getRangeAt(0);
+      if (range.toString().trim()) selector = createSelector(range, container);
+    }
+    pendingTouchSelector = null;
+    touchSelectionLive = false;
+    stepOrigin = null;
+    stepApplied = null;
+    window.getSelection()?.removeAllRanges();
+    if (!selector) {
+      if (touchSelectionTooLong) {
+        touchSelectionTooLong = false;
+        reportTooLong();
+      }
+      return;
+    }
+    const highlight = makeHighlight(selector, highlightSource(selector));
+    itemLabelsStore.addHighlight(params.itemKey(), params.itemType(), highlight);
+    freshId = highlight.id;
+    requestAnimationFrame(applyHighlights);
+  }
+
+  /**
+   * With the selection toolbar up: E grows the selection a step, Shift E
+   * shrinks it, H highlights it. Ahead of every other key handler (window,
+   * capture), since the reader's own E archives and H marks a paragraph.
+   */
+  function handleSelectionKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (popoverState?.mode !== 'create') return;
+    // The popover's own note editor is open (hosts without a margin): its
+    // keys are the note's, even once focus has strayed from the box.
+    if (document.querySelector('.highlight-popover.note-view')) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (key === 'e' && popoverState.steppable) {
+      stepSelection(e.shiftKey ? -1 : 1);
+    } else if (key === 'h' && !e.shiftKey) {
+      createHighlightFromPopover();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
   /** Remember where (and with what) the pointer went down. See the fields' notes. */
   function handleMouseDown(e: MouseEvent) {
+    if (e.detail <= 1) dblclickBlock = null;
     const container = params.contentEl();
     const target = e.target as Node | null;
     pressStartedInContent =
@@ -593,27 +852,45 @@ export function useHighlights(params: HighlightParams) {
       if (target.closest(INTERACTIVE_MEDIA_SELECTOR)) return;
 
       const range = selection.getRangeAt(0);
+      // What a double-click (or the triple-click it grows into) selects inside
+      // the paragraph it just highlighted is that highlight, not a new one. A
+      // triple-press dragged on past the paragraph is a selection of its own.
+      // (By text, not containment: a triple-click's range ends at the start of
+      // the next block.)
+      if (
+        dblclickBlock?.contains(range.startContainer) &&
+        articleText(dblclickBlock).includes(range.toString().trim())
+      )
+        return;
       const container = params.contentEl();
       if (!container || !container.contains(range.commonAncestorContainer)) return;
 
       const selectedText = range.toString().trim();
       if (!selectedText || selectedText.length < 3) return;
+
+      // A drag that ends mid-word means the word: round both ends out to whole
+      // words, and show the reader the passage they'll actually get.
+      const snapped = expandRange(range, 'word', container) ?? range.cloneRange();
+      if (!rangesEqual(snapped, range)) showSelection(snapped);
+
       // Refuse rather than offer a toolbar that would save a quietly shortened
       // quote.
-      if (exceedsSelectorLimit(range.toString())) {
+      if (exceedsSelectorLimit(snapped.toString())) {
         reportTooLong();
         return;
       }
 
-      const rect = selectionAnchorRect(range);
+      const rect = selectionAnchorRect(snapped);
       if (!rect) return;
-      const selector = createSelector(range, container);
 
+      stepOrigin = snapped.cloneRange();
+      stepUnit = 'word';
       popoverState = {
         mode: 'create',
         anchorRect: rect,
-        pendingSelector: selector,
-        anchorRange: range.cloneRange(),
+        pendingSelector: createSelector(snapped, container),
+        anchorRange: snapped.cloneRange(),
+        steppable: true,
       };
     }, 10);
   }
@@ -622,6 +899,8 @@ export function useHighlights(params: HighlightParams) {
     const target = e.target as HTMLElement;
     if (target.closest(INTERACTIVE_MEDIA_SELECTOR)) return;
     if (target.closest(MARGINALIA_SELECTOR)) return;
+    // Another reader's note marker can sit inside one of ours; it opens theirs.
+    if (target.closest('.community-note-marker')) return;
 
     // The inline note marker opens the read-first note popover — or, in the
     // gloss layout, unfolds the note under its paragraph.
@@ -713,9 +992,15 @@ export function useHighlights(params: HighlightParams) {
   function createHighlightFromPopover(note?: string, toMargin = false, applyNow = false) {
     if (!popoverState?.pendingSelector) return;
 
-    const highlight = makeHighlight(popoverState.pendingSelector, highlightSource(), note);
+    const highlight = makeHighlight(
+      popoverState.pendingSelector,
+      highlightSource(popoverState.pendingSelector),
+      note
+    );
     itemLabelsStore.addHighlight(params.itemKey(), params.itemType(), highlight);
     pendingTouchSelector = null;
+    stepOrigin = null;
+    stepApplied = null;
     window.getSelection()?.removeAllRanges();
     popoverState = null;
     freshId = highlight.id;
@@ -801,38 +1086,59 @@ export function useHighlights(params: HighlightParams) {
    * is published again, since its Margin record went with the removal.
    */
   function removeHighlightWithUndo(highlightId: string) {
-    const existing = findHighlight(highlightId);
-    if (!existing) return;
+    removeHighlightsWithUndo([highlightId]);
+  }
+
+  /** Remove several highlights in one write, with one undo for all of them. */
+  function removeHighlightsWithUndo(highlightIds: readonly string[]) {
+    const removed = highlightIds
+      .map((id) => findHighlight(id))
+      .filter((hl): hl is Highlight => Boolean(hl));
+    if (removed.length === 0) return;
     const itemKey = params.itemKey();
     const itemType = params.itemType();
     // Read before the removal, which cancels a publish still in the queue.
-    const wasOnMargin = !!existing.marginUri || marginPublishQueue.has(highlightId);
-    void removeFromMargin(existing);
-    itemLabelsStore.removeHighlight(itemKey, highlightId);
-    if (editingId === highlightId) editingId = null;
-    if (glossId === highlightId) glossId = null;
-    if (selectedHighlightId === highlightId) selectedHighlightId = null;
-    if (activeId === highlightId) activeId = null;
+    const wasOnMargin = new Set(
+      removed.filter((hl) => !!hl.marginUri || marginPublishQueue.has(hl.id)).map((hl) => hl.id)
+    );
+    for (const hl of removed) void removeFromMargin(hl);
+    const ids = new Set(removed.map((hl) => hl.id));
+    if (removed.length === 1) itemLabelsStore.removeHighlight(itemKey, removed[0].id);
+    else void itemLabelsStore.removeHighlights(itemKey, [...ids]);
+    if (editingId && ids.has(editingId)) editingId = null;
+    if (glossId && ids.has(glossId)) glossId = null;
+    if (selectedHighlightId && ids.has(selectedHighlightId)) selectedHighlightId = null;
+    if (activeId && ids.has(activeId)) activeId = null;
     popoverState = null;
     requestAnimationFrame(applyHighlights);
 
-    const toastId = toastStore.add('Highlight removed');
+    const toastId = toastStore.add(
+      removed.length === 1 ? 'Highlight removed' : `${removed.length} highlights removed`
+    );
     toastStore.update(toastId, 'success', undefined, {
       label: 'Undo',
       run: () => {
-        const restored: Highlight = { ...existing };
-        delete restored.marginUri;
-        delete restored.marginRkey;
-        delete restored.marginNote;
-        itemLabelsStore.addHighlight(itemKey, itemType, restored);
+        const restored = removed.map((hl) => {
+          const copy: Highlight = { ...hl };
+          delete copy.marginUri;
+          delete copy.marginRkey;
+          delete copy.marginNote;
+          return copy;
+        });
+        if (restored.length === 1) itemLabelsStore.addHighlight(itemKey, itemType, restored[0]);
+        else void itemLabelsStore.addHighlights(itemKey, itemType, restored);
         if (params.itemKey() === itemKey) {
-          freshId = restored.id;
+          if (restored.length === 1) freshId = restored[0].id;
           requestAnimationFrame(applyHighlights);
-          if (wasOnMargin) void saveHighlightToMargin(restored);
+          for (const hl of restored) {
+            if (wasOnMargin.has(hl.id)) void saveHighlightToMargin(hl);
+          }
         }
       },
     });
   }
+
+  const isOnMargin = isHighlightOnMargin;
 
   /** Publish a highlight (and its note) to Margin. */
   async function publishToMargin(highlightId: string) {
@@ -849,18 +1155,69 @@ export function useHighlights(params: HighlightParams) {
    */
   async function unpublishFromMargin(highlightId: string) {
     await pendingNoteSave.catch(() => {});
-    const hl = findHighlight(highlightId);
-    if (!hl) return;
-    if (!hl.marginUri && !marginPublishQueue.has(highlightId)) return;
-    if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
-    await removeFromMargin(hl);
+    if (!(await takePrivate(highlightId))) return;
     const id = toastStore.add('Private again');
     toastStore.update(id, 'success');
   }
 
+  /** Unpublish one highlight, without a word. False when it wasn't public. */
+  async function takePrivate(highlightId: string): Promise<boolean> {
+    const hl = findHighlight(highlightId);
+    if (!hl || !isOnMargin(hl)) return false;
+    if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
+    await removeFromMargin(hl);
+    return true;
+  }
+
+  /**
+   * Make several highlights public on Margin, or private again, reported as
+   * one toast with an undo. Bound to the article it started on, so switching
+   * articles mid-run, or before Undo, still finishes the job there.
+   */
+  async function setMarginVisibility(
+    highlightIds: readonly string[],
+    makePublic: boolean,
+    target = { itemKey: params.itemKey(), url: params.itemUrl?.(), title: params.itemTitle?.() }
+  ) {
+    await pendingNoteSave.catch(() => {});
+    const toast = toastStore.add(makePublic ? 'Publishing to Margin…' : 'Making private…');
+    let changed: string[] = [];
+    try {
+      changed = await setHighlightsMarginVisibility(
+        target.itemKey,
+        highlightIds,
+        makePublic,
+        target.url,
+        target.title
+      );
+    } catch (err) {
+      console.error('Changing Margin visibility failed:', err);
+      toastStore.update(toast, 'error', 'Couldn’t change who can see them');
+      return;
+    } finally {
+      if (params.itemKey() === target.itemKey) requestAnimationFrame(applyHighlights);
+    }
+    if (changed.length === 0) {
+      toastStore.remove(toast);
+      return;
+    }
+    const n = changed.length;
+    const what = n === 1 ? '1 highlight' : `${n} highlights`;
+    // Undoing "private" publishes again, which needs the article's link.
+    const canUndo = makePublic || isWebUrl(target.url);
+    toastStore.update(
+      toast,
+      'success',
+      makePublic ? `${what} public on Margin` : `${what} private again`,
+      canUndo
+        ? { label: 'Undo', run: () => void setMarginVisibility(changed, !makePublic, target) }
+        : undefined
+    );
+  }
+
   async function commitSelectorAdjustment(highlightId: string, selector: TextQuoteSelector) {
     const itemKey = params.itemKey();
-    await itemLabelsStore.setHighlightSelector(itemKey, highlightId, selector);
+    await itemLabelsStore.setHighlightSelector(itemKey, highlightId, selector, passageOf(selector));
     requestAnimationFrame(applyHighlights);
     const updated = itemLabelsStore.getHighlights(itemKey).find((h) => h.id === highlightId);
     if (updated?.marginRkey) await updateNoteOnMargin(updated);
@@ -912,6 +1269,16 @@ export function useHighlights(params: HighlightParams) {
       : first.getBoundingClientRect();
     if (!rect) return;
     popoverState = { mode: 'remove', anchorRect: rect, highlightId, anchorEl: first };
+  }
+
+  /**
+   * Select a highlight as a click on it would: its grab handles and its
+   * toolbar (the reader's Highlights panel, once it has brought it into view).
+   */
+  function selectHighlight(highlightId: string) {
+    notePeek = null;
+    selectedHighlightId = highlightId;
+    openHighlightPopover(highlightId);
   }
 
   /** Deselect the highlight, taking its handles down with it. */
@@ -1090,12 +1457,17 @@ export function useHighlights(params: HighlightParams) {
     if (!state) return;
     if (state.mode === 'create') {
       const url = params.itemUrl?.();
-      const quote = state.pendingSelector?.exact;
+      const selector = state.pendingSelector;
+      const quote = selector && (passageOf(selector) ?? highlightQuote({ selector }));
       pendingTouchSelector = null;
       window.getSelection()?.removeAllRanges();
       popoverState = null;
       if (!url || !quote) return;
-      blueskyComposerStore.open({ source: { url, title: params.itemTitle?.() }, quote });
+      blueskyComposerStore.open({
+        source: { url, title: params.itemTitle?.() },
+        quote,
+        itemKey: params.itemKey(),
+      });
       return;
     }
     if (!state.highlightId) return;
@@ -1107,8 +1479,26 @@ export function useHighlights(params: HighlightParams) {
     if (!hl || !url) return;
     blueskyComposerStore.open({
       source: { url, title: params.itemTitle?.() ?? hl.sourceTitle },
-      quote: hl.selector.exact,
+      // As recorded, not as the page reads now: the dialog lists the article's
+      // highlights by the same text, so the two have to agree.
+      quote: highlightQuote(hl),
       note: hl.note,
+      itemKey: params.itemKey(),
+    });
+  }
+
+  /** Save the popover's highlight as an image, the one a Bluesky post would carry. */
+  function downloadPopoverHighlightImage() {
+    const state = popoverState;
+    if (!state?.highlightId) return;
+    const hl = itemLabelsStore
+      .getHighlights(params.itemKey())
+      .find((h) => h.id === state.highlightId);
+    popoverState = null;
+    if (!hl) return;
+    void saveHighlightImage(quoteOf(hl), {
+      url: params.itemUrl?.() ?? hl.sourceUrl,
+      title: params.itemTitle?.() ?? hl.sourceTitle,
     });
   }
 
@@ -1202,7 +1592,7 @@ export function useHighlights(params: HighlightParams) {
       itemLabelsStore.addHighlight(
         params.itemKey(),
         params.itemType(),
-        makeHighlight(selector, highlightSource())
+        makeHighlight(selector, highlightSource(selector))
       );
     }
     requestAnimationFrame(applyHighlights);
@@ -1239,7 +1629,7 @@ export function useHighlights(params: HighlightParams) {
     itemLabelsStore.addHighlight(
       params.itemKey(),
       params.itemType(),
-      makeHighlight(selector, highlightSource())
+      makeHighlight(selector, highlightSource(selector))
     );
   }
 
@@ -1276,6 +1666,7 @@ export function useHighlights(params: HighlightParams) {
     touchendHandler = handleTouchEnd;
     selectionchangeHandler = handleSelectionChange;
     keydownHandler = handleKeydown;
+    selectionKeyHandler = handleSelectionKey;
     mouseoverHandler = handleMouseOver;
     mouseoutHandler = handleMouseOut;
 
@@ -1300,6 +1691,9 @@ export function useHighlights(params: HighlightParams) {
     // Escape deselects a highlight (capture, so the reader's own Escape doesn't
     // close out from under it).
     document.addEventListener('keydown', keydownHandler, true);
+    // The selection toolbar's keys: window capture runs ahead of the reader's
+    // own shortcuts (all on document), whose E and H mean something else.
+    window.addEventListener('keydown', selectionKeyHandler, true);
 
     // Apply existing highlights
     applyHighlights();
@@ -1321,6 +1715,7 @@ export function useHighlights(params: HighlightParams) {
     if (selectionchangeHandler)
       document.removeEventListener('selectionchange', selectionchangeHandler);
     if (keydownHandler) document.removeEventListener('keydown', keydownHandler, true);
+    if (selectionKeyHandler) window.removeEventListener('keydown', selectionKeyHandler, true);
     clearMarks();
     currentEl = null;
     dblclickHandler = null;
@@ -1333,10 +1728,16 @@ export function useHighlights(params: HighlightParams) {
     touchendHandler = null;
     selectionchangeHandler = null;
     keydownHandler = null;
+    selectionKeyHandler = null;
     mouseoverHandler = null;
     mouseoutHandler = null;
     pendingTouchSelector = null;
     touchSelectionTooLong = false;
+    touchSelectionLive = false;
+    stepOrigin = null;
+    stepApplied = null;
+    barPressed = false;
+    collapsedDuringPress = false;
     touchDragged = false;
     lastTouchEndAt = 0;
     selectedHighlightId = null;
@@ -1353,6 +1754,24 @@ export function useHighlights(params: HighlightParams) {
   onDestroy(detach);
 
   return {
+    /** The unit the live selection is grown to (the toolbar's Words · Sentence · Paragraph). */
+    get selectionUnit() {
+      return stepUnit;
+    },
+    /** Present only while the selection toolbar is over the article body. */
+    get setSelectionUnit() {
+      return popoverState?.mode === 'create' && popoverState.steppable
+        ? setSelectionUnit
+        : undefined;
+    },
+    /** A touch selection is live in the article: show the touch selection bar. */
+    get touchSelectionLive() {
+      return touchSelectionLive;
+    },
+    setTouchSelectionUnit: setSelectionUnit,
+    holdTouchSelection,
+    releaseTouchSelection,
+    highlightTouchSelection,
     get popoverState() {
       return popoverState;
     },
@@ -1367,15 +1786,11 @@ export function useHighlights(params: HighlightParams) {
     applyHighlights,
     popoverAnchorRect,
     createHighlightFromPopover,
-    // Highlighting itself stays local for a guest (the queue IS the migration),
-    // but pushing one to Margin writes to an atproto repo they don't have.
-    // Handing the popover `undefined` is what takes both buttons off it.
-    get createHighlightFromPopoverToMargin() {
-      return auth.isGuest ? undefined : createHighlightFromPopoverToMargin;
-    },
+    createHighlightFromPopoverToMargin,
     saveNoteFromPopover,
     removeHighlightFromPopover,
     adjustHighlightRange,
+    selectHighlight,
     deselectHighlight,
     /** The highlight wearing grab handles, if any. */
     get selectedHighlightId() {
@@ -1383,16 +1798,29 @@ export function useHighlights(params: HighlightParams) {
     },
     closePopover,
     toggleParagraphHighlight,
-    // A Margin note is a record in the reader's own repo, anchored on the
-    // article's link, so it needs both an account and a URL.
+    // A Margin note is anchored on the article's link, so it needs a URL.
     get savePopoverHighlightToMargin() {
-      return auth.isGuest || !params.itemUrl?.() ? undefined : savePopoverHighlightToMargin;
+      return !params.itemUrl?.() ? undefined : savePopoverHighlightToMargin;
     },
     sendPopoverPassageToWorkspace,
-    // A Bluesky post is a record in the reader's own repo, so a guest has none;
-    // and a post needs the article's link to point at.
+    downloadPopoverHighlightImage,
+    /** A highlight's passage to show or send: as recorded, else as the page reads now. */
+    quoteFor(highlightId: string): string | undefined {
+      const hl = findHighlight(highlightId);
+      return hl && quoteOf(hl);
+    },
+    /** Save a highlight as an image, as its toolbar's Image does. */
+    downloadHighlightImage(highlightId: string) {
+      const hl = findHighlight(highlightId);
+      if (!hl) return;
+      void saveHighlightImage(quoteOf(hl), {
+        url: params.itemUrl?.() ?? hl.sourceUrl,
+        title: params.itemTitle?.() ?? hl.sourceTitle,
+      });
+    },
+    // A post needs the article's link to point at.
     get postPopoverHighlightToBluesky() {
-      return auth.isGuest || !params.itemUrl?.() ? undefined : postPopoverHighlightToBluesky;
+      return !params.itemUrl?.() ? undefined : postPopoverHighlightToBluesky;
     },
     // A connection is a record in the reader's own repo between two URLs, so
     // it needs a signed-in account (as every other way into the dialog does)
@@ -1439,14 +1867,21 @@ export function useHighlights(params: HighlightParams) {
       if (popoverState?.highlightId) removeHighlightWithUndo(popoverState.highlightId);
     },
     removeHighlightWithUndo,
+    removeHighlightsWithUndo,
     offerSelection,
     addHighlight,
     openHighlight,
-    get publishToMargin() {
-      return auth.isGuest ? undefined : publishToMargin;
+    publishToMargin,
+    unpublishFromMargin,
+    /** Public on Margin, or about to be (a publish queued offline counts). */
+    isOnMargin,
+    // Publishing needs the article's link: a Margin note points at the
+    // article's web address.
+    get makeHighlightsPublic() {
+      return !isWebUrl(params.itemUrl?.())
+        ? undefined
+        : (ids: readonly string[]) => setMarginVisibility(ids, true);
     },
-    get unpublishFromMargin() {
-      return auth.isGuest ? undefined : unpublishFromMargin;
-    },
+    makeHighlightsPrivate: (ids: readonly string[]) => setMarginVisibility(ids, false),
   };
 }

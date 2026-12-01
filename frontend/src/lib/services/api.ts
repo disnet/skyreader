@@ -29,6 +29,9 @@ import type {
   ArticleMentions,
   MentionLaneEntry,
   CommunityHighlightNote,
+  SaveWatch,
+  PaperCitations,
+  WatchRefusal,
   SembleContext,
   SocialDocument,
   RoomInfo,
@@ -264,12 +267,15 @@ export class ApiError extends Error {
   status: number;
   /** The body's machine-readable `code`, when it carries one. */
   code?: string;
+  /** The save a 409 `already_saved` names. */
+  rkey?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, rkey?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.rkey = rkey;
   }
 }
 
@@ -701,13 +707,6 @@ export interface TimelineFeedHealth {
   lastFetchedAt?: number;
 }
 
-export interface StarterChannel {
-  key: string;
-  name: string;
-  description: string;
-  feeds: Array<{ feedUrl: string; title: string; siteUrl: string }>;
-}
-
 export interface ExtractedArticle {
   title: string | null;
   author: string | null;
@@ -721,6 +720,8 @@ export interface ExtractedArticle {
   contentType?: 'pdf' | 'epub';
   /** The DOI the page named in its <head> (citation_doi and kin), if any. */
   doi?: string | null;
+  /** Where the URL's redirects ended, when that wasn't the URL itself. */
+  finalUrl?: string | null;
 }
 
 // How many times a single request transparently retries a transient
@@ -925,7 +926,10 @@ class ApiClient {
       throw new ApiError(
         (error as { error: string }).error || `HTTP ${response.status}`,
         response.status,
-        (error as { code?: string }).code
+        (error as { code?: string }).code,
+        typeof (error as { rkey?: unknown }).rkey === 'string'
+          ? (error as { rkey: string }).rkey
+          : undefined
       );
     }
 
@@ -1068,30 +1072,11 @@ class ApiClient {
   /**
    * A long item's full body, stored out-of-row at ingest because it exceeded the
    * archive's inline cap (backend routes/item-bodies.ts). 404s (ApiError) when
-   * the archive holds no copy. Guests use the rate-limited guest twin; it's the
-   * same public archive content the guest timeline serves.
+   * the archive holds no copy.
    */
-  async fetchItemBody(
-    feedUrl: string,
-    guid: string,
-    options: { guest: boolean }
-  ): Promise<{ content: string }> {
+  async fetchItemBody(feedUrl: string, guid: string): Promise<{ content: string }> {
     const params = new URLSearchParams({ feed_url: feedUrl, guid });
-    return this.fetch(`/api/${options.guest ? 'guest' : 'v2'}/items/body?${params}`);
-  }
-
-  async fetchGuestTimeline(
-    feedUrls: string[],
-    params: { since_seq?: number; generation?: string; limit?: number; cold_offset?: number }
-  ): Promise<TimelineResponse> {
-    return this.fetch('/api/guest/timeline', {
-      method: 'POST',
-      body: JSON.stringify({ feedUrls, ...params }),
-    });
-  }
-
-  async getStarterFeeds(): Promise<{ channels: StarterChannel[] }> {
-    return this.fetch('/api/guest/starter-feeds');
+    return this.fetch(`/api/v2/items/body?${params}`);
   }
 
   async fetchFeedsBatchV2(
@@ -1396,24 +1381,12 @@ class ApiClient {
 
   // Network-wide article mentions (Phase 5) — per-lane breakdown of who across
   // the Atmosphere referenced these URLs. Best-effort adornment; degrades to
-  // empty per URL. The guest twin answers from the same handler without a
-  // session (the data is public either way); callers pick by whether they have
-  // one, since the /api/v2 path 401s without.
+  // empty per URL.
   async fetchArticleMentions(
     urls: string[],
     docUris?: Record<string, string>
   ): Promise<{ items: ArticleMentions[] }> {
     return this.fetch('/api/v2/mentions', {
-      method: 'POST',
-      body: JSON.stringify({ urls, ...(docUris ? { docUris } : {}) }),
-    });
-  }
-
-  async fetchGuestArticleMentions(
-    urls: string[],
-    docUris?: Record<string, string>
-  ): Promise<{ items: ArticleMentions[] }> {
-    return this.fetch('/api/guest/mentions', {
       method: 'POST',
       body: JSON.stringify({ urls, ...(docUris ? { docUris } : {}) }),
     });
@@ -1433,33 +1406,12 @@ class ApiClient {
     });
   }
 
-  async fetchGuestMentionLaneItems(
-    url: string,
-    lane: string,
-    docUri?: string
-  ): Promise<{ entries: MentionLaneEntry[]; sembleContext?: SembleContext }> {
-    return this.fetch('/api/guest/mention-lane', {
-      method: 'POST',
-      body: JSON.stringify({ url, lane, ...(docUri ? { docUri } : {}) }),
-    });
-  }
-
   // What other readers highlighted in this article, from Margin's public records
-  // through the proxy's cache. Public either way; the guest twin exists because
-  // the /api/v2 path is session-gated (see fetchArticleMentions).
+  // through the proxy's cache.
   async fetchCommunityHighlights(
     url: string
   ): Promise<{ notes: CommunityHighlightNote[]; capped: boolean }> {
     return this.fetch('/api/v2/margin-highlights', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    });
-  }
-
-  async fetchGuestCommunityHighlights(
-    url: string
-  ): Promise<{ notes: CommunityHighlightNote[]; capped: boolean }> {
-    return this.fetch('/api/guest/margin-highlights', {
       method: 'POST',
       body: JSON.stringify({ url }),
     });
@@ -1726,8 +1678,8 @@ class ApiClient {
     props?: Record<string, unknown>;
     updatedAt?: number;
     // 'merge' unions highlights into what the account already holds instead of
-    // replacing the array. Only for writes made in guest mode — see
-    // syncHighlightsToBackend.
+    // replacing the array. Only on highlight writes queued in the retired guest
+    // mode, which drain into the account on its first sign-in.
     mode?: 'replace' | 'merge';
   }): Promise<{ success: boolean }> {
     return this.fetch('/api/labels', {
@@ -1758,6 +1710,65 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ rkey }),
     });
+  }
+
+  // --- Watch for updates on saves (routes/save-watches.ts) ---
+
+  /** The works citing the paper with this DOI (OpenAlex, cached a week server-side). */
+  async getPaperCitations(doi: string): Promise<PaperCitations> {
+    return this.fetch(`/api/papers/citations?doi=${encodeURIComponent(doi)}`);
+  }
+
+  async getSaveWatches(): Promise<{ items: SaveWatch[]; limit: number }> {
+    return this.fetch('/api/saved/watches');
+  }
+
+  async setSaveWatches(
+    rkeys: string[],
+    watch: boolean
+  ): Promise<{
+    watched: string[];
+    refused: { rkey: string; reason: WatchRefusal }[];
+    limit: number;
+  }> {
+    // The route takes 200 rkeys a call; a bigger selection goes in turns.
+    const out = {
+      watched: [] as string[],
+      refused: [] as { rkey: string; reason: WatchRefusal }[],
+      limit: 0,
+    };
+    for (let i = 0; i < rkeys.length; i += 200) {
+      const res: {
+        watched: string[];
+        refused: { rkey: string; reason: WatchRefusal }[];
+        limit: number;
+      } = await this.fetch('/api/saved/watches', {
+        method: 'POST',
+        body: JSON.stringify({ rkeys: rkeys.slice(i, i + 200), watch }),
+      });
+      out.watched.push(...res.watched);
+      out.refused.push(...res.refused);
+      out.limit = res.limit;
+    }
+    return out;
+  }
+
+  /** `until`: the newest update the reader was shown; later ones stay new. */
+  async markSaveWatchesSeen(rkeys: string[] | 'all', until?: number): Promise<void> {
+    if (rkeys === 'all') {
+      await this.fetch('/api/saved/watches/seen', {
+        method: 'POST',
+        body: JSON.stringify({ all: true, until }),
+      });
+      return;
+    }
+    // The route takes 200 rkeys a call.
+    for (let i = 0; i < rkeys.length; i += 200) {
+      await this.fetch('/api/saved/watches/seen', {
+        method: 'POST',
+        body: JSON.stringify({ rkeys: rkeys.slice(i, i + 200), until }),
+      });
+    }
   }
 
   // --- The notification bell (routes/notifications.ts, routes/updates.ts) ---
@@ -2211,6 +2222,8 @@ class ApiClient {
     linkblogDisabled: boolean;
     /** Show / Warn / Hide per content label (utils/contentLabels.ts); absent on an older server. */
     contentLabels?: Record<string, string>;
+    /** Whether unread counts show; absent on an older server. */
+    unreadCounts?: boolean;
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2221,11 +2234,13 @@ class ApiClient {
     pdsSyncEnabled?: boolean;
     /** The whole map: it replaces what the server holds. */
     contentLabels?: Record<string, string>;
+    unreadCounts?: boolean;
   }): Promise<{
     pdsSyncEnabled: boolean;
     lastPdsSyncSubscriptions: number | null;
     backing: SaveBacking;
     contentLabels?: Record<string, string>;
+    unreadCounts?: boolean;
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2451,6 +2466,14 @@ class ApiClient {
     });
   }
 
+  /** The real titles of up to 50 pages, keyed by the URL as sent. */
+  async pageTitles(urls: string[]): Promise<{ titles: Record<string, string>; pending: boolean }> {
+    return this.fetch('/api/page-titles', {
+      method: 'POST',
+      body: JSON.stringify({ urls }),
+    });
+  }
+
   // Reading Rooms (spike) — see docs/plans/READING_ROOMS_SPIKE.md
   async getRoom(uri: string): Promise<RoomInfo> {
     return this.fetch(`/api/rooms?uri=${encodeURIComponent(uri)}`);
@@ -2652,6 +2675,11 @@ class ApiClient {
       updateContent?: boolean;
       // How `content` was captured, recorded on the save's snapshot.
       captureMethod?: 'live-dom' | 'server';
+      // The article this link was saved out of.
+      savedFromUrl?: string;
+      savedFromTitle?: string;
+      // Where the extraction's redirects ended: a tracking link is saved there.
+      finalUrl?: string;
     }
   ): Promise<{
     rkey: string;
@@ -2669,6 +2697,12 @@ class ApiClient {
     savedAt: string;
     source?: 'url' | 'feed' | 'document';
     itemGuid?: string;
+    // As stored: null when the server didn't keep it (not a web page, or the
+    // save's own link).
+    savedFromUrl?: string | null;
+    savedFromTitle?: string | null;
+    // Set when `url` is the article a tracking link led to, not the link posted.
+    originalUrl?: string | null;
   }> {
     return this.fetch('/api/saved', {
       method: 'POST',
@@ -2721,6 +2755,10 @@ class ApiClient {
   // edit first. The newest-first list refresh stops at the first cached rkey, so
   // it can't see an older save whose body changed (an extension re-save); this
   // can. Store `next` and pass it back as `since`; `more` means another page.
+  async getSavedDois(): Promise<{ dois: { rkey: string; doi: string }[] }> {
+    return this.fetch('/api/saved/dois');
+  }
+
   async getSavedUpdates(since: number): Promise<{
     articles: SavedItem[];
     next: number;
@@ -2753,6 +2791,8 @@ class ApiClient {
   async importSaved(
     source: string,
     items: Array<{
+      /** A book known only by its highlights: url is '' and it's kept by title and author. */
+      kind?: 'book';
       url: string;
       title?: string;
       author?: string;
@@ -2760,7 +2800,7 @@ class ApiClient {
       savedAt?: number;
       archived: boolean;
       tags: string[];
-      highlights: Array<{ text: string; note?: string; createdAt?: number }>;
+      highlights: Array<{ text: string; note?: string; createdAt?: number; location?: number }>;
     }>,
     /** False keeps them out of the "Imported from" Shelf collection. */
     shelf = true
@@ -2769,6 +2809,8 @@ class ApiClient {
     duplicates: number;
     invalid: number;
     highlights: number;
+    /** a book's passages past what one book holds, left out */
+    skippedHighlights?: number;
     rkeys: string[];
     /** the reader paused their background copy, so these wait for Resume */
     copyPaused?: boolean;

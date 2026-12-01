@@ -41,6 +41,7 @@
   // shared state and opens the composer on it. This panel is other people's side
   // of the discussion.
   import type { Snippet } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
   import { safeHref } from '$lib/utils/sanitize';
   import { linkPageUrl } from '$lib/constants/linkPages';
@@ -53,6 +54,7 @@
     DiscussionFilterVM,
     DiscussionStreamVM,
     SembleContextVM,
+    CitedByVM,
   } from '../articleCardView.types';
 
   let {
@@ -71,6 +73,10 @@
     /** The reader frames the section with a heading; the card's own Discussion
         button already names it, so it opts out. */
     showHeading = true,
+    /** Under an article, the panel draws its own sunken band. A host that
+        already sets it on a sunken ground (the reader's afterword) turns that
+        off, and the heading drops to the size of the sections beside it. */
+    framed = true,
     /** Surface-specific control that leads the "Add yours" row (the reader's
         share-to-linkblog button, which carries its own shared/draft state). */
     composeLead,
@@ -85,6 +91,8 @@
     newConnections = 0,
     onMarkConnectionsSeen,
     viewerDid,
+    citedBy,
+    onOpenInReader,
   }: {
     laneRow?: LaneRowVM[];
     filters?: DiscussionFilterVM[];
@@ -95,6 +103,7 @@
     panelId?: string;
     itemUrl?: string;
     showHeading?: boolean;
+    framed?: boolean;
     composeLead?: Snippet;
     onSelectFilter?: (id: DiscussionFilterId) => void;
     onCreateInLane?: (id: LaneId) => void;
@@ -120,6 +129,11 @@
     onMarkConnectionsSeen?: () => void;
     /** The signed-in reader: their own connections are never news to them. */
     viewerDid?: string;
+    /** A paper's citing works (OpenAlex), for the Cited by tab. */
+    citedBy?: CitedByVM;
+    /** Open one of the reader's saves in the reader, by display key; false when
+     *  it can't here (the link then opens as a link). */
+    onOpenInReader?: (key: string) => boolean;
   } = $props();
 
   // This discussion's public link page (read.skyreader.app/<article URL>).
@@ -168,9 +182,61 @@
   /** Collections named before the strip asks to be opened. A well-mapped URL
    *  sits in dozens; unfolded they are a wall of pills above the discussion. */
   const COLLECTIONS_PREVIEW = 6;
+  /** Citing works shown before "N more"; the server sends the ten most cited. */
+  const CITED_BY_PREVIEW = 5;
 
   let streamExpanded = $state(false);
   let linksExpanded = $state(false);
+
+  // ── A row's words, whole on request ─────────────────────────────────────
+  // A highlighted passage and the note under it are clamped so one long
+  // annotation can't push the rest of the conversation off the screen. When
+  // either is actually cut off, the row says so with a toggle that opens it in
+  // place. Cut-off text is kept per element (`<row key>:quote`, `:note`), opened
+  // rows by row key.
+  const clampedText = new SvelteSet<string>();
+  const openRows = new SvelteSet<string>();
+
+  // Watches a clamped element: it's cut off when its text runs past its box.
+  // Fonts, the column's width and the text itself all show up as a resize (new
+  // text re-runs the watch). Measured a frame later, so what it changes can't
+  // resize what it's watching inside the same observation.
+  function watchClamp(id: string, open: boolean, _text: string | null | undefined) {
+    return (el: HTMLElement) => {
+      if (open || typeof ResizeObserver === 'undefined') return;
+      let frame = 0;
+      const measure = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (el.scrollHeight > el.clientHeight + 1) clampedText.add(id);
+          else clampedText.delete(id);
+        });
+      };
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      // A web font swapping in (or the reader's font preference) changes how
+      // many lines the text takes without changing the clamped box's size.
+      document.fonts?.addEventListener('loadingdone', measure);
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        document.fonts?.removeEventListener('loadingdone', measure);
+      };
+    };
+  }
+
+  // Only text the row still shows counts: a mark left by a note that has since
+  // gone (a refresh cleaned it away) must not keep offering Show more.
+  function isCut(key: string, hasQuote: boolean, hasNote: boolean): boolean {
+    return (
+      (hasQuote && clampedText.has(`${key}:quote`)) || (hasNote && clampedText.has(`${key}:note`))
+    );
+  }
+
+  function toggleRow(key: string) {
+    if (openRows.has(key)) openRows.delete(key);
+    else openRows.add(key);
+  }
   /** Which kind the reader is looking at. See "The three kinds, as tabs" below. */
   let activeTab = $state<DiscussionTab>('conversation');
   // A different article is a different discussion: nothing stays open across it.
@@ -181,6 +247,7 @@
       streamExpanded = false;
       linksExpanded = false;
       activeTab = 'conversation';
+      openRows.clear();
     }
   });
   // Narrowing to a lane is its own request to see that lane: it starts folded too.
@@ -190,6 +257,7 @@
       expandedFilter = activeFilter;
       streamExpanded = false;
       linksExpanded = false;
+      openRows.clear();
     }
   });
 
@@ -285,6 +353,7 @@
   let allGroupsOpen = $state(false);
   let collectionsExpanded = $state(false);
   let similarExpanded = $state(false);
+  let citedByExpanded = $state(false);
   // A different article is a different graph: nothing stays open across it.
   // Keyed on the article, not the context: the reader refreshes the context in
   // place (names arriving, its own new edges merged in).
@@ -297,6 +366,7 @@
       allGroupsOpen = false;
       collectionsExpanded = false;
       similarExpanded = false;
+      citedByExpanded = false;
     }
   });
 
@@ -311,6 +381,35 @@
   const similar = $derived(sembleContext?.similar ?? []);
   const visibleSimilar = $derived(similarExpanded ? similar : similar.slice(0, 4));
   const foldedSimilar = $derived(similar.length - visibleSimilar.length);
+  const citingWorks = $derived(citedBy?.works ?? []);
+  const visibleCitingWorks = $derived(
+    citedByExpanded ? citingWorks : citingWorks.slice(0, CITED_BY_PREVIEW)
+  );
+  const foldedCitingWorks = $derived(citingWorks.length - visibleCitingWorks.length);
+
+  /** "Ada Lovelace, Alan Turing et al. · 2025 · Nature": who, when, where. */
+  function citingMeta(work: CitedByVM['works'][number]): string {
+    const who = work.authors.length
+      ? `${work.authors.join(', ')}${work.moreAuthors > 0 ? ' et al.' : ''}`
+      : '';
+    return [who, work.year ? String(work.year) : '', work.venue ?? ''].filter(Boolean).join(' · ');
+  }
+
+  /** "Cited 1,200 times · In your Library". */
+  function citingStanding(work: CitedByVM['works'][number]): string {
+    const cited =
+      work.citedBy > 0
+        ? `Cited ${work.citedBy.toLocaleString()} ${work.citedBy === 1 ? 'time' : 'times'}`
+        : '';
+    return [cited, work.readerKey ? 'In your Library' : ''].filter(Boolean).join(' · ');
+  }
+
+  function openCitingWork(e: MouseEvent, work: CitedByVM['works'][number]) {
+    e.stopPropagation();
+    if (!work.readerKey || !onOpenInReader) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (onOpenInReader(work.readerKey)) e.preventDefault();
+  }
 
   const visibleGroups = $derived(
     allGroupsOpen ? connectionGroups : connectionGroups.slice(0, BLOCK_PREVIEW)
@@ -351,7 +450,7 @@
   // to read next. Conversation always exists — it carries the empty state and
   // the ways to answer — so a tab strip only appears once Semble gives it
   // something to sit beside. One tab is not a tab strip.
-  type DiscussionTab = 'conversation' | 'connections' | 'related';
+  type DiscussionTab = 'conversation' | 'connections' | 'related' | 'cited-by';
   interface TabVM {
     id: DiscussionTab;
     label: string;
@@ -379,6 +478,9 @@
   );
   const hasConnectionsTab = $derived(connectionsCount > 0);
   const hasRelatedTab = $derived(similar.length > 0);
+  // A paper's citations are another kind again: not what people said, but the
+  // works that build on it. Only once OpenAlex has listed one.
+  const hasCitedByTab = $derived(citingWorks.length > 0);
   const tabs = $derived.by<TabVM[]>(() => {
     const out: TabVM[] = [
       {
@@ -403,6 +505,8 @@
       });
     if (hasRelatedTab)
       out.push({ id: 'related', label: 'Related', count: similar.length, capped: false });
+    if (hasCitedByTab)
+      out.push({ id: 'cited-by', label: 'Cited by', count: citedBy?.total ?? 0, capped: false });
     return out;
   });
   const showTabs = $derived(tabs.length > 1);
@@ -562,6 +666,24 @@
   }
 </script>
 
+<!-- Opens a clamped row in place. Shown only once something in the row is
+     actually cut off (or while it's open, to fold it back). -->
+{#snippet moreToggle(key: string, open: boolean, hasQuote: boolean, hasNote: boolean)}
+  {#if open || isCut(key, hasQuote, hasNote)}
+    <button
+      type="button"
+      class="semble-disclose entry-more"
+      aria-expanded={open}
+      onclick={(e) => {
+        e.stopPropagation();
+        toggleRow(key);
+      }}
+    >
+      {open ? 'Show less' : 'Show more'}
+    </button>
+  {/if}
+{/snippet}
+
 <!-- The person: a 30px avatar wearing its network as a small glyph, and a hit
      target that follows them in Skyreader. Shared by the stream's entries and by
      Semble's curators, so the two can never drift apart. -->
@@ -625,11 +747,12 @@
 <!-- While it is still arriving the section holds its place, so nothing below it
      jumps when it lands. Under an article (the heading) it stays even when it
      settles empty: the empty state says so, rather than the section vanishing. -->
-{#if lanesOpen && (showHeading || total > 0 || hasComposeRow || showStandaloneConnect || hasConnectionsTab || hasRelatedTab)}
+{#if lanesOpen && (showHeading || total > 0 || hasComposeRow || showStandaloneConnect || hasConnectionsTab || hasRelatedTab || hasCitedByTab)}
   <section
     class="discussion"
     class:no-heading={!showHeading}
     class:roomy={showHeading}
+    class:framed={showHeading && framed}
     id={panelId}
     aria-label="Discussion"
   >
@@ -709,7 +832,9 @@
             }}
           >
             <span>{tab.label}</span>
-            <span class="discussion-tab-count">{tab.count}{tab.capped ? '+' : ''}</span>
+            <span class="discussion-tab-count"
+              >{tab.count.toLocaleString()}{tab.capped ? '+' : ''}</span
+            >
           </button>
         {/each}
       </div>
@@ -758,6 +883,8 @@
         {#if showStream && (sembleNotes.length > 0 || visibleEntries.length > 0)}
           <ul class="discussion-stream arriving">
             {#each sembleNotes as note (note.id)}
+              {@const rowKey = `semble-note:${note.id}`}
+              {@const open = openRows.has(rowKey)}
               <li class="entry">
                 {@render person(
                   note.author.did,
@@ -773,12 +900,20 @@
                     {/if}
                     <span class="entry-verb">noted</span>
                   </div>
-                  <p class="entry-note">{note.text}</p>
+                  <p
+                    class="entry-note"
+                    class:open
+                    {@attach watchClamp(`${rowKey}:note`, open, note.text)}
+                  >
+                    {note.text}
+                  </p>
+                  {@render moreToggle(rowKey, open, false, Boolean(note.text))}
                 </div>
               </li>
             {/each}
 
             {#each visibleEntries as entry (entry.key)}
+              {@const open = openRows.has(entry.key)}
               <li class="entry">
                 {@render person(
                   entry.did,
@@ -840,23 +975,47 @@
 
                   <!-- A margin.at note targets a passage: the passage is the point, so
                    it leads, with the annotator's own words beneath it. -->
+                  <!-- The clamp sits on the inner text, not the slip, so the
+                   slip's padding can't show the top of the line that was cut. -->
                   {#if entry.quote}
-                    <p class="entry-quote">{entry.quote}</p>
+                    <p class="entry-quote">
+                      <span
+                        class="entry-quote-text"
+                        class:open
+                        {@attach watchClamp(`${entry.key}:quote`, open, entry.quote)}
+                        >{entry.quote}</span
+                      >
+                    </p>
                   {/if}
 
                   {#if entry.cleanNote}
                     {#if entry.url}
                       <a
                         class="entry-note"
+                        class:open
                         href={safeHref(entry.url)}
                         target="_blank"
                         rel="noopener"
+                        {@attach watchClamp(`${entry.key}:note`, open, entry.cleanNote)}
                         onclick={(e) => e.stopPropagation()}>{entry.cleanNote}</a
                       >
                     {:else}
-                      <p class="entry-note">{entry.cleanNote}</p>
+                      <p
+                        class="entry-note"
+                        class:open
+                        {@attach watchClamp(`${entry.key}:note`, open, entry.cleanNote)}
+                      >
+                        {entry.cleanNote}
+                      </p>
                     {/if}
                   {/if}
+
+                  {@render moreToggle(
+                    entry.key,
+                    open,
+                    Boolean(entry.quote),
+                    Boolean(entry.cleanNote)
+                  )}
 
                   <!-- Semble saves aren't notes — what matters is which collection
                    the article was filed into. -->
@@ -1289,6 +1448,91 @@
           {/if}
         {/if}
       </div>
+    {:else if activeTab === 'cited-by'}
+      <!-- The works that cite this paper, most-cited first, from OpenAlex. One
+           the reader saved (any version of it) opens here; the rest link out
+           and can be saved to read here. -->
+      <div class="discussion-panel graph" {...tabPanelAttrs('cited-by')}>
+        <ul class="similar-list cited-by-list">
+          {#each visibleCitingWorks as work (work.url)}
+            {@const saved = Boolean(work.readerKey) || (isConnectionSaved?.(work.url) ?? false)}
+            {@const busy = savingUrls.includes(work.url)}
+            {@const meta = citingMeta(work)}
+            {@const standing = citingStanding(work)}
+            <li>
+              <div class="connection-row">
+                <div class="similar-body">
+                  <a
+                    class="connection-target"
+                    href={safeHref(work.url)}
+                    target="_blank"
+                    rel="noopener"
+                    title={work.readerKey && onOpenInReader
+                      ? 'In your Library. Open it here'
+                      : undefined}
+                    onclick={(e) => openCitingWork(e, work)}>{work.title}</a
+                  >
+                  {#if meta}
+                    <span class="similar-meta">{meta}</span>
+                  {/if}
+                  {#if standing}
+                    <span class="similar-meta">{standing}</span>
+                  {/if}
+                </div>
+                <!-- A work already in the Library (by any version) opens from its
+                     title instead; unsaving it is the Library's business, unless it
+                     was saved by this very link (say, from here a moment ago). -->
+                {#if onSaveConnection && (!work.readerKey || isConnectionSaved?.(work.url))}
+                  <button
+                    type="button"
+                    class="connection-save"
+                    class:saved
+                    class:busy
+                    disabled={busy}
+                    aria-busy={busy}
+                    aria-pressed={saved}
+                    title={saved ? 'In your Library. Remove it' : 'Save to read in Skyreader'}
+                    aria-label={saved
+                      ? `Remove “${work.title}” from your Library`
+                      : `Save “${work.title}” to read in Skyreader`}
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      toggleSave(work.url);
+                    }}
+                  >
+                    <Icon name="bookmark" size={14} />
+                  </button>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+        {#if foldedCitingWorks > 0}
+          <button
+            type="button"
+            class="semble-disclose"
+            aria-expanded={citedByExpanded}
+            onclick={(e) => {
+              e.stopPropagation();
+              citedByExpanded = true;
+            }}>{foldedCitingWorks} more</button
+          >
+        {/if}
+        {#if citedBy}
+          <p class="semble-foot">
+            {#if citedBy.total > citingWorks.length}Showing {citingWorks.length} of
+              {citedBy.total.toLocaleString()}, most cited first.{/if}
+            {#if citedBy.allUrl}
+              <a
+                href={safeHref(citedBy.allUrl)}
+                target="_blank"
+                rel="noopener"
+                onclick={(e) => e.stopPropagation()}>See all on OpenAlex</a
+              >
+            {/if}
+          </p>
+        {/if}
+      </div>
     {:else}
       <!-- What to read next. Not discussion at all, which is exactly why it kept
            reading as a wall bolted onto the end of one. -->
@@ -1399,6 +1643,9 @@
   .discussion.roomy {
     --discussion-ground: var(--color-bg-secondary);
     --discussion-pill: var(--color-bg);
+  }
+
+  .discussion.roomy.framed {
     padding: 1.25rem 1.25rem 1rem;
     border-radius: 12px;
     background: var(--discussion-ground);
@@ -1408,7 +1655,7 @@
     box-decoration-break: clone;
   }
 
-  .discussion.roomy .discussion-title {
+  .discussion.roomy.framed .discussion-title {
     font-size: 1.125rem;
     letter-spacing: -0.01em;
   }
@@ -1416,6 +1663,22 @@
   .discussion.roomy .discussion-head {
     align-items: center;
     margin-bottom: 0.875rem;
+  }
+
+  /* On the host's ground, one section among several: it opens the way they do. */
+  .discussion.roomy:not(.framed) .discussion-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .discussion.roomy:not(.framed) .discussion-head {
+    margin-bottom: 0.5rem;
+  }
+
+  /* Its own tile frames it, so the ways to add yours need no rule above them. */
+  .discussion.roomy:not(.framed) .discussion-compose {
+    padding-top: 0;
+    border-top: none;
   }
 
   .discussion.roomy .discussion-stream:not(.skeletons) {
@@ -1436,6 +1699,12 @@
   .discussion.roomy .entry-note {
     margin-top: 0.25rem;
     font-size: var(--text-lg);
+  }
+
+  /* The annotator's words answer the passage above them; a breath between the
+     two keeps the slip from reading as the start of the note. */
+  .discussion.roomy .entry-quote + .entry-note {
+    margin-top: 0.5rem;
   }
 
   /* A highlighted passage is the article's own words, so it wears the article's
@@ -2283,11 +2552,28 @@
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
     color: var(--color-text-secondary);
+  }
+
+  .entry-quote-text {
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  /* An opened row reads whole. */
+  .entry-note.open,
+  .entry-quote-text.open {
+    display: block;
+    -webkit-line-clamp: none;
+    line-clamp: none;
+    overflow: visible;
+  }
+
+  .entry-more {
+    margin-top: 0.25rem;
   }
 
   .entry-collections {
@@ -2641,7 +2927,7 @@
   }
 
   @media (max-width: 640px) {
-    .discussion.roomy {
+    .discussion.roomy.framed {
       padding: 1rem 1rem 0.875rem;
     }
 

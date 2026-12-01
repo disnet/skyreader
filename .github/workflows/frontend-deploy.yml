@@ -12,7 +12,11 @@ on:
   # deploy keeps using the old logic. See feed-proxy-deploy.yml for the incident.
   push:
     branches: [main]
-    paths: ['frontend/**', '.github/workflows/frontend-deploy.yml']
+    # welcome.md is the in-app welcome tour's text (frontend/src/lib/content/welcome.ts).
+    paths:
+      - 'frontend/**'
+      - 'docs-site/src/content/docs/welcome.md'
+      - '.github/workflows/frontend-deploy.yml'
   release:
     types: [published]
 

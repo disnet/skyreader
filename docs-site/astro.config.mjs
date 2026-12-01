@@ -29,6 +29,7 @@ export default defineConfig({
           items: [
             { slug: 'index', label: 'What is Skyreader?' },
             { slug: 'getting-started' },
+            { slug: 'welcome', label: 'A two-minute tour' },
             { slug: 'words' },
           ],
         },

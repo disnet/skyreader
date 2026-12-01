@@ -68,7 +68,7 @@ function createRecentReadsStore() {
     return load(did) ?? cached ?? [];
   }
 
-  /** Note that the reader just read `url`. A guest can't connect, so isn't tracked. */
+  /** Note that the reader just read `url`. */
   function record(url: string, title?: string | null) {
     const did = auth.user?.did;
     if (!did || !urlKey(url)) return;

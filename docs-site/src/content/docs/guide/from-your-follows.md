@@ -5,13 +5,13 @@ description: Read the links the people you follow on Bluesky are sharing, withou
 
 **From your follows** gathers the links people you follow on Bluesky are sharing and brings them into your reading, one article at a time. Nothing is ranked by engagement, and the list ends.
 
-It's a source, like a feed you subscribe to. Its links arrive in a channel called **From your follows**, under **Channels** in the sidebar, and the week's most-shared links also show up on **Home** as **Shared by people you follow**.
+It's a source, like a feed you subscribe to. Its links arrive in a channel called **From your follows**, under **Channels** in the sidebar, and the week's most-shared links can show on **Home** as **Shared by people you follow** (under **Show more** until you add it).
 
 ## Turning it on
 
 On a new account, **Home** asks first. Under **See what people you follow are sharing**, choose **Allow access**, confirm on your account provider's page, and you come back to Home with the week's links ready to read.
 
-If you were already reading on Skyreader, **Home** asks too, in a box called **New: links from people you follow** where the lane will go. **Allow access** works the same way. **Not now** hides the section; turn **Shared by people you follow** back on under **Customize** to be asked again.
+If you were already reading on Skyreader, find **New: links from people you follow** under **Show more** at the bottom of **Home**. **Allow access** works the same way. **Add to Home** keeps the lane on Home, and **Not now** puts it back under **Show more**.
 
 The first time you open **Everything**, a box at the top asks whether to add your follows' links there. **Add them to Everything** turns it on; **Not now** leaves Everything as it is. You're only asked once.
 

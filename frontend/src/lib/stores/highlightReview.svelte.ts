@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import { itemLabelsStore } from './itemLabels.svelte';
+import { WELCOME_KEY } from '$lib/content/welcome';
 import { preferences } from './preferences.svelte';
 import {
   buildHighlightDeck,
@@ -100,7 +101,11 @@ function createHighlightReviewStore() {
      * offer, however many highlights the list holds.
      */
     get hasHighlights() {
-      return itemLabelsStore.allHighlights.some((entry) => isReviewable(entry.highlight));
+      // The welcome tour asks for a practice highlight: one there doesn't make
+      // a library (it would end first-run Home on the tour's first exercise).
+      return itemLabelsStore.allHighlights.some(
+        (entry) => entry.itemKey !== WELCOME_KEY && isReviewable(entry.highlight)
+      );
     },
   };
 }

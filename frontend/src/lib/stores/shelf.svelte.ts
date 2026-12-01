@@ -50,9 +50,9 @@ const LOCKED_RETRY_MS = 1500;
 /** While a large collection comes in, how often to show what has arrived. */
 const SHOW_PROGRESS_MS = 4000;
 
-/** Kinds of save that are on the Shelf unless taken off. */
+/** Kinds of save that are on the Shelf unless taken off ('book': imported as its highlights). */
 export function isReferenceKind(save: Pick<SavedItem, 'contentType'>): boolean {
-  return save.contentType === 'pdf' || save.contentType === 'epub';
+  return save.contentType === 'pdf' || save.contentType === 'epub' || save.contentType === 'book';
 }
 
 function sortCollections(list: ShelfCollection[]): ShelfCollection[] {
@@ -91,7 +91,7 @@ function createShelfStore() {
   });
 
   function canWrite(): boolean {
-    return Boolean(auth.user) && !auth.isGuest && syncStore.isOnline;
+    return Boolean(auth.user) && syncStore.isOnline;
   }
 
   async function persist() {
@@ -104,11 +104,11 @@ function createShelfStore() {
 
   /**
    * Load collections: the cached copy first, then the server's. Once per
-   * account per session unless `force`; a guest has none.
+   * account per session unless `force`.
    */
   async function load(force = false) {
     const did = auth.user?.did ?? null;
-    if (!did || auth.isGuest) {
+    if (!did) {
       collections = [];
       loadedFor = null;
       return;
@@ -166,7 +166,7 @@ function createShelfStore() {
       toastStore.update(
         id,
         'error',
-        auth.isGuest ? 'Collections need an account' : 'Collections need a connection'
+        auth.user ? 'Collections need a connection' : 'Collections need an account'
       );
       return false;
     }

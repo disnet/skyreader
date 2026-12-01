@@ -65,7 +65,9 @@ that arithmetic leaves at every other cap at once, not a flat limit: a walk spen
 headroom on sidecars and records what it still couldn't afford as `collections_pending`, which
 keeps the author in the reconcile queue instead of parking them for an interval. The same ceiling
 is why an applied event costs a single statement: the cap eviction and bookkeeping settle once per
-author at the end of a cycle. **Still unbounded:** the PDS→local subscription pull's insert batch
+author at the end of a cycle. The drain also reads each author's kept set once per cycle and skips
+a write the cap would evict straight away (older than everything kept), so a subscribed author's
+archive import costs one read, not a write per document. **Still unbounded:** the PDS→local subscription pull's insert batch
 is one statement per restored row, capped only by the plan's mirror limit (1000/5000), so a very
 large restore can exhaust the invocation on its own — it charges the ledger (which is what stops
 walks being scheduled on top of it) and logs `subscription_pull_batch_large`, but nothing chunks
@@ -125,6 +127,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | `src/routes/saved-pdf.ts`         | PDFs + EPUBs (Supporter): upload, kept originals, cleanup  |
 | `src/routes/shelf.ts`             | Shelf collections: private, ordered groups of saves        |
 | `src/routes/saved-connections.ts` | Semble connections other people drew off saves (badges)    |
+| `src/routes/save-watches.ts`      | Watch for updates: mentions daily, citations weekly        |
+| `src/routes/paper-citations.ts`   | A paper's citing works (OpenAlex, cached a week per DOI)   |
 | `src/routes/export.ts`            | `GET /api/export` — saves + highlights as Markdown/BibTeX  |
 | `src/routes/recommends.ts`        | One-tap public recommends (+ standard.site copy)           |
 | `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                     |
@@ -134,7 +138,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)       |
 | `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports      |
 | `src/routes/vitals.ts`            | `/api/telemetry/vitals` — field vitals → daily histograms  |
-| `src/routes/guest.ts`             | `/api/guest/*` — the unauthenticated reading surface       |
 | `src/routes/feedback.ts`          | `/api/v2/feedback` — userinput.app board read + post       |
 | `src/routes/newsletters.ts`       | `/api/newsletters/*` — newsletter address + blocked list   |
 | `src/routes/search.ts`            | `GET /api/search` — full-text search (Supporter)           |
@@ -220,21 +223,6 @@ a connection without it doesn't see the tool). A post to a new name makes the fe
 `guid` is ignored. Markdown is rendered with `marked` here and sanitized by the reader like
 any feed body. Supporter (`liveIntegrations`), 200 posts a day per reader. No cap of their own: push feeds
 count toward the plan's source caps like any other.
-
-Guest reading mode is the only unauthenticated surface that reads the archive,
-and it is **read-only**. `POST /api/guest/timeline` is a query over
-caller-supplied feed URLs (≤50) that never fetches; the starter channels in
-`src/config/starter-feeds.ts` are unioned into `GET /api/internal/crawl-set`, so
-the curated feeds stay crawler-fresh with no subscriber behind them.
-
-Adding a source needs an account, which is what keeps that invariant simple: the
-only feeds a guest can name are ones the crawler already owns, so no
-unauthenticated path can steer a fetch at a caller-chosen URL and nothing
-relaxes the `callerSubscribes` rule in `feeds-v2.ts`. Preserve that if you ever
-reopen guest adds — an earlier version had a bounded warm endpoint, and its
-bounds (per-IP rate, a per-feed freshness claim, a global daily ceiling, and an
-orphan reaper) all existed to contain exactly that one write path. See §4f of
-[`docs/RUNBOOK.md`](../docs/RUNBOOK.md).
 
 Integration writes are gated per-capability, not per-app: `POST /api/integrations/semble/connections`
 (a `network.cosmik.connection` edge between two URLs) checks `SEMBLE_CONNECTION_SCOPES`, which is
@@ -416,6 +404,11 @@ Key tables:
 - `semble_connections` / `semble_connection_seen` - Semble connections (`network.cosmik.connection`)
   the poller kept because an end is someone's save, and when each reader last looked. See
   `docs/plans/SEMBLE_CONNECTIONS.md`
+- `save_watches` / `watch_targets` / `watch_events` - Watch for updates: which saves a reader
+  watches, one check state per watched URL (mention counts, OpenAlex citations), and what the checks
+  found. See `docs/plans/SAVE_WATCHES.md`
+- `paper_citations` - A paper's citing works from OpenAlex, per lowercased DOI, for the
+  discussion's Cited by tab (a week's cache, a day for a miss). See `docs/plans/SAVE_WATCHES.md`
 - `user_settings` - User preferences
 - `rate_limits` - Per-user rate limiting
 - `sync_state` - Jetstream cursor, the archive generation token, the crawler heartbeat,
@@ -465,6 +458,17 @@ with an old schema for a long time, and every change has to work for it:
 The server refuses arguments a tool doesn't take, so a misspelled filter never passes as a filtered
 result. That's why a retired name needs its alias.
 
+### Testing Against PDS Implementations
+
+Readers' PDSes aren't all Bluesky's: rsky-pds (Blacksky), Cocoon, Tranquil and others differ in
+rate-limit headers, DPoP nonce signalling and error wording. A test that stubs `fetch` by hand
+encodes one of them. For anything that writes to or reads from the reader's PDS, use the fake in
+`test/helpers/fake-pds.ts` and run the scenario over `PDS_PROFILES` (see `test/pds-compat.spec.ts`).
+Only rely on what the spec fixes: an XRPC error's name (`isRecordNotFound` in `pds-client.ts`),
+not its message; RateLimit-* headers only when they're there. When a PDS is seen doing something
+new, add the trait to a profile. PDSClient tallies those traits per host (`services/pds-census.ts`,
+`pds_host_traits`), and the admin's PDS page shows which hosts readers are on and what each does.
+
 ### Debugging OAuth Issues
 
 1. Use `npx wrangler tail` to stream backend logs
@@ -492,6 +496,8 @@ SENTRY_ENVIRONMENT = "production"   # "staging" in [env.staging]
 # SENTRY_DSN          - error reporting (unset ⇒ silent no-op)
 # HEARTBEAT_URL       - dead-man ping for the every-minute cron
 # HEALTH_CHECK_SECRET - gates /api/health/deep (X-Health-Secret header)
+# OPENALEX_API_KEY    - citation checks on watched saves and the Cited by tab
+#                       (optional; keyless allowance without it)
 #
 # GIT_COMMIT_SHA is passed by CI at deploy time (`--var GIT_COMMIT_SHA:<sha>`)
 # and reported by /api/health; a manual deploy reports "dev".

@@ -70,6 +70,13 @@ describe('readerUrl', () => {
 });
 
 describe('resolveReaderItem', () => {
+  it('opens the welcome piece on any device, the same object each time', () => {
+    const a = resolveReaderItem('skyreader:welcome', empty);
+    expect(a).toMatchObject({ type: 'article', key: 'skyreader:welcome' });
+    expect(a?.type === 'article' && a.item.title).toBe('Welcome to Skyreader');
+    expect(resolveReaderItem('skyreader:welcome', empty)?.item).toBe(a?.item);
+  });
+
   it('matches a save by any of its keys and re-keys it to the current one', () => {
     const item = save({ itemGuid: 'guid-1' });
     const sources = { ...empty, saves: [item] };
@@ -87,6 +94,30 @@ describe('resolveReaderItem', () => {
       item,
       key: 'guid-1',
     });
+  });
+
+  it("matches the server's saved:<rkey> key for a backed save", () => {
+    // A Semble/Margin-backed save has no record uri in D1, so the server files
+    // it (search hits, highlights) under `saved:<rkey>`; here its uri is the
+    // foreign card's.
+    const item = save({ uri: 'at://did:plc:me/network.cosmik.card/3kcard' });
+    expect(resolveReaderItem(`saved:${item.rkey}`, { ...empty, saves: [item] })).toEqual({
+      type: 'saved',
+      item,
+      key: item.uri,
+    });
+  });
+
+  it('prefers an exact guid over an rkey for a saved:<rkey> key, in any order', () => {
+    const byRkey = save({ rkey: 'x', uri: 'at://a' });
+    const byGuid = save({ rkey: 'other', uri: 'at://b', itemGuid: 'saved:x' });
+    for (const saves of [
+      [byRkey, byGuid],
+      [byGuid, byRkey],
+    ]) {
+      expect(resolveReaderItem('saved:x', { ...empty, saves })?.item).toBe(byGuid);
+    }
+    expect(resolveReaderItem('saved:nope', { ...empty, saves: [byRkey, byGuid] })).toBeNull();
   });
 
   it('prefers a save over a feed article with the same key', () => {

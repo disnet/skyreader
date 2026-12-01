@@ -42,6 +42,7 @@
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { isSavesChannel } from '$lib/utils/savesChannel';
   import { canUseSearch } from '$lib/utils/search';
   import { searchStore } from '$lib/stores/search.svelte';
 
@@ -74,6 +75,7 @@
       closeViewContextMenu();
     }
     collectionMenu = null;
+    feedsMenu = null;
     if (feedContextMenu) {
       closeFeedContextMenu();
     }
@@ -84,6 +86,7 @@
       if (viewContextMenu) closeViewContextMenu();
       if (feedContextMenu) closeFeedContextMenu();
       collectionMenu = null;
+      feedsMenu = null;
       channelDrag.cancel();
       collectionDrag.cancel();
     }
@@ -119,6 +122,9 @@
   });
 
   let totalUnread = $derived(unreadCounts.totalArticles + unreadCounts.totalSocial);
+  // The reader can turn unread counts off (Settings › Reading). The numbers
+  // still drive "only unread" filtering; only their display goes.
+  let showCounts = $derived(preferences.showUnreadCounts);
 
   // Current filter from URL. Feed filters are active on /feeds, saved on /saved;
   // a channel (?view=) can live under either base depending on its mode.
@@ -317,6 +323,33 @@
   });
   let dragging = $derived(channelDrag.active || collectionDrag.active);
 
+  // Feeds' own menu (right-click, or a long press on touch): turns unread counts on or
+  // off from beside the numbers, not only from Settings.
+  let feedsMenu = $state<{ x: number; y: number } | null>(null);
+  let feedsLongPress: ReturnType<typeof setTimeout> | null = null;
+  let feedsLongPressed = false;
+
+  function handleFeedsTouchStart(e: TouchEvent) {
+    feedsLongPressed = false;
+    const touch = e.touches[0];
+    feedsLongPress = setTimeout(() => {
+      feedsLongPressed = true;
+      feedsMenu = { x: touch.clientX, y: touch.clientY };
+    }, 500);
+  }
+
+  function handleFeedsTouchEnd(e: TouchEvent) {
+    if (feedsLongPress) clearTimeout(feedsLongPress);
+    feedsLongPress = null;
+    // The long press opened the menu; don't let the lift open Feeds too.
+    if (feedsLongPressed) e.preventDefault();
+  }
+
+  function handleFeedsTouchMove() {
+    if (feedsLongPress) clearTimeout(feedsLongPress);
+    feedsLongPress = null;
+  }
+
   let collectionMenu = $state<{ x: number; y: number; id: string } | null>(null);
   let collectionLongPress: ReturnType<typeof setTimeout> | null = null;
   let collectionLongPressed = false;
@@ -371,29 +404,10 @@
   }
 
   // The Library row discloses only the Shelf's collections now.
-  let hasCollections = $derived(!auth.isGuest && shelfStore.collections.length > 0);
+  let hasCollections = $derived(shelfStore.collections.length > 0);
 
   function handleBackdropClick() {
     sidebarStore.closeMobile();
-  }
-
-  // Leaving takes the local library with it (see auth.leaveGuestMode), so say so
-  // plainly and point at the non-destructive exit first.
-  async function handleLeaveGuestMode() {
-    if (
-      !confirm(
-        'Leave guest mode?\n\nEverything saved on this device (feeds, saved articles, highlights) is deleted. Sign in first to keep it.'
-      )
-    ) {
-      return;
-    }
-    sidebarStore.closeMobile();
-    await auth.leaveGuestMode();
-    // A hard navigation, not goto: the local database this app shell is reading
-    // has just been wiped, so booting the landing page fresh is both what we
-    // want and the only way to avoid a frame of the reader rendering against
-    // torn-down stores in the logged-out chrome.
-    window.location.href = '/';
   }
 </script>
 
@@ -406,41 +420,26 @@
 <aside class="sidebar" class:open={sidebarStore.isOpen}>
   <!-- Header row -->
   <div class="sidebar-header">
-    {#if auth.isGuest}
-      <!-- No account, so no profile row. The sign-in invitation lives once, at
-           the foot of the nav, where the features it buys are listed. -->
-      <div class="user-info">
-        <span class="username">Reading as guest</span>
-      </div>
-    {:else}
-      <a href="/settings" class="user-info" onclick={() => sidebarStore.closeMobile()}>
-        {#if auth.user?.avatarUrl}
-          <img src={auth.user.avatarUrl} alt="" class="avatar" />
-        {:else}
-          <div class="avatar-placeholder"></div>
-        {/if}
-        <span class="username">@{auth.user?.handle}</span>
-        {#if auth.user?.tier && auth.user.tier !== 'free'}
-          <span class="tier-badge">{auth.user.tier}</span>
-        {/if}
-      </a>
-    {/if}
+    <a href="/settings" class="user-info" onclick={() => sidebarStore.closeMobile()}>
+      {#if auth.user?.avatarUrl}
+        <img src={auth.user.avatarUrl} alt="" class="avatar" />
+      {:else}
+        <div class="avatar-placeholder"></div>
+      {/if}
+      <span class="username">@{auth.user?.handle}</span>
+      {#if auth.user?.tier && auth.user.tier !== 'free'}
+        <span class="tier-badge">{auth.user.tier}</span>
+      {/if}
+    </a>
     <!-- Grouped, so `space-between` puts the handle at one end and this pair at
          the other. Left as three children it spaced all three evenly and the
          bell floated into the middle of the row. -->
     <div class="header-actions">
-      {#if !auth.isGuest}<NotificationBell />{/if}
+      <NotificationBell />
       <AddButton />
     </div>
   </div>
 
-  <!-- Navigation items. A guest sees everything that works without an
-       account — which is every reading surface: feeds, home, saved,
-       highlights + review, channels and sources (all local-only for a
-       guest). Only the destinations that cannot exist without an account
-       (linkblog, Discover, settings) are held back; those are the reason to
-       sign in, and offering them here as dead ends would be the opposite of
-       calm. -->
   <nav class="sidebar-nav">
     <!-- Home: the default landing surface (a route, not a feed filter) -->
     <a
@@ -455,11 +454,21 @@
 
     <!-- Feeds: every followed source's river -->
     <div class="nav-row" class:active={currentFilter().type === 'all'}>
-      <button class="nav-row-main" onclick={() => selectFilter('all')}>
+      <button
+        class="nav-row-main"
+        onclick={() => selectFilter('all')}
+        oncontextmenu={(e) => {
+          e.preventDefault();
+          feedsMenu = { x: e.clientX, y: e.clientY };
+        }}
+        ontouchstart={handleFeedsTouchStart}
+        ontouchend={handleFeedsTouchEnd}
+        ontouchmove={handleFeedsTouchMove}
+      >
         <span class="nav-icon"><Icon name="inbox" /></span>
         <span class="nav-label">Feeds</span>
       </button>
-      {#if totalUnread > 0}
+      {#if showCounts && totalUnread > 0}
         <span class="nav-count">{totalUnread}</span>
       {/if}
     </div>
@@ -568,7 +577,9 @@
                 onMoveKey={(delta) => view.id != null && moveChannelStep(view.id, delta)}
                 isActive={currentFilter().type === 'view' && currentFilter().id === view.uuid}
                 isRenaming={renamingViewId === view.id}
-                unreadCount={view.id != null ? (unreadCounts.channelCounts.get(view.id) ?? 0) : 0}
+                unreadCount={view.id != null && (showCounts || isSavesChannel(view))
+                  ? (unreadCounts.channelCounts.get(view.id) ?? 0)
+                  : 0}
                 onSelect={() => selectFilter('view', view.uuid)}
                 onContextMenu={(e) => view.id != null && handleViewContextMenu(e, view.id)}
                 onTouchStart={(e) => view.id != null && handleViewTouchStart(e, view.id)}
@@ -595,7 +606,7 @@
 
     <!-- Bottom nav. The linkblog entry hides once the user deletes their
          linkblog; the rest of the nav is unrelated to it and always shows. -->
-    {#if !auth.isGuest && !preferences.linkblogDisabled}
+    {#if !preferences.linkblogDisabled}
       <a
         href="/linkblog"
         class="nav-item nav-link"
@@ -652,26 +663,24 @@
       </a>
     {/if}
 
-    {#if !auth.isGuest}
-      <a
-        href="/rooms"
-        class="nav-item nav-link"
-        class:active={$page.url.pathname === '/rooms'}
-        onclick={() => sidebarStore.closeMobile()}
-      >
-        <span class="nav-icon"><Icon name="book-open" /></span>
-        <span class="nav-label">Rooms</span>
-      </a>
-      <a
-        href="/discover"
-        class="nav-item nav-link"
-        class:active={$page.url.pathname === '/discover'}
-        onclick={() => sidebarStore.closeMobile()}
-      >
-        <span class="nav-icon"><Icon name="users" /></span>
-        <span class="nav-label">Discover</span>
-      </a>
-    {/if}
+    <a
+      href="/rooms"
+      class="nav-item nav-link"
+      class:active={$page.url.pathname === '/rooms'}
+      onclick={() => sidebarStore.closeMobile()}
+    >
+      <span class="nav-icon"><Icon name="book-open" /></span>
+      <span class="nav-label">Rooms</span>
+    </a>
+    <a
+      href="/discover"
+      class="nav-item nav-link"
+      class:active={$page.url.pathname === '/discover'}
+      onclick={() => sidebarStore.closeMobile()}
+    >
+      <span class="nav-icon"><Icon name="users" /></span>
+      <span class="nav-label">Discover</span>
+    </a>
 
     <a
       href="/sources"
@@ -683,37 +692,17 @@
       <span class="nav-label">Manage Sources</span>
     </a>
 
-    {#if auth.isGuest}
-      <!-- The one account affordance a guest sees in the nav. Sync across
-           devices and the linkblog are what it buys; the feeds, saves,
-           highlights and channels already here come along. -->
-      <a href="/auth/login" class="nav-item nav-link" onclick={() => sidebarStore.closeMobile()}>
-        <span class="nav-icon"><Icon name="user" /></span>
-        <span class="nav-label">Sign in to sync</span>
-      </a>
-      <!-- The way out. Without it guest mode is a one-way door: every reading
-           surface is a guest surface and `/` bounces a guest back into the
-           reader, so there is no route back to the landing page. Sits below
-           sign-in because signing in is the exit that keeps the library. -->
-      <button class="nav-item nav-link" onclick={handleLeaveGuestMode}>
-        <span class="nav-icon"><Icon name="log-out" /></span>
-        <span class="nav-label">Leave guest mode</span>
-      </button>
-    {:else}
-      <a
-        href="/settings"
-        class="nav-item nav-link"
-        class:active={$page.url.pathname === '/settings'}
-        onclick={() => sidebarStore.closeMobile()}
-      >
-        <span class="nav-icon"><Icon name="settings" /></span>
-        <span class="nav-label">Settings</span>
-      </a>
-    {/if}
+    <a
+      href="/settings"
+      class="nav-item nav-link"
+      class:active={$page.url.pathname === '/settings'}
+      onclick={() => sidebarStore.closeMobile()}
+    >
+      <span class="nav-icon"><Icon name="settings" /></span>
+      <span class="nav-label">Settings</span>
+    </a>
 
-    <!-- Feedback is a reader affordance, not an account one: a guest trying the
-         app out is exactly who has something to say, and /feedback reads for
-         everyone (signed out, it points at the board on userinput.app). -->
+    <!-- /feedback also reads signed out (it points at the board on userinput.app). -->
     <a
       href="/feedback"
       class="nav-item nav-link"
@@ -776,7 +765,7 @@
                 <Icon name="folder" size={14} />
                 <span class="category-label">{cat.name}</span>
               </button>
-              {#if cat.unreadCount > 0}
+              {#if showCounts && cat.unreadCount > 0}
                 <span class="category-count">{cat.unreadCount}</span>
               {/if}
             </div>
@@ -791,7 +780,7 @@
                   {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
                     <FeedItem
                       subscription={sub}
-                      unreadCount={subUnread}
+                      unreadCount={showCounts ? subUnread : 0}
                       isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
                       {hasError}
                       errorMessage={status?.errorMessage ?? ''}
@@ -818,7 +807,7 @@
           {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
             <FeedItem
               subscription={sub}
-              unreadCount={subUnread}
+              unreadCount={showCounts ? subUnread : 0}
               isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
               {hasError}
               errorMessage={status?.errorMessage ?? ''}
@@ -872,6 +861,21 @@
       }
     : undefined}
 />
+
+{#if feedsMenu}
+  <ContextMenu
+    x={feedsMenu.x}
+    y={feedsMenu.y}
+    actions={[
+      {
+        label: showCounts ? 'Hide unread counts' : 'Show unread counts',
+        icon: 'list',
+        run: () => preferences.setUnreadCounts(!showCounts),
+      },
+    ]}
+    onClose={() => (feedsMenu = null)}
+  />
+{/if}
 
 {#if collectionMenu}
   {@const id = collectionMenu.id}

@@ -143,7 +143,7 @@ export async function maybeImportMarginHighlights(
       const accountChanged = Boolean(
         listing.did && auth.user?.did && listing.did !== auth.user.did
       );
-      if (!preferences.marginHighlightImport || auth.isGuest || accountChanged) {
+      if (!preferences.marginHighlightImport || accountChanged) {
         return { status: 'imported', imported, updated: 0, removed: 0, unpublished: 0, truncated };
       }
       const changes = planMarginHighlightSync(

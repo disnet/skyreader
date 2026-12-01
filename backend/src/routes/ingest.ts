@@ -3,7 +3,6 @@ import { timedAll, timedBatch } from '../utils/d1-timing';
 import { skipBacklogForFeeds } from '../services/backlog-skip';
 import { log } from '../utils/logger';
 import { htmlLead } from '../utils/html-lead';
-import { STARTER_FEED_URLS } from '../config/starter-feeds';
 import { notLocalOnlySql } from '../services/local-only-sources';
 import {
   MAX_STORED_BODY_BYTES,
@@ -862,10 +861,6 @@ export async function handleCrawlSet(request: Request, env: Env): Promise<Respon
     feedUrl: row.feed_url,
     subscribers: row.subscribers,
   }));
-  const existing = new Set(feeds.map((feed) => feed.feedUrl));
-  for (const feedUrl of STARTER_FEED_URLS) {
-    if (!existing.has(feedUrl)) feeds.push({ feedUrl, subscribers: 1 });
-  }
 
   return new Response(JSON.stringify({ feeds, count: feeds.length }), {
     headers: { 'Content-Type': 'application/json' },

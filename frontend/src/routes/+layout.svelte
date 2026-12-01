@@ -45,65 +45,54 @@
   // was a blank "Loading..." screen on every boot.
   if (browser) {
     try {
-      if (localStorage.getItem('skyreader-auth') || localStorage.getItem('skyreader-guest')) {
-        loadAppShell();
-      }
+      if (localStorage.getItem('skyreader-auth')) loadAppShell();
     } catch {
       // Storage blocked: the effect below still loads it once auth settles.
     }
   }
   $effect(() => {
-    if (browser && (auth.isAuthenticated || auth.isGuest) && !AppShell) loadAppShell();
+    if (browser && auth.isAuthenticated && !AppShell) loadAppShell();
   });
 
-  // The reading surfaces require auth. A logged-out visitor who deep-links to one
-  // (an old bookmark, a shared link) would otherwise get the app component rendered
-  // bare inside the marketing chrome, with no sidebar and no data layer; bounce them
-  // to the marketing landing instead. Public routes (/, /auth/*, /terms, the /save
-  // and /subscribe share targets) are left to render.
-  const APP_ROUTES = ['/home', '/feeds', '/saved', '/shelf', '/daily', '/highlights', '/search'];
-
-  // Guest mode is the READING surface, and that now includes everything that
-  // works from local data: the feeds, home, the saved pile, highlights (+
-  // review), channels and the daily magazine — all Dexie-first, with their
-  // server halves queued until sign-in. What still needs an account is what
-  // cannot exist without one — the linkblog (posts to the user's PDS), the
-  // social Discover surface, reading rooms, the links your Bluesky follows share
-  // (read from your own timeline), and account settings. Those are
-  // the reason to sign in, so a guest who reaches one gets the sign-in screen
-  // (returning here afterwards), not a page whose every load 401s.
-  const GUEST_ROUTES = ['/feeds', '/sources', '/home', '/saved', '/shelf', '/daily', '/highlights'];
-  const ACCOUNT_ROUTES = ['/linkblog', '/discover', '/settings', '/rooms', '/following', '/search'];
-  function isAccountOnly(pathname: string): boolean {
-    if (GUEST_ROUTES.includes(pathname)) return false;
-    return ACCOUNT_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  // The app's surfaces need an account. A signed-out visitor who deep-links to
+  // one (an old bookmark, a shared room link) goes through sign-in and comes back
+  // to it, rather than getting the app rendered bare inside the marketing chrome.
+  // Public routes (/, /auth/*, /terms, /privacy, /pricing, /supporter, /feedback,
+  // the /save and /subscribe share targets) are left to render.
+  const APP_ROUTES = [
+    '/home',
+    '/feeds',
+    '/sources',
+    '/saved',
+    '/shelf',
+    '/daily',
+    '/highlights',
+    '/search',
+    '/linkblog',
+    '/discover',
+    '/settings',
+    '/rooms',
+    '/following',
+  ];
+  function isAppRoute(pathname: string): boolean {
+    return APP_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   }
 
   $effect(() => {
-    if (!browser || auth.isLoading) return;
+    if (!browser || auth.isLoading || auth.isAuthenticated) return;
     const pathname = $page.url.pathname;
+    if (!isAppRoute(pathname)) return;
+    if (auth.loggedOut) {
+      goto('/', { replaceState: true });
+      return;
+    }
     // The query string rides along: a room link is /rooms?uri=…, and the point
     // of sending someone through sign-in is to land them back in that room.
-    const returnUrl = `${pathname}${$page.url.search}`;
-
-    if (auth.isGuest) {
-      if (isAccountOnly(pathname)) {
-        goto(`/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`, { replaceState: true });
-      }
-      return;
-    }
-
-    if (auth.isAuthenticated) return;
-    // A signed-out visitor on a shared room link is sent through sign-in and
-    // back to the room, rather than bounced to the landing page like the other
-    // app routes: the link is the invitation, and the room is where it leads.
-    if (pathname === '/rooms') {
-      goto(`/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`, { replaceState: true });
-      return;
-    }
-    if (APP_ROUTES.includes(pathname)) {
-      goto('/', { replaceState: true });
-    }
+    // Re-serialized so every value is percent-encoded: the backend refuses a
+    // returnUrl with a raw `//` in it (a hand-typed ?uri=at://…).
+    const query = new URLSearchParams($page.url.search).toString();
+    const returnUrl = query ? `${pathname}?${query}` : pathname;
+    goto(`/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`, { replaceState: true });
   });
 
   // Service worker registration + update detection, handled by @vite-pwa/sveltekit's
@@ -248,7 +237,7 @@
          a confirmation, and a workspace frame's sign-in popup. -->
     {@render children()}
   {:else if !auth.isLoading}
-    {#if auth.isAuthenticated || auth.isGuest}
+    {#if auth.isAuthenticated}
       {#if AppShell}
         <AppShell {children} />
       {:else}
@@ -270,7 +259,12 @@
       </header>
 
       <main class="main-full">
-        {@render children()}
+        <!-- An app page signed out is on its way to sign-in: rendering it would
+             start its API calls, and their 401 would replace the guard's
+             returnUrl with a bare /auth/login. -->
+        {#if !isAppRoute($page.url.pathname)}
+          {@render children()}
+        {/if}
       </main>
       <footer class="app-footer">
         <a href={docsUrl()} target="_blank" rel="noopener noreferrer">Docs</a>

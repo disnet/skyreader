@@ -148,9 +148,6 @@ vi.mock('$lib/components/feed/StaticPageChrome.svelte', () => ({ default: () => 
 
 vi.mock('$lib/stores/auth.svelte', () => ({
   auth: {
-    get isInApp() {
-      return false;
-    },
     get isAuthenticated() {
       return true;
     },

@@ -10,6 +10,12 @@ const alias = {
   '$app/navigation': path.resolve(__dirname, 'test/stubs/app-navigation.ts'),
 };
 
+// The welcome tour's text is a docs page (src/lib/content/welcome.ts imports it
+// with ?raw). This config doesn't load vite.config.ts, so the jsdom project's
+// transform needs it allowed here too. A directory, not the file: Vite also checks
+// the id with its query (welcome.md?raw), which only a directory prefix matches.
+const fsAllow = [__dirname, path.resolve(__dirname, '../docs-site/src/content/docs')];
+
 export default defineConfig({
   test: {
     projects: [
@@ -36,6 +42,7 @@ export default defineConfig({
           setupFiles: ['./test/setup/browser-storage.ts'],
         },
         resolve: { alias, conditions: ['browser'] },
+        server: { fs: { allow: fsAllow } },
       },
     ],
   },

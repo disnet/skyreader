@@ -1,17 +1,13 @@
 ---
 title: Getting started
-description: Read as a guest, sign in with your Atmosphere account, and install the app.
+description: Sign in with your Atmosphere account, find your way around, and install the app.
 ---
 
-## Read first, sign in later
-
-On [skyreader.app](https://skyreader.app), **Start reading** opens a guest reader: a curated set of feeds you can read right away, no account needed. As a guest you can read, mark things read, save articles, highlight, and build a daily magazine. Everything stays on your device.
-
-![The Skyreader start page, with a Start reading button that opens a guest reader, no account needed](../../assets/screenshots/welcome.png)
-
-To add your own feeds, read on more than one device, or share to a linkblog, sign in. What you did as a guest comes with you.
-
 ## Signing in
+
+On [skyreader.app](https://skyreader.app), **Start reading** takes you to sign-in. Skyreader needs an account: it's what keeps your feeds, saves, and highlights with you on every device.
+
+![The Skyreader start page, with a Start reading button that leads to sign-in](../../assets/screenshots/welcome.png)
 
 **If you have a Bluesky account, sign in with your Bluesky handle** (like `you.bsky.social`). That's all most people need to know.
 
@@ -23,18 +19,25 @@ There is no separate Skyreader password. Sign-in happens on your provider's page
 
 Sign-in asks only for the basics. When you first turn on a feature that writes to another Atmospheric app, such as backing your saves with Semble or Margin, Skyreader asks for that one permission. Your provider confirms it and you come straight back, still signed in.
 
+### If you read as a guest before
+
+Skyreader used to let you read as a guest, with everything kept in one browser. That mode is gone. If you used it, sign in **in that same browser**: your saves, highlights, and what you've read move into your account, and so do the starter feeds if your account has none yet. Signing in somewhere else won't find them, since they never left that browser.
+
 ## Your first few minutes
 
-A new account starts nearly empty. Four things make it yours:
+New here? **Home** opens with **Start with a two-minute tour**, a short piece on what Skyreader does ([also here](/welcome/)). It opens in the reader, so you can try highlighting on it and save the articles it links to.
 
-1. **Bring what you already follow.** Coming from another feed reader, export an OPML file there and choose **Import OPML** on the **+** button's **Website** tab. Otherwise, paste the address of a site you read into the same tab. [Adding sources](/guide/adding-sources/)
-2. **Bring what you've saved.** Coming from Pocket, Instapaper, Readwise Reader, Omnivore, Matter or Wallabag, import your export file in **Settings → Library & privacy → Saved articles**. [Importing your library](/guide/importing-your-library/)
-3. **Make saving one tap.** Install the browser extension, or add Skyreader to your phone's share sheet, so you can save what you find anywhere. [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)
-4. **See what people you follow share.** On **Home**, **Allow access** brings in the links people you follow on Bluesky are sharing. [From your follows](/guide/from-your-follows/)
+A new account starts nearly empty. Start with what you already do on the web, saving things to read, and let following grow from there:
+
+1. **Save something.** On **Home**, paste a link to any article into **Save something to read**, or use the **+** button's **Link** tab. Skyreader keeps a clean copy with its full text, ready to read and highlight. [Saving](/guide/saving-and-highlights/#saving)
+2. **Make saving one tap.** Install the browser extension, or add Skyreader to your phone's share sheet, so you can save what you find anywhere. [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)
+3. **Follow the sites you keep saving from.** In an article you saved, **Follow** under its title brings that site's new posts to you in **Feeds**, so you don't have to go back and check. Home suggests the sites you save from most. You don't need to know what RSS is. [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved)
+4. **Bring what you already have.** Coming from Pocket, Instapaper, Readwise Reader, Omnivore, Matter or Wallabag, or have highlights on a Kindle, import your export file in **Settings → Library & privacy → Saved articles**. [Importing your library](/guide/importing-your-library/) Coming from another feed reader, open **Coming from another feed reader?** on Home, or choose **Import OPML** on the **+** button's **Website** tab. [Adding sources](/guide/adding-sources/)
+5. **See what people you follow share.** On **Home**, **Allow access** brings in the links people you follow on Bluesky are sharing. [From your follows](/guide/from-your-follows/)
 
 ## Finding your way around
 
-- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with the links people you follow are sharing, and ways to add your own sources.
+- **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home.
 - **Feeds** is everything you follow, with the sidebar of sources and channels.
 - **Library** holds everything you've saved, from your feeds or from anywhere on the web. Read it two ways: the **Queue** is what to read next, and the **Shelf** is what you keep and come back to, like books and PDFs. See [Your Library](/guide/your-library/).
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).

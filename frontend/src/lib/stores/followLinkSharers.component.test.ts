@@ -8,7 +8,7 @@ import type { FollowLinkSharer } from '$lib/types';
 
 const auth = vi.hoisted(() => ({
   user: { did: 'did:plc:me' } as { did: string } | null,
-  isGuest: false,
+  isAuthenticated: true,
 }));
 const getFollowLinkSharers = vi.fn();
 vi.mock('$lib/services/api', () => ({

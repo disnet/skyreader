@@ -13,6 +13,7 @@ import {
   type ContentLabelPreference,
   type ContentLabelPreferences,
 } from '$lib/utils/contentLabels';
+import { coerceAskAgentChoice, DEFAULT_ASK_AGENT, type AskAgentChoice } from '$lib/utils/askAgent';
 
 export { HIGHLIGHT_REVIEW_COUNT_OPTIONS, type HighlightReviewCount };
 
@@ -103,12 +104,6 @@ interface PreferencesState {
   blueskyTextShotsOffDids: string[];
   // Which surface a cold app load lands on (consumed by the `/` redirector).
   defaultView: DefaultView;
-  // Whether the reader actually picked that surface. save() serializes the
-  // whole blob, so `defaultView` is written on every preference change and
-  // can't itself distinguish a choice from the default — same reason
-  // communityHighlightsConfigured exists. A guest with no pick lands on the
-  // feeds rather than Home.
-  defaultViewConfigured: boolean;
   // How tightly the Home lane tiles are packed.
   cardDensity: CardDensity;
   // Which Home sections show, and in what order. Device-local like the rest.
@@ -130,9 +125,24 @@ interface PreferencesState {
   // Show / Warn / Hide per known content label (utils/contentLabels.ts). Only
   // the labels the reader changed are stored; the rest read their default.
   // Account-wide: the server's copy (user_settings.content_labels) wins on each
-  // refresh (syncContentLabels) and every change is sent there. This is the
+  // refresh (syncAccountSettings) and every change is sent there. This is the
   // offline cache, so the choice applies before the first refresh lands.
   contentLabels: ContentLabelPreferences;
+  // Whether unread counts show (sidebar total, sources, channels, tab title).
+  // Account-wide like contentLabels: the server's copy (users.unread_counts)
+  // wins on each refresh and every change is sent there; this is the cache.
+  // null until the account's answer is known on this device, which reads as
+  // on (most accounts that reach a fresh device are older than the setting,
+  // and a new one has no sources to count yet).
+  unreadCounts: boolean | null;
+  // Feeds' "Group by site": each source shows only its newest post in a list
+  // that mixes sources (utils/onePerSite.ts). Device-local, like the toolbar.
+  feedsOnePerSite: boolean;
+  // "Ask an agent" in the reader's Share menu: the one-tap agent ('off' hides
+  // it), and the reader's own new-chat link for 'custom'. Device-local: a phone
+  // may hand chats to an app the laptop doesn't have.
+  askAgent: AskAgentChoice;
+  askAgentCustomUrl: string;
 }
 
 const STORAGE_KEY = 'skyreader-preferences';
@@ -159,7 +169,6 @@ function createPreferencesStore() {
     blueskyCrossPostDids: [],
     blueskyTextShotsOffDids: [],
     defaultView: 'home',
-    defaultViewConfigured: false,
     cardDensity: 'cozy',
     homeLayout: EMPTY_HOME_LAYOUT,
     dailyMagazineMinutes: 20,
@@ -170,6 +179,10 @@ function createPreferencesStore() {
     marginHighlightImport: false,
     colorScheme: 'system',
     contentLabels: {},
+    unreadCounts: null,
+    feedsOnePerSite: false,
+    askAgent: DEFAULT_ASK_AGENT,
+    askAgentCustomUrl: '',
   });
 
   // Restore from localStorage on init
@@ -218,11 +231,6 @@ function createPreferencesStore() {
         ) {
           state.defaultView = parsed.defaultView;
         }
-        // Restored separately from the value above so a reader who picked a
-        // surface before this flag existed keeps landing there.
-        if (parsed.defaultViewConfigured === true) {
-          state.defaultViewConfigured = true;
-        }
         if (
           parsed.cardDensity === 'compact' ||
           parsed.cardDensity === 'cozy' ||
@@ -252,6 +260,12 @@ function createPreferencesStore() {
         }
         state.colorScheme = coerceColorScheme(parsed.colorScheme);
         state.contentLabels = coerceContentLabelPreferences(parsed.contentLabels);
+        if (typeof parsed.unreadCounts === 'boolean') state.unreadCounts = parsed.unreadCounts;
+        state.feedsOnePerSite = parsed.feedsOnePerSite === true;
+        state.askAgent = coerceAskAgentChoice(parsed.askAgent);
+        if (typeof parsed.askAgentCustomUrl === 'string') {
+          state.askAgentCustomUrl = parsed.askAgentCustomUrl.slice(0, 2048);
+        }
       } catch {
         localStorage.removeItem(STORAGE_KEY);
       }
@@ -398,7 +412,6 @@ function createPreferencesStore() {
 
   function setDefaultView(view: DefaultView) {
     state.defaultView = view;
-    state.defaultViewConfigured = true;
     save();
   }
 
@@ -408,7 +421,12 @@ function createPreferencesStore() {
   }
 
   function setHomeLayout(layout: HomeLayout) {
-    state.homeLayout = { order: [...layout.order], hidden: [...layout.hidden] };
+    state.homeLayout = {
+      ...layout,
+      order: [...layout.order],
+      hidden: [...layout.hidden],
+      shown: [...layout.shown],
+    };
     save();
   }
 
@@ -447,8 +465,7 @@ function createPreferencesStore() {
     contentLabelsGeneration++;
     state.contentLabels = coerceContentLabelPreferences({ ...state.contentLabels, [label]: pref });
     save();
-    // A guest has no account to carry it; theirs stays on this device.
-    if (auth.isAuthenticated && !auth.isGuest) {
+    if (auth.isAuthenticated) {
       api.updateSettings({ contentLabels: { ...state.contentLabels } }).catch((err) => {
         // Applies on this device for now; the next refresh puts back the account's copy.
         console.error('Failed to save content label settings:', err);
@@ -456,19 +473,52 @@ function createPreferencesStore() {
     }
   }
 
-  /** Adopt the account's content-label choices from the server. Never throws. */
-  async function syncContentLabels(): Promise<void> {
-    if (!auth.isAuthenticated || auth.isGuest) return;
-    const started = contentLabelsGeneration;
+  function setFeedsOnePerSite(on: boolean) {
+    state.feedsOnePerSite = on;
+    save();
+  }
+
+  let unreadCountsGeneration = 0;
+
+  function setUnreadCounts(shown: boolean) {
+    unreadCountsGeneration++;
+    state.unreadCounts = shown;
+    save();
+    if (auth.isAuthenticated) {
+      api.updateSettings({ unreadCounts: shown }).catch((err) => {
+        console.error('Failed to save unread counts setting:', err);
+      });
+    }
+  }
+
+  /** Adopt the account's content-label and unread-count choices from the server. Never throws. */
+  async function syncAccountSettings(): Promise<void> {
+    if (!auth.isAuthenticated) return;
+    const labelsStarted = contentLabelsGeneration;
+    const countsStarted = unreadCountsGeneration;
     try {
       const settings = await api.getSettings();
       // An older server has no field: keep this device's.
-      if (started !== contentLabelsGeneration || settings.contentLabels === undefined) return;
-      state.contentLabels = coerceContentLabelPreferences(settings.contentLabels);
+      if (labelsStarted === contentLabelsGeneration && settings.contentLabels !== undefined) {
+        state.contentLabels = coerceContentLabelPreferences(settings.contentLabels);
+      }
+      if (countsStarted === unreadCountsGeneration && typeof settings.unreadCounts === 'boolean') {
+        state.unreadCounts = settings.unreadCounts;
+      }
       save();
     } catch (err) {
-      console.error('Failed to load content label settings:', err);
+      console.error('Failed to load account settings:', err);
     }
+  }
+
+  function setAskAgent(choice: AskAgentChoice) {
+    state.askAgent = coerceAskAgentChoice(choice);
+    save();
+  }
+
+  function setAskAgentCustomUrl(url: string) {
+    state.askAgentCustomUrl = url.trim().slice(0, 2048);
+    save();
   }
 
   function setColorScheme(scheme: ColorScheme) {
@@ -537,9 +587,6 @@ function createPreferencesStore() {
     get defaultView() {
       return state.defaultView;
     },
-    get defaultViewConfigured() {
-      return state.defaultViewConfigured;
-    },
     get cardDensity() {
       return state.cardDensity;
     },
@@ -561,6 +608,12 @@ function createPreferencesStore() {
     get marginHighlightImport() {
       return state.marginHighlightImport;
     },
+    get askAgent() {
+      return state.askAgent;
+    },
+    get askAgentCustomUrl() {
+      return state.askAgentCustomUrl;
+    },
     get contentLabels() {
       return state.contentLabels;
     },
@@ -569,9 +622,20 @@ function createPreferencesStore() {
     },
     setColorScheme,
     setContentLabelPreference,
-    syncContentLabels,
+    syncAccountSettings,
+    setUnreadCounts,
+    get feedsOnePerSite() {
+      return state.feedsOnePerSite;
+    },
+    setFeedsOnePerSite,
+    /** Whether unread counts show, with the unknown case resolved (see the state's note). */
+    get showUnreadCounts() {
+      return state.unreadCounts ?? true;
+    },
     setHighlightReviewCount,
     setMarginHighlightImport,
+    setAskAgent,
+    setAskAgentCustomUrl,
     confirmLinkblogShare,
     setLinkblogDisabled,
     setLinkblogAttributionOffered,

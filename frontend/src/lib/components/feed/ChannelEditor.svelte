@@ -227,7 +227,7 @@
     nameEdited = false;
     mode = 'pick';
     // Made from the Library, a channel of your saves alone.
-    const ofSaves = !initial && type === 'saved' && !auth.isGuest;
+    const ofSaves = !initial && type === 'saved';
     sourceFilter = initial
       ? {
           sourceMode: initial.sourceFilter.sourceMode,
@@ -238,7 +238,7 @@
         : // A new channel starts with every source checked; uncheck what it leaves out.
           everySourceFilter(showFollowsSource, followsInEverything);
     // Your saves too, unless it's made from a view of your feeds.
-    librarySources = ofSaves ? ['saves'] : initial || auth.isGuest ? [] : [...LIBRARY_SOURCES];
+    librarySources = ofSaves ? ['saves'] : initial ? [] : [...LIBRARY_SOURCES];
     ruleType = 'frequency:high';
     recentWithinDays = 14;
     tagValue = '';
@@ -260,9 +260,7 @@
   }
 
   // Your follows' links are a row like any other source (see SourcePicker).
-  let showFollowsSource = $derived(
-    !auth.isGuest && followLinksStore.loaded && !followLinksStore.scopeRequired
-  );
+  let showFollowsSource = $derived(followLinksStore.loaded && !followLinksStore.scopeRequired);
   let followsInEverything = $derived(followLinksStore.inEverything === true);
 
   // A channel that already has a query keeps its field even past a lapsed plan,
@@ -270,7 +268,7 @@
   let offerQuery = $derived(canUseSavedSearches(auth.user) || loadedQuery !== '');
   // Where saved searches are on but the plan has none, the field shows, greyed,
   // so it's clear what Supporter adds.
-  let lockedQuery = $derived(!offerQuery && !auth.isGuest && !!auth.user?.savedSearchEnabled);
+  let lockedQuery = $derived(!offerQuery && !!auth.user?.savedSearchEnabled);
   let trimmedQuery = $derived(offerQuery ? query.trim() : '');
 
   // Ranking by shares needs the follows source (see canSortByPopularity).
@@ -747,8 +745,8 @@
           {followsInEverything}
           scroll={scrollPicker}
           bulk
-          library={auth.isGuest ? undefined : librarySources}
-          onlibrarychange={auth.isGuest ? undefined : (l) => (librarySources = l)}
+          library={librarySources}
+          onlibrarychange={(l) => (librarySources = l)}
         />
       </div>
     {:else}

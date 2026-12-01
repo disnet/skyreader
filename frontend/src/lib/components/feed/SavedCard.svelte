@@ -34,10 +34,15 @@
   import { SHELF_KIND_LABEL, shelfKind } from '$lib/utils/shelf';
   import LibraryChip from '$lib/components/library/LibraryChip.svelte';
   import ConnectionsBadge from '$lib/components/library/ConnectionsBadge.svelte';
+  import WatchBadge from '$lib/components/library/WatchBadge.svelte';
+  import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
+  import { resurfaceStore } from '$lib/stores/resurface.svelte';
+  import { resurfaceMenuLabel } from '$lib/utils/resurface';
   import SelectCheck from '$lib/components/library/SelectCheck.svelte';
   import { saveForRow } from '$lib/stores/librarySelection.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
   import { isFailedSaveBody } from '$lib/utils/saveAnywhere';
+  import { savedFromLabel, savedFromLibraryHref } from '$lib/utils/savedFrom';
 
   let {
     displayItem,
@@ -69,6 +74,17 @@
     if (selecting) onToggleSelect?.();
     else onOpen?.();
   }
+
+  // The article this save came out of; the Library, filtered to that article,
+  // is a click away. Not on the filtered Library itself, where it's every row.
+  let savedFrom = $derived(
+    displayItem.type === 'saved' && displayItem.item.savedFromUrl && !feedViewStore.savedFromFilter
+      ? {
+          href: savedFromLibraryHref(displayItem.item.savedFromUrl),
+          label: savedFromLabel(displayItem.item),
+        }
+      : null
+  );
 
   // Normalize data across item types
   let itemKey = $derived(displayItem.key);
@@ -572,6 +588,9 @@
   let shelfSave = $derived(saveForRow(displayItem));
   let onShelf = $derived(shelfSave ? shelfStore.isOnShelf(shelfSave) : false);
   let newConnections = $derived(shelfSave ? savedConnectionsStore.unseen(shelfSave.rkey) : 0);
+  let watchUpdates = $derived(shelfSave ? savedWatchesStore.unseen(shelfSave.rkey) : 0);
+  let watching = $derived(shelfSave ? savedWatchesStore.isWatched(shelfSave.rkey) : false);
+  let comesBack = $derived(shelfSave ? resurfaceStore.get(shelfSave) : null);
 
   let popoverMenuItems = $derived.by(() => {
     const items: {
@@ -612,6 +631,20 @@
           onclick: () => shelfStore.openPicker(save),
         });
       }
+      if (auth.user && save.url) {
+        items.push({
+          label: watching ? 'Stop watching' : 'Watch for updates',
+          icon: 'bell',
+          active: watching,
+          onclick: () => void savedWatchesStore.setWatching([save.rkey], !watching),
+        });
+      }
+      items.push({
+        label: resurfaceMenuLabel(comesBack, Date.now()),
+        icon: 'clock',
+        active: Boolean(comesBack),
+        onclick: () => resurfaceStore.openFor(save),
+      });
     }
     items.push({
       label: 'Tag',
@@ -757,8 +790,20 @@
               </span>
             {/if}
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
+            {#if savedFrom && !selecting}
+              <a
+                class="meta-from"
+                href={savedFrom.href}
+                title="Everything you saved from this article"
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}>From {savedFrom.label}</a
+              >
+            {/if}
             {#if newConnections > 0}
               <ConnectionsBadge count={newConnections} />
+            {/if}
+            {#if watchUpdates > 0}
+              <WatchBadge count={watchUpdates} />
             {/if}
             {#if onShelf}
               <LibraryChip label="On Shelf" title="Also on your Shelf" />
@@ -951,6 +996,22 @@
   .meta-kind,
   .meta-source {
     font-weight: var(--weight-medium);
+  }
+
+  .meta-from {
+    max-width: 18rem;
+    overflow: hidden;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--color-border);
+    text-overflow: ellipsis;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+
+  .meta-from:hover {
+    color: var(--color-primary);
+    text-decoration-color: currentColor;
   }
 
   .meta-read-time {

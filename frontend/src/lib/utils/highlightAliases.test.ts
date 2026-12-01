@@ -137,6 +137,20 @@ describe('selector mutation', () => {
     expect(result.highlights[1]).toBe(base[1]);
   });
 
+  it('carries the new bounds’ passage, and drops a stale one', () => {
+    const base = [{ ...highlight('one', 'old'), passage: 'old\n• list' }];
+    const selector = { type: 'TextQuoteSelector' as const, exact: 'newer' };
+    const withPassage = mutateHighlightUnion(base, {
+      type: 'selector',
+      highlightId: 'one',
+      selector,
+      passage: 'new\n• er',
+    });
+    expect(withPassage.highlights[0].passage).toBe('new\n• er');
+    const without = mutateHighlightUnion(base, { type: 'selector', highlightId: 'one', selector });
+    expect(without.highlights[0]).not.toHaveProperty('passage');
+  });
+
   it('reports no change when the bounds are identical', () => {
     // The touch adjust flow commits on selection collapse, so tapping away
     // without dragging re-sends the highlight's own selector. That must not
@@ -295,5 +309,37 @@ describe('Margin sync state on a highlight', () => {
         applyNote: true,
       }).changed
     ).toBe(false);
+  });
+});
+
+describe('Still matters', () => {
+  it('marks a highlight once per reading, and takes back only this reading', () => {
+    const base = [{ ...highlight('a'), rereadAt: [50] }];
+    const on = mutateHighlightUnion(base, {
+      type: 'reread',
+      highlightId: 'a',
+      at: 200,
+      since: 100,
+    });
+    expect(on.highlights[0].rereadAt).toEqual([50, 200]);
+    // A second tap before the first lands changes nothing.
+    expect(
+      mutateHighlightUnion(on.highlights, { type: 'reread', highlightId: 'a', at: 210, since: 100 })
+        .changed
+    ).toBe(false);
+    const off = mutateHighlightUnion([{ ...highlight('a'), rereadAt: [50, 200, 210] }], {
+      type: 'reread',
+      highlightId: 'a',
+      at: null,
+      since: 100,
+    });
+    expect(off.highlights[0].rereadAt).toEqual([50]);
+    const none = mutateHighlightUnion([{ ...highlight('a'), rereadAt: [150] }], {
+      type: 'reread',
+      highlightId: 'a',
+      at: null,
+      since: 100,
+    });
+    expect(none.highlights[0].rereadAt).toBeUndefined();
   });
 });

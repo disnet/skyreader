@@ -31,7 +31,14 @@ import {
   uncopiedSaves,
 } from '../services/backing/copy-queue';
 import { normalizeArticleUrl } from '../utils/url-normalize';
-import { saveDescription, saveDomain } from '../utils/saved-cleanup';
+import {
+  domainOf,
+  isClickTrackingUrl,
+  saveDescription,
+  saveDomain,
+  unwrapLink,
+} from '../utils/saved-cleanup';
+import { resolvedSaveUrl } from '../services/saved-content';
 import { chunkArray } from './reading';
 import { deleteSavedFile, storeLinkedOriginalForUrl } from './saved-pdf';
 import {
@@ -94,6 +101,10 @@ interface SavedRow {
   source: string;
   item_guid: string | null;
   updated_at: number | null;
+  saved_from_url: string | null;
+  saved_from_title: string | null;
+  original_url?: string | null;
+  doi?: string | null;
 }
 
 interface CreateSavedBody {
@@ -125,6 +136,46 @@ interface CreateSavedBody {
   // tab) or 'server' (via /api/extract). Recorded on the save's snapshot; any
   // other value is ignored.
   captureMethod?: 'live-dom' | 'server';
+  // The article the reader was in when they saved this link out of it (the
+  // reader's link menu). Kept only when it reads as a web page (savedFrom).
+  savedFromUrl?: string;
+  savedFromTitle?: string;
+  // Where the extraction's redirects ended (ExtractedArticle.finalUrl). A URL
+  // save of a newsletter's tracking link or a shortener is stored under it
+  // (resolvedSaveUrl), the link as clicked kept as `original_url`.
+  finalUrl?: string;
+}
+
+const SAVED_FROM_URL_MAX = 2048;
+const SAVED_FROM_TITLE_MAX = 300;
+
+/**
+ * Where a save came from, as stored: an http(s) link that isn't the save's own,
+ * with its title trimmed and capped. Anything else is no provenance, never an
+ * error: the save itself matters more than the note about it.
+ */
+export function savedFrom(body: {
+  url?: string;
+  savedFromUrl?: unknown;
+  savedFromTitle?: unknown;
+}): { url: string; title: string | null } | null {
+  const raw = body.savedFromUrl;
+  if (typeof raw !== 'string' || !raw || raw.length > SAVED_FROM_URL_MAX) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  // A page saved from itself says nothing about where it came from.
+  const own = body.url ? normalizeArticleUrl(body.url) : null;
+  if (raw === body.url || (own && own === normalizeArticleUrl(raw))) return null;
+  const title =
+    typeof body.savedFromTitle === 'string'
+      ? body.savedFromTitle.replace(/\s+/g, ' ').trim().slice(0, SAVED_FROM_TITLE_MAX) || null
+      : null;
+  return { url: raw, title };
 }
 
 // How a save's body was captured, for its snapshot: the client's word for a URL
@@ -221,6 +272,32 @@ export async function handleCreateSaved(
     }
   }
 
+  // A URL save is the article's own address, not the newsletter's tracking link
+  // or the mail client's wrapper it was clicked through. A content upgrade
+  // posting the address a save is stored under still finds it: the duplicate
+  // check matches the link as posted too.
+  let originalUrl: string | null = null;
+  if (source === 'url' && body.url) {
+    const resolved = resolvedSaveUrl(
+      body.url,
+      typeof body.finalUrl === 'string' ? body.finalUrl : null
+    );
+    if (resolved && resolved !== body.url) {
+      // A tracker inside a mail client's wrapper is kept bare: that's the link
+      // the newsletter shows, and what a later save of it will carry.
+      const unwrapped = unwrapLink(body.url);
+      originalUrl = isClickTrackingUrl(unwrapped) ? unwrapped : body.url;
+      // A domain the client took from the link as posted (a failed extraction
+      // labels the save with its host) is the wrapper's or tracker's, not the
+      // article's.
+      const claimed = typeof body.domain === 'string' ? body.domain.toLowerCase() : null;
+      if (claimed && (claimed === domainOf(body.url) || claimed === domainOf(originalUrl))) {
+        body.domain = undefined;
+      }
+      body.url = resolved;
+    }
+  }
+
   // A save is labelled with its own host when the extractor had none, or took
   // a paper's from its DOI link (dx.doi.org), and a description standing beside
   // a body is a summary: plain text, a few lines long.
@@ -246,10 +323,21 @@ export async function handleCreateSaved(
       });
     }
   } else if (body.url) {
+    // A link saved before under its tracking address, or resolved before from
+    // this same one, is the same save.
+    // A resolved link also matches the article saved under another spelling
+    // (url_key), as the import's resolution does.
     const existing = await env.DB.prepare(
-      'SELECT id, rkey, record_uri FROM saved_articles WHERE user_did = ? AND url = ?'
+      `SELECT id, rkey, record_uri FROM saved_articles
+       WHERE user_did = ?1 AND (url = ?2 OR url = ?3 OR original_url = ?3
+         OR (?4 IS NOT NULL AND url_key = ?4))`
     )
-      .bind(session.did, body.url)
+      .bind(
+        session.did,
+        body.url,
+        originalUrl ?? unwrapLink(body.url),
+        originalUrl ? savedUrlKey(body.url) || null : null
+      )
       .first<Pick<SavedRow, 'id' | 'rkey' | 'record_uri'>>();
 
     if (existing) {
@@ -260,10 +348,19 @@ export async function handleCreateSaved(
       if (body.updateContent && body.content) {
         return keepPdfOriginal(await handleContentUpdate(env, ctx, session, body, existing));
       }
-      return new Response(JSON.stringify({ error: 'Article already saved' }), {
-        status: 409,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      // Which save it is: a link that resolved to an article saved another way
+      // has no other way of finding it.
+      return new Response(
+        JSON.stringify({
+          error: 'Article already saved',
+          code: 'already_saved',
+          rkey: existing.rkey,
+        }),
+        {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
   }
 
@@ -305,7 +402,7 @@ export async function handleCreateSaved(
     const settings = await getUserSettings(env, session.did);
     if (settings.backing.provider !== 'skyreader' && normalizeArticleUrl(body.url)) {
       return keepPdfOriginal(
-        await handleBackedSave(env, ctx, session, body, source, settings.backing)
+        await handleBackedSave(env, ctx, session, body, source, settings.backing, originalUrl)
       );
     }
 
@@ -315,7 +412,7 @@ export async function handleCreateSaved(
     } else {
       // URL save: the client has already extracted the article (via /api/extract)
       // and posts the content, so nothing here fetches the page.
-      return keepPdfOriginal(await handleUrlSave(request, env, ctx, session, body));
+      return keepPdfOriginal(await handleUrlSave(request, env, ctx, session, body, originalUrl));
     }
   } catch (error) {
     console.error('Failed to save item:', error);
@@ -531,7 +628,8 @@ async function handleUrlSave(
   env: Env,
   ctx: ExecutionContext,
   session: Session,
-  body: CreateSavedBody
+  body: CreateSavedBody,
+  originalUrl: string | null
 ): Promise<Response> {
   const now = Date.now();
   const savedAt = new Date().toISOString();
@@ -541,11 +639,12 @@ async function handleUrlSave(
   // backing is on, handled earlier). No app.skyreader.feed.saved record is written
   // to the PDS; record_uri is a stable local identifier for this save.
   const recordUri = `at://${session.did}/${COLLECTION}/${body.rkey}`;
+  const from = savedFrom(body);
 
   // Cache in D1 (content is stored here, not in PDS)
   await env.DB.prepare(
-    `INSERT INTO saved_articles (user_did, rkey, record_uri, url, url_key, title, author, description, content, content_type, domain, image, word_count, published_at, saved_at, created_at, source, doi)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO saved_articles (user_did, rkey, record_uri, url, url_key, title, author, description, content, content_type, domain, image, word_count, published_at, saved_at, created_at, source, doi, saved_from_url, saved_from_title, original_url)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       session.did,
@@ -565,7 +664,10 @@ async function handleUrlSave(
       now,
       now,
       'url',
-      savedDoi(body)
+      savedDoi(body),
+      from?.url ?? null,
+      from?.title ?? null,
+      originalUrl
     )
     .run();
   ctx.waitUntil(
@@ -581,10 +683,15 @@ async function handleUrlSave(
   return new Response(
     JSON.stringify({
       uri: recordUri,
+      // As stored: the article's own address when the link was a tracking one.
+      url: body.url,
+      originalUrl,
       savedAt,
       // As stored, after cleanup, so the saving device shows what others will.
       description: body.description || null,
       domain: body.domain || null,
+      savedFromUrl: from?.url ?? null,
+      savedFromTitle: from?.title ?? null,
     }),
     { headers: { 'Content-Type': 'application/json' } }
   );
@@ -602,7 +709,8 @@ async function handleBackedSave(
   session: Session,
   body: CreateSavedBody,
   source: string,
-  backing: Extract<SaveBacking, { provider: 'semble' | 'margin' }>
+  backing: Extract<SaveBacking, { provider: 'semble' | 'margin' }>,
+  originalUrl: string | null
 ): Promise<Response> {
   const now = Date.now();
   const savedAt = new Date().toISOString();
@@ -614,6 +722,7 @@ async function handleBackedSave(
   // For a document save the member URL is the resolved blogs URL (already in body.url)
   // and the doc's recordUri (itemGuid) is the canonical atproto peer reference.
   const canonicalAtUri = source === 'document' ? body.itemGuid || undefined : undefined;
+  const from = source === 'url' ? savedFrom(body) : null;
 
   // Idempotency: if this URL is already a member of the backing collection, the save
   // is a no-op on the foreign side. Reuse the existing handles instead of writing a
@@ -639,6 +748,7 @@ async function handleBackedSave(
         author: body.author,
         publishedAt: publishedAt || undefined,
         canonicalAtUri,
+        doi: savedDoi(body),
       });
 
   const metadata = JSON.stringify({
@@ -669,8 +779,9 @@ async function handleBackedSave(
     env.DB.prepare(
       `INSERT INTO saved_articles
          (user_did, rkey, record_uri, url, url_normalized, url_key, title, author, description, content,
-          content_type, domain, image, word_count, published_at, saved_at, created_at, source, item_guid, doi)
-       VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          content_type, domain, image, word_count, published_at, saved_at, created_at, source, item_guid, doi,
+          saved_from_url, saved_from_title, original_url)
+       VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_did, url_normalized) DO UPDATE SET
          rkey = excluded.rkey,
          title = ${unlessEdited('title', 'COALESCE(excluded.title, title)')},
@@ -689,11 +800,19 @@ async function handleBackedSave(
          source = excluded.source,
          item_guid = COALESCE(excluded.item_guid, item_guid),
          doi = COALESCE(excluded.doi, doi),
+         -- Where it came from is where it was first saved from, as on the
+         -- unbacked path (whose repeat save is a 409): a later save from another
+         -- article doesn't move it out of the first one's trail. A row with no
+         -- source yet (a poll's stub, an extension save) takes this save's.
+         saved_from_title = CASE WHEN saved_from_url IS NULL
+           THEN excluded.saved_from_title ELSE saved_from_title END,
+         saved_from_url = COALESCE(saved_from_url, excluded.saved_from_url),
+         original_url = COALESCE(original_url, excluded.original_url),
          -- A body landing on an existing row is an in-place edit the client's
          -- cached copy doesn't have (excluded.saved_at is this request's now).
          updated_at = CASE WHEN excluded.content IS NOT NULL THEN excluded.saved_at ELSE updated_at END,
          saved_at = excluded.saved_at
-       RETURNING title, author, description, published_at`
+       RETURNING title, author, description, published_at, saved_from_url, saved_from_title`
     ).bind(
       session.did,
       body.rkey,
@@ -713,7 +832,10 @@ async function handleBackedSave(
       now,
       source,
       body.itemGuid || canonicalAtUri || null,
-      savedDoi(body)
+      savedDoi(body),
+      from?.url ?? null,
+      from?.title ?? null,
+      originalUrl
     ),
     env.DB.prepare(
       `INSERT INTO backed_collection_members
@@ -740,7 +862,10 @@ async function handleBackedSave(
     ).bind(session.did, backing.collectionUri, urlNormalized),
   ]);
   // A re-save onto a row the reader edited keeps their fields; answer with those.
-  const kept = (batchResults[2]?.results?.[0] as KeptMetadata | undefined) ?? null;
+  const kept =
+    (batchResults[2]?.results?.[0] as
+      | (KeptMetadata & { saved_from_url: string | null; saved_from_title: string | null })
+      | undefined) ?? null;
   // The upsert above sets the row's rkey to this save's, so the snapshot keys on it.
   ctx.waitUntil(
     captureSnapshot(env, {
@@ -769,6 +894,10 @@ async function handleBackedSave(
       savedAt,
       source,
       itemGuid: body.itemGuid || null,
+      originalUrl,
+      // As stored: an earlier save's source wins over this one's.
+      savedFromUrl: kept ? kept.saved_from_url : (from?.url ?? null),
+      savedFromTitle: kept ? kept.saved_from_title : (from?.title ?? null),
       ...keptMetadata(kept),
     }),
     { headers: { 'Content-Type': 'application/json' } }
@@ -1161,7 +1290,8 @@ export async function handleGetSaved(
     // already has bodies cached. Fresh rkeys are hydrated via /api/saved/bodies.
     const result = await env.DB.prepare(
       `SELECT id, rkey, record_uri, url, title, author, description, content_type, domain, image,
-              word_count, published_at, saved_at, created_at, source, item_guid, updated_at
+              word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
+              saved_from_url, saved_from_title, doi, original_url
        FROM saved_articles WHERE ${where} ORDER BY saved_at DESC, id DESC LIMIT ?`
     )
       .bind(...bindings)
@@ -1205,7 +1335,41 @@ function rowToListItem(row: Omit<SavedRow, 'content' | 'user_did'>) {
     source: row.source || 'url',
     itemGuid: row.item_guid,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+    savedFromUrl: row.saved_from_url ?? null,
+    savedFromTitle: row.saved_from_title ?? null,
+    // The tracking link it was saved from, so that link still reads as saved.
+    originalUrl: row.original_url ?? null,
+    // Tells a paper's versions apart (the frontend's utils/paperVersions.ts).
+    doi: row.doi ?? null,
   };
+}
+
+// GET /api/saved/dois — the DOI each save declared, for saves that have one.
+// A device that cached its saves before list rows carried `doi` never re-lists
+// them (the refresh stops at the first cached rkey), so it fills them in once
+// from this. A few hundred rows at most for anyone, a few dozen bytes each.
+export async function handleGetSavedDois(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'GET') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const session = await getSessionFromRequest(request, env);
+  if (!session) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const result = await env.DB.prepare(
+    'SELECT rkey, doi FROM saved_articles WHERE user_did = ? AND doi IS NOT NULL'
+  )
+    .bind(session.did)
+    .all<{ rkey: string; doi: string }>();
+  return new Response(JSON.stringify({ dois: result.results }), {
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 // GET /api/saved/updates?since=<ms> — saved items edited in place after `since`.
@@ -1243,7 +1407,8 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
     const asOf = Date.now() - UPDATES_SAFETY_MARGIN_MS;
     const result = await env.DB.prepare(
       `SELECT id, rkey, record_uri, url, title, author, description, content_type, domain, image,
-              word_count, published_at, saved_at, created_at, source, item_guid, updated_at
+              word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
+              saved_from_url, saved_from_title, doi, original_url
        FROM saved_articles
        WHERE user_did = ? AND updated_at IS NOT NULL AND updated_at > ?
        ORDER BY updated_at ASC, id ASC LIMIT ?`
@@ -1272,7 +1437,7 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
 // GET /api/saved/status?url=<url> — is this exact URL already in the user's Saved
 // list? A lightweight existence check for clients (the browser extension) that
 // have no local cache to consult. Matches the pre-save dedup gate in
-// handleCreateSaved (exact-URL match on saved_articles.url).
+// handleCreateSaved: the stored URL, or the tracking link a save was resolved from.
 export async function handleSavedStatus(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
@@ -1299,9 +1464,11 @@ export async function handleSavedStatus(request: Request, env: Env): Promise<Res
 
   try {
     const existing = await env.DB.prepare(
-      'SELECT 1 FROM saved_articles WHERE user_did = ? AND url = ? LIMIT 1'
+      `SELECT 1 FROM saved_articles
+       WHERE user_did = ?1 AND (url = ?2 OR url = ?3 OR original_url = ?2 OR original_url = ?3)
+       LIMIT 1`
     )
-      .bind(session.did, url)
+      .bind(session.did, url, unwrapLink(url))
       .first();
     return new Response(JSON.stringify({ saved: !!existing }), {
       headers: { 'Content-Type': 'application/json' },

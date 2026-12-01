@@ -24,9 +24,12 @@
     onOpen: (link: FollowLink) => void;
     /** How many links to list before "See all". */
     limit?: number;
+    /** Second on the page, not the lead (first-run Home, under saving): the
+        ask reads as an offer, with no card and no filled button. */
+    quiet?: boolean;
   }
 
-  let { onOpen, limit = 6 }: Props = $props();
+  let { onOpen, limit = 6, quiet = false }: Props = $props();
 
   let links = $derived(followLinksStore.links.slice(0, limit));
 
@@ -46,7 +49,7 @@
   }
 </script>
 
-<section class="follows-start" aria-labelledby="follows-start-title">
+<section class="follows-start" class:quiet aria-labelledby="follows-start-title">
   {#if followLinksStore.scopeRequired}
     <div class="invite">
       <h2 id="follows-start-title">See what people you follow are sharing</h2>
@@ -214,6 +217,28 @@
   .primary:disabled {
     opacity: 0.7;
     cursor: default;
+  }
+
+  .quiet .invite {
+    padding: 0;
+    background: none;
+    border: none;
+  }
+
+  .quiet h2 {
+    font-size: var(--text-lg);
+  }
+
+  .quiet .primary {
+    color: var(--color-primary);
+    background: var(--color-bg);
+    border-color: var(--color-border);
+  }
+
+  .quiet .primary:hover:not(:disabled) {
+    color: var(--color-primary);
+    background: var(--color-bg-secondary);
+    border-color: var(--color-border);
   }
 
   .invite-note {

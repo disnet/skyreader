@@ -95,8 +95,10 @@ export async function seedTestUser(): Promise<TestUser> {
   const futureExpiryMs = Date.now() + 30 * 24 * 60 * 60 * 1000; // 30 days from now (milliseconds, matching Date.now())
 
   await execD1([
-    // Insert user (pds_url is NOT NULL, timestamps are unix integers)
-    `INSERT OR REPLACE INTO users (did, handle, pds_url, created_at, updated_at) VALUES ('${did}', '${handle}', 'https://bsky.social', ${now}, ${now})`,
+    // Insert user (pds_url is NOT NULL, timestamps are unix integers). Unread
+    // counts on, as every account from before the setting has them; a test of a
+    // new account's default turns them off itself.
+    `INSERT OR REPLACE INTO users (did, handle, pds_url, created_at, updated_at, unread_counts) VALUES ('${did}', '${handle}', 'https://bsky.social', ${now}, ${now}, 1)`,
     // Insert session — columns: session_id, did, handle, pds_url, access_token,
     // refresh_token, dpop_private_key, expires_at, created_at
     `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token, dpop_private_key, expires_at, created_at) VALUES ('${sessionId}', '${did}', '${handle}', 'https://bsky.social', 'test-access-token', 'test-refresh-token', '{}', ${futureExpiryMs}, ${now})`,
@@ -163,6 +165,9 @@ export interface SeedSavedArticleOpts {
   author?: string;
   description?: string;
   savedAt?: number;
+  /** The article this link was saved out of. */
+  savedFromUrl?: string;
+  savedFromTitle?: string;
 }
 
 export async function seedSavedArticle(
@@ -180,9 +185,11 @@ export async function seedSavedArticle(
   const author = sqlNullableString(opts.author);
   const description = sqlNullableString(opts.description);
   const wordCount = sqlNullableInteger(opts.wordCount);
+  const savedFromUrl = sqlNullableString(opts.savedFromUrl);
+  const savedFromTitle = sqlNullableString(opts.savedFromTitle);
 
   await execD1([
-    `INSERT OR REPLACE INTO saved_articles (user_did, rkey, record_uri, url, title, author, description, content, word_count, source, item_guid, domain, content_type, saved_at, created_at) VALUES (${sqlString(user.did)}, ${sqlString(rkey)}, ${sqlString(recordUri)}, ${sqlString(opts.url)}, ${sqlString(opts.title)}, ${author}, ${description}, ${content}, ${wordCount}, ${sqlString(source)}, ${itemGuid}, ${domain}, ${sqlString(contentType)}, ${nowMs}, ${nowMs})`,
+    `INSERT OR REPLACE INTO saved_articles (user_did, rkey, record_uri, url, title, author, description, content, word_count, source, item_guid, domain, content_type, saved_at, created_at, saved_from_url, saved_from_title) VALUES (${sqlString(user.did)}, ${sqlString(rkey)}, ${sqlString(recordUri)}, ${sqlString(opts.url)}, ${sqlString(opts.title)}, ${author}, ${description}, ${content}, ${wordCount}, ${sqlString(source)}, ${itemGuid}, ${domain}, ${sqlString(contentType)}, ${nowMs}, ${nowMs}, ${savedFromUrl}, ${savedFromTitle})`,
   ]);
 
   return rkey;

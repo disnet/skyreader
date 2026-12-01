@@ -68,6 +68,8 @@ export interface User {
     maxSavedSearches?: number;
     /** Notes apps and reference managers kept in sync with highlights (Supporter). */
     liveIntegrations?: boolean;
+    /** Saves the reader can Watch for updates (5 free, more for Supporters). */
+    maxWatchedSaves?: number;
   };
   /**
    * The operator switch for full-text search in this environment. Search is
@@ -1361,6 +1363,19 @@ export interface SavedItem {
   // upgraded the body); null/absent when never edited since the save. A cached
   // body whose updatedAt differs from the server's is stale.
   updatedAt?: string | null;
+  // The article the reader was in when they saved this link out of it (the
+  // reader's link menu); absent for a save made any other way, or before this
+  // was kept. Private to Skyreader, like the save.
+  savedFromUrl?: string | null;
+  savedFromTitle?: string | null;
+  // The link as it was clicked when the server saved this under the article's
+  // own address instead: a newsletter's click tracking, a shortener, a mail
+  // client's wrapper. Matched like `url`, so that link still reads as saved.
+  originalUrl?: string | null;
+  // The DOI the page declared in its <head> when it was saved, if any: with a
+  // DOI in the URL, it's what tells a paper's versions apart from other saves
+  // (utils/paperVersions.ts). Absent on rows cached before it was sent.
+  doi?: string | null;
   // A book's cover picture (its path in the EPUB), read off its body when the
   // in-memory list drops it (saves store toLightSaved); never sent by the server.
   coverPath?: string | null;
@@ -1406,6 +1421,77 @@ export interface SavedConnectionDetail {
   /** When Skyreader saw it (ms), which is what "new" goes by. */
   indexedAt: number;
 }
+
+/** One work citing a paper, as the discussion's Cited by tab shows it (from OpenAlex). */
+export interface CitingWork {
+  title: string;
+  /** The first few authors. */
+  authors: string[];
+  /** How many more authors there are. */
+  moreAuthors: number;
+  year: number | null;
+  /** The journal, conference or repository. */
+  venue: string | null;
+  doi: string | null;
+  /** Where to read it: its doi.org link, else its OpenAlex page. */
+  url: string;
+  /** How often it's been cited itself. */
+  citedBy: number;
+}
+
+/** `GET /api/papers/citations?doi=`: the works citing a paper. */
+export interface PaperCitations {
+  doi: string;
+  /** Every work OpenAlex knows citing it. */
+  total: number;
+  /** The most-cited of them, up to ten. */
+  works: CitingWork[];
+  /** All of them on openalex.org. */
+  allUrl: string | null;
+  fetchedAt: number;
+}
+
+// A save the reader watches for updates (GET /api/saved/watches): new
+// mentions daily, new citations weekly. See docs/plans/SAVE_WATCHES.md.
+export interface SaveWatch {
+  rkey: string;
+  watchedAt: number;
+  /** When the reader last cleared its updates, or null if never. */
+  seenAt: number | null;
+  /** Updates since the last clear (or since watching). */
+  unseen: number;
+  latestAt: number | null;
+  /** The newest few unseen updates, newest first. */
+  events: WatchEvent[];
+  /** Whether it has a DOI, so citations are checked too. */
+  citations: boolean;
+}
+
+/** The mention lanes a watch reports (the feed proxy's lane ids). */
+export type WatchedLane = 'bluesky' | 'leaflet' | 'linkblog' | 'margin';
+
+export interface WatchEvent {
+  kind: 'mentions' | 'citations';
+  lane: WatchedLane | null;
+  /** How many more people (mentions) or citing works (citations). */
+  count: number;
+  /** A few of them, newest first. */
+  detail: WatchEventDetail[];
+  /** When the check found it (ms). */
+  at: number;
+}
+
+export interface WatchEventDetail {
+  did?: string;
+  handle?: string | null;
+  displayName?: string | null;
+  title?: string | null;
+  year?: number | null;
+  url?: string | null;
+  note?: string | null;
+}
+
+export type WatchRefusal = 'not_found' | 'no_url' | 'limit';
 
 // A Shelf collection: a private, ordered group of saves (GET /api/shelf/collections).
 // Members reference the save by rkey. See docs/plans/SHELF_PLAN.md.
@@ -1800,6 +1886,10 @@ export interface Highlight {
   // Last time this highlight came up in the review deck (epoch ms). Rides the
   // normal label sync, so "already reviewed" follows the reader across devices.
   lastReviewedAt?: number;
+  // Times the reader marked this highlight again on a later reading of its
+  // piece ("Still matters"), epoch ms. It stays in the reading it was made in
+  // and joins each of these too (utils/readings.ts).
+  rereadAt?: number[];
   // How often the reader wants this one to come back around in the review deck.
   // Unset means the default pace, which is what 'later' names explicitly. The
   // highlight itself is never touched by this — even 'never' leaves it in the
@@ -1817,4 +1907,10 @@ export interface Highlight {
   // that was only highlighted, so without these it has no title or link to show.
   sourceUrl?: string;
   sourceTitle?: string;
+  // The passage as it reads, its blocks kept (`passageText`): a line per
+  // paragraph or list item, each item led by its bullet or number. Set only
+  // where that differs from `selector.exact`, which runs blocks together.
+  // For showing the passage (a text shot, a quote in a post), never for
+  // finding it.
+  passage?: string;
 }

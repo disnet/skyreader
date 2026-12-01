@@ -9,6 +9,7 @@
   import { isGrantedSupporter } from '$lib/utils/tier';
   import { supporterLimits } from '$lib/constants/tierLimits';
   import { docsUrl, type DocsPage } from '$lib/constants/docs';
+  import { ASK_AGENTS, isValidCustomTemplate, type AskAgentChoice } from '$lib/utils/askAgent';
   import { CHROME_EXTENSION_URL, FIREFOX_EXTENSION_URL } from '$lib/utils/saveAnywhere';
   import {
     preferences,
@@ -517,6 +518,20 @@
       console.error('Failed to load app passwords:', error);
       appPasswordError = "Couldn't load your app passwords. Reload the page to try again.";
     }
+  }
+
+  // ── Ask an agent (the reader's Share menu) ──
+  let askCustomUrl = $state(preferences.askAgentCustomUrl);
+  let askCustomInvalid = $derived(
+    askCustomUrl.trim() !== '' && !isValidCustomTemplate(askCustomUrl)
+  );
+  // Chosen with no working link saved: the menu offers Claude meanwhile, so say so.
+  let askCustomMissing = $derived(
+    preferences.askAgent === 'custom' && !isValidCustomTemplate(preferences.askAgentCustomUrl)
+  );
+  function saveAskCustomUrl() {
+    // Only a link that works (or none) is kept: a broken one would quietly fall back.
+    if (!askCustomInvalid) preferences.setAskAgentCustomUrl(askCustomUrl);
   }
 
   // ── AI apps (the MCP server) ──
@@ -1060,7 +1075,7 @@
   async function handleLogout() {
     if (confirm('Are you sure you want to log out?')) {
       await auth.logout();
-      goto('/feeds');
+      goto('/');
     }
   }
 </script>
@@ -1316,6 +1331,15 @@
             onchange={(checked) => preferences.setScrollToMarkAsRead(checked)}
           >
             Articles you scroll past in the feed count as read.
+          </SettingToggle>
+        </div>
+        <div class="row">
+          <SettingToggle
+            label="Show unread counts"
+            checked={preferences.showUnreadCounts}
+            onchange={(checked) => preferences.setUnreadCounts(checked)}
+          >
+            Numbers beside Feeds, each source and channel, and in the tab title.
           </SettingToggle>
         </div>
       </div>
@@ -1622,7 +1646,7 @@
               <span class="row-label">Import from another app</span>
               <span class="row-desc">
                 Saves, tags, archive and highlights from Pocket, Omnivore, Instapaper, Readwise
-                Reader, Matter or Wallabag.
+                Reader, Matter or Wallabag, and book highlights from Kindle.
                 {@render docsLink('importLibrary')}
               </span>
             </div>
@@ -2088,10 +2112,65 @@
       <section class="group" id="ai-apps" aria-labelledby="ai-apps-title">
         <h2 id="ai-apps-title">AI apps</h2>
         <p class="group-lead">
-          Let an AI app like Claude search and read what you've saved and highlighted. It only
-          reads, unless you also let it post to your own feeds, say a weekly summary.
+          Let an AI app like Claude search and read what you've saved and highlighted, and go
+          through what's unread in your feeds. It only reads, unless you also let it post to your
+          own feeds, say a weekly look back at your highlights.
           {@render docsLink('aiApps')}
         </p>
+
+        <div class="panel">
+          <div class="row field-row">
+            <div class="row-text">
+              <label class="row-label" for="ask-agent">Ask about an article</label>
+              <span class="row-desc">
+                Which AI app the reader's Share menu opens a chat about the article in. The others
+                are a tap further.
+                {@render docsLink('askAgent', 'How')}
+              </span>
+            </div>
+            <select
+              id="ask-agent"
+              class="field"
+              value={preferences.askAgent}
+              onchange={(e) => preferences.setAskAgent(e.currentTarget.value as AskAgentChoice)}
+            >
+              {#each ASK_AGENTS as agent (agent.id)}
+                <option value={agent.id}>{agent.name}</option>
+              {/each}
+              <option value="custom">Your own link</option>
+              <option value="off">Don't offer it</option>
+            </select>
+          </div>
+          {#if preferences.askAgent === 'custom' || preferences.askAgentCustomUrl}
+            <div class="row form">
+              <div class="form-field">
+                <label for="ask-agent-url">Your own link</label>
+                <input
+                  id="ask-agent-url"
+                  class="field"
+                  type="url"
+                  inputmode="url"
+                  spellcheck="false"
+                  autocomplete="off"
+                  bind:value={askCustomUrl}
+                  onchange={saveAskCustomUrl}
+                  placeholder="https://example.com/chat?q={'{prompt}'}"
+                />
+                <p class="row-desc">
+                  For another agent that starts a chat from a link. Put <code>{'{prompt}'}</code>
+                  where the message goes.
+                </p>
+                {#if askCustomInvalid}
+                  <p class="status-error">
+                    It needs to start with https:// and have {'{prompt}'} after a ? or #.
+                  </p>
+                {:else if askCustomMissing}
+                  <p class="row-desc">Until there's a link here, the menu asks Claude.</p>
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
 
         <div class="panel">
           {#if !auth.user.limits?.liveIntegrations}

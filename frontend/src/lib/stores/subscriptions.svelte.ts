@@ -81,22 +81,6 @@ async function createInBatches(
   return out;
 }
 
-/**
- * A guest tried to add a source. Adding is account-only, so surfaces that can
- * be reached without one catch this to offer sign-in instead of an error.
- */
-export class GuestAddBlockedError extends Error {
-  constructor() {
-    super('Sign in to add feeds.');
-    this.name = 'GuestAddBlockedError';
-  }
-}
-// Matches the guest timeline endpoint's feedUrls cap (backend/src/routes/guest.ts).
-// A guest can no longer add feeds, so the only library that reaches this is the
-// curated starter set; the constant stays as the invariant the timeline request
-// depends on rather than as a ceiling anyone can climb to.
-const GUEST_MAX_SUBSCRIPTIONS = 50;
-
 function createSubscriptionsStore() {
   let isLoading = $state(false);
   let error = $state<string | null>(null);
@@ -145,12 +129,7 @@ function createSubscriptionsStore() {
   });
 
   // Derived: max subscriptions from user tier (fallback to 100 for free).
-  // A guest's ceiling is the guest timeline's per-request feed cap: the whole
-  // library travels in every refresh, and going over it would 400 the request —
-  // costing them the timeline rather than just the overflow.
-  let maxSubscriptions = $derived(
-    auth.isGuest ? GUEST_MAX_SUBSCRIPTIONS : (auth.user?.limits?.maxSubscriptions ?? 100)
-  );
+  let maxSubscriptions = $derived(auth.user?.limits?.maxSubscriptions ?? 100);
 
   // Derived: can add more subscriptions
   let canAddMore = $derived(count < maxSubscriptions);
@@ -179,13 +158,6 @@ function createSubscriptionsStore() {
     title: string,
     options?: Partial<Subscription>
   ): Promise<number> {
-    // Adding a source is account-only. A guest reads the curated starter set
-    // seeded by "Start Reading" (addBulk's `starterSeed` path); anything beyond
-    // it is a feed nobody subscribes to, which nothing keeps current in the
-    // archive. The UI routes a guest to sign-in before reaching this; the throw
-    // is the backstop for any surface that doesn't.
-    if (auth.isGuest) throw new GuestAddBlockedError();
-
     if (count >= maxSubscriptions) {
       // Same error type the backend's 403 produces, so callers can render one
       // limit notice without caring which side caught it first.
@@ -293,7 +265,7 @@ function createSubscriptionsStore() {
       category?: string;
     }>,
     onProgress?: (current: number, total: number) => void,
-    options?: { source?: 'manual' | 'opml'; starterSeed?: boolean }
+    options?: { source?: 'manual' | 'opml' }
   ): Promise<{
     added: number[];
     skipped: string[];
@@ -307,21 +279,6 @@ function createSubscriptionsStore() {
     let parked = 0;
     let dropped = 0;
     const source = options?.source || 'manual';
-
-    // The curated starter channels are the one bulk write a guest makes: they
-    // ride the crawl set, so the archive keeps them current without an account.
-    // Every other bulk path (OPML import) is account-only, for the same reason
-    // add() is. addBulk never throws, so refuse in its own vocabulary.
-    const starterSeed = options?.starterSeed === true;
-    if (auth.isGuest && !starterSeed) {
-      return {
-        added,
-        skipped,
-        failed: feeds.map((feed) => ({ url: feed.feedUrl, error: 'Sign in to add feeds.' })),
-        parked,
-        dropped,
-      };
-    }
 
     // Get existing feed URLs for duplicate detection
     const existingUrls = new Set(
@@ -357,7 +314,7 @@ function createSubscriptionsStore() {
 
     onProgress?.(Math.floor(feedsToAdd.length / 4), feedsToAdd.length);
 
-    // Bulk sync to backend (or accept every row locally for a guest).
+    // Bulk sync to backend.
     try {
       const subscriptionsToCreate = localRecords.map(({ rkey, feed }) => ({
         rkey,
@@ -368,23 +325,10 @@ function createSubscriptionsStore() {
         source,
       }));
 
-      // The starter seed writes locally and only locally — there is no account
-      // to sync to yet. It is a fixed curated set well under the guest cap, so
-      // nothing is parked, skipped or dropped; returning the backend's shape
-      // keeps the bookkeeping below identical on both paths.
-      const res = starterSeed
-        ? {
-            parked: [] as string[],
-            skipped: [] as string[],
-            dropped: [] as string[],
-            keptPrivate: [] as string[],
-            sent: null,
-            error: null,
-          }
-        : await createInBatches(subscriptionsToCreate, (sent) =>
-            // The backend's share of the bar runs from a quarter to a half.
-            onProgress?.(Math.floor(feedsToAdd.length / 4 + sent / 4), feedsToAdd.length)
-          );
+      const res = await createInBatches(subscriptionsToCreate, (sent) =>
+        // The backend's share of the bar runs from a quarter to a half.
+        onProgress?.(Math.floor(feedsToAdd.length / 4 + sent / 4), feedsToAdd.length)
+      );
       const parkedRkeys = new Set(res.parked);
       const skippedRkeys = new Set(res.skipped);
       const droppedRkeys = new Set(res.dropped);
@@ -460,15 +404,6 @@ function createSubscriptionsStore() {
     if (!sub) return;
 
     const now = new Date().toISOString();
-
-    if (auth.isGuest) {
-      await liveDb.updateSubscription(id, {
-        ...updates,
-        updatedAt: now,
-        localUpdatedAt: Date.now(),
-      });
-      return;
-    }
 
     // Delete old and recreate (API limitation)
     await api.deleteSubscription(sub.rkey);
@@ -546,10 +481,9 @@ function createSubscriptionsStore() {
       if (updates.customIconUrl !== undefined) patch.customIconUrl = updates.customIconUrl ?? null;
       if (updates.category !== undefined) patch.category = updates.category ?? null;
 
-      if (!auth.isGuest)
-        api.updateSubscription(sub.rkey, patch).catch((err) => {
-          console.error('[Subscriptions] Failed to sync custom fields to backend:', err);
-        });
+      api.updateSubscription(sub.rkey, patch).catch((err) => {
+        console.error('[Subscriptions] Failed to sync custom fields to backend:', err);
+      });
     }
   }
 
@@ -572,7 +506,7 @@ function createSubscriptionsStore() {
       .map((id) => liveDb.getSubscriptionById(id)?.rkey)
       .filter((rkey): rkey is string => !!rkey);
 
-    if (rkeys.length > 0 && !auth.isGuest) {
+    if (rkeys.length > 0) {
       const patch: {
         customTitle?: string | null;
         customIconUrl?: string | null;
@@ -632,7 +566,6 @@ function createSubscriptionsStore() {
   async function fillMissingFolders(
     feeds: Array<{ feedUrl: string; category?: string }>
   ): Promise<number> {
-    if (auth.isGuest) return 0;
     const byFolder = new Map<string, number[]>();
     for (const { id, category } of folderlessMatches(feeds)) {
       const ids = byFolder.get(category);
@@ -665,6 +598,42 @@ function createSubscriptionsStore() {
   }
 
   /**
+   * Move every source in folder `from` (matched trimmed, as folders are read)
+   * to folder `to`: a rename, or a merge when `to` is already a folder. At most
+   * FOLDER_FILL_BATCH sources per bulk
+   * update, each set locally once the server took it (and carried to the PDS
+   * when Atmospheric sync is on), so `failed` counts what's still in `from`.
+   * Never throws.
+   */
+  async function moveFolder(from: string, to: string): Promise<{ moved: number; failed: number }> {
+    const ids = liveDb.subscriptions
+      .filter((sub) => sub.id != null && sub.category?.trim() === from)
+      .map((sub) => sub.id!);
+    if (ids.length === 0 || from === to) return { moved: 0, failed: 0 };
+    let moved = 0;
+    for (let i = 0; i < ids.length; i += FOLDER_FILL_BATCH) {
+      const batch = ids
+        .slice(i, i + FOLDER_FILL_BATCH)
+        .map((id) => ({ id, rkey: liveDb.getSubscriptionById(id)?.rkey }))
+        .filter((row): row is { id: number; rkey: string } => !!row.rkey);
+      if (batch.length === 0) continue;
+      try {
+        await api.bulkUpdateSubscriptions(
+          batch.map((row) => row.rkey),
+          { category: to }
+        );
+        await Promise.all(
+          batch.map((row) => liveDb.updateSubscriptionLocal(row.id, { category: to }))
+        );
+        moved += batch.length;
+      } catch (err) {
+        console.error('[Subscriptions] Failed to move a folder:', err);
+      }
+    }
+    return { moved, failed: ids.length - moved };
+  }
+
+  /**
    * Remove a subscription
    */
   async function remove(id: number): Promise<void> {
@@ -672,7 +641,7 @@ function createSubscriptionsStore() {
     if (!sub) return;
 
     // Sync delete to backend
-    if (!auth.isGuest) await api.deleteSubscription(sub.rkey);
+    await api.deleteSubscription(sub.rkey);
 
     // Delete locally (includes articles)
     await liveDb.deleteSubscription(id);
@@ -690,7 +659,7 @@ function createSubscriptionsStore() {
     const rkeys = allSubs.map((sub) => sub.rkey);
 
     // Single bulk request to backend
-    if (!auth.isGuest) await api.bulkDeleteSubscriptions(rkeys);
+    await api.bulkDeleteSubscriptions(rkeys);
 
     // Clear all local data
     await liveDb.clearAllSubscriptions();
@@ -756,6 +725,7 @@ function createSubscriptionsStore() {
     bulkUpdateLocal,
     folderlessMatches,
     fillMissingFolders,
+    moveFolder,
     remove,
     removeAll,
 

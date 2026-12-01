@@ -20,7 +20,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
     get user() {
       return state.did ? { did: state.did } : null;
     },
-    isGuest: false,
+    isAuthenticated: true,
     grantPermissions: state.grant,
   },
 }));
