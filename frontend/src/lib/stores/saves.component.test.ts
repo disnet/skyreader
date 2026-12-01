@@ -289,6 +289,43 @@ describe('savesStore offline', () => {
     expect(api.deleteSavedMany).not.toHaveBeenCalled();
   });
 
+  it('load() leaves the cache in savedAt order, not the rkey order it reads in', async () => {
+    // The list is Home's "Recently saved" lane and the Saved list's default
+    // sort, and the cache path can return early (an unchanged backed snapshot,
+    // or no network), so it has to sort like the server paths. rkey order only
+    // proxies save time: the extension, another device and a backed collection
+    // all mint rkeys that don't line up.
+    const row = (rkey: string, savedAt: string): SavedItem =>
+      ({
+        rkey,
+        uri: '',
+        url: `https://example.com/${rkey}`,
+        title: rkey,
+        author: null,
+        description: null,
+        content: null,
+        contentType: 'article',
+        domain: null,
+        image: null,
+        wordCount: 1,
+        publishedAt: null,
+        savedAt,
+      }) as SavedItem;
+
+    savedRows.set('3kzzzzzzzzzzz', row('3kzzzzzzzzzzz', '2026-08-01T00:00:00.000Z'));
+    savedRows.set('3kaaaaaaaaaaa', row('3kaaaaaaaaaaa', '2026-08-09T00:00:00.000Z'));
+    savedRows.set('3kmmmmmmmmmmm', row('3kmmmmmmmmmmm', '2026-08-05T00:00:00.000Z'));
+    api.getSaved.mockRejectedValueOnce(new Error('offline'));
+
+    await savesStore.load();
+
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual([
+      '3kaaaaaaaaaaa',
+      '3kmmmmmmmmmmm',
+      '3kzzzzzzzzzzz',
+    ]);
+  });
+
   it('load keeps a save whose delete is still queued out of the list', async () => {
     syncState.isOnline = true;
     const row = (rkey: string, n: number) =>

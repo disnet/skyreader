@@ -86,6 +86,16 @@ describe('auth local-data ownership', () => {
     expect(clearAllData).toHaveBeenCalledWith(undefined);
   });
 
+  // The route guard sends a reader who logged out on purpose home, not back to
+  // the sign-in screen; an expiry still goes through sign-in.
+  it('remembers an explicit logout until the next sign-in', async () => {
+    await auth.logout();
+    expect(auth.loggedOut).toBe(true);
+
+    auth.setUser(user as Parameters<typeof auth.setUser>[0]);
+    expect(auth.loggedOut).toBe(false);
+  });
+
   it('releases held writes when the same account signs back in', async () => {
     api.getMe.mockRejectedValueOnce(new SessionExpiredError('expired'));
     await auth.verifySession();

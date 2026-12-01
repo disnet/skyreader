@@ -98,6 +98,9 @@ function createAuthStore() {
   });
 
   let hasGuestLibrary = browser && localStorage.getItem(GUEST_KEY) === '1';
+  // Set by an explicit logout, so the route guard sends the reader home rather
+  // than straight back to the sign-in screen they just left.
+  let loggedOut = false;
 
   // Handle 401 - session expired/invalid on the backend
   function handleUnauthorized() {
@@ -143,6 +146,7 @@ function createAuthStore() {
   function setUser(user: User) {
     const previousDid = state.user?.did;
     state.user = user;
+    loggedOut = false;
     state.error = null;
 
     if (browser) {
@@ -223,6 +227,7 @@ function createAuthStore() {
   }
 
   async function logout() {
+    loggedOut = true;
     try {
       await api.logout();
     } catch {
@@ -312,6 +317,9 @@ function createAuthStore() {
     },
     get isAuthenticated() {
       return !!state.user;
+    },
+    get loggedOut() {
+      return loggedOut;
     },
     // A library from the retired guest mode is waiting to be carried into the
     // account on sign-in.

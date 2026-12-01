@@ -57,6 +57,25 @@ const { subscriptionsStore } = await import('./subscriptions.svelte');
 
 const FEED = { feedUrl: 'https://example.com/feed.xml', title: 'Example' };
 
+describe('adding a subscription', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rows.length = 0;
+    nextId = 1;
+  });
+
+  it('add() reaches the backend and the local cache', async () => {
+    await subscriptionsStore.add(FEED.feedUrl, FEED.title, {});
+    expect(api.createSubscription).toHaveBeenCalledTimes(1);
+    expect(liveDb.addSubscription).toHaveBeenCalledTimes(1);
+  });
+
+  it('addBulk() syncs to the backend', async () => {
+    await subscriptionsStore.addBulk([FEED], undefined, { source: 'opml' });
+    expect(api.bulkCreateSubscriptions).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a large OPML import', () => {
   const feeds = (n: number) =>
     Array.from({ length: n }, (_, i) => ({

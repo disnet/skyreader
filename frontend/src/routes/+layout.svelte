@@ -82,9 +82,16 @@
     if (!browser || auth.isLoading || auth.isAuthenticated) return;
     const pathname = $page.url.pathname;
     if (!isAppRoute(pathname)) return;
+    if (auth.loggedOut) {
+      goto('/', { replaceState: true });
+      return;
+    }
     // The query string rides along: a room link is /rooms?uri=…, and the point
     // of sending someone through sign-in is to land them back in that room.
-    const returnUrl = `${pathname}${$page.url.search}`;
+    // Re-serialized so every value is percent-encoded: the backend refuses a
+    // returnUrl with a raw `//` in it (a hand-typed ?uri=at://…).
+    const query = new URLSearchParams($page.url.search).toString();
+    const returnUrl = query ? `${pathname}?${query}` : pathname;
     goto(`/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`, { replaceState: true });
   });
 
@@ -252,7 +259,12 @@
       </header>
 
       <main class="main-full">
-        {@render children()}
+        <!-- An app page signed out is on its way to sign-in: rendering it would
+             start its API calls, and their 401 would replace the guard's
+             returnUrl with a bare /auth/login. -->
+        {#if !isAppRoute($page.url.pathname)}
+          {@render children()}
+        {/if}
       </main>
       <footer class="app-footer">
         <a href={docsUrl()} target="_blank" rel="noopener noreferrer">Docs</a>
