@@ -31,8 +31,8 @@ test.describe('Queue backing line', () => {
     await page.goto('/saved');
 
     const line = page.locator('.queue-backing');
-    await expect(line).toContainText('Private to Skyreader.');
-    await line.getByRole('button', { name: 'Link to Semble or Margin' }).click();
+    await expect(line).toContainText('Private to Skyreader');
+    await line.getByRole('button', { name: /Link to Semble or Margin/ }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Where your Queue lives' });
     await expect(dialog).toBeVisible();
@@ -45,9 +45,9 @@ test.describe('Queue backing line', () => {
     await page.goto('/saved');
 
     const line = page.locator('.queue-backing');
-    await expect(line).toContainText('Linked to Semble · Reading queue, public.');
-    await expect(line).toContainText('Synced 4m ago.');
-    await line.getByRole('button', { name: 'Change' }).click();
+    await expect(line).toContainText('Linked to Semble · Reading queue');
+    await expect(line).toContainText('Public · synced 4m ago · Change');
+    await line.getByRole('button', { name: /Change/ }).click();
     await expect(page.getByRole('dialog', { name: 'Where your Queue lives' })).toContainText(
       'Backed by Semble.'
     );

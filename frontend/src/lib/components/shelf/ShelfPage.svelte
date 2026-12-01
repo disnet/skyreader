@@ -924,23 +924,30 @@
     gap: 0.5rem;
   }
 
+  /* Quiet text, matching the Queue's controls beside the same switch. */
   .select-btn {
-    padding: 0.4rem 0.75rem;
-    border: 1px solid var(--color-border);
+    padding: 0.4rem 0.5rem;
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: var(--color-bg);
-    color: var(--color-text);
-    font-size: var(--text-sm);
+    background: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-md);
+    line-height: 1.3;
     cursor: pointer;
   }
 
   .select-btn:hover {
-    border-color: var(--color-text-secondary);
+    background: var(--color-bg-secondary);
+  }
+
+  .select-btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
   }
 
   .select-btn[aria-pressed='true'] {
-    border-color: var(--color-primary);
     color: var(--color-primary);
+    font-weight: 500;
   }
 
   @container (max-width: 36rem) {
