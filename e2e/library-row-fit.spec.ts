@@ -20,7 +20,10 @@ for (const width of [320, 360, 375, 390, 412, 414, 430]) {
 
     const measure = () =>
       page.evaluate(() => {
-        const row = document.querySelector('.library-intro-row')!.getBoundingClientRect();
+        const rowEl = document.querySelector('.library-intro-row')!;
+        const row = rowEl.getBoundingClientRect();
+        // Its inner edge, in line with the cards below, not the outer one.
+        const edge = row.right - parseFloat(getComputedStyle(rowEl).paddingRight);
         const kids = [...document.querySelectorAll('.library-intro-row *')].map(
           (el) => el.getBoundingClientRect().right
         );
@@ -28,7 +31,7 @@ for (const width of [320, 360, 375, 390, 412, 414, 430]) {
         return {
           scroll: document.documentElement.scrollWidth,
           inner: window.innerWidth,
-          overflow: Math.max(...kids) - row.right,
+          overflow: Math.max(...kids) - edge,
           // The row wraps as a last resort, which 320px (the oldest iPhone SE)
           // needs; wider phones shouldn't.
           wrapped:
@@ -49,9 +52,7 @@ for (const width of [320, 360, 375, 390, 412, 414, 430]) {
     await page.getByRole('button', { name: 'Archive', exact: true }).click();
     await expect(trigger).toContainText('Archive');
     await check('Archive, newest');
-    if (!(await page.getByRole('button', { name: 'Oldest first' }).isVisible())) {
-      await trigger.click();
-    }
+    await trigger.click(); // picking Archive closed the menu
     await page.getByRole('button', { name: 'Oldest first' }).click();
     await expect(trigger).toHaveAttribute('aria-label', /oldest first/);
     await check('Archive, oldest');
