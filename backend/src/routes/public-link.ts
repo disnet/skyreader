@@ -16,8 +16,7 @@ import { log } from '../utils/logger';
  *
  * It's a GET so the answer can sit in the edge cache, keyed by the NORMALIZED
  * URL: a link that goes viral costs one proxy lookup per cache window, not one
- * per visitor, and `?utm_source=…` variants share the entry. The guest POST
- * routes can't be cached this way.
+ * per visitor, and `?utm_source=…` variants share the entry.
  *
  * The rate limit counts cache misses only, against one shared bucket. The
  * page's own server is the main caller, and a Worker's subrequest carries

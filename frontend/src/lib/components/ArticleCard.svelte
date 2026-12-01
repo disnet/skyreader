@@ -419,9 +419,6 @@
         // saving again is how the article joins another collection.
         return Boolean(auth.user);
       case 'bluesky':
-        // The intent link needs no Skyreader session, but posting is still
-        // adding to the discussion, and everything that adds is account-only.
-        // Reading the lane is not: a guest sees who posted, just not the button.
         return Boolean(auth.user);
     }
   }
@@ -439,7 +436,7 @@
   });
 
   // Contribute to a lane: linkblog → the share composer, Margin/Semble → their
-  // save handlers, Bluesky → the in-app post dialog (a compose intent for a guest).
+  // save handlers, Bluesky → the in-app post dialog.
   function createInLane(id: LaneId) {
     switch (id) {
       case 'linkblog':
@@ -460,20 +457,11 @@
   }
 
   function postToBluesky() {
-    // Signed in, post from here; a guest has no account to post from, so
-    // Bluesky's own composer takes the link.
-    if (auth.user && itemUrl) {
-      blueskyComposerStore.open({
-        source: article ?? { url: itemUrl, title: itemTitle },
-        itemKey: itemGuid,
-      });
-    } else if (itemUrl) {
-      window.open(
-        `https://bsky.app/intent/compose?text=${encodeURIComponent(itemUrl)}`,
-        '_blank',
-        'noopener'
-      );
-    }
+    if (!itemUrl) return;
+    blueskyComposerStore.open({
+      source: article ?? { url: itemUrl, title: itemTitle },
+      itemKey: itemGuid,
+    });
   }
 
   // For articles, Semble/Margin live in the Atmosphere row; the action-bar and
@@ -793,7 +781,7 @@
   // request per card it passes over.
   // `unavailable` (offline, 429, 5xx) is not an answer, so it isn't final: the
   // card stays expandable and asks again on the next expand or when the browser
-  // comes back online — for a guest, who can't extract, that's the only way in.
+  // comes back online.
   let storedBodyStatus = $state<'idle' | 'loading' | 'found' | 'missing' | 'unavailable'>('idle');
   let storedBodyRetry = $state(0);
   $effect(() => {
@@ -828,7 +816,7 @@
       storedBodyStatus = 'loading';
       const feedUrl = subscriptionsStore.getById(target.subscriptionId)?.feedUrl;
       const pending = feedUrl
-        ? loadStoredBody(target, feedUrl, { guest: !auth.user })
+        ? loadStoredBody(target, feedUrl)
         : Promise.resolve({ status: 'missing' } as const);
       pending.then((result) => {
         if (result.status === 'found') {
@@ -869,12 +857,12 @@
       const feedUrl = subscriptionsStore.getById(target.subscriptionId)?.feedUrl;
       if (!feedUrl) return;
       prefetchStarted = true;
-      void prefetchStoredBody(target, feedUrl, { guest: !auth.user }).then(async (status) => {
+      void prefetchStoredBody(target, feedUrl).then(async (status) => {
         if (status === 'missing') {
           if (storedBodyStatus === 'idle') storedBodyStatus = 'missing';
         } else if (status === 'found' && !hasLead && !lazyContent) {
           // Cached by now, so this resolves without the network.
-          const result = await loadStoredBody(target, feedUrl, { guest: !auth.user });
+          const result = await loadStoredBody(target, feedUrl);
           if (result.status === 'found' && !lazyContent) lazyContent = result.content;
         } else if (status !== 'found') {
           // Skipped or unanswered: let a later pass (or the expand) ask again.
@@ -1093,9 +1081,6 @@
   const SHORT_ARTICLE_WORDS = 200;
   let fetchingOriginal = $derived(Boolean(article) && linkPostContentStore.isFetching(itemUrl));
   let hasFetchedOriginal = $derived(Boolean(article) && Boolean(linkPostContentStore.get(itemUrl)));
-  // Account-only, like the store it drives (extraction needs a session). Hidden
-  // rather than offered and refused: a guest's feed is full of truncated RSS
-  // bodies, so a dead "Fetch full article" would sit under most of them.
   // A save's body is already the extracted page.
   let canFetchOriginal = $derived(
     Boolean(auth.user) && Boolean(article) && !save && Boolean(itemUrl) && !hasFetchedOriginal

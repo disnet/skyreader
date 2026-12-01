@@ -28,7 +28,6 @@
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
@@ -1044,9 +1043,8 @@
       >
         <Icon name="message-circle" size={16} />
       </button>
-      <!-- A Margin note is a record in the reader's own atproto repo, anchored
-           on the article's link, so it needs an account and a URL. -->
-      {#if !shown.marginUri && !marginPublishQueue.has(shown.id) && source?.url && !auth.isGuest}
+      <!-- A Margin note is anchored on the article's link, so it needs a URL. -->
+      {#if !shown.marginUri && !marginPublishQueue.has(shown.id) && source?.url}
         <button
           class="action-btn"
           onclick={handleSaveToMargin}
@@ -1056,7 +1054,7 @@
           <Icon name="margin" size={16} />
         </button>
       {/if}
-      {#if source?.url && !auth.isGuest}
+      {#if source?.url}
         <button
           class="action-btn"
           onclick={handlePostToBluesky}

@@ -31,9 +31,7 @@ import { toastStore } from './toast.svelte';
  */
 
 function ownerKey(): string | null {
-  const did = auth.user?.did;
-  if (did) return did;
-  return auth.isGuest ? 'guest' : null;
+  return auth.user?.did ?? null;
 }
 
 function readStored(owner: string): DeskState {

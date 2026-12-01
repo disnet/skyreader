@@ -66,7 +66,7 @@ function createSavedWatchesStore() {
 
   async function load(force = false): Promise<void> {
     const did = auth.user?.did ?? null;
-    if (!did || auth.isGuest) {
+    if (!did) {
       if (loadedFor !== null) reset();
       return;
     }

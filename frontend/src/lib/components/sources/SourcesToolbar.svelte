@@ -4,7 +4,7 @@
   interface Props {
     searchQuery: string;
     onSearchChange: (value: string) => void;
-    /** Opens the Add modal (which handles the guest sign-in case itself). */
+    /** Opens the Add modal. */
     onAdd: () => void;
   }
 

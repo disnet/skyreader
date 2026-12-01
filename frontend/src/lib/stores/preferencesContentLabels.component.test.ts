@@ -6,7 +6,7 @@ const getSettings = vi.fn();
 const updateSettings = vi.fn();
 
 vi.mock('$lib/stores/auth.svelte', () => ({
-  auth: { isAuthenticated: true, isGuest: false, user: { did: 'did:plc:reader' } },
+  auth: { isAuthenticated: true, user: { did: 'did:plc:reader' } },
 }));
 vi.mock('$lib/services/api', () => ({
   api: {

@@ -150,17 +150,16 @@ function json(value: unknown, status = 200, headers: HeadersInit = {}): Response
 }
 
 /**
- * GET /api/v2/items/body?feed_url=&guid= (and its guest twin) → `{ content }`.
+ * GET /api/v2/items/body?feed_url=&guid= → `{ content }`.
  *
  * Served as JSON, never as text/html: the body is third-party feed markup, and
  * rendering it on the API origin would hand every feed author script execution
  * there. The reader sanitizes it like any other feed body.
  *
- * No subscription check, deliberately: this is the same public feed content the
- * archive already serves to guests over /api/guest/timeline, and it can only
- * return what the crawler stored — nothing here fetches a caller-named URL.
- * The exception is a newsletter: it arrived in one reader's inbox, so only that
- * reader (`viewerDid`; null on the guest route) may read it.
+ * No subscription check, deliberately: this is public feed content from the
+ * shared archive, and it can only return what the crawler stored — nothing here
+ * fetches a caller-named URL. The exception is a newsletter: it arrived in one
+ * reader's inbox, so only that reader (`viewerDid`) may read it.
  */
 export async function handleItemBody(
   request: Request,

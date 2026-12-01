@@ -525,9 +525,7 @@
           // a page: an emailed newsletter may have no web copy).
           const feedUrl = subscriptionsStore.getById(subscriptionId)?.feedUrl;
           const stored = feedUrl
-            ? await loadStoredBody({ id: row?.id ?? id, guid, subscriptionId }, feedUrl, {
-                guest: !auth.user,
-              })
+            ? await loadStoredBody({ id: row?.id ?? id, guid, subscriptionId }, feedUrl)
             : null;
           if (cancelled) return;
           if (stored?.status === 'found') {
@@ -901,25 +899,15 @@
 
   function postToBluesky() {
     if (!itemUrl) return;
-    // Signed in, post from here; a guest has no account to post from, so
-    // Bluesky's own composer takes the link.
-    if (auth.user) {
-      const target = shareTargetForDisplayItem(
-        readerItem,
-        { url: itemUrl, title, publishedAt },
-        linkPostArticle?.author ?? undefined
-      );
-      blueskyComposerStore.open({
-        source: target?.article ?? { url: itemUrl, title },
-        itemKey: readerItem.key,
-      });
-    } else {
-      window.open(
-        `https://bsky.app/intent/compose?text=${encodeURIComponent(itemUrl)}`,
-        '_blank',
-        'noopener'
-      );
-    }
+    const target = shareTargetForDisplayItem(
+      readerItem,
+      { url: itemUrl, title, publishedAt },
+      linkPostArticle?.author ?? undefined
+    );
+    blueskyComposerStore.open({
+      source: target?.article ?? { url: itemUrl, title },
+      itemKey: readerItem.key,
+    });
   }
 
   function openDiscussionPage() {

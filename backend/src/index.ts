@@ -31,14 +31,6 @@ import {
 import { readDocumentFlags } from './services/document-flags';
 import { handleTimeline } from './routes/timeline';
 import { handleItemBody } from './routes/item-bodies';
-import {
-  handleGuestItemBody,
-  handleGuestMarginHighlights,
-  handleGuestMentionLane,
-  handleGuestMentions,
-  handleGuestStarterFeeds,
-  handleGuestTimeline,
-} from './routes/guest';
 import { handlePublicLink, PUBLIC_LINK_PATH } from './routes/public-link';
 import { handleDetectContent } from './routes/social';
 import {
@@ -310,8 +302,7 @@ function isPublicPath(pathname: string): boolean {
     pathname === '/api/auth/login' ||
     pathname === '/api/auth/callback' ||
     pathname === '/api/auth/logout' ||
-    pathname === '/api/auth/frame-claim' ||
-    pathname.startsWith('/api/guest/')
+    pathname === '/api/auth/frame-claim'
   );
 }
 
@@ -510,26 +501,6 @@ async function route(
 
   // Route matching
   switch (true) {
-    case url.pathname === '/api/guest/starter-feeds':
-      response = handleGuestStarterFeeds(request);
-      break;
-    case url.pathname === '/api/guest/timeline':
-      response = await handleGuestTimeline(request, env);
-      break;
-    case url.pathname === '/api/guest/items/body':
-      response = await handleGuestItemBody(request, env);
-      break;
-    // The discussion's read path, session-free (routes/guest.ts). Same handlers
-    // as the /api/v2 twins below, answering from public Atmosphere data.
-    case url.pathname === '/api/guest/mentions':
-      response = await handleGuestMentions(request, env);
-      break;
-    case url.pathname === '/api/guest/mention-lane':
-      response = await handleGuestMentionLane(request, env);
-      break;
-    case url.pathname === '/api/guest/margin-highlights':
-      response = await handleGuestMarginHighlights(request, env);
-      break;
     // Test-only D1 exec endpoint (e2e seed/cleanup). Mounted only when
     // E2E_TEST_MODE is set, so it's unreachable in production.
     case url.pathname === '/api/test/exec' && env.E2E_TEST_MODE === 'true':

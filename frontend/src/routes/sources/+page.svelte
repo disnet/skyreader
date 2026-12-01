@@ -40,7 +40,6 @@
   import BlueskySavesSourceRows from '$lib/components/sources/BlueskySavesSourceRows.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { feedLimitLine } from '$lib/utils/limitCopy';
-  import { auth } from '$lib/stores/auth.svelte';
 
   import type { Subscription, BlueskyProfile } from '$lib/types';
 
@@ -370,8 +369,8 @@
   );
 
   // -- Selection: every source the list shows, whatever its kind --
-  // The Bluesky likes/bookmarks rows show only when not searching (and not to a guest).
-  let showBskyRows = $derived(showAtmosphere && !auth.isGuest && !searchQuery);
+  // The Bluesky likes/bookmarks rows show only when not searching.
+  let showBskyRows = $derived(showAtmosphere && !searchQuery);
 
   let allVisibleIds = $derived.by(() => {
     const subs: Subscription[] = [];
@@ -390,7 +389,7 @@
   // What Select can act on in this scope, search aside (so the control doesn't
   // flicker away while typing).
   let canSelect = $derived(
-    (showAtmosphere && (atmosphereRows.length > 0 || (!auth.isGuest && bskySubs.length > 0))) ||
+    (showAtmosphere && (atmosphereRows.length > 0 || bskySubs.length > 0)) ||
       (showWeb && websites.length > 0) ||
       (showNewsletters && newsletters.length > 0) ||
       (showPushFeeds && pushFeeds.length > 0)
@@ -569,9 +568,6 @@
 
   // -- Parked feeds --
   async function loadParked() {
-    // Parking is an account concept (PDS records over the plan's active
-    // capacity). A guest's library is local and capped locally.
-    if (auth.isGuest) return;
     try {
       const res = await api.getParkedSubscriptions();
       parkedFeeds = res.records.map((r) => {
@@ -732,7 +728,7 @@
     onToggleSelect={selecting ? () => sub.id && toggleSelect(sub.id) : undefined}
     onEdit={() => handleEdit(sub)}
     onRefresh={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
-    onPark={auth.isGuest ? null : () => park(sub)}
+    onPark={() => park(sub)}
     onRemove={(confirmed) => handleRemove(sub, confirmed)}
     removeNote={removeNote(sub)}
   />
@@ -863,25 +859,19 @@
     <!-- First run: no sources yet -->
     <div class="onboarding">
       <h2>Build your library</h2>
-      {#if auth.isGuest}
-        <p>Sign in to add feeds and keep them across your devices.</p>
-        <p><a href="/auth/login?returnUrl=/sources">Sign in</a></p>
-      {:else}
-        <p>
-          Follow RSS feeds, standard.site blogs, and the linkblogs of people you know on Bluesky.
-          Use <strong>Add source</strong> above, or start from the suggestions below.
-        </p>
-      {/if}
+      <p>
+        Follow RSS feeds, standard.site blogs, and the linkblogs of people you know on Bluesky. Use <strong
+          >Add source</strong
+        > above, or start from the suggestions below.
+      </p>
     </div>
-    {#if !auth.isGuest}
-      <section class="sources-section">
-        <SourceSectionHeader title="The Atmosphere" />
-        <SourceList>
-          <FollowsSourceRow />
-          <BlueskySavesSourceRows />
-        </SourceList>
-      </section>
-    {/if}
+    <section class="sources-section">
+      <SourceSectionHeader title="The Atmosphere" />
+      <SourceList>
+        <FollowsSourceRow />
+        <BlueskySavesSourceRows />
+      </SourceList>
+    </section>
   {:else}
     {#if noMatches}
       <p class="section-empty">No sources match “{searchQuery}”.</p>
@@ -1074,7 +1064,7 @@
 
   <!-- FIND MORE: suggestions come after the reader's own sources, in the same
        rows, so the page is about what you follow first. -->
-  {#if !auth.isGuest && !searchQuery && scope === 'all'}
+  {#if !searchQuery && scope === 'all'}
     <SourcesDiscovery {authorPublications} />
   {/if}
 </div>

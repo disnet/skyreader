@@ -126,7 +126,7 @@
   // the channel sync has had its say (see completeFollowsGrant).
   let followsGrantChecked = false;
   $effect(() => {
-    if (followsGrantChecked || !auth.isAuthenticated || auth.isGuest) return;
+    if (followsGrantChecked || !auth.isAuthenticated) return;
     if (appManager.phase !== 'ready' && appManager.phase !== 'error') return;
     followsGrantChecked = true;
     void completeFollowsGrant().catch(() => {});
@@ -137,7 +137,7 @@
   // Shelf, so the Saved list's "Add to Shelf" state needs them too.
   $effect(() => {
     const did = auth.user?.did;
-    if (!did || auth.isGuest || $page.url.pathname.startsWith('/dev')) return;
+    if (!did || $page.url.pathname.startsWith('/dev')) return;
     if (appManager.phase !== 'ready' && appManager.phase !== 'error') return;
     void shelfStore.load();
   });
@@ -148,7 +148,7 @@
   // poll between callers, so asking often costs nothing; it's a no-op when off.
   let marginStoresReady = $derived(!itemLabelsStore.isLoading && !savesStore.loading);
   $effect(() => {
-    if (!auth.isAuthenticated || auth.isGuest || !preferences.marginHighlightImport) return;
+    if (!auth.isAuthenticated || !preferences.marginHighlightImport) return;
     if (!marginStoresReady || appManager.phase !== 'ready') return;
     // Untracked: the poll reads the highlight stores, which must not re-run this.
     const poll = () => void untrack(() => maybeImportMarginHighlights()).catch(() => {});
@@ -165,7 +165,7 @@
   let shareGrantChecked = false;
   $effect(() => {
     const did = auth.user?.did;
-    if (shareGrantChecked || !did || auth.isGuest) return;
+    if (shareGrantChecked || !did) return;
     shareGrantChecked = true;
     void shareComposerStore.resumeAfterGrant(did).catch(() => {});
     blueskyComposerStore.resumeAfterGrant(did);
@@ -174,17 +174,14 @@
   // Register global keyboard shortcuts on mount. keyboardStore.register() keys by
   // shortcut, so re-registering on remount (e.g. logout → login) just overwrites.
   // The auth conditions are redundant here (this component only mounts inside the
-  // app) but kept to preserve the original gating semantics. `isInApp` marks the
-  // ones a guest can use — reading (Home, Feeds, Saved), search and source
-  // management; the rest stay on `isAuthenticated` so a guest's keypress
-  // doesn't jump at an account surface.
+  // app) but kept to preserve the original gating semantics.
   onMount(() => {
     // The signed-in user (tier, limits, `searchEnabled`) is cached in
     // localStorage at sign-in, so without this a plan change or a newly
     // switched-on feature wouldn't reach an open session until the reader
     // visited Settings. One background refresh per boot; verifySession only
     // signs out on a confirmed 401, never on a network blip.
-    if (auth.isAuthenticated && !auth.isGuest) void auth.verifySession();
+    if (auth.isAuthenticated) void auth.verifySession();
 
     // View switching shortcuts
     keyboardStore.register({
@@ -192,7 +189,7 @@
       description: 'Home',
       category: 'Views',
       action: () => goto('/home'),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     keyboardStore.register({
@@ -200,7 +197,7 @@
       description: 'Feeds',
       category: 'Views',
       action: () => goto(FEEDS_PATH),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     keyboardStore.register({
@@ -208,7 +205,7 @@
       description: 'Queue',
       category: 'Views',
       action: () => goto(SAVED_PATH),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     keyboardStore.register({
@@ -240,7 +237,7 @@
       description: 'Manage Sources',
       category: 'Views',
       action: () => goto('/sources'),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     keyboardStore.register({
@@ -268,7 +265,7 @@
       description: 'Previous feed',
       category: 'Feed',
       action: () => cycleFeeds(-1),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     keyboardStore.register({
@@ -277,7 +274,7 @@
       description: 'Next feed',
       category: 'Feed',
       action: () => cycleFeeds(1),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     // Add modal shortcut (website, Atmosphere account, newsletter, save a link)
@@ -286,7 +283,7 @@
       description: 'Add a source or save a link',
       category: 'Other',
       action: () => sidebarStore.toggleAddModal(),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     // `/` is search. With full-text search (utils/search.ts) it opens the search
@@ -310,7 +307,7 @@
           sidebarStore.toggleNavigationDropdown();
         }
       },
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     // The navigation switcher ("go to"), now that `/` is search.
@@ -319,7 +316,7 @@
       description: 'Open switcher',
       category: 'Navigation',
       action: () => sidebarStore.toggleNavigationDropdown(),
-      condition: () => auth.isInApp,
+      condition: () => auth.isAuthenticated,
     });
 
     // Font size shortcuts (use resulting character from Shift+key). With a PDF
@@ -433,8 +430,6 @@
   // reader opens) would tear down polling for the other. start() is idempotent;
   // stop() also clears per-account state, so it doubles as logout cleanup.
   $effect(() => {
-    // @mentions are an account feature and the poll is session-gated, so a guest
-    // would just 401 on a timer.
     if (!browser || !auth.isAuthenticated) return;
     notificationsStore.start();
     return () => notificationsStore.stop();

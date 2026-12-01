@@ -371,13 +371,11 @@
       {/if}
     </div>
 
-    {#if !auth.isGuest}
-      <ShelfCollectionNav
-        {collectionId}
-        onSelect={selectCollection}
-        onImport={() => (importOpen = true)}
-      />
-    {/if}
+    <ShelfCollectionNav
+      {collectionId}
+      onSelect={selectCollection}
+      onImport={() => (importOpen = true)}
+    />
 
     {#if collection}
       <section class="collection-head">

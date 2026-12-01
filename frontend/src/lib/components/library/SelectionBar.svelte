@@ -40,7 +40,7 @@
   let allWatched = $derived(
     watchable.length > 0 && watchable.every((s) => savedWatchesStore.isWatched(s.rkey))
   );
-  let canWatch = $derived(Boolean(auth.user && !auth.isGuest));
+  let canWatch = $derived(Boolean(auth.user));
 
   async function toggleWatchSelected() {
     if (watchable.length === 0 || busy) return;

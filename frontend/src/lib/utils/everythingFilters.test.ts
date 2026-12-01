@@ -36,7 +36,6 @@ describe('everythingFilters', () => {
       showOnlyUnread: true,
     });
     expect(loadEverythingFilters('did:plc:b')).toBeNull();
-    expect(loadEverythingFilters('guest')).toBeNull();
     expect(loadEverythingFilters(null)).toBeNull();
 
     localStorage.clear();

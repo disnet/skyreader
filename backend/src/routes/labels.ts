@@ -217,9 +217,10 @@ const LABEL_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE 
  * right for a single reader's own timeline: a stale queue must not undo newer
  * work, and rewriting the array without a highlight is how removing one
  * propagates. It is wrong for merging two DISJOINT bodies of work, which is
- * what signing in from guest mode does. Under replace semantics, an article
- * highlighted both as a guest and in the account loses one side's highlights
- * wholesale: the later `client_updated_at` wins the entire array.
+ * what signing in with a library left over from the retired guest mode does
+ * (its queued highlight writes carry `mode: 'merge'`). Under replace semantics,
+ * an article highlighted both as a guest and in the account loses one side's
+ * highlights wholesale: the later `client_updated_at` wins the entire array.
  *
  * A merge write is additive, so it carries neither hazard and needs neither
  * guard:

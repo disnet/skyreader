@@ -1786,12 +1786,7 @@ export function useHighlights(params: HighlightParams) {
     applyHighlights,
     popoverAnchorRect,
     createHighlightFromPopover,
-    // Highlighting itself stays local for a guest (the queue IS the migration),
-    // but pushing one to Margin writes to an atproto repo they don't have.
-    // Handing the popover `undefined` is what takes both buttons off it.
-    get createHighlightFromPopoverToMargin() {
-      return auth.isGuest ? undefined : createHighlightFromPopoverToMargin;
-    },
+    createHighlightFromPopoverToMargin,
     saveNoteFromPopover,
     removeHighlightFromPopover,
     adjustHighlightRange,
@@ -1803,10 +1798,9 @@ export function useHighlights(params: HighlightParams) {
     },
     closePopover,
     toggleParagraphHighlight,
-    // A Margin note is a record in the reader's own repo, anchored on the
-    // article's link, so it needs both an account and a URL.
+    // A Margin note is anchored on the article's link, so it needs a URL.
     get savePopoverHighlightToMargin() {
-      return auth.isGuest || !params.itemUrl?.() ? undefined : savePopoverHighlightToMargin;
+      return !params.itemUrl?.() ? undefined : savePopoverHighlightToMargin;
     },
     sendPopoverPassageToWorkspace,
     downloadPopoverHighlightImage,
@@ -1824,10 +1818,9 @@ export function useHighlights(params: HighlightParams) {
         title: params.itemTitle?.() ?? hl.sourceTitle,
       });
     },
-    // A Bluesky post is a record in the reader's own repo, so a guest has none;
-    // and a post needs the article's link to point at.
+    // A post needs the article's link to point at.
     get postPopoverHighlightToBluesky() {
-      return auth.isGuest || !params.itemUrl?.() ? undefined : postPopoverHighlightToBluesky;
+      return !params.itemUrl?.() ? undefined : postPopoverHighlightToBluesky;
     },
     // A connection is a record in the reader's own repo between two URLs, so
     // it needs a signed-in account (as every other way into the dialog does)
@@ -1878,24 +1871,17 @@ export function useHighlights(params: HighlightParams) {
     offerSelection,
     addHighlight,
     openHighlight,
-    get publishToMargin() {
-      return auth.isGuest ? undefined : publishToMargin;
-    },
-    get unpublishFromMargin() {
-      return auth.isGuest ? undefined : unpublishFromMargin;
-    },
+    publishToMargin,
+    unpublishFromMargin,
     /** Public on Margin, or about to be (a publish queued offline counts). */
     isOnMargin,
-    // Publishing needs an account and the article's link; taking one private
-    // again only an account.
+    // Publishing needs the article's link: a Margin note points at the
+    // article's web address.
     get makeHighlightsPublic() {
-      // A Margin note points at the article's web address.
-      return auth.isGuest || !isWebUrl(params.itemUrl?.())
+      return !isWebUrl(params.itemUrl?.())
         ? undefined
         : (ids: readonly string[]) => setMarginVisibility(ids, true);
     },
-    get makeHighlightsPrivate() {
-      return auth.isGuest ? undefined : (ids: readonly string[]) => setMarginVisibility(ids, false);
-    },
+    makeHighlightsPrivate: (ids: readonly string[]) => setMarginVisibility(ids, false),
   };
 }

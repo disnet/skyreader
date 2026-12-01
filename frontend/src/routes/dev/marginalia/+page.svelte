@@ -223,7 +223,6 @@
   ];
 
   // The community fetch goes to the backend; answer it locally instead.
-  api.fetchGuestCommunityHighlights = async () => ({ notes: communityNotes, capped: false });
   api.fetchCommunityHighlights = async () => ({ notes: communityNotes, capped: false });
 
   let ready = $state(false);

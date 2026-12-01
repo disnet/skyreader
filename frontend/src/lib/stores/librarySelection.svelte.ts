@@ -29,11 +29,11 @@ function createLibrarySelection() {
   return {
     /** Whether select mode is on offer: collections are account-only, so it is too. */
     get available() {
-      return Boolean(auth.user) && !auth.isGuest;
+      return Boolean(auth.user);
     },
     /** Whether the Library is in select mode: a tap toggles instead of opening. */
     get active() {
-      return active && Boolean(auth.user) && !auth.isGuest;
+      return active && Boolean(auth.user);
     },
     start() {
       active = true;

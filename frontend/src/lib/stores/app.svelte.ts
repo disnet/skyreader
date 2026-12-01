@@ -79,26 +79,22 @@ function createAppManager() {
         lastRefreshAt = persistedRefreshAt;
       }
 
-      // Phase 1: Hydrate from cache (parallel). savesStore, filteredViewsStore
-      // and magazineStore are guest surfaces too — local-only saves, channels
-      // and magazine issues; each load() stops at the Dexie cache for guests.
+      // Phase 1: Hydrate from cache (parallel).
       //
       // Saves and labels read only their cache here. Their server halves (on
       // a first login, the whole saves list and the full label snapshot, each
       // many requests for a large library) run in refreshFromBackend, beside
-      // the rest of it instead of ahead of all of it. A guest has no server
-      // half: its cache is the data.
-      const guestLoads = [
+      // the rest of it instead of ahead of all of it.
+      await Promise.all([
         liveDb.loadSubscriptions(),
         liveDb.loadArticles(),
         itemLabelsStore.loadCached(),
         savesStore.loadCached(),
         filteredViewsStore.load(),
         magazineStore.load(),
-      ];
-      await Promise.all(
-        auth.isGuest ? guestLoads : [...guestLoads, linkblogStore.load(), shareDraftsStore.load()]
-      );
+        linkblogStore.load(),
+        shareDraftsStore.load(),
+      ]);
 
       // Feed statuses are NOT seeded here. A feed is healthy until the crawler's
       // health report says otherwise, and that report is the only thing that can
@@ -106,15 +102,14 @@ function createAppManager() {
       // feedStatus.svelte.ts.
 
       // Initialize pending count and process queue if online
-      if (!auth.isGuest) await syncStore.updatePendingCount();
-      if (!auth.isGuest && syncStore.isOnline && syncStore.pendingCount > 0) {
+      await syncStore.updatePendingCount();
+      if (syncStore.isOnline && syncStore.pendingCount > 0) {
         // Process queue in background - don't block initialization
         syncStore.triggerSync();
       }
 
       // Keep the cache through storage pressure where the browser allows it
-      // without asking: losing it means another full first sync (and, for a
-      // guest, losing saves that live only here).
+      // without asking: losing it means another full first sync.
       void requestPersistentStorage();
 
       // Phase 2: Refresh from backend (background, skip when offline)
@@ -166,14 +161,6 @@ function createAppManager() {
     let newArticles = 0;
 
     try {
-      if (auth.isGuest) {
-        if (liveDb.subscriptions.length > 0) {
-          newArticles = (await fetchAllFeeds(liveDb.subscriptions, articlesStore.savedGuids))
-            .newArticles;
-        }
-        return newArticles;
-      }
-
       // Saves start first: on a first login their list is the longest load
       // here, and what waits on it (highlights, Margin import) should wait as
       // little as it can. They don't depend on the subscription migration.
@@ -281,9 +268,11 @@ function createAppManager() {
     await searchChannelsStore.refresh(channels);
   }
 
-  // Runs before reconciliation: otherwise syncSubscriptions would interpret the
-  // guest-only rkeys as remote deletions. The bulk endpoint is idempotent, so a
-  // failed boot safely retries while the marker remains set.
+  // Carries a library left over from the retired guest reading mode into the
+  // account (see auth.hasGuestData). Runs before reconciliation: otherwise
+  // syncSubscriptions would interpret the guest-only rkeys as remote deletions.
+  // The bulk endpoint is idempotent, so a failed boot safely retries while the
+  // marker remains set.
   async function migrateGuestSubscriptions(): Promise<void> {
     if (!auth.isAuthenticated || !auth.hasGuestData) return;
 
@@ -315,7 +304,7 @@ function createAppManager() {
         }))
       );
     }
-    auth.exitGuestMode();
+    auth.finishGuestMigration();
   }
 
   /**

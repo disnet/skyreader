@@ -307,7 +307,7 @@ function createFollowLinksStore() {
    *  granting it goes through the account provider and reloads the app. */
   async function load(force = false): Promise<void> {
     const user = auth.user;
-    if (!user || auth.isGuest) return;
+    if (!user) return;
     if (loadedDid === user.did && !force) {
       if (scopeRequired) return;
       if (Date.now() - loadedAt < STALE_MS) return;

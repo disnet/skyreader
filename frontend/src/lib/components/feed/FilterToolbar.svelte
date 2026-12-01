@@ -15,7 +15,6 @@
   import { goto } from '$app/navigation';
   import { channelPath, FEEDS_PATH } from '$lib/utils/viewNav';
   import { FOLLOWS_SOURCE_KEY } from '$lib/utils/sourceKeys';
-  import { auth } from '$lib/stores/auth.svelte';
   import { followLinksStore } from '$lib/stores/followLinks.svelte';
   import { type SourceFilter } from '$lib/utils/sourceFilter';
   import { joinNames, sourceFilterName, uniqueChannelName } from '$lib/utils/channelName';
@@ -67,9 +66,7 @@
 
   // Your follows' links are a row like any other source, offered once you've
   // let Skyreader read your Following timeline.
-  let showFollowsSource = $derived(
-    !auth.isGuest && followLinksStore.loaded && !followLinksStore.scopeRequired
-  );
+  let showFollowsSource = $derived(followLinksStore.loaded && !followLinksStore.scopeRequired);
   let followsInEverything = $derived(followLinksStore.inEverything === true);
 
   function setSourceFilter(next: SourceFilter) {

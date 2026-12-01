@@ -44,24 +44,6 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // Field vitals: one sampled report per page view (frontend/src/lib/services/
   // vitals.ts). A reader navigating fast sends a few a minute at most.
   '/api/telemetry/vitals': { limit: 20, windowMs: 60000 },
-  // Guest reading mode. Keyed by client IP (there is no did). The timeline is a
-  // read over the archive that never fetches, so it gets a poll-sized limit.
-  // Nothing unauthenticated writes to the archive — adding a feed needs an
-  // account (routes/guest.ts).
-  '/api/guest/timeline': { limit: 60, windowMs: 60000 },
-  // The discussion's read path for a guest, also keyed by IP. Counts are batched
-  // (up to 50 URLs a call, debounced), so a scrolling session spends a handful a
-  // minute. Resolving the people is per (article, lane) and fires for every
-  // populated lane when a discussion comes on screen — roughly six a read — so
-  // it gets the higher of the two.
-  '/api/guest/mentions': { limit: 60, windowMs: 60000 },
-  '/api/guest/mention-lane': { limit: 120, windowMs: 60000 },
-  // Community highlights, one call per article opened (and a re-render or two),
-  // answered from the proxy's cache. Poll-sized like the counts above.
-  '/api/guest/margin-highlights': { limit: 60, windowMs: 60000 },
-  // A stored article body, fetched once per long article opened (then cached in
-  // IndexedDB). One R2 read; nothing fetches a caller-named URL.
-  '/api/guest/items/body': { limit: 120, windowMs: 60000 },
   // The public link page's cache misses, one bucket for everyone (see
   // routes/public-link.ts for why it can't be per visitor). A miss is a
   // Constellation lookup and at most one article fetch per URL per decay window.

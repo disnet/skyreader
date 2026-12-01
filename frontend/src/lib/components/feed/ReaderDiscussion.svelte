@@ -180,9 +180,6 @@
   function laneCanCreate(id: LaneId): boolean {
     if (id === 'linkblog') return false;
     if (id === 'leaflet') return false;
-    // Bluesky's compose intent needs no Skyreader session, but adding to the
-    // discussion is an account action across the board — a guest reads every
-    // lane and writes to none.
     return Boolean(auth.user);
   }
 
@@ -203,7 +200,7 @@
 
   // A paper (it has a DOI, by its address or as declared when saved) gets a
   // Cited by tab: the works citing it, from OpenAlex through the backend's
-  // weekly cache. Asked when the discussion is, never for a guest.
+  // weekly cache. Asked when the discussion is.
   let doi = $derived(
     readerItem.type === 'saved'
       ? paperDoi({ url: readerItem.item.url, doi: readerItem.item.doi })
@@ -330,20 +327,11 @@
     } else if (id === 'margin') {
       integrationSaveStore.openPicker('margin', extractMarginMetadata(readerItem));
     } else if (id === 'bluesky') {
-      // Signed in, post from here; a guest has no account to post from, so
-      // Bluesky's own composer takes the link.
-      if (auth.user && itemUrl) {
-        blueskyComposerStore.open({
-          source: shareTarget?.article ?? { url: itemUrl, title },
-          itemKey: readerItem.key,
-        });
-      } else {
-        window.open(
-          `https://bsky.app/intent/compose?text=${encodeURIComponent(itemUrl)}`,
-          '_blank',
-          'noopener'
-        );
-      }
+      if (!itemUrl) return;
+      blueskyComposerStore.open({
+        source: shareTarget?.article ?? { url: itemUrl, title },
+        itemKey: readerItem.key,
+      });
     }
   }
 </script>

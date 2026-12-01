@@ -1,17 +1,13 @@
 ---
 title: Getting started
-description: Read as a guest, sign in with your Atmosphere account, and install the app.
+description: Sign in with your Atmosphere account, find your way around, and install the app.
 ---
 
-## Read first, sign in later
-
-On [skyreader.app](https://skyreader.app), **Start Reading** opens a guest reader: a curated set of feeds you can read right away, no account needed. As a guest you can read, mark things read, save articles, highlight, and build a daily magazine. Everything stays on your device.
-
-![The Skyreader start page, with a Start Reading button that opens a guest reader, no account needed](../../assets/screenshots/welcome.png)
-
-To add your own feeds, read on more than one device, or share to a linkblog, sign in. What you did as a guest comes with you.
-
 ## Signing in
+
+On [skyreader.app](https://skyreader.app), **Start Reading** takes you to sign-in. Skyreader needs an account: it's what keeps your feeds, saves, and highlights with you on every device.
+
+![The Skyreader start page, with a Start Reading button that leads to sign-in](../../assets/screenshots/welcome.png)
 
 **If you have a Bluesky account, sign in with your Bluesky handle** (like `you.bsky.social`). That's all most people need to know.
 
@@ -22,6 +18,10 @@ If you're new to the Atmosphere, the sign-in page has a sign-up path that create
 There is no separate Skyreader password. Sign-in happens on your provider's page, and Skyreader never sees your credentials.
 
 Sign-in asks only for the basics. When you first turn on a feature that writes to another Atmospheric app, such as backing your saves with Semble or Margin, Skyreader asks for that one permission. Your provider confirms it and you come straight back, still signed in.
+
+### If you read as a guest before
+
+Skyreader used to let you read as a guest, with everything kept in one browser. That mode is gone. If you used it, sign in **in that same browser**: your saves, highlights, and what you've read move into your account, and so do the starter feeds if your account has none yet. Signing in somewhere else won't find them, since they never left that browser.
 
 ## Your first few minutes
 

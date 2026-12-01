@@ -1,11 +1,9 @@
 // Named `.component.test.ts` so it runs in the project that compiles runes —
 // the store is a `.svelte.ts` module and `$state` needs the Svelte plugin.
 //
-// Guest saves are local-only: every mutation must take the offline branch
-// (Dexie write + sync-queue entry, no API call, no extraction), because the
-// queue that accumulates IS the migration on sign-in. A save that reached for
-// the network would 401; a save that skipped the queue would silently not
-// migrate. These tests pin both halves down.
+// Offline, every mutation must take the local branch (Dexie write + sync-queue
+// entry, no API call, no extraction): a save that skipped the queue would
+// silently never reach the server. These tests pin both halves down.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SavedItem } from '$lib/types';
 
@@ -160,15 +158,6 @@ vi.mock('./savedSearch.svelte', () => ({
   savedSearchStore: { invalidate: vi.fn(), upsert: vi.fn(), remove: vi.fn() },
 }));
 
-const authState = { isGuest: true };
-vi.mock('./auth.svelte', () => ({
-  auth: {
-    get isGuest() {
-      return authState.isGuest;
-    },
-  },
-}));
-
 const syncState = { isOnline: true };
 vi.mock('./sync.svelte', () => ({
   syncStore: {
@@ -181,80 +170,18 @@ vi.mock('./sync.svelte', () => ({
 const { savesStore } = await import('./saves.svelte');
 const { db } = await import('$lib/services/db');
 
-describe('savesStore in guest mode', () => {
+describe('savesStore offline', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     savedRows.clear();
     articleRows.length = 0;
-    authState.isGuest = true;
-    syncState.isOnline = true;
+    syncState.isOnline = false;
     // Drain the store's list between tests (its module state persists).
     for (const a of [...savesStore.articles]) void savesStore.remove(a.rkey);
     vi.clearAllMocks();
   });
 
-  it('load() stops at the Dexie cache and never asks the backend', async () => {
-    savedRows.set('3kaaaaaaaaaaa', {
-      rkey: '3kaaaaaaaaaaa',
-      uri: '',
-      url: 'https://example.com/piece',
-      title: 'A Piece',
-      author: null,
-      description: null,
-      content: '<p>body</p>',
-      contentType: 'article',
-      domain: null,
-      image: null,
-      wordCount: 1,
-      publishedAt: null,
-      savedAt: '2026-08-01T00:00:00.000Z',
-      itemGuid: 'guid-1',
-    } as SavedItem);
-
-    await savesStore.load();
-
-    expect(savesStore.articles).toHaveLength(1);
-    expect(api.getSaved).not.toHaveBeenCalled();
-    expect(api.getSavedBodies).not.toHaveBeenCalled();
-  });
-
-  it('load() leaves the cache in savedAt order, not the rkey order it reads in', async () => {
-    // The list is Home's "Recently saved" lane and the Saved list's default
-    // sort, and this path returns early (a guest, or an unchanged backed
-    // snapshot) — so it has to sort like the other two. rkey order only
-    // proxies save time: the extension, another device and a backed collection
-    // all mint rkeys that don't line up.
-    const row = (rkey: string, savedAt: string): SavedItem =>
-      ({
-        rkey,
-        uri: '',
-        url: `https://example.com/${rkey}`,
-        title: rkey,
-        author: null,
-        description: null,
-        content: null,
-        contentType: 'article',
-        domain: null,
-        image: null,
-        wordCount: 1,
-        publishedAt: null,
-        savedAt,
-      }) as SavedItem;
-
-    savedRows.set('3kzzzzzzzzzzz', row('3kzzzzzzzzzzz', '2026-08-01T00:00:00.000Z'));
-    savedRows.set('3kaaaaaaaaaaa', row('3kaaaaaaaaaaa', '2026-08-09T00:00:00.000Z'));
-    savedRows.set('3kmmmmmmmmmmm', row('3kmmmmmmmmmmm', '2026-08-05T00:00:00.000Z'));
-
-    await savesStore.load();
-
-    expect(savesStore.articles.map((a) => a.rkey)).toEqual([
-      '3kaaaaaaaaaaa',
-      '3kmmmmmmmmmmm',
-      '3kzzzzzzzzzzz',
-    ]);
-  });
-
-  it('saveArticle writes locally with the RSS body and queues the create for sign-in', async () => {
+  it('saveArticle writes locally with the RSS body and queues the create', async () => {
     articleRows.push({ guid: 'guid-1', subscriptionId: 7, content: '<p>the rss body text</p>' });
 
     const saved = await savesStore.saveArticle({
@@ -264,7 +191,7 @@ describe('savesStore in guest mode', () => {
       title: 'A Piece',
     });
 
-    // Online, but a guest: the network half must not run.
+    // Offline: the network half must not run.
     expect(api.saveFromUrl).not.toHaveBeenCalled();
     expect(extractArticle).not.toHaveBeenCalled();
 
@@ -305,8 +232,7 @@ describe('savesStore in guest mode', () => {
       );
     }
     const rkeys = saved.map((s) => s.rkey);
-    // A guest can't reach the backend; this one is signed in.
-    authState.isGuest = false;
+    syncState.isOnline = true;
     api.deleteSavedMany.mockImplementation(async (chunk: string[]) => {
       // The queue already holds all five before the first request.
       expect(enqueueSavedDeletes).toHaveBeenCalledTimes(1);
@@ -342,7 +268,7 @@ describe('savesStore in guest mode', () => {
         await savesStore.saveArticle({ url: `https://example.com/drop-${n}`, guid: `drop-${n}` })
       );
     }
-    authState.isGuest = false;
+    syncState.isOnline = true;
     api.deleteSavedMany
       .mockResolvedValueOnce({ deleted: 2 })
       .mockRejectedValueOnce(new Error('Failed to fetch'));
@@ -354,7 +280,7 @@ describe('savesStore in guest mode', () => {
   });
 
   it('removeMany sends nothing for a save whose create never left the queue', async () => {
-    authState.isGuest = false;
+    syncState.isOnline = true;
     const saved = await savesStore.saveArticle({ url: 'https://example.com/unsent', guid: 'u' });
     enqueueSavedDeletes.mockResolvedValueOnce([]);
 
@@ -363,8 +289,45 @@ describe('savesStore in guest mode', () => {
     expect(api.deleteSavedMany).not.toHaveBeenCalled();
   });
 
+  it('load() leaves the cache in savedAt order, not the rkey order it reads in', async () => {
+    // The list is Home's "Recently saved" lane and the Saved list's default
+    // sort, and the cache path can return early (an unchanged backed snapshot,
+    // or no network), so it has to sort like the server paths. rkey order only
+    // proxies save time: the extension, another device and a backed collection
+    // all mint rkeys that don't line up.
+    const row = (rkey: string, savedAt: string): SavedItem =>
+      ({
+        rkey,
+        uri: '',
+        url: `https://example.com/${rkey}`,
+        title: rkey,
+        author: null,
+        description: null,
+        content: null,
+        contentType: 'article',
+        domain: null,
+        image: null,
+        wordCount: 1,
+        publishedAt: null,
+        savedAt,
+      }) as SavedItem;
+
+    savedRows.set('3kzzzzzzzzzzz', row('3kzzzzzzzzzzz', '2026-08-01T00:00:00.000Z'));
+    savedRows.set('3kaaaaaaaaaaa', row('3kaaaaaaaaaaa', '2026-08-09T00:00:00.000Z'));
+    savedRows.set('3kmmmmmmmmmmm', row('3kmmmmmmmmmmm', '2026-08-05T00:00:00.000Z'));
+    api.getSaved.mockRejectedValueOnce(new Error('offline'));
+
+    await savesStore.load();
+
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual([
+      '3kaaaaaaaaaaa',
+      '3kmmmmmmmmmmm',
+      '3kzzzzzzzzzzz',
+    ]);
+  });
+
   it('load keeps a save whose delete is still queued out of the list', async () => {
-    authState.isGuest = false;
+    syncState.isOnline = true;
     const row = (rkey: string, n: number) =>
       ({ rkey, url: `https://example.com/queued-${n}`, title: `Q ${n}`, savedAt: n }) as never;
     pendingSavedRkeys.mockImplementation(async (op?: string) =>
@@ -384,7 +347,7 @@ describe('savesStore in guest mode', () => {
   });
 
   it('a save bulk-deleted while a load is in flight stays deleted', async () => {
-    authState.isGuest = false;
+    syncState.isOnline = true;
     const row = (rkey: string, n: number) =>
       ({ rkey, url: `https://example.com/race-${n}`, title: `Race ${n}`, savedAt: n }) as never;
     savedRows.set('3kraceraceaa1', row('3kraceraceaa1', 1));
@@ -407,14 +370,14 @@ describe('savesStore in guest mode', () => {
     expect(savesStore.articles.map((a) => a.rkey)).toEqual(['3kraceraceaa3', '3kraceraceaa2']);
   });
 
-  it('getContent never falls back to the network for a guest', async () => {
+  it('getContent never falls back to the network offline', async () => {
     const saved = await savesStore.saveArticle({
       url: 'https://example.com/bodyless',
       guid: 'guid-2',
     });
 
-    // No RSS body was available, so there is nothing locally — and for a guest
-    // there is no server copy either. The answer is null, not a 401.
+    // No RSS body was available, so there is nothing locally, and offline the
+    // server copy is out of reach. The answer is null, not a failed fetch.
     expect(await savesStore.getContent(saved.rkey)).toBeNull();
     expect(api.getSavedBodies).not.toHaveBeenCalled();
   });
@@ -424,7 +387,7 @@ describe('savesStore.saveFromUrl when the article cannot be fetched', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     savedRows.clear();
-    authState.isGuest = false;
+    syncState.isOnline = true;
     syncState.isOnline = true;
     api.saveFromUrl.mockImplementation(async (_url: string, rkey: string) => ({
       uri: `at://did:plc:me/app.skyreader.feed.saved/${rkey}`,
@@ -735,7 +698,7 @@ describe('savesStore.saveArticle body choice', () => {
     vi.clearAllMocks();
     savedRows.clear();
     articleRows.length = 0;
-    authState.isGuest = false;
+    syncState.isOnline = true;
     syncState.isOnline = true;
     api.saveFromUrl.mockImplementation(async (_url: string, rkey: string) => ({
       uri: `at://did:plc:me/app.skyreader.feed.saved/${rkey}`,
@@ -849,8 +812,7 @@ describe('savesStore.saveArticle body choice', () => {
 
     expect(loadStoredBody).toHaveBeenCalledWith(
       { id: 5, guid: 'nl-2', subscriptionId: 7 },
-      'https://news.example/feed',
-      { guest: false }
+      'https://news.example/feed'
     );
     expect(saved.content).toBe(full);
   });
@@ -921,7 +883,7 @@ describe('savesStore.saveFromUrl for a PDF', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     savedRows.clear();
-    authState.isGuest = false;
+    syncState.isOnline = true;
     syncState.isOnline = true;
     api.saveFromUrl.mockImplementation(async (_url: string, rkey: string) => ({
       uri: `at://did:plc:me/app.skyreader.feed.saved/${rkey}`,
@@ -973,7 +935,7 @@ describe('savesStore.uploadFile', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     savedRows.clear();
-    authState.isGuest = false;
+    syncState.isOnline = true;
     syncState.isOnline = true;
   });
 
@@ -1091,7 +1053,7 @@ describe('savesStore.getContent for a feed save with no body', () => {
     vi.clearAllMocks();
     savedRows.clear();
     articleRows.length = 0;
-    authState.isGuest = false;
+    syncState.isOnline = true;
     syncState.isOnline = true;
     api.getSavedBodies.mockResolvedValue({ bodies: { [baseSave.rkey]: null } });
   });
@@ -1110,8 +1072,7 @@ describe('savesStore.getContent for a feed save with no body', () => {
     expect(await savesStore.getContent(baseSave.rkey)).toBe('<p>Full letter</p>');
     expect(loadStoredBody).toHaveBeenCalledWith(
       { id: 9, guid: 'nl-guid', subscriptionId: 7 },
-      'https://news.example/feed',
-      { guest: false }
+      'https://news.example/feed'
     );
   });
 
@@ -1155,7 +1116,7 @@ describe('savesStore for a standard.site document save', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     savedRows.clear();
-    authState.isGuest = false;
+    syncState.isOnline = true;
     syncState.isOnline = true;
     api.getSavedBodies.mockResolvedValue({ bodies: { [baseSave.rkey]: null } });
   });

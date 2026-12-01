@@ -53,9 +53,8 @@
   }
 
   onMount(() => {
-    // Guests have no settings. A signed-in reader's are re-read on each mount:
-    // one row, and every Queue load moves the sync time on.
-    if (auth.isGuest || !syncStore.isOnline) return;
+    // Re-read on each mount: one row, and every Queue load moves the sync time on.
+    if (!syncStore.isOnline) return;
     void saveBackingStore.load().then(() => {
       const url = new URL(window.location.href);
       if (!url.searchParams.has(GRANT_PARAM)) return;

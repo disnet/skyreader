@@ -26,7 +26,6 @@ async function copyPrompt(prompt: string) {
 }
 
 export function askAgentMenuItems(subject: AskSubject): ShareMenuItem[] {
-  // Account-only, like its setting (a guest has no Settings, and no connector).
   if (!auth.user) return [];
   const choice = preferences.askAgent;
   if (choice === 'off') return [];

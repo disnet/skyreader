@@ -1964,7 +1964,7 @@ function createFeedViewStore() {
 
   // Whose remembered Everything filters apply: source keys are per account.
   function everythingOwner(): string | null {
-    return auth.user?.did ?? (auth.isGuest ? 'guest' : null);
+    return auth.user?.did ?? null;
   }
 
   // The plain Everything river: no URL filter, no channel, not the linkblog.

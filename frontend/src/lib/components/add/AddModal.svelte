@@ -3,7 +3,6 @@
   import Modal from '$lib/components/common/Modal.svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { sidebarStore, type AddTab } from '$lib/stores/sidebar.svelte';
   import {
     openSaveAnywhere,
@@ -81,45 +80,33 @@
 
 <Modal {open} onclose={close} title="Add to Skyreader" icon="plus" maxWidth="560px">
   {#snippet headerExtra()}
-    {#if !auth.isGuest}
-      <div class="tabs" role="tablist" aria-label="What to add" tabindex="-1">
-        {#each TABS as t (t.id)}
-          <button
-            bind:this={tabEls[t.id]}
-            id="add-tab-{t.id}"
-            class="tab"
-            class:active={tab === t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            aria-controls="add-tabpanel"
-            tabindex={tab === t.id ? 0 : -1}
-            onclick={() => selectTab(t.id)}
-            onkeydown={handleTabKeydown}
-          >
-            <Icon name={t.icon} size={15} />
-            {#if t.short}
-              <span class="label-full">{t.label}</span>
-              <span class="label-short" aria-hidden="true">{t.short}</span>
-            {:else}
-              <span>{t.label}</span>
-            {/if}
-          </button>
-        {/each}
-      </div>
-    {/if}
+    <div class="tabs" role="tablist" aria-label="What to add" tabindex="-1">
+      {#each TABS as t (t.id)}
+        <button
+          bind:this={tabEls[t.id]}
+          id="add-tab-{t.id}"
+          class="tab"
+          class:active={tab === t.id}
+          role="tab"
+          aria-selected={tab === t.id}
+          aria-controls="add-tabpanel"
+          tabindex={tab === t.id ? 0 : -1}
+          onclick={() => selectTab(t.id)}
+          onkeydown={handleTabKeydown}
+        >
+          <Icon name={t.icon} size={15} />
+          {#if t.short}
+            <span class="label-full">{t.label}</span>
+            <span class="label-short" aria-hidden="true">{t.short}</span>
+          {:else}
+            <span>{t.label}</span>
+          {/if}
+        </button>
+      {/each}
+    </div>
   {/snippet}
 
-  {#if auth.isGuest}
-    <!-- Everything here is account-only: a guest reads the curated starter
-         channels, which the crawler keeps current. -->
-    <div class="guest">
-      <p>
-        Adding sources and saving links needs an account. Everything you've read or saved as a guest
-        comes with you.
-      </p>
-      <a class="signin-btn" href="/auth/login?returnUrl=/feeds" onclick={close}>Sign in</a>
-    </div>
-  {:else if tab}
+  {#if tab}
     <div
       class="tabpanel"
       id="add-tabpanel"
@@ -254,33 +241,6 @@
 
   .aside-btn:hover {
     background: var(--color-bg-secondary);
-  }
-
-  .guest {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .guest p {
-    margin: 0;
-    font-size: var(--text-md);
-    color: var(--color-text-secondary);
-  }
-
-  .signin-btn {
-    align-self: flex-start;
-    padding: 0.625rem 1rem;
-    border-radius: 8px;
-    background: var(--color-primary, #0066cc);
-    color: white;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
-    text-decoration: none;
-  }
-
-  .signin-btn:hover {
-    opacity: 0.9;
   }
 
   @media (max-width: 480px) {

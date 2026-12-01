@@ -256,11 +256,8 @@
       count: savedCount,
       icon: 'shelf',
     };
-    // Only the account-only destinations (linkblog, Discover) stay out of a
-    // guest's switcher (mirroring the sidebar): a guest tapping one would just
-    // land on the sign-in screen. Highlights and review are local for a guest.
     const accountItems: NavItem[] = [
-      ...(!auth.isGuest && !preferences.linkblogDisabled
+      ...(!preferences.linkblogDisabled
         ? [
             {
               type: 'utility',
@@ -299,25 +296,19 @@
             } as NavItem,
           ]
         : []),
-      // Rooms and Discover, in the sidebar's order. Account-only in both places:
-      // a room is a join record in your own repo, so a guest tapping through
-      // would only meet the sign-in screen.
-      ...(auth.isGuest
-        ? []
-        : [
-            {
-              type: 'utility',
-              id: 'rooms',
-              label: 'Rooms',
-              icon: 'book-open' as IconName,
-            } as NavItem,
-            {
-              type: 'utility',
-              id: 'discover',
-              label: 'Discover',
-              icon: 'users' as IconName,
-            } as NavItem,
-          ]),
+      // Rooms and Discover, in the sidebar's order.
+      {
+        type: 'utility',
+        id: 'rooms',
+        label: 'Rooms',
+        icon: 'book-open' as IconName,
+      },
+      {
+        type: 'utility',
+        id: 'discover',
+        label: 'Discover',
+        icon: 'users' as IconName,
+      },
     ];
     const otherItems: NavItem[] = [
       ...accountItems,
@@ -327,18 +318,13 @@
         label: 'Manage Sources',
         icon: 'rss' as IconName,
       },
-      ...(auth.isGuest
-        ? []
-        : [
-            {
-              type: 'utility',
-              id: 'settings',
-              label: 'Settings',
-              icon: 'settings' as IconName,
-            } as NavItem,
-          ]),
-      // Mirrors the sidebar, and shows for a guest too: /feedback reads for
-      // everyone, and a reader trying the app out is who has the most to say.
+      {
+        type: 'utility',
+        id: 'settings',
+        label: 'Settings',
+        icon: 'settings' as IconName,
+      },
+      // Mirrors the sidebar.
       {
         type: 'utility',
         id: 'feedback',
@@ -385,14 +371,12 @@
       sidebarStore.showAllCollections || !!query,
       { pinned: (c) => Boolean(c.pinned), open: (c) => c.id === openCollection }
     );
-    const collectionItems: NavItem[] = auth.isGuest
-      ? []
-      : collections.shown.map((c) => ({
-          type: 'collection' as const,
-          id: c.id,
-          label: c.name,
-          icon: 'layers' as const,
-        }));
+    const collectionItems: NavItem[] = collections.shown.map((c) => ({
+      type: 'collection' as const,
+      id: c.id,
+      label: c.name,
+      icon: 'layers' as const,
+    }));
 
     const filterItem = (item: NavItem) => {
       if (!query) return true;
@@ -468,7 +452,7 @@
         groupId: 'library',
         items: libraryGroup,
         moreCollections:
-          collections.collapsible && !query && !auth.isGuest
+          collections.collapsible && !query
             ? { hidden: collections.hidden, showAll: sidebarStore.showAllCollections }
             : undefined,
       });

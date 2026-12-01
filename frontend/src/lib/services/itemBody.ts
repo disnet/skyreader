@@ -5,9 +5,8 @@
 // open — and offline reading — needs no network.
 //
 // It sits in front of extraction, not beside it: a stored body is the feed
-// author's own `content:encoded`, one cheap read against our own archive, and
-// available to guests. Extraction scrapes the web page through the proxy, is
-// account-only, and remains the fallback for items with no stored copy (bodies
+// author's own `content:encoded`, one cheap read against our own archive.
+// Extraction scrapes the web page through the proxy and remains the fallback for items with no stored copy (bodies
 // over the stored ceiling, rows ingested before storage existed).
 //
 // It can also run ahead of the open: `prefetchStoredBody` fetches a body as its
@@ -38,8 +37,8 @@ function memoKey(feedUrl: string, guid: string): string {
   return `${feedUrl}\n${guid}`;
 }
 
-// Bodies found this session that have no IndexedDB row to live in (a guest's
-// or an archive page's item), so a prefetch isn't thrown away before the open
+// Bodies found this session that have no IndexedDB row to live in (an archive
+// page's item), so a prefetch isn't thrown away before the open
 // it was for. Small and LRU: it bridges prefetch → expand, nothing more.
 const RECENT_MAX = 12;
 const recent = new Map<string, string>();
@@ -92,11 +91,7 @@ async function cachedBody(article: ArticleRef, key: string): Promise<string | un
  * archive has none (the caller falls back to extraction for good) and
  * `unavailable` when it couldn't be reached (fall back for now, retry later).
  */
-export function loadStoredBody(
-  article: ArticleRef,
-  feedUrl: string,
-  options: { guest: boolean }
-): Promise<StoredBodyResult> {
+export function loadStoredBody(article: ArticleRef, feedUrl: string): Promise<StoredBodyResult> {
   const key = memoKey(feedUrl, article.guid);
   if (misses.has(key)) return Promise.resolve({ status: 'missing' });
   const pending = inflight.get(key);
@@ -106,7 +101,7 @@ export function loadStoredBody(
     try {
       const cached = await cachedBody(article, key);
       if (cached) return { status: 'found', content: cached };
-      const { content } = await api.fetchItemBody(feedUrl, article.guid, options);
+      const { content } = await api.fetchItemBody(feedUrl, article.guid);
       if (!content) {
         misses.add(key);
         return { status: 'missing' };
@@ -153,8 +148,7 @@ function drainPrefetchQueue(): void {
  */
 export function prefetchStoredBody(
   article: ArticleRef,
-  feedUrl: string,
-  options: { guest: boolean }
+  feedUrl: string
 ): Promise<StoredBodyResult['status'] | 'skipped'> {
   const key = memoKey(feedUrl, article.guid);
   if (misses.has(key)) return Promise.resolve('missing');
@@ -166,7 +160,7 @@ export function prefetchStoredBody(
         return;
       }
       prefetchActive++;
-      loadStoredBody(article, feedUrl, options)
+      loadStoredBody(article, feedUrl)
         .then((result) => {
           if (result.status === 'unavailable') prefetchPausedUntil = Date.now() + PREFETCH_PAUSE_MS;
           resolve(result.status);

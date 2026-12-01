@@ -631,7 +631,7 @@
           onclick: () => shelfStore.openPicker(save),
         });
       }
-      if (auth.user && !auth.isGuest && save.url) {
+      if (auth.user && save.url) {
         items.push({
           label: watching ? 'Stop watching' : 'Watch for updates',
           icon: 'bell',
