@@ -1,7 +1,7 @@
 {
   "name": "Skyreader",
   "short_name": "Skyreader",
-  "description": "Read everything from everywhere, and make sense of it all.",
+  "description": "Save it now, read it properly. A calm place for everything you mean to read.",
   "start_url": "/home",
   "display": "standalone",
   "background_color": "#ffffff",

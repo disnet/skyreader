@@ -116,51 +116,67 @@
   // hover/focus of its marker, and a share box you can type a thought into.
   let shareNote = $state(''); // linkblog share note draft
 
+  // Ways in: how a page you found elsewhere reaches the Queue. Each is real and
+  // documented under "Save and subscribe from anywhere" in the docs.
+  const waysToSave = [
+    { icon: 'globe', label: 'Browser extension', kind: 'for Chrome and Firefox' },
+    { icon: 'share-2', label: 'Your phone', kind: 'from the share sheet' },
+    { icon: 'link', label: 'Paste a link', kind: 'any article, any site' },
+    { icon: 'download', label: 'Bring your library', kind: 'from Pocket, Instapaper and more' },
+  ] as const;
+
+  // The Queue demo: what you saved, waiting for when you have the time. One is
+  // marked available offline to make the read-anywhere promise concrete.
+  const queue = [
+    {
+      title: 'The case for slow software',
+      meta: 'slowsoftware.example · saved 2h ago',
+      offline: true,
+    },
+    {
+      title: 'Notes on attention and the open web',
+      meta: 'Newsletter · yesterday',
+      offline: false,
+    },
+    { title: 'What a library is for', meta: 'longreads.example · 3d ago', offline: false },
+  ];
+
+  // Following is the second act: the sites you keep saving from, followed so
+  // their new posts come to you. Labels are plain words first; the Atmosphere
+  // gets a gloss, since a newcomer won't know it.
   const sources = [
     {
       icon: 'rss',
-      label: 'RSS feeds',
-      kind: 'blogs, news, anything with a feed',
-      soon: false,
-      more: false,
+      label: 'Blogs and news sites',
+      kind: 'anything with an RSS feed',
+      supporter: false,
     },
     {
       icon: 'at-sign',
-      label: 'The Atmosphere',
-      kind: 'standard.site publication across the Atmosphere',
-      soon: false,
-      more: false,
+      label: 'Writers on the Atmosphere',
+      kind: 'publications on the open network behind Bluesky',
+      supporter: false,
+    },
+    {
+      icon: 'bluesky',
+      label: 'People you follow on Bluesky',
+      kind: 'the links they share',
+      supporter: false,
     },
     {
       icon: 'inbox',
       label: 'Newsletters',
       kind: 'a private address for your inbox',
-      soon: true,
-      more: false,
+      supporter: true,
     },
-    {
-      icon: 'bluesky',
-      label: 'Bluesky',
-      kind: 'posts from the accounts you pick',
-      soon: true,
-      more: false,
-    },
-    { icon: 'plus', label: 'More sources', kind: 'coming soon', soon: false, more: true },
   ] as const;
 
+  // One recent post per site, as Home's "New from what you follow" shows them:
+  // no unread dots, no count to clear.
   const stream = [
-    { title: 'The case for slow software', src: 'Newsletter', time: '2h', unread: true },
-    { title: 'Notes on attention and the open web', src: 'RSS', time: '4h', unread: true },
-    { title: 'A field guide to RSS in 2026', src: 'Blog', time: '6h', unread: false },
-    { title: 'Why I still keep a reading list', src: 'Bluesky', time: '1d', unread: false },
-  ];
-
-  // Saved shelf demo: the few pieces pulled out of the stream to read properly.
-  // One is marked available offline to make the read-anywhere promise concrete.
-  const saved = [
-    { title: 'The case for slow software', meta: 'Newsletter · saved 2h ago', offline: true },
-    { title: 'Notes on attention and the open web', meta: 'RSS · saved yesterday', offline: false },
-    { title: 'A field guide to RSS in 2026', meta: 'Blog · saved 3d ago', offline: false },
+    { title: 'Maintenance over novelty', src: 'The Quiet Web', time: '2h' },
+    { title: 'A field guide to RSS in 2026', src: 'Field Notes', time: '6h' },
+    { title: 'Why I still keep a reading list', src: 'shared by @maya', time: '1d' },
   ];
 
   onMount(() => {
@@ -191,16 +207,16 @@
   <!-- ── Hero ──────────────────────────────────────────────── -->
   <header class="hero">
     <h1 class="hero-title">
-      <span class="line" use:reveal>Read everything from everywhere.</span>
+      <span class="line" use:reveal>Save it now.</span>
       <span class="line" use:reveal={{ delay: 90 }}>
         <mark class="hl" class:animate={motion} class:drawn={heroDrawn || !motion}
-          >Make sense of it all.</mark
+          >Read it properly.</mark
         >
       </span>
     </h1>
     <p class="hero-lead" use:reveal={{ delay: 180 }}>
-      Skyreader gathers your reading from across the internet into one calm place and helps you make
-      sense of it all.
+      Skyreader is a calm place for everything you mean to read. Save an article from anywhere, then
+      read it when you have the time, highlight what matters, and keep it.
     </p>
     <div class="hero-actions" use:reveal={{ delay: 260 }}>
       <a class="cta-primary" href="/auth/login">Start Reading</a>
@@ -214,74 +230,23 @@
     </p>
   </header>
 
-  <!-- ── One place ─────────────────────────────────────────── -->
-  <section class="section section--sources" aria-labelledby="sources-h">
-    <div class="section-head" use:reveal>
-      <h2 id="sources-h">Craft your own stream from across the web.</h2>
-      <p>
-        Follow RSS feeds from any website and publications across the Atmosphere, with more sources
-        coming soon. You pick every source, so the stream is yours by design. No algorithm, no
-        reordering, no guessing what you missed.
-      </p>
-    </div>
-
-    <div class="merge" use:reveal={{ delay: 80 }}>
-      <ul class="sources" aria-label="Sources Skyreader can read">
-        {#each sources as s}
-          <li class="source-row" class:source-row--more={s.more}>
-            <span class="source-icon"><Icon name={s.icon} size={18} /></span>
-            <span class="source-text">
-              <span class="source-label-row">
-                <span class="source-label">{s.label}</span>
-                {#if s.soon}<span class="soon-badge">Soon</span>{/if}
-              </span>
-              <span class="source-kind">{s.kind}</span>
-            </span>
-          </li>
-        {/each}
-      </ul>
-
-      <div class="merge-arrow" aria-hidden="true">
-        <Icon name="arrow-right" size={22} />
-      </div>
-
-      <div class="stream" aria-label="Your reading stream">
-        <div class="stream-head">
-          <span class="stream-title">Today</span>
-          <span class="stream-count">4 new</span>
-        </div>
-        <ul class="stream-list">
-          {#each stream as item}
-            <li class="stream-item">
-              <span class="dot" class:dot--unread={item.unread} aria-hidden="true"></span>
-              <span class="stream-item-body">
-                <span class="stream-item-title">{item.title}</span>
-                <span class="stream-item-meta">{item.src} · {item.time}</span>
-              </span>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── Save what matters ─────────────────────────────────── -->
+  <!-- ── Save from anywhere (the front door) ──────────────── -->
   <section class="section section--save" aria-labelledby="save-h">
     <div class="section-head" use:reveal>
-      <h2 id="save-h">Save what matters.</h2>
+      <h2 id="save-h">Save from anywhere.</h2>
       <p>
-        Your stream moves fast, and not everything deserves the same attention. Save what matters to
-        you and dive deep.
+        Found something worth reading, but not right now? Save it in one tap. Skyreader keeps a
+        clean copy with the full text, so it's waiting when you're ready, even offline.
       </p>
     </div>
 
     <div class="save-demo" use:reveal={{ delay: 80 }}>
-      <!-- The save moment: one item, pulled out of the stream. -->
+      <!-- The save moment: a page you found somewhere else, saved. -->
       <div class="save-moment">
-        <span class="dot dot--unread" aria-hidden="true"></span>
+        <span class="save-site" aria-hidden="true"><Icon name="globe" size={16} /></span>
         <span class="stream-item-body">
           <span class="stream-item-title">The case for slow software</span>
-          <span class="stream-item-meta">Newsletter · 2h</span>
+          <span class="stream-item-meta">slowsoftware.example</span>
         </span>
         <span class="save-btn" aria-hidden="true">
           <Icon name="bookmark" size={16} /> Saved
@@ -292,14 +257,14 @@
         <Icon name="arrow-down" size={20} />
       </div>
 
-      <!-- The shelf: what you chose to read properly, yours and offline-ready. -->
-      <div class="shelf" aria-label="Your saved reading">
+      <!-- The Queue: what you chose to read, yours and offline-ready. -->
+      <div class="shelf" aria-label="Your reading queue">
         <div class="shelf-head">
-          <span class="shelf-title"><Icon name="bookmark" size={15} /> To read</span>
-          <span class="shelf-count">3 saved</span>
+          <span class="shelf-title"><Icon name="bookmark" size={15} /> Queue</span>
+          <span class="shelf-count">Up next</span>
         </div>
         <ul class="shelf-list">
-          {#each saved as item}
+          {#each queue as item}
             <li class="stream-item shelf-item">
               <span class="shelf-mark" aria-hidden="true"><Icon name="bookmark" size={14} /></span>
               <span class="stream-item-body">
@@ -312,27 +277,36 @@
             </li>
           {/each}
         </ul>
-        <p class="shelf-foot">
-          Saved articles come with you and read offline. Get to them when you have the time.
-        </p>
       </div>
     </div>
+
+    <ul class="ways" aria-label="Ways to save" use:reveal={{ delay: 140 }}>
+      {#each waysToSave as w}
+        <li class="way">
+          <span class="way-icon" aria-hidden="true"><Icon name={w.icon} size={18} /></span>
+          <span class="way-text">
+            <span class="way-label">{w.label}</span>
+            <span class="way-kind">{w.kind}</span>
+          </span>
+        </li>
+      {/each}
+    </ul>
   </section>
 
-  <!-- ── Make sense of it all (read deeply → understanding) ── -->
+  <!-- ── Read it properly (read deeply → understanding) ───── -->
   <section id="read" class="section section--sense" aria-labelledby="sense-h">
     <div class="section-head" use:reveal>
-      <h2 id="sense-h">Reading is how you think.</h2>
+      <h2 id="sense-h">A quiet place to read.</h2>
       <p>
-        A clean reading view, free of clutter. Highlight what matters, make notes, and share your
-        thoughts. Engaging with what you read makes it part of how you think.
+        A clean reading view with nothing in the way. Highlight a passage, leave a note in the
+        margin, and pick up where you left off on any device.
       </p>
     </div>
 
     <figure class="reader" use:reveal={{ delay: 80 }}>
       <div class="reader-body">
         <p class="reader-meta">
-          <Icon name="rss" size={13} /> from your feeds · 5 min read
+          <Icon name="bookmark" size={13} /> saved yesterday · 5 min read
         </p>
         <h3 class="reader-title">The quiet web is still out there</h3>
         <div class="reader-prose">
@@ -379,12 +353,12 @@
     </figure>
     <ul class="sense-points" use:reveal={{ delay: 140 }}>
       <li>
-        <span class="point-icon"><Icon name="users" size={20} /></span>
+        <span class="point-icon"><Icon name="highlighter" size={20} /></span>
         <div>
-          <h3>Follow people, not algorithms</h3>
+          <h3>Highlights that come back</h3>
           <p>
-            See what the people you trust are actually reading, through their linkblogs.
-            Recommendations with a name attached.
+            Every passage you mark is kept in one place, and a short review brings old ones back so
+            they stick instead of piling up.
           </p>
         </div>
       </li>
@@ -396,12 +370,60 @@
         <div>
           <h3>Carry ideas further</h3>
           <p>
-            Send highlights and notes to sensemaking tools like Semble and Margin, and connect what
-            you read across everything else you're thinking about.
+            Take your highlights and notes to your notes app, or to sensemaking tools like Semble
+            and Margin, and connect what you read to what you're thinking about.
           </p>
         </div>
       </li>
     </ul>
+  </section>
+
+  <!-- ── Follow (second act, quieter) ──────────────────────── -->
+  <section class="section section--sources" aria-labelledby="sources-h">
+    <div class="section-head section-head--quiet" use:reveal>
+      <h2 id="sources-h">Follow the sites you love, too.</h2>
+      <p>
+        Keep saving from the same blog? Follow it, and its new posts come to you. In order, with no
+        algorithm, and nothing piles up into a count to clear.
+      </p>
+    </div>
+
+    <div class="merge" use:reveal={{ delay: 80 }}>
+      <ul class="sources" aria-label="What you can follow">
+        {#each sources as s}
+          <li class="source-row">
+            <span class="source-icon"><Icon name={s.icon} size={18} /></span>
+            <span class="source-text">
+              <span class="source-label-row">
+                <span class="source-label">{s.label}</span>
+                {#if s.supporter}<span class="soon-badge">Supporter</span>{/if}
+              </span>
+              <span class="source-kind">{s.kind}</span>
+            </span>
+          </li>
+        {/each}
+      </ul>
+
+      <div class="merge-arrow" aria-hidden="true">
+        <Icon name="arrow-right" size={22} />
+      </div>
+
+      <div class="stream" aria-label="New from what you follow">
+        <div class="stream-head">
+          <span class="stream-title">New from what you follow</span>
+        </div>
+        <ul class="stream-list">
+          {#each stream as item}
+            <li class="stream-item">
+              <span class="stream-item-body">
+                <span class="stream-item-title">{item.title}</span>
+                <span class="stream-item-meta">{item.src} · {item.time}</span>
+              </span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </div>
   </section>
 
   <!-- ── Foundation (quiet) ────────────────────────────────── -->
@@ -409,9 +431,10 @@
     <div class="foundation-inner" use:reveal>
       <h2 id="found-h">Yours, and built to last.</h2>
       <p>
-        Skyreader is built on the Atmosphere, the open network behind Bluesky. Your subscriptions,
-        saved articles, and shares live in your own portable Atmosphere account, so they outlast any
-        app, including this one.
+        What you save and highlight stays private to you, and you can download all of it any time.
+        Skyreader is built on the Atmosphere, the open network behind Bluesky, so you sign in with
+        an account you own. Choose to keep the sites you follow there too, publicly, and they go
+        with you to other apps.
       </p>
     </div>
   </section>
@@ -433,8 +456,8 @@
           <span class="plan-price">$0</span>
         </div>
         <p class="plan-desc">
-          The whole reading room: your feeds, saves, highlights, linkblog, offline reading, and sync
-          across devices. Room for {freeLimits.feeds} feeds and {freeLimits.saves} saves a month.
+          The whole reading room: saving, highlights, offline reading, your feeds and linkblog, and
+          sync across devices. Room for {freeLimits.saves} saves a month and {freeLimits.feeds} feeds.
         </p>
       </div>
 
@@ -448,8 +471,8 @@
           {/if}
         </div>
         <p class="plan-desc">
-          Raises the limits to {supporterLimits.feeds} feeds and {supporterLimits.saves} saves a month,
-          and helps keep Skyreader calm, fast, and independent.
+          Raises the limits to {supporterLimits.saves} saves a month and {supporterLimits.feeds} feeds,
+          adds PDFs, books and newsletters, and helps keep Skyreader calm, fast, and independent.
         </p>
         {#if offer}
           <!-- The billing line names the amount actually charged, in the same
@@ -736,19 +759,7 @@
     color: var(--muted);
   }
   /* Forward-looking placeholder row: reads as "not yet", not "broken". */
-  .source-row--more {
-    border-style: dashed;
-    background: transparent;
-  }
-  .source-row--more .source-icon {
-    background: transparent;
-    border: 1px dashed var(--color-border);
-    color: var(--muted);
-  }
-  .source-row--more .source-label {
-    color: var(--muted);
-    font-weight: var(--weight-medium);
-  }
+
   .merge-arrow {
     display: grid;
     place-items: center;
@@ -773,11 +784,7 @@
     font-weight: var(--weight-bold);
     font-size: var(--text-lg);
   }
-  .stream-count {
-    font-size: var(--text-sm);
-    color: var(--color-primary);
-    font-weight: var(--weight-medium);
-  }
+
   .stream-list {
     list-style: none;
   }
@@ -790,19 +797,7 @@
   .stream-item + .stream-item {
     border-top: 1px solid var(--color-border);
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    margin-top: 0.5em;
-    border-radius: 50%;
-    background: transparent;
-    border: 1.5px solid var(--color-border);
-    flex-shrink: 0;
-  }
-  .dot--unread {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-  }
+
   .stream-item-body {
     display: flex;
     flex-direction: column;
@@ -855,6 +850,58 @@
     place-items: center;
     color: var(--muted);
     margin-block: 0.5rem;
+  }
+  .save-site {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: var(--muted);
+  }
+  /* Ways in: four quiet rows under the demo, two columns wide where there's room. */
+  .ways {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem clamp(1rem, 3vw, 2rem);
+    max-width: 52rem;
+    margin: clamp(2.5rem, 5vw, 3.5rem) auto 0;
+  }
+  .way {
+    display: flex;
+    gap: 0.65rem;
+    align-items: flex-start;
+  }
+  .way-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    color: var(--color-primary);
+  }
+  .way-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+  .way-label {
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .way-kind {
+    font-size: var(--text-sm);
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  /* Following is the second act: a step down in scale from the sections above it. */
+  .section-head--quiet h2 {
+    font-size: clamp(1.5rem, 3vw, 2rem);
+  }
+  .section-head--quiet p {
+    font-size: var(--text-lg);
   }
   .shelf {
     border: 1px solid var(--color-border);
@@ -911,13 +958,6 @@
     border-radius: 999px;
     padding: 0.05rem 0.45rem 0.05rem 0.35rem;
     line-height: 1.55;
-  }
-  .shelf-foot {
-    padding: 0.8rem 1rem;
-    border-top: 1px solid var(--color-border);
-    font-size: var(--text-sm);
-    color: var(--muted);
-    line-height: var(--leading-relaxed);
   }
 
   /* ── Reader demo ─────────────────────────────────────────── */
@@ -1237,6 +1277,10 @@
     .sense-points {
       grid-template-columns: 1fr;
       max-width: 34rem;
+    }
+    .ways {
+      grid-template-columns: 1fr 1fr;
+      max-width: 30rem;
     }
   }
 
