@@ -145,31 +145,38 @@
     position: relative;
   }
 
-  /* Dressed like the app's selects (app.css) so it reads as the same kind of control. */
+  /* Borderless, so the Queue | Shelf switch is the row's one boxed control and
+     the rest reads as quiet text. The box shows on hover and focus. */
   .trigger {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    padding: 0.4rem 0.625rem 0.4rem 0.75rem;
-    border: 1px solid var(--color-border);
+    padding: 0.4rem 0.5rem;
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: var(--color-bg);
-    color: var(--color-text);
-    font-size: var(--text-sm);
+    background: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-md);
     line-height: 1.3;
     white-space: nowrap;
     cursor: pointer;
-    transition: border-color 0.15s ease;
+    transition: background-color 0.15s ease;
   }
 
-  .trigger:hover {
-    border-color: var(--color-text-secondary);
+  /* The view is what the menu is about, so it carries the weight. */
+  .trigger:not(.select) > span:first-child {
+    color: var(--color-text);
+    font-weight: 500;
+  }
+
+  .trigger:hover,
+  .trigger[aria-expanded='true'] {
+    background: var(--color-bg-secondary);
   }
 
   .trigger:focus-visible {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px var(--color-sidebar-active);
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
   }
 
   .trigger :global(svg) {
@@ -177,7 +184,6 @@
   }
 
   .trigger.select[aria-pressed='true'] {
-    border-color: var(--color-primary);
     color: var(--color-primary);
   }
 

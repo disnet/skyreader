@@ -9,18 +9,16 @@
 <script lang="ts">
   // Where the Queue lives, on one quiet line under the Library row: on Skyreader
   // (private), or linked to a Semble/Margin collection (public), the way an
-  // opened Shelf collection says it's linked. The line opens the same backing
+  // opened Shelf collection says it's linked. The row opens the same backing
   // picker as Settings, in a dialog, so changing it needn't leave the Queue.
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/common/Modal.svelte';
   import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
-  import { ownCollectionHref } from '$lib/services/rooms';
   import { formatRelativeTime } from '$lib/utils/date';
   import type { SaveBacking } from '$lib/types';
   import { integrationLabel } from '$lib/types';
@@ -66,30 +64,39 @@
 </script>
 
 {#if backing}
-  <p class="queue-backing">
-    {#if linked}
-      <Icon name="link" size={13} />
-      <span>
-        Linked to
-        <a
-          href={ownCollectionHref(linked.collectionUri, auth.user)}
-          target="_blank"
-          rel="noopener noreferrer"
-          >{integrationLabel(linked.provider)}{#if collectionName}&nbsp;· {collectionName}{/if}</a
-        >, public.
-        {#if saveBackingStore.lastSync}
-          Synced {formatRelativeTime(saveBackingStore.lastSync)}.
-        {/if}
-      </span>
-      <button class="text-btn" onclick={openDialog}>Change</button>
-    {:else}
-      <Icon name="lock" size={13} />
-      <span>Private to Skyreader.</span>
-      <button class="text-btn" onclick={openDialog}>
-        <Icon name="link" size={13} />&nbsp;Link to Semble or Margin
-      </button>
-    {/if}
-  </p>
+  <!-- One row: where the Queue lives on the left, what that means on the right.
+       The whole row opens the dialog, which also links out to the collection. -->
+  <div class="queue-backing">
+    <button
+      class="backing-btn"
+      aria-haspopup="dialog"
+      aria-label={linked
+        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your Queue lives`
+        : 'Private to Skyreader. Link to Semble or Margin'}
+      onclick={openDialog}
+    >
+      {#if linked}
+        <Icon name="link" size={13} />
+        <span class="where"
+          ><span class="wide">Linked to&nbsp;</span>{integrationLabel(
+            linked.provider
+          )}{#if collectionName}&nbsp;· {collectionName}{/if}</span
+        >
+        <span class="what">
+          Public{#if saveBackingStore.lastSync}<span class="wide"
+              >&nbsp;· synced {formatRelativeTime(saveBackingStore.lastSync)}</span
+            >{/if}<span class="wide change">&nbsp;· Change</span>
+        </span>
+      {:else}
+        <Icon name="lock" size={13} />
+        <span class="where">Private to Skyreader</span>
+        <span class="what"
+          ><span class="long">Link to Semble or Margin</span><span class="short">Link</span></span
+        >
+      {/if}
+      <Icon name="chevron-right" size={13} />
+    </button>
+  </div>
 {/if}
 
 <Modal
@@ -108,49 +115,83 @@
 </Modal>
 
 <style>
-  /* One run of text, so on a phone it wraps like a sentence rather than
-     stacking the icon, the words and the button on lines of their own. */
   .queue-backing {
-    margin: -0.25rem 1rem 0.75rem;
-    font-size: var(--text-sm);
-    line-height: 1.6;
-    color: var(--color-text-secondary);
+    container: queue-backing / inline-size;
+    margin: -0.25rem 0.5rem 0.5rem;
   }
 
-  .queue-backing :global(svg) {
-    vertical-align: -2px;
-  }
-
-  .queue-backing a {
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  /* Inline-block, not inline-flex: a flex box takes its baseline from its first
-     item, the icon, which sat the button's words a couple of pixels off the
-     sentence beside them. This way the words share the line's baseline. */
-  .text-btn {
-    display: inline-block;
-    padding: 0.125rem 0.375rem;
-    /* Normal, not the sentence's 1.6: with its padding the box then stays
-       within the line instead of making it taller. */
-    line-height: normal;
+  /* A row, not a sentence: it stays one line at any width, the collection name
+     giving way (ellipsis) before the status on the right does. */
+  .backing-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0.25rem 0.5rem;
     border: none;
     border-radius: 6px;
     background: none;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
+    line-height: 1.4;
+    text-align: left;
+    white-space: nowrap;
     cursor: pointer;
   }
 
-  .text-btn:hover {
+  .backing-btn :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .where {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .what {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .change {
     color: var(--color-text);
+  }
+
+  .backing-btn:hover {
     background: var(--color-bg-secondary);
   }
 
-  .text-btn:focus-visible {
+  .backing-btn:hover .what {
+    color: var(--color-text);
+  }
+
+  .backing-btn:focus-visible {
     outline: 2px solid var(--color-primary);
-    outline-offset: 1px;
+    outline-offset: -2px;
+  }
+
+  /* On a phone the row keeps to where and Public; the sync time and the word
+     Change come back once there's room. */
+  @container queue-backing (max-width: 32rem) {
+    .wide {
+      display: none;
+    }
+  }
+
+  .short {
+    display: none;
+  }
+
+  /* The smallest phones: the offer shortens before "Private to Skyreader" would
+     have to truncate. */
+  @container queue-backing (max-width: 20rem) {
+    .long {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
   }
 </style>
