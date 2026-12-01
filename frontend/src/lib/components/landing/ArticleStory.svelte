@@ -31,7 +31,7 @@
 <div class="story" style:--stage-h={stageHeight ? `${stageHeight}px` : undefined}>
   <div class="story-grid">
     <div class="words">
-      <ol class="beats" aria-label="One article, from arriving to being quoted">
+      <ol class="beats" aria-label="One article, from being saved to being quoted">
         {#each STORY_BEATS as beat, i (beat.id)}
           <li class="beat" class:on={i === active} use:track={i}>
             <div class="beat-frame">

@@ -254,7 +254,19 @@ for (const shot of SHOTS) {
             localStorage.setItem('skyreader-auth', JSON.stringify(parsed));
           });
           // A new account starts with unread counts off; the seeded user has them on.
-          await authedPage.request.put('/api/settings', { data: { unreadCounts: false } });
+          const res = await authedPage.request.put('/api/settings', {
+            data: { unreadCounts: false },
+          });
+          expect(res.ok()).toBeTruthy();
+          // The fixture's first load may have cached counts on; drop that copy too.
+          await authedPage.evaluate(() => {
+            const raw = localStorage.getItem('skyreader-preferences');
+            const prefs = raw ? JSON.parse(raw) : {};
+            localStorage.setItem(
+              'skyreader-preferences',
+              JSON.stringify({ ...prefs, unreadCounts: false })
+            );
+          });
           await authedPage.goto('/saved');
           await expect(authedPage.getByText(SAVES[0].title).first()).toBeVisible({
             timeout: 15_000,

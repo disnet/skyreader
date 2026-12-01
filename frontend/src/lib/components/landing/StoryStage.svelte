@@ -385,13 +385,6 @@
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
-  .dot {
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--color-primary);
-  }
 
   /* ── Reader ──────────────────────────────────────────────── */
   /* Saving: the page you're on, and the save landing on it. */
