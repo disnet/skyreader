@@ -41,7 +41,7 @@
     "defuddle": "^0.19.13"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"

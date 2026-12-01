@@ -256,15 +256,45 @@ async function submitConsent(request: Request, env: Env, oauth: OAuthHelpers): P
     redirectHost: details.redirectHost,
   };
   const props: McpProps = { did: session.did, handle: session.handle };
+  const userId = mcpUserId(session.did);
+  // Reconnecting replaces the connection it reconnects, so a reader who unticks
+  // posting doesn't keep an older grant that can post.
+  const replaced = await grantsReplacedBy(oauth, userId, approved.request);
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved.request,
-    userId: mcpUserId(session.did),
+    userId,
     metadata,
     scope,
     props,
   });
+  await Promise.all(replaced.map((id) => oauth.revokeGrant(id, userId)));
   approved.headers.set('Location', redirectTo);
   return new Response(null, { status: 302, headers: approved.headers });
+}
+
+/**
+ * The reader's grants a new authorization replaces: same app, same redirect URI.
+ * The provider does this itself for a registered client, but not for an app that
+ * names itself by a metadata URL (Claude.ai, ChatGPT, VS Code), whose client_id
+ * every install shares; the redirect URI is what tells one connection from another.
+ */
+async function grantsReplacedBy(
+  oauth: OAuthHelpers,
+  userId: string,
+  request: { clientId: string; redirectUri: string }
+): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await oauth.listUserGrants(userId, { limit: 1000, cursor });
+    for (const grant of page.items) {
+      if (grant.clientId === request.clientId && grant.redirectUri === request.redirectUri) {
+        ids.push(grant.id);
+      }
+    }
+    cursor = page.cursor;
+  } while (cursor);
+  return ids;
 }
 
 function authorizeError(error: unknown): Response {
