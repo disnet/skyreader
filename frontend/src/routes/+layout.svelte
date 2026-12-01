@@ -206,7 +206,7 @@
   <title>Skyreader</title>
   <meta
     name="description"
-    content="A reading app that helps you make sense of what you read — everything from everywhere in one calm place."
+    content="Reading that stays with you. Save articles, read deeply, discover connections, and make sense of your world."
   />
   <link rel="icon" type="image/svg+xml" href={Logo} />
   <link rel="manifest" href="/manifest.json" />

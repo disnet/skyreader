@@ -5,7 +5,7 @@ newsletters, social, YouTube, the Atmosphere — read it in one calm place, and 
 understanding with highlights, margin notes, and a linkblog. Built on the open AT Protocol, so
 your reading life stays portable and yours.
 
-> **Read everything from everywhere. Make sense of it all.**
+> **Reading that stays with you.**
 
 ## Repository Structure
 
