@@ -37,7 +37,8 @@
         {#each STORY_BEATS as beat, i (beat.id)}
           <li class="beat" class:on={i === active} use:track={i}>
             <p class="beat-place">
-              <span class="beat-num">{i + 1} of {STORY_BEATS.length}</span>{beat.place}
+              <span class="beat-num" aria-hidden="true">{i + 1} of {STORY_BEATS.length}{' '}</span
+              >{beat.place}
             </p>
             <h2 class="beat-title">{beat.title}</h2>
             <div class="beat-frame">
@@ -91,7 +92,7 @@
     margin: 1rem 0 1.25rem;
   }
   .beat-num {
-    margin-right: 0.5rem;
+    margin-right: 0.25rem;
     color: var(--color-text-secondary);
     font-weight: var(--weight-medium);
   }
