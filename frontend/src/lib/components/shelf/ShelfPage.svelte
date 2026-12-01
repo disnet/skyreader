@@ -947,7 +947,6 @@
 
   .select-btn[aria-pressed='true'] {
     color: var(--color-primary);
-    font-weight: 500;
   }
 
   @container (max-width: 36rem) {

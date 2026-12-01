@@ -185,7 +185,6 @@
 
   .trigger.select[aria-pressed='true'] {
     color: var(--color-primary);
-    font-weight: 500;
   }
 
   .dot,

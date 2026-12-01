@@ -67,7 +67,14 @@
   <!-- One row: where the Queue lives on the left, what that means on the right.
        The whole row opens the dialog, which also links out to the collection. -->
   <div class="queue-backing">
-    <button class="backing-btn" onclick={openDialog}>
+    <button
+      class="backing-btn"
+      aria-haspopup="dialog"
+      aria-label={linked
+        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public. Change where your Queue lives`
+        : 'Private to Skyreader. Link to Semble or Margin'}
+      onclick={openDialog}
+    >
       {#if linked}
         <Icon name="link" size={13} />
         <span class="where"
@@ -83,8 +90,11 @@
       {:else}
         <Icon name="lock" size={13} />
         <span class="where">Private to Skyreader</span>
-        <span class="what"><span class="long">Link to Semble or Margin</span><span class="short">Link</span></span>
+        <span class="what"
+          ><span class="long">Link to Semble or Margin</span><span class="short">Link</span></span
+        >
       {/if}
+      <Icon name="chevron-right" size={13} />
     </button>
   </div>
 {/if}
