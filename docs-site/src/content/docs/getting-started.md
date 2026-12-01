@@ -23,6 +23,8 @@ Sign-in asks only for the basics. When you first turn on a feature that writes t
 
 Skyreader used to let you read as a guest, with everything kept in one browser. That mode is gone. If you used it, sign in **in that same browser**: your saves, highlights, and what you've read move into your account, and so do the starter feeds if your account has none yet. Signing in somewhere else won't find them, since they never left that browser.
 
+The sign-in page says when a browser still holds a guest library. If it isn't yours, say on a shared or borrowed computer, choose **Not yours? Discard them** before you sign in, and it won't be added to your account.
+
 ## Your first few minutes
 
 New here? **Home** opens with **Start with a two-minute tour**, a short piece on what Skyreader does ([also here](/welcome/)). It opens in the reader, so you can try highlighting on it and save the articles it links to.

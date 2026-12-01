@@ -26,8 +26,23 @@
 
   // A browser left in the retired guest mode: its local library migrates on the
   // first authenticated boot (appManager.migrateGuestSubscriptions for feeds;
-  // the sync queue carries reads and local saves up), so say so.
-  let hasGuestFeeds = $derived(auth.hasGuestData);
+  // the sync queue carries reads and local saves up), so say so, and let a
+  // reader on a shared browser throw it away instead.
+  let hasGuestFeeds = $state(auth.hasGuestData);
+  let discardingGuest = $state(false);
+
+  async function discardGuestLibrary() {
+    if (!confirm('Discard the feeds and saves on this browser? This can’t be undone.')) return;
+    discardingGuest = true;
+    try {
+      await auth.discardGuestLibrary();
+      hasGuestFeeds = false;
+    } catch {
+      error = 'Couldn’t discard them. Try again.';
+    } finally {
+      discardingGuest = false;
+    }
+  }
 
   function markAvatarBroken(handle: string) {
     brokenAvatars = new Set(brokenAvatars).add(handle);
@@ -287,7 +302,16 @@
     <p class="tagline">Log in with your Atmosphere account</p>
 
     {#if hasGuestFeeds}
-      <p class="guest-note">Your feeds and saves come with you.</p>
+      <p class="guest-note">
+        This browser has feeds and saves from reading without an account. They’ll come into the
+        account you sign in with.
+        <button
+          type="button"
+          class="guest-discard"
+          disabled={discardingGuest}
+          onclick={discardGuestLibrary}>Not yours? Discard them</button
+        >
+      </p>
     {/if}
 
     <button
@@ -511,6 +535,19 @@
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     margin-bottom: 0.5rem;
+  }
+
+  .guest-discard {
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--color-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .guest-discard:hover {
+    text-decoration: underline;
   }
 
   .explainer-toggle {
