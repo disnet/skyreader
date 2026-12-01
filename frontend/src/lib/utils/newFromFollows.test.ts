@@ -113,6 +113,24 @@ describe('pickNewFromFollows', () => {
       ],
     });
     expect(picks.map((p) => p.key)).toEqual(['shared', 'other']);
+    // The first subscription in the reader's list keeps it, whatever order the posts arrived in.
+    expect(picks[0].sub.rkey).toBe('rkey1');
+  });
+
+  it('lets the subscription that lost a shared post fall back to its next one', () => {
+    const picks = pickNewFromFollows({
+      ...base,
+      subscriptions: [sub(1), sub(2)],
+      articles: [
+        article('shared', 2, ago(1)),
+        article('shared', 1, ago(1)),
+        article('only-in-2', 2, ago(2)),
+      ],
+    });
+    expect(picks.map((p) => [p.key, p.sub.rkey])).toEqual([
+      ['shared', 'rkey1'],
+      ['only-in-2', 'rkey2'],
+    ]);
   });
 
   it('caps the lane', () => {

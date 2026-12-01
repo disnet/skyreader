@@ -54,12 +54,8 @@ export function pickNewFromFollows(input: PickInput): FollowPick[] {
     cap = NEW_FROM_FOLLOWS_CAP,
   } = input;
   const since = now - windowMs;
-  // Newest eligible post per source, keyed by the subscription's rkey.
-  const best = new Map<string, FollowPick>();
-  const offer = (pick: FollowPick) => {
-    const current = best.get(pick.sub.rkey);
-    if (!current || pick.at > current.at) best.set(pick.sub.rkey, pick);
-  };
+  const candidates: FollowPick[] = [];
+  const offer = (pick: FollowPick) => candidates.push(pick);
 
   const subById = new Map<number, Subscription>();
   const docSubs: Subscription[] = [];
@@ -99,12 +95,24 @@ export function pickNewFromFollows(input: PickInput): FollowPick[] {
     }
   }
 
-  // One tile per post: a site followed at two addresses (with and without
-  // www, its /atom/entries and /atom/everything) delivers the same post under
-  // each subscription, and the lane is keyed by the post.
-  const seen = new Set<string>();
-  return [...best.values()]
-    .sort((a, b) => b.at - a.at)
-    .filter((pick) => !seen.has(pick.key) && seen.add(pick.key))
-    .slice(0, cap);
+  // Newest eligible post per source, newest first. One tile per post too: a
+  // site followed at two addresses (with and without www, its /atom/entries and
+  // /atom/everything) delivers the same post under each subscription, and the
+  // lane is keyed by the post. Taken newest first, a post goes to the first
+  // subscription in the reader's list, and the other falls back to its next post.
+  const order = new Map(subscriptions.map((s, i) => [s.rkey, i]));
+  candidates.sort(
+    (a, b) => b.at - a.at || (order.get(a.sub.rkey) ?? 0) - (order.get(b.sub.rkey) ?? 0)
+  );
+  const picks: FollowPick[] = [];
+  const pickedSources = new Set<string>();
+  const pickedPosts = new Set<string>();
+  for (const pick of candidates) {
+    if (picks.length >= cap) break;
+    if (pickedSources.has(pick.sub.rkey) || pickedPosts.has(pick.key)) continue;
+    pickedSources.add(pick.sub.rkey);
+    pickedPosts.add(pick.key);
+    picks.push(pick);
+  }
+  return picks;
 }
