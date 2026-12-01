@@ -86,8 +86,7 @@
       <Icon name="lock" size={13} />
       <span>Private to Skyreader.</span>
       <button class="text-btn" onclick={openDialog}>
-        <Icon name="link" size={13} />
-        Link to Semble or Margin
+        <Icon name="link" size={13} />&nbsp;Link to Semble or Margin
       </button>
     {/if}
   </p>
@@ -128,11 +127,13 @@
     text-underline-offset: 2px;
   }
 
+  /* Inline-block, not inline-flex: a flex box takes its baseline from its first
+     item, the icon, which sat the button's words a couple of pixels off the
+     sentence beside them. This way the words share the line's baseline. */
   .text-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
+    display: inline-block;
     padding: 0.125rem 0.375rem;
+    line-height: inherit;
     border: none;
     border-radius: 6px;
     background: none;

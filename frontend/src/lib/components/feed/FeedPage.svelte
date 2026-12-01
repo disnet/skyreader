@@ -1071,6 +1071,9 @@
   .library-intro-row {
     container: library-row / inline-size;
     display: flex;
+    /* If it still can't fit (the smallest phones), the controls drop to their
+       own line rather than run off the edge. */
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem 0.75rem;
@@ -1086,12 +1089,13 @@
     margin-bottom: 0;
   }
 
-  /* Phones (up to about 410px): the switch, Select and the menu don't fit at
-     their desktop padding (at 390px they ran 31px off the edge), so all three
-     tighten. */
+  /* Phones (a row under about 23.5rem): the menu names just the view, since
+     the sort word is what pushed it off the edge ("Archive · Oldest" with
+     Select beside it needs about 400px). The sort is one tap away in it. */
   @container library-row (max-width: 23.5rem) {
-    .library-intro-row :global(.library-switch a) {
-      padding-inline: 0.625rem;
+    .library-intro-row :global(.queue-controls .dot),
+    .library-intro-row :global(.queue-controls .order) {
+      display: none;
     }
     .library-intro-row :global(.queue-controls .trigger) {
       padding-inline: 0.5rem;
