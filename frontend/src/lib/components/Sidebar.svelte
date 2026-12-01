@@ -42,6 +42,7 @@
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { canUseSearch } from '$lib/utils/search';
   import { searchStore } from '$lib/stores/search.svelte';
@@ -125,6 +126,18 @@
   // The reader can turn unread counts off (Settings › Reading). The numbers
   // still drive "only unread" filtering; only their display goes.
   let showCounts = $derived(preferences.showUnreadCounts);
+
+  // With counts off, Feeds gets a dot instead of a number when something unread
+  // has arrived since the reader last looked (stores/feedsVisit.svelte.ts). Not
+  // while Feeds is open: being there is the looking.
+  let newSinceVisit = $derived.by(() => {
+    if (showCounts || currentFilter().type === 'all') return false;
+    const since = feedsVisitStore.lastSeen;
+    if (since === null) return false;
+    return articlesStore.allArticles.some(
+      (a) => new Date(a.publishedAt).getTime() > since && !itemLabelsStore.isRead(a.guid)
+    );
+  });
 
   // Current filter from URL. Feed filters are active on /feeds, saved on /saved;
   // a channel (?view=) can live under either base depending on its mode.
@@ -470,6 +483,13 @@
       </button>
       {#if showCounts && totalUnread > 0}
         <span class="nav-count">{totalUnread}</span>
+      {:else if newSinceVisit}
+        <span
+          class="new-dot"
+          role="img"
+          aria-label="New since your last visit"
+          title="New since your last visit"
+        ></span>
       {/if}
     </div>
 
@@ -1222,6 +1242,16 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-md);
+  }
+
+  /* New since your last visit: a quiet mark, not a number. */
+  .new-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-right: 0.25rem;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
 
   .nav-count {

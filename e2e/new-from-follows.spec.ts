@@ -172,4 +172,75 @@ test.describe('New from what you follow', () => {
     await on;
     await expect(feedsRow.locator('.nav-count')).toBeVisible();
   });
+  test('with counts off, Feeds marks what is new since your last visit', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const HOUR = 60 * 60 * 1000;
+    await seedSubscription(testUser, { feedUrl: FEED_URL, title: FEED_TITLE });
+    await seedFeedItems(
+      FEED_URL,
+      [
+        {
+          guid: 'nff-fresh',
+          title: 'Fresh Visit Post',
+          publishedAt: new Date(Date.now() - HOUR).toISOString(),
+        },
+        {
+          guid: 'nff-before',
+          title: 'Before Visit Post',
+          publishedAt: new Date(Date.now() - 5 * DAY).toISOString(),
+        },
+      ],
+      { title: FEED_TITLE }
+    );
+
+    await authedPage.goto('/feeds');
+    await expect(
+      authedPage.getByRole('link', { name: 'Fresh Visit Post', exact: true })
+    ).toBeVisible({ timeout: 20_000 });
+    await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
+    const off = authedPage.waitForResponse(
+      (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
+    );
+    await authedPage
+      .getByRole('dialog', { name: 'Filter' })
+      .getByRole('button', { name: 'Hide unread counts' })
+      .click();
+    await off;
+    // A first visit has nothing to mark.
+    await expect(authedPage.getByRole('separator', { name: /Last visit/ })).toHaveCount(0);
+
+    // As if the last look at Feeds was two days ago.
+    await authedPage.evaluate(
+      ({ did, at }) =>
+        localStorage.setItem(
+          `skyreader-feeds-visit:${did}`,
+          JSON.stringify({ marker: null, lastSeen: at })
+        ),
+      { did: testUser.did, at: Date.now() - 2 * DAY }
+    );
+    await authedPage.goto('/home');
+    const feedsRow = authedPage.locator('.nav-row', { hasText: 'Feeds' }).first();
+    await expect(feedsRow.getByRole('img', { name: 'New since your last visit' })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(feedsRow.locator('.nav-count')).toHaveCount(0);
+
+    await feedsRow.getByRole('button', { name: 'Feeds' }).click();
+    const line = authedPage.locator('.visit-line');
+    await expect(line).toHaveText('Last visit · 2d ago');
+    // The line sits between what's new and what came before.
+    const order = await authedPage
+      .locator('.article-list')
+      .evaluate((list) =>
+        [...list.querySelectorAll('.visit-line, .article-title')].map((el) =>
+          el.classList.contains('visit-line') ? 'line' : el.textContent?.trim()
+        )
+      );
+    expect(order.indexOf('line')).toBeGreaterThan(order.indexOf('Fresh Visit Post'));
+    expect(order.indexOf('line')).toBeLessThan(order.indexOf('Before Visit Post'));
+    // Being on Feeds is the looking: no dot there.
+    await expect(feedsRow.getByRole('img', { name: 'New since your last visit' })).toHaveCount(0);
+  });
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isArchiveFeedSource } from '$lib/utils/newsletters';
   import { appScrollTo, appScrollBy, appScrollTop, appViewportRect } from '$lib/utils/appScroll';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import ArticleCard from '$lib/components/ArticleCard.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
@@ -31,6 +31,9 @@
   import { feedPath } from '$lib/utils/viewNav';
   import { getDocumentEffectiveUrl } from '$lib/utils/linkPost';
   import { countWork } from '$lib/utils/workCounters';
+  import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
+  import { lastVisitLineIndex, riverItemTime } from '$lib/utils/lastVisit';
+  import { formatRelativeTime } from '$lib/utils/date';
 
   // An article card's read state. Each card re-evaluates it only when its own
   // label changes (itemLabels tracks per key), so the dev-build count is how the
@@ -74,6 +77,35 @@
     if (!sub?.id) return null;
     return { count, href: feedPath(sub.id), name: sub.customTitle || sub.title };
   }
+
+  // New since your last visit: with unread counts off, Feeds marks where the
+  // reader left off with a line instead of a number (utils/lastVisit.ts). Only in
+  // Feeds itself, newest first, where "above the line" means "since then".
+  let visitLine = $derived.by((): number | null => {
+    if (preferences.showUnreadCounts || !feedViewStore.isEverythingView) return null;
+    if (feedViewStore.currentSortOrder !== 'newest') return null;
+    const marker = feedsVisitStore.marker;
+    if (marker === null) return null;
+    return lastVisitLineIndex(feedViewStore.currentItems.map(riverItemTime), marker);
+  });
+
+  // Looking at Feeds is the visit: while it's on screen, keep `lastSeen` current,
+  // so coming back after a while draws the line where this visit ended.
+  let onFeeds = $derived(feedViewStore.isEverythingView);
+  $effect(() => {
+    if (!onFeeds) return;
+    const touch = () => {
+      if (document.visibilityState === 'visible') untrack(() => feedsVisitStore.touch());
+    };
+    touch();
+    const timer = setInterval(touch, 60_000);
+    document.addEventListener('visibilitychange', touch);
+    return () => {
+      touch();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', touch);
+    };
+  });
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
   // a curated Collection piece opens on top of the edition and Back returns to it.
@@ -318,6 +350,11 @@
         )
       : undefined}
     {@const more = moreFrom(displayItem)}
+    {#if index === visitLine && feedsVisitStore.marker !== null}
+      <div class="visit-line" role="separator">
+        <span>Last visit · {formatRelativeTime(feedsVisitStore.marker)}</span>
+      </div>
+    {/if}
     <div class="article-item-anchor" bind:this={articleElements[index]}>
       {#if displayItem.type === 'article'}
         {@const article = displayItem.item}
@@ -519,6 +556,24 @@
   .more-from-site:hover {
     color: var(--color-primary);
     text-decoration: underline;
+  }
+
+  /* New since your last visit: a hairline with a quiet label where the reader
+     left off. Everything above it arrived since. */
+  .visit-line {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+
+  .visit-line::before,
+  .visit-line::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--color-border);
   }
 
   .hidden-behind-reader {
