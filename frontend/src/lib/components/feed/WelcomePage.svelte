@@ -1,17 +1,19 @@
 <script lang="ts">
   // The logged-out landing page. A plain, conventional shape on purpose: say
-  // what Skyreader is in the hero (a feed reader and read-later app in one),
-  // then walk the loop a reader actually lives in (Follow, Read, Keep), each
-  // step shown with a real screenshot of the app. Then switching, the quiet
-  // social layer, ownership, plans, questions, and the same call to start.
+  // what Skyreader is in the hero (a place to save what's worth reading, read
+  // it properly, and keep what matters), then walk that loop (Save, Read,
+  // Keep), each step shown with a real screenshot of the app. Following sites
+  // comes after, as what grows out of saving. Then switching, the quiet social
+  // layer, ownership, plans, questions, and the same call to start.
+  //
+  // Both calls to start go to the sign-in page: there's no reading without an
+  // account.
   //
   // The screenshots in /landing/ are generated, not hand-captured: see the
   // "Landing page" block in e2e-docs/docs-screenshots.spec.ts
   // (`npm run shots:docs`). Rerun it after a design change.
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { goto } from '$app/navigation';
-  import { auth } from '$lib/stores/auth.svelte';
   import { api, type BillingProduct } from '$lib/services/api';
   import {
     billingLine,
@@ -24,51 +26,6 @@
   } from '$lib/utils/pricing';
   import { freeLimits, supporterLimits } from '$lib/constants/tierLimits';
   import { docsUrl } from '$lib/constants/docs';
-
-  let starting = $state(false);
-  let startError = $state<string | null>(null);
-  // The page has two Start buttons; the error shows beside the one pressed, so
-  // a failure is one alert, in view, not two (one of them off-screen).
-  let startFrom = $state<'hero' | 'closing'>('hero');
-
-  // "Start reading": guest mode. Seeds the curated starter channels into the
-  // local library and opens the reader, no account involved; signing in later
-  // migrates whatever the guest did. See "Guest reading mode" in
-  // frontend/CLAUDE.md.
-  async function startReading(from: 'hero' | 'closing') {
-    if (starting) return;
-    startFrom = from;
-    starting = true;
-    startError = null;
-    try {
-      const { channels } = await api.getStarterFeeds();
-      const feeds = channels.flatMap((channel) =>
-        channel.feeds.map((feed) => ({ ...feed, category: channel.name }))
-      );
-
-      const { subscriptionsStore } = await import('$lib/stores/subscriptions.svelte');
-
-      await auth.enterGuestMode();
-      const result = await subscriptionsStore.addBulk(feeds, undefined, { starterSeed: true });
-      if (result.added.length === 0) {
-        auth.exitGuestMode();
-        throw new Error(result.failed[0]?.error ?? 'No feeds could be saved locally');
-      }
-
-      const starterUrls = new Set(feeds.map((feed) => feed.feedUrl));
-      auth.rememberStarterRkeys(
-        subscriptionsStore.subscriptions
-          .filter((sub) => sub.feedUrl && starterUrls.has(sub.feedUrl))
-          .map((sub) => sub.rkey)
-      );
-
-      await goto('/feeds');
-    } catch (error) {
-      console.error('Could not start guest reading:', error);
-      startError = 'Could not open the reader here. Try signing in instead.';
-      starting = false;
-    }
-  }
 
   // ── Plans ────────────────────────────────────────────────────
   // Prices are authored in one place, the Polar dashboard, and served by the
@@ -101,8 +58,8 @@
       .catch(() => {});
   });
 
-  // What a reader can bring in. Named as file formats people recognize, not as
-  // a comparison: these are the exports the importer reads.
+  // What a reader can bring in. Named as apps people recognize, not as a
+  // comparison: these are the exports the importer reads.
   const importApps = ['Pocket', 'Instapaper', 'Readwise Reader', 'Omnivore', 'Matter', 'Wallabag'];
   const readerApps = ['NetNewsWire', 'Reeder', 'ReadKit', 'Unread'];
 
@@ -110,7 +67,12 @@
   const faqs: { q: string; a: string; link?: { href: string; label: string } }[] = [
     {
       q: 'Do I need a Bluesky account?',
-      a: 'Not to try it: Start reading opens the reader with a few starter feeds and no account. To sync across devices you sign in with an Atmosphere account, and a Bluesky account is one. The sign-in page can make one for you.',
+      a: 'You sign in with an Atmosphere account, and a Bluesky account is one. No account yet? The sign-in page makes one in a minute.',
+    },
+    {
+      q: 'How do I save from my phone?',
+      a: 'On Android, install Skyreader to your home screen and it appears in the share sheet. On iPhone and iPad, add the Save shortcut from Settings and it appears there too. Or paste a link into Skyreader.',
+      link: { href: docsUrl('saveFromAnywhere'), label: 'Save from anywhere' },
     },
     {
       q: 'Is my reading public?',
@@ -118,17 +80,12 @@
       link: { href: docsUrl('yourData'), label: 'What is public, in full' },
     },
     {
-      q: 'Can I keep using my RSS app?',
-      a: `Yes. ${readerApps.join(', ')} and other apps that speak the Google Reader API can sync with Skyreader, with read and starred state kept in step.`,
-      link: { href: docsUrl('otherApps'), label: 'Other reader apps' },
-    },
-    {
       q: 'What works offline?',
-      a: 'Reading your feeds and saved articles, marking read, highlighting, notes and the daily magazine. Changes sync when you are back online.',
+      a: 'Reading what you saved and your feeds, highlighting and notes. Changes sync when you are back online.',
     },
     {
       q: 'How do I take my data with me?',
-      a: 'Export your subscriptions as OPML at any time, a format every feed reader understands. Highlights and notes can sync to Obsidian and Zotero on the Supporter plan.',
+      a: 'Download everything you saved and highlighted at any time, as Markdown or BibTeX, and your subscriptions as OPML, a format every feed reader understands. On the Supporter plan, highlights and notes can sync to Obsidian and Zotero as you go.',
       link: { href: docsUrl('yourData'), label: 'Your data' },
     },
   ];
@@ -137,26 +94,22 @@
 <div class="landing">
   <!-- ── Hero ──────────────────────────────────────────────── -->
   <header class="hero">
-    <p class="eyebrow">A feed reader and read-later app, in one</p>
+    <p class="eyebrow">A read-later app for people who read to understand</p>
     <h1 class="hero-title">
-      <span>Read everything you follow.</span>
+      <span>Save what's worth reading.</span>
       <span>Keep what matters.</span>
     </h1>
     <p class="hero-lead">
-      The blogs and sites you follow arrive in one calm, chronological stream, beside the links your
-      Bluesky follows share. Highlight what matters, write in the margin, and the good parts come
-      back to you.
+      Save articles, newsletters and threads in one tap, from your browser or your phone. Read them
+      later in a calm, clean reader, highlight the good parts, and they come back to you.
     </p>
     <div class="actions">
-      <button class="btn btn-primary" onclick={() => startReading('hero')} disabled={starting}>
-        {starting ? 'Preparing your reading room…' : 'Start reading'}
-      </button>
-      <a class="btn btn-secondary" href="/auth/login">Sign in with Bluesky</a>
+      <a class="btn btn-primary" href="/auth/login">Start reading</a>
+      <a class="btn btn-secondary" href="#how">See how it works</a>
     </div>
-    {#if startError && startFrom === 'hero'}
-      <p class="start-error" role="alert">{startError}</p>
-    {/if}
-    <p class="fine">Free while in beta. No account needed to start.</p>
+    <p class="fine">
+      Free while in beta. Sign in with your Bluesky account, or make one in a minute.
+    </p>
   </header>
 
   <figure class="shot shot--hero">
@@ -169,35 +122,35 @@
     />
   </figure>
 
-  <!-- ── Follow, Read, Keep ────────────────────────────────── -->
-  <section class="steps" aria-labelledby="steps-h">
+  <!-- ── Save, Read, Keep ──────────────────────────────────── -->
+  <section class="steps" id="how" aria-labelledby="steps-h">
     <div class="section-head">
-      <h2 id="steps-h">Reading that adds up, in three steps</h2>
-      <p>The loop you already live in, with nothing added to pull you back in.</p>
+      <h2 id="steps-h">From saved to understood, in three steps</h2>
+      <p>Save it when you find it. Read it when you have time. Keep what stays with you.</p>
     </div>
 
     <article class="step">
       <div class="step-text">
-        <p class="step-num">01 · Follow</p>
-        <h3>Everything you follow, in one stream</h3>
+        <p class="step-num">01 · Save</p>
+        <h3>Save anything worth reading, from anywhere</h3>
         <p>
-          Add any site with a feed, and on the Supporter plan, newsletters by email. Group them into
-          channels. They arrive in the order they were published, with no algorithm deciding what
-          you see. Signed in, you can also read the links people you follow on Bluesky are sharing.
+          One tap from the Chrome or Firefox extension or your phone's share sheet, or paste a link.
+          Skyreader keeps the whole article, so it reads cleanly, works offline, and stays readable
+          if the page changes or goes away.
         </p>
         <ul class="points">
-          <li>Bring your subscriptions from any feed reader with an OPML file</li>
-          <li>Save any page with the Chrome or Firefox extension</li>
-          <li>Keyboard-friendly, and quiet when there is nothing new</li>
+          <li>Articles, newsletters, Bluesky threads and YouTube videos</li>
+          <li>PDFs and books too, on the Supporter plan</li>
+          <li>A Queue for what's next, a Shelf for what you keep</li>
         </ul>
       </div>
       <figure class="shot">
         <img
-          src="/landing/stream.jpg"
+          src="/landing/queue.jpg"
           width="2400"
           height="1520"
           loading="lazy"
-          alt="Skyreader's Feeds view: a sidebar of Home, Feeds, Library, Channels and Highlights beside a stream of articles from blogs like The Commonplace and The Slow Web Review."
+          alt="Skyreader's Queue: saved articles listed newest first, each with its title, site and reading time."
         />
       </figure>
     </article>
@@ -207,8 +160,8 @@
         <p class="step-num">02 · Read</p>
         <h3>A reader that gets out of the way</h3>
         <p>
-          Every article opens in a clean reading view, in the type and size you like. When a feed
-          sends only a summary, signing in lets you fetch the whole article.
+          Everything you save opens in a clean reading view, in the type and size you like. No ads,
+          no pop-ups, nothing pulling you somewhere else.
         </p>
         <ul class="points">
           <li>Scroll or turn pages</li>
@@ -233,12 +186,12 @@
         <h3>Highlights that come back to you</h3>
         <p>
           Highlight a passage and write beside it in the margin. Your highlights collect in one
-          place, and the review deck brings old ones back a few at a time, so what you read stays
-          with you.
+          place, and the review deck brings old ones back a few at a time. Some pieces read
+          differently the second time: choose Come back to this and it returns in a few weeks.
         </p>
         <ul class="points">
-          <li>A Queue for what's next, a Shelf for what you keep</li>
-          <li>Search everything you've read and highlighted (Supporter)</li>
+          <li>Download your highlights and notes as Markdown or BibTeX</li>
+          <li>Search everything you've saved and highlighted (Supporter)</li>
           <li>Highlights and notes sync to Obsidian and Zotero (Supporter)</li>
         </ul>
       </div>
@@ -254,6 +207,39 @@
     </article>
   </section>
 
+  <!-- ── Following, once saving has found you a writer ─────── -->
+  <section class="section" aria-labelledby="follow-h">
+    <div class="section-head">
+      <h2 id="follow-h">Follow the writers you keep saving</h2>
+      <p>When you find someone worth reading again, their next piece can come to you.</p>
+    </div>
+    <article class="step step--flip">
+      <div class="step-text">
+        <p class="step-num">Feeds</p>
+        <h3>New posts, without the pressure</h3>
+        <p>
+          Choose Follow under a saved article's title, or add any blog or news site. New posts
+          arrive in Feeds, in the order they were published, with no algorithm deciding what you see
+          and no unread count to clear.
+        </p>
+        <ul class="points">
+          <li>The links people you follow on Bluesky share, in their own quiet list</li>
+          <li>Newsletters by email, on the Supporter plan</li>
+          <li>Bring your subscriptions from any feed reader with an OPML file</li>
+        </ul>
+      </div>
+      <figure class="shot">
+        <img
+          src="/landing/stream.jpg"
+          width="2400"
+          height="1520"
+          loading="lazy"
+          alt="Skyreader's Feeds view: a sidebar of Home, Feeds, Library, Channels and Highlights beside a stream of articles from blogs like The Commonplace and The Slow Web Review."
+        />
+      </figure>
+    </article>
+  </section>
+
   <!-- ── Switching ─────────────────────────────────────────── -->
   <section class="section" aria-labelledby="bring-h">
     <div class="section-head">
@@ -262,22 +248,22 @@
     </div>
     <dl class="ledger">
       <div class="ledger-row">
+        <dt>Your saved articles</dt>
+        <dd>
+          Import from {importApps.slice(0, -1).join(', ')} or {importApps.at(-1)}, with tags,
+          archive and highlights where the export has them, and your Kindle book highlights too.
+          Pocket and Omnivore have shut down; if you kept your export, it still imports.
+        </dd>
+      </div>
+      <div class="ledger-row">
         <dt>Your feeds</dt>
         <dd>Import an OPML file from any feed reader, folders included.</dd>
       </div>
       <div class="ledger-row">
-        <dt>Your saved articles</dt>
-        <dd>
-          Import from {importApps.slice(0, -1).join(', ')} or {importApps.at(-1)}, with tags,
-          archive and highlights where the export has them. Pocket and Omnivore have shut down; if
-          you kept your export, it still imports.
-        </dd>
-      </div>
-      <div class="ledger-row">
         <dt>Your RSS app</dt>
         <dd>
-          Keep reading in {readerApps.join(', ')} or any app that speaks the Google Reader API. Read and
-          starred state stay in step.
+          Keep reading feeds in {readerApps.join(', ')} or any app that speaks the Google Reader API.
+          Read and starred state stay in step.
         </dd>
       </div>
     </dl>
@@ -323,12 +309,13 @@
     <div class="section-head">
       <h2 id="yours-h">Yours, and built to last</h2>
       <p>
-        Your reading is private by default, kept on Skyreader's servers. You sign in with an account
-        you own, not a Skyreader password, and you can export your subscriptions at any time.
+        What you save, highlight and write is private by default, kept on Skyreader's servers. You
+        sign in with an account you own, not a Skyreader password, and you can download all of it at
+        any time.
       </p>
       <p>
         Skyreader is built on the Atmosphere, the open network behind Bluesky. Turn on Atmospheric
-        sync and your subscriptions are also kept in your own Atmosphere account, where any
+        sync and the sites you follow are also kept in your own Atmosphere account, where any
         Atmospheric app can use them. That also makes them public.
       </p>
     </div>
@@ -355,9 +342,9 @@
           <span class="plan-price">$0</span>
         </div>
         <ul class="points">
-          <li>Up to {freeLimits.feeds} feeds and {freeLimits.saves} saves a month</li>
+          <li>Up to {freeLimits.saves} saves a month and {freeLimits.feeds} feeds</li>
           <li>The reader, highlights and margin notes</li>
-          <li>The daily magazine and review deck</li>
+          <li>The review deck</li>
           <li>Your linkblog</li>
           <li>Offline reading and sync across devices</li>
         </ul>
@@ -370,11 +357,11 @@
           {/if}
         </div>
         <ul class="points">
-          <li>Up to {supporterLimits.feeds} feeds and {supporterLimits.saves} saves a month</li>
-          <li>Newsletters by email</li>
-          <li>Search everything you've read, saved and highlighted</li>
+          <li>Up to {supporterLimits.saves} saves a month and {supporterLimits.feeds} feeds</li>
           <li>PDFs and books, read and highlighted like articles</li>
+          <li>Search everything you've saved, read and highlighted</li>
           <li>Highlights in Obsidian and Zotero</li>
+          <li>Newsletters by email</li>
         </ul>
         {#if offer}
           <p class="plan-meta">
@@ -422,16 +409,11 @@
 
   <!-- ── Final call ────────────────────────────────────────── -->
   <section class="closing" aria-labelledby="closing-h">
-    <h2 id="closing-h">Start with a few feeds. Sign in when you want it synced.</h2>
+    <h2 id="closing-h">Save the next thing worth reading.</h2>
     <div class="actions">
-      <button class="btn btn-primary" onclick={() => startReading('closing')} disabled={starting}>
-        {starting ? 'Preparing your reading room…' : 'Start reading'}
-      </button>
-      <a class="btn btn-secondary" href="/auth/login">Sign in with Bluesky</a>
+      <a class="btn btn-primary" href="/auth/login">Start reading</a>
     </div>
-    {#if startError && startFrom === 'closing'}
-      <p class="start-error" role="alert">{startError}</p>
-    {/if}
+    <p class="fine">Free while in beta.</p>
   </section>
 </div>
 
@@ -501,11 +483,6 @@
     margin-top: 1rem;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-  }
-  .start-error {
-    margin-top: 0.75rem;
-    font-size: var(--text-sm);
-    color: var(--color-error);
   }
 
   /* ── Buttons ────────────────────────────────────────────── */

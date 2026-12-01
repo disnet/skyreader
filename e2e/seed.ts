@@ -405,6 +405,13 @@ export async function makeSupporter(user: TestUser): Promise<void> {
   await execD1([`UPDATE users SET tier = 'supporter' WHERE did = ${sqlString(user.did)}`]);
 }
 
+/** Show or hide `user`'s unread counts. Seeded users have them on, like an account from before they defaulted off. */
+export async function setUnreadCounts(user: TestUser, on: boolean): Promise<void> {
+  await execD1([
+    `UPDATE users SET unread_counts = ${on ? 1 : 0} WHERE did = ${sqlString(user.did)}`,
+  ]);
+}
+
 export async function enableSearchFor(user: TestUser): Promise<void> {
   await execD1([`UPDATE users SET tier = 'supporter' WHERE did = ${sqlString(user.did)}`]);
   await enableSearchSwitch();

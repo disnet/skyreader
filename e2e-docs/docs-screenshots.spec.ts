@@ -8,6 +8,7 @@ import {
   seedFeedItems,
   cleanupFeedItems,
   seedItemLabel,
+  setUnreadCounts,
 } from '../e2e/seed';
 
 // Screenshots for docs.skyreader.app, captured from the real app against the
@@ -942,6 +943,8 @@ test.describe('Landing page', () => {
     testUser,
   }) => {
     await seedLibrary(testUser);
+    // As a new account sees Feeds: no unread counts, no dots.
+    await setUnreadCounts(testUser, false);
     try {
       await prettifyAccountForBoot(authedPage);
       await authedPage.goto('/feeds');
@@ -994,6 +997,62 @@ test.describe('Landing page', () => {
     } finally {
       await cleanupLibrary();
     }
+  });
+
+  test('the Queue: what you saved, waiting', async ({ authedPage, testUser }) => {
+    // A morning's saves from around the web, newest first: what step 01, Save,
+    // looks like once it's done its job.
+    const saves = [
+      {
+        url: 'https://slowweb.example.com/against-skimming',
+        title: 'What we lose when we skim',
+        author: 'J. Lector',
+        description:
+          'Skimming optimizes for coverage; understanding optimizes for collisions between ideas.',
+        wordCount: 1400,
+      },
+      {
+        url: 'https://commonplace.example.com/annotation-thinking',
+        title: 'Annotation is thinking',
+        author: 'The Commonplace',
+        description: 'Every mark in a margin is a small decision about what matters.',
+        wordCount: 1900,
+      },
+      {
+        url: 'https://gardens.example.org/notes-that-grow',
+        title: 'Notes that grow: tending a commonplace book',
+        author: 'R. Hedges',
+        description: 'A notebook kept for years starts answering questions you never asked it.',
+        wordCount: 2600,
+      },
+      {
+        url: 'https://example.com/essays/attention',
+        title: 'The Reading Room: Notes on Attention',
+        author: 'A. Reader',
+        description: 'Reading well is not a matter of speed.',
+        wordCount: 3100,
+      },
+      {
+        url: 'https://letters.example.net/on-rereading',
+        title: 'On rereading, and why the second time is the first',
+        author: 'M. Margins',
+        description: 'The books we return to change because we did.',
+        wordCount: 2200,
+      },
+    ];
+    for (const [i, save] of saves.entries()) {
+      await seedSavedArticle(testUser, {
+        ...save,
+        domain: new URL(save.url).hostname,
+        contentType: 'article',
+        content: READER_BODY.join(''),
+        savedAt: Date.now() - (i * 2 + 1) * 60 * 60_000,
+      });
+    }
+    await prettifyAccountForBoot(authedPage);
+    await authedPage.goto('/saved');
+    await expect(authedPage.getByText(saves.at(-1)!.title)).toBeVisible({ timeout: 15_000 });
+    await landingShot(authedPage, 'queue.jpg');
   });
 
   test('review deck', async ({ authedPage, testUser }) => {
