@@ -15,7 +15,7 @@ const save = (url: string, title: string) =>
     savedFromUrl: SOURCE,
   });
 
-vi.mock('$lib/stores/auth.svelte', () => ({ auth: { isGuest: false } }));
+vi.mock('$lib/stores/auth.svelte', () => ({ auth: { isAuthenticated: true } }));
 vi.mock('$lib/stores/saves.svelte', () => ({
   savesStore: {
     get articles() {

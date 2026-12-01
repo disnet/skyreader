@@ -1,11 +1,9 @@
 // Named `.component.test.ts` so it runs in the project that compiles runes.
 //
-// A guest's sync queue is the sign-in migration, not a backlog: draining it
-// replays every entry against a session-gated API, each replay 401s, and a 401
-// is non-retryable — the entry is marked permanently failed and the read or
-// save it carried never reaches the future account. triggerSync must therefore
-// hold the queue while auth.isGuest, and release it the moment a user is set
-// (isGuest is false then, even while the guest marker survives for migration).
+// Signed out, draining the queue replays every entry against a session-gated
+// API, each replay 401s, and a 401 is non-retryable: the entry is marked
+// permanently failed and the write it carried is lost. triggerSync holds the
+// queue until a user is signed in.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const processQueue = vi.fn(async () => ({ processed: 0, failed: 0 }));
@@ -19,11 +17,11 @@ vi.mock('$lib/services/sync-queue', () => ({
   },
 }));
 
-const authState = { isGuest: true };
+const authState = { isAuthenticated: false };
 vi.mock('./auth.svelte', () => ({
   auth: {
-    get isGuest() {
-      return authState.isGuest;
+    get isAuthenticated() {
+      return authState.isAuthenticated;
     },
   },
 }));
@@ -35,14 +33,14 @@ describe('syncStore.triggerSync', () => {
     processQueue.mockClear();
   });
 
-  it('holds the queue while in guest mode', async () => {
-    authState.isGuest = true;
+  it('holds the queue while signed out', async () => {
+    authState.isAuthenticated = false;
     await syncStore.triggerSync();
     expect(processQueue).not.toHaveBeenCalled();
   });
 
   it('drains it once a user is signed in', async () => {
-    authState.isGuest = false;
+    authState.isAuthenticated = true;
     await syncStore.triggerSync();
     expect(processQueue).toHaveBeenCalledTimes(1);
   });

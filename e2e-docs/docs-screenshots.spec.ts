@@ -544,9 +544,9 @@ test.describe('Adding sources', () => {
 // ── Getting started ─────────────────────────────────────────────────────────
 
 test.describe('Getting started', () => {
-  test('the guest welcome page', async ({ page }) => {
+  test('the welcome page', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Start Reading' }).first()).toBeVisible({
+    await expect(page.getByRole('link', { name: 'Start Reading' }).first()).toBeVisible({
       timeout: 15_000,
     });
     // Let the hero's entrance animation settle before freezing the frame.

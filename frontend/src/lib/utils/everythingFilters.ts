@@ -9,7 +9,7 @@ import type { UrlFilters } from './urlFilters';
  *
  * Source keys are subscription rkeys and follow DIDs, which mean nothing to
  * another account, so the stored copy carries its owner and is ignored by
- * anyone else (a different account, or a guest on the same browser).
+ * anyone else (a different account on the same browser).
  */
 
 const KEY = 'skyreader-everything-filters';

@@ -5,7 +5,7 @@ import LinkContextMenu from './LinkContextMenu.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 
-const authState = { isGuest: false, signedIn: true };
+const authState = { signedIn: true };
 const openFor = vi.fn();
 const savedUrls = new Set<string>();
 const openPicker = vi.fn();
@@ -44,9 +44,6 @@ vi.mock('$lib/stores/savedWatches.svelte', () => ({
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({
   auth: {
-    get isGuest() {
-      return authState.isGuest;
-    },
     get user() {
       return authState.signedIn ? { did: 'did:plc:reader' } : null;
     },
@@ -117,7 +114,6 @@ describe('LinkContextMenu', () => {
   afterEach(() => {
     if (component) unmount(component);
     component = undefined;
-    authState.isGuest = false;
     authState.signedIn = true;
     openFor.mockReset();
     savedUrls.clear();
@@ -378,16 +374,6 @@ describe('LinkContextMenu', () => {
     expect(item('Save to Margin…')).toBeDefined();
   });
 
-  it('hides saving and collecting from a guest', () => {
-    authState.isGuest = true;
-    open('https://example.com/post/1');
-    expect(memberships).not.toHaveBeenCalled();
-    expect(item('Open link')).toBeDefined();
-    expect(item('Save to Skyreader')).toBeUndefined();
-    expect(item('Save to Semble')).toBeUndefined();
-    expect(item('Save to Margin')).toBeUndefined();
-  });
-
   it('offers only open and copy for a non-web link', () => {
     open('mailto:someone@example.com', 'Email me');
     expect(item('Copy link')).toBeDefined();
@@ -609,12 +595,7 @@ describe('LinkContextMenu', () => {
       expect(deskAdd).not.toHaveBeenCalled();
     });
 
-    it('is not offered to a guest or for a non-web link', () => {
-      authState.isGuest = true;
-      open(url);
-      expect(item('Add to Desk')).toBeUndefined();
-      unmount(component!);
-      authState.isGuest = false;
+    it('is not offered for a non-web link', () => {
       open('mailto:someone@example.com', 'Email me');
       expect(item('Add to Desk')).toBeUndefined();
     });

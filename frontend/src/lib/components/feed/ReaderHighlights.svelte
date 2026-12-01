@@ -21,7 +21,7 @@
     onjump?: (id: string) => void;
     /** The ones whose passage is on the page now; the rest can't be gone to. */
     anchored?: ReadonlySet<string>;
-    /** Absent when posting isn't possible here (a guest, no link). */
+    /** Absent when posting isn't possible here (no link). */
     onpost?: (ids: string[]) => void;
     oncopy: (ids: string[]) => void;
     /** Absent when there's nothing to draw it from. */
@@ -29,9 +29,9 @@
     onremove: (ids: string[]) => void;
     /** Public on Margin (or queued to be). */
     isPublic?: (hl: Highlight) => boolean;
-    /** Absent when publishing isn't possible here (a guest, no link). Settles when done. */
+    /** Absent when publishing isn't possible here (no link). Settles when done. */
     onpublic?: (ids: string[]) => void | Promise<unknown>;
-    /** Absent for a guest. Settles when done. */
+    /** Settles when done. */
     onprivate?: (ids: string[]) => void | Promise<unknown>;
   }
 

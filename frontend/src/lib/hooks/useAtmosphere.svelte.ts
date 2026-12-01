@@ -241,7 +241,7 @@ export function useAtmosphere(opts: UseAtmosphereOptions): AtmosphereApi {
     }
     mentionLaneItemsStore.load(url, 'semble');
     // Which of the people you follow shared it. One indexed read, and nothing at
-    // all for a guest or a reader who hasn't turned on From your follows.
+    // all for a reader who hasn't turned on From your follows.
     followLinkSharersStore.load(url);
   });
 

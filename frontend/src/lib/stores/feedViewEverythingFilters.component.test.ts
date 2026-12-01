@@ -15,7 +15,7 @@ vi.mock('./filteredViews.svelte', () => ({
   },
 }));
 vi.mock('./auth.svelte', () => ({
-  auth: { user: { did: 'did:plc:reader' }, isGuest: false },
+  auth: { user: { did: 'did:plc:reader' }, isAuthenticated: true },
 }));
 vi.mock('./articles.svelte', () => ({ articlesStore: { allArticles: [] } }));
 vi.mock('./social.svelte', () => ({ socialStore: { documents: [], isLoading: false } }));

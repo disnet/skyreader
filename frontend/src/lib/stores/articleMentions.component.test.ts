@@ -10,7 +10,6 @@ const fetchArticleMentions = vi.fn();
 vi.mock('$lib/services/api', () => ({
   api: {
     fetchArticleMentions: (...a: unknown[]) => fetchArticleMentions(...a),
-    fetchGuestArticleMentions: (...a: unknown[]) => fetchArticleMentions(...a),
   },
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({ auth }));

@@ -67,7 +67,7 @@ vi.mock('$lib/services/extract', () => ({ extractArticle: vi.fn() }));
 vi.mock('./savedSearch.svelte', () => ({
   savedSearchStore: { invalidate: vi.fn(), upsert: vi.fn(), remove: vi.fn() },
 }));
-vi.mock('./auth.svelte', () => ({ auth: { isGuest: false } }));
+vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true } }));
 const sync = { isOnline: true };
 vi.mock('./sync.svelte', () => ({ syncStore: sync }));
 

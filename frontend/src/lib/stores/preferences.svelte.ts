@@ -104,12 +104,6 @@ interface PreferencesState {
   blueskyTextShotsOffDids: string[];
   // Which surface a cold app load lands on (consumed by the `/` redirector).
   defaultView: DefaultView;
-  // Whether the reader actually picked that surface. save() serializes the
-  // whole blob, so `defaultView` is written on every preference change and
-  // can't itself distinguish a choice from the default — same reason
-  // communityHighlightsConfigured exists. A guest with no pick lands on the
-  // feeds rather than Home.
-  defaultViewConfigured: boolean;
   // How tightly the Home lane tiles are packed.
   cardDensity: CardDensity;
   // Which Home sections show, and in what order. Device-local like the rest.
@@ -138,8 +132,8 @@ interface PreferencesState {
   // Account-wide like contentLabels: the server's copy (users.unread_counts)
   // wins on each refresh and every change is sent there; this is the cache.
   // null until the account's answer is known on this device, which reads as
-  // on for an account (most accounts that reach a fresh device are older than
-  // the setting, and a new one has no sources to count yet) and off for a guest.
+  // on (most accounts that reach a fresh device are older than the setting,
+  // and a new one has no sources to count yet).
   unreadCounts: boolean | null;
   // Feeds' "Group by site": each source shows only its newest post in a list
   // that mixes sources (utils/onePerSite.ts). Device-local, like the toolbar.
@@ -175,7 +169,6 @@ function createPreferencesStore() {
     blueskyCrossPostDids: [],
     blueskyTextShotsOffDids: [],
     defaultView: 'home',
-    defaultViewConfigured: false,
     cardDensity: 'cozy',
     homeLayout: EMPTY_HOME_LAYOUT,
     dailyMagazineMinutes: 20,
@@ -237,11 +230,6 @@ function createPreferencesStore() {
           parsed.defaultView === 'saved'
         ) {
           state.defaultView = parsed.defaultView;
-        }
-        // Restored separately from the value above so a reader who picked a
-        // surface before this flag existed keeps landing there.
-        if (parsed.defaultViewConfigured === true) {
-          state.defaultViewConfigured = true;
         }
         if (
           parsed.cardDensity === 'compact' ||
@@ -424,7 +412,6 @@ function createPreferencesStore() {
 
   function setDefaultView(view: DefaultView) {
     state.defaultView = view;
-    state.defaultViewConfigured = true;
     save();
   }
 
@@ -478,8 +465,7 @@ function createPreferencesStore() {
     contentLabelsGeneration++;
     state.contentLabels = coerceContentLabelPreferences({ ...state.contentLabels, [label]: pref });
     save();
-    // A guest has no account to carry it; theirs stays on this device.
-    if (auth.isAuthenticated && !auth.isGuest) {
+    if (auth.isAuthenticated) {
       api.updateSettings({ contentLabels: { ...state.contentLabels } }).catch((err) => {
         // Applies on this device for now; the next refresh puts back the account's copy.
         console.error('Failed to save content label settings:', err);
@@ -498,7 +484,7 @@ function createPreferencesStore() {
     unreadCountsGeneration++;
     state.unreadCounts = shown;
     save();
-    if (auth.isAuthenticated && !auth.isGuest) {
+    if (auth.isAuthenticated) {
       api.updateSettings({ unreadCounts: shown }).catch((err) => {
         console.error('Failed to save unread counts setting:', err);
       });
@@ -507,7 +493,7 @@ function createPreferencesStore() {
 
   /** Adopt the account's content-label and unread-count choices from the server. Never throws. */
   async function syncAccountSettings(): Promise<void> {
-    if (!auth.isAuthenticated || auth.isGuest) return;
+    if (!auth.isAuthenticated) return;
     const labelsStarted = contentLabelsGeneration;
     const countsStarted = unreadCountsGeneration;
     try {
@@ -601,9 +587,6 @@ function createPreferencesStore() {
     get defaultView() {
       return state.defaultView;
     },
-    get defaultViewConfigured() {
-      return state.defaultViewConfigured;
-    },
     get cardDensity() {
       return state.cardDensity;
     },
@@ -647,7 +630,7 @@ function createPreferencesStore() {
     setFeedsOnePerSite,
     /** Whether unread counts show, with the unknown case resolved (see the state's note). */
     get showUnreadCounts() {
-      return state.unreadCounts ?? !auth.isGuest;
+      return state.unreadCounts ?? true;
     },
     setHighlightReviewCount,
     setMarginHighlightImport,

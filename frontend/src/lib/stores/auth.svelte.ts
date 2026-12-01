@@ -27,11 +27,14 @@ export interface LastUser {
 // device so the login screen can offer any of them, not just the latest.
 const RECENT_USERS_KEY = 'skyreader-recent-users';
 const MAX_RECENT_USERS = 5;
-// Guest reading mode: no account, subscriptions live only in this browser.
+// Left behind by the retired guest reading mode, which kept a library in this
+// browser with no account. Nobody can start one any more, but a browser that
+// was in it still holds that library, and it is carried into the account on
+// the first sign-in (appManager.migrateGuestSubscriptions, plus the sync queue
+// for saves, reads and highlights). The marker says there is something to
+// carry; the starter key lists the curated sample feeds it was seeded with, so
+// they stay behind when the account already has a library.
 const GUEST_KEY = 'skyreader-guest';
-// The rkeys of the curated starter feeds seeded by "Start Reading". Kept apart
-// from the feeds the guest actually chose so signing in to an EXISTING library
-// doesn't silently bulk-add nine sample feeds to it (see app.svelte.ts).
 const GUEST_STARTER_KEY = 'skyreader-guest-starter';
 
 function parseRecentUsers(raw: string | null): LastUser[] {
@@ -94,27 +97,17 @@ function createAuthStore() {
     grantingPermissions: false,
   });
 
-  // Guest mode is a SIGNAL, not a localStorage read: every consumer gates
-  // rendering on it (the AppShell import, the route guard, the sidebar), and a
-  // plain `localStorage.getItem` in a getter tracks nothing — clicking "Start
-  // Reading" would set the key and re-run no effect, leaving the reader rendered
-  // bare inside the marketing chrome until a manual reload. localStorage stays
-  // the durable copy; this is the reactive one.
-  let isGuestMode = $state(browser && localStorage.getItem(GUEST_KEY) === '1');
+  let hasGuestLibrary = browser && localStorage.getItem(GUEST_KEY) === '1';
 
   // Handle 401 - session expired/invalid on the backend
   function handleUnauthorized() {
-    // A guest has no session to expire. Bouncing them to /auth/login because a
-    // stray authenticated call leaked would eject them mid-read.
-    if (isGuestMode && !state.user) {
-      console.log('Ignoring unauthorized in guest mode');
-      return;
-    }
+    // A leftover guest library with no account behind it is not a session to
+    // tear down: clearing it here would throw away what the next sign-in is
+    // about to carry over.
+    if (hasGuestLibrary && !state.user) return;
     console.log('Handling unauthorized - clearing session');
-    // Do not leave the previous account's IndexedDB rows behind. If this only
-    // removed the auth marker, a later "Start Reading" would adopt those rows
-    // as guest-local data and expose saves (and other private account state) to
-    // whoever is using the logged-out browser.
+    // Do not leave the previous account's IndexedDB rows behind for whoever
+    // uses this browser next.
     void clearLocalSession({ hold: true }).finally(() => {
       if (browser) window.location.href = '/auth/login';
     });
@@ -169,45 +162,16 @@ function createAuthStore() {
     }
   }
 
-  async function enterGuestMode() {
-    if (!browser) return;
-    // Guest storage is intentionally local and unscoped. Establish a clean
-    // ownership boundary before enabling guest mode so stale data from an
-    // expired or otherwise logged-out account can never become guest data.
-    await clearLocalData();
-    localStorage.setItem(GUEST_KEY, '1');
-    isGuestMode = true;
-  }
-
-  function exitGuestMode() {
+  // The leftover guest library has been carried into the account.
+  function finishGuestMigration() {
     if (!browser) return;
     localStorage.removeItem(GUEST_KEY);
     localStorage.removeItem(GUEST_STARTER_KEY);
-    isGuestMode = false;
+    hasGuestLibrary = false;
   }
 
-  // A guest's way out, and the counterpart of logout(): guest mode is otherwise
-  // a one-way door, since every reading surface is a guest surface and `/`
-  // bounces a guest back into the reader.
-  //
-  // It clears the local library on the way out for the same reason
-  // enterGuestMode clears it on the way in — guest rows belong to no account,
-  // and leaving them in IndexedDB would hand them to whoever signs in next
-  // (migrateGuestSubscriptions only runs while the guest marker is still set).
-  // Destructive, so callers confirm first.
-  async function leaveGuestMode() {
-    if (!browser) return;
-    await clearLocalData();
-    exitGuestMode();
-  }
-
-  // Record which local subscriptions came from the curated starter channels
-  // rather than from the reader's own choices.
-  function rememberStarterRkeys(rkeys: string[]) {
-    if (!browser) return;
-    localStorage.setItem(GUEST_STARTER_KEY, JSON.stringify(rkeys));
-  }
-
+  // Which local subscriptions came from the curated starter channels rather
+  // than from the reader's own choices.
   function starterRkeys(): string[] {
     if (!browser) return [];
     try {
@@ -286,10 +250,8 @@ function createAuthStore() {
         return !!state.user;
       }
 
-      // A real guest may encounter a stray session probe; its local library is
-      // the source of truth and must survive. Any non-guest session failure,
-      // however, must clear the account-owned cache before logged-out use.
-      if (isGuestMode && !state.user) return false;
+      // A leftover guest library is waiting for the next sign-in; keep it.
+      if (hasGuestLibrary && !state.user) return false;
       await clearLocalSession({ hold: true });
       return false;
     }
@@ -351,19 +313,10 @@ function createAuthStore() {
     get isAuthenticated() {
       return !!state.user;
     },
-    get isGuest() {
-      return isGuestMode && !state.user;
-    },
-    // Guest data is waiting to be migrated: the marker is still set even though
-    // an account is now signed in.
+    // A library from the retired guest mode is waiting to be carried into the
+    // account on sign-in.
     get hasGuestData() {
-      return isGuestMode;
-    },
-    // "Is the reader inside the app at all" — true for an account and a guest.
-    // The reading surfaces gate on this; account actions keep gating on
-    // isAuthenticated.
-    get isInApp() {
-      return !!state.user || isGuestMode;
+      return hasGuestLibrary;
     },
     get error() {
       return state.error;
@@ -384,10 +337,7 @@ function createAuthStore() {
     grantPermissions,
     setUser,
     cacheUser,
-    enterGuestMode,
-    exitGuestMode,
-    leaveGuestMode,
-    rememberStarterRkeys,
+    finishGuestMigration,
     starterRkeys,
     verifySession,
     logout,

@@ -5,7 +5,6 @@
   // empty); unfolded, every link the article points to, each a tap from saved.
   // One list, one row style, and only there when there's something in it.
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { savesFrom, savedFromKey, savedFromLibraryHref } from '$lib/utils/savedFrom';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { openKeyInReader } from '$lib/utils/openInReader';
@@ -117,7 +116,7 @@
 
   // Unfolded, look up the real titles of the links a save doesn't already name.
   $effect(() => {
-    if (!open || auth.isGuest || links.length === 0) return;
+    if (!open || links.length === 0) return;
     const urls = untrack(() =>
       links.map((l) => l.url).filter((u) => !savesStore.getByUrl(u)?.title)
     );
@@ -231,7 +230,7 @@
             </a>
             {#if saved}
               <span class="action saved"><Icon name="bookmark" size={14} /> Saved</span>
-            {:else if !auth.isGuest}
+            {:else}
               <button
                 type="button"
                 class="action save"

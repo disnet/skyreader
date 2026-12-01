@@ -1,8 +1,5 @@
 // Saving a highlight to Margin writes an `at.margin.note` record to the
-// reader's own atproto repo. Unlike a local highlight — where the offline queue
-// IS the migration on sign-in — a queued Margin note could never drain without
-// both a session and a granted Margin scope, so for a guest the queue would be
-// a false promise. The surfaces hide the action; this pins the backstop.
+// reader's own atproto repo.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Highlight } from '$lib/types';
 
@@ -50,15 +47,6 @@ const itemLabelsStore = {
 };
 vi.mock('$lib/stores/itemLabels.svelte', () => ({ itemLabelsStore }));
 
-const authState = { isGuest: true };
-vi.mock('$lib/stores/auth.svelte', () => ({
-  auth: {
-    get isGuest() {
-      return authState.isGuest;
-    },
-  },
-}));
-
 vi.mock('$lib/services/db', () => ({ db: {} }));
 
 const {
@@ -80,37 +68,17 @@ const SOURCE = 'https://example.com/piece';
 describe('saveHighlightToMargin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.isGuest = true;
     syncState.isOnline = true;
   });
 
-  it('refuses for a guest without queueing a note that could never drain', async () => {
-    const ok = await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A Piece');
-    expect(ok).toBe(false);
-    expect(enqueue).not.toHaveBeenCalled();
-    expect(api.createMarginNote).not.toHaveBeenCalled();
-  });
-
-  it('offers the guest somewhere to go rather than failing silently', async () => {
-    await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE);
-    expect(toastStore.update).toHaveBeenCalledWith(
-      1,
-      'error',
-      undefined,
-      expect.objectContaining({ href: expect.stringContaining('/auth/login') })
-    );
-  });
-
   it('writes to Margin for an account', async () => {
-    authState.isGuest = false;
     const ok = await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A Piece');
     expect(ok).toBe(true);
     expect(api.createMarginNote).toHaveBeenCalledTimes(1);
     expect(enqueue).not.toHaveBeenCalled();
   });
 
-  it('still queues for an offline account — that entry can drain', async () => {
-    authState.isGuest = false;
+  it('still queues for an offline account', async () => {
     syncState.isOnline = false;
     const ok = await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A Piece');
     expect(ok).toBe(true);
@@ -119,7 +87,6 @@ describe('saveHighlightToMargin', () => {
   });
 
   it('says nothing when quiet, for a caller reporting several as one', async () => {
-    authState.isGuest = false;
     expect(await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A', { quiet: true })).toBe(
       true
     );
@@ -133,7 +100,6 @@ describe('saveHighlightToMargin', () => {
   });
 
   it('still asks for a missing permission when quiet', async () => {
-    authState.isGuest = false;
     api.createMarginNote.mockRejectedValueOnce(new ScopeUpgradeError());
     const ok = await saveHighlightToMargin('item-1', { ...HIGHLIGHT, id: 'h-3' }, SOURCE, 'A', {
       quiet: true,
@@ -151,7 +117,6 @@ describe('saveHighlightToMargin', () => {
 describe('an offline publish, and taking it back', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.isGuest = false;
     syncState.isOnline = false;
   });
 
@@ -237,7 +202,6 @@ describe('setHighlightsMarginVisibility', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.isGuest = false;
     syncState.isOnline = true;
     n++;
     store = ['a', 'b', 'c', 'd'].map(

@@ -23,7 +23,6 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 | Reading rooms             | Your PDS (joins); Skyreader's servers (reads)  | Joining is public; reads are an anonymous count |
 | Links from your follows   | Skyreader's servers, for a week                | Private                                         |
 | Bluesky likes/bookmarks   | Skyreader's servers (the links in them)        | Private                                         |
-| Guest data                | Your device only                               | Private                                         |
 
 ## Subscriptions and Atmospheric sync
 
@@ -90,10 +89,6 @@ If you add [your Bluesky likes or bookmarks](/guide/adding-sources/#your-bluesky
 ## Seeing for yourself
 
 The Atmosphere is inspectable. **Settings → Library & privacy** links to a viewer showing everything in your public PDS data, so you can verify what's there rather than take this page's word for it.
-
-## Guests
-
-Guest reading stores everything on your device. Nothing leaves it until you sign in, at which point your saves, highlights, and read state migrate to your account.
 
 ## Taking it with you, or deleting it
 

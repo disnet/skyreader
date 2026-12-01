@@ -42,7 +42,7 @@ export interface SyncQueueEntry {
   // 'pending' only) until releaseHeldSyncQueue hands it back to the same DID.
   status: 'pending' | 'processing' | 'failed' | 'held';
   // Set only on held entries: the DID that made the write, so it can never be
-  // replayed into a guest library or somebody else's account.
+  // replayed into somebody else's account.
   owner?: string;
   // Epoch ms before which a pending entry isn't sent: set when the server, or
   // the reader's PDS behind it, refused it for a rate limit until then.

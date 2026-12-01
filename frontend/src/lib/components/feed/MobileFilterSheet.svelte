@@ -5,7 +5,6 @@
   import SourcePicker from './SourcePicker.svelte';
   import ChannelEditor, { type ChannelSeed } from './ChannelEditor.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { followLinksStore } from '$lib/stores/followLinks.svelte';
   import {
     DATE_PRESET_OPTIONS_SHORT as DATE_PRESET_OPTIONS,
@@ -46,9 +45,7 @@
 
   // Your follows' links are a row like any other source, offered once you've
   // let Skyreader read your Following timeline (see SourcePicker).
-  let showFollowsSource = $derived(
-    !auth.isGuest && followLinksStore.loaded && !followLinksStore.scopeRequired
-  );
+  let showFollowsSource = $derived(followLinksStore.loaded && !followLinksStore.scopeRequired);
   let followsInEverything = $derived(followLinksStore.inEverything === true);
   let followsSortOrder = $derived(
     feedViewStore.currentSortOrder === 'popular' || feedViewStore.currentSortOrder === 'oldest'

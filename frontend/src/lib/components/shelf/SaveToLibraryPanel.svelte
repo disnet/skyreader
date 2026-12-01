@@ -151,7 +151,7 @@
 
   // Watch for updates (stores/savedWatches.svelte.ts): an account's saves with
   // a page to watch. An upload has no URL anyone could post or cite.
-  let canWatch = $derived(Boolean(auth.user && !auth.isGuest && save?.url));
+  let canWatch = $derived(Boolean(auth.user && save?.url));
   let watching = $derived(save ? savedWatchesStore.isWatched(save.rkey) : false);
   $effect(() => {
     if (canWatch) void savedWatchesStore.load();

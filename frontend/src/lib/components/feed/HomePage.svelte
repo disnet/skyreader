@@ -52,7 +52,6 @@
   import { dueFirst, type ResurfaceProps } from '$lib/utils/resurface';
   import MagazineRail from '$lib/components/feed/MagazineRail.svelte';
   import HighlightReviewCard from '$lib/components/feed/HighlightReviewCard.svelte';
-  import GuestModeBanner from '$lib/components/feed/GuestModeBanner.svelte';
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
   import HomeFirstRun from '$lib/components/feed/HomeFirstRun.svelte';
   import HomeWelcome from '$lib/components/feed/HomeWelcome.svelte';
@@ -462,7 +461,7 @@
 
   // Reading rooms you've joined: one lane per room, its articles as tiles,
   // served from roomsStore's session cache so a repeat Home mount refetches
-  // nothing. Account-only — the store no-ops for a guest.
+  // nothing.
   onMount(() => {
     void roomsStore.load();
     // Collection membership puts a save on the Shelf, so the "From your Shelf" lane
@@ -541,7 +540,7 @@
   // as one lane (the server ranks them). The lane shows once the reader has
   // granted the timeline permission and there is something to show; before
   // that, an empty Home asks for it (HomeFollowsStart), since it's the one
-  // thing a new account can read with no setup. The store no-ops for a guest.
+  // thing a new account can read with no setup.
   // See docs/plans/FOLLOWS_LINKS_PLAN.md.
   //
   // Asked again on coming back to the tab too: Home is the PWA's start page and
@@ -675,8 +674,8 @@
   let connectedSaves = $derived(savedConnectionsStore.unseenFor(savesStore.articles));
   // Updates on saves the reader watches (stores/savedWatches.svelte.ts).
   let watchedSaves = $derived(savedWatchesStore.unseenFor(savesStore.articles));
-  // Unconditional: for a guest or a signed-out reader, load() is what clears
-  // the last account's news.
+  // Unconditional: for a signed-out reader, load() is what clears the last
+  // account's news.
   $effect(() => {
     void savedConnectionsStore.load();
     void savedWatchesStore.load();
@@ -919,7 +918,7 @@
   // happens. Only while the app is still hydrating: a later visit's stores are
   // already warm, and the live lanes are there on the first frame.
   const SNAPSHOT_HOLD_MS = 4000;
-  const snapshotOwner = auth.user?.did ?? (auth.isGuest ? 'guest' : null);
+  const snapshotOwner = auth.user?.did ?? null;
   const snapshot: HomeSnapshot | null =
     browser && snapshotOwner && (appManager.phase === 'idle' || appManager.phase === 'hydrating')
       ? readHomeSnapshot(snapshotOwner)
@@ -1125,7 +1124,7 @@
   // Write the snapshot whenever the live lanes settle on something new. Not
   // while anything is still loading: a lane missing only because its store
   // hasn't answered yet would be missing from the next cold start too.
-  let currentOwner = $derived(auth.user?.did ?? (auth.isGuest ? 'guest' : null));
+  let currentOwner = $derived(auth.user?.did ?? null);
   let liveSettled = $derived(
     cacheHydrated && !roomsStore.loading && !shelfStore.loading && !followLinksStore.loading
   );
@@ -1386,7 +1385,7 @@
            the Add dialog for everything else (follow, import, upload). The first
            run has its own, larger box, so not twice, and not before Home knows
            which it is (a new account's would show, then give way to the first
-           run's). Saving by link needs an account, so not for a guest. -->
+           run's). -->
       {#if auth.isAuthenticated && !isFirstRun && (libraryKnown || hasAnyLane || showSnapshot)}
         <div class="masthead-add">
           <SaveLinkPanel compact placeholder="Paste a link to save it" />
@@ -1402,9 +1401,6 @@
         </div>
       {/if}
     </div>
-
-    <!-- Renders itself only for a guest, and only until dismissed. -->
-    <GuestModeBanner />
 
     {#if showSnapshot}
       <!-- Last visit's lanes, until the live ones are in (see the cold-start
@@ -1448,9 +1444,7 @@
         onAddHandle={() => sidebarStore.openAddHandleModal()}
       />
     {:else}
-      <!-- In the reader's order (Customize). Highlights and the daily magazine work
-           from local data for a guest (the server half queues until sign-in), so
-           both surfaces show. Empty lanes render nothing. -->
+      <!-- In the reader's order (Customize). Empty lanes render nothing. -->
       {#each visibleSectionIds as id (id)}
         {@render homeSection(id)}
       {/each}

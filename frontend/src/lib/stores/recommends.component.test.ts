@@ -28,9 +28,6 @@ vi.mock('$lib/stores/auth.svelte', () => ({
     get user() {
       return authState.user;
     },
-    get isGuest() {
-      return false;
-    },
   },
 }));
 

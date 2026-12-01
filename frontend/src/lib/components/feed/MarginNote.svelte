@@ -17,9 +17,8 @@
     onSave: (note: string) => void;
     onClose: () => void;
     onRemove: () => void;
-    /** Absent for a guest (Margin is account-only). */
     onPublish?: () => void;
-    /** Take a published note private again. Absent for a guest. */
+    /** Take a published note private again. */
     onUnpublish?: () => void;
     onHover?: (hovering: boolean) => void;
     /** Gloss only: fold the note back up. */

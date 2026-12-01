@@ -99,7 +99,7 @@
   // What a room is, said once. The chrome already names the page, so the only
   // thing the top of the index owes a first-time visitor is the explanation —
   // and once it has been read it is pure chrome over the lists, so it goes
-  // away for good. Same idiom as GuestModeBanner; local by nature (a view
+  // away for good. Local by nature (a view
   // preference, not something worth a server round trip), and reading it can
   // throw outright in a locked-down private window.
   const INTRO_DISMISS_KEY = 'skyreader-rooms-intro-dismissed';
@@ -135,8 +135,8 @@
   // moment to re-sync the session cache.
   let dispatched: string | null = null;
   $effect(() => {
-    // Rooms is an account surface: the layout sends a guest or a signed-out
-    // visitor through sign-in (and back here), but that redirect and this
+    // Rooms is an account surface: the layout sends a signed-out visitor
+    // through sign-in (and back here), but that redirect and this
     // effect race on the first paint, and a room read without a session is a
     // 401 the api client treats as a dead session. Wait for the account.
     if (!auth.isAuthenticated) return;

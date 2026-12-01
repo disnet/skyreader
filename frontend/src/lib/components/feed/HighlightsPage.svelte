@@ -23,7 +23,6 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import { notificationsStore } from '$lib/stores/notifications.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
@@ -341,7 +340,7 @@
   // A Margin note is a record in the reader's own atproto repo, anchored on
   // the article's link, so it needs an account and a URL.
   function canPublish(row: HighlightLibraryRow): boolean {
-    return !row.isMargin && Boolean(row.source.url) && !auth.isGuest;
+    return !row.isMargin && Boolean(row.source.url);
   }
 
   // A pinned card has room for the pin and this menu only, so its menu also
@@ -385,7 +384,7 @@
       });
     }
     // Posted from the reader's own account: needs one, and a link to point at.
-    if (row.source.url && !auth.isGuest) {
+    if (row.source.url) {
       items.push({
         label: 'Post to Bluesky',
         icon: 'bluesky',
@@ -588,11 +587,8 @@
     </div>
   </header>
 
-  <!-- Sync with Margin, and what it's doing, where its highlights are. A guest
-       has no repo to sync with. -->
-  {#if !auth.isGuest}
-    <MarginSyncControl variant="bar" returnUrl="/highlights" />
-  {/if}
+  <!-- Sync with Margin, and what it's doing, where its highlights are. -->
+  <MarginSyncControl variant="bar" returnUrl="/highlights" />
 
   {#if rows.length === 0}
     <div class="empty-wrap">

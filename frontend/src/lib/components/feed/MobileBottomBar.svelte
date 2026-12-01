@@ -97,7 +97,7 @@
 
     <div class="bar-actions">
       <!-- Opens the Add modal (add/AddModal.svelte), which the sidebar renders
-           once for the whole app — guests get its sign-in view. -->
+           once for the whole app. -->
       <button
         class="bar-btn"
         class:active={sidebarStore.addModalTab !== null}
@@ -108,23 +108,21 @@
       >
         <Icon name="plus" size={20} />
       </button>
-      {#if !auth.isGuest}
-        <button
-          class="bar-btn"
-          onclick={onOpenNotifications}
-          aria-label={notificationsStore.unreadCount > 0
-            ? `Notifications, ${notificationsStore.unreadCount} unread`
-            : 'Notifications'}
-          title="Notifications"
-        >
-          <Icon name="bell" size={20} />
-          {#if notificationsStore.unreadCount > 0}
-            <span class="notif-count"
-              >{notificationsStore.unreadCount > 99 ? '99+' : notificationsStore.unreadCount}</span
-            >
-          {/if}
-        </button>
-      {/if}
+      <button
+        class="bar-btn"
+        onclick={onOpenNotifications}
+        aria-label={notificationsStore.unreadCount > 0
+          ? `Notifications, ${notificationsStore.unreadCount} unread`
+          : 'Notifications'}
+        title="Notifications"
+      >
+        <Icon name="bell" size={20} />
+        {#if notificationsStore.unreadCount > 0}
+          <span class="notif-count"
+            >{notificationsStore.unreadCount > 99 ? '99+' : notificationsStore.unreadCount}</span
+          >
+        {/if}
+      </button>
       {#if fullTextSearch}
         <button
           class="bar-btn"

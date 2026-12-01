@@ -53,13 +53,11 @@ describe('loadStoredBody', () => {
     const a = article();
     fetchItemBody.mockResolvedValueOnce({ content: '<p>full</p>' });
 
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: false })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'found',
       content: '<p>full</p>',
     });
-    expect(fetchItemBody).toHaveBeenCalledWith('https://feed.example/rss', a.guid, {
-      guest: false,
-    });
+    expect(fetchItemBody).toHaveBeenCalledWith('https://feed.example/rss', a.guid);
     expect(rows.get(a.id!)?.content).toBe('<p>full</p>');
   });
 
@@ -67,10 +65,10 @@ describe('loadStoredBody', () => {
     const a = article();
     fetchItemBody.mockRejectedValueOnce(new ApiError('Not found', 404));
 
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: true })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'missing',
     });
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: true })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'missing',
     });
     expect(fetchItemBody).toHaveBeenCalledTimes(1);
@@ -82,10 +80,10 @@ describe('loadStoredBody', () => {
     fetchItemBody.mockRejectedValueOnce(new Error('offline'));
     fetchItemBody.mockResolvedValueOnce({ content: '<p>later</p>' });
 
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: false })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'unavailable',
     });
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: false })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'found',
       content: '<p>later</p>',
     });
@@ -96,10 +94,10 @@ describe('loadStoredBody', () => {
     fetchItemBody.mockRejectedValueOnce(new ApiError('Too many requests', 429));
     fetchItemBody.mockResolvedValueOnce({ content: '<p>after</p>' });
 
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: true })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'unavailable',
     });
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: true })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'found',
       content: '<p>after</p>',
     });
@@ -110,8 +108,8 @@ describe('loadStoredBody', () => {
     fetchItemBody.mockResolvedValueOnce({ content: '<p>once</p>' });
 
     const [first, second] = await Promise.all([
-      loadStoredBody(a, 'https://feed.example/rss', { guest: false }),
-      loadStoredBody(a, 'https://feed.example/rss', { guest: false }),
+      loadStoredBody(a, 'https://feed.example/rss'),
+      loadStoredBody(a, 'https://feed.example/rss'),
     ]);
     expect(first).toEqual({ status: 'found', content: '<p>once</p>' });
     expect(second).toEqual(first);
@@ -130,9 +128,9 @@ describe('prefetchStoredBody', () => {
     const a = article();
     fetchItemBody.mockResolvedValueOnce({ content: '<p>ahead</p>' });
 
-    expect(await prefetchStoredBody(a, 'https://feed.example/rss', { guest: false })).toBe('found');
+    expect(await prefetchStoredBody(a, 'https://feed.example/rss')).toBe('found');
     expect(rows.get(a.id!)?.content).toBe('<p>ahead</p>');
-    expect(await loadStoredBody(a, 'https://feed.example/rss', { guest: false })).toEqual({
+    expect(await loadStoredBody(a, 'https://feed.example/rss')).toEqual({
       status: 'found',
       content: '<p>ahead</p>',
     });
@@ -141,14 +139,12 @@ describe('prefetchStoredBody', () => {
 
   it('holds a body with no row to live in until the open', async () => {
     const orphan = { id: undefined, guid: 'no-row', subscriptionId: 9 };
-    fetchItemBody.mockResolvedValueOnce({ content: '<p>guest</p>' });
+    fetchItemBody.mockResolvedValueOnce({ content: '<p>orphan</p>' });
 
-    expect(await prefetchStoredBody(orphan, 'https://feed.example/rss', { guest: true })).toBe(
-      'found'
-    );
-    expect(await loadStoredBody(orphan, 'https://feed.example/rss', { guest: true })).toEqual({
+    expect(await prefetchStoredBody(orphan, 'https://feed.example/rss')).toBe('found');
+    expect(await loadStoredBody(orphan, 'https://feed.example/rss')).toEqual({
       status: 'found',
-      content: '<p>guest</p>',
+      content: '<p>orphan</p>',
     });
     expect(fetchItemBody).toHaveBeenCalledTimes(1);
   });
@@ -165,9 +161,7 @@ describe('prefetchStoredBody', () => {
     });
 
     const results = await Promise.all(
-      Array.from({ length: 6 }, () =>
-        prefetchStoredBody(article(), 'https://feed.example/rss', { guest: false })
-      )
+      Array.from({ length: 6 }, () => prefetchStoredBody(article(), 'https://feed.example/rss'))
     );
     expect(results).toEqual(Array(6).fill('found'));
     expect(peak).toBe(2);
@@ -176,12 +170,8 @@ describe('prefetchStoredBody', () => {
   it('pauses after a failure instead of hammering the endpoint', async () => {
     fetchItemBody.mockRejectedValueOnce(new ApiError('Too many requests', 429));
 
-    expect(await prefetchStoredBody(article(), 'https://feed.example/rss', { guest: true })).toBe(
-      'unavailable'
-    );
-    expect(await prefetchStoredBody(article(), 'https://feed.example/rss', { guest: true })).toBe(
-      'skipped'
-    );
+    expect(await prefetchStoredBody(article(), 'https://feed.example/rss')).toBe('unavailable');
+    expect(await prefetchStoredBody(article(), 'https://feed.example/rss')).toBe('skipped');
     expect(fetchItemBody).toHaveBeenCalledTimes(1);
   });
 });

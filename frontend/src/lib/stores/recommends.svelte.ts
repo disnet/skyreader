@@ -59,7 +59,7 @@ function createRecommendsStore() {
   /** Pull the reader's recommends from the server (the cross-device truth). */
   async function load(): Promise<void> {
     const did = claim();
-    if (!did || auth.isGuest) return;
+    if (!did) return;
     try {
       const { recommends } = await api.getRecommends();
       if (owner !== did) return;

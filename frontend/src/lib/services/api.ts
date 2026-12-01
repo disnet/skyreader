@@ -707,13 +707,6 @@ export interface TimelineFeedHealth {
   lastFetchedAt?: number;
 }
 
-export interface StarterChannel {
-  key: string;
-  name: string;
-  description: string;
-  feeds: Array<{ feedUrl: string; title: string; siteUrl: string }>;
-}
-
 export interface ExtractedArticle {
   title: string | null;
   author: string | null;
@@ -1079,30 +1072,11 @@ class ApiClient {
   /**
    * A long item's full body, stored out-of-row at ingest because it exceeded the
    * archive's inline cap (backend routes/item-bodies.ts). 404s (ApiError) when
-   * the archive holds no copy. Guests use the rate-limited guest twin; it's the
-   * same public archive content the guest timeline serves.
+   * the archive holds no copy.
    */
-  async fetchItemBody(
-    feedUrl: string,
-    guid: string,
-    options: { guest: boolean }
-  ): Promise<{ content: string }> {
+  async fetchItemBody(feedUrl: string, guid: string): Promise<{ content: string }> {
     const params = new URLSearchParams({ feed_url: feedUrl, guid });
-    return this.fetch(`/api/${options.guest ? 'guest' : 'v2'}/items/body?${params}`);
-  }
-
-  async fetchGuestTimeline(
-    feedUrls: string[],
-    params: { since_seq?: number; generation?: string; limit?: number; cold_offset?: number }
-  ): Promise<TimelineResponse> {
-    return this.fetch('/api/guest/timeline', {
-      method: 'POST',
-      body: JSON.stringify({ feedUrls, ...params }),
-    });
-  }
-
-  async getStarterFeeds(): Promise<{ channels: StarterChannel[] }> {
-    return this.fetch('/api/guest/starter-feeds');
+    return this.fetch(`/api/v2/items/body?${params}`);
   }
 
   async fetchFeedsBatchV2(
@@ -1407,24 +1381,12 @@ class ApiClient {
 
   // Network-wide article mentions (Phase 5) — per-lane breakdown of who across
   // the Atmosphere referenced these URLs. Best-effort adornment; degrades to
-  // empty per URL. The guest twin answers from the same handler without a
-  // session (the data is public either way); callers pick by whether they have
-  // one, since the /api/v2 path 401s without.
+  // empty per URL.
   async fetchArticleMentions(
     urls: string[],
     docUris?: Record<string, string>
   ): Promise<{ items: ArticleMentions[] }> {
     return this.fetch('/api/v2/mentions', {
-      method: 'POST',
-      body: JSON.stringify({ urls, ...(docUris ? { docUris } : {}) }),
-    });
-  }
-
-  async fetchGuestArticleMentions(
-    urls: string[],
-    docUris?: Record<string, string>
-  ): Promise<{ items: ArticleMentions[] }> {
-    return this.fetch('/api/guest/mentions', {
       method: 'POST',
       body: JSON.stringify({ urls, ...(docUris ? { docUris } : {}) }),
     });
@@ -1444,33 +1406,12 @@ class ApiClient {
     });
   }
 
-  async fetchGuestMentionLaneItems(
-    url: string,
-    lane: string,
-    docUri?: string
-  ): Promise<{ entries: MentionLaneEntry[]; sembleContext?: SembleContext }> {
-    return this.fetch('/api/guest/mention-lane', {
-      method: 'POST',
-      body: JSON.stringify({ url, lane, ...(docUri ? { docUri } : {}) }),
-    });
-  }
-
   // What other readers highlighted in this article, from Margin's public records
-  // through the proxy's cache. Public either way; the guest twin exists because
-  // the /api/v2 path is session-gated (see fetchArticleMentions).
+  // through the proxy's cache.
   async fetchCommunityHighlights(
     url: string
   ): Promise<{ notes: CommunityHighlightNote[]; capped: boolean }> {
     return this.fetch('/api/v2/margin-highlights', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    });
-  }
-
-  async fetchGuestCommunityHighlights(
-    url: string
-  ): Promise<{ notes: CommunityHighlightNote[]; capped: boolean }> {
-    return this.fetch('/api/guest/margin-highlights', {
       method: 'POST',
       body: JSON.stringify({ url }),
     });
@@ -1737,8 +1678,8 @@ class ApiClient {
     props?: Record<string, unknown>;
     updatedAt?: number;
     // 'merge' unions highlights into what the account already holds instead of
-    // replacing the array. Only for writes made in guest mode — see
-    // syncHighlightsToBackend.
+    // replacing the array. Only on highlight writes queued in the retired guest
+    // mode, which drain into the account on its first sign-in.
     mode?: 'replace' | 'merge';
   }): Promise<{ success: boolean }> {
     return this.fetch('/api/labels', {

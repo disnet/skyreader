@@ -21,15 +21,8 @@ function createLinkPostContentStore() {
   let entries = $state<Map<string, Entry>>(new Map());
 
   // Fetch the full article for `url`. No-op if it's already loading or loaded,
-  // or if there's no session.
-  //
-  // Extraction is account-only, and deliberately so: /api/extract steers the
-  // proxy into fetching a caller-named URL, which is exactly the thing
-  // routes/guest.ts refuses to expose without an account. So this isn't a
-  // gate worth routing around the way the mention lookups were — a guest reads
-  // the RSS body, the same bargain their saves already make. Returning before
-  // the map is touched also keeps `isFetching` false, so no spinner is raised
-  // for a fetch that will never happen.
+  // or if there's no session. Returning before the map is touched keeps
+  // `isFetching` false, so no spinner is raised for a fetch that never happens.
   //
   // Calling anyway costs more than a wasted 401: the api client answers one by
   // probing /api/auth/me, which 401s too and logs "Session expired or invalid,

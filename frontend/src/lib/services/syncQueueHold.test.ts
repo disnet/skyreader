@@ -2,7 +2,7 @@
 // the queue 'held' against the departing DID so an involuntary logout stops
 // destroying unsynced highlights, saves and read positions (see db.ts). Held
 // entries must then be invisible to the live library — otherwise the previous
-// account's writes merge into a guest's, or shield rows from a snapshot
+// account's writes merge into another's, or shield rows from a snapshot
 // replace, which is exactly the leak the hold was meant to avoid.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncQueueEntry } from './db';

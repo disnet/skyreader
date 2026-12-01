@@ -15,7 +15,6 @@ import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
 import { urlKey } from '$lib/utils/urlKey';
 import { syncQueue, SAVED_DELETE_BATCH, type SavedPayload } from '$lib/services/sync-queue';
 import { syncStore } from './sync.svelte';
-import { auth } from './auth.svelte';
 import { extractArticle } from '$lib/services/extract';
 import { loadStoredBody } from '$lib/services/itemBody';
 import { subscriptionsStore } from './subscriptions.svelte';
@@ -35,19 +34,14 @@ import { documentBody } from '$lib/utils/documentBody';
 import { createBodyBatcher } from '$lib/utils/bodyBatcher';
 import type { Article, SavedItem, SavedMetadataEdit } from '$lib/types';
 
-/**
- * Whether save writes/reads can reach the backend at all.
- *
- * A guest has no account, so every mutation takes the offline branch: the save
- * is written to IndexedDB and the server-bound half is queued. That queue is
- * also the migration — signing in flushes it to the new account through the
- * ordinary sync run, the same way itemLabels migrates read state. Guest saves
- * keep the RSS body (extraction is session-gated), matching an offline save.
- */
 type StoredBodyRef = Pick<Article, 'id' | 'guid' | 'subscriptionId'>;
 
+/**
+ * Whether save writes/reads can reach the backend at all. Offline, the save is
+ * written to IndexedDB and the server-bound half is queued.
+ */
 function canReachBackend(): boolean {
-  return syncStore.isOnline && !auth.isGuest;
+  return syncStore.isOnline;
 }
 
 // Derive a word count from the best available body text, returning null when
@@ -687,16 +681,12 @@ function createSavesStore() {
     try {
       // Load from local cache first. The in-memory list is kept "light" (no
       // body); IndexedDB retains the full rows. The cache path returns early for
-      // a guest and for an unchanged backed snapshot, so it sorts the same way
-      // the server paths below do.
+      // an unchanged backed snapshot, so it sorts the same way the server paths
+      // below do.
       const cached = await readCache(removedDuringLoad);
       const cachedByRkey = new Map(cached.map((c) => [c.rkey, c]));
       const baseline = new Set(articles.map((a) => a.rkey));
       const firstLoad = cached.length === 0;
-
-      // A guest's saves live only in this browser: the cache IS the list, and
-      // there is no backend to reconcile against (the list endpoint would 401).
-      if (auth.isGuest) return;
 
       // Keep the cached text within its budget before fetching any more.
       await trimBodies(cached);
@@ -744,13 +734,13 @@ function createSavesStore() {
         // why it replaces rather than merges — an item removed in Semble or
         // Margin has to disappear here too. It is NOT authoritative about saves
         // that have never been sent: anything still in the queue is invisible
-        // to the collection by definition. Dropping those rows made a guest's
-        // saves vanish on the first authenticated boot (load() runs before the
-        // queue drains) until a later poll brought them back.
+        // to the collection by definition. Dropping those rows made queued saves
+        // vanish (load() runs before the queue drains) until a later poll
+        // brought them back.
         //
         // Keyed on the queue rather than on load order, so it holds whatever
-        // order the boot happens to take, and covers the plain offline-account
-        // case as well as sign-in from guest mode.
+        // order the boot happens to take: an offline account's saves, and a
+        // retired guest library carried in on its first sign-in.
         const snapshotKeys = new Set(snapshot.map((a) => a.rkey));
         const pendingRkeys = await syncQueue.pendingSavedRkeys();
         const unsent = cached.filter((c) => pendingRkeys.has(c.rkey) && !snapshotKeys.has(c.rkey));
@@ -1086,7 +1076,7 @@ function createSavesStore() {
    */
   async function uploadFile(file: File, kind: 'pdf' | 'epub'): Promise<SavedItem> {
     if (!canReachBackend()) {
-      throw new Error(auth.isGuest ? 'Uploading a file needs an account.' : 'You are offline.');
+      throw new Error('You are offline.');
     }
     saving = true;
     error = null;
@@ -1225,9 +1215,7 @@ function createSavesStore() {
           // leaves the other (or the row's own body) to save.
           const [stored, extraction] = await Promise.allSettled([
             storedBodyRef
-              ? loadStoredBody(storedBodyRef.ref, storedBodyRef.feedUrl, {
-                  guest: auth.isGuest,
-                })
+              ? loadStoredBody(storedBodyRef.ref, storedBodyRef.feedUrl)
               : Promise.resolve(null),
             // No URL, nothing to extract: an emailed newsletter is its own article.
             article.url ? extractArticle(article.url) : Promise.resolve(null),
@@ -1317,8 +1305,8 @@ function createSavesStore() {
           return savedItem;
         }
       } else {
-        // Offline or guest: queue the API call with the RSS body. Extraction
-        // needs the network (and a session), and the queue replays the save
+        // Offline: queue the API call with the RSS body. Extraction needs the
+        // network, and the queue replays the save
         // directly via the API (not this path), so these saves keep the RSS
         // body rather than the extracted one.
         await syncQueue.enqueue('create', 'saved', article.guid, {
@@ -1755,8 +1743,7 @@ function createSavesStore() {
     if (!feedUrl) return null;
     const stored = await loadStoredBody(
       { id: row.id, guid, subscriptionId: row.subscriptionId },
-      feedUrl,
-      { guest: auth.isGuest }
+      feedUrl
     );
     return stored.status === 'found' ? stored.content : null;
   }
@@ -1787,7 +1774,6 @@ function createSavesStore() {
       // batch error, a backed stub awaiting extraction) the body never lands and
       // the incremental refresh won't revisit an already-cached row. Fetch it on
       // demand here as a self-healing fallback, and cache it so the next open is local.
-      // A guest's saves have no server copy to fall back to.
       if (canReachBackend()) {
         // A failed fetch must not skip the local feed-body fallback below. A
         // list's many asks (`fromList`: cards, the magazine) share batched

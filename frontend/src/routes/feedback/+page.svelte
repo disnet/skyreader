@@ -452,7 +452,7 @@
 
 <svelte:head><title>Feedback - Skyreader</title></svelte:head>
 
-{#if auth.isInApp}
+{#if auth.isAuthenticated}
   <StaticPageChrome title="Feedback" />
 {/if}
 

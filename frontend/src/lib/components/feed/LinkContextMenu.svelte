@@ -104,7 +104,7 @@
     }
   });
 
-  let canSave = $derived(!!webUrl && !auth.isGuest);
+  let canSave = $derived(!!webUrl);
   let alreadySaved = $derived(canSave && savesStore.isSaved(url));
   let saving = $derived(canSave && !alreadySaved && pendingSaves.has(url));
   // Not for a link back to the article it sits in (a footer permalink): that's
@@ -599,8 +599,6 @@
     </div>
 
     {#if canSave}
-      <!-- A URL save runs server-side extraction, and Semble/Margin write to the
-         reader's own repo — both need a session, so guests don't see them. -->
       <div class="menu-group">
         {#if canOpenSave}
           <button class="menu-item" role="menuitem" onclick={handleOpenInReader}>

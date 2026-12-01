@@ -525,7 +525,7 @@
   }
 
   async function handleVisibilityChange() {
-    if (document.visibilityState === 'visible' && auth.isInApp) {
+    if (document.visibilityState === 'visible' && auth.isAuthenticated) {
       // Check if data is actually stale using persisted lastRefreshAt
       if (appManager.isStale(STALE_THRESHOLD_MS)) {
         console.log('Data is stale, refreshing...');
@@ -547,7 +547,7 @@
   // reuses an answer for a few minutes, and a "no permission" one for the
   // session, so this costs nothing per navigation.
   $effect(() => {
-    if (mode === 'linkblog' || !auth.isAuthenticated || auth.isGuest) return;
+    if (mode === 'linkblog' || !auth.isAuthenticated) return;
     untrack(() => void followLinksStore.load());
   });
 
@@ -572,7 +572,7 @@
       feedViewStore.effectiveFilters.sourceMode === 'all'
   );
   let askAboutFollows = $derived(
-    isEverything && auth.isAuthenticated && !auth.isGuest && followLinksStore.askPending
+    isEverything && auth.isAuthenticated && followLinksStore.askPending
   );
 
   async function handleRefreshWithToast() {
@@ -600,9 +600,8 @@
     // checks for items itself.
     keyboardShortcuts.register();
 
-    if (auth.isInApp) {
-      // Use the new centralized app initialization (guests included: the guest
-      // branch hydrates and refreshes only the reading stores).
+    if (auth.isAuthenticated) {
+      // Use the new centralized app initialization.
       await appManager.initialize();
     }
 
@@ -725,7 +724,7 @@
 
 <EditFeedModal open={editModalOpen} subscription={editingSubscription} onclose={closeEditModal} />
 
-{#if !auth.isAuthenticated && !auth.isGuest}
+{#if !auth.isAuthenticated}
   <WelcomePage />
 {:else}
   <!-- Lift any floating action bar above the fixed mobile nav while it's visible;

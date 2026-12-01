@@ -9,7 +9,7 @@
 // shows it until the live lanes are ready, then swaps to them; the two are
 // normally the same, so the swap doesn't show.
 //
-// Per account (a guest under `guest`), and removed with the rest of the local
+// Per account, and removed with the rest of the local
 // library (clearAllData), since it holds the titles of what this reader saved.
 
 import type { IconName } from '$lib/components/Icon.svelte';
