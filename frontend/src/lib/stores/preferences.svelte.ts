@@ -1,3 +1,4 @@
+import { feedsVisitStore } from './feedsVisit.svelte';
 import { browser } from '$app/environment';
 import { auth } from '$lib/stores/auth.svelte';
 import { api } from '$lib/services/api';
@@ -505,6 +506,7 @@ function createPreferencesStore() {
       if (countsStarted === unreadCountsGeneration && typeof settings.unreadCounts === 'boolean') {
         state.unreadCounts = settings.unreadCounts;
       }
+      if (settings.feedsVisit) feedsVisitStore.adopt(settings.feedsVisit);
       save();
     } catch (err) {
       console.error('Failed to load account settings:', err);

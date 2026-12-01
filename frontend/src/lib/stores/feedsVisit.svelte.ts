@@ -1,22 +1,33 @@
 import { auth } from './auth.svelte';
-import { NO_VISITS, parseVisitState, touchVisit, type VisitState } from '$lib/utils/lastVisit';
+import { api } from '$lib/services/api';
+import {
+  fresherVisit,
+  NO_VISITS,
+  parseVisitState,
+  touchVisit,
+  type VisitState,
+} from '$lib/utils/lastVisit';
 
 /**
  * When the reader last looked at Feeds, for "new since your last visit": the
  * line in the list (`marker`) and the sidebar's dot (posts since `lastSeen`).
  * The quiet stand-in for unread counts, so it shows only while those are off.
  *
- * Per device, per account, in localStorage: a visit happens on one screen, and
- * a number of the server's would only be another count to keep up with.
+ * One state for the account, so a look on the phone counts on the laptop: the
+ * server keeps the fresher copy (`feedsVisit` in /api/settings), and every copy
+ * here merges by the newest `lastSeen`. localStorage holds this device's copy,
+ * so the line is there at first paint, before the server answers.
  */
 
-function storageKey(did: string): string {
-  return `skyreader-feeds-visit:${did}`;
-}
+const STORAGE_PREFIX = 'skyreader-feeds-visit:';
+/** How often a visit's progress goes to the server; its start and end always do. */
+const PUSH_EVERY_MS = 5 * 60 * 1000;
+/** How often to ask the server whether another device has looked since. */
+const PULL_EVERY_MS = 60 * 1000;
 
 function readStored(did: string): VisitState {
   try {
-    const raw = localStorage.getItem(storageKey(did));
+    const raw = localStorage.getItem(STORAGE_PREFIX + did);
     return raw ? parseVisitState(JSON.parse(raw)) : NO_VISITS;
   } catch {
     return NO_VISITS;
@@ -25,19 +36,44 @@ function readStored(did: string): VisitState {
 
 function writeStored(did: string, state: VisitState) {
   try {
-    localStorage.setItem(storageKey(did), JSON.stringify(state));
+    localStorage.setItem(STORAGE_PREFIX + did, JSON.stringify(state));
   } catch {
-    // Private mode or a full quota: the line still works for this tab.
+    // Private mode or a full quota: the server and this tab still have it.
   }
 }
 
 function createFeedsVisitStore() {
   // A plain cache (reading it mustn't write state, since getters run inside
-  // deriveds); `version` is what makes a touch reach them.
+  // deriveds). Two signals, so a touch that only moves `lastSeen` (every minute
+  // while Feeds is in use) doesn't re-run what reads the marker.
   const cache = new Map<string, VisitState>();
-  let version = $state(0);
+  let markerVersion = $state(0);
+  let seenVersion = $state(0);
+  let listening = false;
+  let pushed: VisitState = NO_VISITS;
+  let lastPushAt = 0;
+  let lastPullAt = 0;
+  /** When this device last heard the account's copy. */
+  let syncedAt = 0;
+  let pulling: Promise<void> | null = null;
+
+  function listen() {
+    if (listening || typeof window === 'undefined') return;
+    listening = true;
+    // Another tab looked at Feeds: take its copy.
+    window.addEventListener('storage', (e) => {
+      if (!e.key?.startsWith(STORAGE_PREFIX)) return;
+      const did = e.key.slice(STORAGE_PREFIX.length);
+      set(did, fresherVisit(cache.get(did) ?? NO_VISITS, readStored(did)), false);
+    });
+    // Back from elsewhere: another device may have looked meanwhile.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void pull();
+    });
+  }
 
   function current(did: string): VisitState {
+    listen();
     let state = cache.get(did);
     if (!state) {
       state = readStored(did);
@@ -46,31 +82,105 @@ function createFeedsVisitStore() {
     return state;
   }
 
+  function set(did: string, next: VisitState, persist = true) {
+    const before = cache.get(did);
+    cache.set(did, next);
+    if (persist) writeStored(did, next);
+    if (before?.marker !== next.marker) markerVersion++;
+    if (before?.lastSeen !== next.lastSeen) seenVersion++;
+  }
+
   function read(): VisitState {
-    void version;
     const did = auth.user?.did;
     return did ? current(did) : NO_VISITS;
+  }
+
+  function push(state: VisitState, force: boolean) {
+    if (state.lastSeen === null) return;
+    const now = Date.now();
+    const due = force || state.marker !== pushed.marker || now - lastPushAt >= PUSH_EVERY_MS;
+    if (!due || state.lastSeen === pushed.lastSeen) return;
+    pushed = state;
+    lastPushAt = now;
+    api
+      .updateSettings({ feedsVisit: { marker: state.marker, lastSeen: state.lastSeen } })
+      .catch(() => {
+        // Offline or refused: the next push carries it.
+        pushed = NO_VISITS;
+      });
+  }
+
+  /** Take the account's copy when it's fresher than this device's. */
+  function adopt(server: VisitState) {
+    const did = auth.user?.did;
+    if (!did) return;
+    syncedAt = Date.now();
+    const local = current(did);
+    const next = fresherVisit(local, parseVisitState(server));
+    if (next !== local) set(did, next);
+  }
+
+  /** Ask the server for the account's copy, at most once a minute. */
+  function pull(): Promise<void> {
+    if (!auth.user?.did) return Promise.resolve();
+    if (pulling) return pulling;
+    if (Date.now() - lastPullAt < PULL_EVERY_MS) return Promise.resolve();
+    lastPullAt = Date.now();
+    pulling = api
+      .getSettings()
+      .then((s) => {
+        if (s.feedsVisit) adopt(s.feedsVisit);
+      })
+      .catch(() => {})
+      .finally(() => {
+        pulling = null;
+      });
+    return pulling;
+  }
+
+  function touch(now = Date.now(), flush = false) {
+    const did = auth.user?.did;
+    if (!did) return;
+    // Another tab may have written since this one read: start from the fresher copy.
+    const next = touchVisit(fresherVisit(current(did), readStored(did)), now);
+    set(did, next);
+    push(next, flush);
   }
 
   return {
     /** Where the list's line goes: when the previous visit ended. */
     get marker(): number | null {
+      void markerVersion;
       return read().marker;
     },
-    /** The last moment Feeds was looked at. */
+    /** The last moment Feeds was looked at, on any device. */
     get lastSeen(): number | null {
+      void seenVersion;
       return read().lastSeen;
     },
-    /** Feeds is on screen now. Call it from an event or an untracked effect. */
-    touch(now = Date.now()) {
+    adopt,
+    pull,
+    /**
+     * Feeds is being looked at now. `flush` sends it to the server at once (a
+     * visit's end); otherwise it goes at a visit's start and every few minutes.
+     * Call it from an event, an untracked effect or setup.
+     */
+    touch,
+    /**
+     * Feeds was opened: start or continue the visit. When this device heard the
+     * account's copy lately (at boot, say) that's at once, so the line is in place
+     * at first paint; otherwise after asking, so a look on another device since
+     * isn't mistaken for a long absence.
+     */
+    arrive() {
+      if (!auth.user?.did) return;
+      if (Date.now() - syncedAt < 2 * PULL_EVERY_MS) touch();
+      else void pull().then(() => touch());
+    },
+    /** Send this device's copy now, without counting a look (a visit's end). */
+    flush() {
       const did = auth.user?.did;
-      if (!did) return;
-      const state = current(did);
-      const next = touchVisit(state, now);
-      if (next.marker === state.marker && next.lastSeen === state.lastSeen) return;
-      cache.set(did, next);
-      writeStored(did, next);
-      version++;
+      if (did) push(current(did), true);
     },
   };
 }

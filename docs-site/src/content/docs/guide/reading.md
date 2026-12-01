@@ -44,7 +44,7 @@ Items you scroll past can be marked read automatically (a toggle in **Settings â
 
 The numbers beside **Feeds**, each source and each channel count what you haven't read. If you'd rather not keep score, choose **Hide unread counts** under **Filter** (on a phone, **View options**), or right-click **Feeds** in the sidebar (long-press on a touch screen) and choose it there. It's also **Show unread counts** in **Settings â†’ Reading**. Either way, the numbers go from the sidebar, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
-With the numbers off, Feeds shows what's new another way. Come back after a while away and a line marked **Last visit** sits in the list where you left off: everything above it was posted since. While you're elsewhere, a small dot beside **Feeds** in the sidebar says something unread has arrived since you last looked. Both count from when you last had Feeds open on this device, and the line shows in Feeds itself, newest first.
+With the numbers off, Feeds shows what's new another way. Come back after a while away and a line marked **Last visit** sits in the list where you left off: everything above it was posted since. While you're elsewhere, a small dot beside **Feeds** in the sidebar says something unread has arrived since you last looked. Both count from when you last had Feeds open, on any of your devices, and the line shows in Feeds itself, newest first.
 
 ### Making a channel
 

@@ -32,7 +32,8 @@
   import { getDocumentEffectiveUrl } from '$lib/utils/linkPost';
   import { countWork } from '$lib/utils/workCounters';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
-  import { lastVisitLineIndex, riverItemTime } from '$lib/utils/lastVisit';
+  import { IDLE_MS, isFeedsHome, lastVisitLineIndex, riverItemTime } from '$lib/utils/lastVisit';
+  import { page } from '$app/state';
   import { formatRelativeTime } from '$lib/utils/date';
 
   // An article card's read state. Each card re-evaluates it only when its own
@@ -80,30 +81,68 @@
 
   // New since your last visit: with unread counts off, Feeds marks where the
   // reader left off with a line instead of a number (utils/lastVisit.ts). Only in
-  // Feeds itself, newest first, where "above the line" means "since then".
+  // Feeds itself, newest first, where "above the line" means "since then". Feeds
+  // is told by the URL: the store's filters outlive this list, and the page
+  // applies a new URL's after this mounts.
+  let onFeeds = $derived(isFeedsHome(page.url));
   let visitLine = $derived.by((): number | null => {
-    if (preferences.showUnreadCounts || !feedViewStore.isEverythingView) return null;
+    if (preferences.showUnreadCounts || !onFeeds || !feedViewStore.isEverythingView) return null;
     if (feedViewStore.currentSortOrder !== 'newest') return null;
     const marker = feedsVisitStore.marker;
     if (marker === null) return null;
     return lastVisitLineIndex(feedViewStore.currentItems.map(riverItemTime), marker);
   });
+  let visitLabel = $derived.by(() => {
+    const marker = feedsVisitStore.marker;
+    return marker === null ? '' : `Last visit · ${formatRelativeTime(marker)}`;
+  });
 
-  // Looking at Feeds is the visit: while it's on screen, keep `lastSeen` current,
-  // so coming back after a while draws the line where this visit ended.
-  let onFeeds = $derived(feedViewStore.isEverythingView);
+  // Looking at Feeds is the visit: on arrival, whenever it comes back into view,
+  // and every minute while someone is using it (a window left open overnight
+  // isn't being looked at), so coming back after a while draws the line where
+  // this visit ended. The first touch is made before the list first paints, so
+  // the line doesn't jump into place.
+  if (isFeedsHome(page.url)) feedsVisitStore.arrive();
+  let lastInput = Date.now();
   $effect(() => {
     if (!onFeeds) return;
-    const touch = () => {
-      if (document.visibilityState === 'visible') untrack(() => feedsVisitStore.touch());
+    const visible = () => document.visibilityState === 'visible';
+    const touch = () => untrack(() => feedsVisitStore.touch());
+    const onInput = () => (lastInput = Date.now());
+    const tickActive = () => {
+      if (visible() && Date.now() - lastInput < IDLE_MS) touch();
     };
-    touch();
-    const timer = setInterval(touch, 60_000);
-    document.addEventListener('visibilitychange', touch);
+    const onVisibility = () => {
+      if (visible()) {
+        lastInput = Date.now();
+        // Another device may have looked meanwhile: hear about it first.
+        void feedsVisitStore.pull().then(touch);
+      } else {
+        endVisit();
+      }
+    };
+    // The end of a visit: counted as a look only if someone was using it.
+    const endVisit = () =>
+      untrack(() =>
+        Date.now() - lastInput < IDLE_MS
+          ? feedsVisitStore.touch(Date.now(), true)
+          : feedsVisitStore.flush()
+      );
+    lastInput = Date.now();
+    // Arriving from a channel or a source, where this list stayed mounted.
+    untrack(() => feedsVisitStore.arrive());
+    const timer = setInterval(tickActive, 60_000);
+    const inputs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
+    // Capture: the list scrolls in its own element, and scroll doesn't bubble.
+    for (const type of inputs)
+      window.addEventListener(type, onInput, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      touch();
+      // Leaving Feeds is the end of the visit.
+      if (visible()) endVisit();
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', touch);
+      for (const type of inputs) window.removeEventListener(type, onInput, { capture: true });
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   });
 
@@ -350,9 +389,9 @@
         )
       : undefined}
     {@const more = moreFrom(displayItem)}
-    {#if index === visitLine && feedsVisitStore.marker !== null}
-      <div class="visit-line" role="separator">
-        <span>Last visit · {formatRelativeTime(feedsVisitStore.marker)}</span>
+    {#if index === visitLine}
+      <div class="visit-line" role="separator" aria-label={visitLabel}>
+        <span>{visitLabel}</span>
       </div>
     {/if}
     <div class="article-item-anchor" bind:this={articleElements[index]}>

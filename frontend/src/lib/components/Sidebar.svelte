@@ -16,6 +16,7 @@
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
+  import { socialStore } from '$lib/stores/social.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
@@ -43,6 +44,8 @@
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
+  import { arrivedSince, isFeedsHome } from '$lib/utils/lastVisit';
+  import { shownByContentLabels } from '$lib/utils/contentLabels';
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { canUseSearch } from '$lib/utils/search';
   import { searchStore } from '$lib/stores/search.svelte';
@@ -131,11 +134,22 @@
   // has arrived since the reader last looked (stores/feedsVisit.svelte.ts). Not
   // while Feeds is open: being there is the looking.
   let newSinceVisit = $derived.by(() => {
-    if (showCounts || currentFilter().type === 'all') return false;
+    if (showCounts || isFeedsHome($page.url)) return false;
     const since = feedsVisitStore.lastSeen;
     if (since === null) return false;
-    return articlesStore.allArticles.some(
-      (a) => new Date(a.publishedAt).getTime() > since && !itemLabelsStore.isRead(a.guid)
+    const now = Date.now();
+    if (
+      articlesStore.allArticles.some(
+        (a) => arrivedSince(a, since, now) && !itemLabelsStore.isRead(a.guid)
+      )
+    ) {
+      return true;
+    }
+    return socialStore.documents.some(
+      (d) =>
+        arrivedSince(d, since, now) &&
+        shownByContentLabels(d.labels, preferences.contentLabels) &&
+        !itemLabelsStore.isSocialRead(d.recordUri)
     );
   });
 

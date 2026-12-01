@@ -9,6 +9,16 @@ import { savedAtMs } from '$lib/utils/savedPile';
 /** Time away from Feeds after which coming back counts as a new visit. */
 export const VISIT_GAP_MS = 30 * 60 * 1000;
 
+/** How long without input before a visible Feeds tab stops counting as being looked at. */
+export const IDLE_MS = 5 * 60 * 1000;
+
+/**
+ * How late a post can reach this device and still count as new: the crawler can
+ * pick a post up after its date, but a feed's back catalogue (a source added on
+ * another device) arrives with old dates and isn't news.
+ */
+export const LATE_ARRIVAL_MS = 24 * 60 * 60 * 1000;
+
 export interface VisitState {
   /** When the previous visit ended: the line in the list. Null before a second visit. */
   marker: number | null;
@@ -23,6 +33,39 @@ export function parseVisitState(value: unknown): VisitState {
   const v = value as Record<string, unknown>;
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
   return { marker: num(v.marker), lastSeen: num(v.lastSeen) };
+}
+
+/** The fresher of two copies (another tab may have written since this one read). */
+export function fresherVisit(a: VisitState, b: VisitState): VisitState {
+  return (b.lastSeen ?? -Infinity) > (a.lastSeen ?? -Infinity) ? b : a;
+}
+
+/**
+ * Whether a URL is Feeds itself (everything, no source, channel or filter picked),
+ * the only place a visit is counted and the line drawn. An open reader (`read`)
+ * still counts: the list is underneath.
+ */
+export function isFeedsHome(url: URL): boolean {
+  if (url.pathname !== '/feeds') return false;
+  for (const key of url.searchParams.keys()) if (key !== 'read') return false;
+  return true;
+}
+
+/**
+ * Whether a post counts as new since `lastSeen`, for the sidebar's dot: it reached
+ * this device since then (`fetchedAt`), and isn't from long before that (a back
+ * catalogue) or dated in the future (a feed with a broken clock would light the
+ * dot for good).
+ */
+export function arrivedSince(
+  post: { publishedAt: string; fetchedAt?: number },
+  lastSeen: number,
+  now: number
+): boolean {
+  const published = new Date(post.publishedAt).getTime();
+  if (!Number.isFinite(published) || published > now) return false;
+  const arrived = post.fetchedAt ?? published;
+  return arrived > lastSeen && published > lastSeen - LATE_ARRIVAL_MS;
 }
 
 /**

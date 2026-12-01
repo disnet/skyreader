@@ -767,4 +767,26 @@ describe('/api/settings — unread counts', () => {
     expect(off.body.unreadCounts).toBe(false);
     expect((await call(get())).body.unreadCounts).toBe(false);
   });
+
+  it('shares the last Feeds visit across devices, keeping the newest', async () => {
+    expect((await call(get())).body.feedsVisit).toEqual({ marker: null, lastSeen: null });
+    const first = await call(
+      post('/api/settings', { feedsVisit: { marker: 1000, lastSeen: 5000 } }, 'PUT')
+    );
+    expect(first.body.feedsVisit).toEqual({ marker: 1000, lastSeen: 5000 });
+    // A device that last looked earlier doesn't win.
+    const stale = await call(
+      post('/api/settings', { feedsVisit: { marker: null, lastSeen: 4000 } }, 'PUT')
+    );
+    expect(stale.body.feedsVisit).toEqual({ marker: 1000, lastSeen: 5000 });
+    const junk = await call(post('/api/settings', { feedsVisit: { lastSeen: 'x' } }, 'PUT'));
+    expect(junk.body.feedsVisit).toEqual({ marker: 1000, lastSeen: 5000 });
+    const later = await call(
+      post('/api/settings', { feedsVisit: { marker: 5000, lastSeen: 9000 } }, 'PUT')
+    );
+    expect(later.body.feedsVisit).toEqual({ marker: 5000, lastSeen: 9000 });
+    // Other writes leave it alone.
+    const other = await call(post('/api/settings', { unreadCounts: true }, 'PUT'));
+    expect(other.body.feedsVisit).toEqual({ marker: 5000, lastSeen: 9000 });
+  });
 });
