@@ -16,6 +16,7 @@
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
+  import { socialStore } from '$lib/stores/social.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
   import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
@@ -42,6 +43,9 @@
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
   import { fetchSingleFeed } from '$lib/services/feedFetcher';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
+  import { arrivedSince, isFeedsHome } from '$lib/utils/lastVisit';
+  import { shownByContentLabels } from '$lib/utils/contentLabels';
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { canUseSearch } from '$lib/utils/search';
   import { searchStore } from '$lib/stores/search.svelte';
@@ -125,6 +129,29 @@
   // The reader can turn unread counts off (Settings › Reading). The numbers
   // still drive "only unread" filtering; only their display goes.
   let showCounts = $derived(preferences.showUnreadCounts);
+
+  // With counts off, Feeds gets a dot instead of a number when something unread
+  // has arrived since the reader last looked (stores/feedsVisit.svelte.ts). Not
+  // while Feeds is open: being there is the looking.
+  let newSinceVisit = $derived.by(() => {
+    if (showCounts || isFeedsHome($page.url)) return false;
+    const since = feedsVisitStore.lastSeen;
+    if (since === null) return false;
+    const now = Date.now();
+    if (
+      articlesStore.allArticles.some(
+        (a) => arrivedSince(a, since, now) && !itemLabelsStore.isRead(a.guid)
+      )
+    ) {
+      return true;
+    }
+    return socialStore.documents.some(
+      (d) =>
+        arrivedSince(d, since, now) &&
+        shownByContentLabels(d.labels, preferences.contentLabels) &&
+        !itemLabelsStore.isSocialRead(d.recordUri)
+    );
+  });
 
   // Current filter from URL. Feed filters are active on /feeds, saved on /saved;
   // a channel (?view=) can live under either base depending on its mode.
@@ -470,6 +497,13 @@
       </button>
       {#if showCounts && totalUnread > 0}
         <span class="nav-count">{totalUnread}</span>
+      {:else if newSinceVisit}
+        <span
+          class="new-dot"
+          role="img"
+          aria-label="New since your last visit"
+          title="New since your last visit"
+        ></span>
       {/if}
     </div>
 
@@ -1222,6 +1256,16 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-md);
+  }
+
+  /* New since your last visit: a quiet mark, not a number. */
+  .new-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-right: 0.25rem;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
 
   .nav-count {

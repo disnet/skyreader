@@ -103,6 +103,12 @@ export interface UserSettings {
    * (migration 0130). Lives on `users`, so it's there with no settings row.
    */
   unreadCounts: boolean;
+  /**
+   * When the reader last looked at Feeds and where the current visit's "last
+   * visit" line goes (unix ms; null before any). On `users`, shared by every
+   * device; a write lands only when its `lastSeen` is newer (migration 0131).
+   */
+  feedsVisit: FeedsVisit;
   createdAt: number;
   updatedAt: number;
 }
@@ -119,8 +125,13 @@ interface UserSettingsRow {
   updated_at: number;
 }
 
-/** What a settings row holds; `unreadCounts` lives on `users` and is added by the routes. */
-type StoredSettings = Omit<UserSettings, 'unreadCounts'>;
+export interface FeedsVisit {
+  marker: number | null;
+  lastSeen: number | null;
+}
+
+/** What a settings row holds; `unreadCounts` and `feedsVisit` live on `users` and are added by the routes. */
+type StoredSettings = Omit<UserSettings, 'unreadCounts' | 'feedsVisit'>;
 
 function rowToSettings(row: UserSettingsRow | null): StoredSettings {
   if (!row) {
@@ -147,11 +158,47 @@ function rowToSettings(row: UserSettingsRow | null): StoredSettings {
   };
 }
 
-async function readUnreadCounts(env: Env, did: string): Promise<boolean> {
-  const user = await env.DB.prepare(`SELECT unread_counts FROM users WHERE did = ?`)
+async function readUserSettings(
+  env: Env,
+  did: string
+): Promise<Pick<UserSettings, 'unreadCounts' | 'feedsVisit'>> {
+  const user = await env.DB.prepare(
+    `SELECT unread_counts, feeds_last_seen, feeds_visit_marker FROM users WHERE did = ?`
+  )
     .bind(did)
-    .first<{ unread_counts: number }>();
-  return user?.unread_counts === 1;
+    .first<{
+      unread_counts: number;
+      feeds_last_seen: number | null;
+      feeds_visit_marker: number | null;
+    }>();
+  return {
+    unreadCounts: user?.unread_counts === 1,
+    feedsVisit: {
+      marker: user?.feeds_visit_marker ?? null,
+      lastSeen: user?.feeds_last_seen ?? null,
+    },
+  };
+}
+
+/** How far ahead of the server's clock a visit may be: a device's clock drifts a little, not a year. */
+const VISIT_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * A client's visit state, or null when it isn't one: a `lastSeen` no later than a
+ * little past now, and a marker between 0 and it (or null).
+ */
+function parseFeedsVisit(
+  value: unknown,
+  now: number
+): { marker: number | null; lastSeen: number } | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  const time = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  if (!time(v.lastSeen) || v.lastSeen > now + VISIT_CLOCK_SKEW_MS) return null;
+  if (v.marker !== null && v.marker !== undefined && (!time(v.marker) || v.marker > v.lastSeen)) {
+    return null;
+  }
+  return { marker: time(v.marker) ? v.marker : null, lastSeen: v.lastSeen };
 }
 
 // GET /api/settings - Get user settings
@@ -172,7 +219,7 @@ export async function handleGetSettings(request: Request, env: Env): Promise<Res
     return new Response(
       JSON.stringify({
         ...rowToSettings(row),
-        unreadCounts: await readUnreadCounts(env, session.did),
+        ...(await readUserSettings(env, session.did)),
       } satisfies UserSettings),
       { headers: { 'Content-Type': 'application/json' } }
     );
@@ -207,6 +254,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
     backing?: SaveBacking;
     contentLabels?: unknown;
     unreadCounts?: unknown;
+    feedsVisit?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -291,7 +339,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
     );
 
     // Only a real boolean changes it; anything else leaves it as it was.
-    const unreadCountsWrite =
+    const unreadCountsWrite: D1PreparedStatement[] =
       typeof body.unreadCounts === 'boolean'
         ? [
             env.DB.prepare(`UPDATE users SET unread_counts = ? WHERE did = ?`).bind(
@@ -301,22 +349,46 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
           ]
         : [];
 
-    await env.DB.batch(
-      backingChanged
-        ? [
-            upsert,
-            ...unreadCountsWrite,
-            env.DB.prepare(`DELETE FROM backed_collection_members WHERE user_did = ?`).bind(
-              session.did
-            ),
-            env.DB.prepare(`DELETE FROM backed_unsave_tombstones WHERE user_did = ?`).bind(
-              session.did
-            ),
-            env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
-            ...clearBackingCopy(env, session.did),
-          ]
-        : [upsert, ...unreadCountsWrite]
-    );
+    // Another device may have looked since: only a newer visit lands, unless the
+    // stored one is from a clock that ran ahead, which would otherwise hold for good.
+    const now = Date.now();
+    const visit = parseFeedsVisit(body.feedsVisit, now);
+    const visitWrite = visit
+      ? [
+          env.DB.prepare(
+            `UPDATE users SET feeds_last_seen = ?, feeds_visit_marker = ?
+             WHERE did = ? AND (feeds_last_seen IS NULL OR feeds_last_seen < ? OR feeds_last_seen > ?)`
+          ).bind(
+            visit.lastSeen,
+            visit.marker,
+            session.did,
+            visit.lastSeen,
+            now + VISIT_CLOCK_SKEW_MS
+          ),
+        ]
+      : [];
+    // A visit alone (sent every few minutes while Feeds is in use) leaves the
+    // settings row as it is.
+    const visitOnly = Object.keys(body).every((k) => k === 'feedsVisit');
+
+    const statements = backingChanged
+      ? [
+          upsert,
+          ...unreadCountsWrite,
+          ...visitWrite,
+          env.DB.prepare(`DELETE FROM backed_collection_members WHERE user_did = ?`).bind(
+            session.did
+          ),
+          env.DB.prepare(`DELETE FROM backed_unsave_tombstones WHERE user_did = ?`).bind(
+            session.did
+          ),
+          env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
+          ...clearBackingCopy(env, session.did),
+        ]
+      : visitOnly
+        ? visitWrite
+        : [upsert, ...unreadCountsWrite, ...visitWrite];
+    if (statements.length > 0) await env.DB.batch(statements);
 
     // Fetch the updated settings
     const row = await env.DB.prepare(`SELECT * FROM user_settings WHERE user_did = ?`)
@@ -326,7 +398,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
     return new Response(
       JSON.stringify({
         ...rowToSettings(row),
-        unreadCounts: await readUnreadCounts(env, session.did),
+        ...(await readUserSettings(env, session.did)),
       } satisfies UserSettings),
       {
         headers: { 'Content-Type': 'application/json' },

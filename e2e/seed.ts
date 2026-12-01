@@ -400,6 +400,16 @@ export async function cleanupTestData(user: TestUser) {
  * this with `disableSearch()` in cleanup; other specs' users are free-tier and
  * never see search either way.
  */
+/**
+ * Unread counts off, and the account's last look at Feeds at `lastSeen` (ms) with
+ * no line yet, as another device would have left it.
+ */
+export async function seedFeedsVisit(user: TestUser, lastSeen: number): Promise<void> {
+  await execD1([
+    `UPDATE users SET unread_counts = 0, feeds_last_seen = ${Math.round(lastSeen)}, feeds_visit_marker = NULL WHERE did = ${sqlString(user.did)}`,
+  ]);
+}
+
 /** Put `user` on the Supporter plan (PDFs, newsletters, search entitlement). */
 export async function makeSupporter(user: TestUser): Promise<void> {
   await execD1([`UPDATE users SET tier = 'supporter' WHERE did = ${sqlString(user.did)}`]);

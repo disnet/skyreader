@@ -2224,6 +2224,8 @@ class ApiClient {
     contentLabels?: Record<string, string>;
     /** Whether unread counts show; absent on an older server. */
     unreadCounts?: boolean;
+    /** The last look at Feeds, shared across devices (utils/lastVisit.ts); absent on an older server. */
+    feedsVisit?: { marker: number | null; lastSeen: number | null };
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2235,18 +2237,23 @@ class ApiClient {
     /** The whole map: it replaces what the server holds. */
     contentLabels?: Record<string, string>;
     unreadCounts?: boolean;
+    /** Lands only when its `lastSeen` is newer than the account's. */
+    feedsVisit?: { marker: number | null; lastSeen: number };
   }): Promise<{
     pdsSyncEnabled: boolean;
     lastPdsSyncSubscriptions: number | null;
     backing: SaveBacking;
     contentLabels?: Record<string, string>;
     unreadCounts?: boolean;
+    feedsVisit?: { marker: number | null; lastSeen: number | null };
     createdAt: number;
     updatedAt: number;
   }> {
     return this.fetch('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(settings),
+      // A visit's end is sent as the page is hidden; let it outlive the page.
+      keepalive: settings.feedsVisit !== undefined,
     });
   }
 
