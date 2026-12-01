@@ -179,6 +179,12 @@ function createAuthStore() {
   // account. Its queued writes go too, so nothing of it reaches the backend.
   async function discardGuestLibrary() {
     if (!browser || !hasGuestLibrary || state.user) return;
+    // Read storage again, not this tab's copy: someone may have signed in from
+    // another tab since this page loaded, and the database is theirs now.
+    if (localStorage.getItem(GUEST_KEY) !== '1' || localStorage.getItem('skyreader-auth')) {
+      hasGuestLibrary = localStorage.getItem(GUEST_KEY) === '1';
+      return;
+    }
     await clearLocalData();
     finishGuestMigration();
   }

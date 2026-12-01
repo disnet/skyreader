@@ -153,6 +153,19 @@ describe('a library left over from guest mode', () => {
     expect(fresh.hasGuestData).toBe(true);
   });
 
+  // Another tab signed in (and carried the library over) after this page
+  // loaded: the database belongs to that account now.
+  it('is not discarded once another tab has signed in', async () => {
+    const { auth: fresh } = await import('./auth.svelte');
+    localStorage.removeItem('skyreader-guest');
+    localStorage.setItem('skyreader-auth', JSON.stringify({ user }));
+
+    await fresh.discardGuestLibrary();
+
+    expect(clearAllData).not.toHaveBeenCalled();
+    expect(fresh.hasGuestData).toBe(false);
+  });
+
   it('survives a stray session check while signed out', async () => {
     const { auth: fresh } = await import('./auth.svelte');
     api.getMe.mockRejectedValueOnce(new SessionExpiredError('no session'));
