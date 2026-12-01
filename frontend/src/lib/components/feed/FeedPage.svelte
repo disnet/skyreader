@@ -1089,10 +1089,11 @@
     margin-bottom: 0;
   }
 
-  /* Phones (a row under about 23.5rem): the menu names just the view, since
-     the sort word is what pushed it off the edge ("Archive · Oldest" with
-     Select beside it needs about 400px). The sort is one tap away in it. */
-  @container library-row (max-width: 23.5rem) {
+  /* Phones: the menu names just the view, since the sort word is what pushed it
+     off the edge. The sort is one tap away in it. 24rem of row is a 26rem
+     viewport less the row's padding, the same width LibraryIntro tightens its
+     tabs at, so the two change together. */
+  @container library-row (max-width: 24rem) {
     .library-intro-row :global(.queue-controls .dot),
     .library-intro-row :global(.queue-controls .order) {
       display: none;

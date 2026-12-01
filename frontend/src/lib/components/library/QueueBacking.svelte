@@ -133,7 +133,9 @@
   .text-btn {
     display: inline-block;
     padding: 0.125rem 0.375rem;
-    line-height: inherit;
+    /* Normal, not the sentence's 1.6: with its padding the box then stays
+       within the line instead of making it taller. */
+    line-height: normal;
     border: none;
     border-radius: 6px;
     background: none;
