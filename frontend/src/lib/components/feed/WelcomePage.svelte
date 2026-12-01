@@ -117,7 +117,7 @@
     <div class="hero-actions" use:reveal={{ delay: 260 }}>
       <a class="cta-primary" href="/auth/login">Start Reading</a>
       <a href="#story" class="cta-ghost">
-        Follow one article
+        See how it stays with you
         <Icon name="arrow-down" size={16} />
       </a>
     </div>
@@ -249,7 +249,7 @@
 </div>
 
 <style>
-  /* ── Smooth in-page scroll for the "Follow one article" jump ── */
+  /* ── Smooth in-page scroll for the "See how it stays with you" jump ── */
   :global(html:has(.landing)) {
     scroll-behavior: smooth;
   }
