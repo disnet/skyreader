@@ -112,9 +112,7 @@
       </span>
     </h1>
     <p class="hero-lead" use:reveal={{ delay: 180 }}>
-      Save any article to read later, and read it properly when you have the time. Highlight what
-      matters, write in the margins, and it comes back when you need it. Follow the sites you love,
-      when you're ready.
+        Save articles, read deeply, discover connections, and make sense of your world.
     </p>
     <div class="hero-actions" use:reveal={{ delay: 260 }}>
       <a class="cta-primary" href="/auth/login">Start Reading</a>
@@ -162,8 +160,8 @@
   <!-- ── The walkthrough: one article's life ───────────────── -->
   <section id="story" class="section section--story" aria-labelledby="story-h">
     <div class="section-head" use:reveal>
-      <h2 id="story-h">Follow one good article.</h2>
-      <p>From the moment you save it to the day you quote it.</p>
+      <h2 id="story-h">An article that stays with you.</h2>
+      <!-- <p>From the moment you save it to the day you quote it.</p> -->
     </div>
     <ArticleStory />
   </section>
@@ -173,9 +171,9 @@
     <div class="foundation-inner" use:reveal>
       <h2 id="found-h">Yours, and built to last.</h2>
       <p>
-        What you save and what you mark stay private unless you share them, and your highlights and
-        notes export whenever you like. Your account works across the Atmosphere, the open network
-        behind Bluesky, so it isn't locked inside one app.
+        What you save and what you mark stay private unless you share them. Export your highlights and
+        notes whenever you like. Your account and data works across the Atmosphere, the open network
+        behind apps like Bluesky, and isn't locked inside one app.
       </p>
     </div>
   </section>
