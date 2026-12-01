@@ -38,7 +38,9 @@
   let subscriptions = $derived(subscriptionsStore.subscriptions);
 
   let feedUnreadCounts = $derived(unreadCounts.feedCounts);
-  let totalUnread = $derived(unreadCounts.totalArticles);
+  // Hidden when the reader turned unread counts off (Settings › Reading).
+  let showCounts = $derived(preferences.showUnreadCounts);
+  let totalUnread = $derived(showCounts ? unreadCounts.totalArticles : 0);
 
   let savedCount = $derived(itemLabelsStore.savedCount);
 
@@ -243,12 +245,8 @@
       count: savedCount,
       icon: 'shelf',
     };
-    // Only the account-only destinations (linkblog, Discover, settings) stay
-    // out of a guest's dropdown (mirroring the sidebar): a guest picking one
-    // would just land on the sign-in screen. Highlights, review and channels
-    // are local for a guest and show like any other view.
     const otherViews: NavItem[] = [
-      ...(!auth.isGuest && !preferences.linkblogDisabled
+      ...(!preferences.linkblogDisabled
         ? [
             {
               type: 'utility' as const,
@@ -275,22 +273,9 @@
             },
           ]
         : []),
-      ...(auth.isGuest
-        ? []
-        : [
-            { type: 'utility' as const, id: 'discover', label: 'Discover', icon: 'users' as const },
-          ]),
+      { type: 'utility', id: 'discover', label: 'Discover', icon: 'users' },
       { type: 'utility', id: 'sources', label: 'Manage Sources', icon: 'rss' },
-      ...(auth.isGuest
-        ? []
-        : [
-            {
-              type: 'utility' as const,
-              id: 'settings',
-              label: 'Settings',
-              icon: 'settings' as const,
-            },
-          ]),
+      { type: 'utility', id: 'settings', label: 'Settings', icon: 'settings' },
     ];
 
     // Every channel, whatever it reads from, as in the sidebar's Channels section.
@@ -313,7 +298,7 @@
         type: 'feed' as const,
         id: s.id!,
         label: s.customTitle || s.title,
-        count: feedUnreadCounts.get(s.id!) || 0,
+        count: showCounts ? feedUnreadCounts.get(s.id!) || 0 : 0,
         iconUrl:
           s.customIconUrl ||
           (s.sourceType?.startsWith('atproto.')
@@ -362,21 +347,19 @@
     }
 
     // Library group: Library + Shelf collections (account-only)
-    const collectionItems: NavItem[] = auth.isGuest
-      ? []
-      : shelfStore.collections.map((c) => ({
-          type: 'collection' as const,
-          id: c.id,
-          label: c.name,
-          icon: 'layers' as const,
-          indent: true,
-        }));
+    const collectionItems: NavItem[] = shelfStore.collections.map((c) => ({
+      type: 'collection' as const,
+      id: c.id,
+      label: c.name,
+      icon: 'layers' as const,
+      indent: true,
+    }));
     const libraryGroup = [libraryItem, ...collectionItems].filter(filterItem);
     if (libraryGroup.length > 0) {
       sections.push({ section: '', items: libraryGroup });
     }
 
-    // Channels + the add action (channels are local-first, so guests get it too)
+    // Channels + the add action
     const channelGroup = [...channelItems, addViewAction].filter(filterItem);
     if (channelGroup.length > 0) {
       sections.push({ section: 'Channels', icon: 'layers' as IconName, items: channelGroup });

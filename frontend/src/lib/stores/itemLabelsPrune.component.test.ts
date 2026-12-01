@@ -75,7 +75,7 @@ vi.mock('$lib/services/safeDb.svelte', () => ({
   safePut: async () => {},
   safeBulkPut: async () => {},
 }));
-vi.mock('./auth.svelte', () => ({ auth: { isGuest: false, user: { did: 'did:plc:me' } } }));
+vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true, user: { did: 'did:plc:me' } } }));
 vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: false, markSynced: () => {} } }));
 vi.mock('./saves.svelte', () => ({
   savesStore: {

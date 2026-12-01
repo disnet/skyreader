@@ -16,7 +16,7 @@ vi.mock('$lib/services/db', () => ({
   getMetadata: async () => null,
   setMetadata: async () => {},
 }));
-vi.mock('./auth.svelte', () => ({ auth: { user: { did: 'did:plc:me' }, isGuest: false } }));
+vi.mock('./auth.svelte', () => ({ auth: { user: { did: 'did:plc:me' }, isAuthenticated: true } }));
 vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: true } }));
 vi.mock('./toast.svelte', () => ({ toastStore: toast }));
 vi.mock('./itemLabels.svelte', () => ({ itemLabelsStore: { getKeptState: () => null } }));

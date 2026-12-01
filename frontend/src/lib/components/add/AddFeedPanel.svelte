@@ -1,13 +1,10 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
-  import { articlesStore } from '$lib/stores/articles.svelte';
-  import { socialStore } from '$lib/stores/social.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
-  import { fetchSingleFeed, fetchAllDocuments } from '$lib/services/feedFetcher';
+  import { addWebFeed, addPublication } from '$lib/services/addSource';
   import { api } from '$lib/services/api';
   import { syncStore } from '$lib/stores/sync.svelte';
-  import { auth } from '$lib/stores/auth.svelte';
   import {
     crossTypeDuplicatesForAdded,
     type CrossTypeDuplicate,
@@ -180,25 +177,7 @@
       }
     }
     try {
-      const tempTitle = new URL(url).hostname;
-      const id = await subscriptionsStore.add(url, tempTitle, { keepPrivate });
-      const sub = subscriptionsStore.getById(id);
-
-      if (sub) {
-        fetchSingleFeed(sub, true, articlesStore.savedGuids).then(async (result) => {
-          if (result.success && result.title) {
-            try {
-              await subscriptionsStore.update(id, {
-                title: result.title,
-                siteUrl: result.siteUrl,
-              });
-            } catch {
-              // Ignore errors updating title
-            }
-          }
-        });
-      }
-
+      const id = await addWebFeed(url, { keepPrivate });
       finishAdd(id);
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to add feed';
@@ -212,27 +191,7 @@
     isAdding = true;
     error = null;
     try {
-      const id = await subscriptionsStore.add(site.publicationUri, site.name, {
-        sourceType: 'atproto.documents',
-        subjectDid: site.did,
-        siteUrl: site.url,
-        feedUrl: site.publicationUri,
-      });
-
-      if (site.iconUrl) {
-        try {
-          await subscriptionsStore.updateLocal(id, {
-            customIconUrl: site.iconUrl,
-          });
-        } catch {
-          // Ignore errors setting the icon
-        }
-      }
-
-      socialStore.loadFeed(true);
-      // Fetch this publication's documents now so they appear immediately
-      // (also refreshed on the regular cycle).
-      void fetchAllDocuments(subscriptionsStore.subscriptions);
+      const id = await addPublication(site);
       finishAdd(id);
     } catch (e) {
       error = e instanceof Error ? e.message : 'Failed to add subscription';
@@ -299,14 +258,6 @@
           onKeepBoth={() => resolveUnify(pair, 'keep-both')}
         />
       {/each}
-    </div>
-  {:else if auth.isGuest}
-    <div class="modal-content">
-      <p class="modal-desc">
-        Adding a feed needs an account. The starter channels stay where they are, and everything you
-        have read or saved here comes with you.
-      </p>
-      <a class="signin-btn" href="/auth/login?returnUrl=/feeds" onclick={handleClose}>Sign in</a>
     </div>
   {:else if isAtLimit}
     <div class="limit-wrap">
@@ -459,22 +410,6 @@
 
   /* One Blue (DESIGN.md): --color-primary, not the undefined --color-accent
      the buttons above fall back from. */
-  .signin-btn {
-    align-self: flex-start;
-    padding: 0.625rem 1rem;
-    border-radius: 8px;
-    background: var(--color-primary, #0066cc);
-    color: white;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
-    text-decoration: none;
-    transition: opacity 0.15s;
-  }
-
-  .signin-btn:hover {
-    opacity: 0.9;
-  }
-
   .search-results {
     display: flex;
     flex-direction: column;

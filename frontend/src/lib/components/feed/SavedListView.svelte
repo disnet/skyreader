@@ -4,6 +4,8 @@
   import SavedReader from './SavedReader.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import SaveLinkPanel from '$lib/components/add/SaveLinkPanel.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
   import {
     feedViewStore,
     archiveSaves,
@@ -15,6 +17,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
+  import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
@@ -54,6 +57,7 @@
   // New Semble connections for the cards' badges; cheap, and throttled in the store.
   $effect(() => {
     void savedConnectionsStore.load();
+    void savedWatchesStore.load();
   });
 
   // When a URL is added, open its reader as soon as the new item lands in the
@@ -227,8 +231,13 @@
     {:else if feedViewStore.savedView === 'inbox'}
       <EmptyState
         title="Your Queue is empty"
-        description="Save an article, share, or document and it waits here to be read."
+        description="Paste a link to any article and it waits here to be read."
       />
+      {#if auth.isAuthenticated}
+        <div class="queue-paste">
+          <SaveLinkPanel inline />
+        </div>
+      {/if}
     {:else}
       <EmptyState
         title="Nothing archived yet"
@@ -245,6 +254,13 @@
 </div>
 
 <style>
+  /* The empty Queue's paste box, under its message. */
+  .queue-paste {
+    max-width: 32rem;
+    margin: -1.5rem auto 2rem;
+    padding: 0 1rem;
+  }
+
   .bookmark-list {
     display: flex;
     flex-direction: column;

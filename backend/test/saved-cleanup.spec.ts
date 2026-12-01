@@ -4,6 +4,7 @@ import {
   realTitle,
   saveDescription,
   saveDomain,
+  unwrapLink,
   withoutTrackingParams,
 } from '../src/utils/saved-cleanup';
 
@@ -34,6 +35,56 @@ describe('isClickTrackingUrl', () => {
     expect(isClickTrackingUrl('https://example.substack.com/p/post')).toBe(false);
     expect(isClickTrackingUrl('https://example.com/ss/cats')).toBe(false);
     expect(isClickTrackingUrl('not a url')).toBe(false);
+  });
+
+  it('knows shorteners, app links and senders’ own tracking hosts', () => {
+    expect(isClickTrackingUrl('https://bit.ly/3abc')).toBe(true);
+    expect(isClickTrackingUrl('https://t.co/xyz')).toBe(true);
+    expect(isClickTrackingUrl('https://open.substack.com/pub/name/p/post')).toBe(true);
+    expect(isClickTrackingUrl('https://substack.com/app-link/post?publication_id=1')).toBe(true);
+    expect(isClickTrackingUrl('https://click.example.com/abc')).toBe(true);
+    expect(isClickTrackingUrl('https://email.mg1.substack.com/c/abc')).toBe(true);
+    expect(isClickTrackingUrl('https://r20.rs6.net/tn.jsp?f=1')).toBe(true);
+    expect(isClickTrackingUrl('https://x.createsend1.com/t/y')).toBe(true);
+    // Real sites with plain first labels.
+    expect(isClickTrackingUrl('https://link.springer.com/article/10.1/x')).toBe(false);
+    expect(isClickTrackingUrl('https://email.co.uk/story')).toBe(false);
+    expect(isClickTrackingUrl('https://substack.com/@writer')).toBe(false);
+    expect(isClickTrackingUrl('https://link.example.co.uk/story')).toBe(false);
+    expect(isClickTrackingUrl('https://url.spec.whatwg.org/')).toBe(false);
+    expect(isClickTrackingUrl('https://track.github.io/post')).toBe(false);
+    expect(isClickTrackingUrl('https://tracking.substack.com/p/x')).toBe(false);
+    expect(isClickTrackingUrl('https://mailchi.mp/example/issue-12')).toBe(false);
+    expect(isClickTrackingUrl('https://example.us1.list-manage.com/subscribe?u=1')).toBe(false);
+  });
+});
+
+describe('unwrapLink', () => {
+  const target = 'https://example.com/a?b=1';
+  it('takes off mail client and exit-link wrappers', () => {
+    expect(unwrapLink(`https://www.google.com/url?q=${encodeURIComponent(target)}`)).toBe(target);
+    expect(
+      unwrapLink(
+        `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(target)}`
+      )
+    ).toBe(target);
+    expect(unwrapLink(`https://l.facebook.com/l.php?u=${encodeURIComponent(target)}`)).toBe(target);
+    expect(unwrapLink(`https://www.google.co.uk/url?q=${encodeURIComponent(target)}`)).toBe(target);
+    // Wrapped twice.
+    const inner = `https://www.google.com/url?q=${encodeURIComponent(target)}`;
+    expect(
+      unwrapLink(`https://x.safelinks.protection.outlook.com/?url=${encodeURIComponent(inner)}`)
+    ).toBe(target);
+  });
+
+  it('leaves anything else as it came', () => {
+    expect(unwrapLink(target)).toBe(target);
+    expect(unwrapLink('https://www.google.com/search?q=x')).toBe(
+      'https://www.google.com/search?q=x'
+    );
+    expect(unwrapLink('https://www.google.com/url?q=javascript:alert(1)')).toBe(
+      'https://www.google.com/url?q=javascript:alert(1)'
+    );
   });
 });
 

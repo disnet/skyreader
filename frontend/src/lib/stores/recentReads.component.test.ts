@@ -70,7 +70,7 @@ describe('recentReadsStore', () => {
     ]);
   });
 
-  it('keeps each account to itself, and tracks no guest', () => {
+  it('keeps each account to itself, and tracks nothing signed out', () => {
     recentReadsStore.record('https://a.test/first', 'First');
     did = 'did:plc:someone-else';
     expect(recentReadsStore.entries).toEqual([]);

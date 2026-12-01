@@ -58,6 +58,7 @@
   import LinkblogIntro from '$lib/components/feed/LinkblogIntro.svelte';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
   import QueueControls from '$lib/components/library/QueueControls.svelte';
+  import SavedFromBanner from '$lib/components/library/SavedFromBanner.svelte';
   import QueueBacking from '$lib/components/library/QueueBacking.svelte';
   import FollowsIntro from '$lib/components/following/FollowsIntro.svelte';
   import LinkblogListView from '$lib/components/feed/LinkblogListView.svelte';
@@ -139,6 +140,11 @@
       contentType,
       view: url.searchParams.get('view'),
       category: url.searchParams.get('category'),
+      // A channel is its own filter, so `from` only applies to the Queue itself.
+      from:
+        url.pathname === '/saved' && !url.searchParams.get('view')
+          ? url.searchParams.get('from')
+          : null,
     };
     untrack(() => feedViewStore.setFilters(filters));
   });
@@ -279,7 +285,7 @@
   });
 
   $effect(() => {
-    viewTitleStore.set(pageTitle, viewUnreadCount);
+    viewTitleStore.set(pageTitle, preferences.showUnreadCounts ? viewUnreadCount : 0);
     return () => viewTitleStore.set('');
   });
 
@@ -519,7 +525,7 @@
   }
 
   async function handleVisibilityChange() {
-    if (document.visibilityState === 'visible' && auth.isInApp) {
+    if (document.visibilityState === 'visible' && auth.isAuthenticated) {
       // Check if data is actually stale using persisted lastRefreshAt
       if (appManager.isStale(STALE_THRESHOLD_MS)) {
         console.log('Data is stale, refreshing...');
@@ -541,7 +547,7 @@
   // reuses an answer for a few minutes, and a "no permission" one for the
   // session, so this costs nothing per navigation.
   $effect(() => {
-    if (mode === 'linkblog' || !auth.isAuthenticated || auth.isGuest) return;
+    if (mode === 'linkblog' || !auth.isAuthenticated) return;
     untrack(() => void followLinksStore.load());
   });
 
@@ -566,7 +572,7 @@
       feedViewStore.effectiveFilters.sourceMode === 'all'
   );
   let askAboutFollows = $derived(
-    isEverything && auth.isAuthenticated && !auth.isGuest && followLinksStore.askPending
+    isEverything && auth.isAuthenticated && followLinksStore.askPending
   );
 
   async function handleRefreshWithToast() {
@@ -594,9 +600,8 @@
     // checks for items itself.
     keyboardShortcuts.register();
 
-    if (auth.isInApp) {
-      // Use the new centralized app initialization (guests included: the guest
-      // branch hydrates and refreshes only the reading stores).
+    if (auth.isAuthenticated) {
+      // Use the new centralized app initialization.
       await appManager.initialize();
     }
 
@@ -719,7 +724,7 @@
 
 <EditFeedModal open={editModalOpen} subscription={editingSubscription} onclose={closeEditModal} />
 
-{#if !auth.isAuthenticated && !auth.isGuest}
+{#if !auth.isAuthenticated}
   <WelcomePage />
 {:else}
   <!-- Lift any floating action bar above the fixed mobile nav while it's visible;
@@ -774,6 +779,7 @@
         {#if !feedViewStore.isSavedChannel}
           <QueueBacking />
         {/if}
+        <SavedFromBanner />
       {/if}
       {#if askAboutFollows && !readerOpen}
         <FollowsIntro />

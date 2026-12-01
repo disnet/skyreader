@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { goto } from '$app/navigation';
-  import { auth } from '$lib/stores/auth.svelte';
   import { api, type BillingProduct } from '$lib/services/api';
   import {
     billingLine,
@@ -16,57 +14,6 @@
   import { freeLimits, supporterLimits } from '$lib/constants/tierLimits';
   import { docsUrl } from '$lib/constants/docs';
   import ArticleStory from '$lib/components/landing/ArticleStory.svelte';
-
-  let starting = $state(false);
-  let startError = $state<string | null>(null);
-
-  // Start Reading: seed the curated starter channels into this browser and open
-  // the reader. No account, no network writes — the subscription rows live only
-  // in IndexedDB until the reader signs in.
-  async function startReading() {
-    if (starting) return;
-    starting = true;
-    startError = null;
-    try {
-      const { channels } = await api.getStarterFeeds();
-      const feeds = channels.flatMap((channel) =>
-        channel.feeds.map((feed) => ({ ...feed, category: channel.name }))
-      );
-
-      // Dynamic: the landing page must not ship the app's data layer (Dexie,
-      // the feed stores) to every logged-out visitor — the same contract that
-      // keeps AppShell out of this chunk (see +layout.svelte).
-      const { subscriptionsStore } = await import('$lib/stores/subscriptions.svelte');
-
-      // Before addBulk: the store reads this to keep the writes local.
-      await auth.enterGuestMode();
-      // The one bulk write a guest is allowed — adding anything else needs an
-      // account (see subscriptions.svelte.ts).
-      const result = await subscriptionsStore.addBulk(feeds, undefined, { starterSeed: true });
-      // addBulk never throws — it collects per-feed problems. Nothing landing at
-      // all means the local database is unavailable (a locked-down private
-      // window), and there is no reading room to walk into.
-      if (result.added.length === 0) {
-        auth.exitGuestMode();
-        throw new Error(result.failed[0]?.error ?? 'No feeds could be saved locally');
-      }
-
-      // Remember which rows were seeded rather than chosen, so signing in to an
-      // existing library doesn't bulk-add the samples to it.
-      const starterUrls = new Set(feeds.map((feed) => feed.feedUrl));
-      auth.rememberStarterRkeys(
-        subscriptionsStore.subscriptions
-          .filter((sub) => sub.feedUrl && starterUrls.has(sub.feedUrl))
-          .map((sub) => sub.rkey)
-      );
-
-      await goto('/feeds');
-    } catch (error) {
-      console.error('Could not start guest reading:', error);
-      startError = 'Could not open the reader here. Try signing in instead.';
-      starting = false;
-    }
-  }
 
   // ── Reveal-on-scroll action ──────────────────────────────────
   // Default (no JS / reduced motion): content is fully visible. The
@@ -165,23 +112,19 @@
       </span>
     </h1>
     <p class="hero-lead" use:reveal={{ delay: 180 }}>
-      Skyreader brings all your reading into one calm place and gives you room to read it deeply.
-      What you mark comes back when you need it, and leads you to what to read next.
+      Save any article to read later, and read it properly when you have the time. Highlight what
+      matters, write in the margins, and it comes back when you need it. Follow the sites you love,
+      when you're ready.
     </p>
     <div class="hero-actions" use:reveal={{ delay: 260 }}>
-      <button class="cta-primary" onclick={startReading} disabled={starting}>
-        {starting ? 'Preparing your reading room…' : 'Start Reading'}
-      </button>
+      <a class="cta-primary" href="/auth/login">Start Reading</a>
       <a href="#story" class="cta-ghost">
         Follow one article
         <Icon name="arrow-down" size={16} />
       </a>
     </div>
-    {#if startError}
-      <p class="start-error" role="alert">{startError}</p>
-    {/if}
     <p class="hero-note" use:reveal={{ delay: 320 }}>
-      Free, in beta. No account needed — <a href="/auth/login">sign in</a> when you want it synced.
+      Free, in beta. Sign in with your Bluesky account, or make one in a minute.
     </p>
   </header>
 
@@ -210,7 +153,7 @@
         src="/landing/app-desktop-light.jpg"
         width="2880"
         height="1720"
-        alt="Skyreader's Feeds: articles from several sites in one list, the first open to its text."
+        alt="Skyreader's Queue: six saved articles from different sites, each with its length and when it was saved."
         fetchpriority="high"
       />
     </picture>
@@ -220,7 +163,7 @@
   <section id="story" class="section section--story" aria-labelledby="story-h">
     <div class="section-head" use:reveal>
       <h2 id="story-h">Follow one good article.</h2>
-      <p>From the morning it arrives to the day you quote it.</p>
+      <p>From the moment you save it to the day you quote it.</p>
     </div>
     <ArticleStory />
   </section>
@@ -230,10 +173,9 @@
     <div class="foundation-inner" use:reveal>
       <h2 id="found-h">Yours, and built to last.</h2>
       <p>
-        Skyreader is built on the Atmosphere, the open network behind Bluesky. Turn on Atmospheric
-        sync and your subscriptions live in your own account too, where any Atmospheric app can read
-        them; that copy is public, so it stays off until you choose it. Your highlights and notes
-        export whenever you like.
+        What you save and what you mark stay private unless you share them, and your highlights and
+        notes export whenever you like. Your account works across the Atmosphere, the open network
+        behind Bluesky, so it isn't locked inside one app.
       </p>
     </div>
   </section>
@@ -255,8 +197,8 @@
           <span class="plan-price">$0</span>
         </div>
         <p class="plan-desc">
-          The whole reading room: your feeds, saves, highlights, linkblog, offline reading, and sync
-          across devices. Room for {freeLimits.feeds} feeds and {freeLimits.saves} saves a month.
+          The whole reading room: your saves, highlights, feeds, linkblog, offline reading, and sync
+          across devices. Room for {freeLimits.saves} saves a month and {freeLimits.feeds} feeds.
         </p>
       </div>
 
@@ -270,7 +212,7 @@
           {/if}
         </div>
         <p class="plan-desc">
-          Raises the limits to {supporterLimits.feeds} feeds and {supporterLimits.saves} saves a month,
+          Raises the limits to {supporterLimits.saves} saves a month and {supporterLimits.feeds} feeds,
           and helps keep Skyreader calm, fast, and independent.
         </p>
         {#if offer}
@@ -298,12 +240,7 @@
   <!-- ── Final CTA ─────────────────────────────────────────── -->
   <section class="section section--cta" aria-label="Get started">
     <div class="cta-inner" use:reveal>
-      <button class="cta-primary cta-primary--lg" onclick={startReading} disabled={starting}>
-        {starting ? 'Preparing your reading room…' : 'Start Reading'}
-      </button>
-      {#if startError}
-        <p class="start-error" role="alert">{startError}</p>
-      {/if}
+      <a class="cta-primary cta-primary--lg" href="/auth/login">Start Reading</a>
       <p class="hero-note">
         Want the full tour first? <a href={docsUrl()} target="_blank" rel="noopener noreferrer"
           >Read the docs</a
@@ -359,7 +296,7 @@
     text-align: center;
   }
 
-  /* ── The app, whole: a real screenshot of Feeds ──────────── */
+  /* ── The app, whole: a real screenshot of the Queue ──────────── */
   .hero-shot {
     max-width: 72rem;
     margin: 0 auto;
@@ -420,13 +357,6 @@
 
   .hero-note a:hover {
     color: var(--color-primary);
-  }
-
-  /* Only ever shown when Start Reading couldn't seed the local library. */
-  .start-error {
-    margin-top: 0.75rem;
-    font-size: var(--text-sm);
-    color: var(--color-error);
   }
 
   /* The highlight: a gold marker stroke behind the phrase. Default state

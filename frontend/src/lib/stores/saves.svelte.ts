@@ -9,10 +9,12 @@ import {
 } from '$lib/services/api';
 import type { ExtractedArticle } from '$lib/services/api';
 import { generateTid } from '$lib/utils/tid';
+import { toastStore } from '$lib/stores/toast.svelte';
+import { otherVersions, versionLabel } from '$lib/utils/paperVersions';
+import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
 import { urlKey } from '$lib/utils/urlKey';
 import { syncQueue, SAVED_DELETE_BATCH, type SavedPayload } from '$lib/services/sync-queue';
 import { syncStore } from './sync.svelte';
-import { auth } from './auth.svelte';
 import { extractArticle } from '$lib/services/extract';
 import { loadStoredBody } from '$lib/services/itemBody';
 import { subscriptionsStore } from './subscriptions.svelte';
@@ -32,19 +34,14 @@ import { documentBody } from '$lib/utils/documentBody';
 import { createBodyBatcher } from '$lib/utils/bodyBatcher';
 import type { Article, SavedItem, SavedMetadataEdit } from '$lib/types';
 
-/**
- * Whether save writes/reads can reach the backend at all.
- *
- * A guest has no account, so every mutation takes the offline branch: the save
- * is written to IndexedDB and the server-bound half is queued. That queue is
- * also the migration — signing in flushes it to the new account through the
- * ordinary sync run, the same way itemLabels migrates read state. Guest saves
- * keep the RSS body (extraction is session-gated), matching an offline save.
- */
 type StoredBodyRef = Pick<Article, 'id' | 'guid' | 'subscriptionId'>;
 
+/**
+ * Whether save writes/reads can reach the backend at all. Offline, the save is
+ * written to IndexedDB and the server-bound half is queued.
+ */
 function canReachBackend(): boolean {
-  return syncStore.isOnline && !auth.isGuest;
+  return syncStore.isOnline;
 }
 
 // Derive a word count from the best available body text, returning null when
@@ -70,6 +67,22 @@ function toLightSaved(item: SavedItem): SavedItem {
   const { content, ...rest } = item;
   const coverPath = item.contentType === 'epub' ? epubCoverPath(content) : null;
   return { ...rest, content: null, ...(coverPath ? { coverPath } : {}) };
+}
+
+/**
+ * A paper saved again in another version (its PDF after its arXiv page, say):
+ * say so, with the way to the one already kept. The two are one paper in
+ * exports and in the reader's Other versions.
+ */
+function announceOtherVersion(saved: SavedItem, all: SavedItem[]) {
+  const earlier = otherVersions(saved, all)[0];
+  // The same page under another spelling is this save again, not a version.
+  if (!earlier || urlKey(earlier.url) === urlKey(saved.url)) return;
+  const message = `You also saved this paper as ${versionLabel(earlier)}`;
+  toastStore.update(toastStore.add(message), 'success', message, {
+    label: 'Open',
+    href: `/saved?read=${encodeURIComponent(savedItemDisplayKey(earlier))}`,
+  });
 }
 
 function createSavesStore() {
@@ -102,6 +115,11 @@ function createSavesStore() {
         const key = urlKey(bm.url);
         if (key) byUrlKey.set(key, bm);
       }
+    }
+    // The tracking link a save was resolved from still finds it, though never
+    // in place of a save stored under that address.
+    for (const bm of articles) {
+      if (bm.originalUrl && !byUrl.has(bm.originalUrl)) byUrl.set(bm.originalUrl, bm);
     }
     savedByGuid = byGuid;
     savedByUrl = byUrl;
@@ -156,6 +174,8 @@ function createSavesStore() {
   // V2: the first key's mark ran past saves it skipped as unknown (an import's,
   // see pullUpdates), so devices start this one over from zero to pick them up.
   const UPDATES_SINCE_KEY = 'savedUpdatesSinceV2';
+  // Set once the cache's saves have their declared DOIs (see backfillDois).
+  const DOIS_BACKFILLED_KEY = 'savedDoisBackfilled';
   // Safety valve on update paging (each page is up to 200 rows; an import can
   // bring thousands at once).
   const MAX_UPDATE_PAGES = 25;
@@ -526,6 +546,29 @@ function createSavesStore() {
     savedSearchStore.invalidate();
   }
 
+  // Saves cached before list rows carried `doi` never get re-listed, so fill
+  // the DOIs in once, from one small request. It's what joins a paper's
+  // versions when only the page's <head> named the DOI.
+  async function backfillDois() {
+    if (await getMetadata<boolean>(DOIS_BACKFILLED_KEY)) return;
+    const { dois } = await api.getSavedDois();
+    const byRkey = new Map(dois.map((d) => [d.rkey, d.doi]));
+    const missing = articles.filter((a) => byRkey.has(a.rkey) && a.doi == null);
+    if (missing.length > 0) {
+      articles = articles.map((a) =>
+        byRkey.has(a.rkey) && a.doi == null ? { ...a, doi: byRkey.get(a.rkey) } : a
+      );
+      rebuildMaps();
+      await db.saved
+        .where('rkey')
+        .anyOf(missing.map((m) => m.rkey))
+        .modify((row) => {
+          if (row.doi == null) row.doi = byRkey.get(row.rkey);
+        });
+    }
+    await setMetadata(DOIS_BACKFILLED_KEY, true);
+  }
+
   // Saves removed on this device this session. A save listed by an updates
   // page fetched before its delete reached the server mustn't come back.
   const removedRkeys = new Set<string>();
@@ -638,16 +681,12 @@ function createSavesStore() {
     try {
       // Load from local cache first. The in-memory list is kept "light" (no
       // body); IndexedDB retains the full rows. The cache path returns early for
-      // a guest and for an unchanged backed snapshot, so it sorts the same way
-      // the server paths below do.
+      // an unchanged backed snapshot, so it sorts the same way the server paths
+      // below do.
       const cached = await readCache(removedDuringLoad);
       const cachedByRkey = new Map(cached.map((c) => [c.rkey, c]));
       const baseline = new Set(articles.map((a) => a.rkey));
       const firstLoad = cached.length === 0;
-
-      // A guest's saves live only in this browser: the cache IS the list, and
-      // there is no backend to reconcile against (the list endpoint would 401).
-      if (auth.isGuest) return;
 
       // Keep the cached text within its budget before fetching any more.
       await trimBodies(cached);
@@ -695,13 +734,13 @@ function createSavesStore() {
         // why it replaces rather than merges — an item removed in Semble or
         // Margin has to disappear here too. It is NOT authoritative about saves
         // that have never been sent: anything still in the queue is invisible
-        // to the collection by definition. Dropping those rows made a guest's
-        // saves vanish on the first authenticated boot (load() runs before the
-        // queue drains) until a later poll brought them back.
+        // to the collection by definition. Dropping those rows made queued saves
+        // vanish (load() runs before the queue drains) until a later poll
+        // brought them back.
         //
         // Keyed on the queue rather than on load order, so it holds whatever
-        // order the boot happens to take, and covers the plain offline-account
-        // case as well as sign-in from guest mode.
+        // order the boot happens to take: an offline account's saves, and a
+        // retired guest library carried in on its first sign-in.
         const snapshotKeys = new Set(snapshot.map((a) => a.rkey));
         const pendingRkeys = await syncQueue.pendingSavedRkeys();
         const unsent = cached.filter((c) => pendingRkeys.has(c.rkey) && !snapshotKeys.has(c.rkey));
@@ -805,6 +844,11 @@ function createSavesStore() {
       } catch (err) {
         console.warn('Failed to fetch saved updates:', err);
       }
+      try {
+        await backfillDois();
+      } catch (err) {
+        console.warn('Failed to fill in saved DOIs:', err);
+      }
       // The list is complete: what waits on it (Margin import, highlights)
       // can go. The text follows in the background.
       loading = false;
@@ -858,7 +902,7 @@ function createSavesStore() {
    */
   async function saveFromUrl(
     url: string,
-    hint: { title?: string } = {}
+    hint: { title?: string; from?: { url: string; title?: string } } = {}
   ): Promise<SavedItem & { fetchFailed?: SaveFetchFailure }> {
     saving = true;
     error = null;
@@ -933,20 +977,36 @@ function createSavesStore() {
       // An upgrade posts the stored URL: getByUrl also matches a normalized
       // spelling, but the server finds the save to replace by exact URL.
       const saveUrl = noteSave?.url ?? url;
-      const result = await api.saveFromUrl(saveUrl, rkey, {
-        ...(noteSave ? { updateContent: true } : {}),
-        title: extracted.title || undefined,
-        author: extracted.author || undefined,
-        description: extracted.description || undefined,
-        content: extracted.content || undefined,
-        domain: extracted.domain || undefined,
-        image: extracted.image || undefined,
-        publishedAt: extracted.published || undefined,
-        wordCount: wordCount || undefined,
-        contentType: extracted.contentType,
-        captureMethod: 'server',
-        doi: extracted.doi || undefined,
-      });
+      let result: Awaited<ReturnType<typeof api.saveFromUrl>>;
+      try {
+        result = await api.saveFromUrl(saveUrl, rkey, {
+          ...(noteSave ? { updateContent: true } : {}),
+          title: extracted.title || undefined,
+          author: extracted.author || undefined,
+          description: extracted.description || undefined,
+          content: extracted.content || undefined,
+          domain: extracted.domain || undefined,
+          image: extracted.image || undefined,
+          publishedAt: extracted.published || undefined,
+          wordCount: wordCount || undefined,
+          contentType: extracted.contentType,
+          captureMethod: 'server',
+          doi: extracted.doi || undefined,
+          ...(!noteSave && extracted.finalUrl ? { finalUrl: extracted.finalUrl } : {}),
+          ...(hint.from?.url
+            ? { savedFromUrl: hint.from.url, savedFromTitle: hint.from.title || undefined }
+            : {}),
+        });
+      } catch (err) {
+        // A newsletter link that led to an article already saved another way:
+        // the server resolved it to that save, which this link now opens.
+        const conflict = err instanceof ApiError && err.status === 409 ? err : null;
+        const known =
+          (conflict?.rkey ? getByRkey(conflict.rkey) : undefined) ??
+          (conflict && extracted.finalUrl ? getByUrl(extracted.finalUrl) : undefined);
+        if (known) return known;
+        throw err;
+      }
 
       const savedItem: SavedItem = {
         // An upgrade is the same save: keep what it had, like the server's
@@ -954,7 +1014,9 @@ function createSavesStore() {
         ...(noteSave ?? {}),
         rkey: noteSave?.rkey ?? rkey,
         uri: result.uri,
-        url: saveUrl,
+        // The server stores a tracking link under the article it led to.
+        url: result.url || saveUrl,
+        ...(result.originalUrl ? { originalUrl: result.originalUrl } : {}),
         // The server answers with what it stored, which keeps a field the
         // reader edited by hand over this extraction's.
         title:
@@ -970,6 +1032,15 @@ function createSavesStore() {
         // An upgrade keeps its place in the list: it was saved back then.
         savedAt: noteSave?.savedAt ?? result.savedAt,
         source: 'url',
+        ...(extracted.doi ? { doi: extracted.doi } : {}),
+        // An upgrade replaces only the body (the server's content update), so
+        // it keeps whatever provenance the note had.
+        ...(noteSave
+          ? {}
+          : {
+              savedFromUrl: result.savedFromUrl ?? null,
+              savedFromTitle: result.savedFromTitle ?? null,
+            }),
       };
 
       // Insert a light copy into memory immediately, then persist the full row
@@ -980,6 +1051,8 @@ function createSavesStore() {
         invalidateContent(noteSave.rkey);
       } else {
         articles = [toLightSaved(savedItem), ...articles];
+        // A save whose page couldn't be fetched already says so; one toast.
+        if (!fetchFailed) announceOtherVersion(savedItem, articles);
       }
       rebuildMaps();
       await safePut(db.saved, savedItem);
@@ -1003,7 +1076,7 @@ function createSavesStore() {
    */
   async function uploadFile(file: File, kind: 'pdf' | 'epub'): Promise<SavedItem> {
     if (!canReachBackend()) {
-      throw new Error(auth.isGuest ? 'Uploading a file needs an account.' : 'You are offline.');
+      throw new Error('You are offline.');
     }
     saving = true;
     error = null;
@@ -1142,9 +1215,7 @@ function createSavesStore() {
           // leaves the other (or the row's own body) to save.
           const [stored, extraction] = await Promise.allSettled([
             storedBodyRef
-              ? loadStoredBody(storedBodyRef.ref, storedBodyRef.feedUrl, {
-                  guest: auth.isGuest,
-                })
+              ? loadStoredBody(storedBodyRef.ref, storedBodyRef.feedUrl)
               : Promise.resolve(null),
             // No URL, nothing to extract: an emailed newsletter is its own article.
             article.url ? extractArticle(article.url) : Promise.resolve(null),
@@ -1195,6 +1266,7 @@ function createSavesStore() {
             domain: domain ?? savedItem.domain,
             uri: result.uri,
             rkey: result.rkey,
+            ...(doi ? { doi } : {}),
           };
           // A reader that opened (or a tile hovered) while extraction ran has
           // cached the optimistic RSS body; it would keep serving that excerpt
@@ -1210,6 +1282,7 @@ function createSavesStore() {
           // so the corpus doesn't keep a stale copy of the same save.
           if (updated.rkey !== rkey) savedSearchStore.remove(rkey);
           savedSearchStore.upsert(updated);
+          announceOtherVersion(updated, articles);
 
           return updated;
         } catch (err) {
@@ -1232,8 +1305,8 @@ function createSavesStore() {
           return savedItem;
         }
       } else {
-        // Offline or guest: queue the API call with the RSS body. Extraction
-        // needs the network (and a session), and the queue replays the save
+        // Offline: queue the API call with the RSS body. Extraction needs the
+        // network, and the queue replays the save
         // directly via the API (not this path), so these saves keep the RSS
         // body rather than the extracted one.
         await syncQueue.enqueue('create', 'saved', article.guid, {
@@ -1670,8 +1743,7 @@ function createSavesStore() {
     if (!feedUrl) return null;
     const stored = await loadStoredBody(
       { id: row.id, guid, subscriptionId: row.subscriptionId },
-      feedUrl,
-      { guest: auth.isGuest }
+      feedUrl
     );
     return stored.status === 'found' ? stored.content : null;
   }
@@ -1702,7 +1774,6 @@ function createSavesStore() {
       // batch error, a backed stub awaiting extraction) the body never lands and
       // the incremental refresh won't revisit an already-cached row. Fetch it on
       // demand here as a self-healing fallback, and cache it so the next open is local.
-      // A guest's saves have no server copy to fall back to.
       if (canReachBackend()) {
         // A failed fetch must not skip the local feed-body fallback below. A
         // list's many asks (`fromList`: cards, the magazine) share batched

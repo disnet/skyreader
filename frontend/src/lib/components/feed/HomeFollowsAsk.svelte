@@ -10,7 +10,8 @@
   import { grantFollowsAccess } from '$lib/utils/followsChannel';
 
   interface Props {
-    onDismiss: () => void;
+    /** Hides the lane. Absent where it's only a preview (Home's Show more). */
+    onDismiss?: () => void;
   }
 
   let { onDismiss }: Props = $props();
@@ -34,7 +35,9 @@
     >
       {auth.grantingPermissions ? 'Opening Bluesky…' : 'Allow access'}
     </button>
-    <button type="button" disabled={auth.grantingPermissions} onclick={onDismiss}>Not now</button>
+    {#if onDismiss}
+      <button type="button" disabled={auth.grantingPermissions} onclick={onDismiss}>Not now</button>
+    {/if}
     <span class="follows-ask-note">Bluesky asks you to confirm, then brings you back.</span>
   </div>
 </section>

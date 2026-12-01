@@ -59,8 +59,8 @@
   // top-level (same shape as the OAuth login redirect).
   async function handleUpgrade(productId?: string) {
     // Checkout needs an account (the DID is Polar's customer key), but the
-    // pitch itself doesn't: a signed-out reader or a guest goes through
-    // sign-in and lands back here to finish.
+    // pitch itself doesn't: a signed-out reader goes through sign-in and
+    // lands back here to finish.
     if (!auth.isAuthenticated) {
       goto('/auth/login?returnUrl=/supporter');
       return;
@@ -169,8 +169,8 @@
   let checkoutStarted = $state(false);
 
   onMount(async () => {
-    // Signed-out visitors and guests see the pitch too (the landing page links
-    // here; prices are public). Only the account-bound work below needs a
+    // Signed-out visitors see the pitch too (the landing page links here;
+    // prices are public). Only the account-bound work below needs a
     // session.
     if (!auth.isAuthenticated) return;
     if (new URL(window.location.href).searchParams.get('checkout') === 'success') {
@@ -236,7 +236,7 @@ directly, no concept tournament.
 
 <!-- App navigation chrome belongs to the app: a signed-out visitor gets the
      marketing layout's own header and footer instead. -->
-{#if auth.isInApp}
+{#if auth.isAuthenticated}
   <StaticPageChrome title="Supporter" />
 {/if}
 
@@ -488,7 +488,7 @@ directly, no concept tournament.
 {/snippet}
 
 {#if !auth.isLoading}
-  <div class="supporter-page" class:standalone={!auth.isInApp}>
+  <div class="supporter-page" class:standalone={!auth.isAuthenticated}>
     {#if isPaidSupporter}
       <header class="page-header">
         <h1>You're a Supporter</h1>

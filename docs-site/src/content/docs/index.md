@@ -20,9 +20,9 @@ If you've used a feed reader like Feedly or NetNewsWire, or a read-later app lik
 
 ## Where to start
 
-- **Just looking?** Open [skyreader.app](https://skyreader.app) and choose **Start Reading**. You get a set of feeds to read, save from and highlight in, with no account, all kept on your device. [Getting started](/getting-started/)
+- **New here?** Open [skyreader.app](https://skyreader.app), choose **Start Reading**, and sign in with your Bluesky account. No account yet? The sign-in page makes one in a minute, and Skyreader is free while in beta. [Getting started](/getting-started/)
 - **Moving from another feed reader?** Bring your subscriptions with an OPML file. [Import and export](/guide/adding-sources/#import-and-export)
-- **Moving from Pocket, Instapaper, Readwise Reader, Omnivore, Matter or Wallabag?** Bring your saves and highlights. [Importing your library](/guide/importing-your-library/)
+- **Moving from Pocket, Instapaper, Readwise Reader, Omnivore, Matter or Wallabag?** Bring your saves and highlights, and your Kindle book highlights too. [Importing your library](/guide/importing-your-library/)
 - **Happy with your RSS app?** Keep it, and use Skyreader to sync it. [Other reader apps](/guide/other-reader-apps/)
 - **Want to know what's public?** Your reading is private unless you choose otherwise. [Your data](/your-data/) lists exactly what lives where.
 

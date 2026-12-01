@@ -11,6 +11,16 @@ export interface HomeLayout {
   order: string[];
   /** Section ids the reader has hidden. */
   hidden: string[];
+  /**
+   * Section ids the reader added to Home that are off by default (see
+   * isSectionOnByDefault). Hidden wins over shown.
+   */
+  shown: string[];
+  /**
+   * A layout arranged before sections could be off by default: everything not
+   * hidden shows, as it did when the reader arranged it.
+   */
+  legacy?: boolean;
 }
 
 /** One row in the Customize Home dialog. */
@@ -22,18 +32,57 @@ export interface HomeSectionOption {
   kind?: string;
 }
 
-export const EMPTY_HOME_LAYOUT: HomeLayout = { order: [], hidden: [] };
+export const EMPTY_HOME_LAYOUT: HomeLayout = { order: [], hidden: [], shown: [] };
 
 export const HOME_SECTION = {
+  welcome: 'welcome',
   highlights: 'highlights',
   magazine: 'magazine',
+  backAgain: 'backAgain',
   continue: 'continue',
   connections: 'connections',
+  watching: 'watching',
   follows: 'follows',
   random: 'random',
   recent: 'recent',
+  followed: 'followed',
   shelf: 'shelf',
 } as const;
+
+/**
+ * Skyreader's own suggestions wait under Home's "Show more" until the reader
+ * adds them; everything else shows by default: the welcome tour, what they're
+ * reading, the timely lanes (which appear only when something is due), and
+ * whatever they made or joined (rooms, collections, channels).
+ */
+const OFF_BY_DEFAULT: ReadonlySet<string> = new Set([
+  HOME_SECTION.magazine,
+  HOME_SECTION.follows,
+  HOME_SECTION.random,
+  HOME_SECTION.shelf,
+]);
+
+export function isSectionOnByDefault(id: string): boolean {
+  return !OFF_BY_DEFAULT.has(id);
+}
+
+/** Whether a section shows on Home under this layout. */
+export function isSectionVisible(layout: HomeLayout, id: string): boolean {
+  if (layout.hidden.includes(id)) return false;
+  return layout.legacy === true || isSectionOnByDefault(id) || layout.shown.includes(id);
+}
+
+/** The layout with `id` shown (true) or hidden (false). */
+export function setSectionVisible(layout: HomeLayout, id: string, visible: boolean): HomeLayout {
+  const hidden = layout.hidden.filter((h) => h !== id);
+  const shown = layout.shown.filter((s) => s !== id);
+  if (visible) {
+    if (!isSectionVisible({ ...layout, hidden, shown }, id)) shown.push(id);
+  } else {
+    hidden.push(id);
+  }
+  return { ...layout, hidden, shown };
+}
 
 export function roomSectionId(subject: string): string {
   return `room:${subject}`;
@@ -64,7 +113,12 @@ export function pruneHomeLayout(
   const keep = (id: string) =>
     !gone(id, 'channel:', channelUuids) && !gone(id, 'collection:', collectionIds);
   if (channelUuids.size === 0 && collectionIds.size === 0) return layout;
-  return { order: layout.order.filter(keep), hidden: layout.hidden.filter(keep) };
+  return {
+    ...layout,
+    order: layout.order.filter(keep),
+    hidden: layout.hidden.filter(keep),
+    shown: layout.shown.filter(keep),
+  };
 }
 
 /** localStorage is user-editable; only trust a layout made of string lists. */
@@ -73,7 +127,12 @@ export function coerceHomeLayout(value: unknown): HomeLayout {
   const v = value as Record<string, unknown>;
   const strings = (x: unknown) =>
     Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : [];
-  return { order: strings(v.order), hidden: strings(v.hidden) };
+  const order = strings(v.order);
+  const hidden = strings(v.hidden);
+  // Written before `shown` existed: a reader who arranged Home keeps every lane
+  // they didn't hide. One who never touched it gets the new defaults.
+  const legacy = Array.isArray(v.shown) ? v.legacy === true : order.length > 0 || hidden.length > 0;
+  return { order, hidden, shown: strings(v.shown), ...(legacy ? { legacy: true } : {}) };
 }
 
 /**

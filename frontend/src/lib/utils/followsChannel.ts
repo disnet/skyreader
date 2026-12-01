@@ -73,7 +73,7 @@ function clearGrantPending(): void {
  */
 export async function completeFollowsGrant(): Promise<void> {
   const did = auth.user?.did;
-  if (!did || auth.isGuest || readGrantPending() !== did) return;
+  if (!did || readGrantPending() !== did) return;
   await followLinksStore.load(true);
   if (!followLinksStore.loaded) return; // Couldn't ask; try again next start.
   clearGrantPending();

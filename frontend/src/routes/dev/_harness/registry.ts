@@ -82,6 +82,13 @@ export const harnesses: HarnessEntry[] = [
     components: ['SavedReader', 'Marginalia', 'MarginNote', 'HighlightPopover'],
   },
   {
+    slug: 'footnotes',
+    title: 'Footnotes in an article',
+    description:
+      'The reader over a saved article with footnotes in the shapes extractors and newsletters send. A marker opens its note beside it; a heading link still jumps.',
+    components: ['SavedReader'],
+  },
+  {
     slug: 'book',
     title: 'Long book, paged',
     description:
@@ -115,6 +122,13 @@ export const harnesses: HarnessEntry[] = [
     description:
       'The merged Atmosphere discussion under an article: filter chips, the chronological stream of people, and the compose row — plus its resolving, empty, and unreachable states.',
     components: ['AtmospherePanel'],
+  },
+  {
+    slug: 'article-end',
+    title: 'End of an article',
+    description:
+      'The afterword under an article: links in it, the offer to connect it to a recent read, and the discussion, on one band. ?links=0 and ?connect=0 drop sections.',
+    components: ['ReaderAfterword', 'SavedFromHere', 'ConnectToPrevious', 'AtmospherePanel'],
   },
   {
     slug: 'rooms',

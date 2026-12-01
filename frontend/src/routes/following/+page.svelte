@@ -16,7 +16,7 @@
   let started = false;
 
   $effect(() => {
-    if (started || !auth.isAuthenticated || auth.isGuest) return;
+    if (started || !auth.isAuthenticated) return;
     // Wait out the channel sync (Phase 2 of initialize): a follows channel made
     // on another device only arrives with it, and deciding before then would
     // make a second one.

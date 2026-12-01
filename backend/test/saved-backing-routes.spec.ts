@@ -245,6 +245,72 @@ describe('POST /api/saved — backed save routing', () => {
     expect(enrich?.url_normalized).toBe('https://a.test/post');
   });
 
+  it('keeps where a backed save came from on the private row, never on the card', async () => {
+    await setBackingRow(`semble:${COLLECTION}`);
+    const createMember = vi.spyOn(write, 'createMember').mockResolvedValue({
+      itemUri: `at://${DID}/network.cosmik.card/c1`,
+      linkUri: `at://${DID}/network.cosmik.collectionLink/l1`,
+    });
+    const { status, body } = await call(
+      post('/api/saved', {
+        url: 'https://a.test/cited',
+        rkey: '3kabcde123457',
+        source: 'url',
+        savedFromUrl: 'https://essay.test/source',
+        savedFromTitle: 'Source',
+      })
+    );
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      savedFromUrl: 'https://essay.test/source',
+      savedFromTitle: 'Source',
+    });
+    expect(JSON.stringify(createMember.mock.calls)).not.toContain('essay.test');
+    const row = await env.DB.prepare(
+      'SELECT saved_from_url, saved_from_title FROM saved_articles WHERE user_did = ?'
+    )
+      .bind(DID)
+      .first();
+    expect(row).toEqual({
+      saved_from_url: 'https://essay.test/source',
+      saved_from_title: 'Source',
+    });
+  });
+
+  it('a later backed save of the same page keeps where it was first saved from', async () => {
+    await setBackingRow(`semble:${COLLECTION}`);
+    vi.spyOn(write, 'createMember').mockResolvedValue({
+      itemUri: `at://${DID}/network.cosmik.card/c1`,
+      linkUri: `at://${DID}/network.cosmik.collectionLink/l1`,
+    });
+    const save = (rkey: string, url: string, from?: string) =>
+      call(
+        post('/api/saved', {
+          url,
+          rkey,
+          source: 'url',
+          ...(from ? { savedFromUrl: from, savedFromTitle: from.slice(-1) } : {}),
+        })
+      );
+    expect((await save('3kabcde123458', 'https://a.test/p')).status).toBe(200);
+    // A source arrives with a later save: the row had none, so it takes it.
+    const second = await save(
+      '3kabcde123459',
+      'https://a.test/p?utm_source=x',
+      'https://src.test/A'
+    );
+    expect(second.body).toMatchObject({ savedFromUrl: 'https://src.test/A', savedFromTitle: 'A' });
+    // Another article's save of it doesn't move it out of A's trail.
+    const third = await save('3kabcde123460', 'https://a.test/p/', 'https://src.test/B');
+    expect(third.body).toMatchObject({ savedFromUrl: 'https://src.test/A', savedFromTitle: 'A' });
+    const row = await env.DB.prepare(
+      'SELECT saved_from_url, saved_from_title FROM saved_articles WHERE user_did = ?'
+    )
+      .bind(DID)
+      .first();
+    expect(row).toEqual({ saved_from_url: 'https://src.test/A', saved_from_title: 'A' });
+  });
+
   it('idempotency: a raw-different but normalize-equal save REUSES existing handles (no second card)', async () => {
     await setBackingRow(`semble:${COLLECTION}`);
     // Pre-seed a member keyed on the normalized url, as a prior save / poll would.
@@ -672,5 +738,33 @@ describe('PUT /api/settings — content labels', () => {
     });
     const cleared = await call(post('/api/settings', { contentLabels: {} }, 'PUT'));
     expect((cleared.body as { contentLabels: unknown }).contentLabels).toEqual({});
+  });
+});
+
+describe('/api/settings — unread counts', () => {
+  beforeEach(() => reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  const get = () =>
+    new IncomingRequest('http://localhost/api/settings', {
+      headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
+    });
+
+  it('starts off for an account made after the setting, with no settings row', async () => {
+    const { status, body } = await call(get());
+    expect(status).toBe(200);
+    expect(body.unreadCounts).toBe(false);
+  });
+
+  it('turns on and off, and is left alone by other writes and non-booleans', async () => {
+    const on = await call(post('/api/settings', { unreadCounts: true }, 'PUT'));
+    expect(on.body.unreadCounts).toBe(true);
+    const other = await call(post('/api/settings', { pdsSyncEnabled: true }, 'PUT'));
+    expect(other.body.unreadCounts).toBe(true);
+    const junk = await call(post('/api/settings', { unreadCounts: 'no' }, 'PUT'));
+    expect(junk.body.unreadCounts).toBe(true);
+    const off = await call(post('/api/settings', { unreadCounts: false }, 'PUT'));
+    expect(off.body.unreadCounts).toBe(false);
+    expect((await call(get())).body.unreadCounts).toBe(false);
   });
 });

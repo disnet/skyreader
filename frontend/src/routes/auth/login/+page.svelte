@@ -24,9 +24,9 @@
   // remembered it). We fall back to the placeholder swatch for these.
   let brokenAvatars = $state<Set<string>>(new Set());
 
-  // Someone arriving from guest mode: their local library migrates on the first
-  // authenticated boot (appManager.migrateGuestSubscriptions for feeds; the
-  // sync queue carries reads and local saves up), so say so.
+  // A browser left in the retired guest mode: its local library migrates on the
+  // first authenticated boot (appManager.migrateGuestSubscriptions for feeds;
+  // the sync queue carries reads and local saves up), so say so.
   let hasGuestFeeds = $derived(auth.hasGuestData);
 
   function markAvatarBroken(handle: string) {

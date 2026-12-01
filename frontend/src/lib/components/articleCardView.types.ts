@@ -1,6 +1,6 @@
 import type { IconName } from './Icon.svelte';
 import type { ConnectSuggestion } from '$lib/stores/sembleConnection.svelte';
-import type { ReaderCollection, ReaderCollectionItem, SembleContext } from '$lib/types';
+import type { CitingWork, ReaderCollection, ReaderCollectionItem, SembleContext } from '$lib/types';
 
 /**
  * View-model types for the PURE presentational `ArticleCardView.svelte`.
@@ -213,6 +213,9 @@ export interface ArticleCardViewProps {
   isFollowLink?: boolean;
   /** A save a channel takes in from the Library: labelled as such, read once archived. */
   isLibrarySave?: boolean;
+  /** The read/unread dot before the title. Off when the reader turned unread counts off
+   *  (a Library save keeps it: there it's Inbox / Archive, not unread). */
+  showReadDot?: boolean;
   /** A follows link's body until its page is fetched: the sharer's words, then
    *  the link card they posted. */
   followLinkCard?: FollowLinkCardVM;
@@ -364,4 +367,16 @@ export interface ArticleCardViewProps {
   // A @mention in the note/body was clicked — open the add-feed dialog for the DID.
   onMentionClick?: (did: string) => void;
   onCloseOverflow?: () => void;
+}
+
+/** The discussion's Cited by tab: the works citing a paper (OpenAlex). */
+export interface CitedByVM {
+  /** Every citing work OpenAlex knows; `works` is the most-cited few. */
+  total: number;
+  works: (CitingWork & {
+    /** The reader's own save of this work (any version), to open in the reader. */
+    readerKey?: string;
+  })[];
+  /** All of them on openalex.org. */
+  allUrl: string | null;
 }

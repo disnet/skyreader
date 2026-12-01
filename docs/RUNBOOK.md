@@ -407,6 +407,9 @@ Recovery is silent by design — the admin's Firehose Lag tile goes green and
   draining a backlog. Watch the number fall.
 - `dropped`: it opened and then got closed or errored. Usually Jetstream again, but
   check `jetstream_poll` for errors.
+- `silent` (document stream only): the last cycle drained without a single commit
+  past the stored cursor, which on a frame-filtered stream means Jetstream isn't
+  delivering, so it isn't counted as current. See `documents_stream_lag_high`.
 - `caught-up`: the last cycle drained, which marks the stream current, so this
   shouldn't arrive with a lag alert. If it does, the caught-up write failed; look for
   `Error recording ... caught-up time` in the logs.
@@ -462,6 +465,22 @@ Same threshold, same lag definition and the same fingerprint-once behaviour as
 alerts: an ingest paused with `documents_ingest_enabled = '0'` (its lag climbs by
 construction, and the tile says "Paused"), and an empty subscribed-author set
 (nothing to be behind on, so the stream marks itself caught up).
+
+One difference from `firehose_lag_high`: once the author set is big enough that the
+DID filter rides an `options_update` frame (over 150), a quiet cycle that read
+nothing past its cursor does **not** count as caught up, and the alert's diagnosis
+says `silent`. Jetstream starts replaying before that frame applies, so a healthy
+cycle always sees a few seconds of the whole network's document events first (about
+20 a cycle in production); none at all means Jetstream isn't delivering. That is the
+stall that hid for 22.5h on 2026-11-24 and 2.2h on 11-19 (`documentsReceived: 1`,
+`documentsAdvancedMs: 0`, `documentsExit: idle` every cycle). Both cleared on their
+own, and the drain then worked through the backlog, so there is usually nothing to
+do but watch. A redeploy won't help: the cursor lives in the DO's storage, so the
+recycled poller asks Jetstream for the same replay. Nothing is lost while Jetstream
+still holds the gap (about 36h); past that the start of the gap is gone from the
+stream, and the cron's reconcile relists authors to fill it in. If `silent` ever
+fires on every cycle while documents are clearly arriving elsewhere, Jetstream has
+changed when it applies the frame, and this check needs revisiting.
 
 **Check:** the event's `diagnosis` tag first, read exactly as for
 `firehose_lag_high` above (`unreachable` means Jetstream, so run **Is it
@@ -952,12 +971,6 @@ batch path re-drains from wherever those cursors were left. The proxy's K=200
 window bounds that, and the merge dedupes by GUID, so the cost is one heavier
 sync, not duplicates.
 
-**Guests have no batch path.** `/api/v2/feeds/batch` needs a session, so shutting
-the gate doesn't move guest readers to a fallback — it empties their refresh
-(they keep whatever is cached, and the client retries on the next poll rather
-than fanning out to endpoints that would 401). Guest reading mode is therefore
-only meaningful with the gate open; check it before announcing the feature.
-
 ---
 
 ## 4e. standard.site documents in D1
@@ -1159,33 +1172,18 @@ so this is also how you retry an author sooner than their backoff would allow.
 
 ---
 
-## 4f. Guest reading mode (unauthenticated surface)
+## 4f. Guest reading mode (retired)
 
-Two public endpoints, both under `/api/guest/` (`backend/src/routes/guest.ts`),
-both keyed by `CF-Connecting-IP` because there is no DID, and **both read-only**:
+There is no unauthenticated reading surface any more: the app requires sign-in,
+and every `/api/guest/*` route is gone. The starter
+channels no longer ride `GET /api/internal/crawl-set`.
 
-| Endpoint                       | Limit  | What it does                                                               |
-| ------------------------------ | ------ | -------------------------------------------------------------------------- |
-| `GET /api/guest/starter-feeds` | —      | Static curated channels, `Cache-Control: public, max-age=3600`.            |
-| `POST /api/guest/timeline`     | 60/min | Read-only archive query over ≤50 caller-supplied feed URLs. Never fetches. |
-
-There is no unauthenticated write into the archive. Adding a source needs an
-account, so the only feeds a guest can name are the curated starter ones, which
-ride `GET /api/internal/crawl-set` and are already as fresh as the crawler makes
-them. Nothing here relaxes the `callerSubscribes` invariant that protects
-`feeds`/`feed_items`, and nothing here can be pointed at a caller-chosen URL.
-
-**If guest adds are ever reopened**, the write path they need is what this
-section used to document, and it came with four bounds that all have to come
-back with it: a per-IP rate on the warm endpoint, a durable per-feed freshness
-window claimed with a single conditional `UPDATE … RETURNING` _before_ the fetch
-(read-then-stamp let a concurrent burst straight through), a global daily
-ceiling on new guest feeds held as an atomic counter, and a reaper for the
-orphan feed rows that result. Both bounds being single-statement claims is the
-part that is easy to get wrong.
-
-What to watch: `guest_timeline` log volume and its `d1Ms` / `d1RowsRead`, its
-429 rate, and the crawl-set size delta (~+9 for the starter channels).
+The one remnant is the carry-over for a browser that was left in guest mode:
+its library migrates on the first sign-in there (`appManager.migrateGuestSubscriptions`
+for feeds; the sync queue for saves, reads and highlights, whose highlight writes
+carry `mode: 'merge'`, see `MERGE_HIGHLIGHTS_CONFLICT` in
+`backend/src/routes/labels.ts`). It can be deleted once no such browsers are
+left to matter.
 
 ## 4g. Full-text search index
 

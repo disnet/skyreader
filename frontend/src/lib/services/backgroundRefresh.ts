@@ -67,7 +67,7 @@ export async function unregisterPeriodicSync(): Promise<void> {
   try {
     // Not `.ready` — that promise only settles once a service worker is
     // active, so it pends forever when none registers (dev, or a first visit
-    // before activation) and would hang callers like enterGuestMode. No
+    // before activation) and would hang its callers. No
     // registration means nothing to unregister.
     const registration = await navigator.serviceWorker.getRegistration();
 

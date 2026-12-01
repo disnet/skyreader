@@ -11,12 +11,14 @@ import {
   isValidDid,
   MAX_DOCUMENTS_PER_AUTHOR,
   type ProxyDocument,
+  type ArticlePageMeta,
 } from './standard-site';
 import type { FirehoseStatus } from './jetstream';
 import { getSocialContext, type SocialContext, type SocialContextQuery } from './constellation';
 import { getLinkblogRegistry } from './linkblog-registry';
 import { getConstellationStats } from './constellation-client';
 import { readCachedMentions, enrichMentions } from './mentions';
+import { createPageTitles, initPageTitles, PAGE_TITLES_MAX_URLS } from './page-titles';
 import {
   getMentionLaneItems,
   MentionLaneUnavailableError,
@@ -61,6 +63,8 @@ export interface AppConfig {
   // this floor is what recovers the rest. Optional; defaults to
   // FIREHOSE_RELIST_MS in createApp.
   firehoseRelistMs?: number;
+  /** Reads one page's metadata for /page-titles; tests swap it for a stub. */
+  fetchArticlePage?: (url: string) => Promise<{ meta: ArticlePageMeta | null }>;
   // Self-warming loop (optional; defaults applied in createApp).
   // Refresh any cached feed older than this so user requests always land in the
   // fresh window (a HIT) instead of triggering a blocking upstream fetch.
@@ -1573,6 +1577,20 @@ export function initDatabase(db: Database): void {
   if (!mentionColumns.some((column) => column.name === 'page_meta')) {
     db.run(`ALTER TABLE mention_cache ADD COLUMN page_meta TEXT`);
   }
+  // YouTube titles once came from the watch page, which a datacenter IP gets as a
+  // bot-check page, so those rows hold '{}' or the bot-check's title. Clearing
+  // them makes the next link-page visit ask oEmbed (see fetchArticlePage). Rows
+  // oEmbed has filled carry siteName "YouTube" and are left alone.
+  db.run(
+    `UPDATE mention_cache SET page_meta = NULL
+      WHERE page_meta IS NOT NULL
+        AND page_meta NOT LIKE '%"siteName":"YouTube"%'
+        AND (url LIKE 'https://youtube.com/%' OR url LIKE 'https://www.youtube.com/%'
+          OR url LIKE 'https://m.youtube.com/%' OR url LIKE 'https://music.youtube.com/%'
+          OR url LIKE 'https://youtu.be/%')`
+  );
+
+  initPageTitles(db);
 }
 
 // A link's last path segment that names a feed: /blog/atom.xml, /rss, /feed/,
@@ -1883,7 +1901,12 @@ export function createApp(db: Database, config: AppConfig) {
   // it on the same row.
   function triggerMentionEnrich(
     normUrl: string,
-    options: { docUri?: string; resolveDocument?: boolean; wantMeta?: boolean } = {}
+    options: {
+      docUri?: string;
+      resolveDocument?: boolean;
+      wantMeta?: boolean;
+      maxAgeMs?: number;
+    } = {}
   ): void {
     const pending = inFlightMentions.get(normUrl);
     if (pending && (!options.resolveDocument || inFlightResolvesDoc.has(normUrl))) return;
@@ -3969,7 +3992,7 @@ export function createApp(db: Database, config: AppConfig) {
       return c.json({ error: 'Unauthorized' }, 401);
     }
 
-    let body: { urls?: string[]; docUris?: Record<string, string> };
+    let body: { urls?: string[]; docUris?: Record<string, string>; maxAgeMs?: unknown };
     try {
       body = await c.req.json();
     } catch {
@@ -3980,6 +4003,13 @@ export function createApp(db: Database, config: AppConfig) {
     if (!Array.isArray(urls)) {
       return c.json({ error: 'Missing urls array' }, 400);
     }
+    // A watcher (the backend's daily check on saves a reader watches) asks for
+    // counts no older than this, rather than the read-gated weekly recheck a
+    // settled URL otherwise gets. Floored in isDue (MIN_MAX_AGE_MS).
+    const maxAgeMs =
+      typeof body.maxAgeMs === 'number' && Number.isFinite(body.maxAgeMs) && body.maxAgeMs > 0
+        ? body.maxAgeMs
+        : undefined;
     if (urls.length === 0) {
       return c.json({ error: 'Empty request' }, 400);
     }
@@ -4001,17 +4031,20 @@ export function createApp(db: Database, config: AppConfig) {
       // The read path is the demand gate for document-target resolution: someone
       // actually opened or scrolled to this article, so it can afford one bounded
       // origin fetch (persisted, so it happens once per URL, not once per read).
-      const { normUrl, mentions, shouldEnrich } = readCachedMentions(db, url, now, {
+      const { normUrl, mentions, shouldEnrich, checkedAt } = readCachedMentions(db, url, now, {
         docUri,
         resolveDocument: true,
+        maxAgeMs,
       });
       const enriching = Boolean(fresh && shouldEnrich && normUrl);
-      if (enriching) triggerMentionEnrich(normUrl!, { docUri, resolveDocument: true });
+      if (enriching) triggerMentionEnrich(normUrl!, { docUri, resolveDocument: true, maxAgeMs });
       // `pending` tells the client these counts may still grow, so it knows to
       // re-poll. A zero total is the obvious case, but not the only one: a URL
       // with cached Bluesky mentions whose Leaflet lane is about to be discovered
       // comes back non-zero and would otherwise look settled.
-      return { url, total: mentions.total, lanes: mentions.lanes, pending: enriching };
+      // `checkedAt` lets a caller that compares counts over time (watched saves)
+      // judge how old these are while a refresh is under way.
+      return { url, total: mentions.total, lanes: mentions.lanes, pending: enriching, checkedAt };
     });
 
     return c.json({ items });
@@ -4076,20 +4109,47 @@ export function createApp(db: Database, config: AppConfig) {
   app.post('/margin-highlights', async (c) => {
     if (proxySecret && c.req.header('X-Proxy-Secret') !== proxySecret)
       return c.json({ error: 'Unauthorized' }, 401);
-    let body: { url?: string };
+    let body: { url?: string; doi?: unknown };
     try {
       body = await c.req.json();
     } catch {
       return c.json({ error: 'Invalid JSON body' }, 400);
     }
     if (!body.url || typeof body.url !== 'string') return c.json({ error: 'Missing url' }, 400);
+    // The DOI the page declared, when the backend knows it (the reader's save of it).
+    const doi = typeof body.doi === 'string' && body.doi.length <= 300 ? body.doi : null;
     try {
-      return c.json(await getMarginHighlights(db, body.url));
+      return c.json(await getMarginHighlights(db, body.url, { doi }));
     } catch (error) {
       if (error instanceof MentionLaneUnavailableError)
         return c.json({ error: 'Atmosphere unavailable' }, 503);
       throw error;
     }
+  });
+
+  // The real titles of pages an article links to, for the reader's link list
+  // (see page-titles.ts). Each URL is read once and cached; a slow page is left
+  // to finish in the background and the answer says `pending`.
+  const pageTitles = createPageTitles(db, { fetchPage: config.fetchArticlePage });
+  app.post('/page-titles', async (c) => {
+    if (proxySecret && c.req.header('X-Proxy-Secret') !== proxySecret) {
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+    let body: { urls?: unknown } | null;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+    if (!body || !Array.isArray(body.urls)) return c.json({ error: 'Missing urls' }, 400);
+    const urls = [
+      ...new Set(
+        body.urls.filter(
+          (u): u is string => typeof u === 'string' && u.length > 0 && u.length <= 2048
+        )
+      ),
+    ].slice(0, PAGE_TITLES_MAX_URLS);
+    return c.json(await pageTitles(urls));
   });
 
   // The public link page (read.skyreader.app): everything the Atmosphere said

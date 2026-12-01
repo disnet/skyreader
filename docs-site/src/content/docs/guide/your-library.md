@@ -26,6 +26,10 @@ Books and PDFs go on the Shelf as soon as you save them. To put anything else th
 
 The Shelf opens on **Continue reading**, the things you're partway through. Below that is everything on it, as covers or as a list. Filter by title or author, show only books, PDFs, or articles, and sort by what you read last, what was most recently connected, what you saved last, title, or author.
 
+## What you saved from one article
+
+When you save links from inside an article, each save remembers that article and shows **From** with its name on its card. Choose it to see everything you saved from that article in one list, archived saves included. See [Where a save came from](/guide/saving-and-highlights/#where-a-save-came-from).
+
 ## Collections
 
 Collections group what's on your Shelf, like a course's readings or a project's sources.
@@ -61,3 +65,36 @@ When someone on [Semble](https://semble.so) connects something to an article you
 The Shelf gathers these in a **New connections** lane: each item shows who connected what to it, how (supports, opposes, related, and so on), and their notes. If a note is cut off, **Show full note** opens it in full. The same lane shows on **Home**, where **Customize** can hide or move it. Tap a connection to open it in a new tab, save it, or connect back with a connection of your own, or tap the article's title to keep reading where you left off.
 
 The article's discussion also starts on **Connections**, with the new ones marked. They stay marked until you mark them seen: with the check on the item, **Mark as seen** in the discussion, or **Mark all seen** on the lane. Your own connections never count as new.
+
+## Watching for updates
+
+Some things you save keep moving after you've read them: people discuss them, and papers get cited. Turn on **Watch for updates** for a save and Skyreader keeps an eye on it for you.
+
+To watch something, open it, choose **On Shelf** (or **Save**), and tick **Watch for updates**. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
+
+What you'll hear about:
+
+- **People sharing it.** New posts linking it on Bluesky, comments on [Leaflet](/words/), blog notes, and notes or highlights on [Margin](/words/). Checked about once a day.
+- **New citations**, for a paper with a DOI (the ID most journals and arXiv give a paper). Checked about once a week, using [OpenAlex](https://openalex.org), an open index of scholarly works. To see what already cites a paper, open it: its Discussion has a [Cited by](/guide/reading/#papers-cited-by) tab.
+
+Updates gather in an **Updates on what you're watching** lane on the Shelf and on **Home**, where **Customize** can hide or move it. Each item says who shared it or which paper cited it, with a link to read it. The item also wears a small **new** mark in the Queue and on the Shelf, and the bell shows one note a day when something you watch has news. Updates stay until you clear them, with the check on the item or **Mark all seen** on the lane.
+
+The first check only takes stock, so switching Watch on never fills the lane with what was already there. Watching is private: nobody can see what you watch. New connections from Semble come to every save without watching, in their own lane.
+
+You can watch 5 saves on the free plan and 1,000 as a [Supporter](/supporter/). To watch another past that, stop watching one: untick the box, or choose **Stop watching** from its menu.
+
+## Coming back to a piece
+
+Some pieces read differently the second time. To read one again later, choose **Come back to this** from its **⋯** menu in the Queue, on the Shelf, or while you're reading it. It's also at the end of an article, above the Discussion. Pick **In 2 weeks**, **In a month**, **In 3 months**, or a day of your own. A feed post you haven't saved is saved first, so its text is still there when it comes back.
+
+On that day it waits in a **Back again** lane on **Home**, with when you asked. There's no notification or badge: it's there the next time you open Home. Opening it takes it off the lane. **Not yet** puts it off again. In the meantime it stays where it was in your Library: nothing is hidden or archived.
+
+The menu says when a piece is due back. To change the day, or to choose **Don't bring it back**, open **Come back to this** again. Only you can see when a piece is due back.
+
+### Reading it again
+
+Open a piece after two weeks or more away from it, and it's a new reading. It opens at the top rather than where you stopped; **Back to where you were**, under the title, takes you there. A line under the title says which reading it is (_Your second reading · first read March 2026_). What you highlighted before is still there, in a fainter yellow, and notes from then carry their month. What you highlight now is at full strength, so the two readings sit side by side. **Hide earlier marks** on that line clears the old ones for a fresh look; Skyreader remembers the choice on that device.
+
+Tap an earlier highlight and choose **Still matters** to carry it into this reading. At the end, **Then and now** counts what you marked each time, and how many earlier passages still mattered.
+
+Saved PDFs count readings too. Books don't: a book is read over many sittings, so it's always one reading.

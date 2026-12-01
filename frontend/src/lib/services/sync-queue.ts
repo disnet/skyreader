@@ -50,8 +50,8 @@ export interface LabelPayload {
   itemType: string;
   label: string;
   props?: Record<string, unknown>;
-  // Set on highlight writes made in guest mode, so draining them into an
-  // existing account unions rather than replacing. See syncHighlightsToBackend.
+  // Set on highlight writes queued in the retired guest mode, so draining them
+  // into an existing account on its first sign-in unions rather than replacing.
   mode?: 'replace' | 'merge';
 }
 

@@ -10,6 +10,34 @@ const POCKET_CSV =
   'Imported Archived Article,https://example.com/import-archived,1690000000,history,archive\n';
 
 test.describe('Import saves', () => {
+  test('ends with the sites that show up most, to follow', async ({ authedPage }) => {
+    const csv =
+      'title,url,time_added,tags,status\n' +
+      [1, 2, 3]
+        .map((n) => `Ada Essay ${n},https://ada.example/essay-${n},170000000${n},,unread`)
+        .join('\n') +
+      '\n';
+    await authedPage.route('**/api/v2/feeds/discover?**', (route) =>
+      route.fulfill({ json: { feeds: ['https://ada.example/rss'], standardSite: null } })
+    );
+    await authedPage.goto('/settings');
+    await authedPage.getByRole('button', { name: 'Import saves' }).click();
+    await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
+      name: 'part_000000.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv),
+    });
+    await authedPage.getByRole('button', { name: 'Import 3 articles' }).click();
+    await expect(authedPage.getByText('Added to your Library')).toBeVisible({ timeout: 15_000 });
+    const sites = authedPage.getByRole('region', {
+      name: 'Sites that show up most in what you imported',
+    });
+    await expect(sites.getByRole('button', { name: 'Follow ada.example' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(sites.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+  });
+
   test('imports a Pocket export into the Queue and Archive', async ({ authedPage }) => {
     await authedPage.goto('/settings');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
@@ -126,5 +154,84 @@ test.describe('Import saves', () => {
       authedPage.getByRole('checkbox', { name: /Imported Unread Article/ })
     ).not.toBeChecked();
     await expect(authedPage.getByRole('button', { name: 'Import 1 article' })).toBeEnabled();
+  });
+});
+
+// Kindle's My Clippings.txt: no URLs, only books and passages. Each book lands
+// on the Shelf, its passages are its body, and each one is highlighted there.
+const CLIPPINGS = [
+  '﻿The Imported Book: A Subtitle (Writer, Ada)',
+  '- Your Highlight on page 3 | Location 40-42 | Added on Monday, March 2, 2020 8:00:00 AM',
+  '',
+  'The first passage worth keeping.',
+  '==========',
+  'The Imported Book: A Subtitle (Writer, Ada)',
+  '- Your Highlight on page 9 | Location 120-125 | Added on Tuesday, March 3, 2020 10:15:42 PM',
+  '',
+  'A later passage, with a note on it.',
+  '==========',
+  'The Imported Book: A Subtitle (Writer, Ada)',
+  '- Your Note on page 9 | Location 125 | Added on Tuesday, March 3, 2020 10:16:00 PM',
+  '',
+  'My note.',
+  '==========',
+  // Words that also sit inside the first passage, highlighted far from it.
+  'The Imported Book: A Subtitle (Writer, Ada)',
+  '- Your Highlight on page 40 | Location 900-900 | Added on Tuesday, March 3, 2020 11:00:00 PM',
+  '',
+  'worth keeping',
+  '==========',
+  '',
+].join('\r\n');
+
+test.describe('Import Kindle highlights', () => {
+  test('puts each book on the Shelf with its passages highlighted', async ({ authedPage }) => {
+    const shots = process.env.SCREENSHOT_DIR;
+    await authedPage.goto('/settings');
+    await authedPage.getByRole('button', { name: 'Import saves' }).click();
+    await authedPage.locator('input[type="file"][accept*=".txt"]').setInputFiles({
+      name: 'My Clippings.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(CLIPPINGS),
+    });
+    await expect(authedPage.getByText('Found 1 book from Kindle')).toBeVisible();
+    await expect(
+      authedPage.getByRole('checkbox', {
+        name: /The Imported Book: A Subtitle .*Ada Writer · Book/,
+      })
+    ).toBeChecked();
+    await expect(authedPage.getByText('3 highlights, attached to their books')).toBeVisible();
+    if (shots) await authedPage.screenshot({ path: `${shots}/kindle-import-preview.png` });
+
+    const done = authedPage.waitForResponse((r) => r.url().includes('/api/saved/import'));
+    await authedPage.getByRole('button', { name: 'Import 1 book' }).click();
+    const response = await done;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON().source).toBe('kindle');
+    await expect(authedPage.getByText('Added to your Library')).toBeVisible();
+    await authedPage.getByRole('button', { name: 'Done' }).click();
+
+    await authedPage.goto('/shelf');
+    const book = authedPage.getByRole('button', { name: /The Imported Book/ }).first();
+    await expect(book).toBeVisible({ timeout: 15_000 });
+    if (shots) await authedPage.screenshot({ path: `${shots}/kindle-shelf.png` });
+    await book.click();
+
+    const marks = authedPage.locator('mark.highlight[data-highlight-id]');
+    await expect(marks.first()).toBeVisible({ timeout: 15_000 });
+    await expect(marks.filter({ hasText: 'The first passage worth keeping.' })).toHaveCount(1);
+    await expect(marks.filter({ hasText: 'A later passage, with a note on it.' })).toHaveCount(1);
+    // The short one anchors to its own paragraph, not inside the first passage.
+    await expect(
+      authedPage.locator('p.book-passage', { hasText: /^worth keeping$/ }).locator('mark.highlight')
+    ).toHaveCount(1);
+    if (shots) await authedPage.screenshot({ path: `${shots}/kindle-reader.png` });
+
+    await authedPage.goto('/highlights');
+    await expect(authedPage.getByText('A later passage, with a note on it.')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(authedPage.getByText('My note.')).toBeVisible();
+    if (shots) await authedPage.screenshot({ path: `${shots}/kindle-highlights.png` });
   });
 });

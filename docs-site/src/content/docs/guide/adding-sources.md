@@ -21,6 +21,18 @@ A feed you add starts with its newest 10 articles unread. Its older ones are the
 
 A paid or member-only feed (Patreon, Supercast, a link with a personal key in it) is meant for you alone. If you have Atmospheric sync on, which makes your feed list public, Skyreader asks before publishing a link like that and lets you keep that one feed private. An OPML import keeps such feeds private without asking. See [Private feeds](/your-data/#private-feeds).
 
+## Follow a site from an article you saved
+
+You don't have to hunt for feeds. Open an article you saved, and if its site can be followed, **Follow** and the site's name appear in the line under its title, after the date. One tap and that site's new posts come to you in **Feeds**. Afterwards the same place reads **Following**, which opens the site in Feeds.
+
+When the site publishes on the Atmosphere (a standard.site publication, from apps like Leaflet), Skyreader follows the publication rather than its RSS feed, since it usually carries the full text. When Skyreader finds nothing to follow, nothing extra shows.
+
+**Home** offers the same thing for the sites you save from most. Once you've saved three or more articles from a site you don't follow, **Authors and publications you frequently read** lists it with a **Follow** button (up to three sites at a time, and only ones Skyreader found something to follow on). Links that only pass through, like a newsletter's tracked links or a shortened link, don't count toward any site. **×** stops suggesting that site, and **Not now** hides the list for a month, on that device.
+
+Following a site doesn't mean reading everything it posts. Its newest post shows up on Home under [New from what you follow](/guide/reading/#home), one per site, and the rest wait in **Feeds** for when you want them.
+
+It's offered on saved web pages, not on PDFs, books, or uploads. To follow a site you haven't saved anything from, use [Add a feed](#add-a-feed).
+
 ## Follow a person
 
 The **Atmosphere** tab follows an Atmosphere account (Bluesky, Blacksky, and others). Search by handle or name, pick the account, and Skyreader finds their standard.site publications for you to subscribe to.
@@ -61,6 +73,8 @@ Like or bookmark a post on Bluesky, and the article it links to can be waiting i
 Any source can go in a folder: a website's feed, a blog you follow in the Atmosphere, a newsletter, even your Bluesky likes or bookmarks. One folder can hold all of these, so a folder called "Climate" can gather a website, a newsletter and a friend's linkblog.
 
 To file sources, go to **Manage Sources**, choose **Select**, check the ones you want, then choose **Add to folder** and pick a folder or make a **New folder…**. **Remove from folder** takes them out again.
+
+To rename a folder, choose **Rename** beside its name in **Manage Sources**. Give it the name of a folder you already have and the two merge: everything in it moves into the other folder, and the empty one goes away. If you end up with two folders whose names differ only in capitalization, like "Tech" and "tech" (an import from another reader can do this), **Manage Sources** offers to merge them in one tap. A new folder spelled like one you have joins it instead. Channels, and the **Sources** filter on your feeds, that included the old folder include the merged one.
 
 Each folder appears in the sidebar. Open it to read everything filed there in one stream. In the **Sources** filter and in a channel, a checked folder takes in whatever you file there later too.
 

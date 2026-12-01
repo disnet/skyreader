@@ -1,6 +1,7 @@
-// Account caches and guest data share one unscoped Dexie database. These tests
-// pin the ownership boundary: entering guest mode and losing a verified session
-// must both erase account-owned rows before logged-out code can read them.
+// Account caches share one unscoped Dexie database. These tests pin the
+// ownership boundary: losing a verified session must erase account-owned rows
+// before anyone else uses the browser, and a library left over from the retired
+// guest mode must survive until the sign-in that carries it over.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = {
@@ -37,19 +38,8 @@ const user = {
 describe('auth local-data ownership', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    auth.exitGuestMode();
+    auth.finishGuestMigration();
     auth.setUser(user as Parameters<typeof auth.setUser>[0]);
-  });
-
-  it('clears account data before enabling guest mode', async () => {
-    await auth.logout();
-    vi.clearAllMocks();
-
-    await auth.enterGuestMode();
-
-    expect(clearAllData).toHaveBeenCalledOnce();
-    expect(unregisterPeriodicSync).toHaveBeenCalledOnce();
-    expect(auth.isGuest).toBe(true);
   });
 
   it('clears account data when session verification fails definitively', async () => {
@@ -96,6 +86,16 @@ describe('auth local-data ownership', () => {
     expect(clearAllData).toHaveBeenCalledWith(undefined);
   });
 
+  // The route guard sends a reader who logged out on purpose home, not back to
+  // the sign-in screen; an expiry still goes through sign-in.
+  it('remembers an explicit logout until the next sign-in', async () => {
+    await auth.logout();
+    expect(auth.loggedOut).toBe(true);
+
+    auth.setUser(user as Parameters<typeof auth.setUser>[0]);
+    expect(auth.loggedOut).toBe(false);
+  });
+
   it('releases held writes when the same account signs back in', async () => {
     api.getMe.mockRejectedValueOnce(new SessionExpiredError('expired'));
     await auth.verifySession();
@@ -105,31 +105,39 @@ describe('auth local-data ownership', () => {
     await vi.waitFor(() => expect(releaseHeldSyncQueue).toHaveBeenCalledWith(user.did));
   });
 
-  it('clears the local library when a guest leaves guest mode', async () => {
-    await auth.logout();
-    await auth.enterGuestMode();
-    auth.rememberStarterRkeys(['abcdefghijklm']);
-    vi.clearAllMocks();
+  it('forgets a carried-over guest library once it has migrated', () => {
+    localStorage.setItem('skyreader-guest-starter', JSON.stringify(['abcdefghijklm']));
 
-    await auth.leaveGuestMode();
+    auth.finishGuestMigration();
 
-    expect(auth.isGuest).toBe(false);
     expect(auth.hasGuestData).toBe(false);
     expect(auth.starterRkeys()).toEqual([]);
-    expect(clearAllData).toHaveBeenCalledOnce();
-    expect(unregisterPeriodicSync).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('skyreader-guest')).toBeNull();
+  });
+});
+
+// The store reads the leftover-guest marker once, when it is created, so these
+// run against a fresh module with the marker already set.
+describe('a library left over from guest mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    localStorage.clear();
+    localStorage.setItem('skyreader-guest', '1');
   });
 
-  it('preserves a real guest library on a stray session verification', async () => {
-    await auth.logout();
-    await auth.enterGuestMode();
-    vi.clearAllMocks();
+  it('is reported for the next sign-in to carry over', async () => {
+    const { auth: fresh } = await import('./auth.svelte');
+    expect(fresh.hasGuestData).toBe(true);
+  });
+
+  it('survives a stray session check while signed out', async () => {
+    const { auth: fresh } = await import('./auth.svelte');
     api.getMe.mockRejectedValueOnce(new SessionExpiredError('no session'));
 
-    await expect(auth.verifySession()).resolves.toBe(false);
+    await expect(fresh.verifySession()).resolves.toBe(false);
 
-    expect(auth.isGuest).toBe(true);
     expect(clearAllData).not.toHaveBeenCalled();
-    expect(unregisterPeriodicSync).not.toHaveBeenCalled();
+    expect(fresh.hasGuestData).toBe(true);
   });
 });

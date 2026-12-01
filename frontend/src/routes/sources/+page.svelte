@@ -23,6 +23,15 @@
   import ScopeTabs from '$lib/components/sources/ScopeTabs.svelte';
   import SourcesToolbar from '$lib/components/sources/SourcesToolbar.svelte';
   import BulkActionBar from '$lib/components/sources/BulkActionBar.svelte';
+  import FolderHeader from '$lib/components/sources/FolderHeader.svelte';
+  import FolderDuplicatesNotice from '$lib/components/sources/FolderDuplicatesNotice.svelte';
+  import { renameFolder } from '$lib/stores/folders.svelte';
+  import {
+    folderCounts,
+    folderTarget,
+    caseDuplicateFolders,
+    type CaseDuplicate,
+  } from '$lib/utils/folders';
   import SourceSectionHeader from '$lib/components/sources/SourceSectionHeader.svelte';
   import SourcesDiscovery, {
     type AuthorPublication,
@@ -31,7 +40,6 @@
   import BlueskySavesSourceRows from '$lib/components/sources/BlueskySavesSourceRows.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { feedLimitLine } from '$lib/utils/limitCopy';
-  import { auth } from '$lib/stores/auth.svelte';
 
   import type { Subscription, BlueskyProfile } from '$lib/types';
 
@@ -361,8 +369,8 @@
   );
 
   // -- Selection: every source the list shows, whatever its kind --
-  // The Bluesky likes/bookmarks rows show only when not searching (and not to a guest).
-  let showBskyRows = $derived(showAtmosphere && !auth.isGuest && !searchQuery);
+  // The Bluesky likes/bookmarks rows show only when not searching.
+  let showBskyRows = $derived(showAtmosphere && !searchQuery);
 
   let allVisibleIds = $derived.by(() => {
     const subs: Subscription[] = [];
@@ -381,7 +389,7 @@
   // What Select can act on in this scope, search aside (so the control doesn't
   // flicker away while typing).
   let canSelect = $derived(
-    (showAtmosphere && (atmosphereRows.length > 0 || (!auth.isGuest && bskySubs.length > 0))) ||
+    (showAtmosphere && (atmosphereRows.length > 0 || bskySubs.length > 0)) ||
       (showWeb && websites.length > 0) ||
       (showNewsletters && newsletters.length > 0) ||
       (showPushFeeds && pushFeeds.length > 0)
@@ -424,15 +432,21 @@
     editModalOpen = true;
   }
 
-  async function handleRemove(sub: Subscription) {
-    // A newsletter can't be unsubscribed at the source from here, so removing
-    // one blocks its sender (unblock from Settings → Newsletters).
-    const prompt = isNewsletterSubscription(sub)
-      ? `Remove "${sub.customTitle || sub.title}"? Its mail will stop reaching Skyreader.`
-      : isPushSubscription(sub)
-        ? `Remove "${sub.customTitle || sub.title}"? If an app posts to it again, it comes back. To stop that, revoke the app's password or disconnect it in Settings.`
-        : `Remove "${sub.customTitle || sub.title}"?`;
-    if (sub.id && confirm(prompt)) {
+  // What removing costs, beyond the source itself. A newsletter can't be
+  // unsubscribed at the source from here, so removing one blocks its sender
+  // (unblock from Settings → Newsletters).
+  function removeNote(sub: Subscription): string | null {
+    if (isNewsletterSubscription(sub)) return 'Its mail will stop reaching Skyreader.';
+    if (isPushSubscription(sub))
+      return "If an app posts to it again, it comes back. To stop that, revoke the app's password or disconnect it in Settings.";
+    return null;
+  }
+
+  // `confirmed`: the row's phone menu already asked, with a second tap.
+  async function handleRemove(sub: Subscription, confirmed = false) {
+    const note = removeNote(sub);
+    const prompt = `Remove "${sub.customTitle || sub.title}"?${note ? ` ${note}` : ''}`;
+    if (sub.id && (confirmed || confirm(prompt))) {
       await subscriptionsStore.remove(sub.id);
     }
   }
@@ -502,13 +516,32 @@
     }
   }
 
-  let folders = $derived.by(() => {
-    const cats = new Set<string>();
-    for (const sub of subscriptionsStore.subscriptions) {
-      if (sub.category) cats.add(sub.category);
+  // Every folder, trimmed, with how many sources it holds across all sections.
+  let folderSizes = $derived(folderCounts(subscriptionsStore.subscriptions));
+  let folders = $derived([...folderSizes.keys()].sort((a, b) => a.localeCompare(b)));
+  let folderDuplicates = $derived(caseDuplicateFolders(subscriptionsStore.subscriptions));
+  let folderError = $state<string | null>(null);
+
+  // Rename a folder, or merge it into the folder `to` already names (each of
+  // `from`). Says how many sources couldn't move, if any.
+  async function moveFolders(from: string[], to: string) {
+    folderError = null;
+    let failed = 0;
+    try {
+      for (const name of from) failed += (await renameFolder(name, to)).failed;
+    } catch (err) {
+      console.error('[Sources] Folder rename failed:', err);
+      folderError = `Couldn’t finish moving sources to “${to}”. Try again in a moment.`;
+      return;
     }
-    return [...cats].sort((a, b) => a.localeCompare(b));
-  });
+    if (failed > 0) {
+      folderError = `${failed} source${failed > 1 ? 's' : ''} couldn’t move to “${to}”. Try again in a moment.`;
+    }
+  }
+
+  async function mergeDuplicates(set: CaseDuplicate) {
+    await moveFolders(set.others, set.keep);
+  }
 
   let selectedHasCategory = $derived.by(() => {
     for (const id of selectedIds) {
@@ -519,8 +552,9 @@
   });
 
   async function assignToFolder(folderName: string) {
+    // A new folder spelled like one the reader has but for case joins it.
     await subscriptionsStore.bulkUpdateLocal([...selectedIds], {
-      category: folderName,
+      category: folderTarget(folderName, folders),
     });
     selectedIds = new Set();
   }
@@ -534,9 +568,6 @@
 
   // -- Parked feeds --
   async function loadParked() {
-    // Parking is an account concept (PDS records over the plan's active
-    // capacity). A guest's library is local and capped locally.
-    if (auth.isGuest) return;
     try {
       const res = await api.getParkedSubscriptions();
       parkedFeeds = res.records.map((r) => {
@@ -599,8 +630,8 @@
     }
   }
 
-  async function removeParked(rec: ParkedRecord) {
-    if (!confirm(`Remove "${rec.title}"? This deletes it from your account.`)) return;
+  async function removeParked(rec: ParkedRecord, confirmed = false) {
+    if (!confirmed && !confirm(`Remove "${rec.title}"? This deletes it from your account.`)) return;
     try {
       await api.deleteSubscription(rec.rkey);
       parkedFeeds = parkedFeeds.filter((p) => p.rkey !== rec.rkey);
@@ -697,8 +728,9 @@
     onToggleSelect={selecting ? () => sub.id && toggleSelect(sub.id) : undefined}
     onEdit={() => handleEdit(sub)}
     onRefresh={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
-    onPark={auth.isGuest ? null : () => park(sub)}
-    onRemove={() => handleRemove(sub)}
+    onPark={() => park(sub)}
+    onRemove={(confirmed) => handleRemove(sub, confirmed)}
+    removeNote={removeNote(sub)}
   />
 {/snippet}
 
@@ -713,7 +745,8 @@
     selected={row.sub.id != null && selectedIds.has(row.sub.id)}
     fallbackIcon={display.iconName}
     onToggleSelect={selecting ? () => row.sub.id && toggleSelect(row.sub.id) : undefined}
-    onRemove={() => handleRemove(row.sub)}
+    onRemove={(confirmed) => handleRemove(row.sub, confirmed)}
+    removeNote={removeNote(row.sub)}
     onPark={() => park(row.sub)}
     onEdit={row.sub.sourceType === 'atproto.documents' ? () => handleEdit(row.sub) : null}
   />
@@ -730,7 +763,8 @@
     onToggleSelect={selecting ? () => sub.id && toggleSelect(sub.id) : undefined}
     onEdit={() => handleEdit(sub)}
     onPark={() => park(sub)}
-    onRemove={() => handleRemove(sub)}
+    onRemove={(confirmed) => handleRemove(sub, confirmed)}
+    removeNote={removeNote(sub)}
   />
 {/snippet}
 
@@ -745,7 +779,8 @@
     onToggleSelect={selecting ? () => sub.id && toggleSelect(sub.id) : undefined}
     onEdit={() => handleEdit(sub)}
     onPark={() => park(sub)}
-    onRemove={() => handleRemove(sub)}
+    onRemove={(confirmed) => handleRemove(sub, confirmed)}
+    removeNote={removeNote(sub)}
   />
 {/snippet}
 
@@ -799,6 +834,14 @@
     />
   {/if}
 
+  {#if folderError}
+    <p class="folder-error" role="alert">{folderError}</p>
+  {/if}
+
+  {#if folderDuplicates.length > 0 && !selecting}
+    <FolderDuplicatesNotice sets={folderDuplicates} onMerge={mergeDuplicates} />
+  {/if}
+
   {#if unifyPairs.length > 0}
     <div class="unify-list">
       {#each unifyPairs as pair (`${pair.host}:${pair.rss.id}:${pair.standard.id}`)}
@@ -816,25 +859,19 @@
     <!-- First run: no sources yet -->
     <div class="onboarding">
       <h2>Build your library</h2>
-      {#if auth.isGuest}
-        <p>Sign in to add feeds and keep them across your devices.</p>
-        <p><a href="/auth/login?returnUrl=/sources">Sign in</a></p>
-      {:else}
-        <p>
-          Follow RSS feeds, standard.site blogs, and the linkblogs of people you know on Bluesky.
-          Use <strong>Add source</strong> above, or start from the suggestions below.
-        </p>
-      {/if}
+      <p>
+        Follow RSS feeds, standard.site blogs, and the linkblogs of people you know on Bluesky. Use <strong
+          >Add source</strong
+        > above, or start from the suggestions below.
+      </p>
     </div>
-    {#if !auth.isGuest}
-      <section class="sources-section">
-        <SourceSectionHeader title="The Atmosphere" />
-        <SourceList>
-          <FollowsSourceRow />
-          <BlueskySavesSourceRows />
-        </SourceList>
-      </section>
-    {/if}
+    <section class="sources-section">
+      <SourceSectionHeader title="The Atmosphere" />
+      <SourceList>
+        <FollowsSourceRow />
+        <BlueskySavesSourceRows />
+      </SourceList>
+    </section>
   {:else}
     {#if noMatches}
       <p class="section-empty">No sources match “{searchQuery}”.</p>
@@ -857,8 +894,15 @@
           </SourceList>
         {/if}
         {#each atmosphereByFolder.folders as folder (folder.name)}
-          <SourceList label={folder.name} count={folder.items.length}>
-            {#snippet icon()}<Icon name="folder" size={13} />{/snippet}
+          <SourceList>
+            {#snippet header()}
+              <FolderHeader
+                name={folder.name}
+                count={folder.items.length}
+                folders={folderSizes}
+                onRename={(to) => moveFolders([folder.name], to)}
+              />
+            {/snippet}
             {#each folder.items as row (row.sub.rkey)}
               {@render atmosphereRow(row)}
             {/each}
@@ -887,8 +931,15 @@
       <section class="sources-section">
         <SourceSectionHeader title="The Web" count={websites.length} />
         {#each websitesByFolder.folders as folder (folder.name)}
-          <SourceList label={folder.name} count={folder.items.length}>
-            {#snippet icon()}<Icon name="folder" size={13} />{/snippet}
+          <SourceList>
+            {#snippet header()}
+              <FolderHeader
+                name={folder.name}
+                count={folder.items.length}
+                folders={folderSizes}
+                onRename={(to) => moveFolders([folder.name], to)}
+              />
+            {/snippet}
             {#each folder.items as sub (sub.id)}
               {@render webRow(sub)}
             {/each}
@@ -918,8 +969,15 @@
       <section class="sources-section">
         <SourceSectionHeader title="Newsletters" count={newsletters.length} />
         {#each newslettersByFolder.folders as folder (folder.name)}
-          <SourceList label={folder.name} count={folder.items.length}>
-            {#snippet icon()}<Icon name="folder" size={13} />{/snippet}
+          <SourceList>
+            {#snippet header()}
+              <FolderHeader
+                name={folder.name}
+                count={folder.items.length}
+                folders={folderSizes}
+                onRename={(to) => moveFolders([folder.name], to)}
+              />
+            {/snippet}
             {#each folder.items as sub (sub.id)}
               {@render newsletterRow(sub)}
             {/each}
@@ -996,7 +1054,8 @@
             subscribed={false}
             fallbackIcon={rec.fallbackIcon}
             onReactivate={() => reactivate(rec)}
-            onRemove={() => removeParked(rec)}
+            onRemove={(confirmed) => removeParked(rec, confirmed)}
+            removeNote="This deletes it from your account."
           />
         {/each}
       </SourceList>
@@ -1005,7 +1064,7 @@
 
   <!-- FIND MORE: suggestions come after the reader's own sources, in the same
        rows, so the page is about what you follow first. -->
-  {#if !auth.isGuest && !searchQuery && scope === 'all'}
+  {#if !searchQuery && scope === 'all'}
     <SourcesDiscovery {authorPublications} />
   {/if}
 </div>
@@ -1135,6 +1194,12 @@
     font-size: var(--text-xs);
     color: var(--color-error);
     margin: 0 0.25rem 0.5rem;
+  }
+
+  .folder-error {
+    margin: 0 0.25rem 1rem;
+    font-size: var(--text-sm);
+    color: var(--color-error, #dc2626);
   }
 
   /* Unify notice: a site followed both by RSS and on standard.site. */

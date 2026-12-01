@@ -7,11 +7,15 @@ Saving keeps an article, with its full text, in your [Library](/guide/your-libra
 
 ## Saving
 
-Choose **Save** on an article's card or in the reader. To save a page you found outside Skyreader, use the [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension, the bookmarklet, the iOS shortcut, or the Android share sheet (see [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)). Or paste a link into the **+** button's **Link** tab.
+Choose **Save** on an article's card or in the reader. To save a page you found outside Skyreader, use the [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension, the bookmarklet, the iOS shortcut, or the Android share sheet (see [Save and subscribe from anywhere](/guide/adding-sources/#save-and-subscribe-from-anywhere)). Or paste a link into the box at the top of **Home**, or the **+** button's **Link** tab.
 
 Everything you save lands in your Library, at the top of your **Queue**. Saves keep the full article text, so they read fine offline. In a very large library, your device keeps the text of your newest and most recently opened saves, and an older one loads its text the first time you open it (see [Offline](/guide/reading/#offline)).
 
 ![The Queue: articles kept with their full text, newest first](../../../assets/screenshots/saved.png)
+
+Links in email newsletters rarely point straight at the article: most pass through the newsletter's own tracking address first, and a link copied from Gmail or Outlook can be wrapped in theirs. When you save one, from a newsletter you read in Skyreader or a link you paste in, Skyreader follows it and saves the article under its own address, so it shows the right site and matches the article if you save it again another way. Saving the same newsletter link twice finds the save you already have.
+
+Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
 Saves are **private to Skyreader** by default. Nothing is published unless you [back your saves with Semble or Margin](#backing-your-saves-with-semble-or-margin).
 
@@ -55,11 +59,25 @@ You can also save PDFs and EPUBs (with the [Supporter plan](/supporter/)) and Yo
 
 ### Saving a link from inside an article
 
-Tap a link in an article to see where it goes before you leave. From there you can open it, copy it, or save it without losing your place.
+Tap a link in an article to see where it goes before you leave. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
 
-**Save to Skyreader** saves the linked article, and the menu turns into the same panel the Save button opens, so you can put it on your Shelf or in one of your collections right there. Tap the back arrow to return to the menu, or tap anywhere else to carry on reading; the save stays either way. If you've saved the link before, the top of the menu says where it is (your Queue, your Shelf, or how many collections), and **Edit save…** opens the panel to change that or remove it.
+**Save to Skyreader** saves the linked article to your Queue. The menu closes so you can keep reading, and a short note at the bottom of the screen tells you when the save is done. If you've saved the link before, the top of the menu says where it is (your Queue, your Shelf, or how many collections). **Open in Skyreader** opens your saved copy in the reader. **Edit save…** opens the same panel the Save button does, to put it on your Shelf, file it in a collection, or remove it.
 
-You can also add the link to a [Semble](https://semble.so) or [Margin](https://margin.at) collection. These are other Atmospheric apps for collecting links, and their collections are public. When the link is already there, the menu says **Saved to Semble** or **Saved to Margin**, with how many of your collections it's in; choosing it lets you change which ones.
+**Add to Desk** lines the linked page up on your [Desk](/guide/reading/#reading-a-few-at-once-the-desk), the few pieces you're reading right now, so you can finish this article and then flip to the linked one from the reader, where it opens where you left off. A link goes on the Desk as a save, so one you haven't saved yet is saved to your Queue first. When the link is already on your Desk, the menu says **On your Desk**; choose it to take it off.
+
+You can also add the link to a [Semble](https://semble.so) or [Margin](https://margin.at) collection. These are other Atmospheric apps for collecting links, and their collections are public. They sit side by side at the bottom of the menu, under **Save to**. When the link is already in one, its button has a check mark; choosing it lets you change which of your collections it's in.
+
+#### Where a save came from
+
+A link saved this way remembers the article you were reading when you saved it, so a reading session's trail stays together:
+
+- The save says **From** and the article's name, under its title in the reader and on its card in your Queue. Choose it in the reader to open that article again.
+- At the end of the article, **Links in this article** lists what you saved from it, each marked **Saved**. Until you've saved something from an article, the list starts with its first few links instead.
+- Choosing **From …** on a card, or **In your Library** at the end of an article, shows just those saves in your Queue, archived ones included. **Show everything** takes you back.
+
+**Show all links** at the end of the list adds every other page the article links to, in the order they appear. Each shows its page's own title once Skyreader has read it, and the article's words for the link until then, or when the site won't let Skyreader read it. Each has a **Save** button, and a save made there remembers the article too. A long list scrolls on its own and gets a filter box.
+
+This is private to Skyreader, like the rest of your saves. Even if you back your saves with Semble or Margin, the card it makes there doesn't say where you found the link. Saves made before this feature, and saves made from the extension, the **+** button or a card's Save button, don't have a source.
 
 ### Filing into Semble and Margin collections
 
@@ -71,7 +89,7 @@ If the article is already in Semble or Margin, the picker opens on the collectio
 
 If you use [Semble](https://semble.so) or [Margin](https://margin.at), you can back your Library with one of them. The line under the Queue | Shelf switch in your Queue says where your saves live; choose **Link to Semble or Margin** there (or go to **Settings → Library & privacy → Saved articles**). Your saves become a collection there: edit it in either app, or in any Atmospheric app, and the two stay in sync. Once it's on, the same line names the collection and when it last synced, and **Change** switches or turns it off. Turning it on can also copy the saves you already have into the collection. That copy runs in the background, at the pace your account allows ([why a big one takes a while](/guide/importing-your-library/#a-large-import-takes-a-while-to-copy)), and you can pause or resume it from Settings.
 
-One thing to know before turning it on: **backing publishes your saves publicly**, because Semble and Margin collections are public. Saved newsletters and uploaded PDFs and EPUBs are the exception: they have no web link to share, so they stay private to Skyreader.
+One thing to know before turning it on: **backing publishes your saves publicly**, because Semble and Margin collections are public. Saved newsletters and uploaded PDFs and EPUBs are the exception: they have no web link to share, so they stay private to Skyreader. When a save is a paper, its Semble card names the paper's DOI too, so other apps can tell that its arXiv page and its PDF are one paper.
 
 <span id="your-library-queue-and-shelf"></span><span id="collections"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="new-connections-from-semble"></span>
 
@@ -79,15 +97,27 @@ Where your saves go from here, the Queue, the Shelf and collections, is on [Your
 
 ## Highlights
 
-While reading, double-click a paragraph or select text to highlight it. Drag the handles at either end to adjust what a highlight covers.
+While reading, double-click a paragraph or select text to highlight it. A selection rounds out to whole words, so it doesn't have to start or stop exactly on a letter.
+
+Selecting text brings up **Words · Sentence · Paragraph** and **Highlight** (plus a quote button while you're writing a [linkblog post](/guide/sharing-and-your-linkblog/)). To highlight a whole sentence or paragraph without dragging across it, select a word or two inside it and choose **Sentence** or **Paragraph**; **Words** takes you back to what you selected. On a computer, `e` grows the selection one step, `Shift E` shrinks it, and `h` highlights it. On a phone, the same choices sit in a bar near the bottom of the screen, and letting go of a selection (tapping elsewhere) also highlights it.
+
+Click or tap a highlight for everything else: a note, publishing it, posting it to Bluesky, saving it as an image, or connecting it on Semble. Drag the handles at either end of a highlight to adjust what it covers.
+
+### All of an article's highlights
+
+Once an article has highlights, **Highlights** at the top of the reader lists them in the order they appear (on a phone, it's in **Style & Actions**, the sliders button at the bottom; on a computer, `Shift H` opens it too). Choose one to go to it, with its own options ready. Tick a few to act on them together: **Post** them to Bluesky (up to four in one post), **Copy** them as Markdown quotes with your notes and the article's link, save one as an **Image**, **Make public** or **Make private** on Margin, or **Remove** them. Removing shows an **Undo** for the lot.
+
+Each highlight in the list has a switch for who can see it. While it's off, showing a lock, the highlight is yours alone. Turn it on, showing a globe, to publish that highlight (and its note) to [Margin](https://margin.at), an Atmospheric app for highlights and notes on web pages, where anyone can see it. A Margin note points at the article's web address, so the switch stays off for something without one, like an uploaded PDF. The top of the list counts how many are public, and there's an **Undo** if you change your mind. You need to be signed in to change this.
 
 ### Notes in the margin
 
-Notes live beside the text, the way they would in a book. On a wide screen, every highlight gets a small bracket in the margin. Click the bracket (or choose **Note** after selecting text) and write right there, next to the passage. Your note saves when you click away or press Escape.
+Notes live beside the text, the way they would in a book. On a wide screen, every highlight gets a small bracket in the margin. Click the bracket (or click the highlight and choose **Note**) and write right there, next to the passage. Your note saves when you click away or press Escape.
 
 On a phone, or when reading in pages, there's no margin to write in. An asterisk after a passage means it has a note: tap it and the note unfolds under the paragraph.
 
-Other readers' notes from Margin appear in the left margin, in pencil, when **Community highlights** is on.
+Other readers' notes from Margin appear in the left margin, in pencil, when **Community highlights** is on. The passages they highlighted are underlined in pencil: click or tap one to see who marked it. Where that underline runs under one of your own highlights, tapping opens yours. On a phone, or when reading in pages, your highlight's options then end with **Also highlighted by** and their names; tap it to see theirs.
+
+Saved the same paper twice, say its arXiv page and then its PDF? When you save the second in Skyreader, by link or from a feed, it tells you so, and each version names the others under its title. What you highlighted on the others is listed at the end, under **Highlights on other versions**. Your highlights stay on the version you made them in: open that version to edit one.
 
 ![A highlighted passage in the reader, with a handwritten note beside it in the margin](../../../assets/screenshots/highlight.png)
 
@@ -95,23 +125,31 @@ Highlights are private to Skyreader and sync across your devices. Two optional M
 
 - **Publish** puts a single highlight, and its note, on [Margin](https://margin.at), where anyone can see it. It's per-highlight and explicit; nothing is published unless you choose it.
 - **Sync with Margin** (at the top of the **Highlights** page, or **Settings → Reading → Highlights**) adds your Margin highlights to Skyreader and keeps them in step. The same line says when it last synced, and Skyreader tells you when a sync removes a highlight. New highlights you make in Margin show up here, and editing or deleting one in Margin does the same here. A highlight deleted in Margin goes from Skyreader too, along with any tags or pin you gave it here. Deleting one you published from Skyreader only unpublishes it: it stays in Skyreader, private. If you edit a note in both places before they catch up, your Skyreader edit is kept. With a very large Margin library (thousands of highlights), deletions wait until Skyreader can read all of it. Changes from Margin come in when you open or return to Skyreader, checked at most every 15 minutes.
-- **Community highlights** (**Settings → Reading → Highlights**) shows passages other readers highlighted on Margin while you read saved articles.
+- **Community highlights** (**Settings → Reading → Highlights**) shows passages other readers highlighted on Margin while you read saved articles. For a paper, that includes what they highlighted on its other versions (its doi.org link, or the arXiv page and PDF), wherever the same passage appears in what you're reading.
 
 ### Posting a highlight to Bluesky
 
-Choose **Post to Bluesky** on a highlight (in the reader, the **⋯** menu on the **Highlights** page, or the review deck) to post it from your own account. In the reader, the button is there as soon as you select text, so you can post a passage without highlighting it first. The first time, Skyreader asks for permission to post for you.
+Choose **Post to Bluesky** on a highlight (in the reader, the **⋯** menu on the **Highlights** page, or the review deck) to post it from your own account. The first time, Skyreader asks for permission to post for you.
 
-The passage goes out as an image (a text shot): the quote set in the article's type, signed with the article's title and site, with the quote itself as the image's description. Your note becomes the post's text, which you can edit before posting; the article's link rides in the text, and #hashtags and @mentions in it work as they do on Bluesky. Switch **Quote as** to **Text** to quote the passage in the text instead, with the article's link card. Either way the post holds 300 characters; a ring appears as you near the limit. Its text ends with a link to the article's discussion page, where anyone can see who else wrote about it, and that link counts toward the 300.
+The passage goes out as an image (a text shot): the quote set in the article's type, its paragraphs and list items kept as they read in the article, signed with the article's title and site, with the quote itself as the image's description. Your note becomes the post's text, which you can edit before posting; the article's link rides in the text, and #hashtags and @mentions in it work as they do on Bluesky. Switch **Quote as** to **Text** to quote the passage in the text instead, with the article's link card. Either way the post holds 300 characters; a ring appears as you near the limit. Its text ends with a link to the article's discussion page, where anyone can see who else wrote about it, and that link counts toward the 300.
+
+To post more than one passage, open **Choose quotes** under the preview and tick the others you want from your highlights on the same article. A post holds up to four, each its own image, in the order you ticked them. With more than six highlights, a filter box narrows the list by words in a passage or its note, and the quotes you've chosen are listed first. As **Text**, they're quoted one after another and share the 300 characters, so long ones get cut. **Post to Bluesky** from an article's **Share** menu offers the same list under **Add quotes from your highlights**, so you can post an article with your favorite passages without starting from one.
 
 Once posted, it's a public Bluesky post like any other: manage it in Bluesky.
 
+### Saving a highlight as an image
+
+To share a passage somewhere other than Bluesky (a group chat, Mastodon, a slide), choose **Download as image** on a highlight: in the reader, the **⋯** menu on the **Highlights** page, or the review deck. You get the same picture a Bluesky post carries: the quote in a book serif on white, signed with the article's title and site. Your note isn't on it. On a computer it downloads, named after the article. On most phones the share sheet opens, so you can save it to your photos or send it straight on; if it doesn't open right away, tap **Share** on the message that appears, and if it still can't open, the image downloads instead.
+
+Nothing is posted or published; the image is yours to use as you like. Very long passages are cut short with an ellipsis, as they are on Bluesky.
+
 ### Connecting from a passage
 
-Choose **Connect on Semble** on a selection or a highlight in the reader to connect the article to another one on Semble. The passage is quoted at the start of the connection's note, followed by your highlight's note if it has one, so the connection says why. Like posting, connecting from a selection doesn't also highlight it. Connections are public on Semble.
+Click a highlight in the reader and choose **Connect on Semble** to connect the article to another one on Semble. The passage is quoted at the start of the connection's note, followed by your highlight's note if it has one, so the connection says why. Connections are public on Semble.
 
 ## The Highlights page
 
-The **Highlights** page keeps every highlight in one place to manage. Search them, or narrow the list to **Pinned**, **With notes**, **On Margin**, a tag, or one source (on a phone, choose **Only this source** from a highlight's **⋯** menu). Sort by newest, oldest, or by source.
+The **Highlights** page keeps every highlight in one place to manage. Search them, or narrow the list to **Pinned**, **With notes**, **From rereads** (pieces you've [read more than once](/guide/your-library/#reading-it-again), each highlight marked with its reading), **On Margin**, a tag, or one source (on a phone, choose **Only this source** from a highlight's **⋯** menu). Sort by newest, oldest, or by source.
 
 - **Pin** the few that matter and they stay on a shelf at the top.
 - **Tag** a highlight to gather passages across articles. Tags are yours alone, on the highlight, and the picker suggests the tags you already use.
@@ -120,7 +158,7 @@ The **Highlights** page keeps every highlight in one place to manage. Search the
 
 ## The review deck
 
-The **Highlights** page's **Review** deck deals you a small handful at a time, so old highlights resurface instead of piling up. Each highlight carries a review intent: **soon**, **later**, **someday**, or **never** (kept, but out of rotation). A few keys drive the whole deck: arrow keys to move, `e` to edit the note, `o` to open the article.
+The **Highlights** page's **Review** deck deals you a small handful at a time, so old highlights resurface instead of piling up. Each highlight carries a review intent: **soon**, **later**, **someday**, or **never** (kept, but out of rotation). A highlight from a piece you've read more than once says which reading it came from. A few keys drive the whole deck: arrow keys to move, `e` to edit the note, `o` to open the article.
 
 ![The review deck: one highlight at a time with Next and Later, and single-key shortcuts listed below](../../../assets/screenshots/review-deck.png)
 
@@ -132,6 +170,8 @@ The **Highlights** page's **Review** deck deals you a small handful at a time, s
 - **BibTeX**, for reference managers like Zotero and for LaTeX: one entry per save, with your highlights and notes in its `annote` field.
 
 When a save is a paper, the export carries its DOI and arXiv id. Skyreader reads the DOI from the page's own citation details when you save it, and both from the link (doi.org, arXiv, bioRxiv, and publisher `/doi/` pages) and, for a saved PDF, from its first page.
+
+A paper you saved more than once, say its arXiv page and later its PDF, or a journal's page and its doi.org link, is one entry with every version's highlights. Skyreader matches versions by the DOI (a paper's permanent identifier) in their links or declared by the page when you saved it. A PDF you uploaded has no link, so it stays its own entry.
 
 To keep a notes app up to date as you go, rather than downloading once, see [Notes and reference managers](/guide/notes-and-reference-managers/).
 

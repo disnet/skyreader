@@ -67,6 +67,20 @@ describe('createMember — Semble (sequential: card then link)', () => {
     expect(card.content.url).toBe('https://skyreader.app/blogs/did/rk');
   });
 
+  it("names the paper a card is in its metadata.doi, from the URL or the page's declared DOI", async () => {
+    const pds = fakeClient();
+    await createMember(pds, DID, 'semble', SEMBLE_COL, { url: 'https://arxiv.org/abs/2401.12345' });
+    await createMember(pds, DID, 'semble', SEMBLE_COL, {
+      url: 'https://journal.example/7',
+      doi: '10.5555/abc',
+    });
+    await createMember(pds, DID, 'semble', SEMBLE_COL, { url: 'https://blog.example/post' });
+    const cards = (pds.putRecord as ReturnType<typeof vi.fn>).mock.calls
+      .filter((c) => c[0] === 'network.cosmik.card')
+      .map((c) => c[2].content.metadata?.doi);
+    expect(cards).toEqual(['10.48550/arXiv.2401.12345', '10.5555/abc', undefined]);
+  });
+
   it('cleans up the orphan card when the collectionLink write fails', async () => {
     const putRecord = vi
       .fn()
@@ -143,6 +157,138 @@ describe('createMember — Semble failure modes', () => {
     await expect(
       createMember(pds, DID, 'semble', SEMBLE_COL, { url: 'https://a.test/x' })
     ).rejects.toThrow(/card write failed/);
+  });
+});
+
+describe('createMember — Semble stray cards', () => {
+  const STRAY = `at://${DID}/network.cosmik.card/3stray0000000`;
+
+  it('names the card when the link and its cleanup are both refused', async () => {
+    const putRecord = vi.fn(async (collection: string, rkey: string) =>
+      collection === 'network.cosmik.collectionLink'
+        ? { success: false, error: 'Rate Limit Exceeded', status: 429 }
+        : { success: true, data: { uri: `at://${DID}/${collection}/${rkey}`, cid: 'c' } }
+    );
+    const deleteRecord = vi.fn(async () => ({ success: false, error: 'Rate Limit Exceeded' }));
+    const pds = fakeClient({ putRecord, deleteRecord });
+    const err = await createMember(pds, DID, 'semble', SEMBLE_COL, {
+      url: 'https://a.test/x',
+    }).catch((e) => e);
+    expect(err.strayCardUri).toMatch(/^at:\/\/did:plc:writetest\/network\.cosmik\.card\//);
+  });
+
+  it('names no card when the link may have been written (a 5xx)', async () => {
+    const putRecord = vi.fn(async (collection: string, rkey: string) =>
+      collection === 'network.cosmik.collectionLink'
+        ? { success: false, error: 'HTTP 502', status: 502 }
+        : { success: true, data: { uri: `at://${DID}/${collection}/${rkey}`, cid: 'c' } }
+    );
+    const deleteRecord = vi.fn(async () => ({ success: false, error: 'Rate Limit Exceeded' }));
+    const err = await createMember(
+      fakeClient({ putRecord, deleteRecord }),
+      DID,
+      'semble',
+      SEMBLE_COL,
+      { url: 'https://a.test/x' }
+    ).catch((e) => e);
+    expect(err.strayCardUri).toBeUndefined();
+  });
+
+  it('names no card when the cleanup went through', async () => {
+    const putRecord = vi.fn(async (collection: string, rkey: string) =>
+      collection === 'network.cosmik.collectionLink'
+        ? { success: false, error: 'boom' }
+        : { success: true, data: { uri: `at://${DID}/${collection}/${rkey}`, cid: 'c' } }
+    );
+    const err = await createMember(fakeClient({ putRecord }), DID, 'semble', SEMBLE_COL, {
+      url: 'https://a.test/x',
+    }).catch((e) => e);
+    expect(err.strayCardUri).toBeUndefined();
+  });
+
+  it('links a stray card that is still there instead of writing a new one', async () => {
+    const getRecord = vi.fn(async (collection: string) => ({
+      success: true,
+      data: {
+        uri: 'x',
+        cid: collection === 'network.cosmik.card' ? 'strayCid' : 'colCid',
+        value: {},
+      },
+    }));
+    const pds = fakeClient({ getRecord });
+    const handles = await createMember(
+      pds,
+      DID,
+      'semble',
+      SEMBLE_COL,
+      { url: 'https://a.test/x' },
+      { reuseCardUri: STRAY }
+    );
+    expect(handles.itemUri).toBe(STRAY);
+    const puts = (pds.putRecord as ReturnType<typeof vi.fn>).mock.calls;
+    expect(puts.map((c) => c[0])).toEqual(['network.cosmik.collectionLink']);
+    expect(puts[0][2].card).toEqual({ uri: STRAY, cid: 'strayCid' });
+  });
+
+  it('keeps naming the stray card when it is linked and refused again', async () => {
+    const getRecord = vi.fn(async () => ({
+      success: true,
+      data: { uri: 'x', cid: 'c', value: {} },
+    }));
+    const putRecord = vi.fn(async () => ({
+      success: false,
+      error: 'Rate Limit Exceeded',
+      status: 429,
+    }));
+    const deleteRecord = vi.fn(async () => ({ success: false, error: 'Rate Limit Exceeded' }));
+    const err = await createMember(
+      fakeClient({ getRecord, putRecord, deleteRecord }),
+      DID,
+      'semble',
+      SEMBLE_COL,
+      { url: 'https://a.test/x' },
+      { reuseCardUri: STRAY }
+    ).catch((e) => e);
+    expect(err.strayCardUri).toBe(STRAY);
+  });
+
+  it('keeps the stray card, writing nothing, when it cannot be read', async () => {
+    const getRecord = vi.fn(async (collection: string) =>
+      collection === 'network.cosmik.card'
+        ? { success: false, error: 'HTTP 502', status: 502, retryable: true }
+        : { success: true, data: { uri: 'x', cid: 'colCid', value: {} } }
+    );
+    const pds = fakeClient({ getRecord });
+    const err = await createMember(
+      pds,
+      DID,
+      'semble',
+      SEMBLE_COL,
+      { url: 'https://a.test/x' },
+      { reuseCardUri: STRAY }
+    ).catch((e) => e);
+    expect(err.strayCardUri).toBe(STRAY);
+    expect(pds.putRecord).not.toHaveBeenCalled();
+  });
+
+  it('writes a new card when the stray one is gone', async () => {
+    const getRecord = vi.fn(async (collection: string) =>
+      collection === 'network.cosmik.card'
+        ? { success: false, error: 'Could not locate record', code: 'RecordNotFound' }
+        : { success: true, data: { uri: 'x', cid: 'colCid', value: {} } }
+    );
+    const pds = fakeClient({ getRecord });
+    const handles = await createMember(
+      pds,
+      DID,
+      'semble',
+      SEMBLE_COL,
+      { url: 'https://a.test/x' },
+      { reuseCardUri: STRAY }
+    );
+    expect(handles.itemUri).not.toBe(STRAY);
+    const puts = (pds.putRecord as ReturnType<typeof vi.fn>).mock.calls;
+    expect(puts.map((c) => c[0])).toEqual(['network.cosmik.card', 'network.cosmik.collectionLink']);
   });
 });
 

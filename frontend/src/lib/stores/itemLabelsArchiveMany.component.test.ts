@@ -38,7 +38,7 @@ vi.mock('$lib/services/safeDb.svelte', () => ({
   safePut: async () => {},
   safeBulkPut: async () => {},
 }));
-vi.mock('./auth.svelte', () => ({ auth: { isGuest: false } }));
+vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true } }));
 const syncState = { isOnline: true };
 vi.mock('./sync.svelte', () => ({
   syncStore: {

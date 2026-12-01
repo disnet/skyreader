@@ -38,6 +38,7 @@ All stores use Svelte 5 runes (`.svelte.ts` files):
 | `sync.svelte.ts`          | Online status, pending queue count, last sync       |
 | `preferences.svelte.ts`   | User preferences                                    |
 | `shelf.svelte.ts`         | Shelf membership (`kept` label) + collections       |
+| `desk.svelte.ts`          | The Desk: pieces open this sitting (localStorage)   |
 
 ### Services
 
@@ -62,7 +63,7 @@ commits the first page's cursor only once the last page has merged. An increment
 oldest-first and capped at five pages a sync; one that hits the cap with more still above the cursor
 turns into a **catch-up** in the same sync (`timelineRoundAction`): a cold start scoped to the feeds
 with items above the cursor (`catch_up_from` / `catch_up_until`), so new items don't wait behind the
-backlog (a big OPML import puts thousands of back-catalogue items there). Not for a guest, nor past
+backlog (a big OPML import puts thousands of back-catalogue items there). Not past
 500 feeds (the server's cold-start cap). New subscriptions are backfilled through `fetchSingleFeed` → `GET /api/v2/feeds/fetch`, since their items sit below the
 global cursor — including ones that arrive from another device (`backfillMissingSubscriptions`,
 once per feed, ≤ 10 per sync).
@@ -90,6 +91,19 @@ The legacy per-feed `/api/v2/feeds/batch` path (`fetchAllFeedsViaBatch`, with pe
 `feedCursors`) is kept for one release as a fallback: it runs when the timeline 404s and whenever
 the server reports `ingestActive: false` (this environment's crawler isn't pushing into D1). See
 `docs/plans/D1_FEED_TIMELINE.md`.
+
+### Home's first paint
+
+A cold start paints Home's lanes as they were last time, not skeletons. `HomePage` writes what it
+shows (titles, sources, image URLs; no reader items) to `localStorage['skyreader-home-snapshot:<did>']`
+(`utils/homeSnapshot.ts`) once the live lanes settle, and on a cold start reads it synchronously
+and paints it until every store behind it has hydrated (saves and labels from the cache; rooms,
+collections and follows from their own loads), or 4s pass. A tile tapped meanwhile opens once its
+live lane is there. Random picks for the next start are drawn when the snapshot is written, so the
+live lane opens on the same tiles. Those tiles' pictures go into the `skyreader-card-images-v1`
+Cache API cache (`services/cardImages.ts`: CORS where the host allows it, opaque otherwise (at most
+24, refetched once a session), kept to exactly the snapshot's set), which the service worker answers image requests from; anything not in
+it goes to the network. `clearAllData` drops both.
 
 ### Label sync (read state, tags, progress, highlights)
 
@@ -135,78 +149,24 @@ the queue drains), on `visibilitychange`, and on a 5-minute while-open timer —
 pull a minute — and on opening an item in the reader (gated to one per 10 seconds). There is deliberately **no push channel**: a no-change delta is one indexed query
 returning zero rows, and the product is calm.
 
-### Guest reading mode
+### Signed out
 
-"Start Reading" on the landing page drops a visitor into the real reader with no account:
-`auth.enterGuestMode()` first clears any prior account's unscoped Dexie cache, then sets a reactive
-signal (backed by the `skyreader-guest` localStorage key),
-the curated starter channels are seeded into Dexie, and every write stays local — the subscription
-store skips its backend calls, and `itemLabels` and `savesStore` behave exactly as they do offline
-(write locally, queue), so the sync queue that accumulates IS the migration on sign-in: read state
-and saved articles alike. `syncStore.triggerSync` holds the queue while `auth.isGuest` — a drain
-would 401 (no session), and a 401 is non-retryable, which would mark the migration entries
-permanently failed. Guest saves keep the RSS body from `db.articles` (extraction is
-session-gated); `savesStore.load()` stops at the Dexie cache for a guest, and the body-fetch
-fallbacks never fire.
+The app requires an account. Signed out, `/` is the landing page (`WelcomePage`, whose **Start
+Reading** goes to `/auth/login`), and the route guard in `+layout.svelte` sends any app route to
+`/auth/login?returnUrl=…` so the reader lands back where they were headed. Public pages (`/`,
+`/auth/*`, `/pricing`, `/supporter`, `/feedback`, `/terms`, `/privacy`, the `/save` and `/subscribe`
+share targets) render in the marketing chrome; `AppShell` loads only once `auth.isAuthenticated`.
 
-**Saving out to Semble or Margin is account-only** — both the article picker and the highlight push.
-Each writes a record to the reader's own atproto repo, so a queued one could never drain without a
-session and a granted scope; queueing it would be a false promise, unlike a local highlight or save
-where the queue IS the migration. `integrationSaveStore.openPicker` refuses for a guest with a
-sign-in toast, and every reader host gates the affordance on `Boolean(auth.user)` — `/daily` was the
-one that didn't.
-
-**Pushing a highlight to Margin is account-only.** Highlighting itself stays local for a guest (the
-queue IS the migration), but an `at.margin.note` is a record in the reader's own atproto repo, and a
-queued one could never drain without both a session and a granted Margin scope — so queueing it
-would be a false promise. `saveHighlightToMargin` refuses for a guest with a sign-in toast, and the
-three surfaces that offer it (the reader popover via `useHighlights`, `HighlightsPage`,
-`HighlightReview`) hide the action rather than let a guest meet the backstop. The Margin _import_ is
-already account-gated by its opt-in preference, which lives in account-only Settings.
-
-**Adding a source is account-only.** A guest's library is exactly the curated starter channels, and
-those ride the crawl set, so everything a guest can read is already crawler-maintained — there is no
-unauthenticated path that puts a feed into the archive. `subscriptionsStore.add()` throws
-`GuestAddBlockedError` for a guest and `addBulk()` refuses unless called with `{ starterSeed: true }`
-(only "Start Reading" does); each add surface — the Add modal (`add/AddModal.svelte`, behind every "+"), `AddFeedPanel`
-(the backstop every entry point funnels through), `LibraryEmptyState`, `/subscribe` — offers sign-in
-instead. Renaming, recategorizing and removing a feed stay local and allowed.
-
-Reads go through `POST /api/guest/timeline` with the local feed-URL list (`feedFetcher`'s guest
-branch), capped at 50 feeds — the same number the store caps a guest's library at. **The batch path
-is not a fallback for a guest** (it needs a session), so an `ingestActive: false` response or a
-failed timeline ends the sync with what's cached rather than fanning out to endpoints that 401.
-Single-feed reads (retry, backfill) route through the same endpoint; there is no warm step.
-
-**Highlights made in guest mode merge, they do not replace.** A guest's highlights array holds only
-what was highlighted here (guest mode starts from a cleared cache), so it is not the authority on an
-existing account's set. Draining it under the ordinary last-write-wins replace loses one side of any
-article highlighted in BOTH contexts, silently and in either direction: a newer account row refuses
-the guest write, an older one gets overwritten wholesale. So a highlight write made while
-`auth.isGuest` carries `mode: 'merge'`, which the backend applies as a union by highlight id that
-always lands (see `MERGE_HIGHLIGHTS_CONFLICT` in `backend/src/routes/labels.ts`). Clearing an item's
-highlights as a guest cancels the pending write rather than queueing a delete, which would otherwise
-tombstone the account's own highlights for that article on sign-in. Signed-in writes are unchanged
-and stay authoritative, so removing a single highlight still propagates.
-
-Saves need none of this: the queue entry carries the whole payload and the backend dedups on
-`(user_did, url)`, so a guest save of a URL the account already has keeps the account's row. The one
-place saves needed care is the **external-backed snapshot** (`first.full` in `savesStore.load()`),
-which replaces the cache wholesale so a removal in Semble or Margin lands here. That snapshot is
-authoritative about collection membership but not about saves that were never sent, so the replace
-now keeps any row still holding a pending create (`syncQueue.pendingSavedRkeys()`). Without it a
-guest's saves vanished on the first authenticated boot, since Phase 1 runs `load()` before the queue
-drains. Keying it on the queue rather than on load order also covers the plain offline-account case.
-
-`auth.isInApp` (account **or** guest) gates the reading surfaces; `auth.isAuthenticated` still gates
-every account action. The route guard in `+layout.svelte` allows a guest `/feeds`, `/home`, `/saved`
-and `/sources` (Home and Saved run entirely off the local saves pile — the account-only rails and
-channel affordances hide for guests) and turns any account-only route into the sign-in screen with
-a `returnUrl`. On the first authenticated boot, `appManager.migrateGuestSubscriptions()`
-bulk-creates the local rows (rkeys preserved) before `syncSubscriptions()` — the curated starter
-rows are left behind when the account already has a library, so trying the reader out never adds
-sample feeds to a real one. Queued guest saves and reads drain through the ordinary sync run on
-that same boot.
+**The retired guest mode leaves one carry-over.** A browser that was reading as a guest still has
+its library in Dexie and the `skyreader-guest` marker in localStorage (`auth.hasGuestData`). Its
+first sign-in carries that library in: `appManager.migrateGuestSubscriptions()` bulk-creates the
+local subscriptions (the curated starter rows only when the account has none) before
+`syncSubscriptions()`, then `auth.finishGuestMigration()` clears the marker; queued saves, reads and
+highlights drain through the ordinary sync run, and the highlight writes queued as a guest carry
+`mode: 'merge'` so the backend unions them into the account's set (`MERGE_HIGHLIGHTS_CONFLICT` in
+`backend/src/routes/labels.ts`). While the marker is set and nobody is signed in, a 401 doesn't
+clear local data, so the library survives until that sign-in. This can all go once no such browsers
+are left to matter.
 
 Client errors flow through `/api/telemetry/error`; no Sentry SDK ships in the frontend bundle.
 See [`docs/RUNBOOK.md`](../docs/RUNBOOK.md) for sampling and recovery details.
@@ -255,7 +215,7 @@ feature would only reach an open session via Settings.
 Every channel lists under the sidebar's one **Channels** section (and the phone switcher's and the
 dropdown's), whatever it reads from. A feed-mode channel can also take in the Library through
 `FilteredView.librarySources` (`'saves'` every save, `'shelf'` just the Shelf), picked under "From
-your Library" in `SourcePicker`; a new channel defaults to both (not for a guest or a seeded one).
+your Library" in `SourcePicker`; a new channel defaults to both (not a seeded one).
 `feedView`'s `libraryItems` merges those saves into `combinedAll` as `{type: 'saved'}` rows dated
 by `savedAt`, dropping a save of a page the river already shows (by guid or url); an archived save
 counts as read, so the unread filter shows the Queue. In a saved search the server matches saves
@@ -414,7 +374,8 @@ book's markup is already the text, so there is no Original view and no `PdfViewe
 pictures arrive as `<img data-epub-src>` (a path in the kept book), which `SavedReader` points at
 `savedAssetUrl` after sanitizing (`utils/epubContent.ts`); it's sanitized with no base URL, so the
 book's own `#epub-c…` links stay hash links, and `handleFootnoteClick` (`utils/footnoteNav.ts`, run by
-the link interception) jumps to them in place, turning the page in paged mode. A book opens paged
+the link interception) follows them in place: a note opens beside its marker
+(`utils/footnotePreview.ts`), a chapter or heading jumps, turning the page in paged mode. A book opens paged
 whatever the reader-wide `readerViewMode`; a switch made while reading it is remembered for that
 book alone (`utils/epubViewMode.ts`, `localStorage['skyreader-epub-view']`, keyed by rkey), so
 `SavedReader`'s toggles write there, not to the preference, for an EPUB. It shares
@@ -489,7 +450,8 @@ param is what makes a reload, a bookmark, a shared link and Forward-reopen work 
 on a cold load the hook rewrites the current entry to the bare list URL and pushes
 the reader's, so closing always lands on the container list. Resolution
 (`src/lib/utils/readerLink.ts`) goes saves → articles → documents, with an
-`at://` network fallback; an unresolvable key toasts and strips the param. The
+`at://` network fallback (and one built-in key first: `skyreader:welcome`, the
+welcome tour in `src/lib/content/welcome.ts`, an article with no save behind it, whose text is the docs page `docs-site/src/content/docs/welcome.md` bundled at build time and rendered with marked); an unresolvable key toasts and strips the param. The
 hook only gives up (network fallback, then toast) once `appManager.phase` reaches
 `ready`/`error` — `isInitialized` is already true all through `refreshing`, which
 is exactly when the sync that supplies a feed article is still running.
@@ -510,6 +472,20 @@ channel's persisted toolbar configuration (leaving and coming back still does).
 A surface renders its list, not an empty state, while a `read` param is present
 (`FeedPage`) — otherwise a shared link landing on a feed-less or filtered-empty
 page would have no reader stack to receive it and would sit there inert.
+
+#### The Desk
+
+The few pieces a reader has open in one sitting, flipped between from inside the reader
+(`stores/desk.svelte.ts`, pure list logic in `utils/desk.ts`, UI in `feed/ReaderDesk.svelte`).
+Per device and per account, in `localStorage['skyreader-desk:<did>']`: no server state. It also
+remembers the last two pieces opened, which is the `` ` `` toggle. A switch is
+`switchKeyInReader` (`utils/openInReader.ts`): it **replaces** the open entry's `?read=` with a
+`page.state.readerSwap` counter, and the stack that owns the open reader (the search overlay's
+while `searchOpen`, else the page's) swaps its top level to match (`useReaderStack`'s
+`swapTop`). Replacing, not pushing, so flipping doesn't pile up history and Back still closes the
+reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
+new piece's own place; a page turn still in its debounce is flushed before a switch. Pieces read
+through or archived leave the Desk the next time the reader opens something (`tidy`).
 
 ## Common Tasks
 

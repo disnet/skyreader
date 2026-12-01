@@ -5,6 +5,7 @@
   // popover on a popover; Save (or Update, on a channel) sits at the foot.
   // Every pick applies at once and the menu stays up. FeedPageHeader owns
   // opening and closing it.
+  import { preferences } from '$lib/stores/preferences.svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import SourcePicker from './SourcePicker.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
@@ -14,7 +15,6 @@
   import { goto } from '$app/navigation';
   import { channelPath, FEEDS_PATH } from '$lib/utils/viewNav';
   import { FOLLOWS_SOURCE_KEY } from '$lib/utils/sourceKeys';
-  import { auth } from '$lib/stores/auth.svelte';
   import { followLinksStore } from '$lib/stores/followLinks.svelte';
   import { type SourceFilter } from '$lib/utils/sourceFilter';
   import { joinNames, sourceFilterName, uniqueChannelName } from '$lib/utils/channelName';
@@ -66,9 +66,7 @@
 
   // Your follows' links are a row like any other source, offered once you've
   // let Skyreader read your Following timeline.
-  let showFollowsSource = $derived(
-    !auth.isGuest && followLinksStore.loaded && !followLinksStore.scopeRequired
-  );
+  let showFollowsSource = $derived(followLinksStore.loaded && !followLinksStore.scopeRequired);
   let followsInEverything = $derived(followLinksStore.inEverything === true);
 
   function setSourceFilter(next: SourceFilter) {
@@ -298,6 +296,37 @@
         </button>
       {/each}
     </div>
+    <!-- The account's unread-counts setting (also in Settings), offered where the reader
+         is already deciding about unread. An action naming what it will do, since it
+         changes the sidebar for every view, not this list. -->
+    <button
+      class="menu-row"
+      onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
+    >
+      <span class="row-icon"><Icon name="list" size={18} /></span>
+      <span class="row-label"
+        >{preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}</span
+      >
+    </button>
+  {/if}
+
+  <!-- Group by site: each source's newest post, with a count of the rest. Only
+       where sources mix (utils/onePerSite.ts). -->
+  {#if feedViewStore.canFoldOnePerSite}
+    <button
+      class="menu-row"
+      role="switch"
+      aria-checked={preferences.feedsOnePerSite}
+      onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
+    >
+      <span class="row-icon" class:on={preferences.feedsOnePerSite}
+        ><Icon name="layers" size={18} /></span
+      >
+      <span class="row-label">Group by site</span>
+      <span class="row-check" aria-hidden="true">
+        {#if preferences.feedsOnePerSite}<Icon name="check" size={16} />{/if}
+      </span>
+    </button>
   {/if}
 
   {#if isEditingView && onEditChannel}

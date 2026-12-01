@@ -1,4 +1,10 @@
 import Dexie, { type Table } from 'dexie';
+import { clearDigests } from './documentDigests';
+import { clearStoredDesks } from '$lib/utils/desk';
+import { clearHomeSnapshots } from '$lib/utils/homeSnapshot';
+import { clearFoundSources } from '$lib/utils/followSource';
+import { clearSiteSuggestionState } from '$lib/utils/saveSiteSuggestions';
+import { clearCardImages } from '$lib/services/cardImages';
 import type {
   Subscription,
   Article,
@@ -36,7 +42,7 @@ export interface SyncQueueEntry {
   // 'pending' only) until releaseHeldSyncQueue hands it back to the same DID.
   status: 'pending' | 'processing' | 'failed' | 'held';
   // Set only on held entries: the DID that made the write, so it can never be
-  // replayed into a guest library or somebody else's account.
+  // replayed into somebody else's account.
   owner?: string;
   // Epoch ms before which a pending entry isn't sent: set when the server, or
   // the reader's PDS behind it, refused it for a rate limit until then.
@@ -545,7 +551,18 @@ export const db = new SkyreaderDatabase();
  */
 export async function clearAllData(options?: { holdSyncQueueFor?: string }): Promise<void> {
   const owner = options?.holdSyncQueueFor;
+  // The document digests live in localStorage but describe socialDocuments.
+  clearDigests();
+  // So does the Desk: the titles of what this reader had open.
+  clearStoredDesks();
+  // And Home's snapshot (the titles on its lanes) and the pictures it paints.
+  clearHomeSnapshots();
+  // And the sites this reader saves from: what was found to follow on each,
+  // and the suggestions they waved away.
+  clearFoundSources();
+  clearSiteSuggestionState();
   await Promise.all([
+    clearCardImages(),
     db.subscriptions.clear(),
     db.articles.clear(),
     db.socialDocuments.clear(),

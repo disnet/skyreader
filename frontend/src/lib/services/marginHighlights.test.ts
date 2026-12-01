@@ -1,8 +1,5 @@
 // Saving a highlight to Margin writes an `at.margin.note` record to the
-// reader's own atproto repo. Unlike a local highlight — where the offline queue
-// IS the migration on sign-in — a queued Margin note could never drain without
-// both a session and a granted Margin scope, so for a guest the queue would be
-// a false promise. The surfaces hide the action; this pins the backstop.
+// reader's own atproto repo.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Highlight } from '$lib/types';
 
@@ -50,18 +47,10 @@ const itemLabelsStore = {
 };
 vi.mock('$lib/stores/itemLabels.svelte', () => ({ itemLabelsStore }));
 
-const authState = { isGuest: true };
-vi.mock('$lib/stores/auth.svelte', () => ({
-  auth: {
-    get isGuest() {
-      return authState.isGuest;
-    },
-  },
-}));
-
 vi.mock('$lib/services/db', () => ({ db: {} }));
 
 const {
+  setHighlightsMarginVisibility,
   saveHighlightToMargin,
   removeHighlightFromMargin,
   updateHighlightNoteOnMargin,
@@ -79,49 +68,55 @@ const SOURCE = 'https://example.com/piece';
 describe('saveHighlightToMargin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.isGuest = true;
     syncState.isOnline = true;
   });
 
-  it('refuses for a guest without queueing a note that could never drain', async () => {
-    const ok = await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A Piece');
-    expect(ok).toBe(false);
-    expect(enqueue).not.toHaveBeenCalled();
-    expect(api.createMarginNote).not.toHaveBeenCalled();
-  });
-
-  it('offers the guest somewhere to go rather than failing silently', async () => {
-    await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE);
-    expect(toastStore.update).toHaveBeenCalledWith(
-      1,
-      'error',
-      undefined,
-      expect.objectContaining({ href: expect.stringContaining('/auth/login') })
-    );
-  });
-
   it('writes to Margin for an account', async () => {
-    authState.isGuest = false;
     const ok = await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A Piece');
     expect(ok).toBe(true);
     expect(api.createMarginNote).toHaveBeenCalledTimes(1);
     expect(enqueue).not.toHaveBeenCalled();
   });
 
-  it('still queues for an offline account — that entry can drain', async () => {
-    authState.isGuest = false;
+  it('still queues for an offline account', async () => {
     syncState.isOnline = false;
     const ok = await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A Piece');
     expect(ok).toBe(true);
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(api.createMarginNote).not.toHaveBeenCalled();
   });
+
+  it('says nothing when quiet, for a caller reporting several as one', async () => {
+    expect(await saveHighlightToMargin('item-1', HIGHLIGHT, SOURCE, 'A', { quiet: true })).toBe(
+      true
+    );
+    syncState.isOnline = false;
+    expect(
+      await saveHighlightToMargin('item-1', { ...HIGHLIGHT, id: 'h-2' }, SOURCE, 'A', {
+        quiet: true,
+      })
+    ).toBe(true);
+    expect(toastStore.add).not.toHaveBeenCalled();
+  });
+
+  it('still asks for a missing permission when quiet', async () => {
+    api.createMarginNote.mockRejectedValueOnce(new ScopeUpgradeError());
+    const ok = await saveHighlightToMargin('item-1', { ...HIGHLIGHT, id: 'h-3' }, SOURCE, 'A', {
+      quiet: true,
+    });
+    expect(ok).toBe(false);
+    expect(toastStore.update).toHaveBeenCalledWith(
+      1,
+      'error',
+      expect.anything(),
+      expect.anything()
+    );
+  });
 });
 
 describe('an offline publish, and taking it back', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authState.isGuest = false;
     syncState.isOnline = false;
   });
 
@@ -198,5 +193,85 @@ describe('updateHighlightNoteOnMargin', () => {
       expect.objectContaining({ rkey: 'rk', note: 'edit' }),
       null
     );
+  });
+});
+
+describe('setHighlightsMarginVisibility', () => {
+  let store: Highlight[];
+  let n = 0;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    syncState.isOnline = true;
+    n++;
+    store = ['a', 'b', 'c', 'd'].map(
+      (id) => ({ ...HIGHLIGHT, id: `${id}-${n}` }) as unknown as Highlight
+    );
+    itemLabelsStore.getHighlights.mockImplementation(() => store);
+    // The write lands on the highlight, as the label store would.
+    (itemLabelsStore.setHighlightMargin as ReturnType<typeof vi.fn>).mockImplementation(
+      async (_key: string, id: string, margin: { uri: string; rkey: string } | null) => {
+        store = store.map((h) =>
+          h.id === id
+            ? ({ ...h, marginUri: margin?.uri, marginRkey: margin?.rkey } as Highlight)
+            : h
+        );
+      }
+    );
+  });
+
+  const ids = () => store.map((h) => h.id);
+
+  it('publishes each once, even when asked twice at once', async () => {
+    const [first, second] = await Promise.all([
+      setHighlightsMarginVisibility('item-1', ids(), true, SOURCE),
+      setHighlightsMarginVisibility('item-1', ids(), true, SOURCE),
+    ]);
+    expect(api.createMarginNote).toHaveBeenCalledTimes(4);
+    expect([...first, ...second].sort()).toEqual(ids().sort());
+  });
+
+  it('stops a publish still under way when asked to make them private', async () => {
+    let release!: () => void;
+    api.createMarginNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ uri: 'at://u', rkey: 'rk' });
+        })
+    );
+    const publishing = setHighlightsMarginVisibility('item-1', ids(), true, SOURCE);
+    await vi.waitFor(() => expect(api.createMarginNote).toHaveBeenCalledTimes(1));
+    const privately = setHighlightsMarginVisibility('item-1', ids(), false, SOURCE);
+    release();
+
+    expect(await publishing).toEqual([ids()[0]]);
+    expect(await privately).toEqual([ids()[0]]);
+    expect(api.createMarginNote).toHaveBeenCalledTimes(1);
+    expect(store.every((h) => !h.marginUri)).toBe(true);
+  });
+
+  it('keeps a queued run for one highlight when another is flipped after it', async () => {
+    let release!: () => void;
+    api.createMarginNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ uri: 'at://u', rkey: 'rk' });
+        })
+    );
+    const [a, b, c] = ids();
+    const first = setHighlightsMarginVisibility('item-1', [a], true, SOURCE);
+    await vi.waitFor(() => expect(api.createMarginNote).toHaveBeenCalledTimes(1));
+    const second = setHighlightsMarginVisibility('item-1', [b], true, SOURCE);
+    const third = setHighlightsMarginVisibility('item-1', [c], true, SOURCE);
+    release();
+    expect(await first).toEqual([a]);
+    expect(await second).toEqual([b]);
+    expect(await third).toEqual([c]);
+  });
+
+  it('stops at a permission still to grant', async () => {
+    api.createMarginNote.mockRejectedValueOnce(new ScopeUpgradeError());
+    expect(await setHighlightsMarginVisibility('item-1', ids(), true, SOURCE)).toEqual([]);
+    expect(api.createMarginNote).toHaveBeenCalledTimes(1);
   });
 });

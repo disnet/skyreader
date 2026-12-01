@@ -15,7 +15,7 @@ vi.mock('./filteredViews.svelte', () => ({
   },
 }));
 vi.mock('./auth.svelte', () => ({
-  auth: { user: { did: 'did:plc:reader' }, isGuest: false },
+  auth: { user: { did: 'did:plc:reader' }, isAuthenticated: true },
 }));
 vi.mock('./articles.svelte', () => ({ articlesStore: { allArticles: [] } }));
 vi.mock('./social.svelte', () => ({ socialStore: { documents: [], isLoading: false } }));
@@ -55,8 +55,14 @@ vi.mock('./savedSearch.svelte', () => ({
     setSurfaceActive: () => {},
   },
 }));
+const prefs = vi.hoisted(() => ({
+  sortOrder: 'newest',
+  toggleSortOrder: () => {},
+  showUnreadCounts: true,
+  feedsOnePerSite: false,
+}));
 vi.mock('./preferences.svelte', () => ({
-  preferences: { sortOrder: 'newest', toggleSortOrder: () => {} },
+  preferences: prefs,
 }));
 vi.mock('$lib/services/liveDb.svelte', () => ({
   liveDb: { articlesVersion: 0, getArticleBodies: async () => new Map() },
@@ -72,7 +78,24 @@ async function freshStore() {
 }
 
 describe('Everything remembers its filters on this device', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    prefs.showUnreadCounts = true;
+  });
+
+  it('opens on everything without unread counts, and keeps following the setting', async () => {
+    prefs.showUnreadCounts = false;
+    let store = await freshStore();
+    store.setFilters(EVERYTHING);
+    expect(store.showOnlyUnread).toBe(false);
+    expect(store.hasActiveFilters).toBe(false);
+    // A source change remembers the sources, not the default read filter.
+    store.setToolbarSourceFilter('exclude', ['rss~3knoisyfeedaaa']);
+    prefs.showUnreadCounts = true;
+    store = await freshStore();
+    store.setFilters(EVERYTHING);
+    expect(store.showOnlyUnread).toBe(true);
+  });
 
   it('restores sources and the unread toggle after a reload', async () => {
     let store = await freshStore();

@@ -44,24 +44,6 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // Field vitals: one sampled report per page view (frontend/src/lib/services/
   // vitals.ts). A reader navigating fast sends a few a minute at most.
   '/api/telemetry/vitals': { limit: 20, windowMs: 60000 },
-  // Guest reading mode. Keyed by client IP (there is no did). The timeline is a
-  // read over the archive that never fetches, so it gets a poll-sized limit.
-  // Nothing unauthenticated writes to the archive — adding a feed needs an
-  // account (routes/guest.ts).
-  '/api/guest/timeline': { limit: 60, windowMs: 60000 },
-  // The discussion's read path for a guest, also keyed by IP. Counts are batched
-  // (up to 50 URLs a call, debounced), so a scrolling session spends a handful a
-  // minute. Resolving the people is per (article, lane) and fires for every
-  // populated lane when a discussion comes on screen — roughly six a read — so
-  // it gets the higher of the two.
-  '/api/guest/mentions': { limit: 60, windowMs: 60000 },
-  '/api/guest/mention-lane': { limit: 120, windowMs: 60000 },
-  // Community highlights, one call per article opened (and a re-render or two),
-  // answered from the proxy's cache. Poll-sized like the counts above.
-  '/api/guest/margin-highlights': { limit: 60, windowMs: 60000 },
-  // A stored article body, fetched once per long article opened (then cached in
-  // IndexedDB). One R2 read; nothing fetches a caller-named URL.
-  '/api/guest/items/body': { limit: 120, windowMs: 60000 },
   // The public link page's cache misses, one bucket for everyone (see
   // routes/public-link.ts for why it can't be per visitor). A miss is a
   // Constellation lookup and at most one article fetch per URL per decay window.
@@ -82,6 +64,9 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   '/api/v2/feeds/discover-sites': EXPENSIVE_LIMIT,
   '/api/leaflet/resolve': EXPENSIVE_LIMIT,
   '/api/extract': EXPENSIVE_LIMIT,
+  // Each asks the proxy to read up to 50 outside pages: one per 50 links of an
+  // unfolded list, and a retry for slow pages, is well under this.
+  '/api/page-titles': EXPENSIVE_LIMIT,
   // Each upload is up to 50 MB streamed to R2 and one PDF parse; the plan's
   // monthly and daily PDF caps bound the total, this bounds the burst.
   '/api/saved/pdf': { limit: 10, windowMs: 60000 },
@@ -100,6 +85,10 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // A notes-app plugin syncing highlights (routes/highlight-sync.ts), per reader;
   // a wrong app password spends the per-IP sign-in allowance instead.
   '/api/highlights/sync': { limit: 10, windowMs: 60000 },
+  // Each uncached paper is an OpenAlex list call on the key's daily budget.
+  '/api/papers/citations': { limit: 20, windowMs: 60000 },
+  // And a day's worth, so one account can't spend the whole key on its own.
+  '/api/papers/citations:day': { limit: 300, windowMs: 86_400_000 },
   // Posts to push feeds (services/push-feeds.ts), per reader, from the HTTP API
   // and the MCP tool together: a burst bound and a daily one. A wrong app
   // password spends the per-IP sign-in allowance instead.
@@ -111,6 +100,9 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   '/mcp': STANDARD_LIMIT,
   '/mcp:search': EXPENSIVE_LIMIT,
   '/mcp:get_saved_article': EXPENSIVE_LIMIT,
+  // Every unread item's key, across every feed, on each page; and an item's whole body.
+  '/mcp:list_unread': EXPENSIVE_LIMIT,
+  '/mcp:get_feed_item': EXPENSIVE_LIMIT,
   // A whole-library read per page, like /api/export, and limited like it.
   '/mcp:list_highlights': { limit: 10, windowMs: 60000 },
   // Client registration for it, per IP: it writes to KV with no credential.

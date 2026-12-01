@@ -217,9 +217,10 @@ const LABEL_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE 
  * right for a single reader's own timeline: a stale queue must not undo newer
  * work, and rewriting the array without a highlight is how removing one
  * propagates. It is wrong for merging two DISJOINT bodies of work, which is
- * what signing in from guest mode does. Under replace semantics, an article
- * highlighted both as a guest and in the account loses one side's highlights
- * wholesale: the later `client_updated_at` wins the entire array.
+ * what signing in with a library left over from the retired guest mode does
+ * (its queued highlight writes carry `mode: 'merge'`). Under replace semantics,
+ * an article highlighted both as a guest and in the account loses one side's
+ * highlights wholesale: the later `client_updated_at` wins the entire array.
  *
  * A merge write is additive, so it carries neither hazard and needs neither
  * guard:
@@ -240,7 +241,7 @@ const LABEL_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE 
  * `updated_at` still advances, so the forward delta re-delivers the merged row
  * to every other device.
  */
-const MERGE_HIGHLIGHTS_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE SET
+export const MERGE_HIGHLIGHTS_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE SET
          props = json_object('highlights', (
            SELECT json_group_array(json(value)) FROM (
              SELECT value FROM json_each(json_extract(excluded.props, '$.highlights'))

@@ -5,8 +5,8 @@
 // that REPLACES the cache, because membership can be removed in the other app
 // and a merge could never notice. The snapshot is not authoritative about saves
 // that were never sent, though: anything still in the queue is invisible to the
-// collection by definition. Dropping those rows made a guest's saves vanish on
-// the first authenticated boot, since load() runs before the queue drains.
+// collection by definition. Dropping those rows made queued saves vanish, since
+// load() runs before the queue drains.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SavedItem } from '$lib/types';
 
@@ -80,7 +80,7 @@ vi.mock('$lib/services/extract', () => ({ extractArticle: vi.fn() }));
 vi.mock('./savedSearch.svelte', () => ({
   savedSearchStore: { invalidate: vi.fn(), upsert: vi.fn(), remove: vi.fn() },
 }));
-vi.mock('./auth.svelte', () => ({ auth: { isGuest: false } }));
+vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true } }));
 vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: true } }));
 
 const { savesStore } = await import('./saves.svelte');
@@ -109,7 +109,7 @@ describe('external-backed snapshot replace', () => {
   });
 
   it('keeps a save whose create has not been sent yet', async () => {
-    // Carried over from guest mode: in the cache, still in the queue.
+    // Saved offline: in the cache, still in the queue.
     savedRows.set('unsent', save('unsent', '2026-02-02T00:00:00Z'));
     pendingSavedRkeys.mockResolvedValue(new Set(['unsent']));
     api.getSaved.mockResolvedValue({

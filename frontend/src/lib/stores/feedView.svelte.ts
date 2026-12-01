@@ -8,6 +8,8 @@ import { savesStore } from './saves.svelte';
 import { shelfStore } from './shelf.svelte';
 import { savedSearchStore } from './savedSearch.svelte';
 import { preferences } from './preferences.svelte';
+import { foldOnePerSite } from '$lib/utils/onePerSite';
+import { isBskySourceSubscription } from '$lib/utils/bskySources';
 import { filteredViewsStore } from './filteredViews.svelte';
 import { followLinksStore } from './followLinks.svelte';
 import { searchChannelsStore } from './searchChannels.svelte';
@@ -41,6 +43,7 @@ import {
   setSavedItemArchived,
 } from '$lib/utils/savedPile';
 import { urlKey } from '$lib/utils/urlKey';
+import { savedFromKey, savedFromMatches, webUrlOrNull } from '$lib/utils/savedFrom';
 import { coerceChannelLabelFilter, shownByContentLabels } from '$lib/utils/contentLabels';
 import { followLinkReadKey, markFollowLinkRead } from '$lib/utils/followLinks';
 import {
@@ -388,7 +391,14 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 
 function createFeedViewStore() {
   // UI state
-  let showOnlyUnread = $state(true);
+  // Feeds opens on unread only for a reader who keeps unread counts, and on
+  // everything recent for one who turned them off (or never had them): without
+  // a count to clear, the list reads as what's new rather than what's left.
+  // null until something chooses (a gesture, a channel's config, Feeds' remembered
+  // filters), and then the default follows the account's answer even when it
+  // arrives after the page opened.
+  let showOnlyUnreadChoice = $state<boolean | null>(null);
+  let showOnlyUnread = $derived(showOnlyUnreadChoice ?? preferences.showUnreadCounts);
   // Track selection/expansion by item key (stable across refreshes) rather than
   // by array index — list refreshes re-sort items so an index would point at a
   // different item after a refresh.
@@ -438,6 +448,9 @@ function createFeedViewStore() {
   let contentTypeFilter = $state<'documents' | null>(null);
   let viewFilter = $state<string | null>(null);
   let categoryFilter = $state<string | null>(null);
+  // `/saved?from=<url>`: just the saves made out of that article, Inbox and
+  // Archive together (one reading session, wherever its saves have got to).
+  let savedFromFilter = $state<string | null>(null);
   // A `?view=` key whose channel wasn't in `filteredViewsStore` when the URL was
   // read. The URL effect runs before Phase 1 hydrates Dexie (and long before
   // Phase 2 pulls a channel created on another device), so a cold load of a
@@ -1187,7 +1200,30 @@ function createFeedViewStore() {
   // loadedArticleCount total — otherwise an account with many linkblog
   // documents would render hundreds of rows at once. Infinite scroll grows
   // loadedArticleCount, revealing older items of either type.
-  let displayedCombined = $derived(combinedAll.slice(0, loadedArticleCount));
+  // "Group by site" (utils/onePerSite.ts): in a list that mixes sources, each
+  // source shows only its first post, with a count of the rest. Not in a saved
+  // search, whose matches are the point, nor in one source's own view.
+  // A tag filter already narrows to a few posts, and folding first would drop
+  // a source whose tagged post isn't its newest, so tags turn the fold off.
+  let canFoldOnePerSite = $derived(
+    viewMode === 'combined' && !isSearchChannel && toolbarTagFilter.length === 0
+  );
+  // The reader's own Bluesky likes and bookmarks are links from many sites, not
+  // one site's posts.
+  let unfoldedSubscriptionIds = $derived(
+    new Set(
+      subscriptionsStore.subscriptions
+        .filter((sub) => sub.id != null && isBskySourceSubscription(sub))
+        .map((sub) => sub.id!)
+    )
+  );
+  let folded = $derived.by(() =>
+    canFoldOnePerSite && preferences.feedsOnePerSite
+      ? foldOnePerSite(combinedAll, unfoldedSubscriptionIds)
+      : { rows: combinedAll, more: new Map<string, number>() }
+  );
+  let riverAll = $derived(folded.rows);
+  let displayedCombined = $derived(riverAll.slice(0, loadedArticleCount));
 
   // The merged-and-filtered saved-items list for one sub-view. Parameterized on
   // inbox-vs-archive so the search empty state can ask "how many matches are in
@@ -1311,8 +1347,12 @@ function createFeedViewStore() {
         .map((url) => (url ? urlKey(url) : null))
         .filter((key): key is string => key !== null)
     );
+    const fromKey = savedFromKey(savedFromFilter);
     const bookmarkItems: FeedDisplayItem[] = savesStore.articles
       .filter((bm) => {
+        // A reading session's saves, wherever they are: only a save can say
+        // where it came from, and archiving one doesn't take it out of the trail.
+        if (savedFromFilter) return savedFromMatches(bm, fromKey);
         // Apply saved source filter for saved channels. Treat a missing
         // source as 'url' (the default for legacy rows) so the filter still
         // applies instead of silently letting the bookmark through.
@@ -1338,7 +1378,9 @@ function createFeedViewStore() {
         key: bm.uri || bm.itemGuid || bm.rkey,
       }));
 
-    let items: FeedDisplayItem[] = [...articleItems, ...starredDocumentItems, ...bookmarkItems];
+    let items: FeedDisplayItem[] = savedFromFilter
+      ? bookmarkItems
+      : [...articleItems, ...starredDocumentItems, ...bookmarkItems];
 
     // Sort saved items
     const sort = isSavedChannel ? (toolbarSortOrder ?? 'newest') : sortOrder;
@@ -1616,7 +1658,7 @@ function createFeedViewStore() {
     if (isSavedView) return loadedArticleCount < savedItemsAll.length;
     if (mode === 'combined') {
       return (
-        loadedArticleCount < combinedAll.length ||
+        loadedArticleCount < riverAll.length ||
         followLinkFloor !== null ||
         (isSearchChannel && searchChannelsStore.hasMore)
       );
@@ -1650,16 +1692,16 @@ function createFeedViewStore() {
     }
 
     if (mode === 'combined') {
-      if (loadedArticleCount < combinedAll.length) {
+      if (loadedArticleCount < riverAll.length) {
         loadedArticleCount += DEFAULT_PAGE_SIZE;
       }
       // Near the oldest follows link loaded: fetch the next page, which lets
       // the river run on past it.
-      if (followLinkFloor !== null && loadedArticleCount >= combinedAll.length) {
+      if (followLinkFloor !== null && loadedArticleCount >= riverAll.length) {
         await followLinksStore.loadMoreLinks();
       }
       // The next page of a saved search's matches, once the loaded ones are showing.
-      if (isSearchChannel && loadedArticleCount >= combinedAll.length) {
+      if (isSearchChannel && loadedArticleCount >= riverAll.length) {
         await searchChannelsStore.loadMore();
       }
       return;
@@ -1887,7 +1929,7 @@ function createFeedViewStore() {
       toolbarSourceKeys = migrated.sourceKeys;
       toolbarSavedSourceFilter = [];
     }
-    showOnlyUnread = fv.readFilter === 'unread';
+    showOnlyUnreadChoice = fv.readFilter === 'unread';
     toolbarSortOrder = fv.sortOrder;
     toolbarTagFilter = fv.tagFilter ? [...fv.tagFilter] : [];
     // Fire-and-forget legacy migration write-back
@@ -1922,7 +1964,7 @@ function createFeedViewStore() {
 
   // Whose remembered Everything filters apply: source keys are per account.
   function everythingOwner(): string | null {
-    return auth.user?.did ?? (auth.isGuest ? 'guest' : null);
+    return auth.user?.did ?? null;
   }
 
   // The plain Everything river: no URL filter, no channel, not the linkblog.
@@ -1952,7 +1994,8 @@ function createFeedViewStore() {
     saveEverythingFilters(everythingOwner(), {
       sourceMode: toolbarSourceMode,
       sourceKeys: toolbarSourceKeys,
-      showOnlyUnread,
+      // The default isn't stored, so it follows the unread-counts setting.
+      showOnlyUnread: showOnlyUnread === preferences.showUnreadCounts ? null : showOnlyUnread,
     });
   }
 
@@ -1961,12 +2004,12 @@ function createFeedViewStore() {
     if (!saved) return;
     toolbarSourceMode = saved.sourceMode;
     toolbarSourceKeys = [...saved.sourceKeys];
-    showOnlyUnread = saved.showOnlyUnread;
+    showOnlyUnreadChoice = saved.showOnlyUnread;
   }
 
   function toggleUnreadFilter() {
     cancelPendingView();
-    showOnlyUnread = !showOnlyUnread;
+    showOnlyUnreadChoice = !showOnlyUnread;
     rememberEverythingFilters();
   }
 
@@ -1997,6 +2040,14 @@ function createFeedViewStore() {
 
   return {
     // State
+    /** Whether "Group by site" applies to this view (a list that mixes sources). */
+    get canFoldOnePerSite() {
+      return canFoldOnePerSite;
+    },
+    /** How many more posts the row's source has in the list, when "Group by site" folded them. */
+    moreFromSource(key: string): number {
+      return folded.more.get(key) ?? 0;
+    },
     get viewMode() {
       return viewMode;
     },
@@ -2061,6 +2112,9 @@ function createFeedViewStore() {
     get viewFilter() {
       return viewFilter;
     },
+    get savedFromFilter() {
+      return savedFromFilter;
+    },
     get categoryFilter() {
       return categoryFilter;
     },
@@ -2106,11 +2160,16 @@ function createFeedViewStore() {
      * Whether the filters have been moved off their starting point — what the
      * Filter toggle (desktop) and View options button (mobile) mark with a dot.
      * A channel's own config is its starting point; anywhere else it's all
-     * sources, no tags, unread only.
+     * sources, no tags, and the read filter Feeds opens on (unread only while
+     * unread counts show, everything otherwise).
      */
     get hasActiveFilters() {
       if (activeFilteredView) return hasUnsavedChanges;
-      return toolbarSourceMode !== 'all' || toolbarTagFilter.length > 0 || !showOnlyUnread;
+      return (
+        toolbarSourceMode !== 'all' ||
+        toolbarTagFilter.length > 0 ||
+        showOnlyUnread !== preferences.showUnreadCounts
+      );
     },
     get hasUnsavedChanges() {
       return hasUnsavedChanges;
@@ -2182,7 +2241,7 @@ function createFeedViewStore() {
     // channel apply: the user's own edit wins over a config that hasn't landed.
     setShowOnlyUnread(value: boolean) {
       cancelPendingView();
-      showOnlyUnread = value;
+      showOnlyUnreadChoice = value;
       rememberEverythingFilters();
     },
     setFilterToolbarOpen(open: boolean) {
@@ -2323,7 +2382,11 @@ function createFeedViewStore() {
           contentType: contentTypeFilter,
           view: viewFilter,
           category: categoryFilter,
+          from: savedFromFilter,
         };
+        // An unusable `from` is stored as none: compare it the same way, or
+        // every URL change would look like a new view.
+        filters = { ...filters, from: filters.saved ? webUrlOrNull(filters.from) : null };
         if (urlFiltersApplied && sameUrlFilters(filters, current)) return;
       }
       urlFiltersApplied = true;
@@ -2349,6 +2412,7 @@ function createFeedViewStore() {
       contentTypeFilter = filters.contentType ?? null;
       viewFilter = filters.view ?? null;
       categoryFilter = filters.category ?? null;
+      savedFromFilter = filters.saved ? webUrlOrNull(filters.from) : null;
       // Reset pagination when filters change
       loadedArticleCount = initialPageSize();
       // Populate toolbar from saved view, or reset to defaults
@@ -2369,8 +2433,8 @@ function createFeedViewStore() {
         pendingViewKey = null;
         resetToolbarFilters();
         if (isEverythingUrl(filters)) {
-          // Nothing stored must not inherit a channel's "all" read filter.
-          showOnlyUnread = true;
+          // Nothing stored must not inherit a channel's read filter.
+          showOnlyUnreadChoice = null;
           restoreEverythingFilters();
         }
       }

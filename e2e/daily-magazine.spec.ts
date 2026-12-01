@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { seedSavedArticle, type TestUser } from './seed';
+import { addToHome } from './home';
 
 // The magazine orders articles by a per-day shuffle (a hash of each URL), so which
 // story renders first is deterministic-per-day but NOT insertion order — tests must
@@ -51,6 +52,7 @@ async function seedMagazine(user: TestUser) {
 
 async function openMagazineFromHome(page: Page) {
   await page.goto('/home');
+  await addToHome(page, 'Daily magazine');
   // Magazines are now durable, explicitly-generated issues: the magazine rail
   // offers "Generate issue" (frozen from the saved pile), which mints the issue
   // and opens it straight away. The rail only renders after saves hydrate, so a
@@ -66,6 +68,35 @@ async function openMagazineFromHome(page: Page) {
 }
 
 test.describe('Daily magazine reader', () => {
+  test('issue settings sit behind one button on Home and persist', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedMagazine(testUser);
+    await authedPage.goto('/home');
+    await addToHome(authedPage, 'Daily magazine');
+    await expect(authedPage.getByRole('button', { name: 'Generate issue' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const settings = authedPage.getByRole('button', { name: /^Issue settings/ });
+    await settings.click();
+    const fortyFive = authedPage.getByRole('button', { name: '45 min', exact: true });
+    await fortyFive.click();
+    await expect(fortyFive).toHaveAttribute('aria-pressed', 'true');
+    await expect(settings).toHaveAccessibleName(/45 min/);
+
+    // Escape closes the panel and hands focus back to its button.
+    await authedPage.keyboard.press('Escape');
+    await expect(fortyFive).toBeHidden();
+    await expect(settings).toBeFocused();
+
+    await authedPage.reload();
+    await expect(authedPage.getByRole('button', { name: /^Issue settings: 45 min/ })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
   test('opens from Home without a refresh and keeps saved-reader features', async ({
     authedPage,
     testUser,
