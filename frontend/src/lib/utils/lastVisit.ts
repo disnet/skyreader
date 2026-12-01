@@ -12,12 +12,8 @@ export const VISIT_GAP_MS = 30 * 60 * 1000;
 /** How long without input before a visible Feeds tab stops counting as being looked at. */
 export const IDLE_MS = 5 * 60 * 1000;
 
-/**
- * How late a post can reach this device and still count as new: the crawler can
- * pick a post up after its date, but a feed's back catalogue (a source added on
- * another device) arrives with old dates and isn't news.
- */
-export const LATE_ARRIVAL_MS = 24 * 60 * 60 * 1000;
+/** How far ahead of now a stored time may be before it's a broken clock, not a visit. */
+export const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 export interface VisitState {
   /** When the previous visit ended: the line in the list. Null before a second visit. */
@@ -28,11 +24,18 @@ export interface VisitState {
 
 export const NO_VISITS: VisitState = { marker: null, lastSeen: null };
 
-export function parseVisitState(value: unknown): VisitState {
+/**
+ * A stored or served visit, or none: a `lastSeen` from a clock running ahead
+ * (a phone set to next year) would otherwise freeze the line and the dot for good.
+ */
+export function parseVisitState(value: unknown, now = Date.now()): VisitState {
   if (!value || typeof value !== 'object') return NO_VISITS;
   const v = value as Record<string, unknown>;
-  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
-  return { marker: num(v.marker), lastSeen: num(v.lastSeen) };
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const lastSeen = num(v.lastSeen);
+  if (lastSeen === null || lastSeen > now + CLOCK_SKEW_MS) return NO_VISITS;
+  const marker = num(v.marker);
+  return { marker: marker !== null && marker <= lastSeen ? marker : null, lastSeen };
 }
 
 /** The fresher of two copies (another tab may have written since this one read). */
@@ -52,20 +55,17 @@ export function isFeedsHome(url: URL): boolean {
 }
 
 /**
- * Whether a post counts as new since `lastSeen`, for the sidebar's dot: it reached
- * this device since then (`fetchedAt`), and isn't from long before that (a back
- * catalogue) or dated in the future (a feed with a broken clock would light the
- * dot for good).
+ * Whether a post counts as new since `lastSeen`, for the sidebar's dot: dated
+ * after it, as the line counts (so the dot and the line agree), and not in the
+ * future (a feed with a broken clock would light the dot for good).
  */
 export function arrivedSince(
-  post: { publishedAt: string; fetchedAt?: number },
+  post: { publishedAt: string },
   lastSeen: number,
   now: number
 ): boolean {
   const published = new Date(post.publishedAt).getTime();
-  if (!Number.isFinite(published) || published > now) return false;
-  const arrived = post.fetchedAt ?? published;
-  return arrived > lastSeen && published > lastSeen - LATE_ARRIVAL_MS;
+  return Number.isFinite(published) && published > lastSeen && published <= now;
 }
 
 /**
@@ -73,7 +73,9 @@ export function arrivedSince(
  * a gap the previous visit's end becomes the marker.
  */
 export function touchVisit(state: VisitState, now: number): VisitState {
-  if (state.lastSeen === null) return { marker: null, lastSeen: now };
+  if (state.lastSeen === null || state.lastSeen > now + CLOCK_SKEW_MS) {
+    return { marker: null, lastSeen: now };
+  }
   if (now - state.lastSeen > VISIT_GAP_MS) return { marker: state.lastSeen, lastSeen: now };
   return { marker: state.marker, lastSeen: Math.max(state.lastSeen, now) };
 }

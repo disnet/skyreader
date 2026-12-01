@@ -788,5 +788,26 @@ describe('/api/settings — unread counts', () => {
     // Other writes leave it alone.
     const other = await call(post('/api/settings', { unreadCounts: true }, 'PUT'));
     expect(other.body.feedsVisit).toEqual({ marker: 5000, lastSeen: 9000 });
+    // A clock running ahead, or a line after the look, isn't a visit.
+    const ahead = Date.now() + 60 * 60 * 1000;
+    const future = await call(
+      post('/api/settings', { feedsVisit: { marker: null, lastSeen: ahead } }, 'PUT')
+    );
+    expect(future.body.feedsVisit).toEqual({ marker: 5000, lastSeen: 9000 });
+    const backwards = await call(
+      post('/api/settings', { feedsVisit: { marker: 9999, lastSeen: 9500 } }, 'PUT')
+    );
+    expect(backwards.body.feedsVisit).toEqual({ marker: 5000, lastSeen: 9000 });
+  });
+
+  it('lets a real visit replace one stored from a clock that ran ahead', async () => {
+    await env.DB.prepare(`UPDATE users SET feeds_last_seen = ? WHERE did = ?`)
+      .bind(Date.now() + 365 * 24 * 60 * 60 * 1000, DID)
+      .run();
+    const now = Date.now();
+    const fixed = await call(
+      post('/api/settings', { feedsVisit: { marker: null, lastSeen: now } }, 'PUT')
+    );
+    expect(fixed.body.feedsVisit).toEqual({ marker: null, lastSeen: now });
   });
 });

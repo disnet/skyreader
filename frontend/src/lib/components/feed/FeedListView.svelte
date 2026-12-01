@@ -102,13 +102,21 @@
   // isn't being looked at), so coming back after a while draws the line where
   // this visit ended. The first touch is made before the list first paints, so
   // the line doesn't jump into place.
-  if (isFeedsHome(page.url)) feedsVisitStore.arrive();
+  // Only while counts are off: with them on, there's no line or dot to keep up.
+  let tracking = $derived(onFeeds && !preferences.showUnreadCounts);
+  if (isFeedsHome(page.url) && !preferences.showUnreadCounts) feedsVisitStore.arrive();
   let lastInput = Date.now();
   $effect(() => {
-    if (!onFeeds) return;
+    if (!tracking) return;
     const visible = () => document.visibilityState === 'visible';
     const touch = () => untrack(() => feedsVisitStore.touch());
-    const onInput = () => (lastInput = Date.now());
+    const onInput = () => {
+      const idle = Date.now() - lastInput >= IDLE_MS;
+      lastInput = Date.now();
+      // Back at an idle window: another device may have looked meanwhile, and
+      // this is a look, so hear about it and count it now, not at the next tick.
+      if (idle && visible()) void feedsVisitStore.pull().then(touch);
+    };
     const tickActive = () => {
       if (visible() && Date.now() - lastInput < IDLE_MS) touch();
     };

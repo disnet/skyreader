@@ -3,7 +3,7 @@ import {
   arrivedSince,
   fresherVisit,
   isFeedsHome,
-  LATE_ARRIVAL_MS,
+  CLOCK_SKEW_MS,
   touchVisit,
   lastVisitLineIndex,
   parseVisitState,
@@ -86,27 +86,31 @@ describe('isFeedsHome', () => {
 });
 
 describe('arrivedSince', () => {
-  const now = 10 * LATE_ARRIVAL_MS;
+  const now = 1_000_000_000;
   const iso = (t: number) => new Date(t).toISOString();
   const seen = now - 1000;
-  it('counts a post that reached the device since', () => {
-    expect(arrivedSince({ publishedAt: iso(now - 500), fetchedAt: now - 100 }, seen, now)).toBe(
-      true
+  it('counts a post dated since the last look', () => {
+    expect(arrivedSince({ publishedAt: iso(now - 500) }, seen, now)).toBe(true);
+  });
+  it("doesn't count a post from before, or one dated in the future", () => {
+    expect(arrivedSince({ publishedAt: iso(seen - 10) }, seen, now)).toBe(false);
+    expect(arrivedSince({ publishedAt: iso(now + 60_000) }, seen, now)).toBe(false);
+  });
+});
+
+describe('a clock running ahead', () => {
+  it('is no visit when read back', () => {
+    const now = 1_000_000_000;
+    expect(parseVisitState({ marker: 1, lastSeen: now + CLOCK_SKEW_MS + 1 }, now)).toEqual(
+      NO_VISITS
     );
+    expect(parseVisitState({ marker: 5, lastSeen: 3 }, now)).toEqual({ marker: null, lastSeen: 3 });
   });
-  it('counts a post the crawler picked up late', () => {
-    expect(arrivedSince({ publishedAt: iso(seen - 60_000), fetchedAt: now }, seen, now)).toBe(true);
-  });
-  it("doesn't count a back catalogue, a post seen before, or a future date", () => {
-    expect(
-      arrivedSince({ publishedAt: iso(seen - 2 * LATE_ARRIVAL_MS), fetchedAt: now }, seen, now)
-    ).toBe(false);
-    expect(arrivedSince({ publishedAt: iso(seen - 10), fetchedAt: seen - 5 }, seen, now)).toBe(
-      false
-    );
-    expect(arrivedSince({ publishedAt: iso(now + 60_000), fetchedAt: now }, seen, now)).toBe(false);
-  });
-  it('goes by the date when there is no arrival time', () => {
-    expect(arrivedSince({ publishedAt: iso(now - 10) }, seen, now)).toBe(true);
+  it('starts a fresh visit rather than freezing', () => {
+    const now = 1_000_000_000;
+    expect(touchVisit({ marker: 1, lastSeen: now + 10 * CLOCK_SKEW_MS }, now)).toEqual({
+      marker: null,
+      lastSeen: now,
+    });
   });
 });

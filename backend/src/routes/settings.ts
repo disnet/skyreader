@@ -180,14 +180,25 @@ async function readUserSettings(
   };
 }
 
-/** A client's visit state, or null when it isn't one: a finite `lastSeen`, a finite or null marker. */
-function parseFeedsVisit(value: unknown): { marker: number | null; lastSeen: number } | null {
+/** How far ahead of the server's clock a visit may be: a device's clock drifts a little, not a year. */
+const VISIT_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * A client's visit state, or null when it isn't one: a `lastSeen` no later than a
+ * little past now, and a marker between 0 and it (or null).
+ */
+function parseFeedsVisit(
+  value: unknown,
+  now: number
+): { marker: number | null; lastSeen: number } | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown>;
-  const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
-  if (!finite(v.lastSeen)) return null;
-  if (v.marker !== null && v.marker !== undefined && !finite(v.marker)) return null;
-  return { marker: finite(v.marker) ? v.marker : null, lastSeen: v.lastSeen };
+  const time = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  if (!time(v.lastSeen) || v.lastSeen > now + VISIT_CLOCK_SKEW_MS) return null;
+  if (v.marker !== null && v.marker !== undefined && (!time(v.marker) || v.marker > v.lastSeen)) {
+    return null;
+  }
+  return { marker: time(v.marker) ? v.marker : null, lastSeen: v.lastSeen };
 }
 
 // GET /api/settings - Get user settings
@@ -338,34 +349,46 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
           ]
         : [];
 
-    // Another device may have looked since: only a newer visit lands.
-    const visit = parseFeedsVisit(body.feedsVisit);
+    // Another device may have looked since: only a newer visit lands, unless the
+    // stored one is from a clock that ran ahead, which would otherwise hold for good.
+    const now = Date.now();
+    const visit = parseFeedsVisit(body.feedsVisit, now);
     const visitWrite = visit
       ? [
           env.DB.prepare(
             `UPDATE users SET feeds_last_seen = ?, feeds_visit_marker = ?
-             WHERE did = ? AND (feeds_last_seen IS NULL OR feeds_last_seen < ?)`
-          ).bind(visit.lastSeen, visit.marker, session.did, visit.lastSeen),
+             WHERE did = ? AND (feeds_last_seen IS NULL OR feeds_last_seen < ? OR feeds_last_seen > ?)`
+          ).bind(
+            visit.lastSeen,
+            visit.marker,
+            session.did,
+            visit.lastSeen,
+            now + VISIT_CLOCK_SKEW_MS
+          ),
         ]
       : [];
+    // A visit alone (sent every few minutes while Feeds is in use) leaves the
+    // settings row as it is.
+    const visitOnly = Object.keys(body).every((k) => k === 'feedsVisit');
 
-    await env.DB.batch(
-      backingChanged
-        ? [
-            upsert,
-            ...unreadCountsWrite,
-            ...visitWrite,
-            env.DB.prepare(`DELETE FROM backed_collection_members WHERE user_did = ?`).bind(
-              session.did
-            ),
-            env.DB.prepare(`DELETE FROM backed_unsave_tombstones WHERE user_did = ?`).bind(
-              session.did
-            ),
-            env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
-            ...clearBackingCopy(env, session.did),
-          ]
-        : [upsert, ...unreadCountsWrite, ...visitWrite]
-    );
+    const statements = backingChanged
+      ? [
+          upsert,
+          ...unreadCountsWrite,
+          ...visitWrite,
+          env.DB.prepare(`DELETE FROM backed_collection_members WHERE user_did = ?`).bind(
+            session.did
+          ),
+          env.DB.prepare(`DELETE FROM backed_unsave_tombstones WHERE user_did = ?`).bind(
+            session.did
+          ),
+          env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
+          ...clearBackingCopy(env, session.did),
+        ]
+      : visitOnly
+        ? visitWrite
+        : [upsert, ...unreadCountsWrite, ...visitWrite];
+    if (statements.length > 0) await env.DB.batch(statements);
 
     // Fetch the updated settings
     const row = await env.DB.prepare(`SELECT * FROM user_settings WHERE user_did = ?`)

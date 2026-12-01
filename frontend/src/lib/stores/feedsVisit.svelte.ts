@@ -20,8 +20,10 @@ import {
  */
 
 const STORAGE_PREFIX = 'skyreader-feeds-visit:';
-/** How often a visit's progress goes to the server; its start and end always do. */
+/** How often a visit's progress goes to the server; a new line always goes at once. */
 const PUSH_EVERY_MS = 5 * 60 * 1000;
+/** The least time between two sends, even for a visit's end (leaving, hiding the tab). */
+const MIN_PUSH_GAP_MS = 60 * 1000;
 /** How often to ask the server whether another device has looked since. */
 const PULL_EVERY_MS = 60 * 1000;
 
@@ -50,12 +52,22 @@ function createFeedsVisitStore() {
   let markerVersion = $state(0);
   let seenVersion = $state(0);
   let listening = false;
+  // What's been said to and heard from the server, for one account at a time.
+  let account: string | null = null;
   let pushed: VisitState = NO_VISITS;
   let lastPushAt = 0;
   let lastPullAt = 0;
   /** When this device last heard the account's copy. */
   let syncedAt = 0;
   let pulling: Promise<void> | null = null;
+
+  function forAccount(did: string) {
+    if (did === account) return;
+    account = did;
+    pushed = NO_VISITS;
+    lastPushAt = lastPullAt = syncedAt = 0;
+    pulling = null;
+  }
 
   function listen() {
     if (listening || typeof window === 'undefined') return;
@@ -73,7 +85,7 @@ function createFeedsVisitStore() {
   }
 
   function current(did: string): VisitState {
-    listen();
+    forAccount(did);
     let state = cache.get(did);
     if (!state) {
       state = readStored(did);
@@ -95,18 +107,26 @@ function createFeedsVisitStore() {
     return did ? current(did) : NO_VISITS;
   }
 
-  function push(state: VisitState, force: boolean) {
-    if (state.lastSeen === null) return;
+  function push(did: string, state: VisitState, force: boolean) {
+    if (state.lastSeen === null || state.lastSeen === pushed.lastSeen) return;
     const now = Date.now();
-    const due = force || state.marker !== pushed.marker || now - lastPushAt >= PUSH_EVERY_MS;
-    if (!due || state.lastSeen === pushed.lastSeen) return;
+    const since = now - lastPushAt;
+    const due =
+      state.marker !== pushed.marker ||
+      since >= PUSH_EVERY_MS ||
+      (force && since >= MIN_PUSH_GAP_MS);
+    if (!due) return;
     pushed = state;
     lastPushAt = now;
     api
       .updateSettings({ feedsVisit: { marker: state.marker, lastSeen: state.lastSeen } })
+      .then((s) => {
+        // A newer look elsewhere wins on the server, and the answer says so.
+        if (s.feedsVisit && account === did) adopt(s.feedsVisit);
+      })
       .catch(() => {
-        // Offline or refused: the next push carries it.
-        pushed = NO_VISITS;
+        // Offline or refused: try again with the next push due, not every minute.
+        pushed = { marker: state.marker, lastSeen: null };
       });
   }
 
@@ -122,7 +142,9 @@ function createFeedsVisitStore() {
 
   /** Ask the server for the account's copy, at most once a minute. */
   function pull(): Promise<void> {
-    if (!auth.user?.did) return Promise.resolve();
+    const did = auth.user?.did;
+    if (!did) return Promise.resolve();
+    forAccount(did);
     if (pulling) return pulling;
     if (Date.now() - lastPullAt < PULL_EVERY_MS) return Promise.resolve();
     lastPullAt = Date.now();
@@ -142,9 +164,10 @@ function createFeedsVisitStore() {
     const did = auth.user?.did;
     if (!did) return;
     // Another tab may have written since this one read: start from the fresher copy.
+    listen();
     const next = touchVisit(fresherVisit(current(did), readStored(did)), now);
     set(did, next);
-    push(next, flush);
+    push(did, next, flush);
   }
 
   return {
@@ -173,14 +196,16 @@ function createFeedsVisitStore() {
      * isn't mistaken for a long absence.
      */
     arrive() {
-      if (!auth.user?.did) return;
+      const did = auth.user?.did;
+      if (!did) return;
+      current(did);
       if (Date.now() - syncedAt < 2 * PULL_EVERY_MS) touch();
       else void pull().then(() => touch());
     },
     /** Send this device's copy now, without counting a look (a visit's end). */
     flush() {
       const did = auth.user?.did;
-      if (did) push(current(did), true);
+      if (did) push(did, current(did), true);
     },
   };
 }
