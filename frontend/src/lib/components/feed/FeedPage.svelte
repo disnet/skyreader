@@ -1071,6 +1071,9 @@
   .library-intro-row {
     container: library-row / inline-size;
     display: flex;
+    /* If it still can't fit (the smallest phones), the controls drop to their
+       own line rather than run off the edge. */
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem 0.75rem;
@@ -1086,11 +1089,17 @@
     margin-bottom: 0;
   }
 
-  /* The smallest phones (320px): the switch's padding is what pushes the
-     menu off the edge. */
-  @container library-row (max-width: 21rem) {
-    .library-intro-row :global(.library-switch a) {
-      padding-inline: 0.625rem;
+  /* Phones: the menu names just the view, since the sort word is what pushed it
+     off the edge. The sort is one tap away in it. 24rem of row is a 26rem
+     viewport less the row's padding, the same width LibraryIntro tightens its
+     tabs at, so the two change together. */
+  @container library-row (max-width: 24rem) {
+    .library-intro-row :global(.queue-controls .dot),
+    .library-intro-row :global(.queue-controls .order) {
+      display: none;
+    }
+    .library-intro-row :global(.queue-controls .trigger) {
+      padding-inline: 0.5rem;
     }
   }
 

@@ -63,6 +63,14 @@
     color: var(--color-text);
   }
 
+  /* Phones: tighter tabs leave room for the controls beside the switch, on the
+     Queue and the Shelf alike, so the switch doesn't change size between them. */
+  @media (max-width: 26rem) {
+    .library-switch a {
+      padding-inline: 0.625rem;
+    }
+  }
+
   .library-switch a:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
