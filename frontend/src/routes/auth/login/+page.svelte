@@ -26,8 +26,29 @@
 
   // A browser left in the retired guest mode: its local library migrates on the
   // first authenticated boot (appManager.migrateGuestSubscriptions for feeds;
-  // the sync queue carries reads and local saves up), so say so.
-  let hasGuestFeeds = $derived(auth.hasGuestData);
+  // the sync queue carries reads and local saves up), so say so, and let a
+  // reader on a shared browser throw it away instead.
+  // Not offered under a signed-in account: the store won't discard from under one.
+  let hasGuestFeeds = $state(auth.hasGuestData && !auth.isAuthenticated);
+  let discardingGuest = $state(false);
+  // Signing in mid-discard would leave the page before the library is gone, and
+  // the half left behind would carry into the account.
+  let busy = $derived(isLoading || discardingGuest);
+
+  async function discardGuestLibrary() {
+    if (!confirm('Discard the feeds, saves and highlights on this browser? This can’t be undone.'))
+      return;
+    discardingGuest = true;
+    error = '';
+    try {
+      await auth.discardGuestLibrary();
+      hasGuestFeeds = false;
+    } catch {
+      error = 'Couldn’t discard them. Try again.';
+    } finally {
+      discardingGuest = false;
+    }
+  }
 
   function markAvatarBroken(handle: string) {
     brokenAvatars = new Set(brokenAvatars).add(handle);
@@ -287,7 +308,13 @@
     <p class="tagline">Log in with your Atmosphere account</p>
 
     {#if hasGuestFeeds}
-      <p class="guest-note">Your feeds and saves come with you.</p>
+      <p class="guest-note">
+        This browser has feeds, saves and highlights from reading without an account. They’ll come
+        into the account you sign in with.
+        <button type="button" class="guest-discard" disabled={busy} onclick={discardGuestLibrary}
+          >Not yours? Discard them</button
+        >
+      </p>
     {/if}
 
     <button
@@ -323,7 +350,7 @@
               <button
                 type="button"
                 class="continue-card"
-                disabled={isLoading}
+                disabled={busy}
                 onclick={() => startLogin(account.handle)}
               >
                 {#if account.avatarUrl && !brokenAvatars.has(account.handle)}
@@ -345,7 +372,7 @@
                 type="button"
                 class="account-remove"
                 aria-label="Remove {account.handle}"
-                disabled={isLoading}
+                disabled={busy}
                 onclick={() => removeAccount(account.handle)}
               >
                 <Icon name="x" size={14} />
@@ -377,7 +404,7 @@
               onkeydown={handleKeydown}
               onfocus={handleFocus}
               placeholder="you.bsky.social"
-              disabled={isLoading}
+              disabled={busy}
               autocomplete="off"
               autocapitalize="none"
               spellcheck="false"
@@ -418,7 +445,7 @@
           <div class="error">{error}</div>
         {/if}
 
-        <button type="submit" class="btn btn-primary" disabled={isLoading}>
+        <button type="submit" class="btn btn-primary" disabled={busy}>
           {isLoading ? 'Connecting...' : 'Log in'}
         </button>
 
@@ -438,7 +465,7 @@
         <button
           type="button"
           class="signup-main"
-          disabled={isLoading}
+          disabled={busy}
           onclick={() => startSignup(providers[0].pds)}
         >
           Sign up with {providers[0].name}
@@ -448,7 +475,7 @@
           class="signup-caret"
           aria-label="Other providers"
           aria-expanded={signupOpen}
-          disabled={isLoading}
+          disabled={busy}
           onclick={() => (signupOpen = !signupOpen)}
         >
           <Icon name="chevron-down" size={16} />
@@ -511,6 +538,19 @@
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     margin-bottom: 0.5rem;
+  }
+
+  .guest-discard {
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--color-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .guest-discard:hover {
+    text-decoration: underline;
   }
 
   .explainer-toggle {

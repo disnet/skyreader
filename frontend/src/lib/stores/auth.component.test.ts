@@ -131,6 +131,41 @@ describe('a library left over from guest mode', () => {
     expect(fresh.hasGuestData).toBe(true);
   });
 
+  // A shared browser: whoever signs in next must be able to refuse it.
+  it('can be discarded before sign-in, queued writes and all', async () => {
+    const { auth: fresh } = await import('./auth.svelte');
+
+    await fresh.discardGuestLibrary();
+
+    expect(clearAllData).toHaveBeenCalledWith(undefined);
+    expect(fresh.hasGuestData).toBe(false);
+    expect(localStorage.getItem('skyreader-guest')).toBeNull();
+  });
+
+  it('is not discarded from under a signed-in account', async () => {
+    const { auth: fresh } = await import('./auth.svelte');
+    fresh.setUser(user as Parameters<typeof fresh.setUser>[0]);
+    vi.clearAllMocks();
+
+    await fresh.discardGuestLibrary();
+
+    expect(clearAllData).not.toHaveBeenCalled();
+    expect(fresh.hasGuestData).toBe(true);
+  });
+
+  // Another tab signed in (and carried the library over) after this page
+  // loaded: the database belongs to that account now.
+  it('is not discarded once another tab has signed in', async () => {
+    const { auth: fresh } = await import('./auth.svelte');
+    localStorage.removeItem('skyreader-guest');
+    localStorage.setItem('skyreader-auth', JSON.stringify({ user }));
+
+    await fresh.discardGuestLibrary();
+
+    expect(clearAllData).not.toHaveBeenCalled();
+    expect(fresh.hasGuestData).toBe(false);
+  });
+
   it('survives a stray session check while signed out', async () => {
     const { auth: fresh } = await import('./auth.svelte');
     api.getMe.mockRejectedValueOnce(new SessionExpiredError('no session'));

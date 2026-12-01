@@ -165,8 +165,10 @@ local subscriptions (the curated starter rows only when the account has none) be
 highlights drain through the ordinary sync run, and the highlight writes queued as a guest carry
 `mode: 'merge'` so the backend unions them into the account's set (`MERGE_HIGHLIGHTS_CONFLICT` in
 `backend/src/routes/labels.ts`). While the marker is set and nobody is signed in, a 401 doesn't
-clear local data, so the library survives until that sign-in. This can all go once no such browsers
-are left to matter.
+clear local data, so the library survives until that sign-in. The sign-in page says the library
+is there and offers **Not yours? Discard them** (`auth.discardGuestLibrary()`: `clearAllData` with
+the queue, then the marker), so on a shared browser the next person to sign in can refuse it. This
+can all go once no such browsers are left to matter.
 
 Client errors flow through `/api/telemetry/error`; no Sentry SDK ships in the frontend bundle.
 See [`docs/RUNBOOK.md`](../docs/RUNBOOK.md) for sampling and recovery details.

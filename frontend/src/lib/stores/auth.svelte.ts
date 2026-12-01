@@ -174,6 +174,21 @@ function createAuthStore() {
     hasGuestLibrary = false;
   }
 
+  // The reader at the sign-in page says the leftover guest library isn't theirs
+  // (a shared or borrowed browser): erase it rather than carry it into their
+  // account. Its queued writes go too, so nothing of it reaches the backend.
+  async function discardGuestLibrary() {
+    if (!browser || !hasGuestLibrary || state.user) return;
+    // Read storage again, not this tab's copy: someone may have signed in from
+    // another tab since this page loaded, and the database is theirs now.
+    if (localStorage.getItem(GUEST_KEY) !== '1' || localStorage.getItem('skyreader-auth')) {
+      hasGuestLibrary = localStorage.getItem(GUEST_KEY) === '1';
+      return;
+    }
+    await clearLocalData();
+    finishGuestMigration();
+  }
+
   // Which local subscriptions came from the curated starter channels rather
   // than from the reader's own choices.
   function starterRkeys(): string[] {
@@ -346,6 +361,7 @@ function createAuthStore() {
     setUser,
     cacheUser,
     finishGuestMigration,
+    discardGuestLibrary,
     starterRkeys,
     verifySession,
     logout,
