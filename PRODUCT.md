@@ -55,7 +55,7 @@ reading should become understanding, not evaporate. Together they make one test 
   and handing off to sensemaking tools pass it.
 
 The motto is a guide for decisions, not a headline. Public copy shows the idea instead of saying it
-(the proposed landing headline, "Everything you read. Nothing else."). Avoid phrasing it as a
+(the landing headline, "Reading that stays with you."). Avoid phrasing it as a
 command to the reader ("control your attention"): that reads as self-help and puts the discipline on
 them.
 
