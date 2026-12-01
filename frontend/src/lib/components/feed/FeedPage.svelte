@@ -1086,11 +1086,15 @@
     margin-bottom: 0;
   }
 
-  /* The smallest phones (320px): the switch's padding is what pushes the
-     menu off the edge. */
-  @container library-row (max-width: 21rem) {
+  /* Phones (up to about 410px): the switch, Select and the menu don't fit at
+     their desktop padding (at 390px they ran 31px off the edge), so all three
+     tighten. */
+  @container library-row (max-width: 23.5rem) {
     .library-intro-row :global(.library-switch a) {
       padding-inline: 0.625rem;
+    }
+    .library-intro-row :global(.queue-controls .trigger) {
+      padding-inline: 0.5rem;
     }
   }
 
