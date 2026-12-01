@@ -71,7 +71,7 @@
       class="backing-btn"
       aria-haspopup="dialog"
       aria-label={linked
-        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public. Change where your Queue lives`
+        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your Queue lives`
         : 'Private to Skyreader. Link to Semble or Margin'}
       onclick={openDialog}
     >
