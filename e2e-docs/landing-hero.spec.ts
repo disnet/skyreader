@@ -5,7 +5,13 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from '../e2e/fixtures';
-import { seedSubscription, seedFeedItems, cleanupFeedItems, seedChannel } from '../e2e/seed';
+import {
+  seedSubscription,
+  seedFeedItems,
+  cleanupFeedItems,
+  seedChannel,
+  seedSavedArticle,
+} from '../e2e/seed';
 
 const OUT_DIR = join(import.meta.dirname, '../frontend/static/landing');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -141,6 +147,62 @@ const CHANNELS = [
   { name: 'Design', feeds: ['appleton'] },
 ];
 
+// What the reader has saved: real pieces, the kind a reader saves from a link a
+// friend posted. Newest first, so the Marginalian piece the walkthrough follows
+// tops the Queue. Description and length only; the Queue shows no body.
+const SAVES = [
+  {
+    url: 'https://www.themarginalian.org/2026/11/14/susan-orlean-orchid-thief/',
+    title: 'Embrace Your Obsessions: Susan Orlean on the Antidote to the Meaninglessness of Life',
+    author: 'Maria Popova',
+    domain: 'themarginalian.org',
+    description:
+      'Every great book, whatever its subject or genre or style, is about one thing only: the eternal question of what gives meaning to our tiny, transient lives.',
+    wordCount: 900,
+  },
+  {
+    url: 'https://andymatuschak.org/books/',
+    title: 'Why books don’t work',
+    author: 'Andy Matuschak',
+    domain: 'andymatuschak.org',
+    description: 'Designing media to reflect how people think and learn.',
+    wordCount: 6200,
+  },
+  {
+    url: 'https://www.robinsloan.com/notes/home-cooked-app/',
+    title: 'An app can be a home-cooked meal',
+    author: 'Robin Sloan',
+    domain: 'robinsloan.com',
+    description: 'I made a messaging app for my family and my family only.',
+    wordCount: 1400,
+  },
+  {
+    url: 'https://maggieappleton.com/garden-history',
+    title: 'A Brief History & Ethos of the Digital Garden',
+    author: 'Maggie Appleton',
+    domain: 'maggieappleton.com',
+    description: 'A newly revived philosophy for publishing personal knowledge on the web.',
+    wordCount: 3600,
+  },
+  {
+    url: 'https://craigmod.com/ridgeline/237/',
+    title: 'A Notebook Fit for a Walk',
+    author: 'Craig Mod',
+    domain: 'craigmod.com',
+    description:
+      'I made a notebook. I didn’t mean to make a notebook but, you see, I had no choice.',
+    wordCount: 1500,
+  },
+  {
+    url: 'https://overreacted.io/a-social-filesystem/',
+    title: 'A Social Filesystem',
+    author: 'Dan Abramov',
+    domain: 'overreacted.io',
+    description: 'Formats over apps.',
+    wordCount: 7000,
+  },
+];
+
 const SHOTS = [
   { name: 'desktop', viewport: { width: 1440, height: 860 }, scale: 2 },
   { name: 'phone', viewport: { width: 390, height: 760 }, scale: 3 },
@@ -175,6 +237,12 @@ for (const shot of SHOTS) {
             position: i,
           });
         }
+        for (const [i, save] of SAVES.entries()) {
+          await seedSavedArticle(testUser, {
+            ...save,
+            savedAt: Date.now() - (i * 7 + 1) * 3_600_000,
+          });
+        }
         try {
           await authedPage.emulateMedia({ colorScheme: scheme });
           await authedPage.evaluate(() => {
@@ -185,8 +253,10 @@ for (const shot of SHOTS) {
             parsed.user.displayName = 'A. Reader';
             localStorage.setItem('skyreader-auth', JSON.stringify(parsed));
           });
-          await authedPage.goto('/feeds');
-          await expect(authedPage.getByText(FEEDS[0].items[0].title).first()).toBeVisible({
+          // A new account starts with unread counts off; the seeded user has them on.
+          await authedPage.request.put('/api/settings', { data: { unreadCounts: false } });
+          await authedPage.goto('/saved');
+          await expect(authedPage.getByText(SAVES[0].title).first()).toBeVisible({
             timeout: 15_000,
           });
           // The one-time "links from people you follow" offer isn't the app.

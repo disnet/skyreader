@@ -1,11 +1,12 @@
 <script lang="ts">
-  // One frame of the landing page's story: the same sample article, drawn the
-  // way Skyreader shows it at each point in its life. `step` picks the scene;
+  // One frame of the landing page's story: the same article, drawn the way
+  // Skyreader shows it at each point in its life, from the save on. `step` picks the scene;
   // every scene is rendered and stacked in one grid cell, so the frame keeps
   // the tallest scene's height and switching is a crossfade, not a reflow.
   //
-  // Everything in here is a sample (article, people, sites), drawn from the
-  // app's own patterns rather than screenshots, and the frame says so. It's an
+  // The articles are real; the people around them are made up. It's all drawn
+  // from the app's own patterns rather than screenshots, and the frame says
+  // it's a sample. It's an
   // illustration: the beat beside it carries the words, so the frame is hidden
   // from assistive tech.
   import Icon from '$lib/components/Icon.svelte';
@@ -19,22 +20,17 @@
 
   let { step, fit = false }: Props = $props();
 
-  const feed = [
-    { title: A.title, src: 'The Marginalian', icon: 'rss', at: '7:02', mine: true },
-    { title: 'A Notebook Fit for a Walk', src: 'Ridgeline, by email', icon: 'mail', at: '6:40' },
-    { title: 'The power of group thought', src: 'Psyche · Video', icon: 'globe', at: '6:15' },
+  // The Queue: real pieces, the article first, as a reader might have saved them.
+  const queue = [
+    { title: A.title, src: 'themarginalian.org', len: `${A.minutes} min`, mine: true },
+    { title: 'Why books don’t work', src: 'andymatuschak.org', len: '31 min' },
+    { title: 'An app can be a home-cooked meal', src: 'robinsloan.com', len: '7 min' },
     {
-      title: 'Why anything exists',
-      src: 'Shared by Ana Ruiz on Bluesky',
-      icon: 'bluesky',
-      at: '5:58',
+      title: 'A Brief History & Ethos of the Digital Garden',
+      src: 'maggieappleton.com',
+      len: '18 min',
     },
-    {
-      title: 'Typewriter interview with Grant Snider',
-      src: 'Austin Kleon',
-      icon: 'rss',
-      at: '5:30',
-    },
+    { title: 'A Social Filesystem', src: 'overreacted.io', len: '35 min' },
   ] as const;
 
   const discussion = [
@@ -73,35 +69,41 @@
   </div>
 
   <div class="scenes">
-    <!-- 0 · Feeds: one list, in order -->
+    <!-- 0 · Saving: from the page, one tap -->
     {#if !fit || step === 0}
       <section class="scene" class:on={step === 0}>
-        <p class="list-head">Today <span>5 new</span></p>
-        <ul class="feed">
-          {#each feed as row (row.title)}
-            <li class="row" class:mine={'mine' in row}>
-              <span class="row-icon"><Icon name={row.icon} size={14} /></span>
-              <span class="row-body">
-                <span class="row-title">{row.title}</span>
-                <span class="row-meta">{row.src} · {row.at}</span>
-              </span>
-              {#if 'mine' in row}<span class="dot" title="Unread"></span>{/if}
-            </li>
-          {/each}
-        </ul>
+        <div class="page">
+          <p class="url"><Icon name="lock" size={11} /> {A.site}/2026/11/14/susan-orlean…</p>
+          <p class="page-site">The Marginalian</p>
+          <p class="page-title">{A.title}</p>
+          <p class="prose prose--faint">{A.para1}</p>
+        </div>
+        <div class="saved-pop">
+          <span class="saved-check"><Icon name="check" size={14} /></span>
+          <span class="row-body">
+            <span class="row-title">Saved to your Queue</span>
+            <span class="row-meta">The whole article, ready to read · {A.minutes} min</span>
+          </span>
+        </div>
       </section>
     {/if}
 
-    <!-- 1 · Reader: just the words, offline -->
+    <!-- 1 · Queue: waiting, whole, offline -->
     {#if !fit || step === 1}
       <section class="scene" class:on={step === 1}>
-        <div class="reader">
-          <p class="status"><span class="status-dot"></span>Offline · reading from this device</p>
-          <p class="byline">{A.site} · {A.author} · {A.minutes} min</p>
-          <p class="title">{A.title}</p>
-          <p class="prose">{A.para1}</p>
-          <p class="prose">{A.before}{A.passage}{A.after}</p>
-        </div>
+        <p class="status"><span class="status-dot"></span>Offline · reading from this device</p>
+        <p class="list-head">Inbox <span>Newest first</span></p>
+        <ul class="feed">
+          {#each queue as row (row.title)}
+            <li class="row" class:mine={'mine' in row}>
+              <span class="row-icon"><Icon name="file-text" size={14} /></span>
+              <span class="row-body">
+                <span class="row-title">{row.title}</span>
+                <span class="row-meta">{row.src} · {row.len}</span>
+              </span>
+            </li>
+          {/each}
+        </ul>
       </section>
     {/if}
 
@@ -148,9 +150,32 @@
       </section>
     {/if}
 
-    <!-- 4 · New connection on Home: the loop closes -->
+    <!-- 4 · Follow the site from the article, its posts in Feeds -->
     {#if !fit || step === 4}
       <section class="scene" class:on={step === 4}>
+        <div class="reader">
+          <p class="byline">{A.site} · {A.author} · {A.minutes} min</p>
+          <p class="title">{A.title}</p>
+          <p class="follow-pill"><Icon name="check" size={12} /> Following</p>
+        </div>
+        <p class="list-head list-head--gap">New in Feeds</p>
+        <ul class="feed">
+          {#each A.more as title (title)}
+            <li class="row">
+              <span class="row-icon"><Icon name="rss" size={14} /></span>
+              <span class="row-body">
+                <span class="row-title">{title}</span>
+                <span class="row-meta">The Marginalian</span>
+              </span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <!-- 5 · New connection on Home: the loop closes -->
+    {#if !fit || step === 5}
+      <section class="scene" class:on={step === 5}>
         <p class="list-head">New connections <span>1</span></p>
         <div class="conn">
           <p class="conn-save">
@@ -179,9 +204,9 @@
       </section>
     {/if}
 
-    <!-- 5 · Review deck -->
-    {#if !fit || step === 5}
-      <section class="scene" class:on={step === 5}>
+    <!-- 6 · Review deck -->
+    {#if !fit || step === 6}
+      <section class="scene" class:on={step === 6}>
         <p class="list-head">Review <span>3 of 5</span></p>
         <div class="card">
           <p class="card-quote"><mark class="hl">{A.passage}</mark></p>
@@ -196,9 +221,9 @@
       </section>
     {/if}
 
-    <!-- 6 · In your notes app, with citation details -->
-    {#if !fit || step === 6}
-      <section class="scene" class:on={step === 6}>
+    <!-- 7 · In your notes app, with citation details -->
+    {#if !fit || step === 7}
+      <section class="scene" class:on={step === 7}>
         <div class="vault">
           <p class="vault-path">Reading / {A.title}.md</p>
           <dl class="props">
@@ -369,6 +394,79 @@
   }
 
   /* ── Reader ──────────────────────────────────────────────── */
+  /* Saving: the page you're on, and the save landing on it. */
+  .page {
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem 0.9rem;
+  }
+  .url {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0 0 0.75rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: 999px;
+    background: var(--color-bg-secondary);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-site {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+  }
+  .page-title {
+    margin: 0.3rem 0 0.5rem;
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    font-weight: var(--weight-bold);
+    line-height: 1.3;
+  }
+  .saved-pop {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin: -1.25rem 0.75rem 0 auto;
+    position: relative;
+    width: min(20rem, 85%);
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-bg);
+    /* It floats over the page, so it earns a shadow. */
+    box-shadow: 0 8px 24px -10px rgb(0 0 0 / 0.25);
+  }
+  .saved-check {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: #fff;
+  }
+  .follow-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0.6rem 0 0;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+  }
+  .list-head--gap {
+    margin-top: 1.1rem;
+  }
   .reader {
     max-width: 34rem;
   }

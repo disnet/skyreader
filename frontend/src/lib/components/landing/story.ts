@@ -1,4 +1,4 @@
-// The landing page's story: one article, followed from the morning it arrives
+// The landing page's story: one article, followed from the moment it's saved
 // to the day it's quoted in the reader's own notes. `StoryStage` draws each
 // beat; `ArticleStory` lays the beats out. The articles are real (the same
 // publications as the hero screenshot), quoted briefly; the readers around them,
@@ -9,7 +9,7 @@ export const STORY_ARTICLE = {
   site: 'themarginalian.org',
   url: 'https://www.themarginalian.org/2026/11/14/susan-orlean-orchid-thief/',
   author: 'Maria Popova',
-  minutes: 4,
+  minutes: 5,
   para1:
     'Every great book, whatever its subject or genre or style, is about one thing only: the eternal question of what gives meaning to our tiny, transient lives.',
   before: '',
@@ -19,6 +19,11 @@ export const STORY_ARTICLE = {
   closing:
     'a way of centering into our only task here: to fill our allotted days with maximum aliveness.',
   note: 'This is the opening for my talk.',
+  /** Two more of the site's real posts, for the Follow beat. */
+  more: [
+    'J.R.R. Tolkien on Fairy Tales, Language, the Psychology of Fantasy, and Why There’s No Such Thing as Writing “For Children”',
+    'How to Have Enough: Wendell Berry on Creativity and Love',
+  ],
   next: {
     title: 'Digger Is Good, Notebooks, Please Be Weirder',
     site: 'craigmod.com',
@@ -39,30 +44,35 @@ export interface StoryBeat {
 
 export const STORY_BEATS: StoryBeat[] = [
   {
-    id: 'arrives',
-    place: 'Feeds',
-    title: 'It arrives with everything else you follow.',
-    body: 'Blogs, newsletters, YouTube channels and links shared by people you follow on Bluesky, in one list, newest first. Nothing slipped in.',
-    aside: 'Newsletters by email are part of the Supporter plan.',
+    id: 'save',
+    place: 'Saving',
+    title: 'You find it somewhere. You save it.',
+    body: 'A link a friend posted, a newsletter, a tab you won’t get to today. Save it with one tap from your browser or your phone’s share sheet, or paste the link. Skyreader keeps a clean copy of the whole article.',
   },
   {
-    id: 'read',
-    place: 'Reader',
-    title: 'You read it properly.',
-    body: 'Just the words, in the type and size you like. It’s already on your phone, so the train’s dead zone doesn’t matter; anything you do syncs later.',
+    id: 'queue',
+    place: 'Queue',
+    title: 'It waits for you, whole.',
+    body: 'Your Queue holds what you saved, with its full text, on every device and offline too. When you have time, it’s there. When you’re done, archive it.',
   },
   {
     id: 'mark',
     place: 'Reader',
-    title: 'You mark the line you’ll want again.',
-    body: 'Save it, highlight the passage, and write why in the margin, the way you would in a book.',
+    title: 'You read it properly, and mark the line you’ll want again.',
+    body: 'Just the words, in the type and size you like. Highlight the passage and write why in the margin, the way you would in a book.',
   },
   {
     id: 'discuss',
     place: 'Discussion',
     title: 'At the end, what others made of it.',
-    body: 'Posts, linkblog notes and annotations about this article from around the web. Add your own on your linkblog if you like.',
-    aside: 'Turn on From your follows and the people you follow on Bluesky lead it.',
+    body: 'Posts, notes and annotations about this article from around the web, gathered under it. Add your own if you like.',
+  },
+  {
+    id: 'follow',
+    place: 'Feeds',
+    title: 'Liked the site? Follow it.',
+    body: 'One tap under the title, and the site’s new posts come to you, with the blogs, newsletters and YouTube channels you follow. No unread counts unless you want them.',
+    aside: 'Newsletters by email are part of the Supporter plan.',
   },
   {
     id: 'connect',
