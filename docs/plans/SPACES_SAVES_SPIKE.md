@@ -122,11 +122,18 @@ maps to. That tells a scan which side moved:
 | no record    | save    | yes                   | deleted elsewhere  | delete the save (settle) |
 | no record    | save    | no / D1 changed since | new or edited here | put it (write)           |
 
-Skyreader never deletes a record it didn't write. Two guards keep a lost space
-from deleting saves: until a reader's first pass finishes, nothing the space
-lacks is deleted from D1 (it's put back), and a scan that finds more than half
-of the agreed records gone (and more than 10) treats the space as reset and
-puts them back. An imported save gets the metadata only, with no article body or snapshot yet
+Skyreader never deletes a record it didn't write, and never deletes a save whose
+record a scan listed (even one it couldn't read). Guards keep a lost space from
+deleting saves: until a reader's first pass finishes, nothing the space lacks is
+deleted from D1 (it's put back); a scan that finds every agreed record gone, or
+more than a quarter of them (and more than 2), treats the space as reset and
+puts them back; and a listing that stops short of its end (a stuck cursor)
+deletes nothing. Uploaded PDFs and EPUBs aren't mirrored. Imports take only
+TID-shaped rkeys (Skyreader's routes can't edit or delete any other) and skip a
+URL or feed item already saved here. Known gaps: imports don't count against the
+monthly save limit, a pull overrides a local edit the live mirror failed to
+send, and migration 0131 was edited in place (unshipped; a dev database that
+applied an earlier version needs a reset). An imported save gets the metadata only, with no article body or snapshot yet
 (whether the reader fetches one on open is untested). A URL already saved here under another rkey
 isn't imported (and the record is left alone). Pulling an edit leaves the URL as
 it was. Other apps' writes reach D1 at the next pass; between passes nothing

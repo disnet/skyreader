@@ -249,18 +249,17 @@ export async function mirrorSaveToSpace(
     )
       .bind(session.did, rkey)
       .first();
+    // Bookkeeping for the backfill: Skyreader wrote this record, so a pass
+    // must never take it for another app's (and import it back as a save). A
+    // PDS that answers without a cid leaves the record's CID unknown (''), which
+    // the next scan settles by reading it.
+    const d1Cid = await recordCid(record as unknown as CborValue);
+    await noteMirrored(env, session.did, rkey, written.cid ?? '', d1Cid);
     if (!stillSaved) {
+      // The agreement stays if this delete fails, so a pass deletes it later.
       await client.deleteRecord({ space, repo: session.did, collection: SAVED_COLLECTION, rkey });
       await noteRetracted(env, session.did, [rkey]);
       return;
-    }
-
-    // Bookkeeping for the backfill, after the retraction above so a failure
-    // here can't leave a record behind. A PDS that answers without a cid just
-    // leaves this save for the next pass to check.
-    if (written.cid) {
-      const d1Cid = await recordCid(record as unknown as CborValue);
-      await noteMirrored(env, session.did, rkey, written.cid, d1Cid);
     }
     // The first save into the space brings the rest of the Saved list with it:
     // a paced background pass (backfill.ts), once per reader.

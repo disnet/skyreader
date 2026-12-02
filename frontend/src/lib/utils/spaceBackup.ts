@@ -83,8 +83,9 @@ function statusLine(status: SpaceBackup, now: Date): SpaceBackupLine {
     if (backfill.lastError) {
       return { text: `Backing up hit an error. Trying again${resume}.`, action: null };
     }
-    // The scan rebuilds the count from the space itself, so it reads low until it ends.
-    if (backfill.phase === 'scan') {
+    // Reading the space (and bringing in what other apps saved, edited or
+    // deleted there) comes before the count is worth showing.
+    if (backfill.phase !== 'write') {
       return { text: 'Checking what your backup holds…', action: null };
     }
     const counted = `Backing up: ${backedUp.toLocaleString()} of ${saves(total)}.`;

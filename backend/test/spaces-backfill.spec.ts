@@ -497,6 +497,82 @@ describe('spaces backfill', () => {
       expect(await savedRow('3lsave0000000')).not.toBeNull();
     });
 
+    it('never deletes a save whose record was listed, even one it cannot read', async () => {
+      await addSaves(10);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      // Another app rewrites one into something that isn't a save we can read.
+      await put(space, '3lsave0000002', { $type: 'app.skyreader.feed.saved', title: 'no date' });
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000002')).not.toBeNull();
+      expect((await spacesBackfillStatus(env, DID))!.removed).toBe(0);
+    });
+
+    it('a listing that stops short deletes nothing', async () => {
+      await addSaves(10);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      // A PDS whose cursor stops moving after the first page.
+      const real = space.client.listRecords.bind(space.client);
+      space.client.listRecords = async (input) => {
+        const page = await real({ ...input, limit: 3 });
+        return { records: page.records, cursor: input.cursor ?? 'stuck' };
+      };
+      await pass(space, 2_000_000);
+      const left = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM saved_articles WHERE user_did = ?'
+      )
+        .bind(DID)
+        .first<{ n: number }>();
+      expect(left!.n).toBe(10);
+    });
+
+    it('a small library in a reset space is put back, not deleted', async () => {
+      await addSaves(3);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.clear();
+      await pass(space, 2_000_000);
+      expect(space.records.size).toBe(3);
+      expect(await savedRow('3lsave0000000')).not.toBeNull();
+    });
+
+    it("a failed delete of a save deleted here doesn't bring it back", async () => {
+      await addSaves(10);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      await env.DB.prepare(
+        "DELETE FROM saved_articles WHERE user_did = ? AND rkey = '3lsave0000003'"
+      )
+        .bind(DID)
+        .run();
+      const realDelete = space.client.deleteRecord.bind(space.client);
+      space.client.deleteRecord = async () => {
+        throw new SpaceXrpcError('boom', 'InternalServerError', 500);
+      };
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000003')).toBeNull();
+      space.client.deleteRecord = realDelete;
+      await pass(space, 3_000_000);
+      expect(await savedRow('3lsave0000003')).toBeNull();
+      expect(space.records.has('3lsave0000003')).toBe(false);
+    });
+
+    it('imports a feed item with no web URL, and skips rkeys Skyreader could not edit', async () => {
+      const space = fakeSpace();
+      await put(space, '3lother0000009', {
+        $type: 'app.skyreader.feed.saved',
+        savedAt: '2026-11-30T10:00:00.000Z',
+        itemGuid: 'guid-1',
+        title: 'Feed only',
+      });
+      await put(space, 'Not-A-Tid', otherApp('https://b.test/y', 'Odd key'));
+      await pass(space, 1_000_000);
+      expect(await savedRow('3lother0000009')).toMatchObject({ title: 'Feed only', url: '' });
+      expect(await savedRow('Not-A-Tid')).toBeNull();
+      expect(space.records.has('Not-A-Tid')).toBe(true);
+    });
+
     it('a space that lost most of its records is restored, not used to delete saves', async () => {
       await addSaves(30);
       const space = fakeSpace();

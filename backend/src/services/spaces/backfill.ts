@@ -39,6 +39,8 @@ import { savedUrlKey } from '../semble-connections';
 import { deleteSnapshots } from '../archive/snapshots';
 import { deleteSavedFile } from '../../routes/saved-pdf';
 import { removeSavedFromCollections } from '../../routes/shelf';
+import { markShelfLinkDirty } from '../shelf-link';
+import { isValidRkey } from '../../utils/validation';
 import {
   SAVED_ROW_COLUMNS,
   evictSpaceCapability,
@@ -254,14 +256,15 @@ export async function spacesBackupCounts(
 ): Promise<{ total: number; backedUp: number; excluded: number }> {
   // Only saves with a record uri become space records. The rest are saves left
   // behind by a Semble or Margin backup that was turned off; Settings says so
-  // rather than counting them as backed up or as waiting.
+  // rather than counting them as backed up or as waiting. Uploaded PDFs and
+  // EPUBs never leave Skyreader, so they count as neither.
   const row = await env.DB.prepare(
     `SELECT SUM(CASE WHEN s.record_uri IS NOT NULL THEN 1 ELSE 0 END) AS total,
             SUM(CASE WHEN s.record_uri IS NOT NULL AND EXISTS (
               SELECT 1 FROM spaces_mirror_state m WHERE m.user_did = s.user_did AND m.rkey = s.rkey
             ) THEN 1 ELSE 0 END) AS backed_up,
             SUM(CASE WHEN s.record_uri IS NULL THEN 1 ELSE 0 END) AS excluded
-       FROM saved_articles s WHERE s.user_did = ?`
+       FROM saved_articles s WHERE s.user_did = ? AND s.source != 'upload'`
   )
     .bind(did)
     .first<{ total: number | null; backed_up: number | null; excluded: number | null }>();
@@ -382,12 +385,14 @@ const SCAN_FETCHES_PER_HOP = 100;
 const SETTLE_ROWS_PER_HOP = 50;
 
 /**
- * A scan that finds more than this share of the agreed records gone (and more
- * than MASS_DELETE_FLOOR of them) doesn't delete their saves: a space that was
- * reset or recreated looks exactly like that, and the saves are put back instead.
+ * A scan that finds every agreed record gone, or more than this share of them
+ * (and more than MASS_DELETE_FLOOR), doesn't delete their saves: a space that
+ * was reset or recreated (resolveSavedSpace recreates a missing one) looks
+ * exactly like that, and the saves are put back instead. Holding wrongly costs
+ * a reader a deletion made elsewhere; deleting wrongly costs them their saves.
  */
-const MASS_DELETE_SHARE = 0.5;
-const MASS_DELETE_FLOOR = 10;
+const MASS_DELETE_SHARE = 0.25;
+const MASS_DELETE_FLOOR = 2;
 
 const SAVE_INSERT_COLUMNS =
   'user_did, rkey, record_uri, url, url_key, title, author, description, content_type, domain, image, word_count, published_at, saved_at, created_at, source, item_guid';
@@ -416,13 +421,21 @@ async function scanHop(
   let points = 0;
   let fetches = 0;
   for (let page = 0; page < SCAN_PAGES_PER_HOP; page++) {
-    const listing = await deps.client.listRecords({
-      space,
-      repo: hop.did,
-      collection: SAVED_COLLECTION,
-      limit: 100,
-      cursor,
-    });
+    let listing;
+    try {
+      listing = await deps.client.listRecords({
+        space,
+        repo: hop.did,
+        collection: SAVED_COLLECTION,
+        limit: 100,
+        cursor,
+      });
+    } catch (error) {
+      // The space went away: the next hop's resolve recreates it (and the
+      // guards in endScan keep an empty new space from deleting saves).
+      if (isSpaceNotFound(error)) evictSpaceCapability(hop.did);
+      throw error;
+    }
     const rkeys = JSON.stringify(listing.records.map((r) => r.rkey));
     const [saves, agreed] =
       listing.records.length === 0
@@ -471,11 +484,12 @@ async function scanHop(
     for (const listed of listing.records) {
       const save = saves.get(listed.rkey);
       const agreedCid = agreed.get(listed.rkey);
+      // Listed, so not gone, whatever happens to it below (a failed fetch, an
+      // unreadable edit, a failed delete): only a record the listing never
+      // returns can count as deleted elsewhere.
+      if (agreedCid !== undefined) seen.push(listed.rkey);
 
-      if (save && agreedCid === listed.cid) {
-        seen.push(listed.rkey);
-        continue;
-      }
+      if (save && agreedCid === listed.cid) continue;
       if (save && agreedCid === undefined) {
         const d1Cid = await recordCid(savedRowToSpaceRecord(save) as unknown as CborValue);
         // The same record on both sides: agreed. Otherwise D1's goes out in the
@@ -537,7 +551,10 @@ async function scanHop(
         log.warn('spaces_backfill_unreadable_record', { rkey: listed.rkey });
         continue;
       }
-      const d1Cid = await recordCid(savedRowToSpaceRecord(row) as unknown as CborValue);
+      // A pull keeps the save's URL and source (see pullIntoSave), so what D1
+      // maps to afterwards is the record's fields over those two.
+      const after = save ? { ...row, url: save.url, source: save.source } : row;
+      const d1Cid = await recordCid(savedRowToSpaceRecord(after) as unknown as CborValue);
       if (save) {
         // Only over the agreement this page read: a live write that landed
         // since (Skyreader's own edit) is newer than the listing.
@@ -559,9 +576,16 @@ async function scanHop(
     if (listing.cursor && listing.cursor === cursor) {
       log.warn('spaces_backfill_cursor_stuck', { cursor });
     }
-    if (!listing.cursor || listing.records.length === 0 || listing.cursor === cursor) {
+    if (!listing.cursor) {
       // The whole space has been read.
       await endScan(env, hop, run);
+      return { points };
+    }
+    if (listing.records.length === 0 || listing.cursor === cursor) {
+      // The listing stopped short of its end, so what it didn't return may
+      // still be there: delete nothing on its account, and write what's missing.
+      log.warn('spaces_backfill_scan_incomplete', { cursor });
+      await saveCursor(env, hop, { phase: 'write', list_cursor: null, after_id: 0 });
       return { points };
     }
     cursor = listing.cursor;
@@ -601,7 +625,11 @@ async function noteAgreed(
     .run();
 }
 
-/** An edit another app made, onto the save's metadata. The article body, notes and the rest stay. */
+/**
+ * An edit another app made, onto the save's metadata. The URL and source stay
+ * (a URL change would be a different save, and the source says how it was made
+ * here); so do the article body, notes and the rest.
+ */
 async function pullIntoSave(
   env: Env,
   did: string,
@@ -638,12 +666,22 @@ async function pullIntoSave(
 
 /** A save another app made. False when this reader already has the URL saved. */
 async function importSave(env: Env, did: string, row: SavedRowForSpace, now: number) {
+  // Skyreader's routes take TID-shaped rkeys only; a save with any other
+  // couldn't be edited or deleted here.
+  if (!isValidRkey(row.rkey)) return false;
   const urlKey = row.url ? savedUrlKey(row.url) || null : null;
   if (urlKey) {
     const existing = await env.DB.prepare(
       'SELECT 1 FROM saved_articles WHERE user_did = ? AND (url_key = ? OR url = ?) LIMIT 1'
     )
       .bind(did, urlKey, row.url)
+      .first();
+    if (existing) return false;
+  } else if (row.item_guid) {
+    const existing = await env.DB.prepare(
+      'SELECT 1 FROM saved_articles WHERE user_did = ? AND item_guid = ? LIMIT 1'
+    )
+      .bind(did, row.item_guid)
       .first();
     if (existing) return false;
   }
@@ -655,7 +693,7 @@ async function importSave(env: Env, did: string, row: SavedRowForSpace, now: num
       did,
       row.rkey,
       `at://${did}/${SAVED_COLLECTION}/${row.rkey}`,
-      row.url,
+      row.url ?? '', // NOT NULL in D1: a feed item with no web URL is ''
       urlKey,
       row.title,
       row.author,
@@ -700,7 +738,10 @@ async function endScan(env: Env, hop: Hop, run: RunRow) {
     .first<{ agreed: number; gone: number | null }>();
   const gone = tally?.gone ?? 0;
   const agreed = tally?.agreed ?? 0;
-  const massDelete = gone > MASS_DELETE_FLOOR && gone > agreed * MASS_DELETE_SHARE;
+  // Every agreed record gone is a reset space at any size; short of that, a
+  // large share of a large library.
+  const massDelete =
+    gone === agreed || gone > Math.max(MASS_DELETE_FLOOR, agreed * MASS_DELETE_SHARE);
   if (gone > 0 && (run.synced_at === null || massDelete)) {
     log.warn('spaces_backfill_restoring_missing', {
       gone,
@@ -736,14 +777,36 @@ async function settleHop(env: Env, hop: Hop, run: RunRow): Promise<HopOutcome> {
   ).results.map((r) => r.rkey);
   if (gone.length > 0) {
     const json = JSON.stringify(gone);
-    const deleted = await env.DB.prepare(
-      `DELETE FROM saved_articles WHERE user_did = ? AND rkey IN (SELECT value FROM json_each(?))`
+    // Re-checked in the delete itself: a save written back since the SELECT
+    // (the live mirror refreshes seen_at) stays.
+    const deletedRows = await env.DB.prepare(
+      `DELETE FROM saved_articles
+        WHERE user_did = ? AND rkey IN (
+          SELECT rkey FROM spaces_mirror_state
+           WHERE user_did = ? AND seen_at < ? AND rkey IN (SELECT value FROM json_each(?)))
+        RETURNING rkey`
     )
-      .bind(hop.did, json)
-      .run();
+      .bind(hop.did, hop.did, run.started_at, json)
+      .all<{ rkey: string }>();
+    const deleted = { meta: { changes: deletedRows.results.length } };
     for (const rkey of gone) await deleteSavedFile(env, hop.did, rkey);
     await deleteSnapshots(env, hop.did, gone);
+    // A Shelf collection linked to Semble/Margin is marked for its next sync
+    // (no request here to run one in).
+    const linked = await env.DB.prepare(
+      `SELECT DISTINCT i.collection_id FROM shelf_collection_items i
+         JOIN shelf_collections c ON c.user_did = i.user_did AND c.id = i.collection_id
+        WHERE i.user_did = ? AND c.link_uri IS NOT NULL
+          AND i.saved_rkey IN (SELECT value FROM json_each(?))`
+    )
+      .bind(hop.did, json)
+      .all<{ collection_id: string }>();
     await removeSavedFromCollections(env, hop.did, gone);
+    await markShelfLinkDirty(
+      env,
+      hop.did,
+      linked.results.map((r) => r.collection_id)
+    );
     await noteRetracted(env, hop.did, gone);
     await bump(env, hop, { removed: deleted.meta.changes });
     log.info('spaces_backfill_removed_saves', { count: deleted.meta.changes });
@@ -775,7 +838,7 @@ async function writeHop(
         .join(', ')}, m.d1_cid AS mirrored_cid
          FROM saved_articles s
          LEFT JOIN spaces_mirror_state m ON m.user_did = s.user_did AND m.rkey = s.rkey
-        WHERE s.user_did = ? AND s.record_uri IS NOT NULL AND s.id > ?
+        WHERE s.user_did = ? AND s.record_uri IS NOT NULL AND s.source != 'upload' AND s.id > ?
         ORDER BY s.id LIMIT ?`
     )
       .bind(hop.did, afterId, WRITE_ROWS_PER_HOP)
@@ -807,6 +870,11 @@ async function writeHop(
           rkey: row.rkey,
           record: record as unknown as Record<string, unknown>,
         });
+        // Only while this chain is still the pass: a pass restarted while this
+        // hop ran has a later start, so an agreement noted here (seen before
+        // it) would read as a record deleted elsewhere. Left unnoted, its scan
+        // or write phase settles the record instead.
+        if (!(await chainIsCurrent(env, hop))) return { points };
         await noteMirrored(env, hop.did, row.rkey, put.cid || cid, cid, now);
         written++;
       } catch (error) {
@@ -834,6 +902,15 @@ async function writeHop(
   await bump(env, hop, { written });
   await saveCursor(env, hop, { after_id: lastHandled });
   return { points };
+}
+
+async function chainIsCurrent(env: Env, hop: Hop): Promise<boolean> {
+  const row = await env.DB.prepare(
+    'SELECT 1 FROM spaces_backfill_runs WHERE user_did = ? AND token = ? AND seq = ?'
+  )
+    .bind(hop.did, hop.token, hop.seq)
+    .first();
+  return row !== null;
 }
 
 /** Move the pass's cursors, if the chain is still this one. */
