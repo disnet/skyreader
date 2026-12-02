@@ -2352,14 +2352,16 @@ class ApiClient {
   /**
    * atproto Spaces spike: how much of the Saved list is in the reader's private
    * space, and the paced pass that fills it. The route exists only where the
-   * spike's flag is on, so anything but an answer is null (show nothing).
-   * `restart` starts a new pass first.
+   * spike's flag is on, so a status read that fails is null (show nothing).
+   * `restart` starts a new pass first, and throws when it can't, so the reader
+   * hears about it.
    */
   async spaceBackup(restart = false): Promise<SpaceBackup | null> {
+    if (restart) {
+      return this.fetch<SpaceBackup>('/api/dev/spaces/backfill', { method: 'POST' });
+    }
     try {
-      return await this.fetch<SpaceBackup>('/api/dev/spaces/backfill', {
-        method: restart ? 'POST' : 'GET',
-      });
+      return await this.fetch<SpaceBackup>('/api/dev/spaces/backfill');
     } catch {
       return null;
     }

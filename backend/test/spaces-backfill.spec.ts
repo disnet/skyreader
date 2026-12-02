@@ -165,10 +165,18 @@ describe('spaces backfill', () => {
   it('counts the saves the space holds, for Settings', async () => {
     await addSaves(4);
     const space = fakeSpace({ refusePutsAfter: 3 });
-    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 0 });
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 0, excluded: 0 });
     await startSpacesBackfill(ON, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null }, 2);
-    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3 });
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3, excluded: 0 });
+    // A save left by a turned-off Semble/Margin backup has no record uri: never mirrored.
+    await env.DB.prepare(
+      `INSERT INTO saved_articles (user_did, rkey, url, title, source, saved_at, created_at)
+       VALUES (?, '3lbacked00000', 'https://a.test/b', 'B', 'url', 1, 1)`
+    )
+      .bind(DID)
+      .run();
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3, excluded: 1 });
   });
 
   it('a second pass over an up-to-date space writes nothing', async () => {

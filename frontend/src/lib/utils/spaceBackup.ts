@@ -21,6 +21,10 @@ export interface SpaceBackup {
   total: number;
   /** of those, how many the space holds */
   backedUp: number;
+  /** saves never backed up: left by a Semble/Margin backup that was turned off */
+  excluded: number;
+  /** whether this sign-in may write to the space at all */
+  scopeGranted: boolean;
 }
 
 export interface SpaceBackupLine {
@@ -34,10 +38,26 @@ function saves(n: number): string {
 }
 
 export function spaceBackupLine(status: SpaceBackup, now = new Date()): SpaceBackupLine {
-  const { backfill, total, backedUp } = status;
+  const line = statusLine(status, now);
+  if (status.excluded > 0 && status.scopeGranted && status.backfill?.lastError !== 'unsupported') {
+    const n = status.excluded;
+    line.text += ` ${saves(n)} kept from an earlier Semble or Margin backup ${n === 1 ? "isn't" : "aren't"} included.`;
+  }
+  return line;
+}
+
+function statusLine(status: SpaceBackup, now: Date): SpaceBackupLine {
+  const { backfill, total, backedUp, scopeGranted } = status;
   const missing = Math.max(0, total - backedUp);
   if (backfill?.lastError === 'unsupported') {
-    return { text: "Your PDS doesn't support private backups yet.", action: null };
+    // A PDS may gain support later; a new pass checks again.
+    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+  }
+  if (!scopeGranted) {
+    return {
+      text: 'Skyreader needs your permission to keep this backup. Sign out and back in to allow it.',
+      action: null,
+    };
   }
   if (total === 0) {
     return {
@@ -47,10 +67,19 @@ export function spaceBackupLine(status: SpaceBackup, now = new Date()): SpaceBac
   }
   const running = backfill && backfill.finishedAt === null && !backfill.stalled;
   if (running) {
-    const counted = `Backing up: ${backedUp.toLocaleString()} of ${saves(total)}.`;
     const next = new Date(backfill.nextRunAt);
     // A pass is paced to the PDS's write budget, so it can wait an hour between hops.
     const waiting = next.getTime() - now.getTime() > 60_000;
+    const resume = waiting ? ` around ${formatResumeAt(next, now)}` : ' shortly';
+    // A failed hop records its error and backs off; it's retrying, not progressing.
+    if (backfill.lastError) {
+      return { text: `Backing up hit an error. Trying again${resume}.`, action: null };
+    }
+    // The scan rebuilds the count from the space itself, so it reads low until it ends.
+    if (backfill.phase === 'scan') {
+      return { text: 'Checking what your backup holds…', action: null };
+    }
+    const counted = `Backing up: ${backedUp.toLocaleString()} of ${saves(total)}.`;
     return {
       text: waiting ? `${counted} Continues around ${formatResumeAt(next, now)}.` : counted,
       action: null,

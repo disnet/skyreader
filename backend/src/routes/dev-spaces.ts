@@ -23,6 +23,8 @@
  */
 
 import type { Env, Session } from '../types';
+import { grantsScopes } from '../services/scope-check';
+import { SAVED_SPACE_SCOPE } from '../config/scopes';
 import { diffSavedRecords } from '../services/spaces/record';
 import { SAVED_COLLECTION } from '../services/spaces/refs';
 import { SpacesClient } from '../services/spaces/client';
@@ -226,12 +228,15 @@ export async function handleSpacesBackfill(
   session: Session
 ): Promise<Response> {
   if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
-  if (request.method === 'POST') {
+  // A pass writes with this scope; a reader who signed in before the spike's
+  // flag was on hasn't granted it, and a pass started for them could only fail.
+  const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE]);
+  if (request.method === 'POST' && scopeGranted) {
     await startSpacesBackfill(env, session.did, Date.now(), { restart: true });
   }
   const [backfill, counts] = await Promise.all([
     spacesBackfillStatus(env, session.did),
     spacesBackupCounts(env, session.did),
   ]);
-  return json({ backfill, ...counts });
+  return json({ backfill, ...counts, scopeGranted });
 }

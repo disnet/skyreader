@@ -257,17 +257,48 @@
   // atproto Spaces spike: the private backup of saves into the reader's space.
   // Null (no row) unless the spike's flag is on for this backend.
   let spaceBackup = $state<SpaceBackup | null>(null);
+  let spaceBackupAt = $state(new Date());
   let spaceBackupBusy = $state(false);
-  const spaceBackupStatus = $derived(spaceBackup ? spaceBackupLine(spaceBackup) : null);
+  let spaceBackupError = $state<string | null>(null);
+  // Only the newest answer lands, so a slow first load can't undo a restart.
+  let spaceBackupRequest = 0;
+  const spaceBackupStatus = $derived(
+    spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt) : null
+  );
+
+  async function loadSpaceBackup() {
+    const request = ++spaceBackupRequest;
+    const status = await api.spaceBackup();
+    if (request !== spaceBackupRequest) return;
+    spaceBackup = status;
+    spaceBackupAt = new Date();
+  }
 
   async function restartSpaceBackup() {
+    const request = ++spaceBackupRequest;
     spaceBackupBusy = true;
+    spaceBackupError = null;
     try {
-      spaceBackup = (await api.spaceBackup(true)) ?? spaceBackup;
+      const status = await api.spaceBackup(true);
+      if (request !== spaceBackupRequest) return;
+      spaceBackup = status;
+      spaceBackupAt = new Date();
+    } catch {
+      spaceBackupError = "Couldn't start the backup. Try again in a moment.";
     } finally {
       spaceBackupBusy = false;
     }
   }
+
+  // While a pass runs, check on it each minute the page is in view.
+  $effect(() => {
+    const pass = spaceBackup?.backfill;
+    if (!pass || pass.finishedAt !== null || pass.stalled) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadSpaceBackup();
+    }, 60_000);
+    return () => clearInterval(timer);
+  });
 
   // Linkblog publication settings
   let linkblogPub = $state<LinkblogPublication | null>(null);
@@ -374,7 +405,7 @@
     void loadAppPasswords();
     void loadMcpConnections();
     void shelfStore.load();
-    void api.spaceBackup().then((s) => (spaceBackup = s));
+    void loadSpaceBackup();
   });
 
   // ── Newsletters ──
@@ -1662,10 +1693,13 @@
             <div class="row-text">
               <span class="row-label">Private Atmospheric backup <small>(preview)</small></span>
               <span class="row-desc">
-                A copy of your saves in a private space on your PDS. Only you, and apps you allow,
-                can read it.
+                A private copy of what you've saved (each link, its title and when you saved it),
+                kept in your own corner of the Atmosphere. Only you, and apps you allow, can read
+                it. Article text, highlights and notes stay on Skyreader.
               </span>
-              <span class="row-desc" role="status">{spaceBackupStatus.text}</span>
+              <span class="row-desc" role="status"
+                >{spaceBackupError ?? spaceBackupStatus.text}</span
+              >
             </div>
             {#if spaceBackupStatus.action}
               <div class="button-row">

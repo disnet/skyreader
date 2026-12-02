@@ -125,7 +125,13 @@ Atmospheric backup (preview)" row under Saved articles, from the same `GET`
 (how many saves the space holds, out of how many, and whether a pass is under
 way, waiting on the budget, stalled or done), with a button that `POST`s a new
 pass when saves are missing. With the flag off the route isn't mounted and the
-row isn't drawn. Its copy is in `frontend/src/lib/utils/spaceBackup.ts`.
+row isn't drawn. Its copy is in `frontend/src/lib/utils/spaceBackup.ts`. It
+asks the reader to sign in again when their session lacks the space scope
+(a reader who signed in before the flag was on), says "checking" rather than
+showing a count during the scan (which rebuilds the count from the space), says
+a pass is retrying when its last hop failed, offers "Check again" when the PDS
+had no Spaces, and names the saves a turned-off Semble/Margin backup left
+behind, which have no record uri and so are never mirrored.
 
 ## Demo checklist
 

@@ -214,17 +214,25 @@ export async function spacesBackfillStatus(
 export async function spacesBackupCounts(
   env: Env,
   did: string
-): Promise<{ total: number; backedUp: number }> {
+): Promise<{ total: number; backedUp: number; excluded: number }> {
+  // Only saves with a record uri become space records. The rest are saves left
+  // behind by a Semble or Margin backup that was turned off; Settings says so
+  // rather than counting them as backed up or as waiting.
   const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS total,
-            SUM(CASE WHEN EXISTS (
+    `SELECT SUM(CASE WHEN s.record_uri IS NOT NULL THEN 1 ELSE 0 END) AS total,
+            SUM(CASE WHEN s.record_uri IS NOT NULL AND EXISTS (
               SELECT 1 FROM spaces_mirror_state m WHERE m.user_did = s.user_did AND m.rkey = s.rkey
-            ) THEN 1 ELSE 0 END) AS backed_up
-       FROM saved_articles s WHERE s.user_did = ? AND s.record_uri IS NOT NULL`
+            ) THEN 1 ELSE 0 END) AS backed_up,
+            SUM(CASE WHEN s.record_uri IS NULL THEN 1 ELSE 0 END) AS excluded
+       FROM saved_articles s WHERE s.user_did = ?`
   )
     .bind(did)
-    .first<{ total: number; backed_up: number | null }>();
-  return { total: row?.total ?? 0, backedUp: row?.backed_up ?? 0 };
+    .first<{ total: number | null; backed_up: number | null; excluded: number | null }>();
+  return {
+    total: row?.total ?? 0,
+    backedUp: row?.backed_up ?? 0,
+    excluded: row?.excluded ?? 0,
+  };
 }
 
 /** One hop of a reader's chain: claim it, do a budget's worth of work, queue the next. */
