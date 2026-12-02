@@ -95,6 +95,17 @@ moved to `at:space/…` on Nov 24). The client tracks
 of Nov 12 except for the URI format, which then changed on Nov 24. The public beta
 starts Dec 1. That churn is itself evidence for the recommendation below.
 
+## Narrowing the consent screen
+
+The sign-in asks for `space:*?…`, and the reference PDS's consent screen shows a
+wildcard type as "All spaces you own". Naming the type needs its declaration
+published: `lexicons/app/skyreader/space/saved.json` (`type: "space"`, key
+`literal:self`, collection `app.skyreader.feed.saved`). The lexicons workflow
+publishes it once `_lexicon.space.skyreader.app` exists; then
+`SAVED_SPACE_SCOPE` can name `app.skyreader.space.saved`. The scope asks to
+create spaces only (not update or delete them), since Skyreader never changes
+or deletes the saved-space.
+
 ## Backfill
 
 The live mirror writes only the save in front of it, so a reader's existing

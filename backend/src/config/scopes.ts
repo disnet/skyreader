@@ -296,12 +296,16 @@ type ScopeEnv = { OAUTH_PERMISSION_SETS?: string; SPACES_SAVES_ENABLED?: string 
  * retrieve space declarations" when it can't; `app.skyreader.space.saved` isn't
  * published, and `*` skips the lookup. Writes stay pinned to the saved collection
  * and the authority defaults to the reader (`self`); only reads widen to the
- * reader's other `self`-keyed spaces. Publishing the declaration would let this
- * name SAVED_SPACE_TYPE again.
+ * reader's other `self`-keyed spaces. The declaration is
+ * `lexicons/app/skyreader/space/saved.json`; once it's published (the lexicons
+ * workflow, after the `_lexicon.space.skyreader.app` DNS record exists) this can
+ * name SAVED_SPACE_TYPE again, and the consent screen stops saying "all spaces".
+ *
+ * `manage=create` only: Skyreader creates the saved-space and never changes its
+ * policy or deletes it, so it doesn't ask to ("Update spaces", "Delete spaces"
+ * on the consent screen). A session granted all three still covers this.
  */
-export const SAVED_SPACE_SCOPE =
-  `space:*?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}` +
-  '&manage=create&manage=update&manage=delete';
+export const SAVED_SPACE_SCOPE = `space:*?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&manage=create`;
 
 function spaceScopes(env: ScopeEnv): string[] {
   return env.SPACES_SAVES_ENABLED === 'true' ? [SAVED_SPACE_SCOPE] : [];

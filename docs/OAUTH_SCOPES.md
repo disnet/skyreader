@@ -102,10 +102,16 @@ resolves via `_lexicon.skyreader.app` but `app.skyreader.feed.subscription` via
    | `_lexicon.feed.skyreader.app`    | `app.skyreader.feed.*`    |
    | `_lexicon.reading.skyreader.app` | `app.skyreader.reading.*` |
    | `_lexicon.social.skyreader.app`  | `app.skyreader.social.*`  |
+   | `_lexicon.space.skyreader.app`   | `app.skyreader.space.*`   |
 
    A new group (say `app.skyreader.linkblog.*`) needs a new record before it can publish.
 
-3. From the repo root (goat's default `--lexicons-dir` is `lexicons/`):
+3. Publishing is automated: `.github/workflows/lexicons.yml` lints a pull request that touches
+   `lexicons/` and checks it against what's published for breaking changes, and on main (or
+   run by hand) publishes new and changed schemas with `goat lex publish --update`. It signs in
+   as the Skyreader account with the `LEXICON_APP_PASSWORD` repo secret, and refuses to publish
+   while any group's DNS record is missing. To do the same by hand, from the repo root (goat's
+   default `--lexicons-dir` is `lexicons/`):
 
    ```bash
    goat lex lint lexicons/

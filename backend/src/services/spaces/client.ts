@@ -115,6 +115,10 @@ export class SpacesClient {
    * Replace the space's policy wholesale: nothing is merged, so to change one
    * field, read it with getSpace and send the whole object back. A different
    * `$type` migrates the space and discards the old policy's state.
+   *
+   * Not callable on the saved-space with the scope sign-in asks for, which
+   * grants `manage=create` only (SAVED_SPACE_SCOPE): a use here means asking
+   * for `manage=update` again, and readers granting it.
    */
   updateSpace(input: { space: string; policy: SpacePolicy }): Promise<void> {
     return this.call<void>('POST', 'com.atproto.space.updateSpace', input);
