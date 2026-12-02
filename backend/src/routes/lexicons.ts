@@ -5,6 +5,7 @@ import socialFollow from '../../../lexicons/app/skyreader/social/follow.json';
 import socialRecommend from '../../../lexicons/app/skyreader/social/recommend.json';
 import feedSaved from '../../../lexicons/app/skyreader/feed/saved.json';
 import spaceSavedAccess from '../../../lexicons/app/skyreader/space/savedAccess.json';
+import spaceSaved from '../../../lexicons/app/skyreader/space/saved.json';
 import authFull from '../../../lexicons/app/skyreader/authFull.json';
 
 const lexicons: Record<string, object> = {
@@ -14,11 +15,13 @@ const lexicons: Record<string, object> = {
   'app/skyreader/social/recommend.json': socialRecommend,
   'app/skyreader/authFull.json': authFull,
   // Saves spike (atproto Spaces): the record written into a user's personal
-  // saved-space, and the permission set an OAuth client would `include:` to get
-  // access to it. Published because a second client can only validate records it
-  // can resolve the schema for — but note neither is requested by the live OAuth
-  // flow. See docs/plans/SPACES_SAVES_SPIKE.md.
+  // saved-space, the space type's declaration (which an auth server needs before
+  // a `space:` scope may name the type), and the permission set an OAuth client
+  // would `include:` to get access to it. Published because a second client can
+  // only validate records it can resolve the schema for. None is requested by the
+  // live OAuth flow. See docs/plans/SPACES_SAVES_SPIKE.md.
   'app/skyreader/feed/saved.json': feedSaved,
+  'app/skyreader/space/saved.json': spaceSaved,
   'app/skyreader/space/savedAccess.json': spaceSavedAccess,
 };
 

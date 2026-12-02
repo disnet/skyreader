@@ -104,10 +104,14 @@ describe('grantsScopes', () => {
     const resolved = SAVED_SPACE_SCOPE.replace('space:*?', `space:*?authority=${did}&`);
     expect(grantsScopes(`atproto ${resolved}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
     expect(grantsScopes(`atproto ${SAVED_SPACE_SCOPE}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
+    // A grant from before the scope dropped manage=update and manage=delete still covers it.
+    expect(
+      grantsScopes(`atproto ${resolved}&manage=update&manage=delete`, [SAVED_SPACE_SCOPE], did)
+    ).toBe(true);
     // Someone else's space, a narrower grant, another collection: not covered.
     const other = SAVED_SPACE_SCOPE.replace('space:*?', 'space:*?authority=did:plc:zzz&');
     expect(grantsScopes(other, [SAVED_SPACE_SCOPE], did)).toBe(false);
-    expect(grantsScopes(resolved.replace('&manage=delete', ''), [SAVED_SPACE_SCOPE], did)).toBe(
+    expect(grantsScopes(resolved.replace('&manage=create', ''), [SAVED_SPACE_SCOPE], did)).toBe(
       false
     );
     expect(
