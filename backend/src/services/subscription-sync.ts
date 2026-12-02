@@ -6,6 +6,14 @@ import { isLocalOnlySubscription } from './local-only-sources';
 import { chargeQueries, type QueryLedger } from './document-store';
 import { enqueueAuthorBackfills } from './jobs';
 import { log } from '../utils/logger';
+import {
+  SpaceSubscriptionStore,
+  forgetInSpace,
+  massRemovalLimit,
+  noteInSpace,
+  readSpaceState,
+  type SubscriptionStore,
+} from './spaces/subscription-store';
 
 const COLLECTION = 'app.skyreader.feed.subscription';
 
@@ -101,6 +109,11 @@ export interface SyncResult {
   limitNotices: LimitNotice[];
   /** Feeds held twice (at http and https, say) folded into one by this call. */
   mergedDuplicates?: number;
+  /**
+   * Feeds removed here because another app removed them from the reader's
+   * private subscriptions space (the space sync only).
+   */
+  removedElsewhere?: number;
   /** If true, there are more records to push - call sync again */
   hasMore?: boolean;
   /**
@@ -165,6 +178,7 @@ export function mergeSubscriptionRecord(
 }
 
 type ListedSubscription = { uri: string; value: PDSSubscriptionRecord };
+type ListedSubscriptionRecord = { uri: string; cid: string; value: PDSSubscriptionRecord };
 
 /**
  * Plan the PDS writes that settle `rowsToPush`: a create for a row the PDS
@@ -639,6 +653,165 @@ export async function countDirtySubscriptions(env: Env, did: string): Promise<nu
 }
 
 /**
+ * The private space's removals, both ways, worked out from what the two last
+ * agreed on (spaces_subscription_state; the migration spells out the cases):
+ *
+ *  - a record the two agreed on, with no feed here any more, was removed here
+ *    while it couldn't reach the space (Atmospheric sync on, or a delete that
+ *    failed): it's deleted from the space rather than brought back;
+ *  - a feed the two agreed on, which a complete listing no longer holds under
+ *    any address, was removed by another app: it's removed here, unless it
+ *    carries an edit the space hasn't had (that edit writes it back).
+ *
+ * `agreed` is read before the space was listed: an agreement noted since (a
+ * feed added while this sync ran) is newer than the listing, so its absence
+ * there says nothing. Either direction past `massRemovalLimit` is held back:
+ * held-back feeds here are written back, held-back records there are left
+ * alone (neither deleted nor brought back in) until a later sync.
+ */
+async function reconcileSpaceRemovals(
+  env: Env,
+  did: string,
+  agreed: Set<string>,
+  listingComplete: boolean,
+  records: ListedSubscriptionRecord[],
+  local: LocalSubscription[]
+): Promise<{
+  records: ListedSubscriptionRecord[];
+  local: LocalSubscription[];
+  deletes: WriteOp[];
+  removedHere: number;
+  queries: number;
+}> {
+  let queries = 0;
+  const limit = massRemovalLimit(agreed.size);
+  const rowKey = (row: LocalSubscription) =>
+    subscriptionKey(row.feed_url, row.source_type || undefined, row.subject_did || undefined);
+  const recordKey = (r: ListedSubscriptionRecord) =>
+    subscriptionKey(r.value.feedUrl, r.value.sourceType, r.value.subjectDid);
+
+  const localRkeys = new Set(local.map((row) => extractRkey(row.record_uri)));
+  const localKeys = new Set(local.map(rowKey));
+  const listedRkeys = new Set(records.map((r) => extractRkey(r.uri)));
+  const listedKeys = new Set(records.map(recordKey));
+
+  // Removed here: agreed, and no feed here under that rkey or that address.
+  const removedThere = records.filter((r) => {
+    const rkey = extractRkey(r.uri);
+    if (!agreed.has(rkey) || localRkeys.has(rkey)) return false;
+    const key = recordKey(r);
+    return !key || !localKeys.has(key);
+  });
+  const heldThere = removedThere.length > limit;
+  if (heldThere) {
+    log.warn('subscription_space_mass_removal_held', {
+      userDid: did,
+      direction: 'space',
+      count: removedThere.length,
+    });
+  }
+  const deletes: WriteOp[] = heldThere
+    ? []
+    : removedThere.map((r) => ({
+        $type: 'com.atproto.repo.applyWrites#delete',
+        collection: COLLECTION,
+        rkey: extractRkey(r.uri),
+      }));
+  // Out of the pull either way: deleted, or held back but still not brought in.
+  const removedThereRkeys = new Set(removedThere.map((r) => extractRkey(r.uri)));
+
+  // Removed elsewhere: only a whole listing says a record is gone, and only
+  // when the feed is gone under every address (the row and the record can
+  // carry different rkeys for one feed).
+  let removedHere: LocalSubscription[] = [];
+  if (listingComplete) {
+    removedHere = local.filter((row) => {
+      const rkey = extractRkey(row.record_uri);
+      const key = rowKey(row);
+      return (
+        agreed.has(rkey) &&
+        !listedRkeys.has(rkey) &&
+        !(key && listedKeys.has(key)) &&
+        row.pds_dirty !== 1 &&
+        row.keep_private !== 1 &&
+        !isLocalOnlySubscription(row.feed_url, row.source_type)
+      );
+    });
+    if (removedHere.length > limit) {
+      log.warn('subscription_space_mass_removal_held', {
+        userDid: did,
+        direction: 'local',
+        count: removedHere.length,
+      });
+      removedHere = [];
+    }
+    if (removedHere.length > 0) {
+      await env.DB.batch(
+        removedHere.map((row) =>
+          env.DB.prepare(
+            'DELETE FROM subscriptions_cache WHERE user_did = ? AND record_uri = ?'
+          ).bind(did, row.record_uri)
+        )
+      );
+      queries += removedHere.length;
+    }
+  }
+  const removedUris = new Set(removedHere.map((row) => row.record_uri));
+  const remaining = local.filter((row) => !removedUris.has(row.record_uri));
+  const remainingByRkey = new Map(remaining.map((row) => [extractRkey(row.record_uri), row]));
+  const remainingKeys = new Set(remaining.map(rowKey));
+
+  if (listingComplete) {
+    // Agreements on feeds the space no longer holds are spent: a feed still here
+    // (an edit, or one held back above) is written again as new. An agreement
+    // kept for a row whose feed the space holds under another rkey stays.
+    const stale = [...agreed].filter((rkey) => {
+      if (listedRkeys.has(rkey)) return false;
+      const row = remainingByRkey.get(rkey);
+      const key = row ? rowKey(row) : undefined;
+      return !(key && listedKeys.has(key));
+    });
+    const forgetting = stale.slice(0, MAX_AGREEMENT_WRITES);
+    await forgetInSpace(env, did, forgetting);
+    queries += forgetting.length;
+  }
+
+  // Listed records with a feed here are agreed on now, under the record's rkey
+  // and the row's (they differ when one feed sits under two rkeys). One with no
+  // feed here waits for the pull, which notes it once the feed lands: one over
+  // the plan's cap mustn't be taken for removed here next time.
+  const nowAgreed = new Set<string>();
+  for (const r of records) {
+    const rkey = extractRkey(r.uri);
+    if (removedThereRkeys.has(rkey)) continue;
+    const key = recordKey(r);
+    const row =
+      remainingByRkey.get(rkey) ??
+      (key && remainingKeys.has(key) ? remaining.find((l) => rowKey(l) === key) : undefined);
+    if (!row) continue;
+    if (!agreed.has(rkey)) nowAgreed.add(rkey);
+    const rowRkey = extractRkey(row.record_uri);
+    if (!agreed.has(rowRkey)) nowAgreed.add(rowRkey);
+  }
+  // Bounded: the rest are noted by the next sync, and meanwhile only can't be
+  // taken for removed.
+  const noting = [...nowAgreed].slice(0, MAX_AGREEMENT_WRITES);
+  await noteInSpace(env, did, noting);
+  queries += noting.length;
+
+  return {
+    records: records.filter((r) => !removedThereRkeys.has(extractRkey(r.uri))),
+    local: remaining,
+    deletes,
+    removedHere: removedHere.length,
+    queries,
+  };
+}
+
+/** Most agreements one space sync notes or forgets: D1 counts each as a query. */
+const MAX_AGREEMENT_WRITES = 200;
+
+/**
  * Sync subscriptions between local D1 cache and user's PDS
  *
  * Pull and Merge Algorithm:
@@ -656,7 +829,10 @@ export async function syncSubscriptions(
   // (`/api/sync` also runs the Atmosphere reconcile). The pull charges its inserts
   // to it so what runs after it is admitted against what the request has actually
   // spent, not against a count alone.
-  ledger?: QueryLedger
+  ledger?: QueryLedger,
+  // Where the records live: the public repo (the default) or the reader's
+  // private subscriptions space (services/spaces/subscription-store.ts).
+  store?: SubscriptionStore
 ): Promise<SyncResult> {
   const result: SyncResult = {
     success: true,
@@ -670,9 +846,15 @@ export async function syncSubscriptions(
 
   // With a sessionId, the client can self-heal a stale PDS host (PDS migration)
   // by re-resolving from the DID doc and persisting the new host to the session.
-  const pdsClient = createPDSClient(session, sessionId ? { env, sessionId } : undefined);
+  const pdsClient: SubscriptionStore =
+    store ?? createPDSClient(session, sessionId ? { env, sessionId } : undefined);
+  const space = pdsClient instanceof SpaceSubscriptionStore ? pdsClient : null;
 
   try {
+    // The private space's agreements, read before it's listed (see
+    // reconcileSpaceRemovals).
+    const agreedBeforeListing = space ? await readSpaceState(env, session.did) : null;
+
     // Step 1: Fetch records from PDS (limited to avoid subrequest limit)
     console.log('[SubscriptionSync] Fetching records from PDS...');
     const pdsResult = await pdsClient.listAllRecords<PDSSubscriptionRecord>(COLLECTION, {
@@ -720,6 +902,25 @@ export async function syncSubscriptions(
 
     let localSubscriptions = localResult.results || [];
     console.log(`[SubscriptionSync] Found ${localSubscriptions.length} local subscriptions`);
+
+    // Step 2a (the private space only): removals on either side. The public repo
+    // needs none of this: the firehose carries its deletes into D1.
+    const spaceDeletes: WriteOp[] = [];
+    if (space) {
+      const reconciled = await reconcileSpaceRemovals(
+        env,
+        session.did,
+        agreedBeforeListing ?? new Set(),
+        space.listingComplete,
+        sortedPdsRecords,
+        localSubscriptions
+      );
+      sortedPdsRecords = reconciled.records;
+      localSubscriptions = reconciled.local;
+      spaceDeletes.push(...reconciled.deletes);
+      if (reconciled.removedHere > 0) result.removedElsewhere = reconciled.removedHere;
+      if (ledger) chargeQueries(ledger, reconciled.queries);
+    }
 
     // Step 2b: Fold feeds held twice (http and https, say) back into one. The
     // rows go now, in one batch per feed; the records go with the push below.
@@ -990,6 +1191,13 @@ export async function syncSubscriptions(
         });
       }
       result.pulledFromPds = toAddLocally.length;
+      // The space and Skyreader now agree on these.
+      if (space)
+        await noteInSpace(
+          env,
+          session.did,
+          toAddLocally.map((sub) => sub.rkey)
+        );
       console.log(`[SubscriptionSync] Successfully inserted ${toAddLocally.length} subscriptions`);
 
       // A restored `atproto.documents` row needs the author's back catalogue like
@@ -1050,7 +1258,7 @@ export async function syncSubscriptions(
 
     // The merges' deletes go last: a capped batch that leaves one behind sets
     // hasMore, and the next call plans it again (the record is still there).
-    const writes = [...pushWrites, ...mergeDeletes];
+    const writes = [...pushWrites, ...mergeDeletes, ...spaceDeletes];
 
     if (skippedNoOp > 0) {
       console.log(`[SubscriptionSync] Skipped ${skippedNoOp} no-op writes`);
@@ -1125,7 +1333,10 @@ export async function syncSubscriptions(
           result.warnings.push(`Some records failed: ${msg}`);
         }
       } else {
-        result.pushedToPds = batchResult.data.results.length;
+        // Writes, not deletes: what the reader is told was sent.
+        result.pushedToPds = batch.filter(
+          (w) => w.$type !== 'com.atproto.repo.applyWrites#delete'
+        ).length;
         for (const write of batch) {
           settledRkeys.push(settlesLocalRkey.get(write.rkey) ?? write.rkey);
         }
@@ -1163,9 +1374,10 @@ export async function pushSubscriptionToPds(
   collectionNsid?: string,
   customTitle?: string,
   customIconUrl?: string,
-  category?: string
+  category?: string,
+  store: SubscriptionStore = createPDSClient(session)
 ): Promise<PDSResult<void>> {
-  const pdsClient = createPDSClient(session);
+  const pdsClient = store;
 
   const record: PDSSubscriptionRecord = {
     $type: COLLECTION,
@@ -1193,10 +1405,10 @@ export async function pushSubscriptionToPds(
  */
 export async function deleteSubscriptionFromPds(
   session: Session,
-  rkey: string
+  rkey: string,
+  store: SubscriptionStore = createPDSClient(session)
 ): Promise<PDSResult<void>> {
-  const pdsClient = createPDSClient(session);
-  return pdsClient.deleteRecord(COLLECTION, rkey);
+  return store.deleteRecord(COLLECTION, rkey);
 }
 
 /**
@@ -1213,10 +1425,11 @@ export async function deleteSubscriptionFromPds(
 export async function pushDirtySubscriptions(
   session: Session,
   env: Env,
-  rkeys: string[]
+  rkeys: string[],
+  store?: SubscriptionStore
 ): Promise<void> {
   if (rkeys.length === 0) return;
-  const pdsClient = createPDSClient(session);
+  const pdsClient = store ?? createPDSClient(session);
   try {
     const listed = await pdsClient.listAllRecords<PDSSubscriptionRecord>(COLLECTION, {
       maxPages: MAX_LIST_PAGES,

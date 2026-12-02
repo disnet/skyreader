@@ -1,7 +1,7 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
-import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
+import { SAVED_SPACE_SCOPE, SUBSCRIPTIONS_SPACE_SCOPE } from '../src/config/scopes';
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -244,7 +244,11 @@ describe('progressive scope requests', () => {
         if (refused) {
           const error = JSON.stringify({
             error: 'invalid_scope',
-            error_description: `Could not resolve Lexicon for NSID (${refused.slice('include:'.length)})`,
+            error_description: `Could not resolve Lexicon for NSID (${
+              refused.startsWith('space:')
+                ? refused.slice('space:'.length, refused.indexOf('?'))
+                : refused.slice('include:'.length)
+            })`,
           });
           return { ok: false, status: 400, headers: new Headers(), text: async () => error };
         }
@@ -421,6 +425,17 @@ describe('progressive scope requests', () => {
     // The callback falls back to the stored scope, so it must be what was asked for.
     const state = await env.DB.prepare('SELECT scope FROM oauth_state').first<{ scope: string }>();
     expect(state?.scope).toBe(parBodies[1].get('scope'));
+  });
+
+  it('drops only the space a refusal names, keeping the other', async () => {
+    unresolvable = [SUBSCRIPTIONS_SPACE_SCOPE];
+    const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);
+    expect(response.status).toBe(200);
+    expect(parBodies[0].get('scope')?.split(' ')).toContain(SUBSCRIPTIONS_SPACE_SCOPE);
+    const scope = requestedScope();
+    expect(scope).not.toContain(SUBSCRIPTIONS_SPACE_SCOPE);
+    expect(scope).toContain(SAVED_SPACE_SCOPE);
+    expect(scope).toContain('repo:app.skyreader.feed.subscription');
   });
 
   it('drops only the saved-space, keeping the permission sets, when the refusal names it', async () => {

@@ -23,7 +23,14 @@ import { recordCid, type CborValue } from '../archive/dag-cbor';
 import { startSpacesBackfill } from './backfill';
 import { SpacesClient, PERSONAL_SPACE_POLICY } from './client';
 import { savedRowToSpaceRecord, type SavedRowForSpace } from './record';
-import { SAVED_COLLECTION, SAVED_SPACE_SKEY, SAVED_SPACE_TYPE, savedSpaceRef } from './refs';
+import {
+  SAVED_COLLECTION,
+  SAVED_SPACE_SKEY,
+  SAVED_SPACE_TYPE,
+  SUBSCRIPTIONS_SPACE_SKEY,
+  SUBSCRIPTIONS_SPACE_TYPE,
+  formatSpaceRef,
+} from './refs';
 import {
   isSpaceAccessDenied,
   isSpaceAlreadyExists,
@@ -67,24 +74,39 @@ const CAPABILITY_TTL_MS = 10 * 60 * 1000;
 const SHORT_CAPABILITY_TTL_MS = 60 * 1000;
 const capabilityCache = new Map<string, CapabilityVerdict>();
 
+/** Which of a reader's personal spaces: its type and (constant) key. */
+export interface SpaceKind {
+  type: string;
+  skey: string;
+}
+export const SAVED_SPACE: SpaceKind = { type: SAVED_SPACE_TYPE, skey: SAVED_SPACE_SKEY };
+export const SUBSCRIPTIONS_SPACE: SpaceKind = {
+  type: SUBSCRIPTIONS_SPACE_TYPE,
+  skey: SUBSCRIPTIONS_SPACE_SKEY,
+};
+
+function capabilityKey(did: string, kind: SpaceKind): string {
+  return `${did} ${kind.type}`;
+}
+
 /** Test seam. */
 export function clearSpaceCapabilityCache(): void {
   capabilityCache.clear();
 }
 
 /** Drop a verdict the PDS has just contradicted (e.g. the space is gone). */
-export function evictSpaceCapability(did: string): void {
-  capabilityCache.delete(did);
+export function evictSpaceCapability(did: string, kind: SpaceKind = SAVED_SPACE): void {
+  capabilityCache.delete(capabilityKey(did, kind));
 }
 
-function cacheCapability(did: string, verdict: CapabilityVerdict): void {
+function cacheCapability(key: string, verdict: CapabilityVerdict): void {
   // Sweep expired verdicts so the map is bounded by recently active users, not
   // every DID the isolate has ever seen (same policy as the credential cache).
   const now = Date.now();
   for (const [key, entry] of capabilityCache) {
     if (now - entry.checkedAt >= entry.ttlMs) capabilityCache.delete(key);
   }
-  capabilityCache.set(did, verdict);
+  capabilityCache.set(key, verdict);
 }
 
 /**
@@ -114,14 +136,25 @@ export async function ensureSavedSpace(
 export async function resolveSavedSpace(
   session: Session,
   client: SpacesClient = spacesClientForSession(session),
+  options: { create?: boolean } = {}
+): Promise<SavedSpaceResolution> {
+  return resolveSpace(session, client, SAVED_SPACE, options);
+}
+
+/** Resolve (and, unless `create: false`, create) one of the reader's personal spaces. */
+export async function resolveSpace(
+  session: Pick<Session, 'did'>,
+  client: SpacesClient,
+  kind: SpaceKind,
   { create = true }: { create?: boolean } = {}
 ): Promise<SavedSpaceResolution> {
-  const cached = capabilityCache.get(session.did);
+  const key = capabilityKey(session.did, kind);
+  const cached = capabilityCache.get(key);
   if (cached && Date.now() - cached.checkedAt < cached.ttlMs) {
     return { space: cached.space, status: cached.status };
   }
 
-  const space = savedSpaceRef(session.did);
+  const space = formatSpaceRef(session.did, kind.type, kind.skey);
   let verdict: string | null = null;
   let status: SavedSpaceStatus = 'available';
   let cacheVerdict = true;
@@ -138,8 +171,8 @@ export async function resolveSavedSpace(
     } else if (isSpaceNotFound(error)) {
       try {
         const created = await client.createSpace({
-          spaceType: SAVED_SPACE_TYPE,
-          skey: SAVED_SPACE_SKEY,
+          spaceType: kind.type,
+          skey: kind.skey,
           policy: PERSONAL_SPACE_POLICY,
         });
         verdict = created.space || space;
@@ -156,8 +189,8 @@ export async function resolveSavedSpace(
         }
       }
     } else if (isSpacesUnsupported(error)) {
-      // Expected for ordinary PDSes. Cache this so a developer with the spike
-      // enabled pays for the capability probe only once per TTL.
+      // Expected for PDSes without Spaces. Cached, so a reader on one pays for
+      // the capability probe only once per TTL.
       status = 'unsupported';
       console.warn('[spaces] PDS does not support Spaces', describe(error));
     } else if (isSpaceAccessDenied(error)) {
@@ -181,7 +214,7 @@ export async function resolveSavedSpace(
   }
 
   if (cacheVerdict) {
-    cacheCapability(session.did, { space: verdict, status, checkedAt: Date.now(), ttlMs });
+    cacheCapability(key, { space: verdict, status, checkedAt: Date.now(), ttlMs });
   }
   return { space: verdict, status };
 }

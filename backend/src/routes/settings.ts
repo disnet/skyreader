@@ -1,3 +1,4 @@
+import { resetSpaceSyncClock } from '../services/spaces/subscription-store';
 import type { Env } from '../types';
 import { getSessionFromRequest } from '../services/oauth';
 import { clearBackingCopy } from '../services/backing/enable';
@@ -389,6 +390,9 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
         ? visitWrite
         : [upsert, ...unreadCountsWrite, ...visitWrite];
     if (statements.length > 0) await env.DB.batch(statements);
+    // Turning Atmospheric sync off moves the feed list's records to the private
+    // space (when granted): let the next load start that sync straight away.
+    if (body.pdsSyncEnabled === false) await resetSpaceSyncClock(env, session.did);
 
     // Fetch the updated settings
     const row = await env.DB.prepare(`SELECT * FROM user_settings WHERE user_did = ?`)

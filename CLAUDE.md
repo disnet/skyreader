@@ -69,6 +69,9 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   reader's **private atproto space** (`backend/src/services/spaces/`), for readers who granted the
   space scope and whose PDS has Spaces: readable only by them and apps they allow, not public. The `pds_sync_enabled` flag now governs **subscriptions only** (plus
   the standard.site follow-graph mirror that rides the same switch); it has nothing to do with saves.
+  With it off, a reader who granted the subscriptions space scope gets their feed list in a
+  **private** subscriptions space instead (two-way, `services/spaces/subscription-store.ts`): call
+  that the private Atmospheric backup of the feed list, never public.
   The one way a save becomes _public_ is **external backing**: turning on a Semble or Margin backup
   engine makes the user's whole Saved list _be_ a public foreign collection (see
   [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)). So in copy: saves are private
@@ -301,5 +304,7 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
   private Atmospheric backup. See [the spaces memo](docs/plans/SPACES_SAVES_SPIKE.md)
 - `space/saved.json` - The saved-space type's declaration; sign-in's `space:` scope names it
 - `space/savedAccess.json` - Permission set for that space (not requested by OAuth)
+- `space/subscriptions.json` - The subscriptions space's declaration: the feed list, kept privately
+  (and two ways) for a reader with Atmospheric sync off. See `backend/src/services/spaces/subscription-store.ts`
 
 Records are synced bidirectionally between the app and user's PDS.

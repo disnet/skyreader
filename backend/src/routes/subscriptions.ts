@@ -18,6 +18,11 @@ import {
   deleteAtmosphereSubscription,
 } from '../services/atmosphere-subscription';
 import { createPDSClient, type WriteOp } from '../services/pds-client';
+import {
+  subscriptionStoreFor,
+  subscriptionTarget,
+  type SubscriptionTarget,
+} from '../services/spaces/subscription-store';
 import { enqueueAuthorBackfills } from '../services/jobs';
 import { isValidRkey, invalidRkeyResponse } from '../utils/validation';
 import { generateTid } from '../utils/tid';
@@ -55,12 +60,13 @@ const MAX_FALLBACK_PUTS = 10;
 
 /**
  * Helper to sync subscription to PDS in background (fire and forget)
- * Accepts pdsSyncEnabled to avoid redundant DB lookups
+ * Takes the target (subscriptionTarget) to avoid redundant DB lookups: the public
+ * repo, the private subscriptions space, or nowhere.
  */
 async function maybePushToPds(
   env: Env,
   session: Session,
-  pdsSyncEnabled: boolean,
+  target: SubscriptionTarget,
   rkey: string,
   feedUrl: string,
   title?: string,
@@ -73,7 +79,7 @@ async function maybePushToPds(
   category?: string
 ): Promise<void> {
   console.log('[PDS Sync] maybePushToPds called:', {
-    pdsSyncEnabled,
+    target,
     rkey,
     feedUrl,
     sourceType,
@@ -84,7 +90,8 @@ async function maybePushToPds(
     hasDpopKey: !!session.dpopPrivateKey,
   });
 
-  if (!pdsSyncEnabled) {
+  const store = subscriptionStoreFor(env, session, target);
+  if (!store) {
     console.log('[PDS Sync] Sync disabled, skipping');
     return;
   }
@@ -109,7 +116,8 @@ async function maybePushToPds(
       collectionNsid,
       customTitle,
       customIconUrl,
-      category
+      category,
+      store
     );
     if (result.success) {
       // Only now is the record's debt settled. The flag was written in the
@@ -165,13 +173,22 @@ async function maybeSyncAtmosphereSubscription(
  * record back into the local cache, making the unsubscribe appear to do nothing.
  */
 async function deleteFromPdsIfEnabled(
+  env: Env,
   session: Session,
-  pdsSyncEnabled: boolean,
+  target: SubscriptionTarget,
   rkey: string
 ): Promise<void> {
-  if (!pdsSyncEnabled) return;
+  const store = subscriptionStoreFor(env, session, target);
+  if (!store) return;
 
-  const result = await deleteSubscriptionFromPds(session, rkey);
+  const result = await deleteSubscriptionFromPds(session, rkey, store);
+  if (!result.success && target === 'space') {
+    // The private space can't resurrect it the way the public repo can: the
+    // record was agreed on when written, so the next space sync deletes it as
+    // removed here. Don't hold the unsubscribe on a PDS without Spaces, or down.
+    console.warn(`[PDS Sync] Couldn't remove ${rkey} from the space yet: ${result.error}`);
+    return;
+  }
   if (!result.success) {
     throw new Error(`Failed to delete subscription from PDS: ${result.error}`);
   }
@@ -185,8 +202,27 @@ async function deleteFromPdsIfEnabled(
  * stops the sync from ever repairing it, so it has to go now. But a reader who
  * never synced has none, and that mustn't block the choice.
  */
-async function takeOffPds(session: Session, pdsSyncEnabled: boolean, rkey: string): Promise<void> {
-  if (pdsSyncEnabled) return deleteFromPdsIfEnabled(session, true, rkey);
+async function takeOffPds(
+  env: Env,
+  session: Session,
+  target: SubscriptionTarget,
+  rkey: string
+): Promise<void> {
+  if (target === 'pds') return deleteFromPdsIfEnabled(env, session, 'pds', rkey);
+  // The private space holds no kept-private feed either; the sync takes one
+  // down if a push raced the choice.
+  if (target === 'space') {
+    const removed = await deleteSubscriptionFromPds(
+      session,
+      rkey,
+      subscriptionStoreFor(env, session, 'space')!
+    );
+    if (!removed.success) {
+      console.warn(
+        `[PDS Sync] Couldn't remove kept-private record from the space: ${removed.error}`
+      );
+    }
+  }
   try {
     const result = await deleteSubscriptionFromPds(session, rkey);
     if (!result.success) {
@@ -233,7 +269,7 @@ async function deleteAtmosphereSubscriptionIfEnabled(
 async function maybeBulkPushToPds(
   env: Env,
   session: Session,
-  pdsSyncEnabled: boolean,
+  target: SubscriptionTarget,
   subscriptions: Array<{
     rkey: string;
     feedUrl: string;
@@ -243,14 +279,14 @@ async function maybeBulkPushToPds(
     category?: string;
   }>
 ): Promise<void> {
-  if (!pdsSyncEnabled || subscriptions.length === 0) {
+  const pdsClient = subscriptionStoreFor(env, session, target);
+  if (!pdsClient || subscriptions.length === 0) {
     console.log('[PDS Sync] Bulk sync disabled or no subscriptions, skipping');
     return;
   }
 
   console.log(`[PDS Sync] Batch pushing ${subscriptions.length} subscriptions to PDS...`);
 
-  const pdsClient = createPDSClient(session);
   const collection = 'app.skyreader.feed.subscription';
 
   // List existing PDS records to determine create vs update vs skip
@@ -440,18 +476,19 @@ async function settle(env: Env, did: string, rkeys: string[]): Promise<void> {
  * Uses small batches to stay within PDS and Cloudflare subrequest limits
  */
 async function maybeBulkDeleteFromPds(
+  env: Env,
   session: Session,
-  pdsSyncEnabled: boolean,
+  target: SubscriptionTarget,
   rkeys: string[]
 ): Promise<void> {
-  if (!pdsSyncEnabled || rkeys.length === 0) {
+  const pdsClient = subscriptionStoreFor(env, session, target);
+  if (!pdsClient || rkeys.length === 0) {
     console.log('[PDS Sync] Bulk delete sync disabled or no rkeys, skipping');
     return;
   }
 
   console.log(`[PDS Sync] Deleting ${rkeys.length} subscriptions from PDS...`);
 
-  const pdsClient = createPDSClient(session);
   const collection = 'app.skyreader.feed.subscription';
   // Use small batch size to stay within limits (Cloudflare has 50 subrequest limit)
   const BATCH_SIZE = 20;
@@ -672,6 +709,7 @@ export async function ensureLocalDocumentSubscription(
   // the PDS: the push below is fire-and-forget, and a flag set afterwards would
   // miss a worker that dies in between.
   const settings = await getUserSettings(env, session.did);
+  const recordTarget = subscriptionTarget(settings, session);
   await env.DB.prepare(
     `INSERT OR REPLACE INTO subscriptions_cache
      (user_did, record_uri, feed_url, title, site_url, category, created_at, source_type, subject_did, custom_title, custom_icon_url, active, pds_dirty)
@@ -685,7 +723,7 @@ export async function ensureLocalDocumentSubscription(
       siteUrl,
       subjectDid,
       active,
-      settings.pdsSyncEnabled ? 1 : 0
+      recordTarget ? 1 : 0
     )
     .run();
 
@@ -700,7 +738,7 @@ export async function ensureLocalDocumentSubscription(
     maybePushToPds(
       env,
       session,
-      settings.pdsSyncEnabled,
+      recordTarget,
       rkey,
       publicationUri,
       title,
@@ -731,7 +769,7 @@ export async function removeLocalDocumentSubscription(
   // then drop the local row.
   const settings = await getUserSettings(env, session.did);
   try {
-    await deleteFromPdsIfEnabled(session, settings.pdsSyncEnabled, rkey);
+    await deleteFromPdsIfEnabled(env, session, subscriptionTarget(settings, session), rkey);
   } catch (err) {
     console.error('[Atmosphere] Failed to delete reader subscription from PDS:', err);
   }
@@ -1052,12 +1090,14 @@ export async function handleCreateSubscription(
       : '';
     const fillSettings = filled ? await getUserSettings(env, session.did) : null;
     const fillValues = filled
-      ? [filledTitle, filledSiteUrl, fillSettings!.pdsSyncEnabled ? 1 : 0]
+      ? [filledTitle, filledSiteUrl, subscriptionTarget(fillSettings!, session) ? 1 : 0]
       : [];
 
     const pushFill = () => {
-      if (!filled || !fillSettings?.pdsSyncEnabled) return;
-      ctx.waitUntil(pushDirtySubscriptions(session, env, [existingRkey]));
+      if (!filled || !fillSettings) return;
+      const store = subscriptionStoreFor(env, session, subscriptionTarget(fillSettings, session));
+      if (!store) return;
+      ctx.waitUntil(pushDirtySubscriptions(session, env, [existingRkey], store));
     };
 
     // Already active: nothing to do beyond that fill. Answer with the record they
@@ -1118,7 +1158,7 @@ export async function handleCreateSubscription(
           reactivateSettings.pdsSyncEnabled &&
           !!privateFeedSignal(feedUrl || '')));
     if (reactivatePrivate) {
-      await takeOffPds(session, reactivateSettings.pdsSyncEnabled, existingRkey);
+      await takeOffPds(env, session, subscriptionTarget(reactivateSettings, session), existingRkey);
     }
     const privateClause = reactivatePrivate ? ', keep_private = 1, pds_dirty = 0' : '';
 
@@ -1178,6 +1218,7 @@ export async function handleCreateSubscription(
     // Read before the insert so the new row records that it owes the PDS a write
     // before the fire-and-forget push is scheduled; the push clears it on success.
     const settings = await getUserSettings(env, session.did);
+    const target = subscriptionTarget(settings, session);
 
     // A caller that didn't answer the private-feed question (the Reader API, an
     // older client) gets the safe answer for a link that looks private: kept off
@@ -1215,7 +1256,7 @@ export async function handleCreateSubscription(
         subjectDid || null,
         customTitle || null,
         customIconUrl || null,
-        settings.pdsSyncEnabled && !keepNewPrivate ? 1 : 0,
+        target && !keepNewPrivate ? 1 : 0,
         keepNewPrivate ? 1 : 0,
         skipBacklogAt
       )
@@ -1252,7 +1293,7 @@ export async function handleCreateSubscription(
 
     // Push to PDS in background if sync is enabled (fire and forget). A feed
     // kept private stays in D1 only, along with any Atmosphere edge below.
-    const syncThis = settings.pdsSyncEnabled && !keepNewPrivate;
+    const syncThis = keepNewPrivate ? null : target;
     ctx.waitUntil(
       maybePushToPds(
         env,
@@ -1274,7 +1315,7 @@ export async function handleCreateSubscription(
     // A linkblog follow also writes a portable site.standard.graph.subscription
     // so the follow is visible across the Atmosphere (gated on Atmospheric sync).
     ctx.waitUntil(
-      maybeSyncAtmosphereSubscription(session, syncThis, 'create', sourceType, feedUrl)
+      maybeSyncAtmosphereSubscription(session, syncThis === 'pds', 'create', sourceType, feedUrl)
     );
 
     return new Response(
@@ -1349,7 +1390,7 @@ export async function handleDeleteSubscription(
     const settings = await getUserSettings(env, session.did);
     // A feed kept private was never written to the PDS, so there is nothing there
     // to remove.
-    const pdsSyncEnabled = settings.pdsSyncEnabled && row?.keep_private !== 1;
+    const target = row?.keep_private === 1 ? null : subscriptionTarget(settings, session);
 
     // Remove the portable Atmosphere subscription (graph edge) first. Awaited and
     // fail-loud: if Atmospheric subscription sync is on, reconcile treats a graph
@@ -1360,7 +1401,7 @@ export async function handleDeleteSubscription(
     // sync-off deletes are a no-op.
     await deleteAtmosphereSubscriptionIfEnabled(
       session,
-      pdsSyncEnabled,
+      target === 'pds',
       row?.source_type,
       row?.feed_url
     );
@@ -1370,7 +1411,7 @@ export async function handleDeleteSubscription(
     // Delete from PDS before removing the local cache/returning so the next sync cannot
     // re-import the record. A local-only source never had one.
     if (!isLocalOnlySubscription(row?.feed_url, row?.source_type)) {
-      await deleteFromPdsIfEnabled(session, pdsSyncEnabled, rkey);
+      await deleteFromPdsIfEnabled(env, session, target, rkey);
     }
 
     // Unsubscribing from a newsletter here can't unsubscribe at the source, so
@@ -1526,7 +1567,7 @@ export async function handleUpdateSubscription(
         // it's private while it's still published.
         await setPrivate(true);
         try {
-          await takeOffPds(session, settings.pdsSyncEnabled, rkey);
+          await takeOffPds(env, session, subscriptionTarget(settings, session), rkey);
         } catch (error) {
           await setPrivate(false);
           throw error;
@@ -1546,7 +1587,7 @@ export async function handleUpdateSubscription(
         newCustomTitle,
         newCustomIconUrl,
         newCategory,
-        settings.pdsSyncEnabled ? 1 : 0,
+        subscriptionTarget(settings, session) ? 1 : 0,
         session.did,
         `%/${rkey}`
       )
@@ -1554,8 +1595,9 @@ export async function handleUpdateSubscription(
 
     // Push to the PDS in background: merged onto the record already there, and
     // aimed at the record the PDS holds for this feed (pushDirtySubscriptions).
-    if (settings.pdsSyncEnabled) {
-      ctx.waitUntil(pushDirtySubscriptions(session, env, [rkey]));
+    const editStore = subscriptionStoreFor(env, session, subscriptionTarget(settings, session));
+    if (editStore) {
+      ctx.waitUntil(pushDirtySubscriptions(session, env, [rkey], editStore));
     }
 
     return new Response(JSON.stringify({ success: true }), {
@@ -1682,6 +1724,7 @@ export async function handleBulkCreateSubscriptions(
   // Read up front so each inserted row can carry its PDS debt from birth; the
   // background bulk push clears the flag for whatever actually lands.
   const bulkSettings = await getUserSettings(env, session.did);
+  const bulkTarget = subscriptionTarget(bulkSettings, session);
 
   // Dedupe against feeds the user already has — ACTIVE or PARKED. The reader's
   // client list only knows active subs, so a re-import could otherwise create a
@@ -1774,7 +1817,7 @@ export async function handleBulkCreateSubscriptions(
           sub.title || null,
           category ?? null,
           active,
-          bulkSettings.pdsSyncEnabled && !keepPrivate ? 1 : 0,
+          bulkTarget && !keepPrivate ? 1 : 0,
           keepPrivate ? 1 : 0,
           // A new feed starts with its newest few unread (services/backlog-skip.ts).
           isLocalOnlySubscription(sub.feedUrl, null) ? null : skipBacklogAt
@@ -1828,7 +1871,7 @@ export async function handleBulkCreateSubscriptions(
 
     // Push to PDS in background if sync is enabled — inserted rows only, so a
     // re-import of an already-owned feed can't write a duplicate PDS record.
-    ctx.waitUntil(maybeBulkPushToPds(env, session, bulkSettings.pdsSyncEnabled, inserted));
+    ctx.waitUntil(maybeBulkPushToPds(env, session, bulkTarget, inserted));
 
     return new Response(JSON.stringify({ results, parked, skipped, dropped, keptPrivate }), {
       headers: { 'Content-Type': 'application/json' },
@@ -1934,7 +1977,8 @@ export async function handleBulkUpdateSubscriptions(
     // Rides the same UPDATE as the fields themselves, so every touched row is
     // marked before the background push below is scheduled.
     const settings = await getUserSettings(env, session.did);
-    if (settings.pdsSyncEnabled) {
+    const bulkStore = subscriptionStoreFor(env, session, subscriptionTarget(settings, session));
+    if (bulkStore) {
       // A newsletter is never pushed, so marking one would leave it owed forever.
       setClauses.push(`pds_dirty = CASE WHEN ${NOT_LOCAL_ONLY_ROW} THEN 1 ELSE pds_dirty END`);
     }
@@ -1950,8 +1994,8 @@ export async function handleBulkUpdateSubscriptions(
 
     // Push to the PDS in background, the way the sync would: merged onto each
     // record already there, and aimed at the record the PDS holds for the feed.
-    if (settings.pdsSyncEnabled) {
-      ctx.waitUntil(pushDirtySubscriptions(session, env, rkeys));
+    if (bulkStore) {
+      ctx.waitUntil(pushDirtySubscriptions(session, env, rkeys, bulkStore));
     }
 
     return new Response(JSON.stringify({ success: true, updated: rkeys.length }), {
@@ -2068,8 +2112,9 @@ export async function handleBulkDeleteSubscriptions(
     const settings = await getUserSettings(env, session.did);
     ctx.waitUntil(
       maybeBulkDeleteFromPds(
+        env,
         session,
-        settings.pdsSyncEnabled,
+        subscriptionTarget(settings, session),
         rkeys.filter((rkey) => !localOnlyByRkey.has(rkey) && !keptPrivate.has(rkey))
       )
     );

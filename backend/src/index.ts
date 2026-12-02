@@ -803,7 +803,7 @@ async function route(
 
     // Record list route (sync routes removed - use dedicated endpoints)
     case url.pathname === '/api/records/list':
-      response = await handleRecordsList(request, env);
+      response = await handleRecordsList(request, env, ctx);
       break;
 
     // Reading routes (read positions)

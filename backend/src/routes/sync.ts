@@ -11,6 +11,15 @@ import {
   type AtmosphereSyncResult,
 } from '../services/atmosphere-subscription-sync';
 import { createQueryLedger, D1_QUERIES_PER_INVOCATION } from '../services/document-store';
+import {
+  countUnbackedSubscriptions,
+  readSpaceSyncStatus,
+  sessionMayUseSubscriptionsSpace,
+  subscriptionTarget,
+  type SubscriptionTarget,
+  type SubscriptionsSpaceStatus,
+} from '../services/spaces/subscription-store';
+import { syncSubscriptionsSpace } from '../services/spaces/subscription-space-sync';
 
 /**
  * What a sync request keeps back from the ledger for the D1 work it does outside the
@@ -39,6 +48,13 @@ export interface FullSyncResult {
 
 export interface SyncStatusResponse {
   pdsSyncEnabled: boolean;
+  /** Where the feed list's records go: the public repo, the private space, or nowhere. */
+  target: SubscriptionTarget;
+  /**
+   * The private subscriptions space, while Atmospheric sync is off: whether this
+   * sign-in may use it, and how its last sync went.
+   */
+  space?: SubscriptionsSpaceStatus & { scopeGranted: boolean };
   lastSyncSubscriptions: number | null;
   /**
    * Subscriptions carrying a local edit that hasn't reached the PDS. Zero is the
@@ -69,9 +85,10 @@ export async function handleFullSync(
     });
   }
 
-  // Check if PDS sync is enabled
+  // Records go to the public repo, or (Atmospheric sync off) the private space.
   const settings = await getUserSettings(env, session.did);
-  if (!settings.pdsSyncEnabled) {
+  const target = subscriptionTarget(settings, session);
+  if (!target) {
     return new Response(
       JSON.stringify({
         error: 'PDS sync is not enabled',
@@ -95,7 +112,10 @@ export async function handleFullSync(
     // one another's spend — sized apart, a large restore plus a graph import would
     // go over D1's per-invocation ceiling.
     const ledger = createQueryLedger(D1_QUERIES_PER_INVOCATION - SYNC_QUERY_RESERVE);
-    const subResult = await syncSubscriptions(session, env, sessionId, ledger);
+    const subResult =
+      target === 'space'
+        ? await syncSubscriptionsSpace(session, env, sessionId, ledger)
+        : await syncSubscriptions(session, env, sessionId, ledger);
     result.subscriptions = subResult;
 
     if (subResult.success) {
@@ -114,7 +134,13 @@ export async function handleFullSync(
 
     // Reconcile standard.site follows ↔ Skyreader. This rides the same
     // Atmospheric-sync switch (the graph edges are the public mirror), so it
-    // always runs while PDS sync is on — no separate opt-in.
+    // always runs while PDS sync is on — no separate opt-in — and never for the
+    // private space.
+    if (target === 'space') {
+      return new Response(JSON.stringify(result), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const atmoResult = await reconcileAtmosphereSubscriptions(session, env, ctx, ledger);
     result.atmosphere = atmoResult;
     if (atmoResult.hasMore) {
@@ -163,9 +189,10 @@ export async function handleSyncSubscriptions(
     });
   }
 
-  // Check if PDS sync is enabled
+  // Records go to the public repo, or (Atmospheric sync off) the private space.
   const settings = await getUserSettings(env, session.did);
-  if (!settings.pdsSyncEnabled) {
+  const target = subscriptionTarget(settings, session);
+  if (!target) {
     return new Response(
       JSON.stringify({
         error: 'PDS sync is not enabled',
@@ -180,12 +207,11 @@ export async function handleSyncSubscriptions(
 
   try {
     const sessionId = getSessionIdFromRequest(request) ?? undefined;
-    const result = await syncSubscriptions(
-      session,
-      env,
-      sessionId,
-      createQueryLedger(D1_QUERIES_PER_INVOCATION - SYNC_QUERY_RESERVE)
-    );
+    const ledger = createQueryLedger(D1_QUERIES_PER_INVOCATION - SYNC_QUERY_RESERVE);
+    const result =
+      target === 'space'
+        ? await syncSubscriptionsSpace(session, env, sessionId, ledger)
+        : await syncSubscriptions(session, env, sessionId, ledger);
 
     if (result.success) {
       await updateSyncTimestamp(env, session.did, 'subscriptions');
@@ -222,12 +248,27 @@ export async function handleSyncStatus(request: Request, env: Env): Promise<Resp
   try {
     const settings = await getUserSettings(env, session.did);
 
+    const target = subscriptionTarget(settings, session);
     const response: SyncStatusResponse = {
       pdsSyncEnabled: settings.pdsSyncEnabled,
+      target,
       lastSyncSubscriptions: settings.lastPdsSyncSubscriptions,
-      pendingSubscriptions: settings.pdsSyncEnabled
-        ? await countDirtySubscriptions(env, session.did)
-        : 0,
+      // For the space, also the feeds it doesn't hold yet: a list moved there
+      // from Skyreader alone owes it every feed, flagged or not.
+      pendingSubscriptions:
+        target === 'space'
+          ? await countUnbackedSubscriptions(env, session.did)
+          : target
+            ? await countDirtySubscriptions(env, session.did)
+            : 0,
+      ...(settings.pdsSyncEnabled
+        ? {}
+        : {
+            space: {
+              ...(await readSpaceSyncStatus(env, session.did)),
+              scopeGranted: sessionMayUseSubscriptionsSpace(session),
+            },
+          }),
     };
 
     return new Response(JSON.stringify(response), {

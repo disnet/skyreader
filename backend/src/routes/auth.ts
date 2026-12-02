@@ -32,7 +32,7 @@ import {
   PCKT_SCOPES,
   OFFPRINT_SCOPES,
   ALL_POSSIBLE_SCOPES,
-  SAVED_SPACE_SCOPE,
+  SPACE_SCOPES,
   buildRequestedScopes,
   clientMetadataScopes,
   isScopeFeature,
@@ -310,7 +310,7 @@ interface AuthorizationParams {
   replaceSessionId?: string;
   frameRelayHash?: string;
   frameBindingHash?: string;
-  // Leave out the saved-space scope: the auth server already refused it.
+  // Leave out the space scopes: the auth server already refused it.
   omitSavedSpace?: boolean;
 }
 
@@ -326,11 +326,17 @@ function markSpacesUnavailable(returnUrl: string): string {
   return `${path}${joiner}spaces=unavailable${hash ? `#${hash}` : ''}`;
 }
 
-function withoutScope(scopes: string, scope: string): string {
+/** `scopes` without the given space scopes (by default, all of SPACE_SCOPES). */
+function withoutSpaces(scopes: string, spaces: readonly string[] = SPACE_SCOPES): string {
   return scopes
     .split(' ')
-    .filter((s) => s !== scope)
+    .filter((s) => !spaces.includes(s))
     .join(' ');
+}
+
+/** The space scopes whose type a refusal names: the type sits between `space:` and `?`. */
+function namedSpaces(errorText: string): string[] {
+  return SPACE_SCOPES.filter((scope) => errorText.includes(scope.slice(6, scope.indexOf('?'))));
 }
 
 // Start an authorization: PKCE + state, then a PAR (authenticated with a client
@@ -361,10 +367,10 @@ async function buildAuthorizationUrl(
 
   const featureList = [...features];
   let requestedScopes = buildRequestedScopes(env, featureList);
-  // Set when the authorization goes ahead without the saved-space scope.
+  // Set when the authorization goes ahead without the space scopes.
   let spaceDropped = false;
   if (omitSavedSpace) {
-    requestedScopes = withoutScope(requestedScopes, SAVED_SPACE_SCOPE);
+    requestedScopes = withoutSpaces(requestedScopes);
     spaceDropped = true;
   }
 
@@ -434,20 +440,29 @@ async function buildAuthorizationUrl(
 
     let par = await pushAuthorizationRequest(requestedScopes);
 
-    // The saved-space scope names a space type the auth server resolves from its
-    // published declaration; a server that can't (the lexicon host is down, or
-    // it has no Spaces) mustn't keep the reader out, so sign in without it. When
-    // the refusal names the space, drop it first, keeping any permission sets.
-    const dropSpace = async () => {
-      const withoutSpace = withoutScope(requestedScopes, SAVED_SPACE_SCOPE);
+    // The space scopes name space types the auth server resolves from its
+    // published declarations; a server that can't (the lexicon host is down, or
+    // it has no Spaces) mustn't keep the reader out, so sign in without them. When
+    // the refusal names a space, drop them first, keeping any permission sets.
+    // Each space type is published on its own, so a refusal naming one drops
+    // just that one first: a new type that doesn't resolve yet mustn't cost the
+    // reader the space that does. Past that, every space goes.
+    const dropped: string[] = [];
+    const dropSpace = async (spaces: readonly string[] = SPACE_SCOPES) => {
+      const withoutSpace = withoutSpaces(requestedScopes, spaces);
       if (withoutSpace === requestedScopes) return;
-      console.warn('PAR rejected the scope, asking without the saved-space:', refusal(par));
+      console.warn('PAR rejected the scope, asking without the spaces:', refusal(par));
       requestedScopes = withoutSpace;
       spaceDropped = true;
+      dropped.push(...spaces);
       par = await pushAuthorizationRequest(requestedScopes);
     };
     if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
-      await dropSpace();
+      const named = namedSpaces(par.errorText);
+      if (named.length > 0 && named.length < SPACE_SCOPES.length) await dropSpace(named);
+      if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
+        await dropSpace();
+      }
     }
 
     // A PDS answers invalid_scope when it can't resolve an included permission
@@ -456,7 +471,7 @@ async function buildAuthorizationUrl(
     // sign-in, so without this one app's outage would lock its users out of
     // Skyreader. The granular form asks for the same access without any set.
     const granular = buildRequestedScopes({ ...env, OAUTH_PERMISSION_SETS: 'false' }, featureList);
-    const granularScopes = spaceDropped ? withoutScope(granular, SAVED_SPACE_SCOPE) : granular;
+    const granularScopes = withoutSpaces(granular, dropped);
     if (!par.ok && par.errorText.includes('invalid_scope') && granularScopes !== requestedScopes) {
       console.warn('PAR rejected the permission sets, asking for granular scopes:', par.errorText);
       requestedScopes = granularScopes;
@@ -471,8 +486,8 @@ async function buildAuthorizationUrl(
   } else {
     // Direct authorization request (fallback for servers without a PAR endpoint).
     // A refusal here comes back at the callback, past any retry, so this path
-    // leaves out the saved-space scope rather than risk the whole sign-in on it.
-    requestedScopes = withoutScope(requestedScopes, SAVED_SPACE_SCOPE);
+    // leaves out the space scopes rather than risk the whole sign-in on it.
+    requestedScopes = withoutSpaces(requestedScopes);
     spaceDropped = true;
     const params = new URLSearchParams({
       client_id: clientId,
@@ -778,13 +793,13 @@ export async function handleAuthCallback(
           : '/';
         return Response.redirect(`${oauthState.frontendUrl}${returnUrl}`);
       }
-      // The auth server may resolve the saved-space type only at the consent
+      // The auth server may resolve the space types only at the consent
       // step, past the PAR's retry, and refuse it here. Start again without it
       // rather than fail the sign-in (or upgrade) over the space.
       if (
         oauthState &&
         error === 'invalid_scope' &&
-        oauthState.scope?.split(' ').includes(SAVED_SPACE_SCOPE)
+        oauthState.scope?.split(' ').some((s) => SPACE_SCOPES.includes(s))
       ) {
         try {
           await deleteOAuthState(env, state);
@@ -807,10 +822,10 @@ export async function handleAuthCallback(
             frameBindingHash: oauthState.frameBindingHash,
             omitSavedSpace: true,
           });
-          console.warn('Authorization refused the saved-space scope, asking without it');
+          console.warn('Authorization refused the space scopes, asking without it');
           return Response.redirect(authUrl);
         } catch (retryError) {
-          console.error('Retry without the saved-space failed:', retryError);
+          console.error('Retry without the spaces failed:', retryError);
         }
       }
       if (oauthState?.did) {
@@ -1086,12 +1101,10 @@ export async function handleAuthCallback(
     // Create session
     // Use scope from token response if provided, otherwise use what we requested.
     // The response carries permission sets already expanded to granular scopes.
-    // The metadata ceiling, as a last resort, without the saved-space: nothing
+    // The metadata ceiling, as a last resort, without the spaces: nothing
     // says that was granted, and claiming it would start a mirror that can't write.
     const grantedScopes =
-      tokenData.scope ||
-      oauthState.scope ||
-      withoutScope(clientMetadataScopes(env), SAVED_SPACE_SCOPE);
+      tokenData.scope || oauthState.scope || withoutSpaces(clientMetadataScopes(env));
 
     const sessionId = generateRandomString(32);
     const session: Session = {

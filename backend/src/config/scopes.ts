@@ -9,7 +9,14 @@ import {
   SITE_STANDARD_AUTH_FULL,
   USERINPUT_AUTH_BASIC,
 } from './external-permission-sets';
-import { SAVED_COLLECTION, SAVED_SPACE_SKEY, SAVED_SPACE_TYPE } from '../services/spaces/refs';
+import {
+  SAVED_COLLECTION,
+  SAVED_SPACE_SKEY,
+  SAVED_SPACE_TYPE,
+  SUBSCRIPTIONS_COLLECTION,
+  SUBSCRIPTIONS_SPACE_SKEY,
+  SUBSCRIPTIONS_SPACE_TYPE,
+} from '../services/spaces/refs';
 
 // Granular scopes for Skyreader's custom lexicons
 // Requests write access only to app.skyreader.* record collections.
@@ -303,6 +310,17 @@ type ScopeEnv = { OAUTH_PERMISSION_SETS?: string };
  */
 export const SAVED_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&manage=create`;
 
+/**
+ * The subscriptions space: the reader's feed list, kept privately for readers
+ * with Atmospheric sync off (services/spaces/subscription-store.ts). Same shape
+ * and same fallbacks as SAVED_SPACE_SCOPE; its declaration is
+ * `lexicons/app/skyreader/space/subscriptions.json`.
+ */
+export const SUBSCRIPTIONS_SPACE_SCOPE = `space:${SUBSCRIPTIONS_SPACE_TYPE}?skey=${SUBSCRIPTIONS_SPACE_SKEY}&collection=${SUBSCRIPTIONS_COLLECTION}&manage=create`;
+
+/** Every space scope sign-in asks for. A refused sign-in drops them all together. */
+export const SPACE_SCOPES = [SAVED_SPACE_SCOPE, SUBSCRIPTIONS_SPACE_SCOPE];
+
 // Skyreader's own collections, granular form. The permission set expands to
 // exactly these (kept in sync by test/oauth-scopes.spec.ts).
 export const SKYREADER_REPO_SCOPES = [
@@ -324,7 +342,7 @@ export function baseScopes(env: ScopeEnv): string[] {
     ...ATMOSPHERE_SCOPES,
     ...STANDARD_RECOMMEND_SCOPES,
     ...AT_INTENT_SCOPES,
-    SAVED_SPACE_SCOPE,
+    ...SPACE_SCOPES,
   ];
 }
 
@@ -353,6 +371,6 @@ export function clientMetadataScopes(env: ScopeEnv): string {
           USERINPUT_PERMISSION_SET_SCOPE,
         ]
       : []),
-    SAVED_SPACE_SCOPE,
+    ...SPACE_SCOPES,
   ].join(' ');
 }

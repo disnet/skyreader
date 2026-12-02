@@ -33,6 +33,20 @@ export const SAVED_COLLECTION = 'app.skyreader.feed.saved';
  */
 export const SAVED_SPACE_PERMISSION_SET = 'app.skyreader.space.savedAccess';
 
+/**
+ * The subscriptions space: the reader's feed list, kept privately for readers
+ * with Atmospheric sync off (services/spaces/subscription-store.ts). Same
+ * collection the public sync writes, in a space of its own.
+ */
+export const SUBSCRIPTIONS_SPACE_TYPE = 'app.skyreader.space.subscriptions';
+export const SUBSCRIPTIONS_SPACE_SKEY = 'self';
+export const SUBSCRIPTIONS_COLLECTION = 'app.skyreader.feed.subscription';
+
+/** The subscriptions space owned by (and hosted for) `did`. */
+export function subscriptionsSpaceRef(did: string): string {
+  return formatSpaceRef(did, SUBSCRIPTIONS_SPACE_TYPE, SUBSCRIPTIONS_SPACE_SKEY);
+}
+
 /** What tells a space URI apart from a public `at://` one. */
 export const SPACE_URI_PREFIX = 'at:space/';
 
