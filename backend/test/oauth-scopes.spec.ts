@@ -19,6 +19,7 @@ import {
   type ScopeFeature,
 } from '../src/config/scopes';
 import { grantedFeatures, grantsScopes } from '../src/services/scope-check';
+import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
 import { hasRequiredScopes } from '../src/routes/auth';
 
 const SETS_ON = { OAUTH_PERMISSION_SETS: 'true' };
@@ -98,6 +99,22 @@ describe("other apps' permission sets", () => {
 });
 
 describe('grantsScopes', () => {
+  it("matches a space scope the PDS returned with self resolved to the reader's DID", () => {
+    const did = 'did:plc:abc';
+    const resolved = SAVED_SPACE_SCOPE.replace('space:*?', `space:*?authority=${did}&`);
+    expect(grantsScopes(`atproto ${resolved}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
+    expect(grantsScopes(`atproto ${SAVED_SPACE_SCOPE}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
+    // Someone else's space, a narrower grant, another collection: not covered.
+    const other = SAVED_SPACE_SCOPE.replace('space:*?', 'space:*?authority=did:plc:zzz&');
+    expect(grantsScopes(other, [SAVED_SPACE_SCOPE], did)).toBe(false);
+    expect(grantsScopes(resolved.replace('&manage=delete', ''), [SAVED_SPACE_SCOPE], did)).toBe(
+      false
+    );
+    expect(
+      grantsScopes(resolved.replace('feed.saved', 'feed.other'), [SAVED_SPACE_SCOPE], did)
+    ).toBe(false);
+  });
+
   it('accepts the expanded permission-set form for granular requirements', () => {
     const granted = ['atproto', ...expandedSet].join(' ');
     expect(hasRequiredScopes(granted)).toBe(true);

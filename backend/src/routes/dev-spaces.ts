@@ -25,6 +25,7 @@
 
 import type { Env, Session } from '../types';
 import { grantsScopes } from '../services/scope-check';
+import { getUserSettings } from './settings';
 import { SAVED_SPACE_SCOPE } from '../config/scopes';
 import { diffSavedRecords } from '../services/spaces/record';
 import { SAVED_COLLECTION } from '../services/spaces/refs';
@@ -231,13 +232,19 @@ export async function handleSpacesBackfill(
   if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
   // A pass writes with this scope; a reader who signed in before the spike's
   // flag was on hasn't granted it, and a pass started for them could only fail.
-  const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE]);
+  const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did);
   if (scopeGranted) {
     // A GET starts the reader's first pass if none has ever run (a reader who
     // just allowed the scope from Settings has saves the live mirror never saw),
     // and is a no-op after that; a POST starts a new pass over whatever ran.
     const post = request.method === 'POST';
-    await startSpacesBackfill(env, session.did, Date.now(), { restart: post, firstOnly: !post });
+    // Saves backed by Semble or Margin aren't mirrored, and the row is hidden
+    // for those readers, so a load doesn't start (or create) a space for them.
+    const native =
+      post || (await getUserSettings(env, session.did)).backing.provider === 'skyreader';
+    if (native) {
+      await startSpacesBackfill(env, session.did, Date.now(), { restart: post, firstOnly: !post });
+    }
   }
   const [backfill, counts] = await Promise.all([
     spacesBackfillStatus(env, session.did),

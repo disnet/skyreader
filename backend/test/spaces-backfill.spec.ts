@@ -193,7 +193,9 @@ describe('spaces backfill', () => {
     expect(body).toMatchObject({ backfill: null, total: 2, backedUp: 0, scopeGranted: false });
     expect(sent).toHaveLength(0);
 
-    const granted = { did: DID, grantedScopes: `atproto ${SAVED_SPACE_SCOPE}` } as Session;
+    // What the PDS sends back: `self` resolved to the reader's DID.
+    const resolved = SAVED_SPACE_SCOPE.replace('space:*?', `space:*?authority=${DID}&`);
+    const granted = { did: DID, grantedScopes: `atproto ${resolved}` } as Session;
     body = (await (await handleSpacesBackfill(get(), ON, granted)).json()) as Record<
       string,
       unknown

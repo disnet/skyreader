@@ -47,8 +47,59 @@ function expandLocalIncludes(scopes: string[]): string[] {
   });
 }
 
-/** True when `granted` (a space-separated scope string) covers every scope in `required`. */
-export function grantsScopes(granted: string | undefined | null, required: string[]): boolean {
+interface SpaceScope {
+  type: string;
+  authority: string;
+  skey: string | null;
+  collections: string[];
+  manage: string[];
+}
+
+/**
+ * A `space:` scope (atproto Spaces alpha), which @atproto/oauth-scopes doesn't
+ * parse yet. The PDS answers a request for `authority=self` (or none, which
+ * means self) with the reader's DID written in, so `space:*?skey=self&…` comes
+ * back as `space:*?authority=did:plc:…&skey=self&…`; an exact string match
+ * never succeeds.
+ */
+function parseSpaceScope(scope: string): SpaceScope | null {
+  const match = /^space:([^?]*)(?:\?(.*))?$/.exec(scope);
+  if (!match) return null;
+  const params = new URLSearchParams(match[2] ?? '');
+  return {
+    type: match[1] || '*',
+    authority: params.get('authority') ?? 'self',
+    skey: params.get('skey'),
+    collections: params.getAll('collection'),
+    manage: params.getAll('manage'),
+  };
+}
+
+function spaceCovers(granted: SpaceScope, required: SpaceScope, did?: string): boolean {
+  if (granted.type !== '*' && granted.type !== required.type) return false;
+  if (required.authority === 'self') {
+    // Self, or the DID the PDS wrote in for it: the reader's own, when known.
+    const own = granted.authority === 'self' || (did ? granted.authority === did : true);
+    if (!own) return false;
+  } else if (granted.authority !== required.authority) {
+    return false;
+  }
+  if (granted.skey !== null && granted.skey !== required.skey) return false;
+  // No collection or manage listed grants none of them, so each must be named.
+  if (!required.collections.every((c) => granted.collections.includes(c))) return false;
+  return required.manage.every((m) => granted.manage.includes(m));
+}
+
+/**
+ * True when `granted` (a space-separated scope string) covers every scope in
+ * `required`. `did` is the session's account, which a `space:` scope's `self`
+ * authority stands for.
+ */
+export function grantsScopes(
+  granted: string | undefined | null,
+  required: string[],
+  did?: string
+): boolean {
   if (!granted) return false;
   const grantedList = expandLocalIncludes(granted.split(' ').filter(Boolean));
   const grantedSet = new Set(grantedList);
@@ -56,6 +107,14 @@ export function grantsScopes(granted: string | undefined | null, required: strin
 
   return required.every((scope) => {
     if (grantedSet.has(scope)) return true;
+
+    const space = parseSpaceScope(scope);
+    if (space) {
+      return grantedList.some((g) => {
+        const grantedSpace = parseSpaceScope(g);
+        return grantedSpace !== null && spaceCovers(grantedSpace, space, did);
+      });
+    }
 
     const repo = RepoPermission.fromString(scope);
     if (repo) {

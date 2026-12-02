@@ -313,7 +313,7 @@ export async function runSpacesBackfill(
 
 async function liveDeps(env: Env, did: string): Promise<BackfillDeps> {
   const session = await getBackgroundSession(env, did, (granted) =>
-    grantsScopes(granted, [SAVED_SPACE_SCOPE])
+    grantsScopes(granted, [SAVED_SPACE_SCOPE], did)
   );
   if (!session) throw new Error('no session with the space scope');
   const pds = createPDSClient(session);
