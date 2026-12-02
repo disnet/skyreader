@@ -29,7 +29,8 @@ for (const viewport of [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 393, height: 852 },
 ]) {
-  for (const scheme of ['light', 'dark'] as const) {
+  // Dark only adds screenshots, so it runs only when they're wanted.
+  for (const scheme of SHOTS ? (['light', 'dark'] as const) : (['light'] as const)) {
     test(`a long Show more stays compact (${viewport.name}, ${scheme})`, async ({
       authedPage,
       testUser,
@@ -77,6 +78,8 @@ for (const viewport of [
         });
       await next.click();
       await expect(adds).toHaveCount(12);
+      // Focus lands on the first lane opened, not wherever the button was.
+      await expect(adds.nth(6)).toBeFocused();
       // Adding one pulls the next into its place rather than shrinking the batch.
       await more.getByRole('button', { name: 'Add The Open Web to Home' }).click();
       await expect(adds).toHaveCount(12);

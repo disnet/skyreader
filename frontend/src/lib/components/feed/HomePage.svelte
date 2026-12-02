@@ -23,7 +23,7 @@
   // (Customize; see utils/homeLayout.ts).
   // Reuses the saved-list reader stack so a tile opens the same in-app reader as
   // everywhere else.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { browser } from '$app/environment';
   import {
     readHomeSnapshot,
@@ -856,6 +856,15 @@
   let moreVisible = $derived(moreSections.slice(0, moreShown));
   let moreLeft = $derived(moreSections.length - moreVisible.length);
 
+  // Focus moves to the first lane opened: the button pressed may be gone (the
+  // last batch), and the new lanes are what the reader asked to see.
+  async function showNextMore() {
+    const first = moreShown;
+    moreShown += MORE_BATCH;
+    await tick();
+    document.querySelectorAll<HTMLElement>('#home-more-sections .more-add')[first]?.focus();
+  }
+
   let customizeOpen = $state(false);
 
   // Every layout write also forgets deleted channels and collections (see
@@ -1520,14 +1529,14 @@
                 <button
                   type="button"
                   class="more-toggle more-next"
-                  onclick={() => (moreShown += MORE_BATCH)}
+                  onclick={showNextMore}
                 >
                   <span class="more-title">
                     Show {Math.min(moreLeft, MORE_BATCH)} more
                     <Icon name="chevron-down" size={16} />
                   </span>
                   <span class="more-names"
-                    >{moreSectionsPreview(moreSections.slice(moreShown).map((o) => o.label))}</span
+                    >{moreSectionsPreview(moreSections.slice(moreShown, moreShown + MORE_BATCH).map((o) => o.label))}</span
                   >
                 </button>
               {/if}
