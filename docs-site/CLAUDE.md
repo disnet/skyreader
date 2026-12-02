@@ -61,7 +61,8 @@ plus:
   - **Saves are never published to the PDS.** They are private unless the user backs them with
     Semble or Margin, which makes the whole Library (their saves) a public collection. Where the
     reader's PDS has Spaces, Skyreader also keeps a **private Atmospheric backup** there (each
-    link, its title and when it was saved, in a space only they and apps they allow can read).
+    save's link, title, author, description, picture and when it was saved, in a space only they
+    and apps they allow can read; other apps' changes there come back into Skyreader).
     Call it private; never call it public or say saves are on the PDS for anyone to see.
 - **Docs ride feature PRs.** A behavior change and its doc change belong in the same PR. When a
   feature described here changes, update the page in the same commit.

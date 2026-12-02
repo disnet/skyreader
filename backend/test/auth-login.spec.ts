@@ -423,6 +423,39 @@ describe('progressive scope requests', () => {
     expect(state?.scope).toBe(parBodies[1].get('scope'));
   });
 
+  it('drops only the saved-space, keeping the permission sets, when the refusal names it', async () => {
+    const setsOn = { ...env, OAUTH_PERMISSION_SETS: 'true' };
+    unresolvable = [SAVED_SPACE_SCOPE];
+    const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`, {}, setsOn);
+    expect(response.status).toBe(200);
+    expect(parBodies).toHaveLength(2);
+    const scope = requestedScope();
+    expect(scope).toContain('include:app.skyreader.authFull');
+    expect(scope).not.toContain(SAVED_SPACE_SCOPE);
+  });
+
+  it('tells Settings when an upgrade had to go without the saved-space', async () => {
+    await seedUser(null);
+    await env.DB.prepare(
+      `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token, dpop_private_key, expires_at, granted_scopes)
+       VALUES (?, ?, ?, 'https://pds.example.com', 'tok', 'rtok', ?, ?, 'atproto')`
+    )
+      .bind(SESSION, TEST_DID, TEST_HANDLE, JSON.stringify({ kty: 'EC' }), Date.now() + 3_600_000)
+      .run();
+    unresolvable = [SAVED_SPACE_SCOPE];
+
+    const response = await call('/api/auth/upgrade', {
+      method: 'POST',
+      headers: { Cookie: `session_id=${SESSION}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ features: [], returnUrl: '/settings' }),
+    });
+    expect(response.status).toBe(200);
+    const state = await env.DB.prepare('SELECT return_url FROM oauth_state').first<{
+      return_url: string;
+    }>();
+    expect(state?.return_url).toBe('/settings?spaces=unavailable');
+  });
+
   it('requires a session to upgrade', async () => {
     const response = await call('/api/auth/upgrade', {
       method: 'POST',

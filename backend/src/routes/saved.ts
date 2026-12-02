@@ -691,7 +691,7 @@ async function handleUrlSave(
     })
   );
 
-  // Spike: same best-effort space mirror as the metadata path. See mirror.ts.
+  // The same best-effort space mirror as the metadata path. See mirror.ts.
   ctx.waitUntil(mirrorSaveToSpace(env, session, body.rkey));
 
   return new Response(

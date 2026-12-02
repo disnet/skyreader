@@ -8,6 +8,7 @@ import {
   handleAuthMe,
   handleAuthUpgrade,
   handleClientMetadata,
+  isLocalhostRequest,
 } from './routes/auth';
 import {
   handleV2FeedFetch,
@@ -892,9 +893,11 @@ async function route(
       response = await handleRecommends(request, env);
       break;
 
-    // atproto Spaces: read-back diff of the saved-space mirror against D1
-    // (routes/dev-spaces.ts). The reader's own data only.
-    case url.pathname === '/api/dev/spaces/saved-diff' && request.method === 'GET':
+    // atproto Spaces diagnostic (routes/dev-spaces.ts), local dev only: the
+    // read-back diff of the saved-space mirror against D1.
+    case url.pathname === '/api/dev/spaces/saved-diff' &&
+      isLocalhostRequest(url) &&
+      request.method === 'GET':
       if (!session) return unauthorizedResponse(headers);
       response = await handleSpacesSavedDiff(env, session);
       break;
@@ -907,9 +910,11 @@ async function route(
       response = await handleSpacesBackfill(request, env, session);
       break;
 
-    // atproto Spaces, "a true second client": read the saved-space back
-    // through a space credential, the way another app has to.
-    case url.pathname === '/api/dev/spaces/credential-read' && request.method === 'GET':
+    // atproto Spaces diagnostic, local dev only: "a true second client", reading
+    // the saved-space back through a space credential, the way another app has to.
+    case url.pathname === '/api/dev/spaces/credential-read' &&
+      isLocalhostRequest(url) &&
+      request.method === 'GET':
       if (!session) return unauthorizedResponse(headers);
       response = await handleSpacesCredentialRead(request, env, session);
       break;

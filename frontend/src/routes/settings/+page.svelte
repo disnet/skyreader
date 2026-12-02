@@ -262,8 +262,12 @@
   let spaceBackupError = $state<string | null>(null);
   // Only the newest answer lands, so a slow first load can't undo a restart.
   let spaceBackupRequest = 0;
+  // Back from an Allow whose sign-in had to leave the permission out.
+  const spaceBackupRefused =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
   const spaceBackupStatus = $derived(
-    spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt) : null
+    spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt, spaceBackupRefused) : null
   );
 
   async function loadSpaceBackup() {

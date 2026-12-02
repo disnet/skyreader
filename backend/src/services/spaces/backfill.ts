@@ -1,4 +1,4 @@
-// atproto Spaces spike: bring a reader's whole Saved list into their personal
+// atproto Spaces: bring a reader's whole Saved list into their personal
 // saved-space, and repair drift, as a queued job paced to their PDS's write
 // budget (migrations/0131). The live mirror (mirror.ts) only writes the save in
 // front of it, so without this a reader's existing saves never reach the space,

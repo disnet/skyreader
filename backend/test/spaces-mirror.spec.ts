@@ -100,6 +100,18 @@ describe('spaces mirror — scope gate', () => {
     expect(spacesWarnings(warn).length).toBeGreaterThan(0);
   });
 
+  it('serves the diagnostic routes on localhost only', async () => {
+    await reset();
+    for (const path of ['/api/dev/spaces/saved-diff', '/api/dev/spaces/credential-read']) {
+      const res = await call(
+        new IncomingRequest(`https://api.skyreader.example${path}`, {
+          headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
+        })
+      );
+      expect(res.status).toBe(404);
+    }
+  });
+
   it('counts a session granted the wildcard space type the dev spike asked for', () => {
     const wildcard = 'space:*?skey=self&collection=app.skyreader.feed.saved&manage=create';
     expect(mirror.sessionMayUseSpace({ did: DID, grantedScopes: `atproto ${wildcard}` })).toBe(

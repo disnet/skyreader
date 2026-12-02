@@ -65,7 +65,7 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   don't _lead_ with it — lead with the Atmosphere/portability idea. **Accuracy note:** saves are
   canonical in **D1**. Skyreader writes no `app.skyreader.feed.saved` record to the reader's
   _public_ repo (that export, and the firehose import that mirrored it back, were removed — see
-  `backend/src/routes/saved.ts`). It does mirror each save's metadata (link, title, when) into the
+  `backend/src/routes/saved.ts`). It does mirror each save's metadata (link, title, author, description, image, when) into the
   reader's **private atproto space** (`backend/src/services/spaces/`), for readers who granted the
   space scope and whose PDS has Spaces: readable only by them and apps they allow, not public. The `pds_sync_enabled` flag now governs **subscriptions only** (plus
   the standard.site follow-graph mirror that rides the same switch); it has nothing to do with saves.
