@@ -12,10 +12,11 @@
  * `experiments/spaces-saves/second-client.mjs`, which plays the other app.
  *
  * `GET /api/dev/spaces/backfill` reports how many of the reader's saves are in
- * the space (what Settings shows) and their backfill pass (the paced
- * job that brings their whole Saved list into the space, services/spaces/
- * backfill.ts), and `POST` starts a new one: a scan of the space, then writes of
- * whatever's missing or stale. The first mirrored save starts one on its own.
+ * the space (what Settings shows), whether their session may write to it, and
+ * their backfill pass (the paced job that brings their whole Saved list into
+ * the space, services/spaces/backfill.ts). It starts the first pass if none has
+ * run, and `POST` starts a new one: a scan of the space, then writes of
+ * whatever's missing or stale. The first mirrored save also starts one.
  *
  * The routes are mounted only when `SPACES_SAVES_ENABLED === 'true'`, a var that
  * exists in `.dev.vars` and nowhere in `wrangler.toml` — so in production the
@@ -231,8 +232,13 @@ export async function handleSpacesBackfill(
   // A pass writes with this scope; a reader who signed in before the spike's
   // flag was on hasn't granted it, and a pass started for them could only fail.
   const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE]);
-  if (request.method === 'POST' && scopeGranted) {
-    await startSpacesBackfill(env, session.did, Date.now(), { restart: true });
+  if (scopeGranted) {
+    // A GET starts the reader's first pass if none has run (a reader who just
+    // allowed the scope from Settings has saves the live mirror never saw), and
+    // is a no-op after that; a POST starts a new pass over whatever ran before.
+    await startSpacesBackfill(env, session.did, Date.now(), {
+      restart: request.method === 'POST',
+    });
   }
   const [backfill, counts] = await Promise.all([
     spacesBackfillStatus(env, session.did),

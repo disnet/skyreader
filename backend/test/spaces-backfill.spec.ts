@@ -16,6 +16,9 @@ import { SpaceXrpcError } from '../src/services/spaces/transport';
 import { savedRowToSpaceRecord } from '../src/services/spaces/record';
 import { recordCid, type CborValue } from '../src/services/archive/dag-cbor';
 import type { PdsRateLimit } from '../src/services/pds-client';
+import { handleSpacesBackfill } from '../src/routes/dev-spaces';
+import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
+import type { Session } from '../src/types';
 
 // The saved-space backfill: a paced chain of jobs that brings a reader's whole
 // Saved list into their space (scan, then write), spending at most half the
@@ -177,6 +180,30 @@ describe('spaces backfill', () => {
       .bind(DID)
       .run();
     expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3, excluded: 1 });
+  });
+
+  it('Settings: starts the first pass once the scope is granted, and only then', async () => {
+    await addSaves(2);
+    const get = () => new Request('https://x/api/dev/spaces/backfill');
+    const without = { did: DID, grantedScopes: 'atproto' } as Session;
+    let body = (await (await handleSpacesBackfill(get(), ON, without)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({ backfill: null, total: 2, backedUp: 0, scopeGranted: false });
+    expect(sent).toHaveLength(0);
+
+    const granted = { did: DID, grantedScopes: `atproto ${SAVED_SPACE_SCOPE}` } as Session;
+    body = (await (await handleSpacesBackfill(get(), ON, granted)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(body.scopeGranted).toBe(true);
+    expect(body.backfill).toMatchObject({ phase: 'scan', finishedAt: null });
+    expect(sent).toHaveLength(1);
+    // A second load leaves the running pass alone.
+    await handleSpacesBackfill(get(), ON, granted);
+    expect(sent).toHaveLength(1);
   });
 
   it('a second pass over an up-to-date space writes nothing', async () => {

@@ -151,8 +151,9 @@ describe('spaceBackupLine', () => {
         now
       )
     ).toEqual({
-      text: 'Skyreader needs your permission to keep this backup. Sign out and back in to allow it.',
-      action: null,
+      text: 'Skyreader needs your permission to keep this backup.',
+      action: 'Allow',
+      grant: true,
     });
   });
 

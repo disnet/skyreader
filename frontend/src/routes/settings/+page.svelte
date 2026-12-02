@@ -1705,8 +1705,14 @@
               <div class="button-row">
                 <button
                   class="btn btn-secondary"
-                  disabled={spaceBackupBusy}
-                  onclick={restartSpaceBackup}
+                  disabled={spaceBackupBusy || auth.grantingPermissions}
+                  onclick={() =>
+                    spaceBackupStatus?.grant
+                      ? // Re-asks for the sign-in permissions, which include the
+                        // space's while the spike's flag is on; back here after,
+                        // where loading the row starts the first pass.
+                        auth.grantPermissions([], '/settings')
+                      : restartSpaceBackup()}
                 >
                   {spaceBackupStatus.action}
                 </button>

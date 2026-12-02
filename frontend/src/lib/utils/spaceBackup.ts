@@ -31,6 +31,8 @@ export interface SpaceBackupLine {
   text: string;
   /** label for a button that starts a new pass, when one would help */
   action: string | null;
+  /** the button asks for the space permission instead (a sign-in upgrade) */
+  grant?: boolean;
 }
 
 function saves(n: number): string {
@@ -55,8 +57,9 @@ function statusLine(status: SpaceBackup, now: Date): SpaceBackupLine {
   }
   if (!scopeGranted) {
     return {
-      text: 'Skyreader needs your permission to keep this backup. Sign out and back in to allow it.',
-      action: null,
+      text: 'Skyreader needs your permission to keep this backup.',
+      action: 'Allow',
+      grant: true,
     };
   }
   if (total === 0) {
