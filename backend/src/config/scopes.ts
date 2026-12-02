@@ -9,7 +9,7 @@ import {
   SITE_STANDARD_AUTH_FULL,
   USERINPUT_AUTH_BASIC,
 } from './external-permission-sets';
-import { SAVED_COLLECTION, SAVED_SPACE_SKEY } from '../services/spaces/refs';
+import { SAVED_COLLECTION, SAVED_SPACE_SKEY, SAVED_SPACE_TYPE } from '../services/spaces/refs';
 
 // Granular scopes for Skyreader's custom lexicons
 // Requests write access only to app.skyreader.* record collections.
@@ -282,34 +282,26 @@ export function usePermissionSets(env: { OAUTH_PERMISSION_SETS?: string }): bool
   return env.OAUTH_PERMISSION_SETS === 'true';
 }
 
-type ScopeEnv = { OAUTH_PERMISSION_SETS?: string; SPACES_SAVES_ENABLED?: string };
+type ScopeEnv = { OAUTH_PERMISSION_SETS?: string };
 
 /**
- * Access to the reader's personal saved-space, for the dev-only atproto Spaces
- * spike (services/spaces/). Requested only while SPACES_SAVES_ENABLED is set,
- * which exists in .dev.vars and nowhere in wrangler.toml, so deployed scopes are
- * unchanged.
+ * Access to the reader's personal saved-space (services/spaces/): the private
+ * copy of their saves on their PDS. Part of every sign-in.
  *
- * The space type is a wildcard on purpose. The alpha auth server resolves every
- * concrete type in a `space:` scope (directly or via an `include:` set) to a
- * published `type: "space"` lexicon and fails the authorization with "Unable to
- * retrieve space declarations" when it can't; `app.skyreader.space.saved` isn't
- * published, and `*` skips the lookup. Writes stay pinned to the saved collection
- * and the authority defaults to the reader (`self`); only reads widen to the
- * reader's other `self`-keyed spaces. The declaration is
- * `lexicons/app/skyreader/space/saved.json`; once it's published (the lexicons
- * workflow, after the `_lexicon.space.skyreader.app` DNS record exists) this can
- * name SAVED_SPACE_TYPE again, and the consent screen stops saying "all spaces".
+ * Names the space type, whose declaration is published
+ * (`lexicons/app/skyreader/space/saved.json`, via the lexicons workflow), so the
+ * consent screen shows "Skyreader saves" rather than "All spaces you own". An
+ * auth server resolves that declaration at sign-in; one that can't answers
+ * `invalid_scope`, and `buildAuthorizationUrl` then signs the reader in without
+ * this scope rather than not at all. Writes are pinned to the saved collection,
+ * and the authority defaults to the reader (`self`).
  *
  * `manage=create` only: Skyreader creates the saved-space and never changes its
  * policy or deletes it, so it doesn't ask to ("Update spaces", "Delete spaces"
- * on the consent screen). A session granted all three still covers this.
+ * on the consent screen). A session granted all three still covers this, as
+ * does one granted the wildcard type (`space:*`) the dev-only spike asked for.
  */
-export const SAVED_SPACE_SCOPE = `space:*?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&manage=create`;
-
-function spaceScopes(env: ScopeEnv): string[] {
-  return env.SPACES_SAVES_ENABLED === 'true' ? [SAVED_SPACE_SCOPE] : [];
-}
+export const SAVED_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&manage=create`;
 
 // Skyreader's own collections, granular form. The permission set expands to
 // exactly these (kept in sync by test/oauth-scopes.spec.ts).
@@ -332,7 +324,7 @@ export function baseScopes(env: ScopeEnv): string[] {
     ...ATMOSPHERE_SCOPES,
     ...STANDARD_RECOMMEND_SCOPES,
     ...AT_INTENT_SCOPES,
-    ...spaceScopes(env),
+    SAVED_SPACE_SCOPE,
   ];
 }
 
@@ -361,6 +353,6 @@ export function clientMetadataScopes(env: ScopeEnv): string {
           USERINPUT_PERMISSION_SET_SCOPE,
         ]
       : []),
-    ...spaceScopes(env),
+    SAVED_SPACE_SCOPE,
   ].join(' ');
 }

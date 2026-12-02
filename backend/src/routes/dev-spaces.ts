@@ -17,10 +17,6 @@
  * the space, services/spaces/backfill.ts). It starts the first pass if none has
  * run, and `POST` starts a new one: a scan of the space, then writes of
  * whatever's missing or stale. The first mirrored save also starts one.
- *
- * The routes are mounted only when `SPACES_SAVES_ENABLED === 'true'`, a var that
- * exists in `.dev.vars` and nowhere in `wrangler.toml` — so in production the
- * path doesn't resolve at all.
  */
 
 import type { Env, Session } from '../types';
@@ -39,7 +35,6 @@ import {
   readSavedRowsForSpace,
   resolveSavedSpace,
   spacesClientForSession,
-  spacesSavesEnabled,
 } from '../services/spaces/mirror';
 
 import {
@@ -56,16 +51,11 @@ function json(body: unknown, status = 200): Response {
 }
 
 export async function handleSpacesSavedDiff(env: Env, session: Session): Promise<Response> {
-  if (!spacesSavesEnabled(env)) {
-    return json({ error: 'Not found' }, 404);
-  }
-
   // A GET only reads: probe for the space, never create it.
   const client = spacesClientForSession(session);
   const { space, status } = await resolveSavedSpace(session, client, { create: false });
   if (!space) {
-    // The honest answer for every production PDS today, and the one a developer
-    // pointed at bsky.social should see rather than an empty diff that looks fine.
+    // The answer a PDS without Spaces gets, rather than an empty diff that looks fine.
     // A failed probe says nothing about the space, so it isn't reported as absent.
     const message: Record<Exclude<typeof status, 'available'>, string> = {
       missing: 'No Skyreader saved-space exists yet — save an article first.',
@@ -165,8 +155,6 @@ export async function handleSpacesCredentialRead(
   env: Env,
   session: Session
 ): Promise<Response> {
-  if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
-
   const client = spacesClientForSession(session);
   const { space, status } = await resolveSavedSpace(session, client, { create: false });
   if (!space) return unavailable(status);
@@ -224,26 +212,35 @@ export async function handleSpacesCredentialRead(
   return json({ ...report, ok: true });
 }
 
+/** How long a running pass is left alone before a POST may start it over. */
+const RESTART_COOLDOWN_MS = 10 * 60_000;
+
 export async function handleSpacesBackfill(
   request: Request,
   env: Env,
   session: Session
 ): Promise<Response> {
-  if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
-  // A pass writes with this scope; a reader who signed in before the spike's
-  // flag was on hasn't granted it, and a pass started for them could only fail.
+  // A pass writes with this scope; a reader who signed in before sign-in asked
+  // for it hasn't granted it, and a pass started for them could only fail.
   const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did);
   if (scopeGranted) {
     // A GET starts the reader's first pass if none has ever run (a reader who
     // just allowed the scope from Settings has saves the live mirror never saw),
     // and is a no-op after that; a POST starts a new pass over whatever ran.
-    const post = request.method === 'POST';
     // Saves backed by Semble or Margin aren't mirrored, and the row is hidden
-    // for those readers, so a load doesn't start (or create) a space for them.
-    const native =
-      post || (await getUserSettings(env, session.did)).backing.provider === 'skyreader';
+    // for those readers, so neither starts (or creates) a space for them.
+    const native = (await getUserSettings(env, session.did)).backing.provider === 'skyreader';
+    let restart = request.method === 'POST';
+    if (native && restart) {
+      // A restart throws away the running pass's progress, so one started in
+      // the last few minutes is left to run rather than started over.
+      const current = await spacesBackfillStatus(env, session.did);
+      if (current && current.finishedAt === null && !current.stalled) {
+        restart = Date.now() - current.startedAt >= RESTART_COOLDOWN_MS;
+      }
+    }
     if (native) {
-      await startSpacesBackfill(env, session.did, Date.now(), { restart: post, firstOnly: !post });
+      await startSpacesBackfill(env, session.did, Date.now(), { restart, firstOnly: !restart });
     }
   }
   const [backfill, counts] = await Promise.all([

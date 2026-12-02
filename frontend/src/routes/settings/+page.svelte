@@ -254,16 +254,20 @@
   // Saves are public once a foreign-collection backing engine (Semble/Margin) is on.
   const savesPublic = $derived(backing.provider !== 'skyreader');
 
-  // atproto Spaces spike: the private backup of saves into the reader's space.
-  // Null (no row) unless the spike's flag is on for this backend.
+  // atproto Spaces: the private backup of saves into the reader's space.
+  // Null (no row) until its status loads.
   let spaceBackup = $state<SpaceBackup | null>(null);
   let spaceBackupAt = $state(new Date());
   let spaceBackupBusy = $state(false);
   let spaceBackupError = $state<string | null>(null);
   // Only the newest answer lands, so a slow first load can't undo a restart.
   let spaceBackupRequest = 0;
+  // Back from an Allow whose sign-in had to leave the permission out.
+  const spaceBackupRefused =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
   const spaceBackupStatus = $derived(
-    spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt) : null
+    spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt, spaceBackupRefused) : null
   );
 
   async function loadSpaceBackup() {
@@ -1709,8 +1713,8 @@
                   onclick={() =>
                     spaceBackupStatus?.grant
                       ? // Re-asks for the sign-in permissions, which include the
-                        // space's while the spike's flag is on; back here after,
-                        // where loading the row starts the first pass.
+                        // space's; back here after, where loading the row starts
+                        // the first pass.
                         auth.grantPermissions([])
                       : restartSpaceBackup()}
                 >

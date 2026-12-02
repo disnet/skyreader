@@ -1,4 +1,4 @@
-// The Settings row for the atproto Spaces spike (docs/plans/SPACES_SAVES_SPIKE.md):
+// The Settings row for the private Atmospheric backup (docs/plans/SPACES_SAVES_SPIKE.md):
 // how much of the reader's Saved list is in their private space on their PDS.
 // Pure, so the copy is tested without the page.
 import { formatResumeAt } from './backingExport';
@@ -44,8 +44,16 @@ function saves(n: number): string {
   return `${n.toLocaleString()} ${n === 1 ? 'save' : 'saves'}`;
 }
 
-export function spaceBackupLine(status: SpaceBackup, now = new Date()): SpaceBackupLine {
-  const line = statusLine(status, now);
+/**
+ * `refused`: the reader just tried to allow the backup and their PDS's sign-in
+ * left the permission out (Skyreader then signs them in without it).
+ */
+export function spaceBackupLine(
+  status: SpaceBackup,
+  now = new Date(),
+  refused = false
+): SpaceBackupLine {
+  const line = statusLine(status, now, refused);
   if (status.excluded > 0 && status.scopeGranted && status.backfill?.lastError !== 'unsupported') {
     const n = status.excluded;
     line.text += ` ${saves(n)} kept from an earlier Semble or Margin backup ${n === 1 ? "isn't" : "aren't"} included.`;
@@ -53,9 +61,16 @@ export function spaceBackupLine(status: SpaceBackup, now = new Date()): SpaceBac
   return line;
 }
 
-function statusLine(status: SpaceBackup, now: Date): SpaceBackupLine {
+function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBackupLine {
   const { backfill, total, backedUp, scopeGranted } = status;
   const missing = Math.max(0, total - backedUp);
+  if (!scopeGranted && refused) {
+    return {
+      text: "Your PDS doesn't support private backups yet.",
+      action: 'Try again',
+      grant: true,
+    };
+  }
   if (!scopeGranted) {
     return {
       text: 'Skyreader needs your permission to keep this backup.',

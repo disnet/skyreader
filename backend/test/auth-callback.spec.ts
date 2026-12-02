@@ -2,6 +2,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
 import { storeOAuthState } from '../src/services/oauth';
+import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -385,6 +386,57 @@ describe('auth callback after a permission upgrade', () => {
       .bind(TEST_DID)
       .first<{ oauth_features: string }>();
     expect(user?.oauth_features).toBe('semble');
+  });
+
+  it('starts the upgrade again without the saved-space when consent refuses it', async () => {
+    const SPACE_STATE = 'space-upgrade-state-12345678';
+    await storeOAuthState(env, SPACE_STATE, {
+      codeVerifier: 'test-code-verifier-value',
+      did: TEST_DID,
+      handle: TEST_HANDLE,
+      pdsUrl: 'https://pds.example.com',
+      authServer: 'https://bsky.social',
+      returnUrl: '/settings',
+      frontendUrl: env.FRONTEND_URL,
+      replaceSessionId: OLD_SESSION,
+      scope: `atproto repo:app.skyreader.feed.subscription ${SAVED_SPACE_SCOPE}`,
+    });
+    const parScopes: string[] = [];
+    const fetchBefore = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockImplementation(async (url: string | URL, init?: RequestInit) => {
+      if (url.toString().includes('/oauth/par')) {
+        parScopes.push(new URLSearchParams(init?.body as string).get('scope') ?? '');
+        return {
+          ok: true,
+          status: 201,
+          headers: new Headers(),
+          json: async () => ({ request_uri: 'urn:ietf:params:oauth:request_uri:retry' }),
+          text: async () => '',
+        };
+      }
+      return (fetchBefore as typeof fetch)(url, init);
+    });
+
+    const request = new IncomingRequest(
+      `http://localhost/api/auth/callback?error=invalid_scope&state=${SPACE_STATE}`
+    );
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(request, env, ctx);
+    await waitOnExecutionContext(ctx);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toContain('request_uri=');
+    expect(parScopes).toHaveLength(1);
+    expect(parScopes[0].split(' ')).not.toContain(SAVED_SPACE_SCOPE);
+    expect(parScopes[0].split(' ')).toContain('atproto');
+
+    const states = await env.DB.prepare(
+      'SELECT state, return_url, replace_session_id FROM oauth_state'
+    ).all<{ state: string; return_url: string; replace_session_id: string }>();
+    expect(states.results.map((r) => r.state)).not.toContain(SPACE_STATE);
+    const retry = states.results.find((r) => r.state !== UPGRADE_STATE);
+    expect(retry?.return_url).toBe('/settings?spaces=unavailable');
+    expect(retry?.replace_session_id).toBe(OLD_SESSION);
   });
 
   it('sends a reader who declines back to where they asked from, still signed in', async () => {

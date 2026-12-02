@@ -179,4 +179,17 @@ describe('spaceBackupLine', () => {
       ).action
     ).toBeNull();
   });
+
+  it('says the PDS left the permission out when an Allow came back without it', () => {
+    const line = spaceBackupLine(
+      { backfill: null, total: 3, backedUp: 0, excluded: 0, scopeGranted: false },
+      new Date(),
+      true
+    );
+    expect(line).toEqual({
+      text: "Your PDS doesn't support private backups yet.",
+      action: 'Try again',
+      grant: true,
+    });
+  });
 });

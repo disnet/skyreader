@@ -491,8 +491,8 @@ async function handleMetadataSave(
     })
   );
 
-  // Spike: project the save into the user's personal atproto Space. Flag-gated
-  // (SPACES_SAVES_ENABLED), best-effort, never awaited — D1 above is the save.
+  // Project the save into the reader's private atproto space, when their session
+  // granted it. Best-effort, never awaited — D1 above is the save.
   ctx.waitUntil(mirrorSaveToSpace(env, session, body.rkey));
 
   return new Response(
@@ -691,7 +691,7 @@ async function handleUrlSave(
     })
   );
 
-  // Spike: same best-effort space mirror as the metadata path. See mirror.ts.
+  // The same best-effort space mirror as the metadata path. See mirror.ts.
   ctx.waitUntil(mirrorSaveToSpace(env, session, body.rkey));
 
   return new Response(

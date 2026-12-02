@@ -5,24 +5,24 @@ description: What Skyreader stores, where it lives, and exactly what is public.
 
 The short version: **your reading is private to you by default.** A few things are public, or can be made public, so they're portable across the Atmosphere.
 
-Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Saves are different: Skyreader doesn't store them on your PDS. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
+Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Saves are different: your PDS can keep a private copy of them that only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
 
 ## At a glance
 
-| What                      | Where it lives                                 | Visibility                                      |
-| ------------------------- | ---------------------------------------------- | ----------------------------------------------- |
-| Read state                | Skyreader's servers + your devices             | Private                                         |
-| Subscriptions             | Skyreader's servers (+ your PDS if you opt in) | Private; public if Atmospheric sync is on       |
-| Saved articles            | Skyreader's servers + your devices             | Private; public if backed by Semble or Margin   |
-| Uploaded PDFs and EPUBs   | Skyreader's servers                            | Private, even when your saves are backed        |
-| Newsletters               | Skyreader's servers                            | Private                                         |
-| Search and saved searches | Skyreader's servers                            | Private                                         |
-| Highlights and notes      | Skyreader's servers + your devices             | Private; a highlight you publish is public      |
-| Shared links (linkblog)   | Your PDS                                       | Always public                                   |
-| Recommends                | Your PDS                                       | Always public                                   |
-| Reading rooms             | Your PDS (joins); Skyreader's servers (reads)  | Joining is public; reads are an anonymous count |
-| Links from your follows   | Skyreader's servers, for a week                | Private                                         |
-| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)        | Private                                         |
+| What                      | Where it lives                                                     | Visibility                                      |
+| ------------------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
+| Read state                | Skyreader's servers + your devices                                 | Private                                         |
+| Subscriptions             | Skyreader's servers (+ your PDS if you opt in)                     | Private; public if Atmospheric sync is on       |
+| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS) | Private; public if backed by Semble or Margin   |
+| Uploaded PDFs and EPUBs   | Skyreader's servers                                                | Private, even when your saves are backed        |
+| Newsletters               | Skyreader's servers                                                | Private                                         |
+| Search and saved searches | Skyreader's servers                                                | Private                                         |
+| Highlights and notes      | Skyreader's servers + your devices                                 | Private; a highlight you publish is public      |
+| Shared links (linkblog)   | Your PDS                                                           | Always public                                   |
+| Recommends                | Your PDS                                                           | Always public                                   |
+| Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                      | Joining is public; reads are an anonymous count |
+| Links from your follows   | Skyreader's servers, for a week                                    | Private                                         |
+| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                            | Private                                         |
 
 ## Subscriptions and Atmospheric sync
 
@@ -54,7 +54,11 @@ Skyreader judges from the link alone, so it can miss one. If a private link does
 
 ## Saved articles
 
-Saves live on Skyreader, private to you. They are **not** stored on your PDS. The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
+Saves live on Skyreader, private to you. They are **not** published to your PDS.
+
+If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your saves there, in a space only you, and apps you allow, can read. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text, highlights and notes stay on Skyreader. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is in it. If you signed in before Skyreader asked for this, the row there asks you to allow it.
+
+The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
 
 The one way a save becomes public is choosing it: backing your Library with **Semble or Margin** (**Settings → Library & privacy → Saved articles**) turns the list into a public collection in that app. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
 

@@ -27,10 +27,9 @@ export const SAVED_SPACE_SKEY = 'self';
 export const SAVED_COLLECTION = 'app.skyreader.feed.saved';
 
 /**
- * OAuth permission set that would be requested (as `include:<nsid>`) to get space
- * access for a real user. Not requested: it isn't published, so the spike asks for
- * the equivalent bare `space:` scope instead (SAVED_SPACE_SCOPE in
- * `config/scopes.ts`). See the risks section of the spike memo.
+ * OAuth permission set that could be requested (as `include:<nsid>`) for space
+ * access. Not requested: sign-in asks for the equivalent bare `space:` scope
+ * instead (SAVED_SPACE_SCOPE in `config/scopes.ts`).
  */
 export const SAVED_SPACE_PERMISSION_SET = 'app.skyreader.space.savedAccess';
 

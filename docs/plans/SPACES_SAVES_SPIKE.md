@@ -1,7 +1,8 @@
 # Spike: saved articles on atproto Spaces
 
-**Status:** spike, flag-gated off. Not a decision to ship.
-**Flag:** `SPACES_SAVES_ENABLED` (`.dev.vars` only — absent from `wrangler.toml`).
+**Status:** on. The `SPACES_SAVES_ENABLED` dev flag was removed after the Spaces
+public beta (Dec 1): every sign-in asks for the saved-space scope, and the mirror
+runs for each session that granted it. The memo below is the spike's record.
 **Protocol findings:** [`experiments/spaces-saves/FINDINGS.md`](../../experiments/spaces-saves/FINDINGS.md)
 
 ## Why
@@ -184,8 +185,8 @@ design, so the space would look broken).
 1. Run a spaces PDS: `docker run -p 2583:2583 ghcr.io/bluesky-social/atproto:pds-spaces-alpha`.
 2. `cd experiments/spaces-saves && SPACES_PDS_URL=http://localhost:2583 npm run lifecycle`
    — 15/15 is the gate. If the outsider is _not_ denied, stop the spike.
-3. Add `SPACES_SAVES_ENABLED=true` to `backend/.dev.vars`, point a session at the
-   spaces PDS, and `./scripts/dev-local.sh`.
+3. Point a session at the spaces PDS and `./scripts/dev-local.sh` (the
+   diagnostic routes below answer on localhost only).
 4. Save an article in the reader; delete another.
 5. `GET /api/dev/spaces/saved-diff` → `inSync: true`.
 6. Read the same record back with the Phase 0 script's credential path — a second
