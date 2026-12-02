@@ -155,7 +155,7 @@
     min-width: 0;
   }
 
-  /* The ask: a flat tinted panel like FollowsIntro. It sits in the page as a
+  /* The ask: a flat tinted panel like LinkblogIntro. It sits in the page as a
      standing question, it doesn't float over it. */
   .invite {
     display: flex;

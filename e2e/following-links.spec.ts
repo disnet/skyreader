@@ -91,7 +91,10 @@ test.describe('From your follows', () => {
     ).toHaveCount(1);
   });
 
-  test('asks once, in Everything, whether to add them there', async ({ authedPage, testUser }) => {
+  test('stays out of Everything until Manage Sources turns it on', async ({
+    authedPage,
+    testUser,
+  }) => {
     await seedFollowLinks(testUser, [
       {
         url: 'https://example.com/everything',
@@ -101,33 +104,33 @@ test.describe('From your follows', () => {
       },
     ]);
 
+    // Off by default, and Everything doesn't ask.
+    const answered = authedPage.waitForResponse(
+      (r) => r.url().includes('/api/v2/following-links') && !r.url().includes('/settings') && r.ok()
+    );
     await authedPage.goto('/feeds');
-    const intro = authedPage.locator('section.follows-intro');
-    await expect(intro).toBeVisible({ timeout: 15_000 });
+    await answered;
+    await expect(authedPage.getByText('Links from people you follow')).toHaveCount(0);
     await expect(authedPage.getByText('Everything Piece')).toHaveCount(0);
 
-    const saved = authedPage.waitForResponse(
+    // Manage Sources turns it on.
+    await authedPage.goto('/sources#follows');
+    const toggle = authedPage.getByRole('checkbox', { name: 'Show them in Everything too' });
+    await expect(toggle).not.toBeChecked({ timeout: 15_000 });
+    const on = authedPage.waitForResponse(
       (r) => r.url().includes('/api/v2/following-links/settings') && r.ok()
     );
-    await intro.getByRole('button', { name: 'Add them to Everything' }).click();
-    await saved;
-    await expect(intro).toHaveCount(0);
-    await expect(authedPage.locator('.article-list .article-title')).toHaveText([
-      'Everything Piece',
-    ]);
-
-    // Answered for the account: not asked again, and still on after a reload.
-    await authedPage.reload();
+    await toggle.check();
+    await on;
+    await authedPage.goto('/feeds');
     await expect(authedPage.locator('.article-list .article-title')).toHaveText(
       ['Everything Piece'],
       { timeout: 15_000 }
     );
-    await expect(intro).toHaveCount(0);
 
-    // Manage Sources turns it back off.
+    // And back off.
     await authedPage.goto('/sources#follows');
-    const toggle = authedPage.getByRole('checkbox', { name: 'Show them in Everything too' });
-    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeChecked({ timeout: 15_000 });
     const off = authedPage.waitForResponse(
       (r) => r.url().includes('/api/v2/following-links/settings') && r.ok()
     );
@@ -135,7 +138,6 @@ test.describe('From your follows', () => {
     await off;
     await authedPage.goto('/feeds');
     await expect(authedPage.getByText('Everything Piece')).toHaveCount(0);
-    await expect(intro).toHaveCount(0);
   });
 
   test('puts the most-shared links on Home', async ({ authedPage, testUser }) => {

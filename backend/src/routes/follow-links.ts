@@ -71,8 +71,8 @@ export async function handleGetFollowLinks(
   // Not a 403: the surface's empty state IS the permission prompt, and a 403
   // scope_upgrade_required would also raise the app-wide "log in again" banner
   // on every load of the page for anyone who hasn't opted in.
-  // Answered with or without the permission: the first-run question in
-  // Everything is asked before it's granted.
+  // Answered with or without the permission: the settings are the reader's
+  // whether or not it's been granted yet.
   const { inEverything, allLinks } = await readFollowLinksSettings(env, session.did);
   if (!hasRequiredScopes(session.grantedScopes, FOLLOWS_LINKS_ACCESS_SCOPES)) {
     return json({ scopeRequired: true, inEverything, allLinks, links: [], sync: null });

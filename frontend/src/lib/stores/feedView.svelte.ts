@@ -940,7 +940,7 @@ function createFeedViewStore() {
   // Derived: whether follows links are shown. They're a source like any other
   // (see utils/sourceFilter.ts): an include filter shows them by naming them, an
   // exclude filter unless it names them, and Everything only when the reader has
-  // said yes (see FOLLOWS_SOURCE_KEY). A category, being a set of subscriptions,
+  // turned it on in Manage Sources (see FOLLOWS_SOURCE_KEY). A category, being a set of subscriptions,
   // never does.
   let showFollowLinks = $derived.by((): boolean => {
     const fv = matchFilter;

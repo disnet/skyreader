@@ -95,7 +95,7 @@ export interface FollowLinksSync {
 }
 
 export interface FollowLinksSettings {
-  /** Whether follows links show in Everything; null = never asked. */
+  /** Whether follows links show in Everything; null = never set, which reads as off. */
   inEverything: boolean | null;
   /** The river shows every link, newest first, instead of the week's most-shared. */
   allLinks: boolean;

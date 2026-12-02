@@ -13,8 +13,6 @@ On a new account, **Home** asks first. Under **See what people you follow are sh
 
 If you were already reading on Skyreader, find **New: links from people you follow** under **Show more** at the bottom of **Home**. **Allow access** works the same way. **Add to Home** keeps the lane on Home, and **Not now** puts it back under **Show more**.
 
-The first time you open **Everything**, a box at the top asks whether to add your follows' links there. **Add them to Everything** turns it on; **Not now** leaves Everything as it is. You're only asked once.
-
 You can also go to **Manage Sources** and find **Links from people you follow**. Skyreader asks to read your Bluesky Following timeline. Choose **Allow**, confirm on your account provider's page, and you come back still signed in. You only do this once.
 
 However you allow it, Skyreader makes the **From your follows** channel for you. Delete it and it stays gone.
@@ -45,7 +43,7 @@ By default you get the week's most-shared links, up to 60. If you follow a lot o
 
 ## Everything and other channels
 
-Your follows' links show in **Everything** only if you said yes to that. Change it any time with **Show them in Everything too** on **Manage Sources**. They never add to your unread counts.
+Your follows' links stay in their own channel and don't show in **Everything** unless you want them there. To mix them in, check **Show them in Everything too** under **Links from people you follow** on **Manage Sources**; uncheck it to take them out again. They never add to your unread counts.
 
 In any view, **People you follow** is a row in the **Sources** filter under **From Bluesky**, next to your likes and bookmarks. Check it to add their links, uncheck it to leave them out, or choose **only** to see just them.
 

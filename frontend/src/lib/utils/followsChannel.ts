@@ -84,7 +84,7 @@ export async function completeFollowsGrant(): Promise<void> {
 /**
  * Ask for the getTimeline permission (progressive scopes: the reader stays
  * signed in). By default the grant comes back to /following, which opens the
- * channel; Everything's first-run question brings you back to Everything.
+ * channel; Home's asks bring you back to Home.
  * Wherever it lands, completeFollowsGrant makes the channel.
  */
 export async function grantFollowsAccess(returnUrl: string = FOLLOWING_PATH): Promise<void> {
