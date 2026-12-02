@@ -101,15 +101,21 @@ describe("other apps' permission sets", () => {
 describe('grantsScopes', () => {
   it("matches a space scope the PDS returned with self resolved to the reader's DID", () => {
     const did = 'did:plc:abc';
-    const resolved = SAVED_SPACE_SCOPE.replace('space:*?', `space:*?authority=${did}&`);
+    const resolved = SAVED_SPACE_SCOPE.replace('?', `?authority=${did}&`);
     expect(grantsScopes(`atproto ${resolved}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
     expect(grantsScopes(`atproto ${SAVED_SPACE_SCOPE}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
+    // The wildcard type the dev-only spike asked for still covers the named one.
+    const wildcard = SAVED_SPACE_SCOPE.replace(/^space:[^?]+/, 'space:*');
+    expect(grantsScopes(`atproto ${wildcard}`, [SAVED_SPACE_SCOPE], did)).toBe(true);
+    // Another space type doesn't.
+    const otherType = SAVED_SPACE_SCOPE.replace(/^space:[^?]+/, 'space:app.example.space');
+    expect(grantsScopes(`atproto ${otherType}`, [SAVED_SPACE_SCOPE], did)).toBe(false);
     // A grant from before the scope dropped manage=update and manage=delete still covers it.
     expect(
       grantsScopes(`atproto ${resolved}&manage=update&manage=delete`, [SAVED_SPACE_SCOPE], did)
     ).toBe(true);
     // Someone else's space, a narrower grant, another collection: not covered.
-    const other = SAVED_SPACE_SCOPE.replace('space:*?', 'space:*?authority=did:plc:zzz&');
+    const other = SAVED_SPACE_SCOPE.replace('?', '?authority=did:plc:zzz&');
     expect(grantsScopes(other, [SAVED_SPACE_SCOPE], did)).toBe(false);
     expect(grantsScopes(resolved.replace('&manage=create', ''), [SAVED_SPACE_SCOPE], did)).toBe(
       false

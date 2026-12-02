@@ -32,6 +32,7 @@ import {
   PCKT_SCOPES,
   OFFPRINT_SCOPES,
   ALL_POSSIBLE_SCOPES,
+  SAVED_SPACE_SCOPE,
   buildRequestedScopes,
   clientMetadataScopes,
   isScopeFeature,
@@ -313,6 +314,13 @@ interface AuthorizationParams {
 
 type ParResult = { ok: true; requestUri: string } | { ok: false; errorText: string };
 
+function withoutScope(scopes: string, scope: string): string {
+  return scopes
+    .split(' ')
+    .filter((s) => s !== scope)
+    .join(' ');
+}
+
 // Start an authorization: PKCE + state, then a PAR (authenticated with a client
 // assertion when confidential), or a direct authorization URL when the server
 // has no PAR endpoint. Shared by sign-in and by
@@ -420,6 +428,19 @@ async function buildAuthorizationUrl(
       console.warn('PAR rejected the permission sets, asking for granular scopes:', par.errorText);
       requestedScopes = granularScopes;
       par = await pushAuthorizationRequest(requestedScopes);
+    }
+
+    // The saved-space scope names a space type the auth server resolves from its
+    // published declaration; a server that can't (the lexicon host is down, or
+    // it has no Spaces) mustn't keep the reader out. Sign in without it: the
+    // Settings row asks again later.
+    if (!par.ok && par.errorText.includes('invalid_scope')) {
+      const withoutSpace = withoutScope(requestedScopes, SAVED_SPACE_SCOPE);
+      if (withoutSpace !== requestedScopes) {
+        console.warn('PAR rejected the scope, asking without the saved-space:', par.errorText);
+        requestedScopes = withoutSpace;
+        par = await pushAuthorizationRequest(requestedScopes);
+      }
     }
 
     if (!par.ok) throw new Error(`PAR request failed: ${par.errorText}`);

@@ -26,7 +26,7 @@ since Obsidian installs plugins from a repository whose root holds `manifest.jso
 
 A reading app that helps you make sense of what you read. It brings everything you follow — RSS, newsletters, social posts, YouTube, the Atmosphere — into one calm place, gives you a focused surface to read and annotate it, and helps it become understanding through highlights, margin notes, a linkblog, and integrations with sensemaking tools (Semble, Margin).
 
-It's built on the AT Protocol (Bluesky): subscriptions, saved articles, and shares can sync to the user's Personal Data Server (PDS), so a reader's reading life is portable and outlives any one app. That ownership is the **foundation, not the headline** — lead with reading, not protocol jargon. Read state lives server-side in D1, not the PDS — and so do saves, which live only in D1 (optionally also in a Semble/Margin collection via external backing; Skyreader writes no `app.skyreader.feed.saved` PDS record — see the Copy & Voice accuracy note below). Features offline support (PWA + IndexedDB), real-time updates, and calm social sharing via linkblogs.
+It's built on the AT Protocol (Bluesky): subscriptions, saved articles, and shares can sync to the user's Personal Data Server (PDS), so a reader's reading life is portable and outlives any one app. That ownership is the **foundation, not the headline** — lead with reading, not protocol jargon. Read state lives server-side in D1, not the PDS — and so do saves, which are canonical in D1 (optionally also in a Semble/Margin collection via external backing, and mirrored as metadata into a _private_ atproto space on the reader's PDS; Skyreader writes no public `app.skyreader.feed.saved` record — see the Copy & Voice accuracy note below). Features offline support (PWA + IndexedDB), real-time updates, and calm social sharing via linkblogs.
 
 ## Design Context
 
@@ -62,16 +62,19 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   user's **atproto PDS**, making it backed up, portable to any Atmospheric app, and
   **publicly visible**. Always surface the public-visibility tradeoff.
 - `PDS` is fine as a concrete noun once the framing is established (e.g. "stored on your PDS"), but
-  don't _lead_ with it — lead with the Atmosphere/portability idea. **Accuracy note:** saves live
-  **only in D1**. Skyreader no longer writes any `app.skyreader.feed.saved` record to the PDS (that
-  export, and the firehose import that mirrored it back, were removed — see
-  `backend/src/routes/saved.ts`). The `pds_sync_enabled` flag now governs **subscriptions only** (plus
+  don't _lead_ with it — lead with the Atmosphere/portability idea. **Accuracy note:** saves are
+  canonical in **D1**. Skyreader writes no `app.skyreader.feed.saved` record to the reader's
+  _public_ repo (that export, and the firehose import that mirrored it back, were removed — see
+  `backend/src/routes/saved.ts`). It does mirror each save's metadata (link, title, when) into the
+  reader's **private atproto space** (`backend/src/services/spaces/`), for readers who granted the
+  space scope and whose PDS has Spaces: readable only by them and apps they allow, not public. The `pds_sync_enabled` flag now governs **subscriptions only** (plus
   the standard.site follow-graph mirror that rides the same switch); it has nothing to do with saves.
-  The one way a save becomes portable is **external backing**: turning on a Semble or Margin backup
+  The one way a save becomes _public_ is **external backing**: turning on a Semble or Margin backup
   engine makes the user's whole Saved list _be_ a public foreign collection (see
-  [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)). So in copy: saves are private to
-  Skyreader unless the user backs them with Semble/Margin, which is public. Never say saves live on
-  the PDS.
+  [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)). So in copy: saves are private
+  unless the user backs them with Semble/Margin, which is public. The space copy is the **private
+  Atmospheric backup**: say it's private, and never say saves are published to the PDS or are
+  public there.
 - Keep the voice **calm, terse, reading-first** (per PRODUCT.md). Prefer one short clause over a
   paragraph; let the user act, don't oversell.
 
@@ -293,11 +296,10 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
 - `social/recommend.json` - One-tap public recommendation of an article (any URL)
 - `reading/readAlong.json` - Reading-room join record
 - `authFull.json` - OAuth permission set covering Skyreader's own collections (see `docs/OAUTH_SCOPES.md`)
-- `feed/saved.json` - Saved article record — **metadata only, and not part of the live PDS
-  sync.** It exists for the flag-gated atproto Spaces spike, where it is written into a user's
-  personal _permissioned_ space (never the public repo). Nothing writes it in production; the
-  "saves live only in D1" rule above still holds. See
-  [the spike memo](docs/plans/SPACES_SAVES_SPIKE.md)
-- `space/savedAccess.json` - Permission set for that space (spike; not requested by OAuth)
+- `feed/saved.json` - Saved article record — **metadata only, and not part of the public PDS
+  sync.** Written only into a reader's personal _permissioned_ space (never the public repo), the
+  private Atmospheric backup. See [the spaces memo](docs/plans/SPACES_SAVES_SPIKE.md)
+- `space/saved.json` - The saved-space type's declaration; sign-in's `space:` scope names it
+- `space/savedAccess.json` - Permission set for that space (not requested by OAuth)
 
 Records are synced bidirectionally between the app and user's PDS.

@@ -1,6 +1,7 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
+import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -399,11 +400,27 @@ describe('progressive scope requests', () => {
     expect(state?.scope).toBe(parBodies[1].get('scope'));
   });
 
-  it('does not retry an invalid_scope when nothing was asked for through a set', async () => {
+  it('retries an invalid_scope without a set only by dropping the saved-space', async () => {
     unresolvable = ['repo:app.skyreader.feed.subscription'];
     const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);
     expect(response.status).toBe(500);
-    expect(parBodies).toHaveLength(1);
+    expect(parBodies).toHaveLength(2);
+    expect(parBodies[0].get('scope')?.split(' ')).toContain(SAVED_SPACE_SCOPE);
+    expect(parBodies[1].get('scope')?.split(' ')).not.toContain(SAVED_SPACE_SCOPE);
+  });
+
+  it("signs in without the saved-space when the PDS can't resolve its declaration", async () => {
+    unresolvable = [SAVED_SPACE_SCOPE];
+    const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);
+    expect(response.status).toBe(200);
+    expect(parBodies).toHaveLength(2);
+    const scope = requestedScope();
+    expect(scope).not.toContain(SAVED_SPACE_SCOPE);
+    expect(scope).toContain('repo:app.skyreader.feed.subscription');
+
+    // The callback falls back to the stored scope, so it must be what was asked for.
+    const state = await env.DB.prepare('SELECT scope FROM oauth_state').first<{ scope: string }>();
+    expect(state?.scope).toBe(parBodies[1].get('scope'));
   });
 
   it('requires a session to upgrade', async () => {

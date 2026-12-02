@@ -25,7 +25,6 @@ import type { Session } from '../src/types';
 // space write budget and stopping when the PDS says the budget is low.
 
 const DID = 'did:plc:spacesbackfill';
-const ON = { ...env, SPACES_SAVES_ENABLED: 'true' } as typeof env;
 
 type Sent = { body: { type: string; did: string; token: string; seq: number }; delay?: number };
 let sent: Sent[];
@@ -128,7 +127,7 @@ async function drain(deps: BackfillDeps, maxHops = 50, start = 1_000_000) {
   while (sent.length > 0 && hops < maxHops) {
     const next = sent.shift()!;
     now += (next.delay ?? 0) * 1000;
-    await runSpacesBackfill(ON, next.body, now, deps);
+    await runSpacesBackfill(env, next.body, now, deps);
     hops++;
   }
   return { hops, now };
@@ -158,7 +157,7 @@ describe('spaces backfill', () => {
     space.records.set('3lsave0000001', { cid: 'bafystale', value: {} });
     space.records.set('3lgone0000000', { cid: 'bafygone', value: {} });
 
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null });
 
     expect(space.calls.put).toBe(4);
@@ -184,7 +183,7 @@ describe('spaces backfill', () => {
     await addSaves(4);
     const space = fakeSpace({ refusePutsAfter: 3 });
     expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 0, excluded: 0 });
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null }, 2);
     expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3, excluded: 0 });
     // A save left by a turned-off Semble/Margin backup has no record uri: never mirrored.
@@ -201,7 +200,7 @@ describe('spaces backfill', () => {
     await addSaves(2);
     const get = () => new Request('https://x/api/dev/spaces/backfill');
     const without = { did: DID, grantedScopes: 'atproto' } as Session;
-    let body = (await (await handleSpacesBackfill(get(), ON, without)).json()) as Record<
+    let body = (await (await handleSpacesBackfill(get(), env, without)).json()) as Record<
       string,
       unknown
     >;
@@ -209,9 +208,9 @@ describe('spaces backfill', () => {
     expect(sent).toHaveLength(0);
 
     // What the PDS sends back: `self` resolved to the reader's DID.
-    const resolved = SAVED_SPACE_SCOPE.replace('space:*?', `space:*?authority=${DID}&`);
+    const resolved = SAVED_SPACE_SCOPE.replace('?', `?authority=${DID}&`);
     const granted = { did: DID, grantedScopes: `atproto ${resolved}` } as Session;
-    body = (await (await handleSpacesBackfill(get(), ON, granted)).json()) as Record<
+    body = (await (await handleSpacesBackfill(get(), env, granted)).json()) as Record<
       string,
       unknown
     >;
@@ -222,18 +221,18 @@ describe('spaces backfill', () => {
     await env.DB.prepare('UPDATE spaces_backfill_runs SET next_run_at = 0 WHERE user_did = ?')
       .bind(DID)
       .run();
-    await handleSpacesBackfill(get(), ON, granted);
+    await handleSpacesBackfill(get(), env, granted);
     expect(sent).toHaveLength(1);
   });
 
   it('a second pass over an up-to-date space writes nothing', async () => {
     await addSaves(3);
     const space = fakeSpace();
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null });
     expect(space.calls.put).toBe(3);
 
-    await startSpacesBackfill(ON, DID, 2_000_000, { restart: true });
+    await startSpacesBackfill(env, DID, 2_000_000, { restart: true });
     await drain({ client: space.client, rateLimit: () => null });
     expect(space.calls.put).toBe(3);
   });
@@ -241,7 +240,7 @@ describe('spaces backfill', () => {
   it('keeps to the hourly pace: one hop writes at most 50 records, then waits', async () => {
     await addSaves(120);
     const space = fakeSpace();
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     const deps = { client: space.client, rateLimit: () => null };
     // Scan hop (empty space), then the first write hop.
     await drain(deps, 2);
@@ -263,7 +262,7 @@ describe('spaces backfill', () => {
       remaining: 2000,
       resetAt: 1_000_000 + 600_000,
     };
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     const deps = { client: space.client, rateLimit: () => budget };
     await drain(deps, 2); // scan, then a write hop that writes nothing
     expect(space.calls.put).toBe(0);
@@ -277,7 +276,7 @@ describe('spaces backfill', () => {
   it('stops on a 429 without skipping the refused save', async () => {
     await addSaves(6);
     const space = fakeSpace({ refusePutsAfter: 2 });
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null }, 2);
     expect(space.records.size).toBe(2);
     expect(sent[0].delay).toBe(60); // no budget reported: a minute
@@ -292,7 +291,7 @@ describe('spaces backfill', () => {
   it('backs off when every write fails, instead of skipping past the saves', async () => {
     await addSaves(4);
     const space = fakeSpace({ failPuts: true });
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null }, 2);
     const status = await spacesBackfillStatus(env, DID);
     expect(status!.finishedAt).toBeNull();
@@ -307,36 +306,25 @@ describe('spaces backfill', () => {
   it('ignores a repeated or replaced hop', async () => {
     await addSaves(2);
     const space = fakeSpace();
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     const first = sent[0].body;
-    await runSpacesBackfill(ON, first, 1_000_000, { client: space.client, rateLimit: () => null });
+    await runSpacesBackfill(env, first, 1_000_000, { client: space.client, rateLimit: () => null });
     sent = [];
-    await runSpacesBackfill(ON, first, 1_000_000, { client: space.client, rateLimit: () => null });
+    await runSpacesBackfill(env, first, 1_000_000, { client: space.client, rateLimit: () => null });
     expect(sent).toHaveLength(0);
-    await runSpacesBackfill(ON, { ...first, token: 'other' }, 1_000_000, {
+    await runSpacesBackfill(env, { ...first, token: 'other' }, 1_000_000, {
       client: space.client,
       rateLimit: () => null,
     });
     expect(sent).toHaveLength(0);
-  });
-
-  it('does nothing with the flag off', async () => {
-    await addSaves(2);
-    const space = fakeSpace();
-    await startSpacesBackfill(ON, DID, 1_000_000);
-    await runSpacesBackfill(env, sent[0].body, 1_000_000, {
-      client: space.client,
-      rateLimit: () => null,
-    });
-    expect(space.calls.list + space.calls.put).toBe(0);
   });
 
   it('starts once per reader unless asked to restart', async () => {
-    expect((await startSpacesBackfill(ON, DID, 1_000_000)).started).toBe(true);
-    expect((await startSpacesBackfill(ON, DID, 1_000_100)).started).toBe(false);
+    expect((await startSpacesBackfill(env, DID, 1_000_000)).started).toBe(true);
+    expect((await startSpacesBackfill(env, DID, 1_000_100)).started).toBe(false);
     await drain({ client: fakeSpace().client, rateLimit: () => null });
-    expect((await startSpacesBackfill(ON, DID, 9_000_000)).started).toBe(false);
-    expect((await startSpacesBackfill(ON, DID, 9_000_000, { restart: true })).started).toBe(true);
+    expect((await startSpacesBackfill(env, DID, 9_000_000)).started).toBe(false);
+    expect((await startSpacesBackfill(env, DID, 9_000_000, { restart: true })).started).toBe(true);
   });
 
   it('the first mirrored save starts the backfill, and records what it wrote', async () => {
@@ -350,8 +338,9 @@ describe('spaces backfill', () => {
       refreshToken: 'rtok',
       dpopPrivateKey: '{}',
       expiresAt: Date.now() + 3_600_000,
+      grantedScopes: `atproto ${SAVED_SPACE_SCOPE}`,
     };
-    await mirror.mirrorSaveToSpace(ON, session, '3lsave0000000', space.client);
+    await mirror.mirrorSaveToSpace(env, session, '3lsave0000000', space.client);
     expect(sent.map((s) => s.body.type)).toEqual(['spaces.backfill']);
     // The backfill's scan then finds that record current and writes nothing more.
     await drain({ client: space.client, rateLimit: () => null });
@@ -362,7 +351,7 @@ describe('spaces backfill', () => {
     await addSaves(5);
     const bad = ['3lsave0000001', '3lsave0000003'];
     const space = fakeSpace({ invalid: bad });
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null });
     expect([...space.records.keys()].sort()).toEqual([
       '3lsave0000000',
@@ -382,7 +371,7 @@ describe('spaces backfill', () => {
       // Agreed on once (Skyreader wrote it), and the save since deleted.
       await mirror.noteMirrored(env, DID, rkey, 'bafygone', 'bafygone', 1);
     }
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null });
     expect(space.records.size).toBe(0);
     expect(space.calls.delete).toBe(250);
@@ -411,7 +400,7 @@ describe('spaces backfill', () => {
         .first<{ title: string; url: string; record_uri: string }>();
     }
     async function pass(space: ReturnType<typeof fakeSpace>, at: number) {
-      await startSpacesBackfill(ON, DID, at, { restart: true });
+      await startSpacesBackfill(env, DID, at, { restart: true });
       return drain({ client: space.client, rateLimit: () => null }, 50, at);
     }
 
@@ -591,31 +580,31 @@ describe('spaces backfill', () => {
   });
 
   it('the cron restarts a quiet chain, but not one whose hop is still running', async () => {
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     sent = [];
     const late = 1_000_000 + 20 * 60_000;
     // A hop claimed the run a minute ago and is still inside its lease.
     await env.DB.prepare('UPDATE spaces_backfill_runs SET claimed_at = ? WHERE user_did = ?')
       .bind(late - 60_000, DID)
       .run();
-    expect(await restartStaleSpacesBackfills(ON, late)).toBe(0);
+    expect(await restartStaleSpacesBackfills(env, late)).toBe(0);
     expect(sent).toHaveLength(0);
     // Its lease ran out: it died, so the chain is carried on.
     await env.DB.prepare('UPDATE spaces_backfill_runs SET claimed_at = ? WHERE user_did = ?')
       .bind(late - 16 * 60_000, DID)
       .run();
-    expect(await restartStaleSpacesBackfills(ON, late)).toBe(1);
+    expect(await restartStaleSpacesBackfills(env, late)).toBe(1);
     expect(sent).toHaveLength(1);
     expect(await restartStaleSpacesBackfills(env, late)).toBe(0); // flag off
   });
 
   it('a stalled pass is not started over by the next save', async () => {
-    await startSpacesBackfill(ON, DID, 1_000_000);
+    await startSpacesBackfill(env, DID, 1_000_000);
     await env.DB.prepare('UPDATE spaces_backfill_runs SET stalled = 1 WHERE user_did = ?')
       .bind(DID)
       .run();
-    expect((await startSpacesBackfill(ON, DID, 2_000_000)).started).toBe(false);
-    expect((await startSpacesBackfill(ON, DID, 2_000_000, { restart: true })).started).toBe(true);
+    expect((await startSpacesBackfill(env, DID, 2_000_000)).started).toBe(false);
+    expect((await startSpacesBackfill(env, DID, 2_000_000, { restart: true })).started).toBe(true);
   });
 
   it('the live mirror retracts a save deleted mid-put before any bookkeeping, and tolerates no cid', async () => {
@@ -628,10 +617,11 @@ describe('spaces backfill', () => {
       refreshToken: 'rtok',
       dpopPrivateKey: '{}',
       expiresAt: Date.now() + 3_600_000,
+      grantedScopes: `atproto ${SAVED_SPACE_SCOPE}`,
     };
     await addSaves(1);
     const warn = vi.spyOn(console, 'warn');
-    await mirror.mirrorSaveToSpace(ON, session, '3lsave0000000', space.client);
+    await mirror.mirrorSaveToSpace(env, session, '3lsave0000000', space.client);
     expect(
       warn.mock.calls.filter((c) => String(c[0]).includes('mirrorSaveToSpace failed'))
     ).toEqual([]);
@@ -647,7 +637,7 @@ describe('spaces backfill', () => {
         : read(sql);
     });
     sent = [];
-    await mirror.mirrorSaveToSpace(ON, session, '3lsave0000000', space.client);
+    await mirror.mirrorSaveToSpace(env, session, '3lsave0000000', space.client);
     expect(reads).toBe(1);
     expect(space.calls.delete).toBe(1);
     expect(sent).toHaveLength(0);

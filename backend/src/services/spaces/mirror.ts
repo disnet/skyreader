@@ -1,23 +1,24 @@
 /**
- * Flag-gated, best-effort mirror of D1 saves into the user's personal atproto
- * Space. Spike code — see `docs/plans/SPACES_SAVES_SPIKE.md`.
+ * Best-effort mirror of D1 saves into the user's personal atproto Space. See
+ * `docs/plans/SPACES_SAVES_SPIKE.md`.
  *
  * Rules this file exists to hold:
  *
  *  - **D1 stays canonical.** The mirror is a projection. Nothing here is ever
  *    awaited by an HTTP handler; every entry point swallows its own failures.
- *  - **Dead in production.** `SPACES_SAVES_ENABLED` is a `.dev.vars`-only var,
- *    absent from `wrangler.toml`. Every entry point checks it first, before any
- *    import-level work or D1 read, so with the flag unset the cost is one string
- *    comparison.
- *  - **Silent on ordinary PDSes.** No real PDS implements Spaces today. The
- *    capability probe caches its verdict (including the negative one) per isolate
- *    so a flag-on developer against bsky.social pays one failed call, not one per
- *    save.
+ *  - **Only for a session that may write the space.** Every entry point checks
+ *    the session's grant first (`sessionMayUseSpace`), before any D1 read or PDS
+ *    call, so a reader who signed in before Skyreader asked for the space scope
+ *    costs nothing until they grant it.
+ *  - **Silent on PDSes without Spaces.** The capability probe caches its verdict
+ *    (including the negative one) per isolate, so a reader on a PDS that has no
+ *    Spaces pays one failed call, not one per save.
  */
 
 import type { Env, Session } from '../../types';
 import { createPDSClient } from '../pds-client';
+import { grantsScopes } from '../scope-check';
+import { SAVED_SPACE_SCOPE } from '../../config/scopes';
 import { recordCid, type CborValue } from '../archive/dag-cbor';
 import { startSpacesBackfill } from './backfill';
 import { SpacesClient, PERSONAL_SPACE_POLICY } from './client';
@@ -32,9 +33,9 @@ import {
   sessionCall,
 } from './transport';
 
-/** The one switch. Absent in `wrangler.toml`, so production never enters this file. */
-export function spacesSavesEnabled(env: Env): boolean {
-  return env.SPACES_SAVES_ENABLED === 'true';
+/** Whether this session may write the reader's saved-space (it granted SAVED_SPACE_SCOPE). */
+export function sessionMayUseSpace(session: Pick<Session, 'did' | 'grantedScopes'>): boolean {
+  return grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did);
 }
 
 /** A space client bound to the user's own PDS via their session. */
@@ -196,10 +197,10 @@ export async function mirrorSaveToSpace(
   env: Env,
   session: Session,
   rkey: string,
-  /** Test seam; built only once the flag check has passed. */
+  /** Test seam; built only once the scope check has passed. */
   injectedClient?: SpacesClient
 ): Promise<void> {
-  if (!spacesSavesEnabled(env)) return;
+  if (!sessionMayUseSpace(session)) return;
 
   try {
     const row = await env.DB.prepare(
@@ -280,10 +281,10 @@ export async function mirrorDeleteFromSpace(
   env: Env,
   session: Session,
   rkeys: string | string[],
-  /** Test seam; built only once the flag check has passed. */
+  /** Test seam; built only once the scope check has passed. */
   injectedClient?: SpacesClient
 ): Promise<void> {
-  if (!spacesSavesEnabled(env)) return;
+  if (!sessionMayUseSpace(session)) return;
   const keys = typeof rkeys === 'string' ? [rkeys] : rkeys;
   if (keys.length === 0) return;
 

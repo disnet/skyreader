@@ -18,8 +18,9 @@ const lexicons: Record<string, object> = {
   // saved-space, the space type's declaration (which an auth server needs before
   // a `space:` scope may name the type), and the permission set an OAuth client
   // would `include:` to get access to it. Published because a second client can
-  // only validate records it can resolve the schema for. None is requested by the
-  // live OAuth flow. See docs/plans/SPACES_SAVES_SPIKE.md.
+  // only validate records it can resolve the schema for. Sign-in's `space:` scope
+  // names the type (SAVED_SPACE_SCOPE); the set isn't requested. See
+  // docs/plans/SPACES_SAVES_SPIKE.md.
   'app/skyreader/feed/saved.json': feedSaved,
   'app/skyreader/space/saved.json': spaceSaved,
   'app/skyreader/space/savedAccess.json': spaceSavedAccess,

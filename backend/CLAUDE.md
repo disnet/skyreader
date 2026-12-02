@@ -528,12 +528,14 @@ For staging, create a separate database with `npx wrangler d1 create skyreader-s
 Skyreader's lexicons live in the repo-root `lexicons/` directory, shared by every package. See
 the root `CLAUDE.md` and `docs/OAUTH_SCOPES.md` (publishing).
 
-The Spaces spike (`docs/plans/SPACES_SAVES_SPIKE.md`) adds three lexicons there:
+The private Atmospheric backup of saves (`services/spaces/`, `docs/plans/SPACES_SAVES_SPIKE.md`)
+adds three lexicons there:
 
 ```
 feed/saved.json             - Saved article — METADATA ONLY, and only ever written
                               into a user's personal atproto Space (never the
-                              public repo). Flag-gated spike.
+                              public repo). Mirrored for sessions that
+                              granted the space scope.
   - savedAt (required)
   - url, title, description, author, domain, image
   - contentType, wordCount, publishedAt, source, itemGuid
@@ -547,5 +549,6 @@ space/saved.json            - the space type's declaration (type: "space", key
 space/savedAccess.json      - permission-set lexicon naming the space access an
                               OAuth client would request as
                               `include:app.skyreader.space.savedAccess`.
-                              NOT requested by the live OAuth flow.
+                              Not requested: sign-in asks for the bare
+                              `space:app.skyreader.space.saved` scope.
 ```

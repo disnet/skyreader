@@ -1,4 +1,4 @@
-// The Settings row for the atproto Spaces spike (docs/plans/SPACES_SAVES_SPIKE.md):
+// The Settings row for the private Atmospheric backup (docs/plans/SPACES_SAVES_SPIKE.md):
 // how much of the reader's Saved list is in their private space on their PDS.
 // Pure, so the copy is tested without the page.
 import { formatResumeAt } from './backingExport';

@@ -1,7 +1,8 @@
 # Spike: saved articles on atproto Spaces
 
-**Status:** spike, flag-gated off. Not a decision to ship.
-**Flag:** `SPACES_SAVES_ENABLED` (`.dev.vars` only — absent from `wrangler.toml`).
+**Status:** on. The `SPACES_SAVES_ENABLED` dev flag was removed after the Spaces
+public beta (Dec 1): every sign-in asks for the saved-space scope, and the mirror
+runs for each session that granted it. The memo below is the spike's record.
 **Protocol findings:** [`experiments/spaces-saves/FINDINGS.md`](../../experiments/spaces-saves/FINDINGS.md)
 
 ## Why

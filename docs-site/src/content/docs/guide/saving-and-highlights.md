@@ -17,7 +17,7 @@ Links in email newsletters rarely point straight at the article: most pass throu
 
 Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
-Saves are **private to Skyreader** by default. Nothing is published unless you [back your saves with Semble or Margin](#backing-your-saves-with-semble-or-margin).
+Saves are **private to Skyreader** by default. Nothing is published unless you [back your saves with Semble or Margin](#backing-your-saves-with-semble-or-margin). Where your PDS supports it, Skyreader also keeps a [private Atmospheric backup](/your-data/#saved-articles) of them there that only you, and apps you allow, can read.
 
 ### Filing a save
 

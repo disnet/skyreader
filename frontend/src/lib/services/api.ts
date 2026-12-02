@@ -2298,9 +2298,9 @@ class ApiClient {
   }
 
   /**
-   * atproto Spaces spike: how much of the Saved list is in the reader's private
-   * space, and the paced pass that fills it. The route exists only where the
-   * spike's flag is on, so a status read that fails is null (show nothing).
+   * atproto Spaces: how much of the Saved list is in the reader's private space,
+   * and the paced pass that fills it. A status read that fails is null (show
+   * nothing).
    * `restart` starts a new pass first, and throws when it can't, so the reader
    * hears about it.
    */

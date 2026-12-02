@@ -47,7 +47,6 @@ import {
   noteMirrored,
   noteRetracted,
   resolveSavedSpace,
-  spacesSavesEnabled,
 } from './mirror';
 
 /** Points a pass may spend an hour: half the reference PDS's daily space budget, spread evenly. */
@@ -184,7 +183,6 @@ export async function startSpacesBackfill(
 
 /** The cron's pass: start again any chain that went quiet (a lost message, a hop that died). */
 export async function restartStaleSpacesBackfills(env: Env, now = Date.now()): Promise<number> {
-  if (!spacesSavesEnabled(env)) return 0;
   const quiet = await env.DB.prepare(
     `SELECT user_did FROM spaces_backfill_runs
       WHERE finished_at IS NULL AND stalled = 0 AND next_run_at < ?
@@ -282,7 +280,6 @@ export async function runSpacesBackfill(
   now = Date.now(),
   injected?: BackfillDeps
 ): Promise<void> {
-  if (!spacesSavesEnabled(env)) return;
   const { did, token, seq } = job;
   const run = await env.DB.prepare(
     `SELECT token, seq, phase, started_at, synced_at, list_cursor, after_id, next_run_at,

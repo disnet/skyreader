@@ -17,10 +17,6 @@
  * the space, services/spaces/backfill.ts). It starts the first pass if none has
  * run, and `POST` starts a new one: a scan of the space, then writes of
  * whatever's missing or stale. The first mirrored save also starts one.
- *
- * The routes are mounted only when `SPACES_SAVES_ENABLED === 'true'`, a var that
- * exists in `.dev.vars` and nowhere in `wrangler.toml` — so in production the
- * path doesn't resolve at all.
  */
 
 import type { Env, Session } from '../types';
@@ -39,7 +35,6 @@ import {
   readSavedRowsForSpace,
   resolveSavedSpace,
   spacesClientForSession,
-  spacesSavesEnabled,
 } from '../services/spaces/mirror';
 
 import {
@@ -56,10 +51,6 @@ function json(body: unknown, status = 200): Response {
 }
 
 export async function handleSpacesSavedDiff(env: Env, session: Session): Promise<Response> {
-  if (!spacesSavesEnabled(env)) {
-    return json({ error: 'Not found' }, 404);
-  }
-
   // A GET only reads: probe for the space, never create it.
   const client = spacesClientForSession(session);
   const { space, status } = await resolveSavedSpace(session, client, { create: false });
@@ -165,8 +156,6 @@ export async function handleSpacesCredentialRead(
   env: Env,
   session: Session
 ): Promise<Response> {
-  if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
-
   const client = spacesClientForSession(session);
   const { space, status } = await resolveSavedSpace(session, client, { create: false });
   if (!space) return unavailable(status);
@@ -229,9 +218,8 @@ export async function handleSpacesBackfill(
   env: Env,
   session: Session
 ): Promise<Response> {
-  if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
-  // A pass writes with this scope; a reader who signed in before the spike's
-  // flag was on hasn't granted it, and a pass started for them could only fail.
+  // A pass writes with this scope; a reader who signed in before sign-in asked
+  // for it hasn't granted it, and a pass started for them could only fail.
   const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did);
   if (scopeGranted) {
     // A GET starts the reader's first pass if none has ever run (a reader who
