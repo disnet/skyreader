@@ -182,6 +182,13 @@ async function deleteFromPdsIfEnabled(
   if (!store) return;
 
   const result = await deleteSubscriptionFromPds(session, rkey, store);
+  if (!result.success && target === 'space') {
+    // The private space can't resurrect it the way the public repo can: the
+    // record was agreed on when written, so the next space sync deletes it as
+    // removed here. Don't hold the unsubscribe on a PDS without Spaces, or down.
+    console.warn(`[PDS Sync] Couldn't remove ${rkey} from the space yet: ${result.error}`);
+    return;
+  }
   if (!result.success) {
     throw new Error(`Failed to delete subscription from PDS: ${result.error}`);
   }

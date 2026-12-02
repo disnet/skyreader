@@ -978,6 +978,11 @@
       // If enabling sync, trigger an initial sync
       if (newValue) {
         await handleSync();
+      } else {
+        // Off: the feed list's private backup takes over, so show its line.
+        const status = await api.getSyncStatus();
+        pendingSubscriptions = status.pendingSubscriptions;
+        subscriptionsSpace = status.space ?? null;
       }
     } catch (error) {
       console.error('Failed to update sync setting:', error);

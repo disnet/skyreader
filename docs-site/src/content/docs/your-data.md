@@ -38,7 +38,7 @@ Sync covers subscriptions. It does not touch your saves, highlights, or read sta
 
 ### The private backup of your feed list
 
-With Atmospheric sync off, and if your PDS supports private spaces, Skyreader keeps a **private Atmospheric backup** of your feed list there instead, in a space only you, and apps you allow, can read. Nothing in it is public. It works both ways: a feed another app you allow adds or removes there is added or removed in Skyreader too. The Subscriptions panel shows whether your list is backed up, and **Back up now** checks straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
+With Atmospheric sync off, and if your PDS supports private spaces, Skyreader keeps a **private Atmospheric backup** of your feed list there instead, in a space only you, and apps you allow, can read. Nothing in it is public. It works both ways: a feed another app you allow adds or removes there is added or removed in Skyreader too. The Subscriptions panel shows whether your list is backed up, with a button to check straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
 
 Either way, you can walk away with your list at any time: **Settings → Library & privacy → Export OPML**.
 

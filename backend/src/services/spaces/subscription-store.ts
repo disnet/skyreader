@@ -24,6 +24,7 @@ import {
   type WriteOp,
 } from '../pds-client';
 import { grantsScopes } from '../scope-check';
+import { localOnlySql } from '../local-only-sources';
 import { SpacesClient } from './client';
 import {
   SUBSCRIPTIONS_SPACE,
@@ -157,7 +158,13 @@ export class SpaceSubscriptionStore implements SubscriptionStore {
       const space = await this.space(false);
       if (!space) {
         // Not created yet: nothing to list, and the first write creates it.
-        if (this.status === 'missing') return { success: true, data: [], truncated: true };
+        if (this.status === 'missing') {
+          // A space that's gone (deleted, or reset) holds nothing the two agreed
+          // on: start again, so no feed is taken for removed against the space
+          // that replaces it.
+          await forgetAllInSpace(this.env, this.did);
+          return { success: true, data: [], truncated: true };
+        }
         return unavailable(this.status ?? 'failed');
       }
       const listing = await this.client.listAllRecords(
@@ -223,6 +230,7 @@ export class SpaceSubscriptionStore implements SubscriptionStore {
         // The cached verdict is stale (the space was deleted since): re-resolve,
         // recreating it, and try once more.
         evictSpaceCapability(this.did, SUBSCRIPTIONS_SPACE);
+        await forgetAllInSpace(this.env, this.did);
         space = await this.space(true);
         if (!space) return unavailable(this.status ?? 'failed');
         written = await put(space);
@@ -308,6 +316,10 @@ export async function noteInSpace(env: Env, did: string, rkeys: string[]): Promi
   );
 }
 
+export async function forgetAllInSpace(env: Env, did: string): Promise<void> {
+  await env.DB.prepare('DELETE FROM spaces_subscription_state WHERE user_did = ?').bind(did).run();
+}
+
 export async function forgetInSpace(env: Env, did: string, rkeys: string[]): Promise<void> {
   if (rkeys.length === 0) return;
   await env.DB.batch(
@@ -327,7 +339,29 @@ export async function forgetInSpace(env: Env, did: string, rkeys: string[]): Pro
  * nothing is removed, and the sync's ordinary merge restores what's missing.
  */
 export function massRemovalLimit(known: number): number {
-  return Math.max(5, Math.floor(known / 4));
+  // A quarter of the list, at least 5, but never half of a short one: a list of
+  // four loses at most two, so an emptied space can't empty it.
+  return Math.max(1, Math.min(Math.max(5, Math.floor(known / 4)), Math.floor(known / 2)));
+}
+
+/**
+ * Feeds the space doesn't hold yet: an edit not written, or a feed never agreed
+ * on (added while the list went nowhere, or not reached yet). Local-only and
+ * kept-private feeds never go there, so never count.
+ */
+export async function countUnbackedSubscriptions(env: Env, did: string): Promise<number> {
+  const prefix = `at://${did}/${SUBSCRIPTIONS_COLLECTION}/`;
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM subscriptions_cache c
+     WHERE c.user_did = ? AND c.keep_private = 0 AND NOT ${localOnlySql('c')}
+       AND (c.pds_dirty = 1 OR NOT EXISTS (
+         SELECT 1 FROM spaces_subscription_state s
+         WHERE s.user_did = c.user_did AND s.rkey = substr(c.record_uri, ?)
+       ))`
+  )
+    .bind(did, prefix.length + 1)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
 }
 
 // --- Runs (spaces_subscription_runs) ------------------------------------------

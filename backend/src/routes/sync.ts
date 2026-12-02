@@ -12,6 +12,7 @@ import {
 } from '../services/atmosphere-subscription-sync';
 import { createQueryLedger, D1_QUERIES_PER_INVOCATION } from '../services/document-store';
 import {
+  countUnbackedSubscriptions,
   readSpaceSyncStatus,
   sessionMayUseSubscriptionsSpace,
   subscriptionTarget,
@@ -252,7 +253,14 @@ export async function handleSyncStatus(request: Request, env: Env): Promise<Resp
       pdsSyncEnabled: settings.pdsSyncEnabled,
       target,
       lastSyncSubscriptions: settings.lastPdsSyncSubscriptions,
-      pendingSubscriptions: target ? await countDirtySubscriptions(env, session.did) : 0,
+      // For the space, also the feeds it doesn't hold yet: a list moved there
+      // from Skyreader alone owes it every feed, flagged or not.
+      pendingSubscriptions:
+        target === 'space'
+          ? await countUnbackedSubscriptions(env, session.did)
+          : target
+            ? await countDirtySubscriptions(env, session.did)
+            : 0,
       ...(settings.pdsSyncEnabled
         ? {}
         : {

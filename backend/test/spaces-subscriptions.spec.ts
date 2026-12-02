@@ -38,7 +38,9 @@ const session: Session = {
 };
 
 /** An in-memory spaces PDS holding one reader's records. */
-function fakeSpace(opts: { exists?: boolean; unsupported?: boolean } = {}) {
+function fakeSpace(
+  opts: { exists?: boolean; unsupported?: boolean; onList?: () => Promise<void> } = {}
+) {
   let exists = opts.exists ?? true;
   const records = new Map<string, Record<string, unknown>>();
   const calls: string[] = [];
@@ -55,15 +57,18 @@ function fakeSpace(opts: { exists?: boolean; unsupported?: boolean } = {}) {
       case 'com.atproto.space.createSpace':
         exists = true;
         return { space: '' } as T;
-      case 'com.atproto.space.listRecords':
-        return {
+      case 'com.atproto.space.listRecords': {
+        const listed = {
           records: [...records].map(([rkey, value]) => ({
             collection: COLLECTION,
             rkey,
             cid: `cid-${rkey}`,
             value,
           })),
-        } as T;
+        };
+        await opts.onList?.();
+        return listed as T;
+      }
       case 'com.atproto.space.putRecord':
         if (!exists) throw new SpaceXrpcError('Space not found', 'SpaceNotFound', 400);
         records.set(input.rkey!, input.record!);
@@ -217,6 +222,82 @@ describe('subscriptions space', () => {
     expect(result.pulledFromPds).toBe(0);
     expect(space.records.has('3lbbbbbbbbbbb')).toBe(false);
     expect(await localFeeds()).not.toContain('https://b.example/feed');
+  });
+
+  it('never removes a feed added here while the sync was listing the space', async () => {
+    const space = fakeSpace();
+    for (const c of 'abcdef') {
+      await addLocal(`3l${c.repeat(11)}`, `https://${c}.example/feed`);
+    }
+    await sync(space);
+    // Mid-sync, after the listing: a subscribe writes its record and notes it.
+    let added = false;
+    const racing = fakeSpace({
+      onList: async () => {
+        if (added) return;
+        added = true;
+        await addLocal('3lzzzzzzzzzzz', 'https://z.example/feed');
+        await env.DB.prepare('INSERT INTO spaces_subscription_state (user_did, rkey) VALUES (?, ?)')
+          .bind(DID, '3lzzzzzzzzzzz')
+          .run();
+      },
+    });
+    for (const [rkey, value] of space.records) racing.records.set(rkey, value);
+
+    await sync(racing);
+
+    expect(await localFeeds()).toContain('https://z.example/feed');
+  });
+
+  it('removes a feed whose record sits under another rkey once another app removes it', async () => {
+    const space = fakeSpace();
+    for (const c of 'bcdef') {
+      await addLocal(`3l${c.repeat(11)}`, `https://${c}.example/feed`);
+    }
+    // The same feed here as 3la…, there as 3lq… (a dedupe, or another app's record).
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    space.records.set('3lqqqqqqqqqqq', record('https://a.example/feed'));
+    await sync(space);
+    space.records.delete('3lqqqqqqqqqqq');
+
+    await sync(space);
+
+    expect(await localFeeds()).not.toContain('https://a.example/feed');
+    expect(space.records.has('3laaaaaaaaaaa')).toBe(false);
+  });
+
+  it('leaves held-back removals out of the pull, so a bulk delete never comes back', async () => {
+    const space = fakeSpace();
+    for (const c of 'abcdefghijkl') {
+      await addLocal(`3l${c.repeat(11)}`, `https://${c}.example/feed`);
+    }
+    await sync(space);
+    // Removed here in bulk, faster than the space deletes land.
+    await env.DB.prepare(
+      `DELETE FROM subscriptions_cache WHERE user_did = ? AND feed_url IN
+       ('https://a.example/feed', 'https://b.example/feed', 'https://c.example/feed',
+        'https://d.example/feed', 'https://e.example/feed', 'https://f.example/feed')`
+    )
+      .bind(DID)
+      .run();
+
+    const { result } = await sync(space);
+
+    expect(result.pulledFromPds).toBe(0);
+    expect(await localFeeds()).toHaveLength(6);
+  });
+
+  it('never empties a short list on the say-so of an emptied space', async () => {
+    const space = fakeSpace();
+    for (const c of 'abcd') {
+      await addLocal(`3l${c.repeat(11)}`, `https://${c}.example/feed`);
+    }
+    await sync(space);
+    space.records.clear();
+
+    await sync(space);
+
+    expect(await localFeeds()).toHaveLength(4);
   });
 
   it('holds back a mass removal and restores the list instead', async () => {

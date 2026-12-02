@@ -659,16 +659,20 @@ export async function countDirtySubscriptions(env: Env, did: string): Promise<nu
  *  - a record the two agreed on, with no feed here any more, was removed here
  *    while it couldn't reach the space (Atmospheric sync on, or a delete that
  *    failed): it's deleted from the space rather than brought back;
- *  - a feed the two agreed on whose record a complete listing lacks was removed
- *    by another app: it's removed here, unless it carries an edit the space
- *    hasn't had (that edit writes it back).
+ *  - a feed the two agreed on, which a complete listing no longer holds under
+ *    any address, was removed by another app: it's removed here, unless it
+ *    carries an edit the space hasn't had (that edit writes it back).
  *
- * Either direction past `massRemovalLimit` is held back, so a reset space or a
- * PDS answering from an empty repo restores the list instead of emptying it.
+ * `agreed` is read before the space was listed: an agreement noted since (a
+ * feed added while this sync ran) is newer than the listing, so its absence
+ * there says nothing. Either direction past `massRemovalLimit` is held back:
+ * held-back feeds here are written back, held-back records there are left
+ * alone (neither deleted nor brought back in) until a later sync.
  */
 async function reconcileSpaceRemovals(
   env: Env,
   did: string,
+  agreed: Set<string>,
   listingComplete: boolean,
   records: ListedSubscriptionRecord[],
   local: LocalSubscription[]
@@ -679,48 +683,55 @@ async function reconcileSpaceRemovals(
   removedHere: number;
   queries: number;
 }> {
-  const agreed = await readSpaceState(env, did);
-  let queries = 1;
+  let queries = 0;
   const limit = massRemovalLimit(agreed.size);
+  const rowKey = (row: LocalSubscription) =>
+    subscriptionKey(row.feed_url, row.source_type || undefined, row.subject_did || undefined);
+  const recordKey = (r: ListedSubscriptionRecord) =>
+    subscriptionKey(r.value.feedUrl, r.value.sourceType, r.value.subjectDid);
 
   const localRkeys = new Set(local.map((row) => extractRkey(row.record_uri)));
-  const localKeys = new Set(
-    local.map((row) =>
-      subscriptionKey(row.feed_url, row.source_type || undefined, row.subject_did || undefined)
-    )
-  );
+  const localKeys = new Set(local.map(rowKey));
   const listedRkeys = new Set(records.map((r) => extractRkey(r.uri)));
+  const listedKeys = new Set(records.map(recordKey));
 
-  // Removed here.
-  let removedThere = records.filter((r) => {
+  // Removed here: agreed, and no feed here under that rkey or that address.
+  const removedThere = records.filter((r) => {
     const rkey = extractRkey(r.uri);
     if (!agreed.has(rkey) || localRkeys.has(rkey)) return false;
-    const key = subscriptionKey(r.value.feedUrl, r.value.sourceType, r.value.subjectDid);
+    const key = recordKey(r);
     return !key || !localKeys.has(key);
   });
-  if (removedThere.length > limit) {
+  const heldThere = removedThere.length > limit;
+  if (heldThere) {
     log.warn('subscription_space_mass_removal_held', {
       userDid: did,
       direction: 'space',
       count: removedThere.length,
     });
-    removedThere = [];
   }
-  const deletes: WriteOp[] = removedThere.map((r) => ({
-    $type: 'com.atproto.repo.applyWrites#delete',
-    collection: COLLECTION,
-    rkey: extractRkey(r.uri),
-  }));
-  const deletedRkeys = new Set(deletes.map((d) => d.rkey));
+  const deletes: WriteOp[] = heldThere
+    ? []
+    : removedThere.map((r) => ({
+        $type: 'com.atproto.repo.applyWrites#delete',
+        collection: COLLECTION,
+        rkey: extractRkey(r.uri),
+      }));
+  // Out of the pull either way: deleted, or held back but still not brought in.
+  const removedThereRkeys = new Set(removedThere.map((r) => extractRkey(r.uri)));
 
-  // Removed elsewhere: only a whole listing says a record is gone.
+  // Removed elsewhere: only a whole listing says a record is gone, and only
+  // when the feed is gone under every address (the row and the record can
+  // carry different rkeys for one feed).
   let removedHere: LocalSubscription[] = [];
   if (listingComplete) {
     removedHere = local.filter((row) => {
       const rkey = extractRkey(row.record_uri);
+      const key = rowKey(row);
       return (
         agreed.has(rkey) &&
         !listedRkeys.has(rkey) &&
+        !(key && listedKeys.has(key)) &&
         row.pds_dirty !== 1 &&
         row.keep_private !== 1 &&
         !isLocalOnlySubscription(row.feed_url, row.source_type)
@@ -744,43 +755,61 @@ async function reconcileSpaceRemovals(
       );
       queries += removedHere.length;
     }
-    // Agreements on records the space no longer holds are spent either way: a
-    // feed still here (an edit, or one held back above) is written again as new.
-    const stale = [...agreed].filter((rkey) => !listedRkeys.has(rkey));
-    await forgetInSpace(env, did, stale);
-    queries += stale.length;
   }
   const removedUris = new Set(removedHere.map((row) => row.record_uri));
   const remaining = local.filter((row) => !removedUris.has(row.record_uri));
+  const remainingByRkey = new Map(remaining.map((row) => [extractRkey(row.record_uri), row]));
+  const remainingKeys = new Set(remaining.map(rowKey));
 
-  // Listed records with a feed here are agreed on now. (One with no feed here
-  // waits for the pull, which notes it once the feed lands: one over the plan's
-  // cap mustn't be taken for removed here next time.)
-  const remainingRkeys = new Set(remaining.map((row) => extractRkey(row.record_uri)));
-  const remainingKeys = new Set(
-    remaining.map((row) =>
-      subscriptionKey(row.feed_url, row.source_type || undefined, row.subject_did || undefined)
-    )
-  );
-  const nowAgreed = records
-    .filter((r) => {
-      const rkey = extractRkey(r.uri);
-      if (agreed.has(rkey) || deletedRkeys.has(rkey)) return false;
-      const key = subscriptionKey(r.value.feedUrl, r.value.sourceType, r.value.subjectDid);
-      return remainingRkeys.has(rkey) || (!!key && remainingKeys.has(key));
-    })
-    .map((r) => extractRkey(r.uri));
-  await noteInSpace(env, did, nowAgreed);
-  queries += nowAgreed.length;
+  if (listingComplete) {
+    // Agreements on feeds the space no longer holds are spent: a feed still here
+    // (an edit, or one held back above) is written again as new. An agreement
+    // kept for a row whose feed the space holds under another rkey stays.
+    const stale = [...agreed].filter((rkey) => {
+      if (listedRkeys.has(rkey)) return false;
+      const row = remainingByRkey.get(rkey);
+      const key = row ? rowKey(row) : undefined;
+      return !(key && listedKeys.has(key));
+    });
+    const forgetting = stale.slice(0, MAX_AGREEMENT_WRITES);
+    await forgetInSpace(env, did, forgetting);
+    queries += forgetting.length;
+  }
+
+  // Listed records with a feed here are agreed on now, under the record's rkey
+  // and the row's (they differ when one feed sits under two rkeys). One with no
+  // feed here waits for the pull, which notes it once the feed lands: one over
+  // the plan's cap mustn't be taken for removed here next time.
+  const nowAgreed = new Set<string>();
+  for (const r of records) {
+    const rkey = extractRkey(r.uri);
+    if (removedThereRkeys.has(rkey)) continue;
+    const key = recordKey(r);
+    const row =
+      remainingByRkey.get(rkey) ??
+      (key && remainingKeys.has(key) ? remaining.find((l) => rowKey(l) === key) : undefined);
+    if (!row) continue;
+    if (!agreed.has(rkey)) nowAgreed.add(rkey);
+    const rowRkey = extractRkey(row.record_uri);
+    if (!agreed.has(rowRkey)) nowAgreed.add(rowRkey);
+  }
+  // Bounded: the rest are noted by the next sync, and meanwhile only can't be
+  // taken for removed.
+  const noting = [...nowAgreed].slice(0, MAX_AGREEMENT_WRITES);
+  await noteInSpace(env, did, noting);
+  queries += noting.length;
 
   return {
-    records: records.filter((r) => !deletedRkeys.has(extractRkey(r.uri))),
+    records: records.filter((r) => !removedThereRkeys.has(extractRkey(r.uri))),
     local: remaining,
     deletes,
     removedHere: removedHere.length,
     queries,
   };
 }
+
+/** Most agreements one space sync notes or forgets: D1 counts each as a query. */
+const MAX_AGREEMENT_WRITES = 200;
 
 /**
  * Sync subscriptions between local D1 cache and user's PDS
@@ -822,6 +851,10 @@ export async function syncSubscriptions(
   const space = pdsClient instanceof SpaceSubscriptionStore ? pdsClient : null;
 
   try {
+    // The private space's agreements, read before it's listed (see
+    // reconcileSpaceRemovals).
+    const agreedBeforeListing = space ? await readSpaceState(env, session.did) : null;
+
     // Step 1: Fetch records from PDS (limited to avoid subrequest limit)
     console.log('[SubscriptionSync] Fetching records from PDS...');
     const pdsResult = await pdsClient.listAllRecords<PDSSubscriptionRecord>(COLLECTION, {
@@ -877,6 +910,7 @@ export async function syncSubscriptions(
       const reconciled = await reconcileSpaceRemovals(
         env,
         session.did,
+        agreedBeforeListing ?? new Set(),
         space.listingComplete,
         sortedPdsRecords,
         localSubscriptions
@@ -1299,7 +1333,10 @@ export async function syncSubscriptions(
           result.warnings.push(`Some records failed: ${msg}`);
         }
       } else {
-        result.pushedToPds = batchResult.data.results.length;
+        // Writes, not deletes: what the reader is told was sent.
+        result.pushedToPds = batch.filter(
+          (w) => w.$type !== 'com.atproto.repo.applyWrites#delete'
+        ).length;
         for (const write of batch) {
           settledRkeys.push(settlesLocalRkey.get(write.rkey) ?? write.rkey);
         }

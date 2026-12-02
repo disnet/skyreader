@@ -326,12 +326,17 @@ function markSpacesUnavailable(returnUrl: string): string {
   return `${path}${joiner}spaces=unavailable${hash ? `#${hash}` : ''}`;
 }
 
-/** `scopes` without any of the space scopes (SPACE_SCOPES). */
-function withoutSpaces(scopes: string): string {
+/** `scopes` without the given space scopes (by default, all of SPACE_SCOPES). */
+function withoutSpaces(scopes: string, spaces: readonly string[] = SPACE_SCOPES): string {
   return scopes
     .split(' ')
-    .filter((s) => !SPACE_SCOPES.includes(s))
+    .filter((s) => !spaces.includes(s))
     .join(' ');
+}
+
+/** The space scopes whose type a refusal names: the type sits between `space:` and `?`. */
+function namedSpaces(errorText: string): string[] {
+  return SPACE_SCOPES.filter((scope) => errorText.includes(scope.slice(6, scope.indexOf('?'))));
 }
 
 // Start an authorization: PKCE + state, then a PAR (authenticated with a client
@@ -439,16 +444,25 @@ async function buildAuthorizationUrl(
     // published declarations; a server that can't (the lexicon host is down, or
     // it has no Spaces) mustn't keep the reader out, so sign in without them. When
     // the refusal names a space, drop them first, keeping any permission sets.
-    const dropSpace = async () => {
-      const withoutSpace = withoutSpaces(requestedScopes);
+    // Each space type is published on its own, so a refusal naming one drops
+    // just that one first: a new type that doesn't resolve yet mustn't cost the
+    // reader the space that does. Past that, every space goes.
+    const dropped: string[] = [];
+    const dropSpace = async (spaces: readonly string[] = SPACE_SCOPES) => {
+      const withoutSpace = withoutSpaces(requestedScopes, spaces);
       if (withoutSpace === requestedScopes) return;
       console.warn('PAR rejected the scope, asking without the spaces:', refusal(par));
       requestedScopes = withoutSpace;
       spaceDropped = true;
+      dropped.push(...spaces);
       par = await pushAuthorizationRequest(requestedScopes);
     };
     if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
-      await dropSpace();
+      const named = namedSpaces(par.errorText);
+      if (named.length > 0 && named.length < SPACE_SCOPES.length) await dropSpace(named);
+      if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
+        await dropSpace();
+      }
     }
 
     // A PDS answers invalid_scope when it can't resolve an included permission
@@ -457,7 +471,7 @@ async function buildAuthorizationUrl(
     // sign-in, so without this one app's outage would lock its users out of
     // Skyreader. The granular form asks for the same access without any set.
     const granular = buildRequestedScopes({ ...env, OAUTH_PERMISSION_SETS: 'false' }, featureList);
-    const granularScopes = spaceDropped ? withoutSpaces(granular) : granular;
+    const granularScopes = withoutSpaces(granular, dropped);
     if (!par.ok && par.errorText.includes('invalid_scope') && granularScopes !== requestedScopes) {
       console.warn('PAR rejected the permission sets, asking for granular scopes:', par.errorText);
       requestedScopes = granularScopes;
