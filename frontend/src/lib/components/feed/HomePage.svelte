@@ -1526,17 +1526,15 @@
                 </div>
               {/each}
               {#if moreLeft > 0}
-                <button
-                  type="button"
-                  class="more-toggle more-next"
-                  onclick={showNextMore}
-                >
+                <button type="button" class="more-toggle more-next" onclick={showNextMore}>
                   <span class="more-title">
                     Show {Math.min(moreLeft, MORE_BATCH)} more
                     <Icon name="chevron-down" size={16} />
                   </span>
                   <span class="more-names"
-                    >{moreSectionsPreview(moreSections.slice(moreShown, moreShown + MORE_BATCH).map((o) => o.label))}</span
+                    >{moreSectionsPreview(
+                      moreSections.slice(moreShown, moreShown + MORE_BATCH).map((o) => o.label)
+                    )}</span
                   >
                 </button>
               {/if}
