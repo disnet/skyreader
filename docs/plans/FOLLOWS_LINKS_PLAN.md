@@ -381,11 +381,11 @@ follows became one more **source** in it.
   (`refreshShareLikes`).
 
 - **Everything is opt-in** (follow-up): "All sources" views include the source when
-  `follow_link_sync.in_everything` is 1 (migration 0084; NULL = never asked). Everything asks once,
-  in a `FollowsIntro` box at the top; "yes" is saved before the sign-in that grants the permission
-  (returning to `/feeds`), so it's on when the reader comes back. `POST /following-links/settings`
-  needs no scope; `GET /following-links` returns `inEverything` either way. Toggle on Manage
-  Sources. Categories never include it. Still never in unread counts.
+  `follow_link_sync.in_everything` is 1 (migration 0084; NULL = never set, which reads as off).
+  The only switch is the toggle on Manage Sources. (Everything used to ask once, in a `FollowsIntro`
+  box at the top; that was removed as too much for a first visit.) `POST /following-links/settings`
+  needs no scope; `GET /following-links` returns `inEverything` either way. Categories never include
+  it. Still never in unread counts.
 
 Not built: a **Most shared** sort for channels that include the source (the server already ranks and
 caps at 60/week, which picks the links; the river orders them by time).

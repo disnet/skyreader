@@ -1598,7 +1598,7 @@ export interface AllFollowLinksPage {
 export interface FollowLinksResponse {
   /** True until the reader grants the getTimeline permission (a fresh sign-in). */
   scopeRequired: boolean;
-  /** Whether the reader wants these in Everything; null until they've been asked. */
+  /** Whether the reader wants these in Everything; null (off) until they've set it. */
   inEverything?: boolean | null;
   /** The river shows every link (GET /all), not just these, the week's most shared. */
   allLinks?: boolean;

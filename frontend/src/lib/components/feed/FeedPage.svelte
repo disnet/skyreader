@@ -60,7 +60,6 @@
   import QueueControls from '$lib/components/library/QueueControls.svelte';
   import SavedFromBanner from '$lib/components/library/SavedFromBanner.svelte';
   import QueueBacking from '$lib/components/library/QueueBacking.svelte';
-  import FollowsIntro from '$lib/components/following/FollowsIntro.svelte';
   import LinkblogListView from '$lib/components/feed/LinkblogListView.svelte';
   import { shareDraftsStore } from '$lib/stores/shareDrafts.svelte';
 
@@ -559,22 +558,6 @@
     if (feedViewStore.needsEveryFollowLink) untrack(() => void followLinksStore.loadEveryLink());
   });
 
-  // Everything: the river with no channel, feed, category or saved filter on it.
-  // The one place the follows first-run question is asked.
-  let isEverything = $derived(
-    mode === 'feed' &&
-      !isSavedView &&
-      !feedViewStore.viewFilter &&
-      !feedViewStore.feedFilter &&
-      !feedViewStore.categoryFilter &&
-      !feedViewStore.sharerFilter &&
-      !feedViewStore.followingFilter &&
-      feedViewStore.effectiveFilters.sourceMode === 'all'
-  );
-  let askAboutFollows = $derived(
-    isEverything && auth.isAuthenticated && followLinksStore.askPending
-  );
-
   async function handleRefreshWithToast() {
     if (feedViewStore.showFollowLinks) void followLinksStore.load(true);
     const newArticles = await appManager.refreshFromBackend();
@@ -780,9 +763,6 @@
           <QueueBacking />
         {/if}
         <SavedFromBanner />
-      {/if}
-      {#if askAboutFollows && !readerOpen}
-        <FollowsIntro />
       {/if}
 
       <!-- Sits here rather than inside the header because the header is hidden

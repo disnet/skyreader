@@ -22,7 +22,7 @@ export function documentsSourceKey(rkey: string): string {
  * The links people you follow share on Bluesky (docs/plans/FOLLOWS_LINKS_PLAN.md).
  * One source, not one per person: the timeline arrives already merged. It is
  * part of "All sources" (Everything) only when the reader has turned that on
- * (followLinksStore.inEverything, asked once in Everything); otherwise a channel
+ * (followLinksStore.inEverything, off by default, set in Manage Sources); otherwise a channel
  * shows it only by naming it, so a heavy timeline can't flood the river. It
  * never counts toward unread badges either way.
  */
