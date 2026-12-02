@@ -50,8 +50,10 @@ jobs:
       - name: Lint
         run: goat lex lint --lint-level warn
 
-      # Compares each schema with the published one; a change that breaks
-      # evolution rules (a removed field, a narrowed type) fails here.
+      # Compares each record schema with the published one; a change that breaks
+      # evolution rules (a removed field, a narrowed type) fails here. goat skips
+      # permission sets, space declarations and unpublished schemas, so a change
+      # to authFull.json (a dropped collection) needs a reviewer's eye.
       - name: Breaking changes
         run: goat lex breaking
 
@@ -63,7 +65,9 @@ jobs:
   publish:
     name: Publish
     needs: check
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # Main only, a hand-run included: a run on any other branch would publish
+    # unreviewed schemas under the account's DID.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # One publish at a time, and never cancelled halfway through.
     concurrency:
@@ -88,6 +92,8 @@ jobs:
           fi
 
       # goat exits 0 even when a group doesn't resolve, so read what it says.
+      # After adding a missing record, re-run this workflow on main by hand: the
+      # DNS change doesn't trigger it.
       - name: DNS
         run: |
           out="$(goat lex check-dns 2>&1)"
