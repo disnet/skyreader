@@ -47,15 +47,16 @@ One personal space per user, owned by the user:
 
 ## What was built
 
-| Piece                                                                                     | Where                                                                  |
-| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Protocol lifecycle experiment (11 checks, incl. outsider-denial and the portability read) | `experiments/spaces-saves/`                                            |
-| Record lexicon (metadata-only) + the OAuth permission set                                 | `lexicons/app/skyreader/feed/saved.json`, `.../space/savedAccess.json` |
-| Space refs, record mapping, HTTP signatures, credential flow, XRPC client, transports     | `backend/src/services/spaces/`                                         |
-| Flag gate, capability probe, mirror hooks                                                 | `backend/src/services/spaces/mirror.ts`                                |
-| Dual-write on save/delete                                                                 | `backend/src/routes/saved.ts`                                          |
-| Dev read-back diff                                                                        | `GET /api/dev/spaces/saved-diff` (`backend/src/routes/dev-spaces.ts`)  |
-| Tests                                                                                     | `backend/test/spaces-{record,protocol,mirror}.spec.ts`                 |
+| Piece                                                                                     | Where                                                                                                                   |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Protocol lifecycle experiment (11 checks, incl. outsider-denial and the portability read) | `experiments/spaces-saves/`                                                                                             |
+| Record lexicon (metadata-only) + the OAuth permission set                                 | `lexicons/app/skyreader/feed/saved.json`, `.../space/savedAccess.json`                                                  |
+| Space refs, record mapping, HTTP signatures, credential flow, XRPC client, transports     | `backend/src/services/spaces/`                                                                                          |
+| Flag gate, capability probe, mirror hooks                                                 | `backend/src/services/spaces/mirror.ts`                                                                                 |
+| Dual-write on save/delete                                                                 | `backend/src/routes/saved.ts`                                                                                           |
+| Dev read-back diff                                                                        | `GET /api/dev/spaces/saved-diff` (`backend/src/routes/dev-spaces.ts`)                                                   |
+| Paced backfill + reconciliation of existing saves                                         | `backend/src/services/spaces/backfill.ts`, `migrations/0131_spaces_backfill.sql`, `GET`/`POST /api/dev/spaces/backfill` |
+| Tests                                                                                     | `backend/test/spaces-{record,protocol,mirror,backfill}.spec.ts`                                                         |
 
 The backend takes no `@atproto/*` dependency: the alpha SDK assumes Node, and the
 Worker already hand-rolls its XRPC. The Node experiment imports the _same_
@@ -94,6 +95,31 @@ moved to `at:space/…` on Nov 24). The client tracks
 of Nov 12 except for the URI format, which then changed on Nov 24. The public beta
 starts Dec 1. That churn is itself evidence for the recommendation below.
 
+## Backfill
+
+The live mirror writes only the save in front of it, so a reader's existing
+saves need a backfill, and a write the PDS refused needs repairing.
+`services/spaces/backfill.ts` does both as one pass, a chain of queued
+`spaces.backfill` jobs (the mechanics of the Semble/Margin copy queue):
+
+1. **Scan** pages through the space, records each record's CID in
+   `spaces_mirror_state`, and deletes records whose save is gone.
+2. **Write** walks `saved_articles` by id and puts each record whose CID differs
+   from what D1 would write now: missing, or stale metadata.
+
+Pacing: since the Nov 24 alpha a space has its own write budget on the reference
+PDS (5,000 points an hour, 35,000 a day; a create costs 3, a delete 1), apart
+from the public repo's. A pass spends at most half the daily budget, spread
+evenly: about 240 new records an hour, so 10,000 saves take about two days. It
+also stops while the PDS reports less than half its budget left, or on a 429,
+and resumes when the window resets. Reads cost nothing against the budget, so a
+pass over an up-to-date space writes nothing.
+
+The first mirrored save starts a pass, once per reader; `POST
+/api/dev/spaces/backfill` starts another and `GET` reports progress. The
+15-minute cron restarts a chain that went quiet. Whether a PDS reports the space
+budget in its own RateLimit headers is unknown until a live run.
+
 ## Demo checklist
 
 Start from an account with **backing off** (a backed save skips the mirror by
@@ -127,9 +153,9 @@ Everything blocking is operational:
 - **Alpha terms forbid it.** Weekly breaking changes, no backups, destructive
   migrations, the sandbox is deleted at the end of the alpha, production use
   explicitly prohibited.
-- **Best-effort mirroring drifts.** Acceptable for a spike because D1 is canonical
-  and `saved-diff` makes drift visible; a ship needs a reconciliation job (cf.
-  `RETENTION_SYNC_PLAN.md`) and a backfill of existing saves.
+- **Best-effort mirroring drifts.** D1 is canonical and `saved-diff` makes drift
+  visible. The spike now has the backfill and reconciliation pass a ship needs
+  (see "Backfill" below), but it has only run against fakes.
 
 When it does land, it should land as **(a) a third backing option — "private
 Atmospheric backup" — alongside Semble and Margin**, not as (b) the canonical
@@ -144,7 +170,9 @@ Before any user-facing ship:
   client metadata — kept out of `GRANULAR_SCOPES` so it doesn't force existing
   users through re-auth, and checked against the scope-string reconstruction on
   the refresh path;
-- a reconciliation job plus a backfill of existing saves;
+- the backfill below, measured against a real PDS's space write budget, and a
+  schedule for its reconciliation passes (today only the first save and the dev
+  route start one);
 - decide the interaction with external backing (both on at once?);
 - and update the CLAUDE.md copy rule. Today "saves never live on the PDS" is
   exactly true. A shipped space mirror makes saves live in a _permissioned_ repo

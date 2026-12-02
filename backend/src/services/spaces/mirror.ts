@@ -18,6 +18,7 @@
 
 import type { Env, Session } from '../../types';
 import { createPDSClient } from '../pds-client';
+import { startSpacesBackfill } from './backfill';
 import { SpacesClient, PERSONAL_SPACE_POLICY } from './client';
 import { savedRowToSpaceRecord, type SavedRowForSpace } from './record';
 import { SAVED_COLLECTION, SAVED_SPACE_SKEY, SAVED_SPACE_TYPE, savedSpaceRef } from './refs';
@@ -70,7 +71,7 @@ export function clearSpaceCapabilityCache(): void {
 }
 
 /** Drop a verdict the PDS has just contradicted (e.g. the space is gone). */
-function evictSpaceCapability(did: string): void {
+export function evictSpaceCapability(did: string): void {
   capabilityCache.delete(did);
 }
 
@@ -183,7 +184,7 @@ export async function resolveSavedSpace(
   return { space: verdict, status };
 }
 
-const SAVED_ROW_COLUMNS =
+export const SAVED_ROW_COLUMNS =
   'rkey, url, title, author, description, content_type, domain, image, word_count, published_at, saved_at, source, item_guid';
 
 /**
@@ -227,8 +228,9 @@ export async function mirrorSaveToSpace(
         record: record as unknown as Record<string, unknown>,
       });
 
+    let written;
     try {
-      await put(space);
+      written = await put(space);
     } catch (error) {
       if (!isSpaceNotFound(error)) throw error;
       // The cached verdict is stale — the space was deleted or reset since. Drop
@@ -236,9 +238,8 @@ export async function mirrorSaveToSpace(
       evictSpaceCapability(session.did);
       space = await ensureSavedSpace(session, client);
       if (!space) return;
-      await put(space);
+      written = await put(space);
     }
-
     // Mirror writes and deletes run as unordered waitUntil tasks, so an unsave
     // can finish its deleteRecord before this put lands. Re-check D1 and retract
     // the record if the save is already gone — D1 is canonical.
@@ -249,7 +250,17 @@ export async function mirrorSaveToSpace(
       .first();
     if (!stillSaved) {
       await client.deleteRecord({ space, repo: session.did, collection: SAVED_COLLECTION, rkey });
+      await noteRetracted(env, session.did, [rkey]);
+      return;
     }
+
+    // Bookkeeping for the backfill, after the retraction above so a failure
+    // here can't leave a record behind. A PDS that answers without a cid just
+    // leaves this save for the next pass to check.
+    if (written.cid) await noteMirrored(env, session.did, rkey, written.cid);
+    // The first save into the space brings the rest of the Saved list with it:
+    // a paced background pass (backfill.ts), once per reader.
+    await startSpacesBackfill(env, session.did);
   } catch (error) {
     console.warn('[spaces] mirrorSaveToSpace failed', { rkey, error: describe(error) });
   }
@@ -281,6 +292,7 @@ export async function mirrorDeleteFromSpace(
     for (const rkey of keys) {
       try {
         await client.deleteRecord({ space, repo: session.did, collection: SAVED_COLLECTION, rkey });
+        await noteRetracted(env, session.did, [rkey]);
       } catch (error) {
         if (isSpaceNotFound(error)) {
           // The space is gone, so the records are too. Drop the stale verdict.
@@ -308,6 +320,25 @@ export async function readSavedRowsForSpace(env: Env, did: string): Promise<Save
     .bind(did)
     .all<SavedRowForSpace>();
   return result.results ?? [];
+}
+
+/** Record what the space now holds for one save (the live mirror and the backfill). */
+export async function noteMirrored(env: Env, did: string, rkey: string, cid: string) {
+  await env.DB.prepare(
+    `INSERT INTO spaces_mirror_state (user_did, rkey, cid) VALUES (?, ?, ?)
+     ON CONFLICT(user_did, rkey) DO UPDATE SET cid = excluded.cid`
+  )
+    .bind(did, rkey, cid)
+    .run();
+}
+
+export async function noteRetracted(env: Env, did: string, rkeys: string[]) {
+  if (rkeys.length === 0) return;
+  await env.DB.prepare(
+    'DELETE FROM spaces_mirror_state WHERE user_did = ? AND rkey IN (SELECT value FROM json_each(?))'
+  )
+    .bind(did, JSON.stringify(rkeys))
+    .run();
 }
 
 function describe(error: unknown): string {

@@ -11,6 +11,11 @@
  * a space credential plus record MACs — next to
  * `experiments/spaces-saves/second-client.mjs`, which plays the other app.
  *
+ * `GET /api/dev/spaces/backfill` reports the reader's backfill pass (the paced
+ * job that brings their whole Saved list into the space, services/spaces/
+ * backfill.ts), and `POST` starts a new one: a scan of the space, then writes of
+ * whatever's missing or stale. The first mirrored save starts one on its own.
+ *
  * The routes are mounted only when `SPACES_SAVES_ENABLED === 'true'`, a var that
  * exists in `.dev.vars` and nowhere in `wrangler.toml` — so in production the
  * path doesn't resolve at all.
@@ -31,6 +36,8 @@ import {
   spacesClientForSession,
   spacesSavesEnabled,
 } from '../services/spaces/mirror';
+
+import { spacesBackfillStatus, startSpacesBackfill } from '../services/spaces/backfill';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body, null, 2), {
@@ -206,4 +213,16 @@ export async function handleSpacesCredentialRead(
     return json({ ...report, ...errorReport('read', error) });
   }
   return json({ ...report, ok: true });
+}
+
+export async function handleSpacesBackfill(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  if (!spacesSavesEnabled(env)) return json({ error: 'Not found' }, 404);
+  if (request.method === 'POST') {
+    await startSpacesBackfill(env, session.did, Date.now(), { restart: true });
+  }
+  return json({ backfill: await spacesBackfillStatus(env, session.did) });
 }
