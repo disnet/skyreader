@@ -201,7 +201,10 @@ describe('spaces backfill', () => {
     expect(body.scopeGranted).toBe(true);
     expect(body.backfill).toMatchObject({ phase: 'scan', finishedAt: null });
     expect(sent).toHaveLength(1);
-    // A second load leaves the running pass alone.
+    // A second load leaves the running pass alone, even one gone quiet (the cron resumes it).
+    await env.DB.prepare('UPDATE spaces_backfill_runs SET next_run_at = 0 WHERE user_did = ?')
+      .bind(DID)
+      .run();
     await handleSpacesBackfill(get(), ON, granted);
     expect(sent).toHaveLength(1);
   });

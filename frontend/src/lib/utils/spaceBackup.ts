@@ -51,16 +51,16 @@ export function spaceBackupLine(status: SpaceBackup, now = new Date()): SpaceBac
 function statusLine(status: SpaceBackup, now: Date): SpaceBackupLine {
   const { backfill, total, backedUp, scopeGranted } = status;
   const missing = Math.max(0, total - backedUp);
-  if (backfill?.lastError === 'unsupported') {
-    // A PDS may gain support later; a new pass checks again.
-    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
-  }
   if (!scopeGranted) {
     return {
       text: 'Skyreader needs your permission to keep this backup.',
       action: 'Allow',
       grant: true,
     };
+  }
+  if (backfill?.lastError === 'unsupported') {
+    // A PDS may gain support later; a new pass checks again.
+    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
   }
   if (total === 0) {
     return {

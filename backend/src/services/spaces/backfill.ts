@@ -118,8 +118,24 @@ export async function startSpacesBackfill(
   env: Env,
   did: string,
   now = Date.now(),
-  { restart = false } = {}
+  { restart = false, firstOnly = false } = {}
 ): Promise<{ started: boolean }> {
+  if (firstOnly) {
+    // Settings' load: start a pass only for a reader who has never had one. One
+    // conditional insert, so two loads at once start one pass, and a pass that
+    // went quiet is left to the cron, which resumes it with its cursors kept.
+    const token = crypto.randomUUID();
+    const inserted = await env.DB.prepare(
+      `INSERT INTO spaces_backfill_runs (user_did, token, next_run_at, started_at)
+       VALUES (?, ?, ?, ?) ON CONFLICT(user_did) DO NOTHING`
+    )
+      .bind(did, token, now, now)
+      .run();
+    if (!inserted.meta.changes) return { started: false };
+    await env.DB.prepare('DELETE FROM spaces_mirror_state WHERE user_did = ?').bind(did).run();
+    await enqueueJobs(env, [{ type: 'spaces.backfill', did, token, seq: 0 }]);
+    return { started: true };
+  }
   const run = await env.DB.prepare(
     'SELECT next_run_at, stalled, finished_at FROM spaces_backfill_runs WHERE user_did = ?'
   )

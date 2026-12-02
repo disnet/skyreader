@@ -233,12 +233,11 @@ export async function handleSpacesBackfill(
   // flag was on hasn't granted it, and a pass started for them could only fail.
   const scopeGranted = grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE]);
   if (scopeGranted) {
-    // A GET starts the reader's first pass if none has run (a reader who just
-    // allowed the scope from Settings has saves the live mirror never saw), and
-    // is a no-op after that; a POST starts a new pass over whatever ran before.
-    await startSpacesBackfill(env, session.did, Date.now(), {
-      restart: request.method === 'POST',
-    });
+    // A GET starts the reader's first pass if none has ever run (a reader who
+    // just allowed the scope from Settings has saves the live mirror never saw),
+    // and is a no-op after that; a POST starts a new pass over whatever ran.
+    const post = request.method === 'POST';
+    await startSpacesBackfill(env, session.did, Date.now(), { restart: post, firstOnly: !post });
   }
   const [backfill, counts] = await Promise.all([
     spacesBackfillStatus(env, session.did),
