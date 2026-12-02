@@ -69,6 +69,7 @@
     EMPTY_HOME_LAYOUT,
     HOME_SECTION,
     mergeHomeOrder,
+    moreSectionsPreview,
     orderHomeSections,
     isSectionVisible,
     setSectionVisible,
@@ -848,6 +849,12 @@
     sections.filter((o) => hiddenSections.has(o.id) && laneHasItems(o.id))
   );
   let showMore = $state(false);
+  // Opened a few lanes at a time: each is a row of cards, so a reader with
+  // dozens of collections would otherwise get all of them at once.
+  const MORE_BATCH = 6;
+  let moreShown = $state(MORE_BATCH);
+  let moreVisible = $derived(moreSections.slice(0, moreShown));
+  let moreLeft = $derived(moreSections.length - moreVisible.length);
 
   let customizeOpen = $state(false);
 
@@ -1484,19 +1491,23 @@
             class="more-toggle"
             aria-expanded={showMore}
             aria-controls="home-more-sections"
-            onclick={() => (showMore = !showMore)}
+            onclick={() => {
+              showMore = !showMore;
+              moreShown = MORE_BATCH;
+            }}
           >
             <span class="more-title">
               {showMore ? 'Show less' : 'Show more'}
               <Icon name={showMore ? 'chevron-up' : 'chevron-down'} size={16} />
             </span>
             {#if !showMore}
-              <span class="more-names">{moreSections.map((o) => o.label).join(', ')}</span>
+              <span class="more-names">{moreSectionsPreview(moreSections.map((o) => o.label))}</span
+              >
             {/if}
           </button>
           <div id="home-more-sections">
             {#if showMore}
-              {#each moreSections as section (section.id)}
+              {#each moreVisible as section (section.id)}
                 <div class="more-section">
                   {@render homeSection(section.id)}
                   <button type="button" class="more-add" onclick={() => toggleSection(section.id)}>
@@ -1505,6 +1516,21 @@
                   </button>
                 </div>
               {/each}
+              {#if moreLeft > 0}
+                <button
+                  type="button"
+                  class="more-toggle more-next"
+                  onclick={() => (moreShown += MORE_BATCH)}
+                >
+                  <span class="more-title">
+                    Show {Math.min(moreLeft, MORE_BATCH)} more
+                    <Icon name="chevron-down" size={16} />
+                  </span>
+                  <span class="more-names"
+                    >{moreSectionsPreview(moreSections.slice(moreShown).map((o) => o.label))}</span
+                  >
+                </button>
+              {/if}
             {/if}
           </div>
         </section>
@@ -1814,6 +1840,10 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-regular);
     line-height: var(--leading-normal);
+  }
+
+  .more-next {
+    margin-top: 1.5rem;
   }
 
   .more-add {

@@ -9,7 +9,7 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 **Home** gathers what you're in the middle of: pick up where you left off, recent saves, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
 
-More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
+More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. A hidden collection waits there too, and a long list opens a few lanes at a time. Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 

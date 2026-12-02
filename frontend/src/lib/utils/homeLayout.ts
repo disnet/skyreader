@@ -184,3 +184,13 @@ export function mergeHomeOrder(previous: string[], next: string[]): string[] {
   const known = new Set(previous);
   return orderHomeSections([...previous, ...next.filter((id) => !known.has(id))], next);
 }
+
+/**
+ * The line under Home's "Show more": a few names and a count, so a reader with
+ * dozens of collections still gets one quiet line. Lists everything when only
+ * one would be left over, since "and 1 more" says less than the name.
+ */
+export function moreSectionsPreview(labels: string[], max = 3): string {
+  if (labels.length <= max + 1) return labels.join(', ');
+  return `${labels.slice(0, max).join(', ')}, and ${labels.length - max} more`;
+}
