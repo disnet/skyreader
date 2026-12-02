@@ -26,6 +26,7 @@
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
+  import { spaceBackupLine, type SpaceBackup } from '$lib/utils/spaceBackup';
   import LinkblogTargetPicker from '$lib/components/settings/LinkblogTargetPicker.svelte';
   import DeleteLinkblogModal from '$lib/components/settings/DeleteLinkblogModal.svelte';
   import ImportSavesModal from '$lib/components/settings/ImportSavesModal.svelte';
@@ -253,6 +254,21 @@
   // Saves are public once a foreign-collection backing engine (Semble/Margin) is on.
   const savesPublic = $derived(backing.provider !== 'skyreader');
 
+  // atproto Spaces spike: the private backup of saves into the reader's space.
+  // Null (no row) unless the spike's flag is on for this backend.
+  let spaceBackup = $state<SpaceBackup | null>(null);
+  let spaceBackupBusy = $state(false);
+  const spaceBackupStatus = $derived(spaceBackup ? spaceBackupLine(spaceBackup) : null);
+
+  async function restartSpaceBackup() {
+    spaceBackupBusy = true;
+    try {
+      spaceBackup = (await api.spaceBackup(true)) ?? spaceBackup;
+    } finally {
+      spaceBackupBusy = false;
+    }
+  }
+
   // Linkblog publication settings
   let linkblogPub = $state<LinkblogPublication | null>(null);
   let linkblogName = $state('');
@@ -358,6 +374,7 @@
     void loadAppPasswords();
     void loadMcpConnections();
     void shelfStore.load();
+    void api.spaceBackup().then((s) => (spaceBackup = s));
   });
 
   // ── Newsletters ──
@@ -1640,6 +1657,29 @@
         <div class="row">
           <SaveBackingPicker bind:backing allowExport returnUrl="/settings" />
         </div>
+        {#if spaceBackupStatus && backing.provider === 'skyreader'}
+          <div class="row inline wrap">
+            <div class="row-text">
+              <span class="row-label">Private Atmospheric backup <small>(preview)</small></span>
+              <span class="row-desc">
+                A copy of your saves in a private space on your PDS. Only you, and apps you allow,
+                can read it.
+              </span>
+              <span class="row-desc" role="status">{spaceBackupStatus.text}</span>
+            </div>
+            {#if spaceBackupStatus.action}
+              <div class="button-row">
+                <button
+                  class="btn btn-secondary"
+                  disabled={spaceBackupBusy}
+                  onclick={restartSpaceBackup}
+                >
+                  {spaceBackupStatus.action}
+                </button>
+              </div>
+            {/if}
+          </div>
+        {/if}
         {#if auth.user}
           <div class="row inline wrap">
             <div class="row-text">

@@ -120,6 +120,13 @@ The first mirrored save starts a pass, once per reader; `POST
 15-minute cron restarts a chain that went quiet. Whether a PDS reports the space
 budget in its own RateLimit headers is unknown until a live run.
 
+Settings shows it, with the flag on and saves kept on Skyreader: a "Private
+Atmospheric backup (preview)" row under Saved articles, from the same `GET`
+(how many saves the space holds, out of how many, and whether a pass is under
+way, waiting on the budget, stalled or done), with a button that `POST`s a new
+pass when saves are missing. With the flag off the route isn't mounted and the
+row isn't drawn. Its copy is in `frontend/src/lib/utils/spaceBackup.ts`.
+
 ## Demo checklist
 
 Start from an account with **backing off** (a backed save skips the mirror by

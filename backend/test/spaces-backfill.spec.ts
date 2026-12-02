@@ -6,6 +6,7 @@ import {
   restartStaleSpacesBackfills,
   runSpacesBackfill,
   spacesBackfillStatus,
+  spacesBackupCounts,
   startSpacesBackfill,
   type BackfillDeps,
 } from '../src/services/spaces/backfill';
@@ -159,6 +160,15 @@ describe('spaces backfill', () => {
       .bind(DID)
       .first<{ n: number }>();
     expect(state!.n).toBe(5);
+  });
+
+  it('counts the saves the space holds, for Settings', async () => {
+    await addSaves(4);
+    const space = fakeSpace({ refusePutsAfter: 3 });
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 0 });
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null }, 2);
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3 });
   });
 
   it('a second pass over an up-to-date space writes nothing', async () => {

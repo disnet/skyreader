@@ -206,6 +206,27 @@ export async function spacesBackfillStatus(
   };
 }
 
+/**
+ * How many of the reader's mirrored saves the space holds, as far as Skyreader
+ * knows (a record there, current or not), out of how many it should. Backed
+ * saves (record_uri NULL) are never mirrored, so they count toward neither.
+ */
+export async function spacesBackupCounts(
+  env: Env,
+  did: string
+): Promise<{ total: number; backedUp: number }> {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN EXISTS (
+              SELECT 1 FROM spaces_mirror_state m WHERE m.user_did = s.user_did AND m.rkey = s.rkey
+            ) THEN 1 ELSE 0 END) AS backed_up
+       FROM saved_articles s WHERE s.user_did = ? AND s.record_uri IS NOT NULL`
+  )
+    .bind(did)
+    .first<{ total: number; backed_up: number | null }>();
+  return { total: row?.total ?? 0, backedUp: row?.backed_up ?? 0 };
+}
+
 /** One hop of a reader's chain: claim it, do a budget's worth of work, queue the next. */
 export async function runSpacesBackfill(
   env: Env,

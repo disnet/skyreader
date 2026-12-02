@@ -11,7 +11,8 @@
  * a space credential plus record MACs — next to
  * `experiments/spaces-saves/second-client.mjs`, which plays the other app.
  *
- * `GET /api/dev/spaces/backfill` reports the reader's backfill pass (the paced
+ * `GET /api/dev/spaces/backfill` reports how many of the reader's saves are in
+ * the space (what Settings shows) and their backfill pass (the paced
  * job that brings their whole Saved list into the space, services/spaces/
  * backfill.ts), and `POST` starts a new one: a scan of the space, then writes of
  * whatever's missing or stale. The first mirrored save starts one on its own.
@@ -37,7 +38,11 @@ import {
   spacesSavesEnabled,
 } from '../services/spaces/mirror';
 
-import { spacesBackfillStatus, startSpacesBackfill } from '../services/spaces/backfill';
+import {
+  spacesBackfillStatus,
+  spacesBackupCounts,
+  startSpacesBackfill,
+} from '../services/spaces/backfill';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body, null, 2), {
@@ -224,5 +229,9 @@ export async function handleSpacesBackfill(
   if (request.method === 'POST') {
     await startSpacesBackfill(env, session.did, Date.now(), { restart: true });
   }
-  return json({ backfill: await spacesBackfillStatus(env, session.did) });
+  const [backfill, counts] = await Promise.all([
+    spacesBackfillStatus(env, session.did),
+    spacesBackupCounts(env, session.did),
+  ]);
+  return json({ backfill, ...counts });
 }
