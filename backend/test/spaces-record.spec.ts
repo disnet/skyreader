@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   diffSavedRecords,
   savedRowToSpaceRecord,
+  spaceRecordToSavedRow,
   type SavedRowForSpace,
 } from '../src/services/spaces/record';
 import {
@@ -219,5 +220,49 @@ describe('diffSavedRecords', () => {
     expect(diff.mismatched).toEqual([
       { rkey: 'a', field: 'image', d1: undefined, space: 'https://example.com/i.png' },
     ]);
+  });
+});
+
+describe('spaceRecordToSavedRow (a record another app wrote)', () => {
+  it('reads a save back, and round-trips one Skyreader wrote', () => {
+    const row = {
+      rkey: '3labc',
+      url: 'https://a.test/x',
+      title: 'T',
+      author: 'A',
+      description: 'D',
+      content_type: 'article',
+      domain: 'a.test',
+      image: 'https://a.test/i.png',
+      word_count: 120,
+      published_at: Date.parse('2026-01-02T00:00:00.000Z'),
+      saved_at: Date.parse('2026-11-30T10:00:00.000Z'),
+      source: 'url',
+      item_guid: null,
+    };
+    const record = savedRowToSpaceRecord(row) as unknown as Record<string, unknown>;
+    expect(spaceRecordToSavedRow('3labc', record)).toEqual(row);
+  });
+
+  it('refuses what cannot be a save, and drops what cannot be kept', () => {
+    expect(spaceRecordToSavedRow('k', { url: 'https://a.test' })).toBeNull(); // no savedAt
+    expect(spaceRecordToSavedRow('k', { savedAt: 'nope', url: 'https://a.test' })).toBeNull();
+    expect(spaceRecordToSavedRow('k', { savedAt: '2026-11-30T10:00:00Z' })).toBeNull(); // nothing to point at
+    const row = spaceRecordToSavedRow('k', {
+      savedAt: '2026-11-30T10:00:00Z',
+      url: 'javascript:alert(1)',
+      itemGuid: 'g',
+      image: 'data:image/png;base64,xx',
+      source: 'upload',
+      wordCount: -3,
+      title: 42,
+    })!;
+    expect(row).toMatchObject({
+      url: null,
+      image: null,
+      source: 'url',
+      word_count: null,
+      title: null,
+    });
   });
 });

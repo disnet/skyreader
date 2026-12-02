@@ -4,9 +4,14 @@
 import { formatResumeAt } from './backingExport';
 
 export interface SpaceBackfillStatus {
-  phase: 'scan' | 'write';
+  phase: 'scan' | 'settle' | 'write';
   written: number;
   deleted: number;
+  /** saves another app wrote or edited in the space, brought into Skyreader */
+  imported: number;
+  pulled: number;
+  /** saves removed here because another app deleted them there */
+  removed: number;
   startedAt: number;
   finishedAt: number | null;
   /** epoch ms the next hop runs */

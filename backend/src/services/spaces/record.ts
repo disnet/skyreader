@@ -194,3 +194,62 @@ export function diffSavedRecords(
 
   return diff;
 }
+
+/** The `source` values the lexicon names; anything else imports as a URL save. */
+const RECORD_SOURCES = new Set(['url', 'feed', 'share', 'document']);
+
+/** An http(s) URL, whole, or absent. */
+function webUri(value: unknown, maxBytes: number): string | undefined {
+  const kept = uri(typeof value === 'string' ? value : null, maxBytes);
+  if (!kept) return undefined;
+  try {
+    const parsed = new URL(kept);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function fromIso(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * The other direction: a saved-space record, which another app may have
+ * written, as the D1 columns it fills. Read defensively (anything can be in a
+ * record), with the same caps as the way out. Null when it can't be a save: no
+ * valid `savedAt`, or neither a web URL nor a feed item to point at.
+ */
+export function spaceRecordToSavedRow(
+  rkey: string,
+  value: Record<string, unknown>
+): SavedRowForSpace | null {
+  const savedAt = fromIso(value.savedAt);
+  if (savedAt === null) return null;
+  const str = (v: unknown, max: number) => text(typeof v === 'string' ? v : null, max) ?? null;
+  const url = webUri(value.url, 2048) ?? null;
+  const itemGuid = str(value.itemGuid, 2048);
+  if (!url && !itemGuid) return null;
+  const source = str(value.source, 64);
+  const wordCount =
+    typeof value.wordCount === 'number' && Number.isFinite(value.wordCount) && value.wordCount >= 0
+      ? Math.round(value.wordCount)
+      : null;
+  return {
+    rkey,
+    url,
+    title: str(value.title, 1024),
+    author: str(value.author, 512),
+    description: str(value.description, 2048),
+    content_type: str(value.contentType, 64),
+    domain: str(value.domain, 512),
+    image: webUri(value.image, 2048) ?? null,
+    word_count: wordCount,
+    published_at: fromIso(value.publishedAt),
+    saved_at: savedAt,
+    source: source && RECORD_SOURCES.has(source) ? source : 'url',
+    item_guid: itemGuid,
+  };
+}

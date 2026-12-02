@@ -102,10 +102,35 @@ saves need a backfill, and a write the PDS refused needs repairing.
 `services/spaces/backfill.ts` does both as one pass, a chain of queued
 `spaces.backfill` jobs (the mechanics of the Semble/Margin copy queue):
 
-1. **Scan** pages through the space, records each record's CID in
-   `spaces_mirror_state`, and deletes records whose save is gone.
-2. **Write** walks `saved_articles` by id and puts each record whose CID differs
-   from what D1 would write now: missing, or stale metadata.
+1. **Scan** pages through the space and reconciles each record with D1.
+2. **Settle** deletes the saves another app deleted.
+3. **Write** walks `saved_articles` by id and puts each save the space lacks or
+   that changed here.
+
+**The space is the source of truth**, so another app can write, edit and delete
+a reader's saves there. `spaces_mirror_state` holds what the two sides last
+agreed on per save: the space record's CID and the CID of the record D1's row
+maps to. That tells a scan which side moved:
+
+| In the space | In D1   | Agreed before?        | Means              | Pass does                |
+| ------------ | ------- | --------------------- | ------------------ | ------------------------ |
+| record       | save    | yes, same CID         | in step            | nothing                  |
+| record       | save    | yes, other CID        | edited elsewhere   | pull it into D1          |
+| record       | save    | no                    | first pass         | agree if equal, else put |
+| record       | no save | no                    | written elsewhere  | import it as a save      |
+| record       | no save | yes                   | deleted here       | delete the record        |
+| no record    | save    | yes                   | deleted elsewhere  | delete the save (settle) |
+| no record    | save    | no / D1 changed since | new or edited here | put it (write)           |
+
+Skyreader never deletes a record it didn't write. Two guards keep a lost space
+from deleting saves: until a reader's first pass finishes, nothing the space
+lacks is deleted from D1 (it's put back), and a scan that finds more than half
+of the agreed records gone (and more than 10) treats the space as reset and
+puts them back. An imported save gets the metadata only, with no article body or snapshot yet
+(whether the reader fetches one on open is untested). A URL already saved here under another rkey
+isn't imported (and the record is left alone). Pulling an edit leaves the URL as
+it was. Other apps' writes reach D1 at the next pass; between passes nothing
+watches the space yet (the firehose doesn't carry it), which is the next piece.
 
 Pacing: since the Nov 24 alpha a space has its own write budget on the reference
 PDS (5,000 points an hour, 35,000 a day; a create costs 3, a delete 1), apart

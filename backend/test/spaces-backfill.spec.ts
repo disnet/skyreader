@@ -32,10 +32,17 @@ let sent: Sent[];
 
 /** An in-memory space: rkey → { cid, value }. */
 function fakeSpace(
-  opts: { refusePutsAfter?: number; failPuts?: boolean; invalid?: string[]; noCid?: boolean } = {}
+  opts: {
+    refusePutsAfter?: number;
+    failPuts?: boolean;
+    invalid?: string[];
+    noCid?: boolean;
+    /** listRecords carries each record's value (else a scan has to getRecord) */
+    listValues?: boolean;
+  } = {}
 ) {
   const records = new Map<string, { cid: string; value: Record<string, unknown> }>();
-  const calls = { put: 0, delete: 0, list: 0 };
+  const calls = { put: 0, delete: 0, list: 0, get: 0 };
   const call: XrpcCall = async <T>(method: 'GET' | 'POST', endpoint: string, body?: unknown) => {
     const params = new URL(`https://x/${endpoint}`).searchParams;
     if (endpoint.startsWith('com.atproto.space.getSpace')) return {} as T;
@@ -50,9 +57,16 @@ function fakeSpace(
           collection: 'app.skyreader.feed.saved',
           rkey,
           cid: records.get(rkey)!.cid,
+          ...(opts.listValues ? { value: records.get(rkey)!.value } : {}),
         })),
         cursor: last && keys.at(-1) !== last ? last : undefined,
       } as T;
+    }
+    if (endpoint.startsWith('com.atproto.space.getRecord')) {
+      calls.get++;
+      const found = records.get(params.get('rkey')!);
+      if (!found) throw new SpaceXrpcError('not found', 'RecordNotFound', 400);
+      return { uri: 'at:space/x', cid: found.cid, value: found.value } as T;
     }
     const input = body as { rkey: string; record: Record<string, unknown> };
     if (endpoint === 'com.atproto.space.putRecord') {
@@ -134,10 +148,11 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('spaces backfill', () => {
-  it('writes what is missing or stale, leaves what is current, and deletes orphans', async () => {
+  it('first pass: writes what is missing or differs, leaves what matches, deletes nothing', async () => {
     await addSaves(5);
     const space = fakeSpace();
-    // One save already current, one stale (an older title), one record whose save is gone.
+    // One save already current, one different (no history says which side moved,
+    // so D1's goes out), and a record that isn't a save we can read.
     const current = await d1Record('3lsave0000000');
     space.records.set('3lsave0000000', { cid: current.cid, value: {} });
     space.records.set('3lsave0000001', { cid: 'bafystale', value: {} });
@@ -147,15 +162,15 @@ describe('spaces backfill', () => {
     await drain({ client: space.client, rateLimit: () => null });
 
     expect(space.calls.put).toBe(4);
-    expect(space.calls.delete).toBe(1);
-    expect([...space.records.keys()].sort()).toEqual(
-      [0, 1, 2, 3, 4].map((i) => `3lsave${String(i).padStart(7, '0')}`)
-    );
-    for (const rkey of space.records.keys()) {
+    expect(space.calls.delete).toBe(0);
+    // Not Skyreader's, and not readable as a save: left alone.
+    expect(space.records.has('3lgone0000000')).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      const rkey = `3lsave${String(i).padStart(7, '0')}`;
       expect(space.records.get(rkey)!.cid).toBe((await d1Record(rkey)).cid);
     }
     const status = await spacesBackfillStatus(env, DID);
-    expect(status).toMatchObject({ written: 4, deleted: 1, stalled: false, lastError: null });
+    expect(status).toMatchObject({ written: 4, deleted: 0, stalled: false, lastError: null });
     expect(status!.finishedAt).not.toBeNull();
     const state = await env.DB.prepare(
       'SELECT COUNT(*) AS n FROM spaces_mirror_state WHERE user_did = ?'
@@ -359,16 +374,144 @@ describe('spaces backfill', () => {
     expect(status!.written).toBe(3);
   });
 
-  it('deletes orphans across pages and hops, re-reading a page cut short by the hop budget', async () => {
+  it('deletes the records of saves deleted here, across pages and hops', async () => {
     const space = fakeSpace();
     for (let i = 0; i < 250; i++) {
-      space.records.set(`3lgone${String(i).padStart(7, '0')}`, { cid: 'bafygone', value: {} });
+      const rkey = `3lgone${String(i).padStart(7, '0')}`;
+      space.records.set(rkey, { cid: 'bafygone', value: {} });
+      // Agreed on once (Skyreader wrote it), and the save since deleted.
+      await mirror.noteMirrored(env, DID, rkey, 'bafygone', 'bafygone', 1);
     }
     await startSpacesBackfill(ON, DID, 1_000_000);
     await drain({ client: space.client, rateLimit: () => null });
     expect(space.records.size).toBe(0);
     expect(space.calls.delete).toBe(250);
     expect((await spacesBackfillStatus(env, DID))!.deleted).toBe(250);
+  });
+
+  describe('the space is the source of truth', () => {
+    const otherApp = (url: string, title: string) => ({
+      $type: 'app.skyreader.feed.saved',
+      savedAt: '2026-11-30T10:00:00.000Z',
+      url,
+      title,
+    });
+    async function put(
+      space: ReturnType<typeof fakeSpace>,
+      rkey: string,
+      value: Record<string, unknown>
+    ) {
+      space.records.set(rkey, { cid: await recordCid(value as CborValue), value });
+    }
+    async function savedRow(rkey: string) {
+      return env.DB.prepare(
+        'SELECT title, url, record_uri FROM saved_articles WHERE user_did = ? AND rkey = ?'
+      )
+        .bind(DID, rkey)
+        .first<{ title: string; url: string; record_uri: string }>();
+    }
+    async function pass(space: ReturnType<typeof fakeSpace>, at: number) {
+      await startSpacesBackfill(ON, DID, at, { restart: true });
+      return drain({ client: space.client, rateLimit: () => null }, 50, at);
+    }
+
+    for (const listValues of [false, true]) {
+      it(`imports a save another app wrote, without writing it back (listing values: ${listValues})`, async () => {
+        const space = fakeSpace({ listValues });
+        await put(space, '3lother0000001', otherApp('https://b.test/x', 'From elsewhere'));
+        await pass(space, 1_000_000);
+        expect(await savedRow('3lother0000001')).toMatchObject({
+          title: 'From elsewhere',
+          url: 'https://b.test/x',
+          record_uri: `at://${DID}/app.skyreader.feed.saved/3lother0000001`,
+        });
+        expect(space.calls.get).toBe(listValues ? 0 : 1);
+        expect(space.calls.put).toBe(0);
+        expect((await spacesBackfillStatus(env, DID))!.imported).toBe(1);
+        // A second pass finds the two agreed: nothing to do.
+        await pass(space, 2_000_000);
+        expect(space.calls.put).toBe(0);
+        expect((await spacesBackfillStatus(env, DID))!.imported).toBe(0);
+      });
+    }
+
+    it("doesn't import a URL already saved here under another rkey", async () => {
+      await addSaves(1);
+      const space = fakeSpace();
+      await put(space, '3lother0000001', otherApp('https://a.test/0', 'Dupe'));
+      await pass(space, 1_000_000);
+      expect(await savedRow('3lother0000001')).toBeNull();
+      expect(space.records.has('3lother0000001')).toBe(true);
+    });
+
+    it('pulls an edit another app made into D1, and keeps it', async () => {
+      await addSaves(2);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      const edited = { ...space.records.get('3lsave0000001')!.value, title: 'Retitled elsewhere' };
+      await put(space, '3lsave0000001', edited);
+      const putsBefore = space.calls.put;
+
+      await pass(space, 2_000_000);
+      expect((await savedRow('3lsave0000001'))!.title).toBe('Retitled elsewhere');
+      expect(space.calls.put).toBe(putsBefore);
+      expect((await spacesBackfillStatus(env, DID))!.pulled).toBe(1);
+    });
+
+    it('an edit made here still goes out', async () => {
+      await addSaves(2);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      await env.DB.prepare(
+        "UPDATE saved_articles SET title = 'Retitled here' WHERE user_did = ? AND rkey = '3lsave0000000'"
+      )
+        .bind(DID)
+        .run();
+      await pass(space, 2_000_000);
+      expect(space.records.get('3lsave0000000')!.value.title).toBe('Retitled here');
+    });
+
+    it('deletes the save when another app deleted its record', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.delete('3lsave0000004');
+
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000004')).toBeNull();
+      expect(await savedRow('3lsave0000005')).not.toBeNull();
+      expect(space.records.has('3lsave0000004')).toBe(false);
+      expect((await spacesBackfillStatus(env, DID))!.removed).toBe(1);
+    });
+
+    it('before a first full pass, puts back what the space lacks instead of deleting saves', async () => {
+      await addSaves(3);
+      const space = fakeSpace();
+      // The live mirror wrote these, but the space has since lost them.
+      for (let i = 0; i < 3; i++) {
+        const { cid } = await d1Record(`3lsave${String(i).padStart(7, '0')}`);
+        await mirror.noteMirrored(env, DID, `3lsave${String(i).padStart(7, '0')}`, cid, cid, 1);
+      }
+      await pass(space, 1_000_000);
+      expect(space.records.size).toBe(3);
+      expect(await savedRow('3lsave0000000')).not.toBeNull();
+    });
+
+    it('a space that lost most of its records is restored, not used to delete saves', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.clear(); // reset, or recreated empty
+
+      await pass(space, 2_000_000);
+      const left = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM saved_articles WHERE user_did = ?'
+      )
+        .bind(DID)
+        .first<{ n: number }>();
+      expect(left!.n).toBe(30);
+      expect(space.records.size).toBe(30);
+    });
   });
 
   it('the cron restarts a quiet chain, but not one whose hop is still running', async () => {

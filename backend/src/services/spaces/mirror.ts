@@ -18,6 +18,7 @@
 
 import type { Env, Session } from '../../types';
 import { createPDSClient } from '../pds-client';
+import { recordCid, type CborValue } from '../archive/dag-cbor';
 import { startSpacesBackfill } from './backfill';
 import { SpacesClient, PERSONAL_SPACE_POLICY } from './client';
 import { savedRowToSpaceRecord, type SavedRowForSpace } from './record';
@@ -257,7 +258,10 @@ export async function mirrorSaveToSpace(
     // Bookkeeping for the backfill, after the retraction above so a failure
     // here can't leave a record behind. A PDS that answers without a cid just
     // leaves this save for the next pass to check.
-    if (written.cid) await noteMirrored(env, session.did, rkey, written.cid);
+    if (written.cid) {
+      const d1Cid = await recordCid(record as unknown as CborValue);
+      await noteMirrored(env, session.did, rkey, written.cid, d1Cid);
+    }
     // The first save into the space brings the rest of the Saved list with it:
     // a paced background pass (backfill.ts), once per reader.
     await startSpacesBackfill(env, session.did);
@@ -323,12 +327,24 @@ export async function readSavedRowsForSpace(env: Env, did: string): Promise<Save
 }
 
 /** Record what the space now holds for one save (the live mirror and the backfill). */
-export async function noteMirrored(env: Env, did: string, rkey: string, cid: string) {
+/**
+ * Record that the space holds this save: `cid` is the space record's, `d1Cid`
+ * the CID of the record D1's row maps to (equal when Skyreader wrote it).
+ */
+export async function noteMirrored(
+  env: Env,
+  did: string,
+  rkey: string,
+  cid: string,
+  d1Cid: string,
+  now = Date.now()
+) {
   await env.DB.prepare(
-    `INSERT INTO spaces_mirror_state (user_did, rkey, cid) VALUES (?, ?, ?)
-     ON CONFLICT(user_did, rkey) DO UPDATE SET cid = excluded.cid`
+    `INSERT INTO spaces_mirror_state (user_did, rkey, cid, d1_cid, seen_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_did, rkey) DO UPDATE
+       SET cid = excluded.cid, d1_cid = excluded.d1_cid, seen_at = excluded.seen_at`
   )
-    .bind(did, rkey, cid)
+    .bind(did, rkey, cid, d1Cid, now)
     .run();
 }
 
