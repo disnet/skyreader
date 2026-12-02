@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { spaceBackupLine, type SpaceBackfillStatus } from './spaceBackup';
+import {
+  spaceBackupLine,
+  subscriptionsSpaceLine,
+  type SpaceBackfillStatus,
+  type SubscriptionsSpace,
+} from './spaceBackup';
 
 const now = new Date('2026-12-02T10:00:00');
 const pass = (over: Partial<SpaceBackfillStatus> = {}): SpaceBackfillStatus => ({
@@ -191,5 +196,44 @@ describe('spaceBackupLine', () => {
       action: 'Try again',
       grant: true,
     });
+  });
+});
+
+describe('subscriptionsSpaceLine', () => {
+  const space = (over: Partial<SubscriptionsSpace> = {}): SubscriptionsSpace => ({
+    status: 'available',
+    lastRunAt: 1,
+    lastSuccessAt: 1,
+    scopeGranted: true,
+    ...over,
+  });
+
+  it('asks for the permission first', () => {
+    expect(subscriptionsSpaceLine(space({ scopeGranted: false }), 0)).toEqual({
+      text: 'Skyreader needs your permission to keep this backup.',
+      action: 'Allow',
+      grant: true,
+    });
+    expect(subscriptionsSpaceLine(space({ scopeGranted: false }), 0, true).text).toBe(
+      "Your PDS doesn't support private backups yet."
+    );
+  });
+
+  it('says the list is backed up, or what has yet to reach it', () => {
+    expect(subscriptionsSpaceLine(space(), 0).text).toBe('Your feed list is backed up.');
+    expect(subscriptionsSpaceLine(space(), 2).text).toBe(
+      "2 feeds have changes that haven't reached your backup yet."
+    );
+  });
+
+  it('names a PDS without Spaces, and a failed run', () => {
+    expect(subscriptionsSpaceLine(space({ status: 'unsupported' }), 0).action).toBe('Check again');
+    expect(subscriptionsSpaceLine(space({ status: 'failed' }), 0)).toEqual({
+      text: "Backing up didn't work last time.",
+      action: 'Try again',
+    });
+    expect(subscriptionsSpaceLine(space({ status: 'never', lastSuccessAt: null }), 0).text).toBe(
+      'Your feed list will be backed up shortly.'
+    );
   });
 });

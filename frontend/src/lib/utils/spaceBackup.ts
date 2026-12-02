@@ -129,3 +129,67 @@ function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBack
     action: 'Back up the rest',
   };
 }
+
+/**
+ * The private subscriptions space, while Atmospheric sync is off: the reader's
+ * feed list kept two ways in their own space. From `/api/sync/status`.
+ */
+export interface SubscriptionsSpace {
+  status:
+    | 'never'
+    | 'running'
+    | 'available'
+    | 'missing'
+    | 'unsupported'
+    | 'denied'
+    | 'rejected'
+    | 'failed';
+  lastRunAt: number | null;
+  lastSuccessAt: number | null;
+  scopeGranted: boolean;
+}
+
+/**
+ * The Settings line for it. `pending`: feeds with changes that haven't reached
+ * the space yet. `refused`: as for `spaceBackupLine`. The action runs a sync
+ * (the same "Check for changes" Atmospheric sync has), or with `grant`, asks
+ * for the permission.
+ */
+export function subscriptionsSpaceLine(
+  space: SubscriptionsSpace,
+  pending: number,
+  refused = false
+): SpaceBackupLine {
+  if (!space.scopeGranted && refused) {
+    return {
+      text: "Your PDS doesn't support private backups yet.",
+      action: 'Try again',
+      grant: true,
+    };
+  }
+  if (!space.scopeGranted) {
+    return {
+      text: 'Skyreader needs your permission to keep this backup.',
+      action: 'Allow',
+      grant: true,
+    };
+  }
+  switch (space.status) {
+    case 'unsupported':
+      return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+    case 'available':
+      if (pending > 0) {
+        return {
+          text: `${pending} ${pending === 1 ? 'feed has' : 'feeds have'} changes that haven't reached your backup yet.`,
+          action: 'Back up now',
+        };
+      }
+      return { text: 'Your feed list is backed up.', action: 'Check for changes' };
+    case 'never':
+    case 'running':
+    case 'missing':
+      return { text: 'Your feed list will be backed up shortly.', action: 'Back up now' };
+    default:
+      return { text: "Backing up didn't work last time.", action: 'Try again' };
+  }
+}

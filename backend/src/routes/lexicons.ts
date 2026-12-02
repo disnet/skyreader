@@ -6,6 +6,7 @@ import socialRecommend from '../../../lexicons/app/skyreader/social/recommend.js
 import feedSaved from '../../../lexicons/app/skyreader/feed/saved.json';
 import spaceSavedAccess from '../../../lexicons/app/skyreader/space/savedAccess.json';
 import spaceSaved from '../../../lexicons/app/skyreader/space/saved.json';
+import spaceSubscriptions from '../../../lexicons/app/skyreader/space/subscriptions.json';
 import authFull from '../../../lexicons/app/skyreader/authFull.json';
 
 const lexicons: Record<string, object> = {
@@ -24,6 +25,9 @@ const lexicons: Record<string, object> = {
   'app/skyreader/feed/saved.json': feedSaved,
   'app/skyreader/space/saved.json': spaceSaved,
   'app/skyreader/space/savedAccess.json': spaceSavedAccess,
+  // The subscriptions space's declaration: the feed list kept privately for a
+  // reader with Atmospheric sync off (SUBSCRIPTIONS_SPACE_SCOPE).
+  'app/skyreader/space/subscriptions.json': spaceSubscriptions,
 };
 
 export function handleLexicon(request: Request): Response {

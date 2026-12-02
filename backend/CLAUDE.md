@@ -546,6 +546,14 @@ space/saved.json            - the space type's declaration (type: "space", key
                               needs it published before a `space:` scope may name
                               app.skyreader.space.saved instead of `*`.
 
+space/subscriptions.json    - the subscriptions space's declaration (collection
+                              feed.subscription). With Atmospheric sync off, the
+                              subscription sync runs against this space instead of
+                              the public repo (services/spaces/subscription-store.ts:
+                              SpaceSubscriptionStore answers PDSClient's four calls),
+                              two ways, with removals told apart by
+                              spaces_subscription_state and mass removals held back.
+
 space/savedAccess.json      - permission-set lexicon naming the space access an
                               OAuth client would request as
                               `include:app.skyreader.space.savedAccess`.

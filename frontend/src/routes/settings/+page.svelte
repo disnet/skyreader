@@ -26,7 +26,12 @@
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
-  import { spaceBackupLine, type SpaceBackup } from '$lib/utils/spaceBackup';
+  import {
+    spaceBackupLine,
+    subscriptionsSpaceLine,
+    type SpaceBackup,
+    type SubscriptionsSpace,
+  } from '$lib/utils/spaceBackup';
   import LinkblogTargetPicker from '$lib/components/settings/LinkblogTargetPicker.svelte';
   import DeleteLinkblogModal from '$lib/components/settings/DeleteLinkblogModal.svelte';
   import ImportSavesModal from '$lib/components/settings/ImportSavesModal.svelte';
@@ -266,6 +271,13 @@
   const spaceBackupRefused =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
+  // The private subscriptions space, while Atmospheric sync is off.
+  let subscriptionsSpace = $state<SubscriptionsSpace | null>(null);
+  const subscriptionsSpaceStatus = $derived(
+    subscriptionsSpace && !pdsSyncEnabled
+      ? subscriptionsSpaceLine(subscriptionsSpace, pendingSubscriptions, spaceBackupRefused)
+      : null
+  );
   const spaceBackupStatus = $derived(
     spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt, spaceBackupRefused) : null
   );
@@ -910,12 +922,11 @@
       const settings = await api.getSettings();
       pdsSyncEnabled = settings.pdsSyncEnabled;
       lastSyncSubscriptions = settings.lastPdsSyncSubscriptions;
-      // Only the sync route counts pending writes, and only when sync is on.
-      if (settings.pdsSyncEnabled) {
-        pendingSubscriptions = (await api.getSyncStatus()).pendingSubscriptions;
-      } else {
-        pendingSubscriptions = 0;
-      }
+      // Only the sync route counts pending writes (to the public repo, or with
+      // sync off, to the private space).
+      const status = await api.getSyncStatus();
+      pendingSubscriptions = status.pendingSubscriptions;
+      subscriptionsSpace = status.space ?? null;
       // Runs before loadLinkblog and doesn't touch the PDS, so on a device that
       // has never seen this account the linkblog nav hides a beat sooner —
       // and still corrects itself if the publication fetch disagrees.
@@ -1089,7 +1100,9 @@
       if (totalPulled > 0) parts.push(`${totalPulled} added here`);
       // "sent", not "added": a push here is as often a repair of a record the PDS
       // already holds as it is a new one.
-      if (totalPushed > 0) parts.push(`${totalPushed} sent to your PDS`);
+      if (totalPushed > 0) {
+        parts.push(`${totalPushed} ${pdsSyncEnabled ? 'sent to your PDS' : 'backed up'}`);
+      }
       if (totalImported > 0) parts.push(`${totalImported} imported from the Atmosphere`);
       if (totalRemoved > 0) parts.push(`${totalRemoved} removed`);
       if (totalMerged > 0) {
@@ -1107,6 +1120,7 @@
       const status = await api.getSyncStatus();
       lastSyncSubscriptions = status.lastSyncSubscriptions;
       pendingSubscriptions = status.pendingSubscriptions;
+      subscriptionsSpace = status.space ?? null;
 
       // Reload subscriptions to show any pulled items
       await subscriptionsStore.load();
@@ -1563,6 +1577,33 @@
                     {/if}
                   </button>
                 </div>
+              </div>
+            {:else if subscriptionsSpaceStatus}
+              <div class="row-text space-backup">
+                <span class="row-label">Private Atmospheric backup <small>(preview)</small></span>
+                <span class="row-desc">
+                  A private copy of your feed list, kept in your own corner of the Atmosphere. Only
+                  you, and apps you allow, can read it. Feeds you add or remove in those apps show
+                  up here too.
+                </span>
+                <span class="row-desc" role="status"
+                  >{syncSuccess ?? subscriptionsSpaceStatus.text}</span
+                >
+                {#if subscriptionsSpaceStatus.action}
+                  <div class="button-row">
+                    <button
+                      class="btn btn-secondary"
+                      disabled={isSyncing || auth.grantingPermissions}
+                      onclick={() =>
+                        subscriptionsSpaceStatus?.grant
+                          ? // Re-asks for the sign-in permissions, which include the space's.
+                            auth.grantPermissions([])
+                          : handleSync()}
+                    >
+                      {isSyncing ? 'Checking…' : subscriptionsSpaceStatus.action}
+                    </button>
+                  </div>
+                {/if}
               </div>
             {/if}
 
@@ -3538,6 +3579,16 @@
 
   .pds-link:hover {
     text-decoration: underline;
+  }
+
+  /* The subscriptions space's line, under the toggle while sync is off. */
+  .row-text.space-backup {
+    flex: none;
+    margin-top: 0.875rem;
+  }
+
+  .space-backup .button-row {
+    margin-top: 0.5rem;
   }
 
   .sync-status {

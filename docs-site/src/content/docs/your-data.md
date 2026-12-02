@@ -9,20 +9,20 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 ## At a glance
 
-| What                      | Where it lives                                                     | Visibility                                      |
-| ------------------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
-| Read state                | Skyreader's servers + your devices                                 | Private                                         |
-| Subscriptions             | Skyreader's servers (+ your PDS if you opt in)                     | Private; public if Atmospheric sync is on       |
-| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS) | Private; public if backed by Semble or Margin   |
-| Uploaded PDFs and EPUBs   | Skyreader's servers                                                | Private, even when your saves are backed        |
-| Newsletters               | Skyreader's servers                                                | Private                                         |
-| Search and saved searches | Skyreader's servers                                                | Private                                         |
-| Highlights and notes      | Skyreader's servers + your devices                                 | Private; a highlight you publish is public      |
-| Shared links (linkblog)   | Your PDS                                                           | Always public                                   |
-| Recommends                | Your PDS                                                           | Always public                                   |
-| Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                      | Joining is public; reads are an anonymous count |
-| Links from your follows   | Skyreader's servers, for a week                                    | Private                                         |
-| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                            | Private                                         |
+| What                      | Where it lives                                                               | Visibility                                      |
+| ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
+| Read state                | Skyreader's servers + your devices                                           | Private                                         |
+| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if Atmospheric sync is on       |
+| Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if backed by Semble or Margin   |
+| Uploaded PDFs and EPUBs   | Skyreader's servers                                                          | Private, even when your saves are backed        |
+| Newsletters               | Skyreader's servers                                                          | Private                                         |
+| Search and saved searches | Skyreader's servers                                                          | Private                                         |
+| Highlights and notes      | Skyreader's servers + your devices                                           | Private; a highlight you publish is public      |
+| Shared links (linkblog)   | Your PDS                                                                     | Always public                                   |
+| Recommends                | Your PDS                                                                     | Always public                                   |
+| Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                                | Joining is public; reads are an anonymous count |
+| Links from your follows   | Skyreader's servers, for a week                                              | Private                                         |
+| Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                         |
 
 ## Subscriptions and Atmospheric sync
 
@@ -35,6 +35,10 @@ Your folders go along with the list, so an Atmospheric app that reads it can gro
 Sync also treats a feed's `http://` and `https://` addresses as the same feed. If another app saved a feed you follow under the other address, you'd see that feed twice. Sync keeps one copy. On your PDS it keeps the `https://` record. In Skyreader it keeps the copy you put in a folder, along with any name you gave the feed, and the kept record gets that folder. If another app already put the record in a folder, that folder stays, here as well as there.
 
 Sync covers subscriptions. It does not touch your saves, highlights, or read state.
+
+### The private backup of your feed list
+
+With Atmospheric sync off, and if your PDS supports private spaces, Skyreader keeps a **private Atmospheric backup** of your feed list there instead, in a space only you, and apps you allow, can read. Nothing in it is public. It works both ways: a feed another app you allow adds or removes there is added or removed in Skyreader too. The Subscriptions panel shows whether your list is backed up, and **Back up now** checks straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
 
 Either way, you can walk away with your list at any time: **Settings → Library & privacy → Export OPML**.
 

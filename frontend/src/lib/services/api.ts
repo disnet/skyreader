@@ -48,7 +48,7 @@ import type {
 import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
-import type { SpaceBackup } from '$lib/utils/spaceBackup';
+import type { SpaceBackup, SubscriptionsSpace } from '$lib/utils/spaceBackup';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -2923,6 +2923,10 @@ class ApiClient {
 
   async getSyncStatus(): Promise<{
     pdsSyncEnabled: boolean;
+    /** Where the feed list's records go: the public repo, the private space, or nowhere. */
+    target: 'pds' | 'space' | null;
+    /** The private subscriptions space, while Atmospheric sync is off. */
+    space?: SubscriptionsSpace;
     lastSyncSubscriptions: number | null;
     /** Feeds whose local edits haven't reached the PDS yet. 0 is the normal state. */
     pendingSubscriptions: number;

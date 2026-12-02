@@ -13,14 +13,15 @@ callback).
 
 **Sign-in asks for the base only:**
 
-| Scope                                                          | Why it's in the base                                                           |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `atproto`                                                      | Required                                                                       |
-| `include:app.skyreader.authFull` (or its granular equivalents) | Subscriptions, follows, reading rooms, recommends: Skyreader's own collections |
-| `repo:site.standard.graph.subscription`                        | The standard.site follow-graph mirror rides Atmospheric sync in the background |
-| `repo:site.standard.graph.recommend`                           | The standard.site copy of a recommend (best-effort; skipped without it)        |
-| `repo:dev.at-intent.usage`                                     | The AT Intents discovery record written at sign-in                             |
-| `space:app.skyreader.space.saved?skey=self&…&manage=create`    | The private Atmospheric backup of saves; dropped if the auth server refuses it |
+| Scope                                                               | Why it's in the base                                                                                        |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `atproto`                                                           | Required                                                                                                    |
+| `include:app.skyreader.authFull` (or its granular equivalents)      | Subscriptions, follows, reading rooms, recommends: Skyreader's own collections                              |
+| `repo:site.standard.graph.subscription`                             | The standard.site follow-graph mirror rides Atmospheric sync in the background                              |
+| `repo:site.standard.graph.recommend`                                | The standard.site copy of a recommend (best-effort; skipped without it)                                     |
+| `repo:dev.at-intent.usage`                                          | The AT Intents discovery record written at sign-in                                                          |
+| `space:app.skyreader.space.saved?skey=self&…&manage=create`         | The private Atmospheric backup of saves; dropped if the auth server refuses it                              |
+| `space:app.skyreader.space.subscriptions?skey=self&…&manage=create` | The private backup of the feed list (Atmospheric sync off); dropped with the saves one if either is refused |
 
 **Optional features ask when first used.** Each is a `ScopeFeature` in `SCOPE_FEATURES`:
 

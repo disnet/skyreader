@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.space.subscriptions",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Skyreader subscriptions",
+      "description": "A reader's private space for the feeds they follow in Skyreader: one per reader (space key 'self'), readable only by them and the apps they allow.",
+      "collections": ["app.skyreader.feed.subscription"]
+    }
+  }
+}

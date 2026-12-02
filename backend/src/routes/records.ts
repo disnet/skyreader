@@ -1,5 +1,6 @@
 import type { Env } from '../types';
-import { getSessionFromRequest } from '../services/oauth';
+import { getSessionFromRequest, getSessionIdFromRequest } from '../services/oauth';
+import { maybeSyncSubscriptionsSpace } from '../services/spaces/subscription-space-sync';
 
 const ALLOWED_COLLECTIONS = ['app.skyreader.feed.subscription'];
 
@@ -17,7 +18,11 @@ interface SubscriptionRow {
   keep_private: number;
 }
 
-export async function handleRecordsList(request: Request, env: Env): Promise<Response> {
+export async function handleRecordsList(
+  request: Request,
+  env: Env,
+  ctx?: ExecutionContext
+): Promise<Response> {
   const url = new URL(request.url);
   const collection = url.searchParams.get('collection');
 
@@ -44,6 +49,12 @@ export async function handleRecordsList(request: Request, env: Env): Promise<Res
     }> = [];
 
     if (collection === 'app.skyreader.feed.subscription') {
+      // A reader whose list lives in their private subscriptions space: bring
+      // in what other apps changed there, in the background (at most every few
+      // minutes), so the next load has it.
+      ctx?.waitUntil(
+        maybeSyncSubscriptionsSpace(env, session, getSessionIdFromRequest(request) ?? undefined)
+      );
       // Active subs only — parked feeds (over the plan's active capacity) are not
       // serviced or shown in the reader. The manage UI lists them separately via
       // /api/subscriptions/parked.

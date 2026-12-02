@@ -58,6 +58,8 @@ plus:
   - By default everything is stored privately on Skyreader's servers.
   - Atmospheric sync covers **subscriptions only**, and makes them backed up, portable, and
     **publicly visible**. Always surface the public-visibility tradeoff.
+    With it off, where the PDS has Spaces, the feed list gets a **private** Atmospheric backup in a
+    space instead (two ways, like the saves one). Call it private, never public.
   - **Saves are never published to the PDS.** They are private unless the user backs them with
     Semble or Margin, which makes the whole Library (their saves) a public collection. Where the
     reader's PDS has Spaces, Skyreader also keeps a **private Atmospheric backup** there (each
