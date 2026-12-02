@@ -1,0 +1,662 @@
+import { env } from 'cloudflare:test';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  BACKFILL_POINTS_PER_HOUR,
+  budgetPauseSeconds,
+  restartStaleSpacesBackfills,
+  runSpacesBackfill,
+  spacesBackfillStatus,
+  spacesBackupCounts,
+  startSpacesBackfill,
+  type BackfillDeps,
+} from '../src/services/spaces/backfill';
+import * as mirror from '../src/services/spaces/mirror';
+import { SpacesClient, type XrpcCall } from '../src/services/spaces/client';
+import { SpaceXrpcError } from '../src/services/spaces/transport';
+import { savedRowToSpaceRecord } from '../src/services/spaces/record';
+import { recordCid, type CborValue } from '../src/services/archive/dag-cbor';
+import type { PdsRateLimit } from '../src/services/pds-client';
+import { handleSpacesBackfill } from '../src/routes/dev-spaces';
+import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
+import type { Session } from '../src/types';
+
+// The saved-space backfill: a paced chain of jobs that brings a reader's whole
+// Saved list into their space (scan, then write), spending at most half the
+// space write budget and stopping when the PDS says the budget is low.
+
+const DID = 'did:plc:spacesbackfill';
+const ON = { ...env, SPACES_SAVES_ENABLED: 'true' } as typeof env;
+
+type Sent = { body: { type: string; did: string; token: string; seq: number }; delay?: number };
+let sent: Sent[];
+
+/** An in-memory space: rkey → { cid, value }. */
+function fakeSpace(
+  opts: {
+    refusePutsAfter?: number;
+    failPuts?: boolean;
+    invalid?: string[];
+    noCid?: boolean;
+    /** listRecords carries each record's value (else a scan has to getRecord) */
+    listValues?: boolean;
+  } = {}
+) {
+  const records = new Map<string, { cid: string; value: Record<string, unknown> }>();
+  const calls = { put: 0, delete: 0, list: 0, get: 0 };
+  const call: XrpcCall = async <T>(method: 'GET' | 'POST', endpoint: string, body?: unknown) => {
+    const params = new URL(`https://x/${endpoint}`).searchParams;
+    if (endpoint.startsWith('com.atproto.space.getSpace')) return {} as T;
+    if (endpoint.startsWith('com.atproto.space.listRecords')) {
+      calls.list++;
+      const keys = [...records.keys()].sort();
+      const after = params.get('cursor');
+      const page = keys.filter((k) => !after || k > after).slice(0, Number(params.get('limit')));
+      const last = page.at(-1);
+      return {
+        records: page.map((rkey) => ({
+          collection: 'app.skyreader.feed.saved',
+          rkey,
+          cid: records.get(rkey)!.cid,
+          ...(opts.listValues ? { value: records.get(rkey)!.value } : {}),
+        })),
+        cursor: last && keys.at(-1) !== last ? last : undefined,
+      } as T;
+    }
+    if (endpoint.startsWith('com.atproto.space.getRecord')) {
+      calls.get++;
+      const found = records.get(params.get('rkey')!);
+      if (!found) throw new SpaceXrpcError('not found', 'RecordNotFound', 400);
+      return { uri: 'at:space/x', cid: found.cid, value: found.value } as T;
+    }
+    const input = body as { rkey: string; record: Record<string, unknown> };
+    if (endpoint === 'com.atproto.space.putRecord') {
+      if (opts.refusePutsAfter !== undefined && calls.put >= opts.refusePutsAfter) {
+        throw new SpaceXrpcError('Rate Limit Exceeded', 'RateLimitExceeded', 429);
+      }
+      if (opts.failPuts) throw new SpaceXrpcError('boom', 'InternalServerError', 500);
+      if (opts.invalid?.includes(input.rkey)) {
+        throw new SpaceXrpcError('bad record', 'InvalidRecord', 400);
+      }
+      calls.put++;
+      const cid = await recordCid(input.record as CborValue);
+      records.set(input.rkey, { cid, value: input.record });
+      if (opts.noCid) return {} as T;
+      return { uri: `at:space/${DID}/x/self/${DID}/c/${input.rkey}`, cid } as T;
+    }
+    if (endpoint === 'com.atproto.space.deleteRecord') {
+      calls.delete++;
+      records.delete(input.rkey);
+      return undefined as T;
+    }
+    throw new Error(`unexpected ${method} ${endpoint}`);
+  };
+  return { records, calls, client: new SpacesClient(call) };
+}
+
+async function addSaves(n: number, from = 0) {
+  for (let i = from; i < from + n; i++) {
+    const rkey = `3lsave${String(i).padStart(7, '0')}`;
+    await env.DB.prepare(
+      `INSERT INTO saved_articles (user_did, rkey, url, title, source, saved_at, created_at, record_uri)
+       VALUES (?, ?, ?, ?, 'url', 1700000000000, 100, ?)`
+    )
+      .bind(
+        DID,
+        rkey,
+        `https://a.test/${i}`,
+        `Title ${i}`,
+        `at://${DID}/app.skyreader.feed.saved/${rkey}`
+      )
+      .run();
+  }
+}
+
+async function d1Record(rkey: string) {
+  const row = await env.DB.prepare(
+    `SELECT ${mirror.SAVED_ROW_COLUMNS} FROM saved_articles WHERE user_did = ? AND rkey = ?`
+  )
+    .bind(DID, rkey)
+    .first();
+  const record = savedRowToSpaceRecord(row as never);
+  return { record, cid: await recordCid(record as unknown as CborValue) };
+}
+
+/** Run hops as the queue would deliver them, advancing the clock by each delay. */
+async function drain(deps: BackfillDeps, maxHops = 50, start = 1_000_000) {
+  let now = start;
+  let hops = 0;
+  while (sent.length > 0 && hops < maxHops) {
+    const next = sent.shift()!;
+    now += (next.delay ?? 0) * 1000;
+    await runSpacesBackfill(ON, next.body, now, deps);
+    hops++;
+  }
+  return { hops, now };
+}
+
+beforeEach(async () => {
+  for (const table of ['saved_articles', 'spaces_mirror_state', 'spaces_backfill_runs']) {
+    await env.DB.prepare(`DELETE FROM ${table} WHERE user_did = ?`).bind(DID).run();
+  }
+  mirror.clearSpaceCapabilityCache();
+  sent = [];
+  vi.spyOn(env.JOBS, 'sendBatch').mockImplementation(async (messages, opts) => {
+    for (const m of messages)
+      sent.push({ body: m.body as Sent['body'], delay: opts?.delaySeconds });
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('spaces backfill', () => {
+  it('first pass: writes what is missing or differs, leaves what matches, deletes nothing', async () => {
+    await addSaves(5);
+    const space = fakeSpace();
+    // One save already current, one different (no history says which side moved,
+    // so D1's goes out), and a record that isn't a save we can read.
+    const current = await d1Record('3lsave0000000');
+    space.records.set('3lsave0000000', { cid: current.cid, value: {} });
+    space.records.set('3lsave0000001', { cid: 'bafystale', value: {} });
+    space.records.set('3lgone0000000', { cid: 'bafygone', value: {} });
+
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null });
+
+    expect(space.calls.put).toBe(4);
+    expect(space.calls.delete).toBe(0);
+    // Not Skyreader's, and not readable as a save: left alone.
+    expect(space.records.has('3lgone0000000')).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      const rkey = `3lsave${String(i).padStart(7, '0')}`;
+      expect(space.records.get(rkey)!.cid).toBe((await d1Record(rkey)).cid);
+    }
+    const status = await spacesBackfillStatus(env, DID);
+    expect(status).toMatchObject({ written: 4, deleted: 0, stalled: false, lastError: null });
+    expect(status!.finishedAt).not.toBeNull();
+    const state = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM spaces_mirror_state WHERE user_did = ?'
+    )
+      .bind(DID)
+      .first<{ n: number }>();
+    expect(state!.n).toBe(5);
+  });
+
+  it('counts the saves the space holds, for Settings', async () => {
+    await addSaves(4);
+    const space = fakeSpace({ refusePutsAfter: 3 });
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 0, excluded: 0 });
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null }, 2);
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3, excluded: 0 });
+    // A save left by a turned-off Semble/Margin backup has no record uri: never mirrored.
+    await env.DB.prepare(
+      `INSERT INTO saved_articles (user_did, rkey, url, title, source, saved_at, created_at)
+       VALUES (?, '3lbacked00000', 'https://a.test/b', 'B', 'url', 1, 1)`
+    )
+      .bind(DID)
+      .run();
+    expect(await spacesBackupCounts(env, DID)).toEqual({ total: 4, backedUp: 3, excluded: 1 });
+  });
+
+  it('Settings: starts the first pass once the scope is granted, and only then', async () => {
+    await addSaves(2);
+    const get = () => new Request('https://x/api/dev/spaces/backfill');
+    const without = { did: DID, grantedScopes: 'atproto' } as Session;
+    let body = (await (await handleSpacesBackfill(get(), ON, without)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({ backfill: null, total: 2, backedUp: 0, scopeGranted: false });
+    expect(sent).toHaveLength(0);
+
+    // What the PDS sends back: `self` resolved to the reader's DID.
+    const resolved = SAVED_SPACE_SCOPE.replace('space:*?', `space:*?authority=${DID}&`);
+    const granted = { did: DID, grantedScopes: `atproto ${resolved}` } as Session;
+    body = (await (await handleSpacesBackfill(get(), ON, granted)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(body.scopeGranted).toBe(true);
+    expect(body.backfill).toMatchObject({ phase: 'scan', finishedAt: null });
+    expect(sent).toHaveLength(1);
+    // A second load leaves the running pass alone, even one gone quiet (the cron resumes it).
+    await env.DB.prepare('UPDATE spaces_backfill_runs SET next_run_at = 0 WHERE user_did = ?')
+      .bind(DID)
+      .run();
+    await handleSpacesBackfill(get(), ON, granted);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a second pass over an up-to-date space writes nothing', async () => {
+    await addSaves(3);
+    const space = fakeSpace();
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null });
+    expect(space.calls.put).toBe(3);
+
+    await startSpacesBackfill(ON, DID, 2_000_000, { restart: true });
+    await drain({ client: space.client, rateLimit: () => null });
+    expect(space.calls.put).toBe(3);
+  });
+
+  it('keeps to the hourly pace: one hop writes at most 50 records, then waits', async () => {
+    await addSaves(120);
+    const space = fakeSpace();
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    const deps = { client: space.client, rateLimit: () => null };
+    // Scan hop (empty space), then the first write hop.
+    await drain(deps, 2);
+    expect(space.calls.put).toBe(50);
+    expect(sent).toHaveLength(1);
+    const expected = Math.ceil(((50 * 3) / BACKFILL_POINTS_PER_HOUR) * 3600);
+    expect(sent[0].delay).toBe(expected);
+    // The rest go through on later hops, nothing written twice.
+    await drain(deps);
+    expect(space.calls.put).toBe(120);
+    expect(space.records.size).toBe(120);
+  });
+
+  it('stops when the PDS reports its budget under half, and resumes after the reset', async () => {
+    await addSaves(10);
+    const space = fakeSpace();
+    let budget: PdsRateLimit | null = {
+      limit: 5000,
+      remaining: 2000,
+      resetAt: 1_000_000 + 600_000,
+    };
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    const deps = { client: space.client, rateLimit: () => budget };
+    await drain(deps, 2); // scan, then a write hop that writes nothing
+    expect(space.calls.put).toBe(0);
+    expect(sent[0].delay).toBe(600);
+
+    budget = null; // the window reset
+    await drain(deps);
+    expect(space.calls.put).toBe(10);
+  });
+
+  it('stops on a 429 without skipping the refused save', async () => {
+    await addSaves(6);
+    const space = fakeSpace({ refusePutsAfter: 2 });
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null }, 2);
+    expect(space.records.size).toBe(2);
+    expect(sent[0].delay).toBe(60); // no budget reported: a minute
+
+    const healthy = fakeSpace();
+    for (const [k, v] of space.records) healthy.records.set(k, v);
+    await drain({ client: healthy.client, rateLimit: () => null });
+    expect(healthy.records.size).toBe(6);
+    expect(healthy.calls.put).toBe(4);
+  });
+
+  it('backs off when every write fails, instead of skipping past the saves', async () => {
+    await addSaves(4);
+    const space = fakeSpace({ failPuts: true });
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null }, 2);
+    const status = await spacesBackfillStatus(env, DID);
+    expect(status!.finishedAt).toBeNull();
+    expect(status!.lastError).toMatch(/every write/);
+    expect(sent[0].delay).toBe(15 * 60);
+    const run = await env.DB.prepare('SELECT after_id FROM spaces_backfill_runs WHERE user_did = ?')
+      .bind(DID)
+      .first<{ after_id: number }>();
+    expect(run!.after_id).toBe(0);
+  });
+
+  it('ignores a repeated or replaced hop', async () => {
+    await addSaves(2);
+    const space = fakeSpace();
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    const first = sent[0].body;
+    await runSpacesBackfill(ON, first, 1_000_000, { client: space.client, rateLimit: () => null });
+    sent = [];
+    await runSpacesBackfill(ON, first, 1_000_000, { client: space.client, rateLimit: () => null });
+    expect(sent).toHaveLength(0);
+    await runSpacesBackfill(ON, { ...first, token: 'other' }, 1_000_000, {
+      client: space.client,
+      rateLimit: () => null,
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('does nothing with the flag off', async () => {
+    await addSaves(2);
+    const space = fakeSpace();
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await runSpacesBackfill(env, sent[0].body, 1_000_000, {
+      client: space.client,
+      rateLimit: () => null,
+    });
+    expect(space.calls.list + space.calls.put).toBe(0);
+  });
+
+  it('starts once per reader unless asked to restart', async () => {
+    expect((await startSpacesBackfill(ON, DID, 1_000_000)).started).toBe(true);
+    expect((await startSpacesBackfill(ON, DID, 1_000_100)).started).toBe(false);
+    await drain({ client: fakeSpace().client, rateLimit: () => null });
+    expect((await startSpacesBackfill(ON, DID, 9_000_000)).started).toBe(false);
+    expect((await startSpacesBackfill(ON, DID, 9_000_000, { restart: true })).started).toBe(true);
+  });
+
+  it('the first mirrored save starts the backfill, and records what it wrote', async () => {
+    await addSaves(1);
+    const space = fakeSpace();
+    const session = {
+      did: DID,
+      handle: 'sb.test',
+      pdsUrl: 'https://pds.test',
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      dpopPrivateKey: '{}',
+      expiresAt: Date.now() + 3_600_000,
+    };
+    await mirror.mirrorSaveToSpace(ON, session, '3lsave0000000', space.client);
+    expect(sent.map((s) => s.body.type)).toEqual(['spaces.backfill']);
+    // The backfill's scan then finds that record current and writes nothing more.
+    await drain({ client: space.client, rateLimit: () => null });
+    expect(space.calls.put).toBe(1);
+  });
+
+  it('skips saves the PDS refuses as invalid, rather than stalling on them', async () => {
+    await addSaves(5);
+    const bad = ['3lsave0000001', '3lsave0000003'];
+    const space = fakeSpace({ invalid: bad });
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null });
+    expect([...space.records.keys()].sort()).toEqual([
+      '3lsave0000000',
+      '3lsave0000002',
+      '3lsave0000004',
+    ]);
+    const status = await spacesBackfillStatus(env, DID);
+    expect(status!.finishedAt).not.toBeNull();
+    expect(status!.written).toBe(3);
+  });
+
+  it('deletes the records of saves deleted here, across pages and hops', async () => {
+    const space = fakeSpace();
+    for (let i = 0; i < 250; i++) {
+      const rkey = `3lgone${String(i).padStart(7, '0')}`;
+      space.records.set(rkey, { cid: 'bafygone', value: {} });
+      // Agreed on once (Skyreader wrote it), and the save since deleted.
+      await mirror.noteMirrored(env, DID, rkey, 'bafygone', 'bafygone', 1);
+    }
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await drain({ client: space.client, rateLimit: () => null });
+    expect(space.records.size).toBe(0);
+    expect(space.calls.delete).toBe(250);
+    expect((await spacesBackfillStatus(env, DID))!.deleted).toBe(250);
+  });
+
+  describe('the space is the source of truth', () => {
+    const otherApp = (url: string, title: string) => ({
+      $type: 'app.skyreader.feed.saved',
+      savedAt: '2026-11-30T10:00:00.000Z',
+      url,
+      title,
+    });
+    async function put(
+      space: ReturnType<typeof fakeSpace>,
+      rkey: string,
+      value: Record<string, unknown>
+    ) {
+      space.records.set(rkey, { cid: await recordCid(value as CborValue), value });
+    }
+    async function savedRow(rkey: string) {
+      return env.DB.prepare(
+        'SELECT title, url, record_uri FROM saved_articles WHERE user_did = ? AND rkey = ?'
+      )
+        .bind(DID, rkey)
+        .first<{ title: string; url: string; record_uri: string }>();
+    }
+    async function pass(space: ReturnType<typeof fakeSpace>, at: number) {
+      await startSpacesBackfill(ON, DID, at, { restart: true });
+      return drain({ client: space.client, rateLimit: () => null }, 50, at);
+    }
+
+    for (const listValues of [false, true]) {
+      it(`imports a save another app wrote, without writing it back (listing values: ${listValues})`, async () => {
+        const space = fakeSpace({ listValues });
+        await put(space, '3lother0000001', otherApp('https://b.test/x', 'From elsewhere'));
+        await pass(space, 1_000_000);
+        expect(await savedRow('3lother0000001')).toMatchObject({
+          title: 'From elsewhere',
+          url: 'https://b.test/x',
+          record_uri: `at://${DID}/app.skyreader.feed.saved/3lother0000001`,
+        });
+        expect(space.calls.get).toBe(listValues ? 0 : 1);
+        expect(space.calls.put).toBe(0);
+        expect((await spacesBackfillStatus(env, DID))!.imported).toBe(1);
+        // A second pass finds the two agreed: nothing to do.
+        await pass(space, 2_000_000);
+        expect(space.calls.put).toBe(0);
+        expect((await spacesBackfillStatus(env, DID))!.imported).toBe(0);
+      });
+    }
+
+    it("doesn't import a URL already saved here under another rkey", async () => {
+      await addSaves(1);
+      const space = fakeSpace();
+      await put(space, '3lother0000001', otherApp('https://a.test/0', 'Dupe'));
+      await pass(space, 1_000_000);
+      expect(await savedRow('3lother0000001')).toBeNull();
+      expect(space.records.has('3lother0000001')).toBe(true);
+    });
+
+    it('pulls an edit another app made into D1, and keeps it', async () => {
+      await addSaves(2);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      const edited = { ...space.records.get('3lsave0000001')!.value, title: 'Retitled elsewhere' };
+      await put(space, '3lsave0000001', edited);
+      const putsBefore = space.calls.put;
+
+      await pass(space, 2_000_000);
+      expect((await savedRow('3lsave0000001'))!.title).toBe('Retitled elsewhere');
+      expect(space.calls.put).toBe(putsBefore);
+      expect((await spacesBackfillStatus(env, DID))!.pulled).toBe(1);
+    });
+
+    it('an edit made here still goes out', async () => {
+      await addSaves(2);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      await env.DB.prepare(
+        "UPDATE saved_articles SET title = 'Retitled here' WHERE user_did = ? AND rkey = '3lsave0000000'"
+      )
+        .bind(DID)
+        .run();
+      await pass(space, 2_000_000);
+      expect(space.records.get('3lsave0000000')!.value.title).toBe('Retitled here');
+    });
+
+    it('deletes the save when another app deleted its record', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.delete('3lsave0000004');
+
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000004')).toBeNull();
+      expect(await savedRow('3lsave0000005')).not.toBeNull();
+      expect(space.records.has('3lsave0000004')).toBe(false);
+      expect((await spacesBackfillStatus(env, DID))!.removed).toBe(1);
+    });
+
+    it('before a first full pass, puts back what the space lacks instead of deleting saves', async () => {
+      await addSaves(3);
+      const space = fakeSpace();
+      // The live mirror wrote these, but the space has since lost them.
+      for (let i = 0; i < 3; i++) {
+        const { cid } = await d1Record(`3lsave${String(i).padStart(7, '0')}`);
+        await mirror.noteMirrored(env, DID, `3lsave${String(i).padStart(7, '0')}`, cid, cid, 1);
+      }
+      await pass(space, 1_000_000);
+      expect(space.records.size).toBe(3);
+      expect(await savedRow('3lsave0000000')).not.toBeNull();
+    });
+
+    it('never deletes a save whose record was listed, even one it cannot read', async () => {
+      await addSaves(10);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      // Another app rewrites one into something that isn't a save we can read.
+      await put(space, '3lsave0000002', { $type: 'app.skyreader.feed.saved', title: 'no date' });
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000002')).not.toBeNull();
+      expect((await spacesBackfillStatus(env, DID))!.removed).toBe(0);
+    });
+
+    it('a listing that stops short deletes nothing', async () => {
+      await addSaves(10);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      // A PDS whose cursor stops moving after the first page.
+      const real = space.client.listRecords.bind(space.client);
+      space.client.listRecords = async (input) => {
+        const page = await real({ ...input, limit: 3 });
+        return { records: page.records, cursor: input.cursor ?? 'stuck' };
+      };
+      await pass(space, 2_000_000);
+      const left = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM saved_articles WHERE user_did = ?'
+      )
+        .bind(DID)
+        .first<{ n: number }>();
+      expect(left!.n).toBe(10);
+    });
+
+    it('a small library in a reset space is put back, not deleted', async () => {
+      await addSaves(3);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.clear();
+      await pass(space, 2_000_000);
+      expect(space.records.size).toBe(3);
+      expect(await savedRow('3lsave0000000')).not.toBeNull();
+    });
+
+    it("a failed delete of a save deleted here doesn't bring it back", async () => {
+      await addSaves(10);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      await env.DB.prepare(
+        "DELETE FROM saved_articles WHERE user_did = ? AND rkey = '3lsave0000003'"
+      )
+        .bind(DID)
+        .run();
+      const realDelete = space.client.deleteRecord.bind(space.client);
+      space.client.deleteRecord = async () => {
+        throw new SpaceXrpcError('boom', 'InternalServerError', 500);
+      };
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000003')).toBeNull();
+      space.client.deleteRecord = realDelete;
+      await pass(space, 3_000_000);
+      expect(await savedRow('3lsave0000003')).toBeNull();
+      expect(space.records.has('3lsave0000003')).toBe(false);
+    });
+
+    it('imports a feed item with no web URL, and skips rkeys Skyreader could not edit', async () => {
+      const space = fakeSpace();
+      await put(space, '3lother0000009', {
+        $type: 'app.skyreader.feed.saved',
+        savedAt: '2026-11-30T10:00:00.000Z',
+        itemGuid: 'guid-1',
+        title: 'Feed only',
+      });
+      await put(space, 'Not-A-Tid', otherApp('https://b.test/y', 'Odd key'));
+      await pass(space, 1_000_000);
+      expect(await savedRow('3lother0000009')).toMatchObject({ title: 'Feed only', url: '' });
+      expect(await savedRow('Not-A-Tid')).toBeNull();
+      expect(space.records.has('Not-A-Tid')).toBe(true);
+    });
+
+    it('a space that lost most of its records is restored, not used to delete saves', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.clear(); // reset, or recreated empty
+
+      await pass(space, 2_000_000);
+      const left = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM saved_articles WHERE user_did = ?'
+      )
+        .bind(DID)
+        .first<{ n: number }>();
+      expect(left!.n).toBe(30);
+      expect(space.records.size).toBe(30);
+    });
+  });
+
+  it('the cron restarts a quiet chain, but not one whose hop is still running', async () => {
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    sent = [];
+    const late = 1_000_000 + 20 * 60_000;
+    // A hop claimed the run a minute ago and is still inside its lease.
+    await env.DB.prepare('UPDATE spaces_backfill_runs SET claimed_at = ? WHERE user_did = ?')
+      .bind(late - 60_000, DID)
+      .run();
+    expect(await restartStaleSpacesBackfills(ON, late)).toBe(0);
+    expect(sent).toHaveLength(0);
+    // Its lease ran out: it died, so the chain is carried on.
+    await env.DB.prepare('UPDATE spaces_backfill_runs SET claimed_at = ? WHERE user_did = ?')
+      .bind(late - 16 * 60_000, DID)
+      .run();
+    expect(await restartStaleSpacesBackfills(ON, late)).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(await restartStaleSpacesBackfills(env, late)).toBe(0); // flag off
+  });
+
+  it('a stalled pass is not started over by the next save', async () => {
+    await startSpacesBackfill(ON, DID, 1_000_000);
+    await env.DB.prepare('UPDATE spaces_backfill_runs SET stalled = 1 WHERE user_did = ?')
+      .bind(DID)
+      .run();
+    expect((await startSpacesBackfill(ON, DID, 2_000_000)).started).toBe(false);
+    expect((await startSpacesBackfill(ON, DID, 2_000_000, { restart: true })).started).toBe(true);
+  });
+
+  it('the live mirror retracts a save deleted mid-put before any bookkeeping, and tolerates no cid', async () => {
+    const space = fakeSpace({ noCid: true });
+    const session = {
+      did: DID,
+      handle: 'sb.test',
+      pdsUrl: 'https://pds.test',
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      dpopPrivateKey: '{}',
+      expiresAt: Date.now() + 3_600_000,
+    };
+    await addSaves(1);
+    const warn = vi.spyOn(console, 'warn');
+    await mirror.mirrorSaveToSpace(ON, session, '3lsave0000000', space.client);
+    expect(
+      warn.mock.calls.filter((c) => String(c[0]).includes('mirrorSaveToSpace failed'))
+    ).toEqual([]);
+    expect(sent).toHaveLength(1); // the backfill started
+
+    // A save deleted between the read and the put: the put lands, then is retracted.
+    const read = env.DB.prepare.bind(env.DB);
+    let reads = 0;
+    vi.spyOn(env.DB, 'prepare').mockImplementation((sql: string) => {
+      if (sql.startsWith('SELECT 1 FROM saved_articles')) reads++;
+      return sql.startsWith('SELECT 1 FROM saved_articles')
+        ? read('SELECT 1 FROM saved_articles WHERE 0 AND ? AND ?')
+        : read(sql);
+    });
+    sent = [];
+    await mirror.mirrorSaveToSpace(ON, session, '3lsave0000000', space.client);
+    expect(reads).toBe(1);
+    expect(space.calls.delete).toBe(1);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('budgetPauseSeconds leaves a budget above half alone', () => {
+    expect(budgetPauseSeconds(null)).toBeNull();
+    expect(budgetPauseSeconds({ limit: 100, remaining: 60, resetAt: 10_000 }, 0)).toBeNull();
+    expect(budgetPauseSeconds({ limit: 100, remaining: 50, resetAt: 10_000 }, 0)).toBe(10);
+    expect(budgetPauseSeconds({ limit: 100, remaining: 0, resetAt: 5 }, 10)).toBeNull();
+  });
+});

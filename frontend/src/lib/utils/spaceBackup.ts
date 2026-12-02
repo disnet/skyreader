@@ -1,0 +1,116 @@
+// The Settings row for the atproto Spaces spike (docs/plans/SPACES_SAVES_SPIKE.md):
+// how much of the reader's Saved list is in their private space on their PDS.
+// Pure, so the copy is tested without the page.
+import { formatResumeAt } from './backingExport';
+
+export interface SpaceBackfillStatus {
+  phase: 'scan' | 'settle' | 'write';
+  written: number;
+  deleted: number;
+  /** saves another app wrote or edited in the space, brought into Skyreader */
+  imported: number;
+  pulled: number;
+  /** saves removed here because another app deleted them there */
+  removed: number;
+  startedAt: number;
+  finishedAt: number | null;
+  /** epoch ms the next hop runs */
+  nextRunAt: number;
+  stalled: boolean;
+  lastError: string | null;
+}
+
+export interface SpaceBackup {
+  backfill: SpaceBackfillStatus | null;
+  /** saves that would be mirrored */
+  total: number;
+  /** of those, how many the space holds */
+  backedUp: number;
+  /** saves never backed up: left by a Semble/Margin backup that was turned off */
+  excluded: number;
+  /** whether this sign-in may write to the space at all */
+  scopeGranted: boolean;
+}
+
+export interface SpaceBackupLine {
+  text: string;
+  /** label for a button that starts a new pass, when one would help */
+  action: string | null;
+  /** the button asks for the space permission instead (a sign-in upgrade) */
+  grant?: boolean;
+}
+
+function saves(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? 'save' : 'saves'}`;
+}
+
+export function spaceBackupLine(status: SpaceBackup, now = new Date()): SpaceBackupLine {
+  const line = statusLine(status, now);
+  if (status.excluded > 0 && status.scopeGranted && status.backfill?.lastError !== 'unsupported') {
+    const n = status.excluded;
+    line.text += ` ${saves(n)} kept from an earlier Semble or Margin backup ${n === 1 ? "isn't" : "aren't"} included.`;
+  }
+  return line;
+}
+
+function statusLine(status: SpaceBackup, now: Date): SpaceBackupLine {
+  const { backfill, total, backedUp, scopeGranted } = status;
+  const missing = Math.max(0, total - backedUp);
+  if (!scopeGranted) {
+    return {
+      text: 'Skyreader needs your permission to keep this backup.',
+      action: 'Allow',
+      grant: true,
+    };
+  }
+  if (backfill?.lastError === 'unsupported') {
+    // A PDS may gain support later; a new pass checks again.
+    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+  }
+  if (total === 0) {
+    return {
+      text: 'Nothing to back up yet. Your saves will be backed up as you make them.',
+      action: null,
+    };
+  }
+  const running = backfill && backfill.finishedAt === null && !backfill.stalled;
+  if (running) {
+    const next = new Date(backfill.nextRunAt);
+    // A pass is paced to the PDS's write budget, so it can wait an hour between hops.
+    const waiting = next.getTime() - now.getTime() > 60_000;
+    const resume = waiting ? ` around ${formatResumeAt(next, now)}` : ' shortly';
+    // A failed hop records its error and backs off; it's retrying, not progressing.
+    if (backfill.lastError) {
+      return { text: `Backing up hit an error. Trying again${resume}.`, action: null };
+    }
+    // Reading the space (and bringing in what other apps saved, edited or
+    // deleted there) comes before the count is worth showing.
+    if (backfill.phase !== 'write') {
+      return { text: 'Checking what your backup holds…', action: null };
+    }
+    const counted = `Backing up: ${backedUp.toLocaleString()} of ${saves(total)}.`;
+    return {
+      text: waiting ? `${counted} Continues around ${formatResumeAt(next, now)}.` : counted,
+      action: null,
+    };
+  }
+  if (missing === 0) {
+    return {
+      text: total === 1 ? 'Your save is backed up.' : `All ${saves(total)} are backed up.`,
+      action: null,
+    };
+  }
+  if (backfill?.stalled) {
+    return {
+      text: `Backing up stopped after repeated errors. ${saves(missing)} not backed up yet.`,
+      action: 'Try again',
+    };
+  }
+  if (!backfill) {
+    return { text: `${saves(missing)} not backed up yet.`, action: 'Back up now' };
+  }
+  return {
+    text: `${backedUp.toLocaleString()} of ${saves(total)} backed up.`,
+    action: 'Back up the rest',
+  };
+}

@@ -48,6 +48,7 @@ import type {
 import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
+import type { SpaceBackup } from '$lib/utils/spaceBackup';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -2294,6 +2295,24 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ action }),
     });
+  }
+
+  /**
+   * atproto Spaces spike: how much of the Saved list is in the reader's private
+   * space, and the paced pass that fills it. The route exists only where the
+   * spike's flag is on, so a status read that fails is null (show nothing).
+   * `restart` starts a new pass first, and throws when it can't, so the reader
+   * hears about it.
+   */
+  async spaceBackup(restart = false): Promise<SpaceBackup | null> {
+    if (restart) {
+      return this.fetch<SpaceBackup>('/api/dev/spaces/backfill', { method: 'POST' });
+    }
+    try {
+      return await this.fetch<SpaceBackup>('/api/dev/spaces/backfill');
+    } catch {
+      return null;
+    }
   }
 
   // Integrations

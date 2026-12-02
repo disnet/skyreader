@@ -146,6 +146,11 @@ import {
 import { handleBskySources } from './routes/bsky-sources';
 import { refreshBskySourcesIfDue } from './services/bsky-sources';
 import { purgeFollowLinks } from './services/follow-links-store';
+import {
+  handleSpacesBackfill,
+  handleSpacesCredentialRead,
+  handleSpacesSavedDiff,
+} from './routes/dev-spaces';
 import { handleGetSettings, handleUpdateSettings } from './routes/settings';
 import {
   handleGetNewsletters,
@@ -216,6 +221,7 @@ import {
 } from './services/rate-limit';
 import { sweepStagedOriginals } from './services/linked-originals';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
+import { restartStaleSpacesBackfills } from './services/spaces/backfill';
 import * as Sentry from '@sentry/cloudflare';
 import { sentryOptions, reportError, tagRequestId } from './observability/sentry';
 import { pingHeartbeat } from './observability/heartbeat';
@@ -886,6 +892,34 @@ async function route(
       response = await handleRecommends(request, env);
       break;
 
+    // atproto Spaces spike: read-back diff of the saved-space mirror against D1.
+    // Mounted only when the dev-only SPACES_SAVES_ENABLED var is set, so this
+    // case never matches in production (see routes/dev-spaces.ts).
+    case url.pathname === '/api/dev/spaces/saved-diff' &&
+      env.SPACES_SAVES_ENABLED === 'true' &&
+      request.method === 'GET':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSpacesSavedDiff(env, session);
+      break;
+
+    // atproto Spaces spike: the paced backfill of the reader's saves into the
+    // space — GET reports it, POST starts a new pass.
+    case url.pathname === '/api/dev/spaces/backfill' &&
+      env.SPACES_SAVES_ENABLED === 'true' &&
+      (request.method === 'GET' || request.method === 'POST'):
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSpacesBackfill(request, env, session);
+      break;
+
+    // atproto Spaces spike, "a true second client": read the saved-space back
+    // through a space credential, the way another app has to.
+    case url.pathname === '/api/dev/spaces/credential-read' &&
+      env.SPACES_SAVES_ENABLED === 'true' &&
+      request.method === 'GET':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSpacesCredentialRead(request, env, session);
+      break;
+
     // Saved routes
     case url.pathname === '/api/saved':
       if (!session) return unauthorizedResponse(headers);
@@ -1549,6 +1583,10 @@ async function runScheduled(
       try {
         const restarted = await restartStaleBackingCopies(env);
         if (restarted > 0) log.info('backing_copy_restarted', { restarted });
+        // atproto Spaces spike: the same for saved-space backfills (a no-op
+        // unless SPACES_SAVES_ENABLED is set).
+        const spaces = await restartStaleSpacesBackfills(env);
+        if (spaces > 0) log.info('spaces_backfill_restarted', { restarted: spaces });
       } catch (error) {
         log.error('cron_phase_failed', { phase: 'backing-copy-restart', ...serializeError(error) });
         reportError(error, { tags: { source: 'cron', phase: 'backing-copy-restart' } });
