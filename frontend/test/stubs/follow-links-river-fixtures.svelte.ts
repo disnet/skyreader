@@ -9,7 +9,7 @@ export const river = $state({
   documents: [] as SocialDocument[],
   links: [] as FollowLink[],
   read: [] as string[],
-  /** followLinksStore.inEverything: null until the reader's been asked. */
+  /** followLinksStore.inEverything: null (off) until the reader sets it. */
   inEverything: null as boolean | null,
   /** followLinksStore.moreRiverLinks: another page of every link waits. */
   moreLinks: false,

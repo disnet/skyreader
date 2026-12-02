@@ -43,7 +43,7 @@
 </section>
 
 <style>
-  /* A flat info box, like FollowsIntro in Everything: tinted panel, hairline, no
+  /* A flat info box, like LinkblogIntro: tinted panel, hairline, no
      shadow. A standing question on the page, not a card floating over it. */
   .follows-ask {
     display: flex;

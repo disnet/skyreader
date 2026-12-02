@@ -4,7 +4,7 @@
 // "From your follows" is a source, not a page: a channel that names it gets the
 // links your Bluesky follows shared, as river rows beside its articles. These
 // pin the rules that keep that calm: the source is part of Everything only
-// when the reader has said yes,
+// when the reader has turned it on,
 // a page the river already shows as an article isn't shown twice, a link is
 // dated by its first share, and it reads like everything else.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
