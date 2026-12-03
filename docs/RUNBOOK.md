@@ -624,6 +624,23 @@ Every backend event also carries a `requestId` tag and, when the request was
 authenticated, the user's DID. Copy the id into Workers Logs to get the whole
 request — see below.
 
+### `D1 DB is overloaded` bursts
+
+Several issues at the same second, from different cron phases
+(`documents-reconcile`, `zotero-sync`, `ops-metrics:*`, …), are one event: the
+cron fires at a fixed second each minute and trips over a D1 that something else
+already filled. The cron is the victim. Find the cause in Workers Logs in the ten
+seconds before the burst: sort `event:request` lines by `durationMs` and
+`d1Ms`. In December 2026 it was a Google Reader app syncing a ~360-feed library,
+firing three window-building calls at once (see `routes/greader.ts`: the calls
+take turns, and read from D1 replicas).
+
+Google Reader API reads go to D1 read replicas when `D1_REPLICA_READS` is
+`"true"` (wrangler.toml) and the database has read replication on (D1 →
+Settings). A request line's `d1ReplicaTrips` counts round trips a replica
+answered. To send those reads back to the primary, set the var to `"false"` and
+deploy: that's immediate, while turning replication off takes up to a day.
+
 ---
 
 ## 4a. Reading the logs
