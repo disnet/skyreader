@@ -3,6 +3,7 @@ import worker from '../src/index';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   DOC_ID_BASE,
+  GREADER_WINDOW_TURN_KEY,
   handleGReader,
   greaderSubpath,
   longItemId,
@@ -11,6 +12,7 @@ import {
 } from '../src/routes/greader';
 import { handleAppPasswords } from '../src/routes/app-passwords';
 import { createAppPassword, MAX_APP_PASSWORDS } from '../src/services/app-passwords';
+import { cleanupRateLimits } from '../src/services/rate-limit';
 import { ARTICLE_WINDOW_PER_FEED } from '../src/config/window';
 import { MAX_DOCUMENTS_PER_AUTHOR } from '../src/services/standard-site';
 import { documentHtml } from '../src/services/document-html';
@@ -511,6 +513,68 @@ describe('items and read state', () => {
     });
     expect(res.status).toBe(200);
     expect((await itemIds(UNREAD)).ids).toEqual([seqs[2]]);
+  });
+});
+
+describe('one window at a time', () => {
+  const lease = (windowStart: number) =>
+    env.DB.prepare(
+      'INSERT INTO rate_limits (did, endpoint, window_start, count) VALUES (?, ?, ?, 1)'
+    ).bind(DID, GREADER_WINDOW_TURN_KEY, windowStart);
+  const leases = async () =>
+    (
+      await env.DB.prepare('SELECT window_start FROM rate_limits WHERE did = ? AND endpoint = ?')
+        .bind(DID, GREADER_WINDOW_TURN_KEY)
+        .all<{ window_start: number }>()
+    ).results.map((r) => r.window_start);
+
+  beforeEach(async () => {
+    await addSubscription(DID, FEED_A);
+    await addItems(FEED_A, 3);
+  });
+
+  it('gives the turn back when the call is done', async () => {
+    const results = await Promise.all([
+      call('reader/api/0/stream/items/ids?s=user/-/state/com.google/reading-list'),
+      call('reader/api/0/unread-count'),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(await leases()).toEqual([]);
+  });
+
+  it("waits for another call's turn", async () => {
+    const held = Date.now() + 60_000;
+    await lease(held).run();
+    let done = false;
+    const pending = call('reader/api/0/unread-count').then((res) => {
+      done = true;
+      return res;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(done).toBe(false);
+    await env.DB.prepare('DELETE FROM rate_limits WHERE did = ? AND endpoint = ?')
+      .bind(DID, GREADER_WINDOW_TURN_KEY)
+      .run();
+    expect((await pending).status).toBe(200);
+  });
+
+  it('ignores a turn that has lapsed, and the cleanup sweeps it', async () => {
+    await lease(Date.now() - 5 * 60_000).run();
+    expect((await call('reader/api/0/unread-count')).status).toBe(200);
+    expect(await leases()).toHaveLength(1);
+    await cleanupRateLimits(env);
+    expect(await leases()).toEqual([]);
+  });
+
+  it('leaves a live turn to the cleanup', async () => {
+    await lease(Date.now() + 30_000).run();
+    await cleanupRateLimits(env);
+    expect(await leases()).toHaveLength(1);
+  });
+
+  it('does not make unwindowed calls wait', async () => {
+    await lease(Date.now() + 60_000).run();
+    expect((await call('reader/api/0/subscription/list')).status).toBe(200);
   });
 });
 

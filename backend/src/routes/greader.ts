@@ -1564,15 +1564,81 @@ export async function handleGReader(
   const did = owner.did;
   const isWrite = request.method === 'POST' && (call === 'edit-tag' || call === 'mark-all-as-read');
   const params = await readParams(request, url);
-  if (
+  const windowed =
     call === 'unread-count' ||
     call === 'stream/items/ids' ||
     call.startsWith('stream/contents') ||
-    (isWrite && call === 'mark-all-as-read')
-  ) {
-    await assignDocumentIds(env, did);
+    (isWrite && call === 'mark-all-as-read');
+  const turn = windowed ? await takeWindowTurn(env, did) : null;
+  try {
+    if (windowed) await assignDocumentIds(env, did);
+    return await routeCall(request, env, ctx, owner, call, isWrite, params);
+  } finally {
+    if (turn) await turn.release();
   }
+}
 
+// --- one window at a time ------------------------------------------------------
+
+/**
+ * A call that builds the reader's window (streamCte) reads every subscribed
+ * feed's newest items and their read state: for a reader with a few hundred
+ * feeds, tens of thousands of rows and seconds of D1 time. Apps sync by firing
+ * several at once (ids, contents, starred, then unread-count), and three of
+ * them together spend D1's whole 10-second allowance, so whatever arrives next,
+ * the cron included, is refused as overloaded. So a reader's windowed calls
+ * take turns: a lease row in rate_limits (window_start is when it lapses, so
+ * the cleanup sweeps a lapsed one and never a live one). A call that can't get
+ * a turn within TURN_WAIT_MS goes ahead anyway: slower is fine, failing a
+ * sync isn't.
+ */
+export const GREADER_WINDOW_TURN_KEY = '/api/greader:window';
+const TURN_LEASE_MS = 30_000;
+const TURN_WAIT_MS = 30_000;
+const TURN_POLL_MS = 250;
+
+async function takeWindowTurn(env: Env, did: string): Promise<{ release(): Promise<void> }> {
+  const deadline = Date.now() + TURN_WAIT_MS;
+  for (;;) {
+    const now = Date.now();
+    const lapses = now + TURN_LEASE_MS;
+    const taken = await env.DB.prepare(
+      `INSERT OR IGNORE INTO rate_limits (did, endpoint, window_start, count)
+       SELECT ?1, ?2, ?3, 1
+        WHERE NOT EXISTS (SELECT 1 FROM rate_limits
+                           WHERE did = ?1 AND endpoint = ?2 AND window_start > ?4)`
+    )
+      .bind(did, GREADER_WINDOW_TURN_KEY, lapses, now)
+      .run();
+    if (taken.meta.changes > 0) {
+      return {
+        release: () =>
+          env.DB.prepare(
+            'DELETE FROM rate_limits WHERE did = ? AND endpoint = ? AND window_start = ?'
+          )
+            .bind(did, GREADER_WINDOW_TURN_KEY, lapses)
+            .run()
+            .then(
+              () => {},
+              () => {}
+            ),
+      };
+    }
+    if (now >= deadline) return { release: async () => {} };
+    await new Promise((resolve) => setTimeout(resolve, TURN_POLL_MS));
+  }
+}
+
+async function routeCall(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  owner: AppPasswordOwner,
+  call: string,
+  isWrite: boolean,
+  params: URLSearchParams
+): Promise<Response> {
+  const did = owner.did;
   let response: Response;
   switch (true) {
     case call === 'token':
