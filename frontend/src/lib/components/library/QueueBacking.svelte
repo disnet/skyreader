@@ -9,12 +9,15 @@
 <script lang="ts">
   // Where the reader's saves live, on one quiet line under the Library row: in
   // their private Atmospheric backup, or linked to a Semble/Margin collection
-  // (public), the way an opened Shelf collection says it's linked. It sits on the
-  // Queue and on the Shelf's Everything, the two views of every save. The row
+  // (public), the way an opened Shelf collection says it's linked. It covers
+  // every save, and sits on the Queue and on the Shelf while Everything is open
+  // (the Shelf's built-in collection, where a collection's own link would be). The row
   // opens the backing picker in a dialog, the one place this is chosen; Settings
   // links here (`/saved?backing`).
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
   import { onMount } from 'svelte';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/common/Modal.svelte';
   import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
@@ -63,7 +66,9 @@
       const url = new URL(window.location.href);
       if (!url.searchParams.has(GRANT_PARAM)) return;
       url.searchParams.delete(GRANT_PARAM);
-      history.replaceState(history.state, '', url);
+      // SvelteKit's, so `page.url` drops it too: a page that builds its next
+      // URL from it (the Shelf's collection chips) mustn't put it back.
+      replaceState(url, page.state);
       openDialog();
     });
   });
@@ -106,6 +111,9 @@
       <Icon name="chevron-right" size={13} />
     </button>
   </div>
+{:else if !saveBackingStore.loaded && syncStore.isOnline}
+  <!-- Holds the line's height while it loads, so what's below doesn't jump. -->
+  <div class="queue-backing-slot" aria-hidden="true"></div>
 {/if}
 
 <Modal
@@ -126,6 +134,12 @@
 <style>
   .queue-backing {
     container: queue-backing / inline-size;
+    margin: -0.25rem 0.5rem 0.5rem;
+  }
+
+  /* One row of .backing-btn: its padding plus a line of small text. */
+  .queue-backing-slot {
+    height: calc(0.5rem + var(--text-sm) * 1.4);
     margin: -0.25rem 0.5rem 0.5rem;
   }
 

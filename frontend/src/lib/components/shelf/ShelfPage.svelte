@@ -122,6 +122,10 @@
   function selectCollection(id: string | null) {
     const url = new URL(page.url);
     url.searchParams.delete('read');
+    // One-shot params from a permission grant: already acted on, and carried
+    // into the next URL they'd act again (reopening the backing dialog).
+    url.searchParams.delete('backing');
+    url.searchParams.delete('spaces');
     if (id) url.searchParams.set('collection', id);
     else url.searchParams.delete('collection');
     void goto(`${url.pathname}${url.search}`, { keepFocus: true, noScroll: true });
@@ -378,11 +382,12 @@
       onImport={() => (importOpen = true)}
     />
 
-    <!-- Everything is every save on the Shelf, and where all saves live is
-         chosen here as on the Queue: the built-in collection's link. -->
-    {#if !collectionId}
+    <!-- Where all saves live, as on the Queue: Everything's link, where an
+         opened collection has its own. Hidden, not unmounted, while a
+         collection is open, so going back to Everything doesn't refetch it. -->
+    <div hidden={Boolean(collectionId)}>
       <QueueBacking returnPath="/shelf" />
-    {/if}
+    </div>
 
     {#if collection}
       <section class="collection-head">

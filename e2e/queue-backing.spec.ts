@@ -100,10 +100,38 @@ test.describe('Where saves live, from elsewhere', () => {
       name: 'Reading list',
       position: 1,
     });
-    await page.goto('/shelf?collection=3queuebackcol1');
-    await expect(page.getByRole('heading', { name: 'Reading list' })).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(page.locator('.queue-backing')).toHaveCount(0);
+    await page.goto('/shelf');
+    // Loaded and shown on Everything first, so its absence below means something.
+    const line = page.locator('.queue-backing');
+    await expect(line).toBeVisible({ timeout: 15_000 });
+
+    await page
+      .getByRole('navigation', { name: 'Collections' })
+      .getByRole('button', { name: /^Reading list/ })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Reading list' })).toBeVisible();
+    await expect(line).toBeHidden();
+  });
+
+  test('a grant back to the Shelf reopens the picker once, not on every visit to Everything', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await stubBacking(page, false);
+    await seedShelfCollection(testUser, { id: '3queuebackcol2', name: 'Papers', position: 1 });
+    await page.goto('/shelf?backing');
+    const dialog = page.getByRole('dialog', { name: 'Where your saves live' });
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/shelf$/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    const nav = page.getByRole('navigation', { name: 'Collections' });
+    await nav.getByRole('button', { name: /^Papers/ }).click();
+    await expect(page).toHaveURL(/collection=3queuebackcol2/);
+    expect(page.url()).not.toContain('backing');
+    await nav.getByRole('button', { name: /^Everything/ }).click();
+    await expect(page.locator('.queue-backing')).toBeVisible();
+    await expect(dialog).toBeHidden();
   });
 });

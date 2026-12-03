@@ -17,7 +17,7 @@ Links in email newsletters rarely point straight at the article: most pass throu
 
 Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
-Saves are **private** by default. Where your PDS supports it, Skyreader keeps a [private Atmospheric backup](/your-data/#saved-articles) of them there that only you, and apps you allow, can read. Nothing is published unless you [move your Queue to Semble or Margin](#backing-your-saves-with-semble-or-margin).
+Saves are **private** by default. Where your PDS supports it, Skyreader keeps a [private Atmospheric backup](/your-data/#saved-articles) of them there that only you, and apps you allow, can read. Nothing is published unless you [move your saves to Semble or Margin](#backing-your-saves-with-semble-or-margin).
 
 ### Filing a save
 
@@ -89,7 +89,7 @@ If the article is already in Semble or Margin, the picker opens on the collectio
 
 ### Where your saves live: private, or in Semble or Margin
 
-Your saves, all of them, live in one of two places. A line under the **Queue | Shelf** switch says which: in your Queue, and on the Shelf when **Everything** is open. It says **Private**, or names the Semble or Margin collection your saves are in. Tap it to change. It's the same choice in both places, covering every save, whether it's in the Queue's inbox, archived, or on the Shelf. (**Settings → Library & privacy → Saved articles** also says where they live, and links here.)
+Your saves, all of them, live in one of two places. A line near the top of the Library says which: under the **Queue | Shelf** switch in your Queue, and on the Shelf under the row of collections when **Everything** is open. It says **Private**, or names the Semble or Margin collection your saves are in. Tap it to change. It's the same choice in both places, covering every save, whether it's in the Queue's inbox, archived, or on the Shelf. (**Settings → Library & privacy → Saved articles** also says where they live, and links here.)
 
 - **Private Atmospheric backup** is the default. Your saves stay private, and where your PDS supports it, a private copy is kept there (see [Your data](/your-data/#saved-articles)). The dialog says how much of your Library is backed up, and asks you to allow it if you signed in before Skyreader asked for this. If your PDS doesn't support private backups yet, your saves simply stay on Skyreader until it does.
 - **A Semble or Margin collection.** If you use [Semble](https://semble.so) or [Margin](https://margin.at), your saves can be a collection there instead: edit it in either app, or in any Atmospheric app, and the two stay in sync. Pick one of your collections, or let Skyreader make a new one called **Skyreader Queue**. The line then names the collection (and, on a wider screen, when it last synced). Turning it on can also copy the saves you already have into the collection. That copy runs in the background, at the pace your account allows ([why a big one takes a while](/guide/importing-your-library/#a-large-import-takes-a-while-to-copy)), and you can pause or resume it in the same dialog.

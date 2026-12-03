@@ -359,9 +359,9 @@ PDF, then source and author), and the Queue's Inbox / Archive and sort share one
 switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
-**Where saves live** is chosen from one line under the switch, shown on the Queue and on the
-Shelf's Everything (not on a single collection, which has its own link) (`library/QueueBacking`,
-`returnPath` per page). It opens `settings/SaveBackingPicker` in a dialog, with two kinds of answer:
+**Where saves live** (all of them) is chosen from one line, `library/QueueBacking`: under the
+switch on the Queue, and under the collection row on the Shelf while Everything is open (hidden,
+not unmounted, while a collection is, which has its own link; `returnPath` per page). It opens `settings/SaveBackingPicker` in a dialog, with two kinds of answer:
 **Private** (the private Atmospheric backup, `library/SpaceBackupStatus` showing how far it has got;
 `backing.provider` is `'skyreader'`) or **Public** (a Semble/Margin collection, default name
 "Skyreader Queue"). There is no "Skyreader only" choice and no off switch for the backup. Settings
