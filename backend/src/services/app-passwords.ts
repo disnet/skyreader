@@ -52,6 +52,8 @@ export interface AppPasswordOwner {
   id: number;
   did: string;
   handle: string;
+  /** The D1 bookmark after this app's last write, if any (saveAppPasswordBookmark). */
+  bookmark?: string | null;
 }
 
 export interface AppPasswordListing {
@@ -144,15 +146,39 @@ export async function verifyAppPassword(
 ): Promise<AppPasswordOwner | null> {
   if (canonicalAppPassword(password).length !== PASSWORD_CHARS) return null;
   const row = await env.DB.prepare(
-    `SELECT ap.id, ap.user_did, u.handle, ap.scope
+    `SELECT ap.id, ap.user_did, u.handle, ap.scope, ap.d1_bookmark
        FROM app_passwords ap
        JOIN users u ON u.did = ap.user_did
       WHERE ap.token_hash = ?`
   )
     .bind(await hashPassword(password))
-    .first<{ id: number; user_did: string; handle: string; scope: AppPasswordScope }>();
+    .first<{
+      id: number;
+      user_did: string;
+      handle: string;
+      scope: AppPasswordScope;
+      d1_bookmark: string | null;
+    }>();
   if (!row || !COVERS[use].includes(row.scope)) return null;
-  return { id: row.id, did: row.user_did, handle: row.handle };
+  return { id: row.id, did: row.user_did, handle: row.handle, bookmark: row.d1_bookmark };
+}
+
+/**
+ * Keep the bookmark an app's write left, so its next request reads from a
+ * replica at least that far along. Bookmarks sort by time as strings, so an
+ * older one (a slower request finishing late) never replaces a newer one.
+ */
+export async function saveAppPasswordBookmark(
+  env: Env,
+  id: number,
+  bookmark: string
+): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE app_passwords SET d1_bookmark = ?2
+      WHERE id = ?1 AND (d1_bookmark IS NULL OR d1_bookmark < ?2)`
+  )
+    .bind(id, bookmark)
+    .run();
 }
 
 export async function touchAppPassword(env: Env, id: number): Promise<void> {

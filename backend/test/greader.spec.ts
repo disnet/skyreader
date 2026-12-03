@@ -11,7 +11,11 @@ import {
   parseStreamId,
 } from '../src/routes/greader';
 import { handleAppPasswords } from '../src/routes/app-passwords';
-import { createAppPassword, MAX_APP_PASSWORDS } from '../src/services/app-passwords';
+import {
+  createAppPassword,
+  MAX_APP_PASSWORDS,
+  saveAppPasswordBookmark,
+} from '../src/services/app-passwords';
 import { cleanupRateLimits } from '../src/services/rate-limit';
 import { ARTICLE_WINDOW_PER_FEED } from '../src/config/window';
 import { MAX_DOCUMENTS_PER_AUTHOR } from '../src/services/standard-site';
@@ -513,6 +517,73 @@ describe('items and read state', () => {
     });
     expect(res.status).toBe(200);
     expect((await itemIds(UNREAD)).ids).toEqual([seqs[2]]);
+  });
+});
+
+describe('reads from a replica', () => {
+  const stored = async () =>
+    (
+      await env.DB.prepare('SELECT d1_bookmark FROM app_passwords WHERE user_did = ?')
+        .bind(DID)
+        .first<{ d1_bookmark: string | null }>()
+    )?.d1_bookmark ?? null;
+
+  beforeEach(async () => {
+    await addSubscription(DID, FEED_A);
+  });
+
+  it("keeps the bookmark an app's write left, and reads from it", async () => {
+    const [seq] = await addItems(FEED_A, 1);
+    expect(await stored()).toBeNull();
+    const res = await call('reader/api/0/edit-tag', {
+      form: { i: String(seq), a: 'user/-/state/com.google/read' },
+    });
+    expect(res.status).toBe(200);
+    const bookmark = await stored();
+    expect(bookmark).toEqual(expect.any(String));
+    // The next call starts its session from that bookmark and sees the write.
+    const prepare = vi.spyOn(env.DB, 'withSession');
+    const { ids } = await itemIds(UNREAD);
+    expect(prepare).toHaveBeenCalledWith(bookmark);
+    prepare.mockRestore();
+    expect(ids).toEqual([]);
+  });
+
+  it('starts unconstrained before any write, and saves nothing on a read', async () => {
+    await addItems(FEED_A, 1);
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    expect((await call('reader/api/0/unread-count')).status).toBe(200);
+    expect(withSession).toHaveBeenCalledWith('first-unconstrained');
+    withSession.mockRestore();
+    expect(await stored()).toBeNull();
+  });
+
+  it('never replaces a newer bookmark with an older one', async () => {
+    const { id } = (await env.DB.prepare('SELECT id FROM app_passwords WHERE user_did = ?')
+      .bind(DID)
+      .first<{ id: number }>())!;
+    await saveAppPasswordBookmark(env, id, '00000002-0000');
+    await saveAppPasswordBookmark(env, id, '00000001-ffff');
+    expect(await stored()).toBe('00000002-0000');
+  });
+
+  it('reads from the primary when replica reads are off', async () => {
+    const off = { ...env, D1_REPLICA_READS: 'false' } as unknown as Env;
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    const request = new Request('https://api.example/api/greader/reader/api/0/unread-count', {
+      headers: { Authorization: `GoogleLogin auth=${password}` },
+    });
+    const ctx = createExecutionContext();
+    const res = await handleGReader(
+      request,
+      off,
+      ctx,
+      greaderSubpath(new URL(request.url).pathname)!
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    expect(withSession).not.toHaveBeenCalled();
+    withSession.mockRestore();
   });
 });
 
