@@ -374,6 +374,39 @@ describe('items and read state', () => {
     expect(second.continuation).toBeUndefined();
   });
 
+  it('ranks a sync once and serves its later pages from that ranking', async () => {
+    await addSubscription(DID, FEED_A);
+    const seqs = await addItems(FEED_A, 5);
+    const first = await itemIds({ ...UNREAD, n: '3' });
+    // Read on the web mid-sync: the page after keeps the order the sync began with.
+    await env.DB.prepare(
+      `INSERT INTO item_labels_cache (user_did, item_key, item_type, label, client_updated_at)
+       VALUES (?, ?, 'article', 'read', 1)`
+    )
+      .bind(DID, `${FEED_A}#1`)
+      .run();
+    const second = await itemIds({ ...UNREAD, n: '3', c: first.continuation! });
+    expect(second.ids).toEqual([seqs[1], seqs[0]]);
+    // A new sync ranks again.
+    expect((await itemIds({ ...UNREAD, n: '5' })).ids).toEqual([
+      seqs[4],
+      seqs[3],
+      seqs[2],
+      seqs[0],
+    ]);
+  });
+
+  it('ranks again once the app has written', async () => {
+    await addSubscription(DID, FEED_A);
+    const seqs = await addItems(FEED_A, 5);
+    const first = await itemIds({ ...UNREAD, n: '3' });
+    await call('reader/api/0/edit-tag', {
+      form: { i: String(seqs[1]), a: 'user/-/state/com.google/read' },
+    });
+    const second = await itemIds({ ...UNREAD, n: '3', c: first.continuation! });
+    expect(second.ids).toEqual([seqs[0]]);
+  });
+
   it('marks read and unread with edit-tag, shared with the web app', async () => {
     await addSubscription(DID, FEED_A, { category: 'Tech' });
     const seqs = await addItems(FEED_A, 3);
