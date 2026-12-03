@@ -468,6 +468,8 @@ interface StateRow {
   d1_meta_cid: string | null;
   seen_note_cid: string | null;
   seen_meta_cid: string | null;
+  refused_note_cid: string | null;
+  refused_meta_cid: string | null;
 }
 
 /** One highlight as the reader's devices see it: the newest alias row's copy. */
@@ -652,6 +654,12 @@ function isRateLimited(error: unknown): boolean {
 }
 
 /** A 400 about this record (invalid, too long), not the space being gone or the PDS failing. */
+function isRecordNotFound(error: unknown): boolean {
+  return (
+    error instanceof SpaceXrpcError && (error.code === 'RecordNotFound' || error.status === 404)
+  );
+}
+
 function isRefusedForTheRecord(error: unknown): boolean {
   return error instanceof SpaceXrpcError && error.status === 400 && !isSpaceNotFound(error);
 }
@@ -669,7 +677,7 @@ async function reconcileHop(
     loadSaves(env, hop.did),
     env.DB.prepare(
       `SELECT rkey, highlight_id, note_cid, meta_cid, d1_note_cid, d1_meta_cid, seen_note_cid,
-              seen_meta_cid
+              seen_meta_cid, refused_note_cid, refused_meta_cid
          FROM spaces_highlight_state WHERE user_did = ?`
     )
       .bind(hop.did)
@@ -720,7 +728,15 @@ async function reconcileHop(
     try {
       return await deps.client.getRecord({ space, repo: hop.did, collection, rkey });
     } catch (error) {
-      log.warn('spaces_highlights_get_failed', { rkey, collection, ...serializeError(error) });
+      if (!isRecordNotFound(error)) throw error; // the hop backs off and tries again
+      // Gone since the scan: forget the listing, so later hops don't fetch it again.
+      statements++;
+      await env.DB.prepare(
+        `UPDATE spaces_highlight_state SET ${collection === MARGIN_NOTE_COLLECTION ? 'seen_note_cid' : 'seen_meta_cid'} = NULL
+          WHERE user_did = ? AND rkey = ?`
+      )
+        .bind(hop.did, rkey)
+        .run();
       return null;
     }
   };
@@ -730,7 +746,21 @@ async function reconcileHop(
    * so they're capped here.
    */
   let statements = 0;
-  const put = async (collection: string, rkey: string, record: Record<string, unknown>) => {
+  /**
+   * Put a record; null when the PDS refuses it. `cid` is the record's own: a
+   * refused one is remembered, and not tried again until it changes, so refusals
+   * can't fill every hop's budget.
+   */
+  const put = async (
+    collection: string,
+    rkey: string,
+    record: Record<string, unknown>,
+    cid: string
+  ) => {
+    const refusedColumn =
+      collection === MARGIN_NOTE_COLLECTION ? 'refused_note_cid' : 'refused_meta_cid';
+    const before = state.get(rkey);
+    if (before && before[refusedColumn] === cid) return null;
     spend(PUT_POINTS);
     try {
       const written = await deps.client.putRecord({
@@ -752,6 +782,13 @@ async function reconcileHop(
       }
       if (isRefusedForTheRecord(error)) {
         log.warn('spaces_highlights_put_refused', { rkey, collection, ...serializeError(error) });
+        statements++;
+        await env.DB.prepare(
+          `INSERT INTO spaces_highlight_state (user_did, rkey, ${refusedColumn}) VALUES (?, ?, ?)
+           ON CONFLICT(user_did, rkey) DO UPDATE SET ${refusedColumn} = excluded.${refusedColumn}`
+        )
+          .bind(hop.did, rkey, cid)
+          .run();
         return null;
       }
       throw error;
@@ -797,7 +834,8 @@ async function reconcileHop(
   // Rows that name nothing (not agreed, not listed) are scan leftovers.
   await env.DB.prepare(
     `DELETE FROM spaces_highlight_state WHERE user_did = ? AND note_cid IS NULL
-       AND meta_cid IS NULL AND seen_note_cid IS NULL AND seen_meta_cid IS NULL`
+       AND meta_cid IS NULL AND seen_note_cid IS NULL AND seen_meta_cid IS NULL
+       AND refused_note_cid IS NULL AND refused_meta_cid IS NULL`
   )
     .bind(hop.did)
     .run();
@@ -821,7 +859,7 @@ async function reconcileHop(
         }
         if (!scanComplete) return; // may well be there; the listing just didn't say
         // Put it back (first pass, or the space looks reset).
-        const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note);
+        const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note, want.noteCid);
         if (!cid) return;
         await agreeNote(rkey, want, cid, want.noteCid);
         counts.written++;
@@ -848,7 +886,7 @@ async function reconcileHop(
         } else {
           // Not a passage note any more: Skyreader's copy goes back, so the key
           // doesn't stay stuck on a record it can't read.
-          const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note);
+          const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note, want.noteCid);
           if (!cid) return;
           await agreeNote(rkey, want, cid, want.noteCid);
           counts.written++;
@@ -856,7 +894,7 @@ async function reconcileHop(
       } else if (want.noteCid !== s.d1_note_cid) {
         // Edited here. Edited there too: Skyreader's edit is kept, as the Margin
         // sync keeps it.
-        const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note);
+        const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note, want.noteCid);
         if (!cid) return;
         await agreeNote(rkey, want, cid, want.noteCid);
         counts.written++;
@@ -865,7 +903,7 @@ async function reconcileHop(
       await agreeNote(rkey, want, listedNote, want.noteCid);
     } else {
       // New here, or a first pass over a record that differs: D1's goes out.
-      const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note);
+      const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note, want.noteCid);
       if (!cid) return;
       await agreeNote(rkey, want, cid, want.noteCid);
       counts.written++;
@@ -896,7 +934,7 @@ async function reconcileHop(
       return;
     }
     if (s?.meta_cid && listedMeta === null && !scanComplete) return;
-    const cid = await put(HIGHLIGHT_META_COLLECTION, rkey, note.meta);
+    const cid = await put(HIGHLIGHT_META_COLLECTION, rkey, note.meta, note.metaCid);
     if (cid) await agreeMeta(rkey, cid, note.metaCid);
   }
 
@@ -926,6 +964,11 @@ async function reconcileHop(
       if (scanComplete || (s.seen_note_cid !== null && s.seen_meta_cid !== null)) {
         await drop(rkey);
       }
+      return;
+    }
+    if (s.seen_note_cid === null && s.seen_meta_cid === null && !ownedRkeys.has(rkey)) {
+      // Only a refusal remembered, for a highlight that's gone.
+      if (s.refused_note_cid !== null || s.refused_meta_cid !== null) await drop(rkey);
       return;
     }
     if (s.seen_note_cid === null || ownedRkeys.has(rkey)) return;

@@ -563,6 +563,58 @@ describe('highlights space sync', () => {
     expect((await highlightsSyncStatus(env, DID))!.imported).toBe(0);
   });
 
+  it('stops fetching a record gone since the scan, and ends the pass', async () => {
+    const space = fakeSpace();
+    for (let i = 0; i < 120; i++) {
+      const rkey = `3lb2mzt5u${(1000 + i).toString(36).padStart(4, 'a')}`;
+      await space.write(NOTE, rkey, { $type: NOTE, motivation: 'highlighting' });
+    }
+    const deps = { client: space.client, rateLimit: () => null };
+    await requestHighlightsSync(env, DID, { now: 1_000_000 });
+    // Scan both collections, then lose the notes before reconciling.
+    await drain(deps, 1_000_000, 2);
+    space.notes.clear();
+    await drain(deps, 1_100_000, 20);
+    expect((await highlightsSyncStatus(env, DID))!.finishedAt).not.toBeNull();
+    expect(space.calls.get).toBeLessThanOrEqual(120);
+  });
+
+  it('remembers a refused record, so refusals can’t hold up the rest', async () => {
+    const list = Array.from({ length: 60 }, (_, i) => highlight(`h${i}`));
+    await setHighlights('guid-1', list);
+    const refuse = await Promise.all(list.slice(0, 55).map((h) => highlightSpaceRkey(h)));
+    const space = fakeSpace({ refuse });
+    await pass({ client: space.client, rateLimit: () => null });
+    expect((await highlightsSyncStatus(env, DID))!.finishedAt).not.toBeNull();
+    expect(space.notes.size).toBe(5);
+  });
+
+  it('spreads highlights made in the same millisecond over distinct keys', async () => {
+    const keys = new Set(
+      await Promise.all(
+        Array.from({ length: 5000 }, (_, i) =>
+          highlightSpaceRkey({ id: `same-ms-${i}`, createdAt: 1_700_000_000_000 })
+        )
+      )
+    );
+    expect(keys.size).toBeGreaterThan(4980);
+  });
+
+  it('leaves alone a note it couldn’t write back the same way', async () => {
+    const space = fakeSpace();
+    await space.write(NOTE, '3lb2mzt5uxk2c', {
+      $type: NOTE,
+      motivation: 'highlighting',
+      target: { source: 'https://b.test/x', selector: { type: 'TextQuoteSelector', exact: 'q' } },
+      createdAt: '1960-01-01T00:00:00.000Z',
+    });
+    const deps = { client: space.client, rateLimit: () => null };
+    await pass(deps);
+    await pass(deps, 2_000_000);
+    expect(space.notes.has('3lb2mzt5uxk2c')).toBe(true);
+    expect(space.calls.delete).toBe(0);
+  });
+
   it('skips a record the PDS refuses and still ends the pass', async () => {
     await setHighlights('guid-1', [highlight('h1'), highlight('h2')]);
     const refused = await highlightSpaceRkey(highlight('h1'));

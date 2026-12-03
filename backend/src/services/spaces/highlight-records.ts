@@ -91,7 +91,9 @@ export async function highlightSpaceRkey(highlight: {
     millis !== null && millis * 1000n < 1n << 53n
       ? millis * 1000n + (h % 1000n)
       : (h >> 11n) & ((1n << 53n) - 1n);
-  return encodeTid((micros << 10n) | (h & 1023n));
+  // The clock id from bits the microseconds didn't use, so the two together
+  // spread a shared millisecond over about a million keys.
+  return encodeTid((micros << 10n) | ((h >> 20n) & 1023n));
 }
 
 function isPlainSelector(value: unknown): value is TextQuoteSelector {
@@ -409,7 +411,7 @@ export function highlightFromNoteRecord(
   const note = bodyText(record);
   const tags = stringList(record.tags);
   const title = typeof target.title === 'string' ? target.title.trim() : '';
-  return {
+  const highlight: StoredHighlight = {
     id: spaceImportId(rkey),
     selector,
     createdAt: Number.isFinite(created) ? created : Date.now(),
@@ -418,6 +420,9 @@ export function highlightFromNoteRecord(
     sourceUrl: target.source,
     ...(title ? { sourceTitle: title } : {}),
   };
+  // Only what maps back to a note: one that didn't would look deleted here on
+  // the next pass, and its record would be removed.
+  return highlightToNoteRecord(highlight, target.source) ? highlight : null;
 }
 
 export { STRICT_TID };

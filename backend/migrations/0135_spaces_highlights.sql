@@ -9,7 +9,9 @@
 --   note_cid / meta_cid        the space records' CIDs when the two last agreed
 --                              (NULL: never agreed);
 --   d1_note_cid / d1_meta_cid  the CIDs of the records D1's highlight mapped to then;
---   seen_note_cid / seen_meta_cid  what this pass's scan listed (NULL: not listed).
+--   seen_note_cid / seen_meta_cid  what this pass's scan listed (NULL: not listed);
+--   refused_note_cid / refused_meta_cid  a record the PDS refused, not tried again
+--                              until Skyreader's copy changes.
 -- So a record whose CID moved from note_cid was edited elsewhere (pull it), a
 -- highlight whose records moved from d1_* was edited here (put them), a listed
 -- record with no agreement and no highlight was written elsewhere (import it),
@@ -26,6 +28,8 @@ CREATE TABLE IF NOT EXISTS spaces_highlight_state (
   d1_meta_cid TEXT,
   seen_note_cid TEXT,
   seen_meta_cid TEXT,
+  refused_note_cid TEXT,
+  refused_meta_cid TEXT,
   PRIMARY KEY (user_did, rkey)
 );
 

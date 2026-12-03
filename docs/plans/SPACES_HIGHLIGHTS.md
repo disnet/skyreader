@@ -69,7 +69,10 @@ A pass per reader, as a chain of queued `spaces.highlights` jobs (the chain mech
      id has to name the same key again. Anything else (a bookmark, a
      note with no passage) is left alone and remembered with `highlight_id` NULL, so it's never
      taken for a deleted highlight.
-   - A record the PDS refuses (400) is skipped and doesn't count as work, so a pass ends.
+   - A record the PDS refuses (400) is skipped, doesn't count as work, and is remembered by CID
+     (`refused_*_cid`) so it isn't tried again until Skyreader's copy changes. A record gone since
+     the scan (RecordNotFound) has its listing forgotten; any other read error fails the hop, which
+     backs off.
 
    Writes are paced to `HIGHLIGHTS_POINTS_PER_HOUR` (a quarter of the 35,000-a-day space budget,
    spread over the day); a 429 ends the hop. The pass ends when a reconcile hop does nothing.
