@@ -118,6 +118,12 @@ interface PreferencesState {
   // except whether the welcome tour is dismissed: that's account-wide, like
   // contentLabels (the server's users.welcome_dismissed wins on each refresh).
   homeLayout: HomeLayout;
+  // The account (DID) whose answer the layout's welcome tour holds, so a second
+  // account on this browser doesn't inherit it; null for a layout from before
+  // the account kept it. `welcomeUnsent`: that answer hasn't reached the
+  // account yet, so a refresh sends it again instead of overwriting it.
+  welcomeOwnerDid: string | null;
+  welcomeUnsent: boolean;
   dailyMagazineMinutes: DailyMagazineMinutes;
   dailyMagazineOrder: DailyMagazineOrder;
   communityHighlights: boolean;
@@ -181,6 +187,8 @@ function createPreferencesStore() {
     defaultView: 'home',
     cardDensity: 'cozy',
     homeLayout: EMPTY_HOME_LAYOUT,
+    welcomeOwnerDid: null,
+    welcomeUnsent: false,
     dailyMagazineMinutes: 20,
     dailyMagazineOrder: 'shuffle',
     communityHighlights: true,
@@ -249,6 +257,10 @@ function createPreferencesStore() {
           state.cardDensity = parsed.cardDensity;
         }
         state.homeLayout = coerceHomeLayout(parsed.homeLayout);
+        if (typeof parsed.welcomeOwnerDid === 'string') {
+          state.welcomeOwnerDid = parsed.welcomeOwnerDid;
+          state.welcomeUnsent = parsed.welcomeUnsent === true;
+        }
         if (DAILY_MAGAZINE_MINUTE_OPTIONS.includes(parsed.dailyMagazineMinutes)) {
           state.dailyMagazineMinutes = parsed.dailyMagazineMinutes;
         }
@@ -438,11 +450,24 @@ function createPreferencesStore() {
     return !isSectionVisible(layout, HOME_SECTION.welcome);
   }
 
-  function sendWelcomeDismissed(dismissed: boolean) {
-    if (!auth.isAuthenticated) return;
-    api.updateSettings({ welcomeDismissed: dismissed }).catch((err) => {
-      console.error('Failed to save the welcome tour setting:', err);
-    });
+  /** Send this layout's answer to the signed-in account, until it lands. */
+  function sendWelcomeDismissed() {
+    const did = auth.user?.did;
+    if (!auth.isAuthenticated || !did) return;
+    const sent = welcomeGeneration;
+    state.welcomeOwnerDid = did;
+    state.welcomeUnsent = true;
+    save();
+    api
+      .updateSettings({ welcomeDismissed: welcomeDismissed(state.homeLayout) })
+      .then(() => {
+        if (sent !== welcomeGeneration || state.welcomeOwnerDid !== did) return;
+        state.welcomeUnsent = false;
+        save();
+      })
+      .catch((err) => {
+        console.error('Failed to save the welcome tour setting:', err);
+      });
   }
 
   function setHomeLayout(layout: HomeLayout) {
@@ -454,10 +479,9 @@ function createPreferencesStore() {
       shown: [...layout.shown],
     };
     save();
-    const dismissed = welcomeDismissed(state.homeLayout);
-    if (dismissed !== wasDismissed) {
+    if (welcomeDismissed(state.homeLayout) !== wasDismissed) {
       welcomeGeneration++;
-      sendWelcomeDismissed(dismissed);
+      sendWelcomeDismissed();
     }
   }
 
@@ -522,6 +546,34 @@ function createPreferencesStore() {
     }
   }
 
+  function showWelcome(dismissed: boolean) {
+    if (welcomeDismissed(state.homeLayout) === dismissed) return;
+    state.homeLayout = setSectionVisible(state.homeLayout, HOME_SECTION.welcome, !dismissed);
+  }
+
+  /** Reconcile the layout's welcome tour with the account's answer (null: none yet). */
+  function adoptWelcomeDismissed(account: boolean | null) {
+    const did = auth.user?.did;
+    if (!did) return;
+    const mine = state.welcomeOwnerDid === did;
+    if (mine && state.welcomeUnsent) {
+      // This device's choice never landed: it's newer than the account's.
+      sendWelcomeDismissed();
+    } else if (account !== null) {
+      showWelcome(account);
+      state.welcomeOwnerDid = did;
+      state.welcomeUnsent = false;
+    } else if (mine || state.welcomeOwnerDid === null) {
+      // Chosen here before the account kept it: tell the other devices.
+      if (welcomeDismissed(state.homeLayout)) sendWelcomeDismissed();
+      else state.welcomeOwnerDid = did;
+    } else {
+      // Another account's choice: this one hasn't made any.
+      showWelcome(false);
+      state.welcomeOwnerDid = did;
+    }
+  }
+
   /** Adopt the account's content-label, unread-count and welcome-tour choices from the server. Never throws. */
   async function syncAccountSettings(): Promise<void> {
     if (!auth.isAuthenticated) return;
@@ -537,17 +589,8 @@ function createPreferencesStore() {
       if (countsStarted === unreadCountsGeneration && typeof settings.unreadCounts === 'boolean') {
         state.unreadCounts = settings.unreadCounts;
       }
-      if (welcomeStarted === welcomeGeneration) {
-        if (typeof settings.welcomeDismissed === 'boolean') {
-          state.homeLayout = setSectionVisible(
-            state.homeLayout,
-            HOME_SECTION.welcome,
-            !settings.welcomeDismissed
-          );
-        } else if (settings.welcomeDismissed === null && welcomeDismissed(state.homeLayout)) {
-          // Dismissed here before the account kept it: tell the other devices.
-          sendWelcomeDismissed(true);
-        }
+      if (welcomeStarted === welcomeGeneration && settings.welcomeDismissed !== undefined) {
+        adoptWelcomeDismissed(settings.welcomeDismissed);
       }
       if (settings.feedsVisit) feedsVisitStore.adopt(settings.feedsVisit);
       save();

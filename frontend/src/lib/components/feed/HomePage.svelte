@@ -1552,7 +1552,13 @@
     hidden={hiddenSections}
     onReorder={reorderSections}
     onToggle={toggleSection}
-    onReset={() => preferences.setHomeLayout(EMPTY_HOME_LAYOUT)}
+    onReset={() =>
+      // The tour's dismissal is the account's, not this device's layout: keep it.
+      preferences.setHomeLayout(
+        hiddenSections.has(HOME_SECTION.welcome)
+          ? setSectionVisible(EMPTY_HOME_LAYOUT, HOME_SECTION.welcome, false)
+          : EMPTY_HOME_LAYOUT
+      )}
   />
 
   {#if mobileStore.isMobile && !readerItem}

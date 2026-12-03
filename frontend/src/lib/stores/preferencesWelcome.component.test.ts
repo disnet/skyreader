@@ -7,9 +7,8 @@ import { EMPTY_HOME_LAYOUT, HOME_SECTION, setSectionVisible } from '$lib/utils/h
 const getSettings = vi.fn();
 const updateSettings = vi.fn();
 
-vi.mock('$lib/stores/auth.svelte', () => ({
-  auth: { isAuthenticated: true, user: { did: 'did:plc:reader' } },
-}));
+const auth = vi.hoisted(() => ({ isAuthenticated: true, user: { did: 'did:plc:reader' } }));
+vi.mock('$lib/stores/auth.svelte', () => ({ auth }));
 vi.mock('$lib/services/api', () => ({
   api: {
     getSettings: (...args: unknown[]) => getSettings(...args),
@@ -28,6 +27,7 @@ const hideWelcome = (layout = EMPTY_HOME_LAYOUT) =>
 
 beforeEach(() => {
   localStorage.clear();
+  auth.user = { did: 'did:plc:reader' };
   getSettings.mockReset();
   updateSettings.mockReset().mockResolvedValue({});
 });
@@ -82,5 +82,42 @@ describe('welcome tour dismissal', () => {
     await preferences.syncAccountSettings();
     expect(preferences.homeLayout.hidden).toEqual([HOME_SECTION.welcome]);
     expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("doesn't hand one account's dismissal to another on the same browser", async () => {
+    let preferences = await freshPreferences();
+    getSettings.mockResolvedValue({ welcomeDismissed: true });
+    await preferences.syncAccountSettings();
+    auth.user = { did: 'did:plc:other' };
+    preferences = await freshPreferences();
+    updateSettings.mockClear();
+    getSettings.mockResolvedValue({ welcomeDismissed: null });
+    await preferences.syncAccountSettings();
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(preferences.homeLayout.hidden).toEqual([]);
+  });
+
+  it("sends a dismissal again when it didn't land, instead of taking the account's", async () => {
+    const preferences = await freshPreferences();
+    updateSettings.mockRejectedValueOnce(new Error('offline'));
+    preferences.setHomeLayout(hideWelcome());
+    await Promise.resolve();
+    getSettings.mockResolvedValue({ welcomeDismissed: false });
+    await preferences.syncAccountSettings();
+    expect(preferences.homeLayout.hidden).toEqual([HOME_SECTION.welcome]);
+    expect(updateSettings).toHaveBeenLastCalledWith({ welcomeDismissed: true });
+    // Once it lands, the account's answer wins again.
+    await Promise.resolve();
+    await preferences.syncAccountSettings();
+    expect(preferences.homeLayout.hidden).toEqual([]);
+  });
+
+  it("doesn't take the account's old answer while a dismissal is still being sent", async () => {
+    const preferences = await freshPreferences();
+    updateSettings.mockReturnValue(new Promise(() => {}));
+    preferences.setHomeLayout(hideWelcome());
+    getSettings.mockResolvedValue({ welcomeDismissed: false });
+    await preferences.syncAccountSettings();
+    expect(preferences.homeLayout.hidden).toEqual([HOME_SECTION.welcome]);
   });
 });
