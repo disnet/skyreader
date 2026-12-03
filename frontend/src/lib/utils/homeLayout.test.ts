@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   coerceHomeLayout,
   mergeHomeOrder,
+  moreSectionsPreview,
   moveHomeSection,
   isSectionVisible,
   orderHomeSections,
@@ -152,5 +153,19 @@ describe('pruneHomeLayout', () => {
       shown: [],
     });
     expect(pruneHomeLayout(withCollections, new Set(['keep']), new Set())).toEqual(withCollections);
+  });
+});
+
+describe('moreSectionsPreview', () => {
+  it('lists a short list whole', () => {
+    expect(moreSectionsPreview(['A', 'B'])).toBe('A, B');
+    expect(moreSectionsPreview(['A', 'B', 'C', 'D'])).toBe('A, B, C, D');
+  });
+
+  it('names a few and counts the rest of a long list', () => {
+    expect(moreSectionsPreview(['A', 'B', 'C', 'D', 'E'])).toBe('A, B, C, and 2 more');
+    expect(moreSectionsPreview(Array.from({ length: 25 }, (_, i) => `L${i}`))).toBe(
+      'L0, L1, L2, and 22 more'
+    );
   });
 });
