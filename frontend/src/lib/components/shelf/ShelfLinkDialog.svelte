@@ -20,6 +20,7 @@
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
@@ -129,7 +130,15 @@
         if (!chosenUri) void collectionsStore.invalidate(provider);
         // The server copies what's already saved in the background, at the
         // pace the reader's PDS allows; the line under Everything shows it.
-        await api.backingCopy('copyLibrary').catch(() => {});
+        await api
+          .backingCopy('copyLibrary')
+          .catch(() =>
+            toastStore.update(
+              toastStore.add(''),
+              'error',
+              "Linked, but the saves already here weren't queued. Choose Copy them in to try again."
+            )
+          );
         onclose();
         // The Saved list now reads through the collection; its load runs the
         // first sync, so pick up that time after.
@@ -309,8 +318,8 @@
     <p class="notice">
       <strong>The {integrationLabel(provider)} collection is public.</strong>
       {#if everything}
-        Anyone can see everything you save, with no exceptions. Your highlights and notes stay in
-        Skyreader, and uploaded files stay private and aren't copied over.
+        Anyone can see what you save. Your highlights and notes stay in Skyreader, and saved
+        newsletters and uploaded files stay private.
       {:else}
         Anyone can see what's in it. Your highlights and notes stay in Skyreader{#if split.uploads === 0},
           and uploaded files stay private and aren't copied over{/if}.

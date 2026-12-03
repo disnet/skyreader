@@ -1,9 +1,9 @@
 <script lang="ts">
   // Where the Queue lives: in the reader's private Atmospheric backup (their
   // saved-space; the provider is 'skyreader', since D1 stays canonical and the
-  // space mirrors it), or a Semble/Margin foreign collection (public). The one
-  // place this is chosen: the Queue's "Where it lives" dialog, and the
-  // first-run empty state. Owns its own backing/scope/collection
+  // space mirrors it), or a Semble/Margin foreign collection (public). Only the
+  // first-run empty state uses it now; afterwards the Library's line
+  // (library/QueueBacking) links and unlinks. Owns its own backing/scope/collection
   // state and loads on mount; a dialog host reads `busy` so it isn't closed
   // mid-change.
   import { onMount } from 'svelte';

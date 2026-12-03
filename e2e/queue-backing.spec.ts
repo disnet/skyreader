@@ -39,8 +39,53 @@ test.describe('Queue backing line', () => {
     const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('“Skyreader Queue” in Semble');
-    await expect(dialog).toContainText('Anyone can see everything you save');
+    await expect(dialog).toContainText('Anyone can see what you save.');
     await expect(dialog.getByRole('button', { name: 'Link collection' })).toBeEnabled();
+  });
+
+  test('linking turns the backing on and copies the saves in', async ({ authedPage: page }) => {
+    await stubBacking(page, false);
+    let linked = false;
+    // Routes added later go first: once enabled, settings say it's linked.
+    await page.route('**/api/settings', async (route) => {
+      if (route.request().method() !== 'GET' || !linked) return route.fallback();
+      const res = await route.fetch();
+      const json = await res.json();
+      json.backing = { provider: 'semble', collectionUri: URI };
+      json.lastSuccessfulBackingPoll = null;
+      await route.fulfill({ response: res, json });
+    });
+    const actions: string[] = [];
+    await page.route('**/api/saved/backing', async (route) => {
+      const body = route.request().postDataJSON() as { action: string };
+      actions.push(body.action);
+      if (body.action === 'enable') linked = true;
+      if (body.action === 'enable')
+        return route.fulfill({ json: { backing: { provider: 'semble', collectionUri: URI } } });
+      return route.fulfill({
+        json: {
+          copy: { pending: 12, resumesAt: null, stalled: false, paused: false },
+          uncopied: 0,
+        },
+      });
+    });
+    await page.goto('/saved');
+
+    await page
+      .locator('.queue-backing')
+      .getByRole('button', { name: 'Link to Semble or Margin' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
+    await dialog.getByRole('button', { name: 'Link collection' }).click();
+    await expect(dialog).toBeHidden();
+
+    const line = page.locator('.queue-backing');
+    await expect(line).toContainText('Linked to Semble');
+    await expect(line).toContainText('Copying 12 saves in.');
+    await expect(line.getByRole('button', { name: 'Pause' })).toBeVisible();
+    expect(actions.slice(0, 2)).toEqual(['enable', 'copyLibrary']);
+    // The saves reload after linking; don't let a fetch still in flight fail teardown.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('says where it links, and when it synced', async ({ authedPage: page }) => {

@@ -4,6 +4,19 @@
   const askedFor = new Set<string>();
   // Back from granting a provider's permission: reopen the dialog.
   const GRANT_PARAM = 'backing';
+
+  import type { BackingCopyStatus } from '$lib/services/api';
+  // The background copy's last answer, across remounts: asked again only for
+  // another collection, after a minute, or on a change, not each time the
+  // reader closes.
+  const held = $state<{
+    uri: string | null;
+    copy: BackingCopyStatus | null;
+    uncopied: number;
+    at: number;
+  }>({ uri: null, copy: null, uncopied: 0, at: 0 });
+  // Only the newest answer lands, so a slow status read can't undo a Pause.
+  let copyRequest = 0;
 </script>
 
 <script lang="ts">
@@ -20,7 +33,8 @@
   import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
   import ShelfLinkDialog from '$lib/components/shelf/ShelfLinkDialog.svelte';
-  import { api, type BackingCopyStatus } from '$lib/services/api';
+  import { untrack } from 'svelte';
+  import { api } from '$lib/services/api';
   import { ownCollectionHref } from '$lib/services/rooms';
   import { auth } from '$lib/stores/auth.svelte';
   import { collectionsStore } from '$lib/stores/collections.svelte';
@@ -54,27 +68,44 @@
   });
 
   // The background copy of the saves already here into the collection.
-  let copy = $state<BackingCopyStatus | null>(null);
-  let uncopied = $state(0);
-  let copyFor: string | null = null;
+  let mine = $derived(!!linked && held.uri === linked.collectionUri);
+  let copy = $derived(mine ? held.copy : null);
+  let uncopied = $derived(mine ? held.uncopied : 0);
+  let copyBusy = $state(false);
   $effect(() => {
     const uri = linked?.collectionUri ?? null;
-    if (uri === copyFor) return;
-    copyFor = uri;
-    copy = null;
-    uncopied = 0;
-    if (uri && syncStore.isOnline) void refreshCopy();
+    if (!uri || !syncStore.isOnline) return;
+    const fresh = untrack(() => held.uri === uri && Date.now() - held.at < 60_000);
+    if (!fresh) void refreshCopy();
   });
 
   async function refreshCopy(
     action: 'copyStatus' | 'pauseCopy' | 'resumeCopy' | 'copyLibrary' = 'copyStatus'
   ) {
+    const uri = untrack(() => linked?.collectionUri ?? null);
+    if (!uri) return;
+    const request = ++copyRequest;
+    const change = action !== 'copyStatus';
+    if (change) copyBusy = true;
+    // Asked about now, so a remount meanwhile doesn't ask again.
+    untrack(() => {
+      if (held.uri !== uri) Object.assign(held, { uri, copy: null, uncopied: 0 });
+      held.at = Date.now();
+    });
     try {
-      ({ copy, uncopied } = await api.backingCopy(action));
+      const next = await api.backingCopy(action);
+      if (request === copyRequest)
+        Object.assign(held, { uri, copy: next.copy, uncopied: next.uncopied, at: Date.now() });
     } catch (err) {
-      if (action !== 'copyStatus')
-        toastStore.update(toastStore.add(''), 'error', "Couldn't change the copy.");
+      if (change)
+        toastStore.update(
+          toastStore.add(''),
+          'error',
+          err instanceof Error && err.message ? err.message : "Couldn't change the copy."
+        );
       else console.error('Failed to load the backing copy:', err);
+    } finally {
+      if (change) copyBusy = false;
     }
   }
 
@@ -114,7 +145,8 @@
       // SvelteKit's, so `page.url` drops it too: a page that builds its next
       // URL from it (the Shelf's collection chips) mustn't put it back.
       replaceState(url, page.state);
-      if (!linked) linkOpen = true;
+      // Only when it's known to be unlinked: a failed read isn't "private".
+      if (saveBackingStore.backing?.provider === 'skyreader') linkOpen = true;
     });
   });
 </script>
@@ -122,7 +154,7 @@
 {#if linked}
   <p class="queue-backing linked">
     <Icon name="link" size={13} />
-    <span>
+    <span aria-live="polite">
       Linked to
       <a
         href={ownCollectionHref(linked.collectionUri, auth.user)}
@@ -146,11 +178,23 @@
       {/if}
     </span>
     {#if copy?.paused}
-      <button class="text-btn" onclick={() => refreshCopy('resumeCopy')}>Resume</button>
+      <button
+        class="text-btn"
+        disabled={copyBusy || !syncStore.isOnline}
+        onclick={() => refreshCopy('resumeCopy')}>Resume</button
+      >
     {:else if copy && !copy.stalled}
-      <button class="text-btn" onclick={() => refreshCopy('pauseCopy')}>Pause</button>
+      <button
+        class="text-btn"
+        disabled={copyBusy || !syncStore.isOnline}
+        onclick={() => refreshCopy('pauseCopy')}>Pause</button
+      >
     {:else if uncopied > 0}
-      <button class="text-btn" onclick={() => refreshCopy('copyLibrary')}>Copy them in</button>
+      <button
+        class="text-btn"
+        disabled={copyBusy || !syncStore.isOnline}
+        onclick={() => refreshCopy('copyLibrary')}>Copy them in</button
+      >
     {/if}
     <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(linked.collectionUri)}`}>
       Open as room
@@ -159,7 +203,12 @@
   </p>
 {:else if backing}
   <div class="queue-backing">
-    <button class="text-btn" onclick={() => (linkOpen = true)} disabled={!syncStore.isOnline}>
+    <button
+      class="text-btn"
+      onclick={() => (linkOpen = true)}
+      disabled={!syncStore.isOnline}
+      aria-haspopup="dialog"
+    >
       <Icon name="link" size={14} />
       Link to Semble or Margin
     </button>
