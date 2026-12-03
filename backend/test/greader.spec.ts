@@ -572,6 +572,20 @@ describe('one window at a time', () => {
     expect(await leases()).toHaveLength(1);
   });
 
+  it('goes ahead without a turn when D1 refuses the lease', async () => {
+    const prepare = env.DB.prepare.bind(env.DB);
+    const spy = vi.spyOn(env.DB, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('window_start >')) throw new Error('D1_ERROR: D1 DB is overloaded.');
+      return prepare(sql);
+    });
+    try {
+      expect((await call('reader/api/0/unread-count')).status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await leases()).toEqual([]);
+  });
+
   it('does not make unwindowed calls wait', async () => {
     await lease(Date.now() + 60_000).run();
     expect((await call('reader/api/0/subscription/list')).status).toBe(200);

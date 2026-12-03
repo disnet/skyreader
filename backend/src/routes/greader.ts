@@ -1574,7 +1574,8 @@ export async function handleGReader(
     if (windowed) await assignDocumentIds(env, did);
     return await routeCall(request, env, ctx, owner, call, isWrite, params);
   } finally {
-    if (turn) await turn.release();
+    // After the response, and even when the client has gone.
+    if (turn) ctx.waitUntil(turn.release());
   }
 }
 
@@ -1593,39 +1594,57 @@ export async function handleGReader(
  * sync isn't.
  */
 export const GREADER_WINDOW_TURN_KEY = '/api/greader:window';
-const TURN_LEASE_MS = 30_000;
-const TURN_WAIT_MS = 30_000;
-const TURN_POLL_MS = 250;
+// A windowed call takes seconds, so a lease outlives a call that died without
+// giving it back (a dropped connection, a killed isolate) by little.
+const TURN_LEASE_MS = 15_000;
+// Kept well under the 30–60s apps wait for an answer.
+const TURN_WAIT_MS = 15_000;
+const TURN_POLL_MS = 500;
 
 async function takeWindowTurn(env: Env, did: string): Promise<{ release(): Promise<void> }> {
+  const none = { release: async () => {} };
   const deadline = Date.now() + TURN_WAIT_MS;
-  for (;;) {
-    const now = Date.now();
-    const lapses = now + TURN_LEASE_MS;
-    const taken = await env.DB.prepare(
-      `INSERT OR IGNORE INTO rate_limits (did, endpoint, window_start, count)
-       SELECT ?1, ?2, ?3, 1
-        WHERE NOT EXISTS (SELECT 1 FROM rate_limits
-                           WHERE did = ?1 AND endpoint = ?2 AND window_start > ?4)`
-    )
-      .bind(did, GREADER_WINDOW_TURN_KEY, lapses, now)
-      .run();
-    if (taken.meta.changes > 0) {
-      return {
-        release: () =>
-          env.DB.prepare(
-            'DELETE FROM rate_limits WHERE did = ? AND endpoint = ? AND window_start = ?'
-          )
-            .bind(did, GREADER_WINDOW_TURN_KEY, lapses)
-            .run()
-            .then(
-              () => {},
-              () => {}
-            ),
-      };
+  try {
+    for (;;) {
+      const now = Date.now();
+      // A read while someone holds the turn, so a waiter doesn't queue writes
+      // on the database it's waiting to spare.
+      const held = await env.DB.prepare(
+        'SELECT 1 FROM rate_limits WHERE did = ? AND endpoint = ? AND window_start > ? LIMIT 1'
+      )
+        .bind(did, GREADER_WINDOW_TURN_KEY, now)
+        .first();
+      if (!held) {
+        const lapses = now + TURN_LEASE_MS;
+        const taken = await env.DB.prepare(
+          `INSERT OR IGNORE INTO rate_limits (did, endpoint, window_start, count)
+           SELECT ?1, ?2, ?3, 1
+            WHERE NOT EXISTS (SELECT 1 FROM rate_limits
+                               WHERE did = ?1 AND endpoint = ?2 AND window_start > ?4)`
+        )
+          .bind(did, GREADER_WINDOW_TURN_KEY, lapses, now)
+          .run();
+        if (taken.meta.changes > 0) {
+          return {
+            release: () =>
+              env.DB.prepare(
+                'DELETE FROM rate_limits WHERE did = ? AND endpoint = ? AND window_start = ?'
+              )
+                .bind(did, GREADER_WINDOW_TURN_KEY, lapses)
+                .run()
+                .then(
+                  () => {},
+                  () => {}
+                ),
+          };
+        }
+      }
+      if (now >= deadline) return none;
+      await new Promise((resolve) => setTimeout(resolve, TURN_POLL_MS));
     }
-    if (now >= deadline) return { release: async () => {} };
-    await new Promise((resolve) => setTimeout(resolve, TURN_POLL_MS));
+  } catch {
+    // D1 refusing the lease is no reason to refuse the sync.
+    return none;
   }
 }
 
