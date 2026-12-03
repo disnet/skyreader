@@ -8,7 +8,14 @@ import {
   type HighlightReviewCount,
 } from '$lib/utils/highlightReview';
 import { applyColorScheme, coerceColorScheme, type ColorScheme } from '$lib/utils/colorScheme';
-import { coerceHomeLayout, EMPTY_HOME_LAYOUT, type HomeLayout } from '$lib/utils/homeLayout';
+import {
+  coerceHomeLayout,
+  EMPTY_HOME_LAYOUT,
+  HOME_SECTION,
+  isSectionVisible,
+  setSectionVisible,
+  type HomeLayout,
+} from '$lib/utils/homeLayout';
 import {
   coerceContentLabelPreferences,
   type ContentLabelPreference,
@@ -107,7 +114,9 @@ interface PreferencesState {
   defaultView: DefaultView;
   // How tightly the Home lane tiles are packed.
   cardDensity: CardDensity;
-  // Which Home sections show, and in what order. Device-local like the rest.
+  // Which Home sections show, and in what order. Device-local like the rest,
+  // except whether the welcome tour is dismissed: that's account-wide, like
+  // contentLabels (the server's users.welcome_dismissed wins on each refresh).
   homeLayout: HomeLayout;
   dailyMagazineMinutes: DailyMagazineMinutes;
   dailyMagazineOrder: DailyMagazineOrder;
@@ -421,7 +430,23 @@ function createPreferencesStore() {
     save();
   }
 
+  // Bumped by each local show or hide of the welcome tour, so a server read that
+  // started before it can't undo it.
+  let welcomeGeneration = 0;
+
+  function welcomeDismissed(layout: HomeLayout): boolean {
+    return !isSectionVisible(layout, HOME_SECTION.welcome);
+  }
+
+  function sendWelcomeDismissed(dismissed: boolean) {
+    if (!auth.isAuthenticated) return;
+    api.updateSettings({ welcomeDismissed: dismissed }).catch((err) => {
+      console.error('Failed to save the welcome tour setting:', err);
+    });
+  }
+
   function setHomeLayout(layout: HomeLayout) {
+    const wasDismissed = welcomeDismissed(state.homeLayout);
     state.homeLayout = {
       ...layout,
       order: [...layout.order],
@@ -429,6 +454,11 @@ function createPreferencesStore() {
       shown: [...layout.shown],
     };
     save();
+    const dismissed = welcomeDismissed(state.homeLayout);
+    if (dismissed !== wasDismissed) {
+      welcomeGeneration++;
+      sendWelcomeDismissed(dismissed);
+    }
   }
 
   function setDailyMagazineMinutes(minutes: DailyMagazineMinutes) {
@@ -492,11 +522,12 @@ function createPreferencesStore() {
     }
   }
 
-  /** Adopt the account's content-label and unread-count choices from the server. Never throws. */
+  /** Adopt the account's content-label, unread-count and welcome-tour choices from the server. Never throws. */
   async function syncAccountSettings(): Promise<void> {
     if (!auth.isAuthenticated) return;
     const labelsStarted = contentLabelsGeneration;
     const countsStarted = unreadCountsGeneration;
+    const welcomeStarted = welcomeGeneration;
     try {
       const settings = await api.getSettings();
       // An older server has no field: keep this device's.
@@ -505,6 +536,18 @@ function createPreferencesStore() {
       }
       if (countsStarted === unreadCountsGeneration && typeof settings.unreadCounts === 'boolean') {
         state.unreadCounts = settings.unreadCounts;
+      }
+      if (welcomeStarted === welcomeGeneration) {
+        if (typeof settings.welcomeDismissed === 'boolean') {
+          state.homeLayout = setSectionVisible(
+            state.homeLayout,
+            HOME_SECTION.welcome,
+            !settings.welcomeDismissed
+          );
+        } else if (settings.welcomeDismissed === null && welcomeDismissed(state.homeLayout)) {
+          // Dismissed here before the account kept it: tell the other devices.
+          sendWelcomeDismissed(true);
+        }
       }
       if (settings.feedsVisit) feedsVisitStore.adopt(settings.feedsVisit);
       save();

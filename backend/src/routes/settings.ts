@@ -110,6 +110,11 @@ export interface UserSettings {
    * device; a write lands only when its `lastSeen` is newer (migration 0131).
    */
   feedsVisit: FeedsVisit;
+  /**
+   * Whether the reader dismissed Home's welcome tour card, on any device; null
+   * until a device has said (migration 0134). On `users`, like `unreadCounts`.
+   */
+  welcomeDismissed: boolean | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -131,8 +136,9 @@ export interface FeedsVisit {
   lastSeen: number | null;
 }
 
-/** What a settings row holds; `unreadCounts` and `feedsVisit` live on `users` and are added by the routes. */
-type StoredSettings = Omit<UserSettings, 'unreadCounts' | 'feedsVisit'>;
+/** What a settings row holds; the fields on `users` are added by the routes. */
+type UsersSettings = 'unreadCounts' | 'feedsVisit' | 'welcomeDismissed';
+type StoredSettings = Omit<UserSettings, UsersSettings>;
 
 function rowToSettings(row: UserSettingsRow | null): StoredSettings {
   if (!row) {
@@ -159,18 +165,17 @@ function rowToSettings(row: UserSettingsRow | null): StoredSettings {
   };
 }
 
-async function readUserSettings(
-  env: Env,
-  did: string
-): Promise<Pick<UserSettings, 'unreadCounts' | 'feedsVisit'>> {
+async function readUserSettings(env: Env, did: string): Promise<Pick<UserSettings, UsersSettings>> {
   const user = await env.DB.prepare(
-    `SELECT unread_counts, feeds_last_seen, feeds_visit_marker FROM users WHERE did = ?`
+    `SELECT unread_counts, feeds_last_seen, feeds_visit_marker, welcome_dismissed
+     FROM users WHERE did = ?`
   )
     .bind(did)
     .first<{
       unread_counts: number;
       feeds_last_seen: number | null;
       feeds_visit_marker: number | null;
+      welcome_dismissed: number | null;
     }>();
   return {
     unreadCounts: user?.unread_counts === 1,
@@ -178,6 +183,10 @@ async function readUserSettings(
       marker: user?.feeds_visit_marker ?? null,
       lastSeen: user?.feeds_last_seen ?? null,
     },
+    welcomeDismissed:
+      user?.welcome_dismissed === null || user?.welcome_dismissed === undefined
+        ? null
+        : user.welcome_dismissed === 1,
   };
 }
 
@@ -256,6 +265,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
     contentLabels?: unknown;
     unreadCounts?: unknown;
     feedsVisit?: unknown;
+    welcomeDismissed?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -349,6 +359,15 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
             ),
           ]
         : [];
+    const welcomeWrite: D1PreparedStatement[] =
+      typeof body.welcomeDismissed === 'boolean'
+        ? [
+            env.DB.prepare(`UPDATE users SET welcome_dismissed = ? WHERE did = ?`).bind(
+              body.welcomeDismissed ? 1 : 0,
+              session.did
+            ),
+          ]
+        : [];
 
     // Another device may have looked since: only a newer visit lands, unless the
     // stored one is from a clock that ran ahead, which would otherwise hold for good.
@@ -376,6 +395,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
       ? [
           upsert,
           ...unreadCountsWrite,
+          ...welcomeWrite,
           ...visitWrite,
           env.DB.prepare(`DELETE FROM backed_collection_members WHERE user_did = ?`).bind(
             session.did
@@ -388,7 +408,7 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
         ]
       : visitOnly
         ? visitWrite
-        : [upsert, ...unreadCountsWrite, ...visitWrite];
+        : [upsert, ...unreadCountsWrite, ...welcomeWrite, ...visitWrite];
     if (statements.length > 0) await env.DB.batch(statements);
     // Turning Atmospheric sync off moves the feed list's records to the private
     // space (when granted): let the next load start that sync straight away.

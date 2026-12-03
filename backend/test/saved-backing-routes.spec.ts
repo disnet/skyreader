@@ -768,6 +768,19 @@ describe('/api/settings — unread counts', () => {
     expect((await call(get())).body.unreadCounts).toBe(false);
   });
 
+  it('keeps the welcome tour dismissal for every device, unset until one says', async () => {
+    expect((await call(get())).body.welcomeDismissed).toBeNull();
+    const dismissed = await call(post('/api/settings', { welcomeDismissed: true }, 'PUT'));
+    expect(dismissed.body.welcomeDismissed).toBe(true);
+    const other = await call(post('/api/settings', { unreadCounts: true }, 'PUT'));
+    expect(other.body.welcomeDismissed).toBe(true);
+    const junk = await call(post('/api/settings', { welcomeDismissed: 'no' }, 'PUT'));
+    expect(junk.body.welcomeDismissed).toBe(true);
+    const back = await call(post('/api/settings', { welcomeDismissed: false }, 'PUT'));
+    expect(back.body.welcomeDismissed).toBe(false);
+    expect((await call(get())).body.welcomeDismissed).toBe(false);
+  });
+
   it('shares the last Feeds visit across devices, keeping the newest', async () => {
     expect((await call(get())).body.feedsVisit).toEqual({ marker: null, lastSeen: null });
     const first = await call(
