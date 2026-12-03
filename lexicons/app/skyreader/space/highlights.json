@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.space.highlights",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Skyreader highlights",
+      "description": "A reader's private space for their highlights and notes: one per reader (space key 'self'), readable only by them and the apps they allow. Each highlight is a Margin note (at.margin.note), with Skyreader's own state in an app.skyreader.highlight.meta record under the same key.",
+      "collections": ["at.margin.note", "app.skyreader.highlight.meta"]
+    }
+  }
+}

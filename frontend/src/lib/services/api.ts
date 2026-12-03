@@ -48,7 +48,7 @@ import type {
 import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
-import type { SpaceBackup, SubscriptionsSpace } from '$lib/utils/spaceBackup';
+import type { HighlightsSpace, SpaceBackup, SubscriptionsSpace } from '$lib/utils/spaceBackup';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -2313,6 +2313,22 @@ class ApiClient {
     }
     try {
       return await this.fetch<SpaceBackup>('/api/dev/spaces/backfill');
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The private highlights space: how many highlights it holds, and the pass
+   * that keeps it in step both ways. A status read that fails is null. `sync`
+   * asks for a pass now, and throws when it can't.
+   */
+  async highlightsSpace(sync = false): Promise<HighlightsSpace | null> {
+    if (sync) {
+      return this.fetch<HighlightsSpace>('/api/spaces/highlights', { method: 'POST' });
+    }
+    try {
+      return await this.fetch<HighlightsSpace>('/api/spaces/highlights');
     } catch {
       return null;
     }

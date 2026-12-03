@@ -17,7 +17,7 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 | Uploaded PDFs and EPUBs   | Skyreader's servers                                                          | Private, even when your saves are backed        |
 | Newsletters               | Skyreader's servers                                                          | Private                                         |
 | Search and saved searches | Skyreader's servers                                                          | Private                                         |
-| Highlights and notes      | Skyreader's servers + your devices                                           | Private; a highlight you publish is public      |
+| Highlights and notes      | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; a highlight you publish is public      |
 | Shared links (linkblog)   | Your PDS                                                                     | Always public                                   |
 | Recommends                | Your PDS                                                                     | Always public                                   |
 | Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                                | Joining is public; reads are an anonymous count |
@@ -60,7 +60,7 @@ Skyreader judges from the link alone, so it can miss one. If a private link does
 
 Saves live on Skyreader, private to you. They are **not** published to your PDS.
 
-If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your saves there, in a space only you, and apps you allow, can read. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text, highlights and notes stay on Skyreader. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is backed up. If you signed in before Skyreader asked for this, it asks you to allow it there.
+If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your saves there, in a space only you, and apps you allow, can read. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text stays on Skyreader. Highlights and notes have a backup of their own, below. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is backed up. If you signed in before Skyreader asked for this, it asks you to allow it there.
 
 The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
 
@@ -68,9 +68,15 @@ The one way a save becomes public is choosing it: linking your saves to **Semble
 
 ## Highlights and notes
 
-Highlights are private to Skyreader and sync across your devices through Skyreader, not through your PDS.
+Highlights are private. They sync across your devices through Skyreader.
 
-If you'd like to share a highlight publicly, you can share an individual highlight to **Margin**, which publishes that one highlight to your public PDS.
+If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your highlights there, in a space of their own that only you, and apps you allow, can read. Nothing in it is public. Each highlight is kept as the passage, the page it's on, your note and its tags, in the same format [Margin](https://margin.at) uses for a note, so an app that reads that format and that you allow could read them too. Skyreader's own details, like pins and review settings, sit beside each one.
+
+It works both ways: a highlight another app you allow adds, edits or deletes there is added, changed or deleted in Skyreader too. A new one lands on your save of that page, or on the page itself if you haven't saved it.
+
+Highlights on uploaded PDFs and EPUBs, and on anything else without a web address, aren't backed up yet, since the format needs a page to point to. **Settings → Reading → Highlights** shows how many are backed up and how many aren't. If you signed in before Skyreader asked for this, it asks you to allow it there.
+
+If you'd like to share a highlight publicly, you can share an individual highlight to **Margin**, which publishes that one highlight to your public PDS. The private backup doesn't change that: publishing is still one highlight at a time, and only when you choose it.
 
 You can take your saves, highlights, and notes with you at any time, as Markdown or BibTeX: see [Exporting](/guide/saving-and-highlights/#exporting).
 

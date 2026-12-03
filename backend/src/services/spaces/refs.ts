@@ -98,3 +98,19 @@ export function spaceRecordUri(
 ): string {
   return `${space}/${authorDid}/${collection}/${rkey}`;
 }
+
+/**
+ * The highlights space: each highlight as a plain `at.margin.note` (Margin's
+ * lexicon, so any app that reads Margin notes can read it), with Skyreader's own
+ * state in a sidecar record under the same key. See
+ * docs/plans/SPACES_HIGHLIGHTS.md and services/spaces/highlights-sync.ts.
+ */
+export const HIGHLIGHTS_SPACE_TYPE = 'app.skyreader.space.highlights';
+export const HIGHLIGHTS_SPACE_SKEY = 'self';
+export const MARGIN_NOTE_COLLECTION = 'at.margin.note';
+export const HIGHLIGHT_META_COLLECTION = 'app.skyreader.highlight.meta';
+
+/** The highlights space owned by (and hosted for) `did`. */
+export function highlightsSpaceRef(did: string): string {
+  return formatSpaceRef(did, HIGHLIGHTS_SPACE_TYPE, HIGHLIGHTS_SPACE_SKEY);
+}

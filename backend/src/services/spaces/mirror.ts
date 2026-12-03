@@ -24,6 +24,8 @@ import { startSpacesBackfill } from './backfill';
 import { SpacesClient, PERSONAL_SPACE_POLICY } from './client';
 import { savedRowToSpaceRecord, type SavedRowForSpace } from './record';
 import {
+  HIGHLIGHTS_SPACE_SKEY,
+  HIGHLIGHTS_SPACE_TYPE,
   SAVED_COLLECTION,
   SAVED_SPACE_SKEY,
   SAVED_SPACE_TYPE,
@@ -83,6 +85,10 @@ export const SAVED_SPACE: SpaceKind = { type: SAVED_SPACE_TYPE, skey: SAVED_SPAC
 export const SUBSCRIPTIONS_SPACE: SpaceKind = {
   type: SUBSCRIPTIONS_SPACE_TYPE,
   skey: SUBSCRIPTIONS_SPACE_SKEY,
+};
+export const HIGHLIGHTS_SPACE: SpaceKind = {
+  type: HIGHLIGHTS_SPACE_TYPE,
+  skey: HIGHLIGHTS_SPACE_SKEY,
 };
 
 function capabilityKey(did: string, kind: SpaceKind): string {

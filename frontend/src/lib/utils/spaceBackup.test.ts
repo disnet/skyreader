@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  highlightsSpaceLine,
   spaceBackupLine,
   subscriptionsSpaceLine,
+  type HighlightsSpace,
   type SpaceBackfillStatus,
   type SubscriptionsSpace,
 } from './spaceBackup';
@@ -235,5 +237,69 @@ describe('subscriptionsSpaceLine', () => {
     expect(subscriptionsSpaceLine(space({ status: 'never', lastSuccessAt: null }), 0).text).toBe(
       'Your feed list will be backed up shortly.'
     );
+  });
+});
+
+describe('highlightsSpaceLine', () => {
+  const space = (over: Partial<HighlightsSpace> = {}): HighlightsSpace => ({
+    sync: { ...pass(), phase: 'reconcile', syncedAt: null, finishedAt: now.getTime() },
+    total: 3,
+    backedUp: 3,
+    excluded: 0,
+    scopeGranted: true,
+    ...over,
+  });
+
+  it('asks for the permission first', () => {
+    expect(highlightsSpaceLine(space({ scopeGranted: false }), now)).toMatchObject({
+      action: 'Allow',
+      grant: true,
+    });
+    expect(highlightsSpaceLine(space({ scopeGranted: false }), now, true).text).toMatch(
+      /doesn't support/
+    );
+  });
+
+  it('counts what the backup holds', () => {
+    expect(highlightsSpaceLine(space(), now).text).toBe('All 3 highlights are backed up.');
+    expect(highlightsSpaceLine(space({ backedUp: 1 }), now)).toEqual({
+      text: '1 of 3 highlights backed up.',
+      action: 'Back up the rest',
+    });
+    expect(highlightsSpaceLine(space({ total: 0, backedUp: 0 }), now).action).toBeNull();
+  });
+
+  it('shows a pass under way, and one that stopped', () => {
+    const running = space({ backedUp: 1, sync: { ...pass(), phase: 'reconcile', syncedAt: null } });
+    expect(highlightsSpaceLine(running, now).text).toBe('Backing up: 1 of 3 highlights.');
+    const stalled = space({
+      sync: { ...pass(), phase: 'reconcile', syncedAt: null, stalled: true },
+    });
+    expect(highlightsSpaceLine(stalled, now).action).toBe('Try again');
+  });
+
+  it('says which highlights stay out', () => {
+    expect(highlightsSpaceLine(space({ excluded: 2 }), now).text).toBe(
+      "All 3 highlights are backed up. 2 highlights on uploaded files or pages with no web address aren't included."
+    );
+  });
+
+  it('says when the PDS has no private backups', () => {
+    const line = highlightsSpaceLine(
+      space({
+        sync: {
+          ...pass(),
+          phase: 'reconcile',
+          syncedAt: null,
+          finishedAt: 1,
+          lastError: 'unsupported',
+        },
+      }),
+      now
+    );
+    expect(line).toEqual({
+      text: "Your PDS doesn't support private backups yet.",
+      action: 'Check again',
+    });
   });
 });

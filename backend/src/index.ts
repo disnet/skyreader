@@ -151,6 +151,7 @@ import {
   handleSpacesBackfill,
   handleSpacesCredentialRead,
   handleSpacesSavedDiff,
+  handleHighlightsSpace,
 } from './routes/dev-spaces';
 import { handleGetSettings, handleUpdateSettings } from './routes/settings';
 import {
@@ -223,6 +224,13 @@ import {
 import { sweepStagedOriginals } from './services/linked-originals';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
 import { restartStaleSpacesBackfills } from './services/spaces/backfill';
+import {
+  changesHighlights,
+  maybePullHighlights,
+  nudgeHighlightsSync,
+  requestTouchesHighlights,
+  restartStaleHighlightsSyncs,
+} from './services/spaces/highlights-sync';
 import * as Sentry from '@sentry/cloudflare';
 import { sentryOptions, reportError, tagRequestId } from './observability/sentry';
 import { pingHeartbeat } from './observability/heartbeat';
@@ -505,6 +513,11 @@ async function route(
   }
 
   let response: Response;
+  // Read off a clone before the handler takes the body (see the nudge below).
+  const highlightWrite =
+    session && changesHighlights(request.method, url.pathname)
+      ? requestTouchesHighlights(request.clone(), url.pathname)
+      : null;
 
   // Route matching
   switch (true) {
@@ -908,6 +921,14 @@ async function route(
       (request.method === 'GET' || request.method === 'POST'):
       if (!session) return unauthorizedResponse(headers);
       response = await handleSpacesBackfill(request, env, session);
+      break;
+
+    // atproto Spaces: the reader's highlights in their private space (the
+    // Settings row) — GET reports it, POST asks for a pass now.
+    case url.pathname === '/api/spaces/highlights' &&
+      (request.method === 'GET' || request.method === 'POST'):
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleHighlightsSpace(request, env, session);
       break;
 
     // atproto Spaces diagnostic, local dev only: "a true second client", reading
@@ -1353,6 +1374,18 @@ async function route(
       });
   }
 
+  // A highlight written here goes to the reader's private highlights space,
+  // in a pass a couple of minutes later; a device loading its labels brings in,
+  // now and then, what other apps changed there. Both after the response.
+  if (session && response.ok && highlightWrite) {
+    const touched = highlightWrite;
+    const writer = session;
+    ctx.waitUntil(touched.then((yes) => (yes ? nudgeHighlightsSync(env, writer) : undefined)));
+  }
+  if (session && response.ok && request.method === 'GET' && url.pathname === '/api/labels') {
+    ctx.waitUntil(maybePullHighlights(env, session));
+  }
+
   // A successful write that can change what the reader has read, saved or
   // highlighted nudges their search index. After the response, and harmless if
   // it's lost: the index pulls by cursor, so the next sync sees the change anyway.
@@ -1585,6 +1618,8 @@ async function runScheduled(
         // atproto Spaces: the same for saved-space backfills.
         const spaces = await restartStaleSpacesBackfills(env);
         if (spaces > 0) log.info('spaces_backfill_restarted', { restarted: spaces });
+        const highlights = await restartStaleHighlightsSyncs(env);
+        if (highlights > 0) log.info('spaces_highlights_restarted', { restarted: highlights });
       } catch (error) {
         log.error('cron_phase_failed', { phase: 'backing-copy-restart', ...serializeError(error) });
         reportError(error, { tags: { source: 'cron', phase: 'backing-copy-restart' } });

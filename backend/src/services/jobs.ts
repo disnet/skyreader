@@ -31,6 +31,7 @@ import { isValidDid } from './standard-site';
 import { removeMember } from './backing/write';
 import { runBackingCopy } from './backing/copy-queue';
 import { runSpacesBackfill } from './spaces/backfill';
+import { runHighlightsSync } from './spaces/highlights-sync';
 import { scanGraphFollows } from './atmosphere-graph-import';
 import { runWatchCheck } from './save-watches';
 import { skipBacklogForUser } from './backlog-skip';
@@ -79,6 +80,8 @@ export type Job =
   | { type: 'backing.copy'; did: string; token: string; seq: number }
   /** atproto Spaces spike: one hop of a reader's saved-space backfill (spaces/backfill.ts). */
   | { type: 'spaces.backfill'; did: string; token: string; seq: number }
+  /** One hop of a reader's highlights-space sync (spaces/highlights-sync.ts). */
+  | { type: 'spaces.highlights'; did: string; token: string; seq: number }
   /**
    * Start a reader's new subscriptions with only their newest few items unread,
    * for what the archive already holds (services/backlog-skip.ts). Queued by a
@@ -241,6 +244,8 @@ export async function runJob(
       return runBackingCopy(env, job);
     case 'spaces.backfill':
       return runSpacesBackfill(env, job);
+    case 'spaces.highlights':
+      return runHighlightsSync(env, job);
     case 'atmosphere.graphScan':
       return scanGraphFollows(env, job.did);
     case 'subscriptions.skipBacklog':

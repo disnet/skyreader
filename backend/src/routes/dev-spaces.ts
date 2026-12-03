@@ -23,6 +23,12 @@ import type { Env, Session } from '../types';
 import { grantsScopes } from '../services/scope-check';
 import { getUserSettings } from './settings';
 import { SAVED_SPACE_SCOPE } from '../config/scopes';
+import {
+  highlightsBackupCounts,
+  highlightsSyncStatus,
+  requestHighlightsSync,
+  sessionMayUseHighlightsSpace,
+} from '../services/spaces/highlights-sync';
 import { diffSavedRecords } from '../services/spaces/record';
 import { SAVED_COLLECTION } from '../services/spaces/refs';
 import { SpacesClient } from '../services/spaces/client';
@@ -248,4 +254,29 @@ export async function handleSpacesBackfill(
     spacesBackupCounts(env, session.did),
   ]);
   return json({ backfill, ...counts, scopeGranted });
+}
+
+/**
+ * GET/POST /api/spaces/highlights: the private highlights space, for Settings.
+ * GET reports it, and starts the reader's first pass if none has run (a reader
+ * who just allowed the scope has highlights nothing has sent yet); POST asks
+ * for a pass now (or, while one runs, for another after it).
+ */
+export async function handleHighlightsSpace(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  const scopeGranted = sessionMayUseHighlightsSpace(session);
+  if (scopeGranted) {
+    const current = await highlightsSyncStatus(env, session.did);
+    if (request.method === 'POST' || !current) {
+      await requestHighlightsSync(env, session.did);
+    }
+  }
+  const [sync, counts] = await Promise.all([
+    highlightsSyncStatus(env, session.did),
+    highlightsBackupCounts(env, session.did),
+  ]);
+  return json({ sync, ...counts, scopeGranted });
 }

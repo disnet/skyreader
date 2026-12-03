@@ -127,7 +127,7 @@ Saved the same paper twice, say its arXiv page and then its PDF? When you save t
 
 ![A highlighted passage in the reader, with a handwritten note beside it in the margin](../../../assets/screenshots/highlight.png)
 
-Highlights are private to Skyreader and sync across your devices. Two optional Margin connections exist, in both directions:
+Highlights are private and sync across your devices. Where your PDS supports it, Skyreader also keeps a private backup of them there that only you, and apps you allow, can read: see [Your data](/your-data/#highlights-and-notes). Two optional Margin connections exist, in both directions:
 
 - **Publish** puts a single highlight, and its note, on [Margin](https://margin.at), where anyone can see it. It's per-highlight and explicit; nothing is published unless you choose it.
 - **Sync with Margin** (at the top of the **Highlights** page, or **Settings → Reading → Highlights**) adds your Margin highlights to Skyreader and keeps them in step. The same line says when it last synced, and Skyreader tells you when a sync removes a highlight. New highlights you make in Margin show up here, and editing or deleting one in Margin does the same here. A highlight deleted in Margin goes from Skyreader too, along with any tags or pin you gave it here. Deleting one you published from Skyreader only unpublishes it: it stays in Skyreader, private. If you edit a note in both places before they catch up, your Skyreader edit is kept. With a very large Margin library (thousands of highlights), deletions wait until Skyreader can read all of it. Changes from Margin come in when you open or return to Skyreader, checked at most every 15 minutes.
