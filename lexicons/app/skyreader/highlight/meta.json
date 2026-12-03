@@ -8,9 +8,9 @@
       "key": "tid",
       "record": {
         "type": "object",
-        "required": ["id", "subject"],
+        "required": ["highlightId", "subject"],
         "properties": {
-          "id": {
+          "highlightId": {
             "type": "string",
             "maxLength": 256,
             "description": "The highlight's id in Skyreader."

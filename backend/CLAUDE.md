@@ -563,7 +563,7 @@ space/highlights.json       - the highlights space's declaration (collections
                               spaces_highlight_runs). See
                               docs/plans/SPACES_HIGHLIGHTS.md.
 
-highlight/meta.json         - that sidecar: id, the item it's filed under,
+highlight/meta.json         - that sidecar: highlightId, the item it's filed under,
                               pins, review state, full tags, Margin linkage,
                               and `extra` for fields it doesn't name yet.
 

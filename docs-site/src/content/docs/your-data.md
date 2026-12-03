@@ -72,7 +72,7 @@ Highlights are private. They sync across your devices through Skyreader.
 
 If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your highlights there, in a space of their own that only you, and apps you allow, can read. Nothing in it is public. Each highlight is kept as the passage, the page it's on, your note and its tags, in the same format [Margin](https://margin.at) uses for a note, so an app that reads that format and that you allow could read them too. Skyreader's own details, like pins and review settings, sit beside each one.
 
-It works both ways: a highlight another app you allow adds, edits or deletes there is added, changed or deleted in Skyreader too. A new one lands on your save of that page, or on the page itself if you haven't saved it.
+It works both ways: a highlight another app you allow adds, edits or deletes there is added, changed or deleted in Skyreader too. A new one lands on your save of that page, or on the page itself if you haven't saved it. If you edit a highlight in both places before they catch up, your Skyreader edit is kept.
 
 Highlights on uploaded PDFs and EPUBs, and on anything else without a web address, aren't backed up yet, since the format needs a page to point to. **Settings → Reading → Highlights** shows how many are backed up and how many aren't. If you signed in before Skyreader asked for this, it asks you to allow it there.
 

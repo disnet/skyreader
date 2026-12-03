@@ -38,7 +38,7 @@ let sent: Sent[];
 type Stored = { cid: string; value: Record<string, unknown> };
 
 /** An in-memory space with two collections. */
-function fakeSpace(opts: { refuse?: string[] } = {}) {
+function fakeSpace(opts: { refuse?: string[]; onGet?: () => Promise<void> } = {}) {
   const collections = new Map<string, Map<string, Stored>>([
     [NOTE, new Map()],
     [META, new Map()],
@@ -65,6 +65,7 @@ function fakeSpace(opts: { refuse?: string[] } = {}) {
     }
     if (endpoint.startsWith('com.atproto.space.getRecord')) {
       calls.get++;
+      await opts.onGet?.();
       const found = collections.get(params.get('collection')!)!.get(params.get('rkey')!);
       if (!found) throw new SpaceXrpcError('not found', 'RecordNotFound', 400);
       return { uri: 'at:space/x', cid: found.cid, value: found.value } as T;
@@ -221,7 +222,7 @@ describe('highlight records', () => {
     const meta = highlightToMetaRecord(h, { itemKey: 'k', itemType: 'article' });
     expect(meta).toMatchObject({
       $type: META,
-      id: 'h1',
+      highlightId: 'h1',
       subject: { itemKey: 'k', itemType: 'article' },
       tags: ['one', 'x'.repeat(40)],
       pinnedAt: new Date(1_700_000_000_500).toISOString(),
@@ -239,6 +240,17 @@ describe('highlight records', () => {
     expect(
       highlightToNoteRecord(highlight('h', { selector: { type: 'X' } }), 'https://a.test')
     ).toBeNull();
+  });
+
+  it('cuts a long title to 500 bytes of UTF-8, between characters', () => {
+    const note = highlightToNoteRecord(
+      highlight('h', { sourceTitle: '日本語'.repeat(100) }),
+      'https://a.test'
+    )!;
+    const title = (note.target as { title: string }).title;
+    expect(new TextEncoder().encode(title).length).toBeLessThanOrEqual(500);
+    expect(title.isWellFormed()).toBe(true);
+    expect(title.length).toBe(166);
   });
 
   it('caps the note tags at Margin limits', () => {
@@ -304,7 +316,7 @@ describe('highlights space sync', () => {
     expect(space.metas.size).toBe(2);
     const rkey = await highlightSpaceRkey(highlight('h1'));
     expect(space.notes.get(rkey)!.value).toMatchObject({ motivation: 'highlighting' });
-    expect(space.metas.get(rkey)!.value).toMatchObject({ id: 'h1' });
+    expect(space.metas.get(rkey)!.value).toMatchObject({ highlightId: 'h1' });
     expect(await highlightsBackupCounts(env, DID)).toEqual({ total: 2, backedUp: 2, excluded: 1 });
     const status = await highlightsSyncStatus(env, DID);
     expect(status).toMatchObject({ written: 2, stalled: false, lastError: null });
@@ -466,6 +478,89 @@ describe('highlights space sync', () => {
     await pass(deps, 2_000_000);
     expect(space.calls.put).toBe(puts);
     expect(space.calls.delete).toBe(0);
+  });
+
+  it('keeps a device’s write made while a pulled edit was being fetched', async () => {
+    await setHighlights('guid-1', [highlight('h1')]);
+    let space = fakeSpace();
+    const deps = { client: space.client, rateLimit: () => null };
+    await pass(deps);
+    const rkey = await highlightSpaceRkey(highlight('h1'));
+    await space.write(NOTE, rkey, {
+      ...space.notes.get(rkey)!.value,
+      motivation: 'commenting',
+      body: { value: 'from elsewhere', format: 'text/plain' },
+    });
+    // The reader pins it on another device while the hop fetches the note.
+    let once = false;
+    const racing = fakeSpace({
+      onGet: async () => {
+        if (once) return;
+        once = true;
+        await setHighlights('guid-1', [highlight('h1', { pinnedAt: 7 })], 3000);
+      },
+    });
+    for (const [k, v] of space.notes) racing.notes.set(k, v);
+    for (const [k, v] of space.metas) racing.metas.set(k, v);
+    space = racing;
+    await pass({ client: space.client, rateLimit: () => null }, 2_000_000);
+    const [stored] = (await storedHighlights('guid-1'))!;
+    expect(stored.pinnedAt).toBe(7);
+  });
+
+  it('keeps Skyreader’s edit when both sides edited a note', async () => {
+    await setHighlights('guid-1', [highlight('h1')]);
+    const space = fakeSpace();
+    const deps = { client: space.client, rateLimit: () => null };
+    await pass(deps);
+    const rkey = await highlightSpaceRkey(highlight('h1'));
+    await space.write(NOTE, rkey, {
+      ...space.notes.get(rkey)!.value,
+      motivation: 'commenting',
+      body: { value: 'there', format: 'text/plain' },
+    });
+    await setHighlights('guid-1', [highlight('h1', { note: 'here' })], 2000);
+    await pass(deps, 2_000_000);
+    expect((await storedHighlights('guid-1'))![0].note).toBe('here');
+    expect(space.notes.get(rkey)!.value).toMatchObject({ body: { value: 'here' } });
+  });
+
+  it('puts Skyreader’s copy back over a sidecar it can’t read', async () => {
+    await setHighlights('guid-1', [highlight('h1', { reviewIntent: 'soon' })]);
+    const space = fakeSpace();
+    const deps = { client: space.client, rateLimit: () => null };
+    await pass(deps);
+    const rkey = await highlightSpaceRkey(highlight('h1'));
+    await space.write(META, rkey, { $type: META, highlightId: 'someone-else' });
+    await pass(deps, 2_000_000);
+    expect(space.metas.get(rkey)!.value).toMatchObject({ highlightId: 'h1', reviewIntent: 'soon' });
+    expect((await storedHighlights('guid-1'))![0].reviewIntent).toBe('soon');
+  });
+
+  it('honours a deletion elsewhere for a reader with one highlight', async () => {
+    await setHighlights('guid-1', [highlight('h1')]);
+    const space = fakeSpace();
+    const deps = { client: space.client, rateLimit: () => null };
+    await pass(deps);
+    space.notes.delete(await highlightSpaceRkey(highlight('h1')));
+    await pass(deps, 2_000_000);
+    expect(await storedHighlights('guid-1')).toEqual([]);
+  });
+
+  it('leaves alone a note whose key isn’t a TID', async () => {
+    const space = fakeSpace();
+    await space.write(NOTE, 'not-a-tid', {
+      $type: NOTE,
+      motivation: 'highlighting',
+      target: { source: 'https://b.test/x', selector: { type: 'TextQuoteSelector', exact: 'q' } },
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const deps = { client: space.client, rateLimit: () => null };
+    await pass(deps);
+    await pass(deps, 2_000_000);
+    expect(space.notes.has('not-a-tid')).toBe(true);
+    expect(space.calls.delete).toBe(0);
+    expect((await highlightsSyncStatus(env, DID))!.imported).toBe(0);
   });
 
   it('skips a record the PDS refuses and still ends the pass', async () => {

@@ -516,7 +516,9 @@ async function route(
   // Read off a clone before the handler takes the body (see the nudge below).
   const highlightWrite =
     session && changesHighlights(request.method, url.pathname)
-      ? requestTouchesHighlights(request.clone(), url.pathname)
+      ? url.pathname === '/api/saved/import'
+        ? Promise.resolve(true) // decided by path: never tee a whole upload
+        : requestTouchesHighlights(request.clone(), url.pathname)
       : null;
 
   // Route matching

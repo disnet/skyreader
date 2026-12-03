@@ -32,6 +32,21 @@ const MAX_TAG_GRAPHEMES = 32;
 /** `target.title`'s maxLength. */
 const MAX_TITLE_LENGTH = 500;
 
+/** The longest prefix of `text` that fits `maxBytes` of UTF-8, cut between code points. */
+function utf8Prefix(text: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= maxBytes) return text;
+  let out = '';
+  let bytes = 0;
+  for (const char of text) {
+    const size = encoder.encode(char).length;
+    if (bytes + size > maxBytes) break;
+    out += char;
+    bytes += size;
+  }
+  return out;
+}
+
 const STRICT_TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const S32 = '234567abcdefghijklmnopqrstuvwxyz';
 
@@ -163,7 +178,7 @@ export function highlightToNoteRecord(
   if (!note.isWellFormed()) return null;
   const title =
     typeof highlight.sourceTitle === 'string' && highlight.sourceTitle.isWellFormed()
-      ? highlight.sourceTitle.trim().slice(0, MAX_TITLE_LENGTH).trim()
+      ? utf8Prefix(highlight.sourceTitle.trim(), MAX_TITLE_LENGTH).trim()
       : '';
   const tags = noteTags(highlight.tags);
   return {
@@ -203,7 +218,7 @@ const META_STRINGS = [
 const NOTE_FIELDS = new Set(['id', 'selector', 'note', 'createdAt']);
 const META_RECORD_KEYS = new Set<string>([
   '$type',
-  'id',
+  'highlightId',
   'subject',
   'tags',
   'rereadAt',
@@ -224,7 +239,7 @@ export function highlightToMetaRecord(
 ): Record<string, unknown> {
   const record: Record<string, unknown> = {
     $type: HIGHLIGHT_META_COLLECTION,
-    id: highlight.id,
+    highlightId: highlight.id,
     subject: { itemKey: subject.itemKey, itemType: subject.itemType },
   };
   const extra: Record<string, unknown> = {};
@@ -331,7 +346,7 @@ export function applyMetaEdit(
   highlight: StoredHighlight,
   record: Record<string, unknown>
 ): StoredHighlight | null {
-  if (record.id !== highlight.id) return null;
+  if (record.highlightId !== highlight.id) return null;
   if (Object.keys(record).some((key) => !META_RECORD_KEYS.has(key))) return null;
   const next: StoredHighlight = { id: highlight.id };
   for (const key of NOTE_FIELDS) {
@@ -384,6 +399,9 @@ export function highlightFromNoteRecord(
   record: Record<string, unknown>
 ): StoredHighlight | null {
   if (record.$type !== MARGIN_NOTE_COLLECTION) return null;
+  // Its id must name the same key again (highlightSpaceRkey), or the next pass
+  // would take the note for one deleted here and remove it.
+  if (!STRICT_TID.test(rkey)) return null;
   const selector = noteSelector(record);
   const target = record.target as Record<string, unknown> | undefined;
   if (!selector || !isWebUrl(target?.source)) return null;

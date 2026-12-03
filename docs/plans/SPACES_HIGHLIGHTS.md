@@ -48,18 +48,25 @@ A pass per reader, as a chain of queued `spaces.highlights` jobs (the chain mech
    as the client does), map each to its two records and their CIDs, and compare key by key with
    what the space listed and what the two last agreed on (`note_cid`/`meta_cid`, and
    `d1_note_cid`/`d1_meta_cid`, the records D1 mapped to then):
-   - D1 moved from its agreed CIDs: put the records (edited here).
-   - The space moved from its agreed CIDs: fetch and apply to D1 (edited elsewhere). A note edit
-     changes the passage, note and tags; a sidecar edit changes Skyreader's fields. The D1 write is
-     a compare-and-swap on the row's props.
+   - D1 moved from its agreed CIDs: put the records (edited here). If the space moved too,
+     Skyreader's edit is kept, as the Margin sync keeps it.
+   - Only the space moved: fetch and apply to D1 (edited elsewhere). A note edit changes the
+     passage, note and tags; a sidecar edit changes Skyreader's fields. The D1 write is a
+     compare-and-swap on each row's props as the hop read them, so a device's write in between
+     wins, and it leaves `client_updated_at` alone, so a device's queued write from before still
+     lands. A record Skyreader can't read back (no longer a passage note, a sidecar that isn't
+     its own) gets Skyreader's copy put back.
    - Agreed, unlisted, highlight still here: deleted elsewhere, so the highlight is removed from
-     D1. Only when the scan saw the whole space, a pass has finished before (`synced_at`), and
-     fewer than a quarter (and more than 2) of the agreed records are missing; otherwise the records
-     are put back.
+     D1. Only when the scan saw the whole space and a pass has finished before (`synced_at`), and
+     not in bulk: more than 2 and more than a quarter of the agreed notes missing at once, or every
+     one of them gone with its sidecar too (a reset space, however few), puts them back instead.
+   - Imports and refusals keep a hop inside the invocation: at most 100 fetches, 50 puts' worth of
+     write points and about 400 D1 statements, checked between keys.
    - Agreed, highlight gone here: delete both records.
    - A listed note no one agreed on and no highlight owns: another app wrote it. A passage note on
      a web page is imported (`space:<rkey>`, onto the reader's save of that URL, else onto the URL
-     as an article key), additively via `MERGE_HIGHLIGHTS_CONFLICT`. Anything else (a bookmark, a
+     as an article key), additively via `MERGE_HIGHLIGHTS_CONFLICT`. Only a note whose key is a TID: its
+     id has to name the same key again. Anything else (a bookmark, a
      note with no passage) is left alone and remembered with `highlight_id` NULL, so it's never
      taken for a deleted highlight.
    - A record the PDS refuses (400) is skipped and doesn't count as work, so a pass ends.

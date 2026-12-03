@@ -65,6 +65,8 @@ const PUT_POINTS = 3;
 const DELETE_POINTS = 1;
 /** Records a hop may fetch whole (one subrequest each) to pull or import. */
 const FETCHES_PER_HOP = 100;
+/** D1 statements a reconcile hop may spend on keys (the invocation allows 1,000, fetches included). */
+const STATEMENTS_PER_HOP = 400;
 /** Listing pages one scan hop reads (100 records each). */
 const SCAN_PAGES_PER_HOP = 20;
 /** Label rows read per D1 page while loading the reader's highlights. */
@@ -475,6 +477,8 @@ interface LiveHighlight {
   itemType: string;
   /** Every row it's in, so an edit or a delete from elsewhere reaches them all. */
   itemKeys: string[];
+  /** Each of those rows' props as this hop read them: a write back is guarded on them. */
+  rowProps: Map<string, string | null>;
 }
 
 interface Desired {
@@ -529,11 +533,13 @@ export async function loadLiveHighlights(
             itemKey: row.item_key,
             itemType: row.item_type,
             itemKeys: [row.item_key],
+            rowProps: new Map([[row.item_key, row.props]]),
             rank,
           });
           continue;
         }
         current.itemKeys.push(row.item_key);
+        current.rowProps.set(row.item_key, row.props);
         if (
           rank[0] > current.rank[0] ||
           (rank[0] === current.rank[0] && rank[1] > current.rank[1])
@@ -679,10 +685,13 @@ async function reconcileHop(
   // Skyreader wrote) or a mass disappearance puts them back instead.
   const agreed = stateRows.filter((s) => s.note_cid !== null && desired.has(s.rkey));
   const gone = agreed.filter((s) => s.seen_note_cid === null).length;
+  // Every agreed record gone, sidecars included, looks like a space reset rather
+  // than deletions (an app deleting a note leaves Skyreader's sidecar), however
+  // few there are.
+  const allGone =
+    gone > 0 && gone === agreed.length && agreed.every((s) => s.seen_meta_cid === null);
   const massDelete =
-    gone > 0 &&
-    (gone === agreed.length ||
-      gone > Math.max(MASS_DELETE_FLOOR, agreed.length * MASS_DELETE_SHARE));
+    allGone || gone > Math.max(MASS_DELETE_FLOOR, agreed.length * MASS_DELETE_SHARE);
   const deleteElsewhereHonoured = scanComplete && run.synced_at !== null && !massDelete;
   if (gone > 0 && !deleteElsewhereHonoured) {
     log.warn('spaces_highlights_restoring_missing', {
@@ -704,11 +713,23 @@ async function reconcileHop(
     if (points + cost > HOP_POINTS || pause !== null) throw new OutOfBudget(pause ?? undefined);
     points += cost;
   };
+  /** A record, or null when it can't be read (logged). Out of fetches ends the hop. */
   const fetchRecord = async (collection: string, rkey: string) => {
     if (fetches >= FETCHES_PER_HOP) throw new OutOfBudget();
     fetches++;
-    return deps.client.getRecord({ space, repo: hop.did, collection, rkey });
+    try {
+      return await deps.client.getRecord({ space, repo: hop.did, collection, rkey });
+    } catch (error) {
+      log.warn('spaces_highlights_get_failed', { rkey, collection, ...serializeError(error) });
+      return null;
+    }
   };
+  /**
+   * D1 statements this hop, which share the invocation's query limit with the
+   * space calls. Keys already in step cost one or two each and no write points,
+   * so they're capped here.
+   */
+  let statements = 0;
   const put = async (collection: string, rkey: string, record: Record<string, unknown>) => {
     spend(PUT_POINTS);
     try {
@@ -749,9 +770,16 @@ async function reconcileHop(
     }
   };
 
+  const drop = (rkey: string) => {
+    statements++;
+    return dropState(env, hop.did, rkey);
+  };
+
   const keys = [...new Set([...desired.keys(), ...state.keys()])].sort();
   try {
     for (const rkey of keys) {
+      // Checked between keys, so a key's writes and its agreement land together.
+      if (statements >= STATEMENTS_PER_HOP) throw new OutOfBudget();
       const want = desired.get(rkey);
       const s = state.get(rkey);
       if (want) {
@@ -788,7 +816,7 @@ async function reconcileHop(
           counts.removed++;
           work++;
           if (s.seen_meta_cid !== null) await remove(HIGHLIGHT_META_COLLECTION, rkey);
-          await dropState(env, hop.did, rkey);
+          await drop(rkey);
           return;
         }
         if (!scanComplete) return; // may well be there; the listing just didn't say
@@ -797,30 +825,37 @@ async function reconcileHop(
         if (!cid) return;
         await agreeNote(rkey, want, cid, want.noteCid);
         counts.written++;
-      } else if (listedNote !== s.note_cid) {
-        // Edited elsewhere: pull the passage, note and tags into D1.
-        const fetched = await fetchRecord(MARGIN_NOTE_COLLECTION, rkey).catch((error) => {
-          log.warn('spaces_highlights_get_failed', { rkey, ...serializeError(error) });
-          return null;
-        });
+      } else if (listedNote !== s.note_cid && want.noteCid === s.d1_note_cid) {
+        // Edited elsewhere only: pull the passage, note and tags into D1.
+        const fetched = await fetchRecord(MARGIN_NOTE_COLLECTION, rkey);
         if (!fetched) return;
         const edited = applyNoteEdit(want.live.highlight, fetched.value);
-        if (!edited) return; // not a passage note any more: leave both sides be
-        const after = await replaceHighlightInD1(env, hop.did, want.live, edited, now);
-        if (!after) return; // the row moved meanwhile; the next pass sees it again
-        counts.pulled++;
-        work++;
-        const source = (want.note.target as { source: string }).source;
-        const rebuilt = highlightToNoteRecord(edited, source);
-        const rebuiltCid = rebuilt ? await recordCid(rebuilt as CborValue) : want.noteCid;
-        await agreeNote(rkey, want, fetched.cid || listedNote, rebuiltCid);
-        // What Skyreader would write now may differ (a title it trims): the next
-        // hop sees that as a change here, and puts it.
-        note = { ...want, live: { ...want.live, highlight: edited } };
-        note.meta = highlightToMetaRecord(edited, want.live);
-        note.metaCid = await recordCid(note.meta as CborValue);
+        if (edited) {
+          statements += 2 * want.live.rowProps.size;
+          const after = await replaceHighlightInD1(env, hop.did, want.live, edited, now);
+          if (!after) return; // a device wrote meanwhile; the next pass sees it again
+          counts.pulled++;
+          work++;
+          const source = (want.note.target as { source: string }).source;
+          const rebuilt = highlightToNoteRecord(edited, source);
+          const rebuiltCid = rebuilt ? await recordCid(rebuilt as CborValue) : want.noteCid;
+          await agreeNote(rkey, want, fetched.cid || listedNote, rebuiltCid);
+          // What Skyreader would write now may differ (a title it trims): the next
+          // hop sees that as a change here, and puts it.
+          note = { ...want, live: { ...want.live, highlight: edited } };
+          note.meta = highlightToMetaRecord(edited, want.live);
+          note.metaCid = await recordCid(note.meta as CborValue);
+        } else {
+          // Not a passage note any more: Skyreader's copy goes back, so the key
+          // doesn't stay stuck on a record it can't read.
+          const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note);
+          if (!cid) return;
+          await agreeNote(rkey, want, cid, want.noteCid);
+          counts.written++;
+        }
       } else if (want.noteCid !== s.d1_note_cid) {
-        // Edited here.
+        // Edited here. Edited there too: Skyreader's edit is kept, as the Margin
+        // sync keeps it.
         const cid = await put(MARGIN_NOTE_COLLECTION, rkey, want.note);
         if (!cid) return;
         await agreeNote(rkey, want, cid, want.noteCid);
@@ -838,19 +873,24 @@ async function reconcileHop(
 
     // The sidecar.
     const listedMeta = s?.seen_meta_cid ?? null;
-    if (s?.meta_cid && listedMeta !== null && listedMeta !== s.meta_cid) {
-      const fetched = await fetchRecord(HIGHLIGHT_META_COLLECTION, rkey).catch(() => null);
+    const metaInStepHere = !!s?.meta_cid && note.metaCid === s.d1_meta_cid;
+    if (s?.meta_cid && listedMeta !== null && metaInStepHere) {
+      if (listedMeta === s.meta_cid) return; // in step
+      // Edited elsewhere only: pull Skyreader's fields into D1.
+      const fetched = await fetchRecord(HIGHLIGHT_META_COLLECTION, rkey);
       if (!fetched) return;
       const edited = applyMetaEdit(note.live.highlight, fetched.value);
-      if (!edited) return;
-      if (!(await replaceHighlightInD1(env, hop.did, note.live, edited, now))) return;
-      counts.pulled++;
-      work++;
-      const rebuilt = highlightToMetaRecord(edited, note.live);
-      await agreeMeta(rkey, fetched.cid || listedMeta, await recordCid(rebuilt as CborValue));
-      return;
+      if (edited) {
+        statements += 2 * note.live.rowProps.size;
+        if (!(await replaceHighlightInD1(env, hop.did, note.live, edited, now))) return;
+        counts.pulled++;
+        work++;
+        const rebuilt = highlightToMetaRecord(edited, note.live);
+        await agreeMeta(rkey, fetched.cid || listedMeta, await recordCid(rebuilt as CborValue));
+        return;
+      }
+      // One Skyreader can't read: its own copy goes back (below).
     }
-    if (s?.meta_cid && listedMeta !== null && note.metaCid === s.d1_meta_cid) return; // in step
     if (!s?.meta_cid && listedMeta === note.metaCid) {
       await agreeMeta(rkey, listedMeta, note.metaCid);
       return;
@@ -864,8 +904,9 @@ async function reconcileHop(
     if (s.note_cid !== null && s.highlight_id === null) {
       // Another app's note Skyreader can't show (a bookmark, say), looked at
       // before. Looked at again only once it changes; forgotten once it's gone.
-      if (s.seen_note_cid === null && scanComplete) await dropState(env, hop.did, rkey);
+      if (s.seen_note_cid === null && scanComplete) await drop(rkey);
       else if (s.seen_note_cid !== null && s.seen_note_cid !== s.note_cid) {
+        statements++;
         await env.DB.prepare(
           'UPDATE spaces_highlight_state SET note_cid = NULL WHERE user_did = ? AND rkey = ?'
         )
@@ -883,20 +924,18 @@ async function reconcileHop(
       }
       if (s.seen_meta_cid !== null) await remove(HIGHLIGHT_META_COLLECTION, rkey);
       if (scanComplete || (s.seen_note_cid !== null && s.seen_meta_cid !== null)) {
-        await dropState(env, hop.did, rkey);
+        await drop(rkey);
       }
       return;
     }
     if (s.seen_note_cid === null || ownedRkeys.has(rkey)) return;
     // Written by another app: a new highlight here.
-    const fetched = await fetchRecord(MARGIN_NOTE_COLLECTION, rkey).catch((error) => {
-      log.warn('spaces_highlights_get_failed', { rkey, ...serializeError(error) });
-      return null;
-    });
+    const fetched = await fetchRecord(MARGIN_NOTE_COLLECTION, rkey);
     if (!fetched) return;
     const highlight = highlightFromNoteRecord(rkey, fetched.value);
     if (!highlight) {
       // Not a passage note on a web page (a bookmark, say): not Skyreader's to show.
+      statements++;
       await env.DB.prepare(
         `UPDATE spaces_highlight_state SET note_cid = ?, d1_note_cid = ''
           WHERE user_did = ? AND rkey = ?`
@@ -906,6 +945,7 @@ async function reconcileHop(
       return;
     }
     const item = importTarget(highlight.sourceUrl as string, saves);
+    statements++;
     await env.DB.prepare(
       `INSERT INTO item_labels_cache (user_did, item_key, item_type, label, props, rkey, created_at, updated_at, client_updated_at)
        VALUES (?, ?, ?, 'highlights', ?, ?, ?, ?, ?)
@@ -926,6 +966,7 @@ async function reconcileHop(
     work++;
     const ourNote = highlightToNoteRecord(highlight, highlight.sourceUrl as string);
     const ourCid = ourNote ? await recordCid(ourNote as CborValue) : '';
+    statements++;
     await env.DB.prepare(
       `UPDATE spaces_highlight_state SET highlight_id = ?, note_cid = ?, d1_note_cid = ?
         WHERE user_did = ? AND rkey = ?`
@@ -936,6 +977,7 @@ async function reconcileHop(
   }
 
   async function agreeNote(rkey: string, want: Desired, cid: string, d1Cid: string) {
+    statements++;
     await env.DB.prepare(
       `INSERT INTO spaces_highlight_state (user_did, rkey, highlight_id, note_cid, d1_note_cid, seen_note_cid)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -948,6 +990,7 @@ async function reconcileHop(
   }
 
   async function agreeMeta(rkey: string, cid: string, d1Cid: string) {
+    statements++;
     await env.DB.prepare(
       `UPDATE spaces_highlight_state SET meta_cid = ?, d1_meta_cid = ?, seen_meta_cid = ?
         WHERE user_did = ? AND rkey = ?`
@@ -974,9 +1017,8 @@ function importTarget(url: string, saves: SaveRef[]): { itemKey: string; itemTyp
 
 /**
  * Swap one highlight for its edited copy in every row that holds it. Each row is
- * rewritten only if it hasn't changed since it was read (a device's write in
- * between wins, and the next pass sees the edit again). The row's times move to
- * now, so the label delta takes it to every device.
+ * rewritten only if it hasn't changed since this hop read it (a device's write in
+ * between wins, and the next pass sees the edit again).
  */
 async function replaceHighlightInD1(
   env: Env,
@@ -986,14 +1028,11 @@ async function replaceHighlightInD1(
   now: number
 ): Promise<boolean> {
   let changed = false;
-  for (const itemKey of new Set(live.itemKeys)) {
-    const row = await env.DB.prepare(
-      `SELECT props FROM item_labels_cache
-        WHERE user_did = ? AND item_key = ? AND label = 'highlights' AND deleted_at IS NULL`
-    )
-      .bind(did, itemKey)
-      .first<{ props: string | null }>();
-    if (!row) continue;
+  let skipped = false;
+  for (const [itemKey, props] of live.rowProps) {
+    // The row as this hop read it, so a device's write since (which the copy
+    // being applied hasn't seen) is never overwritten.
+    const row = { props };
     let parsed: { highlights?: unknown };
     try {
       parsed = row.props ? (JSON.parse(row.props) as { highlights?: unknown }) : {};
@@ -1009,23 +1048,26 @@ async function replaceHighlightInD1(
     const next = edited
       ? list.map((h, i) => (i === index ? edited : h))
       : list.filter((_, i) => i !== index);
+    const nextProps = JSON.stringify({ ...parsed, highlights: next });
+    // updated_at moves, so the label delta takes the row to every device;
+    // client_updated_at doesn't, so a device's queued write from before still lands.
     const updated = await env.DB.prepare(
-      `UPDATE item_labels_cache
-          SET props = ?, updated_at = ?, client_updated_at = MAX(?, COALESCE(client_updated_at, 0))
-        WHERE user_did = ? AND item_key = ? AND label = 'highlights' AND props IS ?`
+      `UPDATE item_labels_cache SET props = ?, updated_at = ?
+        WHERE user_did = ? AND item_key = ? AND label = 'highlights' AND deleted_at IS NULL
+          AND props IS ?`
     )
-      .bind(
-        JSON.stringify({ ...parsed, highlights: next }),
-        Math.floor(now / 1000),
-        now,
-        did,
-        itemKey,
-        row.props
-      )
+      .bind(nextProps, Math.floor(now / 1000), did, itemKey, row.props)
       .run();
-    if (updated.meta.changes > 0) changed = true;
+    if (updated.meta.changes > 0) {
+      changed = true;
+      live.rowProps.set(itemKey, nextProps);
+    } else {
+      skipped = true;
+    }
   }
-  return changed;
+  // Every row or none counts: a row a device rewrote still holds the highlight,
+  // and the next pass looks again.
+  return changed && !skipped;
 }
 
 function removeHighlightFromD1(
