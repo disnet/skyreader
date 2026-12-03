@@ -359,6 +359,14 @@ PDF, then source and author), and the Queue's Inbox / Archive and sort share one
 switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
+**Where the Queue lives** is chosen in one place: the line under the switch
+(`library/QueueBacking`) opens `settings/SaveBackingPicker` in a dialog, with two kinds of answer:
+**Private** (the private Atmospheric backup, `library/SpaceBackupStatus` showing how far it has got;
+`backing.provider` is `'skyreader'`) or **Public** (a Semble/Margin collection, default name
+"Skyreader Queue"). There is no "Skyreader only" choice and no off switch for the backup. Settings
+→ Saved articles only says where it lives and links to `/saved?backing`, which opens the dialog;
+the Shelf's collection row lists the Queue as a link to `/saved` with a lock or globe.
+
 `/shelf` is the reference half of the Library: a view over the same saves, not a second pile
 (`stores/shelf.svelte.ts`, `components/shelf/`). A save is on it when its `kept` label says so
 (`props.kept` true/false, read across every alias via `itemLabelsStore.getKeptState`), else by kind

@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Save backing engine picker — choose where the user's Saved list lives:
-  // Skyreader (D1 only, private) or a Semble/Margin foreign collection (public).
-  // Shared by the Settings page, the first-run empty state and the Queue's
-  // backing dialog so they stay in step. Owns its own backing/scope/collection
+  // Where the Queue lives: in the reader's private Atmospheric backup (their
+  // saved-space; the provider is 'skyreader', since D1 stays canonical and the
+  // space mirrors it), or a Semble/Margin foreign collection (public). The one
+  // place this is chosen: the Queue's "Where it lives" dialog, and the
+  // first-run empty state. Owns its own backing/scope/collection
   // state and loads on mount; a dialog host reads `busy` so it isn't closed
   // mid-change.
   import { onMount } from 'svelte';
@@ -15,6 +16,7 @@
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { formatResumeAt } from '$lib/utils/backingExport';
   import Icon from '$lib/components/Icon.svelte';
+  import SpaceBackupStatus from '$lib/components/library/SpaceBackupStatus.svelte';
   import type { SaveBacking } from '$lib/types';
   import { integrationLabel } from '$lib/types';
 
@@ -37,7 +39,7 @@
   let loaded = $state(false);
   let scopeStatus = $state<{ semble: boolean; margin: boolean }>({ semble: false, margin: false });
   let configuring = $state<'semble' | 'margin' | null>(null); // provider being set up
-  let chosenCollectionUri = $state(''); // '' = create a new default "Skyreader Saves"
+  let chosenCollectionUri = $state(''); // '' = create a new default "Skyreader Queue"
   let exportExisting = $state(true);
   let backingBusy = $state(false);
   $effect(() => {
@@ -154,7 +156,7 @@
       }
 
       configuring = null;
-      backingSuccess = `Your saves are backed by ${integrationLabel(provider)}.`;
+      backingSuccess = `Your Queue is in ${integrationLabel(provider)} now.`;
       // Refresh the Saved list so it reflects the collection.
       try {
         await savesStore.load();
@@ -211,7 +213,7 @@
       saveBackingStore.set(res.backing);
       copyStatus = null;
       uncopied = 0;
-      backingSuccess = 'Backing is off. Your saves are on Skyreader again.';
+      backingSuccess = 'Your Queue is private again.';
       try {
         await savesStore.load();
         // That load ran the first sync against the collection; pick up its time.
@@ -231,7 +233,7 @@
   <p class="loading">Loading…</p>
 {:else}
   <div class="engine-options">
-    <!-- Skyreader -->
+    <p class="engine-group">Private</p>
     <button
       class="engine-option"
       class:selected={backing.provider === 'skyreader'}
@@ -243,14 +245,18 @@
         {#if backing.provider === 'skyreader'}<Icon name="check" size={14} />{/if}
       </span>
       <span class="engine-info">
-        <span class="engine-name">Skyreader</span>
+        <span class="engine-name">Private Atmospheric backup</span>
         <span class="engine-desc">
-          Saves stay on Skyreader, private to you. Nothing is published.
+          A private copy of what you've saved, in your own corner of the Atmosphere. Only you, and
+          apps you allow, can read it. Article text, highlights and notes stay on Skyreader.
         </span>
       </span>
     </button>
+    {#if backing.provider === 'skyreader' && configuring === null}
+      <SpaceBackupStatus />
+    {/if}
 
-    <!-- Semble / Margin -->
+    <p class="engine-group">Public</p>
     {#each ['semble', 'margin'] as const as provider}
       <button
         class="engine-option"
@@ -265,7 +271,7 @@
         <span class="engine-info">
           <span class="engine-name">{integrationLabel(provider)}</span>
           <span class="engine-desc">
-            Your Library becomes a {integrationLabel(provider)} collection. Edit it in
+            Your Queue becomes a public {integrationLabel(provider)} collection. Edit it in
             {integrationLabel(provider)} or any Atmospheric app.
           </span>
         </span>
@@ -277,7 +283,7 @@
   {#if backing.provider !== 'skyreader' && configuring === null}
     <div class="backing-status">
       <p class="sync-time">
-        Backed by {integrationLabel(backing.provider)}.
+        In {integrationLabel(backing.provider)}, public.
         <a
           href={ownCollectionHref(backing.collectionUri, auth.user)}
           target="_blank"
@@ -328,7 +334,7 @@
         </p>
       {/if}
       <button class="btn btn-danger" onclick={handleDisableBacking} disabled={backingBusy}>
-        {#if backingBusy}Working…{:else}Turn off backing{/if}
+        {#if backingBusy}Working…{:else}Make it private again{/if}
       </button>
     </div>
   {/if}
@@ -338,7 +344,7 @@
     <div class="backing-config">
       {#if !scopeStatus[configuring]}
         <p class="setting-description" style="margin-top: 0;">
-          Backing with {integrationLabel(configuring)} needs permission to write to your
+          Keeping your Queue in {integrationLabel(configuring)} needs permission to write to your
           {integrationLabel(configuring)} collections.
         </p>
         <div class="backing-actions">
@@ -367,7 +373,7 @@
             </span>
             <span class="collection-info">
               <span class="collection-name">Create a new collection</span>
-              <span class="collection-meta">A fresh “Skyreader Saves” collection</span>
+              <span class="collection-meta">A fresh “Skyreader Queue” collection</span>
             </span>
           </label>
 
@@ -422,9 +428,10 @@
         </div>
 
         <div class="backing-warning">
-          <strong>Backing publishes all of your saves publicly.</strong>
+          <strong>This publishes all of your saves.</strong>
           Your {integrationLabel(configuring)} collection is public, and there is no per-save exception.
-          If you keep saves you would rather not share, leave this off.
+          It takes the place of your private backup. If you keep saves you would rather not share, keep
+          your Queue private.
         </div>
 
         {#if allowExport}
@@ -508,6 +515,17 @@
     flex-direction: column;
     gap: 0.5rem;
     margin-top: 1rem;
+  }
+
+  .engine-group {
+    margin: 0.25rem 0 0 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+  }
+
+  .engine-group:first-child {
+    margin-top: 0;
   }
 
   .engine-option {

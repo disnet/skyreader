@@ -85,11 +85,11 @@ describe('enableBacking', () => {
     expect(state?.last_successful_backing_poll).toBeTypeOf('number');
   });
 
-  it('creates a default "Skyreader Saves" collection when none is given', async () => {
+  it('creates a default "Skyreader Queue" collection when none is given', async () => {
     mockEmptySnapshot();
     const createCol = vi.spyOn(write, 'createCollection').mockResolvedValue({ uri: COLLECTION });
     const result = await enableBacking(env, fakeSession, { provider: 'semble' });
-    expect(createCol).toHaveBeenCalledWith(expect.anything(), 'semble', 'Skyreader Saves');
+    expect(createCol).toHaveBeenCalledWith(expect.anything(), 'semble', 'Skyreader Queue');
     expect(result.backing).toEqual({ provider: 'semble', collectionUri: COLLECTION });
   });
 

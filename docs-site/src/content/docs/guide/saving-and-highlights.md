@@ -17,7 +17,7 @@ Links in email newsletters rarely point straight at the article: most pass throu
 
 Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
-Saves are **private to Skyreader** by default. Nothing is published unless you [back your saves with Semble or Margin](#backing-your-saves-with-semble-or-margin). Where your PDS supports it, Skyreader also keeps a [private Atmospheric backup](/your-data/#saved-articles) of them there that only you, and apps you allow, can read.
+Saves are **private** by default. Where your PDS supports it, Skyreader keeps a [private Atmospheric backup](/your-data/#saved-articles) of them there that only you, and apps you allow, can read. Nothing is published unless you [move your Queue to Semble or Margin](#backing-your-saves-with-semble-or-margin).
 
 ### Filing a save
 
@@ -85,11 +85,18 @@ The collections you use most sit at the top of the picker. Star a collection to 
 
 If the article is already in Semble or Margin, the picker opens on the collections it's in, so you can move it rather than save it twice.
 
-### Backing your saves with Semble or Margin
+<span id="backing-your-saves-with-semble-or-margin"></span>
 
-If you use [Semble](https://semble.so) or [Margin](https://margin.at), you can back your Library with one of them. The line under the Queue | Shelf switch in your Queue says where your saves live; tap it to link one (or go to **Settings → Library & privacy → Saved articles**). Your saves become a collection there: edit it in either app, or in any Atmospheric app, and the two stay in sync. Once it's on, the same line names the collection (and, on a wider screen, when it last synced); tap it to switch collections or turn backing off. Turning it on can also copy the saves you already have into the collection. That copy runs in the background, at the pace your account allows ([why a big one takes a while](/guide/importing-your-library/#a-large-import-takes-a-while-to-copy)), and you can pause or resume it from Settings.
+### Where your Queue lives: private, or in Semble or Margin
 
-One thing to know before turning it on: **backing publishes your saves publicly**, because Semble and Margin collections are public. Saved newsletters and uploaded PDFs and EPUBs are the exception: they have no web link to share, so they stay private to Skyreader. When a save is a paper, its Semble card names the paper's DOI too, so other apps can tell that its arXiv page and its PDF are one paper.
+Your Queue, every save you have, lives in one of two places, and you choose which in one spot: the line under the **Queue | Shelf** switch in your Queue. It says **Private**, or names the Semble or Margin collection the Queue is in. Tap it to change. (The Queue also sits on the Shelf's row of collections with a lock or globe, and **Settings → Library & privacy → Saved articles** says where it lives and links back here.)
+
+- **Private Atmospheric backup** is the default. Your saves stay private, and where your PDS supports it, a private copy is kept there (see [Your data](/your-data/#saved-articles)). The dialog says how much of your Queue is backed up, and asks you to allow it if you signed in before Skyreader asked for this. If your PDS doesn't support private backups yet, your saves simply stay on Skyreader until it does.
+- **A Semble or Margin collection.** If you use [Semble](https://semble.so) or [Margin](https://margin.at), your Queue can be a collection there instead: edit it in either app, or in any Atmospheric app, and the two stay in sync. Pick one of your collections, or let Skyreader make a new one called **Skyreader Queue**. The line then names the collection (and, on a wider screen, when it last synced). Turning it on can also copy the saves you already have into the collection. That copy runs in the background, at the pace your account allows ([why a big one takes a while](/guide/importing-your-library/#a-large-import-takes-a-while-to-copy)), and you can pause or resume it in the same dialog.
+
+The two don't run together: choosing Semble or Margin takes the place of the private backup, and choosing **Private Atmospheric backup** again turns it back on. Either way, the collection in Semble or Margin keeps what it holds.
+
+One thing to know before choosing Semble or Margin: **it publishes your saves**, because Semble and Margin collections are public. Saved newsletters and uploaded PDFs and EPUBs are the exception: they have no web link to share, so they stay private to Skyreader. When a save is a paper, its Semble card names the paper's DOI too, so other apps can tell that its arXiv page and its PDF are one paper.
 
 <span id="your-library-queue-and-shelf"></span><span id="collections"></span><span id="linking-a-collection-to-semble-or-margin"></span><span id="new-connections-from-semble"></span>
 

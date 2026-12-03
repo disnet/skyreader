@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   getSettings: vi.fn(),
   getIntegrationStatus: vi.fn(),
   backingCopy: vi.fn(),
+  spaceBackup: vi.fn(),
 }));
 vi.mock('$lib/services/api', () => ({ api, ScopeUpgradeError: class extends Error {} }));
 vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
@@ -100,5 +101,43 @@ describe('SaveBackingPicker: the background copy', () => {
     await settle();
     expect(api.backingCopy).toHaveBeenLastCalledWith('copyLibrary');
     expect(text(target)).toContain('Copying 40 saves');
+  });
+});
+
+describe('SaveBackingPicker: the private choice', () => {
+  afterEach(() => {
+    for (const c of mounted.splice(0)) unmount(c);
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+  });
+
+  it('is the Atmospheric backup, with how far it has got', async () => {
+    api.getSettings.mockResolvedValue({
+      backing: { provider: 'skyreader' },
+      lastSuccessfulBackingPoll: null,
+    });
+    api.getIntegrationStatus.mockResolvedValue({ scopeStatus: { semble: true, margin: true } });
+    api.spaceBackup.mockResolvedValue({
+      backfill: null,
+      total: 3,
+      backedUp: 3,
+      excluded: 0,
+      scopeGranted: true,
+    });
+    const target = await render();
+    expect(text(target)).toContain('Private Atmospheric backup');
+    expect(text(target)).toContain('All 3 saves are backed up.');
+  });
+
+  it('hides the backup line once the Queue is public', async () => {
+    api.getSettings.mockResolvedValue({
+      backing: { provider: 'semble', collectionUri: COLLECTION },
+      lastSuccessfulBackingPoll: null,
+    });
+    api.getIntegrationStatus.mockResolvedValue({ scopeStatus: { semble: true, margin: true } });
+    api.backingCopy.mockResolvedValue({ copy: null, uncopied: 0 });
+    const target = await render();
+    expect(api.spaceBackup).not.toHaveBeenCalled();
+    expect(text(target)).toContain('In Semble, public.');
   });
 });
