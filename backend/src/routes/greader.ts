@@ -668,7 +668,9 @@ interface StreamRow {
  * Where a stream's ranking is kept between the pages of one sync. Apps page
  * through unread ids a thousand at a time, and each page used to rank the
  * whole window again, so a sync cost the window times its pages. The first
- * page ranks once and keeps the order here; the pages after it read from it.
+ * page of `stream/items/ids` ranks once and keeps the order here; the pages
+ * after it read from it. `stream/contents` pages are small and often never
+ * followed, so they rank as before.
  *
  * In the Cache API, so it costs D1 nothing, and per data center, which is
  * where an app's next page lands. A miss just ranks again. The key holds the
@@ -757,7 +759,9 @@ async function queryStream(
   withItems: boolean,
   store?: RankingStore
 ): Promise<{ rows: StreamRow[]; continuation?: string }> {
-  const key = store ? await rankingKey(store, did, query) : null;
+  // Oldest first, what arrives mid-sync lands past the ranking's end, so
+  // those syncs rank each page as before.
+  const key = store && !query.oldestFirst ? await rankingKey(store, did, query) : null;
   const kept = key && query.continuation ? await readRanking(key) : null;
   const fromKept = kept ? pageFromRanking(kept, query) : null;
   if (fromKept) return finishPage(env, did, query, withItems, fromKept);
@@ -838,7 +842,7 @@ async function handleStreamItemIds(
   env: Env,
   did: string,
   params: URLSearchParams,
-  store: RankingStore
+  store: RankingStore | undefined
 ) {
   const query = streamQuery(
     params,
@@ -861,8 +865,7 @@ async function handleStreamContents(
   env: Env,
   did: string,
   streamId: string,
-  params: URLSearchParams,
-  store: RankingStore
+  params: URLSearchParams
 ): Promise<Response> {
   const query = streamQuery(
     params,
@@ -871,7 +874,7 @@ async function handleStreamContents(
   );
   if (!query) return text('Unknown stream\n', 400);
   const [{ rows, continuation }, subs] = await Promise.all([
-    queryStream(env, did, query, true, store),
+    queryStream(env, did, query, true),
     loadSubscriptions(env, did),
   ]);
   return json({
@@ -1725,7 +1728,7 @@ export async function handleGReader(
     // see a document numbered after the time it was indexed.
     let numbered: string | null = null;
     // A later page of a sync lists what its first page numbered.
-    if (windowed && !params.has('c')) {
+    if (windowed && continuationParam(params) === null) {
       const primary = replicaReads(env) ? env.DB.withSession('first-primary') : null;
       const added = await assignDocumentIds(
         primary ? (primary as unknown as D1Database) : env.DB,
@@ -1746,7 +1749,16 @@ export async function handleGReader(
   }
 }
 
-function rankingStore(request: Request, owner: AppPasswordOwner): RankingStore {
+/**
+ * None with replica reads off: the key's salt is the bookmark an app's write
+ * leaves, and without one an app's own marks wouldn't start a fresh ranking.
+ */
+function rankingStore(
+  request: Request,
+  env: Env,
+  owner: AppPasswordOwner
+): RankingStore | undefined {
+  if (!replicaReads(env)) return undefined;
   return { origin: new URL(request.url).origin, salt: owner.bookmark ?? '' };
 }
 
@@ -1907,7 +1919,7 @@ async function routeCall(
       response = await handleUnreadCount(env, did);
       break;
     case call === 'stream/items/ids':
-      response = await handleStreamItemIds(env, did, params, rankingStore(request, owner));
+      response = await handleStreamItemIds(env, did, params, rankingStore(request, env, owner));
       break;
     case call === 'stream/items/contents':
       response = await handleItemContents(env, did, params);
@@ -1924,13 +1936,7 @@ async function routeCall(
           return text('Unknown stream\n', 400);
         }
       }
-      response = await handleStreamContents(
-        env,
-        did,
-        streamId,
-        params,
-        rankingStore(request, owner)
-      );
+      response = await handleStreamContents(env, did, streamId, params);
       break;
     }
     case isWrite && call === 'edit-tag':
