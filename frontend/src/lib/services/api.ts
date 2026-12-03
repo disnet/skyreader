@@ -2260,7 +2260,7 @@ class ApiClient {
 
   /**
    * Turn external-backed saves on or off (Phase 5). Enable backs the Saved list
-   * with a Semble/Margin collection (creating a default "Skyreader Saves" if no
+   * with a Semble/Margin collection (creating a default "Skyreader Queue" if no
    * collectionUri is given) and optionally exports existing saves into it. A 403
    * scope_upgrade_required (caught by the fetch wrapper) means the provider scopes
    * must be re-granted via login.

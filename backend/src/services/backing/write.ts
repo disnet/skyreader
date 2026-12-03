@@ -84,7 +84,7 @@ export interface CreateCollectionOptions {
 }
 
 /**
- * Create a new collection record — a backing collection ("Skyreader Saves" by
+ * Create a new collection record — a backing collection ("Skyreader Queue" by
  * default) or a reading room. Record shapes confirmed against live records
  * (2026-06-18):
  *  - network.cosmik.collection: { name, description?, createdAt, updatedAt, accessType, collaborators }

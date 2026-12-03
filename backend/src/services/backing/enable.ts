@@ -16,7 +16,7 @@ import { BackingWriteError, createCollection, createMember, listCollectionNames 
 import { pollBackedMembership, extractMissingBackedContent } from './sync';
 import type { BackingProviderName } from './read';
 
-const DEFAULT_COLLECTION_NAME = 'Skyreader Saves';
+const DEFAULT_COLLECTION_NAME = 'Skyreader Queue';
 
 /**
  * Pick a collection name that doesn't collide (case-insensitively) with any the user
@@ -40,7 +40,7 @@ export interface EnableResult {
 }
 
 /**
- * Turn on backing. If `collectionUri` is omitted, create a default "Skyreader Saves"
+ * Turn on backing. If `collectionUri` is omitted, create a default "Skyreader Queue"
  * collection. Writes the setting, backfills membership, and optionally exports the
  * user's existing native saves into the collection (idempotent — dedups by URL).
  */
@@ -53,7 +53,7 @@ export async function enableBacking(
 
   // Reuse an existing collection, or create a fresh one. When creating, dedup the
   // name against the user's existing collections so toggling backing off then on (or
-  // any prior "Skyreader Saves") doesn't pile up identically-named collections —
+  // any prior "Skyreader Queue") doesn't pile up identically-named collections —
   // suffix " 2", " 3", … until it's unique.
   let collectionUri = opts.collectionUri;
   if (!collectionUri) {

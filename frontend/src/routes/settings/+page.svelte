@@ -25,13 +25,9 @@
   import type { AppPasswordScope, SyncLimitNotice, ZoteroStatus } from '$lib/services/api';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
-  import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
-  import {
-    spaceBackupLine,
-    subscriptionsSpaceLine,
-    type SpaceBackup,
-    type SubscriptionsSpace,
-  } from '$lib/utils/spaceBackup';
+  import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
+  import { collectionsStore } from '$lib/stores/collections.svelte';
+  import { subscriptionsSpaceLine, type SubscriptionsSpace } from '$lib/utils/spaceBackup';
   import LinkblogTargetPicker from '$lib/components/settings/LinkblogTargetPicker.svelte';
   import DeleteLinkblogModal from '$lib/components/settings/DeleteLinkblogModal.svelte';
   import ImportSavesModal from '$lib/components/settings/ImportSavesModal.svelte';
@@ -66,6 +62,7 @@
     LinkblogPublicationChoice,
     SaveBacking,
   } from '$lib/types';
+  import { integrationLabel } from '$lib/types';
 
   $effect(() => {
     viewTitleStore.set('Settings');
@@ -250,24 +247,21 @@
   );
   let resolvingPrivate = $state(false);
 
-  // External-backed saves: which engine holds the Saved list. Owned/managed by
-  // <SaveBackingPicker bind:backing>; kept here so the "Library & privacy" overview
-  // and the Saved-articles badge can reflect public/private state.
-  let backing = $state<SaveBacking>({ provider: 'skyreader' });
-
-  // Live public/private state for the "Library & privacy" overview and per-section badges.
+  // Where the Queue lives (private backup, or a public Semble/Margin collection).
+  // Chosen from the Queue's "Where it lives" dialog; this page only reflects it,
+  // in the "Library & privacy" overview and the Saved-articles summary.
+  // Null until it loads (or while offline): this page claims nothing before then.
+  const knownBacking = $derived(saveBackingStore.backing);
+  const backing = $derived<SaveBacking>(knownBacking ?? { provider: 'skyreader' });
   // Saves are public once a foreign-collection backing engine (Semble/Margin) is on.
   const savesPublic = $derived(backing.provider !== 'skyreader');
+  const backingCollectionName = $derived.by(() => {
+    const b = backing;
+    if (b.provider === 'skyreader') return null;
+    return collectionsStore.collections[b.provider].find((c) => c.uri === b.collectionUri)?.name;
+  });
 
-  // atproto Spaces: the private backup of saves into the reader's space.
-  // Null (no row) until its status loads.
-  let spaceBackup = $state<SpaceBackup | null>(null);
-  let spaceBackupAt = $state(new Date());
-  let spaceBackupBusy = $state(false);
-  let spaceBackupError = $state<string | null>(null);
-  // Only the newest answer lands, so a slow first load can't undo a restart.
-  let spaceBackupRequest = 0;
-  // Back from an Allow whose sign-in had to leave the permission out.
+  // Back from an Allow whose sign-in had to leave the space permission out.
   const spaceBackupRefused =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
@@ -278,43 +272,6 @@
       ? subscriptionsSpaceLine(subscriptionsSpace, pendingSubscriptions, spaceBackupRefused)
       : null
   );
-  const spaceBackupStatus = $derived(
-    spaceBackup ? spaceBackupLine(spaceBackup, spaceBackupAt, spaceBackupRefused) : null
-  );
-
-  async function loadSpaceBackup() {
-    const request = ++spaceBackupRequest;
-    const status = await api.spaceBackup();
-    if (request !== spaceBackupRequest) return;
-    spaceBackup = status;
-    spaceBackupAt = new Date();
-  }
-
-  async function restartSpaceBackup() {
-    const request = ++spaceBackupRequest;
-    spaceBackupBusy = true;
-    spaceBackupError = null;
-    try {
-      const status = await api.spaceBackup(true);
-      if (request !== spaceBackupRequest) return;
-      spaceBackup = status;
-      spaceBackupAt = new Date();
-    } catch {
-      spaceBackupError = "Couldn't start the backup. Try again in a moment.";
-    } finally {
-      spaceBackupBusy = false;
-    }
-  }
-
-  // While a pass runs, check on it each minute the page is in view.
-  $effect(() => {
-    const pass = spaceBackup?.backfill;
-    if (!pass || pass.finishedAt !== null || pass.stalled) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void loadSpaceBackup();
-    }, 60_000);
-    return () => clearInterval(timer);
-  });
 
   // Linkblog publication settings
   let linkblogPub = $state<LinkblogPublication | null>(null);
@@ -421,7 +378,14 @@
     void loadAppPasswords();
     void loadMcpConnections();
     void shelfStore.load();
-    void loadSpaceBackup();
+    void saveBackingStore.load().then(() => {
+      const b = saveBackingStore.backing;
+      if (b && b.provider !== 'skyreader') void collectionsStore.loadAndRefresh(b.provider);
+      // Starts the saves' first private-backup pass if none has run, as this
+      // page did when it showed that row: Allow here (for the feed list's
+      // backup) grants the saves' space too.
+      else if (b) void api.spaceBackup();
+    });
   });
 
   // ── Newsletters ──
@@ -1498,7 +1462,7 @@
             </li>
             <li>
               <a href="#saved" onclick={(e) => jumpTo(e, 'saved')}>Saved articles</a>
-              {@render visBadge(savesPublic)}
+              {#if knownBacking}{@render visBadge(savesPublic)}{/if}
             </li>
             <li>
               <a href="#linkblog" onclick={(e) => jumpTo(e, 'linkblog')}>Shared links</a>
@@ -1726,50 +1690,34 @@
         <div class="panel-head">
           <div class="panel-title-line spread">
             <h3>Saved articles</h3>
-            {@render visBadge(savesPublic)}
+            {#if knownBacking}{@render visBadge(savesPublic)}{/if}
           </div>
           <p class="row-desc">
-            Your saves stay private on Skyreader. To turn your whole Saved list into a collection
-            you can edit in another app, back it with Semble or Margin. That collection is public.
-            You can change this anytime.
+            Your saves are private unless your Queue lives in a Semble or Margin collection, which
+            is public. You choose where in the Library.
             {@render docsLink('saveBacking')}
           </p>
         </div>
-        <div class="row">
-          <SaveBackingPicker bind:backing allowExport returnUrl="/settings" />
-        </div>
-        {#if spaceBackupStatus && backing.provider === 'skyreader'}
-          <div class="row inline wrap">
-            <div class="row-text">
-              <span class="row-label">Private Atmospheric backup <small>(preview)</small></span>
-              <span class="row-desc">
-                A private copy of what you've saved (each link, its title and when you saved it),
-                kept in your own corner of the Atmosphere. Only you, and apps you allow, can read
-                it. Article text, highlights and notes stay on Skyreader.
-              </span>
-              <span class="row-desc" role="status"
-                >{spaceBackupError ?? spaceBackupStatus.text}</span
-              >
-            </div>
-            {#if spaceBackupStatus.action}
-              <div class="button-row">
-                <button
-                  class="btn btn-secondary"
-                  disabled={spaceBackupBusy || auth.grantingPermissions}
-                  onclick={() =>
-                    spaceBackupStatus?.grant
-                      ? // Re-asks for the sign-in permissions, which include the
-                        // space's; back here after, where loading the row starts
-                        // the first pass.
-                        auth.grantPermissions([])
-                      : restartSpaceBackup()}
-                >
-                  {spaceBackupStatus.action}
-                </button>
-              </div>
-            {/if}
+        <div class="row inline wrap">
+          <div class="row-text">
+            <span class="row-label">Where your Queue lives</span>
+            <span class="row-desc">
+              {#if !knownBacking}
+                Loading…
+              {:else if backing.provider === 'skyreader'}
+                Private. Where your PDS supports it, a private Atmospheric backup keeps a copy only
+                you, and apps you allow, can read.
+              {:else}
+                In {integrationLabel(backing.provider)}{backingCollectionName
+                  ? ` (${backingCollectionName})`
+                  : ''}, public.
+              {/if}
+            </span>
           </div>
-        {/if}
+          <div class="button-row">
+            <a class="btn btn-secondary" href="/saved?backing">Change in Library</a>
+          </div>
+        </div>
         {#if auth.user}
           <div class="row inline wrap">
             <div class="row-text">

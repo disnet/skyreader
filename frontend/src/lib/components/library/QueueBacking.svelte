@@ -7,10 +7,11 @@
 </script>
 
 <script lang="ts">
-  // Where the Queue lives, on one quiet line under the Library row: on Skyreader
-  // (private), or linked to a Semble/Margin collection (public), the way an
-  // opened Shelf collection says it's linked. The row opens the same backing
-  // picker as Settings, in a dialog, so changing it needn't leave the Queue.
+  // Where the Queue lives, on one quiet line under the Library row: in the
+  // reader's private Atmospheric backup, or linked to a Semble/Margin collection
+  // (public), the way an opened Shelf collection says it's linked. The row opens
+  // the backing picker in a dialog, the one place this is chosen; Settings and
+  // the Shelf's Queue entry link here (`?backing`).
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -72,7 +73,7 @@
       aria-haspopup="dialog"
       aria-label={linked
         ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your Queue lives`
-        : 'Private to Skyreader. Link to Semble or Margin'}
+        : 'Private. Change where your Queue lives'}
       onclick={openDialog}
     >
       {#if linked}
@@ -89,9 +90,12 @@
         </span>
       {:else}
         <Icon name="lock" size={13} />
-        <span class="where">Private to Skyreader</span>
+        <!-- Not "backed up": whether the backup can run (the PDS supports it,
+             the reader allowed it) is the dialog's to say. -->
+        <span class="where">Private</span>
         <span class="what"
-          ><span class="long">Link to Semble or Margin</span><span class="short">Link</span></span
+          ><span class="long">Only you can read it · Change</span><span class="short">Change</span
+          ></span
         >
       {/if}
       <Icon name="chevron-right" size={13} />
@@ -106,7 +110,7 @@
   icon="link"
   description={busy
     ? 'This closes once the change is done.'
-    : 'Keep it on Skyreader, or make your saves a public collection.'}
+    : 'Keep it in your private backup, or make your saves a public collection.'}
   maxWidth="480px"
 >
   {#if open}
@@ -184,8 +188,7 @@
     display: none;
   }
 
-  /* The smallest phones: the offer shortens before "Private to Skyreader" would
-     have to truncate. */
+  /* The smallest phones: the offer shortens to Change. */
   @container queue-backing (max-width: 20rem) {
     .long {
       display: none;

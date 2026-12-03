@@ -954,7 +954,7 @@ function batchReply({ exported, scanned, lastId, retryAfter }: ExportBatchResult
  *     | { action: 'disable' }
  *
  * Enable requires the provider's repo scopes (returns scope_upgrade_required so the
- * frontend can re-auth). Without `collectionUri` a default "Skyreader Saves"
+ * frontend can re-auth). Without `collectionUri` a default "Skyreader Queue"
  * collection is created. `exportExisting` projects the user's current native saves
  * into the collection (idempotent, all in one request).
  *

@@ -196,7 +196,10 @@
   <section>
     <h2>8. Your Choices</h2>
     <ul>
-      <li>You can turn Atmospheric sync and external backing on or off at any time in settings.</li>
+      <li>
+        You can turn Atmospheric sync on or off at any time in settings, and choose where your Queue
+        lives (private, or a Semble or Margin collection) at any time from the Queue.
+      </li>
       <li>
         You can export your data, since your synced records live in your own PDS and are portable.
       </li>

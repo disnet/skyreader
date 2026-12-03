@@ -6,10 +6,12 @@ const api = vi.hoisted(() => ({
   getSettings: vi.fn(),
   getIntegrationStatus: vi.fn(),
   backingCopy: vi.fn(),
+  spaceBackup: vi.fn(),
 }));
 vi.mock('$lib/services/api', () => ({ api, ScopeUpgradeError: class extends Error {} }));
 vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ auth: { user: { did: 'did:plc:a' } } }));
+const auth = vi.hoisted(() => ({ user: { did: 'did:plc:a' }, grantPermissions: vi.fn() }));
+vi.mock('$lib/stores/auth.svelte', () => ({ auth }));
 vi.mock('$lib/stores/saves.svelte', () => ({ savesStore: { load: vi.fn() } }));
 vi.mock('$lib/stores/collections.svelte', () => ({
   collectionsStore: { collections: { semble: [], margin: [] } },
@@ -100,5 +102,62 @@ describe('SaveBackingPicker: the background copy', () => {
     await settle();
     expect(api.backingCopy).toHaveBeenLastCalledWith('copyLibrary');
     expect(text(target)).toContain('Copying 40 saves');
+  });
+});
+
+describe('SaveBackingPicker: the private choice', () => {
+  afterEach(() => {
+    for (const c of mounted.splice(0)) unmount(c);
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+  });
+
+  it('is the Atmospheric backup, with how far it has got', async () => {
+    api.getSettings.mockResolvedValue({
+      backing: { provider: 'skyreader' },
+      lastSuccessfulBackingPoll: null,
+    });
+    api.getIntegrationStatus.mockResolvedValue({ scopeStatus: { semble: true, margin: true } });
+    api.spaceBackup.mockResolvedValue({
+      backfill: null,
+      total: 3,
+      backedUp: 3,
+      excluded: 0,
+      scopeGranted: true,
+    });
+    const target = await render();
+    expect(text(target)).toContain('Private Atmospheric backup');
+    expect(text(target)).toContain('All 3 saves are backed up.');
+  });
+
+  it("asks to allow it, coming back to the Queue's dialog", async () => {
+    api.getSettings.mockResolvedValue({
+      backing: { provider: 'skyreader' },
+      lastSuccessfulBackingPoll: null,
+    });
+    api.getIntegrationStatus.mockResolvedValue({ scopeStatus: { semble: true, margin: true } });
+    api.spaceBackup.mockResolvedValue({
+      backfill: null,
+      total: 3,
+      backedUp: 0,
+      excluded: 0,
+      scopeGranted: false,
+    });
+    const target = await render();
+    expect(text(target)).toContain('Skyreader needs your permission to keep this backup.');
+    button(target, 'Allow')!.click();
+    expect(auth.grantPermissions).toHaveBeenCalledWith([], '/saved?backing');
+  });
+
+  it('hides the backup line once the Queue is public', async () => {
+    api.getSettings.mockResolvedValue({
+      backing: { provider: 'semble', collectionUri: COLLECTION },
+      lastSuccessfulBackingPoll: null,
+    });
+    api.getIntegrationStatus.mockResolvedValue({ scopeStatus: { semble: true, margin: true } });
+    api.backingCopy.mockResolvedValue({ copy: null, uncopied: 0 });
+    const target = await render();
+    expect(api.spaceBackup).not.toHaveBeenCalled();
+    expect(text(target)).toContain('In Semble, public.');
   });
 });
