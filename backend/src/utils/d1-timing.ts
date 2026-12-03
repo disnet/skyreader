@@ -29,6 +29,8 @@ export interface D1QueryTiming {
   rowsRead: number;
   /** Statements in this round trip — 1, or the size of a batch. */
   statements: number;
+  /** False when a read replica answered (Sessions API); absent in local dev. */
+  primary?: boolean;
 }
 
 /**
@@ -45,9 +47,11 @@ function record(timing: D1QueryTiming, meta: D1MetaWithRegion | undefined): void
   const context = getRequestContext();
   if (!context) return;
   if (!context.d1) context.d1 = [];
-  context.d1.push(timing);
-  // Constant for the whole request, so it is kept once on the context rather
-  // than repeated on every query.
+  context.d1.push(
+    meta?.served_by_primary === undefined ? timing : { ...timing, primary: meta.served_by_primary }
+  );
+  // Kept once on the context rather than repeated on every query. With read
+  // replicas a request can touch two regions; this is the first query's.
   if (meta?.served_by_region && !context.d1Region) context.d1Region = meta.served_by_region;
 }
 
@@ -114,6 +118,8 @@ export interface D1Summary {
   d1Ms: number;
   d1RowsRead: number;
   d1Region?: string;
+  /** Round trips a read replica answered, when any did. */
+  d1ReplicaTrips?: number;
 }
 
 export function getD1Timings(): D1QueryTiming[] {
@@ -130,7 +136,9 @@ export function d1Summary(): D1Summary | undefined {
   let d1Ms = 0;
   let d1RowsRead = 0;
   let d1Statements = 0;
+  let d1ReplicaTrips = 0;
   for (const timing of timings) {
+    if (timing.primary === false) d1ReplicaTrips++;
     d1WallMs += timing.wallMs;
     d1Ms += timing.d1Ms;
     d1RowsRead += timing.rowsRead;
@@ -143,5 +151,6 @@ export function d1Summary(): D1Summary | undefined {
     d1Ms,
     d1RowsRead,
     ...(context?.d1Region ? { d1Region: context.d1Region } : {}),
+    ...(d1ReplicaTrips ? { d1ReplicaTrips } : {}),
   };
 }

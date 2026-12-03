@@ -156,6 +156,12 @@ WORKSPACE_FRAMING = "false"
 # to this Worker (docs/plans/EMAIL_NEWSLETTERS.md → Enabling). Production holds
 # skyreadermail.com; staging's is empty, since one catch-all routes to one Worker.
 NEWSLETTER_EMAIL_DOMAIN = "skyreadermail.com"
+# "true" = the Google Reader API reads from D1 read replicas (routes/greader.ts,
+# readerDb), so a large library's sync doesn't hold the primary that ingest and
+# the cron write to. Takes effect only on a database with read replication on;
+# without it every query still goes to the primary. "false" is the quick way
+# back: turning replication off takes up to a day to drain.
+D1_REPLICA_READS = "true"
 
 # Production routes
 routes = [{ pattern = "api.skyreader.app", custom_domain = true }]
@@ -201,7 +207,7 @@ name = "skyreader-api-staging"
 # under the sandbox token exists nowhere and surfaces only as a 502 from
 # /api/billing/checkout. The sandbox token + webhook secret are set with
 # `wrangler secret put <NAME> --env staging`; see POLAR_SETUP.md.
-vars = { FRONTEND_URL = "https://staging.skyreader.app", ALLOWED_ORIGINS = "https://staging.skyreader.app,https://staging-linkblogs.skyreader.app", FEED_PROXY_URL = "https://skyreader-feed-proxy-staging.fly.dev", PDF_EXTRACTOR_URL = "https://pdf-extractor-staging.skyreader.app", LINKBLOG_PUBLIC_URL = "https://staging-linkblogs.skyreader.app", SENTRY_ENVIRONMENT = "staging", POLAR_SERVER = "sandbox", POLAR_PRODUCT_ID = "4f3e636c-8dd5-4af1-af3d-b88e85b104e4", USERINPUT_API_URL = "https://userinput.app", USERINPUT_SPACE_DID = "did:plc:ra4jsemddo2ii4pn5jaf6x4v", USERINPUT_SPACE_RKEY = "3mobgsd6d5n27", DEV_LOG_PUBLICATION = "at://did:plc:4vjd3fe2cgzq5d24j4f3zvar/site.standard.publication/3mde2epyylk2s", OAUTH_PERMISSION_SETS = "true", NEWSLETTER_EMAIL_DOMAIN = "", WORKSPACE_FRAMING = "true" }
+vars = { FRONTEND_URL = "https://staging.skyreader.app", ALLOWED_ORIGINS = "https://staging.skyreader.app,https://staging-linkblogs.skyreader.app", FEED_PROXY_URL = "https://skyreader-feed-proxy-staging.fly.dev", PDF_EXTRACTOR_URL = "https://pdf-extractor-staging.skyreader.app", LINKBLOG_PUBLIC_URL = "https://staging-linkblogs.skyreader.app", SENTRY_ENVIRONMENT = "staging", POLAR_SERVER = "sandbox", POLAR_PRODUCT_ID = "4f3e636c-8dd5-4af1-af3d-b88e85b104e4", USERINPUT_API_URL = "https://userinput.app", USERINPUT_SPACE_DID = "did:plc:ra4jsemddo2ii4pn5jaf6x4v", USERINPUT_SPACE_RKEY = "3mobgsd6d5n27", DEV_LOG_PUBLICATION = "at://did:plc:4vjd3fe2cgzq5d24j4f3zvar/site.standard.publication/3mde2epyylk2s", OAUTH_PERMISSION_SETS = "true", NEWSLETTER_EMAIL_DOMAIN = "", WORKSPACE_FRAMING = "true", D1_REPLICA_READS = "true" }
 routes = [{ pattern = "api-staging.skyreader.app", custom_domain = true }]
 
 # Smart Placement — STAGING ONLY, deliberately, until it is measured.

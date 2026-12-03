@@ -11,7 +11,11 @@ import {
   parseStreamId,
 } from '../src/routes/greader';
 import { handleAppPasswords } from '../src/routes/app-passwords';
-import { createAppPassword, MAX_APP_PASSWORDS } from '../src/services/app-passwords';
+import {
+  createAppPassword,
+  MAX_APP_PASSWORDS,
+  saveAppPasswordBookmark,
+} from '../src/services/app-passwords';
 import { cleanupRateLimits } from '../src/services/rate-limit';
 import { ARTICLE_WINDOW_PER_FEED } from '../src/config/window';
 import { MAX_DOCUMENTS_PER_AUTHOR } from '../src/services/standard-site';
@@ -516,6 +520,90 @@ describe('items and read state', () => {
   });
 });
 
+describe('reads from a replica', () => {
+  const stored = async () =>
+    (
+      await env.DB.prepare('SELECT d1_bookmark FROM app_passwords WHERE user_did = ?')
+        .bind(DID)
+        .first<{ d1_bookmark: string | null }>()
+    )?.d1_bookmark ?? null;
+
+  beforeEach(async () => {
+    await addSubscription(DID, FEED_A);
+  });
+
+  it("keeps the bookmark an app's write left, and reads from it", async () => {
+    const [seq] = await addItems(FEED_A, 1);
+    expect(await stored()).toBeNull();
+    const res = await call('reader/api/0/edit-tag', {
+      form: { i: String(seq), a: 'user/-/state/com.google/read' },
+    });
+    expect(res.status).toBe(200);
+    const bookmark = await stored();
+    expect(bookmark).toEqual(expect.any(String));
+    // The next call starts its session from that bookmark and sees the write.
+    const prepare = vi.spyOn(env.DB, 'withSession');
+    const { ids } = await itemIds(UNREAD);
+    expect(prepare).toHaveBeenCalledWith(bookmark);
+    prepare.mockRestore();
+    expect(ids).toEqual([]);
+  });
+
+  it('starts unconstrained before any write, and saves nothing on a read', async () => {
+    await addItems(FEED_A, 1);
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    expect((await call('reader/api/0/unread-count')).status).toBe(200);
+    expect(withSession).toHaveBeenCalledWith('first-unconstrained');
+    // A contents batch is a POST, but only reads.
+    expect((await call('reader/api/0/stream/items/contents', { form: { i: '1' } })).status).toBe(
+      200
+    );
+    withSession.mockRestore();
+    expect(await stored()).toBeNull();
+  });
+
+  it('decides a write on the primary, whatever bookmark the app holds', async () => {
+    const [seq] = await addItems(FEED_A, 1);
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    await call('reader/api/0/edit-tag', {
+      form: { i: String(seq), a: 'user/-/state/com.google/read' },
+    });
+    await call('reader/api/0/edit-tag', {
+      form: { i: String(seq), r: 'user/-/state/com.google/read' },
+    });
+    expect(withSession.mock.calls).toEqual([['first-primary'], ['first-primary']]);
+    withSession.mockRestore();
+  });
+
+  it('never replaces a newer bookmark with an older one', async () => {
+    const { id } = (await env.DB.prepare('SELECT id FROM app_passwords WHERE user_did = ?')
+      .bind(DID)
+      .first<{ id: number }>())!;
+    await saveAppPasswordBookmark(env, id, '00000002-0000');
+    await saveAppPasswordBookmark(env, id, '00000001-ffff');
+    expect(await stored()).toBe('00000002-0000');
+  });
+
+  it('reads from the primary when replica reads are off', async () => {
+    const off = { ...env, D1_REPLICA_READS: 'false' } as unknown as Env;
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    const request = new Request('https://api.example/api/greader/reader/api/0/unread-count', {
+      headers: { Authorization: `GoogleLogin auth=${password}` },
+    });
+    const ctx = createExecutionContext();
+    const res = await handleGReader(
+      request,
+      off,
+      ctx,
+      greaderSubpath(new URL(request.url).pathname)!
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    expect(withSession).not.toHaveBeenCalled();
+    withSession.mockRestore();
+  });
+});
+
 describe('one window at a time', () => {
   const lease = (windowStart: number) =>
     env.DB.prepare(
@@ -777,6 +865,22 @@ describe('standard.site documents', () => {
     expect(body.subscriptions[0].categories).toEqual([
       expect.objectContaining({ label: 'Essays' }),
     ]);
+  });
+
+  it('reads from where numbering a new document left off', async () => {
+    await addDocSubscription(PUB);
+    await addDocuments(1);
+    await env.DB.prepare('DELETE FROM greader_document_ids').run();
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    expect((await call('reader/api/0/unread-count')).status).toBe(200);
+    // Numbered on the primary, then read from a bookmark at least that new.
+    expect(withSession.mock.calls[0]).toEqual(['first-primary']);
+    expect(withSession.mock.calls[1][0]).toMatch(/^[0-9a-f]{8}-/);
+    // Nothing new to number: reads start anywhere.
+    withSession.mockClear();
+    await call('reader/api/0/unread-count');
+    expect(withSession.mock.calls).toEqual([['first-primary'], ['first-unconstrained']]);
+    withSession.mockRestore();
   });
 
   it('serves documents in the reading list next to articles, newest first', async () => {
