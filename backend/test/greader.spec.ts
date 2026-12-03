@@ -554,8 +554,25 @@ describe('reads from a replica', () => {
     const withSession = vi.spyOn(env.DB, 'withSession');
     expect((await call('reader/api/0/unread-count')).status).toBe(200);
     expect(withSession).toHaveBeenCalledWith('first-unconstrained');
+    // A contents batch is a POST, but only reads.
+    expect((await call('reader/api/0/stream/items/contents', { form: { i: '1' } })).status).toBe(
+      200
+    );
     withSession.mockRestore();
     expect(await stored()).toBeNull();
+  });
+
+  it('decides a write on the primary, whatever bookmark the app holds', async () => {
+    const [seq] = await addItems(FEED_A, 1);
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    await call('reader/api/0/edit-tag', {
+      form: { i: String(seq), a: 'user/-/state/com.google/read' },
+    });
+    await call('reader/api/0/edit-tag', {
+      form: { i: String(seq), r: 'user/-/state/com.google/read' },
+    });
+    expect(withSession.mock.calls).toEqual([['first-primary'], ['first-primary']]);
+    withSession.mockRestore();
   });
 
   it('never replaces a newer bookmark with an older one', async () => {
@@ -848,6 +865,22 @@ describe('standard.site documents', () => {
     expect(body.subscriptions[0].categories).toEqual([
       expect.objectContaining({ label: 'Essays' }),
     ]);
+  });
+
+  it('reads from where numbering a new document left off', async () => {
+    await addDocSubscription(PUB);
+    await addDocuments(1);
+    await env.DB.prepare('DELETE FROM greader_document_ids').run();
+    const withSession = vi.spyOn(env.DB, 'withSession');
+    expect((await call('reader/api/0/unread-count')).status).toBe(200);
+    // Numbered on the primary, then read from a bookmark at least that new.
+    expect(withSession.mock.calls[0]).toEqual(['first-primary']);
+    expect(withSession.mock.calls[1][0]).toMatch(/^[0-9a-f]{8}-/);
+    // Nothing new to number: reads start anywhere.
+    withSession.mockClear();
+    await call('reader/api/0/unread-count');
+    expect(withSession.mock.calls).toEqual([['first-primary'], ['first-unconstrained']]);
+    withSession.mockRestore();
   });
 
   it('serves documents in the reading list next to articles, newest first', async () => {

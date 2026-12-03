@@ -384,15 +384,17 @@ function streamCte(stream: Stream, binds: Binds, light = false): string {
  * Only documents without one are written, so a sync with nothing new writes
  * nothing.
  */
-async function assignDocumentIds(env: Env, did: string): Promise<void> {
-  await env.DB.prepare(
-    `WITH ${DSUBS_CTE}
+async function assignDocumentIds(db: D1Database, did: string): Promise<number> {
+  const result = await db
+    .prepare(
+      `WITH ${DSUBS_CTE}
      INSERT OR IGNORE INTO greader_document_ids (record_uri)
      SELECT d.record_uri FROM dsubs JOIN documents_v2 d ON ${docCoveredSql('dsubs', 'd')}
       WHERE NOT EXISTS (SELECT 1 FROM greader_document_ids g WHERE g.record_uri = d.record_uri)`
-  )
+    )
     .bind(did)
     .run();
+  return result.meta.changes ?? 0;
 }
 
 /**
@@ -1597,23 +1599,47 @@ export async function handleGReader(
     call.startsWith('stream/contents') ||
     (isWrite && call === 'mark-all-as-read');
   const turn = windowed ? await takeWindowTurn(env, did) : null;
+  let reader: ReturnType<typeof readerDb> | undefined;
   try {
-    // On the primary, outside the reader's session: a write there would make
-    // every read after it wait for a replica to catch up. A document given an
-    // id just now that the replica hasn't seen yet is listed next sync.
-    if (windowed) await assignDocumentIds(env, did);
-    const reader = readerDb(env, owner);
-    const response = await routeCall(request, reader.env, ctx, owner, call, isWrite, params);
-    if (request.method === 'POST') {
-      const bookmark = reader.bookmark();
-      if (bookmark) ctx.waitUntil(saveAppPasswordBookmark(env, owner.id, bookmark));
+    // On the primary, in a session of its own, so a sync that numbered
+    // nothing new still reads from any replica. One that did reads from where
+    // that write left off: an app syncing since a time would otherwise never
+    // see a document numbered after the time it was indexed.
+    let numbered: string | null = null;
+    if (windowed) {
+      const primary = replicaReads(env) ? env.DB.withSession('first-primary') : null;
+      const added = await assignDocumentIds(
+        primary ? (primary as unknown as D1Database) : env.DB,
+        did
+      );
+      if (added && primary) numbered = primary.getBookmark();
     }
-    return response;
+    const changes = request.method === 'POST' && CHANGING_CALLS.has(call);
+    reader = readerDb(env, owner, changes, numbered);
+    return await routeCall(request, reader.env, ctx, owner, call, isWrite, params);
   } finally {
+    // Before the response, and even when the call failed partway: the app's
+    // next call may come at once, and it must see what this one wrote.
+    const bookmark = reader?.changes ? reader.bookmark() : null;
+    if (bookmark) await saveAppPasswordBookmark(env, owner.id, bookmark).catch(() => {});
     // After the response, and even when the client has gone.
     if (turn) ctx.waitUntil(turn.release());
   }
 }
+
+function replicaReads(env: Env): boolean {
+  return String(env.D1_REPLICA_READS) === 'true';
+}
+
+/** POSTs that write. The rest (a stream/items/contents batch) only read. */
+const CHANGING_CALLS = new Set([
+  'edit-tag',
+  'mark-all-as-read',
+  'subscription/quickadd',
+  'subscription/edit',
+  'rename-tag',
+  'disable-tag',
+]);
 
 // --- reads from a replica ------------------------------------------------------
 
@@ -1622,15 +1648,26 @@ export async function handleGReader(
  * to a read replica (D1_REPLICA_READS) and a large library's sync stops
  * holding the primary that ingest and the cron need. Writes in the session
  * still go to the primary. Apps don't carry D1 bookmarks, so the app password
- * keeps the one its last write left (saveAppPasswordBookmark), and a call
+ * keeps the one its last write left (saveAppPasswordBookmark), and a read
  * starts from it: an app reads its own marks and stars, while what the reader
  * did elsewhere may show a moment later. The cron, ingest and the turn lease
  * keep using the primary directly.
  */
-function readerDb(env: Env, owner: AppPasswordOwner): { env: Env; bookmark(): string | null } {
-  if (String(env.D1_REPLICA_READS) !== 'true') return { env, bookmark: () => null };
-  const session = env.DB.withSession(owner.bookmark || 'first-unconstrained');
+function readerDb(
+  env: Env,
+  owner: AppPasswordOwner,
+  changes: boolean,
+  numbered: string | null
+): { env: Env; changes: boolean; bookmark(): string | null } {
+  if (!replicaReads(env)) return { env, changes, bookmark: () => null };
+  // A call that writes decides what to write from what it reads (is this
+  // item already starred? which subscription is this?), so it starts on the
+  // primary: a replica may not have what the reader just did on the web.
+  const session = env.DB.withSession(
+    changes ? 'first-primary' : numbered || owner.bookmark || 'first-unconstrained'
+  );
   return {
+    changes,
     // A session answers prepare and batch like the database itself, which is
     // all a call uses.
     env: { ...env, DB: session as unknown as D1Database },

@@ -50,8 +50,8 @@ function record(timing: D1QueryTiming, meta: D1MetaWithRegion | undefined): void
   context.d1.push(
     meta?.served_by_primary === undefined ? timing : { ...timing, primary: meta.served_by_primary }
   );
-  // Constant for the whole request, so it is kept once on the context rather
-  // than repeated on every query.
+  // Kept once on the context rather than repeated on every query. With read
+  // replicas a request can touch two regions; this is the first query's.
   if (meta?.served_by_region && !context.d1Region) context.d1Region = meta.served_by_region;
 }
 

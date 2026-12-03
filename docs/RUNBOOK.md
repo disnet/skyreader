@@ -637,8 +637,9 @@ take turns, and read from D1 replicas).
 
 Google Reader API reads go to D1 read replicas when `D1_REPLICA_READS` is
 `"true"` (wrangler.toml) and the database has read replication on (D1 →
-Settings). A request line's `d1ReplicaTrips` counts round trips a replica
-answered. To send those reads back to the primary, set the var to `"false"` and
+Settings). A request line's `d1ReplicaTrips` counts the timed round trips
+(`greader_unread_count`, `greader_stream_rank`) a replica answered; calls that
+write start on the primary. To send those reads back to the primary, set the var to `"false"` and
 deploy: that's immediate, while turning replication off takes up to a day.
 
 ---
