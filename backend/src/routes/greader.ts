@@ -237,20 +237,30 @@ export const DOC_ID_BASE = 2 ** 50;
 const ITEM_COLUMNS =
   'id, kind, feed_url, item_key, first_seen_at, item_json, content_hash, url, author_did, site_uri, base_url';
 
-function articleColumns(fi: string): string {
+/**
+ * `light` leaves out what only a rendered item needs (its JSON, hash, link and
+ * publication), for a query that ranks or counts the window: tens of thousands
+ * of rows for a large library, of which a page renders a few hundred.
+ */
+function articleColumns(fi: string, light = false): string {
+  const item = light
+    ? 'NULL AS item_json, NULL AS content_hash, NULL AS url'
+    : `${fi}.item_json, ${fi}.content_hash, json_extract(${fi}.item_json, '$.url') AS url`;
   return `${fi}.seq AS id, 'article' AS kind, ${fi}.feed_url, ${fi}.guid AS item_key,
-          ${fi}.first_seen_at, ${fi}.item_json, ${fi}.content_hash,
-          json_extract(${fi}.item_json, '$.url') AS url, NULL AS author_did,
+          ${fi}.first_seen_at, ${item}, NULL AS author_did,
           NULL AS site_uri, NULL AS base_url`;
 }
 
-function documentColumns(d: string, id: string, streamKey: string): string {
+function documentColumns(d: string, id: string, streamKey: string, light = false): string {
+  const item = light
+    ? `NULL AS item_json, NULL AS content_hash, NULL AS url, ${d}.author_did, ${d}.site_uri,
+       NULL AS base_url`
+    : `${d}.record_json AS item_json, '' AS content_hash, ${d}.canonical_url AS url,
+       ${d}.author_did, ${d}.site_uri,
+       (SELECT p.base_url FROM publications_cache_v2 p
+         WHERE p.publication_uri = ${d}.site_uri) AS base_url`;
   return `${DOC_ID_BASE} + ${id} AS id, 'document' AS kind, ${streamKey} AS feed_url,
-          ${d}.record_uri AS item_key, ${d}.indexed_at AS first_seen_at,
-          ${d}.record_json AS item_json, '' AS content_hash, ${d}.canonical_url AS url,
-          ${d}.author_did, ${d}.site_uri,
-          (SELECT p.base_url FROM publications_cache_v2 p
-            WHERE p.publication_uri = ${d}.site_uri) AS base_url`;
+          ${d}.record_uri AS item_key, ${d}.indexed_at AS first_seen_at, ${item}`;
 }
 
 function documentIdSql(d: string): string {
@@ -304,7 +314,7 @@ const DSUBS_CTE = `dsubs AS (
  * that lists items starts here, so the subscription check and the window are
  * in one place.
  */
-function streamCte(stream: Stream, binds: Binds): string {
+function streamCte(stream: Stream, binds: Binds, light = false): string {
   let feedFilter = '';
   let docFilter = '';
   if (stream.kind === 'feed') {
@@ -328,7 +338,7 @@ function streamCte(stream: Stream, binds: Binds): string {
   // the author's feed doesn't also list the publication's documents.
   const docs = (join: string, where = '') => `
       SELECT ${ITEM_COLUMNS} FROM (
-        SELECT ${documentColumns('d', documentIdSql('d'), 'dsubs.stream_key')},
+        SELECT ${documentColumns('d', documentIdSql('d'), 'dsubs.stream_key', light)},
                dsubs.category, MAX(dsubs.scope) AS scope
           FROM dsubs JOIN documents_v2 d ON ${join}
          ${where}
@@ -339,7 +349,7 @@ function streamCte(stream: Stream, binds: Binds): string {
     const saved = `IN (SELECT item_guid FROM saved_articles WHERE user_did = ?1 AND item_guid IS NOT NULL)`;
     return `WITH ${subs},
       win AS (
-        SELECT ${articleColumns('fi')}
+        SELECT ${articleColumns('fi', light)}
           FROM subs JOIN feed_items fi ON fi.feed_url = subs.feed_url
          WHERE fi.guid ${saved}
         UNION ALL
@@ -349,7 +359,7 @@ function streamCte(stream: Stream, binds: Binds): string {
   // each, the same slices the web app shows and counts unread over.
   return `WITH ${subs},
     items AS (
-      SELECT ${articleColumns('fi')}
+      SELECT ${articleColumns('fi', light)}
         FROM subs JOIN feed_items fi
           ON fi.seq IN (SELECT f2.seq FROM feed_items f2
                          WHERE f2.feed_url = subs.feed_url
@@ -544,7 +554,7 @@ async function handleTagList(env: Env, did: string): Promise<Response> {
 async function handleUnreadCount(env: Env, did: string): Promise<Response> {
   const binds = new Binds(did);
   const rows = await env.DB.prepare(
-    `${streamCte({ kind: 'reading-list' }, binds)}
+    `${streamCte({ kind: 'reading-list' }, binds, true)}
      SELECT win.feed_url, COUNT(*) AS unread, MAX(win.first_seen_at) AS newest
        FROM win WHERE NOT ${readSql('win')}
       GROUP BY win.feed_url`
@@ -669,24 +679,37 @@ async function queryStream(
     const id = binds.add(query.continuation.id);
     where.push(`(win.first_seen_at, win.id) ${query.oldestFirst ? '>' : '<'} (${at}, ${id})`);
   }
-  const cte = streamCte(query.stream, binds);
-  const columns = withItems
-    ? `win.*, ${readSql('win')} AS read, ${starredSql('win')} AS starred`
-    : 'win.id, win.first_seen_at';
+  // The page is picked from the light window; only its rows are then read whole.
+  // Two statements, so a page can carry read or starred state a moment newer
+  // than the filter it was picked by; the next sync settles it.
+  const cte = streamCte(query.stream, binds, true);
   const direction = query.oldestFirst ? 'ASC' : 'DESC';
-  const rows = await env.DB.prepare(
+  const ranked = await env.DB.prepare(
     `${cte}
-     SELECT ${columns} FROM win
+     SELECT win.id, win.first_seen_at FROM win
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY win.first_seen_at ${direction}, win.id ${direction}
       LIMIT ${binds.add(query.limit + 1)}`
   )
     .bind(...binds.values)
-    .all<StreamRow>();
+    .all<{ id: number; first_seen_at: number }>();
 
-  const hasMore = rows.results.length > query.limit;
-  const page = hasMore ? rows.results.slice(0, query.limit) : rows.results;
-  const last = page[page.length - 1];
+  const hasMore = ranked.results.length > query.limit;
+  const picked = hasMore ? ranked.results.slice(0, query.limit) : ranked.results;
+  const last = picked[picked.length - 1];
+  let page = picked as StreamRow[];
+  if (withItems) {
+    const byId = new Map(
+      (
+        await loadItems(
+          env,
+          did,
+          picked.map((row) => row.id)
+        )
+      ).map((row) => [row.id, row])
+    );
+    page = picked.flatMap((row) => byId.get(row.id) ?? []);
+  }
   return {
     rows: page,
     continuation: hasMore ? `${last.first_seen_at}_${last.id}` : undefined,

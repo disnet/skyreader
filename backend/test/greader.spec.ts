@@ -808,6 +808,42 @@ describe('standard.site documents', () => {
     expect(body.items[0].origin.streamId).toBe(`feed/${PUB}`);
   });
 
+  it('reads a page of a label stream whole, as it ranked it', async () => {
+    await addDocSubscription('', { category: 'Essays' });
+    await addDocSubscription(PUB, { category: 'Essays' });
+    await addSubscription(DID, FEED_A, { category: 'Essays' });
+    await addSubscription(DID, FEED_B, { category: 'Other' });
+    await addItems(FEED_B, 1);
+    const [article] = await addItems(FEED_A, 1);
+    const [doc] = await addDocuments(1);
+    await env.DB.prepare(
+      `INSERT INTO publications_cache_v2 (publication_uri, base_url, cached_at) VALUES (?, 'https://blog.example', 0)`
+    )
+      .bind(PUB)
+      .run();
+    const res = await call(
+      `reader/api/0/stream/contents/${encodeURIComponent('user/-/label/Essays')}?n=1`
+    );
+    const first = (await res.json()) as {
+      items: Array<{
+        id: string;
+        origin: { streamId: string };
+        alternate: Array<{ href: string }>;
+      }>;
+      continuation?: string;
+    };
+    expect(first.items.map((i) => parseItemId(i.id))).toEqual([doc]);
+    expect(first.items[0].origin.streamId).toBe(`feed/${PUB}`);
+    expect(first.items[0].alternate[0].href).toBe('https://blog.example/doc-0');
+    const next = (await (
+      await call(
+        `reader/api/0/stream/contents/${encodeURIComponent('user/-/label/Essays')}?n=1&c=${first.continuation}`
+      )
+    ).json()) as { items: Array<{ id: string; origin: { streamId: string } }> };
+    expect(next.items.map((i) => parseItemId(i.id))).toEqual([article]);
+    expect(next.items[0].origin.streamId).toBe(`feed/${FEED_A}`);
+  });
+
   it("lists a publication's documents only under it, not also the author's feed", async () => {
     await addDocSubscription('');
     await addDocSubscription(PUB);
