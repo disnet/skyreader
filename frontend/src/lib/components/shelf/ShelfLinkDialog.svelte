@@ -7,6 +7,11 @@
   //
   // With no `collection`, it imports instead: the reader picks one of their
   // collections there, and it comes in as a new Shelf collection, linked.
+  //
+  // With `everything`, it links the Shelf's Everything, so every save: the
+  // reader's whole Library becomes that collection (the save backing,
+  // services/backing/), and the saves already here are copied in, in the
+  // background.
   import { page } from '$app/state';
   import Modal from '$lib/components/common/Modal.svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -14,6 +19,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
+  import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
@@ -25,10 +31,14 @@
     onclose: () => void;
     /** After an import, with the new Shelf collection's id. */
     onimported?: (id: string) => void;
+    /** Link every save (Everything) rather than one collection. */
+    everything?: boolean;
+    /** With `everything`: where a provider's grant comes back to. */
+    returnUrl?: string;
   }
 
-  let { open, collection, onclose, onimported }: Props = $props();
-  let importing = $derived(!collection);
+  let { open, collection, onclose, onimported, everything = false, returnUrl }: Props = $props();
+  let importing = $derived(!collection && !everything);
 
   type Provider = 'semble' | 'margin';
 
@@ -109,6 +119,26 @@
     busy = true;
     error = null;
     try {
+      if (everything) {
+        const res = await api.setBacking({
+          action: 'enable',
+          provider,
+          collectionUri: chosenUri || undefined,
+        });
+        saveBackingStore.set(res.backing);
+        if (!chosenUri) void collectionsStore.invalidate(provider);
+        // The server copies what's already saved in the background, at the
+        // pace the reader's PDS allows; the line under Everything shows it.
+        await api.backingCopy('copyLibrary').catch(() => {});
+        onclose();
+        // The Saved list now reads through the collection; its load runs the
+        // first sync, so pick up that time after.
+        void savesStore
+          .load()
+          .then(() => saveBackingStore.load())
+          .catch(() => {});
+        return;
+      }
       if (!collection) {
         const chosen = all.find((c) => c.uri === chosenUri);
         if (!chosen) {
@@ -158,7 +188,9 @@
   icon="link"
   description={importing
     ? 'It comes in as a new collection, and stays in step both ways.'
-    : 'Add here or there, and it shows up in both.'}
+    : everything
+      ? 'Every save, in a collection there. Add here or there, and it shows up in both.'
+      : 'Add here or there, and it shows up in both.'}
   maxWidth="440px"
 >
   <div
@@ -192,7 +224,8 @@
     <button
       type="button"
       class="primary-btn"
-      onclick={() => auth.grantPermissions([provider], page.url.pathname + page.url.search)}
+      onclick={() =>
+        auth.grantPermissions([provider], returnUrl ?? page.url.pathname + page.url.search)}
       disabled={auth.grantingPermissions}
     >
       Allow {integrationLabel(provider)} access
@@ -208,13 +241,15 @@
       />
     {/if}
     <div class="choices" role="radiogroup" aria-label="Choose a collection">
-      {#if collection}
+      {#if !importing}
         <label class="choice" class:selected={chosenUri === ''}>
           <input type="radio" value="" bind:group={chosenUri} disabled={busy} />
           <Icon name="folder-plus" size={16} />
           <span class="choice-text">
             <span class="choice-name">New collection</span>
-            <span class="choice-meta">“{collection.name}” in {integrationLabel(provider)}</span>
+            <span class="choice-meta"
+              >“{collection?.name ?? 'Skyreader Queue'}” in {integrationLabel(provider)}</span
+            >
           </span>
         </label>
       {/if}
@@ -245,7 +280,12 @@
       {/if}
     </div>
 
-    {#if split.linkable > 0 || split.uploads > 0 || split.other > 0}
+    {#if everything}
+      <p class="split">
+        Your saves will be added to {integrationLabel(provider)} in the background{#if chosenUri},
+          and what's already in it comes here{/if}. What you save from now on goes there too.
+      </p>
+    {:else if split.linkable > 0 || split.uploads > 0 || split.other > 0}
       <p class="split">
         {#if split.linkable > 0}
           {#if chosenUri}
@@ -268,8 +308,13 @@
 
     <p class="notice">
       <strong>The {integrationLabel(provider)} collection is public.</strong>
-      Anyone can see what's in it. Your highlights and notes stay in Skyreader{#if split.uploads === 0},
-        and uploaded files stay private and aren't copied over{/if}.
+      {#if everything}
+        Anyone can see everything you save, with no exceptions. Your highlights and notes stay in
+        Skyreader, and uploaded files stay private and aren't copied over.
+      {:else}
+        Anyone can see what's in it. Your highlights and notes stay in Skyreader{#if split.uploads === 0},
+          and uploaded files stay private and aren't copied over{/if}.
+      {/if}
     </p>
   {/if}
 

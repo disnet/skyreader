@@ -359,13 +359,18 @@ PDF, then source and author), and the Queue's Inbox / Archive and sort share one
 switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
-**Where saves live** (all of them) is chosen from one line, `library/QueueBacking`: under the
-switch on the Queue, and under the collection row on the Shelf while Everything is open (hidden,
-not unmounted, while a collection is, which has its own link; `returnPath` per page). It opens `settings/SaveBackingPicker` in a dialog, with two kinds of answer:
-**Private** (the private Atmospheric backup, `library/SpaceBackupStatus` showing how far it has got;
-`backing.provider` is `'skyreader'`) or **Public** (a Semble/Margin collection, default name
-"Skyreader Queue"). There is no "Skyreader only" choice and no off switch for the backup. Settings
-→ Saved articles only says where they live and links to `/saved?backing`, which opens the dialog.
+**Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
+controls a Shelf collection has for its own link: under the switch on the Queue, and under the
+collection row on the Shelf while Everything is open (hidden, not unmounted, while a collection is,
+which has its own link; `returnPath` per page). Unlinked it's a **Link to Semble or Margin** button
+(saves are private, so nothing more is said); it opens `shelf/ShelfLinkDialog` with `everything`,
+which enables the backing (`POST /api/saved/backing`, default name "Skyreader Queue") and starts
+the background copy. Linked, it names the collection, the copy's progress (Pause / Resume / Copy
+them in) or the last sync, **Open as room** and **Unlink** (back to private). The private
+Atmospheric backup (`backing.provider` `'skyreader'`) has no off switch; its progress,
+`library/SpaceBackupStatus`, shows in Settings → Saved articles, which links to `/saved?backing`
+(opens the dialog when unlinked). `settings/SaveBackingPicker` is now only the first-run empty
+state's choice.
 
 `/shelf` is the reference half of the Library: a view over the same saves, not a second pile
 (`stores/shelf.svelte.ts`, `components/shelf/`). A save is on it when its `kept` label says so

@@ -63,6 +63,7 @@
     SaveBacking,
   } from '$lib/types';
   import { integrationLabel } from '$lib/types';
+  import SpaceBackupStatus from '$lib/components/library/SpaceBackupStatus.svelte';
 
   $effect(() => {
     viewTitleStore.set('Settings');
@@ -381,10 +382,6 @@
     void saveBackingStore.load().then(() => {
       const b = saveBackingStore.backing;
       if (b && b.provider !== 'skyreader') void collectionsStore.loadAndRefresh(b.provider);
-      // Starts the saves' first private-backup pass if none has run, as this
-      // page did when it showed that row: Allow here (for the feed list's
-      // backup) grants the saves' space too.
-      else if (b) void api.spaceBackup();
     });
   });
 
@@ -1693,8 +1690,8 @@
             {#if knownBacking}{@render visBadge(savesPublic)}{/if}
           </div>
           <p class="row-desc">
-            Your saves are private unless they live in a Semble or Margin collection, which is
-            public. You choose where in the Library, on the Queue or the Shelf's Everything.
+            Your saves are private unless you link them to a Semble or Margin collection, which is
+            public. Link them from the Library, on the Queue or the Shelf's Everything.
             {@render docsLink('saveBacking')}
           </p>
         </div>
@@ -1713,6 +1710,9 @@
                   : ''}, public.
               {/if}
             </span>
+            {#if knownBacking?.provider === 'skyreader'}
+              <SpaceBackupStatus returnUrl="/settings#saved" />
+            {/if}
           </div>
           <div class="button-row">
             <a class="btn btn-secondary" href="/saved?backing">Change in Library</a>
