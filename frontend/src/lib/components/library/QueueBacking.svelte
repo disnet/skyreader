@@ -251,32 +251,38 @@
     margin-left: -0.5rem;
   }
 
-  /* Linked: the icon, then the words, which wrap under themselves rather than
-     under the icon. The actions follow on the same line when there's room,
-     else on the next, their words under the line's. */
+  /* Linked: the icon hangs in the line's left indent, so the words wrap under
+     themselves rather than under it. The actions follow on the same line when
+     there's room, else on the next; either way a button's padding hangs out to
+     the left, so its word starts under the line's words. */
   .queue-backing.linked {
-    gap: 0 0.25rem;
+    position: relative;
+    /* With the button's padding hung out, this leaves the words as far from
+       the first action as the actions are from each other. */
+    gap: 0 1rem;
+    padding-left: calc(13px + 0.375rem);
   }
 
   .what {
-    display: flex;
     flex: 0 1 auto;
-    align-items: flex-start;
-    gap: 0.375rem;
     min-width: 0;
+    /* A collection name with no spaces wraps rather than widening the page. */
+    overflow-wrap: anywhere;
     margin: 0;
     padding: 0.375rem 0;
     line-height: 1.4;
   }
 
   .what :global(svg) {
+    position: absolute;
+    left: 0;
     margin-top: calc((1.4em - 13px) / 2);
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
-    margin-left: calc(13px + 0.375rem - 0.5rem);
+    margin-left: -0.5rem;
   }
 
   .queue-backing :global(svg) {
@@ -309,6 +315,8 @@
     background: none;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
+    /* Set, so a link and a button are the same height, and the slot's. */
+    line-height: 1.4;
     cursor: pointer;
   }
 
