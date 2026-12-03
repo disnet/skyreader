@@ -134,7 +134,9 @@ test.describe('Shelf', () => {
     await authedPage.reload();
     await expect(nav.getByRole('button', { name: /^Topic 8/ })).toBeVisible({ timeout: 15_000 });
     const chips = await nav.locator('.row .chip').allTextContents();
-    expect(chips[1]).toMatch(/^\s*Topic 8/);
+    // After Everything and the Queue, which always lead the row.
+    expect(chips[1]).toMatch(/^\s*Queue/);
+    expect(chips[2]).toMatch(/^\s*Topic 8/);
 
     // Opened cold by link on a narrow screen, the open collection's chip is
     // scrolled into the row's view, though it sits past the edge.

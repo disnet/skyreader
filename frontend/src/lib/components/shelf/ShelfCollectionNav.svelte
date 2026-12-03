@@ -108,6 +108,9 @@
   $effect(() => {
     void collectionId;
     void activeOnRow;
+    // The Queue chip gains its lock or globe when backing loads, which moves
+    // every chip after it.
+    void queueWhere;
     void tick().then(() => {
       const chip = scroller?.querySelector<HTMLElement>('.chip.active');
       if (scroller && chip) {
