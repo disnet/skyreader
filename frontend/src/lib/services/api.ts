@@ -2227,6 +2227,8 @@ class ApiClient {
     unreadCounts?: boolean;
     /** The last look at Feeds, shared across devices (utils/lastVisit.ts); absent on an older server. */
     feedsVisit?: { marker: number | null; lastSeen: number | null };
+    /** Whether Home's welcome tour was dismissed; null until a device says, absent on an older server. */
+    welcomeDismissed?: boolean | null;
     createdAt: number;
     updatedAt: number;
   }> {
@@ -2240,6 +2242,7 @@ class ApiClient {
     unreadCounts?: boolean;
     /** Lands only when its `lastSeen` is newer than the account's. */
     feedsVisit?: { marker: number | null; lastSeen: number };
+    welcomeDismissed?: boolean;
   }): Promise<{
     pdsSyncEnabled: boolean;
     lastPdsSyncSubscriptions: number | null;

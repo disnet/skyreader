@@ -8,7 +8,14 @@ import {
   type HighlightReviewCount,
 } from '$lib/utils/highlightReview';
 import { applyColorScheme, coerceColorScheme, type ColorScheme } from '$lib/utils/colorScheme';
-import { coerceHomeLayout, EMPTY_HOME_LAYOUT, type HomeLayout } from '$lib/utils/homeLayout';
+import {
+  coerceHomeLayout,
+  EMPTY_HOME_LAYOUT,
+  HOME_SECTION,
+  isSectionVisible,
+  setSectionVisible,
+  type HomeLayout,
+} from '$lib/utils/homeLayout';
 import {
   coerceContentLabelPreferences,
   type ContentLabelPreference,
@@ -107,8 +114,16 @@ interface PreferencesState {
   defaultView: DefaultView;
   // How tightly the Home lane tiles are packed.
   cardDensity: CardDensity;
-  // Which Home sections show, and in what order. Device-local like the rest.
+  // Which Home sections show, and in what order. Device-local like the rest,
+  // except whether the welcome tour is dismissed: that's account-wide, like
+  // contentLabels (the server's users.welcome_dismissed wins on each refresh).
   homeLayout: HomeLayout;
+  // The account (DID) whose answer the layout's welcome tour holds, so a second
+  // account on this browser doesn't inherit it; null for a layout from before
+  // the account kept it. `welcomeUnsent`: that answer hasn't reached the
+  // account yet, so a refresh sends it again instead of overwriting it.
+  welcomeOwnerDid: string | null;
+  welcomeUnsent: boolean;
   dailyMagazineMinutes: DailyMagazineMinutes;
   dailyMagazineOrder: DailyMagazineOrder;
   communityHighlights: boolean;
@@ -172,6 +187,8 @@ function createPreferencesStore() {
     defaultView: 'home',
     cardDensity: 'cozy',
     homeLayout: EMPTY_HOME_LAYOUT,
+    welcomeOwnerDid: null,
+    welcomeUnsent: false,
     dailyMagazineMinutes: 20,
     dailyMagazineOrder: 'shuffle',
     communityHighlights: true,
@@ -240,6 +257,10 @@ function createPreferencesStore() {
           state.cardDensity = parsed.cardDensity;
         }
         state.homeLayout = coerceHomeLayout(parsed.homeLayout);
+        if (typeof parsed.welcomeOwnerDid === 'string') {
+          state.welcomeOwnerDid = parsed.welcomeOwnerDid;
+          state.welcomeUnsent = parsed.welcomeUnsent === true;
+        }
         if (DAILY_MAGAZINE_MINUTE_OPTIONS.includes(parsed.dailyMagazineMinutes)) {
           state.dailyMagazineMinutes = parsed.dailyMagazineMinutes;
         }
@@ -421,7 +442,36 @@ function createPreferencesStore() {
     save();
   }
 
+  // Bumped by each local show or hide of the welcome tour, so a server read that
+  // started before it can't undo it.
+  let welcomeGeneration = 0;
+
+  function welcomeDismissed(layout: HomeLayout): boolean {
+    return !isSectionVisible(layout, HOME_SECTION.welcome);
+  }
+
+  /** Send this layout's answer to the signed-in account, until it lands. */
+  function sendWelcomeDismissed() {
+    const did = auth.user?.did;
+    if (!auth.isAuthenticated || !did) return;
+    const sent = welcomeGeneration;
+    state.welcomeOwnerDid = did;
+    state.welcomeUnsent = true;
+    save();
+    api
+      .updateSettings({ welcomeDismissed: welcomeDismissed(state.homeLayout) })
+      .then(() => {
+        if (sent !== welcomeGeneration || state.welcomeOwnerDid !== did) return;
+        state.welcomeUnsent = false;
+        save();
+      })
+      .catch((err) => {
+        console.error('Failed to save the welcome tour setting:', err);
+      });
+  }
+
   function setHomeLayout(layout: HomeLayout) {
+    const wasDismissed = welcomeDismissed(state.homeLayout);
     state.homeLayout = {
       ...layout,
       order: [...layout.order],
@@ -429,6 +479,10 @@ function createPreferencesStore() {
       shown: [...layout.shown],
     };
     save();
+    if (welcomeDismissed(state.homeLayout) !== wasDismissed) {
+      welcomeGeneration++;
+      sendWelcomeDismissed();
+    }
   }
 
   function setDailyMagazineMinutes(minutes: DailyMagazineMinutes) {
@@ -492,11 +546,40 @@ function createPreferencesStore() {
     }
   }
 
-  /** Adopt the account's content-label and unread-count choices from the server. Never throws. */
+  function showWelcome(dismissed: boolean) {
+    if (welcomeDismissed(state.homeLayout) === dismissed) return;
+    state.homeLayout = setSectionVisible(state.homeLayout, HOME_SECTION.welcome, !dismissed);
+  }
+
+  /** Reconcile the layout's welcome tour with the account's answer (null: none yet). */
+  function adoptWelcomeDismissed(account: boolean | null) {
+    const did = auth.user?.did;
+    if (!did) return;
+    const mine = state.welcomeOwnerDid === did;
+    if (mine && state.welcomeUnsent) {
+      // This device's choice never landed: it's newer than the account's.
+      sendWelcomeDismissed();
+    } else if (account !== null) {
+      showWelcome(account);
+      state.welcomeOwnerDid = did;
+      state.welcomeUnsent = false;
+    } else if (mine || state.welcomeOwnerDid === null) {
+      // Chosen here before the account kept it: tell the other devices.
+      if (welcomeDismissed(state.homeLayout)) sendWelcomeDismissed();
+      else state.welcomeOwnerDid = did;
+    } else {
+      // Another account's choice: this one hasn't made any.
+      showWelcome(false);
+      state.welcomeOwnerDid = did;
+    }
+  }
+
+  /** Adopt the account's content-label, unread-count and welcome-tour choices from the server. Never throws. */
   async function syncAccountSettings(): Promise<void> {
     if (!auth.isAuthenticated) return;
     const labelsStarted = contentLabelsGeneration;
     const countsStarted = unreadCountsGeneration;
+    const welcomeStarted = welcomeGeneration;
     try {
       const settings = await api.getSettings();
       // An older server has no field: keep this device's.
@@ -505,6 +588,9 @@ function createPreferencesStore() {
       }
       if (countsStarted === unreadCountsGeneration && typeof settings.unreadCounts === 'boolean') {
         state.unreadCounts = settings.unreadCounts;
+      }
+      if (welcomeStarted === welcomeGeneration && settings.welcomeDismissed !== undefined) {
+        adoptWelcomeDismissed(settings.welcomeDismissed);
       }
       if (settings.feedsVisit) feedsVisitStore.adopt(settings.feedsVisit);
       save();

@@ -9,7 +9,7 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 **Home** gathers what you're in the middle of: pick up where you left off, recent saves, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
 
-More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Any lane you take off Home waits there too, and a long list opens a few lanes at a time. Home opens with a two-minute tour. Dismiss it with **×**, and it waits under **Show more** too.
+More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Any lane you take off Home waits there too, and a long list opens a few lanes at a time. Home opens with a two-minute tour. Dismiss it with **×** and it's gone on your other devices too. It waits under **Show more** if you want it back.
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
@@ -17,7 +17,7 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
 
-To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device.
+To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
 
 ## Feeds
 
