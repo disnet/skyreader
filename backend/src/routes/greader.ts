@@ -680,6 +680,8 @@ async function queryStream(
     where.push(`(win.first_seen_at, win.id) ${query.oldestFirst ? '>' : '<'} (${at}, ${id})`);
   }
   // The page is picked from the light window; only its rows are then read whole.
+  // Two statements, so a page can carry read or starred state a moment newer
+  // than the filter it was picked by; the next sync settles it.
   const cte = streamCte(query.stream, binds, true);
   const direction = query.oldestFirst ? 'ASC' : 'DESC';
   const ranked = await env.DB.prepare(
