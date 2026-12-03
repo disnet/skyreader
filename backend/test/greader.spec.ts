@@ -374,6 +374,82 @@ describe('items and read state', () => {
     expect(second.continuation).toBeUndefined();
   });
 
+  it('ranks a sync once and serves its later pages from that ranking', async () => {
+    await addSubscription(DID, FEED_A);
+    const seqs = await addItems(FEED_A, 5);
+    const first = await itemIds({ ...UNREAD, n: '3' });
+    // Read on the web mid-sync: the page after keeps the order the sync began with.
+    await env.DB.prepare(
+      `INSERT INTO item_labels_cache (user_did, item_key, item_type, label, client_updated_at)
+       VALUES (?, ?, 'article', 'read', 1)`
+    )
+      .bind(DID, `${FEED_A}#1`)
+      .run();
+    const second = await itemIds({ ...UNREAD, n: '3', c: first.continuation! });
+    expect(second.ids).toEqual([seqs[1], seqs[0]]);
+    // A new sync ranks again.
+    expect((await itemIds({ ...UNREAD, n: '5' })).ids).toEqual([
+      seqs[4],
+      seqs[3],
+      seqs[2],
+      seqs[0],
+    ]);
+  });
+
+  it('ranks again once the app has written', async () => {
+    await addSubscription(DID, FEED_A);
+    const seqs = await addItems(FEED_A, 5);
+    const first = await itemIds({ ...UNREAD, n: '3' });
+    await call('reader/api/0/edit-tag', {
+      form: { i: String(seqs[1]), a: 'user/-/state/com.google/read' },
+    });
+    const second = await itemIds({ ...UNREAD, n: '3', c: first.continuation! });
+    expect(second.ids).toEqual([seqs[0]]);
+  });
+
+  it('ranks every page of an oldest-first sync, so an item arriving mid-sync is listed', async () => {
+    await addSubscription(DID, FEED_A);
+    const seqs = await addItems(FEED_A, 5);
+    const first = await itemIds({ ...UNREAD, n: '3', r: 'o' });
+    expect(first.ids).toEqual([seqs[0], seqs[1], seqs[2]]);
+    const [late] = await addItems(FEED_A, 1, 'late');
+    await env.DB.prepare('UPDATE feed_items SET first_seen_at = ? WHERE seq = ?')
+      .bind(Date.UTC(2026, 5, 1), late)
+      .run();
+    const second = await itemIds({ ...UNREAD, n: '3', r: 'o', c: first.continuation! });
+    expect(second.ids).toEqual([seqs[3], seqs[4], late]);
+  });
+
+  it('keeps no ranking with replica reads off', async () => {
+    await addSubscription(DID, FEED_A);
+    const seqs = await addItems(FEED_A, 5);
+    const off = { ...env, D1_REPLICA_READS: 'false' } as unknown as Env;
+    const ids = async (params: Record<string, string>) => {
+      const request = new Request(
+        `https://api.example/api/greader/reader/api/0/stream/items/ids?${new URLSearchParams(params)}`,
+        { headers: { Authorization: `GoogleLogin auth=${password}` } }
+      );
+      const ctx = createExecutionContext();
+      const res = await handleGReader(
+        request,
+        off,
+        ctx,
+        greaderSubpath(new URL(request.url).pathname)!
+      );
+      await waitOnExecutionContext(ctx);
+      return (await res.json()) as { itemRefs: Array<{ id: string }>; continuation?: string };
+    };
+    const first = await ids({ ...UNREAD, n: '3' });
+    await env.DB.prepare(
+      `INSERT INTO item_labels_cache (user_did, item_key, item_type, label, client_updated_at)
+       VALUES (?, ?, 'article', 'read', 1)`
+    )
+      .bind(DID, `${FEED_A}#1`)
+      .run();
+    const second = await ids({ ...UNREAD, n: '3', c: first.continuation! });
+    expect(second.itemRefs.map((r) => Number(r.id))).toEqual([seqs[0]]);
+  });
+
   it('marks read and unread with edit-tag, shared with the web app', async () => {
     await addSubscription(DID, FEED_A, { category: 'Tech' });
     const seqs = await addItems(FEED_A, 3);

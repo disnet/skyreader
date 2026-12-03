@@ -662,13 +662,110 @@ interface StreamRow {
   starred: number;
 }
 
+// --- a sync's ranking, kept for its later pages ----------------------------------
+
+/**
+ * Where a stream's ranking is kept between the pages of one sync. Apps page
+ * through unread ids a thousand at a time, and each page used to rank the
+ * whole window again, so a sync cost the window times its pages. The first
+ * page of `stream/items/ids` ranks once and keeps the order here; the pages
+ * after it read from it. `stream/contents` pages are small and often never
+ * followed, so they rank as before.
+ *
+ * In the Cache API, so it costs D1 nothing, and per data center, which is
+ * where an app's next page lands. A miss just ranks again. The key holds the
+ * app's bookmark, which moves when the app writes, so an app that marks items
+ * read and pages again gets a fresh ranking. Marks made elsewhere can lag
+ * until the sync's first page comes round again, as they already could
+ * between a page's ranking and its items.
+ */
+export interface RankingStore {
+  origin: string;
+  salt: string;
+}
+
+const RANKING_SECONDS = 120;
+// One sync's worth: an app asks for at most MAX_ID_REFS a page.
+const MAX_RANKED = MAX_ID_REFS;
+
+interface Ranking {
+  rows: Array<{ id: number; first_seen_at: number }>;
+  // False when the window held more than MAX_RANKED: past the end, rank again.
+  complete: boolean;
+}
+
+async function rankingKey(store: RankingStore, did: string, query: StreamQuery): Promise<string> {
+  const shape = JSON.stringify([
+    did,
+    store.salt,
+    query.stream,
+    [...query.exclude].sort(),
+    [...query.include].sort(),
+    query.ot,
+    query.nt,
+    query.oldestFirst,
+  ]);
+  const hash = await sha256Hex(new TextEncoder().encode(shape));
+  return new URL(`/__greader-ranking/${hash}`, store.origin).toString();
+}
+
+async function readRanking(key: string): Promise<Ranking | null> {
+  try {
+    const hit = await caches.default.match(key);
+    return hit ? ((await hit.json()) as Ranking) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function keepRanking(key: string, ranking: Ranking): Promise<void> {
+  try {
+    await caches.default.put(
+      key,
+      new Response(JSON.stringify(ranking), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `max-age=${RANKING_SECONDS}`,
+        },
+      })
+    );
+  } catch {
+    // Not kept: the next page ranks again.
+  }
+}
+
+/** The ranking's rows after the continuation, or null when it doesn't reach that far. */
+function pageFromRanking(
+  ranking: Ranking,
+  query: StreamQuery
+): Array<{ id: number; first_seen_at: number }> | null {
+  const c = query.continuation;
+  if (!c) return null;
+  const after = (row: { id: number; first_seen_at: number }) =>
+    query.oldestFirst
+      ? row.first_seen_at > c.at || (row.first_seen_at === c.at && row.id > c.id)
+      : row.first_seen_at < c.at || (row.first_seen_at === c.at && row.id < c.id);
+  const start = ranking.rows.findIndex(after);
+  const rest = start === -1 ? [] : ranking.rows.slice(start);
+  if (!ranking.complete && rest.length <= query.limit) return null;
+  return rest.slice(0, query.limit + 1);
+}
+
 /** One page of a stream, plus the continuation for the next. */
 async function queryStream(
   env: Env,
   did: string,
   query: StreamQuery,
-  withItems: boolean
+  withItems: boolean,
+  store?: RankingStore
 ): Promise<{ rows: StreamRow[]; continuation?: string }> {
+  // Oldest first, what arrives mid-sync lands past the ranking's end, so
+  // those syncs rank each page as before.
+  const key = store && !query.oldestFirst ? await rankingKey(store, did, query) : null;
+  const kept = key && query.continuation ? await readRanking(key) : null;
+  const fromKept = kept ? pageFromRanking(kept, query) : null;
+  if (fromKept) return finishPage(env, did, query, withItems, fromKept);
+
   const binds = new Binds(did);
   const where: string[] = [];
   for (const state of query.exclude) {
@@ -689,6 +786,9 @@ async function queryStream(
   // than the filter it was picked by; the next sync settles it.
   const cte = streamCte(query.stream, binds, true);
   const direction = query.oldestFirst ? 'ASC' : 'DESC';
+  // A first page ranks as far as a sync can page, to keep for the pages after
+  // it: the same rows read, sorted whole rather than cut at the page.
+  const keeping = key !== null && query.continuation === null;
   const ranked = await timedAll<{ id: number; first_seen_at: number }>(
     'greader_stream_rank',
     env.DB.prepare(
@@ -696,12 +796,28 @@ async function queryStream(
      SELECT win.id, win.first_seen_at FROM win
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY win.first_seen_at ${direction}, win.id ${direction}
-      LIMIT ${binds.add(query.limit + 1)}`
+      LIMIT ${binds.add((keeping ? Math.max(MAX_RANKED, query.limit) : query.limit) + 1)}`
     ).bind(...binds.values)
   );
+  let rows = ranked.results;
+  if (keeping && rows.length > query.limit) {
+    const complete = rows.length <= MAX_RANKED;
+    rows = rows.slice(0, MAX_RANKED);
+    await keepRanking(key, { rows, complete });
+  }
+  return finishPage(env, did, query, withItems, rows.slice(0, query.limit + 1));
+}
 
-  const hasMore = ranked.results.length > query.limit;
-  const picked = hasMore ? ranked.results.slice(0, query.limit) : ranked.results;
+/** Read a picked page whole (when asked) and name its continuation. */
+async function finishPage(
+  env: Env,
+  did: string,
+  query: StreamQuery,
+  withItems: boolean,
+  rows: Array<{ id: number; first_seen_at: number }>
+): Promise<{ rows: StreamRow[]; continuation?: string }> {
+  const hasMore = rows.length > query.limit;
+  const picked = hasMore ? rows.slice(0, query.limit) : rows;
   const last = picked[picked.length - 1];
   let page = picked as StreamRow[];
   if (withItems) {
@@ -722,14 +838,19 @@ async function queryStream(
   };
 }
 
-async function handleStreamItemIds(env: Env, did: string, params: URLSearchParams) {
+async function handleStreamItemIds(
+  env: Env,
+  did: string,
+  params: URLSearchParams,
+  store: RankingStore | undefined
+) {
   const query = streamQuery(
     params,
     params.get('s') ?? '',
     countParam(params, DEFAULT_ID_REFS, MAX_ID_REFS)
   );
   if (!query) return text('Unknown stream\n', 400);
-  const { rows, continuation } = await queryStream(env, did, query, false);
+  const { rows, continuation } = await queryStream(env, did, query, false, store);
   return json({
     itemRefs: rows.map((row) => ({
       id: String(row.id),
@@ -1606,7 +1727,8 @@ export async function handleGReader(
     // that write left off: an app syncing since a time would otherwise never
     // see a document numbered after the time it was indexed.
     let numbered: string | null = null;
-    if (windowed) {
+    // A later page of a sync lists what its first page numbered.
+    if (windowed && continuationParam(params) === null) {
       const primary = replicaReads(env) ? env.DB.withSession('first-primary') : null;
       const added = await assignDocumentIds(
         primary ? (primary as unknown as D1Database) : env.DB,
@@ -1625,6 +1747,19 @@ export async function handleGReader(
     // After the response, and even when the client has gone.
     if (turn) ctx.waitUntil(turn.release());
   }
+}
+
+/**
+ * None with replica reads off: the key's salt is the bookmark an app's write
+ * leaves, and without one an app's own marks wouldn't start a fresh ranking.
+ */
+function rankingStore(
+  request: Request,
+  env: Env,
+  owner: AppPasswordOwner
+): RankingStore | undefined {
+  if (!replicaReads(env)) return undefined;
+  return { origin: new URL(request.url).origin, salt: owner.bookmark ?? '' };
 }
 
 function replicaReads(env: Env): boolean {
@@ -1784,7 +1919,7 @@ async function routeCall(
       response = await handleUnreadCount(env, did);
       break;
     case call === 'stream/items/ids':
-      response = await handleStreamItemIds(env, did, params);
+      response = await handleStreamItemIds(env, did, params, rankingStore(request, env, owner));
       break;
     case call === 'stream/items/contents':
       response = await handleItemContents(env, did, params);
