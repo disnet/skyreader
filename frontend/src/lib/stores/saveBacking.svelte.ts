@@ -6,9 +6,9 @@
 // do that it has to know the backing target.
 //
 // Best-effort by design: a failed lookup leaves `backing` null and the picker simply
-// renders no locked row. SaveBackingPicker (settings, and the Queue's backing
-// dialog) owns changing the backing and pushes each change here; this store only
-// reads it, refreshing in the background whenever a caller asks.
+// renders no locked row. What changes the backing (the Library's line,
+// library/QueueBacking, with shelf/ShelfLinkDialog; the first-run picker) pushes
+// each change here; this store only reads it, refreshing whenever a caller asks.
 import { api } from '$lib/services/api';
 import type { SaveBacking } from '$lib/types';
 

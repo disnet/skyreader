@@ -4,32 +4,50 @@
   const askedFor = new Set<string>();
   // Back from granting a provider's permission: reopen the dialog.
   const GRANT_PARAM = 'backing';
+
+  import type { BackingCopyStatus } from '$lib/services/api';
+  // The background copy's last answer, across remounts: asked again only for
+  // another collection, after a minute, or on a change, not each time the
+  // reader closes.
+  const held = $state<{
+    uri: string | null;
+    copy: BackingCopyStatus | null;
+    uncopied: number;
+    at: number;
+  }>({ uri: null, copy: null, uncopied: 0, at: 0 });
+  // Only the newest answer lands, so a slow status read can't undo a Pause.
+  let copyRequest = 0;
 </script>
 
 <script lang="ts">
-  // Where the reader's saves live, on one quiet line under the Library row: in
-  // their private Atmospheric backup, or linked to a Semble/Margin collection
-  // (public), the way an opened Shelf collection says it's linked. It covers
-  // every save, and sits on the Queue and on the Shelf while Everything is open
-  // (the Shelf's built-in collection, where a collection's own link would be). The row
-  // opens the backing picker in a dialog, the one place this is chosen; Settings
-  // links here (`/saved?backing`).
+  // Whether all the reader's saves are linked to a Semble or Margin collection,
+  // with the same controls a Shelf collection has for its own link: "Link to
+  // Semble or Margin" while they aren't (they're private, so nothing more is
+  // said), and "Linked to Semble, public" with Unlink once they are. It sits
+  // under the switch on the Queue, and on the Shelf while Everything is open
+  // (the Shelf's built-in collection, where a collection's own link would be).
+  // Settings links here (`?backing`, which opens the dialog).
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
   import { onMount } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
-  import Modal from '$lib/components/common/Modal.svelte';
-  import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
+  import ShelfLinkDialog from '$lib/components/shelf/ShelfLinkDialog.svelte';
+  import { untrack } from 'svelte';
+  import { api } from '$lib/services/api';
+  import { ownCollectionHref } from '$lib/services/rooms';
+  import { auth } from '$lib/stores/auth.svelte';
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
+  import { savesStore } from '$lib/stores/saves.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
+  import { formatResumeAt } from '$lib/utils/backingExport';
   import { formatRelativeTime } from '$lib/utils/date';
-  import type { SaveBacking } from '$lib/types';
   import { integrationLabel } from '$lib/types';
 
-  // The page this line is on, where a provider's or the backup's grant comes
-  // back to (with `?backing`, which reopens the dialog).
+  // The page this line is on, where a provider's grant comes back to (with
+  // `?backing`, which reopens the dialog).
   let { returnPath = '/saved' }: { returnPath?: string } = $props();
 
   let backing = $derived(saveBackingStore.backing);
@@ -49,18 +67,76 @@
     void collectionsStore.loadAndRefresh(linked.provider);
   });
 
-  let open = $state(false);
-  let busy = $state(false);
-  // The picker's own copy, seeded from the store each time the dialog opens.
-  let draft = $state<SaveBacking>({ provider: 'skyreader' });
+  // The background copy of the saves already here into the collection.
+  let mine = $derived(!!linked && held.uri === linked.collectionUri);
+  let copy = $derived(mine ? held.copy : null);
+  let uncopied = $derived(mine ? held.uncopied : 0);
+  let copyBusy = $state(false);
+  $effect(() => {
+    const uri = linked?.collectionUri ?? null;
+    if (!uri || !syncStore.isOnline) return;
+    const fresh = untrack(() => held.uri === uri && Date.now() - held.at < 60_000);
+    if (!fresh) void refreshCopy();
+  });
 
-  function openDialog() {
-    draft = backing ?? { provider: 'skyreader' };
-    open = true;
+  async function refreshCopy(
+    action: 'copyStatus' | 'pauseCopy' | 'resumeCopy' | 'copyLibrary' = 'copyStatus'
+  ) {
+    const uri = untrack(() => linked?.collectionUri ?? null);
+    if (!uri) return;
+    const request = ++copyRequest;
+    const change = action !== 'copyStatus';
+    if (change) copyBusy = true;
+    // Asked about now, so a remount meanwhile doesn't ask again.
+    untrack(() => {
+      if (held.uri !== uri) Object.assign(held, { uri, copy: null, uncopied: 0 });
+      held.at = Date.now();
+    });
+    try {
+      const next = await api.backingCopy(action);
+      if (request === copyRequest)
+        Object.assign(held, { uri, copy: next.copy, uncopied: next.uncopied, at: Date.now() });
+    } catch (err) {
+      if (change)
+        toastStore.update(
+          toastStore.add(''),
+          'error',
+          err instanceof Error && err.message ? err.message : "Couldn't change the copy."
+        );
+      else console.error('Failed to load the backing copy:', err);
+    } finally {
+      if (change) copyBusy = false;
+    }
+  }
+
+  let linkOpen = $state(false);
+  let busy = $state(false);
+
+  async function unlink() {
+    if (!linked || busy) return;
+    const ok = confirm(
+      `Unlink your saves from ${integrationLabel(linked.provider)}?\n\n` +
+        'Both keep what they hold now, and your saves are private again. Changes stop flowing between them.'
+    );
+    if (!ok) return;
+    busy = true;
+    try {
+      const res = await api.setBacking({ action: 'disable' });
+      saveBackingStore.set(res.backing);
+      void savesStore.load().catch(() => {});
+    } catch (err) {
+      toastStore.update(
+        toastStore.add(''),
+        'error',
+        err instanceof Error && err.message ? err.message : "Couldn't unlink your saves."
+      );
+    } finally {
+      busy = false;
+    }
   }
 
   onMount(() => {
-    // Re-read on each mount: one row, and every Queue load moves the sync time on.
+    // Re-read on each mount: one line, and every Queue load moves the sync time on.
     if (!syncStore.isOnline) return;
     void saveBackingStore.load().then(() => {
       const url = new URL(window.location.href);
@@ -69,46 +145,72 @@
       // SvelteKit's, so `page.url` drops it too: a page that builds its next
       // URL from it (the Shelf's collection chips) mustn't put it back.
       replaceState(url, page.state);
-      openDialog();
+      // Only when it's known to be unlinked: a failed read isn't "private".
+      if (saveBackingStore.backing?.provider === 'skyreader') linkOpen = true;
     });
   });
 </script>
 
-{#if backing}
-  <!-- One row: where the Queue lives on the left, what that means on the right.
-       The whole row opens the dialog, which also links out to the collection. -->
+{#if linked}
+  <p class="queue-backing linked">
+    <Icon name="link" size={13} />
+    <span aria-live="polite">
+      Linked to
+      <a
+        href={ownCollectionHref(linked.collectionUri, auth.user)}
+        target="_blank"
+        rel="noopener noreferrer">{integrationLabel(linked.provider)}</a
+      >{#if collectionName}&nbsp;· {collectionName}{/if}, public.
+      {#if copy?.paused}
+        Copying paused, {copy.pending.toLocaleString()} to go.
+      {:else if copy?.stalled}
+        {copy.pending.toLocaleString()} not in it yet. Copying stopped, often because you need to sign
+        in again; coming back here tries again.
+      {:else if copy}
+        Copying {copy.pending.toLocaleString()}
+        {copy.pending === 1 ? 'save' : 'saves'} in{#if copy.resumesAt}, again around {formatResumeAt(
+            new Date(copy.resumesAt)
+          )}{/if}.
+      {:else if uncopied > 0}
+        {uncopied.toLocaleString()} not in it yet.
+      {:else if saveBackingStore.lastSync}
+        Synced {formatRelativeTime(saveBackingStore.lastSync)}.
+      {/if}
+    </span>
+    {#if copy?.paused}
+      <button
+        class="text-btn"
+        disabled={copyBusy || !syncStore.isOnline}
+        onclick={() => refreshCopy('resumeCopy')}>Resume</button
+      >
+    {:else if copy && !copy.stalled}
+      <button
+        class="text-btn"
+        disabled={copyBusy || !syncStore.isOnline}
+        onclick={() => refreshCopy('pauseCopy')}>Pause</button
+      >
+    {:else if uncopied > 0}
+      <button
+        class="text-btn"
+        disabled={copyBusy || !syncStore.isOnline}
+        onclick={() => refreshCopy('copyLibrary')}>Copy them in</button
+      >
+    {/if}
+    <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(linked.collectionUri)}`}>
+      Open as room
+    </a>
+    <button class="text-btn" onclick={unlink} disabled={busy || !syncStore.isOnline}>Unlink</button>
+  </p>
+{:else if backing}
   <div class="queue-backing">
     <button
-      class="backing-btn"
+      class="text-btn"
+      onclick={() => (linkOpen = true)}
+      disabled={!syncStore.isOnline}
       aria-haspopup="dialog"
-      aria-label={linked
-        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your saves live`
-        : 'Private. Change where your saves live'}
-      onclick={openDialog}
     >
-      {#if linked}
-        <Icon name="link" size={13} />
-        <span class="where"
-          ><span class="wide">Linked to&nbsp;</span>{integrationLabel(
-            linked.provider
-          )}{#if collectionName}&nbsp;· {collectionName}{/if}</span
-        >
-        <span class="what">
-          Public{#if saveBackingStore.lastSync}<span class="wide"
-              >&nbsp;· synced {formatRelativeTime(saveBackingStore.lastSync)}</span
-            >{/if}<span class="wide change">&nbsp;· Change</span>
-        </span>
-      {:else}
-        <Icon name="lock" size={13} />
-        <!-- Not "backed up": whether the backup can run (the PDS supports it,
-             the reader allowed it) is the dialog's to say. -->
-        <span class="where">Private</span>
-        <span class="what"
-          ><span class="long">Only you can read it · Change</span><span class="short">Change</span
-          ></span
-        >
-      {/if}
-      <Icon name="chevron-right" size={13} />
+      <Icon name="link" size={14} />
+      Link to Semble or Margin
     </button>
   </div>
 {:else if !saveBackingStore.loaded && syncStore.isOnline}
@@ -116,104 +218,76 @@
   <div class="queue-backing-slot" aria-hidden="true"></div>
 {/if}
 
-<Modal
-  {open}
-  onclose={() => !busy && (open = false)}
-  title="Where your saves live"
-  icon="link"
-  description={busy
-    ? 'This closes once the change is done.'
-    : 'Keep it in your private backup, or make your saves a public collection.'}
-  maxWidth="480px"
->
-  {#if open}
-    <SaveBackingPicker bind:backing={draft} bind:busy returnUrl="{returnPath}?{GRANT_PARAM}" />
-  {/if}
-</Modal>
+<ShelfLinkDialog
+  open={linkOpen}
+  everything
+  returnUrl="{returnPath}?{GRANT_PARAM}"
+  onclose={() => {
+    linkOpen = false;
+    if (saveBackingStore.backing?.provider !== 'skyreader') void refreshCopy();
+  }}
+/>
 
 <style>
   .queue-backing {
-    container: queue-backing / inline-size;
-    margin: -0.25rem 0.5rem 0.5rem;
-  }
-
-  /* One row of .backing-btn: its padding plus a line of small text. */
-  .queue-backing-slot {
-    height: calc(0.5rem + var(--text-sm) * 1.4);
-    margin: -0.25rem 0.5rem 0.5rem;
-  }
-
-  /* A row, not a sentence: it stays one line at any width, the collection name
-     giving way (ellipsis) before the status on the right does. */
-  .backing-btn {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.375rem;
-    width: 100%;
-    min-width: 0;
-    padding: 0.25rem 0.5rem;
+    gap: 0.25rem 0.375rem;
+    margin: -0.25rem 0 0.5rem;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .queue-backing.linked {
+    padding-left: 0.5rem;
+  }
+
+  .queue-backing :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .queue-backing a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .queue-backing a.text-btn {
+    text-decoration: none;
+  }
+
+  /* One text button's height, while the backing loads. */
+  .queue-backing-slot {
+    height: calc(0.75rem + var(--text-sm) * 1.4);
+    margin: -0.25rem 0 0.5rem;
+  }
+
+  .text-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.5rem;
     border: none;
     border-radius: 6px;
     background: none;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
-    line-height: 1.4;
-    text-align: left;
-    white-space: nowrap;
     cursor: pointer;
   }
 
-  .backing-btn :global(svg) {
-    flex-shrink: 0;
-  }
-
-  .where {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .what {
-    flex-shrink: 0;
-    margin-left: auto;
-  }
-
-  .change {
+  .text-btn:hover:not(:disabled) {
     color: var(--color-text);
-  }
-
-  .backing-btn:hover {
     background: var(--color-bg-secondary);
   }
 
-  .backing-btn:hover .what {
-    color: var(--color-text);
-  }
-
-  .backing-btn:focus-visible {
+  .text-btn:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: -2px;
   }
 
-  /* On a phone the row keeps to where and Public; the sync time and the word
-     Change come back once there's room. */
-  @container queue-backing (max-width: 32rem) {
-    .wide {
-      display: none;
-    }
-  }
-
-  .short {
-    display: none;
-  }
-
-  /* The smallest phones: the offer shortens to Change. */
-  @container queue-backing (max-width: 20rem) {
-    .long {
-      display: none;
-    }
-    .short {
-      display: inline;
-    }
+  .text-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 </style>

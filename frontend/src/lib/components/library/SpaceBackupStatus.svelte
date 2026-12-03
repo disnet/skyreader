@@ -1,8 +1,8 @@
 <script lang="ts">
   // How much of the Queue is in the reader's private Atmospheric backup (their
   // saved-space, docs/plans/SPACES_SAVES_SPIKE.md), with the one action that
-  // would help: allow it, check again, or back up the rest. Shown under the
-  // private choice in SaveBackingPicker, wherever that picker is.
+  // would help: allow it, check again, or back up the rest. Shown in Settings →
+  // Saved articles, and under the private choice in the first-run picker.
   import { onMount } from 'svelte';
   import { api } from '$lib/services/api';
   import { auth } from '$lib/stores/auth.svelte';

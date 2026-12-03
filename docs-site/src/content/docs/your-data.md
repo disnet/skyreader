@@ -60,11 +60,11 @@ Skyreader judges from the link alone, so it can miss one. If a private link does
 
 Saves live on Skyreader, private to you. They are **not** published to your PDS.
 
-If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your saves there, in a space only you, and apps you allow, can read. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text, highlights and notes stay on Skyreader. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. The line under the **Queue | Shelf** switch in your Queue opens where you choose this, and shows how much of your Library is backed up. If you signed in before Skyreader asked for this, it asks you to allow it.
+If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your saves there, in a space only you, and apps you allow, can read. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text, highlights and notes stay on Skyreader. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is backed up. If you signed in before Skyreader asked for this, it asks you to allow it there.
 
 The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
 
-The one way a save becomes public is choosing it: moving your saves to **Semble or Margin** ([from that same line](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of the private backup. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
+The one way a save becomes public is choosing it: linking your saves to **Semble or Margin** ([from the Library](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of the private backup. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
 
 ## Highlights and notes
 

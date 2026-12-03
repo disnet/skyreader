@@ -3,7 +3,8 @@ import { test } from './fixtures';
 import { seedShelfCollection } from './seed';
 import type { Page } from '@playwright/test';
 
-// The Queue says where the saves live, and opens the backing picker in place.
+// The Queue and the Shelf's Everything link every save to a Semble or Margin
+// collection, with the controls a Shelf collection has for its own link.
 // The backing itself is stubbed on GET /api/settings: a real one would make
 // GET /api/saved read through a Semble collection this stack doesn't have.
 
@@ -27,70 +28,112 @@ async function stubBacking(page: Page, backed: boolean) {
 }
 
 test.describe('Queue backing line', () => {
-  test('says the Queue is private, and opens the picker', async ({ authedPage: page }) => {
+  test('offers to link the saves, as a collection does', async ({ authedPage: page }) => {
     await stubBacking(page, false);
     await page.goto('/saved');
 
     const line = page.locator('.queue-backing');
-    await expect(line).toContainText('Private');
-    await line.getByRole('button', { name: /Change where your saves live/ }).click();
+    await expect(line).not.toContainText('Private');
+    await line.getByRole('button', { name: 'Link to Semble or Margin' }).click();
 
-    const dialog = page.getByRole('dialog', { name: 'Where your saves live' });
+    const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
     await expect(dialog).toBeVisible();
-    // The private choice is the Atmospheric backup, with how it stands: this
-    // test session never granted the space, so it asks.
-    await expect(dialog.getByRole('button', { name: /^Private Atmospheric backup/ })).toBeVisible();
-    await expect(dialog).toContainText('Skyreader needs your permission to keep this backup.');
-    await dialog.getByRole('button', { name: /^Semble/ }).click();
-    await expect(dialog.getByText('This publishes all of your saves.')).toBeVisible();
+    await expect(dialog).toContainText('“Skyreader Queue” in Semble');
+    await expect(dialog).toContainText('Anyone can see what you save.');
+    await expect(dialog.getByRole('button', { name: 'Link collection' })).toBeEnabled();
   });
 
-  test('names the linked collection and when it synced', async ({ authedPage: page }) => {
+  test('linking turns the backing on and copies the saves in', async ({ authedPage: page }) => {
+    await stubBacking(page, false);
+    let linked = false;
+    // Routes added later go first: once enabled, settings say it's linked.
+    await page.route('**/api/settings', async (route) => {
+      if (route.request().method() !== 'GET' || !linked) return route.fallback();
+      const res = await route.fetch();
+      const json = await res.json();
+      json.backing = { provider: 'semble', collectionUri: URI };
+      json.lastSuccessfulBackingPoll = null;
+      await route.fulfill({ response: res, json });
+    });
+    const actions: string[] = [];
+    await page.route('**/api/saved/backing', async (route) => {
+      const body = route.request().postDataJSON() as { action: string };
+      actions.push(body.action);
+      if (body.action === 'enable') linked = true;
+      if (body.action === 'enable')
+        return route.fulfill({ json: { backing: { provider: 'semble', collectionUri: URI } } });
+      return route.fulfill({
+        json: {
+          copy: { pending: 12, resumesAt: null, stalled: false, paused: false },
+          uncopied: 0,
+        },
+      });
+    });
+    await page.goto('/saved');
+
+    await page
+      .locator('.queue-backing')
+      .getByRole('button', { name: 'Link to Semble or Margin' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
+    await dialog.getByRole('button', { name: 'Link collection' }).click();
+    await expect(dialog).toBeHidden();
+
+    const line = page.locator('.queue-backing');
+    await expect(line).toContainText('Linked to Semble');
+    await expect(line).toContainText('Copying 12 saves in.');
+    await expect(line.getByRole('button', { name: 'Pause' })).toBeVisible();
+    expect(actions.slice(0, 2)).toEqual(['enable', 'copyLibrary']);
+    // The saves reload after linking; don't let a fetch still in flight fail teardown.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('says where it links, and when it synced', async ({ authedPage: page }) => {
     await stubBacking(page, true);
+    await page.route('**/api/saved/backing', (route) =>
+      route.fulfill({ json: { copy: null, uncopied: 0 } })
+    );
     await page.goto('/saved');
 
     const line = page.locator('.queue-backing');
-    await expect(line).toContainText('Linked to Semble · Reading queue');
-    await expect(line).toContainText('Public · synced 4m ago · Change');
-    await line.getByRole('button', { name: /Change/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Where your saves live' })).toContainText(
-      'In Semble, public.'
-    );
+    await expect(line).toContainText('Linked to Semble · Reading queue, public.');
+    await expect(line).toContainText('Synced 4m ago.');
+    await expect(line.getByRole('button', { name: 'Unlink' })).toBeVisible();
+    await expect(line.getByRole('link', { name: 'Open as room' })).toBeVisible();
   });
 
-  test('reopens the picker on return from granting a permission', async ({ authedPage: page }) => {
+  test('reopens the dialog on return from granting a permission', async ({ authedPage: page }) => {
     await stubBacking(page, false);
     await page.goto('/saved?backing');
 
-    await expect(page.getByRole('dialog', { name: 'Where your saves live' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Link to Semble or Margin' })).toBeVisible();
     await expect(page).toHaveURL(/\/saved$/);
   });
 });
 
 test.describe('Where saves live, from elsewhere', () => {
-  test('Settings says where it lives and links to the picker', async ({ authedPage: page }) => {
+  test('Settings says where they live and links to the Library', async ({ authedPage: page }) => {
     await stubBacking(page, true);
     await page.goto('/settings#saved');
 
     const panel = page.locator('#saved');
     await expect(panel).toContainText('In Semble (Reading queue), public.');
     await panel.getByRole('link', { name: 'Change in Library' }).click();
-    await expect(page.getByRole('dialog', { name: 'Where your saves live' })).toBeVisible();
+    await expect(page.locator('.queue-backing')).toContainText('Linked to Semble');
   });
 
-  test("the Shelf's Everything says where saves live, and opens the picker", async ({
+  test("the Shelf's Everything links the saves, as a collection does", async ({
     authedPage: page,
   }) => {
-    await stubBacking(page, true);
+    await stubBacking(page, false);
     await page.goto('/shelf');
 
     const line = page.locator('.queue-backing');
-    await expect(line).toContainText('Linked to Semble · Reading queue');
-    await line.getByRole('button', { name: /Change/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Where your saves live' })).toBeVisible();
+    await line.getByRole('button', { name: 'Link to Semble or Margin' }).click();
+    await expect(page.getByRole('dialog', { name: 'Link to Semble or Margin' })).toBeVisible();
   });
 
-  test("an opened collection doesn't say where all saves live", async ({
+  test("an opened collection doesn't offer to link all saves", async ({
     authedPage: page,
     testUser,
   }) => {
@@ -113,14 +156,14 @@ test.describe('Where saves live, from elsewhere', () => {
     await expect(line).toBeHidden();
   });
 
-  test('a grant back to the Shelf reopens the picker once, not on every visit to Everything', async ({
+  test('a grant back to the Shelf reopens the dialog once, not on every visit to Everything', async ({
     authedPage: page,
     testUser,
   }) => {
     await stubBacking(page, false);
     await seedShelfCollection(testUser, { id: '3queuebackcol2', name: 'Papers', position: 1 });
     await page.goto('/shelf?backing');
-    const dialog = page.getByRole('dialog', { name: 'Where your saves live' });
+    const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(page).toHaveURL(/\/shelf$/);
     await page.keyboard.press('Escape');
