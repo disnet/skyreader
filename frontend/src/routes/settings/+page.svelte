@@ -1693,14 +1693,14 @@
             {#if knownBacking}{@render visBadge(savesPublic)}{/if}
           </div>
           <p class="row-desc">
-            Your saves are private unless your Queue lives in a Semble or Margin collection, which
-            is public. You choose where in the Library.
+            Your saves are private unless they live in a Semble or Margin collection, which is
+            public. You choose where in the Library, on the Queue or the Shelf's Everything.
             {@render docsLink('saveBacking')}
           </p>
         </div>
         <div class="row inline wrap">
           <div class="row-text">
-            <span class="row-label">Where your Queue lives</span>
+            <span class="row-label">Where your saves live</span>
             <span class="row-desc">
               {#if !knownBacking}
                 Loading…

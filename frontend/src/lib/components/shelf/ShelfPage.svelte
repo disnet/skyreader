@@ -23,6 +23,7 @@
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
+  import QueueBacking from '$lib/components/library/QueueBacking.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
@@ -376,6 +377,12 @@
       onSelect={selectCollection}
       onImport={() => (importOpen = true)}
     />
+
+    <!-- Everything is every save on the Shelf, and where all saves live is
+         chosen here as on the Queue: the built-in collection's link. -->
+    {#if !collectionId}
+      <QueueBacking returnPath="/shelf" />
+    {/if}
 
     {#if collection}
       <section class="collection-head">

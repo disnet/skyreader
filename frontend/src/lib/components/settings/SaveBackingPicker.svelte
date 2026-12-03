@@ -156,7 +156,7 @@
       }
 
       configuring = null;
-      backingSuccess = `Your Queue is in ${integrationLabel(provider)} now.`;
+      backingSuccess = `Your saves are in ${integrationLabel(provider)} now.`;
       // Refresh the Saved list so it reflects the collection.
       try {
         await savesStore.load();
@@ -213,7 +213,7 @@
       saveBackingStore.set(res.backing);
       copyStatus = null;
       uncopied = 0;
-      backingSuccess = 'Your Queue is private again.';
+      backingSuccess = 'Your saves are private again.';
       try {
         await savesStore.load();
         // That load ran the first sync against the collection; pick up its time.
@@ -271,7 +271,7 @@
         <span class="engine-info">
           <span class="engine-name">{integrationLabel(provider)}</span>
           <span class="engine-desc">
-            Your Queue becomes a public {integrationLabel(provider)} collection. Edit it in
+            All your saves become a public {integrationLabel(provider)} collection. Edit it in
             {integrationLabel(provider)} or any Atmospheric app.
           </span>
         </span>
@@ -344,7 +344,7 @@
     <div class="backing-config">
       {#if !scopeStatus[configuring]}
         <p class="setting-description" style="margin-top: 0;">
-          Keeping your Queue in {integrationLabel(configuring)} needs permission to write to your
+          Keeping your saves in {integrationLabel(configuring)} needs permission to write to your
           {integrationLabel(configuring)} collections.
         </p>
         <div class="backing-actions">
@@ -430,7 +430,7 @@
         <div class="backing-warning">
           <strong>This publishes all of your saves.</strong>
           Your {integrationLabel(configuring)} collection is public, and there is no per-save exception.
-          If you keep saves you would rather not share, keep your Queue private.
+          If you keep saves you would rather not share, keep them private.
         </div>
 
         {#if allowExport}

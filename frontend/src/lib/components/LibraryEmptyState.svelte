@@ -222,9 +222,9 @@
       <div class="portability">
         <h3>Where your saves live</h3>
         <p>
-          Your saves are private. To edit them in another app, your Queue can be a Semble or Margin
+          Your saves are private. To edit them in another app, they can live in a Semble or Margin
           collection instead, which is public. You can change this anytime from the line under your
-          Queue.
+          Queue, or on the Shelf's Everything.
         </p>
         <SaveBackingPicker allowExport={false} returnUrl="/" />
       </div>

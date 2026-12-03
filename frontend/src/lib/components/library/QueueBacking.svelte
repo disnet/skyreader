@@ -7,11 +7,12 @@
 </script>
 
 <script lang="ts">
-  // Where the Queue lives, on one quiet line under the Library row: in the
-  // reader's private Atmospheric backup, or linked to a Semble/Margin collection
-  // (public), the way an opened Shelf collection says it's linked. The row opens
-  // the backing picker in a dialog, the one place this is chosen; Settings and
-  // the Shelf's Queue entry link here (`?backing`).
+  // Where the reader's saves live, on one quiet line under the Library row: in
+  // their private Atmospheric backup, or linked to a Semble/Margin collection
+  // (public), the way an opened Shelf collection says it's linked. It sits on the
+  // Queue and on the Shelf's Everything, the two views of every save. The row
+  // opens the backing picker in a dialog, the one place this is chosen; Settings
+  // links here (`/saved?backing`).
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -23,6 +24,10 @@
   import { formatRelativeTime } from '$lib/utils/date';
   import type { SaveBacking } from '$lib/types';
   import { integrationLabel } from '$lib/types';
+
+  // The page this line is on, where a provider's or the backup's grant comes
+  // back to (with `?backing`, which reopens the dialog).
+  let { returnPath = '/saved' }: { returnPath?: string } = $props();
 
   let backing = $derived(saveBackingStore.backing);
   let linked = $derived(backing && backing.provider !== 'skyreader' ? backing : null);
@@ -72,8 +77,8 @@
       class="backing-btn"
       aria-haspopup="dialog"
       aria-label={linked
-        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your Queue lives`
-        : 'Private. Change where your Queue lives'}
+        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your saves live`
+        : 'Private. Change where your saves live'}
       onclick={openDialog}
     >
       {#if linked}
@@ -106,7 +111,7 @@
 <Modal
   {open}
   onclose={() => !busy && (open = false)}
-  title="Where your Queue lives"
+  title="Where your saves live"
   icon="link"
   description={busy
     ? 'This closes once the change is done.'
@@ -114,7 +119,7 @@
   maxWidth="480px"
 >
   {#if open}
-    <SaveBackingPicker bind:backing={draft} bind:busy returnUrl="/saved?{GRANT_PARAM}" />
+    <SaveBackingPicker bind:backing={draft} bind:busy returnUrl="{returnPath}?{GRANT_PARAM}" />
   {/if}
 </Modal>
 
