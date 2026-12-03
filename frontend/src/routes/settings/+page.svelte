@@ -250,7 +250,9 @@
   // Where the Queue lives (private backup, or a public Semble/Margin collection).
   // Chosen from the Queue's "Where it lives" dialog; this page only reflects it,
   // in the "Library & privacy" overview and the Saved-articles summary.
-  const backing = $derived<SaveBacking>(saveBackingStore.backing ?? { provider: 'skyreader' });
+  // Null until it loads (or while offline): this page claims nothing before then.
+  const knownBacking = $derived(saveBackingStore.backing);
+  const backing = $derived<SaveBacking>(knownBacking ?? { provider: 'skyreader' });
   // Saves are public once a foreign-collection backing engine (Semble/Margin) is on.
   const savesPublic = $derived(backing.provider !== 'skyreader');
   const backingCollectionName = $derived.by(() => {
@@ -379,6 +381,10 @@
     void saveBackingStore.load().then(() => {
       const b = saveBackingStore.backing;
       if (b && b.provider !== 'skyreader') void collectionsStore.loadAndRefresh(b.provider);
+      // Starts the saves' first private-backup pass if none has run, as this
+      // page did when it showed that row: Allow here (for the feed list's
+      // backup) grants the saves' space too.
+      else if (b) void api.spaceBackup();
     });
   });
 
@@ -1456,7 +1462,7 @@
             </li>
             <li>
               <a href="#saved" onclick={(e) => jumpTo(e, 'saved')}>Saved articles</a>
-              {@render visBadge(savesPublic)}
+              {#if knownBacking}{@render visBadge(savesPublic)}{/if}
             </li>
             <li>
               <a href="#linkblog" onclick={(e) => jumpTo(e, 'linkblog')}>Shared links</a>
@@ -1684,7 +1690,7 @@
         <div class="panel-head">
           <div class="panel-title-line spread">
             <h3>Saved articles</h3>
-            {@render visBadge(savesPublic)}
+            {#if knownBacking}{@render visBadge(savesPublic)}{/if}
           </div>
           <p class="row-desc">
             Your saves are private unless your Queue lives in a Semble or Margin collection, which
@@ -1696,8 +1702,11 @@
           <div class="row-text">
             <span class="row-label">Where your Queue lives</span>
             <span class="row-desc">
-              {#if backing.provider === 'skyreader'}
-                In your private Atmospheric backup. Only you, and apps you allow, can read it.
+              {#if !knownBacking}
+                Loading…
+              {:else if backing.provider === 'skyreader'}
+                Private. Where your PDS supports it, a private Atmospheric backup keeps a copy only
+                you, and apps you allow, can read.
               {:else}
                 In {integrationLabel(backing.provider)}{backingCollectionName
                   ? ` (${backingCollectionName})`

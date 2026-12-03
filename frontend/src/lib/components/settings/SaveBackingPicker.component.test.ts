@@ -10,7 +10,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('$lib/services/api', () => ({ api, ScopeUpgradeError: class extends Error {} }));
 vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { isOnline: true } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ auth: { user: { did: 'did:plc:a' } } }));
+const auth = vi.hoisted(() => ({ user: { did: 'did:plc:a' }, grantPermissions: vi.fn() }));
+vi.mock('$lib/stores/auth.svelte', () => ({ auth }));
 vi.mock('$lib/stores/saves.svelte', () => ({ savesStore: { load: vi.fn() } }));
 vi.mock('$lib/stores/collections.svelte', () => ({
   collectionsStore: { collections: { semble: [], margin: [] } },
@@ -127,6 +128,25 @@ describe('SaveBackingPicker: the private choice', () => {
     const target = await render();
     expect(text(target)).toContain('Private Atmospheric backup');
     expect(text(target)).toContain('All 3 saves are backed up.');
+  });
+
+  it("asks to allow it, coming back to the Queue's dialog", async () => {
+    api.getSettings.mockResolvedValue({
+      backing: { provider: 'skyreader' },
+      lastSuccessfulBackingPoll: null,
+    });
+    api.getIntegrationStatus.mockResolvedValue({ scopeStatus: { semble: true, margin: true } });
+    api.spaceBackup.mockResolvedValue({
+      backfill: null,
+      total: 3,
+      backedUp: 0,
+      excluded: 0,
+      scopeGranted: false,
+    });
+    const target = await render();
+    expect(text(target)).toContain('Skyreader needs your permission to keep this backup.');
+    button(target, 'Allow')!.click();
+    expect(auth.grantPermissions).toHaveBeenCalledWith([], '/saved?backing');
   });
 
   it('hides the backup line once the Queue is public', async () => {

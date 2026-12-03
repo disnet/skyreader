@@ -23,7 +23,7 @@
   let {
     backing = $bindable({ provider: 'skyreader' }),
     allowExport = true,
-    returnUrl = '/settings',
+    returnUrl = '/saved?backing',
     busy = $bindable(false),
   }: {
     /** Current backing; bindable so the parent can reflect public/private state. */
@@ -253,7 +253,7 @@
       </span>
     </button>
     {#if backing.provider === 'skyreader' && configuring === null}
-      <SpaceBackupStatus />
+      <SpaceBackupStatus {returnUrl} />
     {/if}
 
     <p class="engine-group">Public</p>
@@ -305,7 +305,7 @@
             {copyStatus.pending.toLocaleString()}
             {copyStatus.pending === 1 ? 'save is' : 'saves are'} still to copy into it. The copy stopped
             after failing for a while, often because Skyreader needs you to sign in again. Opening this
-            page tries again.
+            again tries again.
           {:else}
             Copying {copyStatus.pending.toLocaleString()}
             {copyStatus.pending === 1 ? 'save' : 'saves'} into it in the background.
@@ -430,8 +430,7 @@
         <div class="backing-warning">
           <strong>This publishes all of your saves.</strong>
           Your {integrationLabel(configuring)} collection is public, and there is no per-save exception.
-          It takes the place of your private backup. If you keep saves you would rather not share, keep
-          your Queue private.
+          If you keep saves you would rather not share, keep your Queue private.
         </div>
 
         {#if allowExport}

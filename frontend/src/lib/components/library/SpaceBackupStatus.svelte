@@ -9,6 +9,10 @@
   import { syncStore } from '$lib/stores/sync.svelte';
   import { spaceBackupLine, type SpaceBackup } from '$lib/utils/spaceBackup';
 
+  // Where Allow comes back to: somewhere this line shows again on load, so the
+  // GET below starts the first pass (and shows a refusal).
+  let { returnUrl }: { returnUrl: string } = $props();
+
   let status = $state<SpaceBackup | null>(null);
   let at = $state(new Date());
   let busy = $state(false);
@@ -78,7 +82,7 @@
           line?.grant
             ? // Re-asks for the sign-in permissions, which include the space's;
               // back here after, where loading this line starts the first pass.
-              auth.grantPermissions([])
+              auth.grantPermissions([], returnUrl)
             : restart()}
       >
         {line.action}

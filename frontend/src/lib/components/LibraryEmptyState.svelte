@@ -222,9 +222,9 @@
       <div class="portability">
         <h3>Where your saves live</h3>
         <p>
-          Your saves stay private on Skyreader. To turn your whole Library into a collection you can
-          edit in another app, back it with Semble or Margin. That collection is public. You can
-          change this anytime.
+          Your saves are private. To edit them in another app, your Queue can be a Semble or Margin
+          collection instead, which is public. You can change this anytime from the line under your
+          Queue.
         </p>
         <SaveBackingPicker allowExport={false} returnUrl="/" />
       </div>

@@ -64,8 +64,13 @@
   let queueProvider = $derived(
     queueBacking && queueBacking.provider !== 'skyreader' ? queueBacking.provider : null
   );
+  // Unknown (not loaded yet, or offline) says nothing rather than "Private".
   let queueWhere = $derived(
-    queueProvider ? `In ${integrationLabel(queueProvider)}, public` : 'Private'
+    !queueBacking
+      ? null
+      : queueProvider
+        ? `In ${integrationLabel(queueProvider)}, public`
+        : 'Private'
   );
   $effect(() => {
     if (!saveBackingStore.loaded) void saveBackingStore.load();
@@ -282,12 +287,16 @@
             <span class="item-icon"><Icon name="inbox" size={15} /></span>
             <span class="item-text">
               <span class="item-name">Queue</span>
-              <span class="item-status">Every save · {queueWhere}</span>
+              <span class="item-status"
+                >Every save{#if queueWhere}&nbsp;· {queueWhere}{/if}</span
+              >
             </span>
-            <span class="badge" title="Change where it lives from the Queue">
-              <Icon name={queueProvider ? 'globe' : 'lock'} size={10} strokeWidth={2.25} />
-              {queueProvider ? integrationLabel(queueProvider) : 'Private'}
-            </span>
+            {#if queueWhere}
+              <span class="badge" title="Change where it lives from the Queue">
+                <Icon name={queueProvider ? 'globe' : 'lock'} size={10} strokeWidth={2.25} />
+                {queueProvider ? integrationLabel(queueProvider) : 'Private'}
+              </span>
+            {/if}
             <span class="item-count">{savesStore.articles.length}</span>
           </a>
         </li>
@@ -368,11 +377,18 @@
       Everything
       <span class="chip-count">{shelfStore.items.length}</span>
     </button>
-    <a class="chip chip-queue" href="/saved" title="Queue: {queueWhere}">
+    <a
+      class="chip chip-queue"
+      href="/saved"
+      title={queueWhere ? `Queue: ${queueWhere}` : 'Queue'}
+      aria-label={`Queue${queueWhere ? `, ${queueWhere.toLowerCase()}` : ''}, ${savesStore.articles.length} saves`}
+    >
       Queue
-      <span class="chip-link" aria-label={queueWhere}>
-        <Icon name={queueProvider ? 'globe' : 'lock'} size={12} strokeWidth={2} />
-      </span>
+      {#if queueWhere}
+        <span class="chip-link" aria-hidden="true">
+          <Icon name={queueProvider ? 'globe' : 'lock'} size={12} strokeWidth={2} />
+        </span>
+      {/if}
       <span class="chip-count">{savesStore.articles.length}</span>
     </a>
     {#each row as c (c.id)}
