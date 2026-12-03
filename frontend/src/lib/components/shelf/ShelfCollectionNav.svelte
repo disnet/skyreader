@@ -5,17 +5,10 @@
   // made, or imported. Recency is per device (localStorage); pins are the
   // account's (shelfStore.setPinned). With no collections yet the row offers
   // New and Import directly, as there's nothing to list.
-  //
-  // The Queue sits on the row too, after Everything: every save, so the Library's
-  // one other list, and where it lives (private, or a public Semble/Margin
-  // collection) shows on it the way a linked collection's does. It's a link, not
-  // a filter: the Queue opens as itself, Inbox and Archive (`/saved`).
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
-  import { savesStore } from '$lib/stores/saves.svelte';
-  import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { collectionRow, pushRecent } from '$lib/utils/shelf';
   import type { ShelfCollection } from '$lib/types';
@@ -60,22 +53,6 @@
   let pinned = $derived(collections.filter((c) => c.pinned));
   let unpinned = $derived(collections.filter((c) => !c.pinned));
 
-  let queueBacking = $derived(saveBackingStore.backing);
-  let queueProvider = $derived(
-    queueBacking && queueBacking.provider !== 'skyreader' ? queueBacking.provider : null
-  );
-  // Unknown (not loaded yet, or offline) says nothing rather than "Private".
-  let queueWhere = $derived(
-    !queueBacking
-      ? null
-      : queueProvider
-        ? `In ${integrationLabel(queueProvider)}, public`
-        : 'Private'
-  );
-  $effect(() => {
-    if (!saveBackingStore.loaded) void saveBackingStore.load();
-  });
-
   /** The line under a linked collection's name, when there's news. */
   function linkStatus(c: ShelfCollection): string | null {
     if (!c.link) return null;
@@ -108,9 +85,6 @@
   $effect(() => {
     void collectionId;
     void activeOnRow;
-    // The Queue chip gains its lock or globe when backing loads, which moves
-    // every chip after it.
-    void queueWhere;
     void tick().then(() => {
       const chip = scroller?.querySelector<HTMLElement>('.chip.active');
       if (scroller && chip) {
@@ -285,24 +259,6 @@
             <span class="item-count">{shelfStore.items.length}</span>
           </button>
         </li>
-        <li class="item">
-          <a class="item-main" href="/saved" onclick={close}>
-            <span class="item-icon"><Icon name="inbox" size={15} /></span>
-            <span class="item-text">
-              <span class="item-name">Queue</span>
-              <span class="item-status"
-                >Every save{#if queueWhere}&nbsp;· {queueWhere}{/if}</span
-              >
-            </span>
-            {#if queueWhere}
-              <span class="badge" title="Change where it lives from the Queue">
-                <Icon name={queueProvider ? 'globe' : 'lock'} size={10} strokeWidth={2.25} />
-                {queueProvider ? integrationLabel(queueProvider) : 'Private'}
-              </span>
-            {/if}
-            <span class="item-count">{savesStore.articles.length}</span>
-          </a>
-        </li>
       </ul>
       {#if pinned.length > 0}
         <h3 class="group">Pinned</h3>
@@ -380,20 +336,6 @@
       Everything
       <span class="chip-count">{shelfStore.items.length}</span>
     </button>
-    <a
-      class="chip chip-queue"
-      href="/saved"
-      title={queueWhere ? `Queue: ${queueWhere}` : 'Queue'}
-      aria-label={`Queue${queueWhere ? `, ${queueWhere.toLowerCase()}` : ''}, ${savesStore.articles.length} saves`}
-    >
-      Queue
-      {#if queueWhere}
-        <span class="chip-link" aria-hidden="true">
-          <Icon name={queueProvider ? 'globe' : 'lock'} size={12} strokeWidth={2} />
-        </span>
-      {/if}
-      <span class="chip-count">{savesStore.articles.length}</span>
-    </a>
     {#each row as c (c.id)}
       <button class="chip" class:active={collectionId === c.id} onclick={() => onSelect(c.id)}>
         {c.name}
@@ -516,12 +458,6 @@
   .chip:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-
-  /* The Queue is a link out, not a filter. */
-  a.chip,
-  a.item-main {
-    text-decoration: none;
   }
 
   .chip-count {

@@ -64,7 +64,7 @@ If your PDS supports private spaces, Skyreader also keeps a **private Atmospheri
 
 The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
 
-The one way a save becomes public is choosing it: moving your Queue to **Semble or Margin** ([from that same line](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of the private backup. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
+The one way a save becomes public is choosing it: moving your saves to **Semble or Margin** ([from that same line](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of the private backup. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
 
 ## Highlights and notes
 

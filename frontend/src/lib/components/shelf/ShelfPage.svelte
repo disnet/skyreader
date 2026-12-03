@@ -23,6 +23,7 @@
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
+  import QueueBacking from '$lib/components/library/QueueBacking.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
@@ -121,6 +122,10 @@
   function selectCollection(id: string | null) {
     const url = new URL(page.url);
     url.searchParams.delete('read');
+    // One-shot params from a permission grant: already acted on, and carried
+    // into the next URL they'd act again (reopening the backing dialog).
+    url.searchParams.delete('backing');
+    url.searchParams.delete('spaces');
     if (id) url.searchParams.set('collection', id);
     else url.searchParams.delete('collection');
     void goto(`${url.pathname}${url.search}`, { keepFocus: true, noScroll: true });
@@ -376,6 +381,13 @@
       onSelect={selectCollection}
       onImport={() => (importOpen = true)}
     />
+
+    <!-- Where all saves live, as on the Queue: Everything's link, where an
+         opened collection has its own. Hidden, not unmounted, while a
+         collection is open, so going back to Everything doesn't refetch it. -->
+    <div hidden={Boolean(collectionId)}>
+      <QueueBacking returnPath="/shelf" />
+    </div>
 
     {#if collection}
       <section class="collection-head">

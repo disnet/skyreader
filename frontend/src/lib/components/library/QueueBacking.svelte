@@ -7,13 +7,17 @@
 </script>
 
 <script lang="ts">
-  // Where the Queue lives, on one quiet line under the Library row: in the
-  // reader's private Atmospheric backup, or linked to a Semble/Margin collection
-  // (public), the way an opened Shelf collection says it's linked. The row opens
-  // the backing picker in a dialog, the one place this is chosen; Settings and
-  // the Shelf's Queue entry link here (`?backing`).
+  // Where the reader's saves live, on one quiet line under the Library row: in
+  // their private Atmospheric backup, or linked to a Semble/Margin collection
+  // (public), the way an opened Shelf collection says it's linked. It covers
+  // every save, and sits on the Queue and on the Shelf while Everything is open
+  // (the Shelf's built-in collection, where a collection's own link would be). The row
+  // opens the backing picker in a dialog, the one place this is chosen; Settings
+  // links here (`/saved?backing`).
   // See docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md.
   import { onMount } from 'svelte';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/state';
   import Icon from '$lib/components/Icon.svelte';
   import Modal from '$lib/components/common/Modal.svelte';
   import SaveBackingPicker from '$lib/components/settings/SaveBackingPicker.svelte';
@@ -23,6 +27,10 @@
   import { formatRelativeTime } from '$lib/utils/date';
   import type { SaveBacking } from '$lib/types';
   import { integrationLabel } from '$lib/types';
+
+  // The page this line is on, where a provider's or the backup's grant comes
+  // back to (with `?backing`, which reopens the dialog).
+  let { returnPath = '/saved' }: { returnPath?: string } = $props();
 
   let backing = $derived(saveBackingStore.backing);
   let linked = $derived(backing && backing.provider !== 'skyreader' ? backing : null);
@@ -58,7 +66,9 @@
       const url = new URL(window.location.href);
       if (!url.searchParams.has(GRANT_PARAM)) return;
       url.searchParams.delete(GRANT_PARAM);
-      history.replaceState(history.state, '', url);
+      // SvelteKit's, so `page.url` drops it too: a page that builds its next
+      // URL from it (the Shelf's collection chips) mustn't put it back.
+      replaceState(url, page.state);
       openDialog();
     });
   });
@@ -72,8 +82,8 @@
       class="backing-btn"
       aria-haspopup="dialog"
       aria-label={linked
-        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your Queue lives`
-        : 'Private. Change where your Queue lives'}
+        ? `Linked to ${integrationLabel(linked.provider)}${collectionName ? ` · ${collectionName}` : ''}, public.${saveBackingStore.lastSync ? ` Synced ${formatRelativeTime(saveBackingStore.lastSync)}.` : ''} Change where your saves live`
+        : 'Private. Change where your saves live'}
       onclick={openDialog}
     >
       {#if linked}
@@ -101,12 +111,15 @@
       <Icon name="chevron-right" size={13} />
     </button>
   </div>
+{:else if !saveBackingStore.loaded && syncStore.isOnline}
+  <!-- Holds the line's height while it loads, so what's below doesn't jump. -->
+  <div class="queue-backing-slot" aria-hidden="true"></div>
 {/if}
 
 <Modal
   {open}
   onclose={() => !busy && (open = false)}
-  title="Where your Queue lives"
+  title="Where your saves live"
   icon="link"
   description={busy
     ? 'This closes once the change is done.'
@@ -114,13 +127,19 @@
   maxWidth="480px"
 >
   {#if open}
-    <SaveBackingPicker bind:backing={draft} bind:busy returnUrl="/saved?{GRANT_PARAM}" />
+    <SaveBackingPicker bind:backing={draft} bind:busy returnUrl="{returnPath}?{GRANT_PARAM}" />
   {/if}
 </Modal>
 
 <style>
   .queue-backing {
     container: queue-backing / inline-size;
+    margin: -0.25rem 0.5rem 0.5rem;
+  }
+
+  /* One row of .backing-btn: its padding plus a line of small text. */
+  .queue-backing-slot {
+    height: calc(0.5rem + var(--text-sm) * 1.4);
     margin: -0.25rem 0.5rem 0.5rem;
   }
 
