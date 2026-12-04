@@ -49,6 +49,7 @@ import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
 import type { HighlightsSpace, SpaceBackup, SubscriptionsSpace } from '$lib/utils/spaceBackup';
+import type { SpacesIntro, SpacesStart } from '$lib/utils/spacesIntro';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -2332,6 +2333,32 @@ class ApiClient {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The one-time "private backups" dialog: which spaces this session lacks and
+   * whether the reader has answered (on any device). Null when it can't be read
+   * (show nothing).
+   */
+  async spacesIntro(): Promise<SpacesIntro | null> {
+    try {
+      return await this.fetch<SpacesIntro>('/api/spaces/intro');
+    } catch {
+      return null;
+    }
+  }
+
+  /** Record the reader's answer to that dialog, for every device. */
+  async answerSpacesIntro(dismissed: boolean): Promise<SpacesIntro> {
+    return this.fetch<SpacesIntro>('/api/spaces/intro', {
+      method: 'POST',
+      body: JSON.stringify({ dismissed }),
+    });
+  }
+
+  /** Back from allowing: start every move into the private spaces this session may make. */
+  async startSpaces(): Promise<SpacesStart> {
+    return this.fetch<SpacesStart>('/api/spaces/start', { method: 'POST' });
   }
 
   // Integrations

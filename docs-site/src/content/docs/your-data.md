@@ -7,6 +7,8 @@ The short version: **your reading is private to you by default.** A few things a
 
 Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Saves are different: your PDS can keep a private copy of them that only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
 
+If you signed in before Skyreader offered these private backups, it asks you once, the next time you open the app. **Allow** asks your account for permission, then starts copying your saves, highlights and (with Atmospheric sync off) your feed list over in the background. **Not now** leaves everything as it is; Settings still offers it for each.
+
 ## At a glance
 
 | What                      | Where it lives                                                               | Visibility                                      |

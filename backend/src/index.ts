@@ -153,6 +153,7 @@ import {
   handleSpacesSavedDiff,
   handleHighlightsSpace,
 } from './routes/dev-spaces';
+import { handleSpacesIntro, handleSpacesStart } from './routes/spaces-intro';
 import { handleGetSettings, handleUpdateSettings } from './routes/settings';
 import {
   handleGetNewsletters,
@@ -931,6 +932,21 @@ async function route(
       (request.method === 'GET' || request.method === 'POST'):
       if (!session) return unauthorizedResponse(headers);
       response = await handleHighlightsSpace(request, env, session);
+      break;
+
+    // atproto Spaces: the one-time "private backups" dialog — GET says which
+    // spaces this session lacks and whether the reader answered; POST records it.
+    case url.pathname === '/api/spaces/intro' &&
+      (request.method === 'GET' || request.method === 'POST'):
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSpacesIntro(request, env, session);
+      break;
+
+    // atproto Spaces: start every move this session may make (saves, feed list,
+    // highlights), once the reader is back from allowing them.
+    case url.pathname === '/api/spaces/start' && request.method === 'POST':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSpacesStart(request, env, session, ctx);
       break;
 
     // atproto Spaces diagnostic, local dev only: "a true second client", reading
