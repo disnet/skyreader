@@ -1,8 +1,11 @@
 <script lang="ts">
-  // The one-time "private backups" dialog, for a reader who signed in before
-  // sign-in asked for the space permissions. Asked once per account (the answer
-  // is kept server-side); Allow re-asks for the sign-in permissions, which now
-  // include the spaces, and the start after that grant begins every move.
+  // The one-time "private backups" dialog, for a reader whose choices predate
+  // the private spaces: a sign-in from before they were asked for, or a feed list
+  // or Saved list made public (Atmospheric sync, Semble/Margin). It shows what
+  // they have now and recommends the private backup instead. Asked once per
+  // account (the answer is kept server-side); a switch is made here, then Allow
+  // re-asks for the sign-in permissions, which include the spaces, and the start
+  // after that grant begins every move.
   import { browser } from '$app/environment';
   import { page } from '$app/stores';
   import { get } from 'svelte/store';
@@ -11,7 +14,16 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { appManager } from '$lib/stores/app.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
+  import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
+  import { savesStore } from '$lib/stores/saves.svelte';
+  import { integrationLabel } from '$lib/types';
   import {
+    RECOMMENDED_CHOICES,
+    publicChoices,
+    spacesToGrant,
+    switchedMessage,
+    switchedToPrivate,
+    type SpacesChoices,
     clearSpacesGrantPending,
     clearUnsentAnswer,
     hasUnsentAnswer,
@@ -26,6 +38,12 @@
 
   let intro = $state<SpacesIntro | null>(null);
   let open = $state(false);
+  let choices = $state<SpacesChoices>({ ...RECOMMENDED_CHOICES });
+  const current = $derived(intro ? publicChoices(intro) : { feedList: false, saves: false });
+  const toGrant = $derived(intro ? spacesToGrant(intro, choices) : []);
+  const backingName = $derived(
+    intro && intro.backingProvider !== 'skyreader' ? integrationLabel(intro.backingProvider) : ''
+  );
   let answering = $state(false);
   /** The account last checked: a sign-in to another one checks again. */
   let checkedDid: string | null = null;
@@ -84,17 +102,55 @@
     }
   }
 
-  async function answer(allow: boolean) {
-    if (answering) return;
+  /** Make the switches the reader chose; false (with a toast) if one failed. */
+  async function applyChoices(): Promise<boolean> {
+    if (!intro) return true;
+    try {
+      if (current.feedList && choices.feedList === 'private') {
+        // Off, the feed list's private backup takes over (with the space granted).
+        await api.updateSettings({ pdsSyncEnabled: false });
+        intro.atmosphericSync = false;
+      }
+      if (current.saves && choices.saves === 'private') {
+        const res = await api.setBacking({ action: 'disable' });
+        saveBackingStore.set(res.backing);
+        void savesStore.load().catch(() => {});
+        intro.backingProvider = 'skyreader';
+      }
+      return true;
+    } catch (err) {
+      toastStore.update(
+        toastStore.add(''),
+        'error',
+        err instanceof Error && err.message ? err.message : 'Couldn’t change that. Try again.'
+      );
+      return false;
+    }
+  }
+
+  async function answer(accept: boolean) {
+    if (answering || !intro) return;
     answering = true;
     const did = auth.user?.did;
+    const switched = accept ? switchedToPrivate(intro, choices) : [];
+    const grant = accept ? toGrant : [];
+    if (accept && !(await applyChoices())) {
+      answering = false;
+      return;
+    }
     // Answered either way, on every device: Allow goes on to ask, and a reader
     // who then declines at the sign-in page still has Settings to allow it from.
     if (!(await sendAnswer()) && did) keepUnsentAnswer(did);
-    if (!allow) {
+    if (grant.length === 0) {
       clearSpacesGrantPending();
       open = false;
       answering = false;
+      if (switched.length > 0) {
+        // Nothing to grant: the backups can start now.
+        await api.startSpaces().catch(() => null);
+        const message = switchedMessage(switched);
+        if (message) toastStore.update(toastStore.add(''), 'success', message, undefined, 6000);
+      }
       return;
     }
     if (did) markSpacesGrantPending(did);
@@ -115,17 +171,65 @@
   {#if intro}
     <div class="intro">
       <p>
-        Skyreader can now keep a private copy of your {joinSpaces(intro.missing)} in the account you sign
-        in with, your own corner of the Atmosphere.
+        Skyreader can now keep a private backup of your library in the account you sign in with,
+        your own corner of the Atmosphere. Only you, and apps you allow, can read it. Nothing is
+        posted. If you ever try another Atmospheric app, your library can come with you.
       </p>
-      <p>
-        Only you, and apps you allow, can read it. Nothing is posted. If you ever try another
-        Atmospheric app, your library can come with you.
-      </p>
-      <p class="muted">
-        Your account will ask you to allow it. Copying happens in the background, and Skyreader
-        works the same while it does.
-      </p>
+
+      {#if current.feedList}
+        <fieldset class="choice">
+          <legend>Your feed list</legend>
+          <p class="now">Now: public, through Atmospheric sync. Anyone can look it up.</p>
+          <label class="option" class:selected={choices.feedList === 'private'}>
+            <input type="radio" value="private" bind:group={choices.feedList} />
+            <span class="radio" aria-hidden="true"></span>
+            <span class="option-text">
+              <span class="option-name">Private backup <span class="tag">Recommended</span></span>
+              <span class="option-meta">
+                Only you can see it. The copy already public on your account stays there.
+              </span>
+            </span>
+          </label>
+          <label class="option" class:selected={choices.feedList === 'public'}>
+            <input type="radio" value="public" bind:group={choices.feedList} />
+            <span class="radio" aria-hidden="true"></span>
+            <span class="option-text">
+              <span class="option-name">Keep it public</span>
+            </span>
+          </label>
+        </fieldset>
+      {/if}
+
+      {#if current.saves}
+        <fieldset class="choice">
+          <legend>Your saves</legend>
+          <p class="now">Now: public, as a collection in {backingName}.</p>
+          <label class="option" class:selected={choices.saves === 'private'}>
+            <input type="radio" value="private" bind:group={choices.saves} />
+            <span class="radio" aria-hidden="true"></span>
+            <span class="option-text">
+              <span class="option-name">Private backup <span class="tag">Recommended</span></span>
+              <span class="option-meta">
+                New saves stay private. The {backingName} collection keeps what it has.
+              </span>
+            </span>
+          </label>
+          <label class="option" class:selected={choices.saves === 'public'}>
+            <input type="radio" value="public" bind:group={choices.saves} />
+            <span class="radio" aria-hidden="true"></span>
+            <span class="option-text">
+              <span class="option-name">Keep them in {backingName}</span>
+            </span>
+          </label>
+        </fieldset>
+      {/if}
+
+      {#if toGrant.length > 0}
+        <p class="muted">
+          Your account will ask you to allow a private backup of your {joinSpaces(toGrant)}. Copying
+          happens in the background, and Skyreader works the same while it does.
+        </p>
+      {/if}
     </div>
   {/if}
 
@@ -138,7 +242,7 @@
       disabled={answering || auth.grantingPermissions}
       onclick={() => answer(true)}
     >
-      {auth.grantingPermissions ? 'Opening…' : 'Allow'}
+      {auth.grantingPermissions ? 'Opening…' : toGrant.length > 0 ? 'Allow' : 'Save'}
     </button>
   {/snippet}
 </Modal>
@@ -156,5 +260,119 @@
   .muted {
     color: var(--color-text-secondary);
     font-size: 0.875rem;
+  }
+
+  .choice {
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .choice legend {
+    padding: 0;
+    margin-bottom: 0.15rem;
+    font-weight: 600;
+  }
+
+  .intro .now {
+    margin: 0 0 0.25rem;
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .option {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.55rem 0.7rem;
+    background: var(--color-bg);
+    border: 1.5px solid var(--color-border);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .option:hover,
+  .option.selected {
+    border-color: var(--color-primary);
+  }
+
+  .option.selected {
+    background: var(--color-sidebar-active);
+  }
+
+  /* The native radio stays for keyboard and group semantics, drawn as .radio. */
+  .option input[type='radio'] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .option:has(input:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  .radio {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin-top: 0.1rem;
+    border: 1.5px solid var(--color-border);
+    border-radius: 50%;
+  }
+
+  .radio::after {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    transform: scale(0);
+    transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .option.selected .radio {
+    border-color: var(--color-primary);
+  }
+
+  .option.selected .radio::after {
+    transform: scale(1);
+  }
+
+  .option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .option-name {
+    font-weight: 500;
+  }
+
+  .option-meta {
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .tag {
+    margin-left: 0.35rem;
+    color: var(--color-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .radio::after {
+      transition: none;
+    }
   }
 </style>

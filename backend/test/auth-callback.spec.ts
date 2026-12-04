@@ -388,12 +388,15 @@ describe('auth callback after a permission upgrade', () => {
     expect(user?.oauth_features).toBe('semble');
   });
 
-  it('counts a sign-in that had to ask without a space as the private-backups dialog answered', async () => {
-    const answered = async (scope: string) => {
-      await env.DB.prepare('UPDATE users SET spaces_intro_dismissed = NULL WHERE did = ?')
-        .bind(TEST_DID)
+  it('counts a sign-in without a space, or a new account, as the private-backups dialog answered', async () => {
+    const answered = async (scope: string, { newAccount = false } = {}) => {
+      await env.DB.prepare(
+        `UPDATE users SET spaces_intro_dismissed = NULL,
+           registered_at = CASE WHEN ? THEN NULL ELSE unixepoch() END WHERE did = ?`
+      )
+        .bind(newAccount ? 1 : 0, TEST_DID)
         .run();
-      const state = `intro-state-${scope.length}`;
+      const state = `intro-state-${scope.length}-${newAccount}`;
       await storeOAuthState(env, state, {
         codeVerifier: 'test-code-verifier-value',
         did: TEST_DID,
@@ -420,6 +423,8 @@ describe('auth callback after a permission upgrade', () => {
     };
     expect(await answered(['atproto', ...SPACE_SCOPES].join(' '))).toBeNull();
     expect(await answered(['atproto', ...SPACE_SCOPES.slice(1)].join(' '))).toBe(1);
+    // A brand-new account isn't asked either: its sign-in just asked for the spaces.
+    expect(await answered(['atproto', ...SPACE_SCOPES].join(' '), { newAccount: true })).toBe(1);
   });
 
   it('starts the upgrade again without the saved-space when consent refuses it', async () => {

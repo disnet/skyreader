@@ -9,10 +9,60 @@
 
 export type SpaceKind = 'saves' | 'subscriptions' | 'highlights';
 
-/** `GET /api/spaces/intro`. `missing`: the spaces a grant would move something into. */
+/** `GET /api/spaces/intro`. */
 export interface SpacesIntro {
+  /** Every space the session lacks. */
   missing: SpaceKind[];
   dismissed: boolean;
+  /** The feed list is public on the reader's account. */
+  atmosphericSync: boolean;
+  /** 'skyreader', or the app whose public collection the Saved list is. */
+  backingProvider: 'skyreader' | 'semble' | 'margin';
+}
+
+/** What the reader picks for each public choice: switch to the private backup, or keep it. */
+export interface SpacesChoices {
+  feedList: 'private' | 'public';
+  saves: 'private' | 'public';
+}
+
+/** The recommendation: the private backup for both. */
+export const RECOMMENDED_CHOICES: SpacesChoices = { feedList: 'private', saves: 'private' };
+const KEEP_AS_IS: SpacesChoices = { feedList: 'public', saves: 'public' };
+
+/** The public choices the reader has today, which the dialog offers to switch. */
+export function publicChoices(intro: SpacesIntro): { feedList: boolean; saves: boolean } {
+  return { feedList: intro.atmosphericSync, saves: intro.backingProvider !== 'skyreader' };
+}
+
+/**
+ * The spaces a grant would fill, given the choices: saves only while they're
+ * Skyreader's own (a Semble/Margin collection isn't mirrored), the feed list
+ * only with Atmospheric sync off (on, it's in the public repo).
+ */
+export function spacesToGrant(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
+  const current = publicChoices(intro);
+  return intro.missing.filter(
+    (kind) =>
+      (kind !== 'saves' || !current.saves || choices.saves === 'private') &&
+      (kind !== 'subscriptions' || !current.feedList || choices.feedList === 'private')
+  );
+}
+
+/** What the choices switch from public to private. */
+export function switchedToPrivate(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
+  const current = publicChoices(intro);
+  return [
+    ...(current.saves && choices.saves === 'private' ? (['saves'] as const) : []),
+    ...(current.feedList && choices.feedList === 'private' ? (['subscriptions'] as const) : []),
+  ];
+}
+
+/** "Your saves are private now." for a switch made without a grant to wait for. */
+export function switchedMessage(kinds: SpaceKind[]): string | null {
+  if (kinds.length === 0) return null;
+  const verb = kinds.length === 1 && kinds[0] === 'subscriptions' ? 'is' : 'are';
+  return `Your ${joinSpaces(kinds)} ${verb} private now.`;
 }
 
 /** `POST /api/spaces/start`. */
@@ -21,9 +71,14 @@ export interface SpacesStart {
   missing: SpaceKind[];
 }
 
-/** Ask only while something is missing and the reader hasn't answered. */
+/**
+ * Ask once, while there's something to offer: a space a grant would fill as
+ * things stand, or a public choice that a private backup could replace.
+ */
 export function shouldOfferSpacesIntro(intro: SpacesIntro | null): boolean {
-  return !!intro && intro.missing.length > 0 && !intro.dismissed;
+  if (!intro || intro.dismissed) return false;
+  const current = publicChoices(intro);
+  return current.feedList || current.saves || spacesToGrant(intro, KEEP_AS_IS).length > 0;
 }
 
 const NAMES: Record<SpaceKind, string> = {

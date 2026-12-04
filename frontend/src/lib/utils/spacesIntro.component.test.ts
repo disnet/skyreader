@@ -7,7 +7,12 @@ import {
   hasUnsentAnswer,
   joinSpaces,
   keepUnsentAnswer,
+  RECOMMENDED_CHOICES,
   shouldOfferSpacesIntro,
+  spacesToGrant,
+  switchedMessage,
+  switchedToPrivate,
+  type SpacesIntro,
   spacesStartMessage,
   takeSpacesGrantPending,
   type SpacesStart,
@@ -15,13 +20,70 @@ import {
 
 const none = { saves: false, subscriptions: false, highlights: false };
 
+const base: SpacesIntro = {
+  missing: [],
+  dismissed: false,
+  atmosphericSync: false,
+  backingProvider: 'skyreader',
+};
+
 describe('shouldOfferSpacesIntro', () => {
-  it('asks only while a space is missing and the reader has not answered', () => {
-    const intro = { missing: ['saves' as const], dismissed: false };
-    expect(shouldOfferSpacesIntro(intro)).toBe(true);
-    expect(shouldOfferSpacesIntro({ ...intro, dismissed: true })).toBe(false);
-    expect(shouldOfferSpacesIntro({ ...intro, missing: [] })).toBe(false);
+  it('asks while a space is missing, once', () => {
+    expect(shouldOfferSpacesIntro({ ...base, missing: ['saves'] })).toBe(true);
+    expect(shouldOfferSpacesIntro({ ...base, missing: ['saves'], dismissed: true })).toBe(false);
+    expect(shouldOfferSpacesIntro(base)).toBe(false);
     expect(shouldOfferSpacesIntro(null)).toBe(false);
+  });
+
+  it('asks a reader with a public choice, even with every space granted', () => {
+    expect(shouldOfferSpacesIntro({ ...base, atmosphericSync: true })).toBe(true);
+    expect(shouldOfferSpacesIntro({ ...base, backingProvider: 'semble' })).toBe(true);
+  });
+
+  it('offers a Margin-backed reader the switch, though their saves have no space to fill', () => {
+    expect(shouldOfferSpacesIntro({ ...base, missing: ['saves'], backingProvider: 'margin' })).toBe(
+      true
+    );
+  });
+});
+
+describe('spacesToGrant', () => {
+  const all = ['saves', 'subscriptions', 'highlights'] as const;
+
+  it('asks for the feed list and saves spaces only once they would be private', () => {
+    const intro = {
+      ...base,
+      missing: [...all],
+      atmosphericSync: true,
+      backingProvider: 'semble' as const,
+    };
+    expect(spacesToGrant(intro, RECOMMENDED_CHOICES)).toEqual([...all]);
+    expect(spacesToGrant(intro, { feedList: 'public', saves: 'public' })).toEqual(['highlights']);
+    expect(spacesToGrant(intro, { feedList: 'private', saves: 'public' })).toEqual([
+      'subscriptions',
+      'highlights',
+    ]);
+  });
+
+  it('asks for nothing already granted', () => {
+    expect(spacesToGrant({ ...base, atmosphericSync: true }, RECOMMENDED_CHOICES)).toEqual([]);
+  });
+});
+
+describe('switchedToPrivate', () => {
+  it('names only what was public and now is not', () => {
+    const intro = { ...base, atmosphericSync: true, backingProvider: 'margin' as const };
+    expect(switchedToPrivate(intro, RECOMMENDED_CHOICES)).toEqual(['saves', 'subscriptions']);
+    expect(switchedToPrivate(intro, { feedList: 'public', saves: 'private' })).toEqual(['saves']);
+    expect(switchedToPrivate(base, RECOMMENDED_CHOICES)).toEqual([]);
+  });
+
+  it('says so in a sentence', () => {
+    expect(switchedMessage(['subscriptions'])).toBe('Your feed list is private now.');
+    expect(switchedMessage(['saves', 'subscriptions'])).toBe(
+      'Your saves and feed list are private now.'
+    );
+    expect(switchedMessage([])).toBeNull();
   });
 });
 

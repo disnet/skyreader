@@ -3,11 +3,12 @@
  * sign-in asked for the space permissions.
  *
  * `GET /api/spaces/intro` says which of the three private spaces (saves, feed
- * list, highlights) this session may not use yet and a grant would move
- * something into, and whether the reader has already answered the dialog (on
- * any device). `POST` records the answer. A sign-in whose PDS refused the
- * spaces records it too (`noteSpacesRefused`), so a reader who can't have them
- * isn't asked.
+ * list, highlights) this session may not use yet, whether the reader has
+ * already answered the dialog (on any device), and the two choices that keep
+ * things public today (Atmospheric sync, a Semble/Margin-backed Saved list),
+ * which the dialog offers to switch to a private backup. `POST` records the
+ * answer. The sign-in callback answers it for a new account and for one whose
+ * PDS refused the spaces (`markSpacesIntroAnswered`), so neither is asked.
  *
  * `POST /api/spaces/start` is what the dialog calls once the reader is back from
  * allowing it: it starts every move this session may make now, rather than
@@ -18,9 +19,9 @@
  */
 
 import type { Env, Session } from '../types';
-import { noteSpacesRefused } from '../services/spaces/intro-state';
+import { markSpacesIntroAnswered } from '../services/spaces/intro-state';
 
-export { noteSpacesRefused };
+export { markSpacesIntroAnswered };
 import { grantsScopes } from '../services/scope-check';
 import { getUserSettings } from './settings';
 import { getSessionIdFromRequest } from '../services/oauth';
@@ -111,7 +112,15 @@ export async function handleSpacesIntro(
     readDismissed(env, session.did),
     getUserSettings(env, session.did),
   ]);
-  return json({ missing: offerableSpaces(session, settings), dismissed });
+  return json({
+    // Every space this session lacks: which of them a grant would fill depends
+    // on the choices below, which the dialog lets the reader change first.
+    missing: missingSpaces(session),
+    dismissed,
+    // The two public choices the dialog offers to switch to a private backup.
+    atmosphericSync: settings.pdsSyncEnabled,
+    backingProvider: settings.backing.provider,
+  });
 }
 
 export interface SpacesStarted {

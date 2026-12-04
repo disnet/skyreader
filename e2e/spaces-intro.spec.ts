@@ -59,3 +59,64 @@ test('Allow asks for the permission, and the return starts every move', async ({
   expect(starts).toBe(1);
   await expect(dialog(authedPage)).toBeHidden();
 });
+
+test('shows the public choices with the private backup recommended, and switches them', async ({
+  authedPage,
+  testUser,
+}) => {
+  await seedSpacesIntroUnanswered(testUser);
+  // A reader whose feed list syncs publicly and whose saves are a Semble
+  // collection, with every space already granted (so Save, not Allow).
+  await authedPage.route('**/api/spaces/intro', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: {
+            missing: [],
+            dismissed: false,
+            atmosphericSync: true,
+            backingProvider: 'semble',
+          },
+        })
+      : route.fulfill({ json: {} })
+  );
+  const settingsWrites: unknown[] = [];
+  await authedPage.route('**/api/settings', (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    settingsWrites.push(route.request().postDataJSON());
+    return route.fulfill({ json: { pdsSyncEnabled: false } });
+  });
+  const backingWrites: unknown[] = [];
+  await authedPage.route('**/api/saved/backing', (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    backingWrites.push(route.request().postDataJSON());
+    return route.fulfill({ json: { backing: { provider: 'skyreader' } } });
+  });
+  await authedPage.route('**/api/spaces/start', (route) =>
+    route.fulfill({
+      json: { started: { saves: true, subscriptions: true, highlights: false }, missing: [] },
+    })
+  );
+
+  await authedPage.goto('/home');
+  const d = dialog(authedPage);
+  await expect(d).toBeVisible({ timeout: 15_000 });
+  const feedList = d.getByRole('group', { name: 'Your feed list' });
+  const saves = d.getByRole('group', { name: 'Your saves' });
+  await expect(feedList).toContainText('Now: public, through Atmospheric sync');
+  await expect(saves).toContainText('Now: public, as a collection in Semble');
+  // Recommended and picked by default.
+  await expect(feedList.getByRole('radio', { name: /Private backup/ })).toBeChecked();
+  await expect(saves.getByRole('radio', { name: /Private backup/ })).toBeChecked();
+  await expect(feedList).toContainText('Recommended');
+
+  // Keep the saves where they are; move the feed list.
+  await saves.getByText('Keep them in Semble').click();
+  await d.getByRole('button', { name: 'Save' }).click();
+
+  await expect(authedPage.getByText('Your feed list is private now.')).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(settingsWrites).toEqual([{ pdsSyncEnabled: false }]);
+  expect(backingWrites).toEqual([]);
+  await expect(d).toBeHidden();
+});

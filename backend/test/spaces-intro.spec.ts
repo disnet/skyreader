@@ -4,7 +4,7 @@ import {
   handleSpacesIntro,
   handleSpacesStart,
   missingSpaces,
-  noteSpacesRefused,
+  markSpacesIntroAnswered,
   offerableSpaces,
 } from '../src/routes/spaces-intro';
 import * as subscriptionSpaceSync from '../src/services/spaces/subscription-space-sync';
@@ -104,6 +104,22 @@ describe('GET/POST /api/spaces/intro', () => {
     expect(await res.json()).toEqual({
       missing: ['saves', 'subscriptions', 'highlights'],
       dismissed: false,
+      atmosphericSync: false,
+      backingProvider: 'skyreader',
+    });
+  });
+
+  it('reports the public choices the dialog offers to switch', async () => {
+    await env.DB.prepare(
+      "INSERT INTO user_settings (user_did, pds_sync_enabled, backing) VALUES (?, 1, 'margin:at://did:plc:x/at.margin.collection/1')"
+    )
+      .bind(DID)
+      .run();
+    const res = await handleSpacesIntro(req('GET', '/api/spaces/intro'), env, sessionWith(ALL));
+    expect(await res.json()).toMatchObject({
+      missing: [],
+      atmosphericSync: true,
+      backingProvider: 'margin',
     });
   });
 
@@ -127,13 +143,13 @@ describe('GET/POST /api/spaces/intro', () => {
   });
 
   it('counts a sign-in that had to leave the spaces out as answered, once', async () => {
-    await noteSpacesRefused(env, DID);
+    await markSpacesIntroAnswered(env, DID);
     const session = sessionWith(GRANULAR_SCOPES);
     let res = await handleSpacesIntro(req('GET', '/api/spaces/intro'), env, session);
     expect(((await res.json()) as { dismissed: boolean }).dismissed).toBe(true);
     // A reader's own answer isn't overwritten by a later refusal.
     await handleSpacesIntro(req('POST', '/api/spaces/intro', { dismissed: false }), env, session);
-    await noteSpacesRefused(env, DID);
+    await markSpacesIntroAnswered(env, DID);
     res = await handleSpacesIntro(req('GET', '/api/spaces/intro'), env, session);
     expect(((await res.json()) as { dismissed: boolean }).dismissed).toBe(false);
   });
