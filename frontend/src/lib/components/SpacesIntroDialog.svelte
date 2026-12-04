@@ -12,9 +12,13 @@
   import { appManager } from '$lib/stores/app.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import {
+    clearSpacesGrantPending,
+    clearUnsentAnswer,
+    hasUnsentAnswer,
+    joinSpaces,
+    keepUnsentAnswer,
     markSpacesGrantPending,
     shouldOfferSpacesIntro,
-    spacesIntroItems,
     spacesStartMessage,
     takeSpacesGrantPending,
     type SpacesIntro,
@@ -23,33 +27,47 @@
   let intro = $state<SpacesIntro | null>(null);
   let open = $state(false);
   let answering = $state(false);
-  let checked = false;
+  /** The account last checked: a sign-in to another one checks again. */
+  let checkedDid: string | null = null;
 
-  // Once per app start, after the boot sync (so it never lands on a blank app).
+  // Read on arrival: a sign-in that had to leave the spaces out says so in the
+  // URL it comes back to, and a page may tidy the param away before the boot
+  // sync is done.
+  const refused =
+    browser && new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
+
+  // Once per account per app start, after the boot sync (so it never lands on a
+  // blank app).
   $effect(() => {
-    if (!browser || checked || !auth.isAuthenticated) return;
+    const did = auth.user?.did;
+    if (!browser || !did || did === checkedDid || !auth.isAuthenticated) return;
     if (appManager.phase !== 'ready' && appManager.phase !== 'error') return;
-    checked = true;
-    void check();
+    checkedDid = did;
+    void check(did);
   });
 
-  async function check() {
-    const did = auth.user?.did;
-    if (!did || !navigator.onLine) return;
+  async function check(did: string) {
+    if (!navigator.onLine) {
+      checkedDid = null; // Ask again on the next start.
+      return;
+    }
     if (takeSpacesGrantPending(did)) {
       await finishGrant();
+      return;
+    }
+    if (hasUnsentAnswer(did)) {
+      // Answered while offline: send it now, and don't ask again either way.
+      if (await sendAnswer()) clearUnsentAnswer();
       return;
     }
     // A page that leaves the dialog nothing to explain: the permission pages.
     if (get(page).url.pathname.startsWith('/auth')) return;
     intro = await api.spacesIntro();
-    open = shouldOfferSpacesIntro(intro);
+    open = shouldOfferSpacesIntro(intro) && auth.user?.did === did;
   }
 
   /** Back from allowing: start every move, and say what happened. */
   async function finishGrant() {
-    // The sign-in that had to leave the spaces out says so on the way back.
-    const refused = new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
     // A start that fails leaves each move to its own trigger (the next save,
     // feed-list load or highlight), so it isn't retried here.
     const result = await api.startSpaces().catch(() => null);
@@ -57,21 +75,31 @@
     if (message) toastStore.update(toastStore.add(''), 'success', message, undefined, 6000);
   }
 
+  async function sendAnswer(): Promise<boolean> {
+    try {
+      await api.answerSpacesIntro(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function answer(allow: boolean) {
     if (answering) return;
     answering = true;
+    const did = auth.user?.did;
     // Answered either way, on every device: Allow goes on to ask, and a reader
     // who then declines at the sign-in page still has Settings to allow it from.
-    await api.answerSpacesIntro(true).catch(() => {});
+    if (!(await sendAnswer()) && did) keepUnsentAnswer(did);
     if (!allow) {
+      clearSpacesGrantPending();
       open = false;
       answering = false;
       return;
     }
-    const did = auth.user?.did;
     if (did) markSpacesGrantPending(did);
     // Re-asks for the sign-in permissions, which include the spaces'. Navigates
-    // away; on failure it says so itself.
+    // away; on failure it says so itself, and the dialog stays for another try.
     await auth.grantPermissions([]);
     answering = false;
   }
@@ -79,7 +107,7 @@
 
 <Modal
   {open}
-  onclose={() => answer(false)}
+  onclose={() => (open = false)}
   title="A private backup of your library"
   icon="lock"
   maxWidth="440px"
@@ -87,7 +115,7 @@
   {#if intro}
     <div class="intro">
       <p>
-        Skyreader can now keep a private copy of your {spacesIntroItems(intro)} in the account you sign
+        Skyreader can now keep a private copy of your {joinSpaces(intro.missing)} in the account you sign
         in with, your own corner of the Atmosphere.
       </p>
       <p>

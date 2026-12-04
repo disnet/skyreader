@@ -1,6 +1,12 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { handleSpacesIntro, handleSpacesStart, missingSpaces } from '../src/routes/spaces-intro';
+import {
+  handleSpacesIntro,
+  handleSpacesStart,
+  missingSpaces,
+  noteSpacesRefused,
+  offerableSpaces,
+} from '../src/routes/spaces-intro';
 import * as subscriptionSpaceSync from '../src/services/spaces/subscription-space-sync';
 import {
   GRANULAR_SCOPES,
@@ -98,8 +104,38 @@ describe('GET/POST /api/spaces/intro', () => {
     expect(await res.json()).toEqual({
       missing: ['saves', 'subscriptions', 'highlights'],
       dismissed: false,
-      atmosphericSync: false,
     });
+  });
+
+  it('offers only what a grant would move', () => {
+    const session = sessionWith(GRANULAR_SCOPES);
+    const native = { provider: 'skyreader' };
+    expect(offerableSpaces(session, { pdsSyncEnabled: true, backing: native })).toEqual([
+      'saves',
+      'highlights',
+    ]);
+    expect(
+      offerableSpaces(session, { pdsSyncEnabled: false, backing: { provider: 'semble' } })
+    ).toEqual(['subscriptions', 'highlights']);
+    // Sync on, the saved and highlights spaces granted: nothing left to ask for.
+    expect(
+      offerableSpaces(
+        sessionWith(`${GRANULAR_SCOPES} ${SAVED_SPACE_SCOPE} ${HIGHLIGHTS_SPACE_SCOPE}`),
+        { pdsSyncEnabled: true, backing: native }
+      )
+    ).toEqual([]);
+  });
+
+  it('counts a sign-in that had to leave the spaces out as answered, once', async () => {
+    await noteSpacesRefused(env, DID);
+    const session = sessionWith(GRANULAR_SCOPES);
+    let res = await handleSpacesIntro(req('GET', '/api/spaces/intro'), env, session);
+    expect(((await res.json()) as { dismissed: boolean }).dismissed).toBe(true);
+    // A reader's own answer isn't overwritten by a later refusal.
+    await handleSpacesIntro(req('POST', '/api/spaces/intro', { dismissed: false }), env, session);
+    await noteSpacesRefused(env, DID);
+    res = await handleSpacesIntro(req('GET', '/api/spaces/intro'), env, session);
+    expect(((await res.json()) as { dismissed: boolean }).dismissed).toBe(false);
   });
 
   it('keeps the answer for the account, so every device sees it', async () => {
@@ -141,29 +177,92 @@ describe('POST /api/spaces/start', () => {
     const session = sessionWith(ALL);
     await handleSpacesStart(req('POST', '/api/spaces/start'), env, session, ctx);
     sent = [];
-    await handleSpacesStart(req('POST', '/api/spaces/start'), env, session, ctx);
+    const res = await handleSpacesStart(req('POST', '/api/spaces/start'), env, session, ctx);
     expect(sent).toEqual([]);
+    // Still under way, so still reported.
+    const body = (await res.json()) as { started: Record<string, boolean> };
+    expect(body.started.saves).toBe(true);
+    expect(body.started.highlights).toBe(true);
   });
 
-  it('makes the feed list due now rather than at the next turn', async () => {
+  it('starts a stalled pass over, and reports a finished one as not moving', async () => {
     await env.DB.prepare(
-      `INSERT INTO spaces_subscription_runs (user_did, last_run_at, status) VALUES (?, ?, 'ok')`
+      `INSERT INTO spaces_backfill_runs (user_did, token, next_run_at, started_at, stalled)
+       VALUES (?, 'old', 0, 0, 1)`
+    )
+      .bind(DID)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO spaces_highlight_runs (user_did, token, next_run_at, started_at, finished_at)
+       VALUES (?, 'old', 0, 0, 1)`
+    )
+      .bind(DID)
+      .run();
+    const res = await handleSpacesStart(
+      req('POST', '/api/spaces/start'),
+      env,
+      sessionWith(ALL),
+      ctx
+    );
+    const body = (await res.json()) as { started: Record<string, boolean> };
+    expect(body.started.saves).toBe(true);
+    expect(body.started.highlights).toBe(false);
+    expect(sent.map((m) => m.type)).toEqual(['spaces.backfill']);
+  });
+
+  it('makes a feed list that never went through due now, and only that', async () => {
+    await env.DB.prepare(
+      `INSERT INTO spaces_subscription_runs (user_did, last_run_at, status) VALUES (?, ?, 'failed')`
     )
       .bind(DID, Date.now())
       .run();
     await handleSpacesStart(req('POST', '/api/spaces/start'), env, sessionWith(ALL), ctx);
-    const row = await env.DB.prepare(
-      'SELECT last_run_at FROM spaces_subscription_runs WHERE user_did = ?'
+    const lastRun = async () =>
+      (
+        await env.DB.prepare('SELECT last_run_at FROM spaces_subscription_runs WHERE user_did = ?')
+          .bind(DID)
+          .first<{ last_run_at: number }>()
+      )?.last_run_at;
+    expect(await lastRun()).toBe(0);
+
+    // Once it has gone through, a repeated call keeps the five-minute pacing.
+    const at = Date.now();
+    await env.DB.prepare(
+      'UPDATE spaces_subscription_runs SET last_run_at = ?, last_success_at = ? WHERE user_did = ?'
+    )
+      .bind(at, at, DID)
+      .run();
+    const res = await handleSpacesStart(
+      req('POST', '/api/spaces/start'),
+      env,
+      sessionWith(ALL),
+      ctx
+    );
+    expect(await lastRun()).toBe(at);
+    expect(((await res.json()) as { started: Record<string, boolean> }).started.subscriptions).toBe(
+      false
+    );
+  });
+
+  it('moves no saves kept in Semble or Margin', async () => {
+    await env.DB.prepare(
+      "INSERT INTO user_settings (user_did, backing) VALUES (?, 'semble:at://did:plc:x/network.cosmik.collection/1')"
     )
       .bind(DID)
-      .first<{ last_run_at: number }>();
-    expect(row?.last_run_at).toBe(0);
+      .run();
+    const res = await handleSpacesStart(
+      req('POST', '/api/spaces/start'),
+      env,
+      sessionWith(ALL),
+      ctx
+    );
+    const body = (await res.json()) as { started: Record<string, boolean> };
+    expect(body.started.saves).toBe(false);
+    expect(sent.map((m) => m.type)).toEqual(['spaces.highlights']);
   });
 
   it('leaves the feed list in the public repo while Atmospheric sync is on', async () => {
-    await env.DB.prepare(
-      'INSERT INTO user_settings (user_did, pds_sync_enabled) VALUES (?, 1)'
-    )
+    await env.DB.prepare('INSERT INTO user_settings (user_did, pds_sync_enabled) VALUES (?, 1)')
       .bind(DID)
       .run();
     const res = await handleSpacesStart(

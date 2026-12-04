@@ -9,11 +9,10 @@
 
 export type SpaceKind = 'saves' | 'subscriptions' | 'highlights';
 
-/** `GET /api/spaces/intro`. */
+/** `GET /api/spaces/intro`. `missing`: the spaces a grant would move something into. */
 export interface SpacesIntro {
   missing: SpaceKind[];
   dismissed: boolean;
-  atmosphericSync: boolean;
 }
 
 /** `POST /api/spaces/start`. */
@@ -27,25 +26,24 @@ export function shouldOfferSpacesIntro(intro: SpacesIntro | null): boolean {
   return !!intro && intro.missing.length > 0 && !intro.dismissed;
 }
 
-/**
- * What the dialog names: the saves and highlights, and the feed list unless
- * Atmospheric sync already keeps it (publicly) in the reader's account.
- */
-export function spacesIntroItems(intro: Pick<SpacesIntro, 'atmosphericSync'>): string {
-  return intro.atmosphericSync ? 'saves and highlights' : 'saves, feed list and highlights';
+const NAMES: Record<SpaceKind, string> = {
+  saves: 'saves',
+  subscriptions: 'feed list',
+  highlights: 'highlights',
+};
+const ORDER: SpaceKind[] = ['saves', 'subscriptions', 'highlights'];
+
+/** "saves", "saves and highlights", "saves, feed list and highlights". */
+export function joinSpaces(kinds: SpaceKind[]): string {
+  const list = ORDER.filter((k) => kinds.includes(k)).map((k) => NAMES[k]);
+  return list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 }
 
 /** The toast once back from allowing, or null to say nothing (the reader said no). */
 export function spacesStartMessage(result: SpacesStart | null, refused: boolean): string | null {
-  const started = result
-    ? (['saves', 'subscriptions', 'highlights'] as const).filter((k) => result.started[k])
-    : [];
+  const started = result ? ORDER.filter((k) => result.started[k]) : [];
   if (started.length > 0) {
-    const names = { saves: 'saves', subscriptions: 'feed list', highlights: 'highlights' };
-    const list = started.map((k) => names[k]);
-    const joined =
-      list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
-    return `Private backup on. Your ${joined} will copy over in the background.`;
+    return `Private backup on. Your ${joinSpaces(started)} will copy over in the background.`;
   }
   if (refused) {
     return 'Your account can’t keep private backups yet. Everything stays in Skyreader as before.';
@@ -64,6 +62,15 @@ export function markSpacesGrantPending(did: string): void {
   }
 }
 
+/** Forget a pending grant (the reader said Not now instead). */
+export function clearSpacesGrantPending(): void {
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+}
+
 /** Whether this account came back from allowing; clears it either way. */
 export function takeSpacesGrantPending(did: string): boolean {
   try {
@@ -75,5 +82,35 @@ export function takeSpacesGrantPending(did: string): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+const ANSWER_KEY = 'skyreader:spaces-intro-unsent';
+
+/**
+ * An answer the server didn't take (offline): kept per account so the dialog
+ * doesn't come back, and sent again on the next start.
+ */
+export function keepUnsentAnswer(did: string): void {
+  try {
+    localStorage.setItem(ANSWER_KEY, did);
+  } catch {
+    // Storage blocked: the dialog may ask again.
+  }
+}
+
+export function hasUnsentAnswer(did: string): boolean {
+  try {
+    return localStorage.getItem(ANSWER_KEY) === did;
+  } catch {
+    return false;
+  }
+}
+
+export function clearUnsentAnswer(): void {
+  try {
+    localStorage.removeItem(ANSWER_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
   }
 }

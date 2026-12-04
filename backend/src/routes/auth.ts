@@ -1,3 +1,4 @@
+import { noteSpacesRefused } from './spaces-intro';
 import { MCP_AUTHORIZE_PATH } from '../config/mcp';
 import { isSavedSearchEnabled } from '../services/saved-search';
 import type { Env, Session } from '../types';
@@ -1167,6 +1168,14 @@ export async function handleAuthCallback(
 
     // Now store session (after user exists in DB due to FK constraint)
     await storeSession(env, sessionId, session, clientId);
+
+    // A sign-in that had to ask without a space (the reader's PDS or auth server
+    // refused it) answers the one-time private-backups dialog: asking again could
+    // only end the same way.
+    const requested = (oauthState.scope ?? '').split(' ');
+    if (oauthState.scope && SPACE_SCOPES.some((scope) => !requested.includes(scope))) {
+      await noteSpacesRefused(env, did);
+    }
 
     // A permission upgrade replaces the session it started from. Only ever retire
     // a session of the same account, so a mismatched callback can't sign anyone out.

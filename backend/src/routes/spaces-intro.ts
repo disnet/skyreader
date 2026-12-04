@@ -3,16 +3,18 @@
  * sign-in asked for the space permissions.
  *
  * `GET /api/spaces/intro` says which of the three private spaces (saves, feed
- * list, highlights) this session may not use yet, and whether the reader has
- * already answered the dialog (on any device), and whether Atmospheric sync is
- * on (then the feed list stays public and isn't one of the moves). `POST`
- * records the answer.
+ * list, highlights) this session may not use yet and a grant would move
+ * something into, and whether the reader has already answered the dialog (on
+ * any device). `POST` records the answer. A sign-in whose PDS refused the
+ * spaces records it too (`noteSpacesRefused`), so a reader who can't have them
+ * isn't asked.
  *
  * `POST /api/spaces/start` is what the dialog calls once the reader is back from
  * allowing it: it starts every move this session may make now, rather than
  * leaving each to its own trigger (the next save, the next feed-list load, the
  * next highlight). Each start is the one that move already has, so calling it
- * twice, or after one of those triggers, starts nothing new.
+ * twice, or after one of those triggers, starts nothing new; `started` says
+ * which moves are actually under way.
  */
 
 import type { Env, Session } from '../types';
@@ -24,8 +26,12 @@ import {
   SAVED_SPACE_SCOPE,
   SUBSCRIPTIONS_SPACE_SCOPE,
 } from '../config/scopes';
-import { startSpacesBackfill } from '../services/spaces/backfill';
-import { resetSpaceSyncClock, subscriptionTarget } from '../services/spaces/subscription-store';
+import { spacesBackfillStatus, startSpacesBackfill } from '../services/spaces/backfill';
+import {
+  readSpaceSyncStatus,
+  resetSpaceSyncClock,
+  subscriptionTarget,
+} from '../services/spaces/subscription-store';
 import { maybeSyncSubscriptionsSpace } from '../services/spaces/subscription-space-sync';
 import {
   highlightsSyncStatus,
@@ -53,6 +59,36 @@ export function missingSpaces(session: Pick<Session, 'did' | 'grantedScopes'>): 
   return (Object.keys(SCOPE_BY_KIND) as SpaceKind[]).filter(
     (kind) => !grantsScopes(session.grantedScopes, [SCOPE_BY_KIND[kind]], session.did)
   );
+}
+
+/**
+ * The missing spaces a grant would actually move something into: saves only
+ * while they're Skyreader's own (Semble/Margin-backed saves are a public
+ * collection and aren't mirrored), the feed list only while Atmospheric sync is
+ * off (on, it's in the public repo already).
+ */
+export function offerableSpaces(
+  session: Pick<Session, 'did' | 'grantedScopes'>,
+  settings: { pdsSyncEnabled: boolean; backing: { provider: string } }
+): SpaceKind[] {
+  return missingSpaces(session).filter(
+    (kind) =>
+      (kind !== 'saves' || settings.backing.provider === 'skyreader') &&
+      (kind !== 'subscriptions' || !settings.pdsSyncEnabled)
+  );
+}
+
+/**
+ * A sign-in that had to leave a space scope out (the reader's PDS or auth
+ * server refused it) counts as the dialog answered: asking again could only
+ * end the same way. Kept if the reader already answered.
+ */
+export async function noteSpacesRefused(env: Env, did: string): Promise<void> {
+  await env.DB.prepare(
+    'UPDATE users SET spaces_intro_dismissed = 1 WHERE did = ? AND spaces_intro_dismissed IS NULL'
+  )
+    .bind(did)
+    .run();
 }
 
 async function readDismissed(env: Env, did: string): Promise<boolean> {
@@ -85,22 +121,20 @@ export async function handleSpacesIntro(
     readDismissed(env, session.did),
     getUserSettings(env, session.did),
   ]);
-  return json({
-    missing: missingSpaces(session),
-    dismissed,
-    // With Atmospheric sync on, the feed list is already in the public repo and
-    // doesn't move to the space, so the dialog leaves it out.
-    atmosphericSync: settings.pdsSyncEnabled,
-  });
+  return json({ missing: offerableSpaces(session, settings), dismissed });
 }
 
 export interface SpacesStarted {
-  /** The Saved list's pass: started, or already had one. False when it can't move. */
+  /** The Saved list's pass is under way (just started, or already running). */
   saves: boolean;
-  /** The feed list's sync into its space (only while Atmospheric sync is off). */
+  /** The feed list's sync into its space was started (only while Atmospheric sync is off). */
   subscriptions: boolean;
-  /** The highlights' pass. */
+  /** The highlights' pass is under way. */
   highlights: boolean;
+}
+
+function underWay(run: { finishedAt: number | null; stalled: boolean } | null): boolean {
+  return !!run && run.finishedAt === null && !run.stalled;
 }
 
 export async function handleSpacesStart(
@@ -111,34 +145,44 @@ export async function handleSpacesStart(
 ): Promise<Response> {
   const settings = await getUserSettings(env, session.did);
   const started: SpacesStarted = { saves: false, subscriptions: false, highlights: false };
+  const now = Date.now();
 
   // Saves: the whole Saved list, by the paced pass Settings starts. Saves kept
-  // in Semble or Margin aren't mirrored, so nothing moves for those readers.
+  // in Semble or Margin aren't mirrored, so nothing moves for those readers. A
+  // pass that stalled (likely for want of this very grant) starts over; one
+  // that finished is left to the live mirror.
   if (
     settings.backing.provider === 'skyreader' &&
     grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did)
   ) {
-    await startSpacesBackfill(env, session.did, Date.now(), { firstOnly: true });
-    started.saves = true;
+    const current = await spacesBackfillStatus(env, session.did);
+    if (!current || current.stalled) {
+      await startSpacesBackfill(env, session.did, now, {
+        firstOnly: !current,
+        restart: !!current,
+      });
+    }
+    started.saves = underWay(await spacesBackfillStatus(env, session.did));
   }
 
   // The feed list: only while Atmospheric sync is off (on, it goes to the public
-  // repo as before). Due now rather than at the next five-minute turn.
+  // repo as before). Made due now only when it has never gone through, so a
+  // repeated call can't skip the five-minute pacing.
   if (subscriptionTarget(settings, session) === 'space') {
-    await resetSpaceSyncClock(env, session.did);
+    const run = await readSpaceSyncStatus(env, session.did);
+    if (run.lastSuccessAt === null) await resetSpaceSyncClock(env, session.did);
     ctx.waitUntil(
       maybeSyncSubscriptionsSpace(env, session, getSessionIdFromRequest(request) ?? undefined)
     );
-    started.subscriptions = true;
+    started.subscriptions = run.lastSuccessAt === null;
   }
 
-  // Highlights: the first pass, unless one has already run.
+  // Highlights: the first pass, or one that stalled.
   if (sessionMayUseHighlightsSpace(session)) {
-    if (!(await highlightsSyncStatus(env, session.did))) {
-      await requestHighlightsSync(env, session.did);
-    }
-    started.highlights = true;
+    const current = await highlightsSyncStatus(env, session.did);
+    if (!current || current.stalled) await requestHighlightsSync(env, session.did, { now });
+    started.highlights = underWay(await highlightsSyncStatus(env, session.did));
   }
 
-  return json({ started, missing: missingSpaces(session) });
+  return json({ started, missing: offerableSpaces(session, settings) });
 }

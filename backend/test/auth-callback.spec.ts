@@ -2,7 +2,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
 import { storeOAuthState } from '../src/services/oauth';
-import { SAVED_SPACE_SCOPE } from '../src/config/scopes';
+import { SAVED_SPACE_SCOPE, SPACE_SCOPES } from '../src/config/scopes';
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -386,6 +386,40 @@ describe('auth callback after a permission upgrade', () => {
       .bind(TEST_DID)
       .first<{ oauth_features: string }>();
     expect(user?.oauth_features).toBe('semble');
+  });
+
+  it('counts a sign-in that had to ask without a space as the private-backups dialog answered', async () => {
+    const answered = async (scope: string) => {
+      await env.DB.prepare('UPDATE users SET spaces_intro_dismissed = NULL WHERE did = ?')
+        .bind(TEST_DID)
+        .run();
+      const state = `intro-state-${scope.length}`;
+      await storeOAuthState(env, state, {
+        codeVerifier: 'test-code-verifier-value',
+        did: TEST_DID,
+        handle: TEST_HANDLE,
+        pdsUrl: 'https://pds.example.com',
+        authServer: 'https://bsky.social',
+        returnUrl: '/',
+        frontendUrl: env.FRONTEND_URL,
+        scope,
+      });
+      const ctx = createExecutionContext();
+      await worker.fetch(
+        new IncomingRequest(
+          `http://localhost/api/auth/callback?code=test-auth-code&state=${state}&iss=https%3A%2F%2Fbsky.social`
+        ),
+        env,
+        ctx
+      );
+      await waitOnExecutionContext(ctx);
+      const row = await env.DB.prepare('SELECT spaces_intro_dismissed FROM users WHERE did = ?')
+        .bind(TEST_DID)
+        .first<{ spaces_intro_dismissed: number | null }>();
+      return row?.spaces_intro_dismissed;
+    };
+    expect(await answered(['atproto', ...SPACE_SCOPES].join(' '))).toBeNull();
+    expect(await answered(['atproto', ...SPACE_SCOPES.slice(1)].join(' '))).toBe(1);
   });
 
   it('starts the upgrade again without the saved-space when consent refuses it', async () => {

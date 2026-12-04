@@ -3,8 +3,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   markSpacesGrantPending,
+  clearUnsentAnswer,
+  hasUnsentAnswer,
+  joinSpaces,
+  keepUnsentAnswer,
   shouldOfferSpacesIntro,
-  spacesIntroItems,
   spacesStartMessage,
   takeSpacesGrantPending,
   type SpacesStart,
@@ -14,7 +17,7 @@ const none = { saves: false, subscriptions: false, highlights: false };
 
 describe('shouldOfferSpacesIntro', () => {
   it('asks only while a space is missing and the reader has not answered', () => {
-    const intro = { missing: ['saves' as const], dismissed: false, atmosphericSync: false };
+    const intro = { missing: ['saves' as const], dismissed: false };
     expect(shouldOfferSpacesIntro(intro)).toBe(true);
     expect(shouldOfferSpacesIntro({ ...intro, dismissed: true })).toBe(false);
     expect(shouldOfferSpacesIntro({ ...intro, missing: [] })).toBe(false);
@@ -22,10 +25,13 @@ describe('shouldOfferSpacesIntro', () => {
   });
 });
 
-describe('spacesIntroItems', () => {
-  it('leaves the feed list out when Atmospheric sync already keeps it', () => {
-    expect(spacesIntroItems({ atmosphericSync: false })).toBe('saves, feed list and highlights');
-    expect(spacesIntroItems({ atmosphericSync: true })).toBe('saves and highlights');
+describe('joinSpaces', () => {
+  it('names what the grant would move, in a fixed order', () => {
+    expect(joinSpaces(['highlights', 'saves', 'subscriptions'])).toBe(
+      'saves, feed list and highlights'
+    );
+    expect(joinSpaces(['highlights', 'saves'])).toBe('saves and highlights');
+    expect(joinSpaces(['subscriptions'])).toBe('feed list');
   });
 });
 
@@ -65,5 +71,17 @@ describe('grant pending', () => {
     expect(takeSpacesGrantPending('did:plc:b')).toBe(false);
     expect(takeSpacesGrantPending('did:plc:a')).toBe(true);
     expect(takeSpacesGrantPending('did:plc:a')).toBe(false);
+  });
+});
+
+describe('an answer sent while offline', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('is kept for its account until sent', () => {
+    keepUnsentAnswer('did:plc:a');
+    expect(hasUnsentAnswer('did:plc:a')).toBe(true);
+    expect(hasUnsentAnswer('did:plc:b')).toBe(false);
+    clearUnsentAnswer();
+    expect(hasUnsentAnswer('did:plc:a')).toBe(false);
   });
 });
