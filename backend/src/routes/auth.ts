@@ -1,4 +1,4 @@
-import { noteSpacesRefused } from './spaces-intro';
+import { noteSpacesRefused } from '../services/spaces/intro-state';
 import { MCP_AUTHORIZE_PATH } from '../config/mcp';
 import { isSavedSearchEnabled } from '../services/saved-search';
 import type { Env, Session } from '../types';

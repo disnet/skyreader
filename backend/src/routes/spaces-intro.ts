@@ -18,6 +18,9 @@
  */
 
 import type { Env, Session } from '../types';
+import { noteSpacesRefused } from '../services/spaces/intro-state';
+
+export { noteSpacesRefused };
 import { grantsScopes } from '../services/scope-check';
 import { getUserSettings } from './settings';
 import { getSessionIdFromRequest } from '../services/oauth';
@@ -76,19 +79,6 @@ export function offerableSpaces(
       (kind !== 'saves' || settings.backing.provider === 'skyreader') &&
       (kind !== 'subscriptions' || !settings.pdsSyncEnabled)
   );
-}
-
-/**
- * A sign-in that had to leave a space scope out (the reader's PDS or auth
- * server refused it) counts as the dialog answered: asking again could only
- * end the same way. Kept if the reader already answered.
- */
-export async function noteSpacesRefused(env: Env, did: string): Promise<void> {
-  await env.DB.prepare(
-    'UPDATE users SET spaces_intro_dismissed = 1 WHERE did = ? AND spaces_intro_dismissed IS NULL'
-  )
-    .bind(did)
-    .run();
 }
 
 async function readDismissed(env: Env, did: string): Promise<boolean> {
