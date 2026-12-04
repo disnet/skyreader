@@ -1,0 +1,82 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.highlight.meta",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Skyreader's own state for one highlight: a sidecar to the at.margin.note with the same record key in the same repo or space. The note is the highlight (the passage, the note on it, its tags); this holds what only Skyreader needs.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["highlightId", "subject"],
+        "properties": {
+          "highlightId": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "The highlight's id in Skyreader."
+          },
+          "subject": {
+            "type": "ref",
+            "ref": "#subject"
+          },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Every tag on the highlight. The note carries the first ten that fit Margin's limits."
+          },
+          "passage": {
+            "type": "string",
+            "description": "The passage as it reads, a line per paragraph or list item, where that differs from the selector's exact text."
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The page, as Skyreader stamped it on the highlight."
+          },
+          "sourceTitle": { "type": "string", "description": "The page's title, in full." },
+          "pinnedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the reader pinned the highlight."
+          },
+          "lastReviewedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the highlight last came up in the review deck."
+          },
+          "rereadAt": {
+            "type": "array",
+            "items": { "type": "string", "format": "datetime" },
+            "description": "When the reader marked it again on a later reading."
+          },
+          "reviewIntent": {
+            "type": "string",
+            "knownValues": ["soon", "later", "someday", "never"],
+            "description": "How often the reader wants it back in the review deck."
+          },
+          "marginUri": {
+            "type": "string",
+            "description": "The public at.margin.note this highlight was published as, if any."
+          },
+          "marginRkey": { "type": "string" },
+          "marginNote": {
+            "type": "string",
+            "description": "The note as that public record was last known to hold it."
+          },
+          "extra": {
+            "type": "string",
+            "description": "Any other fields the highlight carries, as canonical JSON."
+          }
+        }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "description": "The item in Skyreader the highlight is filed under.",
+      "required": ["itemKey", "itemType"],
+      "properties": {
+        "itemKey": { "type": "string" },
+        "itemType": { "type": "string" }
+      }
+    }
+  }
+}

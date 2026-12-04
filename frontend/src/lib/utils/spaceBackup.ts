@@ -193,3 +193,106 @@ export function subscriptionsSpaceLine(
       return { text: "Backing up didn't work last time.", action: 'Try again' };
   }
 }
+
+/**
+ * The private highlights space (docs/plans/SPACES_HIGHLIGHTS.md): each highlight
+ * as a Margin note in the reader's own space, kept two ways. From
+ * `/api/spaces/highlights`.
+ */
+export interface HighlightsSpaceSync {
+  phase: 'scan_notes' | 'scan_meta' | 'reconcile';
+  written: number;
+  deleted: number;
+  imported: number;
+  pulled: number;
+  removed: number;
+  startedAt: number;
+  finishedAt: number | null;
+  syncedAt: number | null;
+  nextRunAt: number;
+  stalled: boolean;
+  lastError: string | null;
+}
+
+export interface HighlightsSpace {
+  sync: HighlightsSpaceSync | null;
+  /** highlights that can go to the space (on a page with a web address) */
+  total: number;
+  /** of those, how many the space holds */
+  backedUp: number;
+  /** highlights with no web address to point at: uploads, some feed items */
+  excluded: number;
+  scopeGranted: boolean;
+}
+
+function highlights(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? 'highlight' : 'highlights'}`;
+}
+
+/** The Settings line for it. `refused`: as for `spaceBackupLine`. */
+export function highlightsSpaceLine(
+  space: HighlightsSpace,
+  now = new Date(),
+  refused = false
+): SpaceBackupLine {
+  const line = highlightsStatusLine(space, now, refused);
+  if (space.excluded > 0 && space.scopeGranted && space.sync?.lastError !== 'unsupported') {
+    const n = space.excluded;
+    line.text += ` ${highlights(n)} on uploaded files or pages with no web address ${n === 1 ? "isn't" : "aren't"} included.`;
+  }
+  return line;
+}
+
+function highlightsStatusLine(
+  space: HighlightsSpace,
+  now: Date,
+  refused: boolean
+): SpaceBackupLine {
+  const { sync, total, backedUp, scopeGranted } = space;
+  if (!scopeGranted) {
+    return refused
+      ? { text: "Your PDS doesn't support private backups yet.", action: 'Try again', grant: true }
+      : {
+          text: 'Skyreader needs your permission to keep this backup.',
+          action: 'Allow',
+          grant: true,
+        };
+  }
+  if (sync?.lastError === 'unsupported') {
+    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+  }
+  const running = sync && sync.finishedAt === null && !sync.stalled;
+  if (running) {
+    const next = new Date(sync.nextRunAt);
+    const waiting = next.getTime() - now.getTime() > 60_000;
+    const resume = waiting ? ` around ${formatResumeAt(next, now)}` : ' shortly';
+    if (sync.lastError) {
+      return { text: `Backing up hit an error. Trying again${resume}.`, action: null };
+    }
+    const counted = `Backing up: ${backedUp.toLocaleString()} of ${highlights(total)}.`;
+    return {
+      text: waiting ? `${counted} Continues around ${formatResumeAt(next, now)}.` : counted,
+      action: null,
+    };
+  }
+  if (sync?.stalled) {
+    return { text: 'Backing up stopped after repeated errors.', action: 'Try again' };
+  }
+  if (total === 0) {
+    return {
+      text: 'Nothing to back up yet. Your highlights will be backed up as you make them.',
+      action: null,
+    };
+  }
+  if (backedUp >= total) {
+    return {
+      text:
+        total === 1 ? 'Your highlight is backed up.' : `All ${highlights(total)} are backed up.`,
+      action: 'Check for changes',
+    };
+  }
+  return {
+    text: `${backedUp.toLocaleString()} of ${highlights(total)} backed up.`,
+    action: 'Back up the rest',
+  };
+}

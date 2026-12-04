@@ -90,7 +90,7 @@ function decodeValue(kind: FieldKind, value: unknown, field: string): Json {
 // string (and the record the same CID) whatever order its keys arrived in. A
 // non-finite number has no JSON form (JSON.stringify writes null, which wouldn't
 // decode back), so it throws.
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (typeof value === 'number' && !Number.isFinite(value)) {
     throw new TypeError(`archive row: ${value} has no JSON form`);
   }

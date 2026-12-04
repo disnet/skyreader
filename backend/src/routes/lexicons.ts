@@ -7,6 +7,8 @@ import feedSaved from '../../../lexicons/app/skyreader/feed/saved.json';
 import spaceSavedAccess from '../../../lexicons/app/skyreader/space/savedAccess.json';
 import spaceSaved from '../../../lexicons/app/skyreader/space/saved.json';
 import spaceSubscriptions from '../../../lexicons/app/skyreader/space/subscriptions.json';
+import spaceHighlights from '../../../lexicons/app/skyreader/space/highlights.json';
+import highlightMeta from '../../../lexicons/app/skyreader/highlight/meta.json';
 import authFull from '../../../lexicons/app/skyreader/authFull.json';
 
 const lexicons: Record<string, object> = {
@@ -28,6 +30,11 @@ const lexicons: Record<string, object> = {
   // The subscriptions space's declaration: the feed list kept privately for a
   // reader with Atmospheric sync off (SUBSCRIPTIONS_SPACE_SCOPE).
   'app/skyreader/space/subscriptions.json': spaceSubscriptions,
+  // The highlights space's declaration (HIGHLIGHTS_SPACE_SCOPE), and the sidecar
+  // record Skyreader keeps beside each highlight's Margin note there. See
+  // docs/plans/SPACES_HIGHLIGHTS.md.
+  'app/skyreader/space/highlights.json': spaceHighlights,
+  'app/skyreader/highlight/meta.json': highlightMeta,
 };
 
 export function handleLexicon(request: Request): Response {

@@ -554,6 +554,19 @@ space/subscriptions.json    - the subscriptions space's declaration (collection
                               two ways, with removals told apart by
                               spaces_subscription_state and mass removals held back.
 
+space/highlights.json       - the highlights space's declaration (collections
+                              at.margin.note, highlight.meta). Each highlight
+                              is Margin's own note there plus Skyreader's
+                              sidecar under the same derived TID key, kept two
+                              ways by services/spaces/highlights-sync.ts (paced
+                              passes; spaces_highlight_state /
+                              spaces_highlight_runs). See
+                              docs/plans/SPACES_HIGHLIGHTS.md.
+
+highlight/meta.json         - that sidecar: highlightId, the item it's filed under,
+                              pins, review state, full tags, Margin linkage,
+                              and `extra` for fields it doesn't name yet.
+
 space/savedAccess.json      - permission-set lexicon naming the space access an
                               OAuth client would request as
                               `include:app.skyreader.space.savedAccess`.

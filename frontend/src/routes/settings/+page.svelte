@@ -64,6 +64,7 @@
   } from '$lib/types';
   import { integrationLabel } from '$lib/types';
   import SpaceBackupStatus from '$lib/components/library/SpaceBackupStatus.svelte';
+  import HighlightsSpaceStatus from '$lib/components/library/HighlightsSpaceStatus.svelte';
 
   $effect(() => {
     viewTitleStore.set('Settings');
@@ -1413,15 +1414,27 @@
       <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
            because a reader with a Margin library and no Skyreader highlights has
            no Review entry in the nav to find the deck's gear behind. -->
-      <div class="panel">
+      <div class="panel" id="highlights">
         <div class="panel-head">
           <h3>Highlights</h3>
           <p class="row-desc">
-            Your highlights are private to Skyreader. Saving one to Margin publishes that note to
-            your public PDS.
+            Your highlights are private. Saving one to Margin publishes that note to your public
+            PDS.
             {@render docsLink('highlights')}
           </p>
         </div>
+        {#if auth.user}
+          <div class="row">
+            <div class="row-text">
+              <span class="row-label">Private Atmospheric backup</span>
+              <span class="row-desc">
+                Where your PDS supports it, your highlights and notes are also kept in a private
+                space only you, and apps you allow, can read. Edits made there come back here.
+              </span>
+              <HighlightsSpaceStatus returnUrl="/settings#highlights" />
+            </div>
+          </div>
+        {/if}
         <div class="row">
           <SettingToggle
             label="Show community highlights"

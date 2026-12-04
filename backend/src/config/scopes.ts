@@ -10,6 +10,10 @@ import {
   USERINPUT_AUTH_BASIC,
 } from './external-permission-sets';
 import {
+  HIGHLIGHT_META_COLLECTION,
+  HIGHLIGHTS_SPACE_SKEY,
+  HIGHLIGHTS_SPACE_TYPE,
+  MARGIN_NOTE_COLLECTION,
   SAVED_COLLECTION,
   SAVED_SPACE_SKEY,
   SAVED_SPACE_TYPE,
@@ -318,8 +322,16 @@ export const SAVED_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_S
  */
 export const SUBSCRIPTIONS_SPACE_SCOPE = `space:${SUBSCRIPTIONS_SPACE_TYPE}?skey=${SUBSCRIPTIONS_SPACE_SKEY}&collection=${SUBSCRIPTIONS_COLLECTION}&manage=create`;
 
+/**
+ * The highlights space: each highlight as a Margin note, plus Skyreader's sidecar
+ * (services/spaces/highlights-sync.ts). Same shape and fallbacks as
+ * SAVED_SPACE_SCOPE, with two collections; its declaration is
+ * `lexicons/app/skyreader/space/highlights.json`.
+ */
+export const HIGHLIGHTS_SPACE_SCOPE = `space:${HIGHLIGHTS_SPACE_TYPE}?skey=${HIGHLIGHTS_SPACE_SKEY}&collection=${MARGIN_NOTE_COLLECTION}&collection=${HIGHLIGHT_META_COLLECTION}&manage=create`;
+
 /** Every space scope sign-in asks for. A refused sign-in drops them all together. */
-export const SPACE_SCOPES = [SAVED_SPACE_SCOPE, SUBSCRIPTIONS_SPACE_SCOPE];
+export const SPACE_SCOPES = [SAVED_SPACE_SCOPE, SUBSCRIPTIONS_SPACE_SCOPE, HIGHLIGHTS_SPACE_SCOPE];
 
 // Skyreader's own collections, granular form. The permission set expands to
 // exactly these (kept in sync by test/oauth-scopes.spec.ts).

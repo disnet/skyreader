@@ -72,6 +72,9 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   With it off, a reader who granted the subscriptions space scope gets their feed list in a
   **private** subscriptions space instead (two-way, `services/spaces/subscription-store.ts`): call
   that the private Atmospheric backup of the feed list, never public.
+  Highlights and notes get the same kind of **private Atmospheric backup** in their own space
+  (`services/spaces/highlights-sync.ts`): private, two ways, and only for highlights on a page with
+  a web address. Publishing a highlight to Margin is still the only way one becomes public.
   The one way a save becomes _public_ is **external backing**: turning on a Semble or Margin backup
   engine makes the user's whole Saved list _be_ a public foreign collection (see
   [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)). So in copy: saves are private
@@ -306,5 +309,10 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
 - `space/savedAccess.json` - Permission set for that space (not requested by OAuth)
 - `space/subscriptions.json` - The subscriptions space's declaration: the feed list, kept privately
   (and two ways) for a reader with Atmospheric sync off. See `backend/src/services/spaces/subscription-store.ts`
+- `space/highlights.json` - The highlights space's declaration: each highlight as Margin's own
+  `at.margin.note` plus Skyreader's sidecar, kept privately and two ways. See
+  [the plan](docs/plans/SPACES_HIGHLIGHTS.md)
+- `highlight/meta.json` - That sidecar (`app.skyreader.highlight.meta`, same rkey as the note): pins,
+  review state, the full tag list, and the item the highlight is filed under
 
 Records are synced bidirectionally between the app and user's PDS.
