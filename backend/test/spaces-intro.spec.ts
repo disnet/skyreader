@@ -228,6 +228,33 @@ describe('POST /api/spaces/start', () => {
     expect(sent.map((m) => m.type)).toEqual(['spaces.backfill']);
   });
 
+  it('runs a finished pass again when it left saves out', async () => {
+    await env.DB.prepare('DELETE FROM saved_articles WHERE user_did = ?').bind(DID).run();
+    await env.DB.prepare(
+      `INSERT INTO spaces_backfill_runs (user_did, token, next_run_at, started_at, finished_at)
+       VALUES (?, 'old', 0, 0, 1)`
+    )
+      .bind(DID)
+      .run();
+    // A save that was in a Semble collection when the pass ran, native since.
+    await env.DB.prepare(
+      `INSERT INTO saved_articles (user_did, rkey, url, source, saved_at, created_at, record_uri)
+       VALUES (?, 'rkshort', 'https://a.test/short', 'url', 1, 1, ?)`
+    )
+      .bind(DID, `at://${DID}/app.skyreader.feed.saved/rkshort`)
+      .run();
+    const res = await handleSpacesStart(
+      req('POST', '/api/spaces/start'),
+      env,
+      sessionWith(ALL),
+      ctx
+    );
+    await env.DB.prepare('DELETE FROM saved_articles WHERE user_did = ?').bind(DID).run();
+    const body = (await res.json()) as { started: Record<string, boolean> };
+    expect(body.started.saves).toBe(true);
+    expect(sent.map((m) => m.type)).toContain('spaces.backfill');
+  });
+
   it('makes a feed list that never went through due now, and only that', async () => {
     await env.DB.prepare(
       `INSERT INTO spaces_subscription_runs (user_did, last_run_at, status) VALUES (?, ?, 'failed')`

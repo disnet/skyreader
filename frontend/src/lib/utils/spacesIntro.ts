@@ -30,6 +30,18 @@ export interface SpacesChoices {
 export const RECOMMENDED_CHOICES: SpacesChoices = { feedList: 'private', saves: 'private' };
 const KEEP_AS_IS: SpacesChoices = { feedList: 'public', saves: 'public' };
 
+/**
+ * The dialog opens on what the reader has now: a switch is theirs to make, with
+ * the private backup marked as recommended beside it.
+ */
+export function currentChoices(intro: SpacesIntro): SpacesChoices {
+  const current = publicChoices(intro);
+  return {
+    feedList: current.feedList ? 'public' : 'private',
+    saves: current.saves ? 'public' : 'private',
+  };
+}
+
 /** The public choices the reader has today, which the dialog offers to switch. */
 export function publicChoices(intro: SpacesIntro): { feedList: boolean; saves: boolean } {
   return { feedList: intro.atmosphericSync, saves: intro.backingProvider !== 'skyreader' };
@@ -66,7 +78,7 @@ export function switchedToPrivate(intro: SpacesIntro, choices: SpacesChoices): S
 export function switchedMessage(kinds: SpaceKind[], providerName: string): string | null {
   const parts: string[] = [];
   if (kinds.includes('saves')) {
-    parts.push(`New saves stay private now; ${providerName} keeps what it already has.`);
+    parts.push(`Your saves aren’t linked to ${providerName} now; it keeps what it already has.`);
   }
   if (kinds.includes('subscriptions')) {
     parts.push('Your feed list no longer syncs publicly; what’s already on your account stays.');
@@ -104,16 +116,8 @@ export function joinSpaces(kinds: SpaceKind[]): string {
 }
 
 /** The toast once back from allowing, or null to say nothing (the reader said no). */
-export function spacesStartMessage(
-  result: SpacesStart | null,
-  refused: boolean,
-  switched: SpaceKind[] = []
-): string | null {
-  // Saves just unlinked from Semble/Margin aren't named: the ones made while
-  // linked stay in that collection, and only new ones get the private backup.
-  const started = result
-    ? ORDER.filter((k) => result.started[k] && !(k === 'saves' && switched.includes('saves')))
-    : [];
+export function spacesStartMessage(result: SpacesStart | null, refused: boolean): string | null {
+  const started = result ? ORDER.filter((k) => result.started[k]) : [];
   if (started.length > 0) {
     return `Private backup on. Your ${joinSpaces(started)} will copy over in the background.`;
   }

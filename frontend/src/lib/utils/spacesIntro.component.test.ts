@@ -8,6 +8,7 @@ import {
   joinSpaces,
   keepUnsentAnswer,
   RECOMMENDED_CHOICES,
+  currentChoices,
   shouldOfferSpacesIntro,
   spacesToGrant,
   switchedMessage,
@@ -83,19 +84,17 @@ describe('switchedToPrivate', () => {
       'Your feed list no longer syncs publicly; what’s already on your account stays.'
     );
     expect(switchedMessage(['saves'], 'Semble')).toBe(
-      'New saves stay private now; Semble keeps what it already has.'
+      'Your saves aren’t linked to Semble now; it keeps what it already has.'
     );
     expect(switchedMessage([], 'Semble')).toBeNull();
   });
 
-  it('leaves just-unlinked saves out of the copy-over message', () => {
-    const result = {
-      started: { saves: true, subscriptions: true, highlights: false },
-      missing: [],
-    };
-    expect(spacesStartMessage(result, false, ['saves'])).toBe(
-      'Private backup on. Your feed list will copy over in the background.'
-    );
+  it('opens on what the reader has now', () => {
+    expect(currentChoices({ ...base, atmosphericSync: true, backingProvider: 'semble' })).toEqual({
+      feedList: 'public',
+      saves: 'public',
+    });
+    expect(currentChoices(base)).toEqual({ feedList: 'private', saves: 'private' });
   });
 });
 

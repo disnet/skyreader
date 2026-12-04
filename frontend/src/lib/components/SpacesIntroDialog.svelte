@@ -20,6 +20,7 @@
   import { integrationLabel } from '$lib/types';
   import {
     RECOMMENDED_CHOICES,
+    currentChoices,
     publicChoices,
     spacesToGrant,
     switchedMessage,
@@ -43,6 +44,7 @@
   let choices = $state<SpacesChoices>({ ...RECOMMENDED_CHOICES });
   const current = $derived(intro ? publicChoices(intro) : { feedList: false, saves: false });
   const toGrant = $derived(intro ? spacesToGrant(intro, choices) : []);
+  const switching = $derived(intro ? switchedToPrivate(intro, choices).length > 0 : false);
   const backingName = $derived(
     intro && intro.backingProvider !== 'skyreader' ? integrationLabel(intro.backingProvider) : ''
   );
@@ -85,7 +87,7 @@
     if (get(page).url.pathname.startsWith('/auth')) return;
     const next = await api.spacesIntro();
     if (auth.user?.did !== did) return;
-    choices = { ...RECOMMENDED_CHOICES };
+    choices = next ? currentChoices(next) : { ...RECOMMENDED_CHOICES };
     intro = next;
     open = shouldOfferSpacesIntro(next);
   }
@@ -143,7 +145,7 @@
     const result = await api.startSpaces().catch(() => null);
     const message = [
       switchedMessage(switched, providerName),
-      spacesStartMessage(result, refused && switched.length === 0, switched),
+      spacesStartMessage(result, refused && switched.length === 0),
     ]
       .filter(Boolean)
       .join(' ');
@@ -180,10 +182,7 @@
       if (switches.length > 0) {
         // Nothing to grant: the backups can start now.
         const result = await api.startSpaces().catch(() => null);
-        const message = [
-          switchedMessage(switches, backingName),
-          spacesStartMessage(result, false, switches),
-        ]
+        const message = [switchedMessage(switches, backingName), spacesStartMessage(result, false)]
           .filter(Boolean)
           .join(' ');
         if (message) toast('success', message);
@@ -231,7 +230,9 @@
             <input type="radio" value="public" bind:group={choices.feedList} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Keep it public</span>
+              <span class="option-name"
+                >Keep it public <span class="tag muted-tag">Current</span></span
+              >
             </span>
           </label>
         </fieldset>
@@ -247,8 +248,8 @@
             <span class="option-text">
               <span class="option-name">Private backup <span class="tag">Recommended</span></span>
               <span class="option-meta">
-                New saves stay private and get the private backup. The {backingName} collection keeps
-                what it has.
+                Your saves, the ones in {backingName} included, get the private backup, and new ones stay
+                private. The {backingName} collection keeps what it has.
               </span>
             </span>
           </label>
@@ -256,7 +257,9 @@
             <input type="radio" value="public" bind:group={choices.saves} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Keep them in {backingName}</span>
+              <span class="option-name"
+                >Keep them in {backingName} <span class="tag muted-tag">Current</span></span
+              >
             </span>
           </label>
         </fieldset>
@@ -280,7 +283,13 @@
       disabled={answering || auth.grantingPermissions}
       onclick={() => answer(true)}
     >
-      {auth.grantingPermissions ? 'Opening…' : toGrant.length > 0 ? 'Allow' : 'Save'}
+      {auth.grantingPermissions
+        ? 'Opening…'
+        : toGrant.length > 0
+          ? 'Allow'
+          : switching
+            ? 'Save'
+            : 'Done'}
     </button>
   {/snippet}
 </Modal>
@@ -406,6 +415,10 @@
     color: var(--color-primary);
     font-size: 0.75rem;
     font-weight: 600;
+  }
+
+  .muted-tag {
+    color: var(--color-text-secondary);
   }
 
   @media (prefers-reduced-motion: reduce) {

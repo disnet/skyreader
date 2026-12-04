@@ -105,13 +105,15 @@ test('shows the public choices with the private backup recommended, and switches
   const saves = d.getByRole('group', { name: 'Your saves' });
   await expect(feedList).toContainText('Now: public, through Atmospheric sync');
   await expect(saves).toContainText('Now: public, as a collection in Semble');
-  // Recommended and picked by default.
-  await expect(feedList.getByRole('radio', { name: /Private backup/ })).toBeChecked();
-  await expect(saves.getByRole('radio', { name: /Private backup/ })).toBeChecked();
+  // It opens on what the reader has now, with the private backup recommended.
+  await expect(feedList.getByRole('radio', { name: /Keep it public/ })).toBeChecked();
+  await expect(saves.getByRole('radio', { name: /Keep them in Semble/ })).toBeChecked();
   await expect(feedList).toContainText('Recommended');
+  await expect(feedList).toContainText('Current');
+  await expect(d.getByRole('button', { name: 'Done' })).toBeVisible();
 
   // Keep the saves where they are; move the feed list.
-  await saves.getByText('Keep them in Semble').click();
+  await feedList.getByText('Private backup').click();
   await d.getByRole('button', { name: 'Save' }).click();
 
   await expect(
@@ -166,6 +168,10 @@ for (const granted of [true, false]) {
 
     await authedPage.goto('/home');
     await expect(dialog(authedPage)).toBeVisible({ timeout: 15_000 });
+    await dialog(authedPage)
+      .getByRole('group', { name: 'Your feed list' })
+      .getByText('Private backup')
+      .click();
     // Nothing changes before the grant.
     await dialog(authedPage).getByRole('button', { name: 'Allow' }).click();
     expect(settingsWrites).toEqual([]);

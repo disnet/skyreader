@@ -2,6 +2,10 @@ import { resetSpaceSyncClock } from '../services/spaces/subscription-store';
 import type { Env } from '../types';
 import { getSessionFromRequest } from '../services/oauth';
 import { clearBackingCopy } from '../services/backing/enable';
+import { nativeRecordUris } from '../services/backing/native-uris';
+import { grantsScopes } from '../services/scope-check';
+import { SAVED_SPACE_SCOPE } from '../config/scopes';
+import { log, serializeError } from '../utils/logger';
 
 /**
  * Which engine backs the user's saves (external-backed saves, one per account).
@@ -405,6 +409,9 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
           ),
           env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
           ...clearBackingCopy(env, session.did),
+          // After the upsert: unbacked now, the saves made while backed get a
+          // record uri of their own (it checks the stored backing).
+          nativeRecordUris(env, session.did),
         ]
       : visitOnly
         ? visitWrite
@@ -413,6 +420,21 @@ export async function handleUpdateSettings(request: Request, env: Env): Promise<
     // Turning Atmospheric sync off moves the feed list's records to the private
     // space (when granted): let the next load start that sync straight away.
     if (body.pdsSyncEnabled === false) await resetSpaceSyncClock(env, session.did);
+    // Unlinked here rather than through POST /api/saved/backing: the same
+    // private backup pass brings the Saved list in. Loaded lazily, as the
+    // backfill's imports would make a cycle through this module.
+    if (
+      backingChanged &&
+      backingValue === 'skyreader' &&
+      grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did)
+    ) {
+      try {
+        const { startSpacesBackfill } = await import('../services/spaces/backfill');
+        await startSpacesBackfill(env, session.did, Date.now(), { restart: true });
+      } catch (error) {
+        log.warn('spaces.backfill_start_failed', { did: session.did, ...serializeError(error) });
+      }
+    }
 
     // Fetch the updated settings
     const row = await env.DB.prepare(`SELECT * FROM user_settings WHERE user_did = ?`)

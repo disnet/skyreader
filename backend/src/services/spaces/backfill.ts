@@ -48,6 +48,7 @@ import {
   noteRetracted,
   resolveSavedSpace,
 } from './mirror';
+import { nativeRecordUris } from '../backing/native-uris';
 
 /** Points a pass may spend an hour: half the reference PDS's daily space budget, spread evenly. */
 export const BACKFILL_POINTS_PER_HOUR = (35_000 * 0.5) / 24;
@@ -164,6 +165,10 @@ export async function startSpacesBackfill(
     const live = run.finished_at === null && !run.stalled && run.next_run_at > now - STALE_RUN_MS;
     if (live || run.finished_at !== null || run.stalled) return { started: false };
   }
+  // A full pass: saves left from a Semble or Margin backup, now native, join
+  // it. Only here, not on every save's start check, as it scans the reader's
+  // saves.
+  if (restart) await nativeRecordUris(env, did).run();
   const token = crypto.randomUUID();
   // The mirror state is kept: it's what tells the next scan which records
   // Skyreader wrote (and which ones another app did). `synced_at` is kept too.
@@ -246,15 +251,17 @@ export async function spacesBackfillStatus(
 /**
  * How many of the reader's mirrored saves the space holds, as far as Skyreader
  * knows (a record there, current or not), out of how many it should. Backed
- * saves (record_uri NULL) are never mirrored, so they count toward neither.
+ * saves (record_uri NULL) are never mirrored, so they count toward neither;
+ * unlinking gives them a record uri (disableBacking), so `excluded` is only
+ * ever non-zero while the Saved list is backed.
  */
 export async function spacesBackupCounts(
   env: Env,
   did: string
 ): Promise<{ total: number; backedUp: number; excluded: number }> {
-  // Only saves with a record uri become space records. The rest are saves left
-  // behind by a Semble or Margin backup that was turned off; Settings says so
-  // rather than counting them as backed up or as waiting. Uploaded PDFs and
+  // Only saves with a record uri become space records. The rest are saves held
+  // in a Semble or Margin collection; Settings says so rather than counting
+  // them as backed up or as waiting. Uploaded PDFs and
   // EPUBs never leave Skyreader, so they count as neither.
   const row = await env.DB.prepare(
     `SELECT SUM(CASE WHEN s.record_uri IS NOT NULL THEN 1 ELSE 0 END) AS total,

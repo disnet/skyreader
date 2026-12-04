@@ -15,6 +15,7 @@ import { serializeBacking, type SaveBacking } from '../../routes/settings';
 import { BackingWriteError, createCollection, createMember, listCollectionNames } from './write';
 import { pollBackedMembership, extractMissingBackedContent } from './sync';
 import type { BackingProviderName } from './read';
+import { nativeRecordUris } from './native-uris';
 
 const DEFAULT_COLLECTION_NAME = 'Skyreader Queue';
 
@@ -122,7 +123,8 @@ export async function enableBacking(
 /**
  * Turn off backing. Reverts to the native engine and CLEARS the local membership
  * snapshot + tombstones (the saved_articles enrichment rows remain — they're the
- * canonical saves and the native read path serves them). The foreign collection and
+ * canonical saves and the native read path serves them — and become native
+ * saves, record uri and all). The foreign collection and
  * its cards/notes are the user's data and are never touched.
  */
 export async function disableBacking(env: Env, session: Session): Promise<void> {
@@ -138,6 +140,10 @@ export async function disableBacking(env: Env, session: Session): Promise<void> 
     env.DB.prepare(`DELETE FROM backed_skipped_links WHERE user_did = ?`).bind(session.did),
     // A background copy still going would carry on into the next collection.
     ...clearBackingCopy(env, session.did),
+    // Native again, the saves made while backed get a record uri of their own,
+    // so the private backup takes them in like any other. After the settings
+    // update above, which the statement checks.
+    nativeRecordUris(env, session.did),
   ]);
 }
 

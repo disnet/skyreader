@@ -30,7 +30,11 @@ import {
   SAVED_SPACE_SCOPE,
   SUBSCRIPTIONS_SPACE_SCOPE,
 } from '../config/scopes';
-import { spacesBackfillStatus, startSpacesBackfill } from '../services/spaces/backfill';
+import {
+  spacesBackfillStatus,
+  spacesBackupCounts,
+  startSpacesBackfill,
+} from '../services/spaces/backfill';
 import {
   readSpaceSyncStatus,
   resetSpaceSyncClock,
@@ -152,13 +156,20 @@ export async function handleSpacesStart(
   // Saves: the whole Saved list, by the paced pass Settings starts. Saves kept
   // in Semble or Margin aren't mirrored, so nothing moves for those readers. A
   // pass that stalled (likely for want of this very grant) starts over; one
-  // that finished is left to the live mirror.
+  // that finished is left to the live mirror unless it left saves out.
   if (
     settings.backing.provider === 'skyreader' &&
     grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did)
   ) {
     const current = await spacesBackfillStatus(env, session.did);
-    if (!current || current.stalled) {
+    // A pass that finished short (saves it never saw, like ones that were in a
+    // Semble/Margin collection then) is run again too.
+    let short = false;
+    if (current && current.finishedAt !== null && !current.stalled) {
+      const counts = await spacesBackupCounts(env, session.did);
+      short = counts.backedUp < counts.total;
+    }
+    if (!current || current.stalled || short) {
       await startSpacesBackfill(env, session.did, now, {
         firstOnly: !current,
         restart: !!current,
