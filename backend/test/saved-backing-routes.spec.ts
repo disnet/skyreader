@@ -4,7 +4,7 @@ import worker from '../src/index';
 import * as write from '../src/services/backing/write';
 import * as read from '../src/services/backing/read';
 import * as sync from '../src/services/backing/sync';
-import { GRANULAR_SCOPES, SEMBLE_SCOPES } from '../src/config/scopes';
+import { GRANULAR_SCOPES, SAVED_SPACE_SCOPE, SEMBLE_SCOPES } from '../src/config/scopes';
 
 // Route-level coverage for /api/saved/backing (enable/disable/exportBatch) and the
 // backing-aware branches of POST/DELETE /api/saved. The pure service logic is
@@ -161,6 +161,64 @@ describe('POST /api/saved/backing — disable + exportBatch', () => {
       .bind(DID)
       .first<{ n: number }>();
     expect(mem?.n).toBe(0);
+  });
+
+  it('disable gives backed saves a record of their own and starts the private backup', async () => {
+    await reset(`${FULL_SCOPES} ${SAVED_SPACE_SCOPE}`);
+    await setBackingRow(`semble:${COLLECTION}`);
+    await env.DB.prepare(
+      `INSERT INTO saved_articles (user_did, rkey, url, source, saved_at, created_at)
+       VALUES (?, 'rkbacked', 'https://a.test/backed', 'url', 100, 100)`
+    )
+      .bind(DID)
+      .run();
+    const sendBatch = vi.spyOn(env.JOBS, 'sendBatch').mockResolvedValue();
+
+    const { status } = await call(post('/api/saved/backing', { action: 'disable' }));
+    expect(status).toBe(200);
+    const row = await env.DB.prepare(
+      'SELECT record_uri FROM saved_articles WHERE user_did = ? AND rkey = ?'
+    )
+      .bind(DID, 'rkbacked')
+      .first<{ record_uri: string | null }>();
+    expect(row?.record_uri).toBe(`at://${DID}/app.skyreader.feed.saved/rkbacked`);
+    const types = sendBatch.mock.calls.flatMap(([messages]) =>
+      [...messages].map((m) => (m.body as { type: string }).type)
+    );
+    expect(types).toContain('spaces.backfill');
+    await env.DB.prepare('DELETE FROM spaces_backfill_runs WHERE user_did = ?').bind(DID).run();
+  });
+
+  it('unlinking through settings does the same, and a backed row written late joins the next pass', async () => {
+    await reset(`${FULL_SCOPES} ${SAVED_SPACE_SCOPE}`);
+    await setBackingRow(`semble:${COLLECTION}`);
+    const insert = (rkey: string) =>
+      env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, url, source, saved_at, created_at)
+         VALUES (?, ?, ?, 'url', 100, 100)`
+      )
+        .bind(DID, rkey, `https://a.test/${rkey}`)
+        .run();
+    await insert('rkset');
+    const sendBatch = vi.spyOn(env.JOBS, 'sendBatch').mockResolvedValue();
+    const res = await call(post('/api/settings', { backing: { provider: 'skyreader' } }, 'PUT'));
+    expect(res.status).toBe(200);
+    // A backed write that read the settings before the unlink lands after it.
+    await insert('rklate');
+    const { startSpacesBackfill } = await import('../src/services/spaces/backfill');
+    await startSpacesBackfill(env, DID, Date.now(), { restart: true });
+
+    const rows = await env.DB.prepare(
+      'SELECT rkey, record_uri FROM saved_articles WHERE user_did = ? ORDER BY rkey'
+    )
+      .bind(DID)
+      .all<{ rkey: string; record_uri: string | null }>();
+    expect(rows.results.map((r) => r.record_uri)).toEqual([
+      `at://${DID}/app.skyreader.feed.saved/rklate`,
+      `at://${DID}/app.skyreader.feed.saved/rkset`,
+    ]);
+    expect(sendBatch).toHaveBeenCalled();
+    await env.DB.prepare('DELETE FROM spaces_backfill_runs WHERE user_did = ?').bind(DID).run();
   });
 
   it('exportBatch returns 409 when backing is not enabled', async () => {

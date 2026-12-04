@@ -26,7 +26,7 @@ export interface SpaceBackup {
   total: number;
   /** of those, how many the space holds */
   backedUp: number;
-  /** saves never backed up: left by a Semble/Margin backup that was turned off */
+  /** saves held in a Semble/Margin collection, which the private space skips (0 once unlinked) */
   excluded: number;
   /** whether this sign-in may write to the space at all */
   scopeGranted: boolean;

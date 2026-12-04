@@ -73,6 +73,9 @@ import {
 import { log, serializeError } from '../utils/logger';
 import { reportError } from '../observability/sentry';
 import { mirrorDeleteFromSpace, mirrorSaveToSpace } from '../services/spaces/mirror';
+import { startSpacesBackfill } from '../services/spaces/backfill';
+import { grantsScopes } from '../services/scope-check';
+import { SAVED_SPACE_SCOPE } from '../config/scopes';
 
 const COLLECTION = 'app.skyreader.feed.saved';
 
@@ -1011,6 +1014,17 @@ export async function handleSetBacking(request: Request, env: Env): Promise<Resp
   try {
     if (body.action === 'disable') {
       await disableBacking(env, session);
+      // The saves it held are native now, and none of them is in the private
+      // space yet: a new pass brings the whole Saved list in (an earlier pass
+      // that finished saw none of them).
+      // The unlink has landed either way, so a failure here is only logged.
+      if (grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did)) {
+        try {
+          await startSpacesBackfill(env, session.did, Date.now(), { restart: true });
+        } catch (error) {
+          log.warn('spaces.backfill_start_failed', { did: session.did, ...serializeError(error) });
+        }
+      }
       return new Response(JSON.stringify({ backing: { provider: 'skyreader' } }), {
         headers: { 'Content-Type': 'application/json' },
       });

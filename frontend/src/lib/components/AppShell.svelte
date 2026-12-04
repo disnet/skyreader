@@ -45,6 +45,7 @@
   import SyncLimitBanner from '$lib/components/SyncLimitBanner.svelte';
   import SearchOverlay from '$lib/components/search/SearchOverlay.svelte';
   import GlobalFileDrop from '$lib/components/GlobalFileDrop.svelte';
+  import SpacesIntroDialog from '$lib/components/SpacesIntroDialog.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -528,6 +529,7 @@
 <EditSavedDetails />
 <SembleConnectionDialog />
 <GlobalFileDrop />
+<SpacesIntroDialog />
 
 {#if searchStore.isOpen}
   <SearchOverlay />

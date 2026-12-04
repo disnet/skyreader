@@ -134,6 +134,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                     |
 | `src/routes/settings.ts`          | User settings                                              |
 | `src/routes/sync.ts`              | PDS full sync, subscription sync, sync status              |
+| `src/routes/spaces-intro.ts`      | One-time private-backups dialog; start all space moves     |
 | `src/routes/lexicons.ts`          | Serve lexicon schemas at /.well-known/lexicons             |
 | `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)       |
 | `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports      |
