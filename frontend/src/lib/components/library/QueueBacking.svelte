@@ -152,55 +152,61 @@
 </script>
 
 {#if linked}
-  <p class="queue-backing linked">
-    <Icon name="link" size={13} />
-    <span aria-live="polite">
-      Linked to
-      <a
-        href={ownCollectionHref(linked.collectionUri, auth.user)}
-        target="_blank"
-        rel="noopener noreferrer">{integrationLabel(linked.provider)}</a
-      >{#if collectionName}&nbsp;· {collectionName}{/if}, public.
+  <div class="queue-backing linked">
+    <p class="what">
+      <Icon name="link" size={13} />
+      <span aria-live="polite">
+        Linked to
+        <a
+          href={ownCollectionHref(linked.collectionUri, auth.user)}
+          target="_blank"
+          rel="noopener noreferrer">{integrationLabel(linked.provider)}</a
+        >{#if collectionName}&nbsp;· {collectionName}{/if}, public.
+        {#if copy?.paused}
+          Copying paused, {copy.pending.toLocaleString()} to go.
+        {:else if copy?.stalled}
+          {copy.pending.toLocaleString()} not in it yet. Copying stopped, often because you need to sign
+          in again; coming back here tries again.
+        {:else if copy}
+          Copying {copy.pending.toLocaleString()}
+          {copy.pending === 1 ? 'save' : 'saves'} in{#if copy.resumesAt}, again around {formatResumeAt(
+              new Date(copy.resumesAt)
+            )}{/if}.
+        {:else if uncopied > 0}
+          {uncopied.toLocaleString()} not in it yet.
+        {:else if saveBackingStore.lastSync}
+          Synced {formatRelativeTime(saveBackingStore.lastSync)}.
+        {/if}
+      </span>
+    </p>
+    <div class="actions">
       {#if copy?.paused}
-        Copying paused, {copy.pending.toLocaleString()} to go.
-      {:else if copy?.stalled}
-        {copy.pending.toLocaleString()} not in it yet. Copying stopped, often because you need to sign
-        in again; coming back here tries again.
-      {:else if copy}
-        Copying {copy.pending.toLocaleString()}
-        {copy.pending === 1 ? 'save' : 'saves'} in{#if copy.resumesAt}, again around {formatResumeAt(
-            new Date(copy.resumesAt)
-          )}{/if}.
+        <button
+          class="text-btn"
+          disabled={copyBusy || !syncStore.isOnline}
+          onclick={() => refreshCopy('resumeCopy')}>Resume</button
+        >
+      {:else if copy && !copy.stalled}
+        <button
+          class="text-btn"
+          disabled={copyBusy || !syncStore.isOnline}
+          onclick={() => refreshCopy('pauseCopy')}>Pause</button
+        >
       {:else if uncopied > 0}
-        {uncopied.toLocaleString()} not in it yet.
-      {:else if saveBackingStore.lastSync}
-        Synced {formatRelativeTime(saveBackingStore.lastSync)}.
+        <button
+          class="text-btn"
+          disabled={copyBusy || !syncStore.isOnline}
+          onclick={() => refreshCopy('copyLibrary')}>Copy them in</button
+        >
       {/if}
-    </span>
-    {#if copy?.paused}
-      <button
-        class="text-btn"
-        disabled={copyBusy || !syncStore.isOnline}
-        onclick={() => refreshCopy('resumeCopy')}>Resume</button
+      <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(linked.collectionUri)}`}>
+        Open as room
+      </a>
+      <button class="text-btn" onclick={unlink} disabled={busy || !syncStore.isOnline}
+        >Unlink</button
       >
-    {:else if copy && !copy.stalled}
-      <button
-        class="text-btn"
-        disabled={copyBusy || !syncStore.isOnline}
-        onclick={() => refreshCopy('pauseCopy')}>Pause</button
-      >
-    {:else if uncopied > 0}
-      <button
-        class="text-btn"
-        disabled={copyBusy || !syncStore.isOnline}
-        onclick={() => refreshCopy('copyLibrary')}>Copy them in</button
-      >
-    {/if}
-    <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(linked.collectionUri)}`}>
-      Open as room
-    </a>
-    <button class="text-btn" onclick={unlink} disabled={busy || !syncStore.isOnline}>Unlink</button>
-  </p>
+    </div>
+  </div>
 {:else if backing}
   <div class="queue-backing">
     <button
@@ -239,8 +245,44 @@
     color: var(--color-text-secondary);
   }
 
+  /* The link icon sits on the content edge, under the switch's: the button's
+     own padding hangs out to the left, as its hover background. */
+  .queue-backing:not(.linked) > .text-btn {
+    margin-left: -0.5rem;
+  }
+
+  /* Linked: the icon hangs in the line's left indent, so the words wrap under
+     themselves rather than under it. The actions follow on the same line when
+     there's room, else on the next; either way a button's padding hangs out to
+     the left, so its word starts under the line's words. */
   .queue-backing.linked {
-    padding-left: 0.5rem;
+    position: relative;
+    /* With the button's padding hung out, this leaves the words as far from
+       the first action as the actions are from each other. */
+    gap: 0 1rem;
+    padding-left: calc(13px + 0.375rem);
+  }
+
+  .what {
+    flex: 0 1 auto;
+    min-width: 0;
+    /* A collection name with no spaces wraps rather than widening the page. */
+    overflow-wrap: anywhere;
+    margin: 0;
+    padding: 0.375rem 0;
+    line-height: 1.4;
+  }
+
+  .what :global(svg) {
+    position: absolute;
+    left: 0;
+    margin-top: calc((1.4em - 13px) / 2);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-left: -0.5rem;
   }
 
   .queue-backing :global(svg) {
@@ -273,6 +315,8 @@
     background: none;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
+    /* Set, so a link and a button are the same height, and the slot's. */
+    line-height: 1.4;
     cursor: pointer;
   }
 

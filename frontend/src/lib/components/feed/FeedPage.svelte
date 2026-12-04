@@ -760,7 +760,7 @@
         <!-- A saved channel is a slice of the Queue; where the Queue lives is
              said once, on the Queue itself. -->
         {#if !feedViewStore.isSavedChannel}
-          <QueueBacking />
+          <div class="library-backing-row"><QueueBacking /></div>
         {/if}
         <SavedFromBanner />
       {/if}
@@ -1057,6 +1057,11 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem 0.75rem;
+  }
+
+  /* Inset like the switch above it, so the link lines up under it. */
+  .library-backing-row {
+    padding: 0 1rem;
   }
 
   .library-intro-row > :global(.library-intro) {
