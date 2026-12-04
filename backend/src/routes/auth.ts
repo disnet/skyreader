@@ -1171,12 +1171,14 @@ export async function handleAuthCallback(
 
     // The one-time private-backups dialog isn't for this reader when the sign-in
     // had to ask without a space (their PDS or auth server refused it: asking
-    // again could only end the same way), nor for a new account, whose sign-in
-    // just asked for the spaces.
+    // again could only end the same way), nor for a new account that granted
+    // them: its choices are fresh.
     const requested = (oauthState.scope ?? '').split(' ');
     const spaceRefused =
       !!oauthState.scope && SPACE_SCOPES.some((scope) => !requested.includes(scope));
-    if (spaceRefused || isNewUser) await markSpacesIntroAnswered(env, did);
+    // (A new account that unticked a space at consent is still asked later.)
+    const grantedAllSpaces = grantsScopes(grantedScopes, SPACE_SCOPES, did);
+    if (spaceRefused || (isNewUser && grantedAllSpaces)) await markSpacesIntroAnswered(env, did);
 
     // A permission upgrade replaces the session it started from. Only ever retire
     // a session of the same account, so a mismatched callback can't sign anyone out.

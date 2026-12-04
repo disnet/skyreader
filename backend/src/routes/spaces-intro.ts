@@ -113,9 +113,12 @@ export async function handleSpacesIntro(
     getUserSettings(env, session.did),
   ]);
   return json({
-    // Every space this session lacks: which of them a grant would fill depends
-    // on the choices below, which the dialog lets the reader change first.
-    missing: missingSpaces(session),
+    // The spaces a grant would fill as things stand (what a client from before
+    // the choices below reads), and every space the session lacks: which of
+    // those a grant would fill depends on the choices, which the dialog lets the
+    // reader change first.
+    missing: offerableSpaces(session, settings),
+    lacking: missingSpaces(session),
     dismissed,
     // The two public choices the dialog offers to switch to a private backup.
     atmosphericSync: settings.pdsSyncEnabled,

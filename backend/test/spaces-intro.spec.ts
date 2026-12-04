@@ -103,6 +103,7 @@ describe('GET/POST /api/spaces/intro', () => {
     );
     expect(await res.json()).toEqual({
       missing: ['saves', 'subscriptions', 'highlights'],
+      lacking: ['saves', 'subscriptions', 'highlights'],
       dismissed: false,
       atmosphericSync: false,
       backingProvider: 'skyreader',
@@ -118,6 +119,7 @@ describe('GET/POST /api/spaces/intro', () => {
     const res = await handleSpacesIntro(req('GET', '/api/spaces/intro'), env, sessionWith(ALL));
     expect(await res.json()).toMatchObject({
       missing: [],
+      lacking: [],
       atmosphericSync: true,
       backingProvider: 'margin',
     });

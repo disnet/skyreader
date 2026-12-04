@@ -72,6 +72,7 @@ test('shows the public choices with the private backup recommended, and switches
       ? route.fulfill({
           json: {
             missing: [],
+            lacking: [],
             dismissed: false,
             atmosphericSync: true,
             backingProvider: 'semble',
@@ -113,10 +114,72 @@ test('shows the public choices with the private backup recommended, and switches
   await saves.getByText('Keep them in Semble').click();
   await d.getByRole('button', { name: 'Save' }).click();
 
-  await expect(authedPage.getByText('Your feed list is private now.')).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(
+    authedPage.getByText(
+      /Your feed list no longer syncs publicly; what’s already on your account stays\./
+    )
+  ).toBeVisible({ timeout: 15_000 });
   expect(settingsWrites).toEqual([{ pdsSyncEnabled: false }]);
   expect(backingWrites).toEqual([]);
   await expect(d).toBeHidden();
 });
+
+for (const granted of [true, false]) {
+  test(`Allow makes the feed-list switch only once the grant is back (${granted ? 'granted' : 'refused'})`, async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedSpacesIntroUnanswered(testUser);
+    // Sync on, the subscriptions space not granted yet: the switch waits for it.
+    let reads = 0;
+    await authedPage.route('**/api/spaces/intro', (route) => {
+      if (route.request().method() !== 'GET') return route.fulfill({ json: {} });
+      reads++;
+      const lacking = reads === 1 || !granted ? ['subscriptions'] : [];
+      return route.fulfill({
+        json: {
+          missing: [],
+          lacking,
+          dismissed: false,
+          atmosphericSync: true,
+          backingProvider: 'skyreader',
+        },
+      });
+    });
+    await authedPage.route('**/api/auth/upgrade', (route) =>
+      route.fulfill({ json: { authUrl: granted ? '/home' : '/home?spaces=unavailable' } })
+    );
+    const settingsWrites: unknown[] = [];
+    await authedPage.route('**/api/settings', (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      settingsWrites.push(route.request().postDataJSON());
+      return route.fulfill({ json: { pdsSyncEnabled: false } });
+    });
+    await authedPage.route('**/api/spaces/start', (route) =>
+      route.fulfill({
+        json: {
+          started: { saves: false, subscriptions: granted, highlights: false },
+          missing: [],
+        },
+      })
+    );
+
+    await authedPage.goto('/home');
+    await expect(dialog(authedPage)).toBeVisible({ timeout: 15_000 });
+    // Nothing changes before the grant.
+    await dialog(authedPage).getByRole('button', { name: 'Allow' }).click();
+    expect(settingsWrites).toEqual([]);
+
+    if (granted) {
+      await expect(authedPage.getByText(/Your feed list no longer syncs publicly/)).toBeVisible({
+        timeout: 15_000,
+      });
+      expect(settingsWrites).toEqual([{ pdsSyncEnabled: false }]);
+    } else {
+      await expect(authedPage.getByText(/can’t keep private backups yet/)).toBeVisible({
+        timeout: 15_000,
+      });
+      expect(settingsWrites).toEqual([]);
+    }
+  });
+}

@@ -21,7 +21,7 @@ import {
 const none = { saves: false, subscriptions: false, highlights: false };
 
 const base: SpacesIntro = {
-  missing: [],
+  lacking: [],
   dismissed: false,
   atmosphericSync: false,
   backingProvider: 'skyreader',
@@ -29,8 +29,8 @@ const base: SpacesIntro = {
 
 describe('shouldOfferSpacesIntro', () => {
   it('asks while a space is missing, once', () => {
-    expect(shouldOfferSpacesIntro({ ...base, missing: ['saves'] })).toBe(true);
-    expect(shouldOfferSpacesIntro({ ...base, missing: ['saves'], dismissed: true })).toBe(false);
+    expect(shouldOfferSpacesIntro({ ...base, lacking: ['saves'] })).toBe(true);
+    expect(shouldOfferSpacesIntro({ ...base, lacking: ['saves'], dismissed: true })).toBe(false);
     expect(shouldOfferSpacesIntro(base)).toBe(false);
     expect(shouldOfferSpacesIntro(null)).toBe(false);
   });
@@ -41,7 +41,7 @@ describe('shouldOfferSpacesIntro', () => {
   });
 
   it('offers a Margin-backed reader the switch, though their saves have no space to fill', () => {
-    expect(shouldOfferSpacesIntro({ ...base, missing: ['saves'], backingProvider: 'margin' })).toBe(
+    expect(shouldOfferSpacesIntro({ ...base, lacking: ['saves'], backingProvider: 'margin' })).toBe(
       true
     );
   });
@@ -53,7 +53,7 @@ describe('spacesToGrant', () => {
   it('asks for the feed list and saves spaces only once they would be private', () => {
     const intro = {
       ...base,
-      missing: [...all],
+      lacking: [...all],
       atmosphericSync: true,
       backingProvider: 'semble' as const,
     };
@@ -78,12 +78,24 @@ describe('switchedToPrivate', () => {
     expect(switchedToPrivate(base, RECOMMENDED_CHOICES)).toEqual([]);
   });
 
-  it('says so in a sentence', () => {
-    expect(switchedMessage(['subscriptions'])).toBe('Your feed list is private now.');
-    expect(switchedMessage(['saves', 'subscriptions'])).toBe(
-      'Your saves and feed list are private now.'
+  it('says what changed without claiming the public copies are gone', () => {
+    expect(switchedMessage(['subscriptions'], 'Semble')).toBe(
+      'Your feed list no longer syncs publicly; what’s already on your account stays.'
     );
-    expect(switchedMessage([])).toBeNull();
+    expect(switchedMessage(['saves'], 'Semble')).toBe(
+      'New saves stay private now; Semble keeps what it already has.'
+    );
+    expect(switchedMessage([], 'Semble')).toBeNull();
+  });
+
+  it('leaves just-unlinked saves out of the copy-over message', () => {
+    const result = {
+      started: { saves: true, subscriptions: true, highlights: false },
+      missing: [],
+    };
+    expect(spacesStartMessage(result, false, ['saves'])).toBe(
+      'Private backup on. Your feed list will copy over in the background.'
+    );
   });
 });
 
@@ -129,10 +141,15 @@ describe('grant pending', () => {
   beforeEach(() => localStorage.clear());
 
   it('is taken once, by the account that asked', () => {
-    markSpacesGrantPending('did:plc:a');
-    expect(takeSpacesGrantPending('did:plc:b')).toBe(false);
-    expect(takeSpacesGrantPending('did:plc:a')).toBe(true);
-    expect(takeSpacesGrantPending('did:plc:a')).toBe(false);
+    markSpacesGrantPending('did:plc:a', ['subscriptions']);
+    expect(takeSpacesGrantPending('did:plc:b')).toBeNull();
+    expect(takeSpacesGrantPending('did:plc:a')).toEqual(['subscriptions']);
+    expect(takeSpacesGrantPending('did:plc:a')).toBeNull();
+  });
+
+  it('reads the bare DID an older build kept', () => {
+    localStorage.setItem('skyreader:spaces-intro-pending', 'did:plc:a');
+    expect(takeSpacesGrantPending('did:plc:a')).toEqual([]);
   });
 });
 

@@ -389,14 +389,27 @@ describe('auth callback after a permission upgrade', () => {
   });
 
   it('counts a sign-in without a space, or a new account, as the private-backups dialog answered', async () => {
-    const answered = async (scope: string, { newAccount = false } = {}) => {
+    const answered = async (
+      scope: string,
+      { newAccount = false, granted }: { newAccount?: boolean; granted?: string } = {}
+    ) => {
+      const mocked = globalThis.fetch;
+      if (granted !== undefined) {
+        // The token response carries what consent actually granted.
+        globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+          const res = await (mocked as typeof fetch)(url, init);
+          if (!url.toString().includes('/oauth/token')) return res;
+          const body = await res.json();
+          return { ...res, json: async () => ({ ...body, scope: granted }) } as Response;
+        }) as typeof fetch;
+      }
       await env.DB.prepare(
         `UPDATE users SET spaces_intro_dismissed = NULL,
            registered_at = CASE WHEN ? THEN NULL ELSE unixepoch() END WHERE did = ?`
       )
         .bind(newAccount ? 1 : 0, TEST_DID)
         .run();
-      const state = `intro-state-${scope.length}-${newAccount}`;
+      const state = `intro-state-${scope.length}-${newAccount}-${granted?.length ?? 0}`;
       await storeOAuthState(env, state, {
         codeVerifier: 'test-code-verifier-value',
         did: TEST_DID,
@@ -416,6 +429,7 @@ describe('auth callback after a permission upgrade', () => {
         ctx
       );
       await waitOnExecutionContext(ctx);
+      globalThis.fetch = mocked;
       const row = await env.DB.prepare('SELECT spaces_intro_dismissed FROM users WHERE did = ?')
         .bind(TEST_DID)
         .first<{ spaces_intro_dismissed: number | null }>();
@@ -423,8 +437,11 @@ describe('auth callback after a permission upgrade', () => {
     };
     expect(await answered(['atproto', ...SPACE_SCOPES].join(' '))).toBeNull();
     expect(await answered(['atproto', ...SPACE_SCOPES.slice(1)].join(' '))).toBe(1);
-    // A brand-new account isn't asked either: its sign-in just asked for the spaces.
-    expect(await answered(['atproto', ...SPACE_SCOPES].join(' '), { newAccount: true })).toBe(1);
+    // A brand-new account that granted the spaces isn't asked either; one that
+    // unticked them at consent still is.
+    const all = ['atproto', ...SPACE_SCOPES].join(' ');
+    expect(await answered(all, { newAccount: true, granted: all })).toBe(1);
+    expect(await answered(all, { newAccount: true, granted: 'atproto' })).toBeNull();
   });
 
   it('starts the upgrade again without the saved-space when consent refuses it', async () => {

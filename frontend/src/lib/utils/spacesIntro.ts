@@ -12,7 +12,7 @@ export type SpaceKind = 'saves' | 'subscriptions' | 'highlights';
 /** `GET /api/spaces/intro`. */
 export interface SpacesIntro {
   /** Every space the session lacks. */
-  missing: SpaceKind[];
+  lacking: SpaceKind[];
   dismissed: boolean;
   /** The feed list is public on the reader's account. */
   atmosphericSync: boolean;
@@ -42,7 +42,7 @@ export function publicChoices(intro: SpacesIntro): { feedList: boolean; saves: b
  */
 export function spacesToGrant(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
   const current = publicChoices(intro);
-  return intro.missing.filter(
+  return intro.lacking.filter(
     (kind) =>
       (kind !== 'saves' || !current.saves || choices.saves === 'private') &&
       (kind !== 'subscriptions' || !current.feedList || choices.feedList === 'private')
@@ -58,11 +58,20 @@ export function switchedToPrivate(intro: SpacesIntro, choices: SpacesChoices): S
   ];
 }
 
-/** "Your saves are private now." for a switch made without a grant to wait for. */
-export function switchedMessage(kinds: SpaceKind[]): string | null {
-  if (kinds.length === 0) return null;
-  const verb = kinds.length === 1 && kinds[0] === 'subscriptions' ? 'is' : 'are';
-  return `Your ${joinSpaces(kinds)} ${verb} private now.`;
+/**
+ * What a switch did, said plainly. Neither takes back what's already public:
+ * the feed list's records stay on the reader's account, and the collection
+ * keeps the saves it holds.
+ */
+export function switchedMessage(kinds: SpaceKind[], providerName: string): string | null {
+  const parts: string[] = [];
+  if (kinds.includes('saves')) {
+    parts.push(`New saves stay private now; ${providerName} keeps what it already has.`);
+  }
+  if (kinds.includes('subscriptions')) {
+    parts.push('Your feed list no longer syncs publicly; what’s already on your account stays.');
+  }
+  return parts.length > 0 ? parts.join(' ') : null;
 }
 
 /** `POST /api/spaces/start`. */
@@ -95,8 +104,16 @@ export function joinSpaces(kinds: SpaceKind[]): string {
 }
 
 /** The toast once back from allowing, or null to say nothing (the reader said no). */
-export function spacesStartMessage(result: SpacesStart | null, refused: boolean): string | null {
-  const started = result ? ORDER.filter((k) => result.started[k]) : [];
+export function spacesStartMessage(
+  result: SpacesStart | null,
+  refused: boolean,
+  switched: SpaceKind[] = []
+): string | null {
+  // Saves just unlinked from Semble/Margin aren't named: the ones made while
+  // linked stay in that collection, and only new ones get the private backup.
+  const started = result
+    ? ORDER.filter((k) => result.started[k] && !(k === 'saves' && switched.includes('saves')))
+    : [];
   if (started.length > 0) {
     return `Private backup on. Your ${joinSpaces(started)} will copy over in the background.`;
   }
@@ -108,10 +125,14 @@ export function spacesStartMessage(result: SpacesStart | null, refused: boolean)
 
 const PENDING_KEY = 'skyreader:spaces-intro-pending';
 
-/** Before leaving to allow: remember which account asked. */
-export function markSpacesGrantPending(did: string): void {
+/**
+ * Before leaving to allow: remember which account asked, and the switches it
+ * chose. They're made only once the grant is back, so a refused grant changes
+ * nothing.
+ */
+export function markSpacesGrantPending(did: string, switches: SpaceKind[] = []): void {
   try {
-    localStorage.setItem(PENDING_KEY, did);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ did, switches }));
   } catch {
     // Storage blocked: the moves still start on their own triggers.
   }
@@ -126,17 +147,27 @@ export function clearSpacesGrantPending(): void {
   }
 }
 
-/** Whether this account came back from allowing; clears it either way. */
-export function takeSpacesGrantPending(did: string): boolean {
+/**
+ * The switches this account chose before leaving to allow, or null when it
+ * didn't leave to allow. Taken once.
+ */
+export function takeSpacesGrantPending(did: string): SpaceKind[] | null {
   try {
-    const pending = localStorage.getItem(PENDING_KEY);
-    if (pending === null) return false;
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (raw === null) return null;
+    let pending: { did?: unknown; switches?: unknown };
+    try {
+      pending = JSON.parse(raw);
+    } catch {
+      pending = { did: raw }; // An older build kept the bare DID.
+    }
     // Only this account's: another account's grant waits for its own sign-in.
-    if (pending !== did) return false;
+    if (pending.did !== did) return null;
     localStorage.removeItem(PENDING_KEY);
-    return true;
+    const switches = Array.isArray(pending.switches) ? pending.switches : [];
+    return ORDER.filter((k) => switches.includes(k));
   } catch {
-    return false;
+    return null;
   }
 }
 
