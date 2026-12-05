@@ -176,11 +176,9 @@
       <div class="portability">
         <h3>Take your subscriptions with you</h3>
         <p>
-          By default your feed list is stored privately on the Skyreader servers. Turn on
-          Atmospheric sync to also store your subscriptions on your atproto PDS, portable to other
-          Atmospheric apps and kept in step with your standard.site subscriptions. Your subscription
-          list becomes
-          <strong>publicly visible</strong> when synced.
+          Your feed list is private, stored on the Skyreader servers. Make it public to also store
+          it on your atproto PDS, portable to other Atmospheric apps and kept in step with your
+          standard.site subscriptions. <strong>Anyone can see a public feed list.</strong>
         </p>
 
         {#if isLoading}
@@ -193,7 +191,7 @@
               disabled={isToggling}
               onchange={handleToggle}
             />
-            <span>Turn on Atmospheric sync</span>
+            <span>Make my feed list public</span>
           </label>
 
           {#if isToggling}

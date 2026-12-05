@@ -132,7 +132,7 @@ describe('a feed kept off the PDS', () => {
     nextId = 1;
   });
 
-  it('sends "Sync it publicly" as an explicit false', async () => {
+  it('sends "Publish this feed" as an explicit false', async () => {
     await subscriptionsStore.add(FEED.feedUrl, FEED.title, { keepPrivate: false });
 
     expect(api.createSubscription).toHaveBeenCalledWith(

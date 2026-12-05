@@ -45,7 +45,7 @@
       {#if current.feedList}
         <fieldset class="choice">
           <legend>Your feed list</legend>
-          <p class="now">Now: public, through Atmospheric sync. Anyone can look it up.</p>
+          <p class="now">Now: public. Anyone can look it up.</p>
           <label class="option" class:selected={choices.feedList === 'private'}>
             <input type="radio" value="private" bind:group={choices.feedList} />
             <span class="radio" aria-hidden="true"></span>

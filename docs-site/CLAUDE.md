@@ -53,12 +53,13 @@ plus:
 - **"Your private space", not "private backup"**: the spaces are private data kept in a place the
   reader controls, a part of their Atmosphere account. Define it once per page in plain words.
 - **No em-dashes** in copy. Restructure the sentence instead.
-- **Atmosphere framing:** the AT Protocol ecosystem is "the Atmosphere"; syncing to a PDS is
-  "Atmospheric sync". Lead with portability, not protocol jargon. `PDS` is fine as a concrete noun
+- **Atmosphere framing:** the AT Protocol ecosystem is "the Atmosphere". Publishing the feed list
+  to the PDS is a **public feed list** (the switch: "Make my feed list public"; formerly "Atmospheric
+  sync"). Lead with what's public and what's portable, not protocol jargon. `PDS` is fine as a concrete noun
   once the framing is established.
 - **Data accuracy (never get this wrong):**
   - By default everything is stored privately on Skyreader's servers.
-  - Atmospheric sync covers **subscriptions only**, and makes them backed up, portable, and
+  - A public feed list covers **subscriptions only**, and makes them backed up, portable, and
     **publicly visible**. Always surface the public-visibility tradeoff.
     With it off, where the PDS has Spaces, the feed list is kept in the reader's **private space**
     instead (two ways, like the saves one). Call it private, never public.

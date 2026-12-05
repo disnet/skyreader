@@ -38,7 +38,7 @@ regressions). Don't flag formatting or lint-level style — CI catches it.
   drift.
 - Flat by default: shadows only on overlapping/floating elements. One system-sans UI typeface;
   true-white body.
-- Copy uses the Atmosphere framing. Copy about Atmospheric sync names the public-visibility
+- Copy uses the Atmosphere framing. Copy about the public feed list names the public-visibility
   tradeoff. Copy never says saves live on the PDS.
 
 ## Docs, CI, operations

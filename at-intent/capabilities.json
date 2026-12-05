@@ -25,7 +25,7 @@
     {
       "name": "Follow in Skyreader",
       "icon": "https://skyreader.app/icons/icon-512.png",
-      "description": "Follow an atproto account or standard.site publication so its new posts appear in Skyreader. Requires Atmospheric sync to be enabled on the account.",
+      "description": "Follow an atproto account or standard.site publication so its new posts appear in Skyreader. Requires the account's feed list to be public (Settings: Make my feed list public).",
       "verb": "subscribe",
       "subject": [
         { "kind": "did", "as": "account" },

@@ -216,7 +216,7 @@ function createSubscriptionsStore() {
         sourceType: options?.sourceType,
         subjectDid: options?.subjectDid,
         collectionNsid: options?.collectionNsid,
-        // false is sent, not dropped: it is "Sync it publicly", and without it
+        // false is sent, not dropped: it is "Publish this feed", and without it
         // the server keeps a private-looking link off the PDS.
         keepPrivate: options?.keepPrivate,
       });

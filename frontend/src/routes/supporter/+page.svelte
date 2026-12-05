@@ -254,7 +254,7 @@ directly, no concept tournament.
     </li>
     <li class="benefit">
       <span class="benefit-figure">{supporterLimits.mirrored} mirrored subscriptions</span>
-      <span class="benefit-desc">Headroom for everything Atmospheric sync brings along.</span>
+      <span class="benefit-desc">Headroom for everything a public feed list brings along.</span>
     </li>
     <li class="benefit">
       <span class="benefit-figure">Newsletters by email</span>
@@ -387,7 +387,7 @@ directly, no concept tournament.
             <span class="feature-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>
             <span class="feature-text">
               {supporterLimits.mirrored} mirrored subscriptions
-              <span class="feature-sub">headroom for everything Atmospheric sync brings</span>
+              <span class="feature-sub">headroom for everything a public feed list brings</span>
             </span>
           </li>
           <li>

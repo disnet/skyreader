@@ -100,8 +100,8 @@
     </div>
 
     <p class="ownership">
-      What you follow stays private on Skyreader. Atmospheric sync makes it portable across the
-      Atmosphere, and public. <a href="/settings/library#subscriptions">Turn it on in Settings</a>
+      What you follow stays private on Skyreader. You can make your feed list public, to take it
+      across the Atmosphere. <a href="/settings/library#subscriptions">Choose in Settings</a>
     </p>
   </details>
 </div>

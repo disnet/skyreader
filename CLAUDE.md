@@ -55,11 +55,13 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
 **"Atmosphere"** framing rather than raw protocol jargon:
 
 - The AT Protocol ecosystem is **"the Atmosphere"**; other AT Proto apps are **"Atmospheric apps."**
-- Syncing a user's data to their PDS is **"Atmospheric sync"** — phrase it as making their data
-  _portable across the Atmosphere_, not as a technical PDS operation.
+- Publishing the feed list to the reader's public repo is a **public feed list** (the Settings
+  switch reads **"Make my feed list public"**; it was once called "Atmospheric sync", and code and
+  `pds_sync_enabled` still use that name). Name it by what it does, making the list public, and
+  contrast it with the reader's **private space**, where the list goes while it's off.
 - Frame the default vs. opt-in honestly: by default, subscription/feed-list data is stored
-  **privately on the Skyreader servers**; turning on Atmospheric sync **also** stores it on the
-  user's **atproto PDS**, making it backed up, portable to any Atmospheric app, and
+  **privately on the Skyreader servers**; making the feed list public **also** stores it on the
+  user's **atproto PDS**, making it backed up, usable by any Atmospheric app, and
   **publicly visible**. Always surface the public-visibility tradeoff.
 - `PDS` is fine as a concrete noun once the framing is established (e.g. "stored on your PDS"), but
   don't _lead_ with it — lead with the Atmosphere/portability idea. **Accuracy note:** saves are

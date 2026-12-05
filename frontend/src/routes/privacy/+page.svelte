@@ -92,8 +92,8 @@
       </li>
       <li>
         <strong>Subscriptions can be made portable.</strong> By default your subscriptions are stored
-        privately on our servers. If you turn on Atmospheric sync, we also write your subscriptions and
-        the publications you follow to your PDS. That makes them backed up and portable to any Atmospheric
+        privately on our servers. If you make your feed list public, we also write your subscriptions
+        and the publications you follow to your PDS. That makes them backed up and portable to any Atmospheric
         app, and it also makes them publicly visible. This is off unless you enable it.
       </li>
       <li>
@@ -197,8 +197,9 @@
     <h2>8. Your Choices</h2>
     <ul>
       <li>
-        You can turn Atmospheric sync on or off at any time in settings, and choose where your saves
-        live (private, or a Semble or Margin collection) at any time from the Library.
+        You can make your feed list public, or stop publishing it, at any time in settings (what's
+        already published stays on your PDS), and choose where your saves live (private, or a Semble
+        or Margin collection) at any time from the Library.
       </li>
       <li>
         You can export your data, since your synced records live in your own PDS and are portable.

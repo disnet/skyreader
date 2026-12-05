@@ -320,7 +320,7 @@ test('Feeds stays quiet until something is followed', async ({ authedPage }) => 
   // The feed-reader tools fold away.
   const opml = authedPage.getByRole('button', { name: 'Import OPML' });
   await expect(opml).toBeHidden();
-  await expect(authedPage.getByText('Turn on Atmospheric sync', { exact: true })).toBeHidden();
+  await expect(authedPage.getByText('Make my feed list public', { exact: true })).toBeHidden();
   if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/feeds-empty.png`, fullPage: true });
   await authedPage.getByText('Coming from another feed reader?').click();
   await expect(opml).toBeVisible();
