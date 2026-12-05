@@ -415,16 +415,21 @@ export function massRemovalLimit(known: number): number {
  * kept-private feeds never go there, so never count.
  */
 export async function countUnbackedSubscriptions(env: Env, did: string): Promise<number> {
-  const prefix = `at://${did}/${SUBSCRIPTIONS_COLLECTION}/`;
+  // The row's rkey is the URI's last segment, as the sync's extractRkey takes
+  // it: not every row's URI is `at://did/collection/rkey` (some older rows hold
+  // `migrated://follows/<did>/shares`, which goes to the space under "shares").
+  // The rtrim strips that last segment, so its length is where the rkey starts.
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM subscriptions_cache c
      WHERE c.user_did = ? AND c.keep_private = 0 AND NOT ${localOnlySql('c')}
        AND (c.pds_dirty = 1 OR NOT EXISTS (
          SELECT 1 FROM spaces_subscription_state s
-         WHERE s.user_did = c.user_did AND s.rkey = substr(c.record_uri, ?)
+         WHERE s.user_did = c.user_did
+           AND s.rkey = substr(c.record_uri,
+             length(rtrim(c.record_uri, replace(c.record_uri, '/', ''))) + 1)
        ))`
   )
-    .bind(did, prefix.length + 1)
+    .bind(did)
     .first<{ n: number }>();
   return row?.n ?? 0;
 }
