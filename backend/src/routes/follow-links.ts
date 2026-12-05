@@ -1,7 +1,7 @@
 // From your follows (docs/plans/FOLLOWS_LINKS_PLAN.md): the links people you
 // follow on Bluesky are sharing, grouped by article.
 //
-//   GET  /api/v2/following-links?window=24h|3d|7d   serve from D1, refresh behind
+//   GET  /api/v2/following-links?window=24h|3d|7d   serve what is stored, refresh behind
 //        (200 { scopeRequired: true } until the reader grants getTimeline)
 //   GET  /api/v2/following-links/all?window=&cursor=&limit=   every link, newest first, paged
 //   GET  /api/v2/following-links/for?url=           who you follow shared one URL
@@ -57,7 +57,7 @@ function tally(map: Record<string, number>, key: string | undefined): void {
 /**
  * GET /api/v2/following-links?window=24h|3d|7d
  *
- * Answers from D1 straight away and, when the last refresh is older than the
+ * Answers from what the reader's poller has stored straight away and, when the last refresh is older than the
  * gate, starts one under waitUntil. `sync.complete` is false until a reader's
  * first refresh has finished; the client shows "gathering" and asks again.
  * `sync.refreshing` says one was started by this request.
@@ -141,7 +141,7 @@ export async function handleGetFollowLinks(
  *
  * Every link in the window, newest by first share, a page at a time, for the
  * river when the reader turned on every link. The ranked list above stays the
- * most shared whatever the setting, so Home never re-sorts. Serves from D1
+ * most shared whatever the setting, so Home never re-sorts. Serves what is stored
  * only: the ranked request the client sends alongside starts any refresh.
  */
 export async function handleGetAllFollowLinks(

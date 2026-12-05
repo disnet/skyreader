@@ -10,6 +10,7 @@ import {
   selectDueReaders,
 } from '../src/services/follow-links-background';
 import { FOLLOW_LINKS_SCOPE_DENIED } from '../src/services/follow-links-store';
+import { clearShares, sharesSql } from './helpers/follow-link-shares';
 import { getBackgroundSession } from '../src/services/oauth';
 import { SAVED_SEARCH_ENABLED_KEY } from '../src/services/saved-search';
 
@@ -147,7 +148,8 @@ describe('follow links background refresh', () => {
 
   beforeEach(async () => {
     originalFetch = globalThis.fetch;
-    for (const table of ['follow_link_shares', 'follow_link_sync', 'saved_queries']) {
+    for (const did of DIDS) await clearShares(did);
+    for (const table of ['follow_link_sync', 'saved_queries']) {
       await env.DB.prepare(
         `DELETE FROM ${table} WHERE user_did IN (${DIDS.map(() => '?').join(',')})`
       )
@@ -433,10 +435,8 @@ describe('follow links background refresh', () => {
 
       await dispatchBackgroundFollowLinks(env, now);
 
-      const shares = await env.DB.prepare('SELECT url FROM follow_link_shares WHERE user_did = ?')
-        .bind(A)
-        .all<{ url: string }>();
-      expect(shares.results.map((r) => r.url)).toEqual([url]);
+      const shares = await sharesSql(A, 'SELECT url FROM shares');
+      expect(shares.map((r) => r.url)).toEqual([url]);
       const sync = await env.DB.prepare(
         'SELECT bg_attempt_at, last_poll_at FROM follow_link_sync WHERE user_did = ?'
       )

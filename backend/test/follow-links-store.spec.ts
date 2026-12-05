@@ -26,8 +26,10 @@ import {
   refreshFollowLinks,
   type FollowLink,
 } from '../src/services/follow-links-store';
+import { clearShares, seedShares, sharesSql, withShares } from './helpers/follow-link-shares';
 
-// From your follows (docs/plans/FOLLOWS_LINKS_PLAN.md): the D1 half.
+// From your follows (docs/plans/FOLLOWS_LINKS_PLAN.md): refresh and serving. The
+// shares are kept in the reader's FollowLinksPoller; the refresh state in D1.
 //
 // What matters here:
 //  - A refresh walks the timeline newest-first and stops at the high-water mark,
@@ -248,6 +250,7 @@ describe('follow links store', () => {
         .run()
         .catch(() => {});
     }
+    await clearShares(DID);
     await env.DB.prepare(
       'INSERT INTO users (did, handle, pds_url, created_at) VALUES (?, ?, ?, unixepoch())'
     )
@@ -457,12 +460,7 @@ describe('follow links store', () => {
       const second = await refreshFollowLinks(env, SESSION, { now: later });
       expect(second).toMatchObject({ shares: perPage, reachedEnd: true });
       expect(await readFollowLinks(env, DID, '7d', later)).toHaveLength(60);
-      const count = await env.DB.prepare(
-        'SELECT COUNT(*) AS n FROM follow_link_shares WHERE user_did = ?'
-      )
-        .bind(DID)
-        .first<{ n: number }>();
-      expect(count?.n).toBe(pageCount * perPage);
+      expect(await withShares(DID, (store) => store.count())).toBe(pageCount * perPage);
     });
 
     it('is gated, and a concurrent claim loses', async () => {
@@ -583,13 +581,16 @@ describe('follow links store', () => {
 
   describe('readAllFollowLinks', () => {
     const insert = (url: string, sharer: string, at: number) =>
-      env.DB.prepare(
-        `INSERT INTO follow_link_shares
-           (user_did, post_uri, sharer_did, kind, url, url_normalized, shared_at)
-         VALUES (?, ?, ?, 'post', ?, ?, ?)`
-      )
-        .bind(DID, `at://${sharer}/p/${url}`, sharer, url, url, at)
-        .run();
+      seedShares(DID, [
+        {
+          post_uri: `at://${sharer}/p/${url}`,
+          sharer_did: sharer,
+          kind: 'post',
+          url,
+          url_normalized: url,
+          shared_at: at,
+        },
+      ]);
 
     it('keeps the window the first page started from, so a link aging out of it is not skipped', async () => {
       const t0 = Date.now();
@@ -766,13 +767,16 @@ describe('follow links store', () => {
         .run();
       const now = Date.now();
       const insert = (url: string, sharer: string, at: number) =>
-        env.DB.prepare(
-          `INSERT INTO follow_link_shares
-             (user_did, post_uri, sharer_did, kind, url, url_normalized, shared_at)
-           VALUES (?, ?, ?, 'post', ?, ?, ?)`
-        )
-          .bind(DID, `at://${sharer}/p/${url}`, sharer, url, url, at)
-          .run();
+        seedShares(DID, [
+          {
+            post_uri: `at://${sharer}/p/${url}`,
+            sharer_did: sharer,
+            kind: 'post',
+            url,
+            url_normalized: url,
+            shared_at: at,
+          },
+        ]);
       // One link two follows shared (the second share late, which doesn't lift
       // it), then more shared once than the ranked cap holds, two at one instant.
       await insert('https://pair.example/', 'did:a', now - 5000);
@@ -851,13 +855,16 @@ describe('follow links store', () => {
         'https://unread.example/',
         'https://unmarked.example/',
       ]) {
-        await env.DB.prepare(
-          `INSERT INTO follow_link_shares
-             (user_did, post_uri, sharer_did, kind, url, url_normalized, shared_at)
-           VALUES (?, ?, 'did:a', 'post', ?, ?, ?)`
-        )
-          .bind(DID, `at://did:a/p/${url}`, url, url, now - 1000)
-          .run();
+        await seedShares(DID, [
+          {
+            post_uri: `at://did:a/p/${url}`,
+            sharer_did: 'did:a',
+            kind: 'post',
+            url,
+            url_normalized: url,
+            shared_at: now - 1000,
+          },
+        ]);
       }
       // Read long ago; and read, then marked unread (a tombstone).
       await env.DB.prepare(
@@ -1000,8 +1007,8 @@ describe('follow links store', () => {
     });
   });
 
-  describe('purgeFollowLinks', () => {
-    it('drops shares past retention', async () => {
+  describe('retention', () => {
+    it('drops shares past retention at the next refresh', async () => {
       const now = Date.now();
       stubTimeline({
         '': {
@@ -1012,15 +1019,96 @@ describe('follow links store', () => {
         },
       });
       await refreshFollowLinks(env, SESSION, { now });
-      await env.DB.prepare(
-        `UPDATE follow_link_shares SET shared_at = ? WHERE user_did = ? AND url_normalized = ?`
-      )
-        .bind(now - FOLLOW_LINKS_RETENTION_MS - 1, DID, 'https://old.example/b')
-        .run();
+      await sharesSql(
+        DID,
+        'UPDATE shares SET shared_at = ? WHERE url_normalized = ?',
+        now - FOLLOW_LINKS_RETENTION_MS - 1,
+        'https://old.example/b'
+      );
+      expect(await withShares(DID, (store) => store.count())).toBe(2);
 
-      expect(await purgeFollowLinks(env, now)).toBe(1);
+      stubTimeline({ '': { feed: [] } });
+      await refreshFollowLinks(env, SESSION, { now: now + 1000, force: true });
+      expect(await withShares(DID, (store) => store.count())).toBe(1);
       const links = await readFollowLinks(env, DID, '7d', now);
       expect(links.map((l) => l.urlNormalized)).toEqual(['https://keep.example/a']);
+    });
+
+    it("purges D1's old table, which nothing writes any more", async () => {
+      const now = Date.now();
+      for (const [post, at] of [
+        ['at://did:a/p/old', now - FOLLOW_LINKS_RETENTION_MS - 1],
+        ['at://did:a/p/new', now - 1000],
+      ] as const) {
+        await env.DB.prepare(
+          `INSERT INTO follow_link_shares
+             (user_did, post_uri, sharer_did, kind, url, url_normalized, shared_at)
+           VALUES (?, ?, 'did:a', 'post', 'https://x.example/', 'https://x.example/', ?)`
+        )
+          .bind(DID, post, at)
+          .run();
+      }
+      expect(await purgeFollowLinks(env, now)).toBe(1);
+    });
+  });
+
+  describe('moving shares out of D1', () => {
+    it("copies a reader's shares still in the window on first use, once", async () => {
+      const now = Date.now();
+      const rows: [string, string, number, number | null][] = [
+        ['at://did:a/p/1', 'https://one.example/', now - HOUR, now - HOUR + 5],
+        ['at://did:b/p/2', 'https://one.example/', now - 2 * HOUR, now - 2 * HOUR + 5],
+        ['at://did:c/p/3', 'https://gone.example/', now - FOLLOW_LINKS_RETENTION_MS - 1, null],
+      ];
+      for (const [post, url, at, seen] of rows) {
+        await env.DB.prepare(
+          `INSERT INTO follow_link_shares
+             (user_did, post_uri, sharer_did, kind, url, url_normalized, post_text, shared_at,
+              like_count, first_seen_at)
+           VALUES (?, ?, ?, 'post', ?, ?, 'words', ?, 3, ?)`
+        )
+          .bind(DID, post, post.slice(5, 10), url, url, at, seen)
+          .run();
+      }
+      // Someone else's are left where they are.
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO users (did, handle, pds_url, created_at)
+         VALUES ('did:plc:someoneelse', 'else.test', ?, unixepoch())`
+      )
+        .bind(PDS)
+        .run();
+      await env.DB.prepare(
+        `INSERT INTO follow_link_shares
+           (user_did, post_uri, sharer_did, kind, url, url_normalized, shared_at)
+         VALUES ('did:plc:someoneelse', 'at://did:d/p/4', 'did:d', 'post', 'https://x.example/',
+                 'https://x.example/', ?)`
+      )
+        .bind(now - HOUR)
+        .run();
+
+      const [link] = await readFollowLinks(env, DID, '7d', now);
+      expect(link).toMatchObject({ urlNormalized: 'https://one.example/', sharerCount: 2 });
+      expect(link.sharers[0]).toMatchObject({ text: 'words', likeCount: 3 });
+      expect(await withShares(DID, (store) => store.count())).toBe(2);
+      expect(await withShares(DID, (store) => store.head())).toEqual({
+        at: now - HOUR + 5,
+        post: 'at://did:a/p/1',
+        sharer: 'did:a',
+      });
+
+      // Copied once: a row D1 gains later isn't brought over.
+      await env.DB.prepare(
+        `INSERT INTO follow_link_shares
+           (user_did, post_uri, sharer_did, kind, url, url_normalized, shared_at)
+         VALUES (?, 'at://did:e/p/5', 'did:e', 'post', 'https://late.example/',
+                 'https://late.example/', ?)`
+      )
+        .bind(DID, now - HOUR)
+        .run();
+      expect(await readFollowLinks(env, DID, '7d', now)).toHaveLength(1);
+      await env.DB.prepare('DELETE FROM follow_link_shares WHERE user_did IN (?, ?)')
+        .bind(DID, 'did:plc:someoneelse')
+        .run();
     });
   });
 });

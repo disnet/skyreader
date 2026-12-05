@@ -19,6 +19,8 @@ import { itemBodyKey, mapLimited } from '../routes/item-bodies';
 import { htmlToText, stripControlChars, truncateText } from '../utils/html-text';
 import { normalizeArticleUrl } from '../utils/url-normalize';
 import { log, serializeError } from '../utils/logger';
+import { followLinksPollerStub } from './follow-links-store';
+import type { ReaderShareCursor, StoredShare } from './follow-links-shares';
 
 /** Operator switch, a `sync_state` row: only an explicit '1' turns matching on. */
 export const SAVED_SEARCH_ENABLED_KEY = 'saved_search_enabled';
@@ -707,7 +709,11 @@ export interface ShareHead {
   first_seen_at: number | null;
 }
 
-/** Position in the share stream: `(first_seen_at, user_did, post_uri, sharer_did)`. */
+/**
+ * Position in the old cross-reader share stream: `(first_seen_at, user_did,
+ * post_uri, sharer_did)`, from when shares were in D1. Read once, to start
+ * each reader's own cursor (ReaderShareCursor) where it left off.
+ */
 export interface ShareCursor {
   at: number;
   user: string;
@@ -715,8 +721,25 @@ export interface ShareCursor {
   sharer: string;
 }
 
-const SHARE_COLUMNS = `user_did, post_uri, sharer_did, url, url_normalized, post_text, card_title,
-  card_description, card_thumb, sharer_handle, sharer_name, sharer_avatar, shared_at, first_seen_at`;
+/** A reader's stored share, as the matcher reads it: theirs, so it carries their DID. */
+function asHead(did: string, share: StoredShare): ShareHead {
+  return {
+    user_did: did,
+    post_uri: share.post_uri,
+    sharer_did: share.sharer_did,
+    url: share.url,
+    url_normalized: share.url_normalized,
+    post_text: share.post_text,
+    card_title: share.card_title,
+    card_description: share.card_description,
+    card_thumb: share.card_thumb,
+    sharer_handle: share.sharer_handle,
+    sharer_name: share.sharer_name,
+    sharer_avatar: share.sharer_avatar,
+    shared_at: share.shared_at,
+    first_seen_at: share.first_seen_at,
+  };
+}
 
 /** A save as the matcher reads it from the stream: cheap columns only. */
 export interface SaveHead {
@@ -727,7 +750,10 @@ export interface SaveHead {
 export interface StreamCursors {
   seq: number;
   doc: DocCursor;
-  /** Absent in cursors saved before follows matching; it starts at the head. */
+  /**
+   * The cross-reader share stream's position, saved before shares moved to each
+   * reader's poller. Only read to start readers' own cursors, then dropped.
+   */
   share?: ShareCursor;
   /** saved_articles.id. Absent in cursors saved before saves matching; it starts at the head. */
   save?: number;
@@ -736,49 +762,39 @@ export interface StreamCursors {
 /** The newest positions of every stream, where a fresh matcher starts. */
 export async function streamHeads(
   env: Env
-): Promise<{ seq: number; doc: DocCursor; share: ShareCursor; save: number }> {
-  const [seq, doc, share, save] = await env.DB.batch([
+): Promise<{ seq: number; doc: DocCursor; save: number }> {
+  const [seq, doc, save] = await env.DB.batch([
     env.DB.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM feed_items`),
     env.DB.prepare(
       `SELECT indexed_at AS at, record_uri AS uri FROM documents_v2
         ORDER BY indexed_at DESC, record_uri DESC LIMIT 1`
     ),
-    env.DB.prepare(
-      `SELECT first_seen_at AS at, user_did AS user, post_uri AS post, sharer_did AS sharer
-         FROM follow_link_shares WHERE first_seen_at IS NOT NULL
-        ORDER BY first_seen_at DESC, user_did DESC, post_uri DESC, sharer_did DESC LIMIT 1`
-    ),
     env.DB.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM saved_articles`),
   ]);
   const docRow = (doc.results ?? [])[0] as DocCursor | undefined;
-  const shareRow = (share.results ?? [])[0] as ShareCursor | undefined;
   return {
     seq: ((seq.results ?? [])[0] as { seq: number } | undefined)?.seq ?? 0,
     doc: docRow ?? { at: 0, uri: '' },
-    share: shareRow ?? { at: 0, user: '', post: '', sharer: '' },
     save: ((save.results ?? [])[0] as { id: number } | undefined)?.id ?? 0,
   };
 }
 
 /**
- * The next page of every stream: cheap columns only, so items no query covers
- * are skipped before their bodies are read. Documents stay a little behind
- * now (`settledBefore`): `indexed_at` is a write-time clock, and a row written
- * in the same millisecond as the cursor with a smaller URI would otherwise be
- * passed. Shares stay further behind (`sharesSettledBefore`), since their
- * clock is read before the batch that writes them is sent. A share row is
- * small (the sharer's words are truncated), so it comes whole.
+ * The next page of every D1 stream: cheap columns only, so items no query
+ * covers are skipped before their bodies are read. Documents stay a little
+ * behind now (`settledBefore`): `indexed_at` is a write-time clock, and a row
+ * written in the same millisecond as the cursor with a smaller URI would
+ * otherwise be passed. Shares aren't here: each reader's are in their own
+ * poller (readReaderShares).
  */
 export async function readStreamPage(
   env: Env,
-  cursors: { seq: number; doc: DocCursor; share: ShareCursor; save: number },
+  cursors: { seq: number; doc: DocCursor; save: number },
   pageSize: number,
   settledBefore: number,
-  sharesSettledBefore: number,
   savesSettledBefore: number
-): Promise<{ feeds: FeedHead[]; docs: DocHead[]; shares: ShareHead[]; saves: SaveHead[] }> {
-  const c = cursors.share;
-  const [feeds, docs, shares, saves] = await env.DB.batch([
+): Promise<{ feeds: FeedHead[]; docs: DocHead[]; saves: SaveHead[] }> {
+  const [feeds, docs, saves] = await env.DB.batch([
     env.DB.prepare(
       `SELECT seq, feed_url, published_at FROM feed_items WHERE seq > ? ORDER BY seq LIMIT ?`
     ).bind(cursors.seq, pageSize),
@@ -787,12 +803,6 @@ export async function readStreamPage(
         WHERE (indexed_at > ? OR (indexed_at = ? AND record_uri > ?)) AND indexed_at < ?
         ORDER BY indexed_at, record_uri LIMIT ?`
     ).bind(cursors.doc.at, cursors.doc.at, cursors.doc.uri, settledBefore, pageSize),
-    env.DB.prepare(
-      `SELECT ${SHARE_COLUMNS} FROM follow_link_shares
-        WHERE (first_seen_at, user_did, post_uri, sharer_did) > (?, ?, ?, ?)
-          AND first_seen_at < ?
-        ORDER BY first_seen_at, user_did, post_uri, sharer_did LIMIT ?`
-    ).bind(c.at, c.user, c.post, c.sharer, sharesSettledBefore, pageSize),
     // A save's id is assigned as it's written, so the stream is commit-ordered.
     // It stops short of a recent save with no body yet, so the cursor doesn't pass
     // it before its article is read. Not an imported one: those wait for a reader
@@ -810,18 +820,39 @@ export async function readStreamPage(
   return {
     feeds: (feeds.results ?? []) as FeedHead[],
     docs: (docs.results ?? []) as DocHead[],
-    shares: (shares.results ?? []) as ShareHead[],
     saves: (saves.results ?? []) as SaveHead[],
   };
 }
 
-export function shareCursorOf(share: ShareHead): ShareCursor {
-  return {
-    at: share.first_seen_at ?? 0,
-    user: share.user_did,
-    post: share.post_uri,
-    sharer: share.sharer_did,
-  };
+/**
+ * The next page of one reader's new shares, from their poller, oldest first.
+ * They stay behind now (`settledBefore`), since a share's clock is read when
+ * its page is written, a little before the matcher could see it. A share row
+ * is small (the sharer's words are truncated), so it comes whole.
+ */
+export async function readReaderShares(
+  env: Env,
+  did: string,
+  cursor: ReaderShareCursor,
+  settledBefore: number,
+  pageSize: number
+): Promise<ShareHead[]> {
+  const rows = await followLinksPollerStub(env, did).sharesSince(
+    did,
+    cursor,
+    settledBefore,
+    pageSize
+  );
+  return rows.map((row) => asHead(did, row));
+}
+
+/** Where a reader's stream of new shares stands now: where a new cursor starts. */
+export async function readReaderShareHead(env: Env, did: string): Promise<ReaderShareCursor> {
+  return (await followLinksPollerStub(env, did).shareHead(did)) ?? { at: 0, post: '', sharer: '' };
+}
+
+export function shareCursorOf(share: ShareHead): ReaderShareCursor {
+  return { at: share.first_seen_at ?? 0, post: share.post_uri, sharer: share.sharer_did };
 }
 
 /** Where a follows backfill has got to: the last share it finished, newest first. */
@@ -842,15 +873,9 @@ export async function readFollowsBackfillPage(
   pageSize: number
 ): Promise<{ shares: ShareHead[]; after: string; done: boolean }> {
   const after = parseJson<FollowsBackfillCursor>(query.backfillFollowsAfter);
-  const rows = await env.DB.prepare(
-    `SELECT ${SHARE_COLUMNS} FROM follow_link_shares
-      WHERE user_did = ?1 AND shared_at >= ?2
-        AND (?3 IS NULL OR (shared_at, post_uri, sharer_did) < (?3, ?4, ?5))
-      ORDER BY shared_at DESC, post_uri DESC, sharer_did DESC LIMIT ?6`
-  )
-    .bind(query.userDid, since, after?.at ?? null, after?.post ?? '', after?.sharer ?? '', pageSize)
-    .all<ShareHead>();
-  const shares = rows.results ?? [];
+  const did = query.userDid;
+  const rows = await followLinksPollerStub(env, did).sharesNewestFirst(did, since, after, pageSize);
+  const shares = rows.map((row) => asHead(did, row));
   const last = shares.at(-1);
   const done = shares.length < pageSize;
   return {
@@ -916,14 +941,14 @@ export async function readSharesOfUrl(
   urlNormalized: string,
   since: number
 ): Promise<ShareHead[]> {
-  if (readers.length === 0) return [];
-  const rows = await env.DB.prepare(
-    `SELECT ${SHARE_COLUMNS} FROM follow_link_shares
-      WHERE user_did IN (SELECT value FROM json_each(?)) AND url_normalized = ? AND shared_at >= ?`
-  )
-    .bind(JSON.stringify(readers), urlNormalized, since)
-    .all<ShareHead>();
-  return rows.results ?? [];
+  const each = await Promise.all(
+    readers.map(async (did) =>
+      (await followLinksPollerStub(env, did).sharesOfUrl(did, urlNormalized, since)).map((row) =>
+        asHead(did, row)
+      )
+    )
+  );
+  return each.flat();
 }
 
 /**

@@ -97,12 +97,12 @@ Notes on the schema:
 
 Each source kind has a different place it keeps text. The matcher reads the **full body** for each:
 
-| Source                         | New items appear in                  | Full text comes from                                                                                            |
-| ------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| RSS and Atom                   | `feed_items`, by `seq`               | `item_json` content (≤ 8 KB inline), else the R2 body in `ITEM_BODIES` when `bodyStored` (≤ the stored ceiling) |
-| Newsletters                    | `feed_items`, by `seq`               | the same, since intake goes through `ingestBatch`                                                               |
-| standard.site documents        | `documents_v2`, by `indexed_at`      | `textContent` in `record_json` (what search indexes), falling back to `description`                             |
-| Follows links (`bsky~follows`) | `follow_link_shares`, by `shared_at` | the linked article, extracted once per URL (below), plus the post text and card                                 |
+| Source                         | New items appear in                               | Full text comes from                                                                                            |
+| ------------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| RSS and Atom                   | `feed_items`, by `seq`                            | `item_json` content (≤ 8 KB inline), else the R2 body in `ITEM_BODIES` when `bodyStored` (≤ the stored ceiling) |
+| Newsletters                    | `feed_items`, by `seq`                            | the same, since intake goes through `ingestBatch`                                                               |
+| standard.site documents        | `documents_v2`, by `indexed_at`                   | `textContent` in `record_json` (what search indexes), falling back to `description`                             |
+| Follows links (`bsky~follows`) | each reader's `FollowLinksPoller`, by `shared_at` | the linked article, extracted once per URL (below), plus the post text and card                                 |
 
 **Follows links are the expensive one.** A share row holds only the sharer's words and the link
 card. Body matching means extracting the article, which today happens only when a reader opens it.
@@ -120,8 +120,12 @@ card. Body matching means extracting the article, which today happens only when 
 
 _Built_ (`services/link-bodies.ts`, the Percolator's `link_bodies` and `extract_budget` tables):
 
-- **The stream.** `follow_link_shares.first_seen_at` (migration 0100) is when a share row was
-  written. The matcher walks shares by it, 10 s behind the clock, because `shared_at` is the post's
+- **The stream.** A share's `first_seen_at` (migration 0100) is when its row was written. Shares
+  live in each reader's `FollowLinksPoller` (they moved out of D1's `follow_link_shares`), so the
+  matcher keeps one cursor per reader whose saved search covers follows links (its
+  `share_cursors` table) and asks each reader's poller for the page after it. A reader new to that
+  set starts at their stream's head; one who leaves it is forgotten. The one cross-reader cursor
+  from the D1 days was split into per-reader cursors on the first pass after the move. The matcher walks shares by it, 10 s behind the clock, because `shared_at` is the post's
   time and a refresh catching up after a gap writes hours-old shares. Rows from before the column
   are reached only by a query's backfill (the stored week, newest first).
 - **One document per link per reader.** Every share of a URL in a reader's timeline indexes as one

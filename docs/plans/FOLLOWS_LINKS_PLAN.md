@@ -61,7 +61,24 @@ it, and the surface's empty state is the prompt: one line explaining what it doe
 The grant is the consent. There is no separate settings toggle in v1. Revoking is a sign-out and a
 future toggle (v2) that stops refreshing and purges rows.
 
-### Storage: per-user rows in D1, short retention
+### Storage: per-user rows, short retention
+
+**Moved out of D1 (2026-12).** The shares now live in each reader's own `FollowLinksPoller`
+Durable Object, in its SQLite (`backend/src/services/follow-links-shares.ts`, table `shares`,
+the same columns as below without `user_did`). They are per reader, read only for that reader
+(or by the saved-search matcher on their behalf), rebuildable from the timeline, and kept a week,
+and in D1 they had become its heaviest table: about 40% of its query time (mostly the like-count
+refresh) and of its writes. The poller walks the timeline into its own storage, serves the
+surfaces (`links`, `allLinks`, `sharers`), drops expired shares after each refresh, and an alarm
+a week after the last refresh clears what a reader who stopped using it left behind.
+`follow_link_sync` stays in D1: the minute cron selects due readers from it, and it holds the
+gate, the walk's high-water mark and gap, and the settings. On its first use a poller copies the
+reader's in-window rows from D1's `follow_link_shares` (`first_seen_at` included, so the
+matcher's position holds), so the walk state in D1 and the shares agree. Nothing writes that
+table any more; the hourly purge empties it within a week, and then a migration drops it along
+with the copy.
+
+The original D1 design, for the record:
 
 ```sql
 -- 0083_follow_link_shares.sql

@@ -5,6 +5,7 @@ import {
   waitOnExecutionContext,
 } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { seedShares } from './helpers/follow-link-shares';
 import worker from '../src/index';
 import { itemBodyKey } from '../src/routes/item-bodies';
 import {
@@ -852,27 +853,22 @@ async function addShare(
   shareSeq++;
   const sharer = share.sharer ?? `did:plc:sharer${shareSeq}`;
   const postUri = `at://${sharer}/app.bsky.feed.post/p${shareSeq}`;
-  await env.DB.prepare(
-    `INSERT INTO follow_link_shares
-       (user_did, post_uri, sharer_did, kind, url, url_normalized, post_text, card_title,
-        sharer_handle, sharer_name, shared_at, first_seen_at)
-     VALUES (?, ?, ?, 'post', ?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(
-      user.did,
-      postUri,
-      sharer,
-      share.url,
-      share.url,
-      share.text ?? null,
-      share.cardTitle ?? null,
-      `${sharer.slice(8)}.bsky.social`,
-      `Sharer ${shareSeq}`,
-      share.sharedAt ?? Date.now() - 60_000,
+  await seedShares(user.did, [
+    {
+      post_uri: postUri,
+      sharer_did: sharer,
+      kind: 'post',
+      url: share.url,
+      url_normalized: share.url,
+      post_text: share.text ?? null,
+      card_title: share.cardTitle ?? null,
+      sharer_handle: `${sharer.slice(8)}.bsky.social`,
+      sharer_name: `Sharer ${shareSeq}`,
+      shared_at: share.sharedAt ?? Date.now() - 60_000,
       // Settled past the matcher's write-clock lag.
-      share.firstSeenAt === undefined ? Date.now() - 90_000 : share.firstSeenAt
-    )
-    .run();
+      first_seen_at: share.firstSeenAt === undefined ? Date.now() - 90_000 : share.firstSeenAt,
+    },
+  ]);
   return postUri;
 }
 
@@ -940,6 +936,50 @@ describe('Percolator: follows links', () => {
     expect(calls.sort()).toEqual([byBody, byWords, neither].sort());
     const stored = await env.ITEM_BODIES.get(await linkBodyKey(byBody));
     expect(await stored?.text()).toContain('aquifer');
+  });
+
+  it('carries on from where the cross-reader share stream left off when shares were in D1', async () => {
+    const user = await createUser();
+    const uuid = newUuid();
+    await putChannel(user, uuid, {
+      sourceMode: 'include',
+      sourceKeys: ['bsky~follows'],
+      query: 'estuary',
+    });
+    await settle();
+    stubExtract({});
+
+    const base = Date.now() - 120_000;
+    const urls = [uniqueUrl('one'), uniqueUrl('two'), uniqueUrl('three')];
+    const posts: string[] = [];
+    for (const [i, url] of urls.entries()) {
+      posts.push(
+        await addShare(user, { url, text: 'On the estuary', firstSeenAt: base + i * 1000 })
+      );
+    }
+    // The old stream had passed the second share; this reader has no cursor of their own yet.
+    await runInDurableObject(percolatorStub(env), async (_instance, state) => {
+      const meta = state.storage.sql.exec(`SELECT value FROM meta WHERE key = 'cursors'`).one()
+        .value as string;
+      const cursors = {
+        ...JSON.parse(meta),
+        share: {
+          at: base + 1000,
+          user: user.did,
+          post: posts[1],
+          sharer: posts[1].split('/')[2],
+        },
+      };
+      state.storage.sql.exec(`DELETE FROM share_cursors`);
+      state.storage.sql.exec(
+        `UPDATE meta SET value = ? WHERE key = 'cursors'`,
+        JSON.stringify(cursors)
+      );
+    });
+    await drain();
+
+    expect(await matchedKeys(user, uuid)).toEqual([urls[2]]);
+    expect((await percolatorStub(env).stats()).cursors?.share).toBeUndefined();
   });
 
   it('reads an article once however many readers follow someone who shared it', async () => {
