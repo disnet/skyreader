@@ -5,9 +5,7 @@ description: What Skyreader stores, where it lives, and exactly what is public.
 
 The short version: **your reading is private to you by default.** A few things are public, or can be made public, so they're portable across the Atmosphere.
 
-Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Saves are different: your PDS can keep a private copy of them that only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
-
-If you signed in before Skyreader offered these private backups, or you made your feed list or saves public, Skyreader asks you once, the next time you open the app. It opens on what you have now, with the private backup marked as recommended. With Atmospheric sync on, you can stop syncing your feed list publicly; what's already public on your account stays there. With your saves linked to Semble or Margin, you can unlink them: all your saves, the ones in the collection included, then get the private backup, and the collection keeps what it has. **Allow** asks your account for permission, makes the switches you chose once it's given, and starts copying your saves, highlights and feed list over in the background (when there's nothing to ask for, the button says **Save**, or **Done** if you kept everything as it was). **Not now** leaves everything as it is; Settings still offers each choice. If your account can't keep private backups yet, Skyreader doesn't ask.
+Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Your PDS can also keep [private backups](#private-backups) of your saves, feed list and highlights that only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
 
 ## At a glance
 
@@ -25,6 +23,14 @@ If you signed in before Skyreader offered these private backups, or you made you
 | Reading rooms             | Your PDS (joins); Skyreader's servers (reads)                                | Joining is public; reads are an anonymous count |
 | Links from your follows   | Skyreader's servers, for a week                                              | Private                                         |
 | Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                         |
+
+## Private backups
+
+Skyreader can keep a **private Atmospheric backup** of your saves, feed list and highlights in your PDS, each in a space only you, and apps you allow, can read. Nothing in them is public, and nothing is posted. If you ever try another Atmospheric app, your library can come with you. The sections below say what each backup holds.
+
+If you signed in before Skyreader offered these backups, a ribbon at the top of the app asks for the extra permission they need. **Allow access** asks your account for it. If your feed list or saves are public, Skyreader then asks whether to keep them that way or switch them to the private backup, opening on what you have now. Then it starts copying your library over in the background; Skyreader works the same while it does. **Dismiss** hides the ribbon on every device, and Settings still offers each backup. If your account can't keep private backups yet, Skyreader doesn't ask.
+
+Allowing alone changes nothing that's public. Switching your feed list turns Atmospheric sync off: it moves to the private backup, and the copy already public on your PDS stays there. Switching your saves unlinks them from Semble or Margin: all your saves, the ones in the collection included, get the private backup, and the collection keeps what it has. Settings offers both switches later too.
 
 ## Subscriptions and Atmospheric sync
 

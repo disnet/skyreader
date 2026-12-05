@@ -7,15 +7,15 @@ import {
   hasUnsentAnswer,
   joinSpaces,
   keepUnsentAnswer,
-  RECOMMENDED_CHOICES,
-  currentChoices,
-  shouldOfferSpacesIntro,
-  spacesToGrant,
-  switchedMessage,
-  switchedToPrivate,
+  shouldAskForSpaces,
   type SpacesIntro,
   spacesStartMessage,
-  takeSpacesGrantPending,
+  spacesGrantPending,
+  clearSpacesGrantPending,
+  currentChoices,
+  hasPublicChoice,
+  switchedMessage,
+  switchedToPrivate,
   type SpacesStart,
 } from './spacesIntro';
 
@@ -28,73 +28,43 @@ const base: SpacesIntro = {
   backingProvider: 'skyreader',
 };
 
-describe('shouldOfferSpacesIntro', () => {
-  it('asks while a space is missing, once', () => {
-    expect(shouldOfferSpacesIntro({ ...base, lacking: ['saves'] })).toBe(true);
-    expect(shouldOfferSpacesIntro({ ...base, lacking: ['saves'], dismissed: true })).toBe(false);
-    expect(shouldOfferSpacesIntro(base)).toBe(false);
-    expect(shouldOfferSpacesIntro(null)).toBe(false);
+describe('shouldAskForSpaces', () => {
+  it('asks while a space is missing, until dismissed', () => {
+    expect(shouldAskForSpaces({ ...base, lacking: ['saves'] })).toBe(true);
+    expect(shouldAskForSpaces({ ...base, lacking: ['saves'], dismissed: true })).toBe(false);
+    expect(shouldAskForSpaces(null)).toBe(false);
   });
 
-  it('asks a reader with a public choice, even with every space granted', () => {
-    expect(shouldOfferSpacesIntro({ ...base, atmosphericSync: true })).toBe(true);
-    expect(shouldOfferSpacesIntro({ ...base, backingProvider: 'semble' })).toBe(true);
-  });
-
-  it('offers a Margin-backed reader the switch, though their saves have no space to fill', () => {
-    expect(shouldOfferSpacesIntro({ ...base, lacking: ['saves'], backingProvider: 'margin' })).toBe(
-      true
+  it('asks nothing once every space is granted, public choices or not', () => {
+    expect(shouldAskForSpaces(base)).toBe(false);
+    expect(shouldAskForSpaces({ ...base, atmosphericSync: true, backingProvider: 'semble' })).toBe(
+      false
     );
   });
 });
 
-describe('spacesToGrant', () => {
-  const all = ['saves', 'subscriptions', 'highlights'] as const;
+describe('the choices after allowing', () => {
+  it('offers only what is public, opening on it', () => {
+    expect(hasPublicChoice(base)).toBe(false);
+    expect(hasPublicChoice(null)).toBe(false);
+    const both = { ...base, atmosphericSync: true, backingProvider: 'semble' as const };
+    expect(hasPublicChoice(both)).toBe(true);
+    expect(currentChoices(both)).toEqual({ feedList: 'public', saves: 'public' });
+  });
 
-  it('asks for the feed list and saves spaces only once they would be private', () => {
-    const intro = {
-      ...base,
-      lacking: [...all],
-      atmosphericSync: true,
-      backingProvider: 'semble' as const,
-    };
-    expect(spacesToGrant(intro, RECOMMENDED_CHOICES)).toEqual([...all]);
-    expect(spacesToGrant(intro, { feedList: 'public', saves: 'public' })).toEqual(['highlights']);
-    expect(spacesToGrant(intro, { feedList: 'private', saves: 'public' })).toEqual([
+  it('names only what switches from public to private', () => {
+    const syncOn = { ...base, atmosphericSync: true };
+    expect(switchedToPrivate(syncOn, { feedList: 'private', saves: 'private' })).toEqual([
       'subscriptions',
-      'highlights',
     ]);
-  });
-
-  it('asks for nothing already granted', () => {
-    expect(spacesToGrant({ ...base, atmosphericSync: true }, RECOMMENDED_CHOICES)).toEqual([]);
-  });
-});
-
-describe('switchedToPrivate', () => {
-  it('names only what was public and now is not', () => {
-    const intro = { ...base, atmosphericSync: true, backingProvider: 'margin' as const };
-    expect(switchedToPrivate(intro, RECOMMENDED_CHOICES)).toEqual(['saves', 'subscriptions']);
-    expect(switchedToPrivate(intro, { feedList: 'public', saves: 'private' })).toEqual(['saves']);
-    expect(switchedToPrivate(base, RECOMMENDED_CHOICES)).toEqual([]);
+    expect(switchedToPrivate(syncOn, { feedList: 'public', saves: 'private' })).toEqual([]);
   });
 
   it('says what changed without claiming the public copies are gone', () => {
-    expect(switchedMessage(['subscriptions'], 'Semble')).toBe(
-      'Your feed list no longer syncs publicly; what’s already on your account stays.'
-    );
     expect(switchedMessage(['saves'], 'Semble')).toBe(
       'Your saves aren’t linked to Semble now; it keeps what it already has.'
     );
     expect(switchedMessage([], 'Semble')).toBeNull();
-  });
-
-  it('opens on what the reader has now', () => {
-    expect(currentChoices({ ...base, atmosphericSync: true, backingProvider: 'semble' })).toEqual({
-      feedList: 'public',
-      saves: 'public',
-    });
-    expect(currentChoices(base)).toEqual({ feedList: 'private', saves: 'private' });
   });
 });
 
@@ -139,16 +109,19 @@ describe('spacesStartMessage', () => {
 describe('grant pending', () => {
   beforeEach(() => localStorage.clear());
 
-  it('is taken once, by the account that asked', () => {
-    markSpacesGrantPending('did:plc:a', ['subscriptions']);
-    expect(takeSpacesGrantPending('did:plc:b')).toBeNull();
-    expect(takeSpacesGrantPending('did:plc:a')).toEqual(['subscriptions']);
-    expect(takeSpacesGrantPending('did:plc:a')).toBeNull();
+  it('belongs to the account that asked, until cleared', () => {
+    markSpacesGrantPending('did:plc:a');
+    expect(spacesGrantPending('did:plc:b')).toBe(false);
+    expect(spacesGrantPending('did:plc:a')).toBe(true);
+    // Kept until the reader has chosen and the backup started.
+    expect(spacesGrantPending('did:plc:a')).toBe(true);
+    clearSpacesGrantPending();
+    expect(spacesGrantPending('did:plc:a')).toBe(false);
   });
 
   it('reads the bare DID an older build kept', () => {
     localStorage.setItem('skyreader:spaces-intro-pending', 'did:plc:a');
-    expect(takeSpacesGrantPending('did:plc:a')).toEqual([]);
+    expect(spacesGrantPending('did:plc:a')).toBe(true);
   });
 });
 

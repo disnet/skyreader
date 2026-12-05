@@ -45,7 +45,9 @@
   import SyncLimitBanner from '$lib/components/SyncLimitBanner.svelte';
   import SearchOverlay from '$lib/components/search/SearchOverlay.svelte';
   import GlobalFileDrop from '$lib/components/GlobalFileDrop.svelte';
-  import SpacesIntroDialog from '$lib/components/SpacesIntroDialog.svelte';
+  import { spacesPermission } from '$lib/stores/spacesPermission.svelte';
+  import SpacesChoicesDialog from '$lib/components/SpacesChoicesDialog.svelte';
+  import { docsUrl } from '$lib/constants/docs';
 
   let { children }: { children: Snippet } = $props();
 
@@ -131,6 +133,17 @@
     if (appManager.phase !== 'ready' && appManager.phase !== 'error') return;
     followsGrantChecked = true;
     void completeFollowsGrant().catch(() => {});
+  });
+
+  // The private backups' permission ribbon: checked once per account per app
+  // start, after the boot sync, and finishing a grant it sent the reader off to.
+  $effect(() => {
+    const did = auth.user?.did;
+    if (!browser || !did || !auth.isAuthenticated) return;
+    if (appManager.phase !== 'ready' && appManager.phase !== 'error') return;
+    // The path is tracked so leaving /auth checks again; check() is a no-op
+    // once this account has been checked.
+    void spacesPermission.check(did, $page.url.pathname).catch(() => {});
   });
 
   // Shelf collections: once the app is up, per account (shelfStore.load is a
@@ -529,7 +542,7 @@
 <EditSavedDetails />
 <SembleConnectionDialog />
 <GlobalFileDrop />
-<SpacesIntroDialog />
+<SpacesChoicesDialog />
 
 {#if searchStore.isOpen}
   <SearchOverlay />
@@ -551,6 +564,24 @@
         ></span
       >
       <button class="dismiss-btn" onclick={() => auth.dismissScopeUpgrade()}>Dismiss</button>
+    </div>
+  {/if}
+
+  {#if spacesPermission.visible && !auth.scopeUpgradeRequired}
+    <div class="scope-upgrade-banner" role="region" aria-label="Private backups">
+      <span
+        >Private backups of your library need one more permission.
+        <a class="reauth-link" href={docsUrl('privateBackups')} target="_blank" rel="noopener"
+          >Learn more</a
+        >
+        <span aria-hidden="true">·</span>
+        <button
+          class="reauth-link"
+          disabled={spacesPermission.busy || auth.grantingPermissions}
+          onclick={() => spacesPermission.allow()}>Allow access</button
+        ></span
+      >
+      <button class="dismiss-btn" onclick={() => spacesPermission.dismiss()}>Dismiss</button>
     </div>
   {/if}
 
