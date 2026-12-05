@@ -1,6 +1,6 @@
 /**
- * The one-time "private backups" dialog, for readers who signed in before
- * sign-in asked for the space permissions (`SpacesIntroDialog`).
+ * The ribbon asking readers who signed in before sign-in asked for the space
+ * permissions to allow them (`stores/spacesPermission.svelte.ts`).
  *
  * Allow leaves the app to ask for them, so the account it was asked for is kept
  * here, and the next start on that account (wherever the grant came back to)
@@ -20,86 +20,15 @@ export interface SpacesIntro {
   backingProvider: 'skyreader' | 'semble' | 'margin';
 }
 
-/** What the reader picks for each public choice: switch to the private backup, or keep it. */
-export interface SpacesChoices {
-  feedList: 'private' | 'public';
-  saves: 'private' | 'public';
-}
-
-/** The recommendation: the private backup for both. */
-export const RECOMMENDED_CHOICES: SpacesChoices = { feedList: 'private', saves: 'private' };
-const KEEP_AS_IS: SpacesChoices = { feedList: 'public', saves: 'public' };
-
-/**
- * The dialog opens on what the reader has now: a switch is theirs to make, with
- * the private backup marked as recommended beside it.
- */
-export function currentChoices(intro: SpacesIntro): SpacesChoices {
-  const current = publicChoices(intro);
-  return {
-    feedList: current.feedList ? 'public' : 'private',
-    saves: current.saves ? 'public' : 'private',
-  };
-}
-
-/** The public choices the reader has today, which the dialog offers to switch. */
-export function publicChoices(intro: SpacesIntro): { feedList: boolean; saves: boolean } {
-  return { feedList: intro.atmosphericSync, saves: intro.backingProvider !== 'skyreader' };
-}
-
-/**
- * The spaces a grant would fill, given the choices: saves only while they're
- * Skyreader's own (a Semble/Margin collection isn't mirrored), the feed list
- * only with Atmospheric sync off (on, it's in the public repo).
- */
-export function spacesToGrant(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
-  const current = publicChoices(intro);
-  return intro.lacking.filter(
-    (kind) =>
-      (kind !== 'saves' || !current.saves || choices.saves === 'private') &&
-      (kind !== 'subscriptions' || !current.feedList || choices.feedList === 'private')
-  );
-}
-
-/** What the choices switch from public to private. */
-export function switchedToPrivate(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
-  const current = publicChoices(intro);
-  return [
-    ...(current.saves && choices.saves === 'private' ? (['saves'] as const) : []),
-    ...(current.feedList && choices.feedList === 'private' ? (['subscriptions'] as const) : []),
-  ];
-}
-
-/**
- * What a switch did, said plainly. Neither takes back what's already public:
- * the feed list's records stay on the reader's account, and the collection
- * keeps the saves it holds.
- */
-export function switchedMessage(kinds: SpaceKind[], providerName: string): string | null {
-  const parts: string[] = [];
-  if (kinds.includes('saves')) {
-    parts.push(`Your saves aren’t linked to ${providerName} now; it keeps what it already has.`);
-  }
-  if (kinds.includes('subscriptions')) {
-    parts.push('Your feed list no longer syncs publicly; what’s already on your account stays.');
-  }
-  return parts.length > 0 ? parts.join(' ') : null;
-}
-
 /** `POST /api/spaces/start`. */
 export interface SpacesStart {
   started: Record<SpaceKind, boolean>;
   missing: SpaceKind[];
 }
 
-/**
- * Ask once, while there's something to offer: a space a grant would fill as
- * things stand, or a public choice that a private backup could replace.
- */
-export function shouldOfferSpacesIntro(intro: SpacesIntro | null): boolean {
-  if (!intro || intro.dismissed) return false;
-  const current = publicChoices(intro);
-  return current.feedList || current.saves || spacesToGrant(intro, KEEP_AS_IS).length > 0;
+/** Ask (in the top ribbon) while the sign-in lacks a space and the reader hasn't dismissed it. */
+export function shouldAskForSpaces(intro: SpacesIntro | null): boolean {
+  return !!intro && !intro.dismissed && intro.lacking.length > 0;
 }
 
 const NAMES: Record<SpaceKind, string> = {
@@ -129,20 +58,16 @@ export function spacesStartMessage(result: SpacesStart | null, refused: boolean)
 
 const PENDING_KEY = 'skyreader:spaces-intro-pending';
 
-/**
- * Before leaving to allow: remember which account asked, and the switches it
- * chose. They're made only once the grant is back, so a refused grant changes
- * nothing.
- */
-export function markSpacesGrantPending(did: string, switches: SpaceKind[] = []): void {
+/** Before leaving to allow: remember which account asked. */
+export function markSpacesGrantPending(did: string): void {
   try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ did, switches }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ did }));
   } catch {
     // Storage blocked: the moves still start on their own triggers.
   }
 }
 
-/** Forget a pending grant (the reader said Not now instead). */
+/** Forget a pending grant (the ask never left the app). */
 export function clearSpacesGrantPending(): void {
   try {
     localStorage.removeItem(PENDING_KEY);
@@ -151,41 +76,36 @@ export function clearSpacesGrantPending(): void {
   }
 }
 
-/**
- * The switches this account chose before leaving to allow, or null when it
- * didn't leave to allow. Taken once.
- */
-export function takeSpacesGrantPending(did: string): SpaceKind[] | null {
+/** Whether this account left to allow; taken once. Another account's waits for its own sign-in. */
+export function takeSpacesGrantPending(did: string): boolean {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
-    if (raw === null) return null;
-    let pending: { did?: unknown; switches?: unknown };
+    if (raw === null) return false;
+    let pending: { did?: unknown };
     try {
       pending = JSON.parse(raw);
     } catch {
       pending = { did: raw }; // An older build kept the bare DID.
     }
-    // Only this account's: another account's grant waits for its own sign-in.
-    if (pending.did !== did) return null;
+    if (pending.did !== did) return false;
     localStorage.removeItem(PENDING_KEY);
-    const switches = Array.isArray(pending.switches) ? pending.switches : [];
-    return ORDER.filter((k) => switches.includes(k));
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
 const ANSWER_KEY = 'skyreader:spaces-intro-unsent';
 
 /**
- * An answer the server didn't take (offline): kept per account so the dialog
- * doesn't come back, and sent again on the next start.
+ * A dismissal the server didn't take (offline): kept per account so the
+ * ribbon doesn't come back, and sent again on the next start.
  */
 export function keepUnsentAnswer(did: string): void {
   try {
     localStorage.setItem(ANSWER_KEY, did);
   } catch {
-    // Storage blocked: the dialog may ask again.
+    // Storage blocked: the ribbon may ask again.
   }
 }
 

@@ -1,16 +1,15 @@
 /**
- * The one-time "private backups" dialog for readers who signed in before
- * sign-in asked for the space permissions.
+ * The private backups' permission ribbon, for readers who signed in before
+ * sign-in asked for the space permissions (an earlier build asked in a dialog).
  *
  * `GET /api/spaces/intro` says which of the three private spaces (saves, feed
  * list, highlights) this session may not use yet, whether the reader has
- * already answered the dialog (on any device), and the two choices that keep
+ * already dismissed the ask (on any device), and the two choices that keep
  * things public today (Atmospheric sync, a Semble/Margin-backed Saved list),
- * which the dialog offers to switch to a private backup. `POST` records the
- * answer. The sign-in callback answers it for a new account and for one whose
+ * which the earlier dialog offered to switch. `POST` records the answer. The sign-in callback answers it for a new account and for one whose
  * PDS refused the spaces (`markSpacesIntroAnswered`), so neither is asked.
  *
- * `POST /api/spaces/start` is what the dialog calls once the reader is back from
+ * `POST /api/spaces/start` is what the app calls once the reader is back from
  * allowing it: it starts every move this session may make now, rather than
  * leaving each to its own trigger (the next save, the next feed-list load, the
  * next highlight). Each start is the one that move already has, so calling it
@@ -118,13 +117,12 @@ export async function handleSpacesIntro(
   ]);
   return json({
     // The spaces a grant would fill as things stand (what a client from before
-    // the choices below reads), and every space the session lacks: which of
-    // those a grant would fill depends on the choices, which the dialog lets the
-    // reader change first.
+    // the choices below reads), and every space the session lacks (what the
+    // ribbon asks for).
     missing: offerableSpaces(session, settings),
     lacking: missingSpaces(session),
     dismissed,
-    // The two public choices the dialog offers to switch to a private backup.
+    // The two public choices, which the earlier dialog offered to switch.
     atmosphericSync: settings.pdsSyncEnabled,
     backingProvider: settings.backing.provider,
   });
