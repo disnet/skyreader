@@ -7,6 +7,7 @@ import { SpaceXrpcError } from '../src/services/spaces/transport';
 import {
   SpaceSubscriptionStore,
   claimSpaceSync,
+  countUnbackedSubscriptions,
   readSpaceState,
   subscriptionTarget,
 } from '../src/services/spaces/subscription-store';
@@ -523,6 +524,43 @@ describe('subscriptions space', () => {
     expect(result.success).toBe(false);
     expect(store.status).toBe('unsupported');
     expect(await localFeeds()).toEqual(['https://a.example/feed']);
+  });
+
+  it('counts a feed whose row URI is not at:// as reached once it is in the space', async () => {
+    const space = fakeSpace({ exists: false });
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    // An older row: its URI isn't the record's, but its last segment is the rkey.
+    await env.DB.prepare(
+      `INSERT INTO subscriptions_cache (user_did, record_uri, feed_url, title, created_at, source_type, subject_did)
+       VALUES (?, ?, '', 'Shares', unixepoch(), 'atproto.shares', 'did:plc:someone')`
+    )
+      .bind(DID, 'migrated://follows/did:plc:someone/shares')
+      .run();
+    expect(await countUnbackedSubscriptions(env, DID)).toBe(2);
+
+    const { result } = await sync(space);
+
+    expect(result.success).toBe(true);
+    expect([...space.records.keys()].sort()).toEqual(['3laaaaaaaaaaa', 'shares']);
+    expect(await countUnbackedSubscriptions(env, DID)).toBe(0);
+  });
+
+  it('counts two older rows that end alike as not both reached', async () => {
+    const space = fakeSpace({ exists: false });
+    for (const who of ['did:plc:alice', 'did:plc:bob']) {
+      await env.DB.prepare(
+        `INSERT INTO subscriptions_cache (user_did, record_uri, feed_url, title, created_at, source_type, subject_did)
+         VALUES (?, ?, ?, 'Shares', unixepoch(), 'atproto.shares', ?)`
+      )
+        .bind(DID, `migrated://follows/${who}/shares`, who, who)
+        .run();
+    }
+
+    await sync(space);
+
+    // Both rows went to the one rkey, so the space holds only one of them.
+    expect([...space.records.keys()]).toEqual(['shares']);
+    expect(await countUnbackedSubscriptions(env, DID)).toBe(2);
   });
 
   it('claims a background run at most once per interval', async () => {
