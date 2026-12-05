@@ -52,7 +52,8 @@ function createSavedWatchesStore() {
   let clearedAt = new Map<string, number>();
   // rkey → watch state the reader just set, until a list from after it lands.
   let toggledAt = new Map<string, { watching: boolean; at: number }>();
-  let loadedFor: string | null = null;
+  // State, so a switch waiting on `loaded` enables when an empty list lands.
+  let loadedFor = $state<string | null>(null);
   let loadedAt = 0;
   let inFlight: { did: string; promise: Promise<void> } | null = null;
 
