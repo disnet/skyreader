@@ -4,7 +4,7 @@ import { escapeHtml } from '$lib/utils/html';
 export const CHROME_EXTENSION_URL =
   'https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed';
 export const FIREFOX_EXTENSION_URL = 'https://addons.mozilla.org/firefox/addon/skyreader/';
-export const SAVE_ANYWHERE_SETTINGS_URL = '/settings#save-anywhere';
+export const SAVE_ANYWHERE_SETTINGS_URL = '/settings/save-anywhere';
 export const SAVE_ANYWHERE_LABEL = 'Save from anywhere';
 
 function isMobile(userAgent: string): boolean {

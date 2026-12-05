@@ -994,7 +994,7 @@
           </SourceList>
         {/if}
         <p class="section-note">
-          Your newsletter address is in <a href="/settings#newsletters">Settings</a>. Removing a
+          Your newsletter address is in <a href="/settings/newsletters">Settings</a>. Removing a
           newsletter here stops its mail reaching Skyreader.
         </p>
       </section>
@@ -1012,7 +1012,7 @@
         </SourceList>
         <p class="section-note">
           Feeds your AI apps and scripts post to. Who can post is in
-          <a href="/settings#ai-apps">Settings</a>.
+          <a href="/settings/ai-apps">Settings</a>.
         </p>
       </section>
     {/if}

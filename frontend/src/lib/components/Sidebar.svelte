@@ -729,7 +729,8 @@
     <a
       href="/settings"
       class="nav-item nav-link"
-      class:active={$page.url.pathname === '/settings'}
+      class:active={$page.url.pathname === '/settings' ||
+        $page.url.pathname.startsWith('/settings/')}
       onclick={() => sidebarStore.closeMobile()}
     >
       <span class="nav-icon"><Icon name="settings" /></span>

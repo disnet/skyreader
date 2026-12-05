@@ -112,7 +112,7 @@
   {/if}
 
   {#if inbox?.enabled && inbox.entitled}
-    <a class="secondary-link" href="/settings#newsletters" onclick={onclose}>
+    <a class="secondary-link" href="/settings/newsletters" onclick={onclose}>
       Manage address and blocked senders in Settings
     </a>
   {/if}

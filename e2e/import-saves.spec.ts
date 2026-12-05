@@ -20,7 +20,7 @@ test.describe('Import saves', () => {
     await authedPage.route('**/api/v2/feeds/discover?**', (route) =>
       route.fulfill({ json: { feeds: ['https://ada.example/rss'], standardSite: null } })
     );
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
     await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
       name: 'part_000000.csv',
@@ -39,7 +39,7 @@ test.describe('Import saves', () => {
   });
 
   test('imports a Pocket export into the Queue and Archive', async ({ authedPage }) => {
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
 
     await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
@@ -71,7 +71,7 @@ test.describe('Import saves', () => {
   test('imports only the ticked articles, all to the Inbox, off the Shelf', async ({
     authedPage,
   }) => {
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
     await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
       name: 'part_000000.csv',
@@ -102,7 +102,7 @@ test.describe('Import saves', () => {
   });
 
   test('says how Readwise Reader’s Shortlist comes across', async ({ authedPage }) => {
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
     await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
       name: 'readwise.csv',
@@ -133,7 +133,7 @@ test.describe('Import saves', () => {
       url: 'https://example.com/import-unread?utm_source=feed',
       title: 'Imported Unread Article',
     });
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
     await authedPage.locator('input[type="file"][accept*=".zip"]').setInputFiles({
       name: 'part_000000.csv',
@@ -187,7 +187,7 @@ const CLIPPINGS = [
 test.describe('Import Kindle highlights', () => {
   test('puts each book on the Shelf with its passages highlighted', async ({ authedPage }) => {
     const shots = process.env.SCREENSHOT_DIR;
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     await authedPage.getByRole('button', { name: 'Import saves' }).click();
     await authedPage.locator('input[type="file"][accept*=".txt"]').setInputFiles({
       name: 'My Clippings.txt',

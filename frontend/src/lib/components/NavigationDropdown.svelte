@@ -417,7 +417,8 @@
     if (pathname === '/shelf') return { type: 'icon', name: 'shelf' };
     if (pathname === '/discover') return { type: 'icon', name: 'users' };
     if (pathname === '/sources') return { type: 'icon', name: 'rss' };
-    if (pathname === '/settings') return { type: 'icon', name: 'settings' };
+    if (pathname === '/settings' || pathname.startsWith('/settings/'))
+      return { type: 'icon', name: 'settings' };
 
     // Feed page filters (query params on /feeds and /saved)
     const url = $page.url;

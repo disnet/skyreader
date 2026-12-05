@@ -88,7 +88,7 @@ async function stubBoard(page: Page, options: { canPost?: boolean } = {}) {
 test.describe('Feedback', () => {
   test('opens from Settings, filters by status and reorders the list', async ({ authedPage }) => {
     await stubBoard(authedPage);
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/about');
     await authedPage.getByRole('main').getByRole('link', { name: 'Feedback' }).click();
 
     await expect(authedPage).toHaveURL(/\/feedback$/);
