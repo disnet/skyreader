@@ -9,8 +9,8 @@ who can see it, read [Your data](/your-data/) instead.
 Skyreader keeps a reader's saves, feed list and highlights in their **private space**: a part of
 their Atmosphere account that only they, and apps they allow, can read. It lives on the reader's
 own server (their PDS), not on Skyreader's. If a reader allows your app in, you can read their
-library there, and write to it, and Skyreader picks up what you change. That's the point of it: a
-reader's library should be able to go where they go.
+library there and write to it, and much of what you change comes back into Skyreader. That's
+the point of it: a reader's library should be able to go where they go.
 
 Some ways in that may suit you better:
 
@@ -34,7 +34,7 @@ A few things to know before you start:
 - **Not every PDS supports them.** A reader whose PDS doesn't has no private space, and their
   library stays on Skyreader alone.
 - **Not every reader has one yet.** Readers who signed in before Skyreader asked for this
-  permission have to allow it in Settings first.
+  permission have to allow it first. Skyreader asks them in the app.
 - **Skyreader keeps its own copy.** The space is two-way, not the only copy. Skyreader's servers
   still hold the library, and keep both sides in step.
 
@@ -84,8 +84,8 @@ has `sourceType` and `subjectDid` as well as `feedUrl`.
 
 The feed list is in the space only while the reader has **Atmospheric sync off**. With it on, the
 same records are in their public repo instead, and the space isn't kept up. Feeds the reader keeps
-private (a feed whose link carries a personal key, say), newsletters, and their Bluesky likes and
-bookmarks never go in either place.
+private (a feed whose link carries a personal key, say), newsletters, push feeds, and their Bluesky
+likes and bookmarks never go in either place.
 
 ### Highlights
 
@@ -123,7 +123,12 @@ To write, add `action=create`, `action=update` and `action=delete` as you need t
 authority out means the reader's own space. Ask only for what your app uses: the consent screen
 shows the reader what they're allowing, and they can say no.
 
-App passwords can't reach a space. It takes an OAuth session.
+Some things that can go wrong at sign-in:
+
+- **`invalid_scope` for the whole request:** the reader's auth server couldn't look up the space
+  type, or doesn't know `space:` scopes. Sign in again without them, and treat the reader as having
+  no private space.
+- **App passwords:** they can't reach a space. Use OAuth.
 
 ## Reading and writing
 
@@ -139,27 +144,43 @@ POST com.atproto.space.deleteRecord  { space, repo, collection, rkey }
 
 What the answers mean:
 
-- **`SpaceNotFound`:** the reader has no such space yet. They may not use Skyreader, may not have
-  allowed it, or may have nothing to put there.
+- **`SpaceNotFound` or `SpaceDeleted`:** the reader has no such space. They may not use
+  Skyreader, may not have allowed it, or may have nothing to put there yet.
+- **`NotAuthorized`, `InsufficientScope` or `RepoNotFound`:** your session's scope doesn't cover
+  the space, or the `repo` isn't the reader's own DID.
 - **The method isn't there at all:** their PDS doesn't support Spaces.
 - **Records without values:** some servers list records without them. Fetch those one at a time
   with `getRecord`.
 
-Don't change a space's policy, and don't delete a space. If you need to create one that doesn't
-exist yet, create it the way Skyreader would: the same type, `skey` `self`, and
-`com.atproto.personalspace.policy`, which keeps it readable by the reader alone.
+**Don't create, change or delete these spaces.** Skyreader creates each one the first time it has
+something to put there. It doesn't check the policy of a space it finds, so a space made with any
+policy but `com.atproto.personalspace.policy` would put the reader's library where others could
+read it. If your app truly must create one first, ask for `manage=create` in its scope, and use
+the same type, `skey` `self`, and exactly that policy.
 
-## When your changes reach Skyreader
+## What comes back into Skyreader, and when
 
-Skyreader reads the space on its own schedule, so your changes don't show up straight away:
+Spaces have no firehose, so Skyreader looks at a reader's spaces from time to time. What it takes
+in differs by space:
 
-- **The feed list:** within a few minutes, the next time the reader opens Skyreader.
-- **Highlights:** within about half an hour, the next time the reader opens Skyreader.
-- **Saves:** at Skyreader's next pass over the space, which can be much later.
+| Space         | What your app can change in Skyreader   | When                                                         |
+| ------------- | --------------------------------------- | ------------------------------------------------------------ |
+| The feed list | Adding and removing feeds               | Within minutes of the reader next opening their feed list    |
+| Highlights    | Adding, editing and removing highlights | Within about half an hour of the reader next using Skyreader |
+| Saves         | Adding, editing and removing saves      | Only on a full pass over the space (see below)               |
 
-The other way, Skyreader writes a reader's changes to the space soon after they make them. It
-paces its writes, though, so a big change (a new reader's whole library, say) can take a day or
-two to arrive.
+Two gaps to know about:
+
+- **Saves:** Skyreader doesn't run full passes on a schedule yet. It runs one when the reader
+  first allows the space, and in a few cases after that. Don't count on a save your app adds,
+  edits or removes reaching Skyreader soon.
+- **Edits to a feed:** a change to an existing feed's title, folder or anything else doesn't come
+  into Skyreader, and Skyreader's next edit of that feed writes its own values over yours (below).
+
+The other way, Skyreader writes new saves, removed saves and changes to the feed list as they
+happen, and highlights a couple of minutes after. Edits to a save's details wait for the next full
+pass. Skyreader paces what it writes, so a big change (a new reader's whole library, say) can take
+a day or two to arrive.
 
 ## Rules for writing
 
@@ -171,44 +192,53 @@ are how it tells a change the reader made from a mistake.
 - **Use a TID for every new record key.** Skyreader brings in a save or a highlight only under a
   TID key, and leaves anything else alone. A feed under another key comes in, but the reader can't
   then edit or remove it in Skyreader.
-- **Delete only what the reader asked you to.** Deleting a record deletes the save, feed or
-  highlight in Skyreader. When a large share of a space goes missing at once (about a quarter of
-  it, or everything), Skyreader takes it for a fault and puts the records back.
+- **Delete only what the reader asked you to.** Deleting a save's record deletes the save in
+  Skyreader for good, with the article text and any file it kept. Deleting a highlight's note, or a
+  feed's record, removes it too.
+- **Don't count on a bulk delete.** Skyreader takes a lot of records going missing at once for a
+  fault, and puts them back: more than about a quarter of a reader's saves or highlights, or every
+  one of them, and for the feed list more than a quarter (at least five, at most half). It also
+  puts back anything missing before its first full pass over the space.
 - **Mind the write budget.** A space has its own write budget on the reader's PDS (on the
   reference PDS, 5,000 points an hour and 35,000 a day; a create costs 3, an update 2, a delete
-  1). Your app, Skyreader and the reader's other apps share it, and Skyreader leaves room for the
-  others. Please pace your writes too.
+  1). Your app, Skyreader and the reader's other apps share it. When Skyreader is bringing a whole
+  library in, it can use up to three quarters of the day's budget. Please pace your writes, and
+  back off on a `429`.
 - **Keep it private.** The reader chose a space because it's private. Don't publish what you read
   there to their public repo, or anywhere else, unless they ask you to.
 
 **Saves:**
 
 - A new save needs `savedAt` and either an `http`/`https` `url` or an `itemGuid`. Skyreader adds it
-  from the record's metadata alone, and skips one whose URL the reader already has saved.
+  from the record's metadata alone, and skips one whose URL or `itemGuid` the reader already has
+  saved.
 - An edit to a save's title, author, description, picture, site, type, word count, dates or
-  `itemGuid` comes into Skyreader. A change to its `url` or `source` doesn't: a different link is a different save.
+  `itemGuid` comes into Skyreader. A change to its `url` or `source` doesn't: a different link is
+  a different save.
 - Skyreader writes a save's whole record when it changes one, so a field it doesn't know about is
   dropped then.
 
 **The feed list:**
 
-- A feed is matched by its `feedUrl` (and, for an atproto source, its `sourceType` and
-  `subjectDid`). Skyreader treats a feed's `http://` and `https://` addresses as one feed, and keeps
-  the `https://` record.
-- When Skyreader edits a feed, it changes only its own fields (`feedUrl`, `title`, `siteUrl`,
-  `category`, `sourceType`, `subjectDid`, `customTitle`, `customIconUrl`). Everything else on the
-  record, and its `createdAt`, stays. If the record has an `updatedAt`, Skyreader moves it to the
-  time of the edit.
+- A new feed needs `feedUrl` and `createdAt`. A feed is matched by its `feedUrl` (and, for an
+  atproto source, its `sourceType` and `subjectDid`). Skyreader treats a feed's `http://` and
+  `https://` addresses as one feed, and keeps the `https://` record.
+- Skyreader owns some fields: `feedUrl`, `title`, `siteUrl`, `category`, `sourceType`,
+  `subjectDid`, `customTitle`, `customIconUrl` and `collectionNsid`. When it edits a feed, it writes
+  its own values for those (removing one it has no value for), and leaves everything else on the
+  record, including `createdAt`. If the record has an `updatedAt`, Skyreader moves it to the time
+  of the edit. It may also fill in `category` on a feed that has none.
 
 **Highlights:**
 
 - A new highlight is an `at.margin.note` with a `TextQuoteSelector` (a non-empty `exact`) in
   `target.selector` and an `http`/`https` page in `target.source`. Skyreader files it under the
-  reader's save of that page, or the page itself, and writes its own sidecar beside it. You don't
-  need to write one.
+  reader's save of that page, or the page itself, and writes its own sidecar beside it. Don't
+  write one yourself: Skyreader writes its own over it.
 - Notes that aren't a passage on a page (a bookmark, a note on a whole page) are left alone.
 - An edit to a note's passage, `body` or `tags` comes into Skyreader. An edit that leaves it no
   longer a passage on a page gets Skyreader's copy put back.
+- To delete a highlight, delete its note and its sidecar.
 - Leave the sidecar to Skyreader. A sidecar with a field the lexicon doesn't name, or another
   highlight's id, gets Skyreader's copy put back.
 - Skyreader writes a highlight's whole note when the reader changes it, so a field it doesn't know
