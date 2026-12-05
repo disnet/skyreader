@@ -11,6 +11,7 @@ test.use(PHONE);
 // /home and /saved: a new account's paste-a-link box.
 const PAGES = [
   '/settings/linkblog',
+  '/settings/other-apps',
   '/settings/ai-apps',
   '/sources',
   '/discover',
