@@ -21,16 +21,16 @@ Some ways in that may suit you better:
 
 ## What a private space is
 
-Private spaces are built on [atproto Spaces](https://atproto.com/blog/atproto-spaces-alpha): records
+Private spaces are built on [atproto Spaces](https://atproto.com/blog/the-spaces-public-beta-is-now-live): records
 kept in a permissioned repo on the reader's PDS instead of their public one. Nothing in a space goes
 out on the firehose, and the PDS serves it only to the reader and the apps they've signed in to
 with permission for it.
 
 A few things to know before you start:
 
-- **Spaces are new.** The protocol is in public beta and its API has changed often. Skyreader's
-  client tracks the `0.0.0-spaces-alpha-20261124235736` release of the reference implementation.
-  Expect changes.
+- **Spaces are new.** The protocol is in public beta, and changes should be few from here, but
+  there may still be some. Skyreader's client matches the beta's reference implementation
+  (`@atproto/space` 0.1.0).
 - **Not every PDS supports them.** A reader whose PDS doesn't has no private space, and their
   library stays on Skyreader alone.
 - **Not every reader has one yet.** Readers who signed in before Skyreader asked for this
