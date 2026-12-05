@@ -64,6 +64,7 @@
   } from '$lib/types';
   import { integrationLabel } from '$lib/types';
   import SpaceBackupStatus from '$lib/components/library/SpaceBackupStatus.svelte';
+  import SavedTrash from '$lib/components/library/SavedTrash.svelte';
   import HighlightsSpaceStatus from '$lib/components/library/HighlightsSpaceStatus.svelte';
 
   $effect(() => () => viewTitleStore.set(''));
@@ -1805,6 +1806,7 @@
               </span>
               {#if knownBacking?.provider === 'skyreader'}
                 <SpaceBackupStatus returnUrl="/settings/library#saved" />
+                <SavedTrash />
               {/if}
             </div>
             <div class="button-row">

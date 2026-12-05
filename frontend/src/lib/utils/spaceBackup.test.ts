@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   highlightsSpaceLine,
+  savedTrashIntro,
+  trashedSaveLabel,
   spaceBackupLine,
   subscriptionsSpaceLine,
   type HighlightsSpace,
@@ -328,5 +330,21 @@ describe('highlightsSpaceLine', () => {
       text: "Your account doesn't support a private space yet.",
       action: 'Check again',
     });
+  });
+});
+
+describe('saved trash copy', () => {
+  it('says how many another app removed, and for how long they stay', () => {
+    expect(savedTrashIntro(1)).toBe(
+      'Another app removed 1 save from your private space. It stays here for 30 days in case you want it back.'
+    );
+    expect(savedTrashIntro(3)).toMatch(/^Another app removed 3 saves .* want them back\.$/);
+  });
+
+  it('names a save by title, else by its link', () => {
+    expect(trashedSaveLabel({ title: ' A title ', url: 'https://a.test/x' })).toBe('A title');
+    expect(trashedSaveLabel({ title: null, url: 'https://a.test/x/y' })).toBe('a.test/x/y');
+    expect(trashedSaveLabel({ title: '', url: 'https://a.test/' })).toBe('a.test');
+    expect(trashedSaveLabel({ title: null, url: null })).toBe('Untitled save');
   });
 });

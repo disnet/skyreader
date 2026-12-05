@@ -48,7 +48,12 @@ import type {
 import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
-import type { HighlightsSpace, SpaceBackup, SubscriptionsSpace } from '$lib/utils/spaceBackup';
+import type {
+  HighlightsSpace,
+  SpaceBackup,
+  SubscriptionsSpace,
+  TrashedSave,
+} from '$lib/utils/spaceBackup';
 import type { SpacesIntro, SpacesStart } from '$lib/utils/spacesIntro';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -2298,6 +2303,29 @@ class ApiClient {
     return this.fetch('/api/saved/backing', {
       method: 'POST',
       body: JSON.stringify({ action }),
+    });
+  }
+
+  /**
+   * Saves another app removed from the reader's private space, kept 30 days so
+   * they can be put back (the newest 500, and how many there are in all). A
+   * read that fails is an empty list (show nothing).
+   */
+  async savedTrash(): Promise<{ saves: TrashedSave[]; total: number }> {
+    try {
+      return await this.fetch<{ saves: TrashedSave[]; total: number }>('/api/saved/trash');
+    } catch {
+      return { saves: [], total: 0 };
+    }
+  }
+
+  /** Put saves back from the trash (at most 50 a call). */
+  async restoreSavedTrash(
+    rkeys: string[]
+  ): Promise<{ restored: string[]; alreadySaved: string[]; missing: string[] }> {
+    return this.fetch('/api/saved/trash/restore', {
+      method: 'POST',
+      body: JSON.stringify({ rkeys }),
     });
   }
 

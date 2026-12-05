@@ -131,7 +131,7 @@ maps to. That tells a scan which side moved:
 | record       | save    | no                    | first pass         | agree if equal, else put |
 | record       | no save | no                    | written elsewhere  | import it as a save      |
 | record       | no save | yes                   | deleted here       | delete the record        |
-| no record    | save    | yes                   | deleted elsewhere  | delete the save (settle) |
+| no record    | save    | yes                   | deleted elsewhere  | trash the save (settle)  |
 | no record    | save    | no / D1 changed since | new or edited here | put it (write)           |
 
 Skyreader never deletes a record it didn't write, and never deletes a save whose
@@ -140,7 +140,9 @@ deleting saves: until a reader's first pass finishes, nothing the space lacks is
 deleted from D1 (it's put back); a scan that finds every agreed record gone, or
 more than a quarter of them (and more than 2), treats the space as reset and
 puts them back; and a listing that stops short of its end (a stuck cursor)
-deletes nothing. Uploaded PDFs and EPUBs aren't mirrored. Imports take only
+deletes nothing. What settle takes out goes to `saved_trash` for 30 days (the row whole, its
+collection places, its files and snapshots left where they are), restorable from Settings, then
+the hourly cron deletes it for good (`services/saved-trash.ts`). Uploaded PDFs and EPUBs aren't mirrored. Imports take only
 TID-shaped rkeys (Skyreader's routes can't edit or delete any other) and skip a
 URL or feed item already saved here. Known gaps: imports don't count against the
 monthly save limit, a pull overrides a local edit the live mirror failed to

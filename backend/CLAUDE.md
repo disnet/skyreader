@@ -393,6 +393,10 @@ Key tables:
   They stay until the proxy document path is decommissioned
 - `item_labels_cache` - Unified labels (read/starred/archived/tags)
 - `saved_articles` - Saved/bookmarked articles
+- `saved_trash` - Saves another app deleted from the reader's private space (the space pull's
+  settle phase), each row whole as JSON with its collection places, kept 30 days for the reader to
+  put back (`GET /api/saved/trash`, `POST /api/saved/trash/restore`); the hourly cron then deletes
+  it with its files and snapshots (`services/saved-trash.ts`)
 - `saved_snapshots` - One row per capture of a save's body (hash, URL, time, method); the body is
   in R2 (`SAVED_FILES`). Deleted with the save. See `docs/plans/ARCHIVE_RECORDS.md` § Snapshots
 - `saved_snapshot_images` - One row per picture a snapshot kept (address, type, hash, store); the

@@ -187,9 +187,10 @@ are how it tells a change the reader made from a mistake.
 - **Use a TID for every new record key.** Skyreader brings in a save or a highlight only under a
   TID key, and leaves anything else alone. A feed under another key comes in, but the reader can't
   then edit or remove it in Skyreader.
-- **Delete only what the reader asked you to.** Deleting a save's record deletes the save in
-  Skyreader for good, with the article text and any file it kept. Deleting a highlight's note, or a
-  feed's record, removes it too.
+- **Delete only what the reader asked you to.** Deleting a save's record takes the save out of
+  Skyreader. It waits in a trash for 30 days, where the reader can put it back, then it's deleted
+  for good with the article text and any file it kept. Deleting a highlight's note, or a feed's
+  record, removes it too.
 - **Don't count on a bulk delete.** Skyreader takes a lot of records going missing at once for a
   fault, and puts them back: more than about a quarter of a reader's saves or highlights, or every
   one of them, and for the feed list more than a quarter (at least five, at most half). It also
