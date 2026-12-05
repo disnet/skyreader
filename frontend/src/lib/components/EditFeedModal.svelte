@@ -148,11 +148,11 @@
         <div class="form-group">
           <label class="check-row">
             <input type="checkbox" bind:checked={keepPrivate} />
-            <span>Keep private, even with Atmospheric sync on</span>
+            <span>Keep private, even with my feed list public</span>
           </label>
           <p class="help-text">
-            Sync won't publish this feed on your PDS. For a member-only or paid feed whose link is
-            meant for you alone.
+            Leaves this feed out of your public feed list. For a member-only or paid feed whose link
+            is meant for you alone.
           </p>
         </div>
       {/if}

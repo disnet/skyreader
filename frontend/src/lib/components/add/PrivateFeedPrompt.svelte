@@ -22,12 +22,12 @@
   <p class="heading">This looks like a private feed</p>
   <p class="feed-url">{feedUrl}</p>
   <p class="body">
-    {privateFeedReason(signal)} Atmospheric sync publishes your feed list on your PDS, where anyone can
-    see it, link included. Anyone with the link could read this feed as you.
+    {privateFeedReason(signal)} Your feed list is public: anyone can see it on your PDS, link included.
+    Anyone with the link could read this feed as you.
   </p>
   <div class="actions">
     <button class="primary" onclick={onKeepPrivate} disabled={busy}>Keep it private</button>
-    <button class="secondary" onclick={onSyncAnyway} disabled={busy}>Sync it publicly</button>
+    <button class="secondary" onclick={onSyncAnyway} disabled={busy}>Make it public</button>
     <button class="text" onclick={onCancel} disabled={busy}>Cancel</button>
   </div>
   <p class="aside">

@@ -16,7 +16,7 @@ Some ways in that may suit you better:
 
 - **An AI app or agent:** connect over MCP. See [AI apps](/guide/ai-apps/).
 - **A feed reader app:** use the Google Reader API. See [Other reader apps](/guide/other-reader-apps/).
-- **Public data** (linkblogs, recommends, and feed lists with Atmospheric sync on) is in the
+- **Public data** (linkblogs, recommends, and feed lists the reader made public) is in the
   reader's public repo, readable like any other atproto record.
 
 ## What a private space is
@@ -82,8 +82,8 @@ One `app.skyreader.feed.subscription` record per feed, in the same lexicon Skyre
 public copy. The folder is `category`. An atproto source (a linkblog, a standard.site publication)
 has `sourceType` and `subjectDid` as well as `feedUrl`.
 
-The feed list is in the space only while the reader has **Atmospheric sync off**. With it on, the
-same records are in their public repo instead, and the space isn't kept up. Feeds the reader keeps
+The feed list is in the space only while the reader hasn't made it public (the **Make my feed
+list public** switch, once called Atmospheric sync, is off). With it on, the same records are in their public repo instead, and the space isn't kept up. Feeds the reader keeps
 private (a feed whose link carries a personal key, say), newsletters, push feeds, and their Bluesky
 likes and bookmarks never go in either place.
 

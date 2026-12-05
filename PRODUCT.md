@@ -29,7 +29,7 @@ sharing-with-a-comment deepens your engagement, the linkblogs of people you trus
 with sensemaking tools like Semble and Margin.
 
 It is built on the AT Protocol — the open "Atmosphere" — so a reader can make their subscriptions,
-shares and saves portable, outliving any single app (subscriptions through Atmospheric sync, saves
+shares and saves portable, outliving any single app (subscriptions by making the feed list public, saves
 by backing them with Semble or Margin). That ownership is the **foundation, not the pitch**: it's
 what makes investing your reading life here safe, the way an open library outlasts any one
 librarian. It should reassure, never be the price of entry.

@@ -1082,7 +1082,7 @@
         }
 
         if (result.needsReauth) {
-          syncError = 'Your data moved to a new PDS. Sign in again to reconnect Atmospheric sync.';
+          syncError = 'Your data moved to a new PDS. Sign in again to keep your feed list public.';
           return;
         }
 
@@ -1586,13 +1586,13 @@
           {:else}
             <div class="row">
               <SettingToggle
-                label="Atmospheric sync"
+                label="Make my feed list public"
                 bind:checked={pdsSyncEnabled}
                 onchange={handleTogglePdsSync}
               >
-                Your feed list is private, stored on Skyreader. Turn this on to also store it on
-                your PDS, where it's backed up, portable to any Atmospheric app, and publicly
-                visible. Your standard.site follows stay in step either way.
+                Off, your feed list is private. On, it's also published on your PDS, where anyone
+                can see it and any Atmospheric app can use it. Your standard.site follows stay in
+                step either way.
                 {@render docsLink('atmosphericSync')}
               </SettingToggle>
 
@@ -1674,8 +1674,8 @@
                   </p>
                   <p>
                     {privateCandidates.length === 1 ? 'Its link looks' : 'Their links look'} meant for
-                    you alone, like a member-only podcast's. Sync would publish them where anyone can
-                    see, and anyone with the link can read the feed as you.
+                    you alone, like a member-only podcast's. Making your list public would show them to
+                    anyone, and anyone with the link can read the feed as you.
                   </p>
                   <ul>
                     {#each privateCandidates as candidate (candidate.rkey)}
@@ -1700,7 +1700,7 @@
                       onclick={() => resolvePrivateCandidates(false)}
                       disabled={resolvingPrivate}
                     >
-                      Sync {privateCandidates.length === 1 ? 'it' : 'them'} too
+                      Publish {privateCandidates.length === 1 ? 'it' : 'them'} too
                     </button>
                     <button
                       class="btn btn-secondary"

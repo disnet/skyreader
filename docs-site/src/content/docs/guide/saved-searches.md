@@ -40,4 +40,4 @@ If you have more saved searches than your plan includes, the oldest keep matchin
 
 ## Privacy
 
-A saved search is private to you. It's kept on Skyreader's servers with your channels, and isn't published with Atmospheric sync.
+A saved search is private to you. It's kept on Skyreader's servers with your channels, and never appears in your public feed list.

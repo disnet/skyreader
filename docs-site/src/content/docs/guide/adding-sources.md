@@ -19,7 +19,7 @@ A feed you add starts with its newest 10 articles unread. Its older ones are the
 
 ![The Website tab after discovery: a standard.site publication listed first, RSS feeds below it](../../../assets/screenshots/add-feed.png)
 
-A paid or member-only feed (Patreon, Supercast, a link with a personal key in it) is meant for you alone. If you have Atmospheric sync on, which makes your feed list public, Skyreader asks before publishing a link like that and lets you keep that one feed private. An OPML import keeps such feeds private without asking. See [Private feeds](/your-data/#private-feeds).
+A paid or member-only feed (Patreon, Supercast, a link with a personal key in it) is meant for you alone. If you've made your feed list public, Skyreader asks before publishing a link like that and lets you keep that one feed private. An OPML import keeps such feeds private without asking. See [Private feeds](/your-data/#private-feeds).
 
 ## Follow a site from an article you saved
 
@@ -41,7 +41,7 @@ The **Atmosphere** tab follows an Atmosphere account (Bluesky, Blacksky, and oth
 
 If you follow publications in Leaflet or another app that reads standard.site, you don't have to follow them again here. Skyreader adds them to your sources by itself: a new follow shows up within a few minutes, and the ones you already had come in the first time Skyreader checks your account. They also reach any [other reader app](/guide/other-reader-apps/) you've connected.
 
-- **Unsubscribing here sticks.** If you unsubscribe in Skyreader, the publication won't come back, even though you still follow it in the other app. Following it again there brings it back. With [Atmospheric sync](/your-data/#subscriptions-and-atmospheric-sync) on, unfollow in the other app too, or your next sync adds it back.
+- **Unsubscribing here sticks.** If you unsubscribe in Skyreader, the publication won't come back, even though you still follow it in the other app. Following it again there brings it back. With your [feed list public](/your-data/#subscriptions-and-a-public-feed-list), unfollow in the other app too, or Skyreader adds it back at its next check.
 - **Unfollowing there removes it here**, if Skyreader added it for you. A publication you followed in Skyreader first stays until you unsubscribe here.
 - **They count toward your plan's active sources.** At the limit, a new one is added parked and gathers nothing until you make room. If you're at the most sources your plan keeps, parked included, it waits in the other app and comes in once there's room.
 
@@ -53,7 +53,7 @@ Supporters get a private email address for newsletters. Find it on the **+** but
 
 - **Keep the address to yourself.** Anything sent to it lands in your reader. If it leaks, **Get a new address** replaces it; newsletters you already have stay, and the old address stops working.
 - **The email is the article.** Skyreader shows the issue as it arrived and never fetches a web copy, so there's no **Fetch full article** for a newsletter. Saving one keeps the email too, and the save stays private to Skyreader even when your saves are backed by Semble or Margin.
-- **Newsletters stay private.** They aren't shared with anyone, and Atmospheric sync never publishes them.
+- **Newsletters stay private.** They aren't shared with anyone, and never appear in your public feed list.
 - **Removing a newsletter** stops its mail reaching Skyreader, but it doesn't unsubscribe you with the sender. Blocked senders are listed in **Settings → Newsletters**, where you can let one back in.
 - **If you leave the Supporter plan**, the address stops receiving mail. Newsletters you already have stay readable.
 
@@ -65,7 +65,7 @@ Like or bookmark a post on Bluesky, and the article it links to can be waiting i
 - **Newest first, by when you liked or bookmarked it.** New ones arrive within a few minutes while you read.
 - **Read it, save it.** Open one to read the full article. Save it like any other article.
 - **Un-liking leaves it here.** Remove the article by marking it read, or remove the source to clear them all.
-- **They stay private.** Skyreader never posts anything with them, and Atmospheric sync never publishes them.
+- **They stay private.** Skyreader never posts anything with them, and they never appear in your public feed list.
 - **They count toward your plan's active sources.** At the limit, a new one is added parked and gathers nothing until you make room.
 
 ## Folders
@@ -78,7 +78,7 @@ To rename a folder, choose **Rename** beside its name in **Manage Sources**. Giv
 
 Each folder appears in the sidebar. Open it to read everything filed there in one stream. In the **Sources** filter and in a channel, a checked folder takes in whatever you file there later too.
 
-With Atmospheric sync on, a synced feed's or blog's folder goes along with it to your PDS, so other Atmospheric apps can group it the same way. Like the rest of what's synced there, the folder's name is public. Newsletters and your Bluesky likes and bookmarks stay private to Skyreader, folder and all.
+With your feed list public, a feed's or blog's folder goes along with it to your PDS, so other Atmospheric apps can group it the same way. Like the rest of the list, the folder's name is public. Newsletters and your Bluesky likes and bookmarks stay private to Skyreader, folder and all.
 
 ## Import and export
 

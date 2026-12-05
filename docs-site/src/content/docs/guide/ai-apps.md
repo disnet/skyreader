@@ -66,7 +66,7 @@ An AI app you've allowed to post can write into Skyreader, not just read from it
 
 **Feeds are made by name.** There's nothing to set up first. The app names the feed it posts to, and the first post to a new name makes that feed. Posting to the same name again adds to the same feed, so tell the app which name to use and it'll keep using it. Your feeds are listed in **Manage Sources → Your feeds**, where you can rename one, put it in a folder or a channel, or remove it. Renaming changes only what you see: the app keeps posting under the name it used first, so don't give it the new one.
 
-**Only you see them.** These feeds stay private to your Skyreader account. They're never copied to the Atmosphere, even with Atmospheric sync on, and nobody else can follow them. A post only leaves if you share it yourself, like any other article.
+**Only you see them.** These feeds stay private to your Skyreader account. They're never copied to the Atmosphere, even with your feed list public, and nobody else can follow them. A post only leaves if you share it yourself, like any other article.
 
 **Stopping it.** Removing a feed in Manage Sources hides it, but if the app posts to that name again, the feed comes back. To stop the posts, disconnect the app (or revoke the script's password, below).
 

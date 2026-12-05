@@ -559,12 +559,12 @@ test.describe('Getting started', () => {
 // ── Your data ───────────────────────────────────────────────────────────────
 
 test.describe('Your data', () => {
-  test('settings: subscriptions and Atmospheric sync', async ({ authedPage }) => {
+  test('settings: subscriptions and a public feed list', async ({ authedPage }) => {
     await stubLinkblogApi(authedPage);
     await authedPage.goto('/settings/library');
     const card = authedPage.locator('#subscriptions');
     await expect(card).toBeVisible({ timeout: 15_000 });
-    await shootElement(authedPage, card, 'atmospheric-sync.png');
+    await shootElement(authedPage, card, 'public-feed-list.png');
   });
 });
 

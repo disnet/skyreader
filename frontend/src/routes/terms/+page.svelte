@@ -87,7 +87,7 @@
       Your reading library is stored on our servers, and a copy is cached locally in your browser
       for offline reading. Your saved articles are private to Skyreader and are not published to
       your PDS; if you back your Saved list with an external collection such as Semble or Margin,
-      that collection is public. If you turn on Atmospheric sync, we also write your subscriptions
+      that collection is public. If you make your feed list public, we also write your subscriptions
       to your PDS, which makes them portable to other Atmospheric apps and publicly visible.
       Anything you publish deliberately, such as a linkblog post, is public by design.
     </p>
