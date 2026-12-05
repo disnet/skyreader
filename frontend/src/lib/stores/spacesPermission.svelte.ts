@@ -42,6 +42,8 @@ function createSpacesPermission() {
   async function check(did: string, pathname: string) {
     if (did === checkedDid) return;
     checkedDid = did;
+    visible = false; // Never another account's ask.
+
     if (!navigator.onLine) {
       checkedDid = null; // Ask again on the next start.
       return;
@@ -59,7 +61,10 @@ function createSpacesPermission() {
       return;
     }
     // The permission pages are mid-flow already.
-    if (pathname.startsWith('/auth')) return;
+    if (pathname.startsWith('/auth')) {
+      checkedDid = null; // Check once the reader is back in the app.
+      return;
+    }
     const intro = await api.spacesIntro().catch(() => null);
     if (!intro) {
       checkedDid = null; // Ask again on the next check.

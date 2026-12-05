@@ -140,12 +140,9 @@
     const did = auth.user?.did;
     if (!browser || !did || !auth.isAuthenticated) return;
     if (appManager.phase !== 'ready' && appManager.phase !== 'error') return;
-    void spacesPermission
-      .check(
-        did,
-        untrack(() => $page.url.pathname)
-      )
-      .catch(() => {});
+    // The path is tracked so leaving /auth checks again; check() is a no-op
+    // once this account has been checked.
+    void spacesPermission.check(did, $page.url.pathname).catch(() => {});
   });
 
   // Shelf collections: once the app is up, per account (shelfStore.load is a
@@ -569,13 +566,13 @@
   {/if}
 
   {#if spacesPermission.visible && !auth.scopeUpgradeRequired}
-    <div class="scope-upgrade-banner">
+    <div class="scope-upgrade-banner" role="region" aria-label="Private backups">
       <span
         >Private backups of your library need one more permission.
         <a class="reauth-link" href={docsUrl('privateBackups')} target="_blank" rel="noopener"
           >Learn more</a
         >
-        ·
+        <span aria-hidden="true">·</span>
         <button
           class="reauth-link"
           disabled={spacesPermission.busy || auth.grantingPermissions}
