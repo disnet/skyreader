@@ -865,8 +865,13 @@ async function addShare(
       sharer_handle: `${sharer.slice(8)}.bsky.social`,
       sharer_name: `Sharer ${shareSeq}`,
       shared_at: share.sharedAt ?? Date.now() - 60_000,
-      // Settled past the matcher's write-clock lag.
-      first_seen_at: share.firstSeenAt === undefined ? Date.now() - 90_000 : share.firstSeenAt,
+      // Settled past the matcher's write-clock lag, and one apart: the clock
+      // can stand still between seeds, and a pass the channel write's nudge
+      // starts may run between two of them. A later share at the same instant
+      // with a smaller post URI would sort behind that pass's cursor, which the
+      // settle lag rules out for real writes but backdating here does not.
+      first_seen_at:
+        share.firstSeenAt === undefined ? Date.now() - 90_000 + shareSeq : share.firstSeenAt,
     },
   ]);
   return postUri;
