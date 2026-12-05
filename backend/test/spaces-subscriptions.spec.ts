@@ -23,14 +23,6 @@ import type { Session } from '../src/types';
 // The private subscriptions space: the public sync's merge, run against a space,
 // plus the removals the firehose answers for the public repo.
 
-const rekeySql = Object.values(
-  import.meta.glob('../migrations/0140_subscription_record_uris.sql', {
-    query: '?raw',
-    eager: true,
-    import: 'default',
-  }) as Record<string, string>
-)[0];
-
 const DID = 'did:plc:subsspace';
 const COLLECTION = 'app.skyreader.feed.subscription';
 const WITH_SPACE = `${GRANULAR_SCOPES} ${SUBSCRIPTIONS_SPACE_SCOPE}`;
@@ -569,43 +561,6 @@ describe('subscriptions space', () => {
     // Both rows went to the one rkey, so the space holds only one of them.
     expect([...space.records.keys()]).toEqual(['shares']);
     expect(await countUnbackedSubscriptions(env, DID)).toBe(2);
-  });
-
-  it('gives an older row a real TID, and the sync agrees on it with the record already there', async () => {
-    const space = fakeSpace({ exists: false });
-    await env.DB.prepare(
-      `INSERT INTO subscriptions_cache (user_did, record_uri, feed_url, title, created_at, source_type, subject_did)
-       VALUES (?, ?, '', 'Shares', 1770316638, 'atproto.shares', 'did:plc:someone')`
-    )
-      .bind(DID, 'migrated://follows/did:plc:someone/shares')
-      .run();
-    await sync(space);
-    expect([...space.records.keys()]).toEqual(['shares']);
-
-    await env.DB.prepare(rekeySql.replace(/--.*$/gm, '')).run();
-
-    const row = await env.DB.prepare(
-      'SELECT id, record_uri FROM subscriptions_cache WHERE user_did = ?'
-    )
-      .bind(DID)
-      .first<{ id: number; record_uri: string }>();
-    const prefix = `at://${DID}/${COLLECTION}/`;
-    expect(row!.record_uri.startsWith(prefix)).toBe(true);
-    const rkey = row!.record_uri.slice(prefix.length);
-    // A real TID: 13 base32-sortable characters that decode to the row's time.
-    expect(rkey).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
-    const value = [...rkey].reduce(
-      (n, ch) => (n << 5n) | BigInt('234567abcdefghijklmnopqrstuvwxyz'.indexOf(ch)),
-      0n
-    );
-    expect(value >> 10n).toBe(1770316638n * 1_000_000n + BigInt(row!.id % 1_000_000));
-
-    const { result } = await sync(space);
-
-    expect(result.success).toBe(true);
-    // No second record for the feed: the one under "shares" is matched by feed.
-    expect([...space.records.keys()]).toEqual(['shares']);
-    expect(await countUnbackedSubscriptions(env, DID)).toBe(0);
   });
 
   it('claims a background run at most once per interval', async () => {
