@@ -12,7 +12,7 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 | What                      | Where it lives                                                               | Visibility                                      |
 | ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
 | Read state                | Skyreader's servers + your devices                                           | Private                                         |
-| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public          |
+| Subscriptions             | Skyreader's servers (+ your PDS: public if you opt in, else a private space) | Private; public if you make it public           |
 | Saved articles            | Skyreader's servers + your devices (+ a private space on your PDS)           | Private; public if backed by Semble or Margin   |
 | Uploaded PDFs and EPUBs   | Skyreader's servers                                                          | Private, even when your saves are backed        |
 | Newsletters               | Skyreader's servers                                                          | Private                                         |
@@ -28,17 +28,17 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 Your Atmosphere account (the one you sign in with) can hold private data as well as public. Skyreader keeps your saves, feed list and highlights in your **private space**: a part of your account that only you, and apps you allow, can read. Nothing in it is public. It lives with your account, not with Skyreader, so you decide which apps can read it, and if you ever try another Atmospheric app, your library can come with you. Skyreader keeps its own copy too, so the app works the same either way. The sections below say what your private space holds for each. (Building an app that could use it? See [Building on a reader's private space](/developers/).)
 
-<span id="subscriptions-and-atmospheric-sync"></span>
+## <span id="subscriptions-and-atmospheric-sync"></span>Subscriptions and a public feed list
 
-## Subscriptions and a public feed list
+Your feed list is private, stored on Skyreader. Turning on **Make my feed list public** (**Settings → Library & privacy → Subscriptions**) also stores it on your PDS, with the standard.site publications you follow, where it's backed up and any Atmospheric app can use it, and where **anyone can look it up**. That's the tradeoff to weigh: other apps can read your list because it's public. (This switch used to be called **Atmospheric sync**.)
 
-Your feed list is private, stored on Skyreader. Turning on **Make my feed list public** (**Settings → Library & privacy → Subscriptions**) also stores it on your PDS, where it's backed up and any Atmospheric app can use it, and where **anyone can look it up**. That's the tradeoff to weigh: other apps can read your list because it's public. (This switch used to be called **Atmospheric sync**.)
+If you want your list in your Atmosphere account without making it public, leave the switch off: where your account supports it, Skyreader keeps it in your [private space](#your-feed-list-in-your-private-space) instead.
 
-If you want your list in your Atmosphere account without making it public, leave the switch off: Skyreader keeps it in your [private space](#your-feed-list-in-your-private-space) instead.
+Turning the switch off later stops publishing changes, but it doesn't take down what's already on your PDS.
 
 ![The Subscriptions settings panel: marked Private, with the Make my feed list public switch, its note on who can see the list, and import and export](../../assets/screenshots/public-feed-list.png)
 
-Your folders go along with the list, so an Atmospheric app that reads it can group your feeds the same way. If another app already put some of these feeds on your PDS, sync adds your Skyreader folder to any that has none, and leaves alone a folder set elsewhere. This happens when you make the list public, and whenever you choose **Check for changes** in the same panel.
+Your folders go along with the list, so an Atmospheric app that reads it can group your feeds the same way. If another app already put some of these feeds on your PDS, Skyreader adds your folder to any that has none, and leaves alone a folder set elsewhere. This happens when you make the list public, and whenever you choose **Check for changes** in the same panel.
 
 Skyreader also treats a feed's `http://` and `https://` addresses as the same feed. If another app saved a feed you follow under the other address, you'd see that feed twice. Skyreader keeps one copy. On your PDS it keeps the `https://` record. In Skyreader it keeps the copy you put in a folder, along with any name you gave the feed, and the kept record gets that folder. If another app already put the record in a folder, that folder stays, here as well as there.
 
@@ -56,7 +56,7 @@ Some feeds are meant for you alone: a member-only podcast from Patreon or Superc
 
 You can keep any such feed out of your public feed list. It stays on Skyreader's servers and works on all your devices; only your public list leaves it out, and the rest of the list is published as usual. Skyreader spots the likely ones from their links:
 
-- **Adding one** from the **+** button or a subscribe link while your feed list is public, Skyreader asks first: **Keep it private**, or **Make it public**.
+- **Adding one** from the **+** button or a subscribe link while your feed list is public, Skyreader asks first: **Keep it private**, or **Publish this feed**.
 - **Making your list public** in Settings, Skyreader lists the feeds you already have that look private and asks the same question before anything is published.
 - **Importing an OPML file**, or adding from another reader app, nothing stops to ask, so a feed that looks private is kept private.
 

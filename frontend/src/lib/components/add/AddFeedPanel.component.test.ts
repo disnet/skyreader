@@ -93,7 +93,7 @@ describe('AddFeedPanel private feed prompt', () => {
     state.pdsSyncEnabled = true;
     await submit(PRIVATE_URL);
 
-    button('Make it public').click();
+    button('Publish this feed').click();
     await settle();
     expect(add).toHaveBeenCalledWith(PRIVATE_URL, 'www.patreon.com', { keepPrivate: false });
   });

@@ -41,7 +41,7 @@ The **Atmosphere** tab follows an Atmosphere account (Bluesky, Blacksky, and oth
 
 If you follow publications in Leaflet or another app that reads standard.site, you don't have to follow them again here. Skyreader adds them to your sources by itself: a new follow shows up within a few minutes, and the ones you already had come in the first time Skyreader checks your account. They also reach any [other reader app](/guide/other-reader-apps/) you've connected.
 
-- **Unsubscribing here sticks.** If you unsubscribe in Skyreader, the publication won't come back, even though you still follow it in the other app. Following it again there brings it back. With your [feed list public](/your-data/#subscriptions-and-a-public-feed-list), unfollow in the other app too, or Skyreader adds it back at its next check.
+- **Unsubscribing here sticks.** If you unsubscribe in Skyreader, the publication won't come back, even though you still follow it in the other app. Following it again there brings it back. With your [feed list public](/your-data/#subscriptions-and-a-public-feed-list), unfollow in the other app too, or the next **Check for changes** adds it back.
 - **Unfollowing there removes it here**, if Skyreader added it for you. A publication you followed in Skyreader first stays until you unsubscribe here.
 - **They count toward your plan's active sources.** At the limit, a new one is added parked and gathers nothing until you make room. If you're at the most sources your plan keeps, parked included, it waits in the other app and comes in once there's room.
 
