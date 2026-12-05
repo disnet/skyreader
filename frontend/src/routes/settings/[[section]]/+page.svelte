@@ -1768,7 +1768,8 @@
                 {#if !knownBacking}
                   Loading…
                 {:else if backing.provider === 'skyreader'}
-                  Private.
+                  Private. They're kept on Skyreader and, where your account allows, in your private
+                  space.
                 {:else}
                   In {integrationLabel(backing.provider)}{backingCollectionName
                     ? ` (${backingCollectionName})`
