@@ -2,6 +2,8 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { handleSavedTrash } from '../src/routes/saved-trash';
 import * as mirror from '../src/services/spaces/mirror';
+import * as settings from '../src/routes/settings';
+import { storedFileBytes } from '../src/services/archive/snapshot-images';
 import type { Session } from '../src/types';
 
 // The routes over the trash for saves another app removed from the private
@@ -49,11 +51,53 @@ beforeEach(async () => {
 });
 
 describe('saved trash routes', () => {
+  it('shows nothing and restores nothing while saves are backed by Semble or Margin', async () => {
+    await trash('3ltrash000001', 10);
+    vi.spyOn(settings, 'getUserSettings').mockResolvedValue({
+      backing: { provider: 'margin' },
+    } as Awaited<ReturnType<typeof settings.getUserSettings>>);
+    const list = await handleSavedTrash(
+      new Request('https://x/api/saved/trash'),
+      env,
+      session,
+      ctx
+    );
+    expect(await list.json()).toEqual({ saves: [], total: 0 });
+    const res = await handleSavedTrash(
+      new Request('https://x/api/saved/trash/restore', {
+        method: 'POST',
+        body: JSON.stringify({ rkeys: ['3ltrash000001'] }),
+      }),
+      env,
+      session,
+      ctx
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it("doesn't count a trashed save's file against storage", async () => {
+    await env.DB.prepare('DELETE FROM saved_files WHERE user_did = ?').bind(DID).run();
+    await env.DB.batch(
+      ['3ltrash000001', '3lkept0000001'].map((rkey) =>
+        env.DB.prepare(
+          `INSERT INTO saved_files (user_did, rkey, r2_key, mime_type, size, sha256, created_at)
+           VALUES (?, ?, ?, 'application/pdf', 100, 'abc', 1)`
+        ).bind(DID, rkey, `files/${rkey}`)
+      )
+    );
+    await trash('3ltrash000001', 10);
+    expect(await storedFileBytes(env, DID)).toBe(100);
+  });
+
   it('lists the trash, newest first', async () => {
     await trash('3ltrash000001', 10);
     await trash('3ltrash000002', 20);
     const res = await handleSavedTrash(new Request('https://x/api/saved/trash'), env, session, ctx);
-    const body = (await res.json()) as { saves: Array<{ rkey: string; expiresAt: number }> };
+    const body = (await res.json()) as {
+      saves: Array<{ rkey: string; expiresAt: number }>;
+      total: number;
+    };
+    expect(body.total).toBe(2);
     expect(body.saves.map((s) => s.rkey)).toEqual(['3ltrash000002', '3ltrash000001']);
     expect(body.saves[0].expiresAt).toBe(20 + 30 * 24 * 60 * 60 * 1000);
   });
@@ -86,11 +130,18 @@ describe('saved trash routes', () => {
   });
 
   it('refuses a malformed restore', async () => {
-    for (const rkeys of [[], ['../x'], 'x', Array.from({ length: 51 }, () => '3ltrash000001')]) {
+    const bodies = [
+      ...[[], ['../x'], 'x', Array.from({ length: 51 }, () => '3ltrash000001')].map((rkeys) => ({
+        rkeys,
+      })),
+      null,
+      7,
+    ];
+    for (const body of bodies) {
       const res = await handleSavedTrash(
         new Request('https://x/api/saved/trash/restore', {
           method: 'POST',
-          body: JSON.stringify({ rkeys }),
+          body: JSON.stringify(body),
         }),
         env,
         session,

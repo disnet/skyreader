@@ -9,8 +9,10 @@ CREATE TABLE IF NOT EXISTS saved_trash (
   url TEXT,
   title TEXT,
   saved_at INTEGER,
-  -- The saved_articles row, every column but id, as a JSON object.
+  -- The saved_articles row, every column but id and content, as a JSON object.
   row_json TEXT NOT NULL,
+  -- Its article text, apart: escaped into the JSON it could outgrow a row.
+  content TEXT,
   -- Its places in Shelf collections: [{collection_id, position, added_at}].
   collections_json TEXT,
   trashed_at INTEGER NOT NULL,

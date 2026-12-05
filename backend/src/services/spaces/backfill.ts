@@ -36,7 +36,7 @@ import { SpaceXrpcError, isSpaceNotFound, sessionCall } from './transport';
 import { SAVED_COLLECTION } from './refs';
 import { savedRowToSpaceRecord, spaceRecordToSavedRow, type SavedRowForSpace } from './record';
 import { savedUrlKey } from '../semble-connections';
-import { trashSavesStatement } from '../saved-trash';
+import { dropFromTrashStatement, trashSavesStatement } from '../saved-trash';
 import { removeSavedFromCollections } from '../../routes/shelf';
 import { markShelfLinkDirty } from '../shelf-link';
 import { isValidRkey } from '../../utils/validation';
@@ -792,7 +792,11 @@ async function importSave(env: Env, did: string, row: SavedRowForSpace, now: num
       Date.now()
     )
     .run();
-  return inserted.meta.changes > 0;
+  if (inserted.meta.changes === 0) return false;
+  // Back under its old key: an entry in the trash from when another app
+  // removed it no longer stands for anything.
+  await dropFromTrashStatement(env, did, row.rkey).run();
+  return true;
 }
 
 /**

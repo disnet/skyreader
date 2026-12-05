@@ -1,6 +1,6 @@
 // The trash for saves another app took away from the reader's private space
 // (services/saved-trash.ts): list it, and put saves back.
-//   GET  /api/saved/trash          → { saves: TrashedSave[] }
+//   GET  /api/saved/trash          → { saves: TrashedSave[], total }
 //   POST /api/saved/trash/restore  { rkeys } → { restored, alreadySaved, missing }
 import type { Env, Session } from '../types';
 import {
@@ -26,17 +26,22 @@ export async function handleSavedTrash(
   ctx: ExecutionContext
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
+  // Saves backed by Semble or Margin live in that collection, not here: a row
+  // put back would hide behind it. The trash waits until they come back.
+  const backed = (await getUserSettings(env, session.did)).backing.provider !== 'skyreader';
   if (path === '/api/saved/trash' && request.method === 'GET') {
-    return json({ saves: await listSavedTrash(env, session.did) });
+    return json(backed ? { saves: [], total: 0 } : await listSavedTrash(env, session.did));
   }
   if (path === '/api/saved/trash/restore' && request.method === 'POST') {
-    let body: { rkeys?: unknown };
+    if (backed) return json({ error: 'saves_backed' }, 409);
+    let body: unknown;
     try {
-      body = (await request.json()) as { rkeys?: unknown };
+      body = await request.json();
     } catch {
       return json({ error: 'Invalid JSON' }, 400);
     }
-    const rkeys = Array.isArray(body.rkeys) ? body.rkeys : null;
+    const raw = body && typeof body === 'object' ? (body as { rkeys?: unknown }).rkeys : null;
+    const rkeys = Array.isArray(raw) ? raw : null;
     if (
       !rkeys ||
       rkeys.length === 0 ||
@@ -46,17 +51,13 @@ export async function handleSavedTrash(
       return json({ error: `rkeys must be 1 to ${MAX_RESTORE_PER_REQUEST} record keys` }, 400);
     }
     const result = await restoreSavedTrash(env, session.did, rkeys);
-    // Back into the private space too, now rather than at the next pass. Not for
-    // a reader whose saves have since moved to Semble or Margin.
+    // Back into the private space too, now rather than at the next pass.
     if (result.restored.length > 0) {
-      const settings = await getUserSettings(env, session.did);
-      if (settings.backing.provider === 'skyreader') {
-        ctx.waitUntil(
-          (async () => {
-            for (const rkey of result.restored) await mirrorSaveToSpace(env, session, rkey);
-          })()
-        );
-      }
+      ctx.waitUntil(
+        (async () => {
+          for (const rkey of result.restored) await mirrorSaveToSpace(env, session, rkey);
+        })()
+      );
     }
     return json(result);
   }

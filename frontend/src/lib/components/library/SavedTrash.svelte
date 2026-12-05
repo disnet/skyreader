@@ -13,11 +13,21 @@
   const RESTORE_BATCH = 50;
 
   let saves = $state<TrashedSave[]>([]);
+  let total = $state(0);
   let busy = $state(false);
   let note = $state<string | null>(null);
+  // Saved again since: they stay in the list, but a "put them all back" skips them.
+  let stuck = $state(new Set<string>());
+  const restorable = $derived(saves.filter((s) => !stuck.has(s.rkey)));
 
-  onMount(async () => {
-    if (syncStore.isOnline) saves = await api.savedTrash();
+  async function refresh() {
+    const next = await api.savedTrash();
+    saves = next.saves;
+    total = next.total;
+  }
+
+  onMount(() => {
+    if (syncStore.isOnline) void refresh();
   });
 
   async function restore(rkeys: string[]) {
@@ -25,8 +35,9 @@
     note = null;
     try {
       const result = await api.restoreSavedTrash(rkeys.slice(0, RESTORE_BATCH));
-      const gone = new Set([...result.restored, ...result.missing]);
-      saves = saves.filter((s) => !gone.has(s.rkey));
+      stuck = new Set([...stuck, ...result.alreadySaved]);
+      // The list again from the server: past the first page there may be more.
+      await refresh();
       if (result.alreadySaved.length > 0) {
         note =
           result.alreadySaved.length === 1
@@ -45,7 +56,7 @@
 
 {#if saves.length > 0}
   <div class="trash">
-    <p class="intro">{savedTrashIntro(saves.length)}</p>
+    <p class="intro">{savedTrashIntro(total)}</p>
     <ul>
       {#each saves as save (save.rkey)}
         <li>
@@ -70,14 +81,14 @@
         </li>
       {/each}
     </ul>
-    {#if saves.length > 1}
+    {#if restorable.length > 1}
       <button
         type="button"
         class="link-button"
         disabled={busy}
-        onclick={() => restore(saves.map((s) => s.rkey))}
+        onclick={() => restore(restorable.map((s) => s.rkey))}
       >
-        Put {saves.length > RESTORE_BATCH ? `${RESTORE_BATCH}` : 'them all'} back
+        Put {restorable.length > RESTORE_BATCH ? `${RESTORE_BATCH}` : 'them all'} back
       </button>
     {/if}
     {#if note}<p class="note" role="status">{note}</p>{/if}

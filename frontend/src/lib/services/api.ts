@@ -2308,13 +2308,14 @@ class ApiClient {
 
   /**
    * Saves another app removed from the reader's private space, kept 30 days so
-   * they can be put back. A read that fails is an empty list (show nothing).
+   * they can be put back (the newest 500, and how many there are in all). A
+   * read that fails is an empty list (show nothing).
    */
-  async savedTrash(): Promise<TrashedSave[]> {
+  async savedTrash(): Promise<{ saves: TrashedSave[]; total: number }> {
     try {
-      return (await this.fetch<{ saves: TrashedSave[] }>('/api/saved/trash')).saves;
+      return await this.fetch<{ saves: TrashedSave[]; total: number }>('/api/saved/trash');
     } catch {
-      return [];
+      return { saves: [], total: 0 };
     }
   }
 

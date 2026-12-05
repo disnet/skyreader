@@ -16,6 +16,7 @@ import type { Env } from '../types';
 import { deleteSavedFile } from '../routes/saved-pdf';
 import { deleteSnapshots } from './archive/snapshots';
 import { markShelfLinkDirty } from './shelf-link';
+import { log, serializeError } from '../utils/logger';
 
 export const SAVED_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** Most saves one restore request puts back (each may be mirrored to the space). */
@@ -23,18 +24,15 @@ export const MAX_RESTORE_PER_REQUEST = 50;
 /** Saves the hourly cron deletes for good per run (each is a few D1 and R2 calls). */
 const PURGE_PER_RUN = 50;
 
-let savedColumnsCache: string[] | null = null;
-
 /**
- * saved_articles' columns but `id`, read from the table, so a column added
- * later is kept in the trash and put back without touching this file.
+ * saved_articles' columns but `id`, read from the table each time (one cheap
+ * statement), so a column added later is kept in the trash and put back
+ * without touching this file, and a warm isolate never holds a stale list.
  */
 async function savedColumns(env: Env): Promise<string[]> {
-  if (savedColumnsCache) return savedColumnsCache;
   const info = await env.DB.prepare('PRAGMA table_info(saved_articles)').all<{ name: string }>();
   const names = info.results.map((c) => c.name).filter((n) => n !== 'id');
   if (names.length === 0) throw new Error('saved_articles has no columns');
-  savedColumnsCache = names;
   return names;
 }
 
@@ -51,12 +49,14 @@ export async function trashSavesStatement(
   binds: unknown[],
   now: number
 ): Promise<D1PreparedStatement> {
-  const cols = await savedColumns(env);
+  // The article text has its own column: escaped into the JSON, a body that
+  // fits its row could outgrow D1's 2 MB limit and fail the whole batch.
+  const cols = (await savedColumns(env)).filter((c) => c !== 'content');
   const row = `json_object(${cols.map((c) => `'${c}', s.${c}`).join(', ')})`;
   return env.DB.prepare(
     `INSERT INTO saved_trash
-       (user_did, rkey, url, title, saved_at, row_json, collections_json, trashed_at)
-     SELECT s.user_did, s.rkey, s.url, s.title, s.saved_at, ${row},
+       (user_did, rkey, url, title, saved_at, row_json, content, collections_json, trashed_at)
+     SELECT s.user_did, s.rkey, s.url, s.title, s.saved_at, ${row}, s.content,
             (SELECT json_group_array(json_object('collection_id', i.collection_id,
                                                  'position', i.position,
                                                  'added_at', i.added_at))
@@ -67,7 +67,8 @@ export async function trashSavesStatement(
       WHERE s.user_did = ? AND s.rkey IN (${rkeysSql})
      ON CONFLICT(user_did, rkey) DO UPDATE SET
        url = excluded.url, title = excluded.title, saved_at = excluded.saved_at,
-       row_json = excluded.row_json, collections_json = excluded.collections_json,
+       row_json = excluded.row_json, content = excluded.content,
+       collections_json = excluded.collections_json,
        trashed_at = excluded.trashed_at`
   ).bind(now, did, ...binds);
 }
@@ -82,24 +83,35 @@ export interface TrashedSave {
   expiresAt: number;
 }
 
-export async function listSavedTrash(env: Env, did: string): Promise<TrashedSave[]> {
-  const rows = await env.DB.prepare(
-    `SELECT rkey, url, title, saved_at, trashed_at FROM saved_trash
-      WHERE user_did = ?
-        -- Back already (another app wrote the record again, and the pull took it in).
-        AND NOT EXISTS (SELECT 1 FROM saved_articles s
-                         WHERE s.user_did = saved_trash.user_did AND s.rkey = saved_trash.rkey)
-      ORDER BY trashed_at DESC, rkey ASC LIMIT 500`
-  )
-    .bind(did)
-    .all<{
+/** Entries one list returns; `total` counts them all. */
+const LIST_LIMIT = 500;
+
+export async function listSavedTrash(
+  env: Env,
+  did: string
+): Promise<{ saves: TrashedSave[]; total: number }> {
+  // Back already (another app wrote the record again, and the pull took it in).
+  const notBack = `NOT EXISTS (SELECT 1 FROM saved_articles s
+                    WHERE s.user_did = saved_trash.user_did AND s.rkey = saved_trash.rkey)`;
+  const [rows, count] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT rkey, url, title, saved_at, trashed_at FROM saved_trash
+        WHERE user_did = ? AND ${notBack}
+        ORDER BY trashed_at DESC, rkey ASC LIMIT ${LIST_LIMIT}`
+    ).bind(did),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM saved_trash WHERE user_did = ? AND ${notBack}`).bind(
+      did
+    ),
+  ]);
+  const saves = (
+    rows.results as Array<{
       rkey: string;
       url: string | null;
       title: string | null;
       saved_at: number | null;
       trashed_at: number;
-    }>();
-  return rows.results.map((r) => ({
+    }>
+  ).map((r) => ({
     rkey: r.rkey,
     url: r.url || null,
     title: r.title,
@@ -107,6 +119,16 @@ export async function listSavedTrash(env: Env, did: string): Promise<TrashedSave
     trashedAt: r.trashed_at,
     expiresAt: r.trashed_at + SAVED_TRASH_RETENTION_MS,
   }));
+  return { saves, total: (count.results[0] as { n: number } | undefined)?.n ?? saves.length };
+}
+
+/**
+ * A save is written under this key again (another app put its record back and
+ * the pull took it in): its old trash entry no longer stands for anything, and
+ * left there it would come back into view once the reader removes the save.
+ */
+export function dropFromTrashStatement(env: Env, did: string, rkey: string): D1PreparedStatement {
+  return env.DB.prepare('DELETE FROM saved_trash WHERE user_did = ? AND rkey = ?').bind(did, rkey);
 }
 
 export interface RestoreResult {
@@ -134,11 +156,16 @@ export async function restoreSavedTrash(
   if (wanted.length === 0) return result;
   const cols = new Set(await savedColumns(env));
   const rows = await env.DB.prepare(
-    `SELECT rkey, row_json, collections_json FROM saved_trash
+    `SELECT rkey, row_json, content, collections_json FROM saved_trash
       WHERE user_did = ? AND rkey IN (SELECT value FROM json_each(?))`
   )
     .bind(did, JSON.stringify(wanted))
-    .all<{ rkey: string; row_json: string; collections_json: string | null }>();
+    .all<{
+      rkey: string;
+      row_json: string;
+      content: string | null;
+      collections_json: string | null;
+    }>();
   const found = new Map(rows.results.map((r) => [r.rkey, r]));
   const relinked = new Set<string>();
 
@@ -153,9 +180,29 @@ export async function restoreSavedTrash(
     // the stored row says.
     const values: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(saved)) if (cols.has(k)) values[k] = v;
+    if (cols.has('content')) values.content = t.content;
     values.user_did = did;
     values.rkey = rkey;
     values.updated_at = now;
+    // Saved again since, under another key: the same match a new save makes
+    // (routes/saved.ts), by link or by feed item. The unique index on
+    // url_normalized alone misses it, since most saves don't set that.
+    const url = typeof values.url === 'string' ? values.url : '';
+    const urlKey = typeof values.url_key === 'string' ? values.url_key : null;
+    const guid = typeof values.item_guid === 'string' ? values.item_guid : null;
+    const again = await env.DB.prepare(
+      `SELECT 1 FROM saved_articles
+        WHERE user_did = ?1
+          AND ((?2 <> '' AND (url = ?2 OR original_url = ?2 OR (?3 IS NOT NULL AND url_key = ?3)))
+               OR (?4 IS NOT NULL AND item_guid = ?4))
+        LIMIT 1`
+    )
+      .bind(did, url, urlKey, guid)
+      .first();
+    if (again) {
+      result.alreadySaved.push(rkey);
+      continue;
+    }
     const names = Object.keys(values);
     const inserted = await env.DB.prepare(
       `INSERT INTO saved_articles (${names.join(', ')})
@@ -226,23 +273,30 @@ export async function purgeSavedTrash(env: Env, now = Date.now()): Promise<numbe
   )
     .bind(now - SAVED_TRASH_RETENTION_MS, PURGE_PER_RUN)
     .all<{ user_did: string; rkey: string }>();
+  const cutoff = now - SAVED_TRASH_RETENTION_MS;
   for (const { user_did: did, rkey } of due.results) {
-    // A save back under the same key (restored and trashed again keeps the
-    // newer entry) still owns its files.
-    const live = await env.DB.prepare(
-      'SELECT 1 FROM saved_articles WHERE user_did = ? AND rkey = ?'
-    )
-      .bind(did, rkey)
-      .first();
-    if (!live) {
+    try {
+      // The entry goes first, guarded on its age: a restore that got there
+      // first keeps it (and its files), and one that lands after finds nothing.
+      const taken = await env.DB.prepare(
+        'DELETE FROM saved_trash WHERE user_did = ? AND rkey = ? AND trashed_at < ?'
+      )
+        .bind(did, rkey, cutoff)
+        .run();
+      if (taken.meta.changes === 0) continue;
+      // A save under the same key again still owns its files.
+      const live = await env.DB.prepare(
+        'SELECT 1 FROM saved_articles WHERE user_did = ? AND rkey = ?'
+      )
+        .bind(did, rkey)
+        .first();
+      if (live) continue;
       await deleteSavedFile(env, did, rkey);
       await deleteSnapshots(env, did, [rkey]);
+    } catch (error) {
+      // One entry that fails doesn't hold up the rest; its files are left.
+      log.error('saved_trash_purge_failed', { rkey, ...serializeError(error) });
     }
-    await env.DB.prepare(
-      'DELETE FROM saved_trash WHERE user_did = ? AND rkey = ? AND trashed_at < ?'
-    )
-      .bind(did, rkey, now - SAVED_TRASH_RETENTION_MS)
-      .run();
   }
   return due.results.length;
 }

@@ -538,7 +538,7 @@ describe('spaces backfill', () => {
 
       await pass(space, 2_000_000);
       expect(await savedRow(rkey)).toBeNull();
-      const trash = await listSavedTrash(env, DID);
+      const trash = (await listSavedTrash(env, DID)).saves;
       expect(trash).toMatchObject([{ rkey, url: 'https://a.test/4', title: 'Title 4' }]);
       // The file stays while the save is in the trash; its collection place goes.
       expect(
@@ -575,7 +575,7 @@ describe('spaces backfill', () => {
           .bind(DID, rkey)
           .first()
       ).toEqual({ position: 2.5, added_at: 7 });
-      expect(await listSavedTrash(env, DID)).toEqual([]);
+      expect((await listSavedTrash(env, DID)).saves).toEqual([]);
 
       // The next pass writes it back to the space and keeps it.
       await pass(space, 3_000_000);
@@ -587,25 +587,47 @@ describe('spaces backfill', () => {
       await addSaves(30);
       const space = fakeSpace();
       await pass(space, 1_000_000);
-      await env.DB.prepare(
-        "UPDATE saved_articles SET url_normalized = 'a.test/4' WHERE user_did = ? AND rkey = '3lsave0000004'"
-      )
-        .bind(DID)
-        .run();
       space.records.delete('3lsave0000004');
+      space.records.delete('3lsave0000005');
       await pass(space, 2_000_000);
+      // Saved again as a new save would be: by link, with no url_normalized.
       await env.DB.prepare(
-        `INSERT INTO saved_articles (user_did, rkey, url, url_normalized, source, saved_at, created_at)
-         VALUES (?, '3lagain000000', 'https://a.test/4', 'a.test/4', 'url', 1, 1)`
+        `INSERT INTO saved_articles (user_did, rkey, url, source, saved_at, created_at)
+         VALUES (?, '3lagain000000', 'https://a.test/4', 'url', 1, 1)`
       )
         .bind(DID)
         .run();
-      expect(await restoreSavedTrash(env, DID, ['3lsave0000004'])).toEqual({
-        restored: [],
+      expect(await restoreSavedTrash(env, DID, ['3lsave0000004', '3lsave0000005'])).toEqual({
+        restored: ['3lsave0000005'],
         alreadySaved: ['3lsave0000004'],
         missing: [],
       });
-      expect(await listSavedTrash(env, DID)).toHaveLength(1);
+      expect((await listSavedTrash(env, DID)).saves.map((t) => t.rkey)).toEqual(['3lsave0000004']);
+    });
+
+    it('trashes a save whose text is near the row limit', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      // Quotes and line breaks grow when escaped into JSON.
+      const big = '<p class="x">"a"\n</p>'.repeat(85_000);
+      await env.DB.prepare(
+        "UPDATE saved_articles SET content = ? WHERE user_did = ? AND rkey = '3lsave0000004'"
+      )
+        .bind(big, DID)
+        .run();
+      space.records.delete('3lsave0000004');
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000004')).toBeNull();
+      expect((await restoreSavedTrash(env, DID, ['3lsave0000004'])).restored).toEqual([
+        '3lsave0000004',
+      ]);
+      const back = await env.DB.prepare(
+        "SELECT length(content) AS n FROM saved_articles WHERE user_did = ? AND rkey = '3lsave0000004'"
+      )
+        .bind(DID)
+        .first<{ n: number }>();
+      expect(back?.n).toBe(big.length);
     });
 
     it('deletes what has been in the trash 30 days for good, with its file', async () => {
@@ -620,13 +642,13 @@ describe('spaces backfill', () => {
         .run();
       space.records.delete('3lsave0000004');
       await pass(space, 2_000_000);
-      const [{ trashedAt }] = await listSavedTrash(env, DID);
+      const [{ trashedAt }] = (await listSavedTrash(env, DID)).saves;
 
       await purgeSavedTrash(env, trashedAt + SAVED_TRASH_RETENTION_MS - 1);
-      expect(await listSavedTrash(env, DID)).toHaveLength(1);
+      expect((await listSavedTrash(env, DID)).saves).toHaveLength(1);
 
       await purgeSavedTrash(env, trashedAt + SAVED_TRASH_RETENTION_MS + 1);
-      expect(await listSavedTrash(env, DID)).toEqual([]);
+      expect((await listSavedTrash(env, DID)).saves).toEqual([]);
       expect(
         await env.DB.prepare('SELECT 1 FROM saved_files WHERE user_did = ? AND rkey = ?')
           .bind(DID, '3lsave0000004')
@@ -641,12 +663,19 @@ describe('spaces backfill', () => {
       const value = space.records.get('3lsave0000004')!.value;
       space.records.delete('3lsave0000004');
       await pass(space, 2_000_000);
-      expect(await listSavedTrash(env, DID)).toHaveLength(1);
+      expect((await listSavedTrash(env, DID)).saves).toHaveLength(1);
       // Another app writes it again; the next pull takes it in.
       await put(space, '3lsave0000004', value);
       await pass(space, 3_000_000);
       expect(await savedRow('3lsave0000004')).not.toBeNull();
-      expect(await listSavedTrash(env, DID)).toEqual([]);
+      expect((await listSavedTrash(env, DID)).saves).toEqual([]);
+      // And once the reader removes it themselves, it doesn't turn up again.
+      await env.DB.prepare(
+        "DELETE FROM saved_articles WHERE user_did = ? AND rkey = '3lsave0000004'"
+      )
+        .bind(DID)
+        .run();
+      expect((await listSavedTrash(env, DID)).total).toBe(0);
     });
 
     it('before a first full pass, puts back what the space lacks instead of deleting saves', async () => {
