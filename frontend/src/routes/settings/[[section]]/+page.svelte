@@ -1503,7 +1503,9 @@
         <h2 id="library-title">Library &amp; privacy</h2>
         <p class="group-lead">
           Your reading is private to you on Skyreader by default. A few things can be made public,
-          so they're portable across the Atmosphere.
+          so they're portable across the Atmosphere. Where your account allows, your saves,
+          highlights and private feed list are also kept in your private space: a part of your
+          account that only you, and apps you allow, can read.
           {@render docsLink('yourData', 'The full picture')}
         </p>
 
@@ -1613,12 +1615,8 @@
                 </div>
               {:else if subscriptionsSpaceStatus}
                 <div class="row-text space-backup">
-                  <span class="row-label">Your private space <small>(preview)</small></span>
-                  <span class="row-desc">
-                    Your feed list is also kept in your private space: a part of your account that
-                    only you, and apps you allow, can read. Feeds you add or remove in those apps
-                    show up here too.
-                  </span>
+                  <span class="row-label">Your private space</span>
+                  <span class="row-desc">Feeds other apps add or remove there show up here.</span>
                   <span class="row-desc" role="status"
                     >{syncSuccess ?? subscriptionsSpaceStatus.text}</span
                   >
@@ -1770,8 +1768,7 @@
                 {#if !knownBacking}
                   Loading…
                 {:else if backing.provider === 'skyreader'}
-                  Private. Where your account supports it, they're also kept in your private space,
-                  which only you, and apps you allow, can read.
+                  Private.
                 {:else}
                   In {integrationLabel(backing.provider)}{backingCollectionName
                     ? ` (${backingCollectionName})`
@@ -1853,11 +1850,7 @@
             <div class="row">
               <div class="row-text">
                 <span class="row-label">Your private space</span>
-                <span class="row-desc">
-                  Where your account supports it, your highlights and notes are also kept in your
-                  private space: a part of your account that only you, and apps you allow, can read.
-                  Edits made there come back here.
-                </span>
+                <span class="row-desc"> Edits other apps make there show up here. </span>
                 <HighlightsSpaceStatus returnUrl="/settings/library#highlights" />
               </div>
             </div>
