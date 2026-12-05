@@ -121,10 +121,12 @@ test('back from allowing, a reader with something public chooses first, then the
   await expect(d).toBeVisible({ timeout: 15_000 });
   const feedList = d.getByRole('group', { name: 'Your feed list' });
   const saves = d.getByRole('group', { name: 'Your saves' });
-  // It opens on what the reader has now, with the private backup recommended.
+  // It opens on what the reader has now, with the private space recommended for the feed list.
   await expect(feedList.getByRole('radio', { name: /Keep it public/ })).toBeChecked();
   await expect(saves.getByRole('radio', { name: /Keep them in Semble/ })).toBeChecked();
   await expect(feedList).toContainText('Recommended');
+  // Only the feed list carries a recommendation.
+  await expect(saves).not.toContainText('Recommended');
   await expect(d.getByRole('button', { name: 'Done' })).toBeVisible();
   // The backup waits for the choice.
   expect(starts).toBe(0);
