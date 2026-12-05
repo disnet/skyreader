@@ -11,7 +11,8 @@ import {
   forgetInSpace,
   massRemovalLimit,
   noteInSpace,
-  readSpaceState,
+  noteSpaceCids,
+  readSpaceCids,
   type SubscriptionStore,
 } from './spaces/subscription-store';
 
@@ -796,7 +797,7 @@ async function reconcileSpaceRemovals(
   // Bounded: the rest are noted by the next sync, and meanwhile only can't be
   // taken for removed.
   const noting = [...nowAgreed].slice(0, MAX_AGREEMENT_WRITES);
-  await noteInSpace(env, did, noting);
+  await noteInSpace(env, did, noting, new Map(records.map((r) => [extractRkey(r.uri), r.cid])));
   queries += noting.length;
 
   return {
@@ -805,6 +806,115 @@ async function reconcileSpaceRemovals(
     deletes,
     removedHere: removedHere.length,
     queries,
+  };
+}
+
+/** Most edits from the space one sync applies: each is a D1 write. */
+const MAX_SPACE_EDITS = 50;
+
+/**
+ * Edits another app made in the private space, onto the feeds they're of. A
+ * record whose CID moved from the one the two agreed on was edited elsewhere:
+ * its names, folder and icon are copied onto the row, as the Jetstream mirror
+ * does for the public repo (upsertSubscriptionFromFirehose). Not when the row
+ * carries an edit of its own the space hasn't had (`pds_dirty`): that edit is
+ * pushed over the record instead, as an edit here wins in the highlights sync.
+ * Not a change of address either (feedUrl, sourceType, subjectDid): that's a
+ * different feed, and this sync's push writes the row's own back over it.
+ *
+ * An agreement noted before its CID was known adopts the CID it finds, so the
+ * first sync after one only learns the record.
+ */
+async function pullSpaceEdits(
+  env: Env,
+  did: string,
+  agreedCids: Map<string, string | null>,
+  records: ListedSubscriptionRecord[],
+  local: LocalSubscription[]
+): Promise<{ local: LocalSubscription[]; more: boolean; queries: number }> {
+  const localByRkey = new Map(local.map((row) => [extractRkey(row.record_uri), row]));
+  const adopted: Array<{ rkey: string; cid: string; was: string | null }> = [];
+  const statements: D1PreparedStatement[] = [];
+  const edited = new Map<string, LocalSubscription>();
+  let more = false;
+
+  for (const record of records) {
+    const rkey = extractRkey(record.uri);
+    if (!record.cid || !agreedCids.has(rkey)) continue;
+    const agreedCid = agreedCids.get(rkey);
+    if (agreedCid === record.cid) continue;
+    const row = localByRkey.get(rkey);
+    if (!row) continue;
+    if (!agreedCid) {
+      adopted.push({ rkey, cid: record.cid, was: null });
+      continue;
+    }
+    // Pushed over it below: the agreement moves when that write lands.
+    if (row.pds_dirty === 1 || row.keep_private === 1) continue;
+    const value = record.value;
+    const sameFeed =
+      subscriptionKey(value.feedUrl, value.sourceType, value.subjectDid) ===
+      subscriptionKey(row.feed_url, row.source_type || undefined, row.subject_did || undefined);
+    if (!sameFeed) continue;
+
+    const next = {
+      title: value.title || null,
+      custom_title: value.customTitle || null,
+      custom_icon_url: value.customIconUrl || null,
+      category: value.category || null,
+      // Absent means the record doesn't carry one, not "clear it" (as the mirror).
+      site_url: value.siteUrl || row.site_url,
+    };
+    const changed =
+      next.title !== row.title ||
+      next.custom_title !== row.custom_title ||
+      next.custom_icon_url !== row.custom_icon_url ||
+      next.category !== row.category ||
+      next.site_url !== row.site_url;
+    if (changed) {
+      // Seen with the record's values for the rest of this sync either way, so
+      // its folder fill can't write the row's old folder over an edit left
+      // for the next sync.
+      edited.set(row.record_uri, { ...row, ...next });
+      if (statements.length >= MAX_SPACE_EDITS) {
+        more = true;
+        continue;
+      }
+      statements.push(
+        env.DB.prepare(
+          // Only while the agreement is the one compared against: a write here
+          // that landed since (and moved it) is newer than this listing.
+          `UPDATE subscriptions_cache
+              SET title = ?, custom_title = ?, custom_icon_url = ?, category = ?, site_url = ?
+            WHERE user_did = ? AND record_uri = ? AND pds_dirty = 0
+              AND EXISTS (SELECT 1 FROM spaces_subscription_state
+                           WHERE user_did = ? AND rkey = ? AND cid = ?)`
+        ).bind(
+          next.title,
+          next.custom_title,
+          next.custom_icon_url,
+          next.category,
+          next.site_url,
+          did,
+          row.record_uri,
+          did,
+          rkey,
+          agreedCid
+        )
+      );
+    }
+    adopted.push({ rkey, cid: record.cid, was: agreedCid });
+  }
+
+  if (statements.length > 0) {
+    await env.DB.batch(statements);
+    log.info('subscription_space_edits_pulled', { count: statements.length });
+  }
+  await noteSpaceCids(env, did, adopted);
+  return {
+    local: local.map((row) => edited.get(row.record_uri) ?? row),
+    more,
+    queries: statements.length + (adopted.length > 0 ? 1 : 0),
   };
 }
 
@@ -853,7 +963,8 @@ export async function syncSubscriptions(
   try {
     // The private space's agreements, read before it's listed (see
     // reconcileSpaceRemovals).
-    const agreedBeforeListing = space ? await readSpaceState(env, session.did) : null;
+    const agreedCids = space ? await readSpaceCids(env, session.did) : null;
+    const agreedBeforeListing = agreedCids ? new Set(agreedCids.keys()) : null;
 
     // Step 1: Fetch records from PDS (limited to avoid subrequest limit)
     console.log('[SubscriptionSync] Fetching records from PDS...');
@@ -920,6 +1031,19 @@ export async function syncSubscriptions(
       spaceDeletes.push(...reconciled.deletes);
       if (reconciled.removedHere > 0) result.removedElsewhere = reconciled.removedHere;
       if (ledger) chargeQueries(ledger, reconciled.queries);
+
+      // Step 2a': edits another app made to feeds both sides hold. The public
+      // repo's come in through the Jetstream mirror; a space has no firehose.
+      const edits = await pullSpaceEdits(
+        env,
+        session.did,
+        agreedCids ?? new Map(),
+        sortedPdsRecords,
+        localSubscriptions
+      );
+      localSubscriptions = edits.local;
+      if (edits.more) result.hasMore = true;
+      if (ledger) chargeQueries(ledger, edits.queries);
     }
 
     // Step 2b: Fold feeds held twice (http and https, say) back into one. The
@@ -1196,7 +1320,8 @@ export async function syncSubscriptions(
         await noteInSpace(
           env,
           session.did,
-          toAddLocally.map((sub) => sub.rkey)
+          toAddLocally.map((sub) => sub.rkey),
+          new Map(sortedPdsRecords.map((r) => [extractRkey(r.uri), r.cid]))
         );
       console.log(`[SubscriptionSync] Successfully inserted ${toAddLocally.length} subscriptions`);
 

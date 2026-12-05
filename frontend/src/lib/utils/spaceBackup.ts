@@ -18,6 +18,8 @@ export interface SpaceBackfillStatus {
   nextRunAt: number;
   stalled: boolean;
   lastError: string | null;
+  /** when a pass last ran to the end; a pass under way after one is a routine look for changes */
+  syncedAt?: number | null;
 }
 
 export interface SpaceBackup {
@@ -88,7 +90,11 @@ function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBack
       action: null,
     };
   }
-  const running = backfill && backfill.finishedAt === null && !backfill.stalled;
+  // A pass after one has finished is Skyreader looking for other apps' changes,
+  // every half hour while the reader reads: with nothing missing and nothing
+  // wrong, the line stays as it was rather than cycling through "Checking".
+  const routine = !!backfill?.syncedAt && missing === 0 && !backfill.lastError;
+  const running = backfill && backfill.finishedAt === null && !backfill.stalled && !routine;
   if (running) {
     const next = new Date(backfill.nextRunAt);
     // A pass is paced to the PDS's write budget, so it can wait an hour between hops.

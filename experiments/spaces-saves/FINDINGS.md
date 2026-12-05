@@ -23,6 +23,11 @@ a protocol question, not a "does the script work" question.
 | Proposal         | `bluesky-social/proposals` `0016-permissioned-data`                                                        |
 | PDS image        | `ghcr.io/bluesky-social/atproto:pds-spaces-alpha` (digest not pinned — fill in on first live run)          |
 
+The public beta (Dec 1) changed nothing Skyreader uses: `@atproto/space` 0.1.0's `dist` is
+byte-identical to `…20261124235736`; `@atproto/api` 0.33.1's `com.atproto.space.*` types differ
+only in doc comments; `@atproto/pds` 0.6.4's space handlers differ only in `importRepo` (account
+migration). Checked 2026-12-05.
+
 The alpha updates on Thursdays with breaking changes, so treat every shape below
 as accurate for that snapshot and nothing later. The spike was first written
 against `…20260818163953`; what changed since is listed at the end

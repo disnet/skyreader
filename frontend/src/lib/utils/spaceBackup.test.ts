@@ -141,6 +141,25 @@ describe('spaceBackupLine', () => {
     ).toEqual({ text: 'Checking what your private space holds…', action: null });
   });
 
+  it("doesn't cycle through checking for a routine look for other apps' changes", () => {
+    const status = (backedUp: number) => ({
+      backfill: pass({ phase: 'scan', syncedAt: now.getTime() - 60_000 }),
+      total: 10,
+      backedUp,
+      excluded: 0,
+      scopeGranted: true,
+    });
+    expect(spaceBackupLine(status(10), now)).toEqual({
+      text: 'All 10 saves are in your private space.',
+      action: null,
+    });
+    // With saves missing, the pass is real work, and says so.
+    expect(spaceBackupLine(status(4), now)).toEqual({
+      text: 'Checking what your private space holds…',
+      action: null,
+    });
+  });
+
   it('says a pass is retrying after an error', () => {
     const line = spaceBackupLine(
       {

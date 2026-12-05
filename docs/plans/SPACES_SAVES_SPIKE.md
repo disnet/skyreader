@@ -148,8 +148,12 @@ send, and migration 0131 was edited in place (unshipped; a dev database that
 applied an earlier version needs a reset). An imported save gets the metadata only, with no article body or snapshot yet
 (whether the reader fetches one on open is untested). A URL already saved here under another rkey
 isn't imported (and the record is left alone). Pulling an edit leaves the URL as
-it was. Other apps' writes reach D1 at the next pass; between passes nothing
-watches the space yet (the firehose doesn't carry it), which is the next piece.
+it was. Other apps' writes reach D1 at the next pass (the firehose doesn't carry a
+space). A device loading its saves (`GET /api/saved`) starts one at most every
+half hour, once the first pass has finished (`maybePullSaves`), and that pass
+also sends out edits made here, which the live mirror doesn't write. A pulled
+edit or an imported save stamps `updated_at`, so devices that already hold the
+list see it through `GET /api/saved/updates`.
 
 Pacing: since the Nov 24 alpha a space has its own write budget on the reference
 PDS (5,000 points an hour, 35,000 a day; a create costs 3, a delete 1), apart

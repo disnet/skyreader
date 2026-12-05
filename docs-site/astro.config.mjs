@@ -59,6 +59,7 @@ export default defineConfig({
         },
         { label: 'FAQ', slug: 'faq' },
         { label: 'For site owners', slug: 'crawler' },
+        { label: 'For app developers', slug: 'developers' },
       ],
       pagination: false,
       credits: false,
