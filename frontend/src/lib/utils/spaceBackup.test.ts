@@ -285,7 +285,7 @@ describe('highlightsSpaceLine', () => {
     );
   });
 
-  it('says a pass parked while signed out carries on at a sign-in', () => {
+  it('offers to carry on a pass parked while signed out', () => {
     const parked = space({
       sync: {
         ...pass(),
@@ -297,8 +297,8 @@ describe('highlightsSpaceLine', () => {
       },
     });
     expect(highlightsSpaceLine(parked, now)).toEqual({
-      text: 'Copying is paused. It carries on when you next sign in.',
-      action: null,
+      text: 'Copying paused while you were signed out.',
+      action: 'Try again',
     });
   });
 

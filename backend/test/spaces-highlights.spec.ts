@@ -683,7 +683,14 @@ describe('what asks for a pass', () => {
     )
       .bind(DID, Date.now() + 3_600_000, HIGHLIGHTS_SPACE_SCOPE)
       .run();
+    // Parked mid-pass: the resume scans the space again.
+    await env.DB.prepare(
+      "UPDATE spaces_highlight_runs SET phase = 'reconcile', list_cursor = 'x' WHERE user_did = ?"
+    )
+      .bind(DID)
+      .run();
     expect(await resumeHighlightsSync(env, DID, { now: now + 60_000 })).toBe(true);
+    expect((await highlightsSyncStatus(env, DID))!.phase).toBe('scan_notes');
 
     const resumed = await highlightsSyncStatus(env, DID);
     expect(resumed!.nextRunAt).toBe(now + 60_000);
@@ -731,6 +738,18 @@ describe('what asks for a pass', () => {
     expect(status?.lastError).toBe('no usable session for the highlights space');
     expect(status!.nextRunAt).toBe(now + 15 * 60_000);
     await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+  });
+
+  it('starts afresh when asked for a pass that is parked and still cannot resume', async () => {
+    const now = 1_000_000;
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+    await requestHighlightsSync(env, DID, { now });
+    await runHighlightsSync(env, sent.shift()!.body, now);
+    sent = [];
+
+    expect((await requestHighlightsSync(env, DID, { now: now + 60_000 })).started).toBe(true);
+    expect((await highlightsSyncStatus(env, DID))!.lastError).toBeNull();
+    expect(sent).toHaveLength(1);
   });
 
   it('reads the label off the body without consuming it', async () => {

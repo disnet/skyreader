@@ -68,6 +68,7 @@ import {
   SIGNIN_RESTRICTED_MESSAGE,
 } from '../services/signin-allowlist';
 import { resumeHighlightsSync } from '../services/spaces/highlights-sync';
+import { log, serializeError } from '../utils/logger';
 
 // Maximum number of users allowed during beta
 const MAX_USERS = 2000;
@@ -1196,7 +1197,7 @@ export async function handleAuthCallback(
     // A highlights pass parked while the reader was signed out carries on.
     ctx.waitUntil(
       resumeHighlightsSync(env, did).catch((error) =>
-        console.warn('[spaces] resuming the highlights pass failed', error)
+        log.warn('spaces_highlights_resume_failed', serializeError(error))
       )
     );
 

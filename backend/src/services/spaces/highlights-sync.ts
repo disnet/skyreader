@@ -170,7 +170,10 @@ export async function requestHighlightsSync(
     return { started: false };
   }
   if (run && run.finished_at === null && !run.stalled) {
-    const live = run.next_run_at > now - STALE_RUN_MS || (run.claimed_at ?? 0) > now - HOP_LEASE_MS;
+    // A parked pass that couldn't be resumed above isn't live: start afresh.
+    const live =
+      run.last_error !== SIGNED_OUT_ERROR &&
+      (run.next_run_at > now - STALE_RUN_MS || (run.claimed_at ?? 0) > now - HOP_LEASE_MS);
     if (live) {
       await env.DB.prepare('UPDATE spaces_highlight_runs SET dirty = 1 WHERE user_did = ?')
         .bind(did)
@@ -216,7 +219,14 @@ export async function resumeHighlightsSync(
     .bind(did, SIGNED_OUT_ERROR)
     .first<{ token: string; seq: number }>();
   if (!run || !(await backgroundSession(env, did))) return false;
-  // A change made while it was parked is in D1 already, and the pass reads it.
+  // Scan the space again: what another app changed there while the pass was
+  // parked is newer than the scan it took. (D1's changes it reads as it goes.)
+  await env.DB.prepare(
+    `UPDATE spaces_highlight_runs SET phase = 'scan_notes', list_cursor = NULL, scan_complete = 1
+      WHERE user_did = ? AND token = ? AND seq = ?`
+  )
+    .bind(did, run.token, run.seq)
+    .run();
   await schedule(env, { did, token: run.token, seq: run.seq }, now + delaySeconds * 1000, now, {
     succeeded: true,
   });
@@ -439,6 +449,8 @@ async function park(env: Env, hop: Hop): Promise<void> {
   )
     .bind(PARKED_UNTIL, SIGNED_OUT_ERROR, hop.did, hop.token, hop.seq)
     .run();
+  // A sign-in between the check and the park found nothing parked to resume.
+  await resumeHighlightsSync(env, hop.did);
 }
 
 /** A session the background passes can use: one that may use the highlights space. */
