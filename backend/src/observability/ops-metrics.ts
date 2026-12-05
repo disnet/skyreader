@@ -605,7 +605,7 @@ export async function writeMetricsSnapshot(env: Env, now = Date.now()): Promise<
 
   // Counting feed_items walks the whole archive (~900k rows, ~2 s of the
   // database's single thread), the most expensive statement the cron ran. It's
-  // counted once a day and carried between, from the last point that has it.
+  // counted once a day and carried between, from that day's first point.
   const countItems = capturedAt % ITEM_COUNT_INTERVAL_MS === 0;
   const counts = await env.DB.batch<{ count: number }>([
     // Registered users only, matching the admin's Registered Users tile. The
@@ -616,9 +616,9 @@ export async function writeMetricsSnapshot(env: Env, now = Date.now()): Promise<
       ? env.DB.prepare('SELECT COUNT(*) AS count FROM feed_items')
       : env.DB.prepare(
           `SELECT feed_items AS count FROM metrics_snapshots
-            WHERE captured_at < ? AND feed_items IS NOT NULL
+            WHERE captured_at < ?1 AND captured_at >= ?1 - ?2 AND captured_at % ?2 = 0
             ORDER BY captured_at DESC LIMIT 1`
-        ).bind(capturedAt),
+        ).bind(capturedAt, ITEM_COUNT_INTERVAL_MS),
     env.DB.prepare('SELECT COUNT(*) AS count FROM subscriptions_cache'),
     env.DB.prepare('SELECT COUNT(*) AS count FROM saved_articles'),
     env.DB.prepare('SELECT COUNT(*) AS count FROM sessions WHERE expires_at > ?').bind(
@@ -626,7 +626,8 @@ export async function writeMetricsSnapshot(env: Env, now = Date.now()): Promise<
     ),
   ]);
   const at = (index: number) => counts[index]?.results?.[0]?.count ?? 0;
-  // No earlier point to carry (a new database, or 90 days without one): count.
+  // No count from the last day to carry (a new database, or the day's first
+  // run missed): count now.
   const feedItems =
     countItems || counts[2]?.results?.[0]
       ? at(2)

@@ -941,11 +941,9 @@ export async function readSharesOfUrl(
   urlNormalized: string,
   since: number
 ): Promise<ShareHead[]> {
-  const each = await Promise.all(
-    readers.map(async (did) =>
-      (await followLinksPollerStub(env, did).sharesOfUrl(did, urlNormalized, since)).map((row) =>
-        asHead(did, row)
-      )
+  const each = await mapLimited(readers, 8, async (did) =>
+    (await followLinksPollerStub(env, did).sharesOfUrl(did, urlNormalized, since)).map((row) =>
+      asHead(did, row)
     )
   );
   return each.flat();

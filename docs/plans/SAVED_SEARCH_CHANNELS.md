@@ -97,12 +97,12 @@ Notes on the schema:
 
 Each source kind has a different place it keeps text. The matcher reads the **full body** for each:
 
-| Source                         | New items appear in                               | Full text comes from                                                                                            |
-| ------------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| RSS and Atom                   | `feed_items`, by `seq`                            | `item_json` content (≤ 8 KB inline), else the R2 body in `ITEM_BODIES` when `bodyStored` (≤ the stored ceiling) |
-| Newsletters                    | `feed_items`, by `seq`                            | the same, since intake goes through `ingestBatch`                                                               |
-| standard.site documents        | `documents_v2`, by `indexed_at`                   | `textContent` in `record_json` (what search indexes), falling back to `description`                             |
-| Follows links (`bsky~follows`) | each reader's `FollowLinksPoller`, by `shared_at` | the linked article, extracted once per URL (below), plus the post text and card                                 |
+| Source                         | New items appear in                                   | Full text comes from                                                                                            |
+| ------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| RSS and Atom                   | `feed_items`, by `seq`                                | `item_json` content (≤ 8 KB inline), else the R2 body in `ITEM_BODIES` when `bodyStored` (≤ the stored ceiling) |
+| Newsletters                    | `feed_items`, by `seq`                                | the same, since intake goes through `ingestBatch`                                                               |
+| standard.site documents        | `documents_v2`, by `indexed_at`                       | `textContent` in `record_json` (what search indexes), falling back to `description`                             |
+| Follows links (`bsky~follows`) | each reader's `FollowLinksPoller`, by `first_seen_at` | the linked article, extracted once per URL (below), plus the post text and card                                 |
 
 **Follows links are the expensive one.** A share row holds only the sharer's words and the link
 card. Body matching means extracting the article, which today happens only when a reader opens it.

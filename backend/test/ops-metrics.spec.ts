@@ -693,18 +693,20 @@ describe('writeMetricsSnapshot', () => {
     ).run();
     expect(await real()).toBeGreaterThan(0);
 
-    // A carried hour with nothing to carry counts.
+    // An hour with no count from the last day to carry counts.
     await writeMetricsSnapshot(env as Env, 10 * day + 3 * HOUR_MS);
     expect(await items(10 * day + 3 * HOUR_MS)).toBe(await real());
 
-    // Later hours carry the last point, not a fresh count.
-    await env.DB.prepare('UPDATE metrics_snapshots SET feed_items = 12345').run();
-    await writeMetricsSnapshot(env as Env, 10 * day + 4 * HOUR_MS);
-    expect(await items(10 * day + 4 * HOUR_MS)).toBe(12345);
-
-    // The day's first hour counts again.
+    // The day's first hour counts; later hours carry it, not a fresh count.
     await writeMetricsSnapshot(env as Env, 11 * day);
     expect(await items(11 * day)).toBe(await real());
+    await env.DB.prepare('UPDATE metrics_snapshots SET feed_items = 12345').run();
+    await writeMetricsSnapshot(env as Env, 11 * day + 4 * HOUR_MS);
+    expect(await items(11 * day + 4 * HOUR_MS)).toBe(12345);
+
+    // A missed first hour isn't carried past its day.
+    await writeMetricsSnapshot(env as Env, 12 * day + 5 * HOUR_MS);
+    expect(await items(12 * day + 5 * HOUR_MS)).toBe(await real());
   });
 
   it('prunes points past the retention window', async () => {

@@ -4,10 +4,11 @@
  *
  * Searching an index with a query is backwards for alerts, and the per-reader
  * search index only holds what a reader has already read or saved. So this
- * pulls new items from D1 — `feed_items` by `seq` (RSS and newsletters),
- * `documents_v2` by `indexed_at`, `follow_link_shares` by `first_seen_at`
- * (links the reader's Bluesky follows shared), and `saved_articles` by `id`
- * (the reader's own saves, for a channel that takes in the Library) — loads full bodies only for
+ * pulls new items — from D1, `feed_items` by `seq` (RSS and newsletters),
+ * `documents_v2` by `indexed_at` and `saved_articles` by `id`; and, from each
+ * covered reader's FollowLinksPoller, their follows-link shares by
+ * `first_seen_at` (links the reader's Bluesky follows shared)
+ * (`saved_articles` being the reader's own saves, for a channel that takes in the Library) — loads full bodies only for
  * items some live query covers, indexes the batch into a scratch FTS5 table with the search
  * tokenizer, runs each candidate query against just its own sources' rows, and
  * writes the hits to `channel_matches`. Same tokenizer and the same query
@@ -289,8 +290,14 @@ export class Percolator extends DurableObject<Env> {
               ? { at: legacy.at, post: '', sharer: '' }
               : { at: legacy.at, post: legacy.post, sharer: legacy.sharer };
       } else {
-        cursor = await readReaderShareHead(this.env, did);
+        if (budget.subrequests <= 100) continue; // next pass
         budget.subrequests -= 1;
+        try {
+          cursor = await readReaderShareHead(this.env, did);
+        } catch (error) {
+          log.warn('percolator_reader_head_failed', { did, ...serializeError(error) });
+          continue;
+        }
       }
       cursors.set(did, cursor);
       this.setShareCursor(did, cursor);
@@ -475,16 +482,30 @@ export class Percolator extends DurableObject<Env> {
           now - SAVE_SETTLE_MS
         );
         budget.subrequests -= 3;
-        const sharePages = await mapLimited(
-          [...shareCursors],
-          SHARE_READERS_AT_ONCE,
-          async ([did, cursor]) =>
-            [
-              did,
-              await readReaderShares(this.env, did, cursor, now - SHARE_SETTLE_MS, PAGE_SIZE),
-            ] as const
-        );
-        budget.subrequests -= sharePages.length;
+        // One call per covered reader, as many as the budget allows, the
+        // furthest behind first; the rest wait for a later round or pass.
+        const askable = Math.max(0, budget.subrequests - 100);
+        const asked = [...shareCursors].sort(([, a], [, b]) => a.at - b.at).slice(0, askable);
+        budget.subrequests -= asked.length;
+        const sharePages = (
+          await mapLimited(asked, SHARE_READERS_AT_ONCE, async ([did, cursor]) => {
+            try {
+              const rows = await readReaderShares(
+                this.env,
+                did,
+                cursor,
+                now - SHARE_SETTLE_MS,
+                PAGE_SIZE
+              );
+              return [[did, rows] as const];
+            } catch (error) {
+              // One reader's poller failing holds back only their shares: their
+              // cursor stays, and everything else moves on.
+              log.warn('percolator_reader_shares_failed', { did, ...serializeError(error) });
+              return [];
+            }
+          })
+        ).flat();
         const shares = sharePages.flatMap(([, rows]) => rows);
         outcome.rounds++;
         if (
@@ -528,6 +549,7 @@ export class Percolator extends DurableObject<Env> {
           page.feeds.length === PAGE_SIZE ||
           page.docs.length === PAGE_SIZE ||
           sharePages.some(([, rows]) => rows.length === PAGE_SIZE) ||
+          asked.length < shareCursors.size ||
           page.saves.length === PAGE_SIZE;
         if (!outcome.more) break;
       }
@@ -818,13 +840,9 @@ export class Percolator extends DurableObject<Env> {
           text = (await readLinkBody(this.env, urlNormalized)) ?? '';
         }
         if (recheck.length > 0 && text) {
-          const shares = await readSharesOfUrl(
-            this.env,
-            [...new Set(recheck.map((q) => q.userDid))],
-            urlNormalized,
-            windowStart
-          );
-          budget.subrequests -= 1;
+          const readers = [...new Set(recheck.map((q) => q.userDid))];
+          budget.subrequests -= readers.length;
+          const shares = await readSharesOfUrl(this.env, readers, urlNormalized, windowStart);
           const docs = buildShareDocs(shares, new Map([[urlNormalized, text]]), new Set());
           outcome.candidates += docs.length;
           outcome.hits += await this.writeHits(this.match(docs, recheck), budget);
