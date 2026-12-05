@@ -143,7 +143,12 @@
     if (!browser) return;
     const url = page.url;
     if (requested === null) {
-      const anchor = decodeURIComponent(url.hash.slice(1));
+      let anchor = url.hash.slice(1);
+      try {
+        anchor = decodeURIComponent(anchor);
+      } catch {
+        // A malformed escape: match it as written, which finds nothing.
+      }
       const target = anchor ? sectionForAnchor(anchor) : null;
       if (target) {
         const hash = target === anchor ? '' : url.hash;
@@ -156,9 +161,15 @@
   });
 
   // Wide enough for the rail beside the pane (matches the layout's 1000px break).
-  let wide = $state(false);
+  // Read before the first render, so a desktop /settings never paints an empty pane.
+  const WIDE_QUERY = '(min-width: 1000.02px)';
+  let wide = $state(
+    browser && typeof window.matchMedia === 'function'
+      ? window.matchMedia(WIDE_QUERY).matches
+      : false
+  );
   onMount(() => {
-    const mql = window.matchMedia('(min-width: 1000.02px)');
+    const mql = window.matchMedia(WIDE_QUERY);
     wide = mql.matches;
     const onChange = (e: MediaQueryListEvent) => (wide = e.matches);
     mql.addEventListener('change', onChange);
@@ -173,6 +184,27 @@
 
   $effect(() => {
     viewTitleStore.set(knownSection ? knownSection.label : 'Settings');
+  });
+
+  // A link to a panel (/settings/library#saved) lands before the panels above
+  // it have loaded and grown, so the browser's own jump falls short. Once they
+  // have, bring the panel into view, once per anchor.
+  let landedHash = '';
+  let panelsLoaded = $state(false);
+  $effect(() => {
+    const hash = page.url.hash;
+    if (!browser || !knownSection || !hash || hash === landedHash) return;
+    if (!panelsLoaded || isSyncLoading || isLinkblogLoading) return;
+    landedHash = hash;
+    requestAnimationFrame(() => {
+      let id = hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Malformed: look it up as written.
+      }
+      document.getElementById(id)?.scrollIntoView({ block: 'start' });
+    });
   });
 
   // Within a section, an overview row jumps to a panel further down it.
@@ -384,7 +416,7 @@
 
   onMount(async () => {
     if (!auth.isAuthenticated) {
-      goto(`/auth/login?returnUrl=${encodeURIComponent(page.url.pathname)}`);
+      goto(`/auth/login?returnUrl=${encodeURIComponent(page.url.pathname + page.url.hash)}`);
       return;
     }
     // Refresh tier/limits from the server. Non-blocking; offline is a no-op.
@@ -397,6 +429,7 @@
     // Load PDS sync settings
     await loadSyncSettings();
     await loadLinkblog();
+    panelsLoaded = true;
     // Non-blocking; null for anyone without a Polar subscription.
     void loadBillingSubscription();
     void loadNewsletters();
@@ -1622,7 +1655,7 @@
                         onclick={() =>
                           subscriptionsSpaceStatus?.grant
                             ? // Re-asks for the sign-in permissions, which include the space's.
-                              auth.grantPermissions([])
+                              auth.grantPermissions([], '/settings/library#subscriptions')
                             : handleSync()}
                       >
                         {isSyncing ? 'Checking…' : subscriptionsSpaceStatus.action}

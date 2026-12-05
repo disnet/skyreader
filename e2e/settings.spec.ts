@@ -113,7 +113,9 @@ test.describe('Settings sections', () => {
     await expect(authedPage).toHaveURL(/\/settings\/newsletters$/);
     await authedPage.goto('/settings#subscriptions');
     await expect(authedPage).toHaveURL(/\/settings\/library#subscriptions$/);
-    await expect(authedPage.locator('#subscriptions')).toBeVisible();
+    await expect(authedPage.locator('#subscriptions')).toBeInViewport();
+    await authedPage.goto('/settings/library#saved');
+    await expect(authedPage.locator('#saved')).toBeInViewport();
   });
 
   test.describe('on a phone', () => {
