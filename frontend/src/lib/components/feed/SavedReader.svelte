@@ -792,7 +792,9 @@
     Boolean(auth.user) && (watchSave ? Boolean(watchSave.url) : Boolean(onToggleSave && itemUrl))
   );
   let watching = $derived(watchSave ? savedWatchesStore.isWatched(watchSave.rkey) : false);
-  let watchSaving = $state(false);
+  // The item a save-then-watch is waiting on; the reader can move on meanwhile.
+  let watchSavingKey = $state<string | null>(null);
+  let watchSaving = $derived(watchSavingKey !== null && watchSavingKey === itemKey);
   const WATCH_SAVE_LANDING_MS = 30_000;
   $effect(() => {
     // Again on reconnecting: the list loads online only, and a reader opened
@@ -801,31 +803,36 @@
   });
   async function toggleWatch() {
     const save = watchSave;
-    if (save) {
+    if (watchSaving) return;
+    if (save?.uri || (save && watching)) {
       void savedWatchesStore.setWatching([save.rkey], !watching);
       return;
     }
-    const toggle = onToggleSave;
-    const key = itemKey;
-    const url = itemUrl;
-    if (!toggle || watchSaving) return;
-    watchSaving = true;
+    // Not on the server yet: save it first if it isn't saved at all (as Come
+    // back does), then wait. The save shows here at once but reaches the server
+    // only after its text is fetched, and the server watches only a save it
+    // holds: wait for its record (uri), which arrives with the server's rkey.
+    const toggle = !save && !isSaved ? onToggleSave : undefined;
+    if (!save && !isSaved && !toggle) return;
+    const keys = [save?.itemGuid, save?.url, itemKey, itemUrl].filter((k): k is string => !!k);
+    const find = () => keys.map((k) => savesStore.find(k)).find(Boolean);
+    watchSavingKey = itemKey;
     try {
-      toggle();
-      // The save shows here at once but reaches the server only after its text
-      // is fetched, and the server watches only a save it holds: wait for its
-      // record (uri), which arrives with the server's rkey.
+      toggle?.();
       const started = Date.now();
-      const find = () => savesStore.find(key) ?? (url ? savesStore.find(url) : undefined);
       let landed = find();
+      let seen = Boolean(landed);
       while (!landed?.uri && Date.now() - started < WATCH_SAVE_LANDING_MS) {
         await new Promise((r) => setTimeout(r, 200));
         landed = find();
+        // Shown, then gone: the save was refused or undone; it said why.
+        if (seen && !landed) return;
+        seen ||= Boolean(landed);
       }
       if (landed?.uri) await savedWatchesStore.setWatching([landed.rkey], true);
-      else toastStore.add("Couldn't save it, so it can't be watched yet");
+      else toastStore.add("It isn't saved yet, so it can't be watched. Try again in a moment.");
     } finally {
-      watchSaving = false;
+      watchSavingKey = null;
     }
   }
   function openComeBack() {
@@ -2897,7 +2904,8 @@
               watch={canWatch
                 ? {
                     watching,
-                    disabled: !savedWatchesStore.loaded || watchSaving,
+                    // Watching is online-only (the store keeps no offline queue).
+                    disabled: !savedWatchesStore.loaded || watchSaving || !syncStore.isOnline,
                     onToggle: toggleWatch,
                   }
                 : undefined}

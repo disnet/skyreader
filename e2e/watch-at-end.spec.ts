@@ -2,7 +2,8 @@ import { test, expect } from './fixtures';
 import { seedSavedArticle } from './seed';
 
 // The end of an article: "Watch for updates" sits on the "Come back to this"
-// row, and the same tap turns it on and off.
+// row, and turning it on survives a reload. (Save-then-watch on a feed post
+// isn't covered: the e2e session can't write saves to the backend.)
 test.describe('Watch for updates at the end of an article', () => {
   test('sits beside Come back, and toggles the watch', async ({ authedPage, testUser }) => {
     const rkey = await seedSavedArticle(testUser, {
