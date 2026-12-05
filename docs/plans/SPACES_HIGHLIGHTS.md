@@ -96,7 +96,7 @@ starts the first pass; `POST` asks for one now. The 15-minute cron restarts chai
   `space:` scope whose type it can't resolve.
 - `app.skyreader.highlight.meta` is a new NSID group: it needs a `_lexicon.highlight.skyreader.app`
   TXT record before `goat lex publish` can publish it (see `docs/OAUTH_SCOPES.md`).
-- Readers signed in before this ask for the scope from Settings → Reading → Highlights (**Allow**).
+- Readers signed in before this ask for the scope from Settings → Library & privacy → Highlights (**Allow**).
 
 ## Tables
 

@@ -117,6 +117,10 @@ test.describe('Settings sections', () => {
     await authedPage.goto('/settings#highlights');
     await expect(authedPage).toHaveURL(/\/settings\/library#highlights$/);
     await expect(authedPage.locator('#highlights')).toBeInViewport();
+    // A panel that moved sections follows its anchor.
+    await authedPage.goto('/settings/reading#highlights');
+    await expect(authedPage).toHaveURL(/\/settings\/library#highlights$/);
+    await expect(authedPage.locator('#highlights')).toBeInViewport();
     await authedPage.goto('/settings/library#saved');
     await expect(authedPage.locator('#saved')).toBeInViewport();
   });

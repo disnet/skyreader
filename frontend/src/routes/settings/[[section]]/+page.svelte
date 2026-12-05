@@ -93,7 +93,7 @@
     {
       id: 'library',
       label: 'Library & privacy',
-      blurb: 'Where your feeds, saves and highlights live',
+      blurb: 'Where your feeds, saves and highlights live; import and export',
     },
     { id: 'linkblog', label: 'Linkblog', blurb: 'Your public page of shared links' },
     { id: 'notes-apps', label: 'Notes & references', blurb: 'Obsidian and Zotero' },
@@ -143,13 +143,13 @@
   $effect(() => {
     if (!browser) return;
     const url = page.url;
+    let anchor = url.hash.slice(1);
+    try {
+      anchor = decodeURIComponent(anchor);
+    } catch {
+      // A malformed escape: match it as written, which finds nothing.
+    }
     if (requested === null) {
-      let anchor = url.hash.slice(1);
-      try {
-        anchor = decodeURIComponent(anchor);
-      } catch {
-        // A malformed escape: match it as written, which finds nothing.
-      }
       const target = anchor ? sectionForAnchor(anchor) : null;
       if (target) {
         const hash = target === anchor ? '' : url.hash;
@@ -158,6 +158,11 @@
     } else if (!knownSection && (auth.user || !ACCOUNT_ONLY.includes(requested as SectionId))) {
       // A section that doesn't exist: back to the index rather than a blank pane.
       void goto('/settings', { replaceState: true });
+    } else if (PANEL_SECTION[anchor] && PANEL_SECTION[anchor] !== requested) {
+      // A panel that moved sections (/settings/reading#highlights): follow it.
+      void goto(`/settings/${PANEL_SECTION[anchor]}${url.search}${url.hash}`, {
+        replaceState: true,
+      });
     }
   });
 
@@ -194,9 +199,9 @@
   let panelsLoaded = $state(false);
   $effect(() => {
     const hash = page.url.hash;
-    if (!browser || !knownSection || !hash || hash === landedHash) return;
+    if (!browser || !knownSection || !hash || requested + hash === landedHash) return;
     if (!panelsLoaded || isSyncLoading || isLinkblogLoading) return;
-    landedHash = hash;
+    landedHash = requested + hash;
     requestAnimationFrame(() => {
       let id = hash.slice(1);
       try {
@@ -207,6 +212,10 @@
       document.getElementById(id)?.scrollIntoView({ block: 'start' });
     });
   });
+
+  // Highlights are private, but one saved to Margin is public there: the
+  // badge's hover says so rather than claiming "only you".
+  const HIGHLIGHTS_VIS_NOTE = 'Private, except a highlight you publish to Margin';
 
   // Within a section, an overview row jumps to a panel further down it.
   function jumpTo(event: MouseEvent, id: string) {
@@ -1172,11 +1181,11 @@
 
 <StaticPageChrome title="Settings" />
 
-{#snippet visBadge(isPublic: boolean)}
+{#snippet visBadge(isPublic: boolean, note?: string)}
   <span
     class="vis-badge"
     class:public={isPublic}
-    title={isPublic ? 'Anyone can see this' : 'Only you, on Skyreader'}
+    title={note ?? (isPublic ? 'Anyone can see this' : 'Only you, on Skyreader')}
   >
     <Icon name={isPublic ? 'globe' : 'lock'} size={12} />
     {isPublic ? 'Public' : 'Private'}
@@ -1485,10 +1494,6 @@
             </div>
           {/each}
         </div>
-
-        <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
-           because a reader with a Margin library and no Skyreader highlights has
-           no Review entry in the nav to find the deck's gear behind. -->
       </section>
     {/if}
 
@@ -1521,7 +1526,7 @@
               </li>
               <li>
                 <a href="#highlights" onclick={(e) => jumpTo(e, 'highlights')}>Highlights</a>
-                {@render visBadge(false)}
+                {@render visBadge(false, HIGHLIGHTS_VIS_NOTE)}
               </li>
               <li>
                 <a href="/settings/linkblog">Shared links</a>
@@ -1829,11 +1834,14 @@
           </div>
         </div>
 
+        <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
+           because a reader with a Margin library and no Skyreader highlights has
+           no Review entry in the nav to find the deck's gear behind. -->
         <div class="panel" id="highlights">
           <div class="panel-head">
             <div class="panel-title-line spread">
               <h3>Highlights</h3>
-              {@render visBadge(false)}
+              {@render visBadge(false, HIGHLIGHTS_VIS_NOTE)}
             </div>
             <p class="row-desc">
               Your highlights are private. Saving one to Margin publishes that note to your public
