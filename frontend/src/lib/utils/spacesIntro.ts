@@ -20,13 +20,13 @@ export interface SpacesIntro {
   backingProvider: 'skyreader' | 'semble' | 'margin';
 }
 
-/** What the reader picks for each public choice: switch to the private backup, or keep it. */
+/** What the reader picks for the feed list and the saves: the private space, or public. */
 export interface SpacesChoices {
   feedList: 'private' | 'public';
   saves: 'private' | 'public';
 }
 
-/** The public choices the reader has today, which the choices dialog offers to switch. */
+/** What's public today, which the dialog opens on. */
 export function publicChoices(intro: SpacesIntro): { feedList: boolean; saves: boolean } {
   return { feedList: intro.atmosphericSync, saves: intro.backingProvider !== 'skyreader' };
 }
@@ -39,8 +39,9 @@ export function hasPublicChoice(intro: SpacesIntro | null): boolean {
 }
 
 /**
- * The dialog opens on what the reader has now: a switch is theirs to make, with
- * the private backup marked as recommended beside it.
+ * The dialog opens on what the reader has now, public or private: a switch
+ * either way is theirs to make, with the private space recommended for the feed
+ * list.
  */
 export function currentChoices(intro: SpacesIntro): SpacesChoices {
   const current = publicChoices(intro);
@@ -59,13 +60,38 @@ export function switchedToPrivate(intro: SpacesIntro, choices: SpacesChoices): S
   ];
 }
 
+/** What the choices switch from private to public. */
+export function switchedToPublic(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
+  const current = publicChoices(intro);
+  return [
+    ...(!current.saves && choices.saves === 'public' ? (['saves'] as const) : []),
+    ...(!current.feedList && choices.feedList === 'public' ? (['subscriptions'] as const) : []),
+  ];
+}
+
+/**
+ * Which groups the dialog shows: each for a space the grant holds (whose
+ * private option would be real), whatever the reader has now.
+ */
+export function dialogGroups(intro: SpacesIntro): { feedList: boolean; saves: boolean } {
+  const granted = grantedSpaces(intro);
+  return { feedList: granted.includes('subscriptions'), saves: granted.includes('saves') };
+}
+
 /**
  * What a switch did, said plainly. Neither takes back what's already public:
  * the feed list's records stay on the reader's account, and the collection
  * keeps the saves it holds.
  */
-export function switchedMessage(kinds: SpaceKind[], providerName: string): string | null {
+export function switchedMessage(
+  kinds: SpaceKind[],
+  providerName: string,
+  madePublic: SpaceKind[] = []
+): string | null {
   const parts: string[] = [];
+  if (madePublic.includes('subscriptions')) {
+    parts.push('Your feed list is public now.');
+  }
   if (kinds.includes('saves')) {
     parts.push(`Your saves aren’t linked to ${providerName} now; it keeps what it already has.`);
   }
@@ -100,11 +126,11 @@ export function grantedSpaces(intro: SpacesIntro): SpaceKind[] {
 
 /**
  * Back from allowing, the dialog opens once for every reader whose grant came
- * back with a space: to choose for what's public, or, with nothing public, to
- * say what the private space is and what goes into it.
+ * back with a space: it says what goes into it, and offers the feed list and
+ * the saves either way, private or public.
  */
 export function shouldShowSpacesDialog(intro: SpacesIntro | null): boolean {
-  return !!intro && (hasPublicChoice(intro) || grantedSpaces(intro).length > 0);
+  return !!intro && grantedSpaces(intro).length > 0;
 }
 
 /** "saves", "saves and highlights", "saves, feed list and highlights". */

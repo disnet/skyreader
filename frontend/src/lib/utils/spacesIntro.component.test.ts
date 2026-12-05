@@ -15,7 +15,9 @@ import {
   currentChoices,
   hasPublicChoice,
   grantedSpaces,
+  dialogGroups,
   shouldShowSpacesDialog,
+  switchedToPublic,
   switchedMessage,
   switchedToPrivate,
   type SpacesStart,
@@ -58,6 +60,30 @@ describe('the dialog after allowing', () => {
     expect(grantedSpaces(none)).toEqual([]);
     expect(shouldShowSpacesDialog(none)).toBe(false);
     expect(grantedSpaces({ ...base, lacking: ['highlights'] })).toEqual(['saves', 'subscriptions']);
+  });
+});
+
+describe('the public options after allowing', () => {
+  it('offers each group whose space came back, public or not', () => {
+    expect(dialogGroups(base)).toEqual({ feedList: true, saves: true });
+    expect(dialogGroups({ ...base, lacking: ['saves'] })).toEqual({
+      feedList: true,
+      saves: false,
+    });
+  });
+
+  it('names only what switches from private to public', () => {
+    expect(switchedToPublic(base, { feedList: 'public', saves: 'public' })).toEqual([
+      'saves',
+      'subscriptions',
+    ]);
+    expect(switchedToPublic(base, { feedList: 'private', saves: 'private' })).toEqual([]);
+    const both = { ...base, atmosphericSync: true, backingProvider: 'semble' as const };
+    expect(switchedToPublic(both, { feedList: 'public', saves: 'public' })).toEqual([]);
+  });
+
+  it('says when the feed list was made public', () => {
+    expect(switchedMessage([], '', ['subscriptions'])).toBe('Your feed list is public now.');
   });
 });
 
