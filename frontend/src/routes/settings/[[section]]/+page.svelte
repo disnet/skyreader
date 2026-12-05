@@ -89,11 +89,11 @@
   // between them keeps what's loaded.
   const allSections = [
     { id: 'account', label: 'Account', blurb: 'Your plan, usage and sign-out' },
-    { id: 'reading', label: 'Reading', blurb: 'Text, theme, content labels, highlights' },
+    { id: 'reading', label: 'Reading', blurb: 'Text, theme, content labels' },
     {
       id: 'library',
       label: 'Library & privacy',
-      blurb: 'Where your feeds and saves live, import and export',
+      blurb: 'Where your feeds, saves and highlights live',
     },
     { id: 'linkblog', label: 'Linkblog', blurb: 'Your public page of shared links' },
     { id: 'notes-apps', label: 'Notes & references', blurb: 'Obsidian and Zotero' },
@@ -128,7 +128,7 @@
   // Anything that still arrives that way (a bookmark, an OAuth return, an older
   // build's link) is moved to the section's screen, query and anchor kept.
   const PANEL_SECTION: Record<string, SectionId> = {
-    highlights: 'reading',
+    highlights: 'library',
     subscriptions: 'library',
     saved: 'library',
   };
@@ -1489,41 +1489,6 @@
         <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
            because a reader with a Margin library and no Skyreader highlights has
            no Review entry in the nav to find the deck's gear behind. -->
-        <div class="panel" id="highlights">
-          <div class="panel-head">
-            <h3>Highlights</h3>
-            <p class="row-desc">
-              Your highlights are private. Saving one to Margin publishes that note to your public
-              PDS.
-              {@render docsLink('highlights')}
-            </p>
-          </div>
-          {#if auth.user}
-            <div class="row">
-              <div class="row-text">
-                <span class="row-label">Your private space</span>
-                <span class="row-desc">
-                  Where your account supports it, your highlights and notes are also kept in your
-                  private space: a part of your account that only you, and apps you allow, can read.
-                  Edits made there come back here.
-                </span>
-                <HighlightsSpaceStatus returnUrl="/settings/reading#highlights" />
-              </div>
-            </div>
-          {/if}
-          <div class="row">
-            <SettingToggle
-              label="Show community highlights"
-              checked={preferences.communityHighlights}
-              onchange={(checked) => preferences.setCommunityHighlights(checked)}
-            >
-              Passages other readers highlighted on Margin, shown while you read saved articles.
-            </SettingToggle>
-          </div>
-          <div class="row">
-            <HighlightSettings showDeckSize={false} />
-          </div>
-        </div>
       </section>
     {/if}
 
@@ -1553,6 +1518,10 @@
               <li>
                 <a href="#saved" onclick={(e) => jumpTo(e, 'saved')}>Saved articles</a>
                 {#if knownBacking}{@render visBadge(savesPublic)}{/if}
+              </li>
+              <li>
+                <a href="#highlights" onclick={(e) => jumpTo(e, 'highlights')}>Highlights</a>
+                {@render visBadge(false)}
               </li>
               <li>
                 <a href="/settings/linkblog">Shared links</a>
@@ -1857,6 +1826,45 @@
             {#if exportError}
               <p class="status-error">{exportError}</p>
             {/if}
+          </div>
+        </div>
+
+        <div class="panel" id="highlights">
+          <div class="panel-head">
+            <div class="panel-title-line spread">
+              <h3>Highlights</h3>
+              {@render visBadge(false)}
+            </div>
+            <p class="row-desc">
+              Your highlights are private. Saving one to Margin publishes that note to your public
+              PDS.
+              {@render docsLink('highlights')}
+            </p>
+          </div>
+          {#if auth.user}
+            <div class="row">
+              <div class="row-text">
+                <span class="row-label">Your private space</span>
+                <span class="row-desc">
+                  Where your account supports it, your highlights and notes are also kept in your
+                  private space: a part of your account that only you, and apps you allow, can read.
+                  Edits made there come back here.
+                </span>
+                <HighlightsSpaceStatus returnUrl="/settings/library#highlights" />
+              </div>
+            </div>
+          {/if}
+          <div class="row">
+            <SettingToggle
+              label="Show community highlights"
+              checked={preferences.communityHighlights}
+              onchange={(checked) => preferences.setCommunityHighlights(checked)}
+            >
+              Passages other readers highlighted on Margin, shown while you read saved articles.
+            </SettingToggle>
+          </div>
+          <div class="row">
+            <HighlightSettings showDeckSize={false} />
           </div>
         </div>
       </section>
