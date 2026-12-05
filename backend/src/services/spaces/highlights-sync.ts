@@ -83,6 +83,8 @@ const HOP_LEASE_MS = 15 * 60_000;
 const FAILED_HOP_BACKOFF_MS = 15 * 60_000;
 const MAX_FAILED_HOP_BACKOFF_MS = 6 * 60 * 60_000;
 const MAX_FAILED_HOPS = 12;
+/** A hop's error when none of the reader's sessions may use the space. */
+const NO_SESSION_ERROR = 'no session with the highlights space scope';
 
 /** Agreed records gone from a full scan past this share (and floor) look like a reset space. */
 const MASS_DELETE_SHARE = 0.25;
@@ -133,16 +135,19 @@ export async function requestHighlightsSync(
   }: { delaySeconds?: number; ifOlderThanMs?: number; now?: number } = {}
 ): Promise<{ started: boolean }> {
   const run = await env.DB.prepare(
-    `SELECT next_run_at, started_at, stalled, finished_at, claimed_at
+    `SELECT token, seq, next_run_at, started_at, stalled, finished_at, claimed_at, last_error
        FROM spaces_highlight_runs WHERE user_did = ?`
   )
     .bind(did)
     .first<{
+      token: string;
+      seq: number;
       next_run_at: number;
       started_at: number;
       stalled: number;
       finished_at: number | null;
       claimed_at: number | null;
+      last_error: string | null;
     }>();
   if (run && ifOlderThanMs !== undefined && now - run.started_at < ifOlderThanMs) {
     return { started: false };
@@ -153,6 +158,12 @@ export async function requestHighlightsSync(
       await env.DB.prepare('UPDATE spaces_highlight_runs SET dirty = 1 WHERE user_did = ?')
         .bind(did)
         .run();
+      // Backing off because no session could reach the space (the reader
+      // signed out): the callers ask from one that can, so carry on now rather
+      // than at the end of a backoff of up to hours.
+      if (run.last_error === NO_SESSION_ERROR && run.next_run_at > now && !run.claimed_at) {
+        await schedule(env, { did, token: run.token, seq: run.seq }, now, now);
+      }
       return { started: false };
     }
   }
@@ -388,7 +399,7 @@ async function liveDeps(env: Env, did: string): Promise<HighlightsSyncDeps> {
   const session = await getBackgroundSession(env, did, (granted) =>
     grantsScopes(granted, [HIGHLIGHTS_SPACE_SCOPE], did)
   );
-  if (!session) throw new Error('no session with the highlights space scope');
+  if (!session) throw new Error(NO_SESSION_ERROR);
   const pds = createPDSClient(session);
   return { client: new SpacesClient(sessionCall(pds)), rateLimit: () => pds.rateLimit };
 }

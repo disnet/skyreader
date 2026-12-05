@@ -653,6 +653,24 @@ describe('highlights space sync', () => {
 });
 
 describe('what asks for a pass', () => {
+  it('carries on at once when a pass waiting out a signed-out reader is asked for again', async () => {
+    const now = 1_000_000;
+    await requestHighlightsSync(env, DID, { now });
+    // No session for the reader, so the hop fails and backs off.
+    await runHighlightsSync(env, sent.shift()!.body, now);
+    const backedOff = await highlightsSyncStatus(env, DID);
+    expect(backedOff?.lastError).toBe('no session with the highlights space scope');
+    expect(backedOff!.nextRunAt).toBeGreaterThan(now + 60_000);
+    sent = [];
+
+    // Signed in again: a request from that session asks for a pass.
+    await requestHighlightsSync(env, DID, { now: now + 60_000 });
+
+    expect((await highlightsSyncStatus(env, DID))!.nextRunAt).toBe(now + 60_000);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].delay).toBe(0);
+  });
+
   it('reads the label off the body without consuming it', async () => {
     const make = (body: unknown) =>
       new Request('https://x/api/labels', { method: 'POST', body: JSON.stringify(body) });
