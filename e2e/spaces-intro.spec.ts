@@ -7,7 +7,7 @@ import { seedSpacesIntroUnanswered } from './seed';
 const ribbon = (page: import('@playwright/test').Page) =>
   page
     .locator('.scope-upgrade-banner')
-    .filter({ hasText: 'Private backups of your library need one more permission.' });
+    .filter({ hasText: 'Skyreader can now keep your library in a private space in your own account.' });
 
 test('asks in the ribbon; Dismiss keeps it away, after a reload too', async ({
   authedPage,
@@ -18,7 +18,7 @@ test('asks in the ribbon; Dismiss keeps it away, after a reload too', async ({
   await expect(ribbon(authedPage)).toBeVisible({ timeout: 15_000 });
   await expect(ribbon(authedPage).getByRole('link', { name: 'Learn more' })).toHaveAttribute(
     'href',
-    /\/your-data\/#private-backups$/
+    /\/your-data\/#your-private-space$/
   );
 
   const answered = authedPage.waitForResponse(
@@ -63,8 +63,8 @@ for (const granted of [true, false]) {
     await expect(
       authedPage.getByText(
         granted
-          ? 'Private backup on. Your saves, feed list and highlights will copy over in the background.'
-          : /can’t keep private backups yet/
+          ? 'Your private space is on. Your saves, feed list and highlights will copy over in the background.'
+          : /doesn’t support a private space yet/
       )
     ).toBeVisible({ timeout: 15_000 });
     expect(starts).toBe(1);
@@ -117,7 +117,7 @@ test('back from allowing, a reader with something public chooses first, then the
   await authedPage.goto('/home');
   await ribbon(authedPage).getByRole('button', { name: 'Allow access' }).click();
 
-  const d = authedPage.getByRole('dialog', { name: 'Your private backup' });
+  const d = authedPage.getByRole('dialog', { name: 'Your private space' });
   await expect(d).toBeVisible({ timeout: 15_000 });
   const feedList = d.getByRole('group', { name: 'Your feed list' });
   const saves = d.getByRole('group', { name: 'Your saves' });
@@ -129,7 +129,7 @@ test('back from allowing, a reader with something public chooses first, then the
   // The backup waits for the choice.
   expect(starts).toBe(0);
 
-  await feedList.getByText('Private backup').click();
+  await feedList.getByText('Private space').click();
   await d.getByRole('button', { name: 'Save' }).click();
 
   await expect(authedPage.getByText(/Your feed list no longer syncs publicly/)).toBeVisible({

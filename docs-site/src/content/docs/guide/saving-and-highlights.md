@@ -17,7 +17,7 @@ Links in email newsletters rarely point straight at the article: most pass throu
 
 Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
-Saves are **private** by default. Where your PDS supports it, Skyreader keeps a [private Atmospheric backup](/your-data/#saved-articles) of them there that only you, and apps you allow, can read. Nothing is published unless you [link your saves to Semble or Margin](#backing-your-saves-with-semble-or-margin).
+Saves are **private** by default. Where your account supports it, Skyreader also keeps them in your [private space](/your-data/#your-private-space), a part of your account that only you, and apps you allow, can read. Nothing is published unless you [link your saves to Semble or Margin](#backing-your-saves-with-semble-or-margin).
 
 ### Filing a save
 
@@ -89,7 +89,7 @@ If the article is already in Semble or Margin, the picker opens on the collectio
 
 ### Where your saves live: private, or in Semble or Margin
 
-Your saves are **private** unless you link them to Semble or Margin. Where your PDS supports it, Skyreader also keeps a private copy there that only you, and apps you allow, can read (see [Your data](/your-data/#saved-articles)). **Settings → Library & privacy → Saved articles** says how much of your Library that copy holds, and asks you to allow it if you signed in before Skyreader asked for this. If your PDS doesn't support private backups yet, your saves simply stay on Skyreader until it does.
+Your saves are **private** unless you link them to Semble or Margin. Where your account supports it, Skyreader also keeps them in your private space, which only you, and apps you allow, can read (see [Your data](/your-data/#saved-articles)). **Settings → Library & privacy → Saved articles** says how much of your Library is there, and asks you to allow it if you signed in before Skyreader asked for this. If your PDS doesn't support private backups yet, your saves simply stay on Skyreader until it does.
 
 If you use [Semble](https://semble.so) or [Margin](https://margin.at), all your saves can live in a collection there instead: edit it in either app, or in any Atmospheric app, and the two stay in sync. You link it the way you [link a Shelf collection](/guide/your-library/#linking-a-collection-to-semble-or-margin): choose **Link to Semble or Margin** under the **Queue | Shelf** switch in your Queue, or on the Shelf under the row of collections when **Everything** is open. It's the same link in both places, covering every save, whether it's in the Queue's inbox, archived, or on the Shelf. Pick one of your collections there, or let Skyreader make a new one called **Skyreader Queue**.
 
@@ -127,7 +127,7 @@ Saved the same paper twice, say its arXiv page and then its PDF? When you save t
 
 ![A highlighted passage in the reader, with a handwritten note beside it in the margin](../../../assets/screenshots/highlight.png)
 
-Highlights are private and sync across your devices. Where your PDS supports it, Skyreader also keeps a private backup of them there that only you, and apps you allow, can read: see [Your data](/your-data/#highlights-and-notes). Two optional Margin connections exist, in both directions:
+Highlights are private and sync across your devices. Where your account supports it, Skyreader also keeps them in your private space, which only you, and apps you allow, can read: see [Your data](/your-data/#highlights-and-notes). Two optional Margin connections exist, in both directions:
 
 - **Publish** puts a single highlight, and its note, on [Margin](https://margin.at), where anyone can see it. It's per-highlight and explicit; nothing is published unless you choose it.
 - **Sync with Margin** (at the top of the **Highlights** page, or **Settings → Reading → Highlights**) adds your Margin highlights to Skyreader and keeps them in step. The same line says when it last synced, and Skyreader tells you when a sync removes a highlight. New highlights you make in Margin show up here, and editing or deleting one in Margin does the same here. A highlight deleted in Margin goes from Skyreader too, along with any tags or pin you gave it here. Deleting one you published from Skyreader only unpublishes it: it stays in Skyreader, private. If you edit a note in both places before they catch up, your Skyreader edit is kept. With a very large Margin library (thousands of highlights), deletions wait until Skyreader can read all of it. Changes from Margin come in when you open or return to Skyreader, checked at most every 15 minutes.

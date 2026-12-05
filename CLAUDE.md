@@ -71,16 +71,19 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   the standard.site follow-graph mirror that rides the same switch); it has nothing to do with saves.
   With it off, a reader who granted the subscriptions space scope gets their feed list in a
   **private** subscriptions space instead (two-way, `services/spaces/subscription-store.ts`): call
-  that the private Atmospheric backup of the feed list, never public.
-  Highlights and notes get the same kind of **private Atmospheric backup** in their own space
+  that the feed list in the reader's **private space**, never public.
+  Highlights and notes are kept in the **private space** too, in their own space
   (`services/spaces/highlights-sync.ts`): private, two ways, and only for highlights on a page with
   a web address. Publishing a highlight to Margin is still the only way one becomes public.
   The one way a save becomes _public_ is **external backing**: turning on a Semble or Margin backup
   engine makes the user's whole Saved list _be_ a public foreign collection (see
   [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)). So in copy: saves are private
-  unless the user backs them with Semble/Margin, which is public. The space copy is the **private
-  Atmospheric backup**: say it's private, and never say saves are published to the PDS or are
+  unless the user backs them with Semble/Margin, which is public. The space copy is the reader's **private
+  space**: say it's private, and never say saves are published to the PDS or are
   public there.
+- Call the spaces the reader's **private space** ("your private space"), not a "private backup":
+  frame it as private data kept in a place the reader controls (a part of their Atmosphere account
+  that only they, and apps they allow, can read). Be honest that Skyreader keeps its own copy too.
 - Keep the voice **calm, terse, reading-first** (per PRODUCT.md). Prefer one short clause over a
   paragraph; let the user act, don't oversell.
 
@@ -303,8 +306,8 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
 - `reading/readAlong.json` - Reading-room join record
 - `authFull.json` - OAuth permission set covering Skyreader's own collections (see `docs/OAUTH_SCOPES.md`)
 - `feed/saved.json` - Saved article record — **metadata only, and not part of the public PDS
-  sync.** Written only into a reader's personal _permissioned_ space (never the public repo), the
-  private Atmospheric backup. See [the spaces memo](docs/plans/SPACES_SAVES_SPIKE.md)
+  sync.** Written only into a reader's personal _permissioned_ space (never the public repo): the
+  reader's private space. See [the spaces memo](docs/plans/SPACES_SAVES_SPIKE.md)
 - `space/saved.json` - The saved-space type's declaration; sign-in's `space:` scope names it
 - `space/savedAccess.json` - Permission set for that space (not requested by OAuth)
 - `space/subscriptions.json` - The subscriptions space's declaration: the feed list, kept privately

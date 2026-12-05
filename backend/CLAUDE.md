@@ -134,7 +134,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                     |
 | `src/routes/settings.ts`          | User settings                                              |
 | `src/routes/sync.ts`              | PDS full sync, subscription sync, sync status              |
-| `src/routes/spaces-intro.ts`      | Private backups' permission ribbon; start all space moves  |
+| `src/routes/spaces-intro.ts`      | Private space permission ribbon; start all space moves     |
 | `src/routes/lexicons.ts`          | Serve lexicon schemas at /.well-known/lexicons             |
 | `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)       |
 | `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports      |
@@ -529,7 +529,7 @@ For staging, create a separate database with `npx wrangler d1 create skyreader-s
 Skyreader's lexicons live in the repo-root `lexicons/` directory, shared by every package. See
 the root `CLAUDE.md` and `docs/OAUTH_SCOPES.md` (publishing).
 
-The private Atmospheric backup of saves (`services/spaces/`, `docs/plans/SPACES_SAVES_SPIKE.md`)
+The saves' private space (`services/spaces/`, `docs/plans/SPACES_SAVES_SPIKE.md`)
 adds three lexicons there:
 
 ```

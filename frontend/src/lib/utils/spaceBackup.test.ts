@@ -32,7 +32,7 @@ describe('spaceBackupLine', () => {
         now
       )
     ).toEqual({
-      text: 'All 3 saves are backed up.',
+      text: 'All 3 saves are in your private space.',
       action: null,
     });
     expect(
@@ -40,7 +40,7 @@ describe('spaceBackupLine', () => {
         { backfill: null, total: 1, backedUp: 1, excluded: 0, scopeGranted: true },
         now
       ).text
-    ).toBe('Your save is backed up.');
+    ).toBe('Your save is in your private space.');
   });
 
   it('offers to start when nothing has run', () => {
@@ -50,8 +50,8 @@ describe('spaceBackupLine', () => {
         now
       )
     ).toEqual({
-      text: '5 saves not backed up yet.',
-      action: 'Back up now',
+      text: '5 saves not in your private space yet.',
+      action: 'Copy now',
     });
   });
 
@@ -67,13 +67,13 @@ describe('spaceBackupLine', () => {
       now
     );
     expect(line.action).toBeNull();
-    expect(line.text).toMatch(/^Backing up: 240 of 900 saves\. Continues around /);
+    expect(line.text).toMatch(/^Copying: 240 of 900 saves in your private space\. Continues around /);
     expect(
       spaceBackupLine(
         { backfill: pass(), total: 9, backedUp: 2, excluded: 0, scopeGranted: true },
         now
       ).text
-    ).toBe('Backing up: 2 of 9 saves.');
+    ).toBe('Copying: 2 of 9 saves in your private space.');
   });
 
   it('offers a retry when a pass stalled', () => {
@@ -89,7 +89,7 @@ describe('spaceBackupLine', () => {
         now
       )
     ).toEqual({
-      text: 'Backing up stopped after repeated errors. 6 saves not backed up yet.',
+      text: 'Copying stopped after repeated errors. 6 saves not in your private space yet.',
       action: 'Try again',
     });
   });
@@ -106,7 +106,7 @@ describe('spaceBackupLine', () => {
         },
         now
       )
-    ).toEqual({ text: '8 of 10 saves backed up.', action: 'Back up the rest' });
+    ).toEqual({ text: '8 of 10 saves in your private space.', action: 'Copy the rest' });
   });
 
   it('says when the PDS has no spaces', () => {
@@ -121,7 +121,7 @@ describe('spaceBackupLine', () => {
         },
         now
       )
-    ).toEqual({ text: "Your PDS doesn't support private backups yet.", action: 'Check again' });
+    ).toEqual({ text: "Your account doesn't support a private space yet.", action: 'Check again' });
   });
 
   it('says a scan is checking rather than showing a count it is rebuilding', () => {
@@ -136,7 +136,7 @@ describe('spaceBackupLine', () => {
         },
         now
       )
-    ).toEqual({ text: 'Checking what your backup holds…', action: null });
+    ).toEqual({ text: 'Checking what your private space holds…', action: null });
   });
 
   it('says a pass is retrying after an error', () => {
@@ -151,7 +151,7 @@ describe('spaceBackupLine', () => {
       now
     );
     expect(line.action).toBeNull();
-    expect(line.text).toMatch(/^Backing up hit an error\. Trying again around /);
+    expect(line.text).toMatch(/^Copying hit an error\. Trying again around /);
   });
 
   it('asks for the permission instead of offering a pass that would fail', () => {
@@ -161,7 +161,7 @@ describe('spaceBackupLine', () => {
         now
       )
     ).toEqual({
-      text: 'Skyreader needs your permission to keep this backup.',
+      text: 'Skyreader needs your permission to use your private space.',
       action: 'Allow',
       grant: true,
     });
@@ -174,7 +174,7 @@ describe('spaceBackupLine', () => {
         now
       ).text
     ).toBe(
-      "All 3 saves are backed up. 50 saves kept from an earlier Semble or Margin backup aren't included."
+      "All 3 saves are in your private space. 50 saves kept in a Semble or Margin collection aren't included."
     );
   });
 
@@ -194,7 +194,7 @@ describe('spaceBackupLine', () => {
       true
     );
     expect(line).toEqual({
-      text: "Your PDS doesn't support private backups yet.",
+      text: "Your account doesn't support a private space yet.",
       action: 'Try again',
       grant: true,
     });
@@ -212,30 +212,30 @@ describe('subscriptionsSpaceLine', () => {
 
   it('asks for the permission first', () => {
     expect(subscriptionsSpaceLine(space({ scopeGranted: false }), 0)).toEqual({
-      text: 'Skyreader needs your permission to keep this backup.',
+      text: 'Skyreader needs your permission to use your private space.',
       action: 'Allow',
       grant: true,
     });
     expect(subscriptionsSpaceLine(space({ scopeGranted: false }), 0, true).text).toBe(
-      "Your PDS doesn't support private backups yet."
+      "Your account doesn't support a private space yet."
     );
   });
 
   it('says the list is backed up, or what has yet to reach it', () => {
-    expect(subscriptionsSpaceLine(space(), 0).text).toBe('Your feed list is backed up.');
+    expect(subscriptionsSpaceLine(space(), 0).text).toBe('Your feed list is in your private space.');
     expect(subscriptionsSpaceLine(space(), 2).text).toBe(
-      "2 feeds have changes that haven't reached your backup yet."
+      "2 feeds have changes that haven't reached your private space yet."
     );
   });
 
   it('names a PDS without Spaces, and a failed run', () => {
     expect(subscriptionsSpaceLine(space({ status: 'unsupported' }), 0).action).toBe('Check again');
     expect(subscriptionsSpaceLine(space({ status: 'failed' }), 0)).toEqual({
-      text: "Backing up didn't work last time.",
+      text: "Copying didn't work last time.",
       action: 'Try again',
     });
     expect(subscriptionsSpaceLine(space({ status: 'never', lastSuccessAt: null }), 0).text).toBe(
-      'Your feed list will be backed up shortly.'
+      'Your feed list will be in your private space shortly.'
     );
   });
 });
@@ -261,17 +261,17 @@ describe('highlightsSpaceLine', () => {
   });
 
   it('counts what the backup holds', () => {
-    expect(highlightsSpaceLine(space(), now).text).toBe('All 3 highlights are backed up.');
+    expect(highlightsSpaceLine(space(), now).text).toBe('All 3 highlights are in your private space.');
     expect(highlightsSpaceLine(space({ backedUp: 1 }), now)).toEqual({
-      text: '1 of 3 highlights backed up.',
-      action: 'Back up the rest',
+      text: '1 of 3 highlights in your private space.',
+      action: 'Copy the rest',
     });
     expect(highlightsSpaceLine(space({ total: 0, backedUp: 0 }), now).action).toBeNull();
   });
 
   it('shows a pass under way, and one that stopped', () => {
     const running = space({ backedUp: 1, sync: { ...pass(), phase: 'reconcile', syncedAt: null } });
-    expect(highlightsSpaceLine(running, now).text).toBe('Backing up: 1 of 3 highlights.');
+    expect(highlightsSpaceLine(running, now).text).toBe('Copying: 1 of 3 highlights in your private space.');
     const stalled = space({
       sync: { ...pass(), phase: 'reconcile', syncedAt: null, stalled: true },
     });
@@ -280,7 +280,7 @@ describe('highlightsSpaceLine', () => {
 
   it('says which highlights stay out', () => {
     expect(highlightsSpaceLine(space({ excluded: 2 }), now).text).toBe(
-      "All 3 highlights are backed up. 2 highlights on uploaded files or pages with no web address aren't included."
+      "All 3 highlights are in your private space. 2 highlights on uploaded files or pages with no web address aren't included."
     );
   });
 
@@ -298,7 +298,7 @@ describe('highlightsSpaceLine', () => {
       now
     );
     expect(line).toEqual({
-      text: "Your PDS doesn't support private backups yet.",
+      text: "Your account doesn't support a private space yet.",
       action: 'Check again',
     });
   });

@@ -1426,10 +1426,11 @@
         {#if auth.user}
           <div class="row">
             <div class="row-text">
-              <span class="row-label">Private Atmospheric backup</span>
+              <span class="row-label">Your private space</span>
               <span class="row-desc">
-                Where your PDS supports it, your highlights and notes are also kept in a private
-                space only you, and apps you allow, can read. Edits made there come back here.
+                Where your account supports it, your highlights and notes are also kept in your
+                private space: a part of your account that only you, and apps you allow, can read.
+                Edits made there come back here.
               </span>
               <HighlightsSpaceStatus returnUrl="/settings#highlights" />
             </div>
@@ -1559,10 +1560,10 @@
               </div>
             {:else if subscriptionsSpaceStatus}
               <div class="row-text space-backup">
-                <span class="row-label">Private Atmospheric backup <small>(preview)</small></span>
+                <span class="row-label">Your private space <small>(preview)</small></span>
                 <span class="row-desc">
-                  A private copy of your feed list, kept in your own corner of the Atmosphere. Only
-                  you, and apps you allow, can read it. Feeds you add or remove in those apps show
+                  Your feed list is also kept in your private space: a part of your account that
+                  only you, and apps you allow, can read. Feeds you add or remove in those apps show
                   up here too.
                 </span>
                 <span class="row-desc" role="status"
@@ -1715,8 +1716,8 @@
               {#if !knownBacking}
                 Loading…
               {:else if backing.provider === 'skyreader'}
-                Private. Where your PDS supports it, a private Atmospheric backup keeps a copy only
-                you, and apps you allow, can read.
+                Private. Where your account supports it, they're also kept in your private space,
+                which only you, and apps you allow, can read.
               {:else}
                 In {integrationLabel(backing.provider)}{backingCollectionName
                   ? ` (${backingCollectionName})`

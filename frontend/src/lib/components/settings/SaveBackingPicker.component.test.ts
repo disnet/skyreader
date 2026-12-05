@@ -112,7 +112,7 @@ describe('SaveBackingPicker: the private choice', () => {
     vi.clearAllMocks();
   });
 
-  it('is the Atmospheric backup, with how far it has got', async () => {
+  it('is the private space, with how far copying has got', async () => {
     api.getSettings.mockResolvedValue({
       backing: { provider: 'skyreader' },
       lastSuccessfulBackingPoll: null,
@@ -126,8 +126,8 @@ describe('SaveBackingPicker: the private choice', () => {
       scopeGranted: true,
     });
     const target = await render();
-    expect(text(target)).toContain('Private Atmospheric backup');
-    expect(text(target)).toContain('All 3 saves are backed up.');
+    expect(text(target)).toContain('Your private space');
+    expect(text(target)).toContain('All 3 saves are in your private space.');
   });
 
   it("asks to allow it, coming back to the Queue's dialog", async () => {
@@ -144,7 +144,7 @@ describe('SaveBackingPicker: the private choice', () => {
       scopeGranted: false,
     });
     const target = await render();
-    expect(text(target)).toContain('Skyreader needs your permission to keep this backup.');
+    expect(text(target)).toContain('Skyreader needs your permission to use your private space.');
     button(target, 'Allow')!.click();
     expect(auth.grantPermissions).toHaveBeenCalledWith([], '/saved?backing');
   });

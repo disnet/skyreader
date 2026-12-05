@@ -5,7 +5,7 @@ description: What Skyreader stores, where it lives, and exactly what is public.
 
 The short version: **your reading is private to you by default.** A few things are public, or can be made public, so they're portable across the Atmosphere.
 
-Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Your PDS can also keep [private backups](#private-backups) of your saves, feed list and highlights that only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
+Most of the public things live in your **PDS**: the part of your Atmosphere account that holds what you publish, readable by anyone and by any Atmospheric app. Your account can also hold a [private space](#your-private-space) for your saves, feed list and highlights, which only you, and apps you allow, can read. Backing them with Semble or Margin publishes them as a public collection in that app. Everything else stays on Skyreader's servers and your devices, private to you.
 
 ## At a glance
 
@@ -24,13 +24,13 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 | Links from your follows   | Skyreader's servers, for a week                                              | Private                                         |
 | Bluesky likes/bookmarks   | Skyreader's servers (the links in them)                                      | Private                                         |
 
-## Private backups
+## Your private space
 
-Skyreader can keep a **private Atmospheric backup** of your saves, feed list and highlights in your PDS, each in a space only you, and apps you allow, can read. Nothing in them is public, and nothing is posted. If you ever try another Atmospheric app, your library can come with you. The sections below say what each backup holds.
+Your Atmosphere account (the one you sign in with) can hold private data as well as public. Skyreader keeps your saves, feed list and highlights in your **private space** there: a part of your account that only you, and apps you allow, can read. Nothing in it is public, and nothing is posted. It lives with your account, not with Skyreader, so you decide which apps can read it, and if you ever try another Atmospheric app, your library can come with you. Skyreader keeps its own copy too, so the app works the same either way. The sections below say what your private space holds for each.
 
-If you signed in before Skyreader offered these backups, a ribbon at the top of the app asks for the extra permission they need. **Allow access** asks your account for it. If your feed list or saves are public, Skyreader then asks whether to keep them that way or switch them to the private backup, opening on what you have now. Then it starts copying your library over in the background; Skyreader works the same while it does. **Dismiss** hides the ribbon on every device, and Settings still offers each backup. If your account can't keep private backups yet, Skyreader doesn't ask.
+If you signed in before Skyreader offered this, a ribbon at the top of the app asks for the extra permission they need. **Allow access** asks your account for it. If your feed list or saves are public, Skyreader then asks whether to keep them that way or move them to your private space, opening on what you have now. Then it starts copying your library over in the background; Skyreader works the same while it does. **Dismiss** hides the ribbon on every device, and Settings still offers it. If your account doesn't support a private space yet, Skyreader doesn't ask.
 
-Allowing alone changes nothing that's public. Switching your feed list turns Atmospheric sync off: it moves to the private backup, and the copy already public on your PDS stays there. Switching your saves unlinks them from Semble or Margin: all your saves, the ones in the collection included, get the private backup, and the collection keeps what it has. Settings offers both switches later too.
+Allowing alone changes nothing that's public. Switching your feed list turns Atmospheric sync off: it moves to your private space, and the copy already public on your PDS stays there. Switching your saves unlinks them from Semble or Margin: all your saves, the ones in the collection included, go into your private space, and the collection keeps what it has. Settings offers both switches later too.
 
 ## Subscriptions and Atmospheric sync
 
@@ -44,9 +44,9 @@ Sync also treats a feed's `http://` and `https://` addresses as the same feed. I
 
 Sync covers subscriptions. It does not touch your saves, highlights, or read state.
 
-### The private backup of your feed list
+### Your feed list in your private space
 
-With Atmospheric sync off, and if your PDS supports private spaces, Skyreader keeps a **private Atmospheric backup** of your feed list there instead, in a space only you, and apps you allow, can read. Nothing in it is public. It works both ways: a feed another app you allow adds or removes there is added or removed in Skyreader too. The Subscriptions panel shows whether your list is backed up, with a button to check straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
+With Atmospheric sync off, and if your account supports it, Skyreader keeps your feed list in your **private space** instead, where only you, and apps you allow, can read it. Nothing in it is public. It works both ways: a feed another app you allow adds or removes there is added or removed in Skyreader too. The Subscriptions panel shows whether your list is there, with a button to check straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
 
 Either way, you can walk away with your list at any time: **Settings → Library & privacy → Export OPML**.
 
@@ -68,23 +68,23 @@ Skyreader judges from the link alone, so it can miss one. If a private link does
 
 Saves live on Skyreader, private to you. They are **not** published to your PDS.
 
-If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your saves there, in a space only you, and apps you allow, can read. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text stays on Skyreader. Highlights and notes have a backup of their own, below. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is backed up. If you signed in before Skyreader asked for this, it asks you to allow it there.
+If your account supports it, Skyreader also keeps your saves in your **private space**, where only you, and apps you allow, can read them. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text stays on Skyreader. Highlights and notes have a place of their own there, below. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is in your private space. If you signed in before Skyreader asked for this, it asks you to allow it there.
 
 The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
 
-The one way a save becomes public is choosing it: linking your saves to **Semble or Margin** ([from the Library](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of the private backup. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
+The one way a save becomes public is choosing it: linking your saves to **Semble or Margin** ([from the Library](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of your private space. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
 
 ## Highlights and notes
 
 Highlights are private. They sync across your devices through Skyreader.
 
-If your PDS supports private spaces, Skyreader also keeps a **private Atmospheric backup** of your highlights there, in a space of their own that only you, and apps you allow, can read. Nothing in it is public. Each highlight is kept as the passage, the page it's on, your note and its tags, in the same format [Margin](https://margin.at) uses for a note, so an app that reads that format and that you allow could read them too. Skyreader's own details, like pins and review settings, sit beside each one.
+If your account supports it, Skyreader also keeps your highlights in your **private space**, in a part of their own that only you, and apps you allow, can read. Nothing in it is public. Each highlight is kept as the passage, the page it's on, your note and its tags, in the same format [Margin](https://margin.at) uses for a note, so an app that reads that format and that you allow could read them too. Skyreader's own details, like pins and review settings, sit beside each one.
 
-It works both ways: a highlight another app you allow adds, edits or deletes there is added, changed or deleted in Skyreader too. A new one lands on your save of that page, or on the page itself if you haven't saved it. If you edit a highlight in both places before they catch up, your Skyreader edit is kept. If many disappear from the backup at once, Skyreader puts them back rather than deleting them here, in case the backup was reset.
+It works both ways: a highlight another app you allow adds, edits or deletes there is added, changed or deleted in Skyreader too. A new one lands on your save of that page, or on the page itself if you haven't saved it. If you edit a highlight in both places before they catch up, your Skyreader edit is kept. If many disappear from your private space at once, Skyreader puts them back rather than deleting them here, in case it was reset.
 
-Highlights on uploaded PDFs and EPUBs, and on anything else without a web address, aren't backed up yet, since the format needs a page to point to. **Settings → Reading → Highlights** shows how many are backed up and how many aren't. If you signed in before Skyreader asked for this, it asks you to allow it there.
+Highlights on uploaded PDFs and EPUBs, and on anything else without a web address, aren't kept there yet, since the format needs a page to point to. **Settings → Reading → Highlights** shows how many are in your private space and how many aren't. If you signed in before Skyreader asked for this, it asks you to allow it there.
 
-If you'd like to share a highlight publicly, you can share an individual highlight to **Margin**, which publishes that one highlight to your public PDS. The private backup doesn't change that: publishing is still one highlight at a time, and only when you choose it.
+If you'd like to share a highlight publicly, you can share an individual highlight to **Margin**, which publishes that one highlight to your public PDS. Your private space doesn't change that: publishing is still one highlight at a time, and only when you choose it.
 
 You can take your saves, highlights, and notes with you at any time, as Markdown or BibTeX: see [Exporting](/guide/saving-and-highlights/#exporting).
 
