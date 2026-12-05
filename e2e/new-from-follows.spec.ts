@@ -69,7 +69,7 @@ test.describe('New from what you follow', () => {
     }
     await expect(sourceRow.locator('.nav-count')).toBeVisible();
 
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/reading');
     const toggle = authedPage.getByRole('checkbox', { name: 'Show unread counts' });
     await expect(toggle).toBeChecked();
     const saved = authedPage.waitForResponse(
@@ -134,7 +134,7 @@ test.describe('New from what you follow', () => {
     });
     await seedItemLabel(testUser, { itemKey: 'nff-all', itemType: 'article', label: 'read' });
 
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/reading');
     const saved = authedPage.waitForResponse(
       (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
     );

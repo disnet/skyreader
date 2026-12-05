@@ -29,7 +29,11 @@
     variant?: 'settings' | 'bar';
   }
 
-  let { returnUrl = '/settings', onImported, variant = 'settings' }: Props = $props();
+  let {
+    returnUrl = '/settings/reading#highlights',
+    onImported,
+    variant = 'settings',
+  }: Props = $props();
 
   // "Synced 5m ago" has to keep moving while the page sits open.
   let now = $state(Date.now());

@@ -86,7 +86,7 @@ async function stubLinkblogApi(page: import('@playwright/test').Page) {
 test.describe('Linkblog publication picker', () => {
   test('describes each publication and follows the app it belongs to', async ({ authedPage }) => {
     await stubLinkblogApi(authedPage);
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/linkblog');
 
     const picker = authedPage.locator('.target-picker');
     await expect(picker).toBeVisible({ timeout: 10_000 });
@@ -153,7 +153,7 @@ test.describe('Linkblog publication picker', () => {
 
   test('opens the Skyreader linkblog from its row', async ({ authedPage }) => {
     await stubLinkblogApi(authedPage);
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/linkblog');
 
     const picker = authedPage.locator('.target-picker');
     await expect(picker).toBeVisible({ timeout: 10_000 });
@@ -167,7 +167,7 @@ test.describe('Linkblog publication picker', () => {
 
   test('says compatibility is unknown for a publication it can’t place', async ({ authedPage }) => {
     await stubLinkblogApi(authedPage);
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/linkblog');
 
     const picker = authedPage.locator('.target-picker');
     await expect(picker).toBeVisible({ timeout: 10_000 });

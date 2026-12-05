@@ -24,7 +24,11 @@
     showDeckSize?: boolean;
   }
 
-  let { returnUrl = '/settings', onImported, showDeckSize = true }: Props = $props();
+  let {
+    returnUrl = '/settings/reading#highlights',
+    onImported,
+    showDeckSize = true,
+  }: Props = $props();
 </script>
 
 {#if showDeckSize}

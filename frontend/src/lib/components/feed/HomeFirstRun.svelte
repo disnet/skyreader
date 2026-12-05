@@ -35,7 +35,7 @@
   // browser that has one, the share sheet (set up in Settings) anywhere else.
   const saveAnywhereHref = browser
     ? saveAnywhereUrl(navigator.userAgent)
-    : '/settings#save-anywhere';
+    : '/settings/save-anywhere';
   const saveAnywhereIsExtension =
     saveAnywhereHref === CHROME_EXTENSION_URL || saveAnywhereHref === FIREFOX_EXTENSION_URL;
   const isPhone = browser && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -57,7 +57,7 @@
       {:else}
         <a href={saveAnywhereHref}>Easily save from anywhere</a>.
       {/if}
-      Coming from Pocket or Instapaper? <a href="/settings#saved">Import your saves</a>.
+      Coming from Pocket or Instapaper? <a href="/settings/library#saved">Import your saves</a>.
     </p>
   </section>
 
@@ -101,7 +101,7 @@
 
     <p class="ownership">
       What you follow stays private on Skyreader. Atmospheric sync makes it portable across the
-      Atmosphere, and public. <a href="/settings#subscriptions">Turn it on in Settings</a>
+      Atmosphere, and public. <a href="/settings/library#subscriptions">Turn it on in Settings</a>
     </p>
   </details>
 </div>

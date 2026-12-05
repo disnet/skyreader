@@ -87,7 +87,7 @@ async function stubLinkblogApi(page: Page) {
 test.describe('Sharing and your linkblog', () => {
   test('settings: how your posts read', async ({ authedPage }) => {
     await stubLinkblogApi(authedPage);
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/linkblog');
 
     const panel = authedPage.locator('.panel', {
       has: authedPage.getByRole('heading', { name: 'How your posts read' }),
@@ -561,7 +561,7 @@ test.describe('Getting started', () => {
 test.describe('Your data', () => {
   test('settings: subscriptions and Atmospheric sync', async ({ authedPage }) => {
     await stubLinkblogApi(authedPage);
-    await authedPage.goto('/settings');
+    await authedPage.goto('/settings/library');
     const card = authedPage.locator('#subscriptions');
     await expect(card).toBeVisible({ timeout: 15_000 });
     await shootElement(authedPage, card, 'atmospheric-sync.png');

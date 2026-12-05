@@ -9,7 +9,16 @@ import { PHONE, expectNoZoomingFields } from './ios-zoom';
 test.use(PHONE);
 
 // /home and /saved: a new account's paste-a-link box.
-const PAGES = ['/settings', '/sources', '/discover', '/rooms', '/home', '/saved'];
+const PAGES = [
+  '/settings/linkblog',
+  '/settings/other-apps',
+  '/settings/ai-apps',
+  '/sources',
+  '/discover',
+  '/rooms',
+  '/home',
+  '/saved',
+];
 
 for (const path of PAGES) {
   test(`text fields on ${path} are at least 16px`, async ({ authedPage: page }) => {
