@@ -2,6 +2,8 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   requestHighlightsSync,
+  resumeHighlightsSync,
+  restartStaleHighlightsSyncs,
   runHighlightsSync,
   highlightsSyncStatus,
   highlightsBackupCounts,
@@ -653,6 +655,103 @@ describe('highlights space sync', () => {
 });
 
 describe('what asks for a pass', () => {
+  it('parks a pass while the reader is signed out, and carries on at sign-in', async () => {
+    const now = 1_000_000;
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+    await requestHighlightsSync(env, DID, { now });
+    // No session for the reader: the hop parks the pass, retrying nothing.
+    await runHighlightsSync(env, sent.shift()!.body, now);
+    const parked = await highlightsSyncStatus(env, DID);
+    expect(parked?.lastError).toBe('signed_out');
+    expect(sent).toHaveLength(0);
+    const row = await env.DB.prepare(
+      'SELECT failures FROM spaces_highlight_runs WHERE user_did = ?'
+    )
+      .bind(DID)
+      .first<{ failures: number }>();
+    expect(row?.failures).toBe(0);
+    // Nor does the cron pick it up, or a request with no session resume it.
+    expect(await restartStaleHighlightsSyncs(env, now + 86_400_000)).toBe(0);
+    expect(await resumeHighlightsSync(env, DID, { now: now + 30_000 })).toBe(false);
+    expect(sent).toHaveLength(0);
+
+    // Signed in again.
+    await env.DB.prepare(
+      `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token,
+         dpop_private_key, expires_at, created_at, granted_scopes, client_id)
+       VALUES ('resume-test', ?, 'h.test', 'https://pds.test', 'a', 'r', '{}', ?, unixepoch(), ?, 'https://client.test')`
+    )
+      .bind(DID, Date.now() + 3_600_000, HIGHLIGHTS_SPACE_SCOPE)
+      .run();
+    // Parked mid-pass: the resume scans the space again.
+    await env.DB.prepare(
+      "UPDATE spaces_highlight_runs SET phase = 'reconcile', list_cursor = 'x' WHERE user_did = ?"
+    )
+      .bind(DID)
+      .run();
+    expect(await resumeHighlightsSync(env, DID, { now: now + 60_000 })).toBe(true);
+    expect((await highlightsSyncStatus(env, DID))!.phase).toBe('scan_notes');
+
+    const resumed = await highlightsSyncStatus(env, DID);
+    expect(resumed!.nextRunAt).toBe(now + 60_000);
+    expect(resumed!.lastError).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].delay).toBe(0);
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+  });
+
+  it('carries on a parked pass when a device asks for one, though a pass started recently', async () => {
+    const now = 1_000_000;
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+    await requestHighlightsSync(env, DID, { now });
+    await runHighlightsSync(env, sent.shift()!.body, now);
+    await env.DB.prepare(
+      `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token,
+         dpop_private_key, expires_at, created_at, granted_scopes, client_id)
+       VALUES ('resume-test', ?, 'h.test', 'https://pds.test', 'a', 'r', '{}', ?, unixepoch(), ?, 'https://client.test')`
+    )
+      .bind(DID, Date.now() + 3_600_000, HIGHLIGHTS_SPACE_SCOPE)
+      .run();
+
+    await requestHighlightsSync(env, DID, { now: now + 60_000, ifOlderThanMs: 30 * 60_000 });
+
+    expect((await highlightsSyncStatus(env, DID))!.nextRunAt).toBe(now + 60_000);
+    expect(sent).toHaveLength(1);
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+  });
+
+  it('backs off, not parks, when a session may use the space but cannot be used now', async () => {
+    const now = 1_000_000;
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+    // Scoped, but no client id: background passes can't use it.
+    await env.DB.prepare(
+      `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token,
+         dpop_private_key, expires_at, created_at, granted_scopes)
+       VALUES ('no-client', ?, 'h.test', 'https://pds.test', 'a', 'r', '{}', ?, unixepoch(), ?)`
+    )
+      .bind(DID, Date.now() + 3_600_000, HIGHLIGHTS_SPACE_SCOPE)
+      .run();
+    await requestHighlightsSync(env, DID, { now });
+    await runHighlightsSync(env, sent.shift()!.body, now);
+
+    const status = await highlightsSyncStatus(env, DID);
+    expect(status?.lastError).toBe('no usable session for the highlights space');
+    expect(status!.nextRunAt).toBe(now + 15 * 60_000);
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+  });
+
+  it('starts afresh when asked for a pass that is parked and still cannot resume', async () => {
+    const now = 1_000_000;
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
+    await requestHighlightsSync(env, DID, { now });
+    await runHighlightsSync(env, sent.shift()!.body, now);
+    sent = [];
+
+    expect((await requestHighlightsSync(env, DID, { now: now + 60_000 })).started).toBe(true);
+    expect((await highlightsSyncStatus(env, DID))!.lastError).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+
   it('reads the label off the body without consuming it', async () => {
     const make = (body: unknown) =>
       new Request('https://x/api/labels', { method: 'POST', body: JSON.stringify(body) });

@@ -43,6 +43,7 @@ import { maybeSyncSubscriptionsSpace } from '../services/spaces/subscription-spa
 import {
   highlightsSyncStatus,
   requestHighlightsSync,
+  SIGNED_OUT_ERROR,
   sessionMayUseHighlightsSpace,
 } from '../services/spaces/highlights-sync';
 
@@ -188,10 +189,12 @@ export async function handleSpacesStart(
     started.subscriptions = run.lastSuccessAt === null;
   }
 
-  // Highlights: the first pass, or one that stalled.
+  // Highlights: the first pass, one that stalled, or one parked while signed out.
   if (sessionMayUseHighlightsSpace(session)) {
     const current = await highlightsSyncStatus(env, session.did);
-    if (!current || current.stalled) await requestHighlightsSync(env, session.did, { now });
+    if (!current || current.stalled || current.lastError === SIGNED_OUT_ERROR) {
+      await requestHighlightsSync(env, session.did, { now });
+    }
     started.highlights = underWay(await highlightsSyncStatus(env, session.did));
   }
 

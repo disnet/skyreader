@@ -286,6 +286,11 @@ function highlightsStatusLine(
     return { text: "Your account doesn't support a private space yet.", action: 'Check again' };
   }
   const running = sync && sync.finishedAt === null && !sync.stalled;
+  // Parked while the reader was signed out. Loading this line resumes it, so
+  // it shows only when that couldn't: offer to ask again.
+  if (running && sync.lastError === 'signed_out') {
+    return { text: 'Copying paused while you were signed out.', action: 'Try again' };
+  }
   if (running) {
     const next = new Date(sync.nextRunAt);
     const waiting = next.getTime() - now.getTime() > 60_000;

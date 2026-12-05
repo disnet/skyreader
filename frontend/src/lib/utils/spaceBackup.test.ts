@@ -285,6 +285,23 @@ describe('highlightsSpaceLine', () => {
     );
   });
 
+  it('offers to carry on a pass parked while signed out', () => {
+    const parked = space({
+      sync: {
+        ...pass(),
+        phase: 'reconcile',
+        syncedAt: null,
+        finishedAt: null,
+        lastError: 'signed_out',
+        nextRunAt: 8_640_000_000_000_000,
+      },
+    });
+    expect(highlightsSpaceLine(parked, now)).toEqual({
+      text: 'Copying paused while you were signed out.',
+      action: 'Try again',
+    });
+  });
+
   it('counts what the backup holds', () => {
     expect(highlightsSpaceLine(space(), now).text).toBe(
       'All 3 highlights are in your private space.'
