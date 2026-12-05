@@ -67,6 +67,7 @@ import {
   isSignInRestricted,
   SIGNIN_RESTRICTED_MESSAGE,
 } from '../services/signin-allowlist';
+import { resumeHighlightsSync } from '../services/spaces/highlights-sync';
 
 // Maximum number of users allowed during beta
 const MAX_USERS = 2000;
@@ -1192,6 +1193,12 @@ export async function handleAuthCallback(
     // Write the AT Intents discovery footprint into the user's repo (best-effort,
     // skipped if the usage scope wasn't granted). Never block the login redirect on it.
     ctx.waitUntil(writeUsageRecord(session));
+    // A highlights pass parked while the reader was signed out carries on.
+    ctx.waitUntil(
+      resumeHighlightsSync(env, did).catch((error) =>
+        console.warn('[spaces] resuming the highlights pass failed', error)
+      )
+    );
 
     // Started inside a workspace frame (binding checked above): park the session
     // for the frame to claim and set no session cookie here. This page is the

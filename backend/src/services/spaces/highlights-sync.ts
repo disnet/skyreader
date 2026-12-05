@@ -83,8 +83,20 @@ const HOP_LEASE_MS = 15 * 60_000;
 const FAILED_HOP_BACKOFF_MS = 15 * 60_000;
 const MAX_FAILED_HOP_BACKOFF_MS = 6 * 60 * 60_000;
 const MAX_FAILED_HOPS = 12;
-/** A hop's error when none of the reader's sessions may use the space. */
-const NO_SESSION_ERROR = 'no session with the highlights space scope';
+/**
+ * A pass's error while it waits for the reader to sign in: none of their
+ * sessions may use the space (they signed out). Not a failure: the pass is
+ * parked, retries nothing, and carries on when a sign-in can reach the space.
+ */
+export const SIGNED_OUT_ERROR = 'signed_out';
+/** A parked pass's next_run_at: never, until a sign-in resumes it. */
+const PARKED_UNTIL = 8_640_000_000_000_000;
+
+class SignedOutError extends Error {
+  constructor() {
+    super(SIGNED_OUT_ERROR);
+  }
+}
 
 /** Agreed records gone from a full scan past this share (and floor) look like a reset space. */
 const MASS_DELETE_SHARE = 0.25;
@@ -149,25 +161,10 @@ export async function requestHighlightsSync(
       claimed_at: number | null;
       last_error: string | null;
     }>();
-  // Waiting out a hop that found no session able to reach the space (the reader
-  // signed out): once one can again, carry on now rather than at the end of a
-  // backoff of up to hours, with the failures that wait ran up forgiven.
-  if (
-    run &&
-    run.finished_at === null &&
-    !run.stalled &&
-    run.last_error === NO_SESSION_ERROR &&
-    run.next_run_at > now &&
-    !run.claimed_at &&
-    (await backgroundSession(env, did))
-  ) {
-    await env.DB.prepare('UPDATE spaces_highlight_runs SET dirty = 1 WHERE user_did = ?')
-      .bind(did)
-      .run();
-    await schedule(env, { did, token: run.token, seq: run.seq }, now + delaySeconds * 1000, now, {
-      succeeded: true,
-    });
-    return { started: false };
+  // Parked while the reader was signed out: carry on, since a request for a
+  // pass comes from a session that may use the space.
+  if (run?.last_error === SIGNED_OUT_ERROR) {
+    if (await resumeHighlightsSync(env, did, { delaySeconds, now })) return { started: false };
   }
   if (run && ifOlderThanMs !== undefined && now - run.started_at < ifOlderThanMs) {
     return { started: false };
@@ -200,6 +197,30 @@ export async function requestHighlightsSync(
     delaySeconds: Math.min(delaySeconds, MAX_QUEUE_DELAY_SECONDS),
   });
   return { started: true };
+}
+
+/**
+ * Carry on a pass parked while the reader was signed out, once a session can
+ * reach the space again: at sign-in, and from any request that asks for a
+ * pass. Does nothing to a pass that isn't parked. True when it resumed one.
+ */
+export async function resumeHighlightsSync(
+  env: Env,
+  did: string,
+  { delaySeconds = 0, now = Date.now() }: { delaySeconds?: number; now?: number } = {}
+): Promise<boolean> {
+  const run = await env.DB.prepare(
+    `SELECT token, seq FROM spaces_highlight_runs
+      WHERE user_did = ? AND last_error = ? AND finished_at IS NULL AND stalled = 0`
+  )
+    .bind(did, SIGNED_OUT_ERROR)
+    .first<{ token: string; seq: number }>();
+  if (!run || !(await backgroundSession(env, did))) return false;
+  // A change made while it was parked is in D1 already, and the pass reads it.
+  await schedule(env, { did, token: run.token, seq: run.seq }, now + delaySeconds * 1000, now, {
+    succeeded: true,
+  });
+  return true;
 }
 
 /** After a request that may have changed highlights. Call inside `ctx.waitUntil`; never throws. */
@@ -405,8 +426,19 @@ export async function runHighlightsSync(
     const wait = Math.max(outcome.pauseSeconds ?? 0, pace, 1);
     await schedule(env, hop, now + wait * 1000, now, { succeeded: true });
   } catch (error) {
-    await failedHop(env, hop, now, error);
+    if (error instanceof SignedOutError) await park(env, hop);
+    else await failedHop(env, hop, now, error);
   }
+}
+
+/** Hold a pass until a sign-in resumes it: no retries, and no failure counted. */
+async function park(env: Env, hop: Hop): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE spaces_highlight_runs SET next_run_at = ?, claimed_at = NULL, last_error = ?
+      WHERE user_did = ? AND token = ? AND seq = ?`
+  )
+    .bind(PARKED_UNTIL, SIGNED_OUT_ERROR, hop.did, hop.token, hop.seq)
+    .run();
 }
 
 /** A session the background passes can use: one that may use the highlights space. */
@@ -418,7 +450,17 @@ function backgroundSession(env: Env, did: string) {
 
 async function liveDeps(env: Env, did: string): Promise<HighlightsSyncDeps> {
   const session = await backgroundSession(env, did);
-  if (!session) throw new Error(NO_SESSION_ERROR);
+  if (!session) {
+    // No session may use the space at all (signed out): park. One that may but
+    // can't be used right now (a refresh backing off) is an ordinary failure.
+    const rows = await env.DB.prepare('SELECT granted_scopes FROM sessions WHERE did = ?')
+      .bind(did)
+      .all<{ granted_scopes: string | null }>();
+    const scoped = (rows.results ?? []).some((r) =>
+      grantsScopes(r.granted_scopes, [HIGHLIGHTS_SPACE_SCOPE], did)
+    );
+    throw scoped ? new Error('no usable session for the highlights space') : new SignedOutError();
+  }
   const pds = createPDSClient(session);
   return { client: new SpacesClient(sessionCall(pds)), rateLimit: () => pds.rateLimit };
 }

@@ -27,6 +27,7 @@ import {
   highlightsBackupCounts,
   highlightsSyncStatus,
   requestHighlightsSync,
+  resumeHighlightsSync,
   sessionMayUseHighlightsSpace,
 } from '../services/spaces/highlights-sync';
 import { diffSavedRecords } from '../services/spaces/record';
@@ -272,6 +273,9 @@ export async function handleHighlightsSpace(
     const current = await highlightsSyncStatus(env, session.did);
     if (request.method === 'POST' || !current) {
       await requestHighlightsSync(env, session.did);
+    } else {
+      // A pass parked while the reader was signed out carries on.
+      await resumeHighlightsSync(env, session.did);
     }
   }
   const [sync, counts] = await Promise.all([

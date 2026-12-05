@@ -286,6 +286,10 @@ function highlightsStatusLine(
     return { text: "Your account doesn't support a private space yet.", action: 'Check again' };
   }
   const running = sync && sync.finishedAt === null && !sync.stalled;
+  // Parked while the reader was signed out; it carries on at a sign-in.
+  if (running && sync.lastError === 'signed_out') {
+    return { text: 'Copying is paused. It carries on when you next sign in.', action: null };
+  }
   if (running) {
     const next = new Date(sync.nextRunAt);
     const waiting = next.getTime() - now.getTime() > 60_000;
