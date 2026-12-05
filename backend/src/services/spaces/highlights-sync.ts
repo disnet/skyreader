@@ -149,6 +149,26 @@ export async function requestHighlightsSync(
       claimed_at: number | null;
       last_error: string | null;
     }>();
+  // Waiting out a hop that found no session able to reach the space (the reader
+  // signed out): once one can again, carry on now rather than at the end of a
+  // backoff of up to hours, with the failures that wait ran up forgiven.
+  if (
+    run &&
+    run.finished_at === null &&
+    !run.stalled &&
+    run.last_error === NO_SESSION_ERROR &&
+    run.next_run_at > now &&
+    !run.claimed_at &&
+    (await backgroundSession(env, did))
+  ) {
+    await env.DB.prepare('UPDATE spaces_highlight_runs SET dirty = 1 WHERE user_did = ?')
+      .bind(did)
+      .run();
+    await schedule(env, { did, token: run.token, seq: run.seq }, now + delaySeconds * 1000, now, {
+      succeeded: true,
+    });
+    return { started: false };
+  }
   if (run && ifOlderThanMs !== undefined && now - run.started_at < ifOlderThanMs) {
     return { started: false };
   }
@@ -158,12 +178,6 @@ export async function requestHighlightsSync(
       await env.DB.prepare('UPDATE spaces_highlight_runs SET dirty = 1 WHERE user_did = ?')
         .bind(did)
         .run();
-      // Backing off because no session could reach the space (the reader
-      // signed out): the callers ask from one that can, so carry on now rather
-      // than at the end of a backoff of up to hours.
-      if (run.last_error === NO_SESSION_ERROR && run.next_run_at > now && !run.claimed_at) {
-        await schedule(env, { did, token: run.token, seq: run.seq }, now, now);
-      }
       return { started: false };
     }
   }
@@ -395,10 +409,15 @@ export async function runHighlightsSync(
   }
 }
 
-async function liveDeps(env: Env, did: string): Promise<HighlightsSyncDeps> {
-  const session = await getBackgroundSession(env, did, (granted) =>
+/** A session the background passes can use: one that may use the highlights space. */
+function backgroundSession(env: Env, did: string) {
+  return getBackgroundSession(env, did, (granted) =>
     grantsScopes(granted, [HIGHLIGHTS_SPACE_SCOPE], did)
   );
+}
+
+async function liveDeps(env: Env, did: string): Promise<HighlightsSyncDeps> {
+  const session = await backgroundSession(env, did);
   if (!session) throw new Error(NO_SESSION_ERROR);
   const pds = createPDSClient(session);
   return { client: new SpacesClient(sessionCall(pds)), rateLimit: () => pds.rateLimit };

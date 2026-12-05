@@ -653,22 +653,39 @@ describe('highlights space sync', () => {
 });
 
 describe('what asks for a pass', () => {
-  it('carries on at once when a pass waiting out a signed-out reader is asked for again', async () => {
+  it('carries on at once when a reader signed out mid-pass can be reached again', async () => {
     const now = 1_000_000;
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
     await requestHighlightsSync(env, DID, { now });
     // No session for the reader, so the hop fails and backs off.
     await runHighlightsSync(env, sent.shift()!.body, now);
     const backedOff = await highlightsSyncStatus(env, DID);
     expect(backedOff?.lastError).toBe('no session with the highlights space scope');
-    expect(backedOff!.nextRunAt).toBeGreaterThan(now + 60_000);
+    const waitUntil = backedOff!.nextRunAt;
+    expect(waitUntil).toBeGreaterThan(now + 60_000);
     sent = [];
 
-    // Signed in again: a request from that session asks for a pass.
-    await requestHighlightsSync(env, DID, { now: now + 60_000 });
+    // Still no session: asking again changes nothing, so it can't burn hops.
+    await requestHighlightsSync(env, DID, { now: now + 30_000 });
+    expect((await highlightsSyncStatus(env, DID))!.nextRunAt).toBe(waitUntil);
+    expect(sent).toHaveLength(0);
 
-    expect((await highlightsSyncStatus(env, DID))!.nextRunAt).toBe(now + 60_000);
+    // Signed in again. A device's periodic pull, though a pass started recently.
+    await env.DB.prepare(
+      `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token,
+         dpop_private_key, expires_at, created_at, granted_scopes, client_id)
+       VALUES ('resume-test', ?, 'h.test', 'https://pds.test', 'a', 'r', '{}', ?, unixepoch(), ?, 'https://client.test')`
+    )
+      .bind(DID, Date.now() + 3_600_000, HIGHLIGHTS_SPACE_SCOPE)
+      .run();
+    await requestHighlightsSync(env, DID, { now: now + 60_000, ifOlderThanMs: 30 * 60_000 });
+
+    const resumed = await highlightsSyncStatus(env, DID);
+    expect(resumed!.nextRunAt).toBe(now + 60_000);
+    expect(resumed!.lastError).toBeNull();
     expect(sent).toHaveLength(1);
     expect(sent[0].delay).toBe(0);
+    await env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(DID).run();
   });
 
   it('reads the label off the body without consuming it', async () => {
