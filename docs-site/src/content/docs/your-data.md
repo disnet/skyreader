@@ -26,11 +26,7 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 ## Your private space
 
-Your Atmosphere account (the one you sign in with) can hold private data as well as public. Skyreader keeps your saves, feed list and highlights in your **private space** there: a part of your account that only you, and apps you allow, can read. Nothing in it is public, and nothing is posted. It lives with your account, not with Skyreader, so you decide which apps can read it, and if you ever try another Atmospheric app, your library can come with you. Skyreader keeps its own copy too, so the app works the same either way. The sections below say what your private space holds for each.
-
-If you signed in before Skyreader offered this, a ribbon at the top of the app asks for the extra permission they need. **Allow access** asks your account for it. If your feed list or saves are public, Skyreader then asks whether to keep them that way or move them to your private space, opening on what you have now. Then it starts copying your library over in the background; Skyreader works the same while it does. **Dismiss** hides the ribbon on every device, and Settings still offers it. If your account doesn't support a private space yet, Skyreader doesn't ask.
-
-Allowing alone changes nothing that's public. Switching your feed list turns Atmospheric sync off: it moves to your private space, and the copy already public on your PDS stays there. Switching your saves unlinks them from Semble or Margin: all your saves, the ones in the collection included, go into your private space, and the collection keeps what it has. Settings offers both switches later too.
+Your Atmosphere account (the one you sign in with) can hold private data as well as public. Skyreader keeps your saves, feed list and highlights in your **private space**: a part of your account that only you, and apps you allow, can read. Nothing in it is public. It lives with your account, not with Skyreader, so you decide which apps can read it, and if you ever try another Atmospheric app, your library can come with you. Skyreader keeps its own copy too, so the app works the same either way. The sections below say what your private space holds for each.
 
 ## Subscriptions and Atmospheric sync
 
@@ -78,11 +74,7 @@ The one way a save becomes public is choosing it: linking your saves to **Semble
 
 Highlights are private. They sync across your devices through Skyreader.
 
-If your account supports it, Skyreader also keeps your highlights in your **private space**, in a part of their own that only you, and apps you allow, can read. Nothing in it is public. Each highlight is kept as the passage, the page it's on, your note and its tags, in the same format [Margin](https://margin.at) uses for a note, so an app that reads that format and that you allow could read them too. Skyreader's own details, like pins and review settings, sit beside each one.
-
-It works both ways: a highlight another app you allow adds, edits or deletes there is added, changed or deleted in Skyreader too. A new one lands on your save of that page, or on the page itself if you haven't saved it. If you edit a highlight in both places before they catch up, your Skyreader edit is kept. If many disappear from your private space at once, Skyreader puts them back rather than deleting them here, in case it was reset.
-
-Highlights on uploaded PDFs and EPUBs, and on anything else without a web address, aren't kept there yet, since the format needs a page to point to. **Settings → Reading → Highlights** shows how many are in your private space and how many aren't. If you signed in before Skyreader asked for this, it asks you to allow it there.
+If your account supports it, Skyreader also keeps your highlights in your **private space**, which only you, and apps you allow, can read. Nothing in it is public. Each highlight is kept as the passage, the page it's on, your note and its tags, in the same format [Margin](https://margin.at) uses for a note, so an app that reads that format and that you allow could read them too.
 
 If you'd like to share a highlight publicly, you can share an individual highlight to **Margin**, which publishes that one highlight to your public PDS. Your private space doesn't change that: publishing is still one highlight at a time, and only when you choose it.
 
