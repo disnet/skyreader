@@ -70,7 +70,7 @@ The article's discussion also starts on **Connections**, with the new ones marke
 
 Some things you save keep moving after you've read them: people discuss them, and papers get cited. Turn on **Watch for updates** for a save and Skyreader keeps an eye on it for you.
 
-To watch something, open it, choose **On Shelf** (or **Save**), and tick **Watch for updates**. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
+To watch something, open it, choose **On Shelf** (or **Save**), and tick **Watch for updates**. Or, when you reach the end of the article, tap **Watch for updates** beside **Come back**; a feed post you haven't saved is saved first. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
 
 What you'll hear about:
 

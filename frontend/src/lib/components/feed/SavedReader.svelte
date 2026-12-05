@@ -63,6 +63,7 @@
   import SavedFromHere from '$lib/components/feed/SavedFromHere.svelte';
   import ComeBackLater from '$lib/components/feed/ComeBackLater.svelte';
   import { resurfaceStore } from '$lib/stores/resurface.svelte';
+  import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { isResurfaceDue, resurfaceMenuLabel } from '$lib/utils/resurface';
   import { savedFromLabel } from '$lib/utils/savedFrom';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
@@ -783,6 +784,57 @@
     const due = comesBack !== null && isResurfaceDue(comesBack, Date.now());
     if (save && due) untrack(() => void resurfaceStore.clear(save));
   });
+  // "Watch for updates", beside it: on a save with a page to watch, or on a
+  // page Save can make one of (saved first, as Come back does). Signed in only;
+  // an upload has no URL to watch.
+  let watchSave = $derived(comeBackSave);
+  let canWatch = $derived(
+    Boolean(auth.user) && (watchSave ? Boolean(watchSave.url) : Boolean(onToggleSave && itemUrl))
+  );
+  let watching = $derived(watchSave ? savedWatchesStore.isWatched(watchSave.rkey) : false);
+  // The item a save-then-watch is waiting on; the reader can move on meanwhile.
+  let watchSavingKey = $state<string | null>(null);
+  let watchSaving = $derived(watchSavingKey !== null && watchSavingKey === itemKey);
+  const WATCH_SAVE_LANDING_MS = 30_000;
+  $effect(() => {
+    // Again on reconnecting: the list loads online only, and a reader opened
+    // before the app knew it was online would otherwise keep the switch off.
+    if (canWatch && syncStore.isOnline) untrack(() => void savedWatchesStore.load());
+  });
+  async function toggleWatch() {
+    const save = watchSave;
+    if (watchSaving) return;
+    if (save?.uri || (save && watching)) {
+      void savedWatchesStore.setWatching([save.rkey], !watching);
+      return;
+    }
+    // Not on the server yet: save it first if it isn't saved at all (as Come
+    // back does), then wait. The save shows here at once but reaches the server
+    // only after its text is fetched, and the server watches only a save it
+    // holds: wait for its record (uri), which arrives with the server's rkey.
+    const toggle = !save && !isSaved ? onToggleSave : undefined;
+    if (!save && !isSaved && !toggle) return;
+    const keys = [save?.itemGuid, save?.url, itemKey, itemUrl].filter((k): k is string => !!k);
+    const find = () => keys.map((k) => savesStore.find(k)).find(Boolean);
+    watchSavingKey = itemKey;
+    try {
+      toggle?.();
+      const started = Date.now();
+      let landed = find();
+      let seen = Boolean(landed);
+      while (!landed?.uri && Date.now() - started < WATCH_SAVE_LANDING_MS) {
+        await new Promise((r) => setTimeout(r, 200));
+        landed = find();
+        // Shown, then gone: the save was refused or undone; it said why.
+        if (seen && !landed) return;
+        seen ||= Boolean(landed);
+      }
+      if (landed?.uri) await savedWatchesStore.setWatching([landed.rkey], true);
+      else toastStore.add("It isn't saved yet, so it can't be watched. Try again in a moment.");
+    } finally {
+      watchSavingKey = null;
+    }
+  }
   function openComeBack() {
     // Pinned to this item, not to whatever the reader shows by the time a save
     // made from the picker lands (the reader can move on meanwhile).
@@ -2846,7 +2898,18 @@
       <ReaderDiscussion {readerItem} eager>
         {#snippet before()}
           {#if canComeBack}
-            <ComeBackLater at={comesBack?.at ?? null} onOpen={openComeBack} />
+            <ComeBackLater
+              at={comesBack?.at ?? null}
+              onOpen={openComeBack}
+              watch={canWatch
+                ? {
+                    watching,
+                    // Watching is online-only (the store keeps no offline queue).
+                    disabled: !savedWatchesStore.loaded || watchSaving || !syncStore.isOnline,
+                    onToggle: toggleWatch,
+                  }
+                : undefined}
+            />
           {/if}
           {#if rereading && tallies.length > 1}
             <ThenAndNow {tallies} markedAgain={rereading.markedAgain.size} />

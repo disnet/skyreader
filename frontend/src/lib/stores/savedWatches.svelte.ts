@@ -53,6 +53,10 @@ function createSavedWatchesStore() {
   // rkey → watch state the reader just set, until a list from after it lands.
   let toggledAt = new Map<string, { watching: boolean; at: number }>();
   let loadedFor: string | null = null;
+  // `loadedFor`, as state for the `loaded` getter alone, so a switch waiting on
+  // it enables when an empty list lands, while load()'s own reads stay plain
+  // (an effect that calls load() mustn't re-run on its bookkeeping).
+  let loadedDid = $state<string | null>(null);
   let loadedAt = 0;
   let inFlight: { did: string; promise: Promise<void> } | null = null;
 
@@ -62,6 +66,7 @@ function createSavedWatchesStore() {
     clearedAt = new Map();
     toggledAt = new Map();
     loadedFor = null;
+    loadedDid = null;
   }
 
   async function load(force = false): Promise<void> {
@@ -101,6 +106,7 @@ function createSavedWatchesStore() {
         if (!sameWatches(byRkey, next)) byRkey = next;
         limit = res.limit;
         loadedFor = did;
+        loadedDid = did;
         loadedAt = Date.now();
       } catch (e) {
         console.error('[savedWatches] Failed to load:', e);
@@ -203,7 +209,7 @@ function createSavedWatchesStore() {
     },
     /** Whether the list has loaded for this account (so a switch can show its state). */
     get loaded() {
-      return loadedFor !== null && loadedFor === (auth.user?.did ?? null);
+      return loadedDid !== null && loadedDid === (auth.user?.did ?? null);
     },
     isWatched(rkey: string): boolean {
       return byRkey.has(rkey);
