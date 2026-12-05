@@ -111,6 +111,7 @@ function createSpacesPermission() {
     checkedDid = did;
     visible = false; // Never another account's ask.
     choosing = null;
+    made.clear();
     if (!navigator.onLine) {
       checkedDid = null; // Ask again on the next start.
       return;
@@ -124,6 +125,10 @@ function createSpacesPermission() {
       // Back from allowing (or refusing). Anything public is the reader's to
       // switch first; the backup waits for that choice.
       const intro = refused ? null : await api.spacesIntro();
+      if (!refused && !intro) {
+        checkedDid = null; // Couldn't tell what's public: ask again on the next check.
+        return;
+      }
       if (auth.user?.did !== did) return;
       const offer = intro ? offerable(intro) : null;
       if (offer && hasPublicChoice(offer)) choosing = offer;
@@ -191,9 +196,11 @@ function createSpacesPermission() {
         // One that didn't take keeps the dialog open, as it was, for another try.
         if (switches.length > 0 && !(await makeSwitches(switches))) return;
         choosing = null;
+        // A switch made before a later one failed still happened: say so.
+        const switched = [...new Set([...switches, ...made])];
         const provider =
           intro.backingProvider === 'skyreader' ? '' : integrationLabel(intro.backingProvider);
-        await startBackup(switches, provider);
+        await startBackup(switched, provider);
       } finally {
         saving = false;
       }

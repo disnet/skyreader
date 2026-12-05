@@ -94,7 +94,7 @@
         </fieldset>
       {/if}
 
-      <p class="muted">The rest of your library starts copying over once you're done.</p>
+      <p class="muted">Your backup starts once you're done.</p>
     </div>
   {/if}
 
