@@ -1616,7 +1616,9 @@
               {:else if subscriptionsSpaceStatus}
                 <div class="row-text space-backup">
                   <span class="row-label">Your private space</span>
-                  <span class="row-desc">Changes other apps make there show up here.</span>
+                  <span class="row-desc"
+                    >It syncs both ways, so apps you allow can update your feed list there too.</span
+                  >
                   <span class="row-desc" role="status"
                     >{syncSuccess ?? subscriptionsSpaceStatus.text}</span
                   >
@@ -1851,7 +1853,9 @@
             <div class="row">
               <div class="row-text">
                 <span class="row-label">Your private space</span>
-                <span class="row-desc">Changes other apps make there show up here.</span>
+                <span class="row-desc"
+                  >It syncs both ways, so apps you allow can edit your highlights there too.</span
+                >
                 <HighlightsSpaceStatus returnUrl="/settings/library#highlights" />
               </div>
             </div>
