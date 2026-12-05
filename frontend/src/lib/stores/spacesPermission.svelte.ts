@@ -2,10 +2,11 @@
 // (spaces) existed for the permission they need. It sits in the app shell's top
 // ribbon, like the other permission upgrades. Dismissing it is kept on the
 // server, so every device stops asking. Allow re-asks for the sign-in
-// permissions, which include the spaces'. Back from that, a reader with
-// something public (Atmospheric sync, a Semble/Margin-linked Saved list) first
-// chooses whether to switch it to the private backup (`SpacesChoicesDialog`);
-// only then does the backup start, and a toast says what began.
+// permissions, which include the spaces'. Back from that, the dialog
+// (`SpacesChoicesDialog`) opens once: a reader with something public (Atmospheric
+// sync, a Semble/Margin-linked Saved list) chooses whether to switch it to the
+// private space, and one with nothing public is told what goes into it. Only
+// once it's closed does the backup start, and a toast says what began.
 import { browser } from '$app/environment';
 import { api } from '$lib/services/api';
 import { auth } from '$lib/stores/auth.svelte';
@@ -16,11 +17,11 @@ import { integrationLabel } from '$lib/types';
 import {
   clearSpacesGrantPending,
   clearUnsentAnswer,
-  hasPublicChoice,
   hasUnsentAnswer,
   keepUnsentAnswer,
   markSpacesGrantPending,
   shouldAskForSpaces,
+  shouldShowSpacesDialog,
   spacesGrantPending,
   spacesStartMessage,
   switchedMessage,
@@ -49,7 +50,7 @@ function offerable(intro: SpacesIntro): SpacesIntro {
 function createSpacesPermission() {
   let visible = $state(false);
   let busy = $state(false);
-  /** Back from allowing, with public choices to make before the backup starts. */
+  /** Back from allowing: the dialog to close (with any public choices) before the backup starts. */
   let choosing = $state<SpacesIntro | null>(null);
   let saving = $state(false);
   /** The account last checked: a sign-in to another one checks again. */
@@ -122,8 +123,8 @@ function createSpacesPermission() {
       return;
     }
     if (spacesGrantPending(did)) {
-      // Back from allowing (or refusing). Anything public is the reader's to
-      // switch first; the backup waits for that choice.
+      // Back from allowing (or refusing). The dialog comes first, with anything
+      // public the reader's to switch; the backup waits for it to close.
       const intro = refused ? null : await api.spacesIntro();
       if (!refused && !intro) {
         checkedDid = null; // Couldn't tell what's public: ask again on the next check.
@@ -131,7 +132,7 @@ function createSpacesPermission() {
       }
       if (auth.user?.did !== did) return;
       const offer = intro ? offerable(intro) : null;
-      if (offer && hasPublicChoice(offer)) choosing = offer;
+      if (offer && shouldShowSpacesDialog(offer)) choosing = offer;
       else await startBackup();
       return;
     }

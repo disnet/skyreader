@@ -93,6 +93,20 @@ const NAMES: Record<SpaceKind, string> = {
 };
 const ORDER: SpaceKind[] = ['saves', 'subscriptions', 'highlights'];
 
+/** The spaces the sign-in holds, in the order the copy names them. */
+export function grantedSpaces(intro: SpacesIntro): SpaceKind[] {
+  return ORDER.filter((k) => !intro.lacking.includes(k));
+}
+
+/**
+ * Back from allowing, the dialog opens once for every reader whose grant came
+ * back with a space: to choose for what's public, or, with nothing public, to
+ * say what the private space is and what goes into it.
+ */
+export function shouldShowSpacesDialog(intro: SpacesIntro | null): boolean {
+  return !!intro && (hasPublicChoice(intro) || grantedSpaces(intro).length > 0);
+}
+
 /** "saves", "saves and highlights", "saves, feed list and highlights". */
 export function joinSpaces(kinds: SpaceKind[]): string {
   const list = ORDER.filter((k) => kinds.includes(k)).map((k) => NAMES[k]);

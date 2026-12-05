@@ -14,6 +14,8 @@ import {
   clearSpacesGrantPending,
   currentChoices,
   hasPublicChoice,
+  grantedSpaces,
+  shouldShowSpacesDialog,
   switchedMessage,
   switchedToPrivate,
   type SpacesStart,
@@ -40,6 +42,22 @@ describe('shouldAskForSpaces', () => {
     expect(shouldAskForSpaces({ ...base, atmosphericSync: true, backingProvider: 'semble' })).toBe(
       false
     );
+  });
+});
+
+describe('the dialog after allowing', () => {
+  it('opens for every reader whose grant came back with a space, public or not', () => {
+    expect(shouldShowSpacesDialog(base)).toBe(true);
+    expect(shouldShowSpacesDialog({ ...base, lacking: ['subscriptions'] })).toBe(true);
+    expect(shouldShowSpacesDialog({ ...base, atmosphericSync: true })).toBe(true);
+    expect(shouldShowSpacesDialog(null)).toBe(false);
+  });
+
+  it('stays shut with nothing public and no space granted', () => {
+    const none: SpacesIntro = { ...base, lacking: ['saves', 'subscriptions', 'highlights'] };
+    expect(grantedSpaces(none)).toEqual([]);
+    expect(shouldShowSpacesDialog(none)).toBe(false);
+    expect(grantedSpaces({ ...base, lacking: ['highlights'] })).toEqual(['saves', 'subscriptions']);
   });
 });
 

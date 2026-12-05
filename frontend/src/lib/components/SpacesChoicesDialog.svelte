@@ -1,14 +1,17 @@
 <script lang="ts">
-  // Back from allowing the private backups, for a reader with something public
-  // today: their feed list through Atmospheric sync, or their saves as a
-  // Semble/Margin collection. It opens on what they have now, with the private
-  // space recommended for the feed list; the backup starts once they've chosen (closing it keeps
-  // things as they are). See stores/spacesPermission.svelte.ts.
+  // Back from allowing the private space, once. For a reader with something
+  // public today (their feed list through Atmospheric sync, or their saves as a
+  // Semble/Margin collection) it opens on what they have now, with the private
+  // space recommended for the feed list. For one with nothing public it says
+  // what the space is and what goes into it. The backup starts once it's closed
+  // (closing keeps things as they are). See stores/spacesPermission.svelte.ts.
   import Modal from '$lib/components/common/Modal.svelte';
   import { spacesPermission } from '$lib/stores/spacesPermission.svelte';
   import { integrationLabel } from '$lib/types';
   import {
     currentChoices,
+    grantedSpaces,
+    joinSpaces,
     publicChoices,
     switchedToPrivate,
     type SpacesChoices,
@@ -21,6 +24,8 @@
     if (intro) choices = currentChoices(intro);
   });
   const current = $derived(intro ? publicChoices(intro) : { feedList: false, saves: false });
+  const anyPublic = $derived(current.feedList || current.saves);
+  const granted = $derived(intro ? joinSpaces(grantedSpaces(intro)) : '');
   const switching = $derived(intro ? switchedToPrivate(intro, choices).length > 0 : false);
   const backingName = $derived(
     intro && intro.backingProvider !== 'skyreader' ? integrationLabel(intro.backingProvider) : ''
@@ -36,11 +41,22 @@
 >
   {#if intro}
     <div class="intro">
-      <p>
-        Your private space is ready: a part of your account that only you, and apps you allow, can
-        read. Some of your library is public today. Keep it that way, or move it to your private
-        space.
-      </p>
+      {#if anyPublic}
+        <p>
+          Your private space is ready: a part of your account that only you, and apps you allow, can
+          read. Some of your library is public today. Keep it that way, or move it to your private
+          space.
+        </p>
+      {:else}
+        <p>
+          Your private space is ready: a part of your account that only you, and apps you allow, can
+          read. Nothing in it is public.
+        </p>
+        <p>
+          Skyreader copies your {granted} into it, and keeps its own copy too, so nothing changes in the
+          app.
+        </p>
+      {/if}
 
       {#if current.feedList}
         <fieldset class="choice">

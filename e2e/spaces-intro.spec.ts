@@ -142,3 +142,53 @@ test('back from allowing, a reader with something public chooses first, then the
   expect(starts).toBe(1);
   await expect(d).toBeHidden();
 });
+
+test('back from allowing, a reader with nothing public is told what goes in, then the backup starts', async ({
+  authedPage,
+  testUser,
+}) => {
+  await seedSpacesIntroUnanswered(testUser);
+  // Nothing public; the grant fills every space.
+  let granted = false;
+  await authedPage.route('**/api/spaces/intro', (route) => {
+    if (route.request().method() !== 'GET') return route.fulfill({ json: {} });
+    return route.fulfill({
+      json: {
+        missing: [],
+        lacking: granted ? [] : ['saves', 'subscriptions', 'highlights'],
+        dismissed: false,
+        atmosphericSync: false,
+        backingProvider: 'skyreader',
+      },
+    });
+  });
+  await authedPage.route('**/api/auth/upgrade', (route) => {
+    granted = true;
+    return route.fulfill({ json: { authUrl: '/home' } });
+  });
+  let starts = 0;
+  await authedPage.route('**/api/spaces/start', (route) => {
+    starts++;
+    return route.fulfill({
+      json: { started: { saves: true, subscriptions: true, highlights: true }, missing: [] },
+    });
+  });
+
+  await authedPage.goto('/home');
+  await ribbon(authedPage).getByRole('button', { name: 'Allow access' }).click();
+
+  const d = authedPage.getByRole('dialog', { name: 'Your private space' });
+  await expect(d).toBeVisible({ timeout: 15_000 });
+  await expect(d).toContainText('Skyreader copies your saves, feed list and highlights into it');
+  await expect(d.getByRole('group')).toHaveCount(0);
+  expect(starts).toBe(0);
+
+  await d.getByRole('button', { name: 'Done' }).click();
+  await expect(
+    authedPage.getByText(
+      'Your private space is on. Your saves, feed list and highlights will copy over in the background.'
+    )
+  ).toBeVisible({ timeout: 15_000 });
+  expect(starts).toBe(1);
+  await expect(d).toBeHidden();
+});
