@@ -5,11 +5,9 @@ import { seedSpacesIntroUnanswered } from './seed';
 // the space permissions (the seeded sessions hold none).
 
 const ribbon = (page: import('@playwright/test').Page) =>
-  page
-    .locator('.scope-upgrade-banner')
-    .filter({
-      hasText: 'Skyreader can now keep your library in a private space in your own account.',
-    });
+  page.locator('.scope-upgrade-banner').filter({
+    hasText: 'Skyreader can now keep your library in a private space in your own account.',
+  });
 
 test('asks in the ribbon; Dismiss keeps it away, after a reload too', async ({
   authedPage,
