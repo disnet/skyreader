@@ -545,6 +545,24 @@ describe('subscriptions space', () => {
     expect(await countUnbackedSubscriptions(env, DID)).toBe(0);
   });
 
+  it('counts two older rows that end alike as not both reached', async () => {
+    const space = fakeSpace({ exists: false });
+    for (const who of ['did:plc:alice', 'did:plc:bob']) {
+      await env.DB.prepare(
+        `INSERT INTO subscriptions_cache (user_did, record_uri, feed_url, title, created_at, source_type, subject_did)
+         VALUES (?, ?, ?, 'Shares', unixepoch(), 'atproto.shares', ?)`
+      )
+        .bind(DID, `migrated://follows/${who}/shares`, who, who)
+        .run();
+    }
+
+    await sync(space);
+
+    // Both rows went to the one rkey, so the space holds only one of them.
+    expect([...space.records.keys()]).toEqual(['shares']);
+    expect(await countUnbackedSubscriptions(env, DID)).toBe(2);
+  });
+
   it('claims a background run at most once per interval', async () => {
     const now = 1_000_000_000;
     expect(await claimSpaceSync(env, DID, now)).toBe(true);

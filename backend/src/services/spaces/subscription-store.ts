@@ -419,15 +419,20 @@ export async function countUnbackedSubscriptions(env: Env, did: string): Promise
   // it: not every row's URI is `at://did/collection/rkey` (some older rows hold
   // `migrated://follows/<did>/shares`, which goes to the space under "shares").
   // The rtrim strips that last segment, so its length is where the rkey starts.
+  // Two such rows can end alike (two follows' `/shares`) and then share one
+  // record in the space, so one of them is missing: count those as not reached.
+  const rkeyOf = (alias: string) =>
+    `substr(${alias}.record_uri, length(rtrim(${alias}.record_uri, replace(${alias}.record_uri, '/', ''))) + 1)`;
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM subscriptions_cache c
      WHERE c.user_did = ? AND c.keep_private = 0 AND NOT ${localOnlySql('c')}
-       AND (c.pds_dirty = 1 OR NOT EXISTS (
-         SELECT 1 FROM spaces_subscription_state s
-         WHERE s.user_did = c.user_did
-           AND s.rkey = substr(c.record_uri,
-             length(rtrim(c.record_uri, replace(c.record_uri, '/', ''))) + 1)
-       ))`
+       AND (c.pds_dirty = 1
+         OR NOT EXISTS (
+           SELECT 1 FROM spaces_subscription_state s
+           WHERE s.user_did = c.user_did AND s.rkey = ${rkeyOf('c')})
+         OR (c.record_uri NOT LIKE 'at://%' AND EXISTS (
+           SELECT 1 FROM subscriptions_cache d
+           WHERE d.user_did = c.user_did AND d.id <> c.id AND ${rkeyOf('d')} = ${rkeyOf('c')})))`
   )
     .bind(did)
     .first<{ n: number }>();
