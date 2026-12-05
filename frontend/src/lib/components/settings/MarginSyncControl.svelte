@@ -30,7 +30,7 @@
   }
 
   let {
-    returnUrl = '/settings/reading#highlights',
+    returnUrl = '/settings/library#highlights',
     onImported,
     variant = 'settings',
   }: Props = $props();

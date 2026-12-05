@@ -25,7 +25,7 @@
   }
 
   let {
-    returnUrl = '/settings/reading#highlights',
+    returnUrl = '/settings/library#highlights',
     onImported,
     showDeckSize = true,
   }: Props = $props();

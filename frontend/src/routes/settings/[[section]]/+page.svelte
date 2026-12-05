@@ -89,11 +89,11 @@
   // between them keeps what's loaded.
   const allSections = [
     { id: 'account', label: 'Account', blurb: 'Your plan, usage and sign-out' },
-    { id: 'reading', label: 'Reading', blurb: 'Text, theme, content labels, highlights' },
+    { id: 'reading', label: 'Reading', blurb: 'Text, theme, content labels' },
     {
       id: 'library',
       label: 'Library & privacy',
-      blurb: 'Where your feeds and saves live, import and export',
+      blurb: 'Where your feeds, saves and highlights live; import and export',
     },
     { id: 'linkblog', label: 'Linkblog', blurb: 'Your public page of shared links' },
     { id: 'notes-apps', label: 'Notes & references', blurb: 'Obsidian and Zotero' },
@@ -128,7 +128,7 @@
   // Anything that still arrives that way (a bookmark, an OAuth return, an older
   // build's link) is moved to the section's screen, query and anchor kept.
   const PANEL_SECTION: Record<string, SectionId> = {
-    highlights: 'reading',
+    highlights: 'library',
     subscriptions: 'library',
     saved: 'library',
   };
@@ -143,13 +143,13 @@
   $effect(() => {
     if (!browser) return;
     const url = page.url;
+    let anchor = url.hash.slice(1);
+    try {
+      anchor = decodeURIComponent(anchor);
+    } catch {
+      // A malformed escape: match it as written, which finds nothing.
+    }
     if (requested === null) {
-      let anchor = url.hash.slice(1);
-      try {
-        anchor = decodeURIComponent(anchor);
-      } catch {
-        // A malformed escape: match it as written, which finds nothing.
-      }
       const target = anchor ? sectionForAnchor(anchor) : null;
       if (target) {
         const hash = target === anchor ? '' : url.hash;
@@ -158,6 +158,11 @@
     } else if (!knownSection && (auth.user || !ACCOUNT_ONLY.includes(requested as SectionId))) {
       // A section that doesn't exist: back to the index rather than a blank pane.
       void goto('/settings', { replaceState: true });
+    } else if (PANEL_SECTION[anchor] && PANEL_SECTION[anchor] !== requested) {
+      // A panel that moved sections (/settings/reading#highlights): follow it.
+      void goto(`/settings/${PANEL_SECTION[anchor]}${url.search}${url.hash}`, {
+        replaceState: true,
+      });
     }
   });
 
@@ -194,9 +199,9 @@
   let panelsLoaded = $state(false);
   $effect(() => {
     const hash = page.url.hash;
-    if (!browser || !knownSection || !hash || hash === landedHash) return;
+    if (!browser || !knownSection || !hash || requested + hash === landedHash) return;
     if (!panelsLoaded || isSyncLoading || isLinkblogLoading) return;
-    landedHash = hash;
+    landedHash = requested + hash;
     requestAnimationFrame(() => {
       let id = hash.slice(1);
       try {
@@ -207,6 +212,10 @@
       document.getElementById(id)?.scrollIntoView({ block: 'start' });
     });
   });
+
+  // Highlights are private, but one saved to Margin is public there: the
+  // badge's hover says so rather than claiming "only you".
+  const HIGHLIGHTS_VIS_NOTE = 'Private, except a highlight you publish to Margin';
 
   // Within a section, an overview row jumps to a panel further down it.
   function jumpTo(event: MouseEvent, id: string) {
@@ -1172,11 +1181,11 @@
 
 <StaticPageChrome title="Settings" />
 
-{#snippet visBadge(isPublic: boolean)}
+{#snippet visBadge(isPublic: boolean, note?: string)}
   <span
     class="vis-badge"
     class:public={isPublic}
-    title={isPublic ? 'Anyone can see this' : 'Only you, on Skyreader'}
+    title={note ?? (isPublic ? 'Anyone can see this' : 'Only you, on Skyreader')}
   >
     <Icon name={isPublic ? 'globe' : 'lock'} size={12} />
     {isPublic ? 'Public' : 'Private'}
@@ -1485,45 +1494,6 @@
             </div>
           {/each}
         </div>
-
-        <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
-           because a reader with a Margin library and no Skyreader highlights has
-           no Review entry in the nav to find the deck's gear behind. -->
-        <div class="panel" id="highlights">
-          <div class="panel-head">
-            <h3>Highlights</h3>
-            <p class="row-desc">
-              Your highlights are private. Saving one to Margin publishes that note to your public
-              PDS.
-              {@render docsLink('highlights')}
-            </p>
-          </div>
-          {#if auth.user}
-            <div class="row">
-              <div class="row-text">
-                <span class="row-label">Your private space</span>
-                <span class="row-desc">
-                  Where your account supports it, your highlights and notes are also kept in your
-                  private space: a part of your account that only you, and apps you allow, can read.
-                  Edits made there come back here.
-                </span>
-                <HighlightsSpaceStatus returnUrl="/settings/reading#highlights" />
-              </div>
-            </div>
-          {/if}
-          <div class="row">
-            <SettingToggle
-              label="Show community highlights"
-              checked={preferences.communityHighlights}
-              onchange={(checked) => preferences.setCommunityHighlights(checked)}
-            >
-              Passages other readers highlighted on Margin, shown while you read saved articles.
-            </SettingToggle>
-          </div>
-          <div class="row">
-            <HighlightSettings showDeckSize={false} />
-          </div>
-        </div>
       </section>
     {/if}
 
@@ -1553,6 +1523,10 @@
               <li>
                 <a href="#saved" onclick={(e) => jumpTo(e, 'saved')}>Saved articles</a>
                 {#if knownBacking}{@render visBadge(savesPublic)}{/if}
+              </li>
+              <li>
+                <a href="#highlights" onclick={(e) => jumpTo(e, 'highlights')}>Highlights</a>
+                {@render visBadge(false, HIGHLIGHTS_VIS_NOTE)}
               </li>
               <li>
                 <a href="/settings/linkblog">Shared links</a>
@@ -1857,6 +1831,48 @@
             {#if exportError}
               <p class="status-error">{exportError}</p>
             {/if}
+          </div>
+        </div>
+
+        <!-- Deck size lives with the deck it configures; the Margin toggle cannot,
+           because a reader with a Margin library and no Skyreader highlights has
+           no Review entry in the nav to find the deck's gear behind. -->
+        <div class="panel" id="highlights">
+          <div class="panel-head">
+            <div class="panel-title-line spread">
+              <h3>Highlights</h3>
+              {@render visBadge(false, HIGHLIGHTS_VIS_NOTE)}
+            </div>
+            <p class="row-desc">
+              Your highlights are private. Saving one to Margin publishes that note to your public
+              PDS.
+              {@render docsLink('highlights')}
+            </p>
+          </div>
+          {#if auth.user}
+            <div class="row">
+              <div class="row-text">
+                <span class="row-label">Your private space</span>
+                <span class="row-desc">
+                  Where your account supports it, your highlights and notes are also kept in your
+                  private space: a part of your account that only you, and apps you allow, can read.
+                  Edits made there come back here.
+                </span>
+                <HighlightsSpaceStatus returnUrl="/settings/library#highlights" />
+              </div>
+            </div>
+          {/if}
+          <div class="row">
+            <SettingToggle
+              label="Show community highlights"
+              checked={preferences.communityHighlights}
+              onchange={(checked) => preferences.setCommunityHighlights(checked)}
+            >
+              Passages other readers highlighted on Margin, shown while you read saved articles.
+            </SettingToggle>
+          </div>
+          <div class="row">
+            <HighlightSettings showDeckSize={false} />
           </div>
         </div>
       </section>

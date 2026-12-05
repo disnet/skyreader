@@ -49,7 +49,7 @@ test.describe('Settings', () => {
   test('community highlights are enabled by default and can be turned off', async ({
     authedPage,
   }) => {
-    await authedPage.goto('/settings/reading');
+    await authedPage.goto('/settings/library');
     const toggle = authedPage.getByRole('checkbox', { name: 'Show community highlights' });
 
     await expect(toggle).toBeChecked();
@@ -63,7 +63,7 @@ test.describe('Settings', () => {
   test('migrates the former implicit community highlights default to on', async ({
     authedPage,
   }) => {
-    await authedPage.goto('/settings/reading');
+    await authedPage.goto('/settings/library');
     await authedPage.evaluate(() => {
       localStorage.setItem(
         'skyreader-preferences',
@@ -114,6 +114,13 @@ test.describe('Settings sections', () => {
     await authedPage.goto('/settings#subscriptions');
     await expect(authedPage).toHaveURL(/\/settings\/library#subscriptions$/);
     await expect(authedPage.locator('#subscriptions')).toBeInViewport();
+    await authedPage.goto('/settings#highlights');
+    await expect(authedPage).toHaveURL(/\/settings\/library#highlights$/);
+    await expect(authedPage.locator('#highlights')).toBeInViewport();
+    // A panel that moved sections follows its anchor.
+    await authedPage.goto('/settings/reading#highlights');
+    await expect(authedPage).toHaveURL(/\/settings\/library#highlights$/);
+    await expect(authedPage.locator('#highlights')).toBeInViewport();
     await authedPage.goto('/settings/library#saved');
     await expect(authedPage.locator('#saved')).toBeInViewport();
   });
