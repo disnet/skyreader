@@ -130,14 +130,16 @@ export interface SpacesBackfillStatus {
 /**
  * Start a pass for the reader unless one is under way. `restart` starts a new
  * pass even over a finished or running one (the dev route's "run it again").
- * Without it, a reader already backfilled once is left alone: the live mirror
- * keeps them current, and a pass is how drift gets repaired on demand.
+ * Without it, a reader already backfilled once is left alone here: the live
+ * mirror writes new saves and removals, and `maybePullSaves` runs the passes
+ * that bring other apps' changes in and send edits out. `pull` is that one's
+ * restart, without the scan of the reader's saves a restart starts with.
  */
 export async function startSpacesBackfill(
   env: Env,
   did: string,
   now = Date.now(),
-  { restart = false, firstOnly = false } = {}
+  { restart = false, firstOnly = false, pull = false } = {}
 ): Promise<{ started: boolean }> {
   if (firstOnly) {
     // Settings' load: start a pass only for a reader who has never had one. One
@@ -159,7 +161,7 @@ export async function startSpacesBackfill(
   )
     .bind(did)
     .first<{ next_run_at: number; stalled: number; finished_at: number | null }>();
-  if (run && !restart) {
+  if (run && !restart && !pull) {
     // Under way, finished, or stopped after failing for days: none of these is
     // started over by a save (a stalled pass waits for the dev route's restart).
     const live = run.finished_at === null && !run.stalled && run.next_run_at > now - STALE_RUN_MS;
@@ -168,7 +170,7 @@ export async function startSpacesBackfill(
   // A full pass: saves left from a Semble or Margin backup, now native, join
   // it. Only here, not on every save's start check, as it scans the reader's
   // saves.
-  if (restart) await nativeRecordUris(env, did).run();
+  if (restart && !pull) await nativeRecordUris(env, did).run();
   const token = crypto.randomUUID();
   // The mirror state is kept: it's what tells the next scan which records
   // Skyreader wrote (and which ones another app did). `synced_at` is kept too.
@@ -184,6 +186,50 @@ export async function startSpacesBackfill(
     .run();
   await enqueueJobs(env, [{ type: 'spaces.backfill', did, token, seq: 0 }]);
   return { started: true };
+}
+
+/** How often a device loading its saves has Skyreader look at the space again. */
+export const SAVES_PULL_INTERVAL_MS = 30 * 60_000;
+
+/**
+ * A device loading its saves: run another pass over the space, at most every
+ * half hour, so what other apps added, edited or removed there comes in, and
+ * edits made here go out. Only after a first pass has finished (that one is
+ * started by the first save and by Settings), never over one under way or
+ * stalled, and only while saves are kept on Skyreader: a reader backing them
+ * with Semble or Margin has nothing mirrored. Call inside `ctx.waitUntil`;
+ * never throws.
+ */
+export async function maybePullSaves(
+  env: Env,
+  session: Pick<Session, 'did' | 'grantedScopes'>,
+  now = Date.now()
+): Promise<void> {
+  if (!grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did)) return;
+  try {
+    const run = await env.DB.prepare(
+      'SELECT started_at, finished_at, stalled FROM spaces_backfill_runs WHERE user_did = ?'
+    )
+      .bind(session.did)
+      .first<{ started_at: number; finished_at: number | null; stalled: number }>();
+    if (!run || run.finished_at === null || run.stalled) return;
+    if (now - run.started_at < SAVES_PULL_INTERVAL_MS) return;
+    // Loaded here, not at the top: routes/settings imports this module.
+    const { getUserSettings } = await import('../../routes/settings');
+    const settings = await getUserSettings(env, session.did);
+    if (settings.backing.provider !== 'skyreader') return;
+    // Claimed by moving started_at, so two loads at once start one pass.
+    const claimed = await env.DB.prepare(
+      `UPDATE spaces_backfill_runs SET started_at = ?
+        WHERE user_did = ? AND started_at = ? AND finished_at IS NOT NULL AND stalled = 0`
+    )
+      .bind(now, session.did, run.started_at)
+      .run();
+    if (!claimed.meta.changes) return;
+    await startSpacesBackfill(env, session.did, now, { pull: true });
+  } catch (error) {
+    log.warn('spaces_saves_pull_failed', serializeError(error));
+  }
 }
 
 /** The cron's pass: start again any chain that went quiet (a lost message, a hop that died). */
@@ -399,7 +445,7 @@ const MASS_DELETE_SHARE = 0.25;
 const MASS_DELETE_FLOOR = 2;
 
 const SAVE_INSERT_COLUMNS =
-  'user_did, rkey, record_uri, url, url_key, title, author, description, content_type, domain, image, word_count, published_at, saved_at, created_at, source, item_guid';
+  'user_did, rkey, record_uri, url, url_key, title, author, description, content_type, domain, image, word_count, published_at, saved_at, created_at, source, item_guid, updated_at';
 
 /**
  * Scan: list the space a page at a time and reconcile each record with D1 and
@@ -643,7 +689,7 @@ async function pullIntoSave(
   const updated = await env.DB.prepare(
     `UPDATE saved_articles
         SET title = ?, author = ?, description = ?, content_type = ?, domain = ?, image = ?,
-            word_count = ?, published_at = ?, saved_at = ?, item_guid = ?
+            word_count = ?, published_at = ?, saved_at = ?, item_guid = ?, updated_at = ?
       WHERE user_did = ? AND rkey = ?
         AND EXISTS (SELECT 1 FROM spaces_mirror_state m
                      WHERE m.user_did = saved_articles.user_did AND m.rkey = saved_articles.rkey
@@ -660,6 +706,7 @@ async function pullIntoSave(
       row.published_at,
       row.saved_at,
       row.item_guid,
+      Date.now(),
       did,
       row.rkey,
       agreedCid
@@ -691,7 +738,7 @@ async function importSave(env: Env, did: string, row: SavedRowForSpace, now: num
   }
   const inserted = await env.DB.prepare(
     `INSERT OR IGNORE INTO saved_articles (${SAVE_INSERT_COLUMNS})
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       did,
@@ -710,7 +757,10 @@ async function importSave(env: Env, did: string, row: SavedRowForSpace, now: num
       row.saved_at,
       now,
       row.source,
-      row.item_guid
+      row.item_guid,
+      // Stamped, so devices that already hold the list pick it up
+      // (GET /api/saved/updates): its saved_at may be older than what they have.
+      now
     )
     .run();
   return inserted.meta.changes > 0;

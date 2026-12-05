@@ -553,7 +553,9 @@ space/subscriptions.json    - the subscriptions space's declaration (collection
                               the public repo (services/spaces/subscription-store.ts:
                               SpaceSubscriptionStore answers PDSClient's four calls),
                               two ways, with removals told apart by
-                              spaces_subscription_state and mass removals held back.
+                              spaces_subscription_state, mass removals held back,
+                              and another app's edits to a feed pulled in when
+                              its record's CID moves from the agreed one.
 
 space/highlights.json       - the highlights space's declaration (collections
                               at.margin.note, highlight.meta). Each highlight

@@ -224,7 +224,7 @@ import {
 } from './services/rate-limit';
 import { sweepStagedOriginals } from './services/linked-originals';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
-import { restartStaleSpacesBackfills } from './services/spaces/backfill';
+import { maybePullSaves, restartStaleSpacesBackfills } from './services/spaces/backfill';
 import {
   changesHighlights,
   maybePullHighlights,
@@ -1402,6 +1402,11 @@ async function route(
   }
   if (session && response.ok && request.method === 'GET' && url.pathname === '/api/labels') {
     ctx.waitUntil(maybePullHighlights(env, session));
+  }
+  // Likewise a device loading its saves: what other apps changed in the saves
+  // space comes in, and edits made here go out, in a pass at most every half hour.
+  if (session && response.ok && request.method === 'GET' && url.pathname === '/api/saved') {
+    ctx.waitUntil(maybePullSaves(env, session));
   }
 
   // A successful write that can change what the reader has read, saved or

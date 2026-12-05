@@ -42,7 +42,7 @@ Sync covers subscriptions. It does not touch your saves, highlights, or read sta
 
 ### Your feed list in your private space
 
-With Atmospheric sync off, and if your account supports it, Skyreader keeps your feed list in your **private space** instead, where only you, and apps you allow, can read it. Nothing in it is public. It works both ways: a feed another app you allow adds or removes there is added or removed in Skyreader too. The Subscriptions panel shows whether your list is there, with a button to check straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
+With Atmospheric sync off, and if your account supports it, Skyreader keeps your feed list in your **private space** instead, where only you, and apps you allow, can read it. Nothing in it is public. It works both ways: a feed another app you allow adds, renames, moves to another folder or removes there is added, changed or removed in Skyreader too. The Subscriptions panel shows whether your list is there, with a button to check straight away. If you signed in before Skyreader asked for this, the panel asks you to allow it. Feeds you keep private, newsletters, and your Bluesky likes and bookmarks stay out of it.
 
 Either way, you can walk away with your list at any time: **Settings → Library & privacy → Export OPML**.
 

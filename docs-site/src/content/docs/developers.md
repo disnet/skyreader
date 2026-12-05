@@ -160,27 +160,22 @@ the same type, `skey` `self`, and exactly that policy.
 
 ## What comes back into Skyreader, and when
 
-Spaces have no firehose, so Skyreader looks at a reader's spaces from time to time. What it takes
-in differs by space:
+Spaces have no firehose, so Skyreader looks at a reader's spaces from time to time, when the reader
+opens Skyreader:
 
-| Space         | What your app can change in Skyreader   | When                                                         |
-| ------------- | --------------------------------------- | ------------------------------------------------------------ |
-| The feed list | Adding and removing feeds               | Within minutes of the reader next opening their feed list    |
-| Highlights    | Adding, editing and removing highlights | Within about half an hour of the reader next using Skyreader |
-| Saves         | Adding, editing and removing saves      | Only on a full pass over the space (see below)               |
+| Space         | What your app can change in Skyreader   | When                                                    |
+| ------------- | --------------------------------------- | ------------------------------------------------------- |
+| The feed list | Adding, editing and removing feeds      | Within minutes of the reader next loading their feeds   |
+| Highlights    | Adding, editing and removing highlights | Within about half an hour of the reader next opening it |
+| Saves         | Adding, editing and removing saves      | Within about half an hour of the reader next opening it |
 
-Two gaps to know about:
-
-- **Saves:** Skyreader doesn't run full passes on a schedule yet. It runs one when the reader
-  first allows the space, and in a few cases after that. Don't count on a save your app adds,
-  edits or removes reaching Skyreader soon.
-- **Edits to a feed:** a change to an existing feed's title, folder or anything else doesn't come
-  into Skyreader, and Skyreader's next edit of that feed writes its own values over yours (below).
+If the reader and your app both change the same thing before Skyreader looks: for a feed or a
+highlight, the reader's change in Skyreader wins; for a save, yours does.
 
 The other way, Skyreader writes new saves, removed saves and changes to the feed list as they
-happen, and highlights a couple of minutes after. Edits to a save's details wait for the next full
-pass. Skyreader paces what it writes, so a big change (a new reader's whole library, say) can take
-a day or two to arrive.
+happen, and highlights a couple of minutes after. Edits to a save's details go out the next time
+Skyreader looks at the space. Skyreader paces what it writes, so a big change (a new reader's
+whole library, say) can take a day or two to arrive.
 
 ## Rules for writing
 
@@ -198,7 +193,7 @@ are how it tells a change the reader made from a mistake.
 - **Don't count on a bulk delete.** Skyreader takes a lot of records going missing at once for a
   fault, and puts them back: more than about a quarter of a reader's saves or highlights, or every
   one of them, and for the feed list more than a quarter (at least five, at most half). It also
-  puts back anything missing before its first full pass over the space.
+  puts back anything missing before it has once gone through the whole space.
 - **Mind the write budget.** A space has its own write budget on the reader's PDS (on the
   reference PDS, 5,000 points an hour and 35,000 a day; a create costs 3, an update 2, a delete
   1). Your app, Skyreader and the reader's other apps share it. When Skyreader is bringing a whole
@@ -223,11 +218,14 @@ are how it tells a change the reader made from a mistake.
 - A new feed needs `feedUrl` and `createdAt`. A feed is matched by its `feedUrl` (and, for an
   atproto source, its `sourceType` and `subjectDid`). Skyreader treats a feed's `http://` and
   `https://` addresses as one feed, and keeps the `https://` record.
-- Skyreader owns some fields: `feedUrl`, `title`, `siteUrl`, `category`, `sourceType`,
-  `subjectDid`, `customTitle`, `customIconUrl` and `collectionNsid`. When it edits a feed, it writes
-  its own values for those (removing one it has no value for), and leaves everything else on the
-  record, including `createdAt`. If the record has an `updatedAt`, Skyreader moves it to the time
-  of the edit. It may also fill in `category` on a feed that has none.
+- An edit to a feed's `title`, `customTitle`, `customIconUrl`, `category` (its folder) or `siteUrl`
+  comes into Skyreader. A change to its `feedUrl`, `sourceType` or `subjectDid` doesn't: that's a
+  different feed, so add a new record for it.
+- When Skyreader edits a feed, it writes its own values for the fields it uses (`feedUrl`,
+  `title`, `siteUrl`, `category`, `sourceType`, `subjectDid`, `customTitle`, `customIconUrl` and
+  `collectionNsid`), and leaves everything else on the record, including `createdAt`. If the
+  record has an `updatedAt`, Skyreader moves it to the time of the edit. It may also fill in
+  `category` on a feed that has none.
 
 **Highlights:**
 

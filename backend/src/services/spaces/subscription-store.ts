@@ -10,7 +10,9 @@
  * `SpaceSubscriptionStore`, which answers the same calls from the space. So the
  * merge, the dedupe and the push planning are the public sync's own, and only
  * what a public repo doesn't need (telling a delete elsewhere from a record not
- * written yet, which the firehose answers for the public repo) lives here.
+ * written yet, and an edit elsewhere from one Skyreader wrote, which the
+ * firehose answers for the public repo) lives here and in the sync's
+ * space-only steps (reconcileSpaceRemovals, pullSpaceEdits).
  */
 
 import type { Env, Session } from '../../types';
@@ -235,7 +237,7 @@ export class SpaceSubscriptionStore implements SubscriptionStore {
         if (!space) return unavailable(this.status ?? 'failed');
         written = await put(space);
       }
-      await noteInSpace(this.env, this.did, [rkey]);
+      await noteWrittenInSpace(this.env, this.did, rkey, written.cid ?? null);
       return {
         success: true,
         data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: written.cid ?? '' },
@@ -299,10 +301,53 @@ function isRecordNotFound(error: unknown): boolean {
 // --- What Skyreader and the space agree on (spaces_subscription_state) -------
 
 export async function readSpaceState(env: Env, did: string): Promise<Set<string>> {
-  const rows = await env.DB.prepare('SELECT rkey FROM spaces_subscription_state WHERE user_did = ?')
+  return new Set((await readSpaceCids(env, did)).keys());
+}
+
+/**
+ * The agreements with the CID each was agreed on: null for one noted before the
+ * record's CID was known (a pull, an older row), which the next listing adopts.
+ */
+export async function readSpaceCids(env: Env, did: string): Promise<Map<string, string | null>> {
+  const rows = await env.DB.prepare(
+    'SELECT rkey, cid FROM spaces_subscription_state WHERE user_did = ?'
+  )
     .bind(did)
-    .all<{ rkey: string }>();
-  return new Set((rows.results ?? []).map((r) => r.rkey));
+    .all<{ rkey: string; cid: string | null }>();
+  return new Map((rows.results ?? []).map((r) => [r.rkey, r.cid || null]));
+}
+
+/** A record Skyreader just wrote: agreed on, at the CID the write returned. */
+export async function noteWrittenInSpace(
+  env: Env,
+  did: string,
+  rkey: string,
+  cid: string | null
+): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO spaces_subscription_state (user_did, rkey, cid) VALUES (?, ?, ?)
+     ON CONFLICT(user_did, rkey) DO UPDATE SET cid = excluded.cid`
+  )
+    .bind(did, rkey, cid || null)
+    .run();
+}
+
+/** Records the two now agree on at these CIDs, in one statement. */
+export async function noteSpaceCids(
+  env: Env,
+  did: string,
+  agreed: Array<{ rkey: string; cid: string }>
+): Promise<void> {
+  if (agreed.length === 0) return;
+  await env.DB.prepare(
+    `UPDATE spaces_subscription_state
+        SET cid = (SELECT json_extract(value, '$.cid') FROM json_each(?2)
+                    WHERE json_extract(value, '$.rkey') = spaces_subscription_state.rkey)
+      WHERE user_did = ?1
+        AND rkey IN (SELECT json_extract(value, '$.rkey') FROM json_each(?2))`
+  )
+    .bind(did, JSON.stringify(agreed))
+    .run();
 }
 
 export async function noteInSpace(env: Env, did: string, rkeys: string[]): Promise<void> {

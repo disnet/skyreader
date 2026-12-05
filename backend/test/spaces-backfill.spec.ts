@@ -3,7 +3,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   BACKFILL_POINTS_PER_HOUR,
   budgetPauseSeconds,
+  maybePullSaves,
   restartStaleSpacesBackfills,
+  SAVES_PULL_INTERVAL_MS,
   runSpacesBackfill,
   spacesBackfillStatus,
   spacesBackupCounts,
@@ -110,6 +112,15 @@ async function addSaves(n: number, from = 0) {
   }
 }
 
+async function updatedAt(rkey: string): Promise<number | null> {
+  const row = await env.DB.prepare(
+    'SELECT updated_at FROM saved_articles WHERE user_did = ? AND rkey = ?'
+  )
+    .bind(DID, rkey)
+    .first<{ updated_at: number | null }>();
+  return row?.updated_at ?? null;
+}
+
 async function d1Record(rkey: string) {
   const row = await env.DB.prepare(
     `SELECT ${mirror.SAVED_ROW_COLUMNS} FROM saved_articles WHERE user_did = ? AND rkey = ?`
@@ -134,7 +145,12 @@ async function drain(deps: BackfillDeps, maxHops = 50, start = 1_000_000) {
 }
 
 beforeEach(async () => {
-  for (const table of ['saved_articles', 'spaces_mirror_state', 'spaces_backfill_runs']) {
+  for (const table of [
+    'saved_articles',
+    'spaces_mirror_state',
+    'spaces_backfill_runs',
+    'user_settings',
+  ]) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE user_did = ?`).bind(DID).run();
   }
   mirror.clearSpaceCapabilityCache();
@@ -424,6 +440,13 @@ describe('spaces backfill', () => {
       });
     }
 
+    it('stamps an imported save, so devices that hold the list already pick it up', async () => {
+      const space = fakeSpace();
+      await put(space, '3lother0000001', otherApp('https://b.test/x', 'From elsewhere'));
+      await pass(space, 1_000_000);
+      expect(await updatedAt('3lother0000001')).not.toBeNull();
+    });
+
     it("doesn't import a URL already saved here under another rkey", async () => {
       await addSaves(1);
       const space = fakeSpace();
@@ -443,6 +466,9 @@ describe('spaces backfill', () => {
 
       await pass(space, 2_000_000);
       expect((await savedRow('3lsave0000001'))!.title).toBe('Retitled elsewhere');
+      // Stamped, so devices that hold the list already pick the edit up.
+      expect(await updatedAt('3lsave0000001')).not.toBeNull();
+      expect(await updatedAt('3lsave0000000')).toBeNull();
       expect(space.calls.put).toBe(putsBefore);
       expect((await spacesBackfillStatus(env, DID))!.pulled).toBe(1);
     });
@@ -596,6 +622,96 @@ describe('spaces backfill', () => {
     expect(await restartStaleSpacesBackfills(env, late)).toBe(1);
     expect(sent).toHaveLength(1);
     expect(await restartStaleSpacesBackfills(env, late)).toBe(0); // flag off
+  });
+
+  describe('a device loading its saves', () => {
+    const reader = { did: DID, grantedScopes: `atproto ${SAVED_SPACE_SCOPE}` };
+    async function finishedAt(startedAt: number) {
+      await startSpacesBackfill(env, DID, startedAt);
+      await env.DB.prepare(
+        'UPDATE spaces_backfill_runs SET finished_at = ?, synced_at = ? WHERE user_did = ?'
+      )
+        .bind(startedAt + 1000, startedAt + 1000, DID)
+        .run();
+      sent = [];
+    }
+
+    it('runs another pass once the last one finished half an hour ago', async () => {
+      await finishedAt(1_000_000);
+      await maybePullSaves(env, reader, 1_000_000 + SAVES_PULL_INTERVAL_MS - 1);
+      expect(sent).toHaveLength(0);
+
+      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS;
+      await maybePullSaves(env, reader, later);
+      expect(sent).toHaveLength(1);
+      const status = (await spacesBackfillStatus(env, DID))!;
+      expect(status.finishedAt).toBeNull();
+      expect(status.startedAt).toBe(later);
+      // A second load meanwhile starts nothing more.
+      await maybePullSaves(env, reader, later + 1);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('a pass that comes from loading saves brings in what another app wrote', async () => {
+      const space = fakeSpace();
+      await startSpacesBackfill(env, DID, 1_000_000);
+      await drain({ client: space.client, rateLimit: () => null }, 50, 1_000_000);
+      const value = {
+        $type: 'app.skyreader.feed.saved',
+        savedAt: '2026-11-30T10:00:00.000Z',
+        url: 'https://b.test/later',
+        title: 'Added later',
+      };
+      space.records.set('3lother0000009', {
+        cid: await recordCid(value as CborValue),
+        value,
+      });
+
+      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS * 2;
+      await maybePullSaves(env, reader, later);
+      await drain({ client: space.client, rateLimit: () => null }, 50, later);
+      expect(await updatedAt('3lother0000009')).not.toBeNull();
+    });
+
+    it('leaves a pass under way, a stalled one, and a reader with none', async () => {
+      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS * 2;
+      await maybePullSaves(env, reader, later);
+      expect(sent).toHaveLength(0);
+      expect(await spacesBackfillStatus(env, DID)).toBeNull();
+
+      await startSpacesBackfill(env, DID, 1_000_000);
+      sent = [];
+      await maybePullSaves(env, reader, later);
+      expect(sent).toHaveLength(0);
+
+      await env.DB.prepare(
+        'UPDATE spaces_backfill_runs SET finished_at = 1000500, stalled = 1 WHERE user_did = ?'
+      )
+        .bind(DID)
+        .run();
+      await maybePullSaves(env, reader, later);
+      expect(sent).toHaveLength(0);
+    });
+
+    it('leaves a reader without the scope, or whose saves are in Semble or Margin', async () => {
+      await finishedAt(1_000_000);
+      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS * 2;
+      await maybePullSaves(env, { did: DID, grantedScopes: 'atproto' }, later);
+      expect(sent).toHaveLength(0);
+
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO users (did, handle, pds_url, created_at) VALUES (?, 'b.test', 'https://pds.test', unixepoch())"
+      )
+        .bind(DID)
+        .run();
+      await env.DB.prepare(
+        "INSERT INTO user_settings (user_did, backing) VALUES (?, 'semble:at://did:plc:x/network.cosmik.collection/1')"
+      )
+        .bind(DID)
+        .run();
+      await maybePullSaves(env, reader, later);
+      expect(sent).toHaveLength(0);
+    });
   });
 
   it('a stalled pass is not started over by the next save', async () => {

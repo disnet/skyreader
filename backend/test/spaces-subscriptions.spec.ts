@@ -37,6 +37,13 @@ const session: Session = {
   grantedScopes: WITH_SPACE,
 };
 
+/** A record's CID in the fake: moves whenever the record's content does. */
+function cidOf(rkey: string, value: unknown): string {
+  let h = 0;
+  for (const ch of JSON.stringify(value)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return `cid-${rkey}-${(h >>> 0).toString(36)}`;
+}
+
 /** An in-memory spaces PDS holding one reader's records. */
 function fakeSpace(
   opts: { exists?: boolean; unsupported?: boolean; onList?: () => Promise<void> } = {}
@@ -62,7 +69,7 @@ function fakeSpace(
           records: [...records].map(([rkey, value]) => ({
             collection: COLLECTION,
             rkey,
-            cid: `cid-${rkey}`,
+            cid: cidOf(rkey, value),
             value,
           })),
         };
@@ -72,7 +79,7 @@ function fakeSpace(
       case 'com.atproto.space.putRecord':
         if (!exists) throw new SpaceXrpcError('Space not found', 'SpaceNotFound', 400);
         records.set(input.rkey!, input.record!);
-        return { uri: `u/${input.rkey}`, cid: `cid-${input.rkey}` } as T;
+        return { uri: `u/${input.rkey}`, cid: cidOf(input.rkey!, input.record) } as T;
       case 'com.atproto.space.deleteRecord':
         records.delete(input.rkey!);
         return undefined as T;
@@ -168,6 +175,114 @@ describe('subscriptions space', () => {
     expect(result.pulledFromPds).toBe(1);
     expect(await localFeeds()).toEqual(['https://c.example/feed']);
     expect((await readSpaceState(env, DID)).has('3lccccccccccc')).toBe(true);
+  });
+
+  async function localRow(feedUrl: string) {
+    return env.DB.prepare(
+      'SELECT title, custom_title, category, pds_dirty FROM subscriptions_cache WHERE user_did = ? AND feed_url = ?'
+    )
+      .bind(DID, feedUrl)
+      .first<{ title: string | null; custom_title: string | null; category: string | null }>();
+  }
+
+  it('brings in an edit another app made to a feed both sides hold', async () => {
+    const space = fakeSpace();
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    await sync(space);
+    // Another app renames the feed and files it in a folder.
+    space.records.set('3laaaaaaaaaaa', {
+      ...space.records.get('3laaaaaaaaaaa'),
+      customTitle: 'Renamed elsewhere',
+      category: 'Elsewhere',
+      theirField: 'kept',
+    });
+
+    await sync(space);
+
+    expect(await localRow('https://a.example/feed')).toMatchObject({
+      custom_title: 'Renamed elsewhere',
+      category: 'Elsewhere',
+    });
+    // Nothing written back over it.
+    expect(space.records.get('3laaaaaaaaaaa')).toMatchObject({
+      customTitle: 'Renamed elsewhere',
+      theirField: 'kept',
+    });
+
+    // And a later edit here goes out over the agreed record, keeping their field.
+    await env.DB.prepare(
+      "UPDATE subscriptions_cache SET custom_title = 'Renamed here', pds_dirty = 1 WHERE user_did = ?"
+    )
+      .bind(DID)
+      .run();
+    await sync(space);
+    expect(space.records.get('3laaaaaaaaaaa')).toMatchObject({
+      customTitle: 'Renamed here',
+      category: 'Elsewhere',
+      theirField: 'kept',
+    });
+    expect(await localRow('https://a.example/feed')).toMatchObject({
+      custom_title: 'Renamed here',
+    });
+  });
+
+  it('keeps an edit made here over one made elsewhere since', async () => {
+    const space = fakeSpace();
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    await sync(space);
+    space.records.set('3laaaaaaaaaaa', {
+      ...space.records.get('3laaaaaaaaaaa'),
+      customTitle: 'Renamed elsewhere',
+    });
+    await env.DB.prepare(
+      "UPDATE subscriptions_cache SET custom_title = 'Renamed here', pds_dirty = 1 WHERE user_did = ?"
+    )
+      .bind(DID)
+      .run();
+
+    await sync(space);
+
+    expect(await localRow('https://a.example/feed')).toMatchObject({
+      custom_title: 'Renamed here',
+    });
+    expect(space.records.get('3laaaaaaaaaaa')).toMatchObject({ customTitle: 'Renamed here' });
+  });
+
+  it('leaves a feed whose address another app changed', async () => {
+    const space = fakeSpace();
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    await sync(space);
+    space.records.set('3laaaaaaaaaaa', {
+      ...space.records.get('3laaaaaaaaaaa'),
+      feedUrl: 'https://moved.example/feed',
+      customTitle: 'Moved',
+    });
+
+    await sync(space);
+
+    expect(await localRow('https://a.example/feed')).toMatchObject({ custom_title: null });
+  });
+
+  it('learns the CID of an agreement noted before CIDs were kept, without pulling', async () => {
+    const space = fakeSpace();
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    space.records.set('3laaaaaaaaaaa', {
+      ...record('https://a.example/feed'),
+      customTitle: 'Already there',
+    });
+    await env.DB.prepare('INSERT INTO spaces_subscription_state (user_did, rkey) VALUES (?, ?)')
+      .bind(DID, '3laaaaaaaaaaa')
+      .run();
+
+    await sync(space);
+
+    expect(await localRow('https://a.example/feed')).toMatchObject({ custom_title: null });
+    const agreed = await env.DB.prepare(
+      'SELECT cid FROM spaces_subscription_state WHERE user_did = ? AND rkey = ?'
+    )
+      .bind(DID, '3laaaaaaaaaaa')
+      .first<{ cid: string | null }>();
+    expect(agreed?.cid).toMatch(/^cid-3laaaaaaaaaaa-/);
   });
 
   it('removes a feed here that another app removed from the space', async () => {
