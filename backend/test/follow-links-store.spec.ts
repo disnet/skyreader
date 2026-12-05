@@ -1,4 +1,9 @@
-import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import {
+  env,
+  createExecutionContext,
+  runInDurableObject,
+  waitOnExecutionContext,
+} from 'cloudflare:test';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import worker from '../src/index';
 import {
@@ -19,6 +24,7 @@ import {
   SERVE_LINK_LIMIT,
   compareCodePoints,
   decodeAllLinksCursor,
+  followLinksPollerStub,
   groupFollowLinks,
   purgeFollowLinks,
   readAllFollowLinks,
@@ -26,6 +32,7 @@ import {
   refreshFollowLinks,
   type FollowLink,
 } from '../src/services/follow-links-store';
+import type { FollowLinksPoller } from '../src/durable-objects/follow-links-poller';
 import { clearShares, seedShares, sharesSql, withShares } from './helpers/follow-link-shares';
 
 // From your follows (docs/plans/FOLLOWS_LINKS_PLAN.md): refresh and serving. The
@@ -1052,6 +1059,37 @@ describe('follow links store', () => {
     });
   });
 
+  describe('sweep', () => {
+    it('clears expired shares a reader who stopped refreshing left behind', async () => {
+      const now = Date.now();
+      await seedShares(DID, [
+        {
+          post_uri: 'at://did:a/p/old',
+          sharer_did: 'did:a',
+          kind: 'post',
+          url: 'https://old.example/',
+          url_normalized: 'https://old.example/',
+          shared_at: now - FOLLOW_LINKS_RETENTION_MS - 1,
+        },
+        {
+          post_uri: 'at://did:a/p/new',
+          sharer_did: 'did:a',
+          kind: 'post',
+          url: 'https://new.example/',
+          url_normalized: 'https://new.example/',
+          shared_at: now - HOUR,
+        },
+      ]);
+      const stub = followLinksPollerStub(env, DID);
+      await runInDurableObject(stub, (instance: FollowLinksPoller) => instance.alarm());
+      expect(await withShares(DID, (store) => store.count())).toBe(1);
+      // One left, so it comes back for that one.
+      expect(
+        await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())
+      ).not.toBeNull();
+    });
+  });
+
   describe('moving shares out of D1', () => {
     it("copies a reader's shares still in the window on first use, once", async () => {
       const now = Date.now();
@@ -1070,6 +1108,12 @@ describe('follow links store', () => {
           .bind(DID, post, post.slice(5, 10), url, url, at, seen)
           .run();
       }
+      await env.DB.prepare(
+        `INSERT INTO follow_link_sync (user_did, last_poll_at, newest_seen_at, complete, gap_cursor)
+         VALUES (?, ?, ?, 1, 'c')`
+      )
+        .bind(DID, now, now - HOUR)
+        .run();
       // Someone else's are left where they are.
       await env.DB.prepare(
         `INSERT OR IGNORE INTO users (did, handle, pds_url, created_at)
@@ -1095,6 +1139,15 @@ describe('follow links store', () => {
         post: 'at://did:a/p/1',
         sharer: 'did:a',
       });
+
+      // The window is walked again once, for anything written to D1 mid-deploy.
+      expect(
+        await env.DB.prepare(
+          'SELECT newest_seen_at, gap_cursor, complete FROM follow_link_sync WHERE user_did = ?'
+        )
+          .bind(DID)
+          .first()
+      ).toEqual({ newest_seen_at: null, gap_cursor: null, complete: 1 });
 
       // Copied once: a row D1 gains later isn't brought over.
       await env.DB.prepare(

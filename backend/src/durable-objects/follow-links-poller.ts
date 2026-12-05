@@ -94,6 +94,17 @@ export class FollowLinksPoller extends DurableObject<Env> {
       const last = rows[rows.length - 1];
       after = { post: last.post_uri, sharer: last.sharer_did };
     }
+    // A refresh by a Worker still on the old version, mid-deploy, can have
+    // written shares to D1 after this copy and moved the high-water mark past
+    // them. Walking the window again once costs a few timeline pages and
+    // brings back anything that missed.
+    await this.env.DB.prepare(
+      `UPDATE follow_link_sync
+          SET newest_seen_at = NULL, gap_cursor = NULL, gap_stop_at = NULL, gap_at = NULL
+        WHERE user_did = ?`
+    )
+      .bind(did)
+      .run();
     this.store.setMeta('imported', '1');
     if (copied > 0) {
       log.info('follow_links_imported', { did, copied });

@@ -381,6 +381,9 @@ export class Percolator extends DurableObject<Env> {
 
   /** Run one pass now (tests and the operator); the alarm path is the normal one. */
   async runPass(): Promise<PassOutcome> {
+    // A fresh pass: one already running (an alarm's) may have read its
+    // streams before what the caller just wrote.
+    await this.running?.catch(() => undefined);
     return this.pass();
   }
 
@@ -514,6 +517,8 @@ export class Percolator extends DurableObject<Env> {
           shares.length === 0 &&
           page.saves.length === 0
         ) {
+          // Readers the budget left out this round still wait.
+          outcome.more = asked.length < shareCursors.size;
           break;
         }
         outcome.scanned += page.feeds.length + page.docs.length + shares.length + page.saves.length;
