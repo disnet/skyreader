@@ -245,10 +245,10 @@
         {#if backing.provider === 'skyreader'}<Icon name="check" size={14} />{/if}
       </span>
       <span class="engine-info">
-        <span class="engine-name">Private Atmospheric backup</span>
+        <span class="engine-name">Your private space</span>
         <span class="engine-desc">
-          A private copy of what you've saved, in your own corner of the Atmosphere. Only you, and
-          apps you allow, can read it. Article text, highlights and notes stay on Skyreader.
+          What you've saved is kept in your private space too: a part of your account that only you,
+          and apps you allow, can read. Article text, highlights and notes stay on Skyreader.
         </span>
       </span>
     </button>

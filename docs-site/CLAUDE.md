@@ -50,6 +50,8 @@ plus:
 
 - **Voice:** calm, terse, reading-first. Short clauses. Let the user act; never oversell. No
   exclamation points, no marketing superlatives.
+- **"Your private space", not "private backup"**: the spaces are private data kept in a place the
+  reader controls, a part of their Atmosphere account. Define it once per page in plain words.
 - **No em-dashes** in copy. Restructure the sentence instead.
 - **Atmosphere framing:** the AT Protocol ecosystem is "the Atmosphere"; syncing to a PDS is
   "Atmospheric sync". Lead with portability, not protocol jargon. `PDS` is fine as a concrete noun
@@ -58,15 +60,15 @@ plus:
   - By default everything is stored privately on Skyreader's servers.
   - Atmospheric sync covers **subscriptions only**, and makes them backed up, portable, and
     **publicly visible**. Always surface the public-visibility tradeoff.
-    With it off, where the PDS has Spaces, the feed list gets a **private** Atmospheric backup in a
-    space instead (two ways, like the saves one). Call it private, never public.
+    With it off, where the PDS has Spaces, the feed list is kept in the reader's **private space**
+    instead (two ways, like the saves one). Call it private, never public.
   - **Saves are never published to the PDS.** They are private unless the user backs them with
     Semble or Margin, which makes the whole Library (their saves) a public collection. Where the
-    reader's PDS has Spaces, Skyreader also keeps a **private Atmospheric backup** there (each
+    reader's PDS has Spaces, Skyreader also keeps them in the reader's **private space** (each
     save's link, title, author, description, picture and when it was saved, in a space only they
     and apps they allow can read; other apps' changes there come back into Skyreader).
     Call it private; never call it public or say saves are on the PDS for anyone to see.
-  - **Highlights and notes** get a private Atmospheric backup of their own (a separate space, two
+  - **Highlights and notes** are kept in the private space too (a separate space, two
     ways, only highlights on a page with a web address). Private like the saves one; publishing a
     highlight to Margin is still the only way one becomes public.
 - **Docs ride feature PRs.** A behavior change and its doc change belong in the same PR. When a

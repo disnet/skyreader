@@ -26,7 +26,7 @@ export const docsPages = {
   pushFeeds: '/guide/ai-apps/#posting-to-your-own-feeds',
   askAgent: '/guide/ai-apps/#asking-about-an-article',
   yourData: '/your-data/',
-  privateBackups: '/your-data/#private-backups',
+  privateSpace: '/your-data/#your-private-space',
   atmosphericSync: '/your-data/#subscriptions-and-atmospheric-sync',
   supporter: '/supporter/',
   faq: '/faq/',

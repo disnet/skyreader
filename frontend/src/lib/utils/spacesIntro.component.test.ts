@@ -88,16 +88,16 @@ describe('spacesStartMessage', () => {
     expect(
       spacesStartMessage(result({ saves: true, subscriptions: true, highlights: true }), false)
     ).toBe(
-      'Private backup on. Your saves, feed list and highlights will copy over in the background.'
+      'Your private space is on. Your saves, feed list and highlights will copy over in the background.'
     );
     expect(spacesStartMessage(result({ highlights: true }), false)).toBe(
-      'Private backup on. Your highlights will copy over in the background.'
+      'Your private space is on. Your highlights will copy over in the background.'
     );
   });
 
   it('says so when the account could not allow it', () => {
-    expect(spacesStartMessage(result({}), true)).toMatch(/can’t keep private backups yet/);
-    expect(spacesStartMessage(null, true)).toMatch(/can’t keep private backups yet/);
+    expect(spacesStartMessage(result({}), true)).toMatch(/doesn’t support a private space yet/);
+    expect(spacesStartMessage(null, true)).toMatch(/doesn’t support a private space yet/);
   });
 
   it('says nothing when the reader declined', () => {

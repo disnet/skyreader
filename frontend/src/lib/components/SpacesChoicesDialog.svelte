@@ -30,15 +30,16 @@
 <Modal
   open={!!intro}
   onclose={() => spacesPermission.choose(null)}
-  title="Your private backup"
+  title="Your private space"
   icon="lock"
   maxWidth="440px"
 >
   {#if intro}
     <div class="intro">
       <p>
-        Skyreader can now back up your library privately: only you, and apps you allow, can read it.
-        Some of it is public today. Keep it that way, or switch it to the private backup.
+        Your private space is ready: a part of your account that only you, and apps you allow, can
+        read. Some of your library is public today. Keep it that way, or move it to your private
+        space.
       </p>
 
       {#if current.feedList}
@@ -49,7 +50,7 @@
             <input type="radio" value="private" bind:group={choices.feedList} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Private backup <span class="tag">Recommended</span></span>
+              <span class="option-name">Private space <span class="tag">Recommended</span></span>
               <span class="option-meta">
                 Only you can see it. The copy already public on your account stays there.
               </span>
@@ -75,10 +76,10 @@
             <input type="radio" value="private" bind:group={choices.saves} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Private backup <span class="tag">Recommended</span></span>
+              <span class="option-name">Private space <span class="tag">Recommended</span></span>
               <span class="option-meta">
-                Your saves, the ones in {backingName} included, get the private backup, and new ones stay
-                private. The {backingName} collection keeps what it has.
+                Your saves, the ones in {backingName} included, go into your private space, and new ones
+                stay private. The {backingName} collection keeps what it has.
               </span>
             </span>
           </label>
@@ -94,7 +95,7 @@
         </fieldset>
       {/if}
 
-      <p class="muted">Your backup starts once you're done.</p>
+      <p class="muted">Copying starts once you're done.</p>
     </div>
   {/if}
 

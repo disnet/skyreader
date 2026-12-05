@@ -1,4 +1,4 @@
-// The Settings row for the private Atmospheric backup (docs/plans/SPACES_SAVES_SPIKE.md):
+// The Settings rows for the reader's private space (docs/plans/SPACES_SAVES_SPIKE.md):
 // how much of the reader's Saved list is in their private space on their PDS.
 // Pure, so the copy is tested without the page.
 import { formatResumeAt } from './backingExport';
@@ -56,7 +56,7 @@ export function spaceBackupLine(
   const line = statusLine(status, now, refused);
   if (status.excluded > 0 && status.scopeGranted && status.backfill?.lastError !== 'unsupported') {
     const n = status.excluded;
-    line.text += ` ${saves(n)} kept from an earlier Semble or Margin backup ${n === 1 ? "isn't" : "aren't"} included.`;
+    line.text += ` ${saves(n)} kept in a Semble or Margin collection ${n === 1 ? "isn't" : "aren't"} included.`;
   }
   return line;
 }
@@ -66,25 +66,25 @@ function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBack
   const missing = Math.max(0, total - backedUp);
   if (!scopeGranted && refused) {
     return {
-      text: "Your PDS doesn't support private backups yet.",
+      text: "Your account doesn't support a private space yet.",
       action: 'Try again',
       grant: true,
     };
   }
   if (!scopeGranted) {
     return {
-      text: 'Skyreader needs your permission to keep this backup.',
+      text: 'Skyreader needs your permission to use your private space.',
       action: 'Allow',
       grant: true,
     };
   }
   if (backfill?.lastError === 'unsupported') {
     // A PDS may gain support later; a new pass checks again.
-    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+    return { text: "Your account doesn't support a private space yet.", action: 'Check again' };
   }
   if (total === 0) {
     return {
-      text: 'Nothing to back up yet. Your saves will be backed up as you make them.',
+      text: 'Nothing here yet. Your saves go into your private space as you make them.',
       action: null,
     };
   }
@@ -96,14 +96,14 @@ function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBack
     const resume = waiting ? ` around ${formatResumeAt(next, now)}` : ' shortly';
     // A failed hop records its error and backs off; it's retrying, not progressing.
     if (backfill.lastError) {
-      return { text: `Backing up hit an error. Trying again${resume}.`, action: null };
+      return { text: `Copying hit an error. Trying again${resume}.`, action: null };
     }
     // Reading the space (and bringing in what other apps saved, edited or
     // deleted there) comes before the count is worth showing.
     if (backfill.phase !== 'write') {
-      return { text: 'Checking what your backup holds…', action: null };
+      return { text: 'Checking what your private space holds…', action: null };
     }
-    const counted = `Backing up: ${backedUp.toLocaleString()} of ${saves(total)}.`;
+    const counted = `Copying: ${backedUp.toLocaleString()} of ${saves(total)} in your private space.`;
     return {
       text: waiting ? `${counted} Continues around ${formatResumeAt(next, now)}.` : counted,
       action: null,
@@ -111,22 +111,25 @@ function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBack
   }
   if (missing === 0) {
     return {
-      text: total === 1 ? 'Your save is backed up.' : `All ${saves(total)} are backed up.`,
+      text:
+        total === 1
+          ? 'Your save is in your private space.'
+          : `All ${saves(total)} are in your private space.`,
       action: null,
     };
   }
   if (backfill?.stalled) {
     return {
-      text: `Backing up stopped after repeated errors. ${saves(missing)} not backed up yet.`,
+      text: `Copying stopped after repeated errors. ${saves(missing)} not in your private space yet.`,
       action: 'Try again',
     };
   }
   if (!backfill) {
-    return { text: `${saves(missing)} not backed up yet.`, action: 'Back up now' };
+    return { text: `${saves(missing)} not in your private space yet.`, action: 'Copy now' };
   }
   return {
-    text: `${backedUp.toLocaleString()} of ${saves(total)} backed up.`,
-    action: 'Back up the rest',
+    text: `${backedUp.toLocaleString()} of ${saves(total)} in your private space.`,
+    action: 'Copy the rest',
   };
 }
 
@@ -162,35 +165,35 @@ export function subscriptionsSpaceLine(
 ): SpaceBackupLine {
   if (!space.scopeGranted && refused) {
     return {
-      text: "Your PDS doesn't support private backups yet.",
+      text: "Your account doesn't support a private space yet.",
       action: 'Try again',
       grant: true,
     };
   }
   if (!space.scopeGranted) {
     return {
-      text: 'Skyreader needs your permission to keep this backup.',
+      text: 'Skyreader needs your permission to use your private space.',
       action: 'Allow',
       grant: true,
     };
   }
   switch (space.status) {
     case 'unsupported':
-      return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+      return { text: "Your account doesn't support a private space yet.", action: 'Check again' };
     case 'available':
       if (pending > 0) {
         return {
-          text: `${pending} ${pending === 1 ? 'feed has' : 'feeds have'} changes that haven't reached your backup yet.`,
-          action: 'Back up now',
+          text: `${pending} ${pending === 1 ? 'feed has' : 'feeds have'} changes that haven't reached your private space yet.`,
+          action: 'Copy now',
         };
       }
-      return { text: 'Your feed list is backed up.', action: 'Check for changes' };
+      return { text: 'Your feed list is in your private space.', action: 'Check for changes' };
     case 'never':
     case 'running':
     case 'missing':
-      return { text: 'Your feed list will be backed up shortly.', action: 'Back up now' };
+      return { text: 'Your feed list will be in your private space shortly.', action: 'Copy now' };
     default:
-      return { text: "Backing up didn't work last time.", action: 'Try again' };
+      return { text: "Copying didn't work last time.", action: 'Try again' };
   }
 }
 
@@ -251,15 +254,19 @@ function highlightsStatusLine(
   const { sync, total, backedUp, scopeGranted } = space;
   if (!scopeGranted) {
     return refused
-      ? { text: "Your PDS doesn't support private backups yet.", action: 'Try again', grant: true }
+      ? {
+          text: "Your account doesn't support a private space yet.",
+          action: 'Try again',
+          grant: true,
+        }
       : {
-          text: 'Skyreader needs your permission to keep this backup.',
+          text: 'Skyreader needs your permission to use your private space.',
           action: 'Allow',
           grant: true,
         };
   }
   if (sync?.lastError === 'unsupported') {
-    return { text: "Your PDS doesn't support private backups yet.", action: 'Check again' };
+    return { text: "Your account doesn't support a private space yet.", action: 'Check again' };
   }
   const running = sync && sync.finishedAt === null && !sync.stalled;
   if (running) {
@@ -267,32 +274,34 @@ function highlightsStatusLine(
     const waiting = next.getTime() - now.getTime() > 60_000;
     const resume = waiting ? ` around ${formatResumeAt(next, now)}` : ' shortly';
     if (sync.lastError) {
-      return { text: `Backing up hit an error. Trying again${resume}.`, action: null };
+      return { text: `Copying hit an error. Trying again${resume}.`, action: null };
     }
-    const counted = `Backing up: ${backedUp.toLocaleString()} of ${highlights(total)}.`;
+    const counted = `Copying: ${backedUp.toLocaleString()} of ${highlights(total)} in your private space.`;
     return {
       text: waiting ? `${counted} Continues around ${formatResumeAt(next, now)}.` : counted,
       action: null,
     };
   }
   if (sync?.stalled) {
-    return { text: 'Backing up stopped after repeated errors.', action: 'Try again' };
+    return { text: 'Copying stopped after repeated errors.', action: 'Try again' };
   }
   if (total === 0) {
     return {
-      text: 'Nothing to back up yet. Your highlights will be backed up as you make them.',
+      text: 'Nothing here yet. Your highlights go into your private space as you make them.',
       action: null,
     };
   }
   if (backedUp >= total) {
     return {
       text:
-        total === 1 ? 'Your highlight is backed up.' : `All ${highlights(total)} are backed up.`,
+        total === 1
+          ? 'Your highlight is in your private space.'
+          : `All ${highlights(total)} are in your private space.`,
       action: 'Check for changes',
     };
   }
   return {
-    text: `${backedUp.toLocaleString()} of ${highlights(total)} backed up.`,
-    action: 'Back up the rest',
+    text: `${backedUp.toLocaleString()} of ${highlights(total)} in your private space.`,
+    action: 'Copy the rest',
   };
 }

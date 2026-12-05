@@ -48,7 +48,7 @@
       status = next;
       at = new Date();
     } catch {
-      error = "Couldn't start the backup. Try again in a moment.";
+      error = "Couldn't start copying. Try again in a moment.";
     } finally {
       busy = false;
     }

@@ -103,10 +103,10 @@ export function joinSpaces(kinds: SpaceKind[]): string {
 export function spacesStartMessage(result: SpacesStart | null, refused: boolean): string | null {
   const started = result ? ORDER.filter((k) => result.started[k]) : [];
   if (started.length > 0) {
-    return `Private backup on. Your ${joinSpaces(started)} will copy over in the background.`;
+    return `Your private space is on. Your ${joinSpaces(started)} will copy over in the background.`;
   }
   if (refused) {
-    return 'Your account can’t keep private backups yet. Everything stays in Skyreader as before.';
+    return 'Your account doesn’t support a private space yet. Everything stays in Skyreader as before.';
   }
   return null;
 }

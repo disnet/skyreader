@@ -568,10 +568,10 @@
   {/if}
 
   {#if spacesPermission.visible && !auth.scopeUpgradeRequired}
-    <div class="scope-upgrade-banner" role="region" aria-label="Private backups">
+    <div class="scope-upgrade-banner" role="region" aria-label="Your private space">
       <span
-        >Private backups of your library need one more permission.
-        <a class="reauth-link" href={docsUrl('privateBackups')} target="_blank" rel="noopener"
+        >Skyreader can now keep your library in a private space in your own account.
+        <a class="reauth-link" href={docsUrl('privateSpace')} target="_blank" rel="noopener"
           >Learn more</a
         >
         <span aria-hidden="true">·</span>
