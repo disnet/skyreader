@@ -67,7 +67,9 @@ describe('spaceBackupLine', () => {
       now
     );
     expect(line.action).toBeNull();
-    expect(line.text).toMatch(/^Copying: 240 of 900 saves in your private space\. Continues around /);
+    expect(line.text).toMatch(
+      /^Copying: 240 of 900 saves in your private space\. Continues around /
+    );
     expect(
       spaceBackupLine(
         { backfill: pass(), total: 9, backedUp: 2, excluded: 0, scopeGranted: true },
@@ -222,7 +224,9 @@ describe('subscriptionsSpaceLine', () => {
   });
 
   it('says the list is backed up, or what has yet to reach it', () => {
-    expect(subscriptionsSpaceLine(space(), 0).text).toBe('Your feed list is in your private space.');
+    expect(subscriptionsSpaceLine(space(), 0).text).toBe(
+      'Your feed list is in your private space.'
+    );
     expect(subscriptionsSpaceLine(space(), 2).text).toBe(
       "2 feeds have changes that haven't reached your private space yet."
     );
@@ -261,7 +265,9 @@ describe('highlightsSpaceLine', () => {
   });
 
   it('counts what the backup holds', () => {
-    expect(highlightsSpaceLine(space(), now).text).toBe('All 3 highlights are in your private space.');
+    expect(highlightsSpaceLine(space(), now).text).toBe(
+      'All 3 highlights are in your private space.'
+    );
     expect(highlightsSpaceLine(space({ backedUp: 1 }), now)).toEqual({
       text: '1 of 3 highlights in your private space.',
       action: 'Copy the rest',
@@ -271,7 +277,9 @@ describe('highlightsSpaceLine', () => {
 
   it('shows a pass under way, and one that stopped', () => {
     const running = space({ backedUp: 1, sync: { ...pass(), phase: 'reconcile', syncedAt: null } });
-    expect(highlightsSpaceLine(running, now).text).toBe('Copying: 1 of 3 highlights in your private space.');
+    expect(highlightsSpaceLine(running, now).text).toBe(
+      'Copying: 1 of 3 highlights in your private space.'
+    );
     const stalled = space({
       sync: { ...pass(), phase: 'reconcile', syncedAt: null, stalled: true },
     });
