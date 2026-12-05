@@ -142,3 +142,123 @@ test('back from allowing, a reader with something public chooses first, then the
   expect(starts).toBe(1);
   await expect(d).toBeHidden();
 });
+
+test('back from allowing, a reader with nothing public is told what goes in, then the backup starts', async ({
+  authedPage,
+  testUser,
+}) => {
+  await seedSpacesIntroUnanswered(testUser);
+  // Nothing public; the grant fills every space.
+  let granted = false;
+  await authedPage.route('**/api/spaces/intro', (route) => {
+    if (route.request().method() !== 'GET') return route.fulfill({ json: {} });
+    return route.fulfill({
+      json: {
+        missing: [],
+        lacking: granted ? [] : ['saves', 'subscriptions', 'highlights'],
+        dismissed: false,
+        atmosphericSync: false,
+        backingProvider: 'skyreader',
+      },
+    });
+  });
+  await authedPage.route('**/api/auth/upgrade', (route) => {
+    granted = true;
+    return route.fulfill({ json: { authUrl: '/home' } });
+  });
+  let starts = 0;
+  await authedPage.route('**/api/spaces/start', (route) => {
+    starts++;
+    return route.fulfill({
+      json: { started: { saves: true, subscriptions: true, highlights: true }, missing: [] },
+    });
+  });
+
+  await authedPage.goto('/home');
+  await ribbon(authedPage).getByRole('button', { name: 'Allow access' }).click();
+
+  const d = authedPage.getByRole('dialog', { name: 'Your private space' });
+  await expect(d).toBeVisible({ timeout: 15_000 });
+  await expect(d).toContainText('Skyreader copies your saves, feed list and highlights into it');
+  // Both offered either way, opening on what the reader has now: private.
+  await expect(d.getByRole('group')).toHaveCount(2);
+  await expect(
+    d.getByRole('group', { name: 'Your feed list' }).getByRole('radio', { name: /Private space/ })
+  ).toBeChecked();
+  await expect(
+    d.getByRole('group', { name: 'Your saves' }).getByRole('radio', { name: /Private space/ })
+  ).toBeChecked();
+  expect(starts).toBe(0);
+
+  await d.getByRole('button', { name: 'Done' }).click();
+  await expect(
+    authedPage.getByText(
+      'Your private space is on. Your saves, feed list and highlights will copy over in the background.'
+    )
+  ).toBeVisible({ timeout: 15_000 });
+  expect(starts).toBe(1);
+  await expect(d).toBeHidden();
+});
+
+test('back from allowing, a reader with nothing public can make the feed list public and link the saves', async ({
+  authedPage,
+  testUser,
+}) => {
+  await seedSpacesIntroUnanswered(testUser);
+  let granted = false;
+  await authedPage.route('**/api/spaces/intro', (route) => {
+    if (route.request().method() !== 'GET') return route.fulfill({ json: {} });
+    return route.fulfill({
+      json: {
+        missing: [],
+        lacking: granted ? [] : ['saves', 'subscriptions', 'highlights'],
+        dismissed: false,
+        atmosphericSync: false,
+        backingProvider: 'skyreader',
+      },
+    });
+  });
+  await authedPage.route('**/api/auth/upgrade', (route) => {
+    granted = true;
+    return route.fulfill({ json: { authUrl: '/home' } });
+  });
+  await authedPage.route('**/api/subscriptions/private-candidates', (route) =>
+    route.fulfill({ json: { candidates: [] } })
+  );
+  await authedPage.route('**/api/sync/full', (route) =>
+    route.fulfill({ json: { success: true, hasMore: false } })
+  );
+  const settingsWrites: unknown[] = [];
+  await authedPage.route('**/api/settings', (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    settingsWrites.push(route.request().postDataJSON());
+    return route.fulfill({ json: { pdsSyncEnabled: true } });
+  });
+  let starts = 0;
+  await authedPage.route('**/api/spaces/start', (route) => {
+    starts++;
+    return route.fulfill({
+      json: { started: { saves: true, subscriptions: false, highlights: true }, missing: [] },
+    });
+  });
+
+  await authedPage.goto('/home');
+  await ribbon(authedPage).getByRole('button', { name: 'Allow access' }).click();
+
+  const d = authedPage.getByRole('dialog', { name: 'Your private space' });
+  await expect(d).toBeVisible({ timeout: 15_000 });
+  await d.getByRole('group', { name: 'Your feed list' }).getByText('Make it public').click();
+  await d.getByRole('group', { name: 'Your saves' }).getByText('Link to Semble or Margin').click();
+  await d.getByRole('button', { name: 'Save' }).click();
+
+  await expect(authedPage.getByText(/Your feed list is public now\./)).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(settingsWrites).toEqual([{ pdsSyncEnabled: true }]);
+  expect(starts).toBe(1);
+  // Linking the saves picks the app next, in the Queue's link dialog.
+  await expect(authedPage).toHaveURL(/\/saved/);
+  await expect(authedPage.getByRole('dialog', { name: 'Link to Semble or Margin' })).toBeVisible({
+    timeout: 15_000,
+  });
+});

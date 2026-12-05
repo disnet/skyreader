@@ -14,6 +14,10 @@ import {
   clearSpacesGrantPending,
   currentChoices,
   hasPublicChoice,
+  grantedSpaces,
+  dialogGroups,
+  shouldShowSpacesDialog,
+  switchedToPublic,
   switchedMessage,
   switchedToPrivate,
   type SpacesStart,
@@ -40,6 +44,46 @@ describe('shouldAskForSpaces', () => {
     expect(shouldAskForSpaces({ ...base, atmosphericSync: true, backingProvider: 'semble' })).toBe(
       false
     );
+  });
+});
+
+describe('the dialog after allowing', () => {
+  it('opens for every reader whose grant came back with a space, public or not', () => {
+    expect(shouldShowSpacesDialog(base)).toBe(true);
+    expect(shouldShowSpacesDialog({ ...base, lacking: ['subscriptions'] })).toBe(true);
+    expect(shouldShowSpacesDialog({ ...base, atmosphericSync: true })).toBe(true);
+    expect(shouldShowSpacesDialog(null)).toBe(false);
+  });
+
+  it('stays shut with nothing public and no space granted', () => {
+    const none: SpacesIntro = { ...base, lacking: ['saves', 'subscriptions', 'highlights'] };
+    expect(grantedSpaces(none)).toEqual([]);
+    expect(shouldShowSpacesDialog(none)).toBe(false);
+    expect(grantedSpaces({ ...base, lacking: ['highlights'] })).toEqual(['saves', 'subscriptions']);
+  });
+});
+
+describe('the public options after allowing', () => {
+  it('offers each group whose space came back, public or not', () => {
+    expect(dialogGroups(base)).toEqual({ feedList: true, saves: true });
+    expect(dialogGroups({ ...base, lacking: ['saves'] })).toEqual({
+      feedList: true,
+      saves: false,
+    });
+  });
+
+  it('names only what switches from private to public', () => {
+    expect(switchedToPublic(base, { feedList: 'public', saves: 'public' })).toEqual([
+      'saves',
+      'subscriptions',
+    ]);
+    expect(switchedToPublic(base, { feedList: 'private', saves: 'private' })).toEqual([]);
+    const both = { ...base, atmosphericSync: true, backingProvider: 'semble' as const };
+    expect(switchedToPublic(both, { feedList: 'public', saves: 'public' })).toEqual([]);
+  });
+
+  it('says when the feed list was made public', () => {
+    expect(switchedMessage([], '', ['subscriptions'])).toBe('Your feed list is public now.');
   });
 });
 
