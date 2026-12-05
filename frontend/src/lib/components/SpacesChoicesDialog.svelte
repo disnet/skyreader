@@ -2,7 +2,7 @@
   // Back from allowing the private backups, for a reader with something public
   // today: their feed list through Atmospheric sync, or their saves as a
   // Semble/Margin collection. It opens on what they have now, with the private
-  // backup recommended; the backup starts once they've chosen (closing it keeps
+  // space recommended for the feed list; the backup starts once they've chosen (closing it keeps
   // things as they are). See stores/spacesPermission.svelte.ts.
   import Modal from '$lib/components/common/Modal.svelte';
   import { spacesPermission } from '$lib/stores/spacesPermission.svelte';
@@ -76,7 +76,7 @@
             <input type="radio" value="private" bind:group={choices.saves} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Private space <span class="tag">Recommended</span></span>
+              <span class="option-name">Private space</span>
               <span class="option-meta">
                 Your saves, the ones in {backingName} included, go into your private space, and new ones
                 stay private. The {backingName} collection keeps what it has.
