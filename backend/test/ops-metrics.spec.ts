@@ -676,6 +676,39 @@ describe('writeMetricsSnapshot', () => {
     expect(row?.users).toBe(1);
   });
 
+  it('counts feed items once a day and carries the count between', async () => {
+    const day = 24 * HOUR_MS;
+    const items = async (at: number) =>
+      (
+        await env.DB.prepare('SELECT feed_items FROM metrics_snapshots WHERE captured_at = ?')
+          .bind(at)
+          .first<{ feed_items: number }>()
+      )?.feed_items;
+    const real = async () =>
+      (await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_items').first<{ n: number }>())!.n;
+
+    await env.DB.prepare(
+      `INSERT INTO feed_items (feed_url, guid, item_json, published_at, first_seen_at, content_hash)
+       VALUES ('https://count.example/feed', 'g1', '{}', 0, 0, 'h')`
+    ).run();
+    expect(await real()).toBeGreaterThan(0);
+
+    // An hour with no count from the last day to carry counts.
+    await writeMetricsSnapshot(env as Env, 10 * day + 3 * HOUR_MS);
+    expect(await items(10 * day + 3 * HOUR_MS)).toBe(await real());
+
+    // The day's first hour counts; later hours carry it, not a fresh count.
+    await writeMetricsSnapshot(env as Env, 11 * day);
+    expect(await items(11 * day)).toBe(await real());
+    await env.DB.prepare('UPDATE metrics_snapshots SET feed_items = 12345').run();
+    await writeMetricsSnapshot(env as Env, 11 * day + 4 * HOUR_MS);
+    expect(await items(11 * day + 4 * HOUR_MS)).toBe(12345);
+
+    // A missed first hour isn't carried past its day.
+    await writeMetricsSnapshot(env as Env, 12 * day + 5 * HOUR_MS);
+    expect(await items(12 * day + 5 * HOUR_MS)).toBe(await real());
+  });
+
   it('prunes points past the retention window', async () => {
     const now = 5000 * HOUR_MS;
     const old = now - SNAPSHOT_RETENTION_MS - HOUR_MS;

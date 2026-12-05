@@ -4,10 +4,11 @@
  *
  * Searching an index with a query is backwards for alerts, and the per-reader
  * search index only holds what a reader has already read or saved. So this
- * pulls new items from D1 — `feed_items` by `seq` (RSS and newsletters),
- * `documents_v2` by `indexed_at`, `follow_link_shares` by `first_seen_at`
- * (links the reader's Bluesky follows shared), and `saved_articles` by `id`
- * (the reader's own saves, for a channel that takes in the Library) — loads full bodies only for
+ * pulls new items — from D1, `feed_items` by `seq` (RSS and newsletters),
+ * `documents_v2` by `indexed_at` and `saved_articles` by `id`; and, from each
+ * covered reader's FollowLinksPoller, their follows-link shares by
+ * `first_seen_at` (links the reader's Bluesky follows shared)
+ * (`saved_articles` being the reader's own saves, for a channel that takes in the Library) — loads full bodies only for
  * items some live query covers, indexes the batch into a scratch FTS5 table with the search
  * tokenizer, runs each candidate query against just its own sources' rows, and
  * writes the hits to `channel_matches`. Same tokenizer and the same query
@@ -46,6 +47,8 @@ import {
   readBackfillPage,
   readFollowsBackfillPage,
   readSavesBackfillPage,
+  readReaderShareHead,
+  readReaderShares,
   readSharesOfUrl,
   readStreamPage,
   shareCursorOf,
@@ -56,14 +59,17 @@ import {
   type MatchDoc,
   type MatchHit,
   type SaveHead,
+  type ShareCursor,
   type ShareHead,
   type StreamCursors,
 } from '../services/saved-search';
 import { deleteLinkBodies, extractLinkBody, readLinkBody } from '../services/link-bodies';
 import { FOLLOW_LINKS_RETENTION_MS } from '../services/follow-links-store';
+import type { ReaderShareCursor } from '../services/follow-links-shares';
+import { mapLimited } from '../routes/item-bodies';
 import { log, serializeError } from '../utils/logger';
 
-const SCHEMA_VERSION = '2';
+const SCHEMA_VERSION = '3';
 /** Debounce between a nudge and the pass it schedules. */
 const NUDGE_DELAY_MS = 1_000;
 /** Rows per stream per round. */
@@ -93,6 +99,8 @@ const SHARE_SETTLE_MS = 60_000;
  * matched on its title and description alone.
  */
 const SAVE_SETTLE_MS = 5 * 60_000;
+/** Readers' share streams read at once (each is a call to their poller). */
+const SHARE_READERS_AT_ONCE = 8;
 /** Pending backfills advanced per pass, and how much of each per step. */
 const BACKFILL_QUERIES_PER_PASS = 4;
 const BACKFILL_SOURCES_PER_STEP = 10;
@@ -156,6 +164,8 @@ interface PassOutcome {
 }
 
 type PassBudget = { subrequests: number; r2: { left: number } };
+/** Positions in the streams the matcher reads from D1 (shares are each reader's own). */
+type D1Cursors = Required<Omit<StreamCursors, 'share'>>;
 
 export class Percolator extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -193,6 +203,14 @@ export class Percolator extends DurableObject<Env> {
       used INTEGER NOT NULL,
       PRIMARY KEY (user_did, day)
     )`);
+    // Where each covered reader's stream of new follows shares has got to. Their
+    // shares are in their own FollowLinksPoller, so each has its own cursor.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS share_cursors (
+      user_did TEXT PRIMARY KEY,
+      at INTEGER NOT NULL,
+      post TEXT NOT NULL,
+      sharer TEXT NOT NULL
+    )`);
     this.sql.exec(`DROP TABLE IF EXISTS scratch`);
     // A plain (not external-content) FTS5 table: filled per batch, emptied after.
     this.sql.exec(`CREATE VIRTUAL TABLE scratch USING fts5(
@@ -219,6 +237,72 @@ export class Percolator extends DurableObject<Env> {
   private cursors(): StreamCursors | null {
     const raw = this.getMeta('cursors');
     return raw ? (JSON.parse(raw) as StreamCursors) : null;
+  }
+
+  private setShareCursor(did: string, cursor: ReaderShareCursor) {
+    this.sql.exec(
+      `INSERT INTO share_cursors (user_did, at, post, sharer) VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_did) DO UPDATE SET at = excluded.at, post = excluded.post,
+         sharer = excluded.sharer`,
+      did,
+      cursor.at,
+      cursor.post,
+      cursor.sharer
+    );
+  }
+
+  /**
+   * Each reader whose saved search covers follows links, with where their share
+   * stream has got to. A reader new to the set starts at their stream's head,
+   * as a fresh matcher does; one who left it is forgotten, so coming back
+   * doesn't replay what was shared meanwhile. `legacy` is the cross-reader
+   * cursor from when shares were in D1: readers present when it's first read
+   * start exactly where it stood, so the move neither skips nor repeats a share.
+   */
+  private async readerShareCursors(
+    queries: ActiveQuery[],
+    legacy: ShareCursor | null,
+    budget: PassBudget
+  ): Promise<Map<string, ReaderShareCursor>> {
+    const readers = new Set(queries.filter((q) => q.coversFollows).map((q) => q.userDid));
+    const stored = this.sql
+      .exec(`SELECT user_did, at, post, sharer FROM share_cursors`)
+      .toArray() as unknown as (ReaderShareCursor & { user_did: string })[];
+    const cursors = new Map<string, ReaderShareCursor>();
+    for (const row of stored) {
+      if (readers.has(row.user_did)) {
+        cursors.set(row.user_did, { at: row.at, post: row.post, sharer: row.sharer });
+      } else {
+        this.sql.exec(`DELETE FROM share_cursors WHERE user_did = ?`, row.user_did);
+      }
+    }
+    for (const did of readers) {
+      if (cursors.has(did)) continue;
+      let cursor: ReaderShareCursor;
+      if (legacy) {
+        // The old stream ran in (first_seen_at, user_did, post_uri, sharer_did)
+        // order, so at its instant a reader before its DID was wholly passed, one
+        // after it not at all, and its own up to the post and sharer it names.
+        cursor =
+          did < legacy.user
+            ? { at: legacy.at + 1, post: '', sharer: '' }
+            : did > legacy.user
+              ? { at: legacy.at, post: '', sharer: '' }
+              : { at: legacy.at, post: legacy.post, sharer: legacy.sharer };
+      } else {
+        if (budget.subrequests <= 100) continue; // next pass
+        budget.subrequests -= 1;
+        try {
+          cursor = await readReaderShareHead(this.env, did);
+        } catch (error) {
+          log.warn('percolator_reader_head_failed', { did, ...serializeError(error) });
+          continue;
+        }
+      }
+      cursors.set(did, cursor);
+      this.setShareCursor(did, cursor);
+    }
+    return cursors;
   }
 
   // --- RPC ---------------------------------------------------------------------
@@ -297,6 +381,9 @@ export class Percolator extends DurableObject<Env> {
 
   /** Run one pass now (tests and the operator); the alarm path is the normal one. */
   async runPass(): Promise<PassOutcome> {
+    // A fresh pass: one already running (an alarm's) may have read its
+    // streams before what the caller just wrote.
+    await this.running?.catch(() => undefined);
     return this.pass();
   }
 
@@ -312,6 +399,7 @@ export class Percolator extends DurableObject<Env> {
   async reset(): Promise<void> {
     await this.running?.catch(() => undefined);
     this.sql.exec(`DELETE FROM meta WHERE key <> 'schema_version'`);
+    this.sql.exec(`DELETE FROM share_cursors`);
   }
 
   async alarm(): Promise<void> {
@@ -358,23 +446,29 @@ export class Percolator extends DurableObject<Env> {
     outcome.queries = queries.length;
 
     const saved = this.cursors();
-    let cursors: Required<StreamCursors>;
+    let cursors: D1Cursors;
     if (!saved || queries.length === 0) {
       // A fresh matcher starts at the heads rather than replaying the archive,
       // and with no queries there is nothing to match: keep up without reading
       // a single body, so turning on the first query doesn't face a backlog.
       cursors = await streamHeads(this.env);
-      budget.subrequests -= 4;
+      budget.subrequests -= 3;
       this.setMeta('cursors', JSON.stringify(cursors));
-    } else if (!saved.share || saved.save === undefined) {
-      // Saved before follows (or saves) matching: that stream starts at its head.
+    } else if (saved.save === undefined) {
+      // Saved before saves matching: that stream starts at its head.
       const heads = await streamHeads(this.env);
-      cursors = { ...saved, share: saved.share ?? heads.share, save: saved.save ?? heads.save };
-      budget.subrequests -= 4;
+      cursors = { seq: saved.seq, doc: saved.doc, save: heads.save };
+      budget.subrequests -= 3;
       this.setMeta('cursors', JSON.stringify(cursors));
     } else {
-      cursors = saved as Required<StreamCursors>;
+      cursors = { seq: saved.seq, doc: saved.doc, save: saved.save };
     }
+    const shareCursors = await this.readerShareCursors(
+      queries,
+      queries.length > 0 ? (saved?.share ?? null) : null,
+      budget
+    );
+    if (saved?.share) this.setMeta('cursors', JSON.stringify(cursors));
 
     if (queries.length > 0) {
       while (
@@ -388,27 +482,52 @@ export class Percolator extends DurableObject<Env> {
           cursors,
           PAGE_SIZE,
           now - DOC_SETTLE_MS,
-          now - SHARE_SETTLE_MS,
           now - SAVE_SETTLE_MS
         );
-        budget.subrequests -= 4;
+        budget.subrequests -= 3;
+        // One call per covered reader, as many as the budget allows, the
+        // furthest behind first; the rest wait for a later round or pass.
+        const askable = Math.max(0, budget.subrequests - 100);
+        const asked = [...shareCursors].sort(([, a], [, b]) => a.at - b.at).slice(0, askable);
+        budget.subrequests -= asked.length;
+        const sharePages = (
+          await mapLimited(asked, SHARE_READERS_AT_ONCE, async ([did, cursor]) => {
+            try {
+              const rows = await readReaderShares(
+                this.env,
+                did,
+                cursor,
+                now - SHARE_SETTLE_MS,
+                PAGE_SIZE
+              );
+              return [[did, rows] as const];
+            } catch (error) {
+              // One reader's poller failing holds back only their shares: their
+              // cursor stays, and everything else moves on.
+              log.warn('percolator_reader_shares_failed', { did, ...serializeError(error) });
+              return [];
+            }
+          })
+        ).flat();
+        const shares = sharePages.flatMap(([, rows]) => rows);
         outcome.rounds++;
         if (
           page.feeds.length === 0 &&
           page.docs.length === 0 &&
-          page.shares.length === 0 &&
+          shares.length === 0 &&
           page.saves.length === 0
         ) {
+          // Readers the budget left out this round still wait.
+          outcome.more = asked.length < shareCursors.size;
           break;
         }
-        outcome.scanned +=
-          page.feeds.length + page.docs.length + page.shares.length + page.saves.length;
+        outcome.scanned += page.feeds.length + page.docs.length + shares.length + page.saves.length;
 
         const windowStart = now - MATCH_WINDOW_MS;
         const hits = await this.matchHeads(
           page.feeds,
           page.docs,
-          page.shares,
+          shares,
           queries,
           windowStart,
           budget,
@@ -422,14 +541,20 @@ export class Percolator extends DurableObject<Env> {
           doc: page.docs.length
             ? { at: page.docs.at(-1)!.indexed_at, uri: page.docs.at(-1)!.record_uri }
             : cursors.doc,
-          share: page.shares.length ? shareCursorOf(page.shares.at(-1)!) : cursors.share,
           save: page.saves.at(-1)?.id ?? cursors.save,
         };
         this.setMeta('cursors', JSON.stringify(cursors));
+        for (const [did, rows] of sharePages) {
+          if (rows.length === 0) continue;
+          const cursor = shareCursorOf(rows.at(-1)!);
+          shareCursors.set(did, cursor);
+          this.setShareCursor(did, cursor);
+        }
         outcome.more =
           page.feeds.length === PAGE_SIZE ||
           page.docs.length === PAGE_SIZE ||
-          page.shares.length === PAGE_SIZE ||
+          sharePages.some(([, rows]) => rows.length === PAGE_SIZE) ||
+          asked.length < shareCursors.size ||
           page.saves.length === PAGE_SIZE;
         if (!outcome.more) break;
       }
@@ -720,13 +845,9 @@ export class Percolator extends DurableObject<Env> {
           text = (await readLinkBody(this.env, urlNormalized)) ?? '';
         }
         if (recheck.length > 0 && text) {
-          const shares = await readSharesOfUrl(
-            this.env,
-            [...new Set(recheck.map((q) => q.userDid))],
-            urlNormalized,
-            windowStart
-          );
-          budget.subrequests -= 1;
+          const readers = [...new Set(recheck.map((q) => q.userDid))];
+          budget.subrequests -= readers.length;
+          const shares = await readSharesOfUrl(this.env, readers, urlNormalized, windowStart);
           const docs = buildShareDocs(shares, new Map([[urlNormalized, text]]), new Set());
           outcome.candidates += docs.length;
           outcome.hits += await this.writeHits(this.match(docs, recheck), budget);

@@ -9,7 +9,7 @@
 // D1/subrequest budget rather than sharing the cron's.
 
 import type { Env } from '../types';
-import { FOLLOW_LINKS_SCOPE_DENIED } from './follow-links-store';
+import { FOLLOW_LINKS_SCOPE_DENIED, followLinksPollerStub } from './follow-links-store';
 import { entitledTiers, SAVED_SEARCH_ENABLED_KEY } from './saved-search';
 import { log, serializeError } from '../utils/logger';
 
@@ -102,10 +102,6 @@ export async function selectDueReaders(
     )
     .all<{ user_did: string }>();
   return (rows.results ?? []).map((r) => r.user_did);
-}
-
-export function followLinksPollerStub(env: Env, did: string) {
-  return env.FOLLOW_LINKS_POLLER.get(env.FOLLOW_LINKS_POLLER.idFromName(did));
 }
 
 /**

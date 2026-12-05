@@ -1,5 +1,8 @@
-// From your follows: the D1 half. Refreshes a reader's link shares from their
-// Following timeline and serves them grouped by article.
+// From your follows: refreshes a reader's link shares from their Following
+// timeline and serves them grouped by article. The shares themselves live in
+// the reader's FollowLinksPoller (follow-links-shares.ts); the refresh
+// bookkeeping and settings stay in D1's follow_link_sync. The env-taking
+// functions here are what the routes call; each asks the reader's poller.
 // See docs/plans/FOLLOWS_LINKS_PLAN.md; extraction rules live in follow-links.ts.
 
 import type { Env, Session } from '../types';
@@ -10,6 +13,7 @@ import {
   type ShareKind,
   type TimelineItem,
 } from './follow-links';
+import type { ShareRow, ShareStore } from './follow-links-shares';
 import { fetchPostLikeCounts } from './bsky-appview';
 import { log } from '../utils/logger';
 
@@ -26,9 +30,8 @@ export const FIRST_REFRESH_MAX_PAGES = 20;
 export const REFRESH_MAX_PAGES = 10;
 const PAGE_SIZE = 100;
 /**
- * One upsert per share, and D1 allows 1,000 queries plus subrequests per
- * invocation. A link-heavy timeline could otherwise spend it all; stop paging
- * once this many shares are written.
+ * Shares written per refresh. They're written to the poller's own storage, not
+ * D1, but a page is fetched per 100, so this also bounds the walk's time.
  */
 export const MAX_SHARES_PER_REFRESH = 600;
 /**
@@ -197,7 +200,7 @@ interface WalkResult {
  * so `cursor` is always a clean place to resume.
  */
 async function walkTimeline(
-  env: Env,
+  store: ShareStore,
   pds: ReturnType<typeof createPDSClient>,
   did: string,
   cursor: string | undefined,
@@ -240,7 +243,7 @@ async function walkTimeline(
     }
 
     if (shares.length > 0) {
-      await env.DB.batch(shares.map((s) => upsertShare(env, did, s, now)));
+      store.upsert(shares, now);
       out.written += shares.length;
       budget.shares -= shares.length;
     }
@@ -256,10 +259,23 @@ async function walkTimeline(
 }
 
 /**
- * Pull new link shares from the reader's Following timeline into D1.
+ * Refresh the reader's follows links, in their poller. Safe to call from
+ * `waitUntil` and from several requests at once: see runFollowLinksRefresh.
+ */
+export async function refreshFollowLinks(
+  env: Env,
+  session: Session,
+  opts: { force?: boolean; now?: number } = {}
+): Promise<RefreshResult> {
+  return followLinksPollerStub(env, session.did).refreshWith(session, opts);
+}
+
+/**
+ * Pull new link shares from the reader's Following timeline into their store.
+ * Runs inside their FollowLinksPoller (refreshFollowLinks above).
  *
- * Safe to run from `waitUntil` and from several requests at once: the claim is
- * a compare-and-set on `last_poll_at`, so only one caller walks.
+ * Safe to run from several requests at once: the claim is a compare-and-set
+ * on `last_poll_at` in D1, so only one caller walks.
  *
  * The walk goes newest-first down to the high-water mark (or, the first time,
  * the retention window). Nothing between the top of the timeline and where a
@@ -272,8 +288,9 @@ async function walkTimeline(
  *    gap folds into the first: the one saved walk runs from the newer cursor
  *    down to the older stop, re-walking the covered ground in between.
  */
-export async function refreshFollowLinks(
+export async function runFollowLinksRefresh(
   env: Env,
+  store: ShareStore,
   session: Session,
   opts: { force?: boolean; now?: number } = {}
 ): Promise<RefreshResult> {
@@ -331,7 +348,7 @@ export async function refreshFollowLinks(
 
   // The top of the timeline, down to the high-water mark.
   const topStop = Math.max(newestSeen ?? 0, retentionCutoff);
-  const top = await walkTimeline(env, pds, did, undefined, topStop, budget, now);
+  const top = await walkTimeline(store, pds, did, undefined, topStop, budget, now);
   let error = top.error;
   let scopeDenied = !!top.scopeDenied;
   if (!error && top.newest !== null) {
@@ -345,7 +362,7 @@ export async function refreshFollowLinks(
   let gapWalk: WalkResult | null = null;
   if (!error && top.reachedStop && gap) {
     gapWalk = await walkTimeline(
-      env,
+      store,
       pds,
       did,
       gap.cursor,
@@ -388,7 +405,7 @@ export async function refreshFollowLinks(
   // An adornment: a failure here leaves the counts as they were.
   let likesChecked = 0;
   try {
-    likesChecked = await refreshShareLikes(env, did, now);
+    likesChecked = await refreshShareLikes(store, now);
   } catch (e) {
     log.warn('follow_links_likes_failed', { did, error: String(e) });
   }
@@ -413,98 +430,23 @@ export async function refreshFollowLinks(
  * links that two or more follows shared with words. Newest first, capped, so a
  * heavy week costs a few getPosts calls. Returns how many posts were asked about.
  */
-export async function refreshShareLikes(env: Env, did: string, now: number): Promise<number> {
-  const rows = await env.DB.prepare(
-    `SELECT DISTINCT post_uri FROM follow_link_shares
-      WHERE user_did = ?1 AND kind != 'repost' AND post_text IS NOT NULL AND shared_at >= ?2
-        AND (likes_checked_at IS NULL OR likes_checked_at < ?3)
-        AND url_normalized IN (
-          SELECT url_normalized FROM follow_link_shares
-           WHERE user_did = ?1 AND kind != 'repost' AND post_text IS NOT NULL AND shared_at >= ?2
-           GROUP BY url_normalized HAVING COUNT(DISTINCT sharer_did) > 1)
-      ORDER BY shared_at DESC
-      LIMIT ?4`
-  )
-    .bind(did, now - FOLLOW_LINKS_RETENTION_MS, now - LIKES_STALE_MS, MAX_LIKE_CHECKS)
-    .all<{ post_uri: string }>();
-  const uris = rows.results.map((r) => r.post_uri);
+export async function refreshShareLikes(store: ShareStore, now: number): Promise<number> {
+  const uris = store.staleLikeUris(
+    now - FOLLOW_LINKS_RETENTION_MS,
+    now - LIKES_STALE_MS,
+    MAX_LIKE_CHECKS
+  );
   if (uris.length === 0) return 0;
 
   const counts = await fetchPostLikeCounts(uris);
   // Every uri asked about is marked checked, found or not, so a deleted post
   // isn't asked about again every refresh; its last count stands.
-  await env.DB.batch(
-    uris.map((uri) =>
-      env.DB.prepare(
-        `UPDATE follow_link_shares
-            SET like_count = COALESCE(?1, like_count), likes_checked_at = ?2
-          WHERE user_did = ?3 AND post_uri = ?4`
-      ).bind(counts.get(uri) ?? null, now, did, uri)
-    )
-  );
+  store.markLikes(uris, counts, now);
   return uris.length;
-}
-
-function upsertShare(env: Env, did: string, s: LinkShare, now: number) {
-  const sharedAt = Date.parse(s.sharedAt);
-  return env.DB.prepare(
-    `INSERT INTO follow_link_shares
-       (user_did, post_uri, sharer_did, kind, url, url_normalized, post_text,
-        card_title, card_description, card_thumb, sharer_handle, sharer_name, sharer_avatar, shared_at,
-        like_count, likes_checked_at, first_seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_did, post_uri, sharer_did) DO UPDATE SET
-       like_count = COALESCE(excluded.like_count, like_count),
-       likes_checked_at = COALESCE(excluded.likes_checked_at, likes_checked_at),
-       post_text = excluded.post_text,
-       card_title = COALESCE(excluded.card_title, card_title),
-       card_description = COALESCE(excluded.card_description, card_description),
-       card_thumb = COALESCE(excluded.card_thumb, card_thumb),
-       sharer_handle = excluded.sharer_handle,
-       sharer_name = excluded.sharer_name,
-       sharer_avatar = excluded.sharer_avatar`
-  ).bind(
-    did,
-    s.postUri,
-    s.sharer.did,
-    s.kind,
-    s.url,
-    s.urlNormalized,
-    s.text,
-    s.card?.title ?? null,
-    s.card?.description ?? null,
-    s.card?.thumb ?? null,
-    s.sharer.handle ?? null,
-    s.sharer.displayName ?? null,
-    s.sharer.avatar ?? null,
-    Number.isFinite(sharedAt) ? sharedAt : Date.now(),
-    s.likeCount,
-    s.likeCount === null ? null : now,
-    // When the row was written, not when the refresh started: the saved-search
-    // matcher walks new shares by it, a little behind the clock.
-    Date.now()
-  );
 }
 
 // ---------------------------------------------------------------------------
 // Serving
-
-interface ShareRow {
-  post_uri: string;
-  sharer_did: string;
-  kind: ShareKind;
-  url: string;
-  url_normalized: string;
-  post_text: string | null;
-  card_title: string | null;
-  card_description: string | null;
-  card_thumb: string | null;
-  sharer_handle: string | null;
-  sharer_name: string | null;
-  sharer_avatar: string | null;
-  shared_at: number;
-  like_count: number | null;
-}
 
 export interface FollowLinkSharer {
   did: string;
@@ -607,6 +549,11 @@ export function groupFollowLinks(
   return links.slice(0, limit);
 }
 
+/** The reader's poller, which keeps and serves their shares. */
+export function followLinksPollerStub(env: Env, did: string) {
+  return env.FOLLOW_LINKS_POLLER.get(env.FOLLOW_LINKS_POLLER.idFromName(did));
+}
+
 /** The week's most-shared links, capped: Home's lane and the default river. */
 export async function readFollowLinks(
   env: Env,
@@ -614,18 +561,16 @@ export async function readFollowLinks(
   window: FollowLinksWindow,
   now = Date.now()
 ): Promise<FollowLink[]> {
-  const since = now - FOLLOW_LINKS_WINDOWS[window];
-  const rows = await env.DB.prepare(
-    `SELECT post_uri, sharer_did, kind, url, url_normalized, post_text, card_title,
-            card_description, card_thumb, sharer_handle, sharer_name, sharer_avatar, shared_at, like_count
-       FROM follow_link_shares
-      WHERE user_did = ? AND shared_at >= ?
-      ORDER BY shared_at DESC
-      LIMIT ?`
-  )
-    .bind(did, since, SERVE_ROW_LIMIT)
-    .all<ShareRow>();
-  return groupFollowLinks(rows.results);
+  return followLinksPollerStub(env, did).links(did, window, now);
+}
+
+/** readFollowLinks, in the poller. */
+export function serveFollowLinks(
+  store: ShareStore,
+  window: FollowLinksWindow,
+  now: number
+): FollowLink[] {
+  return groupFollowLinks(store.recent(now - FOLLOW_LINKS_WINDOWS[window], SERVE_ROW_LIMIT));
 }
 
 /** Oldest-to-newest by first share, the URL breaking a tie: the order pages walk in reverse. */
@@ -694,6 +639,15 @@ export async function readAllFollowLinks(
   window: FollowLinksWindow,
   options: { cursor?: AllLinksCursor | null; limit?: number; now?: number } = {}
 ): Promise<{ links: FollowLink[]; nextCursor: string | null }> {
+  return followLinksPollerStub(env, did).allLinks(did, window, options);
+}
+
+/** readAllFollowLinks, in the poller. */
+export function serveAllFollowLinks(
+  store: ShareStore,
+  window: FollowLinksWindow,
+  options: { cursor?: AllLinksCursor | null; limit?: number; now?: number } = {}
+): { links: FollowLink[]; nextCursor: string | null } {
   const now = options.now ?? Date.now();
   const limit = Math.min(
     Math.max(options.limit ?? ALL_LINKS_PAGE_SIZE, 1),
@@ -703,35 +657,19 @@ export async function readAllFollowLinks(
   const since = cursor?.since ?? now - FOLLOW_LINKS_WINDOWS[window];
 
   // One more than the page, to know whether another follows.
-  const page = await env.DB.prepare(
-    `SELECT url_normalized, MIN(shared_at) AS first_shared_at
-       FROM follow_link_shares
-      WHERE user_did = ?1 AND shared_at >= ?2
-      GROUP BY url_normalized
-     HAVING ?3 IS NULL OR first_shared_at < ?3 OR (first_shared_at = ?3 AND url_normalized < ?4)
-      ORDER BY first_shared_at DESC, url_normalized DESC
-      LIMIT ?5`
-  )
-    .bind(did, since, cursor?.firstSharedAt ?? null, cursor?.urlNormalized ?? null, limit + 1)
-    .all<{ url_normalized: string; first_shared_at: number }>();
-  const picked = page.results.slice(0, limit);
+  const page = store.linksByFirstShare(since, cursor, limit + 1);
+  const picked = page.slice(0, limit);
   if (picked.length === 0) return { links: [], nextCursor: null };
 
-  const rows = await env.DB.prepare(
-    `SELECT post_uri, sharer_did, kind, url, url_normalized, post_text, card_title,
-            card_description, card_thumb, sharer_handle, sharer_name, sharer_avatar, shared_at, like_count
-       FROM follow_link_shares
-      WHERE user_did = ?1 AND shared_at >= ?2
-        AND url_normalized IN (SELECT value FROM json_each(?3))
-      ORDER BY shared_at DESC`
-  )
-    .bind(did, since, JSON.stringify(picked.map((p) => p.url_normalized)))
-    .all<ShareRow>();
-  const links = groupFollowLinks(rows.results, limit, true);
+  const rows = store.ofUrls(
+    since,
+    picked.map((p) => p.url_normalized)
+  );
+  const links = groupFollowLinks(rows, limit, true);
 
   const last = picked[picked.length - 1];
   const nextCursor =
-    page.results.length > limit
+    page.length > limit
       ? encodeAllLinksCursor({
           since,
           firstSharedAt: last.first_shared_at,
@@ -752,20 +690,24 @@ export async function readFollowLinkSharers(
   urlNormalized: string,
   now = Date.now()
 ): Promise<FollowLinkSharer[]> {
-  const rows = await env.DB.prepare(
-    `SELECT post_uri, sharer_did, kind, url, url_normalized, post_text, card_title,
-            card_description, card_thumb, sharer_handle, sharer_name, sharer_avatar, shared_at, like_count
-       FROM follow_link_shares
-      WHERE user_did = ? AND url_normalized = ? AND shared_at >= ?
-      ORDER BY shared_at DESC`
-  )
-    .bind(did, urlNormalized, now - FOLLOW_LINKS_RETENTION_MS)
-    .all<ShareRow>();
-  const [link] = groupFollowLinks(rows.results, 1);
+  return followLinksPollerStub(env, did).sharers(did, urlNormalized, now);
+}
+
+/** readFollowLinkSharers, in the poller. */
+export function serveFollowLinkSharers(
+  store: ShareStore,
+  urlNormalized: string,
+  now: number
+): FollowLinkSharer[] {
+  const [link] = groupFollowLinks(store.ofUrl(urlNormalized, now - FOLLOW_LINKS_RETENTION_MS), 1);
   return link?.sharers ?? [];
 }
 
-/** Hourly cron: drop shares past retention. */
+/**
+ * Hourly cron: drop shares past retention from D1's follow_link_shares, which
+ * nothing writes since shares moved to each reader's poller (each poller drops
+ * its own). Once it's empty, a migration drops the table and this goes.
+ */
 export async function purgeFollowLinks(env: Env, now = Date.now()): Promise<number> {
   const res = await env.DB.prepare('DELETE FROM follow_link_shares WHERE shared_at < ?')
     .bind(now - FOLLOW_LINKS_RETENTION_MS)

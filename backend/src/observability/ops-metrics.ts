@@ -85,6 +85,8 @@ export const SNAPSHOT_RETENTION_MS = 90 * 24 * HOUR_MS;
  * hourly point would draw a flat line through an outage.
  */
 const SNAPSHOT_MAX_AGE_MS = 15 * 60 * 1000;
+/** How often the hourly snapshot counts feed_items rather than carrying the last count. */
+const ITEM_COUNT_INTERVAL_MS = 24 * HOUR_MS;
 
 export interface StatusRow<T> {
   value: T;
@@ -601,12 +603,22 @@ export async function writeMetricsSnapshot(env: Env, now = Date.now()): Promise<
   const capturedAt = Math.floor(now / HOUR_MS) * HOUR_MS;
   const sessionCutoff = Math.floor(now / 1000);
 
+  // Counting feed_items walks the whole archive (~900k rows, ~2 s of the
+  // database's single thread), the most expensive statement the cron ran. It's
+  // counted once a day and carried between, from that day's first point.
+  const countItems = capturedAt % ITEM_COUNT_INTERVAL_MS === 0;
   const counts = await env.DB.batch<{ count: number }>([
     // Registered users only, matching the admin's Registered Users tile. The
     // NULL-registered_at rows are old JetstreamPoller placeholders, not people.
     env.DB.prepare('SELECT COUNT(*) AS count FROM users WHERE registered_at IS NOT NULL'),
     env.DB.prepare('SELECT COUNT(*) AS count FROM feeds'),
-    env.DB.prepare('SELECT COUNT(*) AS count FROM feed_items'),
+    countItems
+      ? env.DB.prepare('SELECT COUNT(*) AS count FROM feed_items')
+      : env.DB.prepare(
+          `SELECT feed_items AS count FROM metrics_snapshots
+            WHERE captured_at < ?1 AND captured_at >= ?1 - ?2 AND captured_at % ?2 = 0
+            ORDER BY captured_at DESC LIMIT 1`
+        ).bind(capturedAt, ITEM_COUNT_INTERVAL_MS),
     env.DB.prepare('SELECT COUNT(*) AS count FROM subscriptions_cache'),
     env.DB.prepare('SELECT COUNT(*) AS count FROM saved_articles'),
     env.DB.prepare('SELECT COUNT(*) AS count FROM sessions WHERE expires_at > ?').bind(
@@ -614,6 +626,16 @@ export async function writeMetricsSnapshot(env: Env, now = Date.now()): Promise<
     ),
   ]);
   const at = (index: number) => counts[index]?.results?.[0]?.count ?? 0;
+  // No count from the last day to carry (a new database, or the day's first
+  // run missed): count now.
+  const feedItems =
+    countItems || counts[2]?.results?.[0]
+      ? at(2)
+      : ((
+          await env.DB.prepare('SELECT COUNT(*) AS count FROM feed_items').first<{
+            count: number;
+          }>()
+        )?.count ?? 0);
 
   const [poller, proxy] = await Promise.all([
     readSystemStatus<PollerStatusValue>(env, 'poller_status'),
@@ -637,7 +659,7 @@ export async function writeMetricsSnapshot(env: Env, now = Date.now()): Promise<
       capturedAt,
       at(0),
       at(1),
-      at(2),
+      feedItems,
       at(3),
       at(4),
       feedsWithErrors,

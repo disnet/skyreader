@@ -323,7 +323,7 @@ procedures: [`docs/RUNBOOK.md`](../docs/RUNBOOK.md).
 | `src/durable-objects/jetstream-poller.ts`    | Two Jetstream streams (subscriptions, documents) drained per alarm |
 | `src/durable-objects/search-index.ts`        | One per reader: FTS5 index over what they read, saved, highlighted |
 | `src/durable-objects/percolator.ts`          | Saved-search matcher: new items × saved queries, via scratch FTS5  |
-| `src/durable-objects/follow-links-poller.ts` | One per reader: background follows-links refresh, own budget       |
+| `src/durable-objects/follow-links-poller.ts` | One per reader: their follows-link shares, refresh and serving     |
 
 **Full-text search** (Supporter, behind `sync_state.search_enabled`) is a per-reader DO, not D1:
 D1 can't export a database holding an FTS5 table, and per-user indexes outgrow its 10 GB. The
@@ -339,7 +339,8 @@ only holds what a reader already touched, and alerts are for what they haven't.
 - **Channel writes.** A channel config carrying `query` is mirrored into `saved_queries` on every
   channel write (`syncSavedQueries`, which reads the rows back from D1).
 - **Matching.** The `Percolator` DO pulls new `feed_items` (by `seq`), `documents_v2` rows (by
-  `indexed_at`), `follow_link_shares` (by `first_seen_at`) and, for a query whose channel takes in
+  `indexed_at`), follows-link shares (by `first_seen_at`, from each covered reader's
+  `FollowLinksPoller`, one cursor per reader) and, for a query whose channel takes in
   the reader's saves (`saved_queries.include_saves`, from `librarySources`), `saved_articles` (by
   `id`). A save is matched on its kept body, looked back over whole (not 30 days), read once
   archived, served only while it exists, and spared by retention. It loads full bodies (R2 included)
@@ -427,10 +428,13 @@ Key tables:
 - `saved_queries` - Saved-search channels mirrored from channel configs (query, sources, backfill)
 - `channel_matches` - What each saved search matched, one row per story (90-day retention)
 - `channel_match_sources` - Every source each matched story arrived from (feed, author, sharer)
-- `follow_link_sync` / `follow_link_shares` - Follows links: per-reader refresh state and the shares.
-  The minute cron refreshes readers who opened them this week (or whose saved search covers them)
-  every 30 min, each in its own `FollowLinksPoller`; `sessions.client_id` is what lets a token
-  refresh run with no request. See `docs/plans/FOLLOWS_LINKS_PLAN.md`, "Background refresh"
+- `follow_link_sync` - Follows links: per-reader refresh state and settings. The shares
+  themselves are NOT in D1: each reader's `FollowLinksPoller` DO keeps them in its own SQLite
+  (`services/follow-links-shares.ts`), walks the timeline into it and serves them. The minute cron
+  refreshes readers who opened them this week (or whose saved search covers them) every 30 min;
+  `sessions.client_id` is what lets a token refresh run with no request. `follow_link_shares` is
+  the old D1 table: unwritten, copied from once per reader, emptied by the hourly purge, to be
+  dropped. See `docs/plans/FOLLOWS_LINKS_PLAN.md`, "Storage" and "Background refresh"
 
 ## Common Tasks
 
