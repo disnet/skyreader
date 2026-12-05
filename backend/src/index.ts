@@ -100,6 +100,8 @@ import {
   handleGetSavedSnapshots,
   handleGetSnapshotImage,
 } from './routes/saved';
+import { handleSavedTrash } from './routes/saved-trash';
+import { purgeSavedTrash } from './services/saved-trash';
 import { handleShelfCollections } from './routes/shelf';
 import { handleSavedConnections } from './routes/saved-connections';
 import { handleSaveWatches } from './routes/save-watches';
@@ -1005,6 +1007,10 @@ async function route(
       if (!session) return unauthorizedResponse(headers);
       response = await handleGetSavedUpdates(request, env);
       break;
+    case url.pathname === '/api/saved/trash' || url.pathname === '/api/saved/trash/restore':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSavedTrash(request, env, session, ctx);
+      break;
     // The notification bell: synced read-state (routes/notifications.ts) and the
     // Dev Log's "New in Skyreader" posts (routes/updates.ts)
     case url.pathname === '/api/notifications/seen':
@@ -1775,6 +1781,15 @@ async function runScheduled(
           ...serializeError(error),
         });
         reportError(error, { tags: { source: 'cron', phase: 'label-tombstone-purge' } });
+      }
+
+      // Saves another app took away, past their 30 days in the trash
+      // (services/saved-trash.ts): deleted for good, with their files.
+      try {
+        await purgeSavedTrash(env, now);
+      } catch (error) {
+        log.error('cron_phase_failed', { phase: 'saved-trash-purge', ...serializeError(error) });
+        reportError(error, { tags: { source: 'cron', phase: 'saved-trash-purge' } });
       }
 
       // Purge old magazine tombstones (same 90-day retention as labels so a

@@ -13,6 +13,12 @@ import {
   startSpacesBackfill,
   type BackfillDeps,
 } from '../src/services/spaces/backfill';
+import {
+  listSavedTrash,
+  purgeSavedTrash,
+  restoreSavedTrash,
+  SAVED_TRASH_RETENTION_MS,
+} from '../src/services/saved-trash';
 import * as mirror from '../src/services/spaces/mirror';
 import { SpacesClient, type XrpcCall } from '../src/services/spaces/client';
 import { SpaceXrpcError } from '../src/services/spaces/transport';
@@ -151,6 +157,10 @@ beforeEach(async () => {
     'spaces_mirror_state',
     'spaces_backfill_runs',
     'user_settings',
+    'saved_trash',
+    'saved_files',
+    'shelf_collections',
+    'shelf_collection_items',
   ]) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE user_did = ?`).bind(DID).run();
   }
@@ -498,6 +508,145 @@ describe('spaces backfill', () => {
       expect(await savedRow('3lsave0000005')).not.toBeNull();
       expect(space.records.has('3lsave0000004')).toBe(false);
       expect((await spacesBackfillStatus(env, DID))!.removed).toBe(1);
+    });
+
+    it('moves the save to the trash, with its file and collection places, and puts it back', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      const rkey = '3lsave0000004';
+      await env.DB.prepare(
+        `UPDATE saved_articles SET content = 'Kept text', doi = '10.1/x' WHERE user_did = ? AND rkey = ?`
+      )
+        .bind(DID, rkey)
+        .run();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO shelf_collections (user_did, id, name, position, created_at, updated_at)
+           VALUES (?, 'c1', 'Reading', 0, 1, 1)`
+        ).bind(DID),
+        env.DB.prepare(
+          `INSERT INTO shelf_collection_items (user_did, collection_id, saved_rkey, position, added_at)
+           VALUES (?, 'c1', ?, 2.5, 7)`
+        ).bind(DID, rkey),
+        env.DB.prepare(
+          `INSERT INTO saved_files (user_did, rkey, r2_key, mime_type, size, sha256, created_at)
+           VALUES (?, ?, 'files/x.pdf', 'application/pdf', 10, 'abc', 1)`
+        ).bind(DID, rkey),
+      ]);
+      space.records.delete(rkey);
+
+      await pass(space, 2_000_000);
+      expect(await savedRow(rkey)).toBeNull();
+      const trash = await listSavedTrash(env, DID);
+      expect(trash).toMatchObject([{ rkey, url: 'https://a.test/4', title: 'Title 4' }]);
+      // The file stays while the save is in the trash; its collection place goes.
+      expect(
+        await env.DB.prepare('SELECT 1 FROM saved_files WHERE user_did = ? AND rkey = ?')
+          .bind(DID, rkey)
+          .first()
+      ).not.toBeNull();
+      expect(
+        await env.DB.prepare(
+          'SELECT 1 FROM shelf_collection_items WHERE user_did = ? AND saved_rkey = ?'
+        )
+          .bind(DID, rkey)
+          .first()
+      ).toBeNull();
+
+      const restored = await restoreSavedTrash(env, DID, [rkey, '3lnope0000000'], 5_000);
+      expect(restored).toEqual({ restored: [rkey], alreadySaved: [], missing: ['3lnope0000000'] });
+      const back = await env.DB.prepare(
+        'SELECT title, content, doi, updated_at, saved_at FROM saved_articles WHERE user_did = ? AND rkey = ?'
+      )
+        .bind(DID, rkey)
+        .first();
+      expect(back).toEqual({
+        title: 'Title 4',
+        content: 'Kept text',
+        doi: '10.1/x',
+        updated_at: 5_000,
+        saved_at: 1700000000000,
+      });
+      expect(
+        await env.DB.prepare(
+          'SELECT position, added_at FROM shelf_collection_items WHERE user_did = ? AND saved_rkey = ?'
+        )
+          .bind(DID, rkey)
+          .first()
+      ).toEqual({ position: 2.5, added_at: 7 });
+      expect(await listSavedTrash(env, DID)).toEqual([]);
+
+      // The next pass writes it back to the space and keeps it.
+      await pass(space, 3_000_000);
+      expect(space.records.has(rkey)).toBe(true);
+      expect(await savedRow(rkey)).not.toBeNull();
+    });
+
+    it('leaves a save in the trash when its page was saved again since', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      await env.DB.prepare(
+        "UPDATE saved_articles SET url_normalized = 'a.test/4' WHERE user_did = ? AND rkey = '3lsave0000004'"
+      )
+        .bind(DID)
+        .run();
+      space.records.delete('3lsave0000004');
+      await pass(space, 2_000_000);
+      await env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, url, url_normalized, source, saved_at, created_at)
+         VALUES (?, '3lagain000000', 'https://a.test/4', 'a.test/4', 'url', 1, 1)`
+      )
+        .bind(DID)
+        .run();
+      expect(await restoreSavedTrash(env, DID, ['3lsave0000004'])).toEqual({
+        restored: [],
+        alreadySaved: ['3lsave0000004'],
+        missing: [],
+      });
+      expect(await listSavedTrash(env, DID)).toHaveLength(1);
+    });
+
+    it('deletes what has been in the trash 30 days for good, with its file', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      await env.DB.prepare(
+        `INSERT INTO saved_files (user_did, rkey, r2_key, mime_type, size, sha256, created_at)
+         VALUES (?, '3lsave0000004', 'files/y.pdf', 'application/pdf', 10, 'abc', 1)`
+      )
+        .bind(DID)
+        .run();
+      space.records.delete('3lsave0000004');
+      await pass(space, 2_000_000);
+      const [{ trashedAt }] = await listSavedTrash(env, DID);
+
+      await purgeSavedTrash(env, trashedAt + SAVED_TRASH_RETENTION_MS - 1);
+      expect(await listSavedTrash(env, DID)).toHaveLength(1);
+
+      await purgeSavedTrash(env, trashedAt + SAVED_TRASH_RETENTION_MS + 1);
+      expect(await listSavedTrash(env, DID)).toEqual([]);
+      expect(
+        await env.DB.prepare('SELECT 1 FROM saved_files WHERE user_did = ? AND rkey = ?')
+          .bind(DID, '3lsave0000004')
+          .first()
+      ).toBeNull();
+    });
+
+    it('hides a trashed save that came back from the space', async () => {
+      await addSaves(30);
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      const value = space.records.get('3lsave0000004')!.value;
+      space.records.delete('3lsave0000004');
+      await pass(space, 2_000_000);
+      expect(await listSavedTrash(env, DID)).toHaveLength(1);
+      // Another app writes it again; the next pull takes it in.
+      await put(space, '3lsave0000004', value);
+      await pass(space, 3_000_000);
+      expect(await savedRow('3lsave0000004')).not.toBeNull();
+      expect(await listSavedTrash(env, DID)).toEqual([]);
     });
 
     it('before a first full pass, puts back what the space lacks instead of deleting saves', async () => {

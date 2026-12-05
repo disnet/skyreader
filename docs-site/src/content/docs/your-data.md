@@ -64,7 +64,7 @@ Skyreader judges from the link alone, so it can miss one. If a private link does
 
 Saves live on Skyreader, private to you. They are **not** published to your PDS.
 
-If your account supports it, Skyreader also keeps your saves in your **private space**, where only you, and apps you allow, can read them. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text stays on Skyreader. Highlights and notes have a place of their own there, below. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. **Settings → Library & privacy → Saved articles** shows how much of your Library is in your private space. If you signed in before Skyreader asked for this, it asks you to allow it there.
+If your account supports it, Skyreader also keeps your saves in your **private space**, where only you, and apps you allow, can read them. Each save's entry holds its link, title, author, description, picture, site and when you saved it. Article text stays on Skyreader. Highlights and notes have a place of their own there, below. It works both ways: a save another app you allow adds, edits or removes there is added, changed or removed in Skyreader too. A save removed that way waits 30 days under **Saved articles** in Settings, where you can put it back, before it's deleted for good. **Settings → Library & privacy → Saved articles** shows how much of your Library is in your private space. If you signed in before Skyreader asked for this, it asks you to allow it there.
 
 The copy of each article captured when you saved it stays with the save, just as private, and is deleted when you remove the save.
 

@@ -36,8 +36,7 @@ import { SpaceXrpcError, isSpaceNotFound, sessionCall } from './transport';
 import { SAVED_COLLECTION } from './refs';
 import { savedRowToSpaceRecord, spaceRecordToSavedRow, type SavedRowForSpace } from './record';
 import { savedUrlKey } from '../semble-connections';
-import { deleteSnapshots } from '../archive/snapshots';
-import { deleteSavedFile } from '../../routes/saved-pdf';
+import { trashSavesStatement } from '../saved-trash';
 import { removeSavedFromCollections } from '../../routes/shelf';
 import { markShelfLinkDirty } from '../shelf-link';
 import { isValidRkey } from '../../utils/validation';
@@ -846,10 +845,11 @@ async function endScan(env: Env, hop: Hop, run: RunRow) {
 }
 
 /**
- * Settle: delete the saves another app deleted (agreed records the scan didn't
- * find), the way an unsave here does, without retracting anything (the record
- * is already gone). A save written to the space since the scan began has a
- * newer `seen_at`, so it's never mistaken for one.
+ * Settle: take out the saves another app deleted (agreed records the scan didn't
+ * find), without retracting anything (the record is already gone). Each goes to
+ * the trash for 30 days (services/saved-trash.ts) with its files and snapshots
+ * kept, so the reader can put it back. A save written to the space since the
+ * scan began has a newer `seen_at`, so it's never mistaken for one.
  */
 async function settleHop(env: Env, hop: Hop, run: RunRow): Promise<HopOutcome> {
   const gone = (
@@ -861,22 +861,14 @@ async function settleHop(env: Env, hop: Hop, run: RunRow): Promise<HopOutcome> {
   ).results.map((r) => r.rkey);
   if (gone.length > 0) {
     const json = JSON.stringify(gone);
-    // Re-checked in the delete itself: a save written back since the SELECT
-    // (the live mirror refreshes seen_at) stays.
-    const deletedRows = await env.DB.prepare(
-      `DELETE FROM saved_articles
-        WHERE user_did = ? AND rkey IN (
-          SELECT rkey FROM spaces_mirror_state
-           WHERE user_did = ? AND seen_at < ? AND rkey IN (SELECT value FROM json_each(?)))
-        RETURNING rkey`
-    )
-      .bind(hop.did, hop.did, run.started_at, json)
-      .all<{ rkey: string }>();
-    const deleted = { meta: { changes: deletedRows.results.length } };
-    for (const rkey of gone) await deleteSavedFile(env, hop.did, rkey);
-    await deleteSnapshots(env, hop.did, gone);
+    // Re-checked in the statements themselves: a save written back since the
+    // SELECT (the live mirror refreshes seen_at) stays. One batch, so the trash
+    // holds exactly the rows deleted.
+    const stillGone = `SELECT rkey FROM spaces_mirror_state
+                        WHERE user_did = ? AND seen_at < ? AND rkey IN (SELECT value FROM json_each(?))`;
+    const binds = [hop.did, run.started_at, json];
     // A Shelf collection linked to Semble/Margin is marked for its next sync
-    // (no request here to run one in).
+    // (no request here to run one in). Read before the trash takes the places.
     const linked = await env.DB.prepare(
       `SELECT DISTINCT i.collection_id FROM shelf_collection_items i
          JOIN shelf_collections c ON c.user_did = i.user_did AND c.id = i.collection_id
@@ -885,15 +877,22 @@ async function settleHop(env: Env, hop: Hop, run: RunRow): Promise<HopOutcome> {
     )
       .bind(hop.did, json)
       .all<{ collection_id: string }>();
-    await removeSavedFromCollections(env, hop.did, gone);
+    const [, deletedRows] = await env.DB.batch([
+      await trashSavesStatement(env, hop.did, stillGone, binds, Date.now()),
+      env.DB.prepare(
+        `DELETE FROM saved_articles WHERE user_did = ? AND rkey IN (${stillGone}) RETURNING rkey`
+      ).bind(hop.did, ...binds),
+    ]);
+    const removed = (deletedRows.results as Array<{ rkey: string }>).map((r) => r.rkey);
+    await removeSavedFromCollections(env, hop.did, removed);
     await markShelfLinkDirty(
       env,
       hop.did,
       linked.results.map((r) => r.collection_id)
     );
     await noteRetracted(env, hop.did, gone);
-    await bump(env, hop, { removed: deleted.meta.changes });
-    log.info('spaces_backfill_removed_saves', { count: deleted.meta.changes });
+    await bump(env, hop, { removed: removed.length });
+    log.info('spaces_backfill_removed_saves', { count: removed.length });
   }
   if (gone.length < SETTLE_ROWS_PER_HOP) {
     await saveCursor(env, hop, { phase: 'write', after_id: 0 });

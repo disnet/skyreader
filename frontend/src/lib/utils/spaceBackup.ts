@@ -22,6 +22,17 @@ export interface SpaceBackfillStatus {
   syncedAt?: number | null;
 }
 
+/** A save another app removed from the private space, in the trash for 30 days. */
+export interface TrashedSave {
+  rkey: string;
+  url: string | null;
+  title: string | null;
+  savedAt: number | null;
+  trashedAt: number;
+  /** when it's deleted for good */
+  expiresAt: number;
+}
+
 export interface SpaceBackup {
   backfill: SpaceBackfillStatus | null;
   /** saves that would be mirrored */
@@ -310,4 +321,28 @@ function highlightsStatusLine(
     text: `${backedUp.toLocaleString()} of ${highlights(total)} in your private space.`,
     action: 'Copy the rest',
   };
+}
+
+/**
+ * The line over the trash in Settings: saves another app removed from the
+ * private space, kept 30 days so the reader can put them back.
+ */
+export function savedTrashIntro(count: number): string {
+  return count === 1
+    ? 'Another app removed 1 save from your private space. It stays here for 30 days in case you want it back.'
+    : `Another app removed ${count.toLocaleString()} saves from your private space. They stay here for 30 days in case you want them back.`;
+}
+
+/** What names a trashed save in that list: its title, else its link's site and path. */
+export function trashedSaveLabel(save: Pick<TrashedSave, 'title' | 'url'>): string {
+  if (save.title?.trim()) return save.title.trim();
+  if (save.url) {
+    try {
+      const u = new URL(save.url);
+      return `${u.hostname}${u.pathname === '/' ? '' : u.pathname}`;
+    } catch {
+      return save.url;
+    }
+  }
+  return 'Untitled save';
 }
