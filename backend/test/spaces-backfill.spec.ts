@@ -6,6 +6,7 @@ import {
   maybePullSaves,
   restartStaleSpacesBackfills,
   SAVES_PULL_INTERVAL_MS,
+  SAVES_UNSUPPORTED_RETRY_MS,
   runSpacesBackfill,
   spacesBackfillStatus,
   spacesBackupCounts,
@@ -692,6 +693,60 @@ describe('spaces backfill', () => {
       await maybePullSaves(env, reader, later);
       expect(sent).toHaveLength(0);
     });
+
+    it('tries a stalled pull again, but a PDS without Spaces only once a day', async () => {
+      await finishedAt(1_000_000);
+      await env.DB.prepare(
+        'UPDATE spaces_backfill_runs SET finished_at = NULL, stalled = 1 WHERE user_did = ?'
+      )
+        .bind(DID)
+        .run();
+      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS;
+      await maybePullSaves(env, reader, later);
+      expect(sent).toHaveLength(1);
+
+      await env.DB.prepare(
+        "UPDATE spaces_backfill_runs SET finished_at = ?, stalled = 0, last_error = 'unsupported' WHERE user_did = ?"
+      )
+        .bind(later + 1000, DID)
+        .run();
+      sent = [];
+      await maybePullSaves(env, reader, later + SAVES_PULL_INTERVAL_MS * 2);
+      expect(sent).toHaveLength(0);
+      await maybePullSaves(env, reader, later + SAVES_UNSUPPORTED_RETRY_MS);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('a pass ends when the saves move to Semble or Margin meanwhile', async () => {
+      const space = fakeSpace();
+      await put(space);
+      await startSpacesBackfill(env, DID, 1_000_000);
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO users (did, handle, pds_url, created_at) VALUES (?, 'b.test', 'https://pds.test', unixepoch())"
+      )
+        .bind(DID)
+        .run();
+      await env.DB.prepare(
+        "INSERT INTO user_settings (user_did, backing) VALUES (?, 'margin:at://did:plc:x/at.margin.collection/1')"
+      )
+        .bind(DID)
+        .run();
+      await drain({ client: space.client, rateLimit: () => null }, 50, 1_000_000);
+      expect(await updatedAt('3lother0000009')).toBeNull();
+      const status = (await spacesBackfillStatus(env, DID))!;
+      expect(status.lastError).toBe('backed');
+      expect(status.syncedAt).toBeNull();
+    });
+
+    async function put(space: ReturnType<typeof fakeSpace>) {
+      const value = {
+        $type: 'app.skyreader.feed.saved',
+        savedAt: '2026-11-30T10:00:00.000Z',
+        url: 'https://b.test/later',
+        title: 'Added later',
+      };
+      space.records.set('3lother0000009', { cid: await recordCid(value as CborValue), value });
+    }
 
     it('leaves a reader without the scope, or whose saves are in Semble or Margin', async () => {
       await finishedAt(1_000_000);

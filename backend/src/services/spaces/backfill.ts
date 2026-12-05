@@ -125,6 +125,8 @@ export interface SpacesBackfillStatus {
   nextRunAt: number;
   stalled: boolean;
   lastError: string | null;
+  /** When a pass last ran to the end: set, a pass under way is a repeat (another app's changes). */
+  syncedAt: number | null;
 }
 
 /**
@@ -190,6 +192,8 @@ export async function startSpacesBackfill(
 
 /** How often a device loading its saves has Skyreader look at the space again. */
 export const SAVES_PULL_INTERVAL_MS = 30 * 60_000;
+/** How often a reader whose PDS had no Spaces is checked again. */
+export const SAVES_UNSUPPORTED_RETRY_MS = 24 * 60 * 60_000;
 
 /**
  * A device loading its saves: run another pass over the space, at most every
@@ -208,12 +212,26 @@ export async function maybePullSaves(
   if (!grantsScopes(session.grantedScopes, [SAVED_SPACE_SCOPE], session.did)) return;
   try {
     const run = await env.DB.prepare(
-      'SELECT started_at, finished_at, stalled FROM spaces_backfill_runs WHERE user_did = ?'
+      `SELECT started_at, finished_at, stalled, synced_at, last_error
+         FROM spaces_backfill_runs WHERE user_did = ?`
     )
       .bind(session.did)
-      .first<{ started_at: number; finished_at: number | null; stalled: number }>();
-    if (!run || run.finished_at === null || run.stalled) return;
-    if (now - run.started_at < SAVES_PULL_INTERVAL_MS) return;
+      .first<{
+        started_at: number;
+        finished_at: number | null;
+        stalled: number;
+        synced_at: number | null;
+        last_error: string | null;
+      }>();
+    if (!run) return;
+    // A pull that stalled is tried again, so one bad stretch doesn't end the
+    // pulls for good; a first pass that stalled waits for Settings' "Try again".
+    const due = run.stalled ? run.synced_at !== null : run.finished_at !== null;
+    if (!due) return;
+    // A PDS without Spaces may gain them, but not by the half hour.
+    const interval =
+      run.last_error === 'unsupported' ? SAVES_UNSUPPORTED_RETRY_MS : SAVES_PULL_INTERVAL_MS;
+    if (now - run.started_at < interval) return;
     // Loaded here, not at the top: routes/settings imports this module.
     const { getUserSettings } = await import('../../routes/settings');
     const settings = await getUserSettings(env, session.did);
@@ -221,9 +239,10 @@ export async function maybePullSaves(
     // Claimed by moving started_at, so two loads at once start one pass.
     const claimed = await env.DB.prepare(
       `UPDATE spaces_backfill_runs SET started_at = ?
-        WHERE user_did = ? AND started_at = ? AND finished_at IS NOT NULL AND stalled = 0`
+        WHERE user_did = ? AND started_at = ? AND stalled = ?
+          AND (finished_at IS NOT NULL OR stalled = 1)`
     )
-      .bind(now, session.did, run.started_at)
+      .bind(now, session.did, run.started_at, run.stalled)
       .run();
     if (!claimed.meta.changes) return;
     await startSpacesBackfill(env, session.did, now, { pull: true });
@@ -261,7 +280,7 @@ export async function spacesBackfillStatus(
 ): Promise<SpacesBackfillStatus | null> {
   const row = await env.DB.prepare(
     `SELECT phase, written, deleted, imported, pulled, removed, started_at, finished_at,
-            next_run_at, stalled, last_error
+            next_run_at, stalled, last_error, synced_at
        FROM spaces_backfill_runs WHERE user_did = ?`
   )
     .bind(did)
@@ -277,6 +296,7 @@ export async function spacesBackfillStatus(
       next_run_at: number;
       stalled: number;
       last_error: string | null;
+      synced_at: number | null;
     }>();
   if (!row) return null;
   return {
@@ -291,6 +311,7 @@ export async function spacesBackfillStatus(
     nextRunAt: row.next_run_at,
     stalled: !!row.stalled,
     lastError: row.last_error,
+    syncedAt: row.synced_at,
   };
 }
 
@@ -359,6 +380,13 @@ export async function runSpacesBackfill(
   }
 
   try {
+    // Saves moved to Semble or Margin since the pass began: they're a public
+    // collection now, and nothing of theirs belongs in the space.
+    const { getUserSettings } = await import('../../routes/settings');
+    if ((await getUserSettings(env, did)).backing.provider !== 'skyreader') {
+      await finish(env, hop, now, 'backed');
+      return;
+    }
     const deps = injected ?? (await liveDeps(env, did));
     // Given a client, resolveSavedSpace reads only the session's DID.
     const resolved = await resolveSavedSpace({ did } as Session, deps.client);
@@ -760,7 +788,9 @@ async function importSave(env: Env, did: string, row: SavedRowForSpace, now: num
       row.item_guid,
       // Stamped, so devices that already hold the list pick it up
       // (GET /api/saved/updates): its saved_at may be older than what they have.
-      now
+      // The time of the insert, not the hop's start: a hop can run past the
+      // margin that route trails the clock by.
+      Date.now()
     )
     .run();
   return inserted.meta.changes > 0;

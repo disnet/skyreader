@@ -218,9 +218,10 @@ are how it tells a change the reader made from a mistake.
 - A new feed needs `feedUrl` and `createdAt`. A feed is matched by its `feedUrl` (and, for an
   atproto source, its `sourceType` and `subjectDid`). Skyreader treats a feed's `http://` and
   `https://` addresses as one feed, and keeps the `https://` record.
-- An edit to a feed's `title`, `customTitle`, `customIconUrl`, `category` (its folder) or `siteUrl`
-  comes into Skyreader. A change to its `feedUrl`, `sourceType` or `subjectDid` doesn't: that's a
-  different feed, so add a new record for it.
+- An edit to a feed's `title`, `customTitle`, `customIconUrl` or `category` (its folder) comes into
+  Skyreader, and so does a new `siteUrl` (removing one doesn't). Don't change a feed's `feedUrl`,
+  `sourceType` or `subjectDid`: that's a different feed, and Skyreader writes the old address back.
+  Add a new record and delete the old one instead.
 - When Skyreader edits a feed, it writes its own values for the fields it uses (`feedUrl`,
   `title`, `siteUrl`, `category`, `sourceType`, `subjectDid`, `customTitle`, `customIconUrl` and
   `collectionNsid`), and leaves everything else on the record, including `createdAt`. If the

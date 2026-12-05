@@ -285,6 +285,76 @@ describe('subscriptions space', () => {
     expect(agreed?.cid).toMatch(/^cid-3laaaaaaaaaaa-/);
   });
 
+  it("doesn't fill a folder back over another app's removal held past the cap", async () => {
+    const space = fakeSpace();
+    for (let i = 0; i < 55; i++) {
+      const rkey = `3l${String(i).padStart(11, 'a')}`;
+      await addLocal(rkey, `https://f${i}.example/feed`);
+    }
+    await env.DB.prepare("UPDATE subscriptions_cache SET category = 'Folder' WHERE user_did = ?")
+      .bind(DID)
+      .run();
+    // A sync writes at most 50; two put all 55 in.
+    await sync(space);
+    await sync(space);
+    expect(space.records.size).toBe(55);
+    for (const [rkey, value] of space.records) {
+      const { category: _gone, ...rest } = value as Record<string, unknown>;
+      space.records.set(rkey, rest);
+    }
+
+    const { result } = await sync(space);
+
+    expect(result.hasMore).toBe(true);
+    expect([...space.records.values()].filter((v) => 'category' in v)).toHaveLength(0);
+    await sync(space);
+    const filed = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM subscriptions_cache WHERE user_did = ? AND category IS NOT NULL'
+    )
+      .bind(DID)
+      .first<{ n: number }>();
+    expect(filed?.n).toBe(0);
+  });
+
+  it('keeps the agreed CID when a write returns none, so the next edit elsewhere still comes in', async () => {
+    const space = fakeSpace();
+    await addLocal('3laaaaaaaaaaa', 'https://a.example/feed');
+    await sync(space);
+    const store = new SpaceSubscriptionStore(env, session, undefined, space.client);
+    const before = await env.DB.prepare(
+      'SELECT cid FROM spaces_subscription_state WHERE user_did = ? AND rkey = ?'
+    )
+      .bind(DID, '3laaaaaaaaaaa')
+      .first<{ cid: string | null }>();
+    const { noteWrittenInSpace } = await import('../src/services/spaces/subscription-store');
+    await noteWrittenInSpace(env, DID, '3laaaaaaaaaaa', null);
+    space.records.set('3laaaaaaaaaaa', {
+      ...space.records.get('3laaaaaaaaaaa'),
+      customTitle: 'Renamed elsewhere',
+    });
+
+    await syncSubscriptions(session, env, undefined, undefined, store);
+
+    expect(before?.cid).toBeTruthy();
+    expect(await localRow('https://a.example/feed')).toMatchObject({
+      custom_title: 'Renamed elsewhere',
+    });
+  });
+
+  it('notes a pulled feed at its CID, so an edit before the next sync comes in', async () => {
+    const space = fakeSpace();
+    space.records.set('3lccccccccccc', record('https://c.example/feed', 'From elsewhere'));
+    await sync(space);
+    space.records.set('3lccccccccccc', {
+      ...space.records.get('3lccccccccccc'),
+      category: 'Filed elsewhere',
+    });
+
+    await sync(space);
+
+    expect(await localRow('https://c.example/feed')).toMatchObject({ category: 'Filed elsewhere' });
+  });
+
   it('removes a feed here that another app removed from the space', async () => {
     const space = fakeSpace();
     // Agreed on six, so one removal is inside the mass-removal limit.

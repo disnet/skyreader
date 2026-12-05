@@ -797,7 +797,7 @@ async function reconcileSpaceRemovals(
   // Bounded: the rest are noted by the next sync, and meanwhile only can't be
   // taken for removed.
   const noting = [...nowAgreed].slice(0, MAX_AGREEMENT_WRITES);
-  await noteInSpace(env, did, noting);
+  await noteInSpace(env, did, noting, new Map(records.map((r) => [extractRkey(r.uri), r.cid])));
   queries += noting.length;
 
   return {
@@ -820,7 +820,7 @@ const MAX_SPACE_EDITS = 50;
  * carries an edit of its own the space hasn't had (`pds_dirty`): that edit is
  * pushed over the record instead, as an edit here wins in the highlights sync.
  * Not a change of address either (feedUrl, sourceType, subjectDid): that's a
- * different feed, and the record is left for a later sync to look at again.
+ * different feed, and this sync's push writes the row's own back over it.
  *
  * An agreement noted before its CID was known adopts the CID it finds, so the
  * first sync after one only learns the record.
@@ -833,7 +833,7 @@ async function pullSpaceEdits(
   local: LocalSubscription[]
 ): Promise<{ local: LocalSubscription[]; more: boolean; queries: number }> {
   const localByRkey = new Map(local.map((row) => [extractRkey(row.record_uri), row]));
-  const adopted: Array<{ rkey: string; cid: string }> = [];
+  const adopted: Array<{ rkey: string; cid: string; was: string | null }> = [];
   const statements: D1PreparedStatement[] = [];
   const edited = new Map<string, LocalSubscription>();
   let more = false;
@@ -846,7 +846,7 @@ async function pullSpaceEdits(
     const row = localByRkey.get(rkey);
     if (!row) continue;
     if (!agreedCid) {
-      adopted.push({ rkey, cid: record.cid });
+      adopted.push({ rkey, cid: record.cid, was: null });
       continue;
     }
     // Pushed over it below: the agreement moves when that write lands.
@@ -872,15 +872,23 @@ async function pullSpaceEdits(
       next.category !== row.category ||
       next.site_url !== row.site_url;
     if (changed) {
+      // Seen with the record's values for the rest of this sync either way, so
+      // its folder fill can't write the row's old folder over an edit left
+      // for the next sync.
+      edited.set(row.record_uri, { ...row, ...next });
       if (statements.length >= MAX_SPACE_EDITS) {
         more = true;
         continue;
       }
       statements.push(
         env.DB.prepare(
+          // Only while the agreement is the one compared against: a write here
+          // that landed since (and moved it) is newer than this listing.
           `UPDATE subscriptions_cache
               SET title = ?, custom_title = ?, custom_icon_url = ?, category = ?, site_url = ?
-            WHERE user_did = ? AND record_uri = ? AND pds_dirty = 0`
+            WHERE user_did = ? AND record_uri = ? AND pds_dirty = 0
+              AND EXISTS (SELECT 1 FROM spaces_subscription_state
+                           WHERE user_did = ? AND rkey = ? AND cid = ?)`
         ).bind(
           next.title,
           next.custom_title,
@@ -888,12 +896,14 @@ async function pullSpaceEdits(
           next.category,
           next.site_url,
           did,
-          row.record_uri
+          row.record_uri,
+          did,
+          rkey,
+          agreedCid
         )
       );
-      edited.set(row.record_uri, { ...row, ...next });
     }
-    adopted.push({ rkey, cid: record.cid });
+    adopted.push({ rkey, cid: record.cid, was: agreedCid });
   }
 
   if (statements.length > 0) {
@@ -1310,7 +1320,8 @@ export async function syncSubscriptions(
         await noteInSpace(
           env,
           session.did,
-          toAddLocally.map((sub) => sub.rkey)
+          toAddLocally.map((sub) => sub.rkey),
+          new Map(sortedPdsRecords.map((r) => [extractRkey(r.uri), r.cid]))
         );
       console.log(`[SubscriptionSync] Successfully inserted ${toAddLocally.length} subscriptions`);
 

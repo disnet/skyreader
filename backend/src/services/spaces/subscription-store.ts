@@ -317,7 +317,11 @@ export async function readSpaceCids(env: Env, did: string): Promise<Map<string, 
   return new Map((rows.results ?? []).map((r) => [r.rkey, r.cid || null]));
 }
 
-/** A record Skyreader just wrote: agreed on, at the CID the write returned. */
+/**
+ * A record Skyreader just wrote: agreed on, at the CID the write returned. A
+ * write that returned none keeps the CID agreed before, so the next listing
+ * sees a moved CID, compares, and finds nothing to pull.
+ */
 export async function noteWrittenInSpace(
   env: Env,
   did: string,
@@ -326,17 +330,21 @@ export async function noteWrittenInSpace(
 ): Promise<void> {
   await env.DB.prepare(
     `INSERT INTO spaces_subscription_state (user_did, rkey, cid) VALUES (?, ?, ?)
-     ON CONFLICT(user_did, rkey) DO UPDATE SET cid = excluded.cid`
+     ON CONFLICT(user_did, rkey) DO UPDATE SET cid = COALESCE(excluded.cid, cid)`
   )
     .bind(did, rkey, cid || null)
     .run();
 }
 
-/** Records the two now agree on at these CIDs, in one statement. */
+/**
+ * Records the two now agree on at these CIDs, in one statement. `was` is the
+ * CID the caller compared against: an agreement that moved since (a write
+ * here landed meanwhile) is newer, and kept.
+ */
 export async function noteSpaceCids(
   env: Env,
   did: string,
-  agreed: Array<{ rkey: string; cid: string }>
+  agreed: Array<{ rkey: string; cid: string; was: string | null }>
 ): Promise<void> {
   if (agreed.length === 0) return;
   await env.DB.prepare(
@@ -344,19 +352,31 @@ export async function noteSpaceCids(
         SET cid = (SELECT json_extract(value, '$.cid') FROM json_each(?2)
                     WHERE json_extract(value, '$.rkey') = spaces_subscription_state.rkey)
       WHERE user_did = ?1
-        AND rkey IN (SELECT json_extract(value, '$.rkey') FROM json_each(?2))`
+        AND EXISTS (SELECT 1 FROM json_each(?2)
+                     WHERE json_extract(value, '$.rkey') = spaces_subscription_state.rkey
+                       AND json_extract(value, '$.was') IS spaces_subscription_state.cid)`
   )
     .bind(did, JSON.stringify(agreed))
     .run();
 }
 
-export async function noteInSpace(env: Env, did: string, rkeys: string[]): Promise<void> {
+/**
+ * Agreements on records the two now hold alike, with the record's CID where
+ * the caller listed it. One already there keeps its CID unless it had none.
+ */
+export async function noteInSpace(
+  env: Env,
+  did: string,
+  rkeys: string[],
+  cids?: Map<string, string>
+): Promise<void> {
   if (rkeys.length === 0) return;
   await env.DB.batch(
     rkeys.map((rkey) =>
       env.DB.prepare(
-        'INSERT OR IGNORE INTO spaces_subscription_state (user_did, rkey) VALUES (?, ?)'
-      ).bind(did, rkey)
+        `INSERT INTO spaces_subscription_state (user_did, rkey, cid) VALUES (?, ?, ?)
+         ON CONFLICT(user_did, rkey) DO UPDATE SET cid = COALESCE(cid, excluded.cid)`
+      ).bind(did, rkey, cids?.get(rkey) || null)
     )
   );
 }
