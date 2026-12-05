@@ -2,28 +2,60 @@
 // (spaces) existed for the permission they need. It sits in the app shell's top
 // ribbon, like the other permission upgrades. Dismissing it is kept on the
 // server, so every device stops asking. Allow re-asks for the sign-in
-// permissions, which include the spaces'; back from that, the next start on the
-// same account asks the backend to start every move and says what began.
+// permissions, which include the spaces'. Back from that, a reader with
+// something public (Atmospheric sync, a Semble/Margin-linked Saved list) first
+// chooses whether to switch it to the private backup (`SpacesChoicesDialog`);
+// only then does the backup start, and a toast says what began.
 import { browser } from '$app/environment';
 import { api } from '$lib/services/api';
 import { auth } from '$lib/stores/auth.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
+import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
+import { savesStore } from '$lib/stores/saves.svelte';
+import { integrationLabel } from '$lib/types';
 import {
   clearSpacesGrantPending,
   clearUnsentAnswer,
+  hasPublicChoice,
   hasUnsentAnswer,
   keepUnsentAnswer,
   markSpacesGrantPending,
   shouldAskForSpaces,
+  spacesGrantPending,
   spacesStartMessage,
-  takeSpacesGrantPending,
+  switchedMessage,
+  switchedToPrivate,
+  type SpaceKind,
+  type SpacesChoices,
+  type SpacesIntro,
 } from '$lib/utils/spacesIntro';
+
+function toast(kind: 'success' | 'error', message: string) {
+  toastStore.update(toastStore.add(''), kind, message, undefined, 6000);
+}
+
+/**
+ * Only the public choices whose space came back with the grant: switching one
+ * whose space is still missing would leave it with no backup at all.
+ */
+function offerable(intro: SpacesIntro): SpacesIntro {
+  return {
+    ...intro,
+    atmosphericSync: intro.atmosphericSync && !intro.lacking.includes('subscriptions'),
+    backingProvider: intro.lacking.includes('saves') ? 'skyreader' : intro.backingProvider,
+  };
+}
 
 function createSpacesPermission() {
   let visible = $state(false);
   let busy = $state(false);
+  /** Back from allowing, with public choices to make before the backup starts. */
+  let choosing = $state<SpacesIntro | null>(null);
+  let saving = $state(false);
   /** The account last checked: a sign-in to another one checks again. */
   let checkedDid: string | null = null;
+  /** Switches already made, so a retry after a partial failure doesn't redo them. */
+  const made = new Set<SpaceKind>();
 
   // Read on arrival: a sign-in that had to leave the spaces out says so in the
   // URL it comes back to, and a page may tidy the param away before boot ends.
@@ -39,25 +71,48 @@ function createSpacesPermission() {
     }
   }
 
+  /** Start every move the grant allows, say what began, and finish the grant. */
+  async function startBackup(switched: SpaceKind[] = [], providerName = '') {
+    // A start that fails leaves each move to its own trigger (the next save,
+    // feed-list load or highlight), so it isn't retried here.
+    const result = await api.startSpaces().catch(() => null);
+    clearSpacesGrantPending();
+    const message = [
+      switchedMessage(switched, providerName),
+      spacesStartMessage(result, refused && switched.length === 0),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (message) toast('success', message);
+  }
+
+  async function makeSwitches(kinds: SpaceKind[]): Promise<boolean> {
+    try {
+      if (kinds.includes('subscriptions') && !made.has('subscriptions')) {
+        // Off, the feed list's private backup takes over.
+        await api.updateSettings({ pdsSyncEnabled: false });
+        made.add('subscriptions');
+      }
+      if (kinds.includes('saves') && !made.has('saves')) {
+        const res = await api.setBacking({ action: 'disable' });
+        saveBackingStore.set(res.backing);
+        void savesStore.load().catch(() => {});
+        made.add('saves');
+      }
+      return true;
+    } catch (err) {
+      toast('error', err instanceof Error && err.message ? err.message : 'Couldn’t change that.');
+      return false;
+    }
+  }
+
   async function check(did: string, pathname: string) {
     if (did === checkedDid) return;
     checkedDid = did;
     visible = false; // Never another account's ask.
-
+    choosing = null;
     if (!navigator.onLine) {
       checkedDid = null; // Ask again on the next start.
-      return;
-    }
-    if (takeSpacesGrantPending(did)) {
-      // Back from allowing (or refusing): start whatever the grant allows.
-      const result = await api.startSpaces().catch(() => null);
-      const message = spacesStartMessage(result, refused);
-      if (message) toastStore.update(toastStore.add(''), 'success', message, undefined, 6000);
-      return;
-    }
-    if (hasUnsentAnswer(did)) {
-      // Dismissed while offline: send it now, and don't ask again either way.
-      if (await sendDismissal()) clearUnsentAnswer();
       return;
     }
     // The permission pages are mid-flow already.
@@ -65,7 +120,22 @@ function createSpacesPermission() {
       checkedDid = null; // Check once the reader is back in the app.
       return;
     }
-    const intro = await api.spacesIntro().catch(() => null);
+    if (spacesGrantPending(did)) {
+      // Back from allowing (or refusing). Anything public is the reader's to
+      // switch first; the backup waits for that choice.
+      const intro = refused ? null : await api.spacesIntro();
+      if (auth.user?.did !== did) return;
+      const offer = intro ? offerable(intro) : null;
+      if (offer && hasPublicChoice(offer)) choosing = offer;
+      else await startBackup();
+      return;
+    }
+    if (hasUnsentAnswer(did)) {
+      // Dismissed while offline: send it now, and don't ask again either way.
+      if (await sendDismissal()) clearUnsentAnswer();
+      return;
+    }
+    const intro = await api.spacesIntro();
     if (!intro) {
       checkedDid = null; // Ask again on the next check.
       return;
@@ -80,6 +150,12 @@ function createSpacesPermission() {
     },
     get busy() {
       return busy;
+    },
+    get choosing() {
+      return choosing;
+    },
+    get saving() {
+      return saving;
     },
     check,
     async allow() {
@@ -101,6 +177,26 @@ function createSpacesPermission() {
       const did = auth.user?.did;
       visible = false;
       if (!(await sendDismissal()) && did) keepUnsentAnswer(did);
+    },
+    /**
+     * The reader's choices, after allowing: make the switches, then start the
+     * backup. Closing the dialog is choosing to keep things as they are.
+     */
+    async choose(choices: SpacesChoices | null) {
+      const intro = choosing;
+      if (!intro || saving) return;
+      const switches = choices ? switchedToPrivate(intro, choices) : [];
+      saving = true;
+      try {
+        // One that didn't take keeps the dialog open, as it was, for another try.
+        if (switches.length > 0 && !(await makeSwitches(switches))) return;
+        choosing = null;
+        const provider =
+          intro.backingProvider === 'skyreader' ? '' : integrationLabel(intro.backingProvider);
+        await startBackup(switches, provider);
+      } finally {
+        saving = false;
+      }
     },
   };
 }

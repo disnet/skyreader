@@ -10,7 +10,12 @@ import {
   shouldAskForSpaces,
   type SpacesIntro,
   spacesStartMessage,
-  takeSpacesGrantPending,
+  spacesGrantPending,
+  clearSpacesGrantPending,
+  currentChoices,
+  hasPublicChoice,
+  switchedMessage,
+  switchedToPrivate,
   type SpacesStart,
 } from './spacesIntro';
 
@@ -35,6 +40,31 @@ describe('shouldAskForSpaces', () => {
     expect(shouldAskForSpaces({ ...base, atmosphericSync: true, backingProvider: 'semble' })).toBe(
       false
     );
+  });
+});
+
+describe('the choices after allowing', () => {
+  it('offers only what is public, opening on it', () => {
+    expect(hasPublicChoice(base)).toBe(false);
+    expect(hasPublicChoice(null)).toBe(false);
+    const both = { ...base, atmosphericSync: true, backingProvider: 'semble' as const };
+    expect(hasPublicChoice(both)).toBe(true);
+    expect(currentChoices(both)).toEqual({ feedList: 'public', saves: 'public' });
+  });
+
+  it('names only what switches from public to private', () => {
+    const syncOn = { ...base, atmosphericSync: true };
+    expect(switchedToPrivate(syncOn, { feedList: 'private', saves: 'private' })).toEqual([
+      'subscriptions',
+    ]);
+    expect(switchedToPrivate(syncOn, { feedList: 'public', saves: 'private' })).toEqual([]);
+  });
+
+  it('says what changed without claiming the public copies are gone', () => {
+    expect(switchedMessage(['saves'], 'Semble')).toBe(
+      'Your saves aren’t linked to Semble now; it keeps what it already has.'
+    );
+    expect(switchedMessage([], 'Semble')).toBeNull();
   });
 });
 
@@ -79,16 +109,19 @@ describe('spacesStartMessage', () => {
 describe('grant pending', () => {
   beforeEach(() => localStorage.clear());
 
-  it('is taken once, by the account that asked', () => {
+  it('belongs to the account that asked, until cleared', () => {
     markSpacesGrantPending('did:plc:a');
-    expect(takeSpacesGrantPending('did:plc:b')).toBe(false);
-    expect(takeSpacesGrantPending('did:plc:a')).toBe(true);
-    expect(takeSpacesGrantPending('did:plc:a')).toBe(false);
+    expect(spacesGrantPending('did:plc:b')).toBe(false);
+    expect(spacesGrantPending('did:plc:a')).toBe(true);
+    // Kept until the reader has chosen and the backup started.
+    expect(spacesGrantPending('did:plc:a')).toBe(true);
+    clearSpacesGrantPending();
+    expect(spacesGrantPending('did:plc:a')).toBe(false);
   });
 
   it('reads the bare DID an older build kept', () => {
     localStorage.setItem('skyreader:spaces-intro-pending', 'did:plc:a');
-    expect(takeSpacesGrantPending('did:plc:a')).toBe(true);
+    expect(spacesGrantPending('did:plc:a')).toBe(true);
   });
 });
 

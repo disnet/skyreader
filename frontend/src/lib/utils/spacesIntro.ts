@@ -20,6 +20,61 @@ export interface SpacesIntro {
   backingProvider: 'skyreader' | 'semble' | 'margin';
 }
 
+/** What the reader picks for each public choice: switch to the private backup, or keep it. */
+export interface SpacesChoices {
+  feedList: 'private' | 'public';
+  saves: 'private' | 'public';
+}
+
+/** The public choices the reader has today, which the choices dialog offers to switch. */
+export function publicChoices(intro: SpacesIntro): { feedList: boolean; saves: boolean } {
+  return { feedList: intro.atmosphericSync, saves: intro.backingProvider !== 'skyreader' };
+}
+
+/** Whether there's a public choice to offer once the grant is back. */
+export function hasPublicChoice(intro: SpacesIntro | null): boolean {
+  if (!intro) return false;
+  const current = publicChoices(intro);
+  return current.feedList || current.saves;
+}
+
+/**
+ * The dialog opens on what the reader has now: a switch is theirs to make, with
+ * the private backup marked as recommended beside it.
+ */
+export function currentChoices(intro: SpacesIntro): SpacesChoices {
+  const current = publicChoices(intro);
+  return {
+    feedList: current.feedList ? 'public' : 'private',
+    saves: current.saves ? 'public' : 'private',
+  };
+}
+
+/** What the choices switch from public to private. */
+export function switchedToPrivate(intro: SpacesIntro, choices: SpacesChoices): SpaceKind[] {
+  const current = publicChoices(intro);
+  return [
+    ...(current.saves && choices.saves === 'private' ? (['saves'] as const) : []),
+    ...(current.feedList && choices.feedList === 'private' ? (['subscriptions'] as const) : []),
+  ];
+}
+
+/**
+ * What a switch did, said plainly. Neither takes back what's already public:
+ * the feed list's records stay on the reader's account, and the collection
+ * keeps the saves it holds.
+ */
+export function switchedMessage(kinds: SpaceKind[], providerName: string): string | null {
+  const parts: string[] = [];
+  if (kinds.includes('saves')) {
+    parts.push(`Your saves aren’t linked to ${providerName} now; it keeps what it already has.`);
+  }
+  if (kinds.includes('subscriptions')) {
+    parts.push('Your feed list no longer syncs publicly; what’s already on your account stays.');
+  }
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
 /** `POST /api/spaces/start`. */
 export interface SpacesStart {
   started: Record<SpaceKind, boolean>;
@@ -67,7 +122,7 @@ export function markSpacesGrantPending(did: string): void {
   }
 }
 
-/** Forget a pending grant (the ask never left the app). */
+/** Forget a pending grant: finished, or the ask never left the app. */
 export function clearSpacesGrantPending(): void {
   try {
     localStorage.removeItem(PENDING_KEY);
@@ -76,8 +131,12 @@ export function clearSpacesGrantPending(): void {
   }
 }
 
-/** Whether this account left to allow; taken once. Another account's waits for its own sign-in. */
-export function takeSpacesGrantPending(did: string): boolean {
+/**
+ * Whether this account left to allow. Another account's waits for its own
+ * sign-in. Kept until `clearSpacesGrantPending` (once the reader has made their
+ * choices and the backup started), so a reload before then asks again.
+ */
+export function spacesGrantPending(did: string): boolean {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
     if (raw === null) return false;
@@ -87,9 +146,7 @@ export function takeSpacesGrantPending(did: string): boolean {
     } catch {
       pending = { did: raw }; // An older build kept the bare DID.
     }
-    if (pending.did !== did) return false;
-    localStorage.removeItem(PENDING_KEY);
-    return true;
+    return pending.did === did;
   } catch {
     return false;
   }

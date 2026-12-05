@@ -28,9 +28,9 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 Skyreader can keep a **private Atmospheric backup** of your saves, feed list and highlights in your PDS, each in a space only you, and apps you allow, can read. Nothing in them is public, and nothing is posted. If you ever try another Atmospheric app, your library can come with you. The sections below say what each backup holds.
 
-If you signed in before Skyreader offered these backups, a ribbon at the top of the app asks for the extra permission they need. **Allow** asks your account for it, then starts copying your library over in the background; Skyreader works the same while it does. **Dismiss** hides the ribbon on every device, and Settings still offers each backup. If your account can't keep private backups yet, Skyreader doesn't ask.
+If you signed in before Skyreader offered these backups, a ribbon at the top of the app asks for the extra permission they need. **Allow access** asks your account for it. If your feed list or saves are public, Skyreader then asks whether to keep them that way or switch them to the private backup, opening on what you have now. Then it starts copying your library over in the background; Skyreader works the same while it does. **Dismiss** hides the ribbon on every device, and Settings still offers each backup. If your account can't keep private backups yet, Skyreader doesn't ask.
 
-Allowing changes nothing that's public. With Atmospheric sync on, your feed list stays in your public PDS; turn it off in Settings to keep it in the private backup instead. Saves linked to Semble or Margin stay a public collection there until you unlink them, and then all your saves, the ones in the collection included, get the private backup. The collection keeps what it has.
+Allowing alone changes nothing that's public. Switching your feed list turns Atmospheric sync off: it moves to the private backup, and the copy already public on your PDS stays there. Switching your saves unlinks them from Semble or Margin: all your saves, the ones in the collection included, get the private backup, and the collection keeps what it has. Settings offers both switches later too.
 
 ## Subscriptions and Atmospheric sync
 

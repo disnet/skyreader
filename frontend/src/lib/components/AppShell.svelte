@@ -46,6 +46,7 @@
   import SearchOverlay from '$lib/components/search/SearchOverlay.svelte';
   import GlobalFileDrop from '$lib/components/GlobalFileDrop.svelte';
   import { spacesPermission } from '$lib/stores/spacesPermission.svelte';
+  import SpacesChoicesDialog from '$lib/components/SpacesChoicesDialog.svelte';
   import { docsUrl } from '$lib/constants/docs';
 
   let { children }: { children: Snippet } = $props();
@@ -541,6 +542,7 @@
 <EditSavedDetails />
 <SembleConnectionDialog />
 <GlobalFileDrop />
+<SpacesChoicesDialog />
 
 {#if searchStore.isOpen}
   <SearchOverlay />
