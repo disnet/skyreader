@@ -24,17 +24,17 @@
     "@scure/base": "^2.4.0",
     "@sentry/cloudflare": "^10.78.0",
     "fast-xml-parser": "^5.12.1",
-    "marked": "^18.3.0",
+    "marked": "^18.4.0",
     "multiformats": "^14.0.8",
     "postal-mime": "^3.0.1",
     "structured-headers": "^1.0.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
-    "@noble/hashes": "^2.4.0",
-    "prettier": "^3.10.1",
+    "@noble/hashes": "^2.5.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   }
 }
