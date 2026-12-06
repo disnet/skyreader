@@ -31,7 +31,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
-    "@noble/hashes": "^2.5.0",
+    "@noble/hashes": "^2.4.0",
     "prettier": "^3.10.2",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
