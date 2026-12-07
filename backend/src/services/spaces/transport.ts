@@ -213,6 +213,19 @@ export function isSpaceNotFound(error: unknown): boolean {
   return code === 'SpaceNotFound' || code === 'SpaceDeleted';
 }
 
+/** True when the PDS answered 429: out of budget for now, so pause rather than fail. */
+export function isSpaceRateLimited(error: unknown): boolean {
+  return error instanceof SpaceXrpcError && error.status === 429;
+}
+
+/**
+ * A 400 about this record (an invalid one, say), as opposed to the space being
+ * gone, or the session or the PDS failing (401, 403, 5xx, no answer).
+ */
+export function isRefusedForTheRecord(error: unknown): boolean {
+  return error instanceof SpaceXrpcError && error.status === 400 && !isSpaceNotFound(error);
+}
+
 /** True when `createSpace` lost a race to another request creating the same space. */
 export function isSpaceAlreadyExists(error: unknown): boolean {
   return errorCode(error) === 'SpaceAlreadyExists';

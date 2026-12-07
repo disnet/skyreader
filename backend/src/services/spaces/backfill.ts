@@ -32,7 +32,12 @@ import { recordCid } from '../archive/dag-cbor';
 import type { CborValue } from '../archive/dag-cbor';
 import { log, serializeError } from '../../utils/logger';
 import { SpacesClient } from './client';
-import { SpaceXrpcError, isSpaceNotFound, sessionCall } from './transport';
+import {
+  isRefusedForTheRecord,
+  isSpaceNotFound,
+  isSpaceRateLimited,
+  sessionCall,
+} from './transport';
 import { SAVED_COLLECTION } from './refs';
 import { savedRowToSpaceRecord, spaceRecordToSavedRow, type SavedRowForSpace } from './record';
 import { savedUrlKey } from '../semble-connections';
@@ -443,18 +448,6 @@ function refusedPause(deps: BackfillDeps, now: number): number {
   return budgetPauseSeconds(deps.rateLimit(), now) ?? 60;
 }
 
-function isRateLimited(error: unknown): boolean {
-  return error instanceof SpaceXrpcError && error.status === 429;
-}
-
-/**
- * A 400 about this save (an invalid record, say), as opposed to the space being
- * gone, or the session or the PDS failing (401, 403, 5xx, no answer).
- */
-function isRefusedForTheSave(error: unknown): boolean {
-  return error instanceof SpaceXrpcError && error.status === 400 && !isSpaceNotFound(error);
-}
-
 /** Records a hop may fetch whole (getRecord, one subrequest each) to import or pull. */
 const SCAN_FETCHES_PER_HOP = 100;
 
@@ -591,7 +584,7 @@ async function scanHop(
           await noteRetracted(env, hop.did, [listed.rkey]);
           counts.deleted++;
         } catch (error) {
-          if (isRateLimited(error)) return cutShort(refusedPause(deps, now));
+          if (isSpaceRateLimited(error)) return cutShort(refusedPause(deps, now));
           log.warn('spaces_backfill_delete_failed', {
             rkey: listed.rkey,
             ...serializeError(error),
@@ -965,7 +958,7 @@ async function writeHop(
         await noteMirrored(env, hop.did, row.rkey, put.cid || cid, cid, now);
         written++;
       } catch (error) {
-        if (isRateLimited(error)) {
+        if (isSpaceRateLimited(error)) {
           await bump(env, hop, { written });
           await saveCursor(env, hop, { after_id: lastHandled });
           return { points, pauseSeconds: refusedPause(deps, now) };
@@ -977,7 +970,7 @@ async function writeHop(
         }
         // A 400 is about this save: skip it, and let a later pass try again.
         // Anything else counts against the PDS.
-        if (!isRefusedForTheSave(error)) failed++;
+        if (!isRefusedForTheRecord(error)) failed++;
         log.warn('spaces_backfill_put_failed', { rkey: row.rkey, ...serializeError(error) });
       }
     }

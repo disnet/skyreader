@@ -36,7 +36,13 @@ import { savedUrlKey } from '../semble-connections';
 import { MERGE_HIGHLIGHTS_CONFLICT } from '../../routes/labels';
 import { generateTid } from '../../utils/tid';
 import { SpacesClient } from './client';
-import { SpaceXrpcError, isSpaceNotFound, sessionCall } from './transport';
+import {
+  SpaceXrpcError,
+  isRefusedForTheRecord,
+  isSpaceNotFound,
+  isSpaceRateLimited,
+  sessionCall,
+} from './transport';
 import { HIGHLIGHTS_SPACE, evictSpaceCapability, resolveSpace } from './mirror';
 import { budgetPauseSeconds } from './backfill';
 import { HIGHLIGHT_META_COLLECTION, MARGIN_NOTE_COLLECTION } from './refs';
@@ -733,19 +739,11 @@ class OutOfBudget extends Error {
   }
 }
 
-function isRateLimited(error: unknown): boolean {
-  return error instanceof SpaceXrpcError && error.status === 429;
-}
-
 /** A 400 about this record (invalid, too long), not the space being gone or the PDS failing. */
 function isRecordNotFound(error: unknown): boolean {
   return (
     error instanceof SpaceXrpcError && (error.code === 'RecordNotFound' || error.status === 404)
   );
-}
-
-function isRefusedForTheRecord(error: unknown): boolean {
-  return error instanceof SpaceXrpcError && error.status === 400 && !isSpaceNotFound(error);
 }
 
 async function reconcileHop(
@@ -857,7 +855,7 @@ async function reconcileHop(
       work++;
       return written.cid || (await recordCid(record as CborValue));
     } catch (error) {
-      if (isRateLimited(error)) {
+      if (isSpaceRateLimited(error)) {
         throw new OutOfBudget(budgetPauseSeconds(deps.rateLimit(), now) ?? 60);
       }
       if (isSpaceNotFound(error)) {
@@ -884,7 +882,7 @@ async function reconcileHop(
       await deps.client.deleteRecord({ space, repo: hop.did, collection, rkey });
       work++;
     } catch (error) {
-      if (isRateLimited(error)) {
+      if (isSpaceRateLimited(error)) {
         throw new OutOfBudget(budgetPauseSeconds(deps.rateLimit(), now) ?? 60);
       }
       throw error;
