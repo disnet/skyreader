@@ -26,9 +26,9 @@ jobs:
     # is nearly all of the run (CI: ~10 min of setup against ~90 s of tests), so
     # the files are split across runners.
     runs-on: ubuntu-latest
-    # A shard takes ~3 min. The suite sometimes passes every file and then never
-    # finishes (cause not found yet); this fails it instead of holding the runner
-    # for an hour.
+    # A shard takes ~3 min. If a run ever passes every file and then never
+    # finishes again (see disableConsoleIntercept in backend/vitest.config.mts),
+    # this fails it instead of holding the runner for an hour.
     timeout-minutes: 10
     strategy:
       fail-fast: false

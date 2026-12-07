@@ -72,5 +72,13 @@ export default defineConfig({
     // earlier test's calls. Restoring after each test is what the suite always
     // assumed.
     restoreMocks: true,
+    // Console output goes straight to the terminal instead of through vitest.
+    // With interception on, a line logged from background work after a file's
+    // last test (a Durable Object, a waitUntil) can hang the run for good:
+    // vitest-pool-workers parks a log sent from another request's context until
+    // the next message, and vitest won't send the next message ("file
+    // finished") until that log is acknowledged. Every test passes and the job
+    // never ends. Seen with saved-search.spec.ts about 1 run in 4.
+    disableConsoleIntercept: true,
   },
 });
