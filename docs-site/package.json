@@ -18,15 +18,15 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "prettier-plugin-astro": "^0.14.1",
     "typescript": "^5.9.3",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   },
   "allowScripts": {
     "esbuild@0.27.7": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true,
-    "workerd@1.20261127.1": true
+    "workerd@1.20261201.1": true
   }
 }
