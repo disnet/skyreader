@@ -208,6 +208,8 @@ interface PollerStatusResponse {
       advancedMs?: number | null;
       slowestHandleMs?: number;
       emptyDrain?: boolean;
+      unfiltered?: boolean;
+      current?: boolean;
     };
     duration?: number;
     lastPollAt?: number;
@@ -234,10 +236,11 @@ export const DOCUMENT_CAP_SATURATION_ALERT_STREAK = 10;
  *     staging at once. A handshake Jetstream rejects lands here too.
  *   - `dropped`: it opened, then closed or errored before draining.
  *   - `behind`: it read until the poll window or the apply cap ran out, so it is
- *     working through a backlog.
- *   - `silent`: (documents only) it drained without a single commit past the cursor,
- *     on a stream where that means Jetstream isn't delivering. The poller doesn't
- *     count that cycle as current, so the lag clock runs.
+ *     working through a backlog. Also a document drain that went quiet without
+ *     proving the stream current (filtered, or its cursor still far from now).
+ *   - `silent`: (documents only) an unfiltered cycle drained without a single commit
+ *     past the cursor. With the whole network's documents on the socket, that is
+ *     Jetstream not delivering. The lag clock runs.
  *   - `caught-up`: it drained, which marks the stream current, so this should not
  *     sit next to a lag alert; if it does, the caught-up write itself failed.
  *   - `unknown`: no socket ran last cycle (it threw first, or there's no stats yet).
@@ -247,14 +250,20 @@ export type StreamDiagnosis =
 
 export function diagnoseStream(
   outcome:
-    (SocketOutcome & { received?: number; handled?: number; emptyDrain?: boolean }) | undefined,
+    | (SocketOutcome & {
+        received?: number;
+        handled?: number;
+        emptyDrain?: boolean;
+        current?: boolean;
+      })
+    | undefined,
   lastPollAt: number | undefined,
   now: number
 ): StreamDiagnosis {
   if (typeof lastPollAt === 'number' && now - lastPollAt > ALARM_ACTIVE_WINDOW_MS) {
     return 'stalled';
   }
-  const { exit, opened, received, handled, emptyDrain } = outcome ?? {};
+  const { exit, opened, received, handled, emptyDrain, current } = outcome ?? {};
   if (!exit) return 'unknown';
   if (!opened) return 'unreachable';
   // A socket that went quiet while the drain still had delivered work queued is
@@ -263,7 +272,10 @@ export function diagnoseStream(
     if (typeof received === 'number' && typeof handled === 'number' && handled < received) {
       return 'behind';
     }
-    return emptyDrain ? 'silent' : 'caught-up';
+    if (emptyDrain) return 'silent';
+    // A document drain that went quiet without proving the stream current: a
+    // filtered one, or an unfiltered one whose cursor is still well behind now.
+    return current === false ? 'behind' : 'caught-up';
   }
   if (exit === 'poll-timeout' || exit === 'apply-cap') return 'behind';
   return 'dropped';
@@ -422,6 +434,7 @@ export async function recordPollerStatus(env: Env, now = Date.now()): Promise<Po
       thresholdMs: FIREHOSE_LAG_ALERT_MS,
       diagnosis,
       exit: documents?.exit ?? null,
+      unfiltered: documents?.unfiltered ?? null,
       received: documents?.received ?? null,
       handled: documents?.handled ?? null,
       advancedMs: documents?.advancedMs ?? null,
@@ -442,6 +455,8 @@ export async function recordPollerStatus(env: Env, now = Date.now()): Promise<Po
         handled: documents?.handled ?? null,
         advancedMs: documents?.advancedMs ?? null,
         slowestHandleMs: documents?.slowestHandleMs ?? null,
+        // Whether the last cycle ran without the author filter to move a stuck cursor.
+        unfiltered: documents?.unfiltered ?? null,
         // The whole alarm cycle (both sockets and any backfill), not the drain's window.
         cycleMs: value.lastPollDurationMs,
       },

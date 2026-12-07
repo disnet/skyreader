@@ -625,6 +625,21 @@ describe('the connect-time DID filter', () => {
     expect(parsed.searchParams.get('cursor')).toBe('1234');
   });
 
+  it('leaves the DID filter off an unfiltered cycle, at any set size', () => {
+    const many = Array.from({ length: DID_URL_PARAM_LIMIT + 1 }, (_, i) => `did:plc:author${i}`);
+    for (const dids of [[AUTHOR, OTHER], many]) {
+      const { url, viaFrame } = buildDocumentSubscribeUrl(dids, '1234', { unfiltered: true });
+      const parsed = new URL(url);
+      expect(viaFrame).toBe(false);
+      expect(parsed.searchParams.getAll('wantedDids')).toEqual([]);
+      expect(parsed.searchParams.getAll('wantedCollections')).toEqual([
+        'site.standard.document',
+        'app.standard-reader.collection',
+      ]);
+      expect(parsed.searchParams.get('cursor')).toBe('1234');
+    }
+  });
+
   it('switches to an options_update frame past the URL limit', () => {
     const many = Array.from({ length: DID_URL_PARAM_LIMIT + 1 }, (_, i) => `did:plc:author${i}`);
     const { url, viaFrame } = buildDocumentSubscribeUrl(many);

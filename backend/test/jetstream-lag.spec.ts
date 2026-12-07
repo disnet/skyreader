@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   cursorAdvanceMs,
   documentDrainProvesCurrent,
+  nextDocumentCycleUnfiltered,
+  DOCUMENT_FRESH_CURSOR_MS,
   isPastCursor,
   streamLagMs,
 } from '../src/durable-objects/jetstream-poller';
@@ -88,42 +90,47 @@ describe('cursorAdvanceMs', () => {
 });
 
 describe('documentDrainProvesCurrent', () => {
+  const now = Date.parse('2026-12-07T00:00:00Z');
   const clean = {
     opened: true,
     exit: 'idle' as const,
     received: 20,
     handled: 20,
-    viaFrame: true,
-    readPastCursor: true,
+    unfiltered: true,
+    cursor: String((now - 30_000) * 1000),
+    now,
   };
 
-  it('trusts a clean drain that read past its cursor', () => {
+  it('trusts a clean unfiltered drain that ended near now', () => {
     expect(documentDrainProvesCurrent(clean)).toBe(true);
   });
 
-  // 2026-11-24: the cursor event replayed, 2s of silence, "caught up" — for 22.5h.
-  it('does not trust an empty drain on a frame-filtered stream', () => {
-    expect(
-      documentDrainProvesCurrent({ ...clean, received: 1, handled: 1, readPastCursor: false })
-    ).toBe(false);
+  // 2026-12-06: with the DID filter on, Jetstream went quiet for ~9s while it
+  // scanned 80 minutes of firehose, so every cycle ended idle 11 hours behind.
+  it('never trusts a filtered drain, however clean', () => {
+    expect(documentDrainProvesCurrent({ ...clean, unfiltered: false })).toBe(false);
   });
 
-  it('still trusts an empty drain on a URL-filtered stream, where quiet is ordinary', () => {
-    expect(
-      documentDrainProvesCurrent({
-        ...clean,
-        viaFrame: false,
-        received: 1,
-        handled: 1,
-        readPastCursor: false,
-      })
-    ).toBe(true);
+  // A replay that pauses mid-backlog also ends idle; the cursor says where it is.
+  it('does not trust an unfiltered drain whose cursor is still far behind', () => {
+    const stale = String((now - DOCUMENT_FRESH_CURSOR_MS - 1000) * 1000);
+    expect(documentDrainProvesCurrent({ ...clean, cursor: stale })).toBe(false);
+    expect(documentDrainProvesCurrent({ ...clean, cursor: undefined })).toBe(false);
   });
 
   it('never trusts a timed-out, unopened or unfinished cycle', () => {
     expect(documentDrainProvesCurrent({ ...clean, exit: 'poll-timeout' })).toBe(false);
     expect(documentDrainProvesCurrent({ ...clean, opened: false })).toBe(false);
     expect(documentDrainProvesCurrent({ ...clean, handled: 19 })).toBe(false);
+  });
+});
+
+describe('nextDocumentCycleUnfiltered', () => {
+  // The cursor only moves when a commit arrives, so a filtered cycle replaying a
+  // quiet stretch leaves it where it was; the next cycle drops the filter.
+  it('drops the filter until a cycle proves the stream current', () => {
+    expect(nextDocumentCycleUnfiltered({ provedCurrent: false })).toBe(true);
+    expect(nextDocumentCycleUnfiltered({ provedCurrent: true })).toBe(false);
   });
 });
 

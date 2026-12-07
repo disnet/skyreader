@@ -33,7 +33,10 @@ collection stream would eat all of it, so:
    `DID_URL_PARAM_LIMIT` (150) authors, one `options_update` frame on `open` beyond that
    (a several-kilobyte query string risks a rejected upgrade). Every DID is validated with
    `isValidDid` first: Jetstream rejects the whole frame on one malformed entry and closes
-   the socket.
+   the socket. Every other cycle runs without it (`nextDocumentCycleUnfiltered`): with
+   the filter on, Jetstream is silent while it scans for the next watched commit, so a
+   filtered cycle can't move its cursor or prove the stream current. A skipped foreign
+   event costs no queries and no cap, only parsing inside the 8s window.
 2. **Per-event membership re-check** — every applied event's author is checked against the
    same D1 set before any write. This covers the brief unfiltered window in the frame
    path, and means a filter that is broken or whose semantics change (Jetstream v2)
