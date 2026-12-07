@@ -1504,8 +1504,8 @@
         <p class="group-lead">
           Your reading is private to you on Skyreader by default. A few things can be made public,
           so they're portable across the Atmosphere. Where your account allows, much of what's
-          private here is also kept in your private space: a part of your account that only you, and
-          apps you allow, can read.
+          private here is also kept in your private space: a part of your Atmosphere account that
+          only you, and apps you allow, can read.
           {@render docsLink('yourData', 'The full picture')}
         </p>
 

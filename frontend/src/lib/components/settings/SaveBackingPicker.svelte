@@ -247,8 +247,9 @@
       <span class="engine-info">
         <span class="engine-name">Your private space</span>
         <span class="engine-desc">
-          What you've saved is kept in your private space too: a part of your account that only you,
-          and apps you allow, can read. Article text, highlights and notes stay on Skyreader.
+          What you've saved is kept in your private space too: a part of your Atmosphere account
+          that only you, and apps you allow, can read. Article text, highlights and notes stay on
+          Skyreader.
         </span>
       </span>
     </button>

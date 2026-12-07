@@ -1,16 +1,21 @@
 <script lang="ts">
-  // Back from allowing the private backups, for a reader with something public
-  // today: their feed list through Atmospheric sync, or their saves as a
-  // Semble/Margin collection. It opens on what they have now, with the private
-  // space recommended for the feed list; the backup starts once they've chosen (closing it keeps
-  // things as they are). See stores/spacesPermission.svelte.ts.
+  // Back from allowing the private space, once. It says what goes into the
+  // space, and offers the feed list and the saves either way, private or
+  // public, opening on what the reader has now, with the private space
+  // recommended for the feed list. The backup starts once it's closed (closing
+  // keeps things as they are). Linking the saves opens the Queue's link dialog
+  // after, to pick Semble or Margin. See stores/spacesPermission.svelte.ts.
   import Modal from '$lib/components/common/Modal.svelte';
   import { spacesPermission } from '$lib/stores/spacesPermission.svelte';
   import { integrationLabel } from '$lib/types';
   import {
     currentChoices,
+    dialogGroups,
+    grantedSpaces,
+    joinSpaces,
     publicChoices,
     switchedToPrivate,
+    switchedToPublic,
     type SpacesChoices,
   } from '$lib/utils/spacesIntro';
 
@@ -21,11 +26,22 @@
     if (intro) choices = currentChoices(intro);
   });
   const current = $derived(intro ? publicChoices(intro) : { feedList: false, saves: false });
-  const switching = $derived(intro ? switchedToPrivate(intro, choices).length > 0 : false);
+  const groups = $derived(intro ? dialogGroups(intro) : { feedList: false, saves: false });
+  const anyPublic = $derived(current.feedList || current.saves);
+  const granted = $derived(intro ? joinSpaces(grantedSpaces(intro)) : '');
+  const switching = $derived(
+    intro
+      ? switchedToPrivate(intro, choices).length + switchedToPublic(intro, choices).length > 0
+      : false
+  );
   const backingName = $derived(
     intro && intro.backingProvider !== 'skyreader' ? integrationLabel(intro.backingProvider) : ''
   );
 </script>
+
+{#snippet currentTag()}
+  <span class="tag muted-tag">Current</span>
+{/snippet}
 
 <Modal
   open={!!intro}
@@ -37,22 +53,37 @@
   {#if intro}
     <div class="intro">
       <p>
-        Your private space is ready: a part of your account that only you, and apps you allow, can
-        read. Some of your library is public today. Keep it that way, or move it to your private
-        space.
+        Your private space is ready: a part of your Atmosphere account that only you, and apps you
+        allow, can read. Skyreader copies your {granted} into it, and keeps its own copy too.
+      </p>
+      <p>
+        {#if anyPublic}
+          Some of your library is public today. Keep it that way, or move it to your private space.
+        {:else}
+          Your library is private today. Keep it that way, or make some of it public.
+        {/if}
       </p>
 
-      {#if current.feedList}
+      {#if groups.feedList}
         <fieldset class="choice">
           <legend>Your feed list</legend>
-          <p class="now">Now: public. Anyone can look it up.</p>
+          <p class="now">
+            {current.feedList ? 'Now: public. Anyone can look it up.' : 'Now: private.'}
+          </p>
           <label class="option" class:selected={choices.feedList === 'private'}>
             <input type="radio" value="private" bind:group={choices.feedList} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Private space <span class="tag">Recommended</span></span>
+              <span class="option-name"
+                >Private space <span class="tag">Recommended</span
+                >{#if !current.feedList}{@render currentTag()}{/if}</span
+              >
               <span class="option-meta">
-                Only you can see it. The copy already public on your account stays there.
+                {#if current.feedList}
+                  Only you can see it. The copy already public on your account stays there.
+                {:else}
+                  Only you can see it.
+                {/if}
               </span>
             </span>
           </label>
@@ -60,26 +91,40 @@
             <input type="radio" value="public" bind:group={choices.feedList} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name"
-                >Keep it public <span class="tag muted-tag">Current</span></span
-              >
+              {#if current.feedList}
+                <span class="option-name">Keep it public {@render currentTag()}</span>
+              {:else}
+                <span class="option-name">Make it public</span>
+                <span class="option-meta">
+                  Anyone can look it up, and any Atmospheric app can use it. Feeds that look
+                  private, like newsletters, stay private.
+                </span>
+              {/if}
             </span>
           </label>
         </fieldset>
       {/if}
 
-      {#if current.saves}
+      {#if groups.saves}
         <fieldset class="choice">
           <legend>Your saves</legend>
-          <p class="now">Now: public, as a collection in {backingName}.</p>
+          <p class="now">
+            {current.saves ? `Now: public, as a collection in ${backingName}.` : 'Now: private.'}
+          </p>
           <label class="option" class:selected={choices.saves === 'private'}>
             <input type="radio" value="private" bind:group={choices.saves} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name">Private space</span>
+              <span class="option-name"
+                >Private space{#if !current.saves}{@render currentTag()}{/if}</span
+              >
               <span class="option-meta">
-                Your saves, the ones in {backingName} included, go into your private space, and new ones
-                stay private. The {backingName} collection keeps what it has.
+                {#if current.saves}
+                  Your saves, the ones in {backingName} included, go into your private space, and new
+                  ones stay private. The {backingName} collection keeps what it has.
+                {:else}
+                  Only you can see them.
+                {/if}
               </span>
             </span>
           </label>
@@ -87,9 +132,15 @@
             <input type="radio" value="public" bind:group={choices.saves} />
             <span class="radio" aria-hidden="true"></span>
             <span class="option-text">
-              <span class="option-name"
-                >Keep them in {backingName} <span class="tag muted-tag">Current</span></span
-              >
+              {#if current.saves}
+                <span class="option-name">Keep them in {backingName} {@render currentTag()}</span>
+              {:else}
+                <span class="option-name">Link to Semble or Margin</span>
+                <span class="option-meta">
+                  Your saves become a public collection there, in place of your private space.
+                  You'll pick the app next.
+                </span>
+              {/if}
             </span>
           </label>
         </fieldset>
