@@ -6,7 +6,9 @@ permissions:
 on:
   pull_request:
     branches: [main]
-    paths: ['backend/**', 'lexicons/**']
+    # The workflow file is in the filter on purpose: a PR that only edits this
+    # file still has to run it.
+    paths: ['backend/**', 'lexicons/**', '.github/workflows/backend-ci.yml']
   merge_group:
 
 concurrency:
