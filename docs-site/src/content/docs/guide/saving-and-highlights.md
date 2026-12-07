@@ -17,7 +17,7 @@ Links in email newsletters rarely point straight at the article: most pass throu
 
 Saving from the same site again and again? **Follow** under a saved article's title brings that site's new posts to you in Feeds. See [Follow a site from an article you saved](/guide/adding-sources/#follow-a-site-from-an-article-you-saved).
 
-Saves are **private** by default. Where your Atmosphere account supports it, Skyreader also keeps them in your [private space](/your-data/#your-private-space), a part of your account that only you, and apps you allow, can read. Nothing is public unless you [link your saves to Semble or Margin](#backing-your-saves-with-semble-or-margin).
+Saves are **private** by default. Where your Atmosphere account supports it, Skyreader also keeps them in your [private space](/your-data/#your-private-space), a part of your Atmosphere account that only you, and apps you allow, can read. Nothing is public unless you [link your saves to Semble or Margin](#backing-your-saves-with-semble-or-margin).
 
 ### Filing a save
 

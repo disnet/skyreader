@@ -26,7 +26,7 @@ Most of the public things live in your **PDS**: the part of your Atmosphere acco
 
 ## Your private space
 
-Your Atmosphere account (the one you sign in with) can hold private data as well as public. Skyreader keeps your saves, feed list and highlights in your **private space**: a part of your account that only you, and apps you allow, can read. Nothing in it is public. It lives with your account, not with Skyreader, so you decide which apps can read it, and if you ever try another Atmospheric app, your library can come with you. Skyreader keeps its own copy too, so the app works the same either way. The sections below say what your private space holds for each. (Building an app that could use it? See [Building on a reader's private space](/developers/).)
+Your Atmosphere account (the one you sign in with) can hold private data as well as public. Skyreader keeps your saves, feed list and highlights in your **private space**: a part of your Atmosphere account that only you, and apps you allow, can read. Nothing in it is public. It lives with your account, not with Skyreader, so you decide which apps can read it, and if you ever try another Atmospheric app, your library can come with you. Skyreader keeps its own copy too, so the app works the same either way. The sections below say what your private space holds for each. (Building an app that could use it? See [Building on a reader's private space](/developers/).)
 
 ## <span id="subscriptions-and-atmospheric-sync"></span>Subscriptions and a public feed list
 

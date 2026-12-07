@@ -53,8 +53,8 @@
   {#if intro}
     <div class="intro">
       <p>
-        Your private space is ready: a part of your account that only you, and apps you allow, can
-        read. Skyreader copies your {granted} into it, and keeps its own copy too.
+        Your private space is ready: a part of your Atmosphere account that only you, and apps you
+        allow, can read. Skyreader copies your {granted} into it, and keeps its own copy too.
       </p>
       <p>
         {#if anyPublic}
