@@ -299,6 +299,18 @@ describe('diagnoseStream', () => {
     ).toBe('behind');
   });
 
+  // A filtered drain, or an unfiltered one still far behind, goes quiet without
+  // proving the stream current: that is a stream behind, not one caught up.
+  it('calls a quiet drain that did not prove the stream current behind', () => {
+    expect(
+      diagnoseStream(
+        { exit: 'idle', opened: true, received: 3, handled: 3, current: false },
+        fresh,
+        NOW
+      )
+    ).toBe('behind');
+  });
+
   it('says stalled when the last cycle is too old to speak for now', () => {
     // A killed alarm leaves the last good cycle's stats behind; reading them as
     // current would call a dead poller "caught up".

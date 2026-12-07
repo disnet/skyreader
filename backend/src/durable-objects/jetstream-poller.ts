@@ -74,11 +74,13 @@ interface DocumentPollStats extends SocketOutcome {
   /** The slowest single event the drain finished. A slow apply shows here; one that never returns stalls the cycle instead. */
   slowestHandleMs?: number;
   /**
-   * The cycle drained without a single commit past the stored cursor on a stream
-   * where that doesn't prove it current (`documentDrainProvesCurrent`). The lag
-   * alert's diagnosis reads this as `silent`.
+   * An unfiltered cycle drained without a single commit past the stored cursor:
+   * with the whole network's documents on the socket, that is Jetstream not
+   * delivering. The lag alert's diagnosis reads this as `silent`.
    */
   emptyDrain?: boolean;
+  /** The cycle proved the stream current (`documentDrainProvesCurrent`). */
+  current?: boolean;
   /** The cycle read every author's documents, to move a stuck cursor (`DOCUMENTS_UNFILTERED_KEY`). */
   unfiltered?: boolean;
 }
@@ -286,59 +288,62 @@ export function cursorAdvanceMs(
 }
 
 /**
+ * How recent an unfiltered cycle's cursor must be for its drain to prove the stream
+ * current. The whole network writes about ten documents a minute, so a cursor at
+ * the live edge is seconds to a minute or two old.
+ */
+export const DOCUMENT_FRESH_CURSOR_MS = 5 * 60_000;
+
+/**
  * Whether a finished document cycle proves the stream current, i.e. may reset the
- * lag clock (`markCaughtUp`). It needs a clean drain: the socket opened, went idle,
- * and every event it delivered was handled.
+ * lag clock (`markCaughtUp`), and so whether the next cycle may use the author
+ * filter again (see {@link nextDocumentCycleUnfiltered}).
  *
- * When the DID filter rides an `options_update` frame, or there is no DID filter
- * at all, it also needs a commit past the stored cursor. A quiet socket there
- * doesn't mean there is nothing left: a filtered replay goes silent while Jetstream
- * scans the firehose for the next watched author's commit (see
- * {@link nextDocumentCycleUnfiltered}), and the unfiltered stream carries the whole
- * network's documents, about ten a minute, so a minute with none past the cursor
- * means Jetstream isn't delivering. A URL-filtered stream (a small author set, like
- * staging's) is genuinely quiet for days, so an empty drain there still counts.
+ * Only an unfiltered cycle can. With a DID filter (URL params or an
+ * `options_update` frame) Jetstream sends nothing while it scans the firehose for
+ * the next watched author's commit, so a quiet socket says nothing about where the
+ * stream is: from a cursor hours back the scan outlasts the 2s idle check (on
+ * 2026-12-06 it took ~9s to get through 80 minutes of firehose), and a filtered
+ * cycle ends quiet whether it is current or 11 hours behind. That was the stall on
+ * 11-19 (2.2h), 11-24 (22.5h) and 12-06 (11h+), first read as Jetstream not
+ * delivering.
+ *
+ * An unfiltered cycle proves it with a clean drain (opened, went idle, handled
+ * everything it received) that left the cursor near now. The cursor check is what
+ * a quiet socket can't give: a replay that pauses mid-backlog also ends idle.
  */
 export function documentDrainProvesCurrent(cycle: {
   opened: boolean;
   exit: PollExit;
   received: number;
   handled: number;
-  /** The DID filter was sent as an `options_update` frame (see `buildDocumentSubscribeUrl`). */
-  viaFrame: boolean;
   /** The cycle had no DID filter (see {@link nextDocumentCycleUnfiltered}). */
-  unfiltered?: boolean;
-  /** A commit arrived past the stored cursor (always true when there was none). */
-  readPastCursor: boolean;
+  unfiltered: boolean;
+  /** The drain's cursor at close, in µs (`time_us` of the last finished event). */
+  cursor: string | undefined;
+  now: number;
 }): boolean {
+  if (!cycle.unfiltered) return false;
   if (!cycle.opened || cycle.exit !== 'idle' || cycle.handled < cycle.received) return false;
-  return cycle.readPastCursor || (!cycle.viaFrame && !cycle.unfiltered);
+  const cursorUs = cycle.cursor ? Number(cycle.cursor) : NaN;
+  if (!Number.isFinite(cursorUs)) return false;
+  return cycle.now - cursorUs / 1000 <= DOCUMENT_FRESH_CURSOR_MS;
 }
 
 /**
- * Whether the next document cycle should subscribe without the author filter.
+ * Whether the next document cycle should subscribe without the author filter:
+ * whenever the last one didn't prove the stream current.
  *
- * The cursor only moves when a commit arrives, and with a DID filter Jetstream
- * sends nothing while it scans the firehose for the next watched author's commit.
- * Replaying from a cursor hours back, that scan outlasts the 2s idle check: on
- * 2026-12-06 Jetstream took ~9s to get through 80 minutes of firehose to the next
- * match. So the cycle ends quiet with the cursor where it started, and the next
- * cycle replays the same stretch and ends the same way, for as long as the gap
- * lasts (22.5h on 11-24, 2.2h on 11-19, 11h+ on 12-06; it was taken for Jetstream
- * not delivering). An unfiltered cycle reads every author's documents, which arrive
- * about ten a minute across the network, so its cursor walks through the gap; the
- * per-event `allowed` check still keeps every write to watched authors.
- *
- * The rule: a cycle that didn't both prove the stream current and read past its
- * cursor is followed by an unfiltered one. That includes a URL-filtered quiet drain,
- * which counts as current but leaves the cursor parked at the last watched commit
- * for the next quiet stretch to strand.
+ * The cursor only moves when a commit arrives, so a filtered cycle replaying a long
+ * quiet stretch ends with it where it started, and the next filtered cycle replays
+ * the same stretch. An unfiltered cycle reads every author's documents, so its
+ * cursor walks through the stretch; the per-event `allowed` check still keeps every
+ * write to watched authors, and a skipped event costs no queries. Once one is
+ * current the filter comes back, so in steady state the two alternate, and a
+ * watched author's post waits at most about one cycle either way.
  */
-export function nextDocumentCycleUnfiltered(cycle: {
-  provedCurrent: boolean;
-  readPastCursor: boolean;
-}): boolean {
-  return !(cycle.provedCurrent && cycle.readPastCursor);
+export function nextDocumentCycleUnfiltered(cycle: { provedCurrent: boolean }): boolean {
+  return !cycle.provedCurrent;
 }
 
 /**
@@ -934,7 +939,7 @@ class JetstreamPollerBase implements DurableObject {
         handled,
         advancedMs: cursorAdvanceMs(cursor, drain.cursor),
         slowestHandleMs,
-        emptyDrain: (viaFrame || unfiltered) && !readPastCursor,
+        emptyDrain: unfiltered && !readPastCursor,
         unfiltered,
       });
       // Jetstream delivers faster than D1 accepts writes, so handling has to be
@@ -992,21 +997,18 @@ class JetstreamPollerBase implements DurableObject {
         // row per author written this cycle, rather than a pair per event.
         await drain.flush().catch((e) => console.error('[JetstreamPoller] documents flush:', e));
 
-        // A drain is the only evidence the stream is current (see `streamLagMs`);
-        // a capped cycle is the opposite of caught up, so it must not mark one.
-        // Nor is a quiet socket with work still queued: the idle check watches
-        // arrivals, so a replay that pauses for 2s while the drain is behind would
-        // otherwise read as current and hide a backlog behind a reset lag clock.
-        // Nor, on a frame-filtered or unfiltered stream, a drain that read nothing
-        // past its cursor.
+        // A drain is the only evidence the stream is current (see `streamLagMs`),
+        // and only an unfiltered one that ended near now: a capped or timed-out
+        // cycle is behind, a quiet socket with work still queued is behind, and a
+        // filtered socket is quiet while Jetstream scans for the next watched commit.
         const provedCurrent = documentDrainProvesCurrent({
           opened,
           exit,
           received: receivedAtClose,
           handled,
-          viaFrame,
           unfiltered,
-          readPastCursor,
+          cursor: drain.cursor,
+          now: Date.now(),
         });
 
         const capStreak = drain.capped ? priorStreak + 1 : 0;
@@ -1014,10 +1016,7 @@ class JetstreamPollerBase implements DurableObject {
           [CURSOR_KEY.documents]: drain.cursor,
           [DOCUMENTS_DONE_KEY]: { cursor: drain.cursor, keys: drain.doneAtCursor },
           [CAP_STREAK_KEY]: capStreak,
-          [DOCUMENTS_UNFILTERED_KEY]: nextDocumentCycleUnfiltered({
-            provedCurrent,
-            readPastCursor,
-          }),
+          [DOCUMENTS_UNFILTERED_KEY]: nextDocumentCycleUnfiltered({ provedCurrent }),
         });
 
         if (provedCurrent) {
@@ -1047,6 +1046,7 @@ class JetstreamPollerBase implements DurableObject {
           exit,
           opened,
           ...progress(),
+          current: provedCurrent,
         });
       };
 
