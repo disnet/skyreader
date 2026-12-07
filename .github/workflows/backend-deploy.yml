@@ -28,8 +28,21 @@ defaults:
 
 jobs:
   test:
-    name: Run Tests
+    name: Run Tests (shard ${{ matrix.shard }}/4)
+    # Each test file boots its own workerd runtime, and that boot, not the tests,
+    # is nearly all of the run (CI: ~10 min of setup against ~90 s of tests), so
+    # the files are split across runners.
+    # A release ships a commit whose staging deploy already passed these tests:
+    # release.yml refuses one that isn't green on staging (scripts/check-staging.sh).
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
+    # A run that passes but never exits (a test runtime that won't stop) fails
+    # here instead of holding the runner for an hour.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -45,7 +58,7 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test
+        run: npm test -- --run --shard=${{ matrix.shard }}/4
 
   deploy-staging:
     name: Deploy to Staging
@@ -107,9 +120,10 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: node ../scripts/smoke-check.mjs "$HEALTH_URL" --version "$EXPECTED_SHA"
 
+  # No `needs: test`: the test job skips on a release (see above), and a skipped
+  # need would skip this too.
   deploy-production:
     name: Deploy to Production
-    needs: test
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     environment: production

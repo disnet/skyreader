@@ -1,5 +1,5 @@
 import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
 
 // Test ES256 key pair for OAuth confidential client testing
 // This key is ONLY for testing - production uses a secret managed via wrangler secret
@@ -11,6 +11,42 @@ const TEST_CLIENT_SIGNING_KEY = JSON.stringify({
   d: 'jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI',
   kid: 'test-key-001',
 });
+
+// Every test file gets its own Miniflare runtime, and each is disposed when the
+// file ends. Now and then one dispose never settles: the workerd process stays
+// up, vitest waits on it forever, and the run hangs after every test has passed
+// (a release run sat 24 minutes like that; PR #917's ran for an hour). vitest
+// gives the worker's own stop no timeout, so this gives it one. A runtime that
+// won't go is left behind, and vitest's exit takes it down with the process.
+const STOP_TIMEOUT_MS = 30_000;
+function boundedPoolWorkerStop(): Plugin {
+  return {
+    name: 'skyreader:bounded-pool-worker-stop',
+    configureVitest({ project }) {
+      const runner = project.config.poolRunner;
+      if (!runner) return;
+      const createPoolWorker = runner.createPoolWorker;
+      runner.createPoolWorker = (options) => {
+        const worker = createPoolWorker(options);
+        const stop = worker.stop.bind(worker);
+        worker.stop = () => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const timeout = new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+              console.warn(
+                `[vitest] a test runtime didn't stop within ${STOP_TIMEOUT_MS / 1000}s; leaving it behind`
+              );
+              resolve();
+            }, STOP_TIMEOUT_MS);
+            timer.unref();
+          });
+          return Promise.race([stop(), timeout]).finally(() => clearTimeout(timer));
+        };
+        return worker;
+      };
+    },
+  };
+}
 
 // vitest-pool-workers 0.22 dropped the `/config` entrypoint and the
 // `test.poolOptions.workers` block: the integration is a Vite plugin now, and the
@@ -62,6 +98,8 @@ export default defineConfig({
         },
       },
     }),
+    // After cloudflareTest, whose configureVitest installs the pool it wraps.
+    boundedPoolWorkerStop(),
   ],
   test: {
     setupFiles: ['./test/setup.ts'],
