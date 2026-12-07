@@ -32,13 +32,11 @@ jobs:
     # Each test file boots its own workerd runtime, and that boot, not the tests,
     # is nearly all of the run (CI: ~10 min of setup against ~90 s of tests), so
     # the files are split across runners.
-    # A release ships a commit whose staging deploy already passed these tests:
-    # release.yml refuses one that isn't green on staging (scripts/check-staging.sh).
-    if: github.event_name != 'release'
     runs-on: ubuntu-latest
-    # A run that passes but never exits (a test runtime that won't stop) fails
-    # here instead of holding the runner for an hour.
-    timeout-minutes: 15
+    # A shard takes ~3 min. The suite sometimes passes every file and then never
+    # finishes (cause not found yet); this fails it instead of holding the runner
+    # for an hour.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -120,10 +118,9 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: node ../scripts/smoke-check.mjs "$HEALTH_URL" --version "$EXPECTED_SHA"
 
-  # No `needs: test`: the test job skips on a release (see above), and a skipped
-  # need would skip this too.
   deploy-production:
     name: Deploy to Production
+    needs: test
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     environment: production
