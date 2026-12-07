@@ -739,7 +739,7 @@ class OutOfBudget extends Error {
   }
 }
 
-/** A 400 about this record (invalid, too long), not the space being gone or the PDS failing. */
+/** The record isn't there: a RecordNotFound answer or a 404. */
 function isRecordNotFound(error: unknown): boolean {
   return (
     error instanceof SpaceXrpcError && (error.code === 'RecordNotFound' || error.status === 404)
