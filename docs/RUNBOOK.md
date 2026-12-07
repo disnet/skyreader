@@ -408,8 +408,9 @@ Recovery is silent by design — the admin's Firehose Lag tile goes green and
 - `dropped`: it opened and then got closed or errored. Usually Jetstream again, but
   check `jetstream_poll` for errors.
 - `silent` (document stream only): the last cycle drained without a single commit
-  past the stored cursor, which on a frame-filtered stream means Jetstream isn't
-  delivering, so it isn't counted as current. See `documents_stream_lag_high`.
+  past the stored cursor, so it isn't counted as current. After a filtered cycle
+  that is usually the stall the next, unfiltered cycle clears; after an unfiltered
+  one it means Jetstream isn't delivering. See `documents_stream_lag_high`.
 - `caught-up`: the last cycle drained, which marks the stream current, so this
   shouldn't arrive with a lag alert. If it does, the caught-up write failed; look for
   `Error recording ... caught-up time` in the logs.
@@ -469,18 +470,24 @@ construction, and the tile says "Paused"), and an empty subscribed-author set
 One difference from `firehose_lag_high`: once the author set is big enough that the
 DID filter rides an `options_update` frame (over 150), a quiet cycle that read
 nothing past its cursor does **not** count as caught up, and the alert's diagnosis
-says `silent`. Jetstream starts replaying before that frame applies, so a healthy
-cycle always sees a few seconds of the whole network's document events first (about
-20 a cycle in production); none at all means Jetstream isn't delivering. That is the
-stall that hid for 22.5h on 2026-11-24 and 2.2h on 11-19 (`documentsReceived: 1`,
-`documentsAdvancedMs: 0`, `documentsExit: idle` every cycle). Both cleared on their
-own, and the drain then worked through the backlog, so there is usually nothing to
-do but watch. A redeploy won't help: the cursor lives in the DO's storage, so the
-recycled poller asks Jetstream for the same replay. Nothing is lost while Jetstream
-still holds the gap (about 36h); past that the start of the gap is gone from the
-stream, and the cron's reconcile relists authors to fill it in. If `silent` ever
-fires on every cycle while documents are clearly arriving elsewhere, Jetstream has
-changed when it applies the frame, and this check needs revisiting.
+says `silent`. The cursor only moves when a commit arrives, and with a DID filter
+Jetstream sends nothing while it scans the firehose for the next watched author's
+commit. From a cursor hours back that scan outlasts the poller's 2s idle check
+(about 9s for 80 minutes of firehose, measured 2026-12-06), so the cycle ends quiet
+with the cursor where it started, and every later cycle replays the same stretch
+and ends the same way. That is the stall behind 11-19 (2.2h), 11-24 (22.5h) and
+12-06 (11h+), all `documentsReceived: 1`, `documentsAdvancedMs: 0`,
+`documentsExit: idle`; it was first read as Jetstream not delivering, but Jetstream
+replayed those windows fine. So a cycle that doesn't move its cursor is now followed
+by one with **no** author filter (`documentsUnfiltered: true` in `jetstream_poll`,
+`extra.unfiltered` on the alert): it reads every author's documents, about ten a
+minute across the network, so its cursor walks through the gap, and the per-event
+check still writes only watched authors. It stays unfiltered until a cycle is caught
+up, so in steady state filtered and unfiltered cycles alternate. A `silent` alert
+whose last cycle was **unfiltered** does mean Jetstream isn't delivering: run **Is
+it Jetstream?**. Nothing is lost while Jetstream still holds the gap (about 36h);
+past that the start of the gap is gone from the stream, and the cron's reconcile
+relists authors to fill it in.
 
 **Check:** the event's `diagnosis` tag first, read exactly as for
 `firehose_lag_high` above (`unreachable` means Jetstream, so run **Is it

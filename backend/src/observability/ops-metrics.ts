@@ -208,6 +208,7 @@ interface PollerStatusResponse {
       advancedMs?: number | null;
       slowestHandleMs?: number;
       emptyDrain?: boolean;
+      unfiltered?: boolean;
     };
     duration?: number;
     lastPollAt?: number;
@@ -236,8 +237,11 @@ export const DOCUMENT_CAP_SATURATION_ALERT_STREAK = 10;
  *   - `behind`: it read until the poll window or the apply cap ran out, so it is
  *     working through a backlog.
  *   - `silent`: (documents only) it drained without a single commit past the cursor,
- *     on a stream where that means Jetstream isn't delivering. The poller doesn't
- *     count that cycle as current, so the lag clock runs.
+ *     on a stream where that doesn't prove it current. The poller doesn't count that
+ *     cycle as current, so the lag clock runs. After a filtered cycle this is
+ *     usually Jetstream scanning for the next watched commit (the next cycle runs
+ *     unfiltered to get past it); after an unfiltered one (`extra.unfiltered`) it
+ *     means Jetstream isn't delivering.
  *   - `caught-up`: it drained, which marks the stream current, so this should not
  *     sit next to a lag alert; if it does, the caught-up write itself failed.
  *   - `unknown`: no socket ran last cycle (it threw first, or there's no stats yet).
@@ -442,6 +446,8 @@ export async function recordPollerStatus(env: Env, now = Date.now()): Promise<Po
         handled: documents?.handled ?? null,
         advancedMs: documents?.advancedMs ?? null,
         slowestHandleMs: documents?.slowestHandleMs ?? null,
+        // Whether the last cycle ran without the author filter to move a stuck cursor.
+        unfiltered: documents?.unfiltered ?? null,
         // The whole alarm cycle (both sockets and any backfill), not the drain's window.
         cycleMs: value.lastPollDurationMs,
       },

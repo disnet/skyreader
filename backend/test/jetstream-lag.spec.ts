@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   cursorAdvanceMs,
   documentDrainProvesCurrent,
+  nextDocumentCycleUnfiltered,
   isPastCursor,
   streamLagMs,
 } from '../src/durable-objects/jetstream-poller';
@@ -124,6 +125,35 @@ describe('documentDrainProvesCurrent', () => {
     expect(documentDrainProvesCurrent({ ...clean, exit: 'poll-timeout' })).toBe(false);
     expect(documentDrainProvesCurrent({ ...clean, opened: false })).toBe(false);
     expect(documentDrainProvesCurrent({ ...clean, handled: 19 })).toBe(false);
+  });
+
+  // The unfiltered stream carries every author's documents, about ten a minute, so a
+  // minute with none past the cursor is Jetstream not delivering.
+  it('does not trust an empty drain on an unfiltered cycle', () => {
+    const unfiltered = { ...clean, viaFrame: false, unfiltered: true };
+    expect(documentDrainProvesCurrent(unfiltered)).toBe(true);
+    expect(
+      documentDrainProvesCurrent({ ...unfiltered, received: 1, handled: 1, readPastCursor: false })
+    ).toBe(false);
+  });
+});
+
+describe('nextDocumentCycleUnfiltered', () => {
+  // 2026-12-06: a filtered replay went quiet for ~9s while Jetstream scanned 80
+  // minutes of firehose for the next watched commit, so every cycle idled out with
+  // the cursor where it started. The next cycle has to drop the filter to move it.
+  it('drops the filter after a cycle that read nothing past its cursor', () => {
+    expect(nextDocumentCycleUnfiltered({ provedCurrent: false, readPastCursor: false })).toBe(true);
+    // A URL-filtered quiet drain counts as current but leaves the cursor parked.
+    expect(nextDocumentCycleUnfiltered({ provedCurrent: true, readPastCursor: false })).toBe(true);
+  });
+
+  it('stays unfiltered while a backlog is still draining', () => {
+    expect(nextDocumentCycleUnfiltered({ provedCurrent: false, readPastCursor: true })).toBe(true);
+  });
+
+  it('goes back to the filter once a cycle is current and moved its cursor', () => {
+    expect(nextDocumentCycleUnfiltered({ provedCurrent: true, readPastCursor: true })).toBe(false);
   });
 });
 
