@@ -299,6 +299,26 @@ describe('diagnoseStream', () => {
     ).toBe('behind');
   });
 
+  // 2026-12-07: an unfiltered cycle far from now reads on to the poll timeout rather
+  // than stop on a quiet socket. Nothing past the cursor in the whole window is
+  // still Jetstream not delivering, not a backlog draining.
+  it('calls a whole window with nothing past the cursor silent', () => {
+    expect(
+      diagnoseStream(
+        { exit: 'poll-timeout', opened: true, received: 1, handled: 1, emptyDrain: true },
+        fresh,
+        NOW
+      )
+    ).toBe('silent');
+    expect(
+      diagnoseStream(
+        { exit: 'poll-timeout', opened: true, received: 900, handled: 300 },
+        fresh,
+        NOW
+      )
+    ).toBe('behind');
+  });
+
   // A filtered drain, or an unfiltered one still far behind, goes quiet without
   // proving the stream current: that is a stream behind, not one caught up.
   it('calls a quiet drain that did not prove the stream current behind', () => {

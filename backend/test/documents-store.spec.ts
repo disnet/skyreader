@@ -617,12 +617,20 @@ describe('the connect-time DID filter', () => {
     const { url, viaFrame } = buildDocumentSubscribeUrl([AUTHOR, OTHER], '1234');
     const parsed = new URL(url);
     expect(viaFrame).toBe(false);
+    expect(parsed.host).toBe('jetstream2.us-east.bsky.network');
     expect(parsed.searchParams.getAll('wantedCollections')).toEqual([
       'site.standard.document',
       'app.standard-reader.collection',
     ]);
     expect(parsed.searchParams.getAll('wantedDids')).toEqual([AUTHOR, OTHER]);
     expect(parsed.searchParams.get('cursor')).toBe('1234');
+  });
+
+  it('reads from the instance it is given', () => {
+    const { url } = buildDocumentSubscribeUrl([AUTHOR], '1234', {
+      host: 'jetstream1.us-west.bsky.network',
+    });
+    expect(url.startsWith('wss://jetstream1.us-west.bsky.network/subscribe?')).toBe(true);
   });
 
   it('leaves the DID filter off an unfiltered cycle, at any set size', () => {
