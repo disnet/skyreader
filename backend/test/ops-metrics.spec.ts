@@ -319,6 +319,16 @@ describe('diagnoseStream', () => {
     ).toBe('behind');
   });
 
+  // The subscriptions stream reports the same shape: nothing past the cursor, not
+  // even an identity frame, is silent whether it stopped idle or on the timeout.
+  it('calls a subscriptions cycle with nothing past the cursor silent', () => {
+    for (const exit of ['idle', 'poll-timeout'] as const) {
+      expect(
+        diagnoseStream({ exit, opened: true, processed: 0, emptyDrain: true }, fresh, NOW)
+      ).toBe('silent');
+    }
+  });
+
   // A filtered drain, or an unfiltered one still far behind, goes quiet without
   // proving the stream current: that is a stream behind, not one caught up.
   it('calls a quiet drain that did not prove the stream current behind', () => {

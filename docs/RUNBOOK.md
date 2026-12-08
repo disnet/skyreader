@@ -407,14 +407,29 @@ Recovery is silent by design — the admin's Firehose Lag tile goes green and
   draining a backlog. Watch the number fall.
 - `dropped`: it opened and then got closed or errored. Usually Jetstream again, but
   check `jetstream_poll` for errors.
-- `silent` (document stream only): an unfiltered cycle drained, or read its whole
-  poll window, without a single commit past the stored cursor. With every author's documents on the socket,
-  that means Jetstream isn't delivering. See `documents_stream_lag_high`.
+- `silent`: the cycle drained, or read its whole poll window, with nothing past the
+  stored cursor. On the document stream that's an unfiltered cycle with no commit
+  past it; on the subscriptions stream, not even an identity frame (they arrive about
+  25 a second). Either way Jetstream isn't delivering: run **Is it Jetstream?**, and
+  for documents see `documents_stream_lag_high`.
 - `caught-up`: the last cycle drained, which marks the stream current, so this
   shouldn't arrive with a lag alert. If it does, the caught-up write failed; look for
   `Error recording ... caught-up time` in the logs.
 - `unknown`: no socket ran. The cycle threw before connecting (look for
   `jetstream_poll_failed`), or the poller is on a build from before the field.
+
+The subscriptions socket filters only by collection, so every account's identity
+and account frames ride it and its cursor follows them. It stops on 2s without a
+commit only when that cursor is within 5 minutes of now (`replayNearNow`); further
+back the quiet is Jetstream pausing mid-replay, and the cycle reads on to
+`poll-timeout`. Only an idle stop with something past the cursor marks the stream
+current. A cycle that ends far from now with nothing past its cursor, or whose
+instance never opens, closes or errors with the cursor unmoved, moves the stream to the next instance in `JETSTREAM_HOSTS`, 5s earlier,
+exactly as the document stream does (see `documents_stream_lag_high`); that logs
+`subscriptions_jetstream_switched`, and `subscriptionsHost` in `jetstream_poll` says
+which instance a cycle read. Before this, a cursor parked before a hole in an
+instance's record (like 2026-12-07's) would idle out every cycle and be marked
+current, so the alert never fired while subscription changes stopped arriving.
 
 Then the Ops panel (Firehose Lag, Last Poll, Poll Errors), then
 `event = jetstream_poll` in Workers Logs (`subscriptionsExit` / `subscriptionsOpened`
@@ -505,7 +520,7 @@ diagnosed `silent`), until a replay happened to cross it in under 2s. Crossing i
 took anywhere from 2s to 14s, and jetstream1.us-east has the same hole, so reading
 longer isn't enough on its own. When an unfiltered cycle ends with its cursor unmoved,
 nothing of ours left undone, and its newest frame still far from now, the next cycle
-reads from the next instance in `DOCUMENT_JETSTREAM_HOSTS` (us-east, then us-west,
+reads from the next instance in `JETSTREAM_HOSTS` (us-east, then us-west,
 alternating), with the cursor 5s earlier because each instance stamps its own times.
 A cycle whose instance never opens, or closes or errors, with the cursor unmoved
 switches the same way. A run of switches rewinds once, not 5s each time. That logs
