@@ -256,15 +256,13 @@ export async function handleSpacesBackfill(
     }
   }
   // Article text kept beside the saves: the same GET starts its first pass (a
-  // reader who just allowed it has captures nothing has sent yet), and the same
-  // POST asks for another.
-  if (sessionMayKeepSnapshots(session)) {
+  // reader who just allowed it has captures nothing has sent yet). Its own
+  // POST is /api/spaces/snapshots.
+  if (request.method === 'GET' && sessionMayKeepSnapshots(session)) {
     const current = await env.DB.prepare('SELECT 1 FROM spaces_snapshot_runs WHERE user_did = ?')
       .bind(session.did)
       .first();
-    if (!current || request.method === 'POST') {
-      await requestSnapshotSync(env, session.did, { checked: true });
-    }
+    if (!current) await requestSnapshotSync(env, session.did, { checked: true });
   }
   const [backfill, counts, snapshots] = await Promise.all([
     spacesBackfillStatus(env, session.did),
@@ -300,4 +298,17 @@ export async function handleHighlightsSpace(
     highlightsBackupCounts(env, session.did),
   ]);
   return json({ sync, ...counts, scopeGranted });
+}
+
+/**
+ * POST /api/spaces/snapshots: Settings' "Copy the rest" / "Try again" for the
+ * article text. A pass now (or after the one under way), sending again what the
+ * reader's PDS turned down before. Answers the text's status, as the saves' GET
+ * reports it under `snapshots`.
+ */
+export async function handleSnapshotsSpace(env: Env, session: Session): Promise<Response> {
+  if (sessionMayKeepSnapshots(session)) {
+    await requestSnapshotSync(env, session.did, { checked: true, retryRefused: true });
+  }
+  return json(await snapshotSpaceStatus(env, session));
 }

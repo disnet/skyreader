@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   blobCidFromSha256,
+  clearSnapshotSessionCache,
   requestSnapshotSync,
   runSnapshotSync,
   sessionMayKeepSnapshots,
@@ -160,6 +161,7 @@ beforeEach(async () => {
     .bind(DID)
     .run();
   mirror.clearSpaceCapabilityCache();
+  clearSnapshotSessionCache();
   sent = [];
   vi.spyOn(env.JOBS, 'sendBatch').mockImplementation(async (messages, opts) => {
     for (const m of messages)
@@ -220,6 +222,10 @@ describe('what the space should hold', () => {
     expect(set.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
     expect(set.tooLarge).toBe(1);
     expect(set.overCap).toBe(1);
+    // Full is full: an older, smaller capture doesn't take a newer one's place.
+    const tight = await wantedSnapshots(env, DID, 1000, 100);
+    expect(tight.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
+    expect(tight.overCap).toBe(2);
   });
 });
 
@@ -284,7 +290,7 @@ describe('snapshot sync', () => {
     expect(state.results.map((r) => r.rkey)).toEqual([first, latest].sort());
   });
 
-  it('skips a record the PDS refuses, ends the pass, and tries it again next pass', async () => {
+  it('skips a record the PDS refuses, ends the pass, and sends it again only when asked', async () => {
     await save('3laaaaaaaaaa2', 1000);
     await save('3laaaaaaaaaa3', 2000);
     const refused = await capture('3laaaaaaaaaa2', '<p>a</p>', 1);
@@ -296,12 +302,21 @@ describe('snapshot sync', () => {
     expect(status).toMatchObject({ total: 2, stored: 1 });
     expect(status.run!.finishedAt).not.toBeNull();
 
+    expect(status.refused).toBe(1);
+
     const fixed = fakePds();
     // The new PDS has the blobs the first one took.
     for (const [cid, size] of pds.blobs) fixed.blobs.set(cid, size);
     for (const [rkey, value] of pds.records) fixed.records.set(rkey, value);
+    // An ordinary pass leaves it alone, so a refusal isn't uploaded again and again.
     await pass(fixed.deps, 2_000_000);
+    expect(fixed.records.has(refused)).toBe(false);
+    expect(fixed.calls.upload).toBe(0);
+    // Settings' Try again sends it.
+    await requestSnapshotSync(env, DID, { now: 3_000_000, checked: true, retryRefused: true });
+    await drain(fixed.deps, 3_000_000);
     expect(fixed.records.has(refused)).toBe(true);
+    expect((await snapshotSpaceStatus(env, SESSION)).refused).toBe(0);
   });
 
   it('keeps a body the PDS won’t take as a blob on Skyreader, and finishes', async () => {
@@ -354,6 +369,30 @@ describe('snapshot sync', () => {
     await pass(pds.deps);
     expect(pds.records.size).toBe(0);
     expect((await snapshotSpaceStatus(env, SESSION)).run!.lastError).toBe('backed');
+  });
+
+  it('a device’s periodic ask never restarts a pass that stalled', async () => {
+    await requestSnapshotSync(env, DID, { now: 1_000_000, checked: true });
+    await env.DB.prepare('UPDATE spaces_snapshot_runs SET stalled = 1 WHERE user_did = ?')
+      .bind(DID)
+      .run();
+    sent = [];
+    const asked = await requestSnapshotSync(env, DID, {
+      now: 1_000_000 + 2 * 60 * 60_000,
+      ifOlderThanMs: 30 * 60_000,
+      checked: true,
+    });
+    expect(asked.started).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('a capture before the pass has begun asks for nothing more', async () => {
+    await requestSnapshotSync(env, DID, { now: 1_000_000, delaySeconds: 120, checked: true });
+    await requestSnapshotSync(env, DID, { now: 1_010_000, checked: true });
+    const run = await env.DB.prepare('SELECT dirty FROM spaces_snapshot_runs WHERE user_did = ?')
+      .bind(DID)
+      .first<{ dirty: number }>();
+    expect(run!.dirty).toBe(0);
   });
 
   it('starts no pass for a reader with no session that may keep article text', async () => {

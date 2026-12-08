@@ -40,6 +40,25 @@
     }
   }
 
+  // The article text's own button: a pass for the text alone, its error on its own line.
+  let textBusy = $state(false);
+  let textError = $state<string | null>(null);
+  async function copyText() {
+    const mine = ++request;
+    textBusy = true;
+    textError = null;
+    try {
+      const snapshots = await api.copyArticleText();
+      if (mine !== request || !status) return;
+      status = { ...status, snapshots };
+      at = new Date();
+    } catch {
+      textError = "Couldn't start copying. Try again in a moment.";
+    } finally {
+      textBusy = false;
+    }
+  }
+
   async function restart() {
     const mine = ++request;
     busy = true;
@@ -95,13 +114,13 @@
 {/if}
 {#if line && textLine}
   <div class="space-status">
-    <span>{textLine.text}</span>
+    <span>{textError ?? textLine.text}</span>
     {#if textLine.action}
       <button
         type="button"
         class="link-button"
-        disabled={busy || auth.grantingPermissions}
-        onclick={() => (textLine?.grant ? auth.grantPermissions([], returnUrl) : restart())}
+        disabled={textBusy || auth.grantingPermissions}
+        onclick={() => (textLine?.grant ? auth.grantPermissions([], returnUrl) : copyText())}
       >
         {textLine.action}
       </button>

@@ -60,6 +60,8 @@ export interface ArticleTextSpace {
   total: number;
   /** of those, how many it holds */
   stored: number;
+  /** of those, how many the reader's PDS turned down (sent again on Try again) */
+  refused?: number;
   /** bytes Skyreader keeps on the reader's PDS */
   bytes: number;
   /** captures larger than the reader's PDS takes */
@@ -401,7 +403,8 @@ export function articleTextLine(status: SpaceBackup, now = new Date()): SpaceBac
       grant: true,
     };
   }
-  if (text.total === 0 && text.stored === 0) return null;
+  if (text.total === 0 && text.tooLarge === 0 && text.overCap === 0) return null;
+  const refused = text.refused ?? 0;
   const notes: string[] = [];
   if (text.tooLarge > 0) {
     const n = text.tooLarge;
@@ -410,9 +413,18 @@ export function articleTextLine(status: SpaceBackup, now = new Date()): SpaceBac
     );
   }
   if (text.overCap > 0) notes.push('The text of older saves stays on Skyreader.');
+  if (refused > 0) {
+    notes.push(
+      `Your account turned down ${refused.toLocaleString()} ${refused === 1 ? 'article' : 'articles'}.`
+    );
+  }
   const tail = notes.length ? ` ${notes.join(' ')}` : '';
   const size = formatStoredBytes(text.bytes);
   const run = text.run;
+  if (text.total === 0) {
+    // Nothing fits: every capture is too long, or past the cap.
+    return { text: notes.join(' '), action: null };
+  }
   if (text.stored >= text.total) {
     return { text: `Their article text is there too (${size}).${tail}`, action: null };
   }
@@ -433,5 +445,5 @@ export function articleTextLine(status: SpaceBackup, now = new Date()): SpaceBac
       action: null,
     };
   }
-  return { text: `${counted}${tail}`, action: 'Copy the rest' };
+  return { text: `${counted}${tail}`, action: refused > 0 ? 'Try again' : 'Copy the rest' };
 }

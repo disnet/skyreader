@@ -404,6 +404,9 @@ describe('articleTextLine', () => {
     });
     expect(articleTextLine({ ...saves, snapshots: unsupported }, now)).toBeNull();
     expect(articleTextLine({ ...saves, snapshots: text({ total: 0, stored: 0 }) }, now)).toBeNull();
+    expect(
+      articleTextLine({ ...saves, snapshots: text({ total: 0, stored: 0, tooLarge: 1 }) }, now)
+    ).toEqual({ text: '1 article too long for your account stays on Skyreader.', action: null });
     expect(articleTextLine(saves, now)).toBeNull();
   });
 
@@ -430,6 +433,13 @@ describe('articleTextLine', () => {
     ).toBe(
       'Their article text is there too (2.4 MB). 1 article too long for your account stays on Skyreader. The text of older saves stays on Skyreader.'
     );
+  });
+
+  it('offers Try again for what the account turned down', () => {
+    expect(articleTextLine({ ...saves, snapshots: text({ stored: 2, refused: 1 }) }, now)).toEqual({
+      text: 'Article text: 2 of 3 copied (2.4 MB). Your account turned down 1 article.',
+      action: 'Try again',
+    });
   });
 
   it('formats sizes', () => {

@@ -164,6 +164,9 @@ export async function wantedSnapshots(
   let bytes = 0;
   let tooLarge = 0;
   let overCap = 0;
+  // Once a capture doesn't fit, the space is full: it and everything older stay
+  // on Skyreader, so smaller, older captures can't take a newer one's place.
+  let full = false;
   for (const row of rows) {
     if (row.size > blobLimit) {
       tooLarge++;
@@ -172,7 +175,8 @@ export async function wantedSnapshots(
     // A blob two captures share counts once.
     const cid = blobCidFromSha256(row.sha256);
     const extra = counted.has(cid) ? 0 : row.size;
-    if (bytes + extra > cap) {
+    if (full || bytes + extra > cap) {
+      full = true;
       overCap++;
       continue;
     }
@@ -199,8 +203,28 @@ export function snapshotSpaceRecord(row: WantedSnapshot, body: BlobRef): Record<
 
 // ─── Starting a pass ──────────────────────────────────────────────────────────
 
+/** Recent answers of anySessionMayKeep, per isolate: a burst of captures asks once. */
+const mayKeepCache = new Map<string, { may: boolean; at: number }>();
+const MAY_KEEP_TTL_MS = 60_000;
+
+/** Test seam. */
+export function clearSnapshotSessionCache(): void {
+  mayKeepCache.clear();
+}
+
 /** Whether any of the reader's sessions may keep article text in the space (no refresh, one read). */
-async function anySessionMayKeep(env: Env, did: string): Promise<boolean> {
+async function anySessionMayKeep(env: Env, did: string, now = Date.now()): Promise<boolean> {
+  const cached = mayKeepCache.get(did);
+  if (cached && now - cached.at < MAY_KEEP_TTL_MS) return cached.may;
+  const may = await readAnySessionMayKeep(env, did);
+  for (const [key, entry] of mayKeepCache) {
+    if (now - entry.at >= MAY_KEEP_TTL_MS) mayKeepCache.delete(key);
+  }
+  mayKeepCache.set(did, { may, at: now });
+  return may;
+}
+
+async function readAnySessionMayKeep(env: Env, did: string): Promise<boolean> {
   const rows = await env.DB.prepare('SELECT granted_scopes FROM sessions WHERE did = ?')
     .bind(did)
     .all<{ granted_scopes: string | null }>();
@@ -212,8 +236,11 @@ async function anySessionMayKeep(env: Env, did: string): Promise<boolean> {
 /**
  * Ask for a pass. Under way: it's marked to run again when it ends. Otherwise a
  * new one starts after `delaySeconds`. `ifOlderThanMs` asks only when no pass
- * has started that recently. A reader none of whose sessions may keep article
- * text in the space gets no pass.
+ * has started that recently, and never restarts one that stalled (Settings'
+ * "Try again" does). `retryRefused` (that button) sends again what a PDS turned
+ * down; otherwise a refused capture waits for it, rather than being uploaded
+ * again on every pass. A reader none of whose sessions may keep article text in
+ * the space gets no pass.
  */
 export async function requestSnapshotSync(
   env: Env,
@@ -223,25 +250,40 @@ export async function requestSnapshotSync(
     ifOlderThanMs,
     now = Date.now(),
     checked = false,
-  }: { delaySeconds?: number; ifOlderThanMs?: number; now?: number; checked?: boolean } = {}
+    retryRefused = false,
+  }: {
+    delaySeconds?: number;
+    ifOlderThanMs?: number;
+    now?: number;
+    checked?: boolean;
+    retryRefused?: boolean;
+  } = {}
 ): Promise<{ started: boolean }> {
   const run = await env.DB.prepare(
-    `SELECT next_run_at, started_at, stalled, finished_at, claimed_at
+    `SELECT seq, next_run_at, started_at, stalled, finished_at, claimed_at
        FROM spaces_snapshot_runs WHERE user_did = ?`
   )
     .bind(did)
     .first<{
+      seq: number;
       next_run_at: number;
       started_at: number;
       stalled: number;
       finished_at: number | null;
       claimed_at: number | null;
     }>();
-  if (run && ifOlderThanMs !== undefined && now - run.started_at < ifOlderThanMs) {
+  if (run && ifOlderThanMs !== undefined && (run.stalled || now - run.started_at < ifOlderThanMs)) {
     return { started: false };
+  }
+  if (retryRefused) {
+    await env.DB.prepare('DELETE FROM spaces_snapshot_state WHERE user_did = ? AND refused = 1')
+      .bind(did)
+      .run();
   }
   if (run && run.finished_at === null && !run.stalled) {
     const live = run.next_run_at > now - STALE_RUN_MS || (run.claimed_at ?? 0) > now - HOP_LEASE_MS;
+    // A pass that hasn't begun yet will see this change anyway.
+    if (live && run.seq === 0 && run.claimed_at === null) return { started: false };
     if (live) {
       await env.DB.prepare('UPDATE spaces_snapshot_runs SET dirty = 1 WHERE user_did = ?')
         .bind(did)
@@ -325,6 +367,8 @@ export interface SnapshotSpaceStatus {
   total: number;
   /** Of those, how many it holds. */
   stored: number;
+  /** Of those, how many the reader's PDS turned down (sent again on "Try again"). */
+  refused: number;
   /** Bytes of article text Skyreader keeps on the reader's PDS (each blob once). */
   bytes: number;
   tooLarge: number;
@@ -360,7 +404,12 @@ export async function snapshotSpaceStatus(
     readState(env, did),
   ]);
   let stored = 0;
-  for (const want of wanted.want) if (state.get(want.rkey)?.refused === 0) stored++;
+  let refused = 0;
+  for (const want of wanted.want) {
+    const row = state.get(want.rkey);
+    if (row?.refused === 0) stored++;
+    else if (row?.refused === 1) refused++;
+  }
   return {
     run: row
       ? {
@@ -376,6 +425,7 @@ export async function snapshotSpaceStatus(
       : null,
     total: wanted.want.length,
     stored,
+    refused,
     bytes: keptBytes(state),
     tooLarge: wanted.tooLarge,
     overCap: wanted.overCap,
@@ -389,7 +439,7 @@ interface StateRow {
   rkey: string;
   blob_cid: string;
   size: number;
-  /** 1: the PDS refused it (or its body was gone) this pass, so the pass moves on. */
+  /** 1: the PDS refused it (or its body was gone); sent again only when the reader asks. */
   refused: number;
 }
 
@@ -442,12 +492,6 @@ export async function runSnapshotSync(
   }
 
   try {
-    // A pass's first hop tries again what the last pass's PDS refused.
-    if (seq === 0) {
-      await env.DB.prepare('DELETE FROM spaces_snapshot_state WHERE user_did = ? AND refused = 1')
-        .bind(did)
-        .run();
-    }
     // Loaded here, not at the top: routes/settings imports the spaces modules.
     const { getUserSettings } = await import('../../routes/settings');
     if ((await getUserSettings(env, did)).backing.provider !== 'skyreader') {

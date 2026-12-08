@@ -33,6 +33,7 @@ import {
   PCKT_SCOPES,
   OFFPRINT_SCOPES,
   ALL_POSSIBLE_SCOPES,
+  SAVED_SPACE_REQUEST_SCOPE,
   SAVED_SPACE_SCOPE,
   SPACE_SCOPES,
   buildRequestedScopes,
@@ -470,6 +471,22 @@ async function buildAuthorizationUrl(
       dropped.push(...spaces);
       par = await pushAuthorizationRequest(requestedScopes);
     };
+    if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
+      // A refusal of the saved-space first goes back to what sign-in asked for
+      // before article text, saves alone: an auth server that won't take the
+      // second collection mustn't cost the reader the saves.
+      const asked = requestedScopes.split(' ');
+      if (
+        namedSpaces(par.errorText).includes(SAVED_SPACE_REQUEST_SCOPE) &&
+        asked.includes(SAVED_SPACE_REQUEST_SCOPE)
+      ) {
+        console.warn('PAR rejected the scope, asking for saves alone:', refusal(par));
+        requestedScopes = asked
+          .map((s) => (s === SAVED_SPACE_REQUEST_SCOPE ? SAVED_SPACE_SCOPE : s))
+          .join(' ');
+        par = await pushAuthorizationRequest(requestedScopes);
+      }
+    }
     if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
       const named = namedSpaces(par.errorText);
       if (named.length > 0 && named.length < DROPPABLE_SPACE_SCOPES.length) await dropSpace(named);

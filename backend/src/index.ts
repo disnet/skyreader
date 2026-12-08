@@ -151,6 +151,7 @@ import { refreshBskySourcesIfDue } from './services/bsky-sources';
 import { purgeFollowLinks } from './services/follow-links-store';
 import {
   handleSpacesBackfill,
+  handleSnapshotsSpace,
   handleSpacesCredentialRead,
   handleSpacesSavedDiff,
   handleHighlightsSpace,
@@ -931,6 +932,11 @@ async function route(
 
     // atproto Spaces: the reader's highlights in their private space (the
     // Settings row) — GET reports it, POST asks for a pass now.
+    case url.pathname === '/api/spaces/snapshots' && request.method === 'POST':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSnapshotsSpace(env, session);
+      break;
+
     case url.pathname === '/api/spaces/highlights' &&
       (request.method === 'GET' || request.method === 'POST'):
       if (!session) return unauthorizedResponse(headers);
