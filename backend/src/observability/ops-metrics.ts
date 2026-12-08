@@ -238,9 +238,10 @@ export const DOCUMENT_CAP_SATURATION_ALERT_STREAK = 10;
  *   - `behind`: it read until the poll window or the apply cap ran out, so it is
  *     working through a backlog. Also a document drain that went quiet without
  *     proving the stream current (filtered, or its cursor still far from now).
- *   - `silent`: (documents only) an unfiltered cycle drained, or read its whole
- *     window, without a single commit past the cursor. With the whole network's documents on the socket, that is
- *     Jetstream not delivering. The lag clock runs.
+ *   - `silent`: it drained, or read its whole window, with nothing past the cursor:
+ *     on the document stream an unfiltered cycle with no commit past it, on the
+ *     subscriptions stream not even an identity frame. Either socket carries the
+ *     whole network's frames, so that is Jetstream not delivering. The lag clock runs.
  *   - `caught-up`: it drained, which marks the stream current, so this should not
  *     sit next to a lag alert; if it does, the caught-up write itself failed.
  *   - `unknown`: no socket ran last cycle (it threw first, or there's no stats yet).
@@ -277,9 +278,9 @@ export function diagnoseStream(
     // filtered one, or an unfiltered one whose cursor is still well behind now.
     return current === false ? 'behind' : 'caught-up';
   }
-  // An unfiltered cycle far from now reads on to the poll timeout rather than stop
-  // on a quiet socket; nothing past its cursor in that window is still Jetstream
-  // not delivering.
+  // A cycle far from now (unfiltered documents, or subscriptions) reads on to the
+  // poll timeout rather than stop on a quiet socket; nothing past its cursor in
+  // that window is still Jetstream not delivering.
   if (exit === 'poll-timeout' && emptyDrain) return 'silent';
   if (exit === 'poll-timeout' || exit === 'apply-cap') return 'behind';
   return 'dropped';

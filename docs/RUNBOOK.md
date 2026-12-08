@@ -410,8 +410,8 @@ Recovery is silent by design — the admin's Firehose Lag tile goes green and
 - `silent`: the cycle drained, or read its whole poll window, with nothing past the
   stored cursor. On the document stream that's an unfiltered cycle with no commit
   past it; on the subscriptions stream, not even an identity frame (they arrive about
-  25 a second). With every author's documents on the socket,
-  that means Jetstream isn't delivering. See `documents_stream_lag_high`.
+  25 a second). Either way Jetstream isn't delivering: run **Is it Jetstream?**, and
+  for documents see `documents_stream_lag_high`.
 - `caught-up`: the last cycle drained, which marks the stream current, so this
   shouldn't arrive with a lag alert. If it does, the caught-up write failed; look for
   `Error recording ... caught-up time` in the logs.
@@ -422,9 +422,9 @@ The subscriptions socket filters only by collection, so every account's identity
 and account frames ride it and its cursor follows them. It stops on 2s without a
 commit only when that cursor is within 5 minutes of now (`replayNearNow`); further
 back the quiet is Jetstream pausing mid-replay, and the cycle reads on to
-`poll-timeout`. Only an idle stop marks the stream current. A cycle that ends far
-from now with nothing past its cursor, or whose instance never opens, closes or
-errors, moves the stream to the next instance in `JETSTREAM_HOSTS`, 5s earlier,
+`poll-timeout`. Only an idle stop with something past the cursor marks the stream
+current. A cycle that ends far from now with nothing past its cursor, or whose
+instance never opens, closes or errors with the cursor unmoved, moves the stream to the next instance in `JETSTREAM_HOSTS`, 5s earlier,
 exactly as the document stream does (see `documents_stream_lag_high`); that logs
 `subscriptions_jetstream_switched`, and `subscriptionsHost` in `jetstream_poll` says
 which instance a cycle read. Before this, a cursor parked before a hole in an

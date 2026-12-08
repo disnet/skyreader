@@ -222,9 +222,9 @@ const CURSOR_KEY = {
 // list can never skip events at some other timestamp.
 const DOCUMENTS_DONE_KEY = 'cursor_documents_done';
 
-// When each stream was last *confirmed current* — a cycle that opened the socket
-// and then went IDLE_TIMEOUT_MS without a commit, which is Jetstream saying it has
-// nothing more for us.
+// When each stream was last *confirmed current* — a cycle that opened the socket,
+// read up to near now, and then went IDLE_TIMEOUT_MS without a commit, which is
+// Jetstream saying it has nothing more for us.
 const CAUGHT_UP_KEY = {
   subscriptions: 'caughtup_subscriptions',
   documents: 'caughtup_documents',
@@ -913,11 +913,15 @@ class JetstreamPollerBase implements DurableObject {
     wsUrl.searchParams.append('wantedCollections', GRAPH_SUBSCRIPTION_COLLECTION);
 
     let lastCursor: string;
+    // The cursor a fresh start begins from (now), so a first cycle that can't reach
+    // its instance still counts as one that failed (`jetstreamHostFailed`).
+    let startCursor = cursor;
     if (cursor) {
       wsUrl.searchParams.set('cursor', cursor);
       lastCursor = cursor;
     } else {
       lastCursor = (Date.now() * 1000).toString();
+      startCursor = lastCursor;
     }
 
     return new Promise((resolve) => {
@@ -986,8 +990,7 @@ class JetstreamPollerBase implements DurableObject {
           now: Date.now(),
         });
         const switchHost =
-          stalled ||
-          jetstreamHostFailed({ opened, exit, startCursor: cursor, endCursor: lastCursor });
+          stalled || jetstreamHostFailed({ opened, exit, startCursor, endCursor: lastCursor });
         const next = nextJetstreamHost({
           switchHost,
           hostIndex,
@@ -1010,17 +1013,12 @@ class JetstreamPollerBase implements DurableObject {
         // `opened` matters as much as the exit reason: the idle check starts
         // running before the socket connects, so a Jetstream that never answers
         // would otherwise idle out and be recorded as "caught up". Once open, the
-        // idle check only stops near now, so an idle exit is a real drain.
-        if (opened && exit === 'idle') await this.markCaughtUp('subscriptions');
-        resolve({
-          processed,
-          errors,
-          exit,
-          opened,
-          host,
-          // Nothing at all past the cursor: Jetstream isn't delivering (`silent`).
-          emptyDrain: opened && !!cursor && lastCursor === cursor,
-        });
+        // idle check only stops near now, so an idle exit is a real drain, unless
+        // nothing at all arrived: identity frames come about 25 a second, so that is
+        // Jetstream not delivering (`silent`), and the lag clock should run.
+        const emptyDrain = opened && !!cursor && lastCursor === cursor;
+        if (opened && exit === 'idle' && !emptyDrain) await this.markCaughtUp('subscriptions');
+        resolve({ processed, errors, exit, opened, host, emptyDrain });
       };
 
       try {
