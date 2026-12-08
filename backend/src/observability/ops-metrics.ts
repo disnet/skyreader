@@ -195,7 +195,7 @@ export async function readSystemStatus<T>(
 interface PollerStatusResponse {
   lag?: { subscriptionsMs?: number | null; documentsMs?: number | null };
   lastStats?: {
-    subscriptions?: SocketOutcome & { processed?: number; errors?: number };
+    subscriptions?: SocketOutcome & { processed?: number; errors?: number; emptyDrain?: boolean };
     documents?: SocketOutcome & {
       processed?: number;
       errors?: number;

@@ -2,12 +2,16 @@ import { describe, it, expect } from 'vitest';
 import {
   cursorAdvanceMs,
   documentCycleStalled,
-  documentHostFailed,
+  jetstreamHostFailed,
   documentDrainProvesCurrent,
   documentIdleMayEnd,
   nextDocumentCycleUnfiltered,
   DOCUMENT_FRESH_CURSOR_MS,
   isPastCursor,
+  nextJetstreamHost,
+  replayNearNow,
+  subscriptionCycleStalled,
+  JETSTREAM_HOSTS,
   rewindCursor,
   streamLagMs,
 } from '../src/durable-objects/jetstream-poller';
@@ -200,17 +204,93 @@ describe('documentCycleStalled', () => {
   });
 });
 
-describe('documentHostFailed', () => {
+describe('jetstreamHostFailed', () => {
   const failed = { opened: false, exit: 'idle' as const, startCursor: '5', endCursor: '5' };
   it('is an instance that never opened, or closed or errored, with the cursor unmoved', () => {
-    expect(documentHostFailed(failed)).toBe(true);
-    expect(documentHostFailed({ ...failed, opened: true, exit: 'closed' })).toBe(true);
-    expect(documentHostFailed({ ...failed, opened: true, exit: 'socket-error' })).toBe(true);
+    expect(jetstreamHostFailed(failed)).toBe(true);
+    expect(jetstreamHostFailed({ ...failed, opened: true, exit: 'closed' })).toBe(true);
+    expect(jetstreamHostFailed({ ...failed, opened: true, exit: 'socket-error' })).toBe(true);
   });
   it('is not one that moved the cursor, or ended quietly or on time', () => {
-    expect(documentHostFailed({ ...failed, opened: true, endCursor: '9' })).toBe(false);
-    expect(documentHostFailed({ ...failed, opened: true })).toBe(false);
-    expect(documentHostFailed({ ...failed, opened: true, exit: 'poll-timeout' })).toBe(false);
+    expect(jetstreamHostFailed({ ...failed, opened: true, endCursor: '9' })).toBe(false);
+    expect(jetstreamHostFailed({ ...failed, opened: true })).toBe(false);
+    expect(jetstreamHostFailed({ ...failed, opened: true, exit: 'poll-timeout' })).toBe(false);
+  });
+});
+
+describe('subscriptionCycleStalled', () => {
+  // A cursor parked before a hole in Jetstream's record: the cycle opened, nothing
+  // arrived past it (the cursor follows identity frames too), and it is hours back.
+  const start = usAt(NOW - 3 * 3_600_000);
+  const stuck = {
+    opened: true,
+    exit: 'poll-timeout' as const,
+    startCursor: start,
+    endCursor: start,
+    now: NOW,
+  };
+
+  it('is a cycle far from now that read nothing past its cursor', () => {
+    expect(subscriptionCycleStalled(stuck)).toBe(true);
+    expect(subscriptionCycleStalled({ ...stuck, exit: 'idle' })).toBe(true);
+  });
+
+  it('is not one that moved, one near now, or one that never connected', () => {
+    expect(subscriptionCycleStalled({ ...stuck, endCursor: usAt(NOW - 3_000_000) })).toBe(false);
+    const fresh = usAt(NOW - 10_000);
+    expect(subscriptionCycleStalled({ ...stuck, startCursor: fresh, endCursor: fresh })).toBe(
+      false
+    );
+    expect(subscriptionCycleStalled({ ...stuck, opened: false })).toBe(false);
+    expect(subscriptionCycleStalled({ ...stuck, exit: 'closed' })).toBe(false);
+    expect(subscriptionCycleStalled({ ...stuck, startCursor: undefined })).toBe(false);
+  });
+});
+
+describe('replayNearNow', () => {
+  it('is a position within five minutes of now, or none at all', () => {
+    expect(replayNearNow((NOW - 1_000) * 1000, NOW)).toBe(true);
+    expect(replayNearNow((NOW - DOCUMENT_FRESH_CURSOR_MS - 1) * 1000, NOW)).toBe(false);
+    expect(replayNearNow(undefined, NOW)).toBe(true);
+  });
+});
+
+describe('nextJetstreamHost', () => {
+  const C = '1795000005000000';
+  it('stays put without a switch', () => {
+    expect(
+      nextJetstreamHost({ switchHost: false, hostIndex: 1, cursor: C, switchedCursor: null })
+    ).toEqual({
+      hostIndex: 1,
+      cursor: C,
+    });
+  });
+
+  it('moves to the next host, 5s back, wrapping round', () => {
+    expect(
+      nextJetstreamHost({ switchHost: true, hostIndex: 0, cursor: C, switchedCursor: null })
+    ).toEqual({
+      hostIndex: 1,
+      cursor: '1795000000000000',
+    });
+    expect(
+      nextJetstreamHost({
+        switchHost: true,
+        hostIndex: JETSTREAM_HOSTS.length - 1,
+        cursor: C,
+        switchedCursor: null,
+      }).hostIndex
+    ).toBe(0);
+  });
+
+  // A run of switches from the cursor the last one left must not walk it back.
+  it('rewinds once across a run of switches', () => {
+    expect(
+      nextJetstreamHost({ switchHost: true, hostIndex: 1, cursor: C, switchedCursor: C })
+    ).toEqual({
+      hostIndex: 2,
+      cursor: C,
+    });
   });
 });
 
