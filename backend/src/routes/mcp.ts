@@ -118,6 +118,14 @@ function providerOptions(origin: string) {
   };
 }
 
+/** Loopback hosts, as the provider counts them (RFC 8252 §7.3): http is fine there. */
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (host === 'localhost' || host === '[::1]' || host === '::1') return true;
+  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  return ipv4 !== null && ipv4.slice(1).every((octet) => Number(octet) <= 255);
+}
+
 function providerFor(origin: string): OAuthProvider<Env> {
   let provider = providers.get(origin);
   if (!provider) {
@@ -143,6 +151,15 @@ export async function handleMcp(
   ctx: ExecutionContext
 ): Promise<Response> {
   const url = new URL(request.url);
+
+  // The provider only takes an https resource (or http on a loopback host, for
+  // wrangler dev), and throws building one for any other origin. A crawler or
+  // a stray link asking for http://api.skyreader.app/mcp gets sent to https
+  // instead; 308 keeps the method and body.
+  if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
+    url.protocol = 'https:';
+    return Response.redirect(url.toString(), 308);
+  }
 
   // Registration writes a client to KV with no credential at all, so it's
   // capped per IP, loosely: hosted AI apps register every reader who connects

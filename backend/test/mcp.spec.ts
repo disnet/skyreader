@@ -262,6 +262,27 @@ describe('MCP discovery', () => {
   });
 });
 
+describe('MCP over plain http', () => {
+  it('redirects to https rather than failing to build the provider', async () => {
+    const response = await call('http://api.skyreader.test/mcp?x=1', {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(response.status).toBe(308);
+    expect(response.headers.get('Location')).toBe(`${API}/mcp?x=1`);
+
+    const metadata = await call('http://api.skyreader.test/.well-known/oauth-authorization-server');
+    expect(metadata.status).toBe(308);
+    expect(metadata.headers.get('Location')).toBe(`${API}/.well-known/oauth-authorization-server`);
+  });
+
+  it('still answers http on a loopback host, for local dev', async () => {
+    const response = await call('http://127.0.0.1:8787/.well-known/oauth-protected-resource/mcp');
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as any).resource).toBe('http://127.0.0.1:8787/mcp');
+  });
+});
+
 describe('MCP authorize', () => {
   it('sends a signed-out reader through the usual sign-in, back to the same URL', async () => {
     const { url } = await authorizeUrl(await registerClient());
