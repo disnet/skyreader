@@ -9,6 +9,7 @@ import {
   clampClientUpdatedAt,
   encodeDeltaCursor,
   parseSince,
+  reportIfCursorStuck,
 } from '../utils/delta-cursor';
 
 const MAX_SQL_PARAMS = 90; // Conservative limit for D1 (empirically lower than SQLite's 999)
@@ -182,6 +183,11 @@ export async function handleGetReadPositions(request: Request, env: Env): Promis
     const nextSince = last
       ? encodeDeltaCursor(last.updated_at, last.id)
       : encodeDeltaCursor(since.updatedAt, since.id);
+    // Checked as the client will send it back: the encoded cursor, not the row.
+    if (hasMore) {
+      const sent = parseSince(nextSince);
+      if (sent) reportIfCursorStuck('reading-positions', since, sent);
+    }
 
     return new Response(JSON.stringify({ positions, cursor, nextSince, hasMore }), {
       headers: { 'Content-Type': 'application/json' },

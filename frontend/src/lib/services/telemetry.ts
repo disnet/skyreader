@@ -39,14 +39,21 @@ export type ClientErrorKind =
   | 'rejection'
   | 'preload_recovery_failed'
   | 'unread_count_drift'
-  | 'article_open_failed';
+  | 'article_open_failed'
+  | 'delta_page_cap'
+  | 'delta_cursor_stuck';
 
 /**
  * Kinds that bypass sampling: the app told us it tried to recover from a bad
  * deploy and failed. That's the one report where a 90% chance of silence is
  * unacceptable, and by construction it can only happen once per page.
  */
-const ALWAYS_SEND: ReadonlySet<ClientErrorKind> = new Set(['preload_recovery_failed']);
+const ALWAYS_SEND: ReadonlySet<ClientErrorKind> = new Set([
+  'preload_recovery_failed',
+  // A full delta page that kept its cursor is a bug by definition, at most once
+  // per load (the same report dedupes), and the loop it causes is silent.
+  'delta_cursor_stuck',
+]);
 
 let sent = 0;
 const seen = new Set<string>();

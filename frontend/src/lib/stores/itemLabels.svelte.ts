@@ -1,5 +1,6 @@
 import { api } from '$lib/services/api';
 import { db, getMetadata, setMetadata } from '$lib/services/db';
+import { reportClientError } from '$lib/services/telemetry';
 import { safePut, safeBulkPut } from '$lib/services/safeDb.svelte';
 import {
   planReadDelta,
@@ -607,7 +608,15 @@ function createItemLabelsStore() {
       if (next === null && typeof readPositionsCursor === 'number') {
         next = advanceCursor(readPositionsCursor, cursor);
       }
-      if (next === null || next === readPositionsCursor) return;
+      if (next === null || next === readPositionsCursor) {
+        if (hasMore && next !== null) {
+          reportClientError(
+            'delta_cursor_stuck',
+            new Error('read delta: a full page kept its cursor')
+          );
+        }
+        return;
+      }
 
       readPositionsCursor = next;
       try {

@@ -70,6 +70,9 @@ vi.mock('$lib/services/sync-queue', () => ({
   syncQueue: { enqueue: vi.fn(async () => {}), pendingSavedRkeys },
 }));
 
+const reportClientError = vi.fn();
+vi.mock('$lib/services/telemetry', () => ({ reportClientError }));
+
 vi.mock('$lib/services/extract', () => ({ extractArticle: vi.fn() }));
 vi.mock('./savedSearch.svelte', () => ({
   savedSearchStore: { invalidate: vi.fn(), upsert: vi.fn(), remove: vi.fn() },
@@ -147,6 +150,8 @@ describe('in-place edits to an already-cached save', () => {
     expect(savesStore.articles.find((a) => a.rkey === 'older')?.title).toBe('Full Title');
     expect(await savesStore.getContent('older')).toBe('new body');
     expect(metadataRows.get('savedUpdatesSinceV2')).toBe(1234);
+    // A pull that caught up reports nothing.
+    expect(reportClientError).not.toHaveBeenCalled();
   });
 
   it('skips an edit the cache already holds', async () => {
@@ -227,6 +232,7 @@ describe('in-place edits to an already-cached save', () => {
 
     // Asking again from the same mark would only get the same page back.
     expect(api.getSavedUpdates).toHaveBeenCalledTimes(1);
+    expect(reportClientError).toHaveBeenCalledWith('delta_cursor_stuck', expect.any(Error));
   });
 
   it('does not resurrect a save removed while updates were in flight', async () => {
@@ -300,6 +306,8 @@ describe('saves the list refresh never sent', () => {
 
     // Every page of the import lands, but only the first asked for its text.
     expect(api.getSavedUpdates).toHaveBeenCalledTimes(25);
+    // Running out of pages with more still to come is reported.
+    expect(reportClientError).toHaveBeenCalledWith('delta_page_cap', expect.any(Error));
     expect(savedRows.has('import25')).toBe(true);
     expect(api.getSavedBodies).toHaveBeenCalledTimes(1);
   });
