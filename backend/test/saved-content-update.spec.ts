@@ -188,10 +188,13 @@ describe('POST /api/saved — updateContent upgrade of an existing save', () => 
 describe('GET /api/saved/updates — in-place edits the list refresh cannot see', () => {
   beforeEach(() => reset());
 
-  function getUpdates(since: number) {
-    return new IncomingRequest(`http://localhost/api/saved/updates?since=${since}`, {
-      headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
-    });
+  function getUpdates(since: number | string) {
+    return new IncomingRequest(
+      `http://localhost/api/saved/updates?since=${encodeURIComponent(String(since))}`,
+      {
+        headers: { Cookie: `session_id=${SESSION}`, Origin: env.FRONTEND_URL },
+      }
+    );
   }
 
   it('stamps updated_at on a content upgrade and returns the row after it', async () => {
@@ -233,6 +236,63 @@ describe('GET /api/saved/updates — in-place edits the list refresh cannot see'
     // Once the edit is older than the margin it drops out.
     const later = await call(getUpdates(row.updated_at));
     expect(later.body.articles).toEqual([]);
+  });
+
+  it('moves past a millisecond shared by more than a page of rows', async () => {
+    // nativeRecordUris and migration 0137 stamp a whole Saved list alike.
+    const STAMP = 1_796_627_209_000;
+    const stmts = [];
+    for (let i = 0; i < 250; i++) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO saved_articles (user_did, rkey, url, saved_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(DID, `r${String(i).padStart(12, '0')}`, `https://example.com/${i}`, 1, 1, STAMP)
+      );
+    }
+    // And one later edit, so there's something after the shared stamp.
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, url, saved_at, created_at, updated_at)
+         VALUES (?, 'zzzzzzzzzzzzz', 'https://example.com/later', 1, 1, ?)`
+      ).bind(DID, STAMP + 5)
+    );
+    await env.DB.batch(stmts);
+
+    const first = await call(getUpdates(STAMP - 10));
+    expect(first.body.more).toBe(true);
+    expect(first.body.articles).toHaveLength(200);
+
+    const second = await call(getUpdates(first.body.next));
+    expect(second.body.more).toBe(false);
+    const rkeys = second.body.articles.map((a: any) => a.rkey);
+    expect(rkeys).toHaveLength(51);
+    expect(rkeys.at(-1)).toBe('zzzzzzzzzzzzz');
+    // Every row arrives once, in the two pages together.
+    const all = new Set([...first.body.articles.map((a: any) => a.rkey), ...rkeys]);
+    expect(all.size).toBe(251);
+  });
+
+  it('never moves the mark past the safety margin, even on a full page', async () => {
+    // A bulk stamp a moment ago: its writers may not all have committed yet.
+    const STAMP = Date.now() - 1_000;
+    const stmts = [];
+    for (let i = 0; i < 250; i++) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO saved_articles (user_did, rkey, url, saved_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(DID, `r${String(i).padStart(12, '0')}`, `https://example.com/${i}`, 1, 1, STAMP)
+      );
+    }
+    await env.DB.batch(stmts);
+
+    const res = await call(getUpdates(0));
+    expect(res.body.articles).toHaveLength(200);
+    // The pull ends for now, at a mark before the stamp, so the rest (and any
+    // late write) arrive on a later refresh.
+    expect(res.body.more).toBe(false);
+    expect(res.body.next).toBeLessThan(STAMP);
   });
 
   it('exposes updatedAt on the list endpoint', async () => {

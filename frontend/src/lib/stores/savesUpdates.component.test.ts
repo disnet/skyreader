@@ -217,6 +217,18 @@ describe('in-place edits to an already-cached save', () => {
     expect(metadataRows.get('savedUpdatesSinceV2')).toBe(500);
   });
 
+  // A server without the (stamp, id) cursor could answer this way for a
+  // millisecond shared by more than a page of rows.
+  it('stops when a full page leaves the mark where it was', async () => {
+    metadataRows.set('savedUpdatesSinceV2', 700);
+    api.getSavedUpdates.mockResolvedValue({ articles: [], next: 700, more: true });
+
+    await savesStore.load();
+
+    // Asking again from the same mark would only get the same page back.
+    expect(api.getSavedUpdates).toHaveBeenCalledTimes(1);
+  });
+
   it('does not resurrect a save removed while updates were in flight', async () => {
     api.getSavedBodies.mockImplementation(async () => {
       // The user unsaves it while its new body is downloading.
