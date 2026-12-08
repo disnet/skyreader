@@ -43,7 +43,6 @@
           "body": {
             "type": "blob",
             "accept": ["text/html"],
-            "maxSize": 5242880,
             "description": "The article as reader HTML: the extracted text and its markup, not the whole page."
           }
         }

@@ -128,7 +128,7 @@ scope for each space you need, naming its type, its key and its collections. To 
 space:app.skyreader.space.saved?skey=self&collection=app.skyreader.feed.saved&action=read
 ```
 
-To read their article text as well, add `&collection=app.skyreader.archive.snapshot`.
+Reads cover the whole space, whatever collections the scope names, so a grant to read saves reads their article text too.
 
 To read the feed list, or the highlights:
 

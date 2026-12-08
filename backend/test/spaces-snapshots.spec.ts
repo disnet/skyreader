@@ -41,6 +41,11 @@ function fakePds(opts: { refusePut?: string[]; refuseUpload?: boolean; blobLimit
   const calls = { put: 0, delete: 0, upload: 0 };
   const call: XrpcCall = async <T>(method: 'GET' | 'POST', endpoint: string, body?: unknown) => {
     if (endpoint.startsWith('com.atproto.space.getSpace')) return {} as T;
+    if (endpoint.startsWith('com.atproto.space.listRecords')) {
+      return {
+        records: [...records.keys()].map((rkey) => ({ collection: COLLECTION, rkey, cid: 'x' })),
+      } as T;
+    }
     const input = body as { collection: string; rkey: string; record: Record<string, unknown> };
     if (endpoint === 'com.atproto.space.putRecord') {
       expect(input.collection).toBe(COLLECTION);
@@ -55,10 +60,19 @@ function fakePds(opts: { refusePut?: string[]; refuseUpload?: boolean; blobLimit
     }
     if (endpoint === 'com.atproto.space.deleteRecord') {
       calls.delete++;
-      if (!records.delete(input.rkey)) throw new SpaceXrpcError('gone', 'RecordNotFound', 400);
+      if (!records.has(input.rkey)) throw new SpaceXrpcError('gone', 'RecordNotFound', 400);
+      remove(input.rkey);
       return undefined as T;
     }
     throw new Error(`unexpected ${method} ${endpoint}`);
+  };
+  /** Delete a record, and its blob once nothing names it, as the reference PDS does. */
+  const remove = (rkey: string) => {
+    const ref = (records.get(rkey)!.body as BlobRef).ref.$link;
+    records.delete(rkey);
+    if (![...records.values()].some((r) => (r.body as BlobRef).ref.$link === ref)) {
+      blobs.delete(ref);
+    }
   };
   const deps: SnapshotSyncDeps = {
     client: new SpacesClient(call),
@@ -72,7 +86,7 @@ function fakePds(opts: { refusePut?: string[]; refuseUpload?: boolean; blobLimit
       return { $type: 'blob', ref: { $link: cid }, mimeType: 'text/html', size: bytes.byteLength };
     },
   };
-  return { records, blobs, calls, deps };
+  return { records, blobs, calls, deps, remove };
 }
 
 let tid = 0;
@@ -369,6 +383,60 @@ describe('snapshot sync', () => {
     await pass(pds.deps);
     expect(pds.records.size).toBe(0);
     expect((await snapshotSpaceStatus(env, SESSION)).run!.lastError).toBe('backed');
+  });
+
+  it('writes again what another app deleted, uploading a blob the PDS dropped', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    const a = await capture('3laaaaaaaaaa2', '<p>same</p>', 1);
+    const pds = fakePds();
+    await pass(pds.deps);
+    pds.remove(a);
+    expect(pds.blobs.size).toBe(0);
+    // A new save with the same bytes, after the old record and its blob went.
+    await save('3laaaaaaaaaa3', 2000);
+    const b = await capture('3laaaaaaaaaa3', '<p>same</p>', 2);
+    await pass(pds.deps, 2_000_000);
+    expect([...pds.records.keys()].sort()).toEqual([a, b].sort());
+    expect(pds.calls.upload).toBe(2);
+    expect((await snapshotSpaceStatus(env, SESSION)).stored).toBe(2);
+  });
+
+  it('a blob the PDS no longer has is uploaded again, not refused for good', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await save('3laaaaaaaaaa3', 2000);
+    await capture('3laaaaaaaaaa2', '<p>same</p>', 1);
+    const pds = fakePds();
+    await pass(pds.deps);
+    // Gone from the PDS without Skyreader knowing (state still names the blob).
+    pds.blobs.clear();
+    const b = await capture('3laaaaaaaaaa3', '<p>same</p>', 2);
+    await requestSnapshotSync(env, DID, { now: 2_000_000, checked: true });
+    // Skip the first hop's look at the space, to reach the reuse path.
+    await env.DB.prepare('UPDATE spaces_snapshot_runs SET seq = 1 WHERE user_did = ?')
+      .bind(DID)
+      .run();
+    sent = sent.map((m) => ({ ...m, body: { ...m.body, seq: 1 } }));
+    await drain(pds.deps, 2_000_000);
+    expect(pds.records.has(b)).toBe(true);
+  });
+
+  it('bounds a hop whose puts are all refused', async () => {
+    for (let i = 0; i < 80; i++) {
+      const rkey = `3lddddddddd${'abcdefghijklmnopqrstuvwxyz234567'[i % 32]}${'234567'[Math.floor(i / 32)]}`;
+      await save(rkey, 1000 + i);
+      await capture(rkey, '<p>stub</p>', i);
+    }
+    const pds = fakePds();
+    let puts = 0;
+    pds.deps.client.putRecord = async () => {
+      puts++;
+      throw new SpaceXrpcError('bad record', 'InvalidRecord', 400);
+    };
+    await requestSnapshotSync(env, DID, { now: 1_000_000, checked: true });
+    const first = sent.shift()!;
+    await runSnapshotSync(env, first.body, 1_000_000, pds.deps);
+    // 150 points a hop at 3 a put: at most 50 tries, not all 80.
+    expect(puts).toBeLessThanOrEqual(50);
   });
 
   it('a device’s periodic ask never restarts a pass that stalled', async () => {

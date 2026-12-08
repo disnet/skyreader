@@ -7,10 +7,7 @@
       "key": "literal:self",
       "title": "Skyreader saves",
       "description": "A reader's private space for the articles they save in Skyreader, and the text captured from each: one per reader (space key 'self'), readable only by them and the apps they allow.",
-      "collections": [
-        "app.skyreader.feed.saved",
-        "app.skyreader.archive.snapshot"
-      ]
+      "collections": ["app.skyreader.feed.saved", "app.skyreader.archive.snapshot"]
     }
   }
 }

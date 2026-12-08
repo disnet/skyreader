@@ -14,7 +14,7 @@
 // A pass per reader, as a chain of queued `spaces.snapshots` hops (the chain
 // mechanics of spaces/highlights-sync.ts). Each hop works out the set the space
 // should hold, deletes the records Skyreader wrote that left it, and writes the
-// missing ones, paced well below the PDS's budgets: a quarter of the space
+// missing ones, paced well below the PDS's budgets: an eighth of the space
 // writes and half the daily blob uploads, which the reader's other apps share.
 // Two captures with the same bytes share one blob, which is uploaded once.
 //
@@ -285,10 +285,13 @@ export async function requestSnapshotSync(
     // A pass that hasn't begun yet will see this change anyway.
     if (live && run.seq === 0 && run.claimed_at === null) return { started: false };
     if (live) {
-      await env.DB.prepare('UPDATE spaces_snapshot_runs SET dirty = 1 WHERE user_did = ?')
+      // Unless the pass finished in between: then start the next one below.
+      const marked = await env.DB.prepare(
+        'UPDATE spaces_snapshot_runs SET dirty = 1 WHERE user_did = ? AND finished_at IS NULL'
+      )
         .bind(did)
         .run();
-      return { started: false };
+      if (marked.meta.changes) return { started: false };
     }
   }
   if (!checked && !(await anySessionMayKeep(env, did))) return { started: false };
@@ -512,6 +515,9 @@ export async function runSnapshotSync(
       }
       throw new Error(`saved space unavailable (${resolved.status})`);
     }
+    // A pass's first hop looks at what the space actually holds: records
+    // another app deleted, or a space recreated empty, are written again.
+    if (seq === 0) await forgetMissing(env, deps, did, resolved.space);
     const outcome = await reconcileHop(env, deps, hop, resolved.space, now);
     if (outcome.done) {
       await finish(env, hop, now, null);
@@ -562,6 +568,42 @@ async function liveDeps(env: Env, did: string): Promise<SnapshotSyncDeps | null>
       return typeof limit === 'number' && limit > 0 ? limit : DEFAULT_BLOB_LIMIT;
     },
   };
+}
+
+/**
+ * Drop the state of records Skyreader wrote that the space no longer lists, so
+ * this pass writes them again (and uploads their blob again: the PDS deleted it
+ * with the last record that named it). Reads are free. A listing cut short says
+ * nothing about what's missing, so it changes nothing.
+ */
+async function forgetMissing(
+  env: Env,
+  deps: SnapshotSyncDeps,
+  did: string,
+  space: string
+): Promise<void> {
+  const listing = await deps.client.listAllRecords(
+    { space, repo: did, collection: SNAPSHOT_COLLECTION },
+    50
+  );
+  if (listing.truncated) return;
+  const listed = new Set(listing.records.map((r) => r.rkey));
+  const state = await readState(env, did);
+  const gone = [...state.values()].filter((row) => !row.refused && !listed.has(row.rkey));
+  if (gone.length === 0) return;
+  log.info('spaces_snapshots_missing', { missing: gone.length });
+  for (let i = 0; i < gone.length; i += 50) {
+    await env.DB.batch(
+      gone
+        .slice(i, i + 50)
+        .map((row) =>
+          env.DB.prepare('DELETE FROM spaces_snapshot_state WHERE user_did = ? AND rkey = ?').bind(
+            did,
+            row.rkey
+          )
+        )
+    );
+  }
 }
 
 interface HopOutcome {
@@ -652,15 +694,18 @@ async function reconcileHop(
     if (points + PUT_POINTS > HOP_POINTS) return done(true);
     const expected = blobCidFromSha256(row.sha256);
     let blob = blobs.get(expected);
+    const reused = !!blob;
     if (!blob) {
       if (uploads >= HOP_UPLOADS) return done(true);
+      // A missing body costs a read and a write: counted like an upload, so a
+      // hop stays inside the invocation's subrequest limit.
+      uploads++;
       const object = await env.SAVED_FILES.get(row.r2_key);
       if (!object) {
         // Its body is gone from R2 (deleted with its save mid-pass): nothing to send.
         await markRefused(env, did, row, expected);
         continue;
       }
-      uploads++;
       try {
         blob = await deps.uploadBlob(await object.arrayBuffer());
       } catch (error) {
@@ -688,6 +733,15 @@ async function reconcileHop(
     } catch (error) {
       if (isSpaceRateLimited(error)) return done(true, outOfBudget() ?? 60);
       if (isSpaceNotFound(error)) evictSpaceCapability(did, SAVED_SPACE);
+      // A refused write may still be charged.
+      points += PUT_POINTS;
+      if ((error as { code?: unknown })?.code === 'BlobNotFound' && reused) {
+        // The PDS deleted the blob this reused (its records went elsewhere):
+        // upload it again, at this capture's turn in the next hop.
+        blobs.delete(blob.ref.$link);
+        i--;
+        continue;
+      }
       if (isRefusedForTheRecord(error)) {
         log.warn('spaces_snapshot_put_refused', serializeError(error));
         await markRefused(env, did, row, blob.ref.$link);
