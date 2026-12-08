@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
   cursorAdvanceMs,
+  documentCycleStalled,
   documentDrainProvesCurrent,
+  documentIdleMayEnd,
   nextDocumentCycleUnfiltered,
   DOCUMENT_FRESH_CURSOR_MS,
   isPastCursor,
+  rewindCursor,
   streamLagMs,
 } from '../src/durable-objects/jetstream-poller';
 
@@ -122,6 +125,85 @@ describe('documentDrainProvesCurrent', () => {
     expect(documentDrainProvesCurrent({ ...clean, exit: 'poll-timeout' })).toBe(false);
     expect(documentDrainProvesCurrent({ ...clean, opened: false })).toBe(false);
     expect(documentDrainProvesCurrent({ ...clean, handled: 19 })).toBe(false);
+  });
+});
+
+describe('documentIdleMayEnd', () => {
+  // 2026-12-07: a cursor parked just before a two-minute hole in Jetstream's own
+  // record replayed one event, then went quiet for ~2s while Jetstream crossed the
+  // hole. The idle check stopped there every cycle, so the cursor never moved.
+  it('keeps an unfiltered replay reading through a pause far from now', () => {
+    const hoursBack = NOW - 6 * 3_600_000;
+    expect(documentIdleMayEnd({ unfiltered: true, positionUs: hoursBack * 1000, now: NOW })).toBe(
+      false
+    );
+  });
+
+  it('lets an unfiltered socket stop once its frames are near now', () => {
+    const live = (NOW - 3_000) * 1000;
+    expect(documentIdleMayEnd({ unfiltered: true, positionUs: live, now: NOW })).toBe(true);
+    const edge = (NOW - DOCUMENT_FRESH_CURSOR_MS) * 1000;
+    expect(documentIdleMayEnd({ unfiltered: true, positionUs: edge, now: NOW })).toBe(true);
+  });
+
+  // A filtered socket's frames are only watched authors', so their age says
+  // nothing about where the replay is; and with no cursor the cycle starts live.
+  it('leaves filtered sockets and fresh starts to the plain idle check', () => {
+    const old = (NOW - 6 * 3_600_000) * 1000;
+    expect(documentIdleMayEnd({ unfiltered: false, positionUs: old, now: NOW })).toBe(true);
+    expect(documentIdleMayEnd({ unfiltered: true, positionUs: undefined, now: NOW })).toBe(true);
+  });
+});
+
+describe('documentCycleStalled', () => {
+  // The 2026-12-07 cycle: unfiltered, one event (the one at the cursor), the cursor
+  // where it started, and the newest frame hours back.
+  const start = usAt(NOW - 6 * 3_600_000);
+  const stuck = {
+    unfiltered: true,
+    opened: true,
+    exit: 'idle' as const,
+    capped: false,
+    received: 1,
+    handled: 1,
+    startCursor: start,
+    endCursor: start,
+    positionUs: Number(start) + 4_000_000,
+    now: NOW,
+  };
+
+  it('is a cycle Jetstream left far from now with the cursor unmoved', () => {
+    expect(documentCycleStalled(stuck)).toBe(true);
+    expect(documentCycleStalled({ ...stuck, exit: 'poll-timeout' })).toBe(true);
+  });
+
+  it('is not a cycle that moved, or one that reached now', () => {
+    expect(documentCycleStalled({ ...stuck, endCursor: usAt(NOW - 5 * 3_600_000) })).toBe(false);
+    expect(documentCycleStalled({ ...stuck, positionUs: (NOW - 1_000) * 1000 })).toBe(false);
+  });
+
+  // Stopped on our side, not Jetstream's.
+  it('is not a cycle that was capped, behind on handling, or never connected', () => {
+    expect(documentCycleStalled({ ...stuck, capped: true })).toBe(false);
+    expect(documentCycleStalled({ ...stuck, received: 40, handled: 1 })).toBe(false);
+    expect(documentCycleStalled({ ...stuck, opened: false })).toBe(false);
+    expect(documentCycleStalled({ ...stuck, exit: 'socket-error' })).toBe(false);
+    expect(documentCycleStalled({ ...stuck, exit: 'closed' })).toBe(false);
+  });
+
+  it('can only be told on an unfiltered cycle with a cursor', () => {
+    expect(documentCycleStalled({ ...stuck, unfiltered: false })).toBe(false);
+    expect(documentCycleStalled({ ...stuck, startCursor: undefined, endCursor: undefined })).toBe(
+      false
+    );
+  });
+});
+
+describe('rewindCursor', () => {
+  it('steps a cursor back, never below zero', () => {
+    expect(rewindCursor('1795000005000000', 5_000_000)).toBe('1795000000000000');
+    expect(rewindCursor('1000', 5_000_000)).toBe('0');
+    expect(rewindCursor('garbage', 5_000_000)).toBe('garbage');
   });
 });
 

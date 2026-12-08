@@ -83,6 +83,8 @@ interface DocumentPollStats extends SocketOutcome {
   current?: boolean;
   /** The cycle read every author's documents, to move a stuck cursor (`DOCUMENTS_UNFILTERED_KEY`). */
   unfiltered?: boolean;
+  /** The Jetstream instance the cycle read (see `DOCUMENT_JETSTREAM_HOSTS`). */
+  host?: string;
 }
 
 /**
@@ -331,6 +333,32 @@ export function documentDrainProvesCurrent(cycle: {
 }
 
 /**
+ * Whether a document socket that has gone quiet for {@link IDLE_TIMEOUT_MS} may stop
+ * reading: whether this is the end of the stream or a pause in the middle of a replay.
+ *
+ * A filtered socket can't tell the two apart (see {@link documentDrainProvesCurrent}),
+ * so it stops as before. An unfiltered one can: every account's identity and account
+ * frames ride it too, about 25 a second, so the newest frame's time says where the
+ * replay is. Stopping is only worth it where the drain could prove the stream current;
+ * anywhere further back the quiet is Jetstream pausing mid-replay, and the cycle keeps
+ * reading until the poll window ends.
+ *
+ * On 2026-12-07 jetstream2.us-east recorded nothing from about 16:22:10 to 16:24 UTC,
+ * and replaying across that hole stalls for about 2s. A cursor parked just before it
+ * replayed one event, went quiet past the idle check, and stopped with the cursor where
+ * it began, every cycle, for 8 hours in both environments.
+ */
+export function documentIdleMayEnd(cycle: {
+  unfiltered: boolean;
+  /** `time_us` of the newest frame of any kind, else the cycle's starting cursor. */
+  positionUs: number | undefined;
+  now: number;
+}): boolean {
+  if (!cycle.unfiltered || cycle.positionUs === undefined) return true;
+  return cycle.now - cycle.positionUs / 1000 <= DOCUMENT_FRESH_CURSOR_MS;
+}
+
+/**
  * Whether the next document cycle should subscribe without the author filter:
  * whenever the last one didn't prove the stream current.
  *
@@ -355,7 +383,71 @@ export function isPastCursor(cursor: string | undefined, timeUs: number | undefi
   return typeof timeUs === 'number' && timeUs > Number(cursor);
 }
 
-const JETSTREAM_ENDPOINT = 'wss://jetstream2.us-east.bsky.network/subscribe';
+/**
+ * The Jetstream instances the document stream reads, in the order it tries them.
+ * The two regions keep separate records, so a hole in one is usually not in the
+ * other: on 2026-12-07 both us-east instances had nothing from 16:22:10 to 16:24:46
+ * UTC, and both us-west ones replayed it straight through.
+ */
+export const DOCUMENT_JETSTREAM_HOSTS = [
+  'jetstream2.us-east.bsky.network',
+  'jetstream1.us-west.bsky.network',
+  'jetstream1.us-east.bsky.network',
+  'jetstream2.us-west.bsky.network',
+] as const;
+
+/**
+ * How far to step a cursor back when moving it to another instance. Each instance
+ * stamps `time_us` when it receives an event, so the same commit's time differs
+ * between them (by up to ~0.7s across regions, measured 2026-12-08). Replaying a few
+ * seconds twice costs nothing; applying an event is idempotent.
+ */
+export const JETSTREAM_SWITCH_REWIND_US = 5_000_000;
+
+/**
+ * Whether a document cycle stalled: Jetstream stopped delivering partway through a
+ * replay, far from now, so the cursor ended where it started with nothing left
+ * undone on our side. The next cycle then reads from the next instance in
+ * {@link DOCUMENT_JETSTREAM_HOSTS}.
+ *
+ * Only an unfiltered cycle can tell (its newest frame says where the replay is; see
+ * {@link documentIdleMayEnd}). A capped cycle, one with delivered work still queued,
+ * or one that never connected stopped for its own reasons.
+ */
+export function documentCycleStalled(cycle: {
+  unfiltered: boolean;
+  opened: boolean;
+  exit: PollExit;
+  capped: boolean;
+  received: number;
+  handled: number;
+  /** The cursor the cycle started from. */
+  startCursor: string | undefined;
+  /** The drain's cursor at close. */
+  endCursor: string | undefined;
+  /** `time_us` of the newest frame of any kind, else the starting cursor. */
+  positionUs: number | undefined;
+  now: number;
+}): boolean {
+  if (!cycle.unfiltered || !cycle.opened || cycle.capped) return false;
+  if (cycle.exit !== 'idle' && cycle.exit !== 'poll-timeout') return false;
+  if (cycle.handled < cycle.received) return false;
+  if (!cycle.startCursor || cycle.endCursor !== cycle.startCursor) return false;
+  return !documentIdleMayEnd({
+    unfiltered: true,
+    positionUs: cycle.positionUs,
+    now: cycle.now,
+  });
+}
+
+/** A cursor stepped back by `us`, for reading it on another instance. */
+export function rewindCursor(cursor: string, us: number): string {
+  const n = Number(cursor);
+  return Number.isFinite(n) ? String(Math.max(0, n - us)) : cursor;
+}
+
+/** Index into {@link DOCUMENT_JETSTREAM_HOSTS} of the instance the document stream reads. */
+const DOCUMENTS_HOST_KEY = 'documents_host';
 
 /**
  * The document stream's connect-time subscription: both document collections, the
@@ -375,9 +467,9 @@ const JETSTREAM_ENDPOINT = 'wss://jetstream2.us-east.bsky.network/subscribe';
 export function buildDocumentSubscribeUrl(
   dids: string[],
   cursor?: string,
-  options: { unfiltered?: boolean } = {}
+  options: { unfiltered?: boolean; host?: string } = {}
 ): { url: string; viaFrame: boolean } {
-  const wsUrl = new URL(JETSTREAM_ENDPOINT);
+  const wsUrl = new URL(`wss://${options.host ?? DOCUMENT_JETSTREAM_HOSTS[0]}/subscribe`);
   wsUrl.searchParams.append('wantedCollections', DOCUMENT_COLLECTION);
   wsUrl.searchParams.append('wantedCollections', READER_COLLECTION);
   if (cursor) wsUrl.searchParams.set('cursor', cursor);
@@ -621,6 +713,7 @@ class JetstreamPollerBase implements DurableObject {
         documentsOpened: stats.documents.opened ?? null,
         documentsReceived: stats.documents.received ?? null,
         documentsUnfiltered: stats.documents.unfiltered ?? null,
+        documentsHost: stats.documents.host ?? null,
         documentsHandled: stats.documents.handled ?? null,
         documentsAdvancedMs: stats.documents.advancedMs ?? null,
         documentsSlowestHandleMs: stats.documents.slowestHandleMs ?? null,
@@ -911,7 +1004,11 @@ class JetstreamPollerBase implements DurableObject {
     );
     const doneAtCursor = cursor && done?.cursor === cursor ? done.keys : [];
     const unfiltered = (await this.state.storage.get<boolean>(DOCUMENTS_UNFILTERED_KEY)) ?? false;
-    const { url, viaFrame } = buildDocumentSubscribeUrl(dids, cursor, { unfiltered });
+    const hostIndex =
+      ((await this.state.storage.get<number>(DOCUMENTS_HOST_KEY)) ?? 0) %
+      DOCUMENT_JETSTREAM_HOSTS.length;
+    const host = DOCUMENT_JETSTREAM_HOSTS[hostIndex];
+    const { url, viaFrame } = buildDocumentSubscribeUrl(dids, cursor, { unfiltered, host });
     const priorStreak = (await this.state.storage.get<number>(CAP_STREAK_KEY)) ?? 0;
 
     return new Promise<DocumentPollStats>((resolve) => {
@@ -922,6 +1019,8 @@ class JetstreamPollerBase implements DurableObject {
       let handled = 0;
       let slowestHandleMs = 0;
       let readPastCursor = !cursor;
+      // Where the replay is: the newest frame of any kind (see `documentIdleMayEnd`).
+      let positionUs = cursor ? Number(cursor) : undefined;
       // Owns the cap, the error count and the cursor — which it only ever advances
       // past an event it finished, so a capped cycle resumes at the first event it
       // skipped rather than stepping over the rest of the burst.
@@ -941,6 +1040,7 @@ class JetstreamPollerBase implements DurableObject {
         slowestHandleMs,
         emptyDrain: unfiltered && !readPastCursor,
         unfiltered,
+        host,
       });
       // Jetstream delivers faster than D1 accepts writes, so handling has to be
       // serialized: concurrent handlers would both race the cap and reorder two
@@ -966,7 +1066,11 @@ class JetstreamPollerBase implements DurableObject {
 
       const pollTimeout = setTimeout(() => cleanupWithCatch('poll-timeout'), POLL_TIMEOUT_MS);
       const idleCheck = setInterval(() => {
-        if (Date.now() - lastEventTime > IDLE_TIMEOUT_MS) cleanupWithCatch('idle');
+        if (Date.now() - lastEventTime <= IDLE_TIMEOUT_MS) return;
+        // Before `open` there is no position to read, and a socket that never
+        // answers should still stop here (`opened: false`).
+        if (opened && !documentIdleMayEnd({ unfiltered, positionUs, now: Date.now() })) return;
+        cleanupWithCatch('idle');
       }, 500);
 
       let ws: WebSocket | null = null;
@@ -1011,12 +1115,43 @@ class JetstreamPollerBase implements DurableObject {
           now: Date.now(),
         });
 
+        // Jetstream stopped partway through the replay: read the next cycle from
+        // another instance, a few seconds back, since its times differ slightly.
+        const stalled = documentCycleStalled({
+          unfiltered,
+          opened,
+          exit,
+          capped: drain.capped,
+          received: receivedAtClose,
+          handled,
+          startCursor: cursor,
+          endCursor: drain.cursor,
+          positionUs,
+          now: Date.now(),
+        });
+        const nextHostIndex = stalled
+          ? (hostIndex + 1) % DOCUMENT_JETSTREAM_HOSTS.length
+          : hostIndex;
+        const nextCursor =
+          stalled && drain.cursor
+            ? rewindCursor(drain.cursor, JETSTREAM_SWITCH_REWIND_US)
+            : drain.cursor;
+        if (stalled) {
+          log.warn('documents_jetstream_switched', {
+            from: host,
+            to: DOCUMENT_JETSTREAM_HOSTS[nextHostIndex],
+            exit,
+            positionAgeMs: positionUs === undefined ? null : Date.now() - positionUs / 1000,
+          });
+        }
+
         const capStreak = drain.capped ? priorStreak + 1 : 0;
         await this.state.storage.put({
-          [CURSOR_KEY.documents]: drain.cursor,
-          [DOCUMENTS_DONE_KEY]: { cursor: drain.cursor, keys: drain.doneAtCursor },
+          [CURSOR_KEY.documents]: nextCursor,
+          [DOCUMENTS_DONE_KEY]: { cursor: nextCursor, keys: stalled ? [] : drain.doneAtCursor },
           [CAP_STREAK_KEY]: capStreak,
           [DOCUMENTS_UNFILTERED_KEY]: nextDocumentCycleUnfiltered({ provedCurrent }),
+          [DOCUMENTS_HOST_KEY]: nextHostIndex,
         });
 
         if (provedCurrent) {
@@ -1097,6 +1232,9 @@ class JetstreamPollerBase implements DurableObject {
             // Unparseable frame: nothing to apply and nothing to advance past.
             console.error('[JetstreamPoller] documents: unparseable frame');
             return;
+          }
+          if (typeof data.time_us === 'number' && data.time_us > (positionUs ?? 0)) {
+            positionUs = data.time_us;
           }
           if (data.kind === 'commit') {
             lastEventTime = Date.now();

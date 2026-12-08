@@ -407,9 +407,9 @@ Recovery is silent by design — the admin's Firehose Lag tile goes green and
   draining a backlog. Watch the number fall.
 - `dropped`: it opened and then got closed or errored. Usually Jetstream again, but
   check `jetstream_poll` for errors.
-- `silent` (document stream only): an unfiltered cycle drained without a single
-  commit past the stored cursor. With every author's documents on the socket, that
-  means Jetstream isn't delivering. See `documents_stream_lag_high`.
+- `silent` (document stream only): an unfiltered cycle drained near now without a
+  single commit past the stored cursor. With every author's documents on the socket,
+  that means Jetstream isn't delivering. See `documents_stream_lag_high`.
 - `caught-up`: the last cycle drained, which marks the stream current, so this
   shouldn't arrive with a lag alert. If it does, the caught-up write failed; look for
   `Error recording ... caught-up time` in the logs.
@@ -487,10 +487,28 @@ stream current when it drains idle with its cursor within 5 minutes of now
 state the two alternate, on staging as on production, and a backlog keeps every
 cycle unfiltered until it's gone (about 55 minutes of stream per 8s window). So
 `silent` (an unfiltered cycle with nothing past its cursor) means Jetstream isn't
-delivering: run **Is it Jetstream?**. `behind` with `exit: idle` is a drain that went
-quiet before reaching now; watch `documentsAdvancedMs`. Nothing is lost while
+delivering: run **Is it Jetstream?**. `behind` with `exit: idle` is a filtered drain
+that went quiet; watch `documentsAdvancedMs`. Nothing is lost while
 Jetstream still holds the gap (about 36h); past that the start of the gap is gone
 from the stream, and the cron's reconcile relists authors to fill it in.
+
+An unfiltered cycle also stops on a quiet socket only near now
+(`documentIdleMayEnd`). Every account's identity and account frames ride it, about
+25 a second, so the newest frame's time says where the replay is; while that is more
+than 5 minutes back, 2s of quiet is Jetstream pausing mid-replay and the cycle reads
+on to `poll-timeout`. On 2026-12-07 jetstream2.us-east recorded nothing from about
+16:22:10 to 16:24 UTC, and replaying across that hole goes quiet for about 2s. A
+cursor parked just before it replayed one event and stopped idle every cycle, for 8
+hours in both environments (`documentsReceived: 1`, `documentsAdvancedMs: 0`,
+diagnosed `silent`), until a replay happened to cross it in under 2s. Crossing it
+took anywhere from 2s to 14s, and jetstream1.us-east has the same hole, so reading
+longer isn't enough on its own. When an unfiltered cycle ends with its cursor unmoved,
+nothing of ours left undone, and its newest frame still far from now, the next cycle
+reads from the next instance in `DOCUMENT_JETSTREAM_HOSTS` (us-east, then us-west,
+alternating), with the cursor 5s earlier because each instance stamps its own times.
+That logs `documents_jetstream_switched`, and `documentsHost` in `jetstream_poll` says
+which instance a cycle read. The stream stays on the new instance until it stalls too.
+A run of switches means Jetstream itself is in trouble: run **Is it Jetstream?**.
 
 **Check:** the event's `diagnosis` tag first, read exactly as for
 `firehose_lag_high` above (`unreachable` means Jetstream, so run **Is it
