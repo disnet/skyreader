@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   cursorAdvanceMs,
   documentCycleStalled,
+  documentHostFailed,
   documentDrainProvesCurrent,
   documentIdleMayEnd,
   nextDocumentCycleUnfiltered,
@@ -196,6 +197,20 @@ describe('documentCycleStalled', () => {
     expect(documentCycleStalled({ ...stuck, startCursor: undefined, endCursor: undefined })).toBe(
       false
     );
+  });
+});
+
+describe('documentHostFailed', () => {
+  const failed = { opened: false, exit: 'idle' as const, startCursor: '5', endCursor: '5' };
+  it('is an instance that never opened, or closed or errored, with the cursor unmoved', () => {
+    expect(documentHostFailed(failed)).toBe(true);
+    expect(documentHostFailed({ ...failed, opened: true, exit: 'closed' })).toBe(true);
+    expect(documentHostFailed({ ...failed, opened: true, exit: 'socket-error' })).toBe(true);
+  });
+  it('is not one that moved the cursor, or ended quietly or on time', () => {
+    expect(documentHostFailed({ ...failed, opened: true, endCursor: '9' })).toBe(false);
+    expect(documentHostFailed({ ...failed, opened: true })).toBe(false);
+    expect(documentHostFailed({ ...failed, opened: true, exit: 'poll-timeout' })).toBe(false);
   });
 });
 

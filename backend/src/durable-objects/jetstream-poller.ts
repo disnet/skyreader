@@ -440,6 +440,21 @@ export function documentCycleStalled(cycle: {
   });
 }
 
+/**
+ * Whether the instance a document cycle read failed it outright: the socket never
+ * opened, or closed or errored, with the cursor no further on. The next cycle then
+ * tries the next instance too, so a fallback that dies doesn't hold the stream.
+ */
+export function documentHostFailed(cycle: {
+  opened: boolean;
+  exit: PollExit;
+  startCursor: string | undefined;
+  endCursor: string | undefined;
+}): boolean {
+  if (cycle.endCursor !== cycle.startCursor) return false;
+  return !cycle.opened || cycle.exit === 'closed' || cycle.exit === 'socket-error';
+}
+
 /** A cursor stepped back by `us`, for reading it on another instance. */
 export function rewindCursor(cursor: string, us: number): string {
   const n = Number(cursor);
@@ -448,6 +463,13 @@ export function rewindCursor(cursor: string, us: number): string {
 
 /** Index into {@link DOCUMENT_JETSTREAM_HOSTS} of the instance the document stream reads. */
 const DOCUMENTS_HOST_KEY = 'documents_host';
+
+/**
+ * The cursor the last switch of instance left behind (already rewound). A cycle that
+ * starts there and switches again keeps it rather than stepping back another 5s, so
+ * a run of switches can't walk the cursor backwards.
+ */
+const DOCUMENTS_SWITCHED_CURSOR_KEY = 'documents_switched_cursor';
 
 /**
  * The document stream's connect-time subscription: both document collections, the
@@ -1008,6 +1030,9 @@ class JetstreamPollerBase implements DurableObject {
       ((await this.state.storage.get<number>(DOCUMENTS_HOST_KEY)) ?? 0) %
       DOCUMENT_JETSTREAM_HOSTS.length;
     const host = DOCUMENT_JETSTREAM_HOSTS[hostIndex];
+    const switchedCursor = await this.state.storage.get<string | null>(
+      DOCUMENTS_SWITCHED_CURSOR_KEY
+    );
     const { url, viaFrame } = buildDocumentSubscribeUrl(dids, cursor, { unfiltered, host });
     const priorStreak = (await this.state.storage.get<number>(CAP_STREAK_KEY)) ?? 0;
 
@@ -1129,17 +1154,22 @@ class JetstreamPollerBase implements DurableObject {
           positionUs,
           now: Date.now(),
         });
-        const nextHostIndex = stalled
+        // So does one that couldn't reach it at all.
+        const switchHost =
+          stalled ||
+          documentHostFailed({ opened, exit, startCursor: cursor, endCursor: drain.cursor });
+        const nextHostIndex = switchHost
           ? (hostIndex + 1) % DOCUMENT_JETSTREAM_HOSTS.length
           : hostIndex;
         const nextCursor =
-          stalled && drain.cursor
+          switchHost && drain.cursor && drain.cursor !== switchedCursor
             ? rewindCursor(drain.cursor, JETSTREAM_SWITCH_REWIND_US)
             : drain.cursor;
-        if (stalled) {
+        if (switchHost) {
           log.warn('documents_jetstream_switched', {
             from: host,
             to: DOCUMENT_JETSTREAM_HOSTS[nextHostIndex],
+            reason: stalled ? 'stalled' : 'unreachable',
             exit,
             positionAgeMs: positionUs === undefined ? null : Date.now() - positionUs / 1000,
           });
@@ -1148,10 +1178,11 @@ class JetstreamPollerBase implements DurableObject {
         const capStreak = drain.capped ? priorStreak + 1 : 0;
         await this.state.storage.put({
           [CURSOR_KEY.documents]: nextCursor,
-          [DOCUMENTS_DONE_KEY]: { cursor: nextCursor, keys: stalled ? [] : drain.doneAtCursor },
+          [DOCUMENTS_DONE_KEY]: { cursor: nextCursor, keys: switchHost ? [] : drain.doneAtCursor },
           [CAP_STREAK_KEY]: capStreak,
           [DOCUMENTS_UNFILTERED_KEY]: nextDocumentCycleUnfiltered({ provedCurrent }),
           [DOCUMENTS_HOST_KEY]: nextHostIndex,
+          [DOCUMENTS_SWITCHED_CURSOR_KEY]: switchHost ? nextCursor : null,
         });
 
         if (provedCurrent) {

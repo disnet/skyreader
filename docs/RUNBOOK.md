@@ -407,8 +407,8 @@ Recovery is silent by design — the admin's Firehose Lag tile goes green and
   draining a backlog. Watch the number fall.
 - `dropped`: it opened and then got closed or errored. Usually Jetstream again, but
   check `jetstream_poll` for errors.
-- `silent` (document stream only): an unfiltered cycle drained near now without a
-  single commit past the stored cursor. With every author's documents on the socket,
+- `silent` (document stream only): an unfiltered cycle drained, or read its whole
+  poll window, without a single commit past the stored cursor. With every author's documents on the socket,
   that means Jetstream isn't delivering. See `documents_stream_lag_high`.
 - `caught-up`: the last cycle drained, which marks the stream current, so this
   shouldn't arrive with a lag alert. If it does, the caught-up write failed; look for
@@ -487,8 +487,9 @@ stream current when it drains idle with its cursor within 5 minutes of now
 state the two alternate, on staging as on production, and a backlog keeps every
 cycle unfiltered until it's gone (about 55 minutes of stream per 8s window). So
 `silent` (an unfiltered cycle with nothing past its cursor) means Jetstream isn't
-delivering: run **Is it Jetstream?**. `behind` with `exit: idle` is a filtered drain
-that went quiet; watch `documentsAdvancedMs`. Nothing is lost while
+delivering: run **Is it Jetstream?**. `behind` with `exit: idle` is a drain that went
+quiet without proving the stream current (almost always a filtered one); watch
+`documentsAdvancedMs`. Nothing is lost while
 Jetstream still holds the gap (about 36h); past that the start of the gap is gone
 from the stream, and the cron's reconcile relists authors to fill it in.
 
@@ -506,8 +507,11 @@ longer isn't enough on its own. When an unfiltered cycle ends with its cursor un
 nothing of ours left undone, and its newest frame still far from now, the next cycle
 reads from the next instance in `DOCUMENT_JETSTREAM_HOSTS` (us-east, then us-west,
 alternating), with the cursor 5s earlier because each instance stamps its own times.
-That logs `documents_jetstream_switched`, and `documentsHost` in `jetstream_poll` says
-which instance a cycle read. The stream stays on the new instance until it stalls too.
+A cycle whose instance never opens, or closes or errors, with the cursor unmoved
+switches the same way. A run of switches rewinds once, not 5s each time. That logs
+`documents_jetstream_switched` (`reason: stalled` or `unreachable`), and
+`documentsHost` in `jetstream_poll` says which instance a cycle read. The stream
+stays on the new instance until it fails too.
 A run of switches means Jetstream itself is in trouble: run **Is it Jetstream?**.
 
 **Check:** the event's `diagnosis` tag first, read exactly as for
