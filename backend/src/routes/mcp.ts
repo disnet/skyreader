@@ -118,6 +118,14 @@ function providerOptions(origin: string) {
   };
 }
 
+/** Loopback hosts, as the provider counts them (RFC 8252 §7.3): http is fine there. */
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (host === 'localhost' || host === '[::1]' || host === '::1') return true;
+  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  return ipv4 !== null && ipv4.slice(1).every((octet) => Number(octet) <= 255);
+}
+
 function providerFor(origin: string): OAuthProvider<Env> {
   let provider = providers.get(origin);
   if (!provider) {
@@ -129,7 +137,14 @@ function providerFor(origin: string): OAuthProvider<Env> {
 
 /** The provider's helpers outside a request it routed: Settings lists and revokes grants. */
 export function mcpOAuthApi(env: Env, origin: string): OAuthHelpers {
-  return getOAuthApi<Env>(providerOptions(origin), env);
+  // Settings may be reached over http with a Bearer session; the grants live at
+  // the https resource either way, and an http one would make the provider throw.
+  const url = new URL(origin);
+  if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
+    url.protocol = 'https:';
+    url.port = '';
+  }
+  return getOAuthApi<Env>(providerOptions(url.origin), env);
 }
 
 /**
@@ -143,6 +158,24 @@ export async function handleMcp(
   ctx: ExecutionContext
 ): Promise<Response> {
   const url = new URL(request.url);
+
+  // The provider only takes an https resource (or http on a loopback host, for
+  // wrangler dev), and throws building one for any other origin. A crawler or
+  // a stray link reading http://api.skyreader.app/mcp is sent to https (on the
+  // default port). Anything else is refused rather than redirected: a token
+  // request or an MCP call over http has already sent its secret in the clear,
+  // and quietly following it to https would hide that the client is misconfigured.
+  if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return Response.json(
+        { error: 'invalid_request', error_description: 'Use https' },
+        { status: 400 }
+      );
+    }
+    url.protocol = 'https:';
+    url.port = '';
+    return Response.redirect(url.toString(), 308);
+  }
 
   // Registration writes a client to KV with no credential at all, so it's
   // capped per IP, loosely: hosted AI apps register every reader who connects

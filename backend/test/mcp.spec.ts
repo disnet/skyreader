@@ -262,6 +262,44 @@ describe('MCP discovery', () => {
   });
 });
 
+describe('MCP over plain http', () => {
+  it('redirects a read to https rather than failing to build the provider', async () => {
+    const response = await call('http://api.skyreader.test:8080/mcp?x=1');
+    expect(response.status).toBe(308);
+    expect(response.headers.get('Location')).toBe(`${API}/mcp?x=1`);
+
+    const metadata = await call('http://api.skyreader.test/.well-known/oauth-authorization-server');
+    expect(metadata.status).toBe(308);
+    expect(metadata.headers.get('Location')).toBe(`${API}/.well-known/oauth-authorization-server`);
+  });
+
+  it('refuses a write over http instead of redirecting it', async () => {
+    const response = await call('http://api.skyreader.test/oauth/token', {
+      method: 'POST',
+      body: 'grant_type=refresh_token&refresh_token=secret',
+    });
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Location')).toBeNull();
+    expect(((await response.json()) as any).error).toBe('invalid_request');
+  });
+
+  it('lists Settings connections over http too, from the https grants', async () => {
+    const user = await createUser();
+    await connect(user);
+    const response = await call('http://api.skyreader.test/api/mcp/connections', {
+      headers: { Authorization: `Bearer ${user.session}` },
+    });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { connections: unknown[] }).connections).toHaveLength(1);
+  });
+
+  it('still answers http on a loopback host, for local dev', async () => {
+    const response = await call('http://127.0.0.1:8787/.well-known/oauth-protected-resource/mcp');
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as any).resource).toBe('http://127.0.0.1:8787/mcp');
+  });
+});
+
 describe('MCP authorize', () => {
   it('sends a signed-out reader through the usual sign-in, back to the same URL', async () => {
     const { url } = await authorizeUrl(await registerClient());
