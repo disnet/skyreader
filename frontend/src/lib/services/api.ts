@@ -2859,9 +2859,10 @@ class ApiClient {
     return this.fetch('/api/saved/dois');
   }
 
-  async getSavedUpdates(since: number): Promise<{
+  async getSavedUpdates(since: number | string): Promise<{
     articles: SavedItem[];
-    next: number;
+    // Opaque: a stamp, or `<stamp>:<id>` mid-millisecond. Send it back as it came.
+    next: number | string;
     more: boolean;
   }> {
     return this.fetch(`/api/saved/updates?since=${encodeURIComponent(String(since))}`);

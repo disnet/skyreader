@@ -486,7 +486,7 @@ function createSavesStore() {
     apply: (rows: SavedItem[]) => Promise<void>,
     add: (rows: SavedItem[]) => Promise<void>
   ): Promise<void> {
-    let since = (await getMetadata<number>(UPDATES_SINCE_KEY)) ?? 0;
+    let since = (await getMetadata<number | string>(UPDATES_SINCE_KEY)) ?? 0;
     let unsaving: Set<string> | null = null;
     for (let pageNo = 0; pageNo < MAX_UPDATE_PAGES; pageNo++) {
       const page = await api.getSavedUpdates(since);
@@ -522,7 +522,7 @@ function createSavesStore() {
       // asks for this page again.
       if (hydrated.length !== holding.length) return;
       // A mark that didn't move would ask for this same page again.
-      const stuck = page.next <= since;
+      const stuck = page.next === since;
       since = page.next;
       await setMetadata(UPDATES_SINCE_KEY, since);
       if (!page.more || stuck) return;

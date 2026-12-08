@@ -217,6 +217,8 @@ describe('in-place edits to an already-cached save', () => {
     expect(metadataRows.get('savedUpdatesSinceV2')).toBe(500);
   });
 
+  // A server without the (stamp, id) cursor could answer this way for a
+  // millisecond shared by more than a page of rows.
   it('stops when a full page leaves the mark where it was', async () => {
     metadataRows.set('savedUpdatesSinceV2', 700);
     api.getSavedUpdates.mockResolvedValue({ articles: [], next: 700, more: true });

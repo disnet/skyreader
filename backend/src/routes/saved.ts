@@ -1422,10 +1422,6 @@ export async function handleGetSavedDois(request: Request, env: Env): Promise<Re
   });
 }
 
-const UPDATES_COLUMNS = `id, rkey, record_uri, url, title, author, description, content_type, domain,
-  image, word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
-  saved_from_url, saved_from_title, doi, original_url`;
-
 // GET /api/saved/updates?since=<ms> — saved items edited in place after `since`.
 // The list refresh is incremental over saved_at and stops at the first cached
 // rkey, so an older save whose content changed (an extension re-save upgrading
@@ -1449,8 +1445,12 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
   }
 
   const LIMIT = 200;
-  const rawSince = Number(new URL(request.url).searchParams.get('since') ?? 0);
-  const since = Number.isFinite(rawSince) && rawSince > 0 ? Math.floor(rawSince) : 0;
+  // `since` is a stamp, or `<stamp>:<id>` (the last row delivered) where a
+  // full page ended inside a millisecond. Clients store `next` and send it back
+  // as it came, so either form round-trips through older builds too.
+  const cursor = /^(\d+)(?::(\d+))?$/.exec(new URL(request.url).searchParams.get('since') ?? '');
+  const since = cursor ? Number(cursor[1]) : 0;
+  const afterId = cursor?.[2] ? Number(cursor[2]) : null;
 
   try {
     // Writers stamp updated_at from their own clock before their UPDATE commits,
@@ -1460,35 +1460,28 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
     // skipping one forever.
     const asOf = Date.now() - UPDATES_SAFETY_MARGIN_MS;
     const result = await env.DB.prepare(
-      `SELECT ${UPDATES_COLUMNS}
+      `SELECT id, rkey, record_uri, url, title, author, description, content_type, domain, image,
+              word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
+              saved_from_url, saved_from_title, doi, original_url
        FROM saved_articles
-       WHERE user_did = ? AND updated_at IS NOT NULL AND updated_at > ?
+       WHERE user_did = ? AND updated_at IS NOT NULL
+         AND (updated_at > ? OR (updated_at = ? AND id > ?))
        ORDER BY updated_at ASC, id ASC LIMIT ?`
     )
-      .bind(session.did, since, LIMIT)
+      .bind(session.did, since, since, afterId ?? Number.MAX_SAFE_INTEGER, LIMIT)
       .all<SavedRow>();
 
     const rows = result.results;
-    const more = rows.length === LIMIT;
-    let next = Math.max(since, asOf);
-    if (more) {
-      // A full page ends inside its last row's millisecond, and the cursor is a
-      // bare stamp, so finish that millisecond here and resume after it. Bulk
-      // writers stamp many rows alike (nativeRecordUris and migration 0137 stamp
-      // a whole Saved list with one second), and a resume from just before the
-      // stamp re-sent the same page forever once more than a page shared it.
-      const last = rows[rows.length - 1];
-      const rest = await env.DB.prepare(
-        `SELECT ${UPDATES_COLUMNS}
-         FROM saved_articles
-         WHERE user_did = ? AND updated_at = ? AND id > ?
-         ORDER BY id ASC`
-      )
-        .bind(session.did, last.updated_at, last.id)
-        .all<SavedRow>();
-      rows.push(...rest.results);
-      next = last.updated_at!;
-    }
+    const last = rows[rows.length - 1];
+    // A full page resumes after its last row, by (stamp, id): bulk writers stamp
+    // many rows alike (nativeRecordUris and migration 0137 stamp a whole Saved
+    // list with one second), and a bare stamp can't say where inside one to go
+    // on. Resuming from just before the stamp re-sent the same page forever once
+    // more than a page shared it. The cursor still never passes the margin: a
+    // full page reaching into it ends the pull at `asOf`, and the next refresh
+    // picks up from there once those rows have settled.
+    const more = rows.length === LIMIT && last.updated_at! < asOf;
+    const next: number | string = more ? `${last.updated_at}:${last.id}` : Math.max(since, asOf);
 
     return new Response(JSON.stringify({ articles: rows.map(rowToListItem), next, more }), {
       headers: { 'Content-Type': 'application/json' },
