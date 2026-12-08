@@ -72,7 +72,7 @@ import {
 } from '../services/jobs';
 import { log, serializeError } from '../utils/logger';
 import { reportError } from '../observability/sentry';
-import { reportIfCursorStuck } from '../utils/delta-cursor';
+import { reportIfCursorStuck, type DeltaCursor } from '../utils/delta-cursor';
 import { mirrorDeleteFromSpace, mirrorSaveToSpace } from '../services/spaces/mirror';
 import { startSpacesBackfill } from '../services/spaces/backfill';
 import { grantsScopes } from '../services/scope-check';
@@ -1423,6 +1423,17 @@ export async function handleGetSavedDois(request: Request, env: Env): Promise<Re
   });
 }
 
+/**
+ * GET /api/saved/updates' `since`: a stamp, or `<stamp>:<id>` (the last row
+ * delivered) where a full page ended inside a millisecond. A bare stamp means
+ * after all of that millisecond; anything else means from the start.
+ */
+export function parseUpdatesCursor(raw: string | null): DeltaCursor {
+  const m = /^(\d+)(?::(\d+))?$/.exec(raw ?? '');
+  if (!m) return { updatedAt: 0, id: Number.MAX_SAFE_INTEGER };
+  return { updatedAt: Number(m[1]), id: m[2] ? Number(m[2]) : Number.MAX_SAFE_INTEGER };
+}
+
 // GET /api/saved/updates?since=<ms> — saved items edited in place after `since`.
 // The list refresh is incremental over saved_at and stops at the first cached
 // rkey, so an older save whose content changed (an extension re-save upgrading
@@ -1449,9 +1460,8 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
   // `since` is a stamp, or `<stamp>:<id>` (the last row delivered) where a
   // full page ended inside a millisecond. Clients store `next` and send it back
   // as it came, so either form round-trips through older builds too.
-  const cursor = /^(\d+)(?::(\d+))?$/.exec(new URL(request.url).searchParams.get('since') ?? '');
-  const since = cursor ? Number(cursor[1]) : 0;
-  const afterId = cursor?.[2] ? Number(cursor[2]) : null;
+  const from = parseUpdatesCursor(new URL(request.url).searchParams.get('since'));
+  const since = from.updatedAt;
 
   try {
     // Writers stamp updated_at from their own clock before their UPDATE commits,
@@ -1469,7 +1479,7 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
          AND (updated_at > ? OR (updated_at = ? AND id > ?))
        ORDER BY updated_at ASC, id ASC LIMIT ?`
     )
-      .bind(session.did, since, since, afterId ?? Number.MAX_SAFE_INTEGER, LIMIT)
+      .bind(session.did, since, since, from.id, LIMIT)
       .all<SavedRow>();
 
     const rows = result.results;
@@ -1483,14 +1493,8 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
     // picks up from there once those rows have settled.
     const more = rows.length === LIMIT && last.updated_at! < asOf;
     const next: number | string = more ? `${last.updated_at}:${last.id}` : Math.max(since, asOf);
-    if (more) {
-      // No id means "after all of that millisecond".
-      reportIfCursorStuck(
-        'saved-updates',
-        { updatedAt: since, id: afterId ?? Number.MAX_SAFE_INTEGER },
-        { updatedAt: last.updated_at!, id: last.id }
-      );
-    }
+    // Checked as the client will send it back, since that's where #922 was.
+    if (more) reportIfCursorStuck('saved-updates', from, parseUpdatesCursor(String(next)));
 
     return new Response(JSON.stringify({ articles: rows.map(rowToListItem), next, more }), {
       headers: { 'Content-Type': 'application/json' },

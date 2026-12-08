@@ -232,7 +232,7 @@ describe('in-place edits to an already-cached save', () => {
 
     // Asking again from the same mark would only get the same page back.
     expect(api.getSavedUpdates).toHaveBeenCalledTimes(1);
-    expect(reportClientError).toHaveBeenCalledWith('delta_page_cap', expect.any(Error));
+    expect(reportClientError).toHaveBeenCalledWith('delta_cursor_stuck', expect.any(Error));
   });
 
   it('does not resurrect a save removed while updates were in flight', async () => {

@@ -528,7 +528,10 @@ function createSavesStore() {
       await setMetadata(UPDATES_SINCE_KEY, since);
       if (!page.more) return;
       if (stuck) {
-        reportClientError('delta_page_cap', new Error('saved updates: a full page kept its mark'));
+        reportClientError(
+          'delta_cursor_stuck',
+          new Error('saved updates: a full page kept its mark')
+        );
         return;
       }
     }

@@ -176,9 +176,6 @@ export async function handleGetReadPositions(request: Request, env: Env): Promis
     });
 
     const last = rows[rows.length - 1];
-    if (hasMore && last) {
-      reportIfCursorStuck('reading-positions', since, { updatedAt: last.updated_at, id: last.id });
-    }
     // `cursor` stays a plain unix-seconds max for the previous release's client,
     // which compares it numerically. New clients use `nextSince` — the compound
     // cursor of the last row actually DELIVERED, never a clock reading.
@@ -186,6 +183,11 @@ export async function handleGetReadPositions(request: Request, env: Env): Promis
     const nextSince = last
       ? encodeDeltaCursor(last.updated_at, last.id)
       : encodeDeltaCursor(since.updatedAt, since.id);
+    // Checked as the client will send it back: the encoded cursor, not the row.
+    if (hasMore) {
+      const sent = parseSince(nextSince);
+      if (sent) reportIfCursorStuck('reading-positions', since, sent);
+    }
 
     return new Response(JSON.stringify({ positions, cursor, nextSince, hasMore }), {
       headers: { 'Content-Type': 'application/json' },
