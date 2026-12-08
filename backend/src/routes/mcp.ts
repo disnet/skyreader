@@ -137,7 +137,14 @@ function providerFor(origin: string): OAuthProvider<Env> {
 
 /** The provider's helpers outside a request it routed: Settings lists and revokes grants. */
 export function mcpOAuthApi(env: Env, origin: string): OAuthHelpers {
-  return getOAuthApi<Env>(providerOptions(origin), env);
+  // Settings may be reached over http with a Bearer session; the grants live at
+  // the https resource either way, and an http one would make the provider throw.
+  const url = new URL(origin);
+  if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
+    url.protocol = 'https:';
+    url.port = '';
+  }
+  return getOAuthApi<Env>(providerOptions(url.origin), env);
 }
 
 /**
@@ -154,10 +161,19 @@ export async function handleMcp(
 
   // The provider only takes an https resource (or http on a loopback host, for
   // wrangler dev), and throws building one for any other origin. A crawler or
-  // a stray link asking for http://api.skyreader.app/mcp gets sent to https
-  // instead; 308 keeps the method and body.
+  // a stray link reading http://api.skyreader.app/mcp is sent to https (on the
+  // default port). Anything else is refused rather than redirected: a token
+  // request or an MCP call over http has already sent its secret in the clear,
+  // and quietly following it to https would hide that the client is misconfigured.
   if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return Response.json(
+        { error: 'invalid_request', error_description: 'Use https' },
+        { status: 400 }
+      );
+    }
     url.protocol = 'https:';
+    url.port = '';
     return Response.redirect(url.toString(), 308);
   }
 
