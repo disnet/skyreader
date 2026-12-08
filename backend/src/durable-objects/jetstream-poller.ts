@@ -83,7 +83,7 @@ interface DocumentPollStats extends SocketOutcome {
   current?: boolean;
   /** The cycle read every author's documents, to move a stuck cursor (`DOCUMENTS_UNFILTERED_KEY`). */
   unfiltered?: boolean;
-  /** The Jetstream instance the cycle read (see `DOCUMENT_JETSTREAM_HOSTS`). */
+  /** The Jetstream instance the cycle read (see `JETSTREAM_HOSTS`). */
   host?: string;
 }
 
@@ -101,6 +101,10 @@ export interface SocketOutcome {
 interface SubscriptionPollStats extends SocketOutcome {
   processed: number;
   errors: number;
+  /** The Jetstream instance the cycle read (see `JETSTREAM_HOSTS`). */
+  host?: string;
+  /** Opened, and nothing arrived past the stored cursor, not even an identity frame. */
+  emptyDrain?: boolean;
 }
 
 interface PollStats {
@@ -354,8 +358,20 @@ export function documentIdleMayEnd(cycle: {
   positionUs: number | undefined;
   now: number;
 }): boolean {
-  if (!cycle.unfiltered || cycle.positionUs === undefined) return true;
-  return cycle.now - cycle.positionUs / 1000 <= DOCUMENT_FRESH_CURSOR_MS;
+  if (!cycle.unfiltered) return true;
+  return replayNearNow(cycle.positionUs, cycle.now);
+}
+
+/**
+ * Whether a socket that carries every account's identity and account frames (an
+ * unfiltered document socket, or the subscriptions socket, which filters only by
+ * collection) has read up to near now: its newest frame, else its starting cursor,
+ * is within {@link DOCUMENT_FRESH_CURSOR_MS}. No position at all is a fresh start
+ * at the live edge.
+ */
+export function replayNearNow(positionUs: number | undefined, now: number): boolean {
+  if (positionUs === undefined) return true;
+  return now - positionUs / 1000 <= DOCUMENT_FRESH_CURSOR_MS;
 }
 
 /**
@@ -384,12 +400,12 @@ export function isPastCursor(cursor: string | undefined, timeUs: number | undefi
 }
 
 /**
- * The Jetstream instances the document stream reads, in the order it tries them.
+ * The Jetstream instances the poller's streams read, in the order each tries them.
  * The two regions keep separate records, so a hole in one is usually not in the
  * other: on 2026-12-07 both us-east instances had nothing from 16:22:10 to 16:24:46
  * UTC, and both us-west ones replayed it straight through.
  */
-export const DOCUMENT_JETSTREAM_HOSTS = [
+export const JETSTREAM_HOSTS = [
   'jetstream2.us-east.bsky.network',
   'jetstream1.us-west.bsky.network',
   'jetstream1.us-east.bsky.network',
@@ -408,7 +424,7 @@ export const JETSTREAM_SWITCH_REWIND_US = 5_000_000;
  * Whether a document cycle stalled: Jetstream stopped delivering partway through a
  * replay, far from now, so the cursor ended where it started with nothing left
  * undone on our side. The next cycle then reads from the next instance in
- * {@link DOCUMENT_JETSTREAM_HOSTS}.
+ * {@link JETSTREAM_HOSTS}.
  *
  * Only an unfiltered cycle can tell (its newest frame says where the replay is; see
  * {@link documentIdleMayEnd}). A capped cycle, one with delivered work still queued,
@@ -445,7 +461,7 @@ export function documentCycleStalled(cycle: {
  * opened, or closed or errored, with the cursor no further on. The next cycle then
  * tries the next instance too, so a fallback that dies doesn't hold the stream.
  */
-export function documentHostFailed(cycle: {
+export function jetstreamHostFailed(cycle: {
   opened: boolean;
   exit: PollExit;
   startCursor: string | undefined;
@@ -455,13 +471,57 @@ export function documentHostFailed(cycle: {
   return !cycle.opened || cycle.exit === 'closed' || cycle.exit === 'socket-error';
 }
 
+/**
+ * Whether a subscriptions cycle stalled: Jetstream stopped partway through a replay,
+ * far from now, with nothing past the starting cursor (its cursor follows every
+ * frame, identity and account ones included, so "unmoved" means nothing arrived).
+ * The next cycle then reads from the next instance in {@link JETSTREAM_HOSTS}.
+ *
+ * Its idle check stopped on any 2s without a commit and then marked the stream
+ * current, so a cursor parked before a hole in an instance's record (like the
+ * 2026-12-07 one) would have sat there with the lag clock reset every cycle.
+ */
+export function subscriptionCycleStalled(cycle: {
+  opened: boolean;
+  exit: PollExit;
+  startCursor: string | undefined;
+  endCursor: string | undefined;
+  now: number;
+}): boolean {
+  if (!cycle.opened) return false;
+  if (cycle.exit !== 'idle' && cycle.exit !== 'poll-timeout') return false;
+  if (!cycle.startCursor || cycle.endCursor !== cycle.startCursor) return false;
+  return !replayNearNow(Number(cycle.startCursor), cycle.now);
+}
+
+/**
+ * Where a stream reads next, after a cycle that may have to leave its instance:
+ * the next host and a cursor 5s back when it does, rewound only once across a run
+ * of switches (`switchedCursor` is the cursor the last switch left), so they can't
+ * walk the cursor backwards.
+ */
+export function nextJetstreamHost(state: {
+  switchHost: boolean;
+  hostIndex: number;
+  cursor: string | undefined;
+  switchedCursor: string | null | undefined;
+}): { hostIndex: number; cursor: string | undefined } {
+  if (!state.switchHost) return { hostIndex: state.hostIndex, cursor: state.cursor };
+  const hostIndex = (state.hostIndex + 1) % JETSTREAM_HOSTS.length;
+  const cursor =
+    state.cursor && state.cursor !== state.switchedCursor
+      ? rewindCursor(state.cursor, JETSTREAM_SWITCH_REWIND_US)
+      : state.cursor;
+  return { hostIndex, cursor };
+}
+
 /** A cursor stepped back by `us`, for reading it on another instance. */
 export function rewindCursor(cursor: string, us: number): string {
   const n = Number(cursor);
   return Number.isFinite(n) ? String(Math.max(0, n - us)) : cursor;
 }
 
-/** Index into {@link DOCUMENT_JETSTREAM_HOSTS} of the instance the document stream reads. */
+/** Index into {@link JETSTREAM_HOSTS} of the instance the document stream reads. */
 const DOCUMENTS_HOST_KEY = 'documents_host';
 
 /**
@@ -470,6 +530,10 @@ const DOCUMENTS_HOST_KEY = 'documents_host';
  * a run of switches can't walk the cursor backwards.
  */
 const DOCUMENTS_SWITCHED_CURSOR_KEY = 'documents_switched_cursor';
+
+/** The subscriptions stream's own instance and last switch (see `nextJetstreamHost`). */
+const SUBSCRIPTIONS_HOST_KEY = 'subscriptions_host';
+const SUBSCRIPTIONS_SWITCHED_CURSOR_KEY = 'subscriptions_switched_cursor';
 
 /**
  * The document stream's connect-time subscription: both document collections, the
@@ -491,7 +555,7 @@ export function buildDocumentSubscribeUrl(
   cursor?: string,
   options: { unfiltered?: boolean; host?: string } = {}
 ): { url: string; viaFrame: boolean } {
-  const wsUrl = new URL(`wss://${options.host ?? DOCUMENT_JETSTREAM_HOSTS[0]}/subscribe`);
+  const wsUrl = new URL(`wss://${options.host ?? JETSTREAM_HOSTS[0]}/subscribe`);
   wsUrl.searchParams.append('wantedCollections', DOCUMENT_COLLECTION);
   wsUrl.searchParams.append('wantedCollections', READER_COLLECTION);
   if (cursor) wsUrl.searchParams.set('cursor', cursor);
@@ -731,6 +795,7 @@ class JetstreamPollerBase implements DurableObject {
         // whether we were reading a backlog or never got a connection at all.
         subscriptionsExit: stats.subscriptions.exit ?? null,
         subscriptionsOpened: stats.subscriptions.opened ?? null,
+        subscriptionsHost: stats.subscriptions.host ?? null,
         documentsExit: stats.documents.exit ?? null,
         documentsOpened: stats.documents.opened ?? null,
         documentsReceived: stats.documents.received ?? null,
@@ -829,8 +894,15 @@ class JetstreamPollerBase implements DurableObject {
     const readerDids = await this.getReaderDidsSet();
 
     const cursor = await this.state.storage.get<string>('cursor_subscriptions');
+    const hostIndex =
+      ((await this.state.storage.get<number>(SUBSCRIPTIONS_HOST_KEY)) ?? 0) %
+      JETSTREAM_HOSTS.length;
+    const host = JETSTREAM_HOSTS[hostIndex] ?? JETSTREAM_HOSTS[0];
+    const switchedCursor = await this.state.storage.get<string | null>(
+      SUBSCRIPTIONS_SWITCHED_CURSOR_KEY
+    );
 
-    const wsUrl = new URL('wss://jetstream2.us-east.bsky.network/subscribe');
+    const wsUrl = new URL(`wss://${host}/subscribe`);
     wsUrl.searchParams.append('wantedCollections', 'app.skyreader.feed.subscription');
     // Semble connections ride this stream: network-wide and collection-filtered
     // like subscriptions, and low-volume. Kept only when an end is someone's save.
@@ -860,7 +932,7 @@ class JetstreamPollerBase implements DurableObject {
       const cleanupWithCatch = (exit: PollExit) =>
         cleanup(exit).catch((e) => {
           console.error('[JetstreamPoller] subscriptions cleanup error:', e);
-          resolve({ processed, errors, exit, opened });
+          resolve({ processed, errors, exit, opened, host });
         });
       // Connection writes apply one at a time, in stream order: a create and a
       // delete of the same edge in one burst must not land the wrong way round.
@@ -870,9 +942,14 @@ class JetstreamPollerBase implements DurableObject {
 
       const pollTimeout = setTimeout(() => cleanupWithCatch('poll-timeout'), POLL_TIMEOUT_MS);
       const idleCheck = setInterval(() => {
-        if (Date.now() - lastEventTime > IDLE_TIMEOUT_MS) {
-          cleanupWithCatch('idle');
-        }
+        if (Date.now() - lastEventTime <= IDLE_TIMEOUT_MS) return;
+        // Every account's identity and account frames ride this socket, so its
+        // cursor says where the replay is. Far from now, 2s of quiet is Jetstream
+        // pausing mid-replay (crossing a hole in its record), not the end of the
+        // stream: read on to the poll timeout. Before `open` there is no position,
+        // and a socket that never answers should still stop here.
+        if (opened && !replayNearNow(Number(lastCursor), Date.now())) return;
+        cleanupWithCatch('idle');
       }, 500);
 
       let ws: WebSocket | null = null;
@@ -899,12 +976,51 @@ class JetstreamPollerBase implements DurableObject {
         await requestGraphScans(this.env, graphChangedDids).catch((error) => {
           console.error('[JetstreamPoller] Error queueing graph scans:', error);
         });
-        await this.state.storage.put('cursor_subscriptions', lastCursor);
+        // Jetstream stopped partway through a replay, or couldn't be reached: read
+        // the next cycle from another instance, a few seconds back.
+        const stalled = subscriptionCycleStalled({
+          opened,
+          exit,
+          startCursor: cursor,
+          endCursor: lastCursor,
+          now: Date.now(),
+        });
+        const switchHost =
+          stalled ||
+          jetstreamHostFailed({ opened, exit, startCursor: cursor, endCursor: lastCursor });
+        const next = nextJetstreamHost({
+          switchHost,
+          hostIndex,
+          cursor: lastCursor,
+          switchedCursor,
+        });
+        if (switchHost) {
+          log.warn('subscriptions_jetstream_switched', {
+            from: host,
+            to: JETSTREAM_HOSTS[next.hostIndex],
+            reason: stalled ? 'stalled' : 'unreachable',
+            exit,
+          });
+        }
+        await this.state.storage.put({
+          cursor_subscriptions: next.cursor ?? lastCursor,
+          [SUBSCRIPTIONS_HOST_KEY]: next.hostIndex,
+          [SUBSCRIPTIONS_SWITCHED_CURSOR_KEY]: switchHost ? (next.cursor ?? null) : null,
+        });
         // `opened` matters as much as the exit reason: the idle check starts
         // running before the socket connects, so a Jetstream that never answers
-        // would otherwise idle out and be recorded as "caught up".
+        // would otherwise idle out and be recorded as "caught up". Once open, the
+        // idle check only stops near now, so an idle exit is a real drain.
         if (opened && exit === 'idle') await this.markCaughtUp('subscriptions');
-        resolve({ processed, errors, exit, opened });
+        resolve({
+          processed,
+          errors,
+          exit,
+          opened,
+          host,
+          // Nothing at all past the cursor: Jetstream isn't delivering (`silent`).
+          emptyDrain: opened && !!cursor && lastCursor === cursor,
+        });
       };
 
       try {
@@ -1027,9 +1143,8 @@ class JetstreamPollerBase implements DurableObject {
     const doneAtCursor = cursor && done?.cursor === cursor ? done.keys : [];
     const unfiltered = (await this.state.storage.get<boolean>(DOCUMENTS_UNFILTERED_KEY)) ?? false;
     const hostIndex =
-      ((await this.state.storage.get<number>(DOCUMENTS_HOST_KEY)) ?? 0) %
-      DOCUMENT_JETSTREAM_HOSTS.length;
-    const host = DOCUMENT_JETSTREAM_HOSTS[hostIndex];
+      ((await this.state.storage.get<number>(DOCUMENTS_HOST_KEY)) ?? 0) % JETSTREAM_HOSTS.length;
+    const host = JETSTREAM_HOSTS[hostIndex];
     const switchedCursor = await this.state.storage.get<string | null>(
       DOCUMENTS_SWITCHED_CURSOR_KEY
     );
@@ -1157,18 +1272,17 @@ class JetstreamPollerBase implements DurableObject {
         // So does one that couldn't reach it at all.
         const switchHost =
           stalled ||
-          documentHostFailed({ opened, exit, startCursor: cursor, endCursor: drain.cursor });
-        const nextHostIndex = switchHost
-          ? (hostIndex + 1) % DOCUMENT_JETSTREAM_HOSTS.length
-          : hostIndex;
-        const nextCursor =
-          switchHost && drain.cursor && drain.cursor !== switchedCursor
-            ? rewindCursor(drain.cursor, JETSTREAM_SWITCH_REWIND_US)
-            : drain.cursor;
+          jetstreamHostFailed({ opened, exit, startCursor: cursor, endCursor: drain.cursor });
+        const { hostIndex: nextHostIndex, cursor: nextCursor } = nextJetstreamHost({
+          switchHost,
+          hostIndex,
+          cursor: drain.cursor,
+          switchedCursor,
+        });
         if (switchHost) {
           log.warn('documents_jetstream_switched', {
             from: host,
-            to: DOCUMENT_JETSTREAM_HOSTS[nextHostIndex],
+            to: JETSTREAM_HOSTS[nextHostIndex],
             reason: stalled ? 'stalled' : 'unreachable',
             exit,
             positionAgeMs: positionUs === undefined ? null : Date.now() - positionUs / 1000,
