@@ -235,6 +235,37 @@ describe('GET /api/saved/updates — in-place edits the list refresh cannot see'
     expect(later.body.articles).toEqual([]);
   });
 
+  it('moves past a millisecond shared by more than a page of rows', async () => {
+    // nativeRecordUris and migration 0137 stamp a whole Saved list alike.
+    const STAMP = 1_796_627_209_000;
+    const stmts = [];
+    for (let i = 0; i < 250; i++) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO saved_articles (user_did, rkey, url, saved_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(DID, `r${String(i).padStart(12, '0')}`, `https://example.com/${i}`, 1, 1, STAMP)
+      );
+    }
+    // And one later edit, so there's something after the shared stamp.
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, url, saved_at, created_at, updated_at)
+         VALUES (?, 'zzzzzzzzzzzzz', 'https://example.com/later', 1, 1, ?)`
+      ).bind(DID, STAMP + 5)
+    );
+    await env.DB.batch(stmts);
+
+    const first = await call(getUpdates(STAMP - 10));
+    expect(first.body.more).toBe(true);
+    expect(first.body.articles).toHaveLength(250);
+    expect(first.body.next).toBe(STAMP);
+
+    const second = await call(getUpdates(first.body.next));
+    expect(second.body.articles.map((a: any) => a.rkey)).toEqual(['zzzzzzzzzzzzz']);
+    expect(second.body.more).toBe(false);
+  });
+
   it('exposes updatedAt on the list endpoint', async () => {
     await call(post({ url: URL, rkey: 'aaaaaaaaaaaaa', content: '<p>Stub</p>' }));
     await call(

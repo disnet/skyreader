@@ -521,9 +521,11 @@ function createSavesStore() {
       // A body that failed to load keeps the mark here, so the next refresh
       // asks for this page again.
       if (hydrated.length !== holding.length) return;
+      // A mark that didn't move would ask for this same page again.
+      const stuck = page.next <= since;
       since = page.next;
       await setMetadata(UPDATES_SINCE_KEY, since);
-      if (!page.more) return;
+      if (!page.more || stuck) return;
     }
   }
 

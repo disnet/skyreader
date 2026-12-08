@@ -1422,6 +1422,10 @@ export async function handleGetSavedDois(request: Request, env: Env): Promise<Re
   });
 }
 
+const UPDATES_COLUMNS = `id, rkey, record_uri, url, title, author, description, content_type, domain,
+  image, word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
+  saved_from_url, saved_from_title, doi, original_url`;
+
 // GET /api/saved/updates?since=<ms> — saved items edited in place after `since`.
 // The list refresh is incremental over saved_at and stops at the first cached
 // rkey, so an older save whose content changed (an extension re-save upgrading
@@ -1456,9 +1460,7 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
     // skipping one forever.
     const asOf = Date.now() - UPDATES_SAFETY_MARGIN_MS;
     const result = await env.DB.prepare(
-      `SELECT id, rkey, record_uri, url, title, author, description, content_type, domain, image,
-              word_count, published_at, saved_at, created_at, source, item_guid, updated_at,
-              saved_from_url, saved_from_title, doi, original_url
+      `SELECT ${UPDATES_COLUMNS}
        FROM saved_articles
        WHERE user_did = ? AND updated_at IS NOT NULL AND updated_at > ?
        ORDER BY updated_at ASC, id ASC LIMIT ?`
@@ -1468,9 +1470,25 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
 
     const rows = result.results;
     const more = rows.length === LIMIT;
-    // A full page resumes from its last row's stamp (rows sharing that exact
-    // millisecond get re-sent, which is idempotent); otherwise we're caught up.
-    const next = more ? rows[rows.length - 1].updated_at! - 1 : Math.max(since, asOf);
+    let next = Math.max(since, asOf);
+    if (more) {
+      // A full page ends inside its last row's millisecond, and the cursor is a
+      // bare stamp, so finish that millisecond here and resume after it. Bulk
+      // writers stamp many rows alike (nativeRecordUris and migration 0137 stamp
+      // a whole Saved list with one second), and a resume from just before the
+      // stamp re-sent the same page forever once more than a page shared it.
+      const last = rows[rows.length - 1];
+      const rest = await env.DB.prepare(
+        `SELECT ${UPDATES_COLUMNS}
+         FROM saved_articles
+         WHERE user_did = ? AND updated_at = ? AND id > ?
+         ORDER BY id ASC`
+      )
+        .bind(session.did, last.updated_at, last.id)
+        .all<SavedRow>();
+      rows.push(...rest.results);
+      next = last.updated_at!;
+    }
 
     return new Response(JSON.stringify({ articles: rows.map(rowToListItem), next, more }), {
       headers: { 'Content-Type': 'application/json' },
