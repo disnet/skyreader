@@ -9,6 +9,7 @@ import {
   encodeDeltaCursor,
   maxCursor,
   parseSince,
+  reportIfCursorStuck,
   type DeltaCursor,
 } from '../utils/delta-cursor';
 
@@ -155,6 +156,12 @@ export async function handleGetLabels(request: Request, env: Env): Promise<Respo
 
     const last = rows[rows.length - 1];
     const nextCursor = hasMore && last ? encodeDeltaCursor(last.updated_at, last.id) : undefined;
+    if (isDelta && hasMore && last) {
+      reportIfCursorStuck('labels', maxCursor(since, parsedCursor)!, {
+        updatedAt: last.updated_at,
+        id: last.id,
+      });
+    }
 
     // The delta cursor to persist: the last row DELIVERED, or the caller's own
     // cursor when the page was empty. Never a clock reading — a cursor that

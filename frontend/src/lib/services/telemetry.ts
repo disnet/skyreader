@@ -39,7 +39,8 @@ export type ClientErrorKind =
   | 'rejection'
   | 'preload_recovery_failed'
   | 'unread_count_drift'
-  | 'article_open_failed';
+  | 'article_open_failed'
+  | 'delta_page_cap';
 
 /**
  * Kinds that bypass sampling: the app told us it tried to recover from a bad

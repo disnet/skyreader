@@ -56,6 +56,12 @@ const KINDS = new Set([
   // is how a broken extract path gets noticed before a reader reports tabs
   // opening where the reader should.
   'article_open_failed',
+  // A forward delta (saved updates, read positions) used its whole per-sync page
+  // budget and the server still said there was more, or got a full page that
+  // left its cursor where it was. A long catch-up can legitimately do the first;
+  // a stuck cursor does it on every load, which is how #922's loop went unseen
+  // until someone noticed first load had slowed.
+  'delta_page_cap',
 ]);
 
 interface ClientErrorReport {

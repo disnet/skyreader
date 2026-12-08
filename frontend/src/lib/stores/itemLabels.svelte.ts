@@ -1,5 +1,6 @@
 import { api } from '$lib/services/api';
 import { db, getMetadata, setMetadata } from '$lib/services/db';
+import { reportClientError } from '$lib/services/telemetry';
 import { safePut, safeBulkPut } from '$lib/services/safeDb.svelte';
 import {
   planReadDelta,
@@ -607,7 +608,12 @@ function createItemLabelsStore() {
       if (next === null && typeof readPositionsCursor === 'number') {
         next = advanceCursor(readPositionsCursor, cursor);
       }
-      if (next === null || next === readPositionsCursor) return;
+      if (next === null || next === readPositionsCursor) {
+        if (hasMore) {
+          reportClientError('delta_page_cap', new Error('read delta: a full page kept its cursor'));
+        }
+        return;
+      }
 
       readPositionsCursor = next;
       try {
@@ -619,6 +625,10 @@ function createItemLabelsStore() {
       if (!hasMore) return;
     }
     console.warn('[itemLabels] Read delta page cap reached; the rest continues on the next pull.');
+    reportClientError(
+      'delta_page_cap',
+      new Error(`read delta: ${MAX_READ_DELTA_PAGES} pages and more remain`)
+    );
   }
 
   // The backend-managed (non-read) label types stored in item_labels_cache.

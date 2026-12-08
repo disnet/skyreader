@@ -72,6 +72,7 @@ import {
 } from '../services/jobs';
 import { log, serializeError } from '../utils/logger';
 import { reportError } from '../observability/sentry';
+import { reportIfCursorStuck } from '../utils/delta-cursor';
 import { mirrorDeleteFromSpace, mirrorSaveToSpace } from '../services/spaces/mirror';
 import { startSpacesBackfill } from '../services/spaces/backfill';
 import { grantsScopes } from '../services/scope-check';
@@ -1482,6 +1483,14 @@ export async function handleGetSavedUpdates(request: Request, env: Env): Promise
     // picks up from there once those rows have settled.
     const more = rows.length === LIMIT && last.updated_at! < asOf;
     const next: number | string = more ? `${last.updated_at}:${last.id}` : Math.max(since, asOf);
+    if (more) {
+      // No id means "after all of that millisecond".
+      reportIfCursorStuck(
+        'saved-updates',
+        { updatedAt: since, id: afterId ?? Number.MAX_SAFE_INTEGER },
+        { updatedAt: last.updated_at!, id: last.id }
+      );
+    }
 
     return new Response(JSON.stringify({ articles: rows.map(rowToListItem), next, more }), {
       headers: { 'Content-Type': 'application/json' },

@@ -1,4 +1,5 @@
 import { db, getMetadata, setMetadata } from '$lib/services/db';
+import { reportClientError } from '$lib/services/telemetry';
 import { safePut, safeBulkPut, safeUpdate } from '$lib/services/safeDb.svelte';
 import {
   api,
@@ -525,8 +526,16 @@ function createSavesStore() {
       const stuck = page.next === since;
       since = page.next;
       await setMetadata(UPDATES_SINCE_KEY, since);
-      if (!page.more || stuck) return;
+      if (!page.more) return;
+      if (stuck) {
+        reportClientError('delta_page_cap', new Error('saved updates: a full page kept its mark'));
+        return;
+      }
     }
+    reportClientError(
+      'delta_page_cap',
+      new Error(`saved updates: ${MAX_UPDATE_PAGES} pages and more remain`)
+    );
   }
 
   // Swap edited rows into the list as it stands NOW — not the snapshot load()

@@ -9,6 +9,7 @@ import {
   clampClientUpdatedAt,
   encodeDeltaCursor,
   parseSince,
+  reportIfCursorStuck,
 } from '../utils/delta-cursor';
 
 const MAX_SQL_PARAMS = 90; // Conservative limit for D1 (empirically lower than SQLite's 999)
@@ -175,6 +176,9 @@ export async function handleGetReadPositions(request: Request, env: Env): Promis
     });
 
     const last = rows[rows.length - 1];
+    if (hasMore && last) {
+      reportIfCursorStuck('reading-positions', since, { updatedAt: last.updated_at, id: last.id });
+    }
     // `cursor` stays a plain unix-seconds max for the previous release's client,
     // which compares it numerically. New clients use `nextSince` — the compound
     // cursor of the last row actually DELIVERED, never a clock reading.

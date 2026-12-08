@@ -12,6 +12,8 @@
  * The wire form is the base64 `updatedAt:id` encoding the label pagination
  * cursor already used, so one decoder covers both.
  */
+import { reportMessage } from '../observability/sentry';
+
 export interface DeltaCursor {
   updatedAt: number;
   id: number;
@@ -53,6 +55,25 @@ export function maxCursor(a: DeltaCursor | null, b: DeltaCursor | null): DeltaCu
   if (!b) return a;
   if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
   return a.id >= b.id ? a : b;
+}
+
+/**
+ * A page that says there's more must hand back a cursor past the one it was
+ * asked from, or the client asks for the same page again, forever. That's a
+ * bug in the endpoint by definition, so report it (one Sentry issue per route)
+ * rather than wait for someone to notice a slow load. See #922.
+ */
+export function reportIfCursorStuck(route: string, from: DeltaCursor, next: DeltaCursor): boolean {
+  const advanced =
+    next.updatedAt > from.updatedAt || (next.updatedAt === from.updatedAt && next.id > from.id);
+  if (advanced) return false;
+  reportMessage('Delta page did not advance its cursor', {
+    level: 'error',
+    fingerprint: ['delta-cursor-stuck', route],
+    tags: { deltaRoute: route },
+    extra: { from, next },
+  });
+  return true;
 }
 
 /**

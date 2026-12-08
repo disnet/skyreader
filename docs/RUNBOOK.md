@@ -603,6 +603,7 @@ reality (`sampleRate` rides along on every event for exactly this reason). The
 | `rejection`               | `unhandledrejection`                 | A promise nobody caught — often a failed API call.                                                |
 | `preload_recovery_failed` | The stale-chunk guard, tripped twice | **The deploy bricked the PWA.** See below.                                                        |
 | `article_open_failed`     | Opening an unsaved article (rooms)   | `/api/extract` failing for reasons other than a site's block: the proxy, a timeout, a rate limit. |
+| `delta_page_cap`          | Saved updates or the read delta      | A sync used its whole page budget with more to come, or a full page kept its cursor. See below.   |
 
 **A cluster of `preload_recovery_failed` events is the one to page on.** It means
 clients asked for a chunk from their own build, didn't get it, reloaded once to
@@ -613,6 +614,14 @@ retention expired or was skipped) while old tabs were still open.
 **Fix:** re-deploy the frontend, which republishes the current build's assets; if
 reports name an old `appVersion`, extend asset retention rather than chasing the
 client.
+
+**`delta_page_cap` that repeats for one reader is a stuck cursor**: every load
+asks for the same pages, and first load slows with nothing thrown (#922). One-off
+reports after a long time offline or a big import are a legitimate catch-up. The
+server reports its own side as **"Delta page did not advance its cursor"**
+(fingerprint `delta-cursor-stuck` + route, `deltaRoute` tag), an error by
+definition: a full page handed back a cursor no further on than the one it was
+asked from (`reportIfCursorStuck` in `backend/src/utils/delta-cursor.ts`).
 
 **Check:** Sentry `source: client`, grouped by `kind` + message; then
 `event = client_error` in Workers Logs for the same window (the log line carries
