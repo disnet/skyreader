@@ -30,6 +30,11 @@ import {
   resumeHighlightsSync,
   sessionMayUseHighlightsSpace,
 } from '../services/spaces/highlights-sync';
+import {
+  requestSnapshotSync,
+  sessionMayKeepSnapshots,
+  snapshotSpaceStatus,
+} from '../services/spaces/snapshots-sync';
 import { diffSavedRecords } from '../services/spaces/record';
 import { SAVED_COLLECTION } from '../services/spaces/refs';
 import { SpacesClient } from '../services/spaces/client';
@@ -250,11 +255,23 @@ export async function handleSpacesBackfill(
       await startSpacesBackfill(env, session.did, Date.now(), { restart, firstOnly: !restart });
     }
   }
-  const [backfill, counts] = await Promise.all([
+  // Article text kept beside the saves: the same GET starts its first pass (a
+  // reader who just allowed it has captures nothing has sent yet), and the same
+  // POST asks for another.
+  if (sessionMayKeepSnapshots(session)) {
+    const current = await env.DB.prepare('SELECT 1 FROM spaces_snapshot_runs WHERE user_did = ?')
+      .bind(session.did)
+      .first();
+    if (!current || request.method === 'POST') {
+      await requestSnapshotSync(env, session.did, { checked: true });
+    }
+  }
+  const [backfill, counts, snapshots] = await Promise.all([
     spacesBackfillStatus(env, session.did),
     spacesBackupCounts(env, session.did),
+    snapshotSpaceStatus(env, session),
   ]);
-  return json({ backfill, ...counts, scopeGranted });
+  return json({ backfill, ...counts, scopeGranted, snapshots });
 }
 
 /**

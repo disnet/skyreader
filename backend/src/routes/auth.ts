@@ -33,6 +33,7 @@ import {
   PCKT_SCOPES,
   OFFPRINT_SCOPES,
   ALL_POSSIBLE_SCOPES,
+  SAVED_SPACE_SCOPE,
   SPACE_SCOPES,
   buildRequestedScopes,
   clientMetadataScopes,
@@ -329,8 +330,15 @@ function markSpacesUnavailable(returnUrl: string): string {
   return `${path}${joiner}spaces=unavailable${hash ? `#${hash}` : ''}`;
 }
 
-/** `scopes` without the given space scopes (by default, all of SPACE_SCOPES). */
-function withoutSpaces(scopes: string, spaces: readonly string[] = SPACE_SCOPES): string {
+/**
+ * Every space scope a request may carry: today's, plus the saved-space scope
+ * sign-in asked for before article text, which an authorization started before
+ * a deploy still holds.
+ */
+const DROPPABLE_SPACE_SCOPES = [...SPACE_SCOPES, SAVED_SPACE_SCOPE];
+
+/** `scopes` without the given space scopes (by default, all of them). */
+function withoutSpaces(scopes: string, spaces: readonly string[] = DROPPABLE_SPACE_SCOPES): string {
   return scopes
     .split(' ')
     .filter((s) => !spaces.includes(s))
@@ -339,7 +347,9 @@ function withoutSpaces(scopes: string, spaces: readonly string[] = SPACE_SCOPES)
 
 /** The space scopes whose type a refusal names: the type sits between `space:` and `?`. */
 function namedSpaces(errorText: string): string[] {
-  return SPACE_SCOPES.filter((scope) => errorText.includes(scope.slice(6, scope.indexOf('?'))));
+  return DROPPABLE_SPACE_SCOPES.filter((scope) =>
+    errorText.includes(scope.slice(6, scope.indexOf('?')))
+  );
 }
 
 // Start an authorization: PKCE + state, then a PAR (authenticated with a client
@@ -451,7 +461,7 @@ async function buildAuthorizationUrl(
     // just that one first: a new type that doesn't resolve yet mustn't cost the
     // reader the space that does. Past that, every space goes.
     const dropped: string[] = [];
-    const dropSpace = async (spaces: readonly string[] = SPACE_SCOPES) => {
+    const dropSpace = async (spaces: readonly string[] = DROPPABLE_SPACE_SCOPES) => {
       const withoutSpace = withoutSpaces(requestedScopes, spaces);
       if (withoutSpace === requestedScopes) return;
       console.warn('PAR rejected the scope, asking without the spaces:', refusal(par));
@@ -462,7 +472,7 @@ async function buildAuthorizationUrl(
     };
     if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
       const named = namedSpaces(par.errorText);
-      if (named.length > 0 && named.length < SPACE_SCOPES.length) await dropSpace(named);
+      if (named.length > 0 && named.length < DROPPABLE_SPACE_SCOPES.length) await dropSpace(named);
       if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
         await dropSpace();
       }
@@ -802,7 +812,7 @@ export async function handleAuthCallback(
       if (
         oauthState &&
         error === 'invalid_scope' &&
-        oauthState.scope?.split(' ').some((s) => SPACE_SCOPES.includes(s))
+        oauthState.scope?.split(' ').some((s) => DROPPABLE_SPACE_SCOPES.includes(s))
       ) {
         try {
           await deleteOAuthState(env, state);

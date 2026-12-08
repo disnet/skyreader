@@ -168,6 +168,17 @@ app.skyreader.archive.snapshot
 ```
 
 `r2Key` becomes a `body` blob ref at the space write, as a save's `file.r2Key` does.
+
+**In the space (built):** `services/spaces/snapshots-sync.ts` writes each save's first and latest
+capture into the reader's saved-space as `app.skyreader.archive.snapshot`
+(`lexicons/app/skyreader/archive/snapshot.json`): `{ save, capturedAt, url, sha256, size, method?,
+body }`, with the body uploaded as a `text/html` blob and no `r2Key` (that's Skyreader's own
+locator). One way, R2 stays canonical. Bounded: 100 MB of text per reader (newest saves first),
+nothing over the PDS's `blobUploadLimit` (`describeServer`), a blob two captures share uploaded once
+(its CID comes from `sha256`), and paced to half the daily upload budget and an eighth of the space
+write budget. `spaces_snapshot_state` holds what was written and each blob's size, which is the only
+usage figure there is: a PDS reports no storage quota. Captures of uploads, of backed saves, and of
+saves in the trash aren't sent; pictures aren't yet (`images` stays to do).
 `snapshotToRecord` / `snapshotFromRecord` follow the save mapping's rules. `method` says how the
 body was captured: `live-dom` (the extension, from the open tab), `server` (Skyreader fetched the
 page), `feed`, `record` (a standard.site document) or `upload`; absent when unknown. A client can

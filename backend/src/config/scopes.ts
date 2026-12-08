@@ -15,6 +15,7 @@ import {
   HIGHLIGHTS_SPACE_TYPE,
   MARGIN_NOTE_COLLECTION,
   SAVED_COLLECTION,
+  SNAPSHOT_COLLECTION,
   SAVED_SPACE_SKEY,
   SAVED_SPACE_TYPE,
   SUBSCRIPTIONS_COLLECTION,
@@ -315,6 +316,24 @@ type ScopeEnv = { OAUTH_PERMISSION_SETS?: string };
 export const SAVED_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&manage=create`;
 
 /**
+ * Article text in the saved-space: each snapshot of a save's body as an
+ * `app.skyreader.archive.snapshot` record whose `body` is an HTML blob
+ * (services/spaces/snapshots-sync.ts). What the mirror checks before it writes
+ * one. Uploading the body needs SNAPSHOT_BLOB_SCOPE as well.
+ *
+ * A grant of its own, not a second collection on SAVED_SPACE_SCOPE, so every
+ * session granted before article text still mirrors its saves. Sign-in asks for
+ * both collections in one scope (SAVED_SPACE_REQUEST_SCOPE), which covers each.
+ */
+export const SNAPSHOTS_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SNAPSHOT_COLLECTION}`;
+
+/** Uploading a snapshot's HTML body as a blob. */
+export const SNAPSHOT_BLOB_SCOPE = 'blob:text/html';
+
+/** What sign-in asks for in the saved-space: saves and their article text. */
+export const SAVED_SPACE_REQUEST_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&collection=${SNAPSHOT_COLLECTION}&manage=create`;
+
+/**
  * The subscriptions space: the reader's feed list, kept privately for readers
  * with Atmospheric sync off (services/spaces/subscription-store.ts). Same shape
  * and same fallbacks as SAVED_SPACE_SCOPE; its declaration is
@@ -331,7 +350,11 @@ export const SUBSCRIPTIONS_SPACE_SCOPE = `space:${SUBSCRIPTIONS_SPACE_TYPE}?skey
 export const HIGHLIGHTS_SPACE_SCOPE = `space:${HIGHLIGHTS_SPACE_TYPE}?skey=${HIGHLIGHTS_SPACE_SKEY}&collection=${MARGIN_NOTE_COLLECTION}&collection=${HIGHLIGHT_META_COLLECTION}&manage=create`;
 
 /** Every space scope sign-in asks for. A refused sign-in drops them all together. */
-export const SPACE_SCOPES = [SAVED_SPACE_SCOPE, SUBSCRIPTIONS_SPACE_SCOPE, HIGHLIGHTS_SPACE_SCOPE];
+export const SPACE_SCOPES = [
+  SAVED_SPACE_REQUEST_SCOPE,
+  SUBSCRIPTIONS_SPACE_SCOPE,
+  HIGHLIGHTS_SPACE_SCOPE,
+];
 
 // Skyreader's own collections, granular form. The permission set expands to
 // exactly these (kept in sync by test/oauth-scopes.spec.ts).
@@ -355,6 +378,7 @@ export function baseScopes(env: ScopeEnv): string[] {
     ...STANDARD_RECOMMEND_SCOPES,
     ...AT_INTENT_SCOPES,
     ...SPACE_SCOPES,
+    SNAPSHOT_BLOB_SCOPE,
   ];
 }
 
@@ -384,5 +408,8 @@ export function clientMetadataScopes(env: ScopeEnv): string {
         ]
       : []),
     ...SPACE_SCOPES,
+    // What sign-in asked for before article text, which live sessions still hold.
+    SAVED_SPACE_SCOPE,
+    SNAPSHOT_BLOB_SCOPE,
   ].join(' ');
 }

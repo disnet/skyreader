@@ -49,11 +49,11 @@ alone:
 at:space/<reader's DID>/<space type>/self
 ```
 
-| Space type                          | What it holds  | Collections                                      |
-| ----------------------------------- | -------------- | ------------------------------------------------ |
-| `app.skyreader.space.saved`         | Saved articles | `app.skyreader.feed.saved`                       |
-| `app.skyreader.space.subscriptions` | The feed list  | `app.skyreader.feed.subscription`                |
-| `app.skyreader.space.highlights`    | Highlights     | `at.margin.note`, `app.skyreader.highlight.meta` |
+| Space type                          | What it holds  | Collections                                                  |
+| ----------------------------------- | -------------- | ------------------------------------------------------------ |
+| `app.skyreader.space.saved`         | Saved articles | `app.skyreader.feed.saved`, `app.skyreader.archive.snapshot` |
+| `app.skyreader.space.subscriptions` | The feed list  | `app.skyreader.feed.subscription`                            |
+| `app.skyreader.space.highlights`    | Highlights     | `at.margin.note`, `app.skyreader.highlight.meta`             |
 
 They're separate so a reader can allow your app one without the others.
 
@@ -66,8 +66,24 @@ example), and their source is in the
 One `app.skyreader.feed.saved` record per save: the save's **metadata only**. `savedAt` is
 required; the rest are optional: `url`, `title`, `author`, `description`, `image`, `domain`,
 `contentType`, `wordCount`, `publishedAt`, `source` (`url`, `feed`, `share` or `document`), and
-`itemGuid` for a save that came from a feed. The article's text is never in the record: it stays on
-Skyreader.
+`itemGuid` for a save that came from a feed. The article's text is never in the save record. It's
+in the snapshot records beside it.
+
+### Article text
+
+One `app.skyreader.archive.snapshot` record per capture of a save's text, in the same space. Its
+`body` is a blob (`text/html`): the article as reader HTML, the text and its markup without the page
+around it. `save` is the record key of its `app.skyreader.feed.saved` record. The rest:
+`capturedAt`, `url` (the page it came from), `sha256` and `size` of the body, and `method` (how it
+was captured: `live-dom` from the browser extension, `server`, `feed`, `record` or `upload`).
+
+Fetch a body with `com.atproto.space.getBlob?space=…&repo=<DID>&cid=<body.ref>`. Like every record
+in the space it's private: the public `com.atproto.sync.getBlob` won't serve it.
+
+A save keeps two captures here at most: its first and its latest, often the same one. Skyreader
+writes these records and deletes them; it doesn't read changes back, so don't edit them. Not every
+capture is here: the space holds 100 MB of text at most, newest saves first, and none larger than
+the reader's PDS takes as one blob.
 
 Not in the space:
 
@@ -111,6 +127,8 @@ scope for each space you need, naming its type, its key and its collections. To 
 ```
 space:app.skyreader.space.saved?skey=self&collection=app.skyreader.feed.saved&action=read
 ```
+
+To read their article text as well, add `&collection=app.skyreader.archive.snapshot`.
 
 To read the feed list, or the highlights:
 

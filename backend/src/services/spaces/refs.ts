@@ -26,6 +26,9 @@ export const SAVED_SPACE_SKEY = 'self';
  */
 export const SAVED_COLLECTION = 'app.skyreader.feed.saved';
 
+/** A capture of a save's body, kept beside the save in the saved-space (spaces/snapshots-sync.ts). */
+export const SNAPSHOT_COLLECTION = 'app.skyreader.archive.snapshot';
+
 /**
  * OAuth permission set that could be requested (as `include:<nsid>`) for space
  * access. Not requested: sign-in asks for the equivalent bare `space:` scope

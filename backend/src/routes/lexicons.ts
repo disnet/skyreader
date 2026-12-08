@@ -9,6 +9,7 @@ import spaceSaved from '../../../lexicons/app/skyreader/space/saved.json';
 import spaceSubscriptions from '../../../lexicons/app/skyreader/space/subscriptions.json';
 import spaceHighlights from '../../../lexicons/app/skyreader/space/highlights.json';
 import highlightMeta from '../../../lexicons/app/skyreader/highlight/meta.json';
+import archiveSnapshot from '../../../lexicons/app/skyreader/archive/snapshot.json';
 import authFull from '../../../lexicons/app/skyreader/authFull.json';
 
 const lexicons: Record<string, object> = {
@@ -27,6 +28,9 @@ const lexicons: Record<string, object> = {
   'app/skyreader/feed/saved.json': feedSaved,
   'app/skyreader/space/saved.json': spaceSaved,
   'app/skyreader/space/savedAccess.json': spaceSavedAccess,
+  // A capture of a save's text, kept beside it in the saved-space with the body
+  // as a blob (SNAPSHOTS_SPACE_SCOPE, services/spaces/snapshots-sync.ts).
+  'app/skyreader/archive/snapshot.json': archiveSnapshot,
   // The subscriptions space's declaration: the feed list kept privately for a
   // reader with Atmospheric sync off (SUBSCRIPTIONS_SPACE_SCOPE).
   'app/skyreader/space/subscriptions.json': spaceSubscriptions,

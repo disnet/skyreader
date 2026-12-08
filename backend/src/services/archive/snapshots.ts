@@ -24,6 +24,7 @@ import {
   pruneSnapshotImages,
 } from './snapshot-images';
 import type { StoredFileRef } from '../saved-file-store';
+import { nudgeSnapshotSync } from '../spaces/snapshots-sync';
 
 export const SNAPSHOT_METHODS = ['live-dom', 'server', 'feed', 'record', 'upload'] as const;
 export type SnapshotMethod = (typeof SNAPSHOT_METHODS)[number];
@@ -164,6 +165,8 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
       return null;
     }
     log.info('snapshot_captured', { method, size: row.size, images });
+    // Its text goes to the reader's private space, if they keep it there.
+    await nudgeSnapshotSync(env, did);
     return row;
   } catch (error) {
     log.error('snapshot_capture_failed', { method, error: String(error) });

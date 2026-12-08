@@ -13,7 +13,7 @@ import {
 } from '../src/services/spaces/subscription-store';
 import {
   GRANULAR_SCOPES,
-  SAVED_SPACE_SCOPE,
+  SAVED_SPACE_REQUEST_SCOPE,
   SUBSCRIPTIONS_SPACE_SCOPE,
   buildRequestedScopes,
   clientMetadataScopes,
@@ -138,7 +138,7 @@ describe('subscriptions space', () => {
 
   it('asks for both spaces at sign-in, within the client metadata ceiling', () => {
     const requested = buildRequestedScopes({}, []).split(' ');
-    expect(requested).toContain(SAVED_SPACE_SCOPE);
+    expect(requested).toContain(SAVED_SPACE_REQUEST_SCOPE);
     expect(requested).toContain(SUBSCRIPTIONS_SPACE_SCOPE);
     expect(clientMetadataScopes({}).split(' ')).toContain(SUBSCRIPTIONS_SPACE_SCOPE);
     expect(SUBSCRIPTIONS_SPACE_SCOPE).toBe(

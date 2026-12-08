@@ -1,0 +1,53 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.archive.snapshot",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "One capture of a saved article's text, kept as it was. Written into the reader's private saved-space beside the save it belongs to, never into the public repo. A save keeps its first capture and its latest here.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["save", "capturedAt", "url", "sha256", "size", "body"],
+        "properties": {
+          "save": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Record key of the save this capture belongs to: an app.skyreader.feed.saved record in the same space and repo."
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The page the text was captured from."
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "SHA-256 of the body, hex."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bytes in the body."
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 32,
+            "knownValues": ["live-dom", "server", "feed", "record", "upload"],
+            "description": "How it was captured: from the open tab by the browser extension (live-dom), fetched by Skyreader (server), from a feed item, from a standard.site record, or from an uploaded file."
+          },
+          "body": {
+            "type": "blob",
+            "accept": ["text/html"],
+            "maxSize": 5242880,
+            "description": "The article as reader HTML: the extracted text and its markup, not the whole page."
+          }
+        }
+      }
+    }
+  }
+}
