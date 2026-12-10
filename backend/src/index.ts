@@ -945,7 +945,6 @@ async function route(
 
     // atproto Spaces: the reader's highlights in their private space (the
     // Settings row) — GET reports it, POST asks for a pass now.
-
     case url.pathname === '/api/spaces/highlights' &&
       (request.method === 'GET' || request.method === 'POST'):
       if (!session) return unauthorizedResponse(headers);

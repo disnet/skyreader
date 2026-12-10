@@ -412,6 +412,20 @@ describe('progressive scope requests', () => {
     expect(state?.scope).toBe(parBodies[1].get('scope'));
   });
 
+  it('keeps the saved-space step it settled on when it then falls back to granular scopes', async () => {
+    const setsOn = { ...env, OAUTH_PERMISSION_SETS: 'true' };
+    unresolvable = [SAVED_SPACE_REQUEST_SCOPE, 'include:app.userinput.authBasic'];
+    await seedUser('feedback');
+
+    const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`, {}, setsOn);
+    expect(response.status).toBe(200);
+    const scope = requestedScope();
+    expect(scope).not.toContain(SAVED_SPACE_REQUEST_SCOPE);
+    expect(scope).toContain(SAVED_SPACE_TEXT_SCOPE);
+    expect(scope).toContain(SUBSCRIPTIONS_SPACE_SCOPE);
+    for (const blob of FILE_BLOB_SCOPES) expect(scope).not.toContain(blob);
+  });
+
   it('retries an invalid_scope without a set only by dropping the saved-space', async () => {
     unresolvable = ['repo:app.skyreader.feed.subscription'];
     const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);

@@ -494,7 +494,20 @@ export function filesLine(status: SpaceBackup, now = new Date()): FilesLine | nu
   const kept = text?.files;
   if (!text || !kept || !status.scopeGranted) return null;
   if (text.run?.lastError === 'unsupported' || text.run?.lastError === 'backed') return null;
-  if (kept.total === 0 && kept.tooLarge === 0 && kept.overCap === 0) return null;
+  if (kept.total === 0 && kept.tooLarge === 0 && kept.overCap === 0 && kept.bytes === 0) {
+    return null;
+  }
+  if (!kept.enabled && kept.bytes > 0) {
+    // Turned off, and not yet taken out: that needs a sign-in that may write them.
+    const size = formatStoredBytes(kept.bytes);
+    return kept.scopeGranted
+      ? { text: `Taking your PDFs and EPUBs out of there (${size} left).`, action: null }
+      : {
+          text: `Your PDFs and EPUBs are still there (${size}). Allow Skyreader to take them out.`,
+          action: 'Allow',
+          grant: true,
+        };
+  }
   if (!kept.enabled) {
     if (kept.total === 0) return null;
     return {

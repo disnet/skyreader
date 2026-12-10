@@ -312,13 +312,19 @@ export function fileSpaceRecord(row: WantedFile, body: BlobRef): Record<string, 
     $type: FILE_COLLECTION,
     save: row.rkey,
     savedAt: new Date(row.saved_at).toISOString(),
-    ...(row.title ? { title: row.title } : {}),
+    ...(row.title ? { title: clip(row.title, 300) } : {}),
     ...(row.url && /^https?:\/\//i.test(row.url) ? { url: row.url } : {}),
-    ...(row.filename ? { filename: row.filename } : {}),
+    ...(row.filename ? { filename: clip(row.filename, 250) } : {}),
     sha256: row.sha256,
     size: row.size,
     body,
   };
+}
+
+/** At most `n` code points: within the lexicon's lengths, whatever the script. */
+function clip(text: string, n: number): string {
+  const points = Array.from(text);
+  return points.length > n ? points.slice(0, n).join('') : text;
 }
 
 /** One record the space should hold, whichever kind. */
@@ -350,6 +356,27 @@ function snapshotItem(row: WantedSnapshot): WantedItem {
   };
 }
 
+/**
+ * A stream of known length as one buffer, filled in place: a 50 MB book is held
+ * once, not as its chunks and then their copy.
+ */
+async function readWhole(body: ReadableStream<Uint8Array>, size: number): Promise<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  let filled = 0;
+  const reader = body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (filled + value.byteLength > size) {
+      await reader.cancel();
+      throw new Error('stored file is longer than its size');
+    }
+    bytes.set(value, filled);
+    filled += value.byteLength;
+  }
+  return filled === size ? bytes.buffer : bytes.slice(0, filled).buffer;
+}
+
 function fileItem(row: WantedFile): WantedItem {
   return {
     collection: FILE_COLLECTION,
@@ -361,7 +388,7 @@ function fileItem(row: WantedFile): WantedItem {
     async read(env) {
       const ref = storedFileRef(row);
       const file = await storeFor(env, ref)?.get(ref);
-      return file ? new Response(file.body).arrayBuffer() : null;
+      return file ? readWhole(file.body, file.size) : null;
     },
     record: (body) => fileSpaceRecord(row, body),
   };
@@ -405,11 +432,20 @@ async function anySessionMayKeep(env: Env, did: string, now = Date.now()): Promi
 }
 
 async function readAnySessionMayKeep(env: Env, did: string): Promise<boolean> {
+  return anySessionMay(env, did, sessionMayKeepSnapshots);
+}
+
+/** Whether any of the reader's sessions passes `may` (one read, no refresh). */
+async function anySessionMay(
+  env: Env,
+  did: string,
+  may: (session: Pick<Session, 'did' | 'grantedScopes'>) => boolean
+): Promise<boolean> {
   const rows = await env.DB.prepare('SELECT granted_scopes FROM sessions WHERE did = ?')
     .bind(did)
     .all<{ granted_scopes: string | null }>();
   return (rows.results ?? []).some((r) =>
-    sessionMayKeepSnapshots({ did, grantedScopes: r.granted_scopes ?? undefined })
+    may({ did, grantedScopes: r.granted_scopes ?? undefined })
   );
 }
 
@@ -562,7 +598,6 @@ export interface SnapshotSpaceStatus extends ArchiveKindStatus {
   run: SnapshotSyncStatus | null;
   /** Whether this sign-in may keep article text in the space. */
   scopeGranted: boolean;
-  /** The reader's PDFs and EPUBs. */
   /** The reader's PDFs and EPUBs: what would go, whether or not it's on. */
   files: ArchiveKindStatus & {
     /** Whether the reader turned it on. */
@@ -773,10 +808,17 @@ async function liveDeps(env: Env, did: string): Promise<SnapshotSyncDeps | null>
     sessionMayKeepSnapshots({ did, grantedScopes: granted });
   // A session that may keep files too, if there is one: with files on it adds
   // them, and with files off it deletes what an earlier pass wrote.
-  const session =
-    (await getBackgroundSession(env, did, (granted) =>
-      sessionMayKeepFiles({ did, grantedScopes: granted })
-    )) ?? (await getBackgroundSession(env, did, mayText));
+  let session = await getBackgroundSession(env, did, (granted) =>
+    sessionMayKeepFiles({ did, grantedScopes: granted })
+  );
+  if (!session) {
+    // One that may keep files but can't be used right now (a refresh backing
+    // off): fail the hop, rather than run a pass that quietly skips the files.
+    if (await anySessionMay(env, did, sessionMayKeepFiles)) {
+      throw new Error('no usable session for files');
+    }
+    session = await getBackgroundSession(env, did, mayText);
+  }
   if (!session) {
     // One that may but can't be used right now (a refresh backing off) is an
     // ordinary failure; none that may at all ends the pass.

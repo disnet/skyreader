@@ -5,9 +5,10 @@
 -- The switch: off until the reader turns it on in Settings.
 ALTER TABLE user_settings ADD COLUMN space_files INTEGER NOT NULL DEFAULT 0;
 
--- spaces_snapshot_state now holds both kinds of record, so it's keyed by
+-- What Skyreader wrote, both kinds of record, moves to spaces_archive_state, keyed by
 -- collection too: a file record takes its save's rkey, which says nothing about
--- the snapshot rkeys beside it. SQLite can't change a primary key in place.
+-- the snapshot rkeys beside it. SQLite can't change a primary key in place, so
+-- it's a new table.
 CREATE TABLE spaces_archive_state (
   user_did TEXT NOT NULL,
   collection TEXT NOT NULL,
@@ -27,4 +28,5 @@ SELECT user_did, 'app.skyreader.archive.snapshot', rkey, save_rkey, blob_cid, si
        refused, written_at
   FROM spaces_snapshot_state;
 
-DROP TABLE spaces_snapshot_state;
+-- spaces_snapshot_state stays for now: the Worker that's live while this runs (or
+-- one rolled back to) still reads it. Unused from here; a later migration drops it.

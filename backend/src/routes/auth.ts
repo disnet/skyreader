@@ -530,7 +530,13 @@ async function buildAuthorizationUrl(
     // sign-in, so without this one app's outage would lock its users out of
     // Skyreader. The granular form asks for the same access without any set.
     const granular = buildRequestedScopes({ ...env, OAUTH_PERMISSION_SETS: 'false' }, featureList);
-    const granularScopes = withoutSpaces(granular, dropped);
+    // As much of the saved-space as the steps above settled on, not all of it again.
+    const savedStep = SAVED_SPACE_LADDER.find((s) => requestedScopes.split(' ').includes(s.scope));
+    const granularScopes = withoutUnusedBlobs(
+      withoutSpaces(granular, dropped)
+        .split(' ')
+        .map((s) => (s === SAVED_SPACE_REQUEST_SCOPE && savedStep ? savedStep.scope : s))
+    ).join(' ');
     if (!par.ok && par.errorText.includes('invalid_scope') && granularScopes !== requestedScopes) {
       console.warn('PAR rejected the permission sets, asking for granular scopes:', par.errorText);
       requestedScopes = granularScopes;

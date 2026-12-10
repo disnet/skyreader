@@ -511,8 +511,18 @@ describe('filesLine', () => {
     });
   });
 
+  it('says files turned off are still there until they are taken out', () => {
+    expect(filesLine(status(kept({ enabled: false, bytes: 3 * 1024 * 1024 })), now)).toEqual({
+      text: 'Taking your PDFs and EPUBs out of there (3.0 MB left).',
+      action: null,
+    });
+    expect(
+      filesLine(status(kept({ enabled: false, scopeGranted: false, bytes: 3 * 1024 * 1024 })), now)
+    ).toMatchObject({ action: 'Allow', grant: true });
+  });
+
   it('says nothing for a reader with no PDFs or EPUBs, or an older backend', () => {
-    expect(filesLine(status(kept({ total: 0, stored: 0 })), now)).toBeNull();
+    expect(filesLine(status(kept({ total: 0, stored: 0, bytes: 0 })), now)).toBeNull();
     expect(
       filesLine({ ...saves, snapshots: { ...status(kept()).snapshots, files: undefined } }, now)
     ).toBeNull();

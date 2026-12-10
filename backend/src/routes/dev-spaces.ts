@@ -334,8 +334,7 @@ export async function handleSpaceFiles(
   const enabled = (body as { enabled?: unknown } | null)?.enabled;
   if (typeof enabled !== 'boolean') return json({ error: 'enabled must be a boolean' }, 400);
   await setSpaceFiles(env, session.did, enabled);
-  if (sessionMayKeepSnapshots(session)) {
-    await requestSnapshotSync(env, session.did, { checked: true });
-  }
+  // Whichever of the reader's sessions may write them: not necessarily this one.
+  await requestSnapshotSync(env, session.did);
   return json(await snapshotSpaceStatus(env, session));
 }
