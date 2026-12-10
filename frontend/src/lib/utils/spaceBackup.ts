@@ -70,6 +70,36 @@ export interface ArticleTextSpace {
   overCap: number;
   /** whether this sign-in may keep article text there */
   scopeGranted: boolean;
+  /** the reader's PDFs and EPUBs: what would go there, whether or not it's on */
+  files?: FilesSpace;
+}
+
+/** The reader's PDFs and EPUBs in the private space, when they turn it on. */
+export interface FilesSpace {
+  /** whether the reader turned it on */
+  enabled: boolean;
+  /** whether this sign-in may keep them there */
+  scopeGranted: boolean;
+  /** files that would go (all of them, within the limits) */
+  total: number;
+  /** of those, how many are there */
+  stored: number;
+  /** of those, how many the reader's PDS turned down */
+  refused: number;
+  /** bytes Skyreader keeps on the reader's PDS for them */
+  bytes: number;
+  /** bytes of the files that would go: what turning it on adds */
+  wantedBytes: number;
+  /** files larger than the reader's PDS takes */
+  tooLarge: number;
+  /** older files past Skyreader's cap */
+  overCap: number;
+}
+
+/** A line for the files, whose button may turn them on or off. */
+export interface FilesLine extends SpaceBackupLine {
+  /** the button turns keeping them there on or off, rather than starting a pass */
+  turn?: 'on' | 'off';
 }
 
 export interface SpaceBackupLine {
@@ -446,4 +476,72 @@ export function articleTextLine(status: SpaceBackup, now = new Date()): SpaceBac
     };
   }
   return { text: `${counted}${tail}`, action: refused > 0 ? 'Try again' : 'Copy the rest' };
+}
+
+function files(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? 'file' : 'files'}`;
+}
+
+/**
+ * The line for the reader's PDFs and EPUBs, under the article text's: an offer
+ * to add them (with what they'd take of the reader's account), how far a copy
+ * has got, or that they're there (with a way to take them out again). Null
+ * where the article text's line has nothing to say, and for a reader with no
+ * PDFs or EPUBs.
+ */
+export function filesLine(status: SpaceBackup, now = new Date()): FilesLine | null {
+  const text = status.snapshots;
+  const kept = text?.files;
+  if (!text || !kept || !status.scopeGranted) return null;
+  if (text.run?.lastError === 'unsupported' || text.run?.lastError === 'backed') return null;
+  if (kept.total === 0 && kept.tooLarge === 0 && kept.overCap === 0) return null;
+  if (!kept.enabled) {
+    if (kept.total === 0) return null;
+    return {
+      text: `Your PDFs and EPUBs can go there too (${files(kept.total)}, ${formatStoredBytes(kept.wantedBytes)} of your account's storage).`,
+      action: 'Add them',
+      turn: 'on',
+    };
+  }
+  if (!kept.scopeGranted) {
+    return {
+      text: 'Allow Skyreader to put your PDFs and EPUBs there.',
+      action: 'Allow',
+      grant: true,
+    };
+  }
+  const notes: string[] = [];
+  if (kept.tooLarge > 0) {
+    notes.push(
+      `${files(kept.tooLarge)} too large for your account ${kept.tooLarge === 1 ? 'stays' : 'stay'} on Skyreader.`
+    );
+  }
+  if (kept.overCap > 0) notes.push('Older files stay on Skyreader.');
+  if (kept.refused > 0) notes.push(`Your account turned down ${files(kept.refused)}.`);
+  const tail = notes.length ? ` ${notes.join(' ')}` : '';
+  const size = formatStoredBytes(kept.bytes);
+  if (kept.total === 0) return { text: notes.join(' '), action: 'Remove them', turn: 'off' };
+  if (kept.stored >= kept.total) {
+    return {
+      text: `Your PDFs and EPUBs are there too (${size}).${tail}`,
+      action: 'Remove them',
+      turn: 'off',
+    };
+  }
+  const run = text.run;
+  const counted = `PDFs and EPUBs: ${kept.stored.toLocaleString()} of ${kept.total.toLocaleString()} copied (${size}).`;
+  if (run?.stalled) {
+    return { text: `Copying files stopped after repeated errors.${tail}`, action: 'Try again' };
+  }
+  if (run && run.finishedAt === null) {
+    const next = new Date(run.nextRunAt);
+    const waiting = next.getTime() - now.getTime() > 60_000;
+    return {
+      text: waiting
+        ? `${counted} Continues around ${formatResumeAt(next, now)}.${tail}`
+        : `${counted}${tail}`,
+      action: null,
+    };
+  }
+  return { text: `${counted}${tail}`, action: kept.refused > 0 ? 'Try again' : 'Copy the rest' };
 }

@@ -49,11 +49,11 @@ alone:
 at:space/<reader's DID>/<space type>/self
 ```
 
-| Space type                          | What it holds  | Collections                                                  |
-| ----------------------------------- | -------------- | ------------------------------------------------------------ |
-| `app.skyreader.space.saved`         | Saved articles | `app.skyreader.feed.saved`, `app.skyreader.archive.snapshot` |
-| `app.skyreader.space.subscriptions` | The feed list  | `app.skyreader.feed.subscription`                            |
-| `app.skyreader.space.highlights`    | Highlights     | `at.margin.note`, `app.skyreader.highlight.meta`             |
+| Space type                          | What it holds  | Collections                                                                                |
+| ----------------------------------- | -------------- | ------------------------------------------------------------------------------------------ |
+| `app.skyreader.space.saved`         | Saved articles | `app.skyreader.feed.saved`, `app.skyreader.archive.snapshot`, `app.skyreader.archive.file` |
+| `app.skyreader.space.subscriptions` | The feed list  | `app.skyreader.feed.subscription`                                                          |
+| `app.skyreader.space.highlights`    | Highlights     | `at.margin.note`, `app.skyreader.highlight.meta`                                           |
 
 They're separate so a reader can allow your app one without the others.
 
@@ -85,9 +85,22 @@ writes these records and deletes them; it doesn't read changes back, so don't ed
 capture is here: the space holds 100 MB of text at most, newest saves first, and none larger than
 the reader's PDS takes as one blob.
 
+### PDFs and EPUBs
+
+One `app.skyreader.archive.file` record per save that has a PDF or EPUB, in the same space, for a
+reader who turned it on (it's off until they do). Its record key is the save's, and so is `save`.
+Its `body` is the file as a blob (`application/pdf` or `application/epub+zip`). The rest: `savedAt`,
+`title`, `url` (where it was saved from; absent for an upload), `filename`, and `sha256` and `size`
+of the file. An uploaded file's save has no `app.skyreader.feed.saved` record, which is why the file
+record carries its title.
+
+Fetch the file the same way as an article's text. Skyreader writes and deletes these records one way
+too, and deletes them all when the reader turns them off. The space holds 250 MB of files at most,
+newest saves first, and none larger than the reader's PDS takes as one blob.
+
 Not in the space:
 
-- uploaded PDFs and EPUBs;
+- pictures in an article;
 - a reader's saves while they back them with Semble or Margin. Those are a **public** collection in
   that app instead, readable there like any public record;
 - read state, Shelf collections and the reader's other organization of their Library.
@@ -128,7 +141,7 @@ scope for each space you need, naming its type, its key and its collections. To 
 space:app.skyreader.space.saved?skey=self&collection=app.skyreader.feed.saved&action=read
 ```
 
-Reads cover the whole space, whatever collections the scope names, so a grant to read saves reads their article text too.
+Reads cover the whole space, whatever collections the scope names, so a grant to read saves reads their article text, and their PDFs and EPUBs, too.
 
 To read the feed list, or the highlights:
 

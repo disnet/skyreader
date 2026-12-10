@@ -72,7 +72,9 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   space scope and whose PDS has Spaces: readable only by them and apps they allow, not public.
   Each save's article text goes there too, one way, as `app.skyreader.archive.snapshot` records
   whose body is an HTML blob (first and latest capture, capped at 100 MB a reader;
-  `services/spaces/snapshots-sync.ts`). The `pds_sync_enabled` flag now governs **subscriptions only** (plus
+  `services/spaces/snapshots-sync.ts`). A save's PDF or EPUB goes there too, but only once the
+  reader turns it on (`user_settings.space_files`), as an `app.skyreader.archive.file` record with
+  the file as a blob, 250 MB a reader; turning it off deletes them. The `pds_sync_enabled` flag now governs **subscriptions only** (plus
   the standard.site follow-graph mirror that rides the same switch); it has nothing to do with saves.
   With it off, a reader who granted the subscriptions space scope gets their feed list in a
   **private** subscriptions space instead (two-way, `services/spaces/subscription-store.ts`): call
@@ -316,6 +318,8 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
 - `space/saved.json` - The saved-space type's declaration; sign-in's `space:` scope names it
 - `archive/snapshot.json` - One capture of a save's text in that space, its body a `text/html` blob.
   Written one way by `backend/src/services/spaces/snapshots-sync.ts`
+- `archive/file.json` - A save's PDF or EPUB in that space, its body the file as a blob, for a reader
+  who turned it on. Written one way by the same pass
 - `space/savedAccess.json` - Permission set for that space (not requested by OAuth)
 - `space/subscriptions.json` - The subscriptions space's declaration: the feed list, kept privately
   (and two ways) for a reader with Atmospheric sync off. See `backend/src/services/spaces/subscription-store.ts`

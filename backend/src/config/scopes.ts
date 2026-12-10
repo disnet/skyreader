@@ -16,6 +16,7 @@ import {
   MARGIN_NOTE_COLLECTION,
   SAVED_COLLECTION,
   SNAPSHOT_COLLECTION,
+  FILE_COLLECTION,
   SAVED_SPACE_SKEY,
   SAVED_SPACE_TYPE,
   SUBSCRIPTIONS_COLLECTION,
@@ -330,8 +331,25 @@ export const SNAPSHOTS_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPA
 /** Uploading a snapshot's HTML body as a blob. */
 export const SNAPSHOT_BLOB_SCOPE = 'blob:text/html';
 
-/** What sign-in asks for in the saved-space: saves and their article text. */
-export const SAVED_SPACE_REQUEST_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&collection=${SNAPSHOT_COLLECTION}&manage=create`;
+/**
+ * A save's PDF or EPUB in the saved-space: an `app.skyreader.archive.file`
+ * record whose `body` is the file as a blob, for a reader who turned it on.
+ * What the mirror checks before it writes one; uploading needs FILE_BLOB_SCOPES.
+ */
+export const FILES_SPACE_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${FILE_COLLECTION}`;
+
+/** Uploading a kept PDF or EPUB as a blob. */
+export const FILE_BLOB_SCOPES = ['blob:application/pdf', 'blob:application/epub+zip'];
+
+/**
+ * What sign-in asked for in the saved-space before files: saves and their
+ * article text. Live sessions and authorizations started before a deploy hold
+ * it, and it's sign-in's first fallback when an auth server won't take files.
+ */
+export const SAVED_SPACE_TEXT_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&collection=${SNAPSHOT_COLLECTION}&manage=create`;
+
+/** What sign-in asks for in the saved-space: saves, their article text and their files. */
+export const SAVED_SPACE_REQUEST_SCOPE = `space:${SAVED_SPACE_TYPE}?skey=${SAVED_SPACE_SKEY}&collection=${SAVED_COLLECTION}&collection=${SNAPSHOT_COLLECTION}&collection=${FILE_COLLECTION}&manage=create`;
 
 /**
  * The subscriptions space: the reader's feed list, kept privately for readers
@@ -379,6 +397,7 @@ export function baseScopes(env: ScopeEnv): string[] {
     ...AT_INTENT_SCOPES,
     ...SPACE_SCOPES,
     SNAPSHOT_BLOB_SCOPE,
+    ...FILE_BLOB_SCOPES,
   ];
 }
 
@@ -408,8 +427,11 @@ export function clientMetadataScopes(env: ScopeEnv): string {
         ]
       : []),
     ...SPACE_SCOPES,
-    // What sign-in asked for before article text, which live sessions still hold.
+    // What sign-in asked for before article text, and before files, which live
+    // sessions still hold.
     SAVED_SPACE_SCOPE,
+    SAVED_SPACE_TEXT_SCOPE,
     SNAPSHOT_BLOB_SCOPE,
+    ...FILE_BLOB_SCOPES,
   ].join(' ');
 }

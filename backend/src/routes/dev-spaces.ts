@@ -33,6 +33,7 @@ import {
 import {
   requestSnapshotSync,
   sessionMayKeepSnapshots,
+  setSpaceFiles,
   snapshotSpaceStatus,
 } from '../services/spaces/snapshots-sync';
 import { diffSavedRecords } from '../services/spaces/record';
@@ -309,6 +310,32 @@ export async function handleHighlightsSpace(
 export async function handleSnapshotsSpace(env: Env, session: Session): Promise<Response> {
   if (sessionMayKeepSnapshots(session)) {
     await requestSnapshotSync(env, session.did, { checked: true, retryRefused: true });
+  }
+  return json(await snapshotSpaceStatus(env, session));
+}
+
+/**
+ * POST /api/spaces/files `{ enabled }`: Settings' switch for keeping the
+ * reader's PDFs and EPUBs in the saved-space beside the article text. Either way
+ * a pass follows: turning it on sends the files, turning it off deletes them.
+ * Answers the same status as /api/spaces/snapshots.
+ */
+export async function handleSpaceFiles(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Invalid JSON' }, 400);
+  }
+  const enabled = (body as { enabled?: unknown } | null)?.enabled;
+  if (typeof enabled !== 'boolean') return json({ error: 'enabled must be a boolean' }, 400);
+  await setSpaceFiles(env, session.did, enabled);
+  if (sessionMayKeepSnapshots(session)) {
+    await requestSnapshotSync(env, session.did, { checked: true });
   }
   return json(await snapshotSpaceStatus(env, session));
 }

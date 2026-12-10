@@ -1,0 +1,56 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.archive.file",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "The PDF or EPUB behind a saved article, kept as it was. Written into the reader's private saved-space, never into the public repo, for a reader who turned it on. Its record key is the save's.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["save", "savedAt", "sha256", "size", "body"],
+        "properties": {
+          "save": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Record key of the save this file belongs to. A save by link has an app.skyreader.feed.saved record under it in the same space; an uploaded file has none, which is why this record carries its title."
+          },
+          "savedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 3000,
+            "maxGraphemes": 300
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where the file was saved from. Absent for an upload."
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The file's name, as uploaded."
+          },
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "SHA-256 of the file, hex."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bytes in the file."
+          },
+          "body": {
+            "type": "blob",
+            "accept": ["application/pdf", "application/epub+zip"],
+            "description": "The file."
+          }
+        }
+      }
+    }
+  }
+}

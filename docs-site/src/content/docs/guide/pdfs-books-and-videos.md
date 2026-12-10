@@ -29,7 +29,7 @@ A PDF can be up to 50 MB. You can upload 200 PDFs a month and keep up to 2 GB of
 
 On the free plan, saving a link to a PDF keeps the link, so you can still open it from your Queue.
 
-Uploaded PDFs are private to you. They stay on Skyreader, and aren't added to a Semble or Margin collection when your saves are backed by one.
+Uploaded PDFs are private to you, and aren't added to a Semble or Margin collection when your saves are backed by one. If you'd like your PDFs and EPUBs to outlast Skyreader too, you can [add them to your private space](/your-data/#saved-articles), a part of your Atmosphere account that only you and apps you allow can read.
 
 ## Saving an EPUB
 
@@ -39,7 +39,7 @@ Skyreader keeps the words and pictures, not the publisher's design. A book opens
 
 ### EPUB limits
 
-An EPUB can be up to 50 MB. EPUBs share the PDF allowances: 200 uploads a month, and 2 GB of kept originals between them; removing a saved EPUB frees its space. Like uploaded PDFs, uploaded EPUBs are private to you and stay on Skyreader.
+An EPUB can be up to 50 MB. EPUBs share the PDF allowances: 200 uploads a month, and 2 GB of kept originals between them; removing a saved EPUB frees its space. Like uploaded PDFs, uploaded EPUBs are private to you.
 
 ## Saving a YouTube video
 

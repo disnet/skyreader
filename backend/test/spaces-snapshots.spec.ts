@@ -5,8 +5,11 @@ import {
   clearSnapshotSessionCache,
   requestSnapshotSync,
   runSnapshotSync,
+  sessionMayKeepFiles,
   sessionMayKeepSnapshots,
+  setSpaceFiles,
   snapshotSpaceStatus,
+  wantedFiles,
   wantedSnapshots,
   type SnapshotSyncDeps,
 } from '../src/services/spaces/snapshots-sync';
@@ -17,8 +20,10 @@ import { recordCid, type CborValue } from '../src/services/archive/dag-cbor';
 import { sha256Hex } from '../src/utils/sha256';
 import type { BlobRef } from '../src/services/pds-client';
 import {
+  FILE_BLOB_SCOPES,
   SAVED_SPACE_REQUEST_SCOPE,
   SAVED_SPACE_SCOPE,
+  SAVED_SPACE_TEXT_SCOPE,
   SNAPSHOT_BLOB_SCOPE,
   SNAPSHOTS_SPACE_SCOPE,
   baseScopes,
@@ -31,62 +36,71 @@ import { grantsScopes } from '../src/services/scope-check';
 
 const DID = 'did:plc:spacessnapshots';
 const COLLECTION = 'app.skyreader.archive.snapshot';
+const FILES = 'app.skyreader.archive.file';
 
 type Sent = { body: { type: string; did: string; token: string; seq: number }; delay?: number };
 let sent: Sent[];
 
 function fakePds(opts: { refusePut?: string[]; refuseUpload?: boolean; blobLimit?: number } = {}) {
+  // Snapshot records by rkey, and file records by rkey in their own map.
   const records = new Map<string, Record<string, unknown>>();
+  const files = new Map<string, Record<string, unknown>>();
+  const of = (collection: string) => {
+    expect([COLLECTION, FILES]).toContain(collection);
+    return collection === FILES ? files : records;
+  };
   const blobs = new Map<string, number>();
   const calls = { put: 0, delete: 0, upload: 0 };
   const call: XrpcCall = async <T>(method: 'GET' | 'POST', endpoint: string, body?: unknown) => {
     if (endpoint.startsWith('com.atproto.space.getSpace')) return {} as T;
     if (endpoint.startsWith('com.atproto.space.listRecords')) {
+      const collection = new URLSearchParams(endpoint.split('?')[1]).get('collection')!;
       return {
-        records: [...records.keys()].map((rkey) => ({ collection: COLLECTION, rkey, cid: 'x' })),
+        records: [...of(collection).keys()].map((rkey) => ({ collection, rkey, cid: 'x' })),
       } as T;
     }
     const input = body as { collection: string; rkey: string; record: Record<string, unknown> };
     if (endpoint === 'com.atproto.space.putRecord') {
-      expect(input.collection).toBe(COLLECTION);
       if (opts.refusePut?.includes(input.rkey)) {
         throw new SpaceXrpcError('bad record', 'InvalidRecord', 400);
       }
       const ref = (input.record.body as BlobRef).ref.$link;
       if (!blobs.has(ref)) throw new SpaceXrpcError('no blob', 'BlobNotFound', 400);
       calls.put++;
-      records.set(input.rkey, input.record);
+      of(input.collection).set(input.rkey, input.record);
       return { uri: 'at:space/x', cid: await recordCid(input.record as CborValue) } as T;
     }
     if (endpoint === 'com.atproto.space.deleteRecord') {
       calls.delete++;
-      if (!records.has(input.rkey)) throw new SpaceXrpcError('gone', 'RecordNotFound', 400);
-      remove(input.rkey);
+      if (!of(input.collection).has(input.rkey)) {
+        throw new SpaceXrpcError('gone', 'RecordNotFound', 400);
+      }
+      remove(input.rkey, input.collection);
       return undefined as T;
     }
     throw new Error(`unexpected ${method} ${endpoint}`);
   };
   /** Delete a record, and its blob once nothing names it, as the reference PDS does. */
-  const remove = (rkey: string) => {
-    const ref = (records.get(rkey)!.body as BlobRef).ref.$link;
-    records.delete(rkey);
-    if (![...records.values()].some((r) => (r.body as BlobRef).ref.$link === ref)) {
-      blobs.delete(ref);
-    }
+  const remove = (rkey: string, collection = COLLECTION) => {
+    const map = of(collection);
+    const ref = (map.get(rkey)!.body as BlobRef).ref.$link;
+    map.delete(rkey);
+    const named = [...records.values(), ...files.values()];
+    if (!named.some((r) => (r.body as BlobRef).ref.$link === ref)) blobs.delete(ref);
   };
   const deps: SnapshotSyncDeps = {
     client: new SpacesClient(call),
     rateLimit: () => null,
     blobLimit: async () => opts.blobLimit ?? 5 * 1024 * 1024,
-    async uploadBlob(bytes) {
+    async uploadBlob(bytes, mimeType) {
       if (opts.refuseUpload) throw new SpaceXrpcError('too big', 'PayloadTooLarge', 413);
       calls.upload++;
       const cid = blobCidFromSha256(await sha256Hex(new Uint8Array(bytes)));
       blobs.set(cid, bytes.byteLength);
-      return { $type: 'blob', ref: { $link: cid }, mimeType: 'text/html', size: bytes.byteLength };
+      return { $type: 'blob', ref: { $link: cid }, mimeType, size: bytes.byteLength };
     },
   };
-  return { records, blobs, calls, deps, remove };
+  return { records, files, blobs, calls, deps, remove };
 }
 
 let tid = 0;
@@ -136,6 +150,24 @@ async function capture(saveRkey: string, body: string, capturedAt: number): Prom
   return rkey;
 }
 
+/** A kept original behind a save, as routes/saved-pdf.ts keeps one. */
+async function keepFile(
+  rkey: string,
+  body: string,
+  { mime = 'application/pdf', filename = 'paper.pdf' } = {}
+): Promise<void> {
+  const bytes = new TextEncoder().encode(body);
+  const r2Key = `pdf/${DID}/${rkey}.pdf`;
+  await env.SAVED_FILES.put(r2Key, bytes);
+  await env.DB.prepare(
+    `INSERT INTO saved_files
+       (user_did, rkey, r2_key, filename, mime_type, size, sha256, created_at, storage)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'r2')`
+  )
+    .bind(DID, rkey, r2Key, filename, mime, bytes.byteLength, await sha256Hex(bytes))
+    .run();
+}
+
 async function drain(deps: SnapshotSyncDeps, start = 1_000_000, maxHops = 100) {
   let now = start;
   let hops = 0;
@@ -163,7 +195,8 @@ beforeEach(async () => {
   for (const table of [
     'saved_articles',
     'saved_snapshots',
-    'spaces_snapshot_state',
+    'saved_files',
+    'spaces_archive_state',
     'spaces_snapshot_runs',
     'user_settings',
   ]) {
@@ -198,6 +231,17 @@ describe('scopes', () => {
     expect(ceiling).toContain(SAVED_SPACE_SCOPE);
     expect(ceiling).toContain(SAVED_SPACE_REQUEST_SCOPE);
     expect(ceiling).toContain(SNAPSHOT_BLOB_SCOPE);
+  });
+
+  it('sign-in asks for files too; a session from before files keeps its article text', () => {
+    const base = baseScopes({}).join(' ');
+    expect(sessionMayKeepFiles({ did: DID, grantedScopes: base })).toBe(true);
+    const textEra = `atproto ${SAVED_SPACE_TEXT_SCOPE} ${SNAPSHOT_BLOB_SCOPE}`;
+    expect(sessionMayKeepSnapshots({ did: DID, grantedScopes: textEra })).toBe(true);
+    expect(sessionMayKeepFiles({ did: DID, grantedScopes: textEra })).toBe(false);
+    const ceiling = clientMetadataScopes({}).split(' ');
+    expect(ceiling).toContain(SAVED_SPACE_TEXT_SCOPE);
+    for (const scope of FILE_BLOB_SCOPES) expect(ceiling).toContain(scope);
   });
 });
 
@@ -297,7 +341,7 @@ describe('snapshot sync', () => {
     await pass(pds.deps, 2_000_000);
     expect([...pds.records.keys()].sort()).toEqual([first, latest].sort());
     const state = await env.DB.prepare(
-      'SELECT rkey FROM spaces_snapshot_state WHERE user_did = ? ORDER BY rkey'
+      'SELECT rkey FROM spaces_archive_state WHERE user_did = ? ORDER BY rkey'
     )
       .bind(DID)
       .all<{ rkey: string }>();
@@ -364,7 +408,7 @@ describe('snapshot sync', () => {
     const upload = pds.deps.uploadBlob;
     pds.deps.uploadBlob = async (bytes) => {
       if (refusals-- > 0) throw new SpaceXrpcError('slow down', 'RateLimitExceeded', 429);
-      return upload(bytes);
+      return upload(bytes, 'text/html');
     };
     await pass(pds.deps);
     expect(pds.records.size).toBe(1);
@@ -466,5 +510,111 @@ describe('snapshot sync', () => {
   it('starts no pass for a reader with no session that may keep article text', async () => {
     expect((await requestSnapshotSync(env, DID, { now: 1 })).started).toBe(false);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('PDFs and EPUBs', () => {
+  const FILE_SESSION = { did: DID, grantedScopes: baseScopes({}).join(' ') };
+
+  it('wants every kept original, uploads too, newest first, within the limit and the cap', async () => {
+    await save('3laaaaaaaaaa2', 3000);
+    await save('3laaaaaaaaaa3', 2000, { source: 'upload' });
+    await save('3laaaaaaaaaa4', 1000);
+    await save('3laaaaaaaaaa5', 500);
+    await keepFile('3laaaaaaaaaa2', 'a'.repeat(40));
+    await keepFile('3laaaaaaaaaa3', 'b'.repeat(40), { mime: 'application/epub+zip' });
+    await keepFile('3laaaaaaaaaa4', 'c'.repeat(300));
+    await keepFile('3laaaaaaaaaa5', 'd'.repeat(40));
+    const set = await wantedFiles(env, DID, 100, 90);
+    expect(set.want.map((w) => w.rkey)).toEqual(['3laaaaaaaaaa2', '3laaaaaaaaaa3']);
+    expect(set.tooLarge).toBe(1);
+    expect(set.overCap).toBe(1);
+  });
+
+  it('writes nothing until the reader turns it on, then the file; off deletes it', async () => {
+    await save('3laaaaaaaaaa2', 1_700_000_000_000);
+    await keepFile('3laaaaaaaaaa2', '%PDF-1.7 hello');
+    await save('3laaaaaaaaaa3', 1_700_000_000_000, { source: 'upload' });
+    await env.DB.prepare('UPDATE saved_articles SET url = ? WHERE user_did = ? AND rkey = ?')
+      .bind('', DID, '3laaaaaaaaaa3')
+      .run();
+    await keepFile('3laaaaaaaaaa3', 'PK book', {
+      mime: 'application/epub+zip',
+      filename: 'book.epub',
+    });
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.files.size).toBe(0);
+    expect((await snapshotSpaceStatus(env, FILE_SESSION)).files).toMatchObject({
+      enabled: false,
+      total: 2,
+      stored: 0,
+      wantedBytes: 21,
+      scopeGranted: true,
+    });
+
+    await setSpaceFiles(env, DID, true);
+    await pass(pds.deps, 2_000_000);
+    expect(pds.files.get('3laaaaaaaaaa2')).toMatchObject({
+      $type: FILES,
+      save: '3laaaaaaaaaa2',
+      title: 't',
+      url: 'https://a.test/3laaaaaaaaaa2',
+      filename: 'paper.pdf',
+      savedAt: '2023-11-14T22:13:20.000Z',
+      size: 14,
+      body: { $type: 'blob', mimeType: 'application/pdf', size: 14 },
+    });
+    // An upload has no address, so its record carries none.
+    const upload = pds.files.get('3laaaaaaaaaa3')!;
+    expect(upload).toMatchObject({
+      filename: 'book.epub',
+      body: { mimeType: 'application/epub+zip' },
+    });
+    expect(upload.url).toBeUndefined();
+    expect((await snapshotSpaceStatus(env, FILE_SESSION)).files).toMatchObject({
+      enabled: true,
+      total: 2,
+      stored: 2,
+      bytes: 21,
+    });
+
+    await setSpaceFiles(env, DID, false);
+    await pass(pds.deps, 3_000_000);
+    expect(pds.files.size).toBe(0);
+    expect(pds.blobs.size).toBe(0);
+    expect((await snapshotSpaceStatus(env, FILE_SESSION)).files.bytes).toBe(0);
+  });
+
+  it('leaves files alone when the session may not write them', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await keepFile('3laaaaaaaaaa2', '%PDF-1.7 hello');
+    await setSpaceFiles(env, DID, true);
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.files.size).toBe(1);
+    // A pass on a session from before files neither adds nor deletes them.
+    await setSpaceFiles(env, DID, false);
+    await pass({ ...pds.deps, mayKeepFiles: false }, 2_000_000);
+    expect(pds.files.size).toBe(1);
+    expect(pds.calls.delete).toBe(0);
+  });
+
+  it('a file and a capture with the same rkey are two records', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await keepFile('3laaaaaaaaaa2', '%PDF-1.7 hello');
+    await env.DB.prepare(
+      `INSERT INTO saved_snapshots
+         (user_did, rkey, save_rkey, captured_at, url, content_type, sha256, size, r2_key, method)
+       VALUES (?, '3laaaaaaaaaa2', '3laaaaaaaaaa2', 1, 'https://a.test', 'text/html', ?, 3, 'x/same', 'upload')`
+    )
+      .bind(DID, await sha256Hex(new TextEncoder().encode('<p>')))
+      .run();
+    await env.SAVED_FILES.put('x/same', '<p>');
+    await setSpaceFiles(env, DID, true);
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.records.has('3laaaaaaaaaa2')).toBe(true);
+    expect(pds.files.has('3laaaaaaaaaa2')).toBe(true);
   });
 });

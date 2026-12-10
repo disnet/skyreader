@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   articleTextLine,
+  filesLine,
   formatStoredBytes,
   highlightsSpaceLine,
   savedTrashIntro,
@@ -8,6 +9,7 @@ import {
   spaceBackupLine,
   subscriptionsSpaceLine,
   type ArticleTextSpace,
+  type FilesSpace,
   type HighlightsSpace,
   type SpaceBackfillStatus,
   type SubscriptionsSpace,
@@ -446,5 +448,73 @@ describe('articleTextLine', () => {
     expect(formatStoredBytes(10)).toBe('1 KB');
     expect(formatStoredBytes(740 * 1024)).toBe('740 KB');
     expect(formatStoredBytes(42 * 1024 * 1024)).toBe('42 MB');
+  });
+});
+
+describe('filesLine', () => {
+  const saves = { backfill: null, total: 3, backedUp: 3, excluded: 0, scopeGranted: true };
+  const kept = (over: Partial<FilesSpace> = {}): FilesSpace => ({
+    enabled: true,
+    scopeGranted: true,
+    total: 2,
+    stored: 2,
+    refused: 0,
+    bytes: 12 * 1024 * 1024,
+    wantedBytes: 12 * 1024 * 1024,
+    tooLarge: 0,
+    overCap: 0,
+    ...over,
+  });
+  const status = (files: FilesSpace, run: Partial<NonNullable<ArticleTextSpace['run']>> = {}) => ({
+    ...saves,
+    snapshots: {
+      run: { startedAt: 0, finishedAt: 1, nextRunAt: 0, stalled: false, lastError: null, ...run },
+      total: 1,
+      stored: 1,
+      bytes: 1,
+      tooLarge: 0,
+      overCap: 0,
+      scopeGranted: true,
+      files,
+    },
+  });
+
+  it('offers to add them, with what they take of the account', () => {
+    expect(filesLine(status(kept({ enabled: false, stored: 0, bytes: 0 })), now)).toEqual({
+      text: "Your PDFs and EPUBs can go there too (2 files, 12 MB of your account's storage).",
+      action: 'Add them',
+      turn: 'on',
+    });
+  });
+
+  it('says they are there, with a way to take them out', () => {
+    expect(filesLine(status(kept()), now)).toEqual({
+      text: 'Your PDFs and EPUBs are there too (12 MB).',
+      action: 'Remove them',
+      turn: 'off',
+    });
+  });
+
+  it('asks for the permission once they are on', () => {
+    expect(filesLine(status(kept({ scopeGranted: false })), now)).toMatchObject({
+      action: 'Allow',
+      grant: true,
+    });
+  });
+
+  it('counts a copy under way, and notes what stays on Skyreader', () => {
+    expect(
+      filesLine(status(kept({ stored: 1, tooLarge: 1 }), { finishedAt: null, nextRunAt: 0 }), now)
+    ).toEqual({
+      text: 'PDFs and EPUBs: 1 of 2 copied (12 MB). 1 file too large for your account stays on Skyreader.',
+      action: null,
+    });
+  });
+
+  it('says nothing for a reader with no PDFs or EPUBs, or an older backend', () => {
+    expect(filesLine(status(kept({ total: 0, stored: 0 })), now)).toBeNull();
+    expect(
+      filesLine({ ...saves, snapshots: { ...status(kept()).snapshots, files: undefined } }, now)
+    ).toBeNull();
   });
 });
