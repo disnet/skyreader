@@ -500,6 +500,9 @@ export function filesLine(status: SpaceBackup, now = new Date()): FilesLine | nu
   if (!kept.enabled && kept.bytes > 0) {
     // Turned off, and not yet taken out: that needs a sign-in that may write them.
     const size = formatStoredBytes(kept.bytes);
+    if (kept.scopeGranted && text.run?.stalled) {
+      return { text: `Taking your PDFs and EPUBs out stopped after repeated errors.`, action: 'Try again' };
+    }
     return kept.scopeGranted
       ? { text: `Taking your PDFs and EPUBs out of there (${size} left).`, action: null }
       : {

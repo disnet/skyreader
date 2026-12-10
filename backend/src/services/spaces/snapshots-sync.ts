@@ -807,18 +807,12 @@ async function liveDeps(env: Env, did: string): Promise<SnapshotSyncDeps | null>
   const mayText = (granted: string | undefined) =>
     sessionMayKeepSnapshots({ did, grantedScopes: granted });
   // A session that may keep files too, if there is one: with files on it adds
-  // them, and with files off it deletes what an earlier pass wrote.
-  let session = await getBackgroundSession(env, did, (granted) =>
-    sessionMayKeepFiles({ did, grantedScopes: granted })
-  );
-  if (!session) {
-    // One that may keep files but can't be used right now (a refresh backing
-    // off): fail the hop, rather than run a pass that quietly skips the files.
-    if (await anySessionMay(env, did, sessionMayKeepFiles)) {
-      throw new Error('no usable session for files');
-    }
-    session = await getBackgroundSession(env, did, mayText);
-  }
+  // them, and with files off it deletes what an earlier pass wrote. One that
+  // can't be used just now leaves the files to the next pass.
+  const session =
+    (await getBackgroundSession(env, did, (granted) =>
+      sessionMayKeepFiles({ did, grantedScopes: granted })
+    )) ?? (await getBackgroundSession(env, did, mayText));
   if (!session) {
     // One that may but can't be used right now (a refresh backing off) is an
     // ordinary failure; none that may at all ends the pass.

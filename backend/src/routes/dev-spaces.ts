@@ -32,6 +32,7 @@ import {
 } from '../services/spaces/highlights-sync';
 import {
   requestSnapshotSync,
+  sessionMayKeepFiles,
   sessionMayKeepSnapshots,
   setSpaceFiles,
   snapshotSpaceStatus,
@@ -265,11 +266,26 @@ export async function handleSpacesBackfill(
       .first();
     if (!current) await requestSnapshotSync(env, session.did, { checked: true });
   }
-  const [backfill, counts, snapshots] = await Promise.all([
+  const [backfill, counts, firstSnapshots] = await Promise.all([
     spacesBackfillStatus(env, session.did),
     spacesBackupCounts(env, session.did),
     snapshotSpaceStatus(env, session),
   ]);
+  let snapshots = firstSnapshots;
+  // Back from allowing files after turning them on: the pass that turn started
+  // ended without them, so start one that sends them.
+  const files = snapshots.files;
+  if (
+    request.method === 'GET' &&
+    files.enabled &&
+    sessionMayKeepFiles(session) &&
+    files.total > 0 &&
+    files.stored + files.refused === 0 &&
+    snapshots.run?.finishedAt != null
+  ) {
+    await requestSnapshotSync(env, session.did, { checked: true });
+    snapshots = await snapshotSpaceStatus(env, session);
+  }
   return json({ backfill, ...counts, scopeGranted, snapshots });
 }
 
