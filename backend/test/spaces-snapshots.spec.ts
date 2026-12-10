@@ -1,0 +1,470 @@
+import { env } from 'cloudflare:test';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  blobCidFromSha256,
+  clearSnapshotSessionCache,
+  requestSnapshotSync,
+  runSnapshotSync,
+  sessionMayKeepSnapshots,
+  snapshotSpaceStatus,
+  wantedSnapshots,
+  type SnapshotSyncDeps,
+} from '../src/services/spaces/snapshots-sync';
+import * as mirror from '../src/services/spaces/mirror';
+import { SpacesClient, type XrpcCall } from '../src/services/spaces/client';
+import { SpaceXrpcError } from '../src/services/spaces/transport';
+import { recordCid, type CborValue } from '../src/services/archive/dag-cbor';
+import { sha256Hex } from '../src/utils/sha256';
+import type { BlobRef } from '../src/services/pds-client';
+import {
+  SAVED_SPACE_REQUEST_SCOPE,
+  SAVED_SPACE_SCOPE,
+  SNAPSHOT_BLOB_SCOPE,
+  SNAPSHOTS_SPACE_SCOPE,
+  baseScopes,
+  clientMetadataScopes,
+} from '../src/config/scopes';
+import { grantsScopes } from '../src/services/scope-check';
+
+// Article text in the private saved-space: each save's first and latest capture
+// as a snapshot record, its body an HTML blob, kept one way by a paced pass.
+
+const DID = 'did:plc:spacessnapshots';
+const COLLECTION = 'app.skyreader.archive.snapshot';
+
+type Sent = { body: { type: string; did: string; token: string; seq: number }; delay?: number };
+let sent: Sent[];
+
+function fakePds(opts: { refusePut?: string[]; refuseUpload?: boolean; blobLimit?: number } = {}) {
+  const records = new Map<string, Record<string, unknown>>();
+  const blobs = new Map<string, number>();
+  const calls = { put: 0, delete: 0, upload: 0 };
+  const call: XrpcCall = async <T>(method: 'GET' | 'POST', endpoint: string, body?: unknown) => {
+    if (endpoint.startsWith('com.atproto.space.getSpace')) return {} as T;
+    if (endpoint.startsWith('com.atproto.space.listRecords')) {
+      return {
+        records: [...records.keys()].map((rkey) => ({ collection: COLLECTION, rkey, cid: 'x' })),
+      } as T;
+    }
+    const input = body as { collection: string; rkey: string; record: Record<string, unknown> };
+    if (endpoint === 'com.atproto.space.putRecord') {
+      expect(input.collection).toBe(COLLECTION);
+      if (opts.refusePut?.includes(input.rkey)) {
+        throw new SpaceXrpcError('bad record', 'InvalidRecord', 400);
+      }
+      const ref = (input.record.body as BlobRef).ref.$link;
+      if (!blobs.has(ref)) throw new SpaceXrpcError('no blob', 'BlobNotFound', 400);
+      calls.put++;
+      records.set(input.rkey, input.record);
+      return { uri: 'at:space/x', cid: await recordCid(input.record as CborValue) } as T;
+    }
+    if (endpoint === 'com.atproto.space.deleteRecord') {
+      calls.delete++;
+      if (!records.has(input.rkey)) throw new SpaceXrpcError('gone', 'RecordNotFound', 400);
+      remove(input.rkey);
+      return undefined as T;
+    }
+    throw new Error(`unexpected ${method} ${endpoint}`);
+  };
+  /** Delete a record, and its blob once nothing names it, as the reference PDS does. */
+  const remove = (rkey: string) => {
+    const ref = (records.get(rkey)!.body as BlobRef).ref.$link;
+    records.delete(rkey);
+    if (![...records.values()].some((r) => (r.body as BlobRef).ref.$link === ref)) {
+      blobs.delete(ref);
+    }
+  };
+  const deps: SnapshotSyncDeps = {
+    client: new SpacesClient(call),
+    rateLimit: () => null,
+    blobLimit: async () => opts.blobLimit ?? 5 * 1024 * 1024,
+    async uploadBlob(bytes) {
+      if (opts.refuseUpload) throw new SpaceXrpcError('too big', 'PayloadTooLarge', 413);
+      calls.upload++;
+      const cid = blobCidFromSha256(await sha256Hex(new Uint8Array(bytes)));
+      blobs.set(cid, bytes.byteLength);
+      return { $type: 'blob', ref: { $link: cid }, mimeType: 'text/html', size: bytes.byteLength };
+    },
+  };
+  return { records, blobs, calls, deps, remove };
+}
+
+let tid = 0;
+function nextTid(): string {
+  tid++;
+  return `3l${String(tid).padStart(11, '2')}`;
+}
+
+async function save(rkey: string, savedAt: number, extra: { source?: string } = {}) {
+  await env.DB.prepare(
+    `INSERT INTO saved_articles (user_did, rkey, url, title, source, saved_at, created_at, record_uri)
+     VALUES (?, ?, ?, 't', ?, ?, ?, ?)`
+  )
+    .bind(
+      DID,
+      rkey,
+      `https://a.test/${rkey}`,
+      extra.source ?? 'url',
+      savedAt,
+      savedAt,
+      `at://${DID}/app.skyreader.feed.saved/${rkey}`
+    )
+    .run();
+}
+
+async function capture(saveRkey: string, body: string, capturedAt: number): Promise<string> {
+  const rkey = nextTid();
+  const bytes = new TextEncoder().encode(body);
+  const r2Key = `snapshots/${DID}/${saveRkey}/${rkey}.html`;
+  await env.SAVED_FILES.put(r2Key, bytes);
+  await env.DB.prepare(
+    `INSERT INTO saved_snapshots
+       (user_did, rkey, save_rkey, captured_at, url, content_type, sha256, size, r2_key, method)
+     VALUES (?, ?, ?, ?, ?, 'text/html', ?, ?, ?, 'server')`
+  )
+    .bind(
+      DID,
+      rkey,
+      saveRkey,
+      capturedAt,
+      `https://a.test/${saveRkey}`,
+      await sha256Hex(bytes),
+      bytes.byteLength,
+      r2Key
+    )
+    .run();
+  return rkey;
+}
+
+async function drain(deps: SnapshotSyncDeps, start = 1_000_000, maxHops = 100) {
+  let now = start;
+  let hops = 0;
+  while (sent.length > 0 && hops < maxHops) {
+    const next = sent.shift()!;
+    if (next.body.type !== 'spaces.snapshots') continue;
+    now += (next.delay ?? 0) * 1000;
+    await runSnapshotSync(env, next.body, now, deps);
+    hops++;
+  }
+  return now;
+}
+
+async function pass(deps: SnapshotSyncDeps, now = 1_000_000) {
+  await requestSnapshotSync(env, DID, { now, checked: true });
+  return drain(deps, now);
+}
+
+const SESSION = {
+  did: DID,
+  grantedScopes: `atproto ${SAVED_SPACE_REQUEST_SCOPE} ${SNAPSHOT_BLOB_SCOPE}`,
+};
+
+beforeEach(async () => {
+  for (const table of [
+    'saved_articles',
+    'saved_snapshots',
+    'spaces_snapshot_state',
+    'spaces_snapshot_runs',
+    'user_settings',
+  ]) {
+    await env.DB.prepare(`DELETE FROM ${table} WHERE user_did = ?`).bind(DID).run();
+  }
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO users (did, handle, pds_url, tier, created_at) VALUES (?, 'h.test', 'https://pds.test', 'free', unixepoch())`
+  )
+    .bind(DID)
+    .run();
+  mirror.clearSpaceCapabilityCache();
+  clearSnapshotSessionCache();
+  sent = [];
+  vi.spyOn(env.JOBS, 'sendBatch').mockImplementation(async (messages, opts) => {
+    for (const m of messages)
+      sent.push({ body: m.body as Sent['body'], delay: opts?.delaySeconds });
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('scopes', () => {
+  it('sign-in asks for article text without costing older sessions their saves', () => {
+    const base = baseScopes({}).join(' ');
+    expect(grantsScopes(base, [SAVED_SPACE_SCOPE, SNAPSHOTS_SPACE_SCOPE], DID)).toBe(true);
+    expect(sessionMayKeepSnapshots({ did: DID, grantedScopes: base })).toBe(true);
+    // A session from before: saves yes, article text no.
+    const before = `atproto ${SAVED_SPACE_SCOPE}`;
+    expect(grantsScopes(before, [SAVED_SPACE_SCOPE], DID)).toBe(true);
+    expect(sessionMayKeepSnapshots({ did: DID, grantedScopes: before })).toBe(false);
+    // The client metadata still covers what older sessions hold.
+    const ceiling = clientMetadataScopes({}).split(' ');
+    expect(ceiling).toContain(SAVED_SPACE_SCOPE);
+    expect(ceiling).toContain(SAVED_SPACE_REQUEST_SCOPE);
+    expect(ceiling).toContain(SNAPSHOT_BLOB_SCOPE);
+  });
+});
+
+describe('blob CIDs', () => {
+  it('derives the CID a PDS gives the bytes', async () => {
+    // The CIDv1 raw sha2-256 of "hello", as any IPFS tool reports it.
+    const hex = await sha256Hex(new TextEncoder().encode('hello'));
+    expect(blobCidFromSha256(hex)).toBe(
+      'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
+    );
+  });
+});
+
+describe('what the space should hold', () => {
+  it('keeps the first and latest capture of each save, newest saves first', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await save('3laaaaaaaaaa3', 2000);
+    const first = await capture('3laaaaaaaaaa2', '<p>one</p>', 10);
+    await capture('3laaaaaaaaaa2', '<p>two</p>', 20);
+    const latest = await capture('3laaaaaaaaaa2', '<p>three</p>', 30);
+    const newer = await capture('3laaaaaaaaaa3', '<p>other</p>', 40);
+    const { want } = await wantedSnapshots(env, DID, 1000);
+    expect(want.map((w) => w.rkey)).toEqual([newer, first, latest]);
+  });
+
+  it('leaves out uploads, bodies past the blob limit, and what passes the cap', async () => {
+    await save('3laaaaaaaaaa2', 3000);
+    await save('3laaaaaaaaaa3', 2000);
+    await save('3laaaaaaaaaa4', 1000);
+    await save('3laaaaaaaaaa5', 4000, { source: 'upload' });
+    await capture('3laaaaaaaaaa2', 'x'.repeat(50), 1);
+    await capture('3laaaaaaaaaa3', 'y'.repeat(200), 1);
+    await capture('3laaaaaaaaaa4', 'z'.repeat(60), 1);
+    await capture('3laaaaaaaaaa5', 'u', 1);
+    const set = await wantedSnapshots(env, DID, 100, 100);
+    expect(set.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
+    expect(set.tooLarge).toBe(1);
+    expect(set.overCap).toBe(1);
+    // Full is full: an older, smaller capture doesn't take a newer one's place.
+    const tight = await wantedSnapshots(env, DID, 1000, 100);
+    expect(tight.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
+    expect(tight.overCap).toBe(2);
+  });
+});
+
+describe('snapshot sync', () => {
+  it('writes each capture with its body as a blob; a second pass writes nothing', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    const rkey = await capture('3laaaaaaaaaa2', '<p>hello</p>', 1_700_000_000_000);
+    const pds = fakePds();
+    await pass(pds.deps);
+
+    const record = pds.records.get(rkey)!;
+    expect(record).toMatchObject({
+      $type: COLLECTION,
+      save: '3laaaaaaaaaa2',
+      capturedAt: '2023-11-14T22:13:20.000Z',
+      url: 'https://a.test/3laaaaaaaaaa2',
+      size: 12,
+      method: 'server',
+      body: { $type: 'blob', mimeType: 'text/html', size: 12 },
+    });
+    const status = await snapshotSpaceStatus(env, SESSION);
+    expect(status).toMatchObject({ total: 1, stored: 1, bytes: 12, scopeGranted: true });
+    expect(status.run).toMatchObject({ written: 1, lastError: null });
+
+    await pass(pds.deps, 2_000_000);
+    expect(pds.calls).toEqual({ put: 1, delete: 0, upload: 1 });
+  });
+
+  it('uploads a body two captures share once, and counts its bytes once', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await save('3laaaaaaaaaa3', 2000);
+    await capture('3laaaaaaaaaa2', '<p>same</p>', 1);
+    await capture('3laaaaaaaaaa3', '<p>same</p>', 2);
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.calls.put).toBe(2);
+    expect(pds.calls.upload).toBe(1);
+    expect((await snapshotSpaceStatus(env, SESSION)).bytes).toBe(11);
+  });
+
+  it('deletes what left the set: a deleted save, a superseded latest', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await save('3laaaaaaaaaa3', 2000);
+    const first = await capture('3laaaaaaaaaa2', '<p>a</p>', 1);
+    const middle = await capture('3laaaaaaaaaa2', '<p>b</p>', 2);
+    const gone = await capture('3laaaaaaaaaa3', '<p>c</p>', 3);
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect([...pds.records.keys()].sort()).toEqual([first, middle, gone].sort());
+
+    const latest = await capture('3laaaaaaaaaa2', '<p>d</p>', 4);
+    await env.DB.prepare('DELETE FROM saved_articles WHERE user_did = ? AND rkey = ?')
+      .bind(DID, '3laaaaaaaaaa3')
+      .run();
+    await pass(pds.deps, 2_000_000);
+    expect([...pds.records.keys()].sort()).toEqual([first, latest].sort());
+    const state = await env.DB.prepare(
+      'SELECT rkey FROM spaces_snapshot_state WHERE user_did = ? ORDER BY rkey'
+    )
+      .bind(DID)
+      .all<{ rkey: string }>();
+    expect(state.results.map((r) => r.rkey)).toEqual([first, latest].sort());
+  });
+
+  it('skips a record the PDS refuses, ends the pass, and sends it again only when asked', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await save('3laaaaaaaaaa3', 2000);
+    const refused = await capture('3laaaaaaaaaa2', '<p>a</p>', 1);
+    const ok = await capture('3laaaaaaaaaa3', '<p>b</p>', 2);
+    const pds = fakePds({ refusePut: [refused] });
+    await pass(pds.deps);
+    expect([...pds.records.keys()]).toEqual([ok]);
+    const status = await snapshotSpaceStatus(env, SESSION);
+    expect(status).toMatchObject({ total: 2, stored: 1 });
+    expect(status.run!.finishedAt).not.toBeNull();
+
+    expect(status.refused).toBe(1);
+
+    const fixed = fakePds();
+    // The new PDS has the blobs the first one took.
+    for (const [cid, size] of pds.blobs) fixed.blobs.set(cid, size);
+    for (const [rkey, value] of pds.records) fixed.records.set(rkey, value);
+    // An ordinary pass leaves it alone, so a refusal isn't uploaded again and again.
+    await pass(fixed.deps, 2_000_000);
+    expect(fixed.records.has(refused)).toBe(false);
+    expect(fixed.calls.upload).toBe(0);
+    // Settings' Try again sends it.
+    await requestSnapshotSync(env, DID, { now: 3_000_000, checked: true, retryRefused: true });
+    await drain(fixed.deps, 3_000_000);
+    expect(fixed.records.has(refused)).toBe(true);
+    expect((await snapshotSpaceStatus(env, SESSION)).refused).toBe(0);
+  });
+
+  it('keeps a body the PDS won’t take as a blob on Skyreader, and finishes', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await capture('3laaaaaaaaaa2', '<p>a</p>', 1);
+    const pds = fakePds({ refuseUpload: true });
+    await pass(pds.deps);
+    expect(pds.records.size).toBe(0);
+    expect((await snapshotSpaceStatus(env, SESSION)).run!.finishedAt).not.toBeNull();
+  });
+
+  it('paces to the upload budget: a big pass spans several hops', async () => {
+    for (let i = 0; i < 30; i++) {
+      const rkey = `3lbbbbbbbbb${'abcdefghijklmnopqrstuvwxyz234567'[i]}2`;
+      await save(rkey, 1000 + i);
+      await capture(rkey, `<p>${i}</p>`, i);
+    }
+    const pds = fakePds();
+    await requestSnapshotSync(env, DID, { now: 1_000_000, checked: true });
+    const end = await drain(pds.deps);
+    expect(pds.records.size).toBe(30);
+    // 30 uploads is more than one hop's 20: at least one paced wait of about an hour.
+    expect(end).toBeGreaterThan(1_000_000 + 30 * 60_000);
+  });
+
+  it('pauses on a 429 and carries on after', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await capture('3laaaaaaaaaa2', '<p>a</p>', 1);
+    const pds = fakePds();
+    let refusals = 1;
+    const upload = pds.deps.uploadBlob;
+    pds.deps.uploadBlob = async (bytes) => {
+      if (refusals-- > 0) throw new SpaceXrpcError('slow down', 'RateLimitExceeded', 429);
+      return upload(bytes);
+    };
+    await pass(pds.deps);
+    expect(pds.records.size).toBe(1);
+  });
+
+  it('does nothing for a reader whose saves are backed by Semble or Margin', async () => {
+    await env.DB.prepare(
+      `INSERT INTO user_settings (user_did, backing) VALUES (?, ?)
+       ON CONFLICT(user_did) DO UPDATE SET backing = excluded.backing`
+    )
+      .bind(DID, `semble:at://${DID}/network.cosmik.collection/3lcccccccccc2`)
+      .run();
+    await save('3laaaaaaaaaa2', 1000);
+    await capture('3laaaaaaaaaa2', '<p>a</p>', 1);
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.records.size).toBe(0);
+    expect((await snapshotSpaceStatus(env, SESSION)).run!.lastError).toBe('backed');
+  });
+
+  it('writes again what another app deleted, uploading a blob the PDS dropped', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    const a = await capture('3laaaaaaaaaa2', '<p>same</p>', 1);
+    const pds = fakePds();
+    await pass(pds.deps);
+    pds.remove(a);
+    expect(pds.blobs.size).toBe(0);
+    // A new save with the same bytes, after the old record and its blob went.
+    await save('3laaaaaaaaaa3', 2000);
+    const b = await capture('3laaaaaaaaaa3', '<p>same</p>', 2);
+    await pass(pds.deps, 2_000_000);
+    expect([...pds.records.keys()].sort()).toEqual([a, b].sort());
+    expect(pds.calls.upload).toBe(2);
+    expect((await snapshotSpaceStatus(env, SESSION)).stored).toBe(2);
+  });
+
+  it('a blob the PDS no longer has is uploaded again, not refused for good', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    await save('3laaaaaaaaaa3', 2000);
+    await capture('3laaaaaaaaaa2', '<p>same</p>', 1);
+    const pds = fakePds();
+    await pass(pds.deps);
+    // Gone from the PDS without Skyreader knowing (state still names the blob).
+    pds.blobs.clear();
+    const b = await capture('3laaaaaaaaaa3', '<p>same</p>', 2);
+    await requestSnapshotSync(env, DID, { now: 2_000_000, checked: true });
+    // Skip the first hop's look at the space, to reach the reuse path.
+    await env.DB.prepare('UPDATE spaces_snapshot_runs SET seq = 1 WHERE user_did = ?')
+      .bind(DID)
+      .run();
+    sent = sent.map((m) => ({ ...m, body: { ...m.body, seq: 1 } }));
+    await drain(pds.deps, 2_000_000);
+    expect(pds.records.has(b)).toBe(true);
+  });
+
+  it('bounds a hop whose puts are all refused', async () => {
+    for (let i = 0; i < 80; i++) {
+      const rkey = `3lddddddddd${'abcdefghijklmnopqrstuvwxyz234567'[i % 32]}${'234567'[Math.floor(i / 32)]}`;
+      await save(rkey, 1000 + i);
+      await capture(rkey, '<p>stub</p>', i);
+    }
+    const pds = fakePds();
+    let puts = 0;
+    pds.deps.client.putRecord = async () => {
+      puts++;
+      throw new SpaceXrpcError('bad record', 'InvalidRecord', 400);
+    };
+    await requestSnapshotSync(env, DID, { now: 1_000_000, checked: true });
+    const first = sent.shift()!;
+    await runSnapshotSync(env, first.body, 1_000_000, pds.deps);
+    // 150 points a hop at 3 a put: at most 50 tries, not all 80.
+    expect(puts).toBeLessThanOrEqual(50);
+  });
+
+  it('a device’s periodic ask never restarts a pass that stalled', async () => {
+    await requestSnapshotSync(env, DID, { now: 1_000_000, checked: true });
+    await env.DB.prepare('UPDATE spaces_snapshot_runs SET stalled = 1 WHERE user_did = ?')
+      .bind(DID)
+      .run();
+    sent = [];
+    const asked = await requestSnapshotSync(env, DID, {
+      now: 1_000_000 + 2 * 60 * 60_000,
+      ifOlderThanMs: 30 * 60_000,
+      checked: true,
+    });
+    expect(asked.started).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('a capture before the pass has begun asks for nothing more', async () => {
+    await requestSnapshotSync(env, DID, { now: 1_000_000, delaySeconds: 120, checked: true });
+    await requestSnapshotSync(env, DID, { now: 1_010_000, checked: true });
+    const run = await env.DB.prepare('SELECT dirty FROM spaces_snapshot_runs WHERE user_did = ?')
+      .bind(DID)
+      .first<{ dirty: number }>();
+    expect(run!.dirty).toBe(0);
+  });
+
+  it('starts no pass for a reader with no session that may keep article text', async () => {
+    expect((await requestSnapshotSync(env, DID, { now: 1 })).started).toBe(false);
+    expect(sent).toEqual([]);
+  });
+});

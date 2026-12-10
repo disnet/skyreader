@@ -46,6 +46,7 @@ import {
   SIGNED_OUT_ERROR,
   sessionMayUseHighlightsSpace,
 } from '../services/spaces/highlights-sync';
+import { requestSnapshotSync, sessionMayKeepSnapshots } from '../services/spaces/snapshots-sync';
 
 export type SpaceKind = 'saves' | 'subscriptions' | 'highlights';
 
@@ -187,6 +188,11 @@ export async function handleSpacesStart(
       maybeSyncSubscriptionsSpace(env, session, getSessionIdFromRequest(request) ?? undefined)
     );
     started.subscriptions = run.lastSuccessAt === null;
+  }
+
+  // Article text beside the saves: a pass now, after any under way.
+  if (settings.backing.provider === 'skyreader' && sessionMayKeepSnapshots(session)) {
+    await requestSnapshotSync(env, session.did, { now, checked: true });
   }
 
   // Highlights: the first pass, one that stalled, or one parked while signed out.

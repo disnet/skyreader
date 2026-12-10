@@ -551,7 +551,8 @@ feed/saved.json             - Saved article — METADATA ONLY, and only ever wri
   - NO article body: content stays in D1
 
 space/saved.json            - the space type's declaration (type: "space", key
-                              literal:self, collection feed.saved). An auth server
+                              literal:self, collections feed.saved and
+                              archive.snapshot). An auth server
                               needs it published before a `space:` scope may name
                               app.skyreader.space.saved instead of `*`.
 
@@ -573,6 +574,17 @@ space/highlights.json       - the highlights space's declaration (collections
                               passes; spaces_highlight_state /
                               spaces_highlight_runs). See
                               docs/plans/SPACES_HIGHLIGHTS.md.
+
+archive/snapshot.json       - one capture of a save's text, in the saved-space
+                              beside its save: save (rkey), capturedAt, url,
+                              sha256, size, method, and the HTML as a
+                              text/html `body` blob. One way (Skyreader writes
+                              and deletes), first and latest capture per save,
+                              100 MB a reader, paced to the upload budget:
+                              services/spaces/snapshots-sync.ts. Needs
+                              SNAPSHOTS_SPACE_SCOPE + blob:text/html, which
+                              sign-in asks for (SAVED_SPACE_REQUEST_SCOPE);
+                              sessions from before keep mirroring saves.
 
 highlight/meta.json         - that sidecar: highlightId, the item it's filed under,
                               pins, review state, full tags, Margin linkage,

@@ -1,7 +1,12 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
-import { SAVED_SPACE_SCOPE, SUBSCRIPTIONS_SPACE_SCOPE } from '../src/config/scopes';
+import {
+  SAVED_SPACE_REQUEST_SCOPE,
+  SAVED_SPACE_SCOPE,
+  SNAPSHOTS_SPACE_SCOPE,
+  SUBSCRIPTIONS_SPACE_SCOPE,
+} from '../src/config/scopes';
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -409,22 +414,34 @@ describe('progressive scope requests', () => {
     const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);
     expect(response.status).toBe(500);
     expect(parBodies).toHaveLength(2);
-    expect(parBodies[0].get('scope')?.split(' ')).toContain(SAVED_SPACE_SCOPE);
-    expect(parBodies[1].get('scope')?.split(' ')).not.toContain(SAVED_SPACE_SCOPE);
+    expect(parBodies[0].get('scope')?.split(' ')).toContain(SAVED_SPACE_REQUEST_SCOPE);
+    expect(parBodies[1].get('scope')?.split(' ')).not.toContain(SAVED_SPACE_REQUEST_SCOPE);
   });
 
-  it("signs in without the saved-space when the PDS can't resolve its declaration", async () => {
-    unresolvable = [SAVED_SPACE_SCOPE];
+  it('falls back to saves alone when the auth server refuses their article text', async () => {
+    unresolvable = [SAVED_SPACE_REQUEST_SCOPE];
     const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);
     expect(response.status).toBe(200);
     expect(parBodies).toHaveLength(2);
     const scope = requestedScope();
-    expect(scope).not.toContain(SAVED_SPACE_SCOPE);
+    expect(scope).not.toContain(SAVED_SPACE_REQUEST_SCOPE);
+    expect(scope).toContain(SAVED_SPACE_SCOPE);
+    expect(scope).not.toContain(SNAPSHOTS_SPACE_SCOPE);
+    expect(scope).toContain(SUBSCRIPTIONS_SPACE_SCOPE);
+  });
+
+  it("signs in without the saved-space when the PDS can't resolve its declaration", async () => {
+    unresolvable = [SAVED_SPACE_REQUEST_SCOPE, SAVED_SPACE_SCOPE];
+    const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`);
+    expect(response.status).toBe(200);
+    expect(parBodies).toHaveLength(3);
+    const scope = requestedScope();
+    expect(scope).not.toContain(SAVED_SPACE_REQUEST_SCOPE);
     expect(scope).toContain('repo:app.skyreader.feed.subscription');
 
     // The callback falls back to the stored scope, so it must be what was asked for.
     const state = await env.DB.prepare('SELECT scope FROM oauth_state').first<{ scope: string }>();
-    expect(state?.scope).toBe(parBodies[1].get('scope'));
+    expect(state?.scope).toBe(parBodies[2].get('scope'));
   });
 
   it('drops only the space a refusal names, keeping the other', async () => {
@@ -434,19 +451,19 @@ describe('progressive scope requests', () => {
     expect(parBodies[0].get('scope')?.split(' ')).toContain(SUBSCRIPTIONS_SPACE_SCOPE);
     const scope = requestedScope();
     expect(scope).not.toContain(SUBSCRIPTIONS_SPACE_SCOPE);
-    expect(scope).toContain(SAVED_SPACE_SCOPE);
+    expect(scope).toContain(SAVED_SPACE_REQUEST_SCOPE);
     expect(scope).toContain('repo:app.skyreader.feed.subscription');
   });
 
   it('drops only the saved-space, keeping the permission sets, when the refusal names it', async () => {
     const setsOn = { ...env, OAUTH_PERMISSION_SETS: 'true' };
-    unresolvable = [SAVED_SPACE_SCOPE];
+    unresolvable = [SAVED_SPACE_REQUEST_SCOPE, SAVED_SPACE_SCOPE];
     const response = await call(`/api/auth/login?handle=${TEST_HANDLE}`, {}, setsOn);
     expect(response.status).toBe(200);
-    expect(parBodies).toHaveLength(2);
+    expect(parBodies).toHaveLength(3);
     const scope = requestedScope();
     expect(scope).toContain('include:app.skyreader.authFull');
-    expect(scope).not.toContain(SAVED_SPACE_SCOPE);
+    expect(scope).not.toContain(SAVED_SPACE_REQUEST_SCOPE);
   });
 
   it('tells Settings when an upgrade had to go without the saved-space', async () => {
@@ -457,7 +474,7 @@ describe('progressive scope requests', () => {
     )
       .bind(SESSION, TEST_DID, TEST_HANDLE, JSON.stringify({ kty: 'EC' }), Date.now() + 3_600_000)
       .run();
-    unresolvable = [SAVED_SPACE_SCOPE];
+    unresolvable = [SAVED_SPACE_REQUEST_SCOPE, SAVED_SPACE_SCOPE];
 
     const response = await call('/api/auth/upgrade', {
       method: 'POST',

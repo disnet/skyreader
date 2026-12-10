@@ -49,6 +49,7 @@ import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
 import type {
+  ArticleTextSpace,
   HighlightsSpace,
   SpaceBackup,
   SubscriptionsSpace,
@@ -2345,6 +2346,11 @@ class ApiClient {
     } catch {
       return null;
     }
+  }
+
+  /** Copy the rest of the article text into the private space now (and send again what was refused). */
+  async copyArticleText(): Promise<ArticleTextSpace> {
+    return this.fetch<ArticleTextSpace>('/api/spaces/snapshots', { method: 'POST' });
   }
 
   /**

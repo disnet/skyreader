@@ -151,6 +151,7 @@ import { refreshBskySourcesIfDue } from './services/bsky-sources';
 import { purgeFollowLinks } from './services/follow-links-store';
 import {
   handleSpacesBackfill,
+  handleSnapshotsSpace,
   handleSpacesCredentialRead,
   handleSpacesSavedDiff,
   handleHighlightsSpace,
@@ -234,6 +235,7 @@ import {
   requestTouchesHighlights,
   restartStaleHighlightsSyncs,
 } from './services/spaces/highlights-sync';
+import { maybeSyncSnapshots, restartStaleSnapshotSyncs } from './services/spaces/snapshots-sync';
 import * as Sentry from '@sentry/cloudflare';
 import { sentryOptions, reportError, tagRequestId } from './observability/sentry';
 import { pingHeartbeat } from './observability/heartbeat';
@@ -930,6 +932,11 @@ async function route(
 
     // atproto Spaces: the reader's highlights in their private space (the
     // Settings row) — GET reports it, POST asks for a pass now.
+    case url.pathname === '/api/spaces/snapshots' && request.method === 'POST':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSnapshotsSpace(env, session);
+      break;
+
     case url.pathname === '/api/spaces/highlights' &&
       (request.method === 'GET' || request.method === 'POST'):
       if (!session) return unauthorizedResponse(headers);
@@ -1413,6 +1420,8 @@ async function route(
   // space comes in, and edits made here go out, in a pass at most every half hour.
   if (session && response.ok && request.method === 'GET' && url.pathname === '/api/saved') {
     ctx.waitUntil(maybePullSaves(env, session));
+    // And the article text kept beside them: removals reach the space this way.
+    ctx.waitUntil(maybeSyncSnapshots(env, session));
   }
 
   // A successful write that can change what the reader has read, saved or
@@ -1649,6 +1658,8 @@ async function runScheduled(
         if (spaces > 0) log.info('spaces_backfill_restarted', { restarted: spaces });
         const highlights = await restartStaleHighlightsSyncs(env);
         if (highlights > 0) log.info('spaces_highlights_restarted', { restarted: highlights });
+        const snapshots = await restartStaleSnapshotSyncs(env);
+        if (snapshots > 0) log.info('spaces_snapshots_restarted', { restarted: snapshots });
       } catch (error) {
         log.error('cron_phase_failed', { phase: 'backing-copy-restart', ...serializeError(error) });
         reportError(error, { tags: { source: 'cron', phase: 'backing-copy-restart' } });

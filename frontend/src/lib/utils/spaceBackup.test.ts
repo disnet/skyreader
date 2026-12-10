@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
+  articleTextLine,
+  formatStoredBytes,
   highlightsSpaceLine,
   savedTrashIntro,
   trashedSaveLabel,
   spaceBackupLine,
   subscriptionsSpaceLine,
+  type ArticleTextSpace,
   type HighlightsSpace,
   type SpaceBackfillStatus,
   type SubscriptionsSpace,
@@ -363,5 +366,85 @@ describe('saved trash copy', () => {
     expect(trashedSaveLabel({ title: null, url: 'https://a.test/x/y' })).toBe('a.test/x/y');
     expect(trashedSaveLabel({ title: '', url: 'https://a.test/' })).toBe('a.test');
     expect(trashedSaveLabel({ title: null, url: null })).toBe('Untitled save');
+  });
+});
+
+describe('articleTextLine', () => {
+  const saves = { backfill: null, total: 3, backedUp: 3, excluded: 0, scopeGranted: true };
+  const text = (over: Partial<ArticleTextSpace> = {}): ArticleTextSpace => ({
+    run: { startedAt: 0, finishedAt: 1, nextRunAt: 0, stalled: false, lastError: null },
+    total: 3,
+    stored: 3,
+    bytes: 2.4 * 1024 * 1024,
+    tooLarge: 0,
+    overCap: 0,
+    scopeGranted: true,
+    ...over,
+  });
+
+  it('says the text is there, with what it takes', () => {
+    expect(articleTextLine({ ...saves, snapshots: text() }, now)).toEqual({
+      text: 'Their article text is there too (2.4 MB).',
+      action: null,
+    });
+  });
+
+  it('asks for the permission when only the saves were allowed', () => {
+    expect(articleTextLine({ ...saves, snapshots: text({ scopeGranted: false }) }, now)).toEqual({
+      text: 'Their article text can go there too.',
+      action: 'Allow',
+      grant: true,
+    });
+  });
+
+  it('says nothing without the saves’ permission, Spaces, or text, or for an older backend', () => {
+    expect(articleTextLine({ ...saves, scopeGranted: false, snapshots: text() }, now)).toBeNull();
+    const unsupported = text({
+      run: { startedAt: 0, finishedAt: 1, nextRunAt: 0, stalled: false, lastError: 'unsupported' },
+    });
+    expect(articleTextLine({ ...saves, snapshots: unsupported }, now)).toBeNull();
+    expect(articleTextLine({ ...saves, snapshots: text({ total: 0, stored: 0 }) }, now)).toBeNull();
+    expect(
+      articleTextLine({ ...saves, snapshots: text({ total: 0, stored: 0, tooLarge: 1 }) }, now)
+    ).toEqual({ text: '1 article too long for your account stays on Skyreader.', action: null });
+    expect(articleTextLine(saves, now)).toBeNull();
+  });
+
+  it('counts a pass under way, and says when it carries on', () => {
+    const running = text({
+      stored: 1,
+      bytes: 300 * 1024,
+      run: {
+        startedAt: 0,
+        finishedAt: null,
+        nextRunAt: now.getTime() + 3_600_000,
+        stalled: false,
+        lastError: null,
+      },
+    });
+    expect(articleTextLine({ ...saves, snapshots: running }, now)?.text).toMatch(
+      /^Article text: 1 of 3 copied \(300 KB\)\. Continues around /
+    );
+  });
+
+  it('names what stays on Skyreader', () => {
+    expect(
+      articleTextLine({ ...saves, snapshots: text({ tooLarge: 1, overCap: 4 }) }, now)?.text
+    ).toBe(
+      'Their article text is there too (2.4 MB). 1 article too long for your account stays on Skyreader. The text of older saves stays on Skyreader.'
+    );
+  });
+
+  it('offers Try again for what the account turned down', () => {
+    expect(articleTextLine({ ...saves, snapshots: text({ stored: 2, refused: 1 }) }, now)).toEqual({
+      text: 'Article text: 2 of 3 copied (2.4 MB). Your account turned down 1 article.',
+      action: 'Try again',
+    });
+  });
+
+  it('formats sizes', () => {
+    expect(formatStoredBytes(10)).toBe('1 KB');
+    expect(formatStoredBytes(740 * 1024)).toBe('740 KB');
+    expect(formatStoredBytes(42 * 1024 * 1024)).toBe('42 MB');
   });
 });

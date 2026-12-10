@@ -7,7 +7,7 @@
   import { api } from '$lib/services/api';
   import { auth } from '$lib/stores/auth.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
-  import { spaceBackupLine, type SpaceBackup } from '$lib/utils/spaceBackup';
+  import { articleTextLine, spaceBackupLine, type SpaceBackup } from '$lib/utils/spaceBackup';
 
   // Where Allow comes back to: somewhere this line shows again on load, so the
   // GET below starts the first pass (and shows a refusal).
@@ -25,6 +25,8 @@
     new URLSearchParams(window.location.search).get('spaces') === 'unavailable';
 
   const line = $derived(status ? spaceBackupLine(status, at, refused) : null);
+  // The saves' article text, kept beside them: its own line, under the saves'.
+  const textLine = $derived(status ? articleTextLine(status, at) : null);
 
   async function load() {
     const mine = ++request;
@@ -35,6 +37,25 @@
       at = new Date();
     } catch (err) {
       console.error('Failed to load the private backup:', err);
+    }
+  }
+
+  // The article text's own button: a pass for the text alone, its error on its own line.
+  let textBusy = $state(false);
+  let textError = $state<string | null>(null);
+  async function copyText() {
+    const mine = ++request;
+    textBusy = true;
+    textError = null;
+    try {
+      const snapshots = await api.copyArticleText();
+      if (mine !== request || !status) return;
+      status = { ...status, snapshots };
+      at = new Date();
+    } catch {
+      textError = "Couldn't start copying. Try again in a moment.";
+    } finally {
+      textBusy = false;
     }
   }
 
@@ -61,8 +82,9 @@
 
   // While a pass runs, check on it each minute the page is in view.
   $effect(() => {
-    const pass = status?.backfill;
-    if (!pass || pass.finishedAt !== null || pass.stalled) return;
+    const running = (pass: { finishedAt: number | null; stalled: boolean } | null | undefined) =>
+      !!pass && pass.finishedAt === null && !pass.stalled;
+    if (!running(status?.backfill) && !running(status?.snapshots?.run)) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void load();
     }, 60_000);
@@ -86,6 +108,21 @@
             : restart()}
       >
         {line.action}
+      </button>
+    {/if}
+  </div>
+{/if}
+{#if line && textLine}
+  <div class="space-status">
+    <span>{textError ?? textLine.text}</span>
+    {#if textLine.action}
+      <button
+        type="button"
+        class="link-button"
+        disabled={textBusy || auth.grantingPermissions}
+        onclick={() => (textLine?.grant ? auth.grantPermissions([], returnUrl) : copyText())}
+      >
+        {textLine.action}
       </button>
     {/if}
   </div>

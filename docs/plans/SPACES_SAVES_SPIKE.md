@@ -40,7 +40,9 @@ One personal space per user, owned by the user:
   portability to those apps is the point.
 - **Records** in `app.skyreader.feed.saved` — the retired collection name, which
   inside a permissioned repo finally means what it says. **Metadata only**: the
-  article body stays in D1, same content split the removed export observed.
+  article body stays in D1, same content split the removed export observed. The
+  text rides beside it since, as `app.skyreader.archive.snapshot` records with an
+  HTML blob (`services/spaces/snapshots-sync.ts`, ARCHIVE_RECORDS.md § Snapshots).
 - **rkey identical to the D1 rkey**, so the mapping between the stores is
   implicit and no migration is needed.
 - **D1 stays canonical.** The space is a best-effort mirror written under

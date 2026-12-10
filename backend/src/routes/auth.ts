@@ -33,6 +33,9 @@ import {
   PCKT_SCOPES,
   OFFPRINT_SCOPES,
   ALL_POSSIBLE_SCOPES,
+  SAVED_SPACE_REQUEST_SCOPE,
+  SAVED_SPACE_SCOPE,
+  SNAPSHOT_BLOB_SCOPE,
   SPACE_SCOPES,
   buildRequestedScopes,
   clientMetadataScopes,
@@ -329,17 +332,29 @@ function markSpacesUnavailable(returnUrl: string): string {
   return `${path}${joiner}spaces=unavailable${hash ? `#${hash}` : ''}`;
 }
 
-/** `scopes` without the given space scopes (by default, all of SPACE_SCOPES). */
-function withoutSpaces(scopes: string, spaces: readonly string[] = SPACE_SCOPES): string {
-  return scopes
-    .split(' ')
-    .filter((s) => !spaces.includes(s))
-    .join(' ');
+/**
+ * Every space scope a request may carry: today's, plus the saved-space scope
+ * sign-in asked for before article text, which an authorization started before
+ * a deploy still holds.
+ */
+const DROPPABLE_SPACE_SCOPES = [...SPACE_SCOPES, SAVED_SPACE_SCOPE];
+
+/**
+ * `scopes` without the given space scopes (by default, all of them), and without
+ * the article text's blob scope once nothing left could use it.
+ */
+function withoutSpaces(scopes: string, spaces: readonly string[] = DROPPABLE_SPACE_SCOPES): string {
+  const kept = scopes.split(' ').filter((s) => !spaces.includes(s));
+  return (
+    kept.includes(SAVED_SPACE_REQUEST_SCOPE) ? kept : kept.filter((s) => s !== SNAPSHOT_BLOB_SCOPE)
+  ).join(' ');
 }
 
 /** The space scopes whose type a refusal names: the type sits between `space:` and `?`. */
 function namedSpaces(errorText: string): string[] {
-  return SPACE_SCOPES.filter((scope) => errorText.includes(scope.slice(6, scope.indexOf('?'))));
+  return DROPPABLE_SPACE_SCOPES.filter((scope) =>
+    errorText.includes(scope.slice(6, scope.indexOf('?')))
+  );
 }
 
 // Start an authorization: PKCE + state, then a PAR (authenticated with a client
@@ -451,7 +466,7 @@ async function buildAuthorizationUrl(
     // just that one first: a new type that doesn't resolve yet mustn't cost the
     // reader the space that does. Past that, every space goes.
     const dropped: string[] = [];
-    const dropSpace = async (spaces: readonly string[] = SPACE_SCOPES) => {
+    const dropSpace = async (spaces: readonly string[] = DROPPABLE_SPACE_SCOPES) => {
       const withoutSpace = withoutSpaces(requestedScopes, spaces);
       if (withoutSpace === requestedScopes) return;
       console.warn('PAR rejected the scope, asking without the spaces:', refusal(par));
@@ -461,8 +476,25 @@ async function buildAuthorizationUrl(
       par = await pushAuthorizationRequest(requestedScopes);
     };
     if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
+      // A refusal of the saved-space first goes back to what sign-in asked for
+      // before article text, saves alone: an auth server that won't take the
+      // second collection mustn't cost the reader the saves.
+      const asked = requestedScopes.split(' ');
+      if (
+        namedSpaces(par.errorText).includes(SAVED_SPACE_REQUEST_SCOPE) &&
+        asked.includes(SAVED_SPACE_REQUEST_SCOPE)
+      ) {
+        console.warn('PAR rejected the scope, asking for saves alone:', refusal(par));
+        requestedScopes = asked
+          .filter((s) => s !== SNAPSHOT_BLOB_SCOPE)
+          .map((s) => (s === SAVED_SPACE_REQUEST_SCOPE ? SAVED_SPACE_SCOPE : s))
+          .join(' ');
+        par = await pushAuthorizationRequest(requestedScopes);
+      }
+    }
+    if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
       const named = namedSpaces(par.errorText);
-      if (named.length > 0 && named.length < SPACE_SCOPES.length) await dropSpace(named);
+      if (named.length > 0 && named.length < DROPPABLE_SPACE_SCOPES.length) await dropSpace(named);
       if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
         await dropSpace();
       }
@@ -802,7 +834,7 @@ export async function handleAuthCallback(
       if (
         oauthState &&
         error === 'invalid_scope' &&
-        oauthState.scope?.split(' ').some((s) => SPACE_SCOPES.includes(s))
+        oauthState.scope?.split(' ').some((s) => DROPPABLE_SPACE_SCOPES.includes(s))
       ) {
         try {
           await deleteOAuthState(env, state);
@@ -1177,7 +1209,14 @@ export async function handleAuthCallback(
     // them: its choices are fresh.
     const requested = (oauthState.scope ?? '').split(' ');
     const spaceRefused =
-      !!oauthState.scope && SPACE_SCOPES.some((scope) => !requested.includes(scope));
+      !!oauthState.scope &&
+      SPACE_SCOPES.some(
+        (scope) =>
+          !requested.includes(scope) &&
+          // Saves alone (the fallback, or a sign-in started before article text)
+          // is the saved-space asked for, not refused.
+          !(scope === SAVED_SPACE_REQUEST_SCOPE && requested.includes(SAVED_SPACE_SCOPE))
+      );
     // (A new account that unticked a space at consent is still asked later.)
     const grantedAllSpaces = grantsScopes(grantedScopes, SPACE_SCOPES, did);
     if (spaceRefused || (isNewUser && grantedAllSpaces)) await markSpacesIntroAnswered(env, did);

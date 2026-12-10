@@ -43,6 +43,33 @@ export interface SpaceBackup {
   excluded: number;
   /** whether this sign-in may write to the space at all */
   scopeGranted: boolean;
+  /** the article text kept beside the saves (absent from an older backend) */
+  snapshots?: ArticleTextSpace;
+}
+
+/** The article text in the private space: each save's first and latest capture. */
+export interface ArticleTextSpace {
+  run: {
+    startedAt: number;
+    finishedAt: number | null;
+    nextRunAt: number;
+    stalled: boolean;
+    lastError: string | null;
+  } | null;
+  /** captures the space should hold */
+  total: number;
+  /** of those, how many it holds */
+  stored: number;
+  /** of those, how many the reader's PDS turned down (sent again on Try again) */
+  refused?: number;
+  /** bytes Skyreader keeps on the reader's PDS */
+  bytes: number;
+  /** captures larger than the reader's PDS takes */
+  tooLarge: number;
+  /** older captures past Skyreader's cap */
+  overCap: number;
+  /** whether this sign-in may keep article text there */
+  scopeGranted: boolean;
 }
 
 export interface SpaceBackupLine {
@@ -350,4 +377,73 @@ export function trashedSaveLabel(save: Pick<TrashedSave, 'title' | 'url'>): stri
     }
   }
   return 'Untitled save';
+}
+
+/** "740 KB", "4.2 MB": the size of what Skyreader keeps on the reader's PDS. */
+export function formatStoredBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+/**
+ * The line under the saves' one about their article text, or null when there's
+ * nothing to say (no saves with text, a PDS without Spaces, saves backed by
+ * Semble or Margin, or a reader who hasn't allowed the space at all, whom the
+ * saves' line already asks).
+ */
+export function articleTextLine(status: SpaceBackup, now = new Date()): SpaceBackupLine | null {
+  const text = status.snapshots;
+  if (!text || !status.scopeGranted) return null;
+  if (text.run?.lastError === 'unsupported' || text.run?.lastError === 'backed') return null;
+  if (!text.scopeGranted) {
+    return {
+      text: 'Their article text can go there too.',
+      action: 'Allow',
+      grant: true,
+    };
+  }
+  if (text.total === 0 && text.tooLarge === 0 && text.overCap === 0) return null;
+  const refused = text.refused ?? 0;
+  const notes: string[] = [];
+  if (text.tooLarge > 0) {
+    const n = text.tooLarge;
+    notes.push(
+      `${n.toLocaleString()} ${n === 1 ? 'article' : 'articles'} too long for your account ${n === 1 ? 'stays' : 'stay'} on Skyreader.`
+    );
+  }
+  if (text.overCap > 0) notes.push('The text of older saves stays on Skyreader.');
+  if (refused > 0) {
+    notes.push(
+      `Your account turned down ${refused.toLocaleString()} ${refused === 1 ? 'article' : 'articles'}.`
+    );
+  }
+  const tail = notes.length ? ` ${notes.join(' ')}` : '';
+  const size = formatStoredBytes(text.bytes);
+  const run = text.run;
+  if (text.total === 0) {
+    // Nothing fits: every capture is too long, or past the cap.
+    return { text: notes.join(' '), action: null };
+  }
+  if (text.stored >= text.total) {
+    return { text: `Their article text is there too (${size}).${tail}`, action: null };
+  }
+  if (run?.stalled) {
+    return {
+      text: `Copying article text stopped after repeated errors.${tail}`,
+      action: 'Try again',
+    };
+  }
+  const counted = `Article text: ${text.stored.toLocaleString()} of ${text.total.toLocaleString()} copied (${size}).`;
+  if (run && run.finishedAt === null) {
+    const next = new Date(run.nextRunAt);
+    const waiting = next.getTime() - now.getTime() > 60_000;
+    return {
+      text: waiting
+        ? `${counted} Continues around ${formatResumeAt(next, now)}.${tail}`
+        : `${counted}${tail}`,
+      action: null,
+    };
+  }
+  return { text: `${counted}${tail}`, action: refused > 0 ? 'Try again' : 'Copy the rest' };
 }
