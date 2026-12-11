@@ -332,15 +332,15 @@ export async function spacesBackupCounts(
 ): Promise<{ total: number; backedUp: number; excluded: number }> {
   // Only saves with a record uri become space records. The rest are saves held
   // in a Semble or Margin collection; Settings says so rather than counting
-  // them as backed up or as waiting. Uploaded PDFs and
-  // EPUBs never leave Skyreader, so they count as neither.
+  // them as backed up or as waiting. Uploaded PDFs and EPUBs are saves like any
+  // other here (with no web address).
   const row = await env.DB.prepare(
     `SELECT SUM(CASE WHEN s.record_uri IS NOT NULL THEN 1 ELSE 0 END) AS total,
             SUM(CASE WHEN s.record_uri IS NOT NULL AND EXISTS (
               SELECT 1 FROM spaces_mirror_state m WHERE m.user_did = s.user_did AND m.rkey = s.rkey
             ) THEN 1 ELSE 0 END) AS backed_up,
             SUM(CASE WHEN s.record_uri IS NULL THEN 1 ELSE 0 END) AS excluded
-       FROM saved_articles s WHERE s.user_did = ? AND s.source != 'upload'`
+       FROM saved_articles s WHERE s.user_did = ?`
   )
     .bind(did)
     .first<{ total: number | null; backed_up: number | null; excluded: number | null }>();
@@ -615,7 +615,7 @@ async function scanHop(
           continue;
         }
       }
-      const row = spaceRecordToSavedRow(listed.rkey, value);
+      const row = spaceRecordToSavedRow(listed.rkey, value, !!save);
       if (!row) {
         // Not a save we can keep (no date, nothing to point at): leave it be.
         log.warn('spaces_backfill_unreadable_record', { rkey: listed.rkey });
@@ -918,7 +918,7 @@ async function writeHop(
         .join(', ')}, m.d1_cid AS mirrored_cid
          FROM saved_articles s
          LEFT JOIN spaces_mirror_state m ON m.user_did = s.user_did AND m.rkey = s.rkey
-        WHERE s.user_did = ? AND s.record_uri IS NOT NULL AND s.source != 'upload' AND s.id > ?
+        WHERE s.user_did = ? AND s.record_uri IS NOT NULL AND s.id > ?
         ORDER BY s.id LIMIT ?`
     )
       .bind(hop.did, afterId, WRITE_ROWS_PER_HOP)

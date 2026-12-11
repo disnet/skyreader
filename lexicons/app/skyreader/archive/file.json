@@ -13,7 +13,7 @@
           "save": {
             "type": "string",
             "maxLength": 512,
-            "description": "Record key of the save this file belongs to. A save by link has an app.skyreader.feed.saved record under it in the same space; an uploaded file has none, which is why this record carries its title."
+            "description": "Record key of the save this file belongs to: an app.skyreader.feed.saved record in the same space and repo. An uploaded file's save has no url."
           },
           "savedAt": {
             "type": "string",

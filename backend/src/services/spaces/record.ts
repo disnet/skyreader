@@ -195,7 +195,7 @@ export function diffSavedRecords(
   return diff;
 }
 
-/** The `source` values the lexicon names; anything else imports as a URL save. */
+/** The `source` values a save from another app may carry (not `upload`: no file comes with it); anything else imports as a URL save. */
 const RECORD_SOURCES = new Set(['url', 'feed', 'share', 'document']);
 
 /** An http(s) URL, whole, or absent. */
@@ -220,18 +220,21 @@ function fromIso(value: unknown): number | null {
  * The other direction: a saved-space record, which another app may have
  * written, as the D1 columns it fills. Read defensively (anything can be in a
  * record), with the same caps as the way out. Null when it can't be a save: no
- * valid `savedAt`, or neither a web URL nor a feed item to point at.
+ * valid `savedAt`, or neither a web URL nor a feed item to point at. An edit to
+ * a save that's already here (`existing`) needs neither: it points at that
+ * save, which keeps its own URL and source (an upload has no URL).
  */
 export function spaceRecordToSavedRow(
   rkey: string,
-  value: Record<string, unknown>
+  value: Record<string, unknown>,
+  existing = false
 ): SavedRowForSpace | null {
   const savedAt = fromIso(value.savedAt);
   if (savedAt === null) return null;
   const str = (v: unknown, max: number) => text(typeof v === 'string' ? v : null, max) ?? null;
   const url = webUri(value.url, 2048) ?? null;
   const itemGuid = str(value.itemGuid, 2048);
-  if (!url && !itemGuid) return null;
+  if (!url && !itemGuid && !existing) return null;
   const source = str(value.source, 64);
   const wordCount =
     typeof value.wordCount === 'number' && Number.isFinite(value.wordCount) && value.wordCount >= 0

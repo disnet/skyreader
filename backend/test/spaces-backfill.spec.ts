@@ -484,6 +484,25 @@ describe('spaces backfill', () => {
       expect((await spacesBackfillStatus(env, DID))!.pulled).toBe(1);
     });
 
+    it('an uploaded file is a save there too, with no url, and takes edits', async () => {
+      await env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, url, title, source, content_type, saved_at, created_at, record_uri)
+         VALUES (?, '3lupload00000', '', 'A book', 'upload', 'epub', 1700000000000, 100, ?)`
+      )
+        .bind(DID, `at://${DID}/app.skyreader.feed.saved/3lupload00000`)
+        .run();
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      const value = space.records.get('3lupload00000')!.value;
+      expect(value).toMatchObject({ title: 'A book', source: 'upload' });
+      expect(value.url).toBeUndefined();
+
+      await put(space, '3lupload00000', { ...value, title: 'Retitled elsewhere' });
+      await pass(space, 2_000_000);
+      const row = (await savedRow('3lupload00000'))!;
+      expect(row).toMatchObject({ title: 'Retitled elsewhere', url: '' });
+    });
+
     it('an edit made here still goes out', async () => {
       await addSaves(2);
       const space = fakeSpace();

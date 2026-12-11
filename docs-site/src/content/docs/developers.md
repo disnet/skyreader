@@ -65,8 +65,8 @@ example), and their source is in the
 
 One `app.skyreader.feed.saved` record per save: the save's **metadata only**. `savedAt` is
 required; the rest are optional: `url`, `title`, `author`, `description`, `image`, `domain`,
-`contentType`, `wordCount`, `publishedAt`, `source` (`url`, `feed`, `share` or `document`), and
-`itemGuid` for a save that came from a feed. The article's text is never in the save record. It's
+`contentType`, `wordCount`, `publishedAt`, `source` (`url`, `feed`, `share`, `document` or
+`upload`), and `itemGuid` for a save that came from a feed. An uploaded PDF or EPUB has no `url`. The article's text is never in the save record. It's
 in the snapshot records beside it.
 
 ### Article text
@@ -91,8 +91,7 @@ One `app.skyreader.archive.file` record per save that has a PDF or EPUB, in the 
 reader who turned it on (it's off until they do). Its record key is the save's, and so is `save`.
 Its `body` is the file as a blob (`application/pdf` or `application/epub+zip`). The rest: `savedAt`,
 `title`, `url` (where it was saved from; absent for an upload), `filename`, and `sha256` and `size`
-of the file. An uploaded file's save has no `app.skyreader.feed.saved` record, which is why the file
-record carries its title.
+of the file. The title is the save's, repeated so the record stands on its own.
 
 Fetch the file the same way as an article's text. Skyreader writes and deletes these records one way
 too, and deletes them all when the reader turns them off. The space holds 250 MB of files at most,

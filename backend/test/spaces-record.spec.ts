@@ -248,6 +248,10 @@ describe('spaceRecordToSavedRow (a record another app wrote)', () => {
     expect(spaceRecordToSavedRow('k', { url: 'https://a.test' })).toBeNull(); // no savedAt
     expect(spaceRecordToSavedRow('k', { savedAt: 'nope', url: 'https://a.test' })).toBeNull();
     expect(spaceRecordToSavedRow('k', { savedAt: '2026-11-30T10:00:00Z' })).toBeNull(); // nothing to point at
+    // An edit to a save already here points at that save (an upload has no URL).
+    expect(
+      spaceRecordToSavedRow('k', { savedAt: '2026-11-30T10:00:00Z', title: 'Book' }, true)
+    ).toMatchObject({ url: null, title: 'Book' });
     const row = spaceRecordToSavedRow('k', {
       savedAt: '2026-11-30T10:00:00Z',
       url: 'javascript:alert(1)',

@@ -59,7 +59,7 @@
           "source": {
             "type": "string",
             "maxLength": 64,
-            "description": "How the item was saved: 'url', 'feed', 'share', or 'document'."
+            "description": "How the item was saved: 'url', 'feed', 'share', 'document', or 'upload' (an uploaded PDF or EPUB, which has no url)."
           },
           "itemGuid": {
             "type": "string",

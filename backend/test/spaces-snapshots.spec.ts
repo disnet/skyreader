@@ -267,7 +267,7 @@ describe('what the space should hold', () => {
     expect(want.map((w) => w.rkey)).toEqual([newer, first, latest]);
   });
 
-  it('leaves out uploads, bodies past the blob limit, and what passes the cap', async () => {
+  it('takes uploads, and leaves out bodies past the blob limit and what passes the cap', async () => {
     await save('3laaaaaaaaaa2', 3000);
     await save('3laaaaaaaaaa3', 2000);
     await save('3laaaaaaaaaa4', 1000);
@@ -277,12 +277,12 @@ describe('what the space should hold', () => {
     await capture('3laaaaaaaaaa4', 'z'.repeat(60), 1);
     await capture('3laaaaaaaaaa5', 'u', 1);
     const set = await wantedSnapshots(env, DID, 100, 100);
-    expect(set.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
+    expect(set.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa5', '3laaaaaaaaaa2']);
     expect(set.tooLarge).toBe(1);
     expect(set.overCap).toBe(1);
     // Full is full: an older, smaller capture doesn't take a newer one's place.
     const tight = await wantedSnapshots(env, DID, 1000, 100);
-    expect(tight.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
+    expect(tight.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa5', '3laaaaaaaaaa2']);
     expect(tight.overCap).toBe(2);
   });
 });

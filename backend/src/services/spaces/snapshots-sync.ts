@@ -23,8 +23,8 @@
 // who turned it on (`user_settings.space_files`): an `app.skyreader.archive.file`
 // record under the save's rkey, the file as its `body` blob, up to
 // FILE_SPACE_CAP_BYTES of them, newest saves first, by the same pass. Uploads
-// included: the record carries the title, since an upload's save isn't in the
-// space. Turning it off deletes them again.
+// included: their saves are in the space like any other, with no web address.
+// Turning it off deletes them again.
 //
 // `spaces_archive_state` is what Skyreader wrote: the record, its blob and the
 // blob's size, so the bytes Skyreader keeps on the reader's PDS can be shown (a
@@ -181,8 +181,8 @@ export interface WantedSet {
 
 /**
  * The captures the space should hold: each mirrored save's first and latest
- * (saves Skyreader mirrors: not uploads, and not ones a Semble/Margin backup
- * left without a record uri), newest saves first, up to the cap.
+ * (not ones a Semble/Margin backup left without a record uri), newest saves
+ * first, up to the cap.
  */
 export async function wantedSnapshots(
   env: Env,
@@ -201,7 +201,7 @@ export async function wantedSnapshots(
                                    ORDER BY sn.captured_at DESC, sn.rkey DESC) AS last_n
            FROM saved_snapshots sn
            JOIN saved_articles s ON s.user_did = sn.user_did AND s.rkey = sn.save_rkey
-          WHERE sn.user_did = ? AND s.record_uri IS NOT NULL AND s.source != 'upload')
+          WHERE sn.user_did = ? AND s.record_uri IS NOT NULL)
        SELECT rkey, save_rkey, captured_at, url, sha256, size, r2_key, method
          FROM ranked WHERE first_n = 1 OR last_n = 1
         ORDER BY saved_at DESC, save_rkey, captured_at, rkey`
@@ -259,8 +259,8 @@ export interface WantedFiles {
 }
 
 /**
- * The kept PDFs and EPUBs the space should hold: every save's (uploads too,
- * but not saves a Semble/Margin backup left without a record uri), newest saves
+ * The kept PDFs and EPUBs the space should hold: every mirrored save's (uploads
+ * too, not saves a Semble/Margin backup left without a record uri), newest saves
  * first, up to the cap. Nothing when the reader hasn't turned it on.
  */
 export async function wantedFiles(
@@ -275,7 +275,7 @@ export async function wantedFiles(
               f.blob_cid, f.record_uri, s.title, s.url, s.saved_at
          FROM saved_files f
          JOIN saved_articles s ON s.user_did = f.user_did AND s.rkey = f.rkey
-        WHERE f.user_did = ? AND (s.source = 'upload' OR s.record_uri IS NOT NULL)
+        WHERE f.user_did = ? AND s.record_uri IS NOT NULL
         ORDER BY s.saved_at DESC, f.rkey`
     )
       .bind(did)

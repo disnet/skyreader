@@ -165,9 +165,10 @@ file is deleted again. It becomes an ordinary URL-less save (`source = 'upload'`
 `content_type = 'pdf'`), so highlights and search key on its record uri like any other save. The
 original file is kept private in R2 (`SAVED_FILES`, one row per file in `saved_files`), served only
 to its owner at `GET /api/saved/<rkey>/file`, and deleted with the save. Uploads never reach a
-Semble/Margin backing collection, nor the reader's PDS unless they turn on keeping their files in
-their private space (`app.skyreader.archive.file`, `services/spaces/snapshots-sync.ts`: a mirror,
-R2 stays the source; that queued pass does hold one file whole while it uploads it, read into
+Semble/Margin backing collection. In the reader's private space an upload is a save like any other
+(its `app.skyreader.feed.saved` record has no `url`; mirrored on upload and by the backfill), and
+its text goes there with the rest; the file itself only if they turn on keeping their files there
+(`app.skyreader.archive.file`, `services/spaces/snapshots-sync.ts`: a mirror, R2 stays the source; that queued pass does hold one file whole while it uploads it, read into
 a single buffer of its known size). A PDF saved by link keeps its original the same way:
 `storeLinkedPdfForUrl` fetches it from the URL under `waitUntil` after the save, and
 `GET /api/saved/<rkey>/file` keeps it on first open for a save that has none (streaming it through

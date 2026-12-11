@@ -1067,11 +1067,11 @@ async function route(
     // Uploaded PDFs and EPUBs (Supporter) — routes/saved-pdf.ts
     case url.pathname === '/api/saved/pdf':
       if (!session) return unauthorizedResponse(headers);
-      response = await handleUploadPdf(request, env, session);
+      response = await handleUploadPdf(request, env, session, ctx);
       break;
     case url.pathname === '/api/saved/epub':
       if (!session) return unauthorizedResponse(headers);
-      response = await handleUploadEpub(request, env, session);
+      response = await handleUploadEpub(request, env, session, ctx);
       break;
     case /^\/api\/saved\/[^/]+\/file$/.test(url.pathname):
       if (!session) return unauthorizedResponse(headers);
