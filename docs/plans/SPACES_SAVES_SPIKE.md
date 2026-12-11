@@ -144,7 +144,7 @@ more than a quarter of them (and more than 2), treats the space as reset and
 puts them back; and a listing that stops short of its end (a stuck cursor)
 deletes nothing. What settle takes out goes to `saved_trash` for 30 days (the row whole, its
 collection places, its files and snapshots left where they are), restorable from Settings, then
-the hourly cron deletes it for good (`services/saved-trash.ts`). Uploaded PDFs and EPUBs aren't mirrored. Imports take only
+the hourly cron deletes it for good (`services/saved-trash.ts`). Uploaded PDFs and EPUBs are mirrored like other saves, with no `url` (an edit from another app keeps their kind). Imports take only
 TID-shaped rkeys (Skyreader's routes can't edit or delete any other) and skip a
 URL or feed item already saved here. Known gaps: imports don't count against the
 monthly save limit, a pull overrides a local edit the live mirror failed to

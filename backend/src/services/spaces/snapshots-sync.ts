@@ -1,4 +1,5 @@
-// atproto Spaces: the text of the reader's saves in their private saved-space.
+// atproto Spaces: the text of the reader's saves, and their PDFs and EPUBs, in
+// their private saved-space.
 //
 // Each snapshot (services/archive/snapshots.ts) the space keeps becomes an
 // `app.skyreader.archive.snapshot` record beside its save, with the captured
@@ -18,7 +19,14 @@
 // writes and half the daily blob uploads, which the reader's other apps share.
 // Two captures with the same bytes share one blob, which is uploaded once.
 //
-// `spaces_snapshot_state` is what Skyreader wrote: the record, its blob and the
+// A save's kept PDF or EPUB (routes/saved-pdf.ts) goes there too, for a reader
+// who turned it on (`user_settings.space_files`): an `app.skyreader.archive.file`
+// record under the save's rkey, the file as its `body` blob, up to
+// FILE_SPACE_CAP_BYTES of them, newest saves first, by the same pass. Uploads
+// included: their saves are in the space like any other, with no web address.
+// Turning it off deletes them again.
+//
+// `spaces_archive_state` is what Skyreader wrote: the record, its blob and the
 // blob's size, so the bytes Skyreader keeps on the reader's PDS can be shown (a
 // PDS reports no storage figures of its own). A pass is asked for when a
 // capture is made, and a device loading its saves asks at most every half hour,
@@ -32,7 +40,13 @@ import { sha256 } from 'multiformats/hashes/sha2';
 import { createPDSClient, type BlobRef, type PdsRateLimit } from '../pds-client';
 import { getBackgroundSession } from '../oauth';
 import { grantsScopes } from '../scope-check';
-import { SNAPSHOT_BLOB_SCOPE, SNAPSHOTS_SPACE_SCOPE } from '../../config/scopes';
+import {
+  FILE_BLOB_SCOPES,
+  FILES_SPACE_SCOPE,
+  SNAPSHOT_BLOB_SCOPE,
+  SNAPSHOTS_SPACE_SCOPE,
+} from '../../config/scopes';
+import { storeFor, storedFileRef, type StoredFileColumns } from '../saved-file-store';
 import { enqueueJobs } from '../jobs';
 import { log, serializeError } from '../../utils/logger';
 import { SpacesClient } from './client';
@@ -45,10 +59,12 @@ import {
 } from './transport';
 import { SAVED_SPACE, evictSpaceCapability, resolveSpace } from './mirror';
 import { budgetPauseSeconds } from './backfill';
-import { SNAPSHOT_COLLECTION } from './refs';
+import { FILE_COLLECTION, SNAPSHOT_COLLECTION } from './refs';
 
 /** The most article text a reader's space holds; older saves' captures past it stay on Skyreader. */
 export const SNAPSHOT_SPACE_CAP_BYTES = 100 * 1024 * 1024;
+/** The most PDF and EPUB bytes a reader's space holds, when they turned it on. */
+export const FILE_SPACE_CAP_BYTES = 250 * 1024 * 1024;
 /** The reference PDS's default blob limit, for a PDS that doesn't say. */
 export const DEFAULT_BLOB_LIMIT = 5 * 1024 * 1024;
 
@@ -59,6 +75,8 @@ export const SNAPSHOT_UPLOADS_PER_HOUR = 500 / 24;
 
 const HOP_UPLOADS = 20;
 const HOP_POINTS = 150;
+/** Bytes a hop may upload past its first: files are held whole while they're sent. */
+const HOP_BYTES = 64 * 1024 * 1024;
 const PUT_POINTS = 3;
 const DELETE_POINTS = 1;
 
@@ -78,17 +96,21 @@ const MAX_FAILED_HOPS = 12;
 export const SIGNED_OUT_ERROR = 'signed_out';
 
 const BODY_MIME = 'text/html';
+/** The kinds of kept original the space takes. */
+const FILE_MIMES = ['application/pdf', 'application/epub+zip'];
 
 type Hop = { did: string; token: string; seq: number };
 
 export interface SnapshotSyncDeps {
   client: SpacesClient;
-  /** Upload the body; throws a SpaceXrpcError when the PDS refuses. */
-  uploadBlob(bytes: ArrayBuffer): Promise<BlobRef>;
+  /** Upload a body of this type; throws a SpaceXrpcError when the PDS refuses. */
+  uploadBlob(bytes: ArrayBuffer, mimeType: string): Promise<BlobRef>;
   /** The PDS's largest blob, in bytes. */
   blobLimit(): Promise<number>;
   /** The budget the latest response reported. */
   rateLimit(): PdsRateLimit | null;
+  /** Whether the session may keep files in the space too (default true). */
+  mayKeepFiles?: boolean;
 }
 
 /** What a session needs to keep article text in the space. */
@@ -105,6 +127,34 @@ export function blobCidFromSha256(hex: string): string {
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return CID.create(1, raw.code, Digest.create(sha256.code, bytes)).toString();
+}
+
+/** What a session needs, beyond article text's, to keep PDFs and EPUBs in the space. */
+export function sessionMayKeepFiles(session: Pick<Session, 'did' | 'grantedScopes'>): boolean {
+  return grantsScopes(
+    session.grantedScopes,
+    [SNAPSHOTS_SPACE_SCOPE, SNAPSHOT_BLOB_SCOPE, FILES_SPACE_SCOPE, ...FILE_BLOB_SCOPES],
+    session.did
+  );
+}
+
+/** Whether the reader turned on keeping their PDFs and EPUBs in the space. */
+export async function spaceFilesEnabled(env: Env, did: string): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT space_files FROM user_settings WHERE user_did = ?')
+    .bind(did)
+    .first<{ space_files: number | null }>();
+  return row?.space_files === 1;
+}
+
+/** Turn keeping PDFs and EPUBs in the space on or off. */
+export async function setSpaceFiles(env: Env, did: string, on: boolean): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO user_settings (user_did, space_files) VALUES (?, ?)
+     ON CONFLICT(user_did) DO UPDATE SET space_files = excluded.space_files,
+       updated_at = unixepoch()`
+  )
+    .bind(did, on ? 1 : 0)
+    .run();
 }
 
 // ─── What the space should hold ───────────────────────────────────────────────
@@ -131,8 +181,8 @@ export interface WantedSet {
 
 /**
  * The captures the space should hold: each mirrored save's first and latest
- * (saves Skyreader mirrors: not uploads, and not ones a Semble/Margin backup
- * left without a record uri), newest saves first, up to the cap.
+ * (not ones a Semble/Margin backup left without a record uri), newest saves
+ * first, up to the cap.
  */
 export async function wantedSnapshots(
   env: Env,
@@ -151,7 +201,7 @@ export async function wantedSnapshots(
                                    ORDER BY sn.captured_at DESC, sn.rkey DESC) AS last_n
            FROM saved_snapshots sn
            JOIN saved_articles s ON s.user_did = sn.user_did AND s.rkey = sn.save_rkey
-          WHERE sn.user_did = ? AND s.record_uri IS NOT NULL AND s.source != 'upload')
+          WHERE sn.user_did = ? AND s.record_uri IS NOT NULL)
        SELECT rkey, save_rkey, captured_at, url, sha256, size, r2_key, method
          FROM ranked WHERE first_n = 1 OR last_n = 1
         ORDER BY saved_at DESC, save_rkey, captured_at, rkey`
@@ -185,6 +235,163 @@ export async function wantedSnapshots(
     want.push(row);
   }
   return { want, tooLarge, overCap };
+}
+
+export interface WantedFile extends StoredFileColumns {
+  /** The save's rkey, which the file record takes too. */
+  rkey: string;
+  filename: string | null;
+  mime_type: string;
+  size: number;
+  sha256: string;
+  title: string | null;
+  url: string | null;
+  saved_at: number;
+}
+
+export interface WantedFiles {
+  /** In order: newest saves first. */
+  want: WantedFile[];
+  /** Files larger than the PDS takes as one blob. */
+  tooLarge: number;
+  /** Files left out because the space reached its cap. */
+  overCap: number;
+}
+
+/**
+ * The kept PDFs and EPUBs the space should hold: every mirrored save's (uploads
+ * too, not saves a Semble/Margin backup left without a record uri), newest saves
+ * first, up to the cap. Nothing when the reader hasn't turned it on.
+ */
+export async function wantedFiles(
+  env: Env,
+  did: string,
+  blobLimit: number,
+  cap = FILE_SPACE_CAP_BYTES
+): Promise<WantedFiles> {
+  const rows = (
+    await env.DB.prepare(
+      `SELECT f.rkey, f.filename, f.mime_type, f.size, f.sha256, f.storage, f.r2_key,
+              f.blob_cid, f.record_uri, s.title, s.url, s.saved_at
+         FROM saved_files f
+         JOIN saved_articles s ON s.user_did = f.user_did AND s.rkey = f.rkey
+        WHERE f.user_did = ? AND s.record_uri IS NOT NULL
+        ORDER BY s.saved_at DESC, f.rkey`
+    )
+      .bind(did)
+      .all<WantedFile>()
+  ).results.filter((row) => FILE_MIMES.includes(row.mime_type));
+  const want: WantedFile[] = [];
+  const counted = new Set<string>();
+  let bytes = 0;
+  let tooLarge = 0;
+  let overCap = 0;
+  let full = false;
+  for (const row of rows) {
+    if (row.size > blobLimit) {
+      tooLarge++;
+      continue;
+    }
+    const cid = blobCidFromSha256(row.sha256);
+    const extra = counted.has(cid) ? 0 : row.size;
+    if (full || bytes + extra > cap) {
+      full = true;
+      overCap++;
+      continue;
+    }
+    bytes += extra;
+    counted.add(cid);
+    want.push(row);
+  }
+  return { want, tooLarge, overCap };
+}
+
+/** The record for one kept file, its body the given blob. */
+export function fileSpaceRecord(row: WantedFile, body: BlobRef): Record<string, unknown> {
+  return {
+    $type: FILE_COLLECTION,
+    save: row.rkey,
+    savedAt: new Date(row.saved_at).toISOString(),
+    ...(row.title ? { title: clip(row.title, 300) } : {}),
+    ...(row.url && /^https?:\/\//i.test(row.url) ? { url: row.url } : {}),
+    ...(row.filename ? { filename: clip(row.filename, 250) } : {}),
+    sha256: row.sha256,
+    size: row.size,
+    body,
+  };
+}
+
+/** At most `n` code points: within the lexicon's lengths, whatever the script. */
+function clip(text: string, n: number): string {
+  const points = Array.from(text);
+  return points.length > n ? points.slice(0, n).join('') : text;
+}
+
+/** One record the space should hold, whichever kind. */
+interface WantedItem {
+  collection: string;
+  rkey: string;
+  save_rkey: string;
+  sha256: string;
+  size: number;
+  mimeType: string;
+  /** Its bytes, or null when Skyreader no longer has them. */
+  read(env: Env): Promise<ArrayBuffer | null>;
+  record(body: BlobRef): Record<string, unknown>;
+}
+
+function snapshotItem(row: WantedSnapshot): WantedItem {
+  return {
+    collection: SNAPSHOT_COLLECTION,
+    rkey: row.rkey,
+    save_rkey: row.save_rkey,
+    sha256: row.sha256,
+    size: row.size,
+    mimeType: BODY_MIME,
+    async read(env) {
+      const object = await env.SAVED_FILES.get(row.r2_key);
+      return object ? object.arrayBuffer() : null;
+    },
+    record: (body) => snapshotSpaceRecord(row, body),
+  };
+}
+
+/**
+ * A stream of known length as one buffer, filled in place: a 50 MB book is held
+ * once, not as its chunks and then their copy.
+ */
+async function readWhole(body: ReadableStream<Uint8Array>, size: number): Promise<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  let filled = 0;
+  const reader = body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (filled + value.byteLength > size) {
+      await reader.cancel();
+      throw new Error('stored file is longer than its size');
+    }
+    bytes.set(value, filled);
+    filled += value.byteLength;
+  }
+  return filled === size ? bytes.buffer : bytes.slice(0, filled).buffer;
+}
+
+function fileItem(row: WantedFile): WantedItem {
+  return {
+    collection: FILE_COLLECTION,
+    rkey: row.rkey,
+    save_rkey: row.rkey,
+    sha256: row.sha256,
+    size: row.size,
+    mimeType: row.mime_type,
+    async read(env) {
+      const ref = storedFileRef(row);
+      const file = await storeFor(env, ref)?.get(ref);
+      return file ? readWhole(file.body, file.size) : null;
+    },
+    record: (body) => fileSpaceRecord(row, body),
+  };
 }
 
 /** The record for one capture, its body the given blob. */
@@ -225,11 +432,20 @@ async function anySessionMayKeep(env: Env, did: string, now = Date.now()): Promi
 }
 
 async function readAnySessionMayKeep(env: Env, did: string): Promise<boolean> {
+  return anySessionMay(env, did, sessionMayKeepSnapshots);
+}
+
+/** Whether any of the reader's sessions passes `may` (one read, no refresh). */
+async function anySessionMay(
+  env: Env,
+  did: string,
+  may: (session: Pick<Session, 'did' | 'grantedScopes'>) => boolean
+): Promise<boolean> {
   const rows = await env.DB.prepare('SELECT granted_scopes FROM sessions WHERE did = ?')
     .bind(did)
     .all<{ granted_scopes: string | null }>();
   return (rows.results ?? []).some((r) =>
-    sessionMayKeepSnapshots({ did, grantedScopes: r.granted_scopes ?? undefined })
+    may({ did, grantedScopes: r.granted_scopes ?? undefined })
   );
 }
 
@@ -276,7 +492,7 @@ export async function requestSnapshotSync(
     return { started: false };
   }
   if (retryRefused) {
-    await env.DB.prepare('DELETE FROM spaces_snapshot_state WHERE user_did = ? AND refused = 1')
+    await env.DB.prepare('DELETE FROM spaces_archive_state WHERE user_did = ? AND refused = 1')
       .bind(did)
       .run();
   }
@@ -364,20 +580,55 @@ export interface SnapshotSyncStatus {
   lastError: string | null;
 }
 
-export interface SnapshotSpaceStatus {
-  run: SnapshotSyncStatus | null;
-  /** Captures the space should hold. */
+/** How much of one kind the space holds. */
+export interface ArchiveKindStatus {
+  /** Records the space should hold. */
   total: number;
   /** Of those, how many it holds. */
   stored: number;
   /** Of those, how many the reader's PDS turned down (sent again on "Try again"). */
   refused: number;
-  /** Bytes of article text Skyreader keeps on the reader's PDS (each blob once). */
+  /** Bytes Skyreader keeps on the reader's PDS for them (each blob once). */
   bytes: number;
   tooLarge: number;
   overCap: number;
+}
+
+export interface SnapshotSpaceStatus extends ArchiveKindStatus {
+  run: SnapshotSyncStatus | null;
   /** Whether this sign-in may keep article text in the space. */
   scopeGranted: boolean;
+  /** The reader's PDFs and EPUBs: what would go, whether or not it's on. */
+  files: ArchiveKindStatus & {
+    /** Whether the reader turned it on. */
+    enabled: boolean;
+    /** Bytes of the files that would go: what turning it on adds to their account. */
+    wantedBytes: number;
+    /** Whether this sign-in may keep them in the space. */
+    scopeGranted: boolean;
+  };
+}
+
+function kindStatus(
+  collection: string,
+  wanted: { want: { rkey: string }[]; tooLarge: number; overCap: number },
+  state: Map<string, StateRow>
+): ArchiveKindStatus {
+  let stored = 0;
+  let refused = 0;
+  for (const want of wanted.want) {
+    const row = state.get(stateKey(collection, want.rkey));
+    if (row?.refused === 0) stored++;
+    else if (row?.refused === 1) refused++;
+  }
+  return {
+    total: wanted.want.length,
+    stored,
+    refused,
+    bytes: keptBytes(state, collection),
+    tooLarge: wanted.tooLarge,
+    overCap: wanted.overCap,
+  };
 }
 
 export async function snapshotSpaceStatus(
@@ -402,17 +653,14 @@ export async function snapshotSpaceStatus(
       last_error: string | null;
       blob_limit: number | null;
     }>();
-  const [wanted, state] = await Promise.all([
-    wantedSnapshots(env, did, row?.blob_limit ?? DEFAULT_BLOB_LIMIT),
+  const blobLimit = row?.blob_limit ?? DEFAULT_BLOB_LIMIT;
+  const [snapshots, files, enabled, state] = await Promise.all([
+    wantedSnapshots(env, did, blobLimit),
+    wantedFiles(env, did, blobLimit),
+    spaceFilesEnabled(env, did),
     readState(env, did),
   ]);
-  let stored = 0;
-  let refused = 0;
-  for (const want of wanted.want) {
-    const row = state.get(want.rkey);
-    if (row?.refused === 0) stored++;
-    else if (row?.refused === 1) refused++;
-  }
+  const wantedBytes = new Map(files.want.map((f) => [f.sha256, f.size]));
   return {
     run: row
       ? {
@@ -426,19 +674,21 @@ export async function snapshotSpaceStatus(
           lastError: row.last_error,
         }
       : null,
-    total: wanted.want.length,
-    stored,
-    refused,
-    bytes: keptBytes(state),
-    tooLarge: wanted.tooLarge,
-    overCap: wanted.overCap,
+    ...kindStatus(SNAPSHOT_COLLECTION, snapshots, state),
     scopeGranted: sessionMayKeepSnapshots(session),
+    files: {
+      ...kindStatus(FILE_COLLECTION, files, state),
+      enabled,
+      wantedBytes: [...wantedBytes.values()].reduce((a, b) => a + b, 0),
+      scopeGranted: sessionMayKeepFiles(session),
+    },
   };
 }
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
 interface StateRow {
+  collection: string;
   rkey: string;
   blob_cid: string;
   size: number;
@@ -446,22 +696,37 @@ interface StateRow {
   refused: number;
 }
 
+function stateKey(collection: string, rkey: string): string {
+  return `${collection} ${rkey}`;
+}
+
 async function readState(env: Env, did: string): Promise<Map<string, StateRow>> {
   const rows = await env.DB.prepare(
-    'SELECT rkey, blob_cid, size, refused FROM spaces_snapshot_state WHERE user_did = ?'
+    `SELECT collection, rkey, blob_cid, size, refused FROM spaces_archive_state
+      WHERE user_did = ?`
   )
     .bind(did)
     .all<StateRow>();
-  return new Map(rows.results.map((r) => [r.rkey, r]));
+  return new Map(rows.results.map((r) => [stateKey(r.collection, r.rkey), r]));
 }
 
 /** Each blob once: two records sharing one cost the PDS one copy. */
-function keptBytes(state: Map<string, StateRow>): number {
+function keptBytes(state: Map<string, StateRow>, collection: string): number {
   const sizes = new Map<string, number>();
-  for (const row of state.values()) if (!row.refused) sizes.set(row.blob_cid, row.size);
+  for (const row of state.values()) {
+    if (!row.refused && row.collection === collection) sizes.set(row.blob_cid, row.size);
+  }
   let total = 0;
   for (const size of sizes.values()) total += size;
   return total;
+}
+
+async function deleteState(env: Env, did: string, row: StateRow): Promise<void> {
+  await env.DB.prepare(
+    'DELETE FROM spaces_archive_state WHERE user_did = ? AND collection = ? AND rkey = ?'
+  )
+    .bind(did, row.collection, row.rkey)
+    .run();
 }
 
 // ─── One hop ──────────────────────────────────────────────────────────────────
@@ -517,8 +782,12 @@ export async function runSnapshotSync(
     }
     // A pass's first hop looks at what the space actually holds: records
     // another app deleted, or a space recreated empty, are written again.
-    if (seq === 0) await forgetMissing(env, deps, did, resolved.space);
-    const outcome = await reconcileHop(env, deps, hop, resolved.space, now);
+    const collections = [SNAPSHOT_COLLECTION];
+    // Files are in play when this session may write them: to add them, or to
+    // delete them once the reader turned them off.
+    if (deps.mayKeepFiles ?? true) collections.push(FILE_COLLECTION);
+    if (seq === 0) await forgetMissing(env, deps, did, resolved.space, collections);
+    const outcome = await reconcileHop(env, deps, hop, resolved.space, now, collections);
     if (outcome.done) {
       await finish(env, hop, now, null);
       return;
@@ -535,9 +804,15 @@ export async function runSnapshotSync(
 }
 
 async function liveDeps(env: Env, did: string): Promise<SnapshotSyncDeps | null> {
-  const session = await getBackgroundSession(env, did, (granted) =>
-    sessionMayKeepSnapshots({ did, grantedScopes: granted })
-  );
+  const mayText = (granted: string | undefined) =>
+    sessionMayKeepSnapshots({ did, grantedScopes: granted });
+  // A session that may keep files too, if there is one: with files on it adds
+  // them, and with files off it deletes what an earlier pass wrote. One that
+  // can't be used just now leaves the files to the next pass.
+  const session =
+    (await getBackgroundSession(env, did, (granted) =>
+      sessionMayKeepFiles({ did, grantedScopes: granted })
+    )) ?? (await getBackgroundSession(env, did, mayText));
   if (!session) {
     // One that may but can't be used right now (a refresh backing off) is an
     // ordinary failure; none that may at all ends the pass.
@@ -548,8 +823,9 @@ async function liveDeps(env: Env, did: string): Promise<SnapshotSyncDeps | null>
   return {
     client: new SpacesClient(sessionCall(pds)),
     rateLimit: () => pds.rateLimit,
-    async uploadBlob(bytes) {
-      const result = await pds.uploadBlob(bytes, BODY_MIME);
+    mayKeepFiles: sessionMayKeepFiles(session),
+    async uploadBlob(bytes, mimeType) {
+      const result = await pds.uploadBlob(bytes, mimeType);
       if (!result.success) {
         throw new SpaceXrpcError(
           result.error,
@@ -580,29 +856,30 @@ async function forgetMissing(
   env: Env,
   deps: SnapshotSyncDeps,
   did: string,
-  space: string
+  space: string,
+  collections: string[]
 ): Promise<void> {
-  const listing = await deps.client.listAllRecords(
-    { space, repo: did, collection: SNAPSHOT_COLLECTION },
-    50
-  );
-  if (listing.truncated) return;
-  const listed = new Set(listing.records.map((r) => r.rkey));
   const state = await readState(env, did);
-  const gone = [...state.values()].filter((row) => !row.refused && !listed.has(row.rkey));
-  if (gone.length === 0) return;
-  log.info('spaces_snapshots_missing', { missing: gone.length });
-  for (let i = 0; i < gone.length; i += 50) {
-    await env.DB.batch(
-      gone
-        .slice(i, i + 50)
-        .map((row) =>
-          env.DB.prepare('DELETE FROM spaces_snapshot_state WHERE user_did = ? AND rkey = ?').bind(
-            did,
-            row.rkey
-          )
-        )
+  for (const collection of collections) {
+    const listing = await deps.client.listAllRecords({ space, repo: did, collection }, 50);
+    if (listing.truncated) continue;
+    const listed = new Set(listing.records.map((r) => r.rkey));
+    const gone = [...state.values()].filter(
+      (row) => row.collection === collection && !row.refused && !listed.has(row.rkey)
     );
+    if (gone.length === 0) continue;
+    log.info('spaces_snapshots_missing', { collection, missing: gone.length });
+    for (let i = 0; i < gone.length; i += 50) {
+      await env.DB.batch(
+        gone
+          .slice(i, i + 50)
+          .map((row) =>
+            env.DB.prepare(
+              'DELETE FROM spaces_archive_state WHERE user_did = ? AND collection = ? AND rkey = ?'
+            ).bind(did, row.collection, row.rkey)
+          )
+      );
+    }
   }
 }
 
@@ -620,7 +897,8 @@ async function reconcileHop(
   deps: SnapshotSyncDeps,
   hop: Hop,
   space: string,
-  now: number
+  now: number,
+  collections: string[]
 ): Promise<HopOutcome> {
   const { did } = hop;
   const blobLimit = await deps.blobLimit();
@@ -629,14 +907,20 @@ async function reconcileHop(
   )
     .bind(blobLimit, did, hop.token, hop.seq)
     .run();
-  const [{ want }, state] = await Promise.all([
+  const withFiles = collections.includes(FILE_COLLECTION);
+  const [snapshots, files, state] = await Promise.all([
     wantedSnapshots(env, did, blobLimit),
+    withFiles && (await spaceFilesEnabled(env, did))
+      ? wantedFiles(env, did, blobLimit)
+      : { want: [] as WantedFile[] },
     readState(env, did),
   ]);
-  const wanted = new Set(want.map((w) => w.rkey));
+  const want = [...snapshots.want.map(snapshotItem), ...files.want.map(fileItem)];
+  const wanted = new Set(want.map((w) => stateKey(w.collection, w.rkey)));
 
   let points = 0;
   let uploads = 0;
+  let uploadedBytes = 0;
   let written = 0;
   let deleted = 0;
   const outOfBudget = (): number | null => budgetPauseSeconds(deps.rateLimit(), Date.now());
@@ -645,17 +929,20 @@ async function reconcileHop(
     return { done: !left, points, uploads, pauseSeconds };
   };
 
-  // What left the set: a deleted save, a capture past the cap, a newer latest.
-  const stale = [...state.values()].filter((row) => !wanted.has(row.rkey));
+  // What left the set: a deleted save, a capture past the cap, a newer latest,
+  // files turned off. Only kinds this session may write.
+  const stale = [...state.entries()].filter(
+    ([key, row]) => collections.includes(row.collection) && !wanted.has(key)
+  );
   let deletesLeft = stale.length;
-  for (const row of stale.slice(0, MAX_DELETES_PER_HOP)) {
+  for (const [key, row] of stale.slice(0, MAX_DELETES_PER_HOP)) {
     if (points + DELETE_POINTS > HOP_POINTS) return done(true);
     if (!row.refused) {
       try {
         await deps.client.deleteRecord({
           space,
           repo: did,
-          collection: SNAPSHOT_COLLECTION,
+          collection: row.collection,
           rkey: row.rkey,
         });
       } catch (error) {
@@ -666,54 +953,61 @@ async function reconcileHop(
       points += DELETE_POINTS;
       deleted++;
     }
-    await env.DB.prepare('DELETE FROM spaces_snapshot_state WHERE user_did = ? AND rkey = ?')
-      .bind(did, row.rkey)
-      .run();
-    state.delete(row.rkey);
+    await deleteState(env, did, row);
+    state.delete(key);
     deletesLeft--;
     const pause = outOfBudget();
     if (pause !== null) return done(true, pause);
   }
   if (deletesLeft > 0) return done(true);
 
-  // Blobs already on the PDS, by CID: a capture with the same bytes reuses one.
+  // Blobs already on the PDS, by CID: a body with the same bytes reuses one.
   const blobs = new Map<string, BlobRef>();
   for (const row of state.values()) {
     if (row.refused) continue;
     blobs.set(row.blob_cid, {
       $type: 'blob',
       ref: { $link: row.blob_cid },
-      mimeType: BODY_MIME,
+      mimeType: row.collection === SNAPSHOT_COLLECTION ? BODY_MIME : '',
       size: row.size,
     });
   }
 
-  const missing = want.filter((w) => !state.has(w.rkey));
+  const missing = want.filter((w) => !state.has(stateKey(w.collection, w.rkey)));
   for (let i = 0; i < missing.length; i++) {
-    const row = missing[i];
+    const item = missing[i];
     if (points + PUT_POINTS > HOP_POINTS) return done(true);
-    const expected = blobCidFromSha256(row.sha256);
+    const expected = blobCidFromSha256(item.sha256);
     let blob = blobs.get(expected);
+    // A reused blob is named with this record's type (a file's is never one a
+    // capture shares, but its stored ref doesn't keep the type).
+    if (blob) blob = { ...blob, mimeType: item.mimeType };
     const reused = !!blob;
     if (!blob) {
       if (uploads >= HOP_UPLOADS) return done(true);
+      // A hop holds one body at a time, and sends a bounded amount in all.
+      if (uploadedBytes > 0 && uploadedBytes + item.size > HOP_BYTES) return done(true);
       // A missing body costs a read and a write: counted like an upload, so a
       // hop stays inside the invocation's subrequest limit.
       uploads++;
-      const object = await env.SAVED_FILES.get(row.r2_key);
-      if (!object) {
+      const bytes = await item.read(env);
+      if (!bytes) {
         // Its body is gone from R2 (deleted with its save mid-pass): nothing to send.
-        await markRefused(env, did, row, expected);
+        await markRefused(env, did, item, expected);
         continue;
       }
+      uploadedBytes += bytes.byteLength;
       try {
-        blob = await deps.uploadBlob(await object.arrayBuffer());
+        blob = await deps.uploadBlob(bytes, item.mimeType);
       } catch (error) {
         if (isSpaceRateLimited(error)) return done(true, outOfBudget() ?? 60);
         // Too large for this PDS after all (413), or refused for its own reasons.
         if (isRefusedForTheRecord(error) || (error as { status?: number }).status === 413) {
-          log.warn('spaces_snapshot_upload_refused', serializeError(error));
-          await markRefused(env, did, row, expected);
+          log.warn('spaces_snapshot_upload_refused', {
+            collection: item.collection,
+            ...serializeError(error),
+          });
+          await markRefused(env, did, item, expected);
           continue;
         }
         throw error;
@@ -725,9 +1019,9 @@ async function reconcileHop(
       const ref = await deps.client.putRecord({
         space,
         repo: did,
-        collection: SNAPSHOT_COLLECTION,
-        rkey: row.rkey,
-        record: snapshotSpaceRecord(row, blob),
+        collection: item.collection,
+        rkey: item.rkey,
+        record: item.record(blob),
       });
       written_cid = ref.cid;
     } catch (error) {
@@ -737,14 +1031,17 @@ async function reconcileHop(
       points += PUT_POINTS;
       if ((error as { code?: unknown })?.code === 'BlobNotFound' && reused) {
         // The PDS deleted the blob this reused (its records went elsewhere):
-        // upload it again, at this capture's turn in the next hop.
+        // upload it again, at this record's turn.
         blobs.delete(blob.ref.$link);
         i--;
         continue;
       }
       if (isRefusedForTheRecord(error)) {
-        log.warn('spaces_snapshot_put_refused', serializeError(error));
-        await markRefused(env, did, row, blob.ref.$link);
+        log.warn('spaces_snapshot_put_refused', {
+          collection: item.collection,
+          ...serializeError(error),
+        });
+        await markRefused(env, did, item, blob.ref.$link);
         continue;
       }
       throw error;
@@ -752,14 +1049,23 @@ async function reconcileHop(
     points += PUT_POINTS;
     written++;
     await env.DB.prepare(
-      `INSERT INTO spaces_snapshot_state
-         (user_did, rkey, save_rkey, blob_cid, size, record_cid, refused, written_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-       ON CONFLICT(user_did, rkey) DO UPDATE SET save_rkey = excluded.save_rkey,
+      `INSERT INTO spaces_archive_state
+         (user_did, collection, rkey, save_rkey, blob_cid, size, record_cid, refused, written_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+       ON CONFLICT(user_did, collection, rkey) DO UPDATE SET save_rkey = excluded.save_rkey,
          blob_cid = excluded.blob_cid, size = excluded.size, record_cid = excluded.record_cid,
          refused = 0, written_at = excluded.written_at`
     )
-      .bind(did, row.rkey, row.save_rkey, blob.ref.$link, blob.size, written_cid, now)
+      .bind(
+        did,
+        item.collection,
+        item.rkey,
+        item.save_rkey,
+        blob.ref.$link,
+        blob.size,
+        written_cid,
+        now
+      )
       .run();
     const pause = outOfBudget();
     if (pause !== null) return done(i < missing.length - 1, pause);
@@ -774,16 +1080,16 @@ function isRecordNotFound(error: unknown): boolean {
 async function markRefused(
   env: Env,
   did: string,
-  row: WantedSnapshot,
+  item: WantedItem,
   blobCid: string
 ): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO spaces_snapshot_state
-       (user_did, rkey, save_rkey, blob_cid, size, record_cid, refused, written_at)
-     VALUES (?, ?, ?, ?, ?, NULL, 1, ?)
-     ON CONFLICT(user_did, rkey) DO UPDATE SET refused = 1`
+    `INSERT INTO spaces_archive_state
+       (user_did, collection, rkey, save_rkey, blob_cid, size, record_cid, refused, written_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, 1, ?)
+     ON CONFLICT(user_did, collection, rkey) DO UPDATE SET refused = 1`
   )
-    .bind(did, row.rkey, row.save_rkey, blobCid, row.size, Date.now())
+    .bind(did, item.collection, item.rkey, item.save_rkey, blobCid, item.size, Date.now())
     .run();
 }
 

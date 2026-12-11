@@ -164,8 +164,12 @@ only a 5 MiB multipart part (`SavedFileStore.put` with a bare stream); a refused
 file is deleted again. It becomes an ordinary URL-less save (`source = 'upload'`,
 `content_type = 'pdf'`), so highlights and search key on its record uri like any other save. The
 original file is kept private in R2 (`SAVED_FILES`, one row per file in `saved_files`), served only
-to its owner at `GET /api/saved/<rkey>/file`, and deleted with the save. Uploads never reach the
-PDS or a Semble/Margin backing collection. A PDF saved by link keeps its original the same way:
+to its owner at `GET /api/saved/<rkey>/file`, and deleted with the save. Uploads never reach a
+Semble/Margin backing collection. In the reader's private space an upload is a save like any other
+(its `app.skyreader.feed.saved` record has no `url`; mirrored on upload and by the backfill), and
+its text goes there with the rest; the file itself only if they turn on keeping their files there
+(`app.skyreader.archive.file`, `services/spaces/snapshots-sync.ts`: a mirror, R2 stays the source; that queued pass does hold one file whole while it uploads it, read into
+a single buffer of its known size). A PDF saved by link keeps its original the same way:
 `storeLinkedPdfForUrl` fetches it from the URL under `waitUntil` after the save, and
 `GET /api/saved/<rkey>/file` keeps it on first open for a save that has none (streaming it through
 uncached only when storage is full). Limits: file size, uploads per month (uploads only) and stored
@@ -551,8 +555,8 @@ feed/saved.json             - Saved article — METADATA ONLY, and only ever wri
   - NO article body: content stays in D1
 
 space/saved.json            - the space type's declaration (type: "space", key
-                              literal:self, collections feed.saved and
-                              archive.snapshot). An auth server
+                              literal:self, collections feed.saved,
+                              archive.snapshot and archive.file). An auth server
                               needs it published before a `space:` scope may name
                               app.skyreader.space.saved instead of `*`.
 
@@ -585,6 +589,18 @@ archive/snapshot.json       - one capture of a save's text, in the saved-space
                               SNAPSHOTS_SPACE_SCOPE + blob:text/html, which
                               sign-in asks for (SAVED_SPACE_REQUEST_SCOPE);
                               sessions from before keep mirroring saves.
+
+archive/file.json           - a save's PDF or EPUB in the saved-space: save
+                              (rkey, also the record's key), savedAt, title,
+                              url, filename, sha256, size, and the file as a
+                              `body` blob. Only for a reader who turned it on
+                              (user_settings.space_files, POST /api/spaces/files);
+                              same pass and state (spaces_archive_state) as
+                              snapshots, 250 MB a reader. Needs
+                              FILES_SPACE_SCOPE + FILE_BLOB_SCOPES, which sign-in
+                              asks for; sign-in steps down to saves and text
+                              (SAVED_SPACE_TEXT_SCOPE), then saves alone, when
+                              an auth server refuses.
 
 highlight/meta.json         - that sidecar: highlightId, the item it's filed under,
                               pins, review state, full tags, Margin linkage,

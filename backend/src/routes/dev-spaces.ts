@@ -32,7 +32,9 @@ import {
 } from '../services/spaces/highlights-sync';
 import {
   requestSnapshotSync,
+  sessionMayKeepFiles,
   sessionMayKeepSnapshots,
+  setSpaceFiles,
   snapshotSpaceStatus,
 } from '../services/spaces/snapshots-sync';
 import { diffSavedRecords } from '../services/spaces/record';
@@ -264,11 +266,26 @@ export async function handleSpacesBackfill(
       .first();
     if (!current) await requestSnapshotSync(env, session.did, { checked: true });
   }
-  const [backfill, counts, snapshots] = await Promise.all([
+  const [backfill, counts, firstSnapshots] = await Promise.all([
     spacesBackfillStatus(env, session.did),
     spacesBackupCounts(env, session.did),
     snapshotSpaceStatus(env, session),
   ]);
+  let snapshots = firstSnapshots;
+  // Back from allowing files after turning them on: the pass that turn started
+  // ended without them, so start one that sends them.
+  const files = snapshots.files;
+  if (
+    request.method === 'GET' &&
+    files.enabled &&
+    sessionMayKeepFiles(session) &&
+    files.total > 0 &&
+    files.stored + files.refused === 0 &&
+    snapshots.run?.finishedAt != null
+  ) {
+    await requestSnapshotSync(env, session.did, { checked: true });
+    snapshots = await snapshotSpaceStatus(env, session);
+  }
   return json({ backfill, ...counts, scopeGranted, snapshots });
 }
 
@@ -310,5 +327,30 @@ export async function handleSnapshotsSpace(env: Env, session: Session): Promise<
   if (sessionMayKeepSnapshots(session)) {
     await requestSnapshotSync(env, session.did, { checked: true, retryRefused: true });
   }
+  return json(await snapshotSpaceStatus(env, session));
+}
+
+/**
+ * POST /api/spaces/files `{ enabled }`: Settings' switch for keeping the
+ * reader's PDFs and EPUBs in the saved-space beside the article text. Either way
+ * a pass follows: turning it on sends the files, turning it off deletes them.
+ * Answers the same status as /api/spaces/snapshots.
+ */
+export async function handleSpaceFiles(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Invalid JSON' }, 400);
+  }
+  const enabled = (body as { enabled?: unknown } | null)?.enabled;
+  if (typeof enabled !== 'boolean') return json({ error: 'enabled must be a boolean' }, 400);
+  await setSpaceFiles(env, session.did, enabled);
+  // Whichever of the reader's sessions may write them: not necessarily this one.
+  await requestSnapshotSync(env, session.did);
   return json(await snapshotSpaceStatus(env, session));
 }
