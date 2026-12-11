@@ -497,10 +497,18 @@ describe('spaces backfill', () => {
       expect(value).toMatchObject({ title: 'A book', source: 'upload' });
       expect(value.url).toBeUndefined();
 
-      await put(space, '3lupload00000', { ...value, title: 'Retitled elsewhere' });
+      // An edit that drops its kind: the file is still an EPUB.
+      const { contentType: _kind, ...edited } = value;
+      await put(space, '3lupload00000', { ...edited, title: 'Retitled elsewhere' });
       await pass(space, 2_000_000);
       const row = (await savedRow('3lupload00000'))!;
       expect(row).toMatchObject({ title: 'Retitled elsewhere', url: '' });
+      const { content_type } = (await env.DB.prepare(
+        "SELECT content_type FROM saved_articles WHERE user_did = ? AND rkey = '3lupload00000'"
+      )
+        .bind(DID)
+        .first<{ content_type: string }>())!;
+      expect(content_type).toBe('epub');
     });
 
     it('an edit made here still goes out', async () => {
@@ -527,6 +535,26 @@ describe('spaces backfill', () => {
       expect(await savedRow('3lsave0000005')).not.toBeNull();
       expect(space.records.has('3lsave0000004')).toBe(false);
       expect((await spacesBackfillStatus(env, DID))!.removed).toBe(1);
+    });
+
+    it("a trashed upload's key isn't taken by a page saved elsewhere", async () => {
+      await addSaves(30);
+      await env.DB.prepare(
+        `UPDATE saved_articles SET source = 'upload', url = '', content_type = 'pdf'
+          WHERE user_did = ? AND rkey = '3lsave0000004'`
+      )
+        .bind(DID)
+        .run();
+      const space = fakeSpace();
+      await pass(space, 1_000_000);
+      space.records.delete('3lsave0000004');
+      await pass(space, 2_000_000);
+      expect(await savedRow('3lsave0000004')).toBeNull();
+
+      await put(space, '3lsave0000004', otherApp('https://b.test/page', 'A page'));
+      await pass(space, 3_000_000);
+      expect(await savedRow('3lsave0000004')).toBeNull();
+      expect((await listSavedTrash(env, DID)).saves.map((t) => t.rkey)).toEqual(['3lsave0000004']);
     });
 
     it('moves the save to the trash, with its file and collection places, and puts it back', async () => {

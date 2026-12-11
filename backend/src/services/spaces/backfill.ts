@@ -615,7 +615,7 @@ async function scanHop(
           continue;
         }
       }
-      const row = spaceRecordToSavedRow(listed.rkey, value, !!save);
+      const row = spaceRecordToSavedRow(listed.rkey, value, save?.source === 'upload');
       if (!row) {
         // Not a save we can keep (no date, nothing to point at): leave it be.
         log.warn('spaces_backfill_unreadable_record', { rkey: listed.rkey });
@@ -623,7 +623,15 @@ async function scanHop(
       }
       // A pull keeps the save's URL and source (see pullIntoSave), so what D1
       // maps to afterwards is the record's fields over those two.
-      const after = save ? { ...row, url: save.url, source: save.source } : row;
+      // An upload keeps its kind too: its file is a PDF or an EPUB whatever the record says.
+      const after = save
+        ? {
+            ...row,
+            url: save.url,
+            source: save.source,
+            ...(save.source === 'upload' ? { content_type: save.content_type } : {}),
+          }
+        : row;
       const d1Cid = await recordCid(savedRowToSpaceRecord(after) as unknown as CborValue);
       if (save) {
         // Only over the agreement this page read: a live write that landed
@@ -698,7 +706,8 @@ async function noteAgreed(
 /**
  * An edit another app made, onto the save's metadata. The URL and source stay
  * (a URL change would be a different save, and the source says how it was made
- * here); so do the article body, notes and the rest.
+ * here); so do the article body, notes and the rest, and an upload's kind (its
+ * file is what it is).
  */
 async function pullIntoSave(
   env: Env,
@@ -708,7 +717,9 @@ async function pullIntoSave(
 ): Promise<boolean> {
   const updated = await env.DB.prepare(
     `UPDATE saved_articles
-        SET title = ?, author = ?, description = ?, content_type = ?, domain = ?, image = ?,
+        SET title = ?, author = ?, description = ?,
+            content_type = CASE WHEN source = 'upload' THEN content_type ELSE ? END,
+            domain = ?, image = ?,
             word_count = ?, published_at = ?, saved_at = ?, item_guid = ?, updated_at = ?
       WHERE user_did = ? AND rkey = ?
         AND EXISTS (SELECT 1 FROM spaces_mirror_state m
@@ -740,6 +751,15 @@ async function importSave(env: Env, did: string, row: SavedRowForSpace, now: num
   // Skyreader's routes take TID-shaped rkeys only; a save with any other
   // couldn't be edited or deleted here.
   if (!isValidRkey(row.rkey)) return false;
+  // An upload in the trash under this key keeps it: its file is the upload's,
+  // not a page's, so it comes back only when the reader puts it back.
+  const trashedUpload = await env.DB.prepare(
+    `SELECT 1 FROM saved_trash
+      WHERE user_did = ? AND rkey = ? AND json_extract(row_json, '$.source') = 'upload'`
+  )
+    .bind(did, row.rkey)
+    .first();
+  if (trashedUpload) return false;
   const urlKey = row.url ? savedUrlKey(row.url) || null : null;
   if (urlKey) {
     const existing = await env.DB.prepare(

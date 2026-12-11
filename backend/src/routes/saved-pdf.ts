@@ -480,7 +480,11 @@ async function handleUpload(
 
   // Its save goes into the reader's private space like any other (no web
   // address, so the record has none); the file itself only if they add files.
-  ctx?.waitUntil(mirrorSaveToSpace(env, session, rkey));
+  // Not for a reader whose saves are in Semble or Margin: none of theirs are there.
+  const { getUserSettings } = await import('./settings');
+  if ((await getUserSettings(env, session.did)).backing.provider === 'skyreader') {
+    ctx?.waitUntil(mirrorSaveToSpace(env, session, rkey));
+  }
 
   log.info(`${kind}_uploaded`, {
     size,
