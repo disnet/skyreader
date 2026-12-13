@@ -318,8 +318,8 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
 - `space/saved.json` - The saved-space type's declaration; sign-in's `space:` scope names it
 - `archive/snapshot.json` - One capture of a save's text in that space, its body a `text/html` blob.
   Written one way by `backend/src/services/spaces/snapshots-sync.ts`
-- `archive/file.json` - A save's PDF or EPUB in that space, its body the file as a blob, for a reader
-  who turned it on. Written one way by the same pass
+- `archive/file.json` - A save's PDF or EPUB in that space, its body the file as a blob, unless the
+  reader turned it off. Written one way by the same pass
 - `space/savedAccess.json` - Permission set for that space (not requested by OAuth)
 - `space/subscriptions.json` - The subscriptions space's declaration: the feed list, kept privately
   (and two ways) for a reader with Atmospheric sync off. See `backend/src/services/spaces/subscription-store.ts`
