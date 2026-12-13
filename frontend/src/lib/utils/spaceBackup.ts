@@ -66,7 +66,7 @@ export interface ArticleTextSpace {
   bytes: number;
   /** captures larger than the reader's PDS takes */
   tooLarge: number;
-  /** older captures past Skyreader's cap */
+  /** captures left out once the space reached Skyreader's cap */
   overCap: number;
   /** whether this sign-in may keep article text there */
   scopeGranted: boolean;
@@ -92,7 +92,7 @@ export interface FilesSpace {
   wantedBytes: number;
   /** files larger than the reader's PDS takes */
   tooLarge: number;
-  /** older files past Skyreader's cap */
+  /** files left out once the space reached Skyreader's cap */
   overCap: number;
 }
 
@@ -442,7 +442,7 @@ export function articleTextLine(status: SpaceBackup, now = new Date()): SpaceBac
       `${n.toLocaleString()} ${n === 1 ? 'article' : 'articles'} too long for your account ${n === 1 ? 'stays' : 'stay'} on Skyreader.`
     );
   }
-  if (text.overCap > 0) notes.push('The text of older saves stays on Skyreader.');
+  if (text.overCap > 0) notes.push('It’s full, so the text of other saves stays on Skyreader.');
   if (refused > 0) {
     notes.push(
       `Your account turned down ${refused.toLocaleString()} ${refused === 1 ? 'article' : 'articles'}.`
@@ -535,7 +535,7 @@ export function filesLine(status: SpaceBackup, now = new Date()): FilesLine | nu
       `${files(kept.tooLarge)} too large for your account ${kept.tooLarge === 1 ? 'stays' : 'stay'} on Skyreader.`
     );
   }
-  if (kept.overCap > 0) notes.push('Older files stay on Skyreader.');
+  if (kept.overCap > 0) notes.push('It’s full, so other files stay on Skyreader.');
   if (kept.refused > 0) notes.push(`Your account turned down ${files(kept.refused)}.`);
   const tail = notes.length ? ` ${notes.join(' ')}` : '';
   const size = formatStoredBytes(kept.bytes);

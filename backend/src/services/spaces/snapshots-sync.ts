@@ -8,7 +8,8 @@
 //
 // A save keeps two captures there: its first (the page as it was saved) and its
 // latest (what the reader reads), which are the same capture for most saves. The
-// space holds at most SNAPSHOT_SPACE_CAP_BYTES of them, newest saves first, and
+// space holds at most SNAPSHOT_SPACE_CAP_BYTES of them, newest saves first until
+// it's full (then what's there stays, and newer ones wait for room), and
 // never a body larger than the reader's PDS takes as one blob
 // (`describeServer`'s `blobUploadLimit`). What doesn't fit stays on Skyreader.
 //
@@ -182,7 +183,7 @@ export interface WantedSet {
 /**
  * The captures the space should hold: each mirrored save's first and latest
  * (not ones a Semble/Margin backup left without a record uri), newest saves
- * first, up to the cap.
+ * first, up to the cap (`fitToCap`: what's there stays).
  */
 export async function wantedSnapshots(
   env: Env,
@@ -209,32 +210,7 @@ export async function wantedSnapshots(
       .bind(did)
       .all<WantedSnapshot>()
   ).results;
-  const want: WantedSnapshot[] = [];
-  const counted = new Set<string>();
-  let bytes = 0;
-  let tooLarge = 0;
-  let overCap = 0;
-  // Once a capture doesn't fit, the space is full: it and everything older stay
-  // on Skyreader, so smaller, older captures can't take a newer one's place.
-  let full = false;
-  for (const row of rows) {
-    if (row.size > blobLimit) {
-      tooLarge++;
-      continue;
-    }
-    // A blob two captures share counts once.
-    const cid = blobCidFromSha256(row.sha256);
-    const extra = counted.has(cid) ? 0 : row.size;
-    if (full || bytes + extra > cap) {
-      full = true;
-      overCap++;
-      continue;
-    }
-    bytes += extra;
-    counted.add(cid);
-    want.push(row);
-  }
-  return { want, tooLarge, overCap };
+  return fitToCap(rows, await storedKeys(env, did, SNAPSHOT_COLLECTION), blobLimit, cap);
 }
 
 export interface WantedFile extends StoredFileColumns {
@@ -261,7 +237,7 @@ export interface WantedFiles {
 /**
  * The kept PDFs and EPUBs the space should hold: every mirrored save's (uploads
  * too, not saves a Semble/Margin backup left without a record uri), newest saves
- * first, up to the cap. Nothing when the reader hasn't turned it on.
+ * first, up to the cap (`fitToCap`: what's there stays). Nothing when the reader hasn't turned it on.
  */
 export async function wantedFiles(
   env: Env,
@@ -281,29 +257,63 @@ export async function wantedFiles(
       .bind(did)
       .all<WantedFile>()
   ).results.filter((row) => FILE_MIMES.includes(row.mime_type));
-  const want: WantedFile[] = [];
+  return fitToCap(rows, await storedKeys(env, did, FILE_COLLECTION), blobLimit, cap);
+}
+
+/** The records of a collection Skyreader has written to the space and still keeps there. */
+async function storedKeys(env: Env, did: string, collection: string): Promise<Set<string>> {
+  const rows = (
+    await env.DB.prepare(
+      'SELECT rkey FROM spaces_archive_state WHERE user_did = ? AND collection = ? AND refused = 0'
+    )
+      .bind(did, collection)
+      .all<{ rkey: string }>()
+  ).results;
+  return new Set(rows.map((r) => r.rkey));
+}
+
+/**
+ * What fits under the cap. What the space already holds stays (a cap reached
+ * never evicts it), then the rest goes in newest first until one doesn't fit:
+ * the space is full, and it and everything older stay on Skyreader, so a
+ * smaller, older item can't take a newer one's place. Room comes back only when
+ * the reader deletes saves. `rows` come newest first, and so does `want`.
+ */
+function fitToCap<T extends { rkey: string; sha256: string; size: number }>(
+  rows: T[],
+  stored: Set<string>,
+  blobLimit: number,
+  cap: number
+): { want: T[]; tooLarge: number; overCap: number } {
+  const keep = new Set<T>();
+  // A blob two records share counts once.
   const counted = new Set<string>();
   let bytes = 0;
+  const add = (row: T) => {
+    const cid = blobCidFromSha256(row.sha256);
+    if (!counted.has(cid)) bytes += row.size;
+    counted.add(cid);
+    keep.add(row);
+  };
+  for (const row of rows) if (stored.has(row.rkey)) add(row);
   let tooLarge = 0;
   let overCap = 0;
   let full = false;
   for (const row of rows) {
+    if (keep.has(row)) continue;
     if (row.size > blobLimit) {
       tooLarge++;
       continue;
     }
-    const cid = blobCidFromSha256(row.sha256);
-    const extra = counted.has(cid) ? 0 : row.size;
+    const extra = counted.has(blobCidFromSha256(row.sha256)) ? 0 : row.size;
     if (full || bytes + extra > cap) {
       full = true;
       overCap++;
       continue;
     }
-    bytes += extra;
-    counted.add(cid);
-    want.push(row);
+    add(row);
   }
-  return { want, tooLarge, overCap };
+  return { want: rows.filter((row) => keep.has(row)), tooLarge, overCap };
 }
 
 /** The record for one kept file, its body the given blob. */

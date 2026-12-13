@@ -285,6 +285,23 @@ describe('what the space should hold', () => {
     expect(tight.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa5', '3laaaaaaaaaa2']);
     expect(tight.overCap).toBe(2);
   });
+
+  it('a full space keeps what it holds: a newer capture waits instead of pushing one out', async () => {
+    await save('3laaaaaaaaaa2', 1000);
+    const old = await capture('3laaaaaaaaaa2', 'x'.repeat(80), 1);
+    await env.DB.prepare(
+      `INSERT INTO spaces_archive_state
+         (user_did, collection, rkey, save_rkey, blob_cid, size, record_cid, refused, written_at)
+       VALUES (?, 'app.skyreader.archive.snapshot', ?, '3laaaaaaaaaa2', 'bafy', 80, 'bafyr', 0, 1)`
+    )
+      .bind(DID, old)
+      .run();
+    await save('3laaaaaaaaaa3', 2000);
+    await capture('3laaaaaaaaaa3', 'y'.repeat(50), 1);
+    const set = await wantedSnapshots(env, DID, 1000, 100);
+    expect(set.want.map((w) => w.save_rkey)).toEqual(['3laaaaaaaaaa2']);
+    expect(set.overCap).toBe(1);
+  });
 });
 
 describe('snapshot sync', () => {

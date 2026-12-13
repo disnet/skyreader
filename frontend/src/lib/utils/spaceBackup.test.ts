@@ -433,7 +433,7 @@ describe('articleTextLine', () => {
     expect(
       articleTextLine({ ...saves, snapshots: text({ tooLarge: 1, overCap: 4 }) }, now)?.text
     ).toBe(
-      'Their article text is there too (2.4 MB). 1 article too long for your account stays on Skyreader. The text of older saves stays on Skyreader.'
+      'Their article text is there too (2.4 MB). 1 article too long for your account stays on Skyreader. It’s full, so the text of other saves stays on Skyreader.'
     );
   });
 

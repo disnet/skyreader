@@ -82,8 +82,9 @@ in the space it's private: the public `com.atproto.sync.getBlob` won't serve it.
 
 A save keeps two captures here at most: its first and its latest, often the same one. Skyreader
 writes these records and deletes them; it doesn't read changes back, so don't edit them. Not every
-capture is here: the space holds 100 MB of text at most, newest saves first, and none larger than
-the reader's PDS takes as one blob.
+capture is here: the space holds 100 MB of text at most, filled newest saves first and then left
+as it is (a full space keeps its records rather than evicting old ones for new), and none larger
+than the reader's PDS takes as one blob.
 
 ### PDFs and EPUBs
 
@@ -95,7 +96,7 @@ of the file. The title is the save's, repeated so the record stands on its own.
 
 Fetch the file the same way as an article's text. Skyreader writes and deletes these records one way
 too, and deletes them all when the reader turns them off. The space holds 250 MB of files at most,
-newest saves first, and none larger than the reader's PDS takes as one blob.
+filled the same way, and none larger than the reader's PDS takes as one blob.
 
 Not in the space:
 
