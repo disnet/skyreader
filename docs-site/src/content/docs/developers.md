@@ -89,7 +89,7 @@ than the reader's PDS takes as one blob.
 ### PDFs and EPUBs
 
 One `app.skyreader.archive.file` record per save that has a PDF or EPUB, in the same space, for a
-reader who turned it on (it's off until they do). Its record key is the save's, and so is `save`.
+reader who hasn't turned it off (it's on by default). Its record key is the save's, and so is `save`.
 Its `body` is the file as a blob (`application/pdf` or `application/epub+zip`). The rest: `savedAt`,
 `title`, `url` (where it was saved from; absent for an upload), `filename`, and `sha256` and `size`
 of the file. The title is the save's, repeated so the record stands on its own.

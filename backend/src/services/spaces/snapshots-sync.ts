@@ -21,7 +21,7 @@
 // Two captures with the same bytes share one blob, which is uploaded once.
 //
 // A save's kept PDF or EPUB (routes/saved-pdf.ts) goes there too, for a reader
-// who turned it on (`user_settings.space_files`): an `app.skyreader.archive.file`
+// who hasn't turned it off (`user_settings.space_files`, on by default): an `app.skyreader.archive.file`
 // record under the save's rkey, the file as its `body` blob, up to
 // FILE_SPACE_CAP_BYTES of them, newest saves first, by the same pass. Uploads
 // included: their saves are in the space like any other, with no web address.
@@ -139,12 +139,12 @@ export function sessionMayKeepFiles(session: Pick<Session, 'did' | 'grantedScope
   );
 }
 
-/** Whether the reader turned on keeping their PDFs and EPUBs in the space. */
+/** Whether the reader keeps their PDFs and EPUBs in the space: yes unless they turned it off. */
 export async function spaceFilesEnabled(env: Env, did: string): Promise<boolean> {
   const row = await env.DB.prepare('SELECT space_files FROM user_settings WHERE user_did = ?')
     .bind(did)
     .first<{ space_files: number | null }>();
-  return row?.space_files === 1;
+  return (row?.space_files ?? 1) === 1;
 }
 
 /** Turn keeping PDFs and EPUBs in the space on or off. */

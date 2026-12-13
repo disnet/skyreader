@@ -548,7 +548,7 @@ describe('PDFs and EPUBs', () => {
     expect(set.overCap).toBe(1);
   });
 
-  it('writes nothing until the reader turns it on, then the file; off deletes it', async () => {
+  it('on by default; turned off writes nothing, on writes the file, off deletes it', async () => {
     await save('3laaaaaaaaaa2', 1_700_000_000_000);
     await keepFile('3laaaaaaaaaa2', '%PDF-1.7 hello');
     await save('3laaaaaaaaaa3', 1_700_000_000_000, { source: 'upload' });
@@ -559,6 +559,8 @@ describe('PDFs and EPUBs', () => {
       mime: 'application/epub+zip',
       filename: 'book.epub',
     });
+    expect((await snapshotSpaceStatus(env, FILE_SESSION)).files.enabled).toBe(true);
+    await setSpaceFiles(env, DID, false);
     const pds = fakePds();
     await pass(pds.deps);
     expect(pds.files.size).toBe(0);

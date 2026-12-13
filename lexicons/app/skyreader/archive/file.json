@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "The PDF or EPUB behind a saved article, kept as it was. Written into the reader's private saved-space, never into the public repo, for a reader who turned it on. Its record key is the save's.",
+      "description": "The PDF or EPUB behind a saved article, kept as it was. Written into the reader's private saved-space, never into the public repo, unless the reader turned it off. Its record key is the save's.",
       "key": "any",
       "record": {
         "type": "object",

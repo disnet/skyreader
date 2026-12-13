@@ -1,9 +1,9 @@
--- Saves' PDFs and EPUBs in the reader's private saved-space, for a reader who
--- turns it on (services/spaces/snapshots-sync.ts): each kept original becomes an
+-- Saves' PDFs and EPUBs in the reader's private saved-space, unless the reader
+-- turns it off (services/spaces/snapshots-sync.ts): each kept original becomes an
 -- app.skyreader.archive.file record there, the file a blob on the reader's PDS.
 
--- The switch: off until the reader turns it on in Settings.
-ALTER TABLE user_settings ADD COLUMN space_files INTEGER NOT NULL DEFAULT 0;
+-- The switch: on until the reader turns it off in Settings (Remove them).
+ALTER TABLE user_settings ADD COLUMN space_files INTEGER NOT NULL DEFAULT 1;
 
 -- What Skyreader wrote, both kinds of record, moves to spaces_archive_state, keyed by
 -- collection too: a file record takes its save's rkey, which says nothing about

@@ -72,8 +72,8 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   space scope and whose PDS has Spaces: readable only by them and apps they allow, not public.
   Each save's article text goes there too, one way, as `app.skyreader.archive.snapshot` records
   whose body is an HTML blob (first and latest capture, capped at 100 MB a reader;
-  `services/spaces/snapshots-sync.ts`). A save's PDF or EPUB goes there too, but only once the
-  reader turns it on (`user_settings.space_files`), as an `app.skyreader.archive.file` record with
+  `services/spaces/snapshots-sync.ts`). A save's PDF or EPUB goes there too, unless the
+  reader turns it off (`user_settings.space_files`, on by default), as an `app.skyreader.archive.file` record with
   the file as a blob, 250 MB a reader; turning it off deletes them. The `pds_sync_enabled` flag now governs **subscriptions only** (plus
   the standard.site follow-graph mirror that rides the same switch); it has nothing to do with saves.
   With it off, a reader who granted the subscriptions space scope gets their feed list in a
