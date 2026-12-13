@@ -22,7 +22,7 @@
           "url": {
             "type": "string",
             "maxLength": 2048,
-            "description": "The page the text was captured from."
+            "description": "The page the text was captured from; empty for text read from an uploaded file."
           },
           "sha256": {
             "type": "string",

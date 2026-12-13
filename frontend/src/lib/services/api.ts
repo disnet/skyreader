@@ -2353,6 +2353,15 @@ class ApiClient {
     return this.fetch<ArticleTextSpace>('/api/spaces/snapshots', { method: 'POST' });
   }
 
+  /** Turn keeping the reader's PDFs and EPUBs in their private space on or off. */
+  async setSpaceFiles(enabled: boolean): Promise<ArticleTextSpace> {
+    return this.fetch<ArticleTextSpace>('/api/spaces/files', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+  }
+
   /**
    * The private highlights space: how many highlights it holds, and the pass
    * that keeps it in step both ways. A status read that fails is null. `sync`

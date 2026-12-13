@@ -7,7 +7,12 @@
   import { api } from '$lib/services/api';
   import { auth } from '$lib/stores/auth.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
-  import { articleTextLine, spaceBackupLine, type SpaceBackup } from '$lib/utils/spaceBackup';
+  import {
+    articleTextLine,
+    filesLine,
+    spaceBackupLine,
+    type SpaceBackup,
+  } from '$lib/utils/spaceBackup';
 
   // Where Allow comes back to: somewhere this line shows again on load, so the
   // GET below starts the first pass (and shows a refusal).
@@ -27,6 +32,8 @@
   const line = $derived(status ? spaceBackupLine(status, at, refused) : null);
   // The saves' article text, kept beside them: its own line, under the saves'.
   const textLine = $derived(status ? articleTextLine(status, at) : null);
+  // Their PDFs and EPUBs, which go there only when the reader adds them.
+  const fileLine = $derived(status ? filesLine(status, at) : null);
 
   async function load() {
     const mine = ++request;
@@ -56,6 +63,25 @@
       textError = "Couldn't start copying. Try again in a moment.";
     } finally {
       textBusy = false;
+    }
+  }
+
+  // The files' button: turn them on or off, or a pass like the text's.
+  let filesBusy = $state(false);
+  let filesError = $state<string | null>(null);
+  async function fileAction(turn: 'on' | 'off' | undefined) {
+    const mine = ++request;
+    filesBusy = true;
+    filesError = null;
+    try {
+      const snapshots = turn ? await api.setSpaceFiles(turn === 'on') : await api.copyArticleText();
+      if (mine !== request || !status) return;
+      status = { ...status, snapshots };
+      at = new Date();
+    } catch {
+      filesError = "Couldn't change that. Try again in a moment.";
+    } finally {
+      filesBusy = false;
     }
   }
 
@@ -123,6 +149,23 @@
         onclick={() => (textLine?.grant ? auth.grantPermissions([], returnUrl) : copyText())}
       >
         {textLine.action}
+      </button>
+    {/if}
+  </div>
+{/if}
+
+{#if line && fileLine}
+  <div class="space-status">
+    <span>{filesError ?? fileLine.text}</span>
+    {#if fileLine.action}
+      <button
+        type="button"
+        class="link-button"
+        disabled={filesBusy || auth.grantingPermissions}
+        onclick={() =>
+          fileLine?.grant ? auth.grantPermissions([], returnUrl) : fileAction(fileLine?.turn)}
+      >
+        {fileLine.action}
       </button>
     {/if}
   </div>

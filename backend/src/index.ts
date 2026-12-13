@@ -152,6 +152,7 @@ import { purgeFollowLinks } from './services/follow-links-store';
 import {
   handleSpacesBackfill,
   handleSnapshotsSpace,
+  handleSpaceFiles,
   handleSpacesCredentialRead,
   handleSpacesSavedDiff,
   handleHighlightsSpace,
@@ -930,13 +931,20 @@ async function route(
       response = await handleSpacesBackfill(request, env, session);
       break;
 
-    // atproto Spaces: the reader's highlights in their private space (the
-    // Settings row) — GET reports it, POST asks for a pass now.
+    // atproto Spaces: the saves' article text in their private space (Settings'
+    // "Copy the rest"), and the switch for their PDFs and EPUBs.
     case url.pathname === '/api/spaces/snapshots' && request.method === 'POST':
       if (!session) return unauthorizedResponse(headers);
       response = await handleSnapshotsSpace(env, session);
       break;
 
+    case url.pathname === '/api/spaces/files' && request.method === 'POST':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSpaceFiles(request, env, session);
+      break;
+
+    // atproto Spaces: the reader's highlights in their private space (the
+    // Settings row) — GET reports it, POST asks for a pass now.
     case url.pathname === '/api/spaces/highlights' &&
       (request.method === 'GET' || request.method === 'POST'):
       if (!session) return unauthorizedResponse(headers);
@@ -1059,11 +1067,11 @@ async function route(
     // Uploaded PDFs and EPUBs (Supporter) — routes/saved-pdf.ts
     case url.pathname === '/api/saved/pdf':
       if (!session) return unauthorizedResponse(headers);
-      response = await handleUploadPdf(request, env, session);
+      response = await handleUploadPdf(request, env, session, ctx);
       break;
     case url.pathname === '/api/saved/epub':
       if (!session) return unauthorizedResponse(headers);
-      response = await handleUploadEpub(request, env, session);
+      response = await handleUploadEpub(request, env, session, ctx);
       break;
     case /^\/api\/saved\/[^/]+\/file$/.test(url.pathname):
       if (!session) return unauthorizedResponse(headers);

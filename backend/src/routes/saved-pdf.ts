@@ -38,6 +38,7 @@ import {
 } from '../services/checked-file';
 import { log } from '../utils/logger';
 import { captureSnapshot } from '../services/archive/snapshots';
+import { mirrorSaveToSpace } from '../services/spaces/mirror';
 import { storedFileBytes } from '../services/archive/snapshot-images';
 
 /**
@@ -233,16 +234,32 @@ async function parseEpubUpload(file: RangedFile, size: number): Promise<ParseOut
 const KIND_NAMES: Record<UploadKind, string> = { pdf: 'PDF', epub: 'EPUB' };
 
 // POST /api/saved/pdf
-export function handleUploadPdf(request: Request, env: Env, session: Session) {
-  return handleUpload(request, env, session, 'pdf');
+export function handleUploadPdf(
+  request: Request,
+  env: Env,
+  session: Session,
+  ctx?: Pick<ExecutionContext, 'waitUntil'>
+) {
+  return handleUpload(request, env, session, 'pdf', ctx);
 }
 
 // POST /api/saved/epub
-export function handleUploadEpub(request: Request, env: Env, session: Session) {
-  return handleUpload(request, env, session, 'epub');
+export function handleUploadEpub(
+  request: Request,
+  env: Env,
+  session: Session,
+  ctx?: Pick<ExecutionContext, 'waitUntil'>
+) {
+  return handleUpload(request, env, session, 'epub', ctx);
 }
 
-async function handleUpload(request: Request, env: Env, session: Session, kind: UploadKind) {
+async function handleUpload(
+  request: Request,
+  env: Env,
+  session: Session,
+  kind: UploadKind,
+  ctx?: Pick<ExecutionContext, 'waitUntil'>
+) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   if (!hasRequiredScopes(session.grantedScopes)) return insufficientScopesResponse();
 
@@ -460,6 +477,14 @@ async function handleUpload(request: Request, env: Env, session: Session, kind: 
     body: parsed.content,
     method: 'upload',
   });
+
+  // Its save goes into the reader's private space like any other (no web
+  // address, so the record has none); the file itself only if they add files.
+  // Not for a reader whose saves are in Semble or Margin: none of theirs are there.
+  const { getUserSettings } = await import('./settings');
+  if ((await getUserSettings(env, session.did)).backing.provider === 'skyreader') {
+    ctx?.waitUntil(mirrorSaveToSpace(env, session, rkey));
+  }
 
   log.info(`${kind}_uploaded`, {
     size,

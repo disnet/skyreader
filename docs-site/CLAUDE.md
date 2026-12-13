@@ -71,7 +71,9 @@ plus:
     Call it private; never call it public or say saves are on the PDS for anyone to see.
     Their **article text** goes there too, as `app.skyreader.archive.snapshot` records with the
     HTML as a blob: each save's first and latest capture, up to 100 MB a reader, newest saves first.
-    Pictures and uploaded PDFs/EPUBs stay on Skyreader.
+    Pictures stay on Skyreader. **PDFs and EPUBs** (uploaded or saved by link) go there only when
+    the reader adds them in Settings (`app.skyreader.archive.file`, the file as a blob, up to 250 MB
+    a reader); **Remove them** deletes them from the space. Skyreader keeps its own copy either way.
   - **Highlights and notes** are kept in the private space too (a separate space, two
     ways, only highlights on a page with a web address). Private like the saves one; publishing a
     highlight to Margin is still the only way one becomes public.

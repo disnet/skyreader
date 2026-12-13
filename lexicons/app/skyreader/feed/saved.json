@@ -14,7 +14,7 @@
             "type": "string",
             "format": "uri",
             "maxLength": 2048,
-            "description": "The article URL. Absent for share/document saves, which have no web URL."
+            "description": "The article URL. Absent for share/document saves and uploaded files, which have no web URL."
           },
           "title": {
             "type": "string",
@@ -32,7 +32,7 @@
           "contentType": {
             "type": "string",
             "maxLength": 64,
-            "description": "'webpage', 'article', 'share', or 'document'."
+            "description": "'webpage', 'article', 'share', 'document', or for an uploaded file 'pdf' or 'epub'."
           },
           "domain": {
             "type": "string",
@@ -59,7 +59,7 @@
           "source": {
             "type": "string",
             "maxLength": 64,
-            "description": "How the item was saved: 'url', 'feed', 'share', or 'document'."
+            "description": "How the item was saved: 'url', 'feed', 'share', 'document', or 'upload' (an uploaded PDF or EPUB, which has no url)."
           },
           "itemGuid": {
             "type": "string",

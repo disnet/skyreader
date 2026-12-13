@@ -33,8 +33,10 @@ import {
   PCKT_SCOPES,
   OFFPRINT_SCOPES,
   ALL_POSSIBLE_SCOPES,
+  FILE_BLOB_SCOPES,
   SAVED_SPACE_REQUEST_SCOPE,
   SAVED_SPACE_SCOPE,
+  SAVED_SPACE_TEXT_SCOPE,
   SNAPSHOT_BLOB_SCOPE,
   SPACE_SCOPES,
   buildRequestedScopes,
@@ -333,21 +335,38 @@ function markSpacesUnavailable(returnUrl: string): string {
 }
 
 /**
- * Every space scope a request may carry: today's, plus the saved-space scope
- * sign-in asked for before article text, which an authorization started before
- * a deploy still holds.
+ * Every space scope a request may carry: today's, plus the narrower saved-space
+ * scopes sign-in asked for before files and before article text, which an
+ * authorization started before a deploy (or a fallback) still holds.
  */
-const DROPPABLE_SPACE_SCOPES = [...SPACE_SCOPES, SAVED_SPACE_SCOPE];
+const DROPPABLE_SPACE_SCOPES = [...SPACE_SCOPES, SAVED_SPACE_TEXT_SCOPE, SAVED_SPACE_SCOPE];
+
+/**
+ * The saved-space scopes from widest to narrowest, each with the blob scopes
+ * only it can use: what a refusal of the saved type steps down through.
+ */
+const SAVED_SPACE_LADDER: { scope: string; blobs: readonly string[] }[] = [
+  { scope: SAVED_SPACE_REQUEST_SCOPE, blobs: FILE_BLOB_SCOPES },
+  { scope: SAVED_SPACE_TEXT_SCOPE, blobs: [SNAPSHOT_BLOB_SCOPE] },
+  { scope: SAVED_SPACE_SCOPE, blobs: [] },
+];
+
+/** Scopes without the blob scopes that no saved-space scope left in them can use. */
+function withoutUnusedBlobs(scopes: string[]): string[] {
+  const usableFrom = SAVED_SPACE_LADDER.findIndex((step) => scopes.includes(step.scope));
+  const kept = new Set(
+    usableFrom < 0 ? [] : SAVED_SPACE_LADDER.slice(usableFrom).flatMap((step) => step.blobs)
+  );
+  const ladderBlobs = new Set(SAVED_SPACE_LADDER.flatMap((step) => step.blobs));
+  return scopes.filter((s) => !ladderBlobs.has(s) || kept.has(s));
+}
 
 /**
  * `scopes` without the given space scopes (by default, all of them), and without
- * the article text's blob scope once nothing left could use it.
+ * the blob scopes of article text and files once nothing left could use them.
  */
 function withoutSpaces(scopes: string, spaces: readonly string[] = DROPPABLE_SPACE_SCOPES): string {
-  const kept = scopes.split(' ').filter((s) => !spaces.includes(s));
-  return (
-    kept.includes(SAVED_SPACE_REQUEST_SCOPE) ? kept : kept.filter((s) => s !== SNAPSHOT_BLOB_SCOPE)
-  ).join(' ');
+  return withoutUnusedBlobs(scopes.split(' ').filter((s) => !spaces.includes(s))).join(' ');
 }
 
 /** The space scopes whose type a refusal names: the type sits between `space:` and `?`. */
@@ -476,19 +495,24 @@ async function buildAuthorizationUrl(
       par = await pushAuthorizationRequest(requestedScopes);
     };
     if (!par.ok && par.errorText.includes('invalid_scope') && /space/i.test(par.errorText)) {
-      // A refusal of the saved-space first goes back to what sign-in asked for
-      // before article text, saves alone: an auth server that won't take the
-      // second collection mustn't cost the reader the saves.
-      const asked = requestedScopes.split(' ');
-      if (
-        namedSpaces(par.errorText).includes(SAVED_SPACE_REQUEST_SCOPE) &&
-        asked.includes(SAVED_SPACE_REQUEST_SCOPE)
+      // A refusal of the saved-space first steps down through what sign-in
+      // asked for before files and before article text, to saves alone: an auth
+      // server that won't take a newer collection mustn't cost the reader the
+      // rest.
+      let step = SAVED_SPACE_LADDER.findIndex((s) => requestedScopes.split(' ').includes(s.scope));
+      while (
+        step >= 0 &&
+        step < SAVED_SPACE_LADDER.length - 1 &&
+        !par.ok &&
+        par.errorText.includes('invalid_scope') &&
+        namedSpaces(par.errorText).includes(SAVED_SPACE_LADDER[step].scope)
       ) {
-        console.warn('PAR rejected the scope, asking for saves alone:', refusal(par));
-        requestedScopes = asked
-          .filter((s) => s !== SNAPSHOT_BLOB_SCOPE)
-          .map((s) => (s === SAVED_SPACE_REQUEST_SCOPE ? SAVED_SPACE_SCOPE : s))
-          .join(' ');
+        const wider = SAVED_SPACE_LADDER[step].scope;
+        const narrower = SAVED_SPACE_LADDER[++step].scope;
+        console.warn('PAR rejected the scope, asking for less of the saved-space:', refusal(par));
+        requestedScopes = withoutUnusedBlobs(
+          requestedScopes.split(' ').map((s) => (s === wider ? narrower : s))
+        ).join(' ');
         par = await pushAuthorizationRequest(requestedScopes);
       }
     }
@@ -506,7 +530,13 @@ async function buildAuthorizationUrl(
     // sign-in, so without this one app's outage would lock its users out of
     // Skyreader. The granular form asks for the same access without any set.
     const granular = buildRequestedScopes({ ...env, OAUTH_PERMISSION_SETS: 'false' }, featureList);
-    const granularScopes = withoutSpaces(granular, dropped);
+    // As much of the saved-space as the steps above settled on, not all of it again.
+    const savedStep = SAVED_SPACE_LADDER.find((s) => requestedScopes.split(' ').includes(s.scope));
+    const granularScopes = withoutUnusedBlobs(
+      withoutSpaces(granular, dropped)
+        .split(' ')
+        .map((s) => (s === SAVED_SPACE_REQUEST_SCOPE && savedStep ? savedStep.scope : s))
+    ).join(' ');
     if (!par.ok && par.errorText.includes('invalid_scope') && granularScopes !== requestedScopes) {
       console.warn('PAR rejected the permission sets, asking for granular scopes:', par.errorText);
       requestedScopes = granularScopes;
@@ -1213,9 +1243,12 @@ export async function handleAuthCallback(
       SPACE_SCOPES.some(
         (scope) =>
           !requested.includes(scope) &&
-          // Saves alone (the fallback, or a sign-in started before article text)
-          // is the saved-space asked for, not refused.
-          !(scope === SAVED_SPACE_REQUEST_SCOPE && requested.includes(SAVED_SPACE_SCOPE))
+          // Less of the saved-space (a fallback, or a sign-in started before
+          // files or article text) is the saved-space asked for, not refused.
+          !(
+            scope === SAVED_SPACE_REQUEST_SCOPE &&
+            (requested.includes(SAVED_SPACE_TEXT_SCOPE) || requested.includes(SAVED_SPACE_SCOPE))
+          )
       );
     // (A new account that unticked a space at consent is still asked later.)
     const grantedAllSpaces = grantsScopes(grantedScopes, SPACE_SCOPES, did);
