@@ -5,7 +5,8 @@
 // back into Skyreader. See docs/plans/SPACES_HIGHLIGHTS.md.
 //
 // One mechanism does it all: a pass per reader, as a chain of queued
-// `spaces.highlights` hops (the chain mechanics of spaces/backfill.ts):
+// `spaces.highlights` hops (the chain mechanics of spaces/backfill.ts, with its queue
+// bookkeeping in spaces/hop-chain.ts):
 //
 //   scan_notes, scan_meta  page through each collection and note each record's
 //                          CID in spaces_highlight_state (reads are free);

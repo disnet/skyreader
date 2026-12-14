@@ -32,7 +32,7 @@ import { recordCid } from '../archive/dag-cbor';
 import type { CborValue } from '../archive/dag-cbor';
 import { log, serializeError } from '../../utils/logger';
 import { SpacesClient } from './client';
-import { MAX_QUEUE_DELAY_SECONDS, hopChain, type Hop } from './hop-chain';
+import { hopChain, type Hop } from './hop-chain';
 import {
   isRefusedForTheRecord,
   isSpaceNotFound,
