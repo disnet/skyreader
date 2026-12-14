@@ -32,6 +32,7 @@ import { recordCid } from '../archive/dag-cbor';
 import type { CborValue } from '../archive/dag-cbor';
 import { log, serializeError } from '../../utils/logger';
 import { SpacesClient } from './client';
+import { hopChain, type Hop } from './hop-chain';
 import {
   isRefusedForTheRecord,
   isSpaceNotFound,
@@ -73,21 +74,17 @@ const SCAN_PAGES_PER_HOP = 20;
 /** saved_articles rows one write hop reads. */
 const WRITE_ROWS_PER_HOP = 200;
 
-/** Longest a queue message can be held back: a longer wait is several hops. */
-const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
-
 /** A chain whose next hop is this late is taken for lost, and started again. */
 const STALE_RUN_MS = 15 * 60_000;
 
 /** Longest one hop can still be running after its claim (a queue consumer's limit). */
 const HOP_LEASE_MS = 15 * 60_000;
 
-/** Wait after a failed hop, doubling per failure in a row, capped; then stop. */
-const FAILED_HOP_BACKOFF_MS = 15 * 60_000;
-const MAX_FAILED_HOP_BACKOFF_MS = 6 * 60 * 60_000;
-const MAX_FAILED_HOPS = 12;
-
-type Hop = { did: string; token: string; seq: number };
+const { schedule, failedHop } = hopChain({
+  table: 'spaces_backfill_runs',
+  failedEvent: 'spaces_backfill_hop_failed',
+  jobType: 'spaces.backfill',
+});
 
 type Phase = 'scan' | 'settle' | 'write';
 
@@ -1067,50 +1064,4 @@ async function finish(env: Env, hop: Hop, now: number, lastError: string | null)
     .bind(now, lastError, lastError, now, hop.did, hop.token, hop.seq)
     .run();
   log.info('spaces_backfill_finished', { lastError });
-}
-
-/** A hop that failed outright: try again later, or stop after too many in a row. */
-async function failedHop(env: Env, hop: Hop, now: number, error: unknown): Promise<void> {
-  const message = error instanceof Error ? error.message : String(error);
-  const row = await env.DB.prepare(
-    `UPDATE spaces_backfill_runs SET failures = failures + 1, last_error = ?
-      WHERE user_did = ? AND token = ? AND seq = ? RETURNING failures`
-  )
-    .bind(message.slice(0, 300), hop.did, hop.token, hop.seq)
-    .first<{ failures: number }>();
-  if (!row) return; // replaced meanwhile
-  log.warn('spaces_backfill_hop_failed', { failures: row.failures, ...serializeError(error) });
-  if (row.failures >= MAX_FAILED_HOPS) {
-    await env.DB.prepare(
-      `UPDATE spaces_backfill_runs SET stalled = 1, claimed_at = NULL
-        WHERE user_did = ? AND token = ? AND seq = ?`
-    )
-      .bind(hop.did, hop.token, hop.seq)
-      .run();
-    return;
-  }
-  const wait = Math.min(FAILED_HOP_BACKOFF_MS * 2 ** (row.failures - 1), MAX_FAILED_HOP_BACKOFF_MS);
-  await schedule(env, hop, now + wait, now);
-}
-
-/** Queue the chain's next hop for `at`, if the chain is still this one. */
-async function schedule(
-  env: Env,
-  hop: Hop,
-  at: number,
-  now: number,
-  { succeeded = false } = {}
-): Promise<void> {
-  const updated = await env.DB.prepare(
-    `UPDATE spaces_backfill_runs
-        SET next_run_at = ?, claimed_at = NULL,
-            failures = CASE WHEN ? THEN 0 ELSE failures END,
-            last_error = CASE WHEN ? THEN NULL ELSE last_error END
-      WHERE user_did = ? AND token = ? AND seq = ?`
-  )
-    .bind(at, succeeded ? 1 : 0, succeeded ? 1 : 0, hop.did, hop.token, hop.seq)
-    .run();
-  if (!updated.meta.changes) return;
-  const delaySeconds = Math.min(Math.max(0, Math.ceil((at - now) / 1000)), MAX_QUEUE_DELAY_SECONDS);
-  await enqueueJobs(env, [{ type: 'spaces.backfill', ...hop }], { delaySeconds });
 }

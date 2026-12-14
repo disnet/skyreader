@@ -51,6 +51,7 @@ import { storeFor, storedFileRef, type StoredFileColumns } from '../saved-file-s
 import { enqueueJobs } from '../jobs';
 import { log, serializeError } from '../../utils/logger';
 import { SpacesClient } from './client';
+import { MAX_QUEUE_DELAY_SECONDS, hopChain, type Hop } from './hop-chain';
 import {
   SpaceXrpcError,
   isRefusedForTheRecord,
@@ -86,12 +87,8 @@ export const CAPTURE_DEBOUNCE_SECONDS = 120;
 /** How often a device loading its saves may start a pass. */
 export const SNAPSHOT_PULL_INTERVAL_MS = 30 * 60_000;
 
-const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
 const STALE_RUN_MS = 15 * 60_000;
 const HOP_LEASE_MS = 15 * 60_000;
-const FAILED_HOP_BACKOFF_MS = 15 * 60_000;
-const MAX_FAILED_HOP_BACKOFF_MS = 6 * 60 * 60_000;
-const MAX_FAILED_HOPS = 12;
 
 /** A pass's error when no session may use the space and upload: it ends, and a sign-in's request starts the next. */
 export const SIGNED_OUT_ERROR = 'signed_out';
@@ -100,7 +97,11 @@ const BODY_MIME = 'text/html';
 /** The kinds of kept original the space takes. */
 const FILE_MIMES = ['application/pdf', 'application/epub+zip'];
 
-type Hop = { did: string; token: string; seq: number };
+const { schedule, failedHop } = hopChain({
+  table: 'spaces_snapshot_runs',
+  failedEvent: 'spaces_snapshots_hop_failed',
+  jobType: 'spaces.snapshots',
+});
 
 export interface SnapshotSyncDeps {
   client: SpacesClient;
@@ -1128,48 +1129,4 @@ async function finish(env: Env, hop: Hop, now: number, lastError: string | null)
   if (row?.dirty && lastError === null) {
     await requestSnapshotSync(env, hop.did, { delaySeconds: CAPTURE_DEBOUNCE_SECONDS, now });
   }
-}
-
-async function failedHop(env: Env, hop: Hop, now: number, error: unknown): Promise<void> {
-  const message = error instanceof Error ? error.message : String(error);
-  const row = await env.DB.prepare(
-    `UPDATE spaces_snapshot_runs SET failures = failures + 1, last_error = ?
-      WHERE user_did = ? AND token = ? AND seq = ? RETURNING failures`
-  )
-    .bind(message.slice(0, 300), hop.did, hop.token, hop.seq)
-    .first<{ failures: number }>();
-  if (!row) return;
-  log.warn('spaces_snapshots_hop_failed', { failures: row.failures, ...serializeError(error) });
-  if (row.failures >= MAX_FAILED_HOPS) {
-    await env.DB.prepare(
-      `UPDATE spaces_snapshot_runs SET stalled = 1, claimed_at = NULL
-        WHERE user_did = ? AND token = ? AND seq = ?`
-    )
-      .bind(hop.did, hop.token, hop.seq)
-      .run();
-    return;
-  }
-  const wait = Math.min(FAILED_HOP_BACKOFF_MS * 2 ** (row.failures - 1), MAX_FAILED_HOP_BACKOFF_MS);
-  await schedule(env, hop, now + wait, now);
-}
-
-async function schedule(
-  env: Env,
-  hop: Hop,
-  at: number,
-  now: number,
-  { succeeded = false } = {}
-): Promise<void> {
-  const updated = await env.DB.prepare(
-    `UPDATE spaces_snapshot_runs
-        SET next_run_at = ?, claimed_at = NULL,
-            failures = CASE WHEN ? THEN 0 ELSE failures END,
-            last_error = CASE WHEN ? THEN NULL ELSE last_error END
-      WHERE user_did = ? AND token = ? AND seq = ?`
-  )
-    .bind(at, succeeded ? 1 : 0, succeeded ? 1 : 0, hop.did, hop.token, hop.seq)
-    .run();
-  if (!updated.meta.changes) return;
-  const delaySeconds = Math.min(Math.max(0, Math.ceil((at - now) / 1000)), MAX_QUEUE_DELAY_SECONDS);
-  await enqueueJobs(env, [{ type: 'spaces.snapshots', ...hop }], { delaySeconds });
 }
