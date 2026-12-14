@@ -36,6 +36,7 @@ import { savedUrlKey } from '../semble-connections';
 import { MERGE_HIGHLIGHTS_CONFLICT } from '../../routes/labels';
 import { generateTid } from '../../utils/tid';
 import { SpacesClient } from './client';
+import { MAX_QUEUE_DELAY_SECONDS, hopChain, type Hop } from './hop-chain';
 import {
   SpaceXrpcError,
   isRefusedForTheRecord,
@@ -83,12 +84,8 @@ export const WRITE_DEBOUNCE_SECONDS = 120;
 /** How often a device loading its labels may start a pass, to bring in changes made elsewhere. */
 export const PULL_INTERVAL_MS = 30 * 60_000;
 
-const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60;
 const STALE_RUN_MS = 15 * 60_000;
 const HOP_LEASE_MS = 15 * 60_000;
-const FAILED_HOP_BACKOFF_MS = 15 * 60_000;
-const MAX_FAILED_HOP_BACKOFF_MS = 6 * 60 * 60_000;
-const MAX_FAILED_HOPS = 12;
 /**
  * A pass's error while it waits for the reader to sign in: none of their
  * sessions may use the space (they signed out). Not a failure: the pass is
@@ -109,7 +106,11 @@ const MASS_DELETE_SHARE = 0.25;
 const MASS_DELETE_FLOOR = 2;
 
 type Phase = 'scan_notes' | 'scan_meta' | 'reconcile';
-type Hop = { did: string; token: string; seq: number };
+const { schedule, failedHop } = hopChain({
+  table: 'spaces_highlight_runs',
+  failedEvent: 'spaces_highlights_hop_failed',
+  jobType: 'spaces.highlights',
+});
 
 interface RunRow {
   token: string;
@@ -1269,48 +1270,4 @@ async function finish(env: Env, hop: Hop, now: number, lastError: string | null)
   if (row?.dirty && lastError === null) {
     await requestHighlightsSync(env, hop.did, { delaySeconds: WRITE_DEBOUNCE_SECONDS, now });
   }
-}
-
-async function failedHop(env: Env, hop: Hop, now: number, error: unknown): Promise<void> {
-  const message = error instanceof Error ? error.message : String(error);
-  const row = await env.DB.prepare(
-    `UPDATE spaces_highlight_runs SET failures = failures + 1, last_error = ?
-      WHERE user_did = ? AND token = ? AND seq = ? RETURNING failures`
-  )
-    .bind(message.slice(0, 300), hop.did, hop.token, hop.seq)
-    .first<{ failures: number }>();
-  if (!row) return;
-  log.warn('spaces_highlights_hop_failed', { failures: row.failures, ...serializeError(error) });
-  if (row.failures >= MAX_FAILED_HOPS) {
-    await env.DB.prepare(
-      `UPDATE spaces_highlight_runs SET stalled = 1, claimed_at = NULL
-        WHERE user_did = ? AND token = ? AND seq = ?`
-    )
-      .bind(hop.did, hop.token, hop.seq)
-      .run();
-    return;
-  }
-  const wait = Math.min(FAILED_HOP_BACKOFF_MS * 2 ** (row.failures - 1), MAX_FAILED_HOP_BACKOFF_MS);
-  await schedule(env, hop, now + wait, now);
-}
-
-async function schedule(
-  env: Env,
-  hop: Hop,
-  at: number,
-  now: number,
-  { succeeded = false } = {}
-): Promise<void> {
-  const updated = await env.DB.prepare(
-    `UPDATE spaces_highlight_runs
-        SET next_run_at = ?, claimed_at = NULL,
-            failures = CASE WHEN ? THEN 0 ELSE failures END,
-            last_error = CASE WHEN ? THEN NULL ELSE last_error END
-      WHERE user_did = ? AND token = ? AND seq = ?`
-  )
-    .bind(at, succeeded ? 1 : 0, succeeded ? 1 : 0, hop.did, hop.token, hop.seq)
-    .run();
-  if (!updated.meta.changes) return;
-  const delaySeconds = Math.min(Math.max(0, Math.ceil((at - now) / 1000)), MAX_QUEUE_DELAY_SECONDS);
-  await enqueueJobs(env, [{ type: 'spaces.highlights', ...hop }], { delaySeconds });
 }
