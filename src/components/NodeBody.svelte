@@ -1,0 +1,281 @@
+<script lang="ts">
+  import type { CanvasNode } from '../lib/canvas/model';
+  import { NOTE } from '../lib/canvas/model';
+  import { resolved, retryFailed } from '../lib/canvas/resolve.svelte';
+  import { updateNode } from '../lib/canvas/store.svelte';
+  import { connectSkyreader } from '../lib/atproto/auth.svelte';
+  import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { relativeTime } from '../lib/time';
+
+  let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
+
+  const r = $derived(node.content.$type === NOTE ? null : resolved(node.content.uri));
+  let textarea: HTMLTextAreaElement | undefined = $state();
+
+  $effect(() => {
+    if (editing && textarea) {
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    }
+  });
+</script>
+
+{#if node.content.$type === NOTE}
+  {#if editing}
+    <textarea
+      bind:this={textarea}
+      class="note-edit"
+      value={node.content.text}
+      oninput={(e) => updateNode(node.id, { content: { ...node.content, text: e.currentTarget.value } as typeof node.content })}
+      onblur={() => (editing = false)}
+      onkeydown={(e) => {
+        if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur();
+        e.stopPropagation();
+      }}
+      onpointerdown={(e) => e.stopPropagation()}
+    ></textarea>
+  {:else}
+    <div class="note">{node.content.text || 'Double-click to write'}</div>
+  {/if}
+{:else if !r || r.state === 'loading'}
+  <div class="muted pad">Loading…</div>
+{:else if r.state === 'error'}
+  <div class="pad err">
+    <div class="kind">Couldn’t load</div>
+    <div>{r.message}</div>
+    {#if r.needsSkyreader}
+      <button class="link" onclick={() => connectSkyreader()} onpointerdown={(e) => e.stopPropagation()}>Connect Skyreader</button>
+    {:else}
+      <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+    {/if}
+  </div>
+{:else}
+  {@const v = r.view}
+  {#if v.type === 'post'}
+    <article class="pad post">
+      <header>
+        {#if v.post.author.avatar}<img class="avatar" src={v.post.author.avatar} alt="" />{/if}
+        <span class="name">{v.post.author.displayName || v.post.author.handle}</span>
+        <span class="muted">@{v.post.author.handle}</span>
+        <a class="muted when" href={v.post.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
+          >{relativeTime(v.post.createdAt)}</a
+        >
+      </header>
+      <p class="text">{v.post.text}</p>
+      {#if v.post.images.length}
+        <div class="images">
+          {#each v.post.images.slice(0, 4) as img}<img src={img.thumb} alt={img.alt} draggable="false" />{/each}
+        </div>
+      {/if}
+      {#if v.post.external}
+        <a class="ext" href={v.post.external.uri} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>
+          <strong>{v.post.external.title || v.post.external.uri}</strong>
+          {#if v.post.external.description}<span class="muted">{v.post.external.description}</span>{/if}
+        </a>
+      {/if}
+      {#if v.post.quote}
+        <blockquote><span class="muted">@{v.post.quote.handle}</span> {v.post.quote.text}</blockquote>
+      {/if}
+    </article>
+  {:else if v.type === 'card'}
+    <article class="pad card">
+      <div class="kind">Semble {v.card.kind === 'note' ? 'note' : 'card'}</div>
+      {#if v.card.kind === 'note'}
+        <p class="text">{v.card.text}</p>
+      {:else}
+        {#if v.card.image}<img class="hero" src={v.card.image} alt="" draggable="false" />{/if}
+        <a class="title" href={v.card.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.card.title}</a>
+        {#if v.card.site}<div class="muted">{v.card.site}</div>{/if}
+        {#if v.card.description}<p class="desc">{v.card.description}</p>{/if}
+      {/if}
+    </article>
+  {:else if v.type === 'collection'}
+    <div class="frame-title">
+      <span class="kind">Semble collection</span>
+      <strong>{v.name}</strong>
+      {#if v.description}<span class="muted">{v.description}</span>{/if}
+    </div>
+  {:else if v.type === 'save'}
+    <article class="pad save">
+      <div class="kind">Skyreader save</div>
+      {#if v.save.url}
+        <a class="title" href={v.save.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.save.title || v.save.url}</a>
+      {:else}
+        <strong class="title">{v.save.title || 'Untitled'}</strong>
+      {/if}
+      <div class="muted">
+        {[v.save.author, v.save.domain].filter(Boolean).join(' · ')}
+        {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
+      </div>
+      {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
+    </article>
+  {:else if v.type === 'highlight'}
+    <article class="pad highlight">
+      <div class="kind">Highlight</div>
+      <blockquote>{highlightPassage(v.note)}</blockquote>
+      {#if highlightComment(v.note)}<p class="text">{highlightComment(v.note)}</p>{/if}
+      {#if v.note.target?.source}
+        <a class="muted src" href={v.note.target.source} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
+          >{v.note.target.title || v.note.target.source}</a
+        >
+      {/if}
+    </article>
+  {:else}
+    <div class="pad">
+      <div class="kind">{v.collection}</div>
+      <pre>{JSON.stringify(v.value, null, 2)}</pre>
+    </div>
+  {/if}
+{/if}
+
+<style>
+  .pad {
+    padding: 10px 12px;
+  }
+  .muted {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .kind {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .err {
+    color: var(--danger);
+    font-size: 13px;
+  }
+  .link {
+    margin-top: 6px;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
+  }
+  .note {
+    padding: 12px 14px;
+    white-space: pre-wrap;
+    font-size: 15px;
+    line-height: 1.35;
+    height: 100%;
+    box-sizing: border-box;
+  }
+  .note-edit {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    border: 0;
+    resize: none;
+    padding: 12px 14px;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.35;
+    background: transparent;
+    outline: none;
+  }
+  .text {
+    margin: 6px 0;
+    white-space: pre-wrap;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .post header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+  }
+  .name {
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .when {
+    margin-left: auto;
+  }
+  .images {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 4px;
+  }
+  .images img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 6px;
+  }
+  .ext {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 13px;
+    color: inherit;
+    text-decoration: none;
+    margin-top: 6px;
+  }
+  .ext span {
+    display: block;
+  }
+  blockquote {
+    margin: 6px 0;
+    padding-left: 8px;
+    border-left: 3px solid var(--accent-soft);
+    font-size: 13px;
+    white-space: pre-wrap;
+  }
+  .highlight blockquote {
+    font-size: 14px;
+    font-style: italic;
+  }
+  .title {
+    display: block;
+    font-weight: 600;
+    font-size: 14px;
+    color: inherit;
+    text-decoration: none;
+    line-height: 1.3;
+  }
+  a.title:hover {
+    text-decoration: underline;
+  }
+  .desc {
+    font-size: 13px;
+    margin: 6px 0 0;
+    color: var(--ink-soft);
+  }
+  .hero {
+    width: 100%;
+    max-height: 90px;
+    object-fit: cover;
+    border-radius: 6px;
+    margin-bottom: 6px;
+  }
+  .src {
+    display: block;
+    margin-top: 4px;
+  }
+  .frame-title {
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .frame-title strong {
+    font-size: 16px;
+  }
+  pre {
+    font-size: 11px;
+    white-space: pre-wrap;
+    margin: 0;
+  }
+</style>

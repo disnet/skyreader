@@ -1,0 +1,132 @@
+/** Bluesky posts, read from the public appview (no scope needed). */
+
+import { PUBLIC_APPVIEW, resolveHandle } from '../atproto/identity';
+import { atUri, parseAtUri } from '../atproto/uri';
+
+export interface PostSummary {
+  uri: string;
+  cid: string;
+  url: string;
+  text: string;
+  createdAt?: string;
+  author: { did: string; handle: string; displayName?: string; avatar?: string };
+  images: { thumb: string; alt: string }[];
+  external?: { uri: string; title: string; description: string; thumb?: string };
+  quote?: { uri: string; text: string; handle: string };
+  likeCount?: number;
+  replyCount?: number;
+  repostCount?: number;
+}
+
+type PostView = {
+  uri: string;
+  cid: string;
+  author: { did: string; handle: string; displayName?: string; avatar?: string };
+  record: { text?: string; createdAt?: string };
+  embed?: Record<string, unknown>;
+  likeCount?: number;
+  replyCount?: number;
+  repostCount?: number;
+};
+
+async function appview<T>(method: string, params: URLSearchParams): Promise<T> {
+  const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/${method}?${params}`);
+  if (!res.ok) throw new Error(`${method} failed (HTTP ${res.status})`);
+  return (await res.json()) as T;
+}
+
+export function postWebUrl(uri: string, handle?: string): string {
+  const p = parseAtUri(uri);
+  if (!p) return 'https://bsky.app';
+  return `https://bsky.app/profile/${handle ?? p.repo}/post/${p.rkey}`;
+}
+
+function summarize(view: PostView): PostSummary {
+  const embed = view.embed as
+    | {
+        $type?: string;
+        images?: { thumb: string; alt: string }[];
+        external?: { uri: string; title: string; description: string; thumb?: string };
+        record?: Record<string, unknown>;
+        media?: Record<string, unknown>;
+      }
+    | undefined;
+  const media = (embed?.$type === 'app.bsky.embed.recordWithMedia#view' ? embed.media : embed) as typeof embed;
+  let quote: PostSummary['quote'];
+  const rec = (embed?.$type === 'app.bsky.embed.recordWithMedia#view'
+    ? (embed.record as { record?: unknown })?.record
+    : embed?.record) as { uri?: string; value?: { text?: string }; author?: { handle: string } } | undefined;
+  if (rec?.uri && rec.value && rec.author) quote = { uri: rec.uri, text: rec.value.text ?? '', handle: rec.author.handle };
+  return {
+    uri: view.uri,
+    cid: view.cid,
+    url: postWebUrl(view.uri, view.author.handle),
+    text: view.record.text ?? '',
+    createdAt: view.record.createdAt,
+    author: view.author,
+    images: media?.images?.map((i) => ({ thumb: i.thumb, alt: i.alt })) ?? [],
+    external: media?.external,
+    quote,
+    likeCount: view.likeCount,
+    replyCount: view.replyCount,
+    repostCount: view.repostCount,
+  };
+}
+
+/** Your own posts, newest first (replies left out). */
+export async function listAuthorPosts(
+  actor: string,
+  cursor?: string,
+): Promise<{ posts: PostSummary[]; cursor?: string }> {
+  const params = new URLSearchParams({ actor, limit: '30', filter: 'posts_and_author_threads' });
+  if (cursor) params.set('cursor', cursor);
+  const body = await appview<{ feed: { post: PostView; reason?: unknown }[]; cursor?: string }>(
+    'app.bsky.feed.getAuthorFeed',
+    params,
+  );
+  const posts = body.feed.filter((f) => !f.reason && f.post.author.did === actor).map((f) => summarize(f.post));
+  return { posts, cursor: body.cursor };
+}
+
+/** Normalize a post URI to its DID form, since canvases should not break when a handle changes. */
+export async function canonicalPostUri(uri: string): Promise<string> {
+  const p = parseAtUri(uri);
+  if (!p) throw new Error('Not a post link');
+  const did = await resolveHandle(p.repo);
+  return atUri(did, p.collection, p.rkey);
+}
+
+// Batched hydration: every uri asked for within one tick goes out as one getPosts (25 max).
+let pending = new Map<string, { resolve: (p: PostSummary | null) => void; reject: (e: unknown) => void }[]>();
+let scheduled = false;
+
+export function getPost(uri: string): Promise<PostSummary | null> {
+  return new Promise((resolve, reject) => {
+    const list = pending.get(uri) ?? [];
+    list.push({ resolve, reject });
+    pending.set(uri, list);
+    if (!scheduled) {
+      scheduled = true;
+      queueMicrotask(flush);
+    }
+  });
+}
+
+async function flush() {
+  const batch = pending;
+  pending = new Map();
+  scheduled = false;
+  const uris = [...batch.keys()];
+  for (let i = 0; i < uris.length; i += 25) {
+    const chunk = uris.slice(i, i + 25);
+    const params = new URLSearchParams();
+    for (const u of chunk) params.append('uris', u);
+    try {
+      const body = await appview<{ posts: PostView[] }>('app.bsky.feed.getPosts', params);
+      const byUri = new Map(body.posts.map((p) => [p.uri, summarize(p)]));
+      for (const u of chunk) for (const w of batch.get(u)!) w.resolve(byUri.get(u) ?? null);
+    } catch (err) {
+      for (const u of chunk) for (const w of batch.get(u)!) w.reject(err);
+    }
+  }
+}

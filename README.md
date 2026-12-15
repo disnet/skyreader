@@ -1,3 +1,65 @@
 # epsilon
 
-A visual canvas for thinking, built on atproto.
+A visual canvas for thinking, built on atproto. You arrange things that already live in your account (Bluesky posts, Semble cards and collections, Skyreader saves and highlights) next to your own notes, draw connections between them, and the canvas itself is saved as a record in your own repo.
+
+## Running it
+
+```sh
+npm install
+npm run dev      # http://127.0.0.1:5173 (must be 127.0.0.1, not localhost, for the OAuth loopback client)
+npm test         # model and parsing tests
+npm run check    # svelte-check + tsc
+```
+
+Sign in with your handle. In development the app is an atproto OAuth loopback client, so nothing has to be hosted.
+
+Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a Cloudflare Pages Function (`functions/client-metadata.json.ts`) from the origin it's requested on. Nothing about the address is baked into the build, so production, a custom domain and preview deploys all work as they are.
+
+### Cloudflare Pages
+
+`.github/workflows/deploy.yml` deploys production on every push to `main` (or by hand) and a preview for every PR from this repo, creating the Pages project on its first run. After deploying it checks that `/client-metadata.json` names itself. It needs, once, the secrets `CLOUDFLARE_API_TOKEN` (with Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID`, and optionally a `PAGES_PROJECT` variable (default `epsilon`).
+
+`.github/workflows/ci.yml` runs the type check, tests and build on every PR.
+
+## Using the canvas
+
+- Drag items from the left panel onto the canvas, or click **+** to drop one in the middle of the view.
+- A Semble collection lands as a frame with its cards laid out inside. Dragging a frame carries whatever sits on it.
+- Double-click empty space to write a note; double-click a note (or press Enter) to edit it.
+- Drag the blue dot on a node's right edge onto another node to connect them. Click a connection to select it, double-click to label it.
+- Drag empty space to pan; scroll to pan; pinch or Ctrl/⌘-scroll to zoom. Shift-drag to select several nodes. Delete removes the selection.
+
+## Data
+
+One `com.disnetdev.epsilon.canvas` record per canvas (`lexicons/com/disnetdev/epsilon/canvas.json`). It holds positioned nodes and edges.
+
+Each canvas is either:
+
+- **Private** (the default): stored in your personal epsilon Space, `at:space/{your did}/com.disnetdev.epsilon.space/self`, which epsilon creates the first time it saves one. Only your own session can read it.
+- **Public**: an ordinary record in your repo, readable by anyone.
+
+The lock/globe button in the top bar moves the open canvas between the two. It keeps the same rkey, writes the new copy first and then deletes the old one. Public writes use `swapRecord`; Spaces have no equivalent yet, so private writes are last-write-wins. A node is a free note, or a pointer to a record:
+
+| Node content     | Points at                                                                                 | Read from                                             |
+| ---------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `#recordRef`     | `at://` URI: a Bluesky post, a Semble card or collection, a Margin note                   | Public appview (posts) or the owner's PDS (the rest)  |
+| `#spaceRecordRef`| `at:space/…` URI: a Skyreader save or highlight                                            | Your PDS's `com.atproto.space.getRecord`, your session |
+
+Nodes store addresses only, never copies, so what a node shows is always the record as it is now. For Skyreader items that also means a canvas never leaks the private save it points to: only its address is in the public record.
+
+Edits are written back with `putRecord` after a short debounce, guarded by `swapRecord` so two open tabs can't silently overwrite each other.
+
+## Permissions
+
+Sign-in asks for `atproto repo:com.disnetdev.epsilon.canvas` (public canvases) and `space:com.disnetdev.epsilon.space?skey=self&collection=com.disnetdev.epsilon.canvas&manage=create` (private canvases). If the auth server refuses the space scope, epsilon remembers that, signs in again with the repo scope alone, and every canvas is public.
+
+**Before private canvases work against a real PDS**, the space declaration (`lexicons/com/disnetdev/epsilon/space.json`) has to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. It needs, once: a `_lexicon.epsilon.disnetdev.com` TXT record (`did=<publishing account's DID>`), a `LEXICON_ACCOUNT` repo variable with that DID, and a `LEXICON_APP_PASSWORD` repo secret. After the DNS record exists, run the workflow by hand on main.
+
+The Skyreader tab asks, the first time you open it, for read-only `space:` grants on `app.skyreader.space.saved` and `app.skyreader.space.highlights` (same shape Skyreader itself asks for). Bluesky and Semble data is public, so reading it needs nothing.
+
+## Code map
+
+- `src/lib/atproto/` OAuth session, scopes, client metadata, URI parsing, public identity and record reads, plain XRPC.
+- `src/lib/sources/` one module per data source: `bluesky.ts`, `semble.ts`, `skyreader.ts`.
+- `src/lib/canvas/` the record model (`model.ts`, pure and tested), saving (`store.svelte.ts`), live record lookups (`resolve.svelte.ts`), placement (`insert.ts`) and camera (`view.svelte.ts`).
+- `src/components/` the Svelte UI.

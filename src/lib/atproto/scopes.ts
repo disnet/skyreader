@@ -1,0 +1,67 @@
+/**
+ * What epsilon asks your PDS for.
+ *
+ * Sign-in asks only for the base: your own canvases, public (repo) and
+ * private (your epsilon space). Reading Skyreader's
+ * private Spaces is asked for the first time you open the Skyreader tab, so an
+ * account (or PDS) that never uses Skyreader is never shown a Spaces consent
+ * line, and a PDS that refuses `space:` scopes can't break sign-in.
+ *
+ * Bluesky posts and Semble records are public, so reading them needs no scope.
+ */
+
+import {
+  CANVAS_COLLECTION,
+  CANVAS_SPACE,
+  CANVAS_SPACE_KEY,
+  MARGIN_NOTE,
+  SKYREADER_HIGHLIGHT_META,
+  SKYREADER_HIGHLIGHTS_SPACE,
+  SKYREADER_SAVED,
+  SKYREADER_SAVED_SPACE,
+  SKYREADER_SPACE_KEY,
+} from '../nsid';
+
+/** Public canvases: records in your repo. */
+export const REPO_SCOPES = ['atproto', `repo:${CANVAS_COLLECTION}`];
+
+/**
+ * Private canvases: your personal epsilon space, which epsilon may create
+ * (`manage=create`) and read and write. Needs the published space declaration
+ * (lexicons/com/disnetdev/epsilon/space.json), or the auth server refuses it.
+ */
+export const PRIVATE_CANVAS_SCOPE = `space:${CANVAS_SPACE}?skey=${CANVAS_SPACE_KEY}&collection=${CANVAS_COLLECTION}&manage=create`;
+
+export const BASE_SCOPES = [...REPO_SCOPES, PRIVATE_CANVAS_SCOPE];
+
+/** Read-only grants on Skyreader's saved-space and highlights-space, same shape Skyreader asks for. */
+export const SKYREADER_SCOPES = [
+  `space:${SKYREADER_SAVED_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${SKYREADER_SAVED}&action=read`,
+  `space:${SKYREADER_HIGHLIGHTS_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${MARGIN_NOTE}&collection=${SKYREADER_HIGHLIGHT_META}&action=read`,
+];
+
+/** The ceiling, published in the client metadata: every request must fit inside it. */
+export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES];
+
+export const scopeString = (scopes: string[]) => scopes.join(' ');
+
+/**
+ * Whether a granted scope string covers Skyreader. A PDS may hand back a space
+ * grant reworded (expanded collections, reordered params), so this looks for a
+ * space grant on each space type rather than comparing strings.
+ */
+export function grantsSkyreader(granted: string | undefined): boolean {
+  return hasSpaceGrant(granted, SKYREADER_SAVED_SPACE) && hasSpaceGrant(granted, SKYREADER_HIGHLIGHTS_SPACE);
+}
+
+function hasSpaceGrant(granted: string | undefined, type: string): boolean {
+  if (!granted) return false;
+  return granted
+    .split(/\s+/)
+    .some((p) => p === 'space:*' || p.startsWith('space:*?') || p === `space:${type}` || p.startsWith(`space:${type}?`));
+}
+
+/** Whether the session can keep canvases in your private space. */
+export function grantsPrivateCanvases(granted: string | undefined): boolean {
+  return hasSpaceGrant(granted, CANVAS_SPACE);
+}

@@ -1,0 +1,118 @@
+name: Lexicons
+
+# Publishes lexicons/ to the network as com.atproto.lexicon.schema records in
+# the account that the _lexicon.epsilon.disnetdev.com DNS record names. On a
+# pull request it only lints them and checks the change against what's
+# published; on main (or run by hand on main) it also publishes.
+#
+# Setup, once:
+#   1. DNS: a TXT record `_lexicon.epsilon.disnetdev.com` = "did=<publishing DID>".
+#      Every NSID group needs its own record; today everything is in
+#      com.disnetdev.epsilon.*, so this one covers it.
+#   2. Repo variable LEXICON_ACCOUNT: that DID.
+#   3. Repo secret LEXICON_APP_PASSWORD: an app password for that account.
+#
+# The space declaration (com.disnetdev.epsilon.space) has to be published
+# before OAuth will grant the private-canvas `space:` scope.
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['lexicons/**', '.github/workflows/lexicons.yml']
+  push:
+    branches: [main]
+    paths: ['lexicons/**', '.github/workflows/lexicons.yml']
+  workflow_dispatch:
+
+env:
+  # The goat CLI (github.com/bluesky-social/goat), pinned. GOTOOLCHAIN=auto
+  # fetches whatever Go its go.mod asks for.
+  GOAT_VERSION: v0.2.10
+  GOTOOLCHAIN: auto
+  LEXICON_ACCOUNT: ${{ vars.LEXICON_ACCOUNT }}
+
+jobs:
+  check:
+    name: Lint and breaking-change check
+    runs-on: ubuntu-latest
+    concurrency:
+      group: lexicons-check-${{ github.head_ref || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install goat
+        run: |
+          go install "github.com/bluesky-social/goat@${GOAT_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Lint
+        run: goat lex lint --lint-level warn
+
+      # Compares each record schema with the published one; a change that
+      # breaks evolution rules (a removed field, a narrowed type) fails here.
+      # goat skips space declarations and schemas not yet published.
+      - name: Breaking changes
+        run: goat lex breaking
+
+      # Informational on a PR (goat exits 0 either way); publish refuses
+      # without it.
+      - name: DNS
+        run: goat lex check-dns
+
+  publish:
+    name: Publish
+    needs: check
+    # Main only, a hand-run included: anything else would publish unreviewed
+    # schemas under the account's DID.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: lexicons-publish
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install goat
+        run: |
+          go install "github.com/bluesky-social/goat@${GOAT_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Check the account and secret are set
+        env:
+          GOAT_PASSWORD: ${{ secrets.LEXICON_APP_PASSWORD }}
+        run: |
+          if [ -z "$LEXICON_ACCOUNT" ]; then
+            echo "::error::Set the LEXICON_ACCOUNT repo variable to the DID the _lexicon DNS record names."
+            exit 1
+          fi
+          if [ -z "$GOAT_PASSWORD" ]; then
+            echo "::error::Set the LEXICON_APP_PASSWORD repo secret (an app password for ${LEXICON_ACCOUNT})."
+            exit 1
+          fi
+
+      # goat exits 0 even when a group doesn't resolve, so read its output.
+      # A DNS change doesn't trigger this workflow: re-run it on main by hand.
+      - name: DNS
+        run: |
+          out="$(goat lex check-dns 2>&1)"
+          echo "$out"
+          if grep -q 'did not resolve' <<<"$out"; then
+            echo "::error::A lexicon group has no _lexicon DNS record naming ${LEXICON_ACCOUNT}. Add it, then re-run."
+            exit 1
+          fi
+
+      # New schemas are created and changed ones updated; unchanged ones are left.
+      - name: Publish
+        env:
+          GOAT_USERNAME: ${{ env.LEXICON_ACCOUNT }}
+          GOAT_PASSWORD: ${{ secrets.LEXICON_APP_PASSWORD }}
+        run: goat lex publish --update
+
+      - name: Status
+        run: goat lex status

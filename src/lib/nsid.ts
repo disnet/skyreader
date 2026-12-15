@@ -1,0 +1,30 @@
+/**
+ * Every NSID epsilon reads or writes, in one place.
+ *
+ * epsilon's own namespace is `com.disnetdev.epsilon`. Renaming it is a find and
+ * replace here plus the lexicon folder, as long as nothing has been written yet.
+ */
+
+export const NS = 'com.disnetdev.epsilon';
+export const CANVAS_COLLECTION = `${NS}.canvas`;
+/** The personal space private canvases live in (one per account, key 'self'). */
+export const CANVAS_SPACE = `${NS}.space`;
+export const CANVAS_SPACE_KEY = 'self';
+
+// Bluesky
+export const BSKY_POST = 'app.bsky.feed.post';
+
+// Semble (cosmik.network)
+export const SEMBLE_CARD = 'network.cosmik.card';
+export const SEMBLE_COLLECTION = 'network.cosmik.collection';
+export const SEMBLE_COLLECTION_LINK = 'network.cosmik.collectionLink';
+
+// Margin, which Skyreader uses for highlights
+export const MARGIN_NOTE = 'at.margin.note';
+
+// Skyreader (private data in atproto Spaces)
+export const SKYREADER_SAVED_SPACE = 'app.skyreader.space.saved';
+export const SKYREADER_SAVED = 'app.skyreader.feed.saved';
+export const SKYREADER_HIGHLIGHTS_SPACE = 'app.skyreader.space.highlights';
+export const SKYREADER_HIGHLIGHT_META = 'app.skyreader.highlight.meta';
+export const SKYREADER_SPACE_KEY = 'self';

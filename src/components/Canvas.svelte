@@ -1,0 +1,683 @@
+<script lang="ts">
+  import NodeBody from './NodeBody.svelte';
+  import { edgeAnchor, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import {
+    addEdge,
+    addNode,
+    board,
+    bringToFront,
+    dragGroup,
+    moveNodes,
+    removeEdge,
+    removeNodes,
+    sendToBack,
+    updateEdge,
+    updateNode,
+  } from '../lib/canvas/store.svelte';
+  import { fitTo, toWorld, view, zoomAt } from '../lib/canvas/view.svelte';
+  import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
+
+  let viewport: HTMLDivElement;
+  let editingId = $state<string | null>(null);
+  let selectedEdge = $state<string | null>(null);
+  let editingEdge = $state<string | null>(null);
+  let dropHover = $state(false);
+
+  type Gesture =
+    | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
+    | { kind: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean; clickedId: string; additive: boolean }
+    | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
+    | { kind: 'connect'; from: string; x: number; y: number }
+    | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number };
+  let gesture = $state<Gesture | null>(null);
+
+  const nodes = $derived(board.canvas?.nodes ?? []);
+  // Frames (collections) always sit behind everything else.
+  const ordered = $derived([...nodes.filter((n) => isFrame(n)), ...nodes.filter((n) => !isFrame(n))]);
+  const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
+  const selected = $derived(new Set(board.selected));
+
+  // Fit the camera to a canvas each time a different one is opened.
+  let fittedFor: string | null = null;
+  $effect(() => {
+    const rkey = board.rkey;
+    if (rkey && rkey !== fittedFor && viewport) {
+      fittedFor = rkey;
+      fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[]);
+    }
+  });
+
+  $effect(() => {
+    const ro = new ResizeObserver(() => {
+      const r = viewport.getBoundingClientRect();
+      view.width = r.width;
+      view.height = r.height;
+    });
+    ro.observe(viewport);
+    // Wheel must be non-passive to stop the page from scrolling or zooming.
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = viewport.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) {
+        zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.01));
+      } else {
+        view.x -= e.deltaX;
+        view.y -= e.deltaY;
+      }
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      ro.disconnect();
+      viewport.removeEventListener('wheel', onWheel);
+    };
+  });
+
+  function local(e: { clientX: number; clientY: number }) {
+    const r = viewport.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function nodeAt(world: { x: number; y: number }, except?: string): CanvasNode | undefined {
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const n = ordered[i];
+      if (n.id === except) continue;
+      if (world.x >= n.x && world.x <= n.x + n.w && world.y >= n.y && world.y <= n.y + n.h) return n;
+    }
+  }
+
+  function onBackgroundDown(e: PointerEvent) {
+    if (e.button !== 0 && e.button !== 1) return;
+    viewport.focus();
+    selectedEdge = null;
+    editingEdge = null;
+    const p = local(e);
+    if (e.shiftKey) {
+      const w = toWorld(p.x, p.y);
+      gesture = { kind: 'marquee', x0: w.x, y0: w.y, x1: w.x, y1: w.y };
+    } else {
+      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false };
+    }
+    viewport.setPointerCapture(e.pointerId);
+  }
+
+  function onNodeDown(e: PointerEvent, n: CanvasNode) {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('a, button, textarea, input')) return;
+    e.stopPropagation();
+    viewport.focus();
+    selectedEdge = null;
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
+    const p = local(e);
+    gesture = {
+      kind: 'move',
+      ids: dragGroup(board.selected, isFrame),
+      lastX: p.x,
+      lastY: p.y,
+      moved: false,
+      clickedId: n.id,
+      additive,
+    };
+    viewport.setPointerCapture(e.pointerId);
+  }
+
+  function onResizeDown(e: PointerEvent, n: CanvasNode) {
+    e.stopPropagation();
+    const p = local(e);
+    gesture = { kind: 'resize', id: n.id, startX: p.x, startY: p.y, w: n.w, h: n.h };
+    viewport.setPointerCapture(e.pointerId);
+  }
+
+  function onConnectDown(e: PointerEvent, n: CanvasNode) {
+    e.stopPropagation();
+    const p = local(e);
+    const w = toWorld(p.x, p.y);
+    gesture = { kind: 'connect', from: n.id, x: w.x, y: w.y };
+    viewport.setPointerCapture(e.pointerId);
+  }
+
+  function onMove(e: PointerEvent) {
+    const g = gesture;
+    if (!g) return;
+    const p = local(e);
+    if (g.kind === 'pan') {
+      view.x = g.viewX + (p.x - g.startX);
+      view.y = g.viewY + (p.y - g.startY);
+      if (Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) > 3) g.moved = true;
+    } else if (g.kind === 'move') {
+      const dx = (p.x - g.lastX) / view.zoom;
+      const dy = (p.y - g.lastY) / view.zoom;
+      if (dx || dy) {
+        moveNodes(g.ids, dx, dy);
+        g.moved = true;
+      }
+      g.lastX = p.x;
+      g.lastY = p.y;
+    } else if (g.kind === 'resize') {
+      updateNode(g.id, {
+        w: Math.max(80, g.w + (p.x - g.startX) / view.zoom),
+        h: Math.max(50, g.h + (p.y - g.startY) / view.zoom),
+      });
+    } else if (g.kind === 'connect') {
+      const w = toWorld(p.x, p.y);
+      g.x = w.x;
+      g.y = w.y;
+    } else if (g.kind === 'marquee') {
+      const w = toWorld(p.x, p.y);
+      g.x1 = w.x;
+      g.y1 = w.y;
+    }
+  }
+
+  function onUp() {
+    const g = gesture;
+    gesture = null;
+    if (!g) return;
+    if (g.kind === 'pan' && !g.moved) board.selected = [];
+    else if (g.kind === 'move' && !g.moved && g.additive === false) board.selected = [g.clickedId];
+    else if (g.kind === 'connect') {
+      const target = nodeAt({ x: g.x, y: g.y }, g.from);
+      if (target) addEdge(g.from, target.id);
+    } else if (g.kind === 'marquee') {
+      const x = Math.min(g.x0, g.x1);
+      const y = Math.min(g.y0, g.y1);
+      const w = Math.abs(g.x1 - g.x0);
+      const h = Math.abs(g.y1 - g.y0);
+      board.selected = nodes.filter((n) => n.x >= x && n.y >= y && n.x + n.w <= x + w && n.y + n.h <= y + h).map((n) => n.id);
+    }
+  }
+
+  function onDoubleClick(e: MouseEvent) {
+    const p = local(e);
+    const w = toWorld(p.x, p.y);
+    const hit = nodeAt(w);
+    if (hit) {
+      if (hit.content.$type === NOTE) editingId = hit.id;
+      return;
+    }
+    const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
+    updateNode(n.id, { color: 'yellow' });
+    board.selected = [n.id];
+    editingId = n.id;
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (editingId || editingEdge) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (selectedEdge) {
+        removeEdge(selectedEdge);
+        selectedEdge = null;
+      } else if (board.selected.length) removeNodes(board.selected);
+      e.preventDefault();
+    } else if (e.key === 'Escape') {
+      board.selected = [];
+      selectedEdge = null;
+    } else if (e.key === 'Enter' && board.selected.length === 1) {
+      const n = byId.get(board.selected[0]);
+      if (n?.content.$type === NOTE) {
+        editingId = n.id;
+        e.preventDefault();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
+      board.selected = nodes.map((n) => n.id);
+      e.preventDefault();
+    }
+  }
+
+  function onDragOver(e: DragEvent) {
+    if (e.dataTransfer?.types.includes(DRAG_TYPE)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      dropHover = true;
+    }
+  }
+
+  function onDrop(e: DragEvent) {
+    dropHover = false;
+    const raw = e.dataTransfer?.getData(DRAG_TYPE);
+    if (!raw) return;
+    e.preventDefault();
+    const p = local(e);
+    const w = toWorld(p.x, p.y);
+    const ids = insertPayload(JSON.parse(raw) as Payload, { x: w.x - 40, y: w.y - 20 }, { exact: true });
+    board.selected = ids.slice(0, 1);
+  }
+
+  function edgePath(fromId: string, toId: string) {
+    const a = byId.get(fromId);
+    const b = byId.get(toId);
+    if (!a || !b) return null;
+    const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+    const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const p1 = edgeAnchor(a, cb);
+    const p2 = edgeAnchor(b, ca);
+    return { p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
+  }
+
+  const COLORS: NodeColor[] = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray'];
+  const SWATCH: Record<NodeColor, string> = {
+    yellow: '#fff4b8',
+    blue: '#d9ebff',
+    green: '#daf5dc',
+    pink: '#ffdcea',
+    purple: '#e9defd',
+    gray: '#eef0f3',
+  };
+  const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
+  const toolbarPos = $derived(
+    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 44 } : null,
+  );
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div
+  class="viewport"
+  class:panning={gesture?.kind === 'pan'}
+  class:drop={dropHover}
+  bind:this={viewport}
+  tabindex="0"
+  role="application"
+  aria-label="Canvas"
+  onpointerdown={onBackgroundDown}
+  onpointermove={onMove}
+  onpointerup={onUp}
+  onpointercancel={onUp}
+  ondblclick={onDoubleClick}
+  onkeydown={onKey}
+  ondragover={onDragOver}
+  ondragleave={() => (dropHover = false)}
+  ondrop={onDrop}
+  style:background-size="{24 * view.zoom}px {24 * view.zoom}px"
+  style:background-position="{view.x}px {view.y}px"
+>
+  <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
+    <svg class="edges" width="1" height="1">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+        </marker>
+      </defs>
+      {#each board.canvas?.edges ?? [] as edge (edge.id)}
+        {@const path = edgePath(edge.from, edge.to)}
+        {#if path}
+          <g class="edge" class:selected={selectedEdge === edge.id}>
+            <line
+              class="hit"
+              x1={path.p1.x}
+              y1={path.p1.y}
+              x2={path.p2.x}
+              y2={path.p2.y}
+              role="button"
+              tabindex="-1"
+              aria-label="Connection"
+              onpointerdown={(e) => {
+                e.stopPropagation();
+                viewport.focus();
+                selectedEdge = edge.id;
+                board.selected = [];
+              }}
+              ondblclick={(e) => {
+                e.stopPropagation();
+                editingEdge = edge.id;
+              }}
+            />
+            <line x1={path.p1.x} y1={path.p1.y} x2={path.p2.x} y2={path.p2.y} marker-end="url(#arrow)" />
+            {#if edge.label && editingEdge !== edge.id}
+              <text x={path.mid.x} y={path.mid.y - 6} text-anchor="middle">{edge.label}</text>
+            {/if}
+          </g>
+        {/if}
+      {/each}
+      {#if gesture?.kind === 'connect'}
+        {@const from = byId.get(gesture.from)}
+        {#if from}
+          {@const p1 = edgeAnchor(from, { x: gesture.x, y: gesture.y })}
+          <line class="pending" x1={p1.x} y1={p1.y} x2={gesture.x} y2={gesture.y} marker-end="url(#arrow)" />
+        {/if}
+      {/if}
+    </svg>
+
+    {#each ordered as n (n.id)}
+      {@const frame = isFrame(n)}
+      <div
+        class="node color-{n.color ?? 'none'}"
+        class:frame
+        class:note={n.content.$type === NOTE}
+        class:selected={selected.has(n.id)}
+        style:left="{n.x}px"
+        style:top="{n.y}px"
+        style:width="{n.w}px"
+        style:height="{n.h}px"
+        role="group"
+        onpointerdown={(e) => onNodeDown(e, n)}
+      >
+        <div class="body"><NodeBody node={n} bind:editing={() => editingId === n.id, (v) => (editingId = v ? n.id : null)} /></div>
+        <div
+          class="handle connect"
+          title="Drag to connect"
+          role="presentation"
+          onpointerdown={(e) => onConnectDown(e, n)}
+        ></div>
+        <div class="handle resize" role="presentation" onpointerdown={(e) => onResizeDown(e, n)}></div>
+      </div>
+    {/each}
+
+    {#if gesture?.kind === 'marquee'}
+      <div
+        class="marquee"
+        style:left="{Math.min(gesture.x0, gesture.x1)}px"
+        style:top="{Math.min(gesture.y0, gesture.y1)}px"
+        style:width="{Math.abs(gesture.x1 - gesture.x0)}px"
+        style:height="{Math.abs(gesture.y1 - gesture.y0)}px"
+      ></div>
+    {/if}
+  </div>
+
+  {#if editingEdge}
+    {@const edge = board.canvas?.edges.find((x) => x.id === editingEdge)}
+    {@const path = edge ? edgePath(edge.from, edge.to) : null}
+    {#if edge && path}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        class="edge-label"
+        style:left="{path.mid.x * view.zoom + view.x}px"
+        style:top="{path.mid.y * view.zoom + view.y}px"
+        value={edge.label ?? ''}
+        placeholder="Label"
+        autofocus
+        onpointerdown={(e) => e.stopPropagation()}
+        onkeydown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' || e.key === 'Escape') editingEdge = null;
+        }}
+        oninput={(e) => updateEdge(edge.id, { label: e.currentTarget.value })}
+        onblur={() => (editingEdge = null)}
+      />
+    {/if}
+  {/if}
+
+  {#if single && toolbarPos && !gesture}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="toolbar" style:left="{toolbarPos.x}px" style:top="{Math.max(8, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
+      {#each COLORS as c}
+        <button
+          class="swatch"
+          class:on={single.color === c}
+          style:background={SWATCH[c]}
+          title={c}
+          aria-label="Color {c}"
+          onclick={() => updateNode(single.id, { color: c })}
+        ></button>
+      {/each}
+      <button class="swatch" class:on={!single.color} style:background="var(--paper)" title="No color" aria-label="No color" onclick={() => updateNode(single.id, { color: undefined })}></button>
+      <span class="sep"></span>
+      <button onclick={() => bringToFront(single.id)} title="Bring to front">Front</button>
+      <button onclick={() => sendToBack(single.id)} title="Send to back">Back</button>
+      <button class="danger" onclick={() => removeNodes([single.id])} title="Remove from canvas">Remove</button>
+    </div>
+  {/if}
+
+  {#if selectedEdge}
+    <div class="hint">Connection selected: double-click it to label, Delete to remove.</div>
+  {/if}
+
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class="zoom" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
+    <button onclick={() => zoomAt(view.width / 2, view.height / 2, 1 / 1.2)} aria-label="Zoom out">−</button>
+    <span>{Math.round(view.zoom * 100)}%</span>
+    <button onclick={() => zoomAt(view.width / 2, view.height / 2, 1.2)} aria-label="Zoom in">+</button>
+    <button onclick={() => fitTo($state.snapshot(nodes) as CanvasNode[])}>Fit</button>
+  </div>
+
+  {#if nodes.length === 0}
+    <div class="empty">
+      <p><strong>Empty canvas.</strong></p>
+      <p>Drag posts, cards and saves in from the left, or double-click anywhere to write a note.</p>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .viewport {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    background-color: var(--canvas);
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
+    cursor: default;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+  }
+  .viewport.panning {
+    cursor: grabbing;
+  }
+  .viewport.drop {
+    box-shadow: inset 0 0 0 3px var(--accent-soft);
+  }
+  .world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+  }
+  .edges {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    color: var(--edge);
+  }
+  .edges line {
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  .edges line.hit {
+    stroke: transparent;
+    stroke-width: 14;
+    cursor: pointer;
+    pointer-events: stroke;
+  }
+  .edge.selected {
+    color: var(--accent);
+  }
+  .edges .pending {
+    stroke-dasharray: 6 4;
+    color: var(--accent);
+  }
+  .edges text {
+    font-size: 13px;
+    fill: var(--ink);
+    paint-order: stroke;
+    stroke: var(--canvas);
+    stroke-width: 4px;
+  }
+  .node {
+    position: absolute;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+    cursor: grab;
+  }
+  .node .body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  .node.note .body {
+    overflow: auto;
+  }
+  .node.frame {
+    background: rgb(255 255 255 / 0.35);
+    border: 2px dashed var(--frame);
+    box-shadow: none;
+  }
+  .node.selected {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .color-yellow {
+    background: #fff4b8;
+  }
+  .color-blue {
+    background: #d9ebff;
+  }
+  .color-green {
+    background: #daf5dc;
+  }
+  .color-pink {
+    background: #ffdcea;
+  }
+  .color-purple {
+    background: #e9defd;
+  }
+  .node.frame.color-gray,
+  .color-gray {
+    background: #eef0f3;
+  }
+  .node.frame.color-gray {
+    background: rgb(238 240 243 / 0.7);
+  }
+  .handle {
+    position: absolute;
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+  .node:hover .handle,
+  .node.selected .handle {
+    opacity: 1;
+  }
+  .handle.resize {
+    right: -5px;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    background: var(--paper);
+    border: 2px solid var(--accent);
+    border-radius: 3px;
+    cursor: nwse-resize;
+  }
+  .handle.connect {
+    right: -9px;
+    top: calc(50% - 8px);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 3px solid var(--paper);
+    box-sizing: border-box;
+    cursor: crosshair;
+  }
+  .marquee {
+    position: absolute;
+    border: 1px solid var(--accent);
+    background: rgb(70 110 255 / 0.08);
+  }
+  .toolbar {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+    z-index: 5;
+  }
+  .toolbar button {
+    font: inherit;
+    font-size: 12px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 3px 6px;
+    cursor: pointer;
+  }
+  .toolbar button:hover {
+    border-color: var(--line);
+  }
+  .toolbar .danger {
+    color: var(--danger);
+  }
+  .toolbar .swatch {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+  }
+  .toolbar .swatch.on {
+    border: 2px solid var(--accent);
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--line);
+    margin: 0 2px;
+  }
+  .edge-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font: inherit;
+    font-size: 13px;
+    padding: 3px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 5px;
+    z-index: 6;
+  }
+  .zoom {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px;
+    font-size: 12px;
+  }
+  .zoom span {
+    min-width: 40px;
+    text-align: center;
+  }
+  .zoom button {
+    font: inherit;
+    background: none;
+    border: 0;
+    padding: 3px 8px;
+    cursor: pointer;
+    border-radius: 5px;
+  }
+  .zoom button:hover {
+    background: var(--canvas);
+  }
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: white;
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 6px;
+  }
+  .empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .empty p {
+    margin: 4px;
+  }
+</style>
