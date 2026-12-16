@@ -13,9 +13,11 @@ import {
   ALL_SCOPES,
   BASE_SCOPES,
   grantsPrivateCanvases,
+  grantsSemble,
   grantsSkyreader,
   REPO_SCOPES,
   scopeString,
+  SEMBLE_SCOPES,
   SKYREADER_SCOPES,
 } from './scopes';
 import { PUBLIC_APPVIEW } from './identity';
@@ -29,6 +31,8 @@ type AuthState =
       handle: string;
       session: OAuthSession;
       skyreader: boolean;
+      /** Whether connections can be shared to Semble (asked for on first share). */
+      semble: boolean;
       /** False when the PDS refused the private-canvas space scope: canvases are public only. */
       privateCanvases: boolean;
     };
@@ -75,6 +79,7 @@ async function adopt(session: OAuthSession) {
     handle,
     session,
     skyreader: grantsSkyreader(info?.scope),
+    semble: grantsSemble(info?.scope),
     privateCanvases: grantsPrivateCanvases(info?.scope),
   };
 }
@@ -131,8 +136,18 @@ export async function connectSkyreader() {
   const state = auth.current;
   if (!client || state.status !== 'signedIn') return;
   await client.signIn(state.did, {
-    scope: scopeString([...baseScopes(), ...SKYREADER_SCOPES]),
+    scope: scopeString([...baseScopes(), ...SKYREADER_SCOPES, ...(state.semble ? SEMBLE_SCOPES : [])]),
     state: 'skyreader',
+  });
+}
+
+/** Ask again, adding writing Semble connections to what this session already holds. */
+export async function connectSemble() {
+  const state = auth.current;
+  if (!client || state.status !== 'signedIn') return;
+  await client.signIn(state.did, {
+    scope: scopeString([...baseScopes(), ...(state.skyreader ? SKYREADER_SCOPES : []), ...SEMBLE_SCOPES]),
+    state: 'semble',
   });
 }
 

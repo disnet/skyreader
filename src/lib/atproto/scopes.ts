@@ -8,6 +8,7 @@
  * line, and a PDS that refuses `space:` scopes can't break sign-in.
  *
  * Bluesky posts and Semble records are public, so reading them needs no scope.
+ * Writing Semble connections is asked for the first time you share one.
  */
 
 import {
@@ -15,6 +16,7 @@ import {
   CANVAS_SPACE,
   CANVAS_SPACE_KEY,
   MARGIN_NOTE,
+  SEMBLE_CONNECTION,
   SKYREADER_HIGHLIGHT_META,
   SKYREADER_HIGHLIGHTS_SPACE,
   SKYREADER_SAVED,
@@ -40,8 +42,11 @@ export const SKYREADER_SCOPES = [
   `space:${SKYREADER_HIGHLIGHTS_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${MARGIN_NOTE}&collection=${SKYREADER_HIGHLIGHT_META}&action=read`,
 ];
 
+/** Sharing a connection to Semble: writing network.cosmik.connection records in your repo. */
+export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
+
 /** The ceiling, published in the client metadata: every request must fit inside it. */
-export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES];
+export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES, ...SEMBLE_SCOPES];
 
 export const scopeString = (scopes: string[]) => scopes.join(' ');
 
@@ -59,6 +64,18 @@ function hasSpaceGrant(granted: string | undefined, type: string): boolean {
   return granted
     .split(/\s+/)
     .some((p) => p === 'space:*' || p.startsWith('space:*?') || p === `space:${type}` || p.startsWith(`space:${type}?`));
+}
+
+/** Whether the session can write Semble connections (`repo:*` or a repo grant naming the collection). */
+export function grantsSemble(granted: string | undefined): boolean {
+  if (!granted) return false;
+  return granted.split(/\s+/).some((p) => {
+    if (p === 'repo:*' || p.startsWith('repo:*?')) return true;
+    if (p === `repo:${SEMBLE_CONNECTION}` || p.startsWith(`repo:${SEMBLE_CONNECTION}?`)) return true;
+    // repo?collection=a&collection=b
+    if (!p.startsWith('repo?')) return false;
+    return new URLSearchParams(p.slice(5)).getAll('collection').some((c) => c === SEMBLE_CONNECTION || c === '*');
+  });
 }
 
 /** Whether the session can keep canvases in your private space. */

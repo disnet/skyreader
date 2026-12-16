@@ -21,6 +21,10 @@
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt } from '../lib/canvas/view.svelte';
   import { makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
+  import { CONNECTION_TYPES, edgeText, isDirected } from '../lib/canvas/connectionTypes';
+  import { EDGE_NOTE_MAX } from '../lib/canvas/model';
+  import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
+  import { auth } from '../lib/atproto/auth.svelte';
 
   let viewport: HTMLDivElement;
   let selectedEdge = $state<string | null>(null);
@@ -418,12 +422,20 @@
     removeNodes([id]);
   }
 
-  const LABELS = ['supports', 'contradicts', 'example of', 'leads to', 'questions'];
-  // Suggested labels: the usual ones, then any others already used on this canvas.
-  const labelChoices = $derived([
-    ...LABELS,
-    ...new Set((board.canvas?.edges ?? []).map((e) => e.label?.trim()).filter((l): l is string => !!l && !LABELS.includes(l))),
-  ].slice(0, 10));
+  // Suggested custom labels: the ones already used on this canvas.
+  const labelChoices = $derived(
+    [...new Set((board.canvas?.edges ?? []).map((e) => e.label?.trim()).filter((l): l is string => !!l))].slice(0, 10),
+  );
+
+  function setType(id: string, value: string | undefined) {
+    updateEdge(id, { connectionType: value });
+    syncEdge(id, 'type');
+  }
+
+  // Back from being asked for permission to write to Semble: finish the share that started it.
+  $effect(() => {
+    if (auth.current.status === 'signedIn' && auth.current.semble && board.rkey) resumePendingShare();
+  });
 
   function selectEdge(e: PointerEvent, id: string) {
     e.stopPropagation();
@@ -506,6 +518,7 @@
       {#each board.canvas?.edges ?? [] as edge (edge.id)}
         {@const path = edgePath(edge.from, edge.to)}
         {#if path}
+          {@const text = edgeText(edge)}
           <g class="edge" class:selected={selectedEdge === edge.id}>
             <line
               class="hit"
@@ -522,8 +535,8 @@
                 editingEdge = edge.id;
               }}
             />
-            <line x1={path.p1.x} y1={path.p1.y} x2={path.p2.x} y2={path.p2.y} marker-end="url(#arrow)" />
-            {#if edge.label && editingEdge !== edge.id}
+            <line x1={path.p1.x} y1={path.p1.y} x2={path.p2.x} y2={path.p2.y} marker-end={isDirected(edge) ? 'url(#arrow)' : undefined} />
+            {#if (text || edge.note) && editingEdge !== edge.id}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <text
                 x={path.mid.x}
@@ -533,7 +546,8 @@
                 ondblclick={(e) => {
                   e.stopPropagation();
                   editingEdge = edge.id;
-                }}>{edge.label}</text
+                }}
+                >{#if edge.note}<title>{edge.note}</title>{/if}{text ?? ''}{#if edge.note}<tspan class="note-mark" dx={text ? 4 : 0}>✎</tspan>{/if}</text
               >
             {/if}
           </g>
@@ -635,6 +649,8 @@
     {@const edge = board.canvas?.edges.find((x) => x.id === selectedEdge)}
     {@const path = edge ? edgePath(edge.from, edge.to) : null}
     {#if edge && path}
+      {@const ends = sembleEnds(edge)}
+      {@const share = shareState.get(edge.id)}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
         class="toolbar island edge-bar"
@@ -642,16 +658,47 @@
         style:top="{Math.max(64, path.mid.y * view.zoom + view.y + 18)}px"
         role="toolbar"
         tabindex="-1"
-        aria-label="Connection label"
+        aria-label="Connection"
         onpointerdown={(e) => e.stopPropagation()}
         ondblclick={(e) => e.stopPropagation()}
       >
-        {#each labelChoices as l}
-          <button class="chip" class:on={edge.label === l} onclick={() => updateEdge(edge.id, { label: edge.label === l ? '' : l })}>{l}</button>
-        {/each}
-        <button class="chip" onclick={() => (editingEdge = edge.id)}>Other…</button>
-        <span class="sep"></span>
-        <button class="icon-btn danger" onclick={() => { removeEdge(edge.id); selectedEdge = null; }} title="Remove connection" aria-label="Remove connection"><Icon name="trash" size={16} /></button>
+        <div class="types">
+          {#each CONNECTION_TYPES as t}
+            <button class="chip" class:on={edge.connectionType === t.value} onclick={() => setType(edge.id, edge.connectionType === t.value ? undefined : t.value)}>{t.name}</button>
+          {/each}
+          <button class="chip" class:on={!!edge.label} onclick={() => (editingEdge = edge.id)} title="Your own words, shown instead of the type">{edge.label ? `“${edge.label}”` : 'Label…'}</button>
+        </div>
+        <textarea
+          class="edge-note"
+          rows="2"
+          placeholder="Why are these connected?"
+          maxlength={EDGE_NOTE_MAX}
+          value={edge.note ?? ''}
+          onkeydown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur();
+          }}
+          oninput={(e) => {
+            updateEdge(edge.id, { note: e.currentTarget.value });
+            syncEdge(edge.id, 'note');
+          }}
+        ></textarea>
+        <div class="edge-actions">
+          {#if edge.semble}
+            <span class="shared">Shared to Semble</span>
+            <button class="chip" disabled={share?.state === 'busy'} onclick={() => unshareEdge(edge.id)}>Unshare</button>
+          {:else}
+            <button
+              class="chip"
+              disabled={!ends || share?.state === 'busy' || auth.current.status !== 'signedIn'}
+              title={ends ? 'Publish this connection on Semble. It will be public.' : 'Semble can link web pages, Bluesky posts and Semble cards, not notes or highlights.'}
+              onclick={() => shareEdge(edge.id)}>{share?.state === 'busy' ? 'Sharing…' : 'Share to Semble'}</button
+            >
+          {/if}
+          {#if share?.state === 'error'}<span class="share-error" title={share.message}>Couldn't reach Semble</span>{/if}
+          <span class="grow"></span>
+          <button class="icon-btn danger" onclick={() => { removeEdge(edge.id); selectedEdge = null; }} title={edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'} aria-label="Remove connection"><Icon name="trash" size={16} /></button>
+        </div>
       </div>
     {/if}
   {/if}
@@ -968,9 +1015,55 @@
   }
   .edge-bar {
     transform: translateX(-50%);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 440px;
+    max-width: calc(100vw - 24px);
+    padding: 8px;
+  }
+  .edge-bar .types {
+    display: flex;
     flex-wrap: wrap;
-    max-width: 520px;
-    justify-content: center;
+    gap: 4px;
+  }
+  .edge-note {
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .edge-note:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .edge-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .edge-actions .grow {
+    flex: 1;
+  }
+  .edge-actions .shared {
+    color: var(--ink-soft);
+  }
+  .edge-actions .share-error {
+    color: var(--danger);
+  }
+  .chip:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .edges .note-mark {
+    font-size: 11px;
+    fill: var(--muted);
   }
   .chip {
     font: inherit;

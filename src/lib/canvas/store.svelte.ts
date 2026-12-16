@@ -140,6 +140,8 @@ export async function createCanvas(name: string, visibility: Visibility = defaul
 export async function deleteCanvas(rkey: string, visibility: Visibility) {
   if (board.rkey === rkey) {
     clearTimeout(timer);
+    // Its shared connections leave Semble with it.
+    if (board.canvas) edgeHooks.removed(board.canvas.edges);
     board.canvas = null;
     board.rkey = null;
   }
@@ -404,6 +406,7 @@ export function removeNodes(ids: string[]) {
     }
   }
   c.nodes = c.nodes.filter((n) => !gone.has(n.id));
+  edgeHooks.removed(c.edges.filter((e) => gone.has(e.from) || gone.has(e.to)));
   c.edges = c.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
   board.selected = board.selected.filter((id) => !gone.has(id));
   touch();
@@ -441,12 +444,16 @@ export function updateEdge(id: string, patch: Partial<Omit<CanvasEdge, 'id'>>) {
   const e = canvas().edges.find((x) => x.id === id);
   if (!e) return;
   Object.assign(e, patch);
-  if (patch.label === '') delete e.label;
+  for (const k of ['label', 'connectionType', 'note', 'semble'] as const) if (k in patch && !patch[k]) delete e[k];
   touch();
 }
 
+/** Told when edges leave the canvas, so a shared one can leave Semble too (share.svelte.ts). */
+export const edgeHooks: { removed: (edges: CanvasEdge[]) => void } = { removed: () => {} };
+
 export function removeEdge(id: string) {
   const c = canvas();
+  edgeHooks.removed(c.edges.filter((e) => e.id === id));
   c.edges = c.edges.filter((e) => e.id !== id);
   touch();
 }

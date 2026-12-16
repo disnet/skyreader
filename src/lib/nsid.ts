@@ -18,6 +18,7 @@ export const BSKY_POST = 'app.bsky.feed.post';
 export const SEMBLE_CARD = 'network.cosmik.card';
 export const SEMBLE_COLLECTION = 'network.cosmik.collection';
 export const SEMBLE_COLLECTION_LINK = 'network.cosmik.collectionLink';
+export const SEMBLE_CONNECTION = 'network.cosmik.connection';
 
 // Margin, which Skyreader uses for highlights
 export const MARGIN_NOTE = 'at.margin.note';

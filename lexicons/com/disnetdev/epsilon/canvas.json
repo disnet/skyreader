@@ -64,13 +64,21 @@
     },
     "edge": {
       "type": "object",
-      "description": "A connection drawn from one node to another, optionally labeled with how they relate (\"supports\", \"contradicts\", …).",
+      "description": "A connection drawn from one node to another, optionally typed with how they relate and explained with a note.",
       "required": ["key", "from", "to"],
       "properties": {
         "key": { "type": "string", "maxLength": 64 },
         "from": { "type": "string", "maxLength": 64, "description": "The key of the node it starts at." },
         "to": { "type": "string", "maxLength": 64, "description": "The key of the node it ends at." },
-        "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 }
+        "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64, "description": "Free text shown on the connection instead of its type's name." },
+        "connectionType": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "How the ends relate, using Semble's network.cosmik.connection types.",
+          "knownValues": ["SUPPORTS", "OPPOSES", "ADDRESSES", "LEADS_TO", "EXPLAINER", "SUPPLEMENT", "REFERENCES", "RELATED", "HELPFUL", "SAME_AS"]
+        },
+        "note": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000, "description": "Why the two are connected." },
+        "semble": { "type": "string", "format": "at-uri", "description": "The network.cosmik.connection record this connection was shared to Semble as." }
       }
     }
   }

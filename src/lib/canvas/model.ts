@@ -30,8 +30,17 @@ export interface CanvasEdge {
   id: string;
   from: string;
   to: string;
+  /** Free text, shown instead of the type's name when set. */
   label?: string;
+  /** How the ends relate, from Semble's list (SUPPORTS, OPPOSES, …; see connectionTypes.ts). */
+  connectionType?: string;
+  /** Why they're connected. */
+  note?: string;
+  /** The network.cosmik.connection record this was shared to Semble as. */
+  semble?: string;
 }
+
+export const EDGE_NOTE_MAX = 1000;
 
 export interface CanvasRecord {
   $type: typeof CANVAS_COLLECTION;
@@ -121,7 +130,7 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
   });
   const edges = canvas.edges
     .filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to)
-    .map((e): StoredEdge => (e.label ? { key: e.id, from: e.from, to: e.to, label: e.label } : { key: e.id, from: e.from, to: e.to }));
+    .map(storedEdge);
   return {
     $type: CANVAS_COLLECTION,
     name: canvas.name.trim() || 'Untitled canvas',
@@ -197,6 +206,21 @@ function validContent(c: unknown): boolean {
   }
 }
 
+function storedEdge(e: CanvasEdge): StoredEdge {
+  const out: StoredEdge = { key: e.id, from: e.from, to: e.to };
+  const label = e.label?.trim();
+  if (label) out.label = label;
+  if (e.connectionType) out.connectionType = e.connectionType;
+  const note = e.note?.trim();
+  if (note) out.note = [...note].slice(0, EDGE_NOTE_MAX).join('');
+  if (e.semble) out.semble = e.semble;
+  return out;
+}
+
+const optionalString = (o: Record<string, unknown>, k: string) => {
+  if (o[k] !== undefined && typeof o[k] !== 'string') delete o[k];
+};
+
 /** Read a record off the PDS defensively: anything malformed is dropped, not fatal. */
 export function fromRecord(value: unknown): CanvasRecord {
   const v = (value ?? {}) as { name?: unknown; createdAt?: unknown; updatedAt?: string; nodes?: unknown; edges?: unknown };
@@ -225,6 +249,7 @@ export function fromRecord(value: unknown): CanvasRecord {
   const edges = (Array.isArray(v.edges) ? v.edges.map(withId) : []).filter(
     (e): e is CanvasEdge => !!e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to),
   );
+  for (const e of edges) for (const k of ['label', 'connectionType', 'note', 'semble']) optionalString(e as unknown as Record<string, unknown>, k);
   return {
     $type: CANVAS_COLLECTION,
     name: typeof v.name === 'string' ? v.name : 'Untitled canvas',

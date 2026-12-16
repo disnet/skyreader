@@ -20,7 +20,8 @@ import {
   type CanvasRecord,
 } from './model';
 import { parseAtUri, parseSpaceRecordUri, postUriFromInput } from '../atproto/uri';
-import { grantsSkyreader } from '../atproto/scopes';
+import { grantsSemble, grantsSkyreader } from '../atproto/scopes';
+import { edgeText, isDirected } from './connectionTypes';
 
 const base = (): CanvasRecord => ({
   ...emptyCanvas('Test', new Date('2026-12-15T00:00:00Z')),
@@ -240,5 +241,49 @@ describe('membership', () => {
     const nodes = [g('outer', 0, 0, 800, 600), g('inner', 50, 50, 400, 300), n('a', 60, 60), n('b', 600, 400), n('c', 2000, 0)];
     adoptByPosition(nodes);
     expect(nodes.map((x) => x.parent)).toEqual([undefined, 'outer', 'inner', 'outer', undefined]);
+  });
+});
+
+describe('typed connections', () => {
+  it('stores type, note and Semble address, and drops empty ones', () => {
+    const c = base();
+    c.edges = [
+      { id: 'e1', from: 'a', to: 'b', connectionType: 'SUPPORTS', note: '  because  ', semble: 'at://did:plc:x/network.cosmik.connection/1' },
+      { id: 'e2', from: 'b', to: 'a', label: ' ', note: '' },
+    ];
+    const out = toRecord(c);
+    expect(out.edges[0]).toEqual({
+      key: 'e1',
+      from: 'a',
+      to: 'b',
+      connectionType: 'SUPPORTS',
+      note: 'because',
+      semble: 'at://did:plc:x/network.cosmik.connection/1',
+    });
+    expect(out.edges[1]).toEqual({ key: 'e2', from: 'b', to: 'a' });
+    const back = fromRecord(out);
+    expect(back.edges[0]).toMatchObject({ id: 'e1', connectionType: 'SUPPORTS', note: 'because' });
+  });
+
+  it('drops malformed fields on read', () => {
+    const c = fromRecord({ ...toRecord(base()), edges: [{ key: 'e', from: 'a', to: 'b', note: 5, connectionType: {} }] });
+    expect(c.edges[0]).toEqual({ id: 'e', from: 'a', to: 'b' });
+  });
+
+  it('names and directs edges by type', () => {
+    expect(edgeText({ connectionType: 'LEADS_TO' })).toBe('Leads to');
+    expect(edgeText({ connectionType: 'LEADS_TO', label: 'causes' })).toBe('causes');
+    expect(edgeText({ connectionType: 'MYSTERY' })).toBeUndefined();
+    expect(isDirected({ connectionType: 'RELATED' })).toBe(false);
+    expect(isDirected({ connectionType: 'SUPPORTS' })).toBe(true);
+    expect(isDirected({})).toBe(true);
+  });
+
+  it('knows when Semble connections may be written', () => {
+    expect(grantsSemble('atproto repo:com.disnetdev.epsilon.canvas')).toBe(false);
+    expect(grantsSemble('atproto repo:network.cosmik.connection')).toBe(true);
+    expect(grantsSemble('atproto repo:network.cosmik.connection?action=create')).toBe(true);
+    expect(grantsSemble('atproto repo?collection=a.b.c&collection=network.cosmik.connection')).toBe(true);
+    expect(grantsSemble('atproto repo:*')).toBe(true);
   });
 });
