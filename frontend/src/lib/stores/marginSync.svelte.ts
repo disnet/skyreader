@@ -1,6 +1,7 @@
 // What the reader can be told about the Margin highlight sync: whether a poll is
-// out, when one last finished, whether it was partial, and whether it stopped
-// because the Margin grant lapsed. The poll itself runs silently app-wide (see
+// out, when one last finished, whether it was partial, and whether edits and
+// deletes made here can reach Margin yet (the read needs no permission; writing
+// back does). The poll itself runs silently app-wide (see
 // services/marginHighlightImport.ts); this is what lets /highlights and Settings
 // say it is happening at all.
 //
@@ -36,7 +37,21 @@ function writeStored(did: string, at: number): void {
 
 let syncing = $state(false);
 let truncated = $state(false);
-let lapsed = $state(false);
+const WRITABLE_KEY = 'skyreader-margin-writable';
+
+function readWritable(): boolean | null {
+  try {
+    const raw = localStorage.getItem(WRITABLE_KEY);
+    return raw === 'true' ? true : raw === 'false' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+// Remembered across loads, so a reader who hasn't allowed Margin access isn't
+// asked again by a queued write on every launch, and a delete is refused up
+// front before the first listing of the session lands. The listing corrects it.
+let writable = $state<boolean | null>(readWritable());
 let failed = $state(false);
 let syncedAt = $state<{ did: string; at: number } | null>(null);
 
@@ -51,9 +66,13 @@ export const marginSyncStore = {
   get failed() {
     return failed;
   },
-  /** The Margin grant lapsed and the sync switched itself off. */
-  get lapsed() {
-    return lapsed;
+  /**
+   * Whether the session can write to Margin, as the last listing said: false
+   * means edits and deletes of Margin highlights wait until the reader allows
+   * Margin access. Null until a listing has answered (or from an older backend).
+   */
+  get writable() {
+    return writable;
   },
   /** When a poll last finished for this account on this device, or null. */
   lastSyncedAt(did: string | null | undefined): number | null {
@@ -73,31 +92,38 @@ export const marginSyncStore = {
     failed = options.failed ?? false;
     if (!result) return;
     truncated = result.truncated;
-    lapsed = false;
     if (did) {
       const at = Date.now();
       syncedAt = { did, at };
       writeStored(did, at);
     }
   },
-  markLapsed() {
-    syncing = false;
-    failed = false;
-    lapsed = true;
-  },
-  /** The reader turned it back on, or off: the lapse is no longer news. */
-  clearLapsed() {
-    lapsed = false;
-  },
-  /** Turned off: nothing is partial any more. */
-  clearTruncated() {
-    truncated = false;
+  /** What the latest listing, or a refused write, said about the grant. */
+  setWritable(value: boolean) {
+    const regained = writable === false && value;
+    writable = value;
+    try {
+      localStorage.setItem(WRITABLE_KEY, String(value));
+    } catch {
+      // Storage blocked: it just won't outlive this page.
+    }
+    // Margin writes held for want of the grant can go now (a grant made in
+    // another tab, say). Dynamic: the sync store imports the queue, which
+    // imports this.
+    if (regained) {
+      void import('$lib/stores/sync.svelte').then(({ syncStore }) => syncStore.triggerSync());
+    }
   },
   /** Test seam: forget everything but the stored time. */
   reset() {
     syncing = false;
     truncated = false;
-    lapsed = false;
+    writable = null;
     failed = false;
+    try {
+      localStorage.removeItem(WRITABLE_KEY);
+    } catch {
+      // Nothing stored, then.
+    }
   },
 };

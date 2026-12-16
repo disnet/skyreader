@@ -1066,11 +1066,12 @@ export async function handleListMarginCollections(request: Request, env: Env): P
 //
 // Skyreader has always pushed highlights out as at.margin.note records; this is
 // the only path that reads the user's own notes back, so the review deck can
-// cover everything they've highlighted across the Atmosphere. The read itself is
-// public XRPC against their own repo (same auth-free primitive the backed-saves
-// snapshot uses), but it is still gated on the margin scopes: without them a
-// note edit on an imported highlight would queue a PDS write the session can't
-// perform, which is a worse state than not importing at all.
+// cover everything they've highlighted across the Atmosphere. The notes are
+// public, and the read is public XRPC against their own repo (same auth-free
+// primitive the backed-saves snapshot uses), so it needs no Margin scope and runs
+// for every reader. Writing back (a note edited or a highlight deleted here) does
+// need the scopes; the response says whether the session holds them, and the
+// client holds those writes until the reader allows Margin access.
 //
 // at.margin.note is a third-party lexicon that has already changed shape once,
 // so every field is parsed defensively — one malformed record is skipped, never
@@ -1257,7 +1258,7 @@ async function matchNotesToSaves(
 /**
  * GET /api/integrations/margin/highlights — the user's own at.margin.note
  * highlights, matched against their saves, plus the rkey of every note record
- * listed. The client turns the highlights into normal Skyreader highlights and
+ * listed. Needs no Margin scope: the notes are public. The client turns the highlights into normal Skyreader highlights and
  * uses the rkeys to notice ones deleted on Margin (see
  * services/marginHighlightImport.ts).
  */
@@ -1269,9 +1270,6 @@ export async function handleListMarginHighlights(request: Request, env: Env): Pr
       headers: { 'Content-Type': 'application/json' },
     });
   }
-
-  const checkResult = checkIntegrationScopes(session, 'margin');
-  if (checkResult) return checkResult;
 
   const pds = (await resolvePdsUrl(session.did)) || session.pdsUrl;
   if (!pds) {
@@ -1320,7 +1318,11 @@ export async function handleListMarginHighlights(request: Request, env: Env): Pr
     .map((record) => record.uri.split('/').pop())
     .filter((rkey): rkey is string => Boolean(rkey));
 
-  return new Response(JSON.stringify({ notes, truncated, rkeys, did: session.did, listedAt }), {
-    headers: { 'Content-Type': 'application/json' },
-  });
+  // Whether edits and deletes made here can reach Margin yet.
+  const writable = hasIntegrationScopes(session, 'margin');
+
+  return new Response(
+    JSON.stringify({ notes, truncated, rkeys, did: session.did, listedAt, writable }),
+    { headers: { 'Content-Type': 'application/json' } }
+  );
 }

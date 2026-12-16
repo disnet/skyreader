@@ -39,8 +39,8 @@ export interface MarginImportGroup {
 /**
  * What one call to the import actually did.
  *
- * A single `null` used to stand for "off", "offline", "polled recently", "the
- * grant lapsed" and "the request failed" alike, so every surface had to guess —
+ * A single `null` used to stand for "offline", "polled recently" and "the
+ * request failed" alike, so every surface had to guess —
  * and the settings toggle guessed wrong, telling a reader whose Margin grant had
  * expired that Skyreader couldn't reach the network. Naming the outcomes lets
  * each surface say the true thing, or stay quiet.
@@ -57,9 +57,7 @@ export type MarginImportOutcome =
       unpublished: number;
       truncated: boolean;
     }
-  | { status: 'skipped'; reason: 'disabled' | 'offline' | 'throttled' | 'stores-loading' }
-  /** The Margin grant is gone; the import switched itself off. */
-  | { status: 'scope-expired' }
+  | { status: 'skipped'; reason: 'offline' | 'throttled' | 'stores-loading' }
   | { status: 'failed' };
 
 /** Where one locally-held highlight lives, for the re-key pass below. */

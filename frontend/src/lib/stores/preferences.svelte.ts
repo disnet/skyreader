@@ -132,9 +132,6 @@ interface PreferencesState {
   communityHighlightsConfigured: boolean;
   // How many highlights one review session serves up.
   highlightReviewCount: HighlightReviewCount;
-  // Pull the reader's own Margin highlights into Skyreader. Device-local: once
-  // one device imports, the highlights sync everywhere as normal label rows.
-  marginHighlightImport: boolean;
   // Light/dark: follow the OS, or pin one. Device-local, and read by app.html's
   // pre-paint script straight out of this blob — keep the key name.
   colorScheme: ColorScheme;
@@ -194,7 +191,6 @@ function createPreferencesStore() {
     communityHighlights: true,
     communityHighlightsConfigured: false,
     highlightReviewCount: HIGHLIGHT_REVIEW_COUNT_DEFAULT,
-    marginHighlightImport: false,
     colorScheme: 'system',
     contentLabels: {},
     unreadCounts: null,
@@ -276,9 +272,6 @@ function createPreferencesStore() {
         }
         if (HIGHLIGHT_REVIEW_COUNT_OPTIONS.includes(parsed.highlightReviewCount)) {
           state.highlightReviewCount = parsed.highlightReviewCount;
-        }
-        if (typeof parsed.marginHighlightImport === 'boolean') {
-          state.marginHighlightImport = parsed.marginHighlightImport;
         }
         state.colorScheme = coerceColorScheme(parsed.colorScheme);
         state.contentLabels = coerceContentLabelPreferences(parsed.contentLabels);
@@ -508,11 +501,6 @@ function createPreferencesStore() {
     save();
   }
 
-  function setMarginHighlightImport(enabled: boolean) {
-    state.marginHighlightImport = enabled;
-    save();
-  }
-
   // Bumped by each local change, so a server read that started before it can't undo it.
   let contentLabelsGeneration = 0;
 
@@ -693,9 +681,6 @@ function createPreferencesStore() {
     get highlightReviewCount() {
       return state.highlightReviewCount;
     },
-    get marginHighlightImport() {
-      return state.marginHighlightImport;
-    },
     get askAgent() {
       return state.askAgent;
     },
@@ -721,7 +706,6 @@ function createPreferencesStore() {
       return state.unreadCounts ?? true;
     },
     setHighlightReviewCount,
-    setMarginHighlightImport,
     setAskAgent,
     setAskAgentCustomUrl,
     confirmLinkblogShare,

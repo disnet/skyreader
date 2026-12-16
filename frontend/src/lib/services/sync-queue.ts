@@ -1,7 +1,8 @@
 import { db, type SyncQueueEntry } from './db';
-import { api, ApiError, RateLimitError } from './api';
+import { api, ApiError, RateLimitError, ScopeUpgradeError } from './api';
 import { toUnifiedReadItem } from './readSync';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
+import { marginSyncStore } from '$lib/stores/marginSync.svelte';
 import type {
   MagazineItemSnapshot,
   MagazineParams,
@@ -421,6 +422,11 @@ class SyncQueue {
       // (a Margin or Semble write is the reader's one PDS budget).
       const limitedUntil = new Map<string, number>();
       for (const item of individualItems) {
+        // A Margin write waits, pending, while the session can't make it: the
+        // reader allows Margin access and it goes, rather than failing for good
+        // (a delete that never landed would let the next poll bring the
+        // highlight back). Asking again each pass would only re-raise the prompt.
+        if (marginSyncStore.writable === false && isMarginNoteEntry(item)) continue;
         const until = limitedUntil.get(item.collection);
         if (until !== undefined) {
           await db.syncQueue.update(item.id!, { retryAt: until });
@@ -434,6 +440,11 @@ class SyncQueue {
           processed++;
         } catch (e) {
           const error = e as Error;
+          if (error instanceof ScopeUpgradeError && isMarginNoteEntry(item)) {
+            await db.syncQueue.update(item.id!, { status: 'pending' });
+            marginSyncStore.setWritable(false);
+            continue;
+          }
           console.error(`Sync queue error for ${item.collection}/${item.key}:`, error);
           const retryAt = rateLimitRetryAt(error);
           const result = await this.handleItemError(item, error, retryAt);
@@ -1028,6 +1039,29 @@ class SyncQueue {
     return ids;
   }
 
+  /**
+   * The rkeys of Margin notes with a delete still to send (queued, in flight, or
+   * waiting for the reader to allow Margin access). The Margin sync must not
+   * import these again: the reader removed them here.
+   */
+  async pendingMarginNoteDeleteRkeys(): Promise<Set<string>> {
+    const rkeys = new Set<string>();
+    const entries = await db.syncQueue.where('collection').equals('integration').toArray();
+    for (const entry of entries) {
+      if (entry.operation !== 'delete') continue;
+      // Held: another account's. Failed for good: the note still stands on
+      // Margin, so it may come back.
+      if (entry.status === 'held' || entry.status === 'failed') continue;
+      try {
+        const payload = JSON.parse(entry.payload) as { kind?: unknown; rkey?: unknown };
+        if (payload.kind === 'note' && typeof payload.rkey === 'string') rkeys.add(payload.rkey);
+      } catch {
+        // A payload we can't read can't name a note.
+      }
+    }
+    return rkeys;
+  }
+
   async getPendingCount(): Promise<number> {
     return db.syncQueue.where('status').equals('pending').count();
   }
@@ -1093,3 +1127,17 @@ class SyncQueue {
 }
 
 export const syncQueue = new SyncQueue();
+
+/**
+ * A queued change to one of the reader's existing Margin notes (an edit or a
+ * delete), which needs the Margin scopes. A publish isn't held: refused, it
+ * fails as before rather than reading "On Margin" while nothing is public.
+ */
+function isMarginNoteEntry(entry: SyncQueueEntry): boolean {
+  if (entry.collection !== 'integration' || entry.operation === 'create') return false;
+  try {
+    return (JSON.parse(entry.payload) as { kind?: unknown }).kind === 'note';
+  } catch {
+    return false;
+  }
+}

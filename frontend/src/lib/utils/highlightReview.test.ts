@@ -228,9 +228,6 @@ describe('shouldRedealAfterImport', () => {
     expect(shouldRedealAfterImport({ status: 'failed' }, { index: 0, interacted: false })).toBe(
       false
     );
-    expect(
-      shouldRedealAfterImport({ status: 'scope-expired' }, { index: 0, interacted: false })
-    ).toBe(false);
     expect(shouldRedealAfterImport(brought(0), { index: 0, interacted: false })).toBe(false);
   });
 

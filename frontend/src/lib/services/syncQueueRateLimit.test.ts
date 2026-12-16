@@ -62,7 +62,11 @@ class RateLimitError extends Error {
   }
 }
 const api = { deleteMarginNote: vi.fn() };
-vi.mock('./api', () => ({ api, ApiError, RateLimitError }));
+class ScopeUpgradeError extends Error {}
+vi.mock('./api', () => ({ api, ApiError, RateLimitError, ScopeUpgradeError }));
+vi.mock('$lib/stores/marginSync.svelte', () => ({
+  marginSyncStore: { writable: null, setWritable: vi.fn() },
+}));
 vi.mock('$lib/stores/marginPublishQueue.svelte', () => ({
   marginPublishQueue: { add: vi.fn(), delete: vi.fn(), has: vi.fn() },
 }));

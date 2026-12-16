@@ -5,6 +5,7 @@ import { syncStore } from '$lib/stores/sync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
+import { marginSyncStore } from '$lib/stores/marginSync.svelte';
 import type { Highlight } from '$lib/types';
 
 // Shared Margin (at.margin.note) sync for highlights. Used both by the in-reader
@@ -143,6 +144,22 @@ export async function saveHighlightToMargin(
   }
 }
 
+/**
+ * Deleting a highlight that's on Margin, or making it private, deletes the
+ * Margin note, which needs the Margin grant. Without it, refuse before changing
+ * anything here and ask for it: a delete held on this device alone would let
+ * every other device's Margin sync bring the highlight straight back. True
+ * when the change must not go ahead. Unknown (never listed yet) lets it try.
+ */
+export function marginRemovalBlocked(highlights: readonly Highlight[]): boolean {
+  if (marginSyncStore.writable !== false) return false;
+  if (!highlights.some((highlight) => !!highlight.marginRkey)) return false;
+  const prompt = permissionToast({}, 'margin');
+  const id = toastStore.add(prompt.message);
+  toastStore.update(id, 'error', prompt.message, prompt.action);
+  return true;
+}
+
 /** Public on Margin, or about to be (a publish queued offline counts). */
 export function isHighlightOnMargin(highlight: Highlight): boolean {
   return !!highlight.marginUri || marginPublishQueue.has(highlight.id);
@@ -183,6 +200,7 @@ export function setHighlightsMarginVisibility(
         if (makePublic) {
           if (!(await saveHighlightToMargin(itemKey, hl, source, title, { quiet: true }))) break;
         } else {
+          if (marginRemovalBlocked([hl])) break;
           if (hl.marginUri) await itemLabelsStore.setHighlightMargin(itemKey, id, null);
           await removeHighlightFromMargin(itemKey, hl);
         }
@@ -228,7 +246,10 @@ export async function removeHighlightFromMargin(
   try {
     await api.deleteMarginNote(highlight.marginRkey);
   } catch (err) {
-    console.error('Failed to delete Margin note, queueing:', err);
+    // Without the Margin grant the api has already asked for it; the delete
+    // waits in the queue until it's given.
+    if (err instanceof ScopeUpgradeError) marginSyncStore.setWritable(false);
+    else console.error('Failed to delete Margin note, queueing:', err);
     const retryAt = rateLimitRetryAt(err);
     await syncQueue.enqueue(
       'delete',
@@ -293,7 +314,9 @@ export async function updateHighlightNoteOnMargin(
       await unlinkDeletedMarginNote(itemKey, highlight.id, highlight.marginRkey);
       return true;
     }
-    console.error('Failed to update Margin note, queueing:', err);
+    // As for a delete: asked for already, and held in the queue until granted.
+    if (err instanceof ScopeUpgradeError) marginSyncStore.setWritable(false);
+    else console.error('Failed to update Margin note, queueing:', err);
     const retryAt = rateLimitRetryAt(err);
     await syncQueue.enqueue(
       'update',
@@ -333,9 +356,12 @@ export async function unlinkDeletedMarginNote(
 
 /**
  * Remove a highlight entirely: delete its Margin note (if synced) and drop the
- * local record.
+ * local record. False, with nothing changed, when that needs a Margin grant the
+ * reader hasn't given.
  */
-export async function deleteHighlight(itemKey: string, highlight: Highlight): Promise<void> {
+export async function deleteHighlight(itemKey: string, highlight: Highlight): Promise<boolean> {
+  if (marginRemovalBlocked([highlight])) return false;
   await removeHighlightFromMargin(itemKey, highlight);
   await itemLabelsStore.removeHighlight(itemKey, highlight.id);
+  return true;
 }

@@ -34,6 +34,7 @@
   import {
     saveHighlightToMargin,
     deleteHighlight,
+    marginRemovalBlocked,
     updateHighlightNoteOnMargin,
   } from '$lib/services/marginHighlights';
   import { maybeImportMarginHighlights } from '$lib/services/marginHighlightImport';
@@ -849,6 +850,8 @@
     // import can finish while that request is in flight and must not redeal the
     // card the reader just confirmed removing.
     interacted = true;
+    // Refused (Margin access still to allow), the card stays where it is.
+    if (marginRemovalBlocked([highlight])) return;
     void deleteHighlight(entry.itemKey, highlight);
     // Drop the card without stamping it reviewed — it no longer exists.
     if (deck) deck = deck.filter((card) => card.highlight.id !== entry.highlight.id);
