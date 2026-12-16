@@ -1,10 +1,11 @@
 /** A short text description of a node, for search. */
 
 import { highlightComment, highlightPassage } from '../sources/skyreader';
-import { GROUP, NOTE, type CanvasNode } from './model';
+import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
+import { board } from './store.svelte';
 import { resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'record';
 
 export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: string } {
   if (n.content.$type === NOTE) {
@@ -12,6 +13,10 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
     return { kind: 'note', title: text || 'Empty note', sub: 'Note' };
   }
   if (n.content.$type === GROUP) return { kind: 'group', title: n.content.label?.trim() || 'Untitled group', sub: 'Group' };
+  if (n.content.$type === CANVAS_REF) {
+    const rkey = n.content.rkey;
+    return { kind: 'canvas', title: board.list.find((c) => c.rkey === rkey)?.name ?? 'Canvas', sub: 'Canvas' };
+  }
   const r = resolved(n.content.uri);
   if (r.state !== 'ok') return { kind: 'record', title: r.state === 'loading' ? 'Loading…' : 'Couldn’t load', sub: n.content.uri };
   const v = r.view;

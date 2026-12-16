@@ -31,7 +31,7 @@
         "h": { "type": "integer", "minimum": 30 },
         "parent": { "type": "string", "maxLength": 64, "description": "The key of the group or frame this node belongs to. It moves with that node. Membership is only what is stored here, not where the node happens to sit." },
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
-        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group"] }
+        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef"] }
       }
     },
     "note": {
@@ -44,6 +44,14 @@
       "type": "object",
       "description": "A titled region of the canvas. Nodes whose centre sits inside it belong to it and move with it.",
       "properties": { "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 } }
+    },
+    "canvasRef": {
+      "type": "object",
+      "description": "Another canvas of the same account, drawn as a card you open to go inside it. It is named by record key because a canvas keeps its key when it moves between the owner's private space and their repo; a private one stays readable only by its owner.",
+      "required": ["rkey"],
+      "properties": {
+        "rkey": { "type": "string", "format": "record-key", "maxLength": 512 }
+      }
     },
     "recordRef": {
       "type": "object",

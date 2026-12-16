@@ -3,7 +3,7 @@
   import type { CanvasNode } from '../lib/canvas/model';
   import { board } from '../lib/canvas/store.svelte';
   import { fitTo, flyTo, view, zoomBy } from '../lib/canvas/view.svelte';
-  import { makeGroup, newNoteAtCenter, setLibraryOpen, ui } from '../lib/ui.svelte';
+  import { makeCanvas, makeGroup, newNoteAtCenter, setLibraryOpen, ui } from '../lib/ui.svelte';
 
   // Clicking these shouldn't take focus from the canvas, whose keys act on the selection.
   function keepFocus(e: MouseEvent) {
@@ -36,6 +36,10 @@
   <button class="icon-btn" onclick={makeGroup} disabled={!board.canvas} title="Group (G): around the selection, or an empty one">
     <Icon name="group" />
     <span class="label">Group</span>
+  </button>
+  <button class="icon-btn" onclick={makeCanvas} disabled={!board.canvas} title="Canvas: move the selection into a new canvas inside this one, or start an empty one">
+    <Icon name="canvas" />
+    <span class="label">Canvas</span>
   </button>
   <button class="icon-btn" onclick={() => (ui.searchOpen = true)} title="Search (/ or ⌘K)">
     <Icon name="search" />

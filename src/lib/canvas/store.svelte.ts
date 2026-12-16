@@ -37,6 +37,13 @@ export interface CanvasListing {
   nodeCount: number;
 }
 
+/** A canvas you came from, on the way into the one that's open. */
+export interface Crumb {
+  rkey: string;
+  visibility: Visibility;
+  name: string;
+}
+
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'error';
 
 export const board = $state<{
@@ -51,6 +58,8 @@ export const board = $state<{
   status: SaveStatus;
   error: string | null;
   selected: string[];
+  /** The canvases above this one, outermost first, when it was opened from a card on them. */
+  trail: Crumb[];
 }>({
   list: [],
   listLoaded: false,
@@ -62,7 +71,11 @@ export const board = $state<{
   status: 'idle',
   error: null,
   selected: [],
+  trail: [],
 });
+
+/** Told when a canvas is closed, with what it held last, so a card for it can show it without fetching. */
+export const canvasHooks: { left: (rkey: string, canvas: CanvasRecord) => void } = { left: () => {} };
 
 const LAST_KEY = 'epsilon:lastCanvas';
 
@@ -99,9 +112,20 @@ export async function loadCanvasList() {
   return out;
 }
 
-export async function openCanvas(rkey: string, visibility: Visibility) {
+/** Open a canvas. `trail` is the way in, when it was opened from a card; opened any other way it starts afresh. */
+let opening = 0;
+
+export async function openCanvas(rkey: string, visibility: Visibility, trail: Crumb[] = []) {
+  const mine = ++opening;
   await flushSave();
   const res = await storage[visibility].get(requireSession(), rkey);
+  // Another canvas was asked for meanwhile: that one wins.
+  if (mine !== opening) return;
+  // Edits made while it loaded go out before the canvas they were made on closes.
+  await flushSave();
+  if (mine !== opening) return;
+  if (board.rkey && board.canvas) canvasHooks.left(board.rkey, $state.snapshot(board.canvas) as CanvasRecord);
+  board.trail = trail;
   board.rkey = rkey;
   board.visibility = visibility;
   board.canvas = fromRecord(res.value);
@@ -122,12 +146,24 @@ export async function openLastOrFirst() {
   else await createCanvas('My first canvas');
 }
 
-export async function createCanvas(name: string, visibility: Visibility = defaultVisibility()) {
-  await flushSave();
+/** Write a new canvas and list it, without opening it. */
+export async function writeNewCanvas(
+  name: string,
+  visibility: Visibility = defaultVisibility(),
+  content: Pick<CanvasRecord, 'nodes' | 'edges'> = { nodes: [], edges: [] },
+) {
   const rkey = TID.nextStr();
-  const record = toRecord(emptyCanvas(name));
+  const record = toRecord({ ...emptyCanvas(name), ...content });
   const cid = await storage[visibility].put(requireSession(), rkey, record, null);
   board.list = [listing(rkey, visibility, record), ...board.list];
+  return { rkey, record, cid, visibility };
+}
+
+export async function createCanvas(name: string, visibility: Visibility = defaultVisibility(), trail: Crumb[] = []) {
+  await flushSave();
+  const { rkey, record, cid } = await writeNewCanvas(name, visibility);
+  if (board.rkey && board.canvas) canvasHooks.left(board.rkey, $state.snapshot(board.canvas) as CanvasRecord);
+  board.trail = trail;
   board.rkey = rkey;
   board.visibility = visibility;
   board.canvas = fromRecord(record);
@@ -145,6 +181,7 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
     board.canvas = null;
     board.rkey = null;
   }
+  board.trail = board.trail.filter((c) => c.rkey !== rkey);
   await storage[visibility].delete(requireSession(), rkey);
   board.list = board.list.filter((c) => !(c.rkey === rkey && c.visibility === visibility));
 }
@@ -236,7 +273,7 @@ export async function flushSave() {
 export async function reloadCanvas() {
   if (board.rkey) {
     board.status = 'idle';
-    await openCanvas(board.rkey, board.visibility);
+    await openCanvas(board.rkey, board.visibility, $state.snapshot(board.trail) as Crumb[]);
   }
 }
 
@@ -387,6 +424,16 @@ export function groupNodes(ids: string[], at?: { x: number; y: number }): Canvas
   return node;
 }
 
+/** Swap in a canvas's nodes and connections wholesale, as after lifting some out into another canvas. */
+export function replaceContents(nodes: CanvasNode[], edges: CanvasEdge[]) {
+  const c = canvas();
+  c.nodes = nodes;
+  c.edges = edges;
+  const ids = new Set(nodes.map((n) => n.id));
+  board.selected = board.selected.filter((id) => ids.has(id));
+  touch();
+}
+
 export function removeNodes(ids: string[]) {
   const gone = new Set(ids);
   const c = canvas();
@@ -456,4 +503,10 @@ export function removeEdge(id: string) {
   edgeHooks.removed(c.edges.filter((e) => e.id === id));
   c.edges = c.edges.filter((e) => e.id !== id);
   touch();
+}
+
+/** Write any pending edits, and fail if they can't be written (a conflict, or a save that keeps failing). */
+export async function ensureSaved() {
+  await flushSave();
+  if (board.status === 'conflict' || board.status === 'error') throw new Error(board.error ?? 'This canvas has changes that aren’t saved yet.');
 }

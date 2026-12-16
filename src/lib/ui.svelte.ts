@@ -4,6 +4,7 @@ import { freeSpot } from './canvas/insert';
 import { note } from './canvas/model';
 import { addNode, board, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
 import { viewCenter } from './canvas/view.svelte';
+import { liftSelection, newCanvasInside } from './canvas/nested.svelte';
 
 const LIBRARY_KEY = 'epsilon:libraryOpen';
 
@@ -22,6 +23,10 @@ export const ui = $state({
   searchOpen: false,
   /** The note whose text is being edited. */
   editing: null as string | null,
+  /** Set when a canvas was just made, so the top bar puts the cursor in its name. */
+  nameCanvas: false,
+  /** Why the last canvas action failed, shown until the next one. */
+  canvasError: null as string | null,
 });
 
 export function setLibraryOpen(open: boolean) {
@@ -61,4 +66,28 @@ export function makeGroup() {
   if (!g) return;
   board.selected = [g.id];
   ui.editing = g.id;
+}
+
+/**
+ * Canvas: move the selection into a new canvas, leaving its card here; or,
+ * with nothing selected, start an empty canvas inside this one and go in to name it.
+ */
+let making = false;
+
+export async function makeCanvas() {
+  if (!board.canvas || making) return;
+  making = true;
+  ui.canvasError = null;
+  try {
+    if (board.selected.length) await liftSelection();
+    else {
+      await newCanvasInside();
+      ui.nameCanvas = true;
+    }
+  } catch (err) {
+    console.error(err);
+    ui.canvasError = `Couldn’t make the canvas: ${err instanceof Error ? err.message : err}`;
+  } finally {
+    making = false;
+  }
 }

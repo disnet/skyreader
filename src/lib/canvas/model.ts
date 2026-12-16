@@ -12,7 +12,8 @@ export type NodeContent =
   | { $type: `${typeof NS}.canvas#note`; text: string }
   | { $type: `${typeof NS}.canvas#recordRef`; uri: string; cid?: string }
   | { $type: `${typeof NS}.canvas#spaceRecordRef`; uri: string }
-  | { $type: `${typeof NS}.canvas#group`; label?: string };
+  | { $type: `${typeof NS}.canvas#group`; label?: string }
+  | { $type: `${typeof NS}.canvas#canvasRef`; rkey: string };
 
 export interface CanvasNode {
   id: string;
@@ -73,6 +74,7 @@ export const NOTE = `${NS}.canvas#note` as const;
 export const RECORD_REF = `${NS}.canvas#recordRef` as const;
 export const SPACE_RECORD_REF = `${NS}.canvas#spaceRecordRef` as const;
 export const GROUP = `${NS}.canvas#group` as const;
+export const CANVAS_REF = `${NS}.canvas#canvasRef` as const;
 
 export const MIN_W = 40;
 export const MIN_H = 30;
@@ -90,6 +92,10 @@ export const recordRef = (uri: string, cid?: string): NodeContent =>
   cid ? { $type: RECORD_REF, uri, cid } : { $type: RECORD_REF, uri };
 export const spaceRecordRef = (uri: string): NodeContent => ({ $type: SPACE_RECORD_REF, uri });
 export const group = (label = ''): NodeContent => (label ? { $type: GROUP, label } : { $type: GROUP });
+export const canvasRef = (rkey: string): NodeContent => ({ $type: CANVAS_REF, rkey });
+
+/** The size a canvas card is drawn at when it's made. */
+export const CANVAS_CARD = { w: 320, h: 220 };
 
 /** Content that points at a record elsewhere, as opposed to something written on the canvas. */
 export type RefContent = Extract<NodeContent, { uri: string }>;
@@ -175,7 +181,7 @@ function storedContent(c: NodeContent): NodeContent {
   return label ? { $type: GROUP, label } : { $type: GROUP };
 }
 
-const KNOWN: unknown[] = [NOTE, RECORD_REF, SPACE_RECORD_REF, GROUP];
+const KNOWN: unknown[] = [NOTE, RECORD_REF, SPACE_RECORD_REF, GROUP, CANVAS_REF];
 
 /** A node whose content is some other, newer kind: keep it as it is. */
 function isUnknownKind(x: unknown): x is StoredNode {
@@ -191,7 +197,7 @@ function isUnknownKind(x: unknown): x is StoredNode {
 }
 
 function validContent(c: unknown): boolean {
-  const o = c as { $type?: unknown; text?: unknown; uri?: unknown; label?: unknown } | null;
+  const o = c as { $type?: unknown; text?: unknown; uri?: unknown; label?: unknown; rkey?: unknown } | null;
   if (!o || typeof o !== 'object') return false;
   switch (o.$type) {
     case NOTE:
@@ -201,6 +207,8 @@ function validContent(c: unknown): boolean {
       return typeof o.uri === 'string';
     case GROUP:
       return o.label === undefined || typeof o.label === 'string';
+    case CANVAS_REF:
+      return typeof o.rkey === 'string' && o.rkey.length > 0;
     default:
       return false;
   }
@@ -390,4 +398,62 @@ export function edgeAnchor(r: Rect, toward: { x: number; y: number }): { x: numb
   const sy = dy === 0 ? Infinity : r.h / 2 / Math.abs(dy);
   const s = Math.min(sx, sy);
   return { x: cx + dx * s, y: cy + dy * s };
+}
+
+/**
+ * Lift some nodes (and everything that belongs to them) out of a canvas into
+ * a new one, leaving a card for that canvas in their place. Connections
+ * between lifted nodes go with them; ones that reached in from outside now
+ * end at the card instead. A bare connection that would double up another is
+ * dropped; one with a type, label, note or Semble link is always kept, and a
+ * Semble link stays on it so removing it later still unshares it.
+ */
+export function liftOut(
+  canvas: Pick<CanvasRecord, 'nodes' | 'edges'>,
+  ids: Iterable<string>,
+  card: CanvasNode,
+): { inner: { nodes: CanvasNode[]; edges: CanvasEdge[] }; outer: { nodes: CanvasNode[]; edges: CanvasEdge[] } } {
+  const moving = withMembers(ids, canvas.nodes);
+  const known = new Set(canvas.nodes.map((n) => n.id));
+  for (const id of [...moving]) if (!known.has(id)) moving.delete(id);
+  const innerNodes = canvas.nodes
+    .filter((n) => moving.has(n.id))
+    .map((n) => {
+      const out = { ...n, content: { ...n.content } };
+      if (out.parent && !moving.has(out.parent)) delete out.parent;
+      return out;
+    });
+  // The card sits where the lifted nodes' top level did: in their shared group, if they had one.
+  const rootParents = new Set(canvas.nodes.filter((n) => moving.has(n.id) && !(n.parent && moving.has(n.parent))).map((n) => n.parent));
+  const shared = rootParents.size === 1 ? [...rootParents][0] : undefined;
+  const placed: CanvasNode = { ...card };
+  if (shared) placed.parent = shared;
+  else delete placed.parent;
+  const innerEdges: CanvasEdge[] = [];
+  const outerEdges: CanvasEdge[] = [];
+  const seen = new Set<string>();
+  for (const e of canvas.edges) {
+    const a = moving.has(e.from);
+    const b = moving.has(e.to);
+    if (a && b) innerEdges.push({ ...e });
+    else if (!a && !b) {
+      outerEdges.push(e);
+      seen.add(`${e.from}>${e.to}`);
+    }
+  }
+  for (const e of canvas.edges) {
+    const a = moving.has(e.from);
+    const b = moving.has(e.to);
+    if (a === b) continue;
+    const from = a ? placed.id : e.from;
+    const to = b ? placed.id : e.to;
+    const bare = !e.label?.trim() && !e.connectionType && !e.note?.trim() && !e.semble;
+    if (bare && seen.has(`${from}>${to}`)) continue;
+    seen.add(`${from}>${to}`);
+    outerEdges.push({ ...e, from, to });
+  }
+  return {
+    inner: { nodes: innerNodes, edges: innerEdges },
+    outer: { nodes: [...canvas.nodes.filter((n) => !moving.has(n.id)), placed], edges: outerEdges },
+  };
 }

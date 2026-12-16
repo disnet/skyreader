@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CanvasNode } from '../lib/canvas/model';
-  import { GROUP, isRef, NOTE } from '../lib/canvas/model';
+  import { CANVAS_REF, GROUP, isRef, NOTE } from '../lib/canvas/model';
+  import CanvasCard from './CanvasCard.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
   import { resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
@@ -239,6 +240,8 @@
       <strong class:placeholder={!node.content.label}>{node.content.label || 'Untitled group'}</strong>
     {/if}
   </div>
+{:else if node.content.$type === CANVAS_REF}
+  <CanvasCard rkey={node.content.rkey} />
 {:else if !r || r.state === 'loading'}
   <div class="muted pad">Loading…</div>
 {:else if r.state === 'error'}

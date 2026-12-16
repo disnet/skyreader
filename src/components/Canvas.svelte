@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
-  import { edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { canvasTitle, enterCanvas } from '../lib/canvas/nested.svelte';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { revealInPlace } from '../lib/canvas/reveal.svelte';
   import {
@@ -21,7 +22,7 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt } from '../lib/canvas/view.svelte';
-  import { makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
+  import { makeCanvas, makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
   import { EDGE_NOTE_MAX } from '../lib/canvas/model';
@@ -391,12 +392,17 @@
     // Inside a frame, below its title, a double-click writes a note there like on open canvas.
     if (hit && (!isFrame(hit) || w.y - hit.y < GROUP_HEADER)) {
       if (hit.content.$type === NOTE) ui.editing = hit.id;
+      else if (hit.content.$type === CANVAS_REF) void enterCanvas(hit.content.rkey).catch(cantOpen);
       return;
     }
     const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
     updateNode(n.id, { color: 'yellow', parent: frameAtPoint(w, new Set([n.id]))?.id });
     board.selected = [n.id];
     ui.editing = n.id;
+  }
+
+  function cantOpen(err: unknown) {
+    ui.canvasError = `Couldn’t open it: ${err instanceof Error ? err.message : err}`;
   }
 
   function onKey(e: KeyboardEvent) {
@@ -419,6 +425,9 @@
       const n = byId.get(board.selected[0]);
       if (n?.content.$type === NOTE || n?.content.$type === GROUP) {
         ui.editing = n.id;
+        e.preventDefault();
+      } else if (n?.content.$type === CANVAS_REF) {
+        void enterCanvas(n.content.rkey).catch(cantOpen);
         e.preventDefault();
       }
     } else if ((e.key === 'g' || e.key === 'G') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && board.selected.length) {
@@ -673,6 +682,10 @@
         onpointerdown={(e) => onNodeDown(e, n)}
       >
         <div class="body"><NodeBody node={n} bind:editing={() => ui.editing === n.id, (v) => (ui.editing = v ? n.id : null)} /></div>
+        {#if n.content.$type === CANVAS_REF}
+          {@const title = canvasTitle(n.content.rkey)}
+          {#if title}<div class="canvas-title" title={title}>{title}</div>{/if}
+        {/if}
         <div
           class="handle connect"
           title="Click or drag to connect"
@@ -817,6 +830,7 @@
       {#if single.content.$type === GROUP}
         <button class="icon-btn" onclick={() => (ui.editing = single.id)} title="Rename (Enter)" aria-label="Rename group"><Icon name="note" size={16} /></button>
         <button class="icon-btn" onclick={() => ungroup(single.id)} title="Ungroup (keeps what's inside)" aria-label="Ungroup"><Icon name="ungroup" size={16} /></button>
+        <button class="icon-btn" onclick={makeCanvas} title="Make this group a canvas of its own, with a card for it here" aria-label="Make into a canvas"><Icon name="canvas" size={16} /></button>
       {:else}
         <button class="icon-btn" onclick={makeGroup} title="Group (G)" aria-label="Group"><Icon name="group" size={16} /></button>
         <button class="icon-btn" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
@@ -840,6 +854,7 @@
     >
       <span class="count">{board.selected.length} selected</span>
       <button class="icon-btn" onclick={makeGroup} title="Make a group of these (G)"><Icon name="group" size={16} /> Group</button>
+      <button class="icon-btn" onclick={makeCanvas} title="Move these into a new canvas, with a card for it here"><Icon name="canvas" size={16} /> Canvas</button>
       <button class="icon-btn danger" onclick={() => removeNodes(board.selected)} title="Remove from canvas (Delete)" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
     </div>
   {/if}
@@ -993,6 +1008,20 @@
   }
   .node.note .body {
     overflow: auto;
+  }
+  .canvas-title {
+    position: absolute;
+    left: 2px;
+    bottom: 100%;
+    margin-bottom: 6px;
+    max-width: 100%;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
   }
   .node.frame {
     z-index: 0;

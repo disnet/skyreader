@@ -11,6 +11,7 @@
     renameCanvas,
     setVisibility,
   } from '../lib/canvas/store.svelte';
+  import { backTo, placeCanvas } from '../lib/canvas/nested.svelte';
   import { ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
@@ -20,6 +21,31 @@
   let moving = $state(false);
   let moveError = $state<string | null>(null);
   let leftEl: HTMLElement;
+  let nameEl: HTMLInputElement | undefined = $state();
+
+  // A canvas just made inside another: put the cursor in its name.
+  $effect(() => {
+    if (ui.nameCanvas && nameEl && board.canvas) {
+      ui.nameCanvas = false;
+      nameEl.focus();
+      nameEl.select();
+    }
+  });
+
+  // A failed canvas action is about the canvas it was tried on.
+  $effect(() => {
+    void board.rkey;
+    ui.canvasError = null;
+  });
+
+  async function climb(i: number) {
+    open = null;
+    try {
+      await backTo(i);
+    } catch (err) {
+      ui.canvasError = `Couldn’t open it: ${err instanceof Error ? err.message : err}`;
+    }
+  }
   let rightEl: HTMLElement;
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -52,6 +78,7 @@
   const status = $derived.by(() => {
     if (moving) return { tone: 'busy', text: 'Moving…' };
     if (moveError) return { tone: 'bad', text: 'Couldn’t move it' };
+    if (ui.canvasError) return { tone: 'bad', text: ui.canvasError };
     switch (board.status) {
       case 'dirty':
         return { tone: 'busy', text: 'Unsaved' };
@@ -78,8 +105,11 @@
     const rkey = board.rkey;
     confirmDelete = false;
     open = null;
+    const parent = board.trail.length - 1;
     await deleteCanvas(rkey, board.visibility);
-    await openLastOrFirst();
+    // Deleted from inside another canvas: go back out to it.
+    if (parent >= 0 && board.trail[parent]) await backTo(parent);
+    else await openLastOrFirst();
   }
 </script>
 
@@ -87,8 +117,13 @@
 
 <div class="island left" bind:this={leftEl}>
   <button class="logo" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>ε</button>
+  {#each board.trail as crumb, i (crumb.rkey)}
+    <button class="crumb" title="Back to {crumb.name}" onclick={() => climb(i)}>{crumb.name}</button>
+    <span class="crumb-sep" aria-hidden="true">›</span>
+  {/each}
   {#if board.canvas}
     <input
+      bind:this={nameEl}
       class="name"
       value={board.canvas.name}
       aria-label="Canvas name"
@@ -124,19 +159,32 @@
       {#if board.listWarning}<div class="warn">{board.listWarning}</div>{/if}
       <div class="scroll">
         {#each board.list as c (c.visibility + c.rkey)}
-          <button
-            role="menuitem"
-            class="menu-item"
-            class:current={c.rkey === board.rkey && c.visibility === board.visibility}
-            onclick={async () => {
-              open = null;
-              await openCanvas(c.rkey, c.visibility);
-            }}
-          >
-            <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
-            <span class="grow">{c.name}</span>
-            <span class="count">{c.nodeCount}</span>
-          </button>
+          <div class="row">
+            <button
+              role="menuitem"
+              class="menu-item"
+              class:current={c.rkey === board.rkey && c.visibility === board.visibility}
+              onclick={async () => {
+                open = null;
+                await openCanvas(c.rkey, c.visibility);
+              }}
+            >
+              <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+              <span class="grow">{c.name}</span>
+              <span class="count">{c.nodeCount}</span>
+            </button>
+            {#if board.canvas && c.rkey !== board.rkey}
+              <button
+                class="icon-btn place"
+                title="Put a card for “{c.name}” on this canvas"
+                aria-label="Put a card for {c.name} on this canvas"
+                onclick={() => {
+                  open = null;
+                  placeCanvas(c.rkey);
+                }}><Icon name="plus" size={14} /></button
+              >
+            {/if}
+          </div>
         {/each}
       </div>
       <div class="menu-sep"></div>
@@ -318,6 +366,54 @@
   .scroll {
     max-height: 50vh;
     overflow: auto;
+  }
+  .crumb {
+    font: inherit;
+    font-size: 13px;
+    color: var(--muted);
+    border: 0;
+    background: none;
+    border-radius: 7px;
+    padding: 6px 6px;
+    max-width: 140px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    flex: none;
+  }
+  .crumb:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .crumb-sep {
+    color: var(--muted);
+    flex: none;
+  }
+  .row {
+    position: relative;
+  }
+  .row .menu-item {
+    width: 100%;
+  }
+  .row .place {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: 26px;
+    height: 26px;
+    padding: 0;
+    display: none;
+    background: var(--paper);
+  }
+  .row:hover .place,
+  .row .place:focus-visible {
+    display: inline-grid;
+    place-items: center;
+  }
+  .row:hover .count {
+    visibility: hidden;
   }
   .menu-item.current {
     background: var(--accent-soft);

@@ -7,6 +7,9 @@ import {
   fromRecord,
   gridLayout,
   withMembers,
+  canvasRef,
+  CANVAS_REF,
+  liftOut,
   group,
   groupBounds,
   GROUP,
@@ -285,5 +288,82 @@ describe('typed connections', () => {
     expect(grantsSemble('atproto repo:network.cosmik.connection?action=create')).toBe(true);
     expect(grantsSemble('atproto repo?collection=a.b.c&collection=network.cosmik.connection')).toBe(true);
     expect(grantsSemble('atproto repo:*')).toBe(true);
+  });
+});
+
+describe('canvas cards', () => {
+  it('reads and writes a card for another canvas', () => {
+    const rec = toRecord({
+      ...emptyCanvas('Outer'),
+      nodes: [{ id: 'c', x: 0, y: 0, w: 320, h: 220, content: canvasRef('3abc') }],
+    });
+    const back = fromRecord(rec);
+    expect(back.nodes[0].content).toEqual({ $type: CANVAS_REF, rkey: '3abc' });
+    expect(back.unknown).toBeUndefined();
+  });
+
+  it('drops a card with no key', () => {
+    const back = fromRecord({ name: 'x', nodes: [{ key: 'c', x: 0, y: 0, w: 50, h: 50, content: { $type: CANVAS_REF } }], edges: [] });
+    expect(back.nodes).toEqual([]);
+  });
+});
+
+describe('liftOut', () => {
+  const card = { id: 'card', x: 0, y: 0, w: 320, h: 220, content: canvasRef('k') };
+  const canvas = (): Pick<CanvasRecord, 'nodes' | 'edges'> => ({
+    nodes: [
+      { id: 'g', x: 0, y: 0, w: 500, h: 400, parent: 'outer', content: group('Ideas') },
+      { id: 'a', x: 10, y: 60, w: 100, h: 100, parent: 'g', content: note('a') },
+      { id: 'b', x: 200, y: 60, w: 100, h: 100, parent: 'g', content: note('b') },
+      { id: 'outer', x: -100, y: -100, w: 900, h: 900, content: group('Outer') },
+      { id: 'x', x: 800, y: 0, w: 100, h: 100, content: note('x') },
+    ],
+    edges: [
+      { id: 'e1', from: 'a', to: 'b' },
+      { id: 'e2', from: 'x', to: 'a', semble: 'at://did:plc:me/network.cosmik.connection/1' },
+      { id: 'e3', from: 'x', to: 'b' },
+      { id: 'e4', from: 'b', to: 'x' },
+      { id: 'e5', from: 'x', to: 'outer' },
+    ],
+  });
+
+  it('moves a group with its members, and edges between them', () => {
+    const { inner } = liftOut(canvas(), ['g'], card);
+    expect(inner.nodes.map((n) => n.id)).toEqual(['g', 'a', 'b']);
+    // The group's own parent stays behind.
+    expect(inner.nodes[0].parent).toBeUndefined();
+    expect(inner.nodes[1].parent).toBe('g');
+    expect(inner.edges.map((e) => e.id)).toEqual(['e1']);
+  });
+
+  it('leaves a card in the shared parent, with outside connections ending at it', () => {
+    const { outer } = liftOut(canvas(), ['g'], card);
+    expect(outer.nodes.map((n) => n.id)).toEqual(['outer', 'x', 'card']);
+    expect(outer.nodes[2].parent).toBe('outer');
+    // x→a (shared, so kept with its Semble link) and bare x→b both become x→card; the bare one doubles up and goes.
+    const ends = outer.edges.map((e) => `${e.id}:${e.from}>${e.to}`);
+    expect(ends).toEqual(['e5:x>outer', 'e2:x>card', 'e4:card>x']);
+    expect(outer.edges.find((e) => e.id === 'e2')!.semble).toBeDefined();
+  });
+
+  it('keeps connections that say something, even when they double up', () => {
+    const c = canvas();
+    c.edges[1] = { id: 'e2', from: 'x', to: 'a', connectionType: 'SUPPORTS' };
+    c.edges[2] = { id: 'e3', from: 'x', to: 'b', label: 'contradicts' };
+    const { outer } = liftOut(c, ['g'], card);
+    expect(outer.edges.filter((e) => e.from === 'x' && e.to === 'card').map((e) => e.id)).toEqual(['e2', 'e3']);
+  });
+
+  it('does not change the canvas it was given', () => {
+    const c = canvas();
+    const before = JSON.stringify(c);
+    liftOut(c, ['a'], card);
+    expect(JSON.stringify(c)).toBe(before);
+  });
+
+  it('ignores ids that are not on the canvas', () => {
+    const { inner, outer } = liftOut(canvas(), ['nope'], card);
+    expect(inner.nodes).toEqual([]);
+    expect(outer.nodes).toHaveLength(6);
   });
 });
