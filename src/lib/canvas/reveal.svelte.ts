@@ -61,3 +61,15 @@ export async function showInArticle(highlightId: string, note: MarginNoteValue):
   reveal.current = { nodeId: save.id, passage: highlightPassage(note), n: ++count };
   return 'shown';
 }
+
+/**
+ * A highlight card was clicked: if its article's save is on the canvas, scroll
+ * the save's text to the passage and mark it, without moving the view.
+ */
+export function revealInPlace(note: MarginNoteValue) {
+  const source = note.target?.source;
+  const passage = highlightPassage(note);
+  if (!source || !passage) return;
+  const save = saveOnCanvas(source);
+  if (save) reveal.current = { nodeId: save.id, passage, n: ++count };
+}

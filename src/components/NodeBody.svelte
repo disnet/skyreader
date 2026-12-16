@@ -11,7 +11,7 @@
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
-  import { clearMarks, highlightOnCanvas, popOut, setMarks } from '../lib/canvas/popout';
+  import { clearMarks, highlightOnCanvas, popOut, popOutAll, setMarks } from '../lib/canvas/popout';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
@@ -53,7 +53,9 @@
   });
 
   // Where each highlight sits in the text, for drawing it and for finding the one clicked.
-  let found: { h: ArticleHighlight; range: Range }[] = [];
+  let found = $state.raw<{ h: ArticleHighlight; range: Range }[]>([]);
+  // Found in the text and not on the canvas yet, for "Pop out all".
+  const unplaced = $derived(found.filter((f) => !highlightOnCanvas(f.h)).length);
   $effect(() => {
     const el = fulltext;
     const list = marks;
@@ -65,10 +67,13 @@
     }
     // A frame after the text is put in, like the reveal below.
     const frame = requestAnimationFrame(() => {
-      found = list.flatMap((h) => {
-        const range = findPassage(el, h.passage);
-        return range ? [{ h, range }] : [];
-      });
+      found = list
+        .flatMap((h) => {
+          const range = findPassage(el, h.passage);
+          return range ? [{ h, range }] : [];
+        })
+        // In reading order, so "Pop out all" stacks them as they come.
+        .sort((a, b) => a.range.compareBoundaryPoints(Range.START_TO_START, b.range));
       setMarks(
         key,
         found.filter((f) => !f.h.comment).map((f) => f.range),
@@ -288,6 +293,15 @@
         {[v.save.author, v.save.domain].filter(Boolean).join(' · ')}
         {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
       </div>
+      {#if t?.state === 'ok' && unplaced > 0}
+        <button
+          class="link popall"
+          disabled={library.marginLoading || library.skyLoading}
+          title={library.marginLoading || library.skyLoading ? 'Still loading your highlights' : undefined}
+          onclick={() => popOutAll(node.id, found.map((f) => f.h))} onpointerdown={(e) => e.stopPropagation()}
+          >Pop out {unplaced === 1 ? 'the highlight' : `all ${unplaced} highlights`}</button
+        >
+      {/if}
       {#if t?.state === 'ok'}
         <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
              Clicking a highlight opens a control to pop it out. -->
@@ -576,6 +590,15 @@
   }
   .save {
     position: relative;
+  }
+  .popall:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+  .popall {
+    align-self: flex-start;
+    margin-top: 4px;
+    font-size: 12px;
   }
   .mark-pop {
     position: absolute;

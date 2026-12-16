@@ -7,7 +7,7 @@
 import { parseSpaceRecordUri } from '../atproto/uri';
 import type { ArticleHighlight } from '../sources/articleHighlights';
 import { freeSpot, sizeFor } from './insert';
-import { recordRef, spaceRecordRef } from './model';
+import { isFrame, recordRef, spaceRecordRef } from './model';
 import { addEdge, addNodes, board, findNode } from './store.svelte';
 import { focusOn } from './view.svelte';
 
@@ -60,4 +60,35 @@ export function popOut(saveId: string, h: ArticleHighlight, dy = 0): string | nu
   addEdge(id, saveId);
   board.selected = [id];
   return id;
+}
+
+function overlaps(at: { x: number; y: number }, size: { w: number; h: number }, nodes: { x: number; y: number; w: number; h: number }[], gap = 16) {
+  return nodes.some((n) => at.x < n.x + n.w + gap && at.x + size.w + gap > n.x && at.y < n.y + n.h + gap && at.y + size.h + gap > n.y);
+}
+
+/**
+ * Put every highlight not yet on the canvas in a column to the right of its
+ * save, in the order they come in the text, each joined to the save.
+ */
+export function popOutAll(saveId: string, highlights: ArticleHighlight[]): string[] {
+  const save = findNode(saveId);
+  if (!save || !board.canvas) return [];
+  const x = save.x + save.w + 60;
+  let y = save.y;
+  const ids: string[] = [];
+  for (const h of highlights) {
+    if (highlightOnCanvas(h)) continue;
+    const size = sizeFor(h.uri);
+    // Straight down the column, past anything already there, so the cards keep the text's order.
+    const spot = { x, y };
+    const others = board.canvas.nodes.filter((n) => !isFrame(n));
+    while (overlaps(spot, size, others)) spot.y += 20;
+    const content = parseSpaceRecordUri(h.uri) ? spaceRecordRef(h.uri) : recordRef(h.uri);
+    const [id] = addNodes([{ content, ...spot, ...size }]);
+    addEdge(id, saveId);
+    ids.push(id);
+    y = spot.y + size.h + 16;
+  }
+  if (ids.length) board.selected = ids;
+  return ids;
 }

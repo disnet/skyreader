@@ -1,7 +1,9 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
-  import { edgeAnchor, GROUP, GROUP_HEADER, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { resolved } from '../lib/canvas/resolve.svelte';
+  import { revealInPlace } from '../lib/canvas/reveal.svelte';
   import {
     addEdge,
     addNode,
@@ -205,6 +207,14 @@
     viewport.setPointerCapture(e.pointerId);
   }
 
+  /** A click (not a drag) on a highlight card scrolls its save's text, if that's on the canvas, to the passage. */
+  function clickedHighlight(id: string) {
+    const n = byId.get(id);
+    if (!n || !isRef(n.content)) return;
+    const r = resolved(n.content.uri);
+    if (r.state === 'ok' && r.view.type === 'highlight') revealInPlace(r.view.note);
+  }
+
   function onResizeDown(e: PointerEvent, n: CanvasNode) {
     e.stopPropagation();
     const p = local(e);
@@ -317,7 +327,10 @@
     if (!g) return;
     if (g.kind === 'pan' && !g.moved) board.selected = [];
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
-    else if (g.kind === 'move' && g.clickedId && g.additive === false) board.selected = [g.clickedId];
+    else if (g.kind === 'move' && g.clickedId && g.additive === false) {
+      board.selected = [g.clickedId];
+      clickedHighlight(g.clickedId);
+    }
     else if (g.kind === 'connect') finishConnect(g.from, toWorld(g.x, g.y));
     else if (g.kind === 'marquee') {
       const x = Math.min(g.x0, g.x1);
