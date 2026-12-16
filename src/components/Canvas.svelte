@@ -18,7 +18,7 @@
     updateEdge,
     updateNode,
   } from '../lib/canvas/store.svelte';
-  import { fitTo, stopFlight, toWorld, view, zoomAt } from '../lib/canvas/view.svelte';
+  import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt } from '../lib/canvas/view.svelte';
   import { makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
 
@@ -95,7 +95,7 @@
       stopFlight();
       const r = viewport.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
-        zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.01));
+        zoomAt(e.clientX - r.left, e.clientY - r.top, wheelZoomFactor(e));
       } else {
         view.x -= e.deltaX;
         view.y -= e.deltaY;

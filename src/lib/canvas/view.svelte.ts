@@ -29,6 +29,23 @@ export function viewCenter() {
   return toWorld(c.x, c.y);
 }
 
+/** Pixels in one line or page of wheel scrolling, for events that report lines or pages. */
+const LINE_PX = 16;
+const PAGE_PX = 800;
+/** The most one wheel event may zoom, in normalized pixels: a mouse notch (about 100px) counts as this. */
+const MAX_WHEEL_STEP = 10;
+
+/**
+ * The zoom factor for a Ctrl/Cmd wheel event. Trackpad pinches send many small
+ * deltas and keep their full value; a mouse notch sends one big one, so each
+ * event is capped and a notch zooms about 10%.
+ */
+export function wheelZoomFactor(e: Pick<WheelEvent, 'deltaY' | 'deltaMode'>): number {
+  const px = e.deltaY * (e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? PAGE_PX : 1);
+  const step = Math.max(-MAX_WHEEL_STEP, Math.min(MAX_WHEEL_STEP, px));
+  return Math.exp(-step * 0.01);
+}
+
 export function zoomAt(sx: number, sy: number, factor: number) {
   const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
   const w = toWorld(sx, sy);
