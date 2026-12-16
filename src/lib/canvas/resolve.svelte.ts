@@ -16,7 +16,16 @@ import {
   type SembleCardValue,
   type SembleCollectionValue,
 } from '../sources/semble';
-import { forgetSnapshots, getSaveText, getSpaceRecord, type MarginNoteValue, type SavedValue } from '../sources/skyreader';
+import {
+  forgetSnapshots,
+  getSaveFile,
+  getSaveFileBlob,
+  getSaveText,
+  getSpaceRecord,
+  type FileValue,
+  type MarginNoteValue,
+  type SavedValue,
+} from '../sources/skyreader';
 
 export type View =
   | { type: 'post'; post: PostSummary }
@@ -63,6 +72,8 @@ export function resolved(uri: string): Resolved {
 export function retryFailed() {
   for (const [uri, r] of cache) if (r.state === 'error') cache.delete(uri);
   for (const [uri, t] of texts) if (t.state === 'error' || t.state === 'none') texts.delete(uri);
+  for (const [uri, f] of files) if (f.state === 'error' || f.state === 'none') files.delete(uri);
+  for (const [key, b] of fileUrls) if (b.state === 'error') fileUrls.delete(key);
   forgetSnapshots();
 }
 
@@ -90,6 +101,61 @@ export function saveText(uri: string): SaveText {
     getSaveText(state.session, uri).then(
       (html) => texts.set(uri, html ? { state: 'ok', html } : { state: 'none' }),
       (err) => texts.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+    );
+  });
+  return loading;
+}
+
+/** A save's PDF or EPUB record: whether Skyreader keeps one, and what it is. The bytes load on demand. */
+export type SaveFile = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; file: FileValue };
+
+const files = new SvelteMap<string, SaveFile>();
+
+export function saveFile(uri: string): SaveFile {
+  const hit = files.get(uri);
+  if (hit) return hit;
+  const loading: SaveFile = { state: 'loading' };
+  queueMicrotask(() => {
+    if (files.get(uri) !== undefined) return;
+    const state = auth.current;
+    if (state.status !== 'signedIn' || !state.skyreader) {
+      files.set(uri, { state: 'error', message: 'Connect Skyreader to open the file' });
+      return;
+    }
+    files.set(uri, loading);
+    getSaveFile(state.session, uri).then(
+      (file) => files.set(uri, file ? { state: 'ok', file } : { state: 'none' }),
+      (err) => files.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+    );
+  });
+  return loading;
+}
+
+/**
+ * The file itself, as a blob: URL for a viewer or a download. Fetched the first
+ * time a card asks and kept for the session, so reopening it is instant.
+ */
+export type SaveFileUrl = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; url: string };
+
+const fileUrls = new SvelteMap<string, SaveFileUrl>();
+
+export function saveFileUrl(uri: string, file: FileValue): SaveFileUrl {
+  // By the file's bytes too, so a file Skyreader replaced isn't shown from the old copy.
+  const key = `${uri} ${file.body?.ref?.$link}`;
+  const hit = fileUrls.get(key);
+  if (hit) return hit;
+  const loading: SaveFileUrl = { state: 'loading' };
+  queueMicrotask(() => {
+    if (fileUrls.get(key) !== undefined) return;
+    const state = auth.current;
+    if (state.status !== 'signedIn' || !state.skyreader) {
+      fileUrls.set(key, { state: 'error', message: 'Connect Skyreader to open the file' });
+      return;
+    }
+    fileUrls.set(key, loading);
+    getSaveFileBlob(state.session, uri, file).then(
+      (blob) => fileUrls.set(key, { state: 'ok', url: URL.createObjectURL(blob) }),
+      (err) => fileUrls.set(key, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
     );
   });
   return loading;

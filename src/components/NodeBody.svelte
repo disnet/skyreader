@@ -3,10 +3,10 @@
   import { GROUP, isRef, NOTE } from '../lib/canvas/model';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
-  import { resolved, retryFailed, saveText } from '../lib/canvas/resolve.svelte';
+  import { resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
-  import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
@@ -20,6 +20,17 @@
   const t = $derived(
     isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
   );
+  // The save's PDF or EPUB, when Skyreader keeps one. Only its record loads here; the bytes wait for a click.
+  const f = $derived(
+    isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveFile(node.content.uri) : null,
+  );
+  const file = $derived(f?.state === 'ok' ? f.file : null);
+  const kindOfFile = $derived(file ? fileType(file) : null);
+  // Asked for the file on this card: a PDF shows in place of the text, an EPUB offers a download.
+  let wantFile = $state(false);
+  const fu = $derived(wantFile && file && isRef(node.content) ? saveFileUrl(node.content.uri, file) : null);
+  const showPdf = $derived(wantFile && kindOfFile === 'application/pdf');
+  let pdfActive = $state(false);
   // Your Skyreader and Margin highlights on this save's article, drawn in its text.
   const marks = $derived(
     t?.state === 'ok' && r?.state === 'ok' && r.view.type === 'save'
@@ -151,6 +162,11 @@
 
   // "Show in article" asked for a passage in this save: scroll its text there and mark it, once per request.
   let handled = 0;
+  // The passage is in the text, so a save showing its PDF goes back to the text first.
+  $effect(() => {
+    const want = reveal.current;
+    if (want && want.nodeId === node.id && showPdf) wantFile = false;
+  });
   $effect(() => {
     const want = reveal.current;
     const el = fulltext;
@@ -293,7 +309,29 @@
         {[v.save.author, v.save.domain].filter(Boolean).join(' · ')}
         {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
       </div>
-      {#if t?.state === 'ok' && unplaced > 0}
+      {#if file && kindOfFile}
+        <div class="filebar" onpointerdown={(e) => e.stopPropagation()} role="toolbar" aria-label="File" tabindex="-1">
+          <span class="filetag">{kindOfFile === 'application/pdf' ? 'PDF' : 'EPUB'}</span>
+          {#if file.size}<span class="muted">{fileSize(file.size)}</span>{/if}
+          {#if kindOfFile === 'application/pdf'}
+            <button class="link" onclick={() => (wantFile = !wantFile)}>{showPdf ? 'Show text' : 'Show PDF'}</button>
+          {:else if !wantFile}
+            <button class="link" onclick={() => (wantFile = true)}>Get EPUB</button>
+          {/if}
+          {#if wantFile && !showPdf && fu?.state === 'loading'}
+            <span class="muted">Loading…</span>
+          {:else if wantFile && !showPdf && fu?.state === 'error'}
+            <span class="muted">Couldn’t load it ({fu.message})</span>
+            <button class="link" onclick={() => retryFailed()}>Retry</button>
+          {/if}
+          {#if fu?.state === 'ok' && wantFile}
+            <a class="link" href={fu.url} target="_blank" rel="noreferrer" download={kindOfFile === 'application/pdf' ? undefined : fileName(file, v.save.title)}
+              >{kindOfFile === 'application/pdf' ? 'Open in new tab' : 'Download'}</a
+            >
+          {/if}
+        </div>
+      {/if}
+      {#if !showPdf && t?.state === 'ok' && unplaced > 0}
         <button
           class="link popall"
           disabled={library.marginLoading || library.skyLoading}
@@ -302,7 +340,30 @@
           >Pop out {unplaced === 1 ? 'the highlight' : `all ${unplaced} highlights`}</button
         >
       {/if}
-      {#if t?.state === 'ok'}
+      {#if showPdf}
+        {#if fu?.state === 'ok'}
+          <!-- The browser's own PDF viewer. It would swallow the canvas's wheel and pinch, so a cover keeps
+               them on the canvas until you click into the PDF, and comes back when the pointer leaves. -->
+          <div class="pdf-wrap" role="presentation" onpointerleave={() => (pdfActive = false)}>
+            <iframe class="pdf" class:active={pdfActive} src={fu.url} title={v.save.title || 'PDF'}></iframe>
+            {#if !pdfActive}
+              <button
+                class="pdf-cover"
+                aria-label="Read the PDF"
+                onpointerdown={(e) => e.stopPropagation()}
+                onclick={() => (pdfActive = true)}><span>Click to read</span></button
+              >
+            {/if}
+          </div>
+        {:else if fu?.state === 'error'}
+          <div class="muted textnote">
+            Couldn’t load the PDF ({fu.message})
+            <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+          </div>
+        {:else}
+          <div class="muted textnote">Loading PDF…</div>
+        {/if}
+      {:else if t?.state === 'ok'}
         <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
              Clicking a highlight opens a control to pop it out. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -526,6 +587,72 @@
     flex-direction: column;
     height: 100%;
     box-sizing: border-box;
+  }
+  .filebar {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+    cursor: auto;
+  }
+  .filebar .link {
+    margin-top: 0;
+    font-size: 12px;
+  }
+  .filetag {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--line);
+    color: var(--ink-soft);
+  }
+  .pdf-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin-top: 8px;
+  }
+  .pdf {
+    display: block;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: #fff;
+    pointer-events: none;
+  }
+  .pdf.active {
+    pointer-events: auto;
+  }
+  .pdf-cover {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 0 10px;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+  }
+  .pdf-cover span {
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 10px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .pdf-cover:hover span,
+  .pdf-cover:focus-visible span {
+    opacity: 1;
   }
   .fulltext {
     flex: 1;

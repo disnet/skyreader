@@ -32,6 +32,8 @@ export const SKYREADER_SAVED_SPACE = 'app.skyreader.space.saved';
 export const SKYREADER_SAVED = 'app.skyreader.feed.saved';
 /** A capture of a save's article text (reader HTML as a blob), beside the save in the saved-space. */
 export const SKYREADER_SNAPSHOT = 'app.skyreader.archive.snapshot';
+/** A save's PDF or EPUB, kept as it was (the file as a blob), under the save's record key in the saved-space. */
+export const SKYREADER_FILE = 'app.skyreader.archive.file';
 export const SKYREADER_HIGHLIGHTS_SPACE = 'app.skyreader.space.highlights';
 export const SKYREADER_HIGHLIGHT_META = 'app.skyreader.highlight.meta';
 export const SKYREADER_SPACE_KEY = 'self';

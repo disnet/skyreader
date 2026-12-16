@@ -9,6 +9,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { parseSpaceRecordUri, spaceRecordUri, spaceRef } from '../atproto/uri';
 import {
   MARGIN_NOTE,
+  SKYREADER_FILE,
   SKYREADER_HIGHLIGHTS_SPACE,
   SKYREADER_SAVED,
   SKYREADER_SAVED_SPACE,
@@ -36,6 +37,26 @@ export interface SnapshotValue {
   url?: string;
   size?: number;
   body?: { ref?: { $link?: string }; mimeType?: string; size?: number };
+}
+
+/** A save's PDF or EPUB as Skyreader kept it. Its record key is the save's. */
+export interface FileValue {
+  save: string;
+  savedAt?: string;
+  title?: string;
+  url?: string;
+  filename?: string;
+  size?: number;
+  body?: { ref?: { $link?: string }; mimeType?: string; size?: number };
+}
+
+/** The file types Skyreader keeps, which are the only ones epsilon will turn into a viewable blob. */
+export const FILE_TYPES = ['application/pdf', 'application/epub+zip'] as const;
+export type FileType = (typeof FILE_TYPES)[number];
+
+export function fileType(file: FileValue): FileType | null {
+  const t = file.body?.mimeType;
+  return FILE_TYPES.find((f) => f === t) ?? null;
 }
 
 export interface MarginNoteValue {
@@ -127,40 +148,76 @@ export async function getSpaceRecord<T>(session: OAuthSession, uri: string): Pro
   return { uri, rkey: p.rkey, value: body.value };
 }
 
+/** A listing older than this is redone when a save isn't in it: Skyreader may have written it since. */
+const INDEX_FRESH_MS = 60_000;
+
 /**
- * The latest capture of each save, by the save's record key. A save keeps at
- * most two captures in the space (its first and its latest), and older saves
- * past Skyreader's 100 MB cap have none. Listed once per account and session;
+ * One record per save from a collection in the saved-space, by the save's
+ * record key. Listed once per account and session, and shared by every card;
  * a failed listing is forgotten so the next card tries again.
  */
-let snapshotIndex: { did: string; at: number; index: Promise<Map<string, SnapshotValue>> } | null = null;
+class SaveIndex<T> {
+  private entry: { did: string; at: number; index: Promise<Map<string, T>> } | null = null;
 
-/** Drop the listing, so the next card lists the captures again (Retry does this). */
-export function forgetSnapshots() {
-  snapshotIndex = null;
+  constructor(
+    private readonly collection: string,
+    private readonly maxPages: number,
+    private readonly build: (items: SpaceItem<T>[]) => Map<string, T>,
+  ) {}
+
+  /** Drop the listing, so the next card lists again (Retry does this). */
+  forget() {
+    this.entry = null;
+  }
+
+  private list(session: OAuthSession): Promise<Map<string, T>> {
+    if (this.entry?.did === session.did) return this.entry.index;
+    const index = listAll<T>(session, SKYREADER_SAVED_SPACE, this.collection, this.maxPages).then(this.build);
+    const entry = { did: session.did, at: Date.now(), index };
+    this.entry = entry;
+    index.catch(() => {
+      if (this.entry === entry) this.entry = null;
+    });
+    return index;
+  }
+
+  async get(session: OAuthSession, rkey: string): Promise<T | undefined> {
+    const index = this.list(session);
+    const hit = (await index).get(rkey);
+    if (hit) return hit;
+    // Not in the listing: use a newer one if another card already listed again, or list again if it's old.
+    if (this.entry?.index === index && Date.now() - this.entry.at > INDEX_FRESH_MS) this.forget();
+    if (this.entry?.index !== index) return (await this.list(session)).get(rkey);
+    return undefined;
+  }
 }
 
-/** A listing older than this is redone when a save isn't in it: Skyreader may have captured it since. */
-const SNAPSHOT_INDEX_FRESH_MS = 60_000;
+/**
+ * The latest capture of each save. A save keeps at most two captures in the
+ * space (its first and its latest), and older saves past Skyreader's 100 MB cap
+ * have none. Up to 50,000 captures: 100 MB of text, two captures a save at most.
+ */
+const snapshots = new SaveIndex<SnapshotValue>(SKYREADER_SNAPSHOT, 500, (items) => {
+  const latest = new Map<string, SnapshotValue>();
+  for (const { value } of items) {
+    if (!value.save || !value.body?.ref?.$link) continue;
+    const seen = latest.get(value.save);
+    if (!seen || (value.capturedAt ?? '') > (seen.capturedAt ?? '')) latest.set(value.save, value);
+  }
+  return latest;
+});
 
-function latestSnapshots(session: OAuthSession): Promise<Map<string, SnapshotValue>> {
-  if (snapshotIndex?.did === session.did) return snapshotIndex.index;
-  // Up to 50,000 captures: the space holds 100 MB of text, two captures a save at most.
-  const index = listAll<SnapshotValue>(session, SKYREADER_SAVED_SPACE, SKYREADER_SNAPSHOT, 500).then((items) => {
-    const latest = new Map<string, SnapshotValue>();
-    for (const { value } of items) {
-      if (!value.save || !value.body?.ref?.$link) continue;
-      const seen = latest.get(value.save);
-      if (!seen || (value.capturedAt ?? '') > (seen.capturedAt ?? '')) latest.set(value.save, value);
-    }
-    return latest;
-  });
-  const entry = { did: session.did, at: Date.now(), index };
-  snapshotIndex = entry;
-  index.catch(() => {
-    if (snapshotIndex === entry) snapshotIndex = null;
-  });
-  return index;
+/** Each save's PDF or EPUB: one record per save, under the save's own key. The space holds 250 MB of files. */
+const files = new SaveIndex<FileValue>(SKYREADER_FILE, 50, (items) => {
+  const bySave = new Map<string, FileValue>();
+  for (const { rkey, value } of items) if (value.body?.ref?.$link && fileType(value)) bySave.set(value.save || rkey, value);
+  return bySave;
+});
+
+/** Drop the listings of captures and files, so the next card lists them again. */
+export function forgetSnapshots() {
+  snapshots.forget();
+  files.forget();
 }
 
 /** Bodies bigger than this aren't drawn on a card: a PDS takes 5 MB blobs by default. */
@@ -173,13 +230,7 @@ const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 export async function getSaveText(session: OAuthSession, saveUri: string): Promise<string | null> {
   const p = parseSpaceRecordUri(saveUri);
   if (!p) throw new Error('Not a space record address');
-  const index = latestSnapshots(session);
-  let snapshot = (await index).get(p.rkey);
-  if (!snapshot) {
-    // Not in the listing: use a newer one if another card already listed again, or list again if it's old.
-    if (snapshotIndex?.index === index && Date.now() - snapshotIndex.at > SNAPSHOT_INDEX_FRESH_MS) forgetSnapshots();
-    if (snapshotIndex?.index !== index) snapshot = (await latestSnapshots(session)).get(p.rkey);
-  }
+  const snapshot = await snapshots.get(session, p.rkey);
   const cid = snapshot?.body?.ref?.$link;
   if (!snapshot || !cid) return null;
   if ((snapshot.size ?? snapshot.body?.size ?? 0) > MAX_TEXT_BYTES) return null;
@@ -190,6 +241,48 @@ export async function getSaveText(session: OAuthSession, saveUri: string): Promi
     throw new SpacesError(body.message ?? body.error ?? `HTTP ${res.status}`, res.status === 404 ? 'missing' : 'other');
   }
   return res.text();
+}
+
+/**
+ * A save's PDF or EPUB record, or null when Skyreader keeps none for it (a web
+ * article, a reader who turned files off, or a file past the space's cap).
+ */
+export async function getSaveFile(session: OAuthSession, saveUri: string): Promise<FileValue | null> {
+  const p = parseSpaceRecordUri(saveUri);
+  if (!p) throw new Error('Not a space record address');
+  return (await files.get(session, p.rkey)) ?? null;
+}
+
+/**
+ * The file's bytes, typed by what the record says it is (only a PDF or an
+ * EPUB), never by what the server sends back, so a blob URL made from it can't
+ * be anything a browser would run.
+ */
+export async function getSaveFileBlob(session: OAuthSession, saveUri: string, file: FileValue): Promise<Blob> {
+  const p = parseSpaceRecordUri(saveUri);
+  const cid = file.body?.ref?.$link;
+  const type = fileType(file);
+  if (!p || !cid || !type) throw new Error('No file to fetch');
+  const params = new URLSearchParams({ space: p.space, repo: p.repo, cid });
+  const res = await session.fetchHandler(`/xrpc/com.atproto.space.getBlob?${params}`, { method: 'GET' });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+    throw new SpacesError(body.message ?? body.error ?? `HTTP ${res.status}`, res.status === 404 ? 'missing' : 'other');
+  }
+  return new Blob([await res.arrayBuffer()], { type });
+}
+
+/** "2.4 MB", "180 KB": a file's size for a card. */
+export function fileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** A name to download the file as: its uploaded name, else the save's title, with the right extension. */
+export function fileName(file: FileValue, title?: string): string {
+  const ext = fileType(file) === 'application/epub+zip' ? '.epub' : '.pdf';
+  const base = (file.filename || title || file.title || 'file').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'file';
+  return base.toLowerCase().endsWith(ext) ? base : base + ext;
 }
 
 /** The quoted passage of a Margin note, whichever selector shape it carries. */
