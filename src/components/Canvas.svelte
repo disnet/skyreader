@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
-  import { edgeAnchor, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { edgeAnchor, GROUP, GROUP_HEADER, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import {
     addEdge,
     addNode,
@@ -16,7 +16,7 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, zoomAt } from '../lib/canvas/view.svelte';
-  import { setLibraryOpen, ui } from '../lib/ui.svelte';
+  import { makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
 
   let viewport: HTMLDivElement;
@@ -104,11 +104,13 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  function nodeAt(world: { x: number; y: number }, except?: string): CanvasNode | undefined {
+  /** The topmost node at a point. With `frameTitlesOnly`, a frame counts only on its title strip. */
+  function nodeAt(world: { x: number; y: number }, except?: string, frameTitlesOnly = false): CanvasNode | undefined {
     for (let i = ordered.length - 1; i >= 0; i--) {
       const n = ordered[i];
       if (n.id === except) continue;
-      if (world.x >= n.x && world.x <= n.x + n.w && world.y >= n.y && world.y <= n.y + n.h) return n;
+      const bottom = frameTitlesOnly && isFrame(n) ? n.y + Math.min(n.h, GROUP_HEADER) : n.y + n.h;
+      if (world.x >= n.x && world.x <= n.x + n.w && world.y >= n.y && world.y <= bottom) return n;
     }
   }
 
@@ -204,8 +206,13 @@
     if (g.kind === 'pan' && !g.moved) board.selected = [];
     else if (g.kind === 'move' && !g.moved && g.additive === false) board.selected = [g.clickedId];
     else if (g.kind === 'connect') {
-      const target = nodeAt({ x: g.x, y: g.y }, g.from);
-      if (target) addEdge(g.from, target.id);
+      const target = nodeAt({ x: g.x, y: g.y }, g.from, true);
+      const edge = target ? addEdge(g.from, target.id) : null;
+      // Select it, so the label choices show right away.
+      if (edge) {
+        selectedEdge = edge.id;
+        board.selected = [];
+      }
     } else if (g.kind === 'marquee') {
       const x = Math.min(g.x0, g.x1);
       const y = Math.min(g.y0, g.y1);
@@ -219,7 +226,13 @@
     const p = local(e);
     const w = toWorld(p.x, p.y);
     const hit = nodeAt(w);
-    if (hit) {
+    if (hit && hit.content.$type === GROUP && w.y - hit.y < GROUP_HEADER) {
+      board.selected = [hit.id];
+      ui.editing = hit.id;
+      return;
+    }
+    // Inside a frame, below its title, a double-click writes a note there like on open canvas.
+    if (hit && (!isFrame(hit) || w.y - hit.y < GROUP_HEADER)) {
       if (hit.content.$type === NOTE) ui.editing = hit.id;
       return;
     }
@@ -242,10 +255,13 @@
       selectedEdge = null;
     } else if (e.key === 'Enter' && board.selected.length === 1) {
       const n = byId.get(board.selected[0]);
-      if (n?.content.$type === NOTE) {
+      if (n?.content.$type === NOTE || n?.content.$type === GROUP) {
         ui.editing = n.id;
         e.preventDefault();
       }
+    } else if ((e.key === 'g' || e.key === 'G') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && board.selected.length) {
+      makeGroup();
+      e.preventDefault();
     } else if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
       board.selected = nodes.map((n) => n.id);
       e.preventDefault();
@@ -269,6 +285,25 @@
     const w = toWorld(p.x, p.y);
     const ids = insertPayload(JSON.parse(raw) as Payload, { x: w.x - 40, y: w.y - 20 }, { exact: true });
     board.selected = ids.slice(0, 1);
+  }
+
+  /** Ungroup: the group goes, what was on it stays. */
+  function ungroup(id: string) {
+    removeNodes([id]);
+  }
+
+  const LABELS = ['supports', 'contradicts', 'example of', 'leads to', 'questions'];
+  // Suggested labels: the usual ones, then any others already used on this canvas.
+  const labelChoices = $derived([
+    ...LABELS,
+    ...new Set((board.canvas?.edges ?? []).map((e) => e.label?.trim()).filter((l): l is string => !!l && !LABELS.includes(l))),
+  ].slice(0, 10));
+
+  function selectEdge(e: PointerEvent, id: string) {
+    e.stopPropagation();
+    viewport.focus();
+    selectedEdge = id;
+    board.selected = [];
   }
 
   function edgePath(fromId: string, toId: string) {
@@ -339,12 +374,7 @@
               role="button"
               tabindex="-1"
               aria-label="Connection"
-              onpointerdown={(e) => {
-                e.stopPropagation();
-                viewport.focus();
-                selectedEdge = edge.id;
-                board.selected = [];
-              }}
+              onpointerdown={(e) => selectEdge(e, edge.id)}
               ondblclick={(e) => {
                 e.stopPropagation();
                 editingEdge = edge.id;
@@ -352,7 +382,17 @@
             />
             <line x1={path.p1.x} y1={path.p1.y} x2={path.p2.x} y2={path.p2.y} marker-end="url(#arrow)" />
             {#if edge.label && editingEdge !== edge.id}
-              <text x={path.mid.x} y={path.mid.y - 6} text-anchor="middle">{edge.label}</text>
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <text
+                x={path.mid.x}
+                y={path.mid.y - 6}
+                text-anchor="middle"
+                onpointerdown={(e) => selectEdge(e, edge.id)}
+                ondblclick={(e) => {
+                  e.stopPropagation();
+                  editingEdge = edge.id;
+                }}>{edge.label}</text
+              >
             {/if}
           </g>
         {/if}
@@ -413,6 +453,8 @@
         style:top="{path.mid.y * view.zoom + view.y}px"
         value={edge.label ?? ''}
         placeholder="Label"
+        maxlength="64"
+        list="edge-labels"
         autofocus
         onpointerdown={(e) => e.stopPropagation()}
         onkeydown={(e) => {
@@ -422,12 +464,40 @@
         oninput={(e) => updateEdge(edge.id, { label: e.currentTarget.value })}
         onblur={() => (editingEdge = null)}
       />
+      <datalist id="edge-labels">
+        {#each labelChoices as l}<option value={l}></option>{/each}
+      </datalist>
+    {/if}
+  {/if}
+
+  {#if selectedEdge && !editingEdge && !gesture}
+    {@const edge = board.canvas?.edges.find((x) => x.id === selectedEdge)}
+    {@const path = edge ? edgePath(edge.from, edge.to) : null}
+    {#if edge && path}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div
+        class="toolbar island edge-bar"
+        style:left="{path.mid.x * view.zoom + view.x}px"
+        style:top="{Math.max(64, path.mid.y * view.zoom + view.y + 18)}px"
+        role="toolbar"
+        tabindex="-1"
+        aria-label="Connection label"
+        onpointerdown={(e) => e.stopPropagation()}
+        ondblclick={(e) => e.stopPropagation()}
+      >
+        {#each labelChoices as l}
+          <button class="chip" class:on={edge.label === l} onclick={() => updateEdge(edge.id, { label: edge.label === l ? '' : l })}>{l}</button>
+        {/each}
+        <button class="chip" onclick={() => (editingEdge = edge.id)}>Other…</button>
+        <span class="sep"></span>
+        <button class="icon-btn danger" onclick={() => { removeEdge(edge.id); selectedEdge = null; }} title="Remove connection" aria-label="Remove connection"><Icon name="trash" size={16} /></button>
+      </div>
     {/if}
   {/if}
 
   {#if single && toolbarPos && !gesture}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
+    <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       {#each COLORS as c}
         <button
           class="swatch"
@@ -440,16 +510,23 @@
       {/each}
       <button class="swatch none" class:on={!single.color} title="No color" aria-label="No color" onclick={() => updateNode(single.id, { color: undefined })}></button>
       <span class="sep"></span>
-      <button class="icon-btn" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
-      <button class="icon-btn" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
-      <button class="icon-btn danger" onclick={() => removeNodes([single.id])} title="Remove from canvas" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
+      {#if single.content.$type === GROUP}
+        <button class="icon-btn" onclick={() => (ui.editing = single.id)} title="Rename (Enter)" aria-label="Rename group"><Icon name="note" size={16} /></button>
+        <button class="icon-btn" onclick={() => ungroup(single.id)} title="Ungroup (keeps what's inside)" aria-label="Ungroup"><Icon name="ungroup" size={16} /></button>
+      {:else}
+        <button class="icon-btn" onclick={makeGroup} title="Group (G)" aria-label="Group"><Icon name="group" size={16} /></button>
+        <button class="icon-btn" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
+        <button class="icon-btn" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
+        <button class="icon-btn danger" onclick={() => removeNodes([single.id])} title="Remove from canvas" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
+      {/if}
     </div>
   {/if}
 
-  {#if selectedEdge}
-    <div class="hint">Double-click the connection to label it · <kbd>Delete</kbd> removes it</div>
-  {:else if board.selected.length > 1}
-    <div class="hint">{board.selected.length} selected · drag to move · <kbd>Delete</kbd> removes them</div>
+  {#if board.selected.length > 1 && !gesture}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="hint" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      {board.selected.length} selected · <button class="hint-btn" onclick={makeGroup}>Group <kbd>G</kbd></button> · <kbd>Delete</kbd> removes them
+    </div>
   {/if}
 
   {#if nodes.length === 0}
@@ -498,6 +575,8 @@
     top: 0;
     overflow: visible;
     color: var(--edge);
+    /* Above frames, so connections inside a group stay clickable; below every other node. */
+    z-index: 1;
   }
   .edges line {
     stroke: currentColor;
@@ -522,9 +601,11 @@
     paint-order: stroke;
     stroke: var(--canvas);
     stroke-width: 4px;
+    cursor: pointer;
   }
   .node {
     position: absolute;
+    z-index: 2;
     background: var(--paper);
     border: 1px solid rgb(20 24 40 / 0.08);
     border-radius: 12px;
@@ -545,6 +626,7 @@
     overflow: auto;
   }
   .node.frame {
+    z-index: 0;
     background: rgb(255 255 255 / 0.35);
     border: 1.5px dashed var(--frame);
     border-radius: 18px;
@@ -608,6 +690,7 @@
   }
   .marquee {
     position: absolute;
+    z-index: 3;
     border: 1px solid var(--accent);
     background: rgb(70 110 255 / 0.08);
   }
@@ -647,6 +730,45 @@
     height: 20px;
     background: var(--line);
     margin: 0 4px;
+  }
+  .edge-bar {
+    transform: translateX(-50%);
+    flex-wrap: wrap;
+    max-width: 520px;
+    justify-content: center;
+  }
+  .chip {
+    font: inherit;
+    font-size: 12px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink-soft);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chip:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+  .chip.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .hint-btn {
+    font: inherit;
+    color: white;
+    background: rgb(255 255 255 / 0.14);
+    border: 0;
+    border-radius: 999px;
+    padding: 2px 8px;
+    cursor: pointer;
+  }
+  .hint-btn:hover {
+    background: rgb(255 255 255 / 0.26);
   }
   .edge-label {
     position: absolute;

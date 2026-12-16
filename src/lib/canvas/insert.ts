@@ -5,7 +5,7 @@
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { BSKY_POST, MARGIN_NOTE, SEMBLE_COLLECTION, SKYREADER_SAVED } from '../nsid';
-import { gridLayout, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
+import { GROUP, gridLayout, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
 import { addNodes, board } from './store.svelte';
 import { viewCenter } from './view.svelte';
 
@@ -32,7 +32,9 @@ export function sizeFor(uri: string): { w: number; h: number } {
   }
 }
 
+/** Groups and Semble collections: drawn behind everything, carrying what sits on them when dragged. */
 export function isFrame(n: CanvasNode): boolean {
+  if (n.content.$type === GROUP) return true;
   return n.content.$type.endsWith('#recordRef') && parseAtUri((n.content as { uri: string }).uri)?.collection === SEMBLE_COLLECTION;
 }
 

@@ -43,6 +43,7 @@
 
   const KIND_ICON: Record<NodeKind, IconName> = {
     note: 'note',
+    group: 'group',
     post: 'bluesky',
     card: 'semble',
     collection: 'semble',

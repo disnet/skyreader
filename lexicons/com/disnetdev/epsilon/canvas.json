@@ -29,7 +29,7 @@
         "w": { "type": "integer", "minimum": 40 },
         "h": { "type": "integer", "minimum": 30 },
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
-        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef"] }
+        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group"] }
       }
     },
     "note": {
@@ -37,6 +37,11 @@
       "description": "Free text written on the canvas itself.",
       "required": ["text"],
       "properties": { "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 } }
+    },
+    "group": {
+      "type": "object",
+      "description": "A titled region of the canvas. Nodes whose centre sits inside it belong to it and move with it.",
+      "properties": { "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 } }
     },
     "recordRef": {
       "type": "object",
@@ -57,7 +62,7 @@
     },
     "edge": {
       "type": "object",
-      "description": "A connection drawn from one node to another.",
+      "description": "A connection drawn from one node to another, optionally labeled with how they relate (\"supports\", \"contradicts\", …).",
       "required": ["key", "from", "to"],
       "properties": {
         "key": { "type": "string", "maxLength": 64 },

@@ -1,0 +1,63 @@
+/**
+ * "Show in article": from a highlight on the canvas, find the Skyreader save
+ * it came from, put that save beside it if it isn't on the canvas yet, fly
+ * there, and scroll the save's text to the highlighted passage.
+ */
+
+import { auth } from '../atproto/auth.svelte';
+import { library, loadSkyreader } from '../library.svelte';
+import { sameArticle } from '../sources/passage';
+import { highlightPassage, type MarginNoteValue } from '../sources/skyreader';
+import { freeSpot, sizeFor } from './insert';
+import { isRef, spaceRecordRef, type CanvasNode } from './model';
+import { resolved } from './resolve.svelte';
+import { addEdge, addNodes, board, findNode } from './store.svelte';
+import { focusOn } from './view.svelte';
+
+/** The passage a save card should scroll to and mark. `n` changes on every request, so asking twice scrolls again. */
+export const reveal = $state<{ current: { nodeId: string; passage: string; n: number } | null }>({ current: null });
+let count = 0;
+
+export type RevealResult = 'shown' | 'not-saved' | 'needs-skyreader' | 'error';
+
+/** A save already on the canvas for this article (or at this address, even if it hasn't loaded yet). */
+function saveOnCanvas(source: string, uri?: string): CanvasNode | undefined {
+  return board.canvas?.nodes.find((n) => {
+    if (!isRef(n.content)) return false;
+    if (uri && n.content.uri === uri) return true;
+    const r = resolved(n.content.uri);
+    return r.state === 'ok' && r.view.type === 'save' && sameArticle(r.view.save.url, source);
+  });
+}
+
+export async function showInArticle(highlightId: string, note: MarginNoteValue): Promise<RevealResult> {
+  const source = note.target?.source;
+  if (!source) return 'not-saved';
+  let save = saveOnCanvas(source);
+  if (!save) {
+    const me = auth.current;
+    if (me.status !== 'signedIn' || !me.skyreader) return 'needs-skyreader';
+    const find = () => library.saves.find((s) => sameArticle(s.value.url, source));
+    // Load the saves, or load them again in case the article was saved since.
+    if (!find()) await loadSkyreader();
+    if (library.skyError) return 'error';
+    const item = find();
+    if (!item) return 'not-saved';
+    const h = findNode(highlightId);
+    if (!h || !board.canvas) return 'not-saved';
+    // The save may have been dropped on the canvas while the list loaded.
+    save = saveOnCanvas(source, item.uri);
+    if (!save) {
+      const size = sizeFor(item.uri);
+      const spot = freeSpot({ x: h.x + h.w + 80, y: h.y }, size, board.canvas.nodes);
+      const [id] = addNodes([{ content: spaceRecordRef(item.uri), ...spot, ...size }]);
+      addEdge(highlightId, id);
+      save = findNode(id);
+    }
+  }
+  if (!save) return 'not-saved';
+  focusOn(save, 0.7);
+  board.selected = [save.id];
+  reveal.current = { nodeId: save.id, passage: highlightPassage(note), n: ++count };
+  return 'shown';
+}

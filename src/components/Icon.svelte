@@ -24,6 +24,9 @@
     semble: 'M5 5h6v6H5z M13 5h6v6h-6z M5 13h6v6H5z M13 13h6v6h-6z',
     skyreader: 'M4 5c3 0 6 1 8 3c2-2 5-3 8-3v13c-3 0-6 1-8 3c-2-2-5-3-8-3z M12 8v13',
     highlight: 'M4 20h16 M7 16l2-6l6-6l3 3l-6 6z',
+    group: 'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M8 9h8 M8 13h5',
+    ungroup: 'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M9 9l6 6 M15 9l-6 6',
+    article: 'M6 3h9l4 4v14H6z M9 11h7 M9 15h7 M9 7h3',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

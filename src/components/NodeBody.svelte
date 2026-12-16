@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { CanvasNode } from '../lib/canvas/model';
-  import { NOTE } from '../lib/canvas/model';
+  import { GROUP, isRef, NOTE } from '../lib/canvas/model';
+  import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
+  import { findPassage } from '../lib/sources/passage';
   import { resolved, retryFailed, saveText } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
@@ -10,19 +12,60 @@
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
-  const r = $derived(node.content.$type === NOTE ? null : resolved(node.content.uri));
+  const r = $derived(isRef(node.content) ? resolved(node.content.uri) : null);
   // A Skyreader save's article text, fetched once the save itself has drawn.
   const t = $derived(
-    node.content.$type !== NOTE && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
+    isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
   );
   let textarea: HTMLTextAreaElement | undefined = $state();
+  let labelInput: HTMLInputElement | undefined = $state();
+  let fulltext: HTMLDivElement | undefined = $state();
 
   $effect(() => {
     if (editing && textarea) {
       textarea.focus();
       textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     }
+    if (editing && labelInput) {
+      labelInput.focus();
+      labelInput.select();
+    }
   });
+
+  // "Show in article" asked for a passage in this save: scroll its text there and mark it, once per request.
+  let handled = 0;
+  $effect(() => {
+    const want = reveal.current;
+    const el = fulltext;
+    if (!want || want.nodeId !== node.id || want.n === handled || t?.state !== 'ok' || !el) return;
+    // Wait a frame so freshly inserted text has laid out.
+    const frame = requestAnimationFrame(() => {
+      handled = want.n;
+      if (reveal.current === want) reveal.current = null;
+      const range = findPassage(el, want.passage);
+      if (!range) return;
+      // The card is scaled with the canvas; convert screen pixels to the element's own.
+      const box = el.getBoundingClientRect();
+      const scale = box.height / el.offsetHeight || 1;
+      const top = (range.getBoundingClientRect().top - box.top) / scale;
+      el.scrollTo({ top: el.scrollTop + top - el.clientHeight / 4, behavior: 'smooth' });
+      if (typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined') {
+        CSS.highlights.set('epsilon-passage', new Highlight(range));
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  let revealNote = $state<RevealResult | 'working' | null>(null);
+  async function onShowInArticle(note: Parameters<typeof showInArticle>[1]) {
+    revealNote = 'working';
+    try {
+      revealNote = await showInArticle(node.id, note);
+    } catch {
+      revealNote = 'error';
+    }
+    if (revealNote === 'shown') revealNote = null;
+  }
 </script>
 
 {#if node.content.$type === NOTE}
@@ -42,6 +85,27 @@
   {:else}
     <div class="note">{node.content.text || 'Double-click to write'}</div>
   {/if}
+{:else if node.content.$type === GROUP}
+  <div class="group-title">
+    {#if editing}
+      <input
+        bind:this={labelInput}
+        class="group-edit"
+        value={node.content.label ?? ''}
+        placeholder="Name this group"
+        maxlength="64"
+        oninput={(e) => updateNode(node.id, { content: { ...node.content, label: e.currentTarget.value } as typeof node.content })}
+        onblur={() => (editing = false)}
+        onkeydown={(e) => {
+          if (e.key === 'Escape' || e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+          e.stopPropagation();
+        }}
+        onpointerdown={(e) => e.stopPropagation()}
+      />
+    {:else}
+      <strong class:placeholder={!node.content.label}>{node.content.label || 'Untitled group'}</strong>
+    {/if}
+  </div>
 {:else if !r || r.state === 'loading'}
   <div class="muted pad">Loading…</div>
 {:else if r.state === 'error'}
@@ -116,6 +180,7 @@
         <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title. -->
         <div
           class="fulltext"
+          bind:this={fulltext}
           data-scrollable
           role="document"
           onpointerdown={(e) => e.stopPropagation()}
@@ -141,6 +206,23 @@
         <a class="muted src" href={v.note.target.source} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
           >{v.note.target.title || v.note.target.source}</a
         >
+        {#if highlightPassage(v.note)}
+          <button
+            class="link show"
+            disabled={revealNote === 'working'}
+            onclick={() => onShowInArticle(v.note)}
+            onpointerdown={(e) => e.stopPropagation()}>{revealNote === 'working' ? 'Finding the article…' : 'Show in article'}</button
+          >
+          {#if revealNote === 'not-saved'}
+            <div class="muted">This article isn’t in your Skyreader saves.</div>
+          {:else if revealNote === 'error'}
+            <div class="muted">Couldn’t read your Skyreader saves. Try again in a moment.</div>
+          {:else if revealNote === 'needs-skyreader'}
+            <div class="muted">
+              <button class="link" onclick={() => connectSkyreader()} onpointerdown={(e) => e.stopPropagation()}>Connect Skyreader</button> to open it.
+            </div>
+          {/if}
+        {/if}
       {/if}
     </article>
   {:else}
@@ -328,6 +410,48 @@
   .src {
     display: block;
     margin-top: 4px;
+  }
+  .show {
+    display: block;
+    font-size: 12px;
+  }
+  .show:disabled {
+    color: var(--muted);
+    cursor: default;
+    text-decoration: none;
+  }
+  .fulltext::highlight(epsilon-passage) {
+    background: #ffe66b;
+    color: var(--ink);
+  }
+  .group-title {
+    padding: 12px 16px;
+    height: 44px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+  }
+  .group-title strong {
+    font-size: 16px;
+    cursor: text;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .group-title .placeholder {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .group-edit {
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    width: 100%;
+    border: 0;
+    border-bottom: 1.5px solid var(--accent);
+    background: transparent;
+    outline: none;
+    padding: 2px 0;
   }
   .frame-title {
     padding: 10px 14px;

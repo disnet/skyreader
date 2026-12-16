@@ -1,16 +1,17 @@
 /** A short text description of a node, for search. */
 
 import { highlightComment, highlightPassage } from '../sources/skyreader';
-import { NOTE, type CanvasNode } from './model';
+import { GROUP, NOTE, type CanvasNode } from './model';
 import { resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'record';
+export type NodeKind = 'note' | 'group' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'record';
 
 export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: string } {
   if (n.content.$type === NOTE) {
     const text = n.content.text.trim();
     return { kind: 'note', title: text || 'Empty note', sub: 'Note' };
   }
+  if (n.content.$type === GROUP) return { kind: 'group', title: n.content.label?.trim() || 'Untitled group', sub: 'Group' };
   const r = resolved(n.content.uri);
   if (r.state !== 'ok') return { kind: 'record', title: r.state === 'loading' ? 'Loading…' : 'Couldn’t load', sub: n.content.uri };
   const v = r.view;

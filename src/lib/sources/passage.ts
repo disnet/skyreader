@@ -1,0 +1,136 @@
+/**
+ * Finding a highlighted passage again inside an article's text, and telling
+ * whether a highlight and a save are about the same page.
+ */
+
+/**
+ * Whether two URLs name the same article: same host (ignoring www.), path
+ * (ignoring a trailing slash) and query (ignoring utm_ tracking), any #hash.
+ */
+export function sameArticle(a: string | undefined, b: string | undefined): boolean {
+  const ka = articleKey(a);
+  return ka !== null && ka === articleKey(b);
+}
+
+export function articleKey(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const params = [...url.searchParams].filter(([k]) => !k.toLowerCase().startsWith('utm_')).sort(([x], [y]) => x.localeCompare(y));
+  const query = params.length ? `?${new URLSearchParams(params)}` : '';
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  return `${host}${path}${query}`;
+}
+
+/** Quotes, dashes and spacing differ between a highlight and a later capture of the page. */
+function fold(ch: string): string {
+  switch (ch) {
+    case '‘':
+    case '’':
+    case '‛':
+    case '′':
+      return "'";
+    case '“':
+    case '”':
+    case '‟':
+    case '″':
+      return '"';
+    case '–':
+    case '—':
+    case '−':
+      return '-';
+    case ' ':
+      return ' ';
+    default: {
+      // Keep one character per character, so offsets still line up (e.g. 'İ' lowercases to two).
+      const lower = ch.toLowerCase();
+      return lower.length === 1 ? lower : ch;
+    }
+  }
+}
+
+/** Collapse whitespace and fold look-alike characters, keeping each kept character's offset in the input. */
+function normalize(text: string): { text: string; map: number[] } {
+  let out = '';
+  const map: number[] = [];
+  let space = true; // drop leading whitespace
+  for (let i = 0; i < text.length; i++) {
+    const ch = fold(text[i]);
+    if (/\s/.test(ch)) {
+      if (!space) {
+        out += ' ';
+        map.push(i);
+        space = true;
+      }
+      continue;
+    }
+    space = false;
+    out += ch;
+    map.push(i);
+  }
+  if (out.endsWith(' ')) {
+    out = out.slice(0, -1);
+    map.pop();
+  }
+  return { text: out, map };
+}
+
+/**
+ * A Range over `passage` in the text under `root`, or null if it isn't there.
+ * Matching ignores case, spacing and curly-versus-straight quotes, and the
+ * passage may cross element boundaries. If the whole passage isn't found
+ * (the page changed since it was highlighted), its opening words are tried.
+ */
+export function findPassage(root: Node, passage: string): Range | null {
+  const doc = root.ownerDocument ?? (root as Document);
+  const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const nodes: Text[] = [];
+  const starts: number[] = [];
+  let all = '';
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    nodes.push(n as Text);
+    starts.push(all.length);
+    all += (n as Text).data;
+    // Block boundaries often carry no whitespace of their own in the DOM.
+    all += ' ';
+  }
+  const hay = normalize(all);
+  const needle = normalize(passage).text;
+  if (!needle) return null;
+
+  let at = hay.text.indexOf(needle);
+  let len = needle.length;
+  if (at < 0) {
+    // Fall back to the first several words, which is enough to scroll to.
+    const head = needle.split(' ').slice(0, 8).join(' ');
+    if (head.length < 12 || head === needle) return null;
+    at = hay.text.indexOf(head);
+    len = head.length;
+    if (at < 0) return null;
+  }
+
+  const locate = (offset: number): { node: Text; offset: number } => {
+    // Last text node starting at or before this offset in `all`.
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    const node = nodes[lo];
+    return { node, offset: Math.min(offset - starts[lo], node.data.length) };
+  };
+  const start = locate(hay.map[at]);
+  const end = locate(hay.map[at + len - 1] + 1);
+  const range = doc.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset);
+  return range;
+}

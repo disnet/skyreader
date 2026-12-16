@@ -12,6 +12,8 @@ import { XrpcError } from '../atproto/xrpc';
 import {
   emptyCanvas,
   fromRecord,
+  group,
+  groupBounds,
   newId,
   nodesInside,
   toRecord,
@@ -288,6 +290,25 @@ export function dragGroup(ids: string[], isFrame: (n: CanvasNode) => boolean): s
     if (n && isFrame(n)) for (const inner of nodesInside(n, canvas().nodes, n.id)) out.add(inner.id);
   }
   return [...out];
+}
+
+/**
+ * Draw a new group around some nodes (or an empty one at `at`). Frames draw in
+ * the order they're stored, so it goes just behind the first frame it holds,
+ * and so in front of any larger frame it sits inside.
+ */
+export function groupNodes(ids: string[], at?: { x: number; y: number }, isFrame?: (n: CanvasNode) => boolean): CanvasNode | null {
+  const c = canvas();
+  const inside = ids.map(findNode).filter((n): n is CanvasNode => !!n);
+  const rect = inside.length ? groupBounds(inside) : at ? { x: at.x, y: at.y, w: 480, h: 320 } : null;
+  if (!rect) return null;
+  const node: CanvasNode = { id: newId(), ...rect, content: group() };
+  const held = new Set(inside.filter((n) => isFrame?.(n)).map((n) => n.id));
+  const first = c.nodes.findIndex((n) => held.has(n.id));
+  if (first >= 0) c.nodes.splice(first, 0, node);
+  else c.nodes.push(node);
+  touch();
+  return node;
 }
 
 export function removeNodes(ids: string[]) {

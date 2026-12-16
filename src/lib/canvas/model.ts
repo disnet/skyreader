@@ -10,7 +10,8 @@ export type NodeColor = 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray'
 export type NodeContent =
   | { $type: `${typeof NS}.canvas#note`; text: string }
   | { $type: `${typeof NS}.canvas#recordRef`; uri: string; cid?: string }
-  | { $type: `${typeof NS}.canvas#spaceRecordRef`; uri: string };
+  | { $type: `${typeof NS}.canvas#spaceRecordRef`; uri: string }
+  | { $type: `${typeof NS}.canvas#group`; label?: string };
 
 export interface CanvasNode {
   id: string;
@@ -36,6 +37,11 @@ export interface CanvasRecord {
   edges: CanvasEdge[];
   createdAt: string;
   updatedAt?: string;
+  /**
+   * Nodes of a kind this build doesn't know (written by a newer one), kept
+   * exactly as stored so saving doesn't erase them. They aren't drawn.
+   */
+  unknown?: StoredNode[];
 }
 
 /**
@@ -44,7 +50,7 @@ export interface CanvasRecord {
  */
 export type StoredNode = Omit<CanvasNode, 'id'> & { key: string };
 export type StoredEdge = Omit<CanvasEdge, 'id'> & { key: string };
-export interface StoredCanvasRecord extends Omit<CanvasRecord, 'nodes' | 'edges'> {
+export interface StoredCanvasRecord extends Omit<CanvasRecord, 'nodes' | 'edges' | 'unknown'> {
   nodes: StoredNode[];
   edges: StoredEdge[];
 }
@@ -52,6 +58,7 @@ export interface StoredCanvasRecord extends Omit<CanvasRecord, 'nodes' | 'edges'
 export const NOTE = `${NS}.canvas#note` as const;
 export const RECORD_REF = `${NS}.canvas#recordRef` as const;
 export const SPACE_RECORD_REF = `${NS}.canvas#spaceRecordRef` as const;
+export const GROUP = `${NS}.canvas#group` as const;
 
 export const MIN_W = 40;
 export const MIN_H = 30;
@@ -68,10 +75,18 @@ export const note = (text: string): NodeContent => ({ $type: NOTE, text });
 export const recordRef = (uri: string, cid?: string): NodeContent =>
   cid ? { $type: RECORD_REF, uri, cid } : { $type: RECORD_REF, uri };
 export const spaceRecordRef = (uri: string): NodeContent => ({ $type: SPACE_RECORD_REF, uri });
+export const group = (label = ''): NodeContent => (label ? { $type: GROUP, label } : { $type: GROUP });
 
-/** The key a node's content is drawn from: its record address, or null for a note. */
+/** Content that points at a record elsewhere, as opposed to something written on the canvas. */
+export type RefContent = Extract<NodeContent, { uri: string }>;
+
+export function isRef(content: NodeContent): content is RefContent {
+  return content.$type === RECORD_REF || content.$type === SPACE_RECORD_REF;
+}
+
+/** The key a node's content is drawn from: its record address, or null for a note or group. */
 export function contentKey(content: NodeContent): string | null {
-  return content.$type === NOTE ? null : content.uri;
+  return isRef(content) ? content.uri : null;
 }
 
 /**
@@ -86,23 +101,62 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
       y: Math.round(n.y),
       w: Math.max(MIN_W, Math.round(n.w)),
       h: Math.max(MIN_H, Math.round(n.h)),
-      content: { ...n.content },
+      content: storedContent(n.content),
     };
     if (n.color) out.color = n.color;
     return out;
   });
-  const ids = new Set(nodes.map((n) => n.key));
+  const kept = canvas.unknown ?? [];
+  const ids = new Set([...nodes, ...kept].map((n) => n.key));
   const edges = canvas.edges
     .filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to)
     .map((e): StoredEdge => (e.label ? { key: e.id, from: e.from, to: e.to, label: e.label } : { key: e.id, from: e.from, to: e.to }));
   return {
     $type: CANVAS_COLLECTION,
     name: canvas.name.trim() || 'Untitled canvas',
-    nodes,
+    nodes: [...nodes, ...kept],
     edges,
     createdAt: canvas.createdAt,
     updatedAt: now.toISOString(),
   };
+}
+
+function storedContent(c: NodeContent): NodeContent {
+  if (c.$type !== GROUP) return { ...c };
+  // An untitled group stores no label at all.
+  const label = c.label?.trim();
+  return label ? { $type: GROUP, label } : { $type: GROUP };
+}
+
+const KNOWN: unknown[] = [NOTE, RECORD_REF, SPACE_RECORD_REF, GROUP];
+
+/** A node whose content is some other, newer kind: keep it as it is. */
+function isUnknownKind(x: unknown): x is StoredNode {
+  const o = x as { key?: unknown; content?: { $type?: unknown } } | null;
+  return (
+    !!o &&
+    typeof o.key === 'string' &&
+    !!o.content &&
+    typeof o.content === 'object' &&
+    typeof o.content.$type === 'string' &&
+    !KNOWN.includes(o.content.$type)
+  );
+}
+
+function validContent(c: unknown): boolean {
+  const o = c as { $type?: unknown; text?: unknown; uri?: unknown; label?: unknown } | null;
+  if (!o || typeof o !== 'object') return false;
+  switch (o.$type) {
+    case NOTE:
+      return typeof o.text === 'string';
+    case RECORD_REF:
+    case SPACE_RECORD_REF:
+      return typeof o.uri === 'string';
+    case GROUP:
+      return o.label === undefined || typeof o.label === 'string';
+    default:
+      return false;
+  }
 }
 
 /** Read a record off the PDS defensively: anything malformed is dropped, not fatal. */
@@ -123,13 +177,10 @@ export function fromRecord(value: unknown): CanvasRecord {
       Number.isFinite(n.y) &&
       Number.isFinite(n.w) &&
       Number.isFinite(n.h) &&
-      !!n.content &&
-      (n.content.$type === NOTE
-        ? typeof (n.content as { text?: unknown }).text === 'string'
-        : (n.content.$type === RECORD_REF || n.content.$type === SPACE_RECORD_REF) &&
-          typeof (n.content as { uri?: unknown }).uri === 'string'),
+      validContent(n.content),
   );
-  const ids = new Set(nodes.map((n) => n.id));
+  const unknown = (Array.isArray(v.nodes) ? v.nodes : []).filter(isUnknownKind);
+  const ids = new Set([...nodes.map((n) => n.id), ...unknown.map((n) => n.key)]);
   const edges = (Array.isArray(v.edges) ? v.edges.map(withId) : []).filter(
     (e): e is CanvasEdge => !!e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to),
   );
@@ -140,6 +191,7 @@ export function fromRecord(value: unknown): CanvasRecord {
     edges,
     createdAt: typeof v.createdAt === 'string' ? v.createdAt : new Date().toISOString(),
     updatedAt: v.updatedAt,
+    ...(unknown.length ? { unknown } : {}),
   };
 }
 
@@ -158,6 +210,24 @@ export function nodesInside(frame: Rect, nodes: CanvasNode[], exceptId?: string)
     const cy = n.y + n.h / 2;
     return cx >= frame.x && cx <= frame.x + frame.w && cy >= frame.y && cy <= frame.y + frame.h;
   });
+}
+
+/** Room around the nodes a new group is drawn around, and for its title above them. */
+export const GROUP_PAD = 32;
+export const GROUP_HEADER = 56;
+
+/** The frame a new group needs to hold these nodes, with padding and room for its title. */
+export function groupBounds(nodes: Rect[]): Rect {
+  const minX = Math.min(...nodes.map((n) => n.x));
+  const minY = Math.min(...nodes.map((n) => n.y));
+  const maxX = Math.max(...nodes.map((n) => n.x + n.w));
+  const maxY = Math.max(...nodes.map((n) => n.y + n.h));
+  return {
+    x: minX - GROUP_PAD,
+    y: minY - GROUP_HEADER,
+    w: maxX - minX + GROUP_PAD * 2,
+    h: maxY - minY + GROUP_HEADER + GROUP_PAD,
+  };
 }
 
 /**

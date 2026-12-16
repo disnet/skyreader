@@ -88,23 +88,32 @@ export async function loadSemble() {
   }
 }
 
-export async function loadSkyreader() {
+let skyLoad: Promise<void> | null = null;
+
+/** Load your Skyreader saves and highlights. Calls while a load is running share it. */
+export function loadSkyreader(): Promise<void> {
   const me = signedIn();
-  if (!me || !me.skyreader || library.skyLoading) return;
+  if (!me || !me.skyreader) return Promise.resolve();
+  if (skyLoad) return skyLoad;
+  skyFor = me.did;
   library.skyLoading = true;
   library.skyError = null;
-  try {
-    const [s, h] = await Promise.all([listSaves(me.session), listHighlights(me.session)]);
-    for (const item of s) seed(item.uri, { type: 'save', save: item.value });
-    for (const item of h) seed(item.uri, { type: 'highlight', note: item.value });
-    library.saves = s;
-    library.highlights = h;
-  } catch (err) {
-    library.skyError =
-      err instanceof SpacesError && err.code === 'forbidden' ? `${err.message} Try connecting Skyreader again.` : message(err);
-  } finally {
-    library.skyLoading = false;
-  }
+  skyLoad = (async () => {
+    try {
+      const [s, h] = await Promise.all([listSaves(me.session), listHighlights(me.session)]);
+      for (const item of s) seed(item.uri, { type: 'save', save: item.value });
+      for (const item of h) seed(item.uri, { type: 'highlight', note: item.value });
+      library.saves = s;
+      library.highlights = h;
+    } catch (err) {
+      library.skyError =
+        err instanceof SpacesError && err.code === 'forbidden' ? `${err.message} Try connecting Skyreader again.` : message(err);
+    } finally {
+      library.skyLoading = false;
+      skyLoad = null;
+    }
+  })();
+  return skyLoad;
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
@@ -117,7 +126,6 @@ export function ensureLoaded(source: 'bluesky' | 'semble' | 'skyreader') {
   } else if (source === 'semble' && !library.semble && !library.sembleError) {
     void loadSemble();
   } else if (source === 'skyreader' && me.skyreader && skyFor !== me.did) {
-    skyFor = me.did;
     void loadSkyreader();
   }
 }

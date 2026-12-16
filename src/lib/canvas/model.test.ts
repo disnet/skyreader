@@ -4,6 +4,11 @@ import {
   emptyCanvas,
   fromRecord,
   gridLayout,
+  group,
+  groupBounds,
+  GROUP,
+  GROUP_HEADER,
+  GROUP_PAD,
   nodesInside,
   note,
   recordRef,
@@ -131,5 +136,51 @@ describe('freeSpot', () => {
     const p = freeSpot({ x: 0, y: 0 }, { w: 100, h: 100 }, taken);
     const overlaps = p.x < 100 && p.x + 100 > 0 && p.y < 100 && p.y + 100 > 0;
     expect(overlaps).toBe(false);
+  });
+});
+
+describe('groups', () => {
+  it('round-trips a group, dropping an empty label', () => {
+    const c = emptyCanvas('G');
+    c.nodes = [
+      { id: 'g1', x: 0, y: 0, w: 400, h: 300, content: group('  Claims  ') },
+      { id: 'g2', x: 0, y: 0, w: 400, h: 300, content: group('') },
+    ];
+    const rec = toRecord(c);
+    expect(rec.nodes[0].content).toEqual({ $type: GROUP, label: 'Claims' });
+    expect(rec.nodes[1].content).toEqual({ $type: GROUP });
+    expect(fromRecord(rec).nodes.map((n) => n.content)).toEqual([group('Claims'), group()]);
+  });
+
+  it('drops groups with a malformed label', () => {
+    const rec = { name: 'x', nodes: [{ key: 'g', x: 0, y: 0, w: 100, h: 100, content: { $type: GROUP, label: 5 } }], edges: [] };
+    expect(fromRecord(rec).nodes).toEqual([]);
+  });
+
+  it('draws a group around nodes with room for its title, and the nodes count as inside it', () => {
+    const nodes = [
+      { id: 'a', x: 100, y: 100, w: 200, h: 100, content: note('a') },
+      { id: 'b', x: 400, y: 300, w: 100, h: 50, content: note('b') },
+    ];
+    const r = groupBounds(nodes);
+    expect(r).toEqual({ x: 100 - GROUP_PAD, y: 100 - GROUP_HEADER, w: 400 + GROUP_PAD * 2, h: 250 + GROUP_HEADER + GROUP_PAD });
+    expect(nodesInside(r, nodes).map((n) => n.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('node kinds from newer builds', () => {
+  it('keeps them, and edges to them, through a load and save', () => {
+    const future = { key: 'f', x: 1, y: 2, w: 100, h: 100, content: { $type: 'com.disnetdev.epsilon.canvas#sketch', strokes: [[1, 2]] } };
+    const rec = {
+      name: 'x',
+      createdAt: '2026-12-16T00:00:00Z',
+      nodes: [{ key: 'a', x: 0, y: 0, w: 100, h: 100, content: note('a') }, future],
+      edges: [{ key: 'e', from: 'a', to: 'f', label: 'see' }],
+    };
+    const loaded = fromRecord(rec);
+    expect(loaded.nodes.map((n) => n.id)).toEqual(['a']);
+    const saved = toRecord(loaded);
+    expect(saved.nodes[1]).toEqual(future);
+    expect(saved.edges).toEqual([{ key: 'e', from: 'a', to: 'f', label: 'see' }]);
   });
 });

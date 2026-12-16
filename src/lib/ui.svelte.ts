@@ -1,8 +1,8 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
-import { freeSpot } from './canvas/insert';
+import { freeSpot, isFrame } from './canvas/insert';
 import { note } from './canvas/model';
-import { addNode, board, updateNode } from './canvas/store.svelte';
+import { addNode, board, groupNodes, updateNode } from './canvas/store.svelte';
 import { viewCenter } from './canvas/view.svelte';
 
 const LIBRARY_KEY = 'epsilon:libraryOpen';
@@ -47,4 +47,18 @@ export function newNoteAtCenter() {
   updateNode(n.id, { color: 'yellow' });
   board.selected = [n.id];
   ui.editing = n.id;
+}
+
+/** Group the selection, or with nothing selected start an empty group in the middle of the view. Then name it. */
+export function makeGroup() {
+  if (!board.canvas) return;
+  let g;
+  if (board.selected.length) g = groupNodes(board.selected, undefined, isFrame);
+  else {
+    const c = viewCenter();
+    g = groupNodes([], freeSpot({ x: c.x - 240, y: c.y - 160 }, { w: 480, h: 320 }, board.canvas.nodes), isFrame);
+  }
+  if (!g) return;
+  board.selected = [g.id];
+  ui.editing = g.id;
 }
