@@ -431,9 +431,11 @@
     display: flex;
     align-items: center;
   }
+  .group-title {
+    cursor: grab;
+  }
   .group-title strong {
     font-size: 16px;
-    cursor: text;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -454,6 +456,7 @@
     padding: 2px 0;
   }
   .frame-title {
+    cursor: grab;
     padding: 10px 14px;
     display: flex;
     flex-direction: column;

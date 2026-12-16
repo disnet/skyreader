@@ -12,10 +12,13 @@ import { XrpcError } from '../atproto/xrpc';
 import {
   emptyCanvas,
   fromRecord,
+  adoptByPosition,
+  frameAt,
   group,
   groupBounds,
+  isFrame,
+  withMembers,
   newId,
-  nodesInside,
   toRecord,
   type CanvasEdge,
   type CanvasNode,
@@ -102,6 +105,8 @@ export async function openCanvas(rkey: string, visibility: Visibility) {
   board.rkey = rkey;
   board.visibility = visibility;
   board.canvas = fromRecord(res.value);
+  // Saved before membership was stored: membership is still where things sit.
+  if (!board.canvas.explicitMembership) adoptByPosition(board.canvas.nodes);
   board.cid = res.cid ?? null;
   board.status = 'idle';
   board.error = null;
@@ -282,14 +287,64 @@ export function moveNodes(ids: string[], dx: number, dy: number) {
   touch();
 }
 
-/** A frame and everything sitting on it, for dragging together. */
-export function dragGroup(ids: string[], isFrame: (n: CanvasNode) => boolean): string[] {
-  const out = new Set(ids);
-  for (const id of ids) {
+/** These nodes and everything that belongs to them, for dragging together. */
+export function dragGroup(ids: string[]): string[] {
+  return [...withMembers(ids, canvas().nodes)];
+}
+
+/**
+ * Where each node leading a drag would land: the frame under the pointer when
+ * a node was dragged by hand, or, for a drag of the selection box, the frame
+ * under each node's own centre. Nodes carried by a moving group aren't listed.
+ */
+export function dropTargets(ids: string[], at: { x: number; y: number } | null): Map<CanvasNode, CanvasNode | undefined> {
+  const c = canvas();
+  const moving = withMembers(ids, c.nodes);
+  const under = at ? frameAt(at, c.nodes, moving) : undefined;
+  const out = new Map<CanvasNode, CanvasNode | undefined>();
+  for (const id of moving) {
     const n = findNode(id);
-    if (n && isFrame(n)) for (const inner of nodesInside(n, canvas().nodes, n.id)) out.add(inner.id);
+    if (!n || (n.parent && moving.has(n.parent))) continue;
+    out.set(n, at ? under : frameAt({ x: n.x + n.w / 2, y: n.y + n.h / 2 }, c.nodes, moving));
   }
-  return [...out];
+  return out;
+}
+
+/**
+ * After a drag: the leading nodes join the frame they landed in (see
+ * dropTargets), or leave their group when they landed outside one. A frame
+ * dropped into one drawn in front of it moves in front, so it stays visible.
+ */
+export function dropInto(ids: string[], at: { x: number; y: number } | null) {
+  const c = canvas();
+  const moving = withMembers(ids, c.nodes);
+  let changed = false;
+  const targets = new Set<CanvasNode>();
+  for (const [n, target] of dropTargets(ids, at)) {
+    if (target) targets.add(target);
+    if (n.parent !== target?.id) {
+      if (target) n.parent = target.id;
+      else delete n.parent;
+      changed = true;
+    }
+  }
+  for (const target of targets) {
+    const ti = c.nodes.indexOf(target);
+    const behind = c.nodes.filter((n, i) => i < ti && moving.has(n.id) && isFrame(n));
+    if (behind.length) {
+      const set = new Set(behind);
+      const rest = c.nodes.filter((n) => !set.has(n));
+      rest.splice(rest.indexOf(target) + 1, 0, ...behind);
+      c.nodes = rest;
+      changed = true;
+    }
+  }
+  if (changed) touch();
+}
+
+/** The frame a new node made at `at` belongs to, if any. */
+export function frameAtPoint(at: { x: number; y: number }, exclude?: Set<string>): CanvasNode | undefined {
+  return board.canvas ? frameAt(at, board.canvas.nodes, exclude) : undefined;
 }
 
 /**
@@ -297,13 +352,32 @@ export function dragGroup(ids: string[], isFrame: (n: CanvasNode) => boolean): s
  * the order they're stored, so it goes just behind the first frame it holds,
  * and so in front of any larger frame it sits inside.
  */
-export function groupNodes(ids: string[], at?: { x: number; y: number }, isFrame?: (n: CanvasNode) => boolean): CanvasNode | null {
+export function groupNodes(ids: string[], at?: { x: number; y: number }): CanvasNode | null {
   const c = canvas();
   const inside = ids.map(findNode).filter((n): n is CanvasNode => !!n);
   const rect = inside.length ? groupBounds(inside) : at ? { x: at.x, y: at.y, w: 480, h: 320 } : null;
   if (!rect) return null;
   const node: CanvasNode = { id: newId(), ...rect, content: group() };
-  const held = new Set(inside.filter((n) => isFrame?.(n)).map((n) => n.id));
+  // The selection's top-level nodes join the new group; the group takes their place in a shared parent.
+  // A node is carried by its group when any group above it is also chosen.
+  const carried = (n: CanvasNode) => {
+    const seen = new Set<string>();
+    for (let p = n.parent; p && !seen.has(p); p = findNode(p)?.parent) {
+      if (inside.some((x) => x.id === p)) return true;
+      seen.add(p);
+    }
+    return false;
+  };
+  const roots = inside.filter((n) => !carried(n));
+  const parents = new Set(roots.map((n) => n.parent));
+  const shared = parents.size === 1 ? [...parents][0] : undefined;
+  if (shared) node.parent = shared;
+  else if (!inside.length) {
+    const host = frameAt({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, c.nodes);
+    if (host) node.parent = host.id;
+  }
+  for (const n of roots) n.parent = node.id;
+  const held = new Set(inside.filter(isFrame).map((n) => n.id));
   const first = c.nodes.findIndex((n) => held.has(n.id));
   if (first >= 0) c.nodes.splice(first, 0, node);
   else c.nodes.push(node);
@@ -314,6 +388,21 @@ export function groupNodes(ids: string[], at?: { x: number; y: number }, isFrame
 export function removeNodes(ids: string[]) {
   const gone = new Set(ids);
   const c = canvas();
+  // Members of a removed group stay, and belong to whatever held the group.
+  const parentOf = new Map(c.nodes.map((n) => [n.id, n.parent]));
+  for (const n of c.nodes) {
+    let p = n.parent;
+    const seen = new Set<string>();
+    while (p && gone.has(p) && !seen.has(p)) {
+      seen.add(p);
+      p = parentOf.get(p);
+    }
+    if (p && gone.has(p)) p = undefined;
+    if (p !== n.parent) {
+      if (p) n.parent = p;
+      else delete n.parent;
+    }
+  }
   c.nodes = c.nodes.filter((n) => !gone.has(n.id));
   c.edges = c.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
   board.selected = board.selected.filter((id) => !gone.has(id));

@@ -14,6 +14,7 @@
           "nodes": { "type": "array", "maxLength": 2000, "items": { "type": "ref", "ref": "#node" } },
           "edges": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#edge" } },
           "createdAt": { "type": "string", "format": "datetime" },
+          "explicitMembership": { "type": "boolean", "description": "True when group membership is what nodes' `parent` says. Absent on canvases saved before that, where a node belonged to the frame its centre sat in." },
           "updatedAt": { "type": "string", "format": "datetime" }
         }
       }
@@ -28,6 +29,7 @@
         "y": { "type": "integer" },
         "w": { "type": "integer", "minimum": 40 },
         "h": { "type": "integer", "minimum": 30 },
+        "parent": { "type": "string", "maxLength": 64, "description": "The key of the group or frame this node belongs to. It moves with that node. Membership is only what is stored here, not where the node happens to sit." },
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
         "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group"] }
       }

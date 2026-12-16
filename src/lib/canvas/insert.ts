@@ -4,9 +4,9 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BSKY_POST, MARGIN_NOTE, SEMBLE_COLLECTION, SKYREADER_SAVED } from '../nsid';
-import { GROUP, gridLayout, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
-import { addNodes, board } from './store.svelte';
+import { BSKY_POST, MARGIN_NOTE, SKYREADER_SAVED } from '../nsid';
+import { gridLayout, isFrame, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
+import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
 
 export type Payload =
@@ -32,11 +32,7 @@ export function sizeFor(uri: string): { w: number; h: number } {
   }
 }
 
-/** Groups and Semble collections: drawn behind everything, carrying what sits on them when dragged. */
-export function isFrame(n: CanvasNode): boolean {
-  if (n.content.$type === GROUP) return true;
-  return n.content.$type.endsWith('#recordRef') && parseAtUri((n.content as { uri: string }).uri)?.collection === SEMBLE_COLLECTION;
-}
+export { isFrame };
 
 /**
  * The nearest spot to `at` where a box of `size` overlaps nothing, searching
@@ -83,10 +79,13 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
     const size = gridLayout(payload.cardUris.length, { x: 0, y: 0 }, box).frame;
     const origin = opts.exact ? at : freeSpot(at, size, existing);
     const { positions, frame } = gridLayout(payload.cardUris.length, origin, box);
-    return addNodes([
+    const ids = addNodes([
       { content: recordRef(payload.uri, payload.cid), ...frame, color: 'gray' },
       ...payload.cardUris.map((uri, i) => ({ content: recordRef(uri) as NodeContent, ...positions[i], ...box })),
     ]);
+    // The cards belong to the collection's frame.
+    for (const id of ids.slice(1)) updateNode(id, { parent: ids[0] });
+    return ids;
   }
   const content = payload.kind === 'space' ? spaceRecordRef(payload.uri) : recordRef(payload.uri, payload.cid);
   const size = sizeFor(payload.uri);

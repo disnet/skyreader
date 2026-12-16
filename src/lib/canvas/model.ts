@@ -3,7 +3,8 @@
  * Pure functions only, so the shape can be tested without a browser.
  */
 
-import { CANVAS_COLLECTION, NS } from '../nsid';
+import { parseAtUri } from '../atproto/uri';
+import { CANVAS_COLLECTION, NS, SEMBLE_COLLECTION } from '../nsid';
 
 export type NodeColor = 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray';
 
@@ -20,6 +21,8 @@ export interface CanvasNode {
   w: number;
   h: number;
   color?: NodeColor;
+  /** The group or frame this node belongs to and moves with. */
+  parent?: string;
   content: NodeContent;
 }
 
@@ -37,6 +40,8 @@ export interface CanvasRecord {
   edges: CanvasEdge[];
   createdAt: string;
   updatedAt?: string;
+  /** Set on every save; absent on canvases saved before membership was stored. */
+  explicitMembership?: boolean;
   /**
    * Nodes of a kind this build doesn't know (written by a newer one), kept
    * exactly as stored so saving doesn't erase them. They aren't drawn.
@@ -108,6 +113,12 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
   });
   const kept = canvas.unknown ?? [];
   const ids = new Set([...nodes, ...kept].map((n) => n.key));
+  // A parent must exist, and following parents must never loop back.
+  const parents = acyclicParents(canvas.nodes.map((n) => ({ id: n.id, parent: n.parent && ids.has(n.parent) ? n.parent : undefined })));
+  nodes.forEach((out, i) => {
+    const p = parents.get(canvas.nodes[i].id);
+    if (p) out.parent = p;
+  });
   const edges = canvas.edges
     .filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to)
     .map((e): StoredEdge => (e.label ? { key: e.id, from: e.from, to: e.to, label: e.label } : { key: e.id, from: e.from, to: e.to }));
@@ -118,7 +129,34 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
     edges,
     createdAt: canvas.createdAt,
     updatedAt: now.toISOString(),
+    explicitMembership: true,
   };
+}
+
+/**
+ * Each node's parent, with loops broken: where following parents comes back
+ * round, the link that closes the loop is dropped and the rest are kept.
+ */
+export function acyclicParents(nodes: { id: string; parent?: string }[]): Map<string, string | undefined> {
+  const parent = new Map(nodes.map((n) => [n.id, n.parent]));
+  const ok = new Set<string>(); // known to reach a root
+  for (const n of nodes) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let cur: string | undefined = n.id;
+    while (cur && !ok.has(cur)) {
+      if (onPath.has(cur)) {
+        // `path`'s last node points back into the path: cut that link.
+        parent.set(path[path.length - 1], undefined);
+        break;
+      }
+      onPath.add(cur);
+      path.push(cur);
+      cur = parent.get(cur);
+    }
+    for (const id of path) ok.add(id);
+  }
+  return parent;
 }
 
 function storedContent(c: NodeContent): NodeContent {
@@ -179,6 +217,9 @@ export function fromRecord(value: unknown): CanvasRecord {
       Number.isFinite(n.h) &&
       validContent(n.content),
   );
+  for (const n of nodes) if (typeof n.parent !== 'string') delete n.parent;
+  const loopFree = acyclicParents(nodes);
+  for (const n of nodes) if (loopFree.get(n.id) === undefined) delete n.parent;
   const unknown = (Array.isArray(v.nodes) ? v.nodes : []).filter(isUnknownKind);
   const ids = new Set([...nodes.map((n) => n.id), ...unknown.map((n) => n.key)]);
   const edges = (Array.isArray(v.edges) ? v.edges.map(withId) : []).filter(
@@ -191,6 +232,7 @@ export function fromRecord(value: unknown): CanvasRecord {
     edges,
     createdAt: typeof v.createdAt === 'string' ? v.createdAt : new Date().toISOString(),
     updatedAt: v.updatedAt,
+    explicitMembership: (v as { explicitMembership?: unknown }).explicitMembership === true,
     ...(unknown.length ? { unknown } : {}),
   };
 }
@@ -202,7 +244,61 @@ export interface Rect {
   h: number;
 }
 
-/** Nodes whose centre sits inside a frame: they move with it. */
+/** Groups and Semble collections: drawn behind other nodes, and carrying their members when dragged. */
+export function isFrame(n: CanvasNode): boolean {
+  if (n.content.$type === GROUP) return true;
+  return n.content.$type === RECORD_REF && parseAtUri(n.content.uri)?.collection === SEMBLE_COLLECTION;
+}
+
+/** These nodes and everything that belongs to them, however deeply. */
+export function withMembers(ids: Iterable<string>, nodes: CanvasNode[]): Set<string> {
+  const out = new Set(ids);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const n of nodes) {
+      if (n.parent && out.has(n.parent) && !out.has(n.id)) {
+        out.add(n.id);
+        grew = true;
+      }
+    }
+  }
+  return out;
+}
+
+/** The topmost frame (last drawn) whose area holds a point, skipping `exclude`. */
+export function frameAt(
+  p: { x: number; y: number },
+  nodes: CanvasNode[],
+  exclude: Set<string> = new Set(),
+): CanvasNode | undefined {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    if (!isFrame(n) || exclude.has(n.id)) continue;
+    if (p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h) return n;
+  }
+}
+
+/**
+ * Canvases saved before membership was stored: give each node the smallest
+ * frame its centre sits in (and that is bigger than it), as it behaved then.
+ */
+export function adoptByPosition(nodes: CanvasNode[]) {
+  const frames = nodes.filter(isFrame);
+  for (const n of nodes) {
+    const cx = n.x + n.w / 2;
+    const cy = n.y + n.h / 2;
+    let best: CanvasNode | undefined;
+    for (const f of frames) {
+      if (f === n || f.w * f.h <= n.w * n.h) continue;
+      if (cx < f.x || cx > f.x + f.w || cy < f.y || cy > f.y + f.h) continue;
+      if (!best || f.w * f.h < best.w * best.h) best = f;
+    }
+    if (best) n.parent = best.id;
+  }
+}
+
+/** Nodes whose centre sits inside a frame. */
 export function nodesInside(frame: Rect, nodes: CanvasNode[], exceptId?: string): CanvasNode[] {
   return nodes.filter((n) => {
     if (n.id === exceptId) return false;

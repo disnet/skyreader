@@ -8,6 +8,9 @@
     board,
     bringToFront,
     dragGroup,
+    dropInto,
+    dropTargets,
+    frameAtPoint,
     moveNodes,
     removeEdge,
     removeNodes,
@@ -23,10 +26,25 @@
   let selectedEdge = $state<string | null>(null);
   let editingEdge = $state<string | null>(null);
   let dropHover = $state(false);
+  /** Space held: drag anywhere to pan, as in most canvas apps. */
+  let spaceDown = $state(false);
+  /** The frames dragged nodes would join if let go now. */
+  let dropTargetIds = $state<Set<string>>(new Set());
 
   type Gesture =
     | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
-    | { kind: 'move'; ids: string[]; lastX: number; lastY: number; moved: boolean; clickedId: string; additive: boolean }
+    | {
+        kind: 'move';
+        ids: string[];
+        startX: number;
+        startY: number;
+        lastX: number;
+        lastY: number;
+        moved: boolean;
+        /** The node grabbed, or null when the selection box was. */
+        clickedId: string | null;
+        additive: boolean;
+      }
     | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
     | { kind: 'connect'; from: string; x: number; y: number }
     | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number };
@@ -114,6 +132,10 @@
     }
   }
 
+  /**
+   * Dragging empty space draws a selection box. Shift-drag, Space-drag, the
+   * middle button and touch pan instead (a finger has no Shift key).
+   */
   function onBackgroundDown(e: PointerEvent) {
     if (e.button !== 0 && e.button !== 1) return;
     viewport.focus();
@@ -121,11 +143,15 @@
     selectedEdge = null;
     editingEdge = null;
     const p = local(e);
-    if (e.shiftKey) {
-      const w = toWorld(p.x, p.y);
-      gesture = { kind: 'marquee', x0: w.x, y0: w.y, x1: w.x, y1: w.y };
-    } else {
+    const w = toWorld(p.x, p.y);
+    const box = selectionBox;
+    if (e.shiftKey || spaceDown || e.button === 1 || e.pointerType === 'touch') {
       gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false };
+    } else if (box && w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h) {
+      // Inside the selection box: drag the selection.
+      gesture = { kind: 'move', ids: dragGroup(board.selected), startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, moved: false, clickedId: null, additive: true };
+    } else {
+      gesture = { kind: 'marquee', x0: w.x, y0: w.y, x1: w.x, y1: w.y };
     }
     viewport.setPointerCapture(e.pointerId);
   }
@@ -134,6 +160,12 @@
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('a, button, textarea, input')) return;
     e.stopPropagation();
+    // A frame is held by its title; the rest of it is open canvas, for selecting and panning.
+    const onTitle = !!(e.target as HTMLElement).closest('.frame-title, .group-title');
+    if (spaceDown || (isFrame(n) && !onTitle)) {
+      onBackgroundDown(e);
+      return;
+    }
     viewport.focus();
     selectedEdge = null;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
@@ -141,7 +173,9 @@
     const p = local(e);
     gesture = {
       kind: 'move',
-      ids: dragGroup(board.selected, isFrame),
+      ids: dragGroup(board.selected),
+      startX: p.x,
+      startY: p.y,
       lastX: p.x,
       lastY: p.y,
       moved: false,
@@ -175,14 +209,16 @@
       view.y = g.viewY + (p.y - g.startY);
       if (Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) > 3) g.moved = true;
     } else if (g.kind === 'move') {
+      // A click that wobbles a pixel or two isn't a drag.
+      if (!g.moved && Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) <= 3) return;
+      g.moved = true;
       const dx = (p.x - g.lastX) / view.zoom;
       const dy = (p.y - g.lastY) / view.zoom;
-      if (dx || dy) {
-        moveNodes(g.ids, dx, dy);
-        g.moved = true;
-      }
+      if (dx || dy) moveNodes(g.ids, dx, dy);
       g.lastX = p.x;
       g.lastY = p.y;
+      const at = g.clickedId ? toWorld(p.x, p.y) : null;
+      dropTargetIds = new Set([...dropTargets(g.ids, at).values()].filter((f) => !!f).map((f) => f!.id));
     } else if (g.kind === 'resize') {
       updateNode(g.id, {
         w: Math.max(80, g.w + (p.x - g.startX) / view.zoom),
@@ -202,9 +238,11 @@
   function onUp() {
     const g = gesture;
     gesture = null;
+    dropTargetIds = new Set();
     if (!g) return;
     if (g.kind === 'pan' && !g.moved) board.selected = [];
-    else if (g.kind === 'move' && !g.moved && g.additive === false) board.selected = [g.clickedId];
+    else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
+    else if (g.kind === 'move' && g.clickedId && g.additive === false) board.selected = [g.clickedId];
     else if (g.kind === 'connect') {
       const target = nodeAt({ x: g.x, y: g.y }, g.from, true);
       const edge = target ? addEdge(g.from, target.id) : null;
@@ -237,14 +275,17 @@
       return;
     }
     const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
-    updateNode(n.id, { color: 'yellow' });
+    updateNode(n.id, { color: 'yellow', parent: frameAtPoint(w, new Set([n.id]))?.id });
     board.selected = [n.id];
     ui.editing = n.id;
   }
 
   function onKey(e: KeyboardEvent) {
     if (ui.editing || editingEdge) return;
-    if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (e.key === ' ' && e.target === viewport) {
+      spaceDown = true;
+      e.preventDefault();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (selectedEdge) {
         removeEdge(selectedEdge);
         selectedEdge = null;
@@ -284,8 +325,27 @@
     const p = local(e);
     const w = toWorld(p.x, p.y);
     const ids = insertPayload(JSON.parse(raw) as Payload, { x: w.x - 40, y: w.y - 20 }, { exact: true });
+    // Dropped into a group: it joins.
+    const host = ids.length ? frameAtPoint(w, new Set(ids)) : undefined;
+    if (host) updateNode(ids[0], { parent: host.id });
     board.selected = ids.slice(0, 1);
   }
+
+  // The selection box: around everything selected, kept after the drag that drew it.
+  const selectionBox = $derived.by(() => {
+    if (board.selected.length < 2) return null;
+    const sel = board.selected.map((id) => byId.get(id)).filter((n): n is CanvasNode => !!n);
+    if (sel.length < 2) return null;
+    const pad = 12;
+    const x = Math.min(...sel.map((n) => n.x)) - pad;
+    const y = Math.min(...sel.map((n) => n.y)) - pad;
+    return {
+      x,
+      y,
+      w: Math.max(...sel.map((n) => n.x + n.w)) + pad - x,
+      h: Math.max(...sel.map((n) => n.y + n.h)) + pad - y,
+    };
+  });
 
   /** Ungroup: the group goes, what was on it stays. */
   function ungroup(id: string) {
@@ -332,11 +392,19 @@
   );
 </script>
 
+<svelte:window
+  onblur={() => (spaceDown = false)}
+  onkeyup={(e) => {
+    if (e.key === ' ') spaceDown = false;
+  }}
+/>
+
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="viewport"
   style:--inset="{view.insetLeft}px"
   class:panning={gesture?.kind === 'pan'}
+  class:space={spaceDown}
   class:drop={dropHover}
   bind:this={viewport}
   tabindex="0"
@@ -348,6 +416,7 @@
   onpointercancel={onUp}
   ondblclick={onDoubleClick}
   onkeydown={onKey}
+  onfocusout={() => (spaceDown = false)}
   ondragover={onDragOver}
   ondragleave={() => (dropHover = false)}
   ondrop={onDrop}
@@ -406,6 +475,17 @@
       {/if}
     </svg>
 
+    {#if selectionBox}
+      <div
+        class="selection-box"
+        class:moving={gesture?.kind === 'move'}
+        style:left="{selectionBox.x}px"
+        style:top="{selectionBox.y}px"
+        style:width="{selectionBox.w}px"
+        style:height="{selectionBox.h}px"
+      ></div>
+    {/if}
+
     {#each ordered as n (n.id)}
       {@const frame = isFrame(n)}
       <div
@@ -413,6 +493,7 @@
         class:frame
         class:note={n.content.$type === NOTE}
         class:selected={selected.has(n.id)}
+        class:drop-target={dropTargetIds.has(n.id)}
         style:left="{n.x}px"
         style:top="{n.y}px"
         style:width="{n.w}px"
@@ -522,10 +603,21 @@
     </div>
   {/if}
 
-  {#if board.selected.length > 1 && !gesture}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="hint" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      {board.selected.length} selected · <button class="hint-btn" onclick={makeGroup}>Group <kbd>G</kbd></button> · <kbd>Delete</kbd> removes them
+  {#if selectionBox && !gesture}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      class="toolbar island selection-bar"
+      style:left="{(selectionBox.x + selectionBox.w) * view.zoom + view.x}px"
+      style:top="{Math.max(64, selectionBox.y * view.zoom + view.y - 46)}px"
+      role="toolbar"
+      tabindex="-1"
+      aria-label="Selection"
+      onpointerdown={(e) => e.stopPropagation()}
+      ondblclick={(e) => e.stopPropagation()}
+    >
+      <span class="count">{board.selected.length} selected</span>
+      <button class="icon-btn" onclick={makeGroup} title="Make a group of these (G)"><Icon name="group" size={16} /> Group</button>
+      <button class="icon-btn danger" onclick={() => removeNodes(board.selected)} title="Remove from canvas (Delete)" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
     </div>
   {/if}
 
@@ -533,7 +625,7 @@
     <div class="empty" style:padding-left="{view.insetLeft}px">
       <div class="empty-card">
         <div class="empty-title">A blank canvas</div>
-        <p>Double-click anywhere to write a note, or bring in posts, cards and saves from your library.</p>
+        <p>Double-click anywhere to write a note, or bring in posts, cards and saves from your library. Drag to select; Shift-drag or Space-drag to move around.</p>
         <div class="empty-actions">
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => setLibraryOpen(true)}><Icon name="library" size={16} /> Open library <kbd>L</kbd></button>
@@ -557,8 +649,44 @@
     touch-action: none;
     user-select: none;
   }
+  .viewport.space {
+    cursor: grab;
+  }
   .viewport.panning {
     cursor: grabbing;
+  }
+  .viewport.space :global(*) {
+    cursor: inherit !important;
+  }
+  .selection-box {
+    position: absolute;
+    /* Clicks go through to what's under it; the canvas treats a press inside it as grabbing the selection. */
+    pointer-events: none;
+    z-index: 1;
+    border: 1.5px solid var(--accent);
+    border-radius: 14px;
+    background: rgb(70 110 255 / 0.05);
+  }
+  .selection-box.moving {
+    background: rgb(70 110 255 / 0.08);
+  }
+  .selection-bar {
+    transform: translateX(-100%);
+  }
+  .selection-bar .count {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+  .selection-bar .icon-btn {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .node.frame.drop-target {
+    border-color: var(--accent);
+    border-style: solid;
+    background: rgb(70 110 255 / 0.08);
   }
   .viewport.drop {
     box-shadow: inset 0 0 0 3px var(--accent-soft);
@@ -627,6 +755,7 @@
   }
   .node.frame {
     z-index: 0;
+    cursor: default;
     background: rgb(255 255 255 / 0.35);
     border: 1.5px dashed var(--frame);
     border-radius: 18px;
@@ -758,18 +887,6 @@
     border-color: var(--accent);
     color: white;
   }
-  .hint-btn {
-    font: inherit;
-    color: white;
-    background: rgb(255 255 255 / 0.14);
-    border: 0;
-    border-radius: 999px;
-    padding: 2px 8px;
-    cursor: pointer;
-  }
-  .hint-btn:hover {
-    background: rgb(255 255 255 / 0.26);
-  }
   .edge-label {
     position: absolute;
     transform: translate(-50%, -50%);
@@ -780,24 +897,6 @@
     border-radius: 7px;
     box-shadow: var(--shadow);
     z-index: 6;
-  }
-  .hint {
-    position: absolute;
-    left: calc(50% + var(--inset, 0px) / 2);
-    bottom: 76px;
-    transform: translateX(-50%);
-    background: var(--ink);
-    color: white;
-    font-size: 12px;
-    padding: 7px 12px;
-    border-radius: 999px;
-    box-shadow: var(--shadow);
-    white-space: nowrap;
-  }
-  .hint kbd {
-    background: none;
-    color: white;
-    border-color: rgb(255 255 255 / 0.35);
   }
   .empty {
     position: absolute;

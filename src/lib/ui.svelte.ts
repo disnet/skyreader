@@ -1,8 +1,8 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
-import { freeSpot, isFrame } from './canvas/insert';
+import { freeSpot } from './canvas/insert';
 import { note } from './canvas/model';
-import { addNode, board, groupNodes, updateNode } from './canvas/store.svelte';
+import { addNode, board, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
 import { viewCenter } from './canvas/view.svelte';
 
 const LIBRARY_KEY = 'epsilon:libraryOpen';
@@ -44,7 +44,7 @@ export function newNoteAtCenter() {
   const c = viewCenter();
   const spot = freeSpot({ x: c.x - 100, y: c.y - 70 }, { w: 200, h: 140 }, board.canvas.nodes);
   const n = addNode(note(''), spot, { w: 200, h: 140 });
-  updateNode(n.id, { color: 'yellow' });
+  updateNode(n.id, { color: 'yellow', parent: frameAtPoint({ x: spot.x + 100, y: spot.y + 70 }, new Set([n.id]))?.id });
   board.selected = [n.id];
   ui.editing = n.id;
 }
@@ -53,10 +53,10 @@ export function newNoteAtCenter() {
 export function makeGroup() {
   if (!board.canvas) return;
   let g;
-  if (board.selected.length) g = groupNodes(board.selected, undefined, isFrame);
+  if (board.selected.length) g = groupNodes(board.selected);
   else {
     const c = viewCenter();
-    g = groupNodes([], freeSpot({ x: c.x - 240, y: c.y - 160 }, { w: 480, h: 320 }, board.canvas.nodes), isFrame);
+    g = groupNodes([], freeSpot({ x: c.x - 240, y: c.y - 160 }, { w: 480, h: 320 }, board.canvas.nodes));
   }
   if (!g) return;
   board.selected = [g.id];

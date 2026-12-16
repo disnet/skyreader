@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   edgeAnchor,
   emptyCanvas,
+  adoptByPosition,
+  frameAt,
   fromRecord,
   gridLayout,
+  withMembers,
   group,
   groupBounds,
   GROUP,
@@ -182,5 +185,60 @@ describe('node kinds from newer builds', () => {
     const saved = toRecord(loaded);
     expect(saved.nodes[1]).toEqual(future);
     expect(saved.edges).toEqual([{ key: 'e', from: 'a', to: 'f', label: 'see' }]);
+  });
+});
+
+describe('membership', () => {
+  const g = (id: string, x: number, y: number, w: number, h: number, parent?: string) => ({ id, x, y, w, h, content: group(id), parent });
+  const n = (id: string, x: number, y: number, parent?: string) => ({ id, x, y, w: 100, h: 60, content: note(id), parent });
+
+  it('stores a parent that exists and drops one that is missing or loops', () => {
+    const c = emptyCanvas('M');
+    c.nodes = [g('outer', 0, 0, 800, 600), g('inner', 50, 50, 400, 300, 'outer'), n('a', 100, 100, 'inner'), n('b', 0, 0, 'gone')];
+    const rec = toRecord(c);
+    expect(rec.nodes.map((x) => x.parent)).toEqual([undefined, 'outer', 'inner', undefined]);
+    c.nodes[0].parent = 'inner'; // outer → inner → outer
+    const parents = toRecord(c).nodes.map((x) => x.parent);
+    // One link of the loop is cut; everything else keeps its parent.
+    expect(parents.slice(0, 2).filter(Boolean)).toHaveLength(1);
+    expect(parents.slice(2)).toEqual(['inner', undefined]);
+    expect(fromRecord(rec).nodes[2].parent).toBe('inner');
+    expect(rec.explicitMembership).toBe(true);
+  });
+
+  it('breaks parent loops when reading a record', () => {
+    const rec = {
+      name: 'x',
+      nodes: [
+        { key: 'a', x: 0, y: 0, w: 100, h: 100, content: group(), parent: 'b' },
+        { key: 'b', x: 0, y: 0, w: 100, h: 100, content: group(), parent: 'a' },
+        { key: 'c', x: 0, y: 0, w: 100, h: 100, content: group(), parent: 'c' },
+        { key: 'd', x: 0, y: 0, w: 100, h: 100, content: note('d'), parent: 'a' },
+      ],
+      edges: [],
+    };
+    const nodes = fromRecord(rec).nodes;
+    expect(nodes.slice(0, 2).filter((n) => n.parent)).toHaveLength(1);
+    expect(nodes[2].parent).toBeUndefined();
+    expect(nodes[3].parent).toBe('a');
+    expect(fromRecord(rec).explicitMembership).toBe(false);
+  });
+
+  it('collects members however deeply nested', () => {
+    const nodes = [g('outer', 0, 0, 800, 600), g('inner', 0, 0, 400, 300, 'outer'), n('a', 0, 0, 'inner'), n('b', 0, 0)];
+    expect([...withMembers(['outer'], nodes)].sort()).toEqual(['a', 'inner', 'outer']);
+  });
+
+  it('finds the frame drawn on top at a point', () => {
+    const nodes = [g('outer', 0, 0, 800, 600), g('inner', 50, 50, 400, 300), n('a', 60, 60)];
+    expect(frameAt({ x: 100, y: 100 }, nodes)?.id).toBe('inner');
+    expect(frameAt({ x: 100, y: 100 }, nodes, new Set(['inner']))?.id).toBe('outer');
+    expect(frameAt({ x: 900, y: 100 }, nodes)).toBeUndefined();
+  });
+
+  it('gives old canvases the membership they had by position', () => {
+    const nodes = [g('outer', 0, 0, 800, 600), g('inner', 50, 50, 400, 300), n('a', 60, 60), n('b', 600, 400), n('c', 2000, 0)];
+    adoptByPosition(nodes);
+    expect(nodes.map((x) => x.parent)).toEqual([undefined, 'outer', 'inner', 'outer', undefined]);
   });
 });

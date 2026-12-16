@@ -24,12 +24,14 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 ## Using the canvas
 
 - Drag items from the left panel onto the canvas, or click **+** to drop one in the middle of the view.
-- A Semble collection lands as a frame with its cards laid out inside. Dragging a frame carries whatever sits on it.
+- A Semble collection lands as a frame with its cards in it.
 - Double-click empty space to write a note; double-click a note (or press Enter) to edit it.
-- Press **G** (or the Group button) to draw a group around the selection, or start an empty one. Name it by double-clicking its title. Whatever sits on a group moves with it; Ungroup removes the group and keeps its contents.
+- Drag on empty space to draw a selection box. It stays around what it selected: drag it to move them, or use its Group and Delete buttons. Shift-click adds to the selection.
+- Shift-drag, Space-drag or middle-button drag pans (and on a touch screen, a one-finger drag). Scrolling pans too.
+- Press **G** (or the Group button) to draw a group around the selection, or start an empty one. Name it by double-clicking its title, and move it by its title. Membership is explicit: drop a card onto a group to add it (the group lights up), drag it out to take it out. Moving a group over other cards doesn't pick them up. Ungroup removes the group and keeps its contents.
 - Drag the blue dot on a node's right edge onto another node to connect them. A new or clicked connection offers labels (supports, contradicts, example of, leads to, questions, any you've used before, or your own).
 - On a highlight, **Show in article** finds the Skyreader save it came from (placing it beside the highlight if it isn't on the canvas yet), scrolls its text to the passage and marks it.
-- Drag empty space to pan; scroll to pan; pinch or Ctrl/⌘-scroll to zoom. Shift-drag to select several nodes. Delete removes the selection.
+- Pinch or Ctrl/⌘-scroll to zoom. Delete removes the selection.
 
 ## Data
 
@@ -46,7 +48,7 @@ The lock/globe button in the top bar moves the open canvas between the two. It k
 | ---------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `#recordRef`     | `at://` URI: a Bluesky post, a Semble card or collection, a Margin note                   | Public appview (posts) or the owner's PDS (the rest)  |
 | `#spaceRecordRef`| `at:space/…` URI: a Skyreader save or highlight                                            | Your PDS's `com.atproto.space.getRecord`, your session |
-| `#group`         | Nothing: a titled region; nodes whose centre is inside it belong to it                      | The canvas record itself                              |
+| `#group`         | Nothing: a titled region. Nodes name it in their `parent` to belong to it                   | The canvas record itself                              |
 
 Nodes store addresses only, never copies, so what a node shows is always the record as it is now. For Skyreader items that also means a canvas never leaks the private save it points to: only its address is in the public record.
 
