@@ -21,7 +21,7 @@
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt } from '../lib/canvas/view.svelte';
   import { makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
-  import { CONNECTION_TYPES, edgeText, isDirected } from '../lib/canvas/connectionTypes';
+  import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
   import { EDGE_NOTE_MAX } from '../lib/canvas/model';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
@@ -29,6 +29,7 @@
   let viewport: HTMLDivElement;
   let selectedEdge = $state<string | null>(null);
   let editingEdge = $state<string | null>(null);
+  let edgePanelHeight = $state(300);
   let dropHover = $state(false);
   /** Space held: drag anywhere to pan, as in most canvas apps. */
   let spaceDown = $state(false);
@@ -427,6 +428,23 @@
     [...new Set((board.canvas?.edges ?? []).map((e) => e.label?.trim()).filter((l): l is string => !!l))].slice(0, 10),
   );
 
+  /** Keep the connection panel on screen and clear of the library, centred under the line's middle where it fits. */
+  function panelLeft(x: number) {
+    const half = Math.min(196, (view.width - 24) / 2);
+    return Math.max(view.insetLeft + half + 12, Math.min(x, view.width - half - 12));
+  }
+  /** Below the label, or above it when there's no room below. */
+  function panelTop(y: number) {
+    const below = y + 40;
+    if (below + edgePanelHeight > view.height - 72 && y - 40 - edgePanelHeight >= 64) return y - 40 - edgePanelHeight;
+    return Math.max(64, below);
+  }
+
+  function arrowFor(edge: { connectionType?: string }, selected: boolean) {
+    if (edgeColor(edge)) return `arrow-${edge.connectionType}`;
+    return selected ? 'arrow-selected' : 'arrow';
+  }
+
   function setType(id: string, value: string | undefined) {
     updateEdge(id, { connectionType: value });
     syncEdge(id, 'type');
@@ -438,6 +456,8 @@
   });
 
   function selectEdge(e: PointerEvent, id: string) {
+    // Panning and other buttons go through to the canvas, as anywhere else.
+    if (spaceDown || e.button !== 0) return;
     e.stopPropagation();
     viewport.focus();
     selectedEdge = id;
@@ -511,15 +531,17 @@
   <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
     <svg class="edges" width="1" height="1">
       <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-        </marker>
+        <!-- One arrowhead per colour: markers don't take the colour of the line using them everywhere yet. -->
+        {#each [['arrow', 'var(--edge)'], ['arrow-accent', 'var(--accent)'], ['arrow-selected', 'var(--ink-soft)'], ...CONNECTION_TYPES.map((t) => [`arrow-${t.value}`, t.color])] as [id, fill] (id)}
+          <marker {id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" style:fill={fill} />
+          </marker>
+        {/each}
       </defs>
       {#each board.canvas?.edges ?? [] as edge (edge.id)}
         {@const path = edgePath(edge.from, edge.to)}
         {#if path}
-          {@const text = edgeText(edge)}
-          <g class="edge" class:selected={selectedEdge === edge.id}>
+          <g class="edge" class:selected={selectedEdge === edge.id} class:typed={!!edgeColor(edge)} style:color={edgeColor(edge)}>
             <line
               class="hit"
               x1={path.p1.x}
@@ -535,21 +557,7 @@
                 editingEdge = edge.id;
               }}
             />
-            <line x1={path.p1.x} y1={path.p1.y} x2={path.p2.x} y2={path.p2.y} marker-end={isDirected(edge) ? 'url(#arrow)' : undefined} />
-            {#if (text || edge.note) && editingEdge !== edge.id}
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <text
-                x={path.mid.x}
-                y={path.mid.y - 6}
-                text-anchor="middle"
-                onpointerdown={(e) => selectEdge(e, edge.id)}
-                ondblclick={(e) => {
-                  e.stopPropagation();
-                  editingEdge = edge.id;
-                }}
-                >{#if edge.note}<title>{edge.note}</title>{/if}{text ?? ''}{#if edge.note}<tspan class="note-mark" dx={text ? 4 : 0}>✎</tspan>{/if}</text
-              >
-            {/if}
+            <line x1={path.p1.x} y1={path.p1.y} x2={path.p2.x} y2={path.p2.y} marker-end={isDirected(edge) ? `url(#${arrowFor(edge, selectedEdge === edge.id)})` : undefined} />
           </g>
         {/if}
       {/each}
@@ -558,10 +566,34 @@
         {#if from}
           {@const end = toWorld(gesture.x, gesture.y)}
           {@const p1 = edgeAnchor(from, end)}
-          <line class="pending" x1={p1.x} y1={p1.y} x2={end.x} y2={end.y} marker-end="url(#arrow)" />
+          <line class="pending" x1={p1.x} y1={p1.y} x2={end.x} y2={end.y} marker-end="url(#arrow-accent)" />
         {/if}
       {/if}
     </svg>
+
+    <!-- What each connection says: its type or label, and its note. -->
+    {#each board.canvas?.edges ?? [] as edge (edge.id)}
+      {@const path = edgePath(edge.from, edge.to)}
+      {@const text = edgeText(edge)}
+      {#if path && (text || edge.note) && editingEdge !== edge.id}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="edge-tag"
+          class:selected={selectedEdge === edge.id}
+          style:left="{path.mid.x}px"
+          style:top="{path.mid.y}px"
+          style:--c={edgeColor(edge) ?? 'var(--edge)'}
+          onpointerdown={(e) => selectEdge(e, edge.id)}
+          ondblclick={(e) => {
+            e.stopPropagation();
+            editingEdge = edge.id;
+          }}
+        >
+          {#if text}<span class="tag-name" title={text}><span class="dot"></span><span class="tag-text">{text}</span></span>{/if}
+          {#if edge.note}<span class="tag-note" title={edge.note}>{edge.note}</span>{/if}
+        </div>
+      {/if}
+    {/each}
 
     {#if selectionBox}
       <div
@@ -653,25 +685,40 @@
       {@const share = shareState.get(edge.id)}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
-        class="toolbar island edge-bar"
-        style:left="{path.mid.x * view.zoom + view.x}px"
-        style:top="{Math.max(64, path.mid.y * view.zoom + view.y + 18)}px"
+        class="island edge-panel"
+        bind:clientHeight={edgePanelHeight}
+        style:left="{panelLeft(path.mid.x * view.zoom + view.x)}px"
+        style:top="{panelTop(path.mid.y * view.zoom + view.y)}px"
         role="toolbar"
         tabindex="-1"
         aria-label="Connection"
         onpointerdown={(e) => e.stopPropagation()}
         ondblclick={(e) => e.stopPropagation()}
       >
-        <div class="types">
-          {#each CONNECTION_TYPES as t}
-            <button class="chip" class:on={edge.connectionType === t.value} onclick={() => setType(edge.id, edge.connectionType === t.value ? undefined : t.value)}>{t.name}</button>
+        <div class="type-cols">
+          {#each TYPE_GROUPS as g}
+            <div class="type-col" role="group" aria-label={g.name}>
+              <span class="group-name">{g.name}</span>
+              {#each CONNECTION_TYPES.filter((t) => t.group === g.id) as t}
+                <button
+                  class="type"
+                  class:on={edge.connectionType === t.value}
+                  style:--c={t.color}
+                  aria-pressed={edge.connectionType === t.value}
+                  title={t.directed ? undefined : 'Goes both ways, so it has no arrow'}
+                  onclick={() => setType(edge.id, edge.connectionType === t.value ? undefined : t.value)}><span class="dot"></span>{t.name}</button
+                >
+              {/each}
+            </div>
           {/each}
-          <button class="chip" class:on={!!edge.label} onclick={() => (editingEdge = edge.id)} title="Your own words, shown instead of the type">{edge.label ? `“${edge.label}”` : 'Label…'}</button>
         </div>
+        <button class="type custom" class:on={!!edge.label} onclick={() => (editingEdge = edge.id)} title="Your own words, shown instead of the type's name"
+          ><span class="tag-text">{edge.label ? `Label: “${edge.label}”` : '+ Your own label'}</span></button
+        >
         <textarea
           class="edge-note"
           rows="2"
-          placeholder="Why are these connected?"
+          placeholder="Add a note: why are these connected?"
           maxlength={EDGE_NOTE_MAX}
           value={edge.note ?? ''}
           onkeydown={(e) => {
@@ -685,19 +732,19 @@
         ></textarea>
         <div class="edge-actions">
           {#if edge.semble}
-            <span class="shared">Shared to Semble</span>
-            <button class="chip" disabled={share?.state === 'busy'} onclick={() => unshareEdge(edge.id)}>Unshare</button>
+            <span class="shared"><Icon name="check" size={14} /> On Semble</span>
+            <button class="icon-btn small" disabled={share?.state === 'busy'} onclick={() => unshareEdge(edge.id)}>Unshare</button>
           {:else}
             <button
-              class="chip"
+              class="icon-btn small"
               disabled={!ends || share?.state === 'busy' || auth.current.status !== 'signedIn'}
               title={ends ? 'Publish this connection on Semble. It will be public.' : 'Semble can link web pages, Bluesky posts and Semble cards, not notes or highlights.'}
-              onclick={() => shareEdge(edge.id)}>{share?.state === 'busy' ? 'Sharing…' : 'Share to Semble'}</button
+              onclick={() => shareEdge(edge.id)}><Icon name="semble" size={14} />{share?.state === 'busy' ? 'Sharing…' : 'Share to Semble'}</button
             >
           {/if}
-          {#if share?.state === 'error'}<span class="share-error" title={share.message}>Couldn't reach Semble</span>{/if}
+          {#if share?.state === 'error'}<span class="share-error" title={share.message}><Icon name="alert" size={14} /> Couldn't reach Semble</span>{/if}
           <span class="grow"></span>
-          <button class="icon-btn danger" onclick={() => { removeEdge(edge.id); selectedEdge = null; }} title={edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'} aria-label="Remove connection"><Icon name="trash" size={16} /></button>
+          <button class="icon-btn small danger" onclick={() => { removeEdge(edge.id); selectedEdge = null; }} title={edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'} aria-label="Remove connection"><Icon name="trash" size={15} /></button>
         </div>
       </div>
     {/if}
@@ -866,20 +913,16 @@
     cursor: pointer;
     pointer-events: stroke;
   }
-  .edge.selected {
-    color: var(--accent);
+  .edge.selected:not(.typed) {
+    color: var(--ink-soft);
+  }
+  .edge.selected line:not(.hit),
+  .edge:hover line:not(.hit) {
+    stroke-width: 3;
   }
   .edges .pending {
     stroke-dasharray: 6 4;
     color: var(--accent);
-  }
-  .edges text {
-    font-size: 13px;
-    fill: var(--ink);
-    paint-order: stroke;
-    stroke: var(--canvas);
-    stroke-width: 4px;
-    cursor: pointer;
   }
   .node {
     position: absolute;
@@ -1013,78 +1056,213 @@
     background: var(--line);
     margin: 0 4px;
   }
-  .edge-bar {
+  .edge-panel {
+    position: absolute;
+    z-index: 12;
     transform: translateX(-50%);
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    width: 440px;
+    width: 392px;
     max-width: calc(100vw - 24px);
-    padding: 8px;
-  }
-  .edge-bar .types {
+    padding: 10px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    flex-direction: column;
+    gap: 8px;
+    background: rgb(255 255 255 / 0.97);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+  }
+  .type-cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .type-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .type-col .type {
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+  .group-name {
+    padding: 0 8px 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .type {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px 0 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink-soft);
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  .type .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .type:hover {
+    background: color-mix(in srgb, var(--c, var(--ink)) 10%, white);
+    color: var(--ink);
+  }
+  .type.on {
+    background: color-mix(in srgb, var(--c) 13%, white);
+    border-color: color-mix(in srgb, var(--c) 45%, white);
+    color: color-mix(in srgb, var(--c) 80%, black);
+    font-weight: 600;
+  }
+  .type.custom {
+    align-self: flex-start;
+    padding: 0 10px;
+    border: 1px dashed var(--line-strong);
+    color: var(--muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .type.custom:hover {
+    background: var(--hover);
+  }
+  .type.custom.on {
+    border-style: solid;
+    color: var(--ink);
+    font-weight: 500;
   }
   .edge-note {
     font: inherit;
     font-size: 13px;
-    resize: vertical;
-    min-height: 40px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper);
+    line-height: 1.45;
+    resize: none;
+    field-sizing: content;
+    min-height: 52px;
+    max-height: 160px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: var(--hover);
     color: var(--ink);
+  }
+  @supports not (field-sizing: content) {
+    .edge-note {
+      resize: vertical;
+    }
+  }
+  .edge-note::placeholder {
+    color: var(--muted);
   }
   .edge-note:focus {
     outline: none;
+    background: var(--paper);
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
   }
   .edge-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
     font-size: 12px;
   }
   .edge-actions .grow {
     flex: 1;
   }
+  .icon-btn.small {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+  .icon-btn.danger:hover {
+    color: var(--danger);
+  }
+  .edge-actions .shared,
+  .edge-actions .share-error {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px;
+  }
   .edge-actions .shared {
-    color: var(--ink-soft);
+    color: var(--ok);
+    font-weight: 500;
   }
   .edge-actions .share-error {
     color: var(--danger);
   }
-  .chip:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .edges .note-mark {
-    font-size: 11px;
-    fill: var(--muted);
-  }
-  .chip {
-    font: inherit;
-    font-size: 12px;
-    height: 26px;
-    padding: 0 9px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
+  .edge-tag {
+    position: absolute;
+    z-index: 1;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: max-content;
+    max-width: 220px;
+    padding: 3px 10px;
+    border: 1px solid color-mix(in srgb, var(--c) 35%, white);
+    border-radius: 10px;
     background: var(--paper);
-    color: var(--ink-soft);
+    box-shadow: var(--shadow-sm);
+    font-size: 12px;
     cursor: pointer;
+    user-select: none;
+  }
+  .edge-tag.selected {
+    border-color: var(--c);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent), var(--shadow-sm);
+  }
+  .tag-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--c) 82%, black);
     white-space: nowrap;
   }
-  .chip:hover {
-    border-color: var(--line-strong);
-    color: var(--ink);
+  .tag-name {
+    max-width: 100%;
+    min-width: 0;
   }
-  .chip.on {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
+  .tag-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tag-name .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .tag-note {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    padding-bottom: 2px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+    line-height: 1.35;
+    text-align: center;
+    white-space: pre-line;
   }
   .edge-label {
     position: absolute;
