@@ -576,8 +576,6 @@
   ondragover={onDragOver}
   ondragleave={() => (dropHover = false)}
   ondrop={onDrop}
-  style:background-size="{24 * view.zoom}px {24 * view.zoom}px"
-  style:background-position="{view.x}px {view.y}px"
 >
   <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
     <svg class="edges" width="1" height="1">
@@ -868,7 +866,6 @@
     width: 100%;
     height: 100%;
     background-color: var(--canvas);
-    background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.4px);
     cursor: default;
     outline: none;
     touch-action: none;
