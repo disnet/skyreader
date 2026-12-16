@@ -23,7 +23,7 @@
     updateEdge,
     updateNode,
   } from '../lib/canvas/store.svelte';
-  import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion } from '../lib/canvas/view.svelte';
+  import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
   import { canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
@@ -114,9 +114,12 @@
         gesture = null;
         stopFlight();
         Object.assign(view, a.from);
-        void flyTo(a.to, 420);
+        void flyTo(a.to, 420).then(startDive());
         if (!reducedMotion()) world?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-      } else fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[]);
+      } else {
+        endDives();
+        fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[]);
+      }
     }
   });
 
@@ -663,6 +666,7 @@
   role="application"
   aria-label="Canvas"
   class:connecting={gesture?.kind === 'connect'}
+  class:diving={view.diving}
   onpointerdowncapture={onDownCapture}
   onclickcapture={onClickCapture}
   onpointerdown={onBackgroundDown}
@@ -1227,6 +1231,11 @@
   }
   .node.connect-source .handle.connect {
     opacity: 1;
+  }
+  /* Zooming into or out of a canvas card: no handles flashing past under the pointer. */
+  .viewport.diving .handle {
+    opacity: 0;
+    transition: none;
   }
   .handle.resize {
     right: -5px;

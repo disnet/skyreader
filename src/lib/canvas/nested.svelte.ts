@@ -40,7 +40,7 @@ import {
   type Crumb,
 } from './store.svelte';
 import { storage } from './storage';
-import { arrival, fillView, fitView, flyTo, reducedMotion, view, viewCenter, type Camera } from './view.svelte';
+import { arrival, fillView, fitView, flyTo, reducedMotion, startDive, view, viewCenter, type Camera } from './view.svelte';
 
 /** A sketch of a canvas: where its nodes sit, for drawing a small map of it on its card. */
 export interface Preview {
@@ -182,6 +182,7 @@ async function zoomInto(card: CanvasNode | undefined, rkey: string, visibility: 
   // The map the card is drawing now, which may be older than what's stored: the picture to carry on from.
   const shown = previews.get(rkey);
   const landed = rect && !reducedMotion() ? flyTo(fillView(rect), ZOOM_IN_MS) : Promise.resolve();
+  const endDive = rect ? startDive() : () => {};
   try {
     await openCanvas(rkey, visibility, trail, {
       settled: landed,
@@ -194,9 +195,12 @@ async function zoomInto(card: CanvasNode | undefined, rkey: string, visibility: 
     });
   } catch (err) {
     // Couldn't open it: back out to where things were.
+    endDive();
     void flyTo(before, 200);
     throw err;
   }
+  // If this dive opened the canvas, its arrival has started a dive of its own by now; otherwise nothing lands from it.
+  endDive();
 }
 
 /** Set while going into a card, so a second double-click doesn't start another dive from halfway in. */

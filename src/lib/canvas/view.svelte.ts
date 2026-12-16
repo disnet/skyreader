@@ -12,6 +12,8 @@ export const view = $state({
   insetLeft: 0,
   /** The same on the right, for the outline panel. */
   insetRight: 0,
+  /** Moving into or out of a canvas card: cards hide their handles, which would only flash past. */
+  diving: false,
 });
 
 /** The width of the part of the screen that no panel covers. */
@@ -82,6 +84,23 @@ export const reducedMotion = () =>
  * Move the camera to a target, eased over a short animation (instant if
  * reduced motion is on). Settles when it arrives or is interrupted.
  */
+let dive = 0;
+
+/** Hide handles until the returned call, unless a newer dive has started by then. */
+export function startDive(): () => void {
+  const id = ++dive;
+  view.diving = true;
+  return () => {
+    if (id === dive) view.diving = false;
+  };
+}
+
+/** Show handles again whatever dive was in flight. */
+export function endDives() {
+  dive++;
+  view.diving = false;
+}
+
 export function flyTo(target: Camera, ms = 280): Promise<void> {
   const id = ++flight;
   if (reducedMotion() || ms <= 0) {
