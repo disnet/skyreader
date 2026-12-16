@@ -5,10 +5,14 @@
  */
 
 import { auth } from './atproto/auth.svelte';
+import { listPublicRecords } from './atproto/identity';
+import { MARGIN_QUOTES } from './nsid';
 import { seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
+import type { HighlightSource } from './sources/articleHighlights';
 import {
+  highlightPassage,
   listHighlights,
   listSaves,
   SpacesError,
@@ -33,6 +37,10 @@ export const library = $state<{
   highlights: SpaceItem<MarginNoteValue>[];
   skyLoading: boolean;
   skyError: string | null;
+  /** Your public Margin notes that quote a passage (at.margin.note, and the older collections). */
+  margin: HighlightSource[];
+  marginLoading: boolean;
+  marginError: string | null;
 }>({
   posts: [],
   postCursor: undefined,
@@ -49,11 +57,15 @@ export const library = $state<{
   highlights: [],
   skyLoading: false,
   skyError: null,
+  margin: [],
+  marginLoading: false,
+  marginError: null,
 });
 
 let postsFor: string | null = null;
 let likesFor: string | null = null;
 let skyFor: string | null = null;
+let marginFor: string | null = null;
 
 function signedIn() {
   return auth.current.status === 'signedIn' ? auth.current : null;
@@ -143,8 +155,36 @@ export function loadSkyreader(): Promise<void> {
   return skyLoad;
 }
 
+/** Load your public Margin highlights and notes, for marking them in saved articles. */
+export async function loadMargin() {
+  const me = signedIn();
+  if (!me || library.marginLoading) return;
+  library.marginLoading = true;
+  library.marginError = null;
+  try {
+    // The older collections are usually empty; one failing shouldn't lose the rest.
+    const lists = await Promise.allSettled(MARGIN_QUOTES.map((c) => listPublicRecords<MarginNoteValue>(me.did, c)));
+    if (signedIn()?.did !== me.did) return;
+    const failed = lists.find((l) => l.status === 'rejected');
+    if (failed && lists.every((l) => l.status === 'rejected')) throw failed.reason;
+    const notes = lists
+      .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+      .filter((r) => highlightPassage(r.value).trim());
+    for (const r of notes) seed(r.uri, { type: 'highlight', note: r.value });
+    library.margin = notes
+      .map((r) => ({ uri: r.uri, note: r.value }))
+      .sort((a, b) => (b.note.createdAt ?? '').localeCompare(a.note.createdAt ?? ''));
+  } catch (err) {
+    library.marginError = message(err);
+    // Let the next save card try again.
+    marginFor = null;
+  } finally {
+    library.marginLoading = false;
+  }
+}
+
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -158,5 +198,8 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void loadSemble();
   } else if (source === 'skyreader' && me.skyreader && skyFor !== me.did) {
     void loadSkyreader();
+  } else if (source === 'margin' && marginFor !== me.did) {
+    marginFor = me.did;
+    void loadMargin();
   }
 }

@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BSKY_POST, MARGIN_NOTE, SKYREADER_SAVED } from '../nsid';
+import { BSKY_POST, MARGIN_QUOTES, SKYREADER_SAVED } from '../nsid';
 import { gridLayout, isFrame, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
@@ -19,14 +19,13 @@ export const DRAG_TYPE = 'application/x-epsilon';
 export function sizeFor(uri: string): { w: number; h: number } {
   const space = parseSpaceRecordUri(uri);
   const collection = space?.collection ?? parseAtUri(uri)?.collection;
+  if (collection && MARGIN_QUOTES.includes(collection)) return { w: 280, h: 170 };
   switch (collection) {
     case BSKY_POST:
       return { w: 300, h: 200 };
     case SKYREADER_SAVED:
       // Room for the article text below the title; it scrolls inside the card.
       return { w: 320, h: 340 };
-    case MARGIN_NOTE:
-      return { w: 280, h: 170 };
     default:
       return { w: 260, h: 170 };
   }

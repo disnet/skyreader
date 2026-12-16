@@ -22,6 +22,10 @@ export const SEMBLE_CONNECTION = 'network.cosmik.connection';
 
 // Margin, which Skyreader uses for highlights
 export const MARGIN_NOTE = 'at.margin.note';
+/** Older Margin records, before everything moved to at.margin.note; same target shape. */
+export const MARGIN_LEGACY = ['at.margin.highlight', 'at.margin.annotation'];
+/** Every Margin collection that can quote a passage. */
+export const MARGIN_QUOTES = [MARGIN_NOTE, ...MARGIN_LEGACY];
 
 // Skyreader (private data in atproto Spaces)
 export const SKYREADER_SAVED_SPACE = 'app.skyreader.space.saved';

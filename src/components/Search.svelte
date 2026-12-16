@@ -8,6 +8,7 @@
   import { fitTo, focusOn } from '../lib/canvas/view.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { withoutCopies } from '../lib/sources/articleHighlights';
   import { focusCanvas, newNoteAtCenter, setLibraryOpen, ui } from '../lib/ui.svelte';
 
   type Item = {
@@ -35,6 +36,7 @@
     ensureLoaded('bluesky');
     ensureLoaded('semble');
     ensureLoaded('skyreader');
+    ensureLoaded('margin');
   });
 
   $effect(() => {
@@ -182,6 +184,19 @@
         sub: ['Highlight', h.value.target?.title].filter(Boolean).join(' · '),
         terms: highlightComment(h.value),
         run: () => add({ kind: 'space', uri: h.uri }),
+      });
+    }
+    const sky = library.highlights.map((h) => ({ uri: h.uri, note: h.value }));
+    for (const m of withoutCopies(library.margin, sky)) {
+      all.push({
+        key: `m:${m.uri}`,
+        uri: m.uri,
+        group: g,
+        icon: 'highlight',
+        title: highlightPassage(m.note),
+        sub: ['Margin highlight', m.note.target?.title].filter(Boolean).join(' · '),
+        terms: highlightComment(m.note),
+        run: () => add({ kind: 'record', uri: m.uri }),
       });
     }
     // Things already placed show under "On this canvas" instead.

@@ -6,18 +6,20 @@
   import { seed } from '../lib/canvas/resolve.svelte';
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
-  import { ensureLoaded, library, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadMargin, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
   import { board } from '../lib/canvas/store.svelte';
   import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader';
-  const TABS: { id: Tab; label: string; icon: IconName }[] = [
-    { id: 'inbox', label: 'Inbox', icon: 'inbox' },
-    { id: 'bluesky', label: 'Bluesky', icon: 'bluesky' },
-    { id: 'semble', label: 'Semble', icon: 'semble' },
-    { id: 'skyreader', label: 'Skyreader', icon: 'skyreader' },
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin';
+  // Text only: five tabs with icons don't fit the panel's width.
+  const TABS: { id: Tab; label: string }[] = [
+    { id: 'inbox', label: 'Inbox' },
+    { id: 'bluesky', label: 'Bluesky' },
+    { id: 'semble', label: 'Semble' },
+    { id: 'skyreader', label: 'Skyreader' },
+    { id: 'margin', label: 'Margin' },
   ];
   let tab = $state<Tab>('inbox');
   let filter = $state('');
@@ -55,7 +57,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -80,7 +82,7 @@
   });
   /** Addresses on the open canvas, looked up once per change rather than per row. */
   const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
-  const all = $derived(inboxItems({ highlights, saves, semble, likes: library.likes, posts }, kind));
+  const all = $derived(inboxItems({ highlights, margin: library.margin, saves, semble, likes: library.likes, posts }, kind));
   /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
   const pagedMore = $derived(
     (kind === 'all' || kind === 'like') && !!library.likeCursor
@@ -96,13 +98,14 @@
   const inbox = $derived(
     all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || Date.parse(i.at) >= cutoff)),
   );
-  const inboxLoading = $derived(library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading);
+  const inboxLoading = $derived(library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading);
   const inboxErrors = $derived(
     [
       library.postsError && `Posts: ${library.postsError}`,
       library.likesError && `Likes: ${library.likesError}`,
       library.sembleError && `Semble: ${library.sembleError}`,
       library.skyError && `Skyreader: ${library.skyError}`,
+      library.marginError && `Margin: ${library.marginError}`,
     ].filter(Boolean) as string[],
   );
   // A failed first load has no cursor yet, so offer it again too.
@@ -133,7 +136,7 @@
   </header>
   <nav class="tabs" aria-label="Sources">
     {#each TABS as t (t.id)}
-      <button class:on={tab === t.id} onclick={() => (tab = t.id)}><Icon name={t.icon} size={15} />{t.label}</button>
+      <button class:on={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>
     {/each}
   </nav>
   <label class="filter">
@@ -300,6 +303,26 @@
             </div>
           {/each}
         {/if}
+      {/if}
+    {:else if tab === 'margin'}
+      {#if library.marginLoading && !library.margin.length}
+        <p class="muted">Loading…</p>
+      {:else if library.marginError}
+        <p class="error">{library.marginError}</p>
+        <button class="more" onclick={loadMargin}>Try again</button>
+      {:else}
+        {#if library.margin.length === 0}<p class="muted">No public Margin highlights in your repo.</p>{/if}
+        {#each library.margin.filter((m) => match(highlightPassage(m.note), highlightComment(m.note), m.note.target?.title)) as m (m.uri)}
+          {@const payload: Payload = { kind: 'record', uri: m.uri }}
+          <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="main">
+              <div class="snippet quote">“{highlightPassage(m.note)}”</div>
+              {#if highlightComment(m.note)}<div class="meta">{highlightComment(m.note)}</div>{/if}
+              <div class="meta">{[m.note.target?.title, relativeTime(m.note.createdAt)].filter(Boolean).join(' · ')}</div>
+            </div>
+            <button class="add" class:placed={onCanvas(m.uri)} onclick={() => place(payload)}><Icon name={onCanvas(m.uri) ? 'check' : 'plus'} size={14} /></button>
+          </div>
+        {/each}
       {/if}
     {/if}
   </div>

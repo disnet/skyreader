@@ -5,6 +5,7 @@
  */
 
 import type { Payload } from './canvas/insert';
+import { withoutCopies, type HighlightSource } from './sources/articleHighlights';
 import type { Like, PostSummary } from './sources/bluesky';
 import type { SembleLibrary } from './sources/semble';
 import { highlightComment, highlightPassage, type MarginNoteValue, type SavedValue, type SpaceItem } from './sources/skyreader';
@@ -25,6 +26,8 @@ export interface InboxItem {
 
 export interface InboxSources {
   highlights: SpaceItem<MarginNoteValue>[];
+  /** Your public Margin highlights; copies of Skyreader highlights are left out. */
+  margin?: HighlightSource[];
   saves: SpaceItem<SavedValue>[];
   semble: SembleLibrary | null;
   likes: Like[];
@@ -60,6 +63,20 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
       sub: [comment && highlightPassage(h.value) ? comment : '', h.value.target?.title].filter(Boolean).join(' · '),
       uri: h.uri,
       payload: { kind: 'space', uri: h.uri },
+    });
+  }
+  const sky = src.highlights.map((h) => ({ uri: h.uri, note: h.value }));
+  for (const m of withoutCopies(src.margin ?? [], sky)) {
+    const comment = highlightComment(m.note);
+    const passage = highlightPassage(m.note);
+    out.push({
+      key: `m:${m.uri}`,
+      kind: 'highlight',
+      at: m.note.createdAt ?? '',
+      title: passage || comment || 'Highlight',
+      sub: ['Margin', comment && passage ? comment : '', m.note.target?.title].filter(Boolean).join(' · '),
+      uri: m.uri,
+      payload: { kind: 'record', uri: m.uri },
     });
   }
   for (const s of src.saves) {

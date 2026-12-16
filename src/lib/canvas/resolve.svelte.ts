@@ -8,7 +8,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { getPublicRecord } from '../atproto/identity';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { auth } from '../atproto/auth.svelte';
-import { BSKY_POST, MARGIN_NOTE, SEMBLE_CARD, SEMBLE_COLLECTION, SKYREADER_SAVED } from '../nsid';
+import { BSKY_POST, MARGIN_NOTE, MARGIN_QUOTES, SEMBLE_CARD, SEMBLE_COLLECTION, SKYREADER_SAVED } from '../nsid';
 import { canonicalPostUri, getPost, type PostSummary } from '../sources/bluesky';
 import {
   summarizeCard,
@@ -131,11 +131,11 @@ async function load(uri: string): Promise<View> {
       const rec = await getPublicRecord<SembleCollectionValue>(uri);
       return { type: 'collection', name: rec.value.name ?? 'Untitled collection', description: rec.value.description };
     }
-    case MARGIN_NOTE: {
-      const rec = await getPublicRecord<MarginNoteValue>(uri);
-      return { type: 'highlight', note: rec.value };
-    }
     default: {
+      if (MARGIN_QUOTES.includes(at.collection)) {
+        const rec = await getPublicRecord<MarginNoteValue>(uri);
+        return { type: 'highlight', note: rec.value };
+      }
       const rec = await getPublicRecord(uri);
       return { type: 'record', collection: at.collection, value: rec.value };
     }

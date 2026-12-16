@@ -9,6 +9,9 @@
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
   import { relativeTime } from '../lib/time';
+  import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
+  import { ensureLoaded, library } from '../lib/library.svelte';
+  import { clearMarks, highlightOnCanvas, popOut, setMarks } from '../lib/canvas/popout';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
@@ -17,7 +20,18 @@
   const t = $derived(
     isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
   );
+  // Your Skyreader and Margin highlights on this save's article, drawn in its text.
+  const marks = $derived(
+    t?.state === 'ok' && r?.state === 'ok' && r.view.type === 'save'
+      ? articleHighlights(
+          r.view.save.url,
+          library.highlights.map((h) => ({ uri: h.uri, note: h.value })),
+          library.margin,
+        )
+      : [],
+  );
   let textarea: HTMLTextAreaElement | undefined = $state();
+  let saveEl: HTMLElement | undefined = $state();
   let labelInput: HTMLInputElement | undefined = $state();
   let fulltext: HTMLDivElement | undefined = $state();
 
@@ -30,6 +44,104 @@
       labelInput.focus();
       labelInput.select();
     }
+  });
+
+  $effect(() => {
+    if (t?.state !== 'ok') return;
+    ensureLoaded('skyreader');
+    ensureLoaded('margin');
+  });
+
+  // Where each highlight sits in the text, for drawing it and for finding the one clicked.
+  let found: { h: ArticleHighlight; range: Range }[] = [];
+  $effect(() => {
+    const el = fulltext;
+    const list = marks;
+    const key = node.id;
+    if (!el || !list.length) {
+      found = [];
+      clearMarks(key);
+      return;
+    }
+    // A frame after the text is put in, like the reveal below.
+    const frame = requestAnimationFrame(() => {
+      found = list.flatMap((h) => {
+        const range = findPassage(el, h.passage);
+        return range ? [{ h, range }] : [];
+      });
+      setMarks(
+        key,
+        found.filter((f) => !f.h.comment).map((f) => f.range),
+        found.filter((f) => f.h.comment).map((f) => f.range),
+      );
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearMarks(key);
+    };
+  });
+
+  /** The highlight under a point on screen, if any. */
+  function markAt(x: number, y: number) {
+    return found.find((f) => [...f.range.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom));
+  }
+
+  let overMark = $state(false);
+  let pop = $state<{ h: ArticleHighlight; lineTop: number; lineBottom: number; x: number } | null>(null);
+  let popEl: HTMLDivElement | undefined = $state();
+  // Whether the open highlight is on the canvas already, so the button says where it goes.
+  const popPlaced = $derived(pop ? !!highlightOnCanvas(pop.h) : false);
+
+  function onTextClick(e: MouseEvent) {
+    if ((e.target as Element).closest?.('a')) return;
+    // Selecting text isn't a click on a highlight.
+    const sel = getSelection();
+    if (sel && !sel.isCollapsed) {
+      pop = null;
+      return;
+    }
+    const hit = markAt(e.clientX, e.clientY);
+    const card = saveEl;
+    if (!hit || !card) {
+      pop = null;
+      return;
+    }
+    const line = [...hit.range.getClientRects()].find(
+      (b) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom,
+    )!;
+    const box = card.getBoundingClientRect();
+    // The card is scaled with the canvas; work in its own pixels.
+    const scale = box.height / card.offsetHeight || 1;
+    pop = {
+      h: hit.h,
+      lineTop: (line.top - box.top) / scale,
+      lineBottom: (line.bottom - box.top) / scale,
+      x: (e.clientX - box.left) / scale,
+    };
+  }
+
+  // Place the control under the clicked line, or above it when it won't fit below, inside the card.
+  $effect(() => {
+    const el = popEl;
+    const card = saveEl;
+    if (!pop || !el || !card) return;
+    const h = el.offsetHeight;
+    const w = el.offsetWidth;
+    const below = pop.lineBottom + 6;
+    const top = below + h <= card.offsetHeight - 4 ? below : Math.max(4, pop.lineTop - 6 - h);
+    el.style.top = `${top}px`;
+    el.style.left = `${Math.max(4, Math.min(pop.x - 40, card.offsetWidth - w - 4))}px`;
+  });
+
+  // Close the control on a press anywhere outside it.
+  $effect(() => {
+    if (!pop) return;
+    const close = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!popEl?.contains(target) && !fulltext?.contains(target)) pop = null;
+    };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
   });
 
   // "Show in article" asked for a passage in this save: scroll its text there and mark it, once per request.
@@ -165,7 +277,7 @@
       {#if v.description}<span class="muted">{v.description}</span>{/if}
     </div>
   {:else if v.type === 'save'}
-    <article class="pad save">
+    <article class="pad save" bind:this={saveEl}>
       <div class="kind">Skyreader save</div>
       {#if v.save.url}
         <a class="title" href={v.save.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.save.title || v.save.url}</a>
@@ -177,15 +289,45 @@
         {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
       </div>
       {#if t?.state === 'ok'}
-        <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title. -->
+        <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
+             Clicking a highlight opens a control to pop it out. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <div
           class="fulltext"
+          class:over-mark={overMark}
           bind:this={fulltext}
+          onclick={onTextClick}
+          onpointermove={(e) => (overMark = found.length > 0 && !!markAt(e.clientX, e.clientY))}
+          onscroll={() => (pop = null)}
           data-scrollable
           role="document"
           onpointerdown={(e) => e.stopPropagation()}
           {@attach (el) => el.replaceChildren(readerFragment(t.html))}
         ></div>
+        {#if pop}
+          {@const p = pop}
+          <div
+            class="mark-pop"
+            bind:this={popEl}
+            role="dialog"
+            tabindex="-1"
+            aria-label="Highlight"
+            onpointerdown={(e) => e.stopPropagation()}
+          >
+            {#if p.h.comment}<p class="pop-comment">{p.h.comment}</p>{/if}
+            <div class="pop-row">
+              <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
+              <button
+                class="pop-btn"
+                onclick={() => {
+                  popOut(node.id, p.h, p.lineTop);
+                  pop = null;
+                }}>{popPlaced ? 'Show on canvas' : 'Pop out'}</button
+              >
+              <button class="pop-close" aria-label="Close" onclick={() => (pop = null)}>×</button>
+            </div>
+          </div>
+        {/if}
       {:else}
         {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
         {#if t?.state === 'loading'}<div class="muted textnote">Loading text…</div>{/if}
@@ -419,6 +561,70 @@
     color: var(--muted);
     cursor: default;
     text-decoration: none;
+  }
+  .fulltext.over-mark {
+    cursor: pointer;
+  }
+  .fulltext::highlight(epsilon-mark),
+  .fulltext::highlight(epsilon-mark-note) {
+    background: rgba(255, 220, 80, 0.38);
+    color: inherit;
+  }
+  .fulltext::highlight(epsilon-mark-note) {
+    text-decoration: underline dotted rgba(180, 130, 0, 0.9);
+    text-underline-offset: 3px;
+  }
+  .save {
+    position: relative;
+  }
+  .mark-pop {
+    position: absolute;
+    z-index: 5;
+    width: min(220px, calc(100% - 8px));
+    box-sizing: border-box;
+    padding: 8px 10px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+    font-size: 12px;
+    cursor: auto;
+  }
+  .pop-comment {
+    margin: 0 0 6px;
+    font-size: 13px;
+    white-space: pre-wrap;
+    max-height: 5.2em;
+    overflow: auto;
+  }
+  .pop-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pop-row .muted {
+    flex: 1;
+    font-size: 11px;
+  }
+  .pop-btn {
+    font: inherit;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: white;
+    cursor: pointer;
+  }
+  .pop-close {
+    font: inherit;
+    font-size: 15px;
+    line-height: 1;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
   }
   .fulltext::highlight(epsilon-passage) {
     background: #ffe66b;

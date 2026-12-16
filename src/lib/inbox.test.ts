@@ -54,3 +54,22 @@ describe('inboxCutoff', () => {
     expect(inboxItems(src, 'post').map((i) => i.kind)).toEqual(['post']);
   });
 });
+
+describe('inboxItems with Margin', () => {
+  it('adds public Margin highlights, leaving out copies of Skyreader ones', () => {
+    const note = (exact: string, createdAt: string) => ({ createdAt, target: { source: 'https://example.com/a', selector: { exact } } });
+    const items = inboxItems({
+      highlights: [{ uri: 'at:space/h1', rkey: 'h1', value: note('Same passage', '2026-12-16T10:00:00Z') }],
+      margin: [
+        { uri: 'at://did:plc:x/at.margin.note/1', note: note('same  passage', '2026-12-16T10:00:01Z') },
+        { uri: 'at://did:plc:x/at.margin.note/2', note: note('only on Margin', '2026-12-16T11:00:00Z') },
+      ],
+      saves: [],
+      semble: null,
+      likes: [],
+      posts: [],
+    });
+    expect(items.map((i) => i.uri)).toEqual(['at://did:plc:x/at.margin.note/2', 'at:space/h1']);
+    expect(items[0]).toMatchObject({ kind: 'highlight', sub: 'Margin', payload: { kind: 'record', uri: 'at://did:plc:x/at.margin.note/2' } });
+  });
+});
