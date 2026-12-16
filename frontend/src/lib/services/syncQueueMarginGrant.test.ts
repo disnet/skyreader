@@ -122,6 +122,16 @@ describe('sync queue: Margin writes without the grant', () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("doesn't hold a publish: it spends its retries as before, then fails", async () => {
+    grant.writable = false;
+    const create = vi.fn().mockRejectedValue(new ScopeUpgradeError('needs margin'));
+    (api as Record<string, unknown>).createMarginNote = create;
+    await syncQueue.enqueue('create', 'integration', 'a', note('3aaa'));
+    for (let i = 0; i < 5; i++) await syncQueue.processQueue();
+    expect(create).toHaveBeenCalledTimes(5);
+    expect(rows[0].status).toBe('failed');
+  });
+
   it('names the notes whose delete is still to go, so the sync leaves them out', async () => {
     await syncQueue.enqueue('delete', 'integration', 'a', note('3aaa'));
     await syncQueue.enqueue('delete', 'integration', 'b', note('3bbb'));

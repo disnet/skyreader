@@ -37,7 +37,21 @@ function writeStored(did: string, at: number): void {
 
 let syncing = $state(false);
 let truncated = $state(false);
-let writable = $state<boolean | null>(null);
+const WRITABLE_KEY = 'skyreader-margin-writable';
+
+function readWritable(): boolean | null {
+  try {
+    const raw = localStorage.getItem(WRITABLE_KEY);
+    return raw === 'true' ? true : raw === 'false' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+// Remembered across loads, so a reader who hasn't allowed Margin access isn't
+// asked again by a queued write on every launch, and a delete is refused up
+// front before the first listing of the session lands. The listing corrects it.
+let writable = $state<boolean | null>(readWritable());
 let failed = $state(false);
 let syncedAt = $state<{ did: string; at: number } | null>(null);
 
@@ -86,7 +100,19 @@ export const marginSyncStore = {
   },
   /** What the latest listing, or a refused write, said about the grant. */
   setWritable(value: boolean) {
+    const regained = writable === false && value;
     writable = value;
+    try {
+      localStorage.setItem(WRITABLE_KEY, String(value));
+    } catch {
+      // Storage blocked: it just won't outlive this page.
+    }
+    // Margin writes held for want of the grant can go now (a grant made in
+    // another tab, say). Dynamic: the sync store imports the queue, which
+    // imports this.
+    if (regained) {
+      void import('$lib/stores/sync.svelte').then(({ syncStore }) => syncStore.triggerSync());
+    }
   },
   /** Test seam: forget everything but the stored time. */
   reset() {
@@ -94,5 +120,10 @@ export const marginSyncStore = {
     truncated = false;
     writable = null;
     failed = false;
+    try {
+      localStorage.removeItem(WRITABLE_KEY);
+    } catch {
+      // Nothing stored, then.
+    }
   },
 };

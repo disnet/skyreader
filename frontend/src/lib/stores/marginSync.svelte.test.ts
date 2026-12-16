@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { marginSyncStore } from './marginSync.svelte';
 
 describe('marginSyncStore', () => {
@@ -31,6 +31,13 @@ describe('marginSyncStore', () => {
     expect(marginSyncStore.writable).toBe(false);
     marginSyncStore.setWritable(true);
     expect(marginSyncStore.writable).toBe(true);
+  });
+
+  it('remembers the grant across loads', async () => {
+    marginSyncStore.setWritable(false);
+    vi.resetModules();
+    const { marginSyncStore: reloaded } = await import('./marginSync.svelte');
+    expect(reloaded.writable).toBe(false);
   });
 
   it('says a sync failed until the next one reaches Margin', () => {

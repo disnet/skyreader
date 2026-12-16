@@ -1128,9 +1128,13 @@ class SyncQueue {
 
 export const syncQueue = new SyncQueue();
 
-/** A queued write to one of the reader's Margin notes (needs the Margin scopes). */
+/**
+ * A queued change to one of the reader's existing Margin notes (an edit or a
+ * delete), which needs the Margin scopes. A publish isn't held: refused, it
+ * fails as before rather than reading "On Margin" while nothing is public.
+ */
 function isMarginNoteEntry(entry: SyncQueueEntry): boolean {
-  if (entry.collection !== 'integration') return false;
+  if (entry.collection !== 'integration' || entry.operation === 'create') return false;
   try {
     return (JSON.parse(entry.payload) as { kind?: unknown }).kind === 'note';
   } catch {

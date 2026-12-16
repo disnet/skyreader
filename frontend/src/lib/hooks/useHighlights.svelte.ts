@@ -20,6 +20,7 @@ import {
   setHighlightsMarginVisibility,
   saveHighlightToMargin as saveToMargin,
   removeHighlightFromMargin,
+  marginRemovalBlocked,
   updateHighlightNoteOnMargin,
 } from '$lib/services/marginHighlights';
 import type { ItemLabelType, Highlight, TextQuoteSelector } from '$lib/types';
@@ -457,6 +458,7 @@ export function useHighlights(params: HighlightParams) {
     if (existingHighlight) {
       // Toggle off: remove the highlight, and the toolbar and handles the
       // gesture's own clicks raised on it.
+      if (marginRemovalBlocked([existingHighlight])) return 'toggled';
       void removeFromMargin(existingHighlight);
       itemLabelsStore.removeHighlight(params.itemKey(), existingHighlight.id);
       if (popoverState?.highlightId === existingHighlight.id) popoverState = null;
@@ -1095,6 +1097,7 @@ export function useHighlights(params: HighlightParams) {
       .map((id) => findHighlight(id))
       .filter((hl): hl is Highlight => Boolean(hl));
     if (removed.length === 0) return;
+    if (marginRemovalBlocked(removed)) return;
     const itemKey = params.itemKey();
     const itemType = params.itemType();
     // Read before the removal, which cancels a publish still in the queue.
@@ -1164,6 +1167,7 @@ export function useHighlights(params: HighlightParams) {
   async function takePrivate(highlightId: string): Promise<boolean> {
     const hl = findHighlight(highlightId);
     if (!hl || !isOnMargin(hl)) return false;
+    if (marginRemovalBlocked([hl])) return false;
     if (hl.marginUri) await itemLabelsStore.setHighlightMargin(params.itemKey(), highlightId, null);
     await removeFromMargin(hl);
     return true;
@@ -1325,6 +1329,7 @@ export function useHighlights(params: HighlightParams) {
     const existing = itemLabelsStore
       .getHighlights(params.itemKey())
       .find((h) => h.id === highlightId);
+    if (existing && marginRemovalBlocked([existing])) return;
     if (existing) void removeFromMargin(existing);
     itemLabelsStore.removeHighlight(params.itemKey(), highlightId);
     popoverState = null;
@@ -1585,6 +1590,7 @@ export function useHighlights(params: HighlightParams) {
     const existingHighlight = highlights.find((h) => h.selector.exact === paragraphText);
 
     if (existingHighlight) {
+      if (marginRemovalBlocked([existingHighlight])) return;
       void removeFromMargin(existingHighlight);
       itemLabelsStore.removeHighlight(params.itemKey(), existingHighlight.id);
     } else {

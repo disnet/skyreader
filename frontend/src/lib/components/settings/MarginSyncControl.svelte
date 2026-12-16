@@ -144,10 +144,10 @@
         Sync now
       </button>
     </p>
-    {#if writeAccessMissing}
+    {#if writeAccessMissing && hasMarginHighlights}
       <p class="setting-description">
-        Editing or deleting them here needs permission to write to your Margin notes. Until then,
-        those changes wait.
+        Editing or deleting them here needs permission to write to your Margin notes. Until you
+        allow it, an edit waits to be sent, and deleting or making one private asks first.
         <button
           class="link-btn"
           onclick={grantMarginAccess}

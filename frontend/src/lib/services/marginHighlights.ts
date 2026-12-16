@@ -144,6 +144,22 @@ export async function saveHighlightToMargin(
   }
 }
 
+/**
+ * Deleting a highlight that's on Margin, or making it private, deletes the
+ * Margin note, which needs the Margin grant. Without it, refuse before changing
+ * anything here and ask for it: a delete held on this device alone would let
+ * every other device's Margin sync bring the highlight straight back. True
+ * when the change must not go ahead. Unknown (never listed yet) lets it try.
+ */
+export function marginRemovalBlocked(highlights: readonly Highlight[]): boolean {
+  if (marginSyncStore.writable !== false) return false;
+  if (!highlights.some((highlight) => !!highlight.marginRkey)) return false;
+  const prompt = permissionToast({}, 'margin');
+  const id = toastStore.add(prompt.message);
+  toastStore.update(id, 'error', prompt.message, prompt.action);
+  return true;
+}
+
 /** Public on Margin, or about to be (a publish queued offline counts). */
 export function isHighlightOnMargin(highlight: Highlight): boolean {
   return !!highlight.marginUri || marginPublishQueue.has(highlight.id);
@@ -184,6 +200,7 @@ export function setHighlightsMarginVisibility(
         if (makePublic) {
           if (!(await saveHighlightToMargin(itemKey, hl, source, title, { quiet: true }))) break;
         } else {
+          if (marginRemovalBlocked([hl])) break;
           if (hl.marginUri) await itemLabelsStore.setHighlightMargin(itemKey, id, null);
           await removeHighlightFromMargin(itemKey, hl);
         }
@@ -339,9 +356,12 @@ export async function unlinkDeletedMarginNote(
 
 /**
  * Remove a highlight entirely: delete its Margin note (if synced) and drop the
- * local record.
+ * local record. False, with nothing changed, when that needs a Margin grant the
+ * reader hasn't given.
  */
-export async function deleteHighlight(itemKey: string, highlight: Highlight): Promise<void> {
+export async function deleteHighlight(itemKey: string, highlight: Highlight): Promise<boolean> {
+  if (marginRemovalBlocked([highlight])) return false;
   await removeHighlightFromMargin(itemKey, highlight);
   await itemLabelsStore.removeHighlight(itemKey, highlight.id);
+  return true;
 }

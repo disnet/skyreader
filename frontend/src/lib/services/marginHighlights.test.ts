@@ -44,12 +44,25 @@ const itemLabelsStore = {
   setHighlightMargin: vi.fn(async () => {}),
   setHighlightsMarginSynced: vi.fn(async () => {}),
   getHighlights: vi.fn(() => labelHighlights),
+  removeHighlight: vi.fn(async () => {}),
 };
 vi.mock('$lib/stores/itemLabels.svelte', () => ({ itemLabelsStore }));
 
 vi.mock('$lib/services/db', () => ({ db: {} }));
+const grant = vi.hoisted(() => ({ writable: null as boolean | null }));
 vi.mock('$lib/stores/marginSync.svelte', () => ({
-  marginSyncStore: { writable: null, setWritable: vi.fn() },
+  marginSyncStore: {
+    get writable() {
+      return grant.writable;
+    },
+    setWritable: vi.fn(),
+  },
+}));
+vi.mock('$lib/services/permissions', () => ({
+  permissionToast: () => ({
+    message: 'Margin needs your permission',
+    action: { label: 'Allow access', run: () => {} },
+  }),
 }));
 
 const {
@@ -58,6 +71,7 @@ const {
   removeHighlightFromMargin,
   updateHighlightNoteOnMargin,
   marginDedupKey,
+  deleteHighlight,
 } = await import('./marginHighlights');
 const { marginPublishQueue } = await import('$lib/stores/marginPublishQueue.svelte');
 
@@ -276,5 +290,58 @@ describe('setHighlightsMarginVisibility', () => {
     api.createMarginNote.mockRejectedValueOnce(new ScopeUpgradeError());
     expect(await setHighlightsMarginVisibility('item-1', ids(), true, SOURCE)).toEqual([]);
     expect(api.createMarginNote).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('removing a Margin highlight without the Margin grant', () => {
+  const linked = {
+    ...HIGHLIGHT,
+    id: 'margin:3abc',
+    marginUri: 'at://n',
+    marginRkey: '3abc',
+  } as Highlight;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    syncState.isOnline = true;
+  });
+
+  it('asks first and changes nothing, so no other device brings it back', async () => {
+    grant.writable = false;
+    expect(await deleteHighlight('item', linked)).toBe(false);
+    expect(api.deleteMarginNote).not.toHaveBeenCalled();
+    expect(itemLabelsStore.removeHighlight).not.toHaveBeenCalled();
+    expect(toastStore.update).toHaveBeenCalledWith(
+      1,
+      'error',
+      'Margin needs your permission',
+      expect.objectContaining({ label: 'Allow access' })
+    );
+  });
+
+  it('still deletes a highlight that was never on Margin', async () => {
+    grant.writable = false;
+    expect(await deleteHighlight('item', HIGHLIGHT)).toBe(true);
+    expect(itemLabelsStore.removeHighlight).toHaveBeenCalledWith('item', HIGHLIGHT.id);
+  });
+
+  it('goes ahead once the grant is known, or while it is still unknown', async () => {
+    for (const writable of [true, null]) {
+      grant.writable = writable;
+      expect(await deleteHighlight('item', linked)).toBe(true);
+    }
+    expect(api.deleteMarginNote).toHaveBeenCalledTimes(2);
+    grant.writable = null;
+  });
+
+  it("won't make one private either", async () => {
+    grant.writable = false;
+    labelHighlights.splice(0, labelHighlights.length, linked);
+    itemLabelsStore.getHighlights.mockImplementation(() => labelHighlights);
+    const changed = await setHighlightsMarginVisibility('item', [linked.id], false, SOURCE);
+    expect(changed).toEqual([]);
+    expect(itemLabelsStore.setHighlightMargin).not.toHaveBeenCalled();
+    grant.writable = null;
+    labelHighlights.splice(0);
   });
 });
