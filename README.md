@@ -28,7 +28,7 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 - A Semble collection lands as a frame with its cards in it.
 - Double-click empty space to write a note; double-click a note (or press Enter) to edit it.
 - Drag on empty space to draw a selection box. It stays around what it selected: drag it to move them, or use its Group and Delete buttons. Shift-click adds to the selection.
-- Shift-drag, Space-drag or middle-button drag pans (and on a touch screen, a one-finger drag). Scrolling pans too.
+- Right-button drag pans, from cards too (article text keeps its usual menu, for copying). Shift-drag, Space-drag or middle-button drag pans too (and on a touch screen, a one-finger drag). Scrolling pans too.
 - Press **G** (or the Group button) to draw a group around the selection, or start an empty one. Name it by double-clicking its title, and move it by its title. Membership is explicit: drop a card onto a group to add it (the group lights up), drag it out to take it out. Moving a group over other cards doesn't pick them up. Ungroup removes the group and keeps its contents.
 - Drag the blue dot on a node's right edge onto another node to connect them. A new or clicked connection offers labels (supports, contradicts, example of, leads to, questions, any you've used before, or your own).
 - On a highlight, **Show in article** finds the Skyreader save it came from (placing it beside the highlight if it isn't on the canvas yet), scrolls its text to the passage and marks it.

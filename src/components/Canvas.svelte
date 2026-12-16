@@ -35,11 +35,13 @@
   let dropHover = $state(false);
   /** Space held: drag anywhere to pan, as in most canvas apps. */
   let spaceDown = $state(false);
+  /** The last press was a right-button press that started a pan, so its menu stays shut. */
+  let rightPan = false;
   /** The frames dragged nodes would join if let go now. */
   let dropTargetIds = $state<Set<string>>(new Set());
 
   type Gesture =
-    | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
+    | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number; moved: boolean; button: number }
     | {
         kind: 'move';
         ids: string[];
@@ -156,9 +158,21 @@
 
   /**
    * Dragging empty space draws a selection box. Shift-drag, Space-drag, the
-   * middle button and touch pan instead (a finger has no Shift key).
+   * middle or right button and touch pan instead (a finger has no Shift key).
+   * The right button pans from cards too, since cards ignore it.
    */
   function onBackgroundDown(e: PointerEvent) {
+    if (e.button === 2) {
+      // Fields and links keep their own menu (spelling, open in new tab).
+      if (keepsContextMenu(e.target)) return;
+      viewport.focus();
+      stopFlight();
+      const p = local(e);
+      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: 2 };
+      rightPan = true;
+      viewport.setPointerCapture(e.pointerId);
+      return;
+    }
     if (e.button !== 0 && e.button !== 1) return;
     viewport.focus();
     stopFlight();
@@ -168,7 +182,7 @@
     const w = toWorld(p.x, p.y);
     const box = selectionBox;
     if (e.shiftKey || spaceDown || e.button === 1 || e.pointerType === 'touch') {
-      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false };
+      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: e.button };
     } else if (box && w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h) {
       // Inside the selection box: drag the selection.
       gesture = { kind: 'move', ids: dragGroup(board.selected), startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, moved: false, clickedId: null, additive: true };
@@ -216,6 +230,7 @@
   }
 
   function onResizeDown(e: PointerEvent, n: CanvasNode) {
+    if (e.button !== 0) return;
     e.stopPropagation();
     const p = local(e);
     gesture = { kind: 'resize', id: n.id, startX: p.x, startY: p.y, w: n.w, h: n.h };
@@ -258,6 +273,7 @@
    */
   function onDownCapture(e: PointerEvent) {
     swallowClick = false;
+    rightPan = false;
     const g = gesture;
     if (g?.kind !== 'connect' || !g.sticky) return;
     e.stopPropagation();
@@ -271,6 +287,21 @@
     finishConnect(g.from, toWorld(p.x, p.y));
   }
 
+  function keepsContextMenu(target: EventTarget | null) {
+    return target instanceof Element && !!target.closest('a, textarea, input, [contenteditable]');
+  }
+
+  /**
+   * A right press that pans keeps the browser's menu shut, wherever the
+   * pointer is let go. (On a Mac the menu opens as the button goes down,
+   * before we know it's a drag; on Windows it opens on release.) Elsewhere,
+   * such as selected article text, the menu opens as usual.
+   */
+  function onContextMenu(e: MouseEvent) {
+    if (rightPan) e.preventDefault();
+    rightPan = false;
+  }
+
   function onClickCapture(e: MouseEvent) {
     if (!swallowClick) return;
     swallowClick = false;
@@ -282,6 +313,11 @@
     const g = gesture;
     if (!g) return;
     const p = local(e);
+    // A menu that opened anyway can swallow the release; don't keep following the mouse.
+    if (g.kind === 'pan' && g.button === 2 && !(e.buttons & 2)) {
+      onUp(e);
+      return;
+    }
     if (g.kind === 'pan') {
       view.x = g.viewX + (p.x - g.startX);
       view.y = g.viewY + (p.y - g.startY);
@@ -325,7 +361,8 @@
     gesture = null;
     dropTargetIds = new Set();
     if (!g) return;
-    if (g.kind === 'pan' && !g.moved) board.selected = [];
+    // A plain click clears the selection; a right-click leaves it be.
+    if (g.kind === 'pan' && !g.moved && g.button !== 2) board.selected = [];
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
@@ -528,6 +565,7 @@
   onpointermove={onMove}
   onpointerup={onUp}
   onpointercancel={onUp}
+  oncontextmenu={onContextMenu}
   ondblclick={onDoubleClick}
   onkeydown={onKey}
   onfocusout={(e) => {
@@ -812,7 +850,7 @@
     <div class="empty" style:padding-left="{view.insetLeft}px">
       <div class="empty-card">
         <div class="empty-title">A blank canvas</div>
-        <p>Double-click anywhere to write a note, or bring in posts, cards and saves from your library. Drag to select; Shift-drag or Space-drag to move around.</p>
+        <p>Double-click anywhere to write a note, or bring in posts, cards and saves from your library. Drag to select; right-drag, Shift-drag or Space-drag to move around.</p>
         <div class="empty-actions">
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => setLibraryOpen(true)}><Icon name="library" size={16} /> Open library <kbd>L</kbd></button>
