@@ -16,7 +16,7 @@ import {
   type SembleCardValue,
   type SembleCollectionValue,
 } from '../sources/semble';
-import { getSpaceRecord, type MarginNoteValue, type SavedValue } from '../sources/skyreader';
+import { forgetSnapshots, getSaveText, getSpaceRecord, type MarginNoteValue, type SavedValue } from '../sources/skyreader';
 
 export type View =
   | { type: 'post'; post: PostSummary }
@@ -62,6 +62,37 @@ export function resolved(uri: string): Resolved {
 /** Forget failed lookups, e.g. after connecting Skyreader. */
 export function retryFailed() {
   for (const [uri, r] of cache) if (r.state === 'error') cache.delete(uri);
+  for (const [uri, t] of texts) if (t.state === 'error' || t.state === 'none') texts.delete(uri);
+  forgetSnapshots();
+}
+
+/**
+ * A Skyreader save's article text, loaded apart from the save itself so the
+ * card draws its title at once and the (larger) body follows. `none` when
+ * Skyreader keeps no capture of it in your space.
+ */
+export type SaveText = { state: 'loading' } | { state: 'none' } | { state: 'error'; message: string } | { state: 'ok'; html: string };
+
+const texts = new SvelteMap<string, SaveText>();
+
+export function saveText(uri: string): SaveText {
+  const hit = texts.get(uri);
+  if (hit) return hit;
+  const loading: SaveText = { state: 'loading' };
+  queueMicrotask(() => {
+    if (texts.get(uri) !== undefined) return;
+    const state = auth.current;
+    if (state.status !== 'signedIn' || !state.skyreader) {
+      texts.set(uri, { state: 'error', message: 'Connect Skyreader to show the text' });
+      return;
+    }
+    texts.set(uri, loading);
+    getSaveText(state.session, uri).then(
+      (html) => texts.set(uri, html ? { state: 'ok', html } : { state: 'none' }),
+      (err) => texts.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+    );
+  });
+  return loading;
 }
 
 class NeedsSkyreader extends Error {}

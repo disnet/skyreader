@@ -12,6 +12,7 @@ import {
   SKYREADER_HIGHLIGHTS_SPACE,
   SKYREADER_SAVED,
   SKYREADER_SAVED_SPACE,
+  SKYREADER_SNAPSHOT,
   SKYREADER_SPACE_KEY,
 } from '../nsid';
 
@@ -26,6 +27,15 @@ export interface SavedValue {
   wordCount?: number;
   publishedAt?: string;
   savedAt: string;
+}
+
+/** One capture of a save's text. The body is reader HTML, fetched with com.atproto.space.getBlob. */
+export interface SnapshotValue {
+  save: string;
+  capturedAt: string;
+  url?: string;
+  size?: number;
+  body?: { ref?: { $link?: string }; mimeType?: string; size?: number };
 }
 
 export interface MarginNoteValue {
@@ -115,6 +125,71 @@ export async function getSpaceRecord<T>(session: OAuthSession, uri: string): Pro
   const params = new URLSearchParams({ space: p.space, repo: p.repo, collection: p.collection, rkey: p.rkey });
   const body = await spaceGet<{ value: T }>(session, 'com.atproto.space.getRecord', params);
   return { uri, rkey: p.rkey, value: body.value };
+}
+
+/**
+ * The latest capture of each save, by the save's record key. A save keeps at
+ * most two captures in the space (its first and its latest), and older saves
+ * past Skyreader's 100 MB cap have none. Listed once per account and session;
+ * a failed listing is forgotten so the next card tries again.
+ */
+let snapshotIndex: { did: string; at: number; index: Promise<Map<string, SnapshotValue>> } | null = null;
+
+/** Drop the listing, so the next card lists the captures again (Retry does this). */
+export function forgetSnapshots() {
+  snapshotIndex = null;
+}
+
+/** A listing older than this is redone when a save isn't in it: Skyreader may have captured it since. */
+const SNAPSHOT_INDEX_FRESH_MS = 60_000;
+
+function latestSnapshots(session: OAuthSession): Promise<Map<string, SnapshotValue>> {
+  if (snapshotIndex?.did === session.did) return snapshotIndex.index;
+  // Up to 50,000 captures: the space holds 100 MB of text, two captures a save at most.
+  const index = listAll<SnapshotValue>(session, SKYREADER_SAVED_SPACE, SKYREADER_SNAPSHOT, 500).then((items) => {
+    const latest = new Map<string, SnapshotValue>();
+    for (const { value } of items) {
+      if (!value.save || !value.body?.ref?.$link) continue;
+      const seen = latest.get(value.save);
+      if (!seen || (value.capturedAt ?? '') > (seen.capturedAt ?? '')) latest.set(value.save, value);
+    }
+    return latest;
+  });
+  const entry = { did: session.did, at: Date.now(), index };
+  snapshotIndex = entry;
+  index.catch(() => {
+    if (snapshotIndex === entry) snapshotIndex = null;
+  });
+  return index;
+}
+
+/** Bodies bigger than this aren't drawn on a card: a PDS takes 5 MB blobs by default. */
+const MAX_TEXT_BYTES = 8 * 1024 * 1024;
+
+/**
+ * A save's article text as Skyreader captured it (reader HTML, untrusted: render
+ * it through `readerFragment`), or null when the space holds no capture of it.
+ */
+export async function getSaveText(session: OAuthSession, saveUri: string): Promise<string | null> {
+  const p = parseSpaceRecordUri(saveUri);
+  if (!p) throw new Error('Not a space record address');
+  const index = latestSnapshots(session);
+  let snapshot = (await index).get(p.rkey);
+  if (!snapshot) {
+    // Not in the listing: use a newer one if another card already listed again, or list again if it's old.
+    if (snapshotIndex?.index === index && Date.now() - snapshotIndex.at > SNAPSHOT_INDEX_FRESH_MS) forgetSnapshots();
+    if (snapshotIndex?.index !== index) snapshot = (await latestSnapshots(session)).get(p.rkey);
+  }
+  const cid = snapshot?.body?.ref?.$link;
+  if (!snapshot || !cid) return null;
+  if ((snapshot.size ?? snapshot.body?.size ?? 0) > MAX_TEXT_BYTES) return null;
+  const params = new URLSearchParams({ space: p.space, repo: p.repo, cid });
+  const res = await session.fetchHandler(`/xrpc/com.atproto.space.getBlob?${params}`, { method: 'GET' });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+    throw new SpacesError(body.message ?? body.error ?? `HTTP ${res.status}`, res.status === 404 ? 'missing' : 'other');
+  }
+  return res.text();
 }
 
 /** The quoted passage of a Margin note, whichever selector shape it carries. */

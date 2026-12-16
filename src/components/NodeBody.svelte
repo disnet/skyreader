@@ -1,15 +1,20 @@
 <script lang="ts">
   import type { CanvasNode } from '../lib/canvas/model';
   import { NOTE } from '../lib/canvas/model';
-  import { resolved, retryFailed } from '../lib/canvas/resolve.svelte';
+  import { resolved, retryFailed, saveText } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { readerFragment } from '../lib/sources/readerHtml';
   import { relativeTime } from '../lib/time';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
   const r = $derived(node.content.$type === NOTE ? null : resolved(node.content.uri));
+  // A Skyreader save's article text, fetched once the save itself has drawn.
+  const t = $derived(
+    node.content.$type !== NOTE && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
+  );
   let textarea: HTMLTextAreaElement | undefined = $state();
 
   $effect(() => {
@@ -107,7 +112,25 @@
         {[v.save.author, v.save.domain].filter(Boolean).join(' · ')}
         {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
       </div>
-      {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
+      {#if t?.state === 'ok'}
+        <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title. -->
+        <div
+          class="fulltext"
+          data-scrollable
+          role="document"
+          onpointerdown={(e) => e.stopPropagation()}
+          {@attach (el) => el.replaceChildren(readerFragment(t.html))}
+        ></div>
+      {:else}
+        {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
+        {#if t?.state === 'loading'}<div class="muted textnote">Loading text…</div>{/if}
+        {#if t?.state === 'error'}
+          <div class="muted textnote">
+            Couldn’t load the text ({t.message})
+            <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+          </div>
+        {/if}
+      {/if}
     </article>
   {:else if v.type === 'highlight'}
     <article class="pad highlight">
@@ -259,6 +282,48 @@
     object-fit: cover;
     border-radius: 6px;
     margin-bottom: 6px;
+  }
+  .save {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+  }
+  .fulltext {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+    touch-action: pan-y;
+    cursor: auto;
+    user-select: text;
+  }
+  .fulltext :global(:is(p, ul, ol, blockquote, pre, figure, table)) {
+    margin: 0 0 0.7em;
+  }
+  .fulltext :global(:is(h1, h2, h3, h4, h5, h6)) {
+    font-size: 14px;
+    margin: 0.9em 0 0.4em;
+    color: var(--ink);
+  }
+  .fulltext :global(:is(ul, ol)) {
+    padding-left: 1.3em;
+  }
+  .fulltext :global(pre) {
+    white-space: pre-wrap;
+    font-size: 12px;
+  }
+  .fulltext :global(a) {
+    color: var(--accent);
+  }
+  .textnote {
+    margin-top: 6px;
   }
   .src {
     display: block;

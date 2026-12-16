@@ -23,7 +23,8 @@ export function sizeFor(uri: string): { w: number; h: number } {
     case BSKY_POST:
       return { w: 300, h: 200 };
     case SKYREADER_SAVED:
-      return { w: 280, h: 150 };
+      // Room for the article text below the title; it scrolls inside the card.
+      return { w: 320, h: 340 };
     case MARGIN_NOTE:
       return { w: 280, h: 170 };
     default:

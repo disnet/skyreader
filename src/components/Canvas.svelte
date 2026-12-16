@@ -67,7 +67,12 @@
     });
     ro.observe(viewport);
     // Wheel must be non-passive to stop the page from scrolling or zooming.
+    // When the canvas last panned: a pan (and its momentum) keeps going even
+    // as a card with scrolling text slides under the pointer.
+    let lastPan = 0;
     const onWheel = (e: WheelEvent) => {
+      // A plain vertical scroll over a card's scrolling text scrolls the text, while it can.
+      if (!e.ctrlKey && !e.metaKey && e.timeStamp - lastPan > 150 && scrollsWithin(e)) return;
       e.preventDefault();
       stopFlight();
       const r = viewport.getBoundingClientRect();
@@ -76,6 +81,7 @@
       } else {
         view.x -= e.deltaX;
         view.y -= e.deltaY;
+        lastPan = e.timeStamp;
       }
     };
     viewport.addEventListener('wheel', onWheel, { passive: false });
@@ -84,6 +90,14 @@
       viewport.removeEventListener('wheel', onWheel);
     };
   });
+
+  function scrollsWithin(e: WheelEvent): boolean {
+    const el = (e.target as Element | null)?.closest?.('[data-scrollable]');
+    if (!(el instanceof HTMLElement) || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return false;
+    if (e.deltaY < 0) return el.scrollTop > 0;
+    if (e.deltaY > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    return false;
+  }
 
   function local(e: { clientX: number; clientY: number }) {
     const r = viewport.getBoundingClientRect();
