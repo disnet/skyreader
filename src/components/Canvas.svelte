@@ -82,9 +82,10 @@
   const connectTarget = $derived(gesture?.kind === 'connect' && connectEnd ? nodeAt(connectEnd, gesture.from, true)?.id : undefined);
 
   // Fit the camera to a canvas each time a different one is opened.
-  // Keep fitting and centring clear of the library panel when it's open on a wide screen.
+  // Keep fitting and centring clear of the library and outline panels when they're open on a wide screen.
   function syncInset() {
     view.insetLeft = ui.libraryOpen && view.width > 720 ? 352 : 0;
+    view.insetRight = ui.outlineOpen && board.canvas && view.width > 720 ? 344 : 0;
   }
   $effect(syncInset);
 
@@ -487,10 +488,10 @@
     [...new Set((board.canvas?.edges ?? []).map((e) => e.label?.trim()).filter((l): l is string => !!l))].slice(0, 10),
   );
 
-  /** Keep the connection panel on screen and clear of the library, centred under the line's middle where it fits. */
+  /** Keep the connection panel on screen and clear of the side panels, centred under the line's middle where it fits. */
   function panelLeft(x: number) {
     const half = Math.min(196, (view.width - 24) / 2);
-    return Math.max(view.insetLeft + half + 12, Math.min(x, view.width - half - 12));
+    return Math.max(view.insetLeft + half + 12, Math.min(x, view.width - view.insetRight - half - 12));
   }
   /** Below the label, or above it when there's no room below. */
   function panelTop(y: number) {

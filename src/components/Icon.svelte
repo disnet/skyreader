@@ -29,6 +29,8 @@
     group: 'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M8 9h8 M8 13h5',
     ungroup: 'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M9 9l6 6 M15 9l-6 6',
     article: 'M6 3h9l4 4v14H6z M9 11h7 M9 15h7 M9 7h3',
+    outline: 'M4 6h1.5 M8.5 6H20 M8 12h1.5 M12.5 12H20 M8 18h1.5 M12.5 18H20',
+    copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

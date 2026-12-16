@@ -10,11 +10,16 @@ export const view = $state({
   height: 600,
   /** Screen pixels on the left covered by a floating panel; centring and fitting avoid them. */
   insetLeft: 0,
+  /** The same on the right, for the outline panel. */
+  insetRight: 0,
 });
+
+/** The width of the part of the screen that no panel covers. */
+const visibleWidth = () => view.width - view.insetLeft - view.insetRight;
 
 /** The middle of the part of the screen that no panel covers. */
 function visibleCenter() {
-  return { x: view.insetLeft + (view.width - view.insetLeft) / 2, y: view.height / 2 };
+  return { x: view.insetLeft + visibleWidth() / 2, y: view.height / 2 };
 }
 
 export const MIN_ZOOM = 0.1;
@@ -95,7 +100,7 @@ export function stopFlight() {
 /** Centre a box in the view, zooming so it fills at most `fill` of the screen. */
 export function focusOn(r: { x: number; y: number; w: number; h: number }, fill = 0.6) {
   const c = visibleCenter();
-  const zoom = Math.min(1.2, Math.max(MIN_ZOOM, Math.min(((view.width - view.insetLeft) * fill) / r.w, (view.height * fill) / r.h)));
+  const zoom = Math.min(1.2, Math.max(MIN_ZOOM, Math.min((visibleWidth() * fill) / r.w, (view.height * fill) / r.h)));
   flyTo({ zoom, x: c.x - (r.x + r.w / 2) * zoom, y: c.y - (r.y + r.h / 2) * zoom });
 }
 
@@ -118,11 +123,11 @@ export function fitTo(nodes: CanvasNode[], { pad = 80, animate = false } = {}) {
   const maxY = Math.max(...nodes.map((n) => n.y + n.h));
   const zoom = Math.min(
     1.2,
-    Math.max(MIN_ZOOM, Math.min((view.width - view.insetLeft - pad * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
+    Math.max(MIN_ZOOM, Math.min((visibleWidth() - pad * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
   );
   go({
     zoom,
-    x: view.insetLeft + (view.width - view.insetLeft - (maxX - minX) * zoom) / 2 - minX * zoom,
+    x: view.insetLeft + (visibleWidth() - (maxX - minX) * zoom) / 2 - minX * zoom,
     y: (view.height - (maxY - minY) * zoom) / 2 - minY * zoom,
   });
 }

@@ -2,7 +2,7 @@
   import Icon, { type IconName } from './Icon.svelte';
   import { auth, signOut } from '../lib/atproto/auth.svelte';
   import { placeAtCenter, onCanvas, type Payload } from '../lib/canvas/insert';
-  import { nodeLabel, type NodeKind } from '../lib/canvas/label';
+  import { KIND_ICON, nodeLabel } from '../lib/canvas/label';
   import type { CanvasNode } from '../lib/canvas/model';
   import { board, createCanvas, openCanvas } from '../lib/canvas/store.svelte';
   import { fitTo, focusOn } from '../lib/canvas/view.svelte';
@@ -42,18 +42,6 @@
   $effect(() => {
     input?.focus();
   });
-
-  const KIND_ICON: Record<NodeKind, IconName> = {
-    note: 'note',
-    group: 'group',
-    canvas: 'canvas',
-    post: 'bluesky',
-    card: 'semble',
-    collection: 'semble',
-    save: 'skyreader',
-    highlight: 'highlight',
-    record: 'link',
-  };
 
   function close() {
     ui.searchOpen = false;

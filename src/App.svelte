@@ -4,6 +4,7 @@
   import Controls from './components/Controls.svelte';
   import ImportPanel from './components/ImportPanel.svelte';
   import Login from './components/Login.svelte';
+  import Outline from './components/Outline.svelte';
   import Search from './components/Search.svelte';
   import TopBar from './components/TopBar.svelte';
   import { auth, initAuth } from './lib/atproto/auth.svelte';
@@ -55,6 +56,7 @@
     {/if}
     <TopBar />
     {#if ui.libraryOpen}<ImportPanel />{/if}
+    {#if ui.outlineOpen && board.canvas}<Outline />{/if}
     <Controls />
     {#if ui.searchOpen}<Search />{/if}
   </div>

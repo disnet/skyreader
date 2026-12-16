@@ -1,11 +1,24 @@
 /** A short text description of a node, for search. */
 
+import type { IconName } from '../../components/Icon.svelte';
 import { highlightComment, highlightPassage } from '../sources/skyreader';
 import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
 import { board } from './store.svelte';
 import { resolved } from './resolve.svelte';
 
 export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'record';
+
+export const KIND_ICON: Record<NodeKind, IconName> = {
+  note: 'note',
+  group: 'group',
+  canvas: 'canvas',
+  post: 'bluesky',
+  card: 'semble',
+  collection: 'semble',
+  save: 'skyreader',
+  highlight: 'highlight',
+  record: 'link',
+};
 
 export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: string } {
   if (n.content.$type === NOTE) {

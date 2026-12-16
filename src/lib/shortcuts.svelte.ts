@@ -4,7 +4,7 @@ import { auth } from './atproto/auth.svelte';
 import type { CanvasNode } from './canvas/model';
 import { board } from './canvas/store.svelte';
 import { fitTo, zoomBy } from './canvas/view.svelte';
-import { newNoteAtCenter, setLibraryOpen, ui } from './ui.svelte';
+import { newNoteAtCenter, setLibraryOpen, setOutlineOpen, ui } from './ui.svelte';
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -26,6 +26,10 @@ export function onShortcut(e: KeyboardEvent) {
     case 'l':
     case 'L':
       setLibraryOpen(!ui.libraryOpen);
+      break;
+    case 'o':
+    case 'O':
+      if (board.canvas) setOutlineOpen(!ui.outlineOpen);
       break;
     case 'n':
     case 'N':

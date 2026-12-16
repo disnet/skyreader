@@ -7,6 +7,7 @@ import { viewCenter } from './canvas/view.svelte';
 import { liftSelection, newCanvasInside } from './canvas/nested.svelte';
 
 const LIBRARY_KEY = 'epsilon:libraryOpen';
+const OUTLINE_KEY = 'epsilon:outlineOpen';
 
 function initialLibrary() {
   try {
@@ -20,6 +21,7 @@ function initialLibrary() {
 
 export const ui = $state({
   libraryOpen: initialLibrary(),
+  outlineOpen: remembered(OUTLINE_KEY),
   searchOpen: false,
   /** The note whose text is being edited. */
   editing: null as string | null,
@@ -29,8 +31,30 @@ export const ui = $state({
   canvasError: null as string | null,
 });
 
+function remembered(key: string) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** On a narrow screen each side panel takes the whole width, so only one is open at a time. */
+const narrow = () => typeof window !== 'undefined' && window.innerWidth <= 720;
+
+export function setOutlineOpen(open: boolean) {
+  ui.outlineOpen = open;
+  if (open && narrow() && ui.libraryOpen) setLibraryOpen(false);
+  try {
+    localStorage.setItem(OUTLINE_KEY, open ? '1' : '0');
+  } catch {
+    // Private mode: fine, it just won't be remembered.
+  }
+}
+
 export function setLibraryOpen(open: boolean) {
   ui.libraryOpen = open;
+  if (open && narrow() && ui.outlineOpen) setOutlineOpen(false);
   try {
     localStorage.setItem(LIBRARY_KEY, open ? '1' : '0');
   } catch {
