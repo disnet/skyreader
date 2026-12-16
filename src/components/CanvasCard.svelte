@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { NodeColor } from '../lib/canvas/model';
-  import { listingFor, preview } from '../lib/canvas/nested.svelte';
+  import { listingFor, MAP_PAD, preview } from '../lib/canvas/nested.svelte';
   import { board } from '../lib/canvas/store.svelte';
 
   // Just a map of what's inside; its name sits above the card (Canvas.svelte), and a double-click goes in.
@@ -30,7 +30,7 @@
     <span class="note err">Couldn’t load it: {p.message}</span>
   {:else if sketch?.bounds}
     {@const b = sketch.bounds}
-    {@const pad = Math.max(b.w, b.h) * 0.05}
+    {@const pad = Math.max(b.w, b.h) * MAP_PAD}
     <svg viewBox="{b.x - pad} {b.y - pad} {b.w + pad * 2} {b.h + pad * 2}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       {#each sketch.boxes as box}
         <rect

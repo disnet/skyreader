@@ -6,6 +6,7 @@
  * can't silently overwrite each other.
  */
 
+import { arrival } from './view.svelte';
 import { TID } from '@atproto/common-web';
 import { auth, requireSession } from '../atproto/auth.svelte';
 import { XrpcError } from '../atproto/xrpc';
@@ -42,6 +43,8 @@ export interface Crumb {
   rkey: string;
   visibility: Visibility;
   name: string;
+  /** Where the camera was on it, to return there. */
+  view?: { x: number; y: number; zoom: number };
 }
 
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'error';
@@ -112,18 +115,34 @@ export async function loadCanvasList() {
   return out;
 }
 
-/** Open a canvas. `trail` is the way in, when it was opened from a card; opened any other way it starts afresh. */
 let opening = 0;
 
-export async function openCanvas(rkey: string, visibility: Visibility, trail: Crumb[] = []) {
+/**
+ * Open a canvas. `trail` is the way in, when it was opened from a card; opened
+ * any other way it starts afresh. `transition` lets a camera move into a
+ * card finish (`settled`) before the canvases swap, and `place` runs just
+ * before the swap, with nothing awaited after it, to set where the camera starts.
+ */
+export async function openCanvas(
+  rkey: string,
+  visibility: Visibility,
+  trail: Crumb[] = [],
+  transition?: { settled?: Promise<void>; place: (incoming: CanvasRecord) => void },
+) {
   const mine = ++opening;
+  arrival.next = null;
   await flushSave();
   const res = await storage[visibility].get(requireSession(), rkey);
   // Another canvas was asked for meanwhile: that one wins.
   if (mine !== opening) return;
+  if (transition?.settled) {
+    await transition.settled;
+    if (mine !== opening) return;
+  }
   // Edits made while it loaded go out before the canvas they were made on closes.
   await flushSave();
   if (mine !== opening) return;
+  transition?.place(fromRecord(res.value));
   if (board.rkey && board.canvas) canvasHooks.left(board.rkey, $state.snapshot(board.canvas) as CanvasRecord);
   board.trail = trail;
   board.rkey = rkey;

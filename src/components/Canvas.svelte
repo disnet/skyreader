@@ -4,7 +4,7 @@
   import NodeBody from './NodeBody.svelte';
   import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
   import { COLORS, SWATCH } from '../lib/canvas/colors';
-  import { canvasTitle, enterCanvas } from '../lib/canvas/nested.svelte';
+  import { canvasTitle, enterCanvas, renameNested } from '../lib/canvas/nested.svelte';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { revealInPlace } from '../lib/canvas/reveal.svelte';
   import {
@@ -23,7 +23,7 @@
     updateEdge,
     updateNode,
   } from '../lib/canvas/store.svelte';
-  import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt } from '../lib/canvas/view.svelte';
+  import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion } from '../lib/canvas/view.svelte';
   import { canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
@@ -96,6 +96,7 @@
   $effect(syncInset);
 
   let fittedFor: string | null = null;
+  let world: HTMLDivElement;
   $effect(() => {
     const rkey = board.rkey;
     if (rkey && rkey !== fittedFor && viewport) {
@@ -105,9 +106,59 @@
       view.width = r.width;
       view.height = r.height;
       syncInset();
-      fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[]);
+      const a = arrival.next;
+      arrival.next = null;
+      if (a?.rkey === rkey) {
+        // Going into or out of a canvas card: carry on from the picture the card showed.
+        // A pan begun during the dive was in the outer canvas's terms.
+        gesture = null;
+        stopFlight();
+        Object.assign(view, a.from);
+        void flyTo(a.to, 420);
+        if (!reducedMotion()) world?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+      } else fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[]);
     }
   });
+
+  /** The canvas card whose name is being edited above it. */
+  let renaming = $state<string | null>(null);
+  /**
+   * A press on a card's name selects and drags the card like a press on the
+   * card; a second one soon after renames it. (The canvas holds the pointer
+   * during a press, so the name never sees a dblclick of its own.)
+   */
+  let titleDown: { id: string; at: number } | null = null;
+  /** When a double press on a name started a rename, so the dblclick that follows does nothing else. */
+  let renamedAt = 0;
+  const DOUBLE_PRESS_MS = 500;
+  /** Focus a field shown by a press once the press is over, so the press doesn't take focus back. */
+  function focusAfterPress(el: HTMLInputElement) {
+    const id = requestAnimationFrame(() => {
+      el.focus();
+      el.select();
+    });
+    return () => cancelAnimationFrame(id);
+  }
+  function onTitleDown(e: PointerEvent, n: CanvasNode) {
+    const now = performance.now();
+    const again = titleDown?.id === n.id && now - titleDown.at < DOUBLE_PRESS_MS;
+    titleDown = { id: n.id, at: now };
+    if (e.button !== 0 || !again) return;
+    titleDown = null;
+    renamedAt = now;
+    e.stopPropagation();
+    // Keep the press from moving focus off the name field that's about to appear.
+    e.preventDefault();
+    renaming = n.id;
+  }
+  async function commitRename(rkey: string, name: string) {
+    renaming = null;
+    try {
+      await renameNested(rkey, name);
+    } catch (err) {
+      ui.canvasError = `Couldn’t rename it: ${err instanceof Error ? err.message : err}`;
+    }
+  }
 
   $effect(() => {
     const ro = new ResizeObserver(() => {
@@ -399,6 +450,8 @@
 
   function onDoubleClick(e: MouseEvent) {
     if (performance.now() - connectEndedAt < 500) return;
+    // The second click of one on a card's name, which renames it instead.
+    if (performance.now() - renamedAt < DOUBLE_PRESS_MS) return;
     const p = local(e);
     const w = toWorld(p.x, p.y);
     const hit = nodeAt(w);
@@ -410,7 +463,7 @@
     // Inside a frame, below its title, a double-click writes a note there like on open canvas.
     if (hit && (!isFrame(hit) || w.y - hit.y < GROUP_HEADER)) {
       if (hit.content.$type === NOTE) ui.editing = hit.id;
-      else if (hit.content.$type === CANVAS_REF) void enterCanvas(hit.content.rkey).catch(cantOpen);
+      else if (hit.content.$type === CANVAS_REF) void enterCanvas(hit.content.rkey, hit.id).catch(cantOpen);
       return;
     }
     const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
@@ -471,7 +524,7 @@
         ui.editing = n.id;
         e.preventDefault();
       } else if (n?.content.$type === CANVAS_REF) {
-        void enterCanvas(n.content.rkey).catch(cantOpen);
+        void enterCanvas(n.content.rkey, n.id).catch(cantOpen);
         e.preventDefault();
       }
     } else if ((e.key === 'g' || e.key === 'G') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && board.selected.length) {
@@ -583,8 +636,10 @@
 
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
+  // A canvas card's name sits above it, so its toolbar goes above that.
+  const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
   const toolbarPos = $derived(
-    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 } : null,
+    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 - (nameAbove ? 26 * view.zoom : 0) } : null,
   );
 </script>
 
@@ -626,7 +681,7 @@
   ondragleave={() => (dropHover = false)}
   ondrop={onDrop}
 >
-  <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
+  <div class="world" bind:this={world} style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
     <svg class="edges" width="1" height="1">
       <defs>
         <!-- One arrowhead per colour: markers don't take the colour of the line using them everywhere yet. -->
@@ -723,8 +778,30 @@
       >
         <div class="body"><NodeBody node={n} bind:editing={() => ui.editing === n.id, (v) => (ui.editing = v ? n.id : null)} /></div>
         {#if n.content.$type === CANVAS_REF}
-          {@const title = canvasTitle(n.content.rkey)}
-          {#if title}<div class="canvas-title" title={title}>{title}</div>{/if}
+          {@const cardKey = n.content.rkey}
+          {@const title = canvasTitle(cardKey)}
+          {#if title && renaming === n.id}
+            <input
+              class="canvas-title editing"
+              value={title}
+              maxlength="64"
+              aria-label="Canvas name"
+              {@attach focusAfterPress}
+              onpointerdown={(e) => e.stopPropagation()}
+              ondblclick={(e) => e.stopPropagation()}
+              onkeydown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') e.currentTarget.blur();
+                else if (e.key === 'Escape') renaming = null;
+              }}
+              onblur={(e) => renaming === n.id && commitRename(cardKey, e.currentTarget.value)}
+            />
+          {:else if title}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="canvas-title" title="{title} (double-click to rename)" onpointerdown={(e) => onTitleDown(e, n)}>
+              {title}
+            </div>
+          {/if}
         {/if}
         <div
           class="handle connect"
@@ -1089,7 +1166,21 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    pointer-events: none;
+    cursor: grab;
+  }
+  input.canvas-title {
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 0 1px;
+    border: 0;
+    border-bottom: 1.5px solid var(--accent);
+    background: transparent;
+    outline: none;
+    cursor: text;
   }
   .node.frame {
     z-index: 0;

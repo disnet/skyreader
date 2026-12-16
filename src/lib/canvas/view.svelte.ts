@@ -62,18 +62,38 @@ export function zoomAt(sx: number, sy: number, factor: number) {
 
 let flight = 0;
 
-/** Move the camera to a target, eased over a short animation (instant if reduced motion is on). */
-export function flyTo(target: { x: number; y: number; zoom: number }, ms = 280) {
+export interface Camera {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/**
+ * Where the camera should start on a canvas about to open, and where it then
+ * flies, instead of simply fitting it: going into a canvas card or back out
+ * of one. Canvas.svelte takes it when the canvas changes.
+ */
+export const arrival: { next: { rkey: string; from: Camera; to: Camera } | null } = { next: null };
+
+export const reducedMotion = () =>
+  typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Move the camera to a target, eased over a short animation (instant if
+ * reduced motion is on). Settles when it arrives or is interrupted.
+ */
+export function flyTo(target: Camera, ms = 280): Promise<void> {
   const id = ++flight;
-  const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce || ms <= 0) {
+  if (reducedMotion() || ms <= 0) {
     Object.assign(view, target);
-    return;
+    return Promise.resolve();
   }
+  let done!: () => void;
+  const settled = new Promise<void>((r) => (done = r));
   const from = { x: view.x, y: view.y, zoom: view.zoom };
   const start = performance.now();
   const step = (now: number) => {
-    if (id !== flight) return;
+    if (id !== flight) return done();
     const t = Math.min(1, (now - start) / ms);
     const e = 1 - Math.pow(1 - t, 3);
     // Interpolate zoom geometrically so it feels even in and out.
@@ -88,8 +108,17 @@ export function flyTo(target: { x: number; y: number; zoom: number }, ms = 280) 
     view.x = cx - wx * zoom;
     view.y = cy - wy * zoom;
     if (t < 1) requestAnimationFrame(step);
+    else done();
   };
   requestAnimationFrame(step);
+  return settled;
+}
+
+/** The camera that makes a box fill the part of the screen no panel covers. */
+export function fillView(r: { x: number; y: number; w: number; h: number }): Camera {
+  const c = visibleCenter();
+  const zoom = Math.min(visibleWidth() / r.w, view.height / r.h);
+  return { zoom, x: c.x - (r.x + r.w / 2) * zoom, y: c.y - (r.y + r.h / 2) * zoom };
 }
 
 /** Stop any camera animation, e.g. when the user starts panning. */
@@ -112,11 +141,17 @@ export function zoomBy(factor: number) {
 }
 
 export function fitTo(nodes: CanvasNode[], { pad = 80, animate = false } = {}) {
-  const go = (t: { x: number; y: number; zoom: number }) => (animate ? flyTo(t) : (stopFlight(), Object.assign(view, t)));
-  if (nodes.length === 0) {
-    go({ ...visibleCenter(), zoom: 1 });
-    return;
+  const t = fitView(nodes, pad);
+  if (animate) void flyTo(t);
+  else {
+    stopFlight();
+    Object.assign(view, t);
   }
+}
+
+/** The camera that shows all of these nodes, without moving there. */
+export function fitView(nodes: { x: number; y: number; w: number; h: number }[], pad = 80): Camera {
+  if (nodes.length === 0) return { ...visibleCenter(), zoom: 1 };
   const minX = Math.min(...nodes.map((n) => n.x));
   const minY = Math.min(...nodes.map((n) => n.y));
   const maxX = Math.max(...nodes.map((n) => n.x + n.w));
@@ -125,9 +160,9 @@ export function fitTo(nodes: CanvasNode[], { pad = 80, animate = false } = {}) {
     1.2,
     Math.max(MIN_ZOOM, Math.min((visibleWidth() - pad * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
   );
-  go({
+  return {
     zoom,
     x: view.insetLeft + (visibleWidth() - (maxX - minX) * zoom) / 2 - minX * zoom,
     y: (view.height - (maxY - minY) * zoom) / 2 - minY * zoom,
-  });
+  };
 }

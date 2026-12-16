@@ -20,6 +20,7 @@ import {
   withMembers,
   GROUP,
   type CanvasNode,
+  type Rect,
   type CanvasRecord,
   type NodeColor,
 } from './model';
@@ -28,6 +29,8 @@ import {
   board,
   canvasHooks,
   ensureSaved,
+  findNode,
+  renameCanvas,
   frameAtPoint,
   openCanvas,
   replaceContents,
@@ -37,7 +40,7 @@ import {
   type Crumb,
 } from './store.svelte';
 import { storage } from './storage';
-import { viewCenter } from './view.svelte';
+import { arrival, fillView, fitView, flyTo, reducedMotion, view, viewCenter, type Camera } from './view.svelte';
 
 /** A sketch of a canvas: where its nodes sit, for drawing a small map of it on its card. */
 export interface Preview {
@@ -105,26 +108,128 @@ function here(): Crumb[] {
   if (!board.rkey || !board.canvas) return [];
   return [
     ...($state.snapshot(board.trail) as Crumb[]),
-    { rkey: board.rkey, visibility: board.visibility, name: board.canvas.name },
+    { rkey: board.rkey, visibility: board.visibility, name: board.canvas.name, view: { x: view.x, y: view.y, zoom: view.zoom } },
   ];
 }
 
-/** Go inside the canvas a card points at. */
-export async function enterCanvas(rkey: string) {
-  const entry = listingFor(rkey);
-  if (!entry || rkey === board.rkey) return;
-  // Already on the way in (a card pointing back up): climb back to it rather than loop the trail.
-  const at = board.trail.findIndex((c) => c.rkey === rkey);
-  if (at >= 0) return backTo(at);
-  await openCanvas(entry.rkey, entry.visibility, here());
+// --- zooming in and out ------------------------------------------------------
+
+/** The card's map sits this far inside its edge (its 1px border and 8px padding, CanvasCard.svelte). */
+const MAP_INSET = 9;
+/** Room around the drawn nodes inside the map, as a share of their larger side (CanvasCard.svelte). */
+export const MAP_PAD = 0.05;
+/** How long the camera takes to move into a card, and to settle on the other side. */
+const ZOOM_IN_MS = 380;
+
+/**
+ * Where a canvas's own coordinates land on its card, in the outer canvas's
+ * units: a point p is drawn at (ox + s·p.x, oy + s·p.y). Null when it's empty.
+ */
+export function cardMapping(card: Rect, b: Preview['bounds']): { s: number; ox: number; oy: number } | null {
+  if (!b) return null;
+  const pad = Math.max(b.w, b.h) * MAP_PAD;
+  const vb = { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+  const area = { x: card.x + MAP_INSET, y: card.y + MAP_INSET, w: card.w - MAP_INSET * 2, h: card.h - MAP_INSET * 2 };
+  if (area.w <= 0 || area.h <= 0) return null;
+  const s = Math.min(area.w / vb.w, area.h / vb.h);
+  return { s, ox: area.x + (area.w - vb.w * s) / 2 - vb.x * s, oy: area.y + (area.h - vb.h * s) / 2 - vb.y * s };
 }
 
-/** Climb back out to the canvas at this place in the trail. */
+/** A camera on the outer canvas, seen from inside a card: the same picture, in the inner canvas's units. */
+export const inward = (c: Camera, m: { s: number; ox: number; oy: number }): Camera => ({
+  zoom: c.zoom * m.s,
+  x: c.x + c.zoom * m.ox,
+  y: c.y + c.zoom * m.oy,
+});
+
+/** The reverse: a camera inside a card, as the outer canvas would show the same picture. */
+export const outward = (c: Camera, m: { s: number; ox: number; oy: number }): Camera => {
+  const zoom = c.zoom / m.s;
+  return { zoom, x: c.x - zoom * m.ox, y: c.y - zoom * m.oy };
+};
+
+/** The card on the open canvas for this canvas: the one chosen, else the first. */
+function cardFor(rkey: string, cardId?: string): CanvasNode | undefined {
+  const chosen = cardId ? findNode(cardId) : undefined;
+  if (chosen?.content.$type === CANVAS_REF && chosen.content.rkey === rkey) return chosen;
+  return board.canvas?.nodes.find((n) => n.content.$type === CANVAS_REF && n.content.rkey === rkey);
+}
+
+/**
+ * Open the canvas behind a card by flying into it: the camera dives until the
+ * card fills the screen, then the canvas inside takes over exactly where its
+ * map was drawn and settles to show all of it.
+ */
+async function zoomInto(card: CanvasNode | undefined, rkey: string, visibility: CanvasListing['visibility'], trail: Crumb[]) {
+  const before = trail.at(-1)?.view ?? { x: view.x, y: view.y, zoom: view.zoom };
+  // Its selection outline and toolbar would ride along into the dive.
+  board.selected = [];
+  const rect = card ? { x: card.x, y: card.y, w: card.w, h: card.h } : null;
+  // The map the card is drawing now, which may be older than what's stored: the picture to carry on from.
+  const shown = previews.get(rkey);
+  const landed = rect && !reducedMotion() ? flyTo(fillView(rect), ZOOM_IN_MS) : Promise.resolve();
+  try {
+    await openCanvas(rkey, visibility, trail, {
+      settled: landed,
+      place: (incoming) => {
+        const to = fitView(incoming.nodes);
+        const bounds = shown?.state === 'ok' ? shown.preview.bounds : previewOf(incoming).bounds;
+        const m = rect ? cardMapping(rect, bounds) : null;
+        arrival.next = { rkey, from: m ? inward(view, m) : to, to };
+      },
+    });
+  } catch (err) {
+    // Couldn't open it: back out to where things were.
+    void flyTo(before, 200);
+    throw err;
+  }
+}
+
+/** Set while going into a card, so a second double-click doesn't start another dive from halfway in. */
+let entering = false;
+
+/** Go inside the canvas a card points at; `cardId` is the card used, to dive into that one. */
+export async function enterCanvas(rkey: string, cardId?: string) {
+  const entry = listingFor(rkey);
+  if (!entry || rkey === board.rkey || entering) return;
+  entering = true;
+  try {
+    // A rename from its card still being written: open what it wrote, not what was there before.
+    await renames.get(rkey);
+    // Already on the way in (a card pointing back up): climb back to it rather than loop the trail.
+    const at = board.trail.findIndex((c) => c.rkey === rkey);
+    if (at >= 0) return await backTo(at);
+    await zoomInto(cardFor(rkey, cardId), entry.rkey, entry.visibility, here());
+  } finally {
+    entering = false;
+  }
+}
+
+/**
+ * Climb back out to the canvas at this place in the trail. The camera starts
+ * zoomed into the card you came out of, showing what you were just looking
+ * at, and pulls back to where you were on the outer canvas.
+ */
 export async function backTo(index: number) {
   const crumb = board.trail[index];
   if (!crumb) return;
   const entry = listingFor(crumb.rkey);
-  await openCanvas(crumb.rkey, entry?.visibility ?? crumb.visibility, $state.snapshot(board.trail.slice(0, index)) as Crumb[]);
+  await renames.get(crumb.rkey);
+  // The canvas one step in from the one we're going to: its card is what we come out of.
+  const via = board.trail[index + 1]?.rkey ?? board.rkey;
+  await openCanvas(crumb.rkey, entry?.visibility ?? crumb.visibility, $state.snapshot(board.trail.slice(0, index)) as Crumb[], {
+    place: (incoming) => {
+      const to = crumb.view ?? fitView(incoming.nodes);
+      const card = incoming.nodes.find((n) => n.content.$type === CANVAS_REF && n.content.rkey === via);
+      let from = to;
+      if (card) {
+        // Coming straight out of the open canvas, what's on screen now carries on as its map.
+        const m = via === board.rkey && board.canvas ? cardMapping(card, previewOf(board.canvas).bounds) : null;
+        from = m ? outward(view, m) : fillView(card);
+      }
+      arrival.next = { rkey: crumb.rkey, from, to };
+    },
+  });
 }
 
 /** Put a card for one of your canvases in the middle of the view. */
@@ -148,10 +253,10 @@ export async function newCanvasInside() {
   const { rkey, visibility } = await writeNewCanvas('Untitled canvas');
   // Moved on to another canvas meanwhile: the new one is in the canvases menu, but gets no card there.
   if (board.rkey !== from) return;
-  placeCanvas(rkey);
   // Only go in once the card is saved, so the way back leads to it.
+  const card = placeCanvas(rkey);
   await ensureSaved();
-  await openCanvas(rkey, visibility, parent);
+  await zoomInto(card ?? undefined, rkey, visibility, parent);
 }
 
 /**
@@ -209,4 +314,45 @@ export async function liftSelection(): Promise<CanvasNode | null> {
 /** Whether a node is a card for another canvas. */
 export function isCanvasCard(n: CanvasNode): n is CanvasNode & { content: { $type: typeof CANVAS_REF; rkey: string } } {
   return n.content.$type === CANVAS_REF;
+}
+
+/**
+ * Rename another of your canvases from its card. Only the name changes: the
+ * stored record is read fresh and written back with everything else as it was.
+ */
+export async function renameNested(rkey: string, name: string) {
+  const entry = listingFor(rkey);
+  const clean = name.trim();
+  if (!entry || !clean || clean === entry.name) return;
+  // A card for the canvas that's open: that's an ordinary rename of it.
+  if (rkey === board.rkey) return renameCanvas(clean);
+  const before = entry.name;
+  entry.name = clean;
+  for (const c of board.trail) if (c.rkey === rkey) c.name = clean;
+  const write = writeName(rkey, entry, clean, before);
+  renames.set(rkey, write.catch(() => {}));
+  try {
+    await write;
+  } finally {
+    renames.delete(rkey);
+  }
+}
+
+/** Renames from a card still being written, so opening that canvas can wait for them. */
+const renames = new Map<string, Promise<void>>();
+
+async function writeName(rkey: string, entry: CanvasListing, clean: string, before: string) {
+  try {
+    const ctx = requireSession();
+    const res = await storage[entry.visibility].get(ctx, rkey);
+    const value = { ...(res.value as Record<string, unknown>), name: clean, updatedAt: new Date().toISOString() };
+    await storage[entry.visibility].put(ctx, rkey, value, res.cid ?? undefined);
+    entry.updatedAt = value.updatedAt;
+    const p = previews.get(rkey);
+    if (p?.state === 'ok') previews.set(rkey, { state: 'ok', preview: { ...p.preview, name: clean } });
+  } catch (err) {
+    entry.name = before;
+    for (const c of board.trail) if (c.rkey === rkey) c.name = before;
+    throw err;
+  }
 }
