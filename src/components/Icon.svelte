@@ -24,6 +24,8 @@
     semble: 'M5 5h6v6H5z M13 5h6v6h-6z M5 13h6v6H5z M13 13h6v6h-6z',
     skyreader: 'M4 5c3 0 6 1 8 3c2-2 5-3 8-3v13c-3 0-6 1-8 3c-2-2-5-3-8-3z M12 8v13',
     highlight: 'M4 20h16 M7 16l2-6l6-6l3 3l-6 6z',
+    inbox: 'M4 13l2.5-8h11l2.5 8v6H4z M4 13h5l1 2h4l1-2h5',
+    heart: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
     group: 'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M8 9h8 M8 13h5',
     ungroup: 'M4 7V4h3 M17 4h3v3 M20 17v3h-3 M7 20H4v-3 M9 9l6 6 M15 9l-6 6',
     article: 'M6 3h9l4 4v14H6z M9 11h7 M9 15h7 M9 7h3',

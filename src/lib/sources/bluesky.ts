@@ -1,6 +1,6 @@
 /** Bluesky posts, read from the public appview (no scope needed). */
 
-import { PUBLIC_APPVIEW, resolveHandle } from '../atproto/identity';
+import { listPublicRecordsPage, PUBLIC_APPVIEW, resolveHandle } from '../atproto/identity';
 import { atUri, parseAtUri } from '../atproto/uri';
 
 export interface PostSummary {
@@ -86,6 +86,28 @@ export async function listAuthorPosts(
   );
   const posts = body.feed.filter((f) => !f.reason && f.post.author.did === actor).map((f) => summarize(f.post));
   return { posts, cursor: body.cursor };
+}
+
+export interface Like {
+  /** When you liked it. */
+  likedAt: string;
+  post: PostSummary;
+}
+
+/**
+ * Posts you liked, newest like first. Likes are public records in your own
+ * repo, so this needs no scope; the posts are then read from the appview.
+ * Likes of posts that are gone are left out.
+ */
+export async function listLikes(did: string, cursor?: string): Promise<{ likes: Like[]; cursor?: string }> {
+  const page = await listPublicRecordsPage<{ subject?: { uri?: string }; createdAt?: string }>(did, 'app.bsky.feed.like', cursor);
+  const wanted = page.records
+    .map((r) => ({ uri: r.value.subject?.uri, likedAt: r.value.createdAt }))
+    .filter((l): l is { uri: string; likedAt: string } => !!l.uri && parseAtUri(l.uri)?.collection === 'app.bsky.feed.post' && !!l.likedAt);
+  // A post that's gone comes back null and is skipped; a failed request throws, so the cursor doesn't move past it.
+  const posts = await Promise.all(wanted.map((l) => getPost(l.uri)));
+  const likes = wanted.flatMap((l, i) => (posts[i] ? [{ likedAt: l.likedAt, post: posts[i] }] : []));
+  return { likes, cursor: page.cursor };
 }
 
 /** Normalize a post URI to its DID form, since canvases should not break when a handle changes. */

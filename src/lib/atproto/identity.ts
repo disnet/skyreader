@@ -74,6 +74,22 @@ export async function getPublicRecord<T = Record<string, unknown>>(uri: string):
   return (await res.json()) as PublicRecord<T>;
 }
 
+/** One page of a collection in a public repo, newest first. */
+export async function listPublicRecordsPage<T = Record<string, unknown>>(
+  did: string,
+  collection: string,
+  cursor?: string,
+  limit = 50,
+): Promise<{ records: PublicRecord<T>[]; cursor?: string }> {
+  const pds = await resolvePds(did);
+  const params = new URLSearchParams({ repo: did, collection, limit: String(limit) });
+  if (cursor) params.set('cursor', cursor);
+  const res = await fetch(`${pds}/xrpc/com.atproto.repo.listRecords?${params}`);
+  if (!res.ok) throw new Error(`Could not list ${collection} (HTTP ${res.status})`);
+  const body = (await res.json()) as { records: PublicRecord<T>[]; cursor?: string };
+  return { records: body.records, cursor: body.records.length ? body.cursor : undefined };
+}
+
 /** Every record of a collection in a public repo, page by page (capped). */
 export async function listPublicRecords<T = Record<string, unknown>>(
   did: string,

@@ -6,7 +6,7 @@
 
 import { auth } from './atproto/auth.svelte';
 import { seed } from './canvas/resolve.svelte';
-import { listAuthorPosts, type PostSummary } from './sources/bluesky';
+import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
 import {
   listHighlights,
@@ -22,6 +22,10 @@ export const library = $state<{
   postCursor: string | undefined;
   postsLoading: boolean;
   postsError: string | null;
+  likes: Like[];
+  likeCursor: string | undefined;
+  likesLoading: boolean;
+  likesError: string | null;
   semble: SembleLibrary | null;
   sembleLoading: boolean;
   sembleError: string | null;
@@ -34,6 +38,10 @@ export const library = $state<{
   postCursor: undefined,
   postsLoading: false,
   postsError: null,
+  likes: [],
+  likeCursor: undefined,
+  likesLoading: false,
+  likesError: null,
   semble: null,
   sembleLoading: false,
   sembleError: null,
@@ -44,6 +52,7 @@ export const library = $state<{
 });
 
 let postsFor: string | null = null;
+let likesFor: string | null = null;
 let skyFor: string | null = null;
 
 function signedIn() {
@@ -68,6 +77,24 @@ export async function morePosts() {
     library.postsError = message(err);
   } finally {
     library.postsLoading = false;
+  }
+}
+
+export async function moreLikes() {
+  const me = signedIn();
+  if (!me || library.likesLoading) return;
+  library.likesLoading = true;
+  library.likesError = null;
+  try {
+    const page = await listLikes(me.did, library.likeCursor);
+    for (const l of page.likes) seed(l.post.uri, { type: 'post', post: l.post });
+    const seen = new Set(library.likes.map((l) => l.post.uri));
+    library.likes = [...library.likes, ...page.likes.filter((l) => !seen.has(l.post.uri))];
+    library.likeCursor = page.cursor;
+  } catch (err) {
+    library.likesError = message(err);
+  } finally {
+    library.likesLoading = false;
   }
 }
 
@@ -117,9 +144,13 @@ export function loadSkyreader(): Promise<void> {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'semble' | 'skyreader') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader') {
   const me = signedIn();
   if (!me) return;
+  if (source === 'likes' && likesFor !== me.did) {
+    likesFor = me.did;
+    void moreLikes();
+  }
   if (source === 'bluesky' && postsFor !== me.did) {
     postsFor = me.did;
     void morePosts();

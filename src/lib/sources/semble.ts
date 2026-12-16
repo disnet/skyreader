@@ -41,6 +41,7 @@ export interface CardSummary {
   image?: string;
   site?: string;
   text?: string;
+  createdAt?: string;
 }
 
 export interface CollectionSummary {
@@ -58,7 +59,7 @@ export function summarizeCard(rec: PublicRecord<SembleCardValue>): CardSummary {
   const meta = v.content?.metadata ?? {};
   const url = str(v.content?.url) ?? str(v.url);
   if (v.type === 'NOTE' || (!url && v.content?.text)) {
-    return { uri: rec.uri, cid: rec.cid, kind: 'note', title: 'Note', text: v.content?.text ?? '' };
+    return { uri: rec.uri, cid: rec.cid, kind: 'note', title: 'Note', text: v.content?.text ?? '', createdAt: str(v.createdAt) };
   }
   let host: string | undefined;
   try {
@@ -75,6 +76,7 @@ export function summarizeCard(rec: PublicRecord<SembleCardValue>): CardSummary {
     description: str(meta.description),
     image: str(meta.imageUrl) ?? str(meta.image),
     site: str(meta.siteName) ?? host,
+    createdAt: str(v.createdAt),
   };
 }
 

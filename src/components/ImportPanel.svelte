@@ -6,17 +6,20 @@
   import { seed } from '../lib/canvas/resolve.svelte';
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
-  import { ensureLoaded, library, loadSemble, loadSkyreader, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
+  import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
+  import { board } from '../lib/canvas/store.svelte';
   import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
-  type Tab = 'bluesky' | 'semble' | 'skyreader';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader';
   const TABS: { id: Tab; label: string; icon: IconName }[] = [
+    { id: 'inbox', label: 'Inbox', icon: 'inbox' },
     { id: 'bluesky', label: 'Bluesky', icon: 'bluesky' },
     { id: 'semble', label: 'Semble', icon: 'semble' },
     { id: 'skyreader', label: 'Skyreader', icon: 'skyreader' },
   ];
-  let tab = $state<Tab>('bluesky');
+  let tab = $state<Tab>('inbox');
   let filter = $state('');
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
@@ -51,8 +54,64 @@
   }
 
   $effect(() => {
-    if (me) ensureLoaded(tab);
+    if (!me) return;
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader'] as const) ensureLoaded(s);
+    else ensureLoaded(tab);
   });
+
+  // --- inbox -------------------------------------------------------------------
+  const KINDS: { id: InboxKind | 'all'; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'highlight', label: 'Highlights' },
+    { id: 'save', label: 'Saves' },
+    { id: 'card', label: 'Semble' },
+    { id: 'like', label: 'Likes' },
+    { id: 'post', label: 'Posts' },
+  ];
+  const KIND_ICON: Record<InboxKind, IconName> = { highlight: 'highlight', save: 'skyreader', card: 'semble', like: 'heart', post: 'bluesky' };
+  const KIND_LABEL: Record<InboxKind, string> = { highlight: 'Highlight', save: 'Save', card: 'Semble', like: 'Liked', post: 'Your post' };
+  let kind = $state<InboxKind | 'all'>('all');
+  let hidePlaced = $state(true);
+  let shown = $state(100);
+  // Back to the first hundred whenever the filters change.
+  $effect(() => {
+    void [kind, hidePlaced, q];
+    shown = 100;
+  });
+  /** Addresses on the open canvas, looked up once per change rather than per row. */
+  const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
+  const all = $derived(inboxItems({ highlights, saves, semble, likes: library.likes, posts }, kind));
+  /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
+  const pagedMore = $derived(
+    (kind === 'all' || kind === 'like') && !!library.likeCursor
+      ? true
+      : (kind === 'all' || kind === 'post') && !!library.postCursor,
+  );
+  const cutoff = $derived(
+    inboxCutoff([
+      { times: library.likes.map((l) => l.likedAt), more: (kind === 'all' || kind === 'like') && !!library.likeCursor },
+      { times: posts.map((p) => p.createdAt ?? ''), more: (kind === 'all' || kind === 'post') && !!library.postCursor },
+    ]),
+  );
+  const inbox = $derived(
+    all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || Date.parse(i.at) >= cutoff)),
+  );
+  const inboxLoading = $derived(library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading);
+  const inboxErrors = $derived(
+    [
+      library.postsError && `Posts: ${library.postsError}`,
+      library.likesError && `Likes: ${library.likesError}`,
+      library.sembleError && `Semble: ${library.sembleError}`,
+      library.skyError && `Skyreader: ${library.skyError}`,
+    ].filter(Boolean) as string[],
+  );
+  // A failed first load has no cursor yet, so offer it again too.
+  const likesRetry = $derived(!!library.likesError && !library.likes.length);
+  const canLoadOlder = $derived(pagedMore || ((kind === 'all' || kind === 'like') && likesRetry));
+  function loadOlder() {
+    if ((kind === 'all' || kind === 'post') && library.postCursor) void morePosts();
+    if ((kind === 'all' || kind === 'like') && (library.likeCursor || likesRetry)) void moreLikes();
+  }
 
   const place = placeAtCenter;
 
@@ -84,7 +143,43 @@
 
   
 <div class="list">
-    {#if tab === 'bluesky'}
+    {#if tab === 'inbox'}
+      <div class="chips" role="group" aria-label="Show">
+        {#each KINDS as k (k.id)}
+          <button class:on={kind === k.id} onclick={() => (kind = k.id)}>{k.label}</button>
+        {/each}
+      </div>
+      <label class="toggle"><input type="checkbox" bind:checked={hidePlaced} /> Hide what's already on this canvas</label>
+      {#if !me?.skyreader}
+        <div class="nudge">
+          <span>Your Skyreader saves and highlights can show here too.</span>
+          <button class="link" onclick={() => connectSkyreader()}>Connect</button>
+        </div>
+      {/if}
+      {#each inbox.slice(0, shown) as i (i.key)}
+        <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
+          <span class="kind-icon" title={KIND_LABEL[i.kind]}><Icon name={KIND_ICON[i.kind]} size={14} /></span>
+          <div class="main">
+            <div class="snippet" class:quote={i.kind === 'highlight'}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
+            <div class="meta">{[KIND_LABEL[i.kind], i.sub, relativeTime(i.at)].filter(Boolean).join(' · ')}</div>
+          </div>
+          <button class="add" class:placed={placed.has(i.uri)} title="Add to canvas" onclick={() => place(i.payload)}><Icon name={placed.has(i.uri) ? 'check' : 'plus'} size={14} /></button>
+        </div>
+      {/each}
+      {#each inboxErrors as err}<p class="error">{err}</p>{/each}
+      {#if library.sembleError && (kind === 'all' || kind === 'card')}
+        <button class="more" onclick={loadSemble}>Try Semble again</button>
+      {/if}
+      {#if inbox.length > shown}
+        <button class="more" onclick={() => (shown += 100)}>Show more</button>
+      {:else if inboxLoading}
+        <p class="muted">Loading…</p>
+      {:else if canLoadOlder}
+        <button class="more" onclick={loadOlder}>Load older</button>
+      {:else if inbox.length === 0}
+        <p class="muted">{hidePlaced || kind !== 'all' || q ? 'Nothing here with these filters.' : 'Nothing captured yet.'}</p>
+      {/if}
+    {:else if tab === 'bluesky'}
       <form class="paste" onsubmit={addPasted}>
         <input placeholder="Paste any bsky.app post link" bind:value={pasted} />
         <button type="submit">Add</button>
@@ -379,6 +474,72 @@
     .add {
       opacity: 1;
     }
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .chips button {
+    font: inherit;
+    font-size: 12px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .chips button.on {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: white;
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 2px 2px 8px;
+    cursor: pointer;
+  }
+  .nudge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-soft);
+    background: var(--hover);
+    border-radius: 8px;
+    padding: 7px 10px;
+    margin-bottom: 8px;
+  }
+  .nudge span {
+    flex: 1;
+  }
+  .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .kind-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--hover);
+    color: var(--muted);
+    align-self: flex-start;
+    margin-top: 2px;
   }
   .twisty {
     background: none;
