@@ -1,11 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Canvas from './components/Canvas.svelte';
+  import Controls from './components/Controls.svelte';
   import ImportPanel from './components/ImportPanel.svelte';
   import Login from './components/Login.svelte';
+  import Search from './components/Search.svelte';
   import TopBar from './components/TopBar.svelte';
   import { auth, initAuth } from './lib/atproto/auth.svelte';
   import { board, flushSave, openLastOrFirst } from './lib/canvas/store.svelte';
+  import { onShortcut } from './lib/shortcuts.svelte';
+  import { ui } from './lib/ui.svelte';
 
   let loadError = $state<string | null>(null);
 
@@ -34,43 +38,33 @@
   });
 </script>
 
+<svelte:window onkeydown={onShortcut} />
+
 {#if auth.current.status === 'loading'}
   <div class="center muted">Loading…</div>
 {:else if auth.current.status === 'signedOut'}
   <Login />
 {:else}
-  <div class="shell">
+  <div class="stage">
+    {#if board.canvas}
+      <Canvas />
+    {:else if loadError}
+      <div class="center error">Couldn’t load your canvases: {loadError}</div>
+    {:else}
+      <div class="center muted">Opening your canvas…</div>
+    {/if}
     <TopBar />
-    <div class="work">
-      <ImportPanel />
-      <div class="stage">
-        {#if board.canvas}
-          <Canvas />
-        {:else if loadError}
-          <div class="center error">Couldn’t load your canvases: {loadError}</div>
-        {:else}
-          <div class="center muted">Opening your canvas…</div>
-        {/if}
-      </div>
-    </div>
+    {#if ui.libraryOpen}<ImportPanel />{/if}
+    <Controls />
+    {#if ui.searchOpen}<Search />{/if}
   </div>
 {/if}
 
 <style>
-  .shell {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-  .work {
-    flex: 1;
-    display: flex;
-    min-height: 0;
-  }
   .stage {
-    flex: 1;
-    min-width: 0;
     position: relative;
+    height: 100%;
+    overflow: hidden;
   }
   .center {
     height: 100%;

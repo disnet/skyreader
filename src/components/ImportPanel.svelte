@@ -1,54 +1,34 @@
 <script lang="ts">
+  import Icon, { type IconName } from './Icon.svelte';
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
   import { postUriFromInput } from '../lib/atproto/uri';
-  import { DRAG_TYPE, insertPayload, onCanvas, type Payload } from '../lib/canvas/insert';
-  import { board } from '../lib/canvas/store.svelte';
+  import { DRAG_TYPE, onCanvas, placeAtCenter, type Payload } from '../lib/canvas/insert';
   import { seed } from '../lib/canvas/resolve.svelte';
-  import { viewCenter } from '../lib/canvas/view.svelte';
-  import { canonicalPostUri, getPost, listAuthorPosts, type PostSummary } from '../lib/sources/bluesky';
-  import { loadSembleLibrary, type SembleLibrary } from '../lib/sources/semble';
-  import {
-    highlightComment,
-    highlightPassage,
-    listHighlights,
-    listSaves,
-    SpacesError,
-    type MarginNoteValue,
-    type SavedValue,
-    type SpaceItem,
-  } from '../lib/sources/skyreader';
+  import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
+  import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { ensureLoaded, library, loadSemble, loadSkyreader, morePosts } from '../lib/library.svelte';
+  import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
   type Tab = 'bluesky' | 'semble' | 'skyreader';
+  const TABS: { id: Tab; label: string; icon: IconName }[] = [
+    { id: 'bluesky', label: 'Bluesky', icon: 'bluesky' },
+    { id: 'semble', label: 'Semble', icon: 'semble' },
+    { id: 'skyreader', label: 'Skyreader', icon: 'skyreader' },
+  ];
   let tab = $state<Tab>('bluesky');
   let filter = $state('');
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
+  const posts = $derived(library.posts);
+  const semble = $derived(library.semble);
+  const saves = $derived(library.saves);
+  const highlights = $derived(library.highlights);
+  let skyView = $state<'saves' | 'highlights'>('saves');
+  let openCollections = $state<Record<string, boolean>>({});
 
-  // --- Bluesky ---
-  let posts = $state<PostSummary[]>([]);
-  let postCursor = $state<string | undefined>();
-  let postsLoading = $state(false);
-  let postsError = $state<string | null>(null);
-  let postsLoadedFor: string | null = null;
   let pasted = $state('');
   let pasteError = $state<string | null>(null);
-
-  async function morePosts() {
-    if (!me || postsLoading) return;
-    postsLoading = true;
-    postsError = null;
-    try {
-      const page = await listAuthorPosts(me.did, postCursor);
-      for (const p of page.posts) seed(p.uri, { type: 'post', post: p });
-      posts = [...posts, ...page.posts];
-      postCursor = page.posts.length ? page.cursor : undefined;
-    } catch (err) {
-      postsError = err instanceof Error ? err.message : String(err);
-    } finally {
-      postsLoading = false;
-    }
-  }
 
   async function addPasted(e: SubmitEvent) {
     e.preventDefault();
@@ -70,78 +50,11 @@
     }
   }
 
-  // --- Semble ---
-  let semble = $state<SembleLibrary | null>(null);
-  let sembleLoading = $state(false);
-  let sembleError = $state<string | null>(null);
-  let openCollections = $state<Record<string, boolean>>({});
-
-  async function loadSemble() {
-    if (!me || sembleLoading) return;
-    sembleLoading = true;
-    sembleError = null;
-    try {
-      const lib = await loadSembleLibrary(me.did);
-      for (const [uri, card] of lib.cards) seed(uri, { type: 'card', card });
-      for (const c of lib.collections) seed(c.uri, { type: 'collection', name: c.name, description: c.description });
-      semble = lib;
-    } catch (err) {
-      sembleError = err instanceof Error ? err.message : String(err);
-    } finally {
-      sembleLoading = false;
-    }
-  }
-
-  // --- Skyreader ---
-  let saves = $state<SpaceItem<SavedValue>[]>([]);
-  let highlights = $state<SpaceItem<MarginNoteValue>[]>([]);
-  let skyLoading = $state(false);
-  let skyError = $state<string | null>(null);
-  let skyLoadedFor: string | null = null;
-  let skyView = $state<'saves' | 'highlights'>('saves');
-
-  async function loadSkyreader() {
-    if (!me || !me.skyreader || skyLoading) return;
-    skyLoading = true;
-    skyError = null;
-    try {
-      const [s, h] = await Promise.all([listSaves(me.session), listHighlights(me.session)]);
-      for (const item of s) seed(item.uri, { type: 'save', save: item.value });
-      for (const item of h) seed(item.uri, { type: 'highlight', note: item.value });
-      saves = s;
-      highlights = h;
-    } catch (err) {
-      skyError =
-        err instanceof SpacesError && err.code === 'forbidden'
-          ? `${err.message} Try connecting Skyreader again.`
-          : err instanceof Error
-            ? err.message
-            : String(err);
-    } finally {
-      skyLoading = false;
-    }
-  }
-
   $effect(() => {
-    if (!me) return;
-    if (tab === 'bluesky' && postsLoadedFor !== me.did) {
-      postsLoadedFor = me.did;
-      void morePosts();
-    } else if (tab === 'semble' && !semble && !sembleError) {
-      void loadSemble();
-    } else if (tab === 'skyreader' && me.skyreader && skyLoadedFor !== me.did) {
-      skyLoadedFor = me.did;
-      void loadSkyreader();
-    }
+    if (me) ensureLoaded(tab);
   });
 
-  // --- placing ---
-  function place(payload: Payload) {
-    if (!board.canvas) return;
-    const c = viewCenter();
-    const ids = insertPayload(payload, { x: c.x - 130, y: c.y - 85 });
-    board.selected = ids.slice(0, 1);
-  }
+  const place = placeAtCenter;
 
   function dragStart(e: DragEvent, payload: Payload) {
     e.dataTransfer?.setData(DRAG_TYPE, JSON.stringify(payload));
@@ -153,16 +66,24 @@
   const match = (...parts: (string | undefined)[]) => !q || parts.some((p) => p?.toLowerCase().includes(q));
 </script>
 
-<aside class="panel">
+<aside class="panel island" aria-label="Library">
+  <header class="head">
+    <strong>Library</strong>
+    <span class="hint">Drag onto the canvas or press +</span>
+    <button class="icon-btn close" aria-label="Close library" title="Close (L)" onclick={() => setLibraryOpen(false)}><Icon name="close" size={16} /></button>
+  </header>
   <nav class="tabs" aria-label="Sources">
-    <button class:on={tab === 'bluesky'} onclick={() => (tab = 'bluesky')}>Bluesky</button>
-    <button class:on={tab === 'semble'} onclick={() => (tab = 'semble')}>Semble</button>
-    <button class:on={tab === 'skyreader'} onclick={() => (tab = 'skyreader')}>Skyreader</button>
+    {#each TABS as t (t.id)}
+      <button class:on={tab === t.id} onclick={() => (tab = t.id)}><Icon name={t.icon} size={15} />{t.label}</button>
+    {/each}
   </nav>
-  <input class="filter" type="search" placeholder="Filter" bind:value={filter} />
-  <p class="tip">Drag onto the canvas, or click + to drop it in the middle.</p>
+  <label class="filter">
+    <Icon name="search" size={15} />
+    <input type="search" placeholder="Filter {TABS.find((t) => t.id === tab)?.label}" bind:value={filter} />
+  </label>
 
-  <div class="list">
+  
+<div class="list">
     {#if tab === 'bluesky'}
       <form class="paste" onsubmit={addPasted}>
         <input placeholder="Paste any bsky.app post link" bind:value={pasted} />
@@ -177,22 +98,22 @@
             <div class="meta">{relativeTime(p.createdAt)}{#if p.images.length} · {p.images.length} image{p.images.length > 1 ? 's' : ''}{/if}</div>
             <div class="snippet">{p.text || p.external?.title || '(no text)'}</div>
           </div>
-          <button class="add" class:placed={onCanvas(p.uri)} title="Add to canvas" onclick={() => place(payload)}>+</button>
+          <button class="add" class:placed={onCanvas(p.uri)} title="Add to canvas" onclick={() => place(payload)}><Icon name={onCanvas(p.uri) ? 'check' : 'plus'} size={14} /></button>
         </div>
       {/each}
-      {#if postsError}<p class="error">{postsError}</p>{/if}
-      {#if postCursor}
-        <button class="more" disabled={postsLoading} onclick={morePosts}>{postsLoading ? 'Loading…' : 'Load more'}</button>
-      {:else if postsLoading}
+      {#if library.postsError}<p class="error">{library.postsError}</p>{/if}
+      {#if library.postCursor}
+        <button class="more" disabled={library.postsLoading} onclick={morePosts}>{library.postsLoading ? 'Loading…' : 'Load more'}</button>
+      {:else if library.postsLoading}
         <p class="muted">Loading…</p>
       {:else if posts.length === 0}
         <p class="muted">No posts yet.</p>
       {/if}
     {:else if tab === 'semble'}
-      {#if sembleLoading}
+      {#if library.sembleLoading}
         <p class="muted">Loading your Semble library…</p>
-      {:else if sembleError}
-        <p class="error">{sembleError}</p>
+      {:else if library.sembleError}
+        <p class="error">{library.sembleError}</p>
         <button class="more" onclick={loadSemble}>Try again</button>
       {:else if semble}
         {#if semble.collections.length === 0 && semble.loose.length === 0}
@@ -209,7 +130,7 @@
                 <div class="snippet"><strong>{c.name}</strong></div>
                 <div class="meta">{c.cardUris.length} card{c.cardUris.length === 1 ? '' : 's'} · adds as a frame</div>
               </div>
-              <button class="add" class:placed={onCanvas(c.uri)} title="Add collection as a frame" onclick={() => place(payload)}>+</button>
+              <button class="add" class:placed={onCanvas(c.uri)} title="Add collection as a frame" onclick={() => place(payload)}><Icon name={onCanvas(c.uri) ? 'check' : 'plus'} size={14} /></button>
             </div>
             {#if openCollections[c.uri]}
               {#each c.cardUris as uri (uri)}
@@ -220,7 +141,7 @@
                     <div class="snippet">{card?.title ?? uri}</div>
                     {#if card?.site}<div class="meta">{card.site}</div>{/if}
                   </div>
-                  <button class="add" class:placed={onCanvas(uri)} onclick={() => place(cardPayload)}>+</button>
+                  <button class="add" class:placed={onCanvas(uri)} onclick={() => place(cardPayload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
                 </div>
               {/each}
             {/if}
@@ -236,7 +157,7 @@
                 <div class="snippet">{card.kind === 'note' ? card.text : card.title}</div>
                 {#if card.site}<div class="meta">{card.site}</div>{/if}
               </div>
-              <button class="add" class:placed={onCanvas(uri)} onclick={() => place(payload)}>+</button>
+              <button class="add" class:placed={onCanvas(uri)} onclick={() => place(payload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
             </div>
           {/each}
         {/if}
@@ -253,10 +174,10 @@
           <button class:on={skyView === 'saves'} onclick={() => (skyView = 'saves')}>Saves ({saves.length})</button>
           <button class:on={skyView === 'highlights'} onclick={() => (skyView = 'highlights')}>Highlights ({highlights.length})</button>
         </div>
-        {#if skyLoading}
+        {#if library.skyLoading}
           <p class="muted">Loading…</p>
-        {:else if skyError}
-          <p class="error">{skyError}</p>
+        {:else if library.skyError}
+          <p class="error">{library.skyError}</p>
           <button class="more" onclick={loadSkyreader}>Try again</button>
           <button class="more" onclick={() => connectSkyreader()}>Connect again</button>
         {:else if skyView === 'saves'}
@@ -268,7 +189,7 @@
                 <div class="snippet">{s.value.title || s.value.url || 'Untitled'}</div>
                 <div class="meta">{[s.value.domain, relativeTime(s.value.savedAt)].filter(Boolean).join(' · ')}</div>
               </div>
-              <button class="add" class:placed={onCanvas(s.uri)} onclick={() => place(payload)}>+</button>
+              <button class="add" class:placed={onCanvas(s.uri)} onclick={() => place(payload)}><Icon name={onCanvas(s.uri) ? 'check' : 'plus'} size={14} /></button>
             </div>
           {/each}
         {:else}
@@ -280,7 +201,7 @@
                 <div class="snippet quote">“{highlightPassage(h.value)}”</div>
                 <div class="meta">{h.value.target?.title ?? ''}</div>
               </div>
-              <button class="add" class:placed={onCanvas(h.uri)} onclick={() => place(payload)}>+</button>
+              <button class="add" class:placed={onCanvas(h.uri)} onclick={() => place(payload)}><Icon name={onCanvas(h.uri) ? 'check' : 'plus'} size={14} /></button>
             </div>
           {/each}
         {/if}
@@ -291,71 +212,114 @@
 
 <style>
   .panel {
+    position: absolute;
+    left: 12px;
+    top: 64px;
+    bottom: 76px;
+    width: 340px;
     display: flex;
     flex-direction: column;
-    width: 320px;
-    min-width: 320px;
-    border-right: 1px solid var(--line);
-    background: var(--paper);
     min-height: 0;
+    z-index: 15;
+    overflow: hidden;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 8px 4px 14px;
+    font-size: 14px;
+  }
+  .head .hint {
+    flex: 1;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .close {
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
   }
   .tabs {
     display: flex;
-    border-bottom: 1px solid var(--line);
+    gap: 2px;
+    margin: 6px 10px 0;
+    padding: 3px;
+    background: var(--hover);
+    border-radius: 9px;
   }
   .tabs button {
     flex: 1;
-    font: inherit;
-    font-size: 13px;
-    padding: 10px 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 4px;
     background: none;
     border: 0;
-    border-bottom: 2px solid transparent;
+    border-radius: 7px;
     cursor: pointer;
     color: var(--muted);
   }
   .tabs button.on {
     color: var(--ink);
-    border-bottom-color: var(--accent);
-    font-weight: 600;
+    background: var(--paper);
+    box-shadow: var(--shadow-sm);
   }
   .filter {
-    margin: 10px 12px 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 10px 4px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--muted);
+    background: var(--paper);
+  }
+  .filter:focus-within {
+    border-color: var(--accent);
+  }
+  .filter input {
+    flex: 1;
+    min-width: 0;
     font: inherit;
     font-size: 13px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-  .tip {
-    margin: 6px 12px;
-    font-size: 11px;
-    color: var(--muted);
+    padding: 7px 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--ink);
   }
   .list {
     overflow-y: auto;
-    padding: 0 8px 16px;
+    padding: 2px 8px 16px;
     flex: 1;
   }
   h3 {
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-weight: 600;
     color: var(--muted);
-    margin: 14px 4px 6px;
+    margin: 14px 6px 6px;
   }
   .item {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
-    padding: 8px;
-    border-radius: 8px;
+    gap: 8px;
+    padding: 9px 8px 9px 10px;
+    border-radius: 9px;
     cursor: grab;
     border: 1px solid transparent;
   }
   .item:hover {
-    background: var(--canvas);
+    background: var(--paper);
     border-color: var(--line);
+    box-shadow: var(--shadow-sm);
+  }
+  .item:active {
+    cursor: grabbing;
   }
   .item.nested {
     margin-left: 22px;
@@ -366,7 +330,7 @@
   }
   .snippet {
     font-size: 13px;
-    line-height: 1.3;
+    line-height: 1.35;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -375,26 +339,46 @@
   }
   .snippet.quote {
     font-style: italic;
+    border-left: 2px solid #f2c94c;
+    padding-left: 8px;
   }
   .meta {
     font-size: 11px;
     color: var(--muted);
-    margin-top: 2px;
+    margin-top: 3px;
   }
   .add {
     flex: none;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
     border: 1px solid var(--line);
     background: var(--paper);
+    color: var(--ink-soft);
     cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+  .item:hover .add,
+  .add:focus-visible,
+  .add.placed {
+    opacity: 1;
+  }
+  .add:hover {
+    border-color: var(--accent);
+    color: var(--accent-ink);
   }
   .add.placed {
     background: var(--accent-soft);
-    border-color: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-ink);
+  }
+  @media (hover: none) {
+    .add {
+      opacity: 1;
+    }
   }
   .twisty {
     background: none;
@@ -406,26 +390,31 @@
   .paste {
     display: flex;
     gap: 6px;
-    margin: 8px 4px 0;
+    margin: 8px 2px 0;
   }
   .paste input {
     flex: 1;
     min-width: 0;
     font: inherit;
     font-size: 13px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    padding: 7px 9px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 8px;
+    background: none;
+  }
+  .paste input:focus {
+    outline: none;
+    border-style: solid;
+    border-color: var(--accent);
   }
   .paste button,
   .more,
   .seg button {
-    font: inherit;
     font-size: 13px;
     padding: 6px 10px;
     border: 1px solid var(--line);
     background: var(--paper);
-    border-radius: 6px;
+    border-radius: 8px;
     cursor: pointer;
   }
   .more {
@@ -447,7 +436,6 @@
     line-height: 1.45;
   }
   .primary {
-    font: inherit;
     padding: 8px 14px;
     border-radius: 8px;
     border: 0;
@@ -458,11 +446,18 @@
   .muted {
     color: var(--muted);
     font-size: 13px;
-    margin: 8px 4px;
+    margin: 8px 6px;
   }
   .error {
     color: var(--danger);
     font-size: 13px;
-    margin: 8px 4px;
+    margin: 8px 6px;
+  }
+  @media (max-width: 720px) {
+    .panel {
+      left: 8px;
+      right: 8px;
+      width: auto;
+    }
   }
 </style>

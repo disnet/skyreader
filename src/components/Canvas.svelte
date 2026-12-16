@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
   import { edgeAnchor, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import {
@@ -14,11 +15,11 @@
     updateEdge,
     updateNode,
   } from '../lib/canvas/store.svelte';
-  import { fitTo, toWorld, view, zoomAt } from '../lib/canvas/view.svelte';
+  import { fitTo, stopFlight, toWorld, view, zoomAt } from '../lib/canvas/view.svelte';
+  import { setLibraryOpen, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
 
   let viewport: HTMLDivElement;
-  let editingId = $state<string | null>(null);
   let selectedEdge = $state<string | null>(null);
   let editingEdge = $state<string | null>(null);
   let dropHover = $state(false);
@@ -38,11 +39,22 @@
   const selected = $derived(new Set(board.selected));
 
   // Fit the camera to a canvas each time a different one is opened.
+  // Keep fitting and centring clear of the library panel when it's open on a wide screen.
+  function syncInset() {
+    view.insetLeft = ui.libraryOpen && view.width > 720 ? 352 : 0;
+  }
+  $effect(syncInset);
+
   let fittedFor: string | null = null;
   $effect(() => {
     const rkey = board.rkey;
     if (rkey && rkey !== fittedFor && viewport) {
       fittedFor = rkey;
+      // The resize observer may not have reported yet on first open.
+      const r = viewport.getBoundingClientRect();
+      view.width = r.width;
+      view.height = r.height;
+      syncInset();
       fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[]);
     }
   });
@@ -57,6 +69,7 @@
     // Wheel must be non-passive to stop the page from scrolling or zooming.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      stopFlight();
       const r = viewport.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
         zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.01));
@@ -88,6 +101,7 @@
   function onBackgroundDown(e: PointerEvent) {
     if (e.button !== 0 && e.button !== 1) return;
     viewport.focus();
+    stopFlight();
     selectedEdge = null;
     editingEdge = null;
     const p = local(e);
@@ -192,17 +206,17 @@
     const w = toWorld(p.x, p.y);
     const hit = nodeAt(w);
     if (hit) {
-      if (hit.content.$type === NOTE) editingId = hit.id;
+      if (hit.content.$type === NOTE) ui.editing = hit.id;
       return;
     }
     const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
     updateNode(n.id, { color: 'yellow' });
     board.selected = [n.id];
-    editingId = n.id;
+    ui.editing = n.id;
   }
 
   function onKey(e: KeyboardEvent) {
-    if (editingId || editingEdge) return;
+    if (ui.editing || editingEdge) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (selectedEdge) {
         removeEdge(selectedEdge);
@@ -215,7 +229,7 @@
     } else if (e.key === 'Enter' && board.selected.length === 1) {
       const n = byId.get(board.selected[0]);
       if (n?.content.$type === NOTE) {
-        editingId = n.id;
+        ui.editing = n.id;
         e.preventDefault();
       }
     } else if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
@@ -265,13 +279,14 @@
   };
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const toolbarPos = $derived(
-    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 44 } : null,
+    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 } : null,
   );
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="viewport"
+  style:--inset="{view.insetLeft}px"
   class:panning={gesture?.kind === 'pan'}
   class:drop={dropHover}
   bind:this={viewport}
@@ -351,7 +366,7 @@
         role="group"
         onpointerdown={(e) => onNodeDown(e, n)}
       >
-        <div class="body"><NodeBody node={n} bind:editing={() => editingId === n.id, (v) => (editingId = v ? n.id : null)} /></div>
+        <div class="body"><NodeBody node={n} bind:editing={() => ui.editing === n.id, (v) => (ui.editing = v ? n.id : null)} /></div>
         <div
           class="handle connect"
           title="Drag to connect"
@@ -398,7 +413,7 @@
 
   {#if single && toolbarPos && !gesture}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="toolbar" style:left="{toolbarPos.x}px" style:top="{Math.max(8, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
+    <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
       {#each COLORS as c}
         <button
           class="swatch"
@@ -409,30 +424,31 @@
           onclick={() => updateNode(single.id, { color: c })}
         ></button>
       {/each}
-      <button class="swatch" class:on={!single.color} style:background="var(--paper)" title="No color" aria-label="No color" onclick={() => updateNode(single.id, { color: undefined })}></button>
+      <button class="swatch none" class:on={!single.color} title="No color" aria-label="No color" onclick={() => updateNode(single.id, { color: undefined })}></button>
       <span class="sep"></span>
-      <button onclick={() => bringToFront(single.id)} title="Bring to front">Front</button>
-      <button onclick={() => sendToBack(single.id)} title="Send to back">Back</button>
-      <button class="danger" onclick={() => removeNodes([single.id])} title="Remove from canvas">Remove</button>
+      <button class="icon-btn" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
+      <button class="icon-btn" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
+      <button class="icon-btn danger" onclick={() => removeNodes([single.id])} title="Remove from canvas" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
     </div>
   {/if}
 
   {#if selectedEdge}
-    <div class="hint">Connection selected: double-click it to label, Delete to remove.</div>
+    <div class="hint">Double-click the connection to label it · <kbd>Delete</kbd> removes it</div>
+  {:else if board.selected.length > 1}
+    <div class="hint">{board.selected.length} selected · drag to move · <kbd>Delete</kbd> removes them</div>
   {/if}
 
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="zoom" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
-    <button onclick={() => zoomAt(view.width / 2, view.height / 2, 1 / 1.2)} aria-label="Zoom out">−</button>
-    <span>{Math.round(view.zoom * 100)}%</span>
-    <button onclick={() => zoomAt(view.width / 2, view.height / 2, 1.2)} aria-label="Zoom in">+</button>
-    <button onclick={() => fitTo($state.snapshot(nodes) as CanvasNode[])}>Fit</button>
-  </div>
-
   {#if nodes.length === 0}
-    <div class="empty">
-      <p><strong>Empty canvas.</strong></p>
-      <p>Drag posts, cards and saves in from the left, or double-click anywhere to write a note.</p>
+    <div class="empty" style:padding-left="{view.insetLeft}px">
+      <div class="empty-card">
+        <div class="empty-title">A blank canvas</div>
+        <p>Double-click anywhere to write a note, or bring in posts, cards and saves from your library.</p>
+        <div class="empty-actions">
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => setLibraryOpen(true)}><Icon name="library" size={16} /> Open library <kbd>L</kbd></button>
+          <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => (ui.searchOpen = true)}><Icon name="search" size={16} /> Search <kbd>/</kbd></button>
+        </div>
+      </div>
     </div>
   {/if}
 </div>
@@ -444,7 +460,7 @@
     width: 100%;
     height: 100%;
     background-color: var(--canvas);
-    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
+    background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.4px);
     cursor: default;
     outline: none;
     touch-action: none;
@@ -496,10 +512,14 @@
   .node {
     position: absolute;
     background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+    border: 1px solid rgb(20 24 40 / 0.08);
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm), 0 4px 14px rgb(20 24 40 / 0.05);
     cursor: grab;
+    transition: box-shadow 0.15s;
+  }
+  .node:hover {
+    box-shadow: var(--shadow-sm), 0 8px 22px rgb(20 24 40 / 0.09);
   }
   .node .body {
     width: 100%;
@@ -512,12 +532,13 @@
   }
   .node.frame {
     background: rgb(255 255 255 / 0.35);
-    border: 2px dashed var(--frame);
+    border: 1.5px dashed var(--frame);
+    border-radius: 18px;
     box-shadow: none;
   }
   .node.selected {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 3px;
   }
   .color-yellow {
     background: #fff4b8;
@@ -580,104 +601,104 @@
     position: absolute;
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     padding: 4px 6px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
-    z-index: 5;
+    z-index: 12;
   }
-  .toolbar button {
-    font: inherit;
-    font-size: 12px;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    padding: 3px 6px;
-    cursor: pointer;
+  .toolbar .icon-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
   }
-  .toolbar button:hover {
-    border-color: var(--line);
-  }
-  .toolbar .danger {
+  .toolbar .danger:hover {
     color: var(--danger);
   }
-  .toolbar .swatch {
-    width: 18px;
-    height: 18px;
+  .swatch {
+    width: 20px;
+    height: 20px;
+    margin: 0 2px;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid rgb(0 0 0 / 0.1);
     border-radius: 50%;
+    cursor: pointer;
   }
-  .toolbar .swatch.on {
-    border: 2px solid var(--accent);
+  .swatch.none {
+    background: linear-gradient(135deg, var(--paper) 45%, var(--danger) 45% 55%, var(--paper) 55%);
+  }
+  .swatch.on {
+    box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent);
   }
   .sep {
     width: 1px;
-    height: 18px;
+    height: 20px;
     background: var(--line);
-    margin: 0 2px;
+    margin: 0 4px;
   }
   .edge-label {
     position: absolute;
     transform: translate(-50%, -50%);
     font: inherit;
     font-size: 13px;
-    padding: 3px 6px;
+    padding: 4px 8px;
     border: 1px solid var(--accent);
-    border-radius: 5px;
+    border-radius: 7px;
+    box-shadow: var(--shadow);
     z-index: 6;
-  }
-  .zoom {
-    position: absolute;
-    right: 12px;
-    bottom: 12px;
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 4px;
-    font-size: 12px;
-  }
-  .zoom span {
-    min-width: 40px;
-    text-align: center;
-  }
-  .zoom button {
-    font: inherit;
-    background: none;
-    border: 0;
-    padding: 3px 8px;
-    cursor: pointer;
-    border-radius: 5px;
-  }
-  .zoom button:hover {
-    background: var(--canvas);
   }
   .hint {
     position: absolute;
-    left: 50%;
-    bottom: 12px;
+    left: calc(50% + var(--inset, 0px) / 2);
+    bottom: 76px;
     transform: translateX(-50%);
     background: var(--ink);
     color: white;
     font-size: 12px;
-    padding: 6px 10px;
-    border-radius: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    white-space: nowrap;
+  }
+  .hint kbd {
+    background: none;
+    color: white;
+    border-color: rgb(255 255 255 / 0.35);
   }
   .empty {
     position: absolute;
     inset: 0;
     display: grid;
     place-content: center;
-    text-align: center;
-    color: var(--muted);
     pointer-events: none;
   }
-  .empty p {
-    margin: 4px;
+  .empty-card {
+    pointer-events: auto;
+    max-width: 380px;
+    text-align: center;
+    padding: 26px 28px 20px;
+    border: 1.5px dashed var(--line-strong);
+    border-radius: 18px;
+    background: rgb(255 255 255 / 0.55);
+    color: var(--ink-soft);
+  }
+  .empty-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .empty-card p {
+    margin: 8px 0 16px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .empty-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+  .empty-actions .icon-btn {
+    border: 1px solid var(--line);
+    background: var(--paper);
+    padding: 0 10px;
   }
 </style>

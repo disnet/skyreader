@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { auth, signOut } from '../lib/atproto/auth.svelte';
   import {
     board,
@@ -10,16 +11,33 @@
     renameCanvas,
     setVisibility,
   } from '../lib/canvas/store.svelte';
+  import { ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
-  let menuOpen = $state(false);
+  let open = $state<'canvases' | 'account' | 'visibility' | null>(null);
   let confirmDelete = $state(false);
   let confirmPublic = $state(false);
   let moving = $state(false);
   let moveError = $state<string | null>(null);
+  let leftEl: HTMLElement;
+  let rightEl: HTMLElement;
+
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+  function toggle(menu: NonNullable<typeof open>) {
+    open = open === menu ? null : menu;
+    confirmDelete = false;
+    confirmPublic = false;
+  }
+
+  function onWindowDown(e: PointerEvent) {
+    if (!open) return;
+    const t = e.target as Node;
+    if (!leftEl?.contains(t) && !rightEl?.contains(t)) open = null;
+  }
 
   async function move(to: 'private' | 'public') {
-    confirmPublic = false;
+    open = null;
     moving = true;
     moveError = null;
     try {
@@ -31,19 +49,27 @@
     }
   }
 
-  const statusText = $derived(
-    {
-      idle: '',
-      dirty: 'Unsaved',
-      saving: 'Saving…',
-      saved: board.visibility === 'private' ? 'Saved privately' : 'Saved publicly',
-      conflict: 'Changed elsewhere',
-      error: 'Save failed, retrying',
-    }[board.status],
-  );
+  const status = $derived.by(() => {
+    if (moving) return { tone: 'busy', text: 'Moving…' };
+    if (moveError) return { tone: 'bad', text: 'Couldn’t move it' };
+    switch (board.status) {
+      case 'dirty':
+        return { tone: 'busy', text: 'Unsaved' };
+      case 'saving':
+        return { tone: 'busy', text: 'Saving…' };
+      case 'saved':
+        return { tone: 'ok', text: 'Saved' };
+      case 'conflict':
+        return { tone: 'bad', text: 'Changed elsewhere' };
+      case 'error':
+        return { tone: 'bad', text: 'Save failed, retrying' };
+      default:
+        return { tone: 'ok', text: '' };
+    }
+  });
 
   async function newCanvas() {
-    menuOpen = false;
+    open = null;
     await createCanvas('Untitled canvas');
   }
 
@@ -51,202 +77,351 @@
     if (!board.rkey) return;
     const rkey = board.rkey;
     confirmDelete = false;
-    menuOpen = false;
+    open = null;
     await deleteCanvas(rkey, board.visibility);
     await openLastOrFirst();
   }
 </script>
 
-<header class="bar">
-  <strong class="logo">ε</strong>
-  <div class="picker">
-    <button class="menu-btn" onclick={() => (menuOpen = !menuOpen)} aria-expanded={menuOpen}>Canvases ▾</button>
-    {#if menuOpen}
-      <div class="menu" role="menu">
-        {#if board.listWarning}<div class="warn">{board.listWarning}</div>{/if}
-        {#each board.list as c (c.visibility + c.rkey)}
-          <button
-            role="menuitem"
-            class:current={c.rkey === board.rkey && c.visibility === board.visibility}
-            onclick={async () => {
-              menuOpen = false;
-              await openCanvas(c.rkey, c.visibility);
-            }}
-          >
-            <span><span class="vis" title={c.visibility}>{c.visibility === 'private' ? '🔒' : '🌐'}</span> {c.name}</span>
-            <span class="count">{c.nodeCount}</span>
-          </button>
-        {/each}
-        <hr />
-        <button role="menuitem" onclick={newCanvas}>+ New canvas</button>
-        {#if board.rkey}
-          {#if confirmDelete}
-            <button role="menuitem" class="danger" onclick={remove}>Really delete “{board.canvas?.name}”?</button>
-          {:else}
-            <button role="menuitem" class="danger" onclick={() => (confirmDelete = true)}>Delete this canvas…</button>
-          {/if}
-        {/if}
-      </div>
-    {/if}
-  </div>
+<svelte:window onpointerdowncapture={onWindowDown} onkeydown={(e) => e.key === 'Escape' && (open = null)} />
+
+<div class="island left" bind:this={leftEl}>
+  <button class="logo" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>ε</button>
   {#if board.canvas}
     <input
       class="name"
       value={board.canvas.name}
       aria-label="Canvas name"
+      size={Math.max(8, Math.min(32, board.canvas.name.length + 1))}
       oninput={(e) => renameCanvas(e.currentTarget.value)}
       onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
   {/if}
+  <button class="icon-btn chev" aria-label="Your canvases" onclick={() => toggle('canvases')}><Icon name="chevron" size={16} /></button>
   {#if board.canvas}
-    {#if confirmPublic}
-      <span class="confirm">
-        Anyone will be able to read this canvas.
-        <button class="small" onclick={() => move('public')}>Make public</button>
-        <button class="small" onclick={() => (confirmPublic = false)}>Cancel</button>
-      </span>
-    {:else if board.visibility === 'private'}
-      <button class="small vis-btn" disabled={moving} title="Only you can see this canvas. It lives in a private space on your PDS." onclick={() => (confirmPublic = true)}
-        >🔒 Private</button
-      >
-    {:else}
-      <button
-        class="small vis-btn"
-        disabled={moving || !me?.privateCanvases}
-        title={me?.privateCanvases ? 'Anyone can read this canvas. Click to make it private.' : 'Your PDS can’t keep private canvases.'}
-        onclick={() => move('private')}>🌐 Public</button
-      >
+    <span class="divider"></span>
+    <button
+      class="icon-btn vis"
+      class:public={board.visibility === 'public'}
+      disabled={moving}
+      onclick={() => toggle('visibility')}
+      aria-expanded={open === 'visibility'}
+    >
+      <Icon name={board.visibility === 'private' ? 'lock' : 'globe'} size={15} />
+      <span class="vis-text">{board.visibility === 'private' ? 'Private' : 'Public'}</span>
+    </button>
+    <span class="status {status.tone}" title={moveError ?? board.error ?? status.text}>
+      <span class="dot"></span>{status.text}
+    </span>
+    {#if board.status === 'conflict'}
+      <button class="icon-btn" onclick={reloadCanvas}>Reload</button>
     {/if}
-    {#if moving}<span class="status">Moving…</span>{/if}
-    {#if moveError}<span class="status bad" title={moveError}>Couldn’t move it</span>{/if}
   {/if}
-  <span class="status" class:bad={board.status === 'error' || board.status === 'conflict'} title={board.error ?? ''}>{statusText}</span>
-  {#if board.status === 'conflict'}
-    <button class="small" onclick={reloadCanvas}>Reload</button>
+
+  {#if open === 'canvases'}
+    <div class="menu canvases" role="menu">
+      <div class="menu-label">Your canvases</div>
+      {#if board.listWarning}<div class="warn">{board.listWarning}</div>{/if}
+      <div class="scroll">
+        {#each board.list as c (c.visibility + c.rkey)}
+          <button
+            role="menuitem"
+            class="menu-item"
+            class:current={c.rkey === board.rkey && c.visibility === board.visibility}
+            onclick={async () => {
+              open = null;
+              await openCanvas(c.rkey, c.visibility);
+            }}
+          >
+            <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+            <span class="grow">{c.name}</span>
+            <span class="count">{c.nodeCount}</span>
+          </button>
+        {/each}
+      </div>
+      <div class="menu-sep"></div>
+      <button role="menuitem" class="menu-item" onclick={newCanvas}><Icon name="plus" size={15} /> New canvas</button>
+      {#if board.rkey}
+        {#if confirmDelete}
+          <button role="menuitem" class="menu-item danger" onclick={remove}><Icon name="trash" size={15} /> Really delete “{board.canvas?.name}”?</button>
+        {:else}
+          <button role="menuitem" class="menu-item danger" onclick={() => (confirmDelete = true)}><Icon name="trash" size={15} /> Delete this canvas…</button>
+        {/if}
+      {/if}
+    </div>
   {/if}
-  <span class="spacer"></span>
+
+  {#if open === 'visibility'}
+    <div class="menu visibility" role="menu">
+      <button
+        role="menuitemradio"
+        aria-checked={board.visibility === 'private'}
+        class="menu-item choice"
+        disabled={!me?.privateCanvases}
+        onclick={() => board.visibility !== 'private' && move('private')}
+      >
+        <Icon name="lock" size={16} />
+        <span class="grow">
+          <strong>Private</strong>
+          <span class="sub">{me?.privateCanvases ? 'Only you. Kept in a private space on your PDS.' : 'Your PDS can’t keep private canvases yet.'}</span>
+        </span>
+        {#if board.visibility === 'private'}<Icon name="check" size={16} />{/if}
+      </button>
+      <button
+        role="menuitemradio"
+        aria-checked={board.visibility === 'public'}
+        class="menu-item choice"
+        onclick={() => board.visibility !== 'public' && (confirmPublic = true)}
+      >
+        <Icon name="globe" size={16} />
+        <span class="grow">
+          <strong>Public</strong>
+          <span class="sub">Anyone can read it. Stored as a record in your repo.</span>
+        </span>
+        {#if board.visibility === 'public'}<Icon name="check" size={16} />{/if}
+      </button>
+      {#if confirmPublic}
+        <div class="confirm">
+          <span>Anyone will be able to read this canvas.</span>
+          <button class="icon-btn" onclick={() => (confirmPublic = false)}>Cancel</button>
+          <button class="icon-btn make-public" onclick={() => move('public')}>Make public</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<div class="island right" bind:this={rightEl}>
+  <button class="icon-btn search" onclick={() => (ui.searchOpen = true)}>
+    <Icon name="search" size={16} />
+    <span class="label">Search</span>
+    <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
+  </button>
   {#if me}
-    <span class="who">@{me.handle}</span>
-    <button class="small" onclick={signOut}>Sign out</button>
+    <span class="divider"></span>
+    <button class="icon-btn who" onclick={() => toggle('account')} aria-expanded={open === 'account'} title="@{me.handle}">
+      <span class="avatar">{me.handle.slice(0, 1).toUpperCase()}</span>
+    </button>
+    {#if open === 'account'}
+      <div class="menu account" role="menu">
+        <div class="menu-label">Signed in as</div>
+        <div class="handle">@{me.handle}</div>
+        <div class="menu-sep"></div>
+        <button role="menuitem" class="menu-item" onclick={signOut}><Icon name="logout" size={15} /> Sign out</button>
+      </div>
+    {/if}
   {/if}
-</header>
+</div>
 
 <style>
-  .bar {
+  .island {
+    position: absolute;
+    top: 12px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 48px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--line);
-    background: var(--paper);
-    position: relative;
-    z-index: 10;
+    gap: 2px;
+    padding: 4px;
+    z-index: 20;
+  }
+  .left {
+    left: 12px;
+    max-width: calc(100vw - 200px);
+  }
+  .right {
+    right: 12px;
   }
   .logo {
-    font-size: 22px;
-    color: var(--accent);
-    width: 24px;
-    text-align: center;
-  }
-  .picker {
-    position: relative;
-  }
-  .menu-btn,
-  .small {
-    font: inherit;
-    font-size: 13px;
-    padding: 5px 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--paper);
-    cursor: pointer;
-  }
-  .menu {
-    position: absolute;
-    top: 36px;
-    left: 0;
-    min-width: 260px;
-    max-height: 60vh;
-    overflow: auto;
-    background: var(--paper);
-    border: 1px solid var(--line);
+    width: 34px;
+    height: 34px;
+    border: 0;
     border-radius: 8px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
-    padding: 4px;
-  }
-  .menu button {
-    display: flex;
-    width: 100%;
-    justify-content: space-between;
-    gap: 10px;
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    padding: 7px 10px;
-    border: 0;
-    background: none;
-    border-radius: 5px;
-    cursor: pointer;
-  }
-  .menu button:hover {
-    background: var(--canvas);
-  }
-  .menu button.current {
+    background: var(--accent);
+    color: white;
+    font-size: 19px;
     font-weight: 600;
+    cursor: pointer;
+    flex: none;
   }
-  .menu .count {
-    color: var(--muted);
-  }
-  .menu hr {
-    border: 0;
-    border-top: 1px solid var(--line);
-    margin: 4px 0;
-  }
-  .danger {
-    color: var(--danger);
+  .logo:hover {
+    background: var(--accent-ink);
   }
   .name {
     font: inherit;
     font-weight: 600;
-    font-size: 15px;
+    font-size: 14px;
     border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 4px 8px;
-    min-width: 200px;
+    border-radius: 7px;
+    padding: 6px 4px 6px 8px;
     background: none;
+    min-width: 0;
+    max-width: 340px;
+    field-sizing: content;
+    color: var(--ink);
   }
-  .name:hover,
+  .name:hover {
+    background: var(--hover);
+  }
   .name:focus {
-    border-color: var(--line);
     outline: none;
+    border-color: var(--accent);
+    background: var(--paper);
+  }
+  .chev {
+    min-width: 26px;
+    padding: 0 4px;
+  }
+  .divider {
+    width: 1px;
+    height: 20px;
+    background: var(--line);
+    margin: 0 4px;
+    flex: none;
+  }
+  .vis {
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .vis.public {
+    color: var(--accent-ink);
   }
   .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 12px;
     color: var(--muted);
+    padding: 0 8px 0 6px;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .status.busy .dot {
+    background: var(--warn);
   }
   .status.bad {
     color: var(--danger);
   }
-  .vis {
-    font-size: 11px;
+  .status.bad .dot {
+    background: var(--danger);
   }
-  .confirm {
+  .menu {
+    top: calc(100% + 6px);
+    left: 0;
+  }
+  .canvases {
+    width: 300px;
+  }
+  .scroll {
+    max-height: 50vh;
+    overflow: auto;
+  }
+  .menu-item.current {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vis-ico,
+  .count {
+    color: var(--muted);
     font-size: 12px;
-    display: flex;
-    gap: 6px;
-    align-items: center;
   }
   .warn {
     font-size: 12px;
     color: var(--danger);
-    padding: 6px 10px;
+    padding: 4px 9px 6px;
   }
-  .spacer {
+  .visibility {
+    width: 320px;
+    left: auto;
+    right: 0;
+  }
+  .choice {
+    align-items: flex-start;
+    padding: 9px;
+  }
+  .choice:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .choice .grow {
+    white-space: normal;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+  .confirm {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 8px 4px 2px 9px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+  .confirm span {
     flex: 1;
   }
-  .who {
-    font-size: 13px;
+  .confirm .icon-btn {
+    height: 28px;
+    font-size: 12px;
+  }
+  .make-public {
+    background: var(--accent) !important;
+    color: white !important;
+  }
+  .search {
     color: var(--muted);
+    padding: 0 6px 0 10px;
+  }
+  .search .label {
+    margin-right: 18px;
+  }
+  .who {
+    padding: 0 3px;
+  }
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #8aa0ff, #c48aff);
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .account {
+    left: auto;
+    right: 0;
+  }
+  .handle {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 9px 4px;
+  }
+  @media (max-width: 720px) {
+    .search .label,
+    .search kbd,
+    .vis-text,
+    .status {
+      display: none;
+    }
   }
 </style>

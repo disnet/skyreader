@@ -7,6 +7,7 @@ import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { BSKY_POST, MARGIN_NOTE, SEMBLE_COLLECTION, SKYREADER_SAVED } from '../nsid';
 import { gridLayout, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
 import { addNodes, board } from './store.svelte';
+import { viewCenter } from './view.svelte';
 
 export type Payload =
   | { kind: 'record'; uri: string; cid?: string }
@@ -93,4 +94,13 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
 /** Whether a record is already somewhere on the canvas, for marking it in the importer. */
 export function onCanvas(uri: string): boolean {
   return board.canvas?.nodes.some((n) => 'uri' in n.content && n.content.uri === uri) ?? false;
+}
+
+/** Place a payload in the middle of the view, as when clicking + or picking it in search. */
+export function placeAtCenter(payload: Payload): string[] {
+  if (!board.canvas) return [];
+  const c = viewCenter();
+  const ids = insertPayload(payload, { x: c.x - 130, y: c.y - 85 });
+  board.selected = ids.slice(0, 1);
+  return ids;
 }

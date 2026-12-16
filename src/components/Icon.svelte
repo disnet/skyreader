@@ -1,0 +1,52 @@
+<script lang="ts" module>
+  // Simple stroked 24×24 icons, drawn by hand to avoid an icon dependency.
+  const PATHS = {
+    search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4',
+    library: 'M4 5h4v14H4z M10 5h4v14h-4z M16.5 5.5l3.8 1l-3.4 13l-3.9-1',
+    note: 'M5 4h14v11l-5 5H5z M14 20v-5h5',
+    plus: 'M12 5v14 M5 12h14',
+    minus: 'M5 12h14',
+    fit: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
+    chevron: 'M6 9l6 6l6-6',
+    lock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+    globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3 12h18 M12 3c3 3.5 3 14.5 0 18 M12 3c-3 3.5-3 14.5 0 18',
+    trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
+    close: 'M6 6l12 12 M18 6L6 18',
+    front: 'M8 8h12v12H8z M4 16V4h12',
+    back: 'M4 4h12v12H4z M20 8v12H8',
+    canvas: 'M4 4h16v16H4z M4 10h16 M10 10v10',
+    logout: 'M10 4H5v16h5 M14 8l4 4l-4 4 M18 12H9',
+    check: 'M5 12l5 5l9-10',
+    alert: 'M12 4l9 16H3z M12 10v4 M12 17v.5',
+    link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    pointer: 'M5 3l14 7l-6 2l-2 6z',
+    bluesky: 'M6 5c2.5 1.8 5 5.2 6 7c1-1.8 3.5-5.2 6-7c1.8-1.3 3-.6 3 1.5c0 .9-.4 4.6-.7 5.3c-.9 2.6-3.7 3.2-6.2 2.8c4.3.7 4.6 3.4 2.5 5.4c-2.8 2.6-4.1-.6-4.4-1.5c-.3-.8-.2-1-.2-.4c0-.6.1-.4-.2.4c-.3.9-1.6 4.1-4.4 1.5c-2.1-2-1.8-4.7 2.5-5.4c-2.5.4-5.3-.2-6.2-2.8C3.4 11.1 3 7.4 3 6.5C3 4.4 4.2 3.7 6 5z',
+    semble: 'M5 5h6v6H5z M13 5h6v6h-6z M5 13h6v6H5z M13 13h6v6h-6z',
+    skyreader: 'M4 5c3 0 6 1 8 3c2-2 5-3 8-3v13c-3 0-6 1-8 3c-2-2-5-3-8-3z M12 8v13',
+    highlight: 'M4 20h16 M7 16l2-6l6-6l3 3l-6 6z',
+  } as const;
+  export type IconName = keyof typeof PATHS;
+</script>
+
+<script lang="ts">
+  let { name, size = 18 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"><path d={PATHS[name]} /></svg
+>
+
+<style>
+  svg {
+    display: block;
+    flex: none;
+  }
+</style>

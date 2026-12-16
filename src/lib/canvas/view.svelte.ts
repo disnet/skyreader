@@ -2,7 +2,20 @@
 
 import type { CanvasNode } from './model';
 
-export const view = $state({ x: 0, y: 0, zoom: 1, width: 800, height: 600 });
+export const view = $state({
+  x: 0,
+  y: 0,
+  zoom: 1,
+  width: 800,
+  height: 600,
+  /** Screen pixels on the left covered by a floating panel; centring and fitting avoid them. */
+  insetLeft: 0,
+});
+
+/** The middle of the part of the screen that no panel covers. */
+function visibleCenter() {
+  return { x: view.insetLeft + (view.width - view.insetLeft) / 2, y: view.height / 2 };
+}
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 3;
@@ -12,22 +25,74 @@ export function toWorld(sx: number, sy: number) {
 }
 
 export function viewCenter() {
-  return toWorld(view.width / 2, view.height / 2);
+  const c = visibleCenter();
+  return toWorld(c.x, c.y);
 }
 
 export function zoomAt(sx: number, sy: number, factor: number) {
   const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
   const w = toWorld(sx, sy);
+  stopFlight();
   view.zoom = next;
   view.x = sx - w.x * next;
   view.y = sy - w.y * next;
 }
 
-export function fitTo(nodes: CanvasNode[], pad = 80) {
+let flight = 0;
+
+/** Move the camera to a target, eased over a short animation (instant if reduced motion is on). */
+export function flyTo(target: { x: number; y: number; zoom: number }, ms = 280) {
+  const id = ++flight;
+  const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || ms <= 0) {
+    Object.assign(view, target);
+    return;
+  }
+  const from = { x: view.x, y: view.y, zoom: view.zoom };
+  const start = performance.now();
+  const step = (now: number) => {
+    if (id !== flight) return;
+    const t = Math.min(1, (now - start) / ms);
+    const e = 1 - Math.pow(1 - t, 3);
+    // Interpolate zoom geometrically so it feels even in and out.
+    const zoom = from.zoom * Math.pow(target.zoom / from.zoom, e);
+    // Keep the world point under the screen centre moving in a straight line.
+    const { x: cx, y: cy } = visibleCenter();
+    const wFrom = { x: (cx - from.x) / from.zoom, y: (cy - from.y) / from.zoom };
+    const wTo = { x: (cx - target.x) / target.zoom, y: (cy - target.y) / target.zoom };
+    const wx = wFrom.x + (wTo.x - wFrom.x) * e;
+    const wy = wFrom.y + (wTo.y - wFrom.y) * e;
+    view.zoom = zoom;
+    view.x = cx - wx * zoom;
+    view.y = cy - wy * zoom;
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** Stop any camera animation, e.g. when the user starts panning. */
+export function stopFlight() {
+  flight++;
+}
+
+/** Centre a box in the view, zooming so it fills at most `fill` of the screen. */
+export function focusOn(r: { x: number; y: number; w: number; h: number }, fill = 0.6) {
+  const c = visibleCenter();
+  const zoom = Math.min(1.2, Math.max(MIN_ZOOM, Math.min(((view.width - view.insetLeft) * fill) / r.w, (view.height * fill) / r.h)));
+  flyTo({ zoom, x: c.x - (r.x + r.w / 2) * zoom, y: c.y - (r.y + r.h / 2) * zoom });
+}
+
+export function zoomBy(factor: number) {
+  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
+  const s = visibleCenter();
+  const w = toWorld(s.x, s.y);
+  flyTo({ zoom: next, x: s.x - w.x * next, y: s.y - w.y * next }, 160);
+}
+
+export function fitTo(nodes: CanvasNode[], { pad = 80, animate = false } = {}) {
+  const go = (t: { x: number; y: number; zoom: number }) => (animate ? flyTo(t) : (stopFlight(), Object.assign(view, t)));
   if (nodes.length === 0) {
-    view.x = view.width / 2;
-    view.y = view.height / 2;
-    view.zoom = 1;
+    go({ ...visibleCenter(), zoom: 1 });
     return;
   }
   const minX = Math.min(...nodes.map((n) => n.x));
@@ -36,9 +101,11 @@ export function fitTo(nodes: CanvasNode[], pad = 80) {
   const maxY = Math.max(...nodes.map((n) => n.y + n.h));
   const zoom = Math.min(
     1.2,
-    Math.max(MIN_ZOOM, Math.min((view.width - pad * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
+    Math.max(MIN_ZOOM, Math.min((view.width - view.insetLeft - pad * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
   );
-  view.zoom = zoom;
-  view.x = (view.width - (maxX - minX) * zoom) / 2 - minX * zoom;
-  view.y = (view.height - (maxY - minY) * zoom) / 2 - minY * zoom;
+  go({
+    zoom,
+    x: view.insetLeft + (view.width - view.insetLeft - (maxX - minX) * zoom) / 2 - minX * zoom,
+    y: (view.height - (maxY - minY) * zoom) / 2 - minY * zoom,
+  });
 }

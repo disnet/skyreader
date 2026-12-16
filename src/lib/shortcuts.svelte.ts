@@ -1,0 +1,48 @@
+/** App-wide keyboard shortcuts. Canvas-specific keys (Delete, Enter, Escape) live in Canvas. */
+
+import { auth } from './atproto/auth.svelte';
+import type { CanvasNode } from './canvas/model';
+import { board } from './canvas/store.svelte';
+import { fitTo, zoomBy } from './canvas/view.svelte';
+import { newNoteAtCenter, setLibraryOpen, ui } from './ui.svelte';
+
+function typing(t: EventTarget | null) {
+  const el = t as HTMLElement | null;
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
+export function onShortcut(e: KeyboardEvent) {
+  if (auth.current.status !== 'signedIn') return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    ui.searchOpen = !ui.searchOpen;
+    e.preventDefault();
+    return;
+  }
+  if (ui.searchOpen || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+  switch (e.key) {
+    case '/':
+      ui.searchOpen = true;
+      break;
+    case 'l':
+    case 'L':
+      setLibraryOpen(!ui.libraryOpen);
+      break;
+    case 'n':
+    case 'N':
+      newNoteAtCenter();
+      break;
+    case '!': // Shift+1
+      fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[], { animate: true });
+      break;
+    case '=':
+    case '+':
+      zoomBy(1.25);
+      break;
+    case '-':
+      zoomBy(1 / 1.25);
+      break;
+    default:
+      return;
+  }
+  e.preventDefault();
+}

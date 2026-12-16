@@ -1,16 +1,25 @@
 :root {
-  --ink: #1d2230;
-  --ink-soft: #3c4354;
-  --muted: #6b7385;
-  --line: #e1e4ea;
+  --ink: #1b1f2a;
+  --ink-soft: #3a4152;
+  --muted: #6f7787;
+  --line: #e4e6ec;
+  --line-strong: #d3d7e0;
   --paper: #ffffff;
-  --canvas: #f5f6f8;
-  --dot: #cdd2db;
-  --accent: #466eff;
-  --accent-soft: #c9d5ff;
+  --canvas: #f4f4f1;
+  --hover: #f1f2f5;
+  --dot: #d6d6cf;
+  --accent: #4a63f5;
+  --accent-ink: #3448c9;
+  --accent-soft: #e3e8ff;
   --danger: #c4314b;
+  --ok: #2f9e6a;
+  --warn: #c98a12;
   --edge: #8a93a6;
-  --frame: #a5adbd;
+  --frame: #b3b9c6;
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgb(20 24 40 / 0.06), 0 1px 1px rgb(20 24 40 / 0.04);
+  --shadow: 0 1px 2px rgb(20 24 40 / 0.06), 0 6px 20px rgb(20 24 40 / 0.08);
+  --shadow-lg: 0 2px 6px rgb(20 24 40 / 0.08), 0 18px 48px rgb(20 24 40 / 0.16);
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
   background: var(--canvas);
@@ -21,10 +30,106 @@ body,
 #app {
   margin: 0;
   height: 100%;
+  overflow: hidden;
 }
 * {
   box-sizing: border-box;
 }
 button {
   color: inherit;
+  font: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A floating control surface over the canvas. */
+.island {
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--paper);
+  line-height: 16px;
+}
+/* A dropdown menu under a floating control. */
+.menu {
+  position: absolute;
+  min-width: 240px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  z-index: 30;
+}
+.menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  text-align: left;
+  padding: 7px 9px;
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.menu-item:hover {
+  background: var(--hover);
+}
+.menu-item.danger {
+  color: var(--danger);
+}
+.menu-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 5px 2px;
+}
+.menu-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 6px 9px 4px;
 }
