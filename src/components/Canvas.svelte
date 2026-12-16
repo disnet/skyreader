@@ -46,7 +46,19 @@
         additive: boolean;
       }
     | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
-    | { kind: 'connect'; from: string; x: number; y: number }
+    | {
+        kind: 'connect';
+        from: string;
+        /** The pointer, in screen coordinates, so it stays put while the view scrolls or zooms. */
+        x: number;
+        y: number;
+        /** Where the press began, in screen coordinates, to tell a click from a drag. */
+        startX: number;
+        startY: number;
+        moved: boolean;
+        /** Set by a click on the dot: the line follows the pointer until the next click. */
+        sticky: boolean;
+      }
     | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number };
   let gesture = $state<Gesture | null>(null);
 
@@ -55,6 +67,9 @@
   const ordered = $derived([...nodes.filter((n) => isFrame(n)), ...nodes.filter((n) => !isFrame(n))]);
   const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
   const selected = $derived(new Set(board.selected));
+  /** The card a connection being made would land on. */
+  const connectEnd = $derived(gesture?.kind === 'connect' ? toWorld(gesture.x, gesture.y) : null);
+  const connectTarget = $derived(gesture?.kind === 'connect' && connectEnd ? nodeAt(connectEnd, gesture.from, true)?.id : undefined);
 
   // Fit the camera to a canvas each time a different one is opened.
   // Keep fitting and centring clear of the library panel when it's open on a wide screen.
@@ -193,11 +208,59 @@
   }
 
   function onConnectDown(e: PointerEvent, n: CanvasNode) {
+    if (e.button !== 0) return;
     e.stopPropagation();
+    viewport.focus();
     const p = local(e);
-    const w = toWorld(p.x, p.y);
-    gesture = { kind: 'connect', from: n.id, x: w.x, y: w.y };
+    gesture = { kind: 'connect', from: n.id, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, sticky: false };
     viewport.setPointerCapture(e.pointerId);
+  }
+
+  /** Connect from `from` to whatever card is at the point, and select the new connection. */
+  function finishConnect(from: string, at: { x: number; y: number }) {
+    const target = nodeAt(at, from, true);
+    const edge = target ? addEdge(from, target.id) : null;
+    // Select it, so the label choices show right away.
+    if (edge) {
+      selectedEdge = edge.id;
+      board.selected = [];
+    }
+  }
+
+  let swallowClick = false;
+  /** When click-to-connect last ended, so the double-click it may be part of doesn't add a note. */
+  let connectEndedAt = 0;
+
+  // Connecting ends if its card goes: deleted, or another canvas opened.
+  $effect(() => {
+    if (gesture?.kind === 'connect' && !byId.has(gesture.from)) gesture = null;
+  });
+
+  /**
+   * While connecting by click, the next press anywhere ends it: on a card it
+   * connects, elsewhere it cancels. It goes no further, so it doesn't also
+   * select, drag or follow a link.
+   */
+  function onDownCapture(e: PointerEvent) {
+    swallowClick = false;
+    const g = gesture;
+    if (g?.kind !== 'connect' || !g.sticky) return;
+    e.stopPropagation();
+    e.preventDefault();
+    gesture = null;
+    connectEndedAt = performance.now();
+    // Only the main button is followed by a click to swallow.
+    if (e.button !== 0) return;
+    swallowClick = true;
+    const p = local(e);
+    finishConnect(g.from, toWorld(p.x, p.y));
+  }
+
+  function onClickCapture(e: MouseEvent) {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.stopPropagation();
+    e.preventDefault();
   }
 
   function onMove(e: PointerEvent) {
@@ -225,9 +288,9 @@
         h: Math.max(50, g.h + (p.y - g.startY) / view.zoom),
       });
     } else if (g.kind === 'connect') {
-      const w = toWorld(p.x, p.y);
-      g.x = w.x;
-      g.y = w.y;
+      g.x = p.x;
+      g.y = p.y;
+      if (Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) > 3) g.moved = true;
     } else if (g.kind === 'marquee') {
       const w = toWorld(p.x, p.y);
       g.x1 = w.x;
@@ -235,23 +298,23 @@
     }
   }
 
-  function onUp() {
+  function onUp(e: PointerEvent) {
     const g = gesture;
+    // Connecting by click lasts past the release; the next press ends it.
+    if (g?.kind === 'connect' && g.sticky) return;
+    // A click on the dot, rather than a drag from it, starts connecting by click.
+    if (g?.kind === 'connect' && !g.moved && e.type === 'pointerup') {
+      g.sticky = true;
+      return;
+    }
     gesture = null;
     dropTargetIds = new Set();
     if (!g) return;
     if (g.kind === 'pan' && !g.moved) board.selected = [];
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
     else if (g.kind === 'move' && g.clickedId && g.additive === false) board.selected = [g.clickedId];
-    else if (g.kind === 'connect') {
-      const target = nodeAt({ x: g.x, y: g.y }, g.from, true);
-      const edge = target ? addEdge(g.from, target.id) : null;
-      // Select it, so the label choices show right away.
-      if (edge) {
-        selectedEdge = edge.id;
-        board.selected = [];
-      }
-    } else if (g.kind === 'marquee') {
+    else if (g.kind === 'connect') finishConnect(g.from, toWorld(g.x, g.y));
+    else if (g.kind === 'marquee') {
       const x = Math.min(g.x0, g.x1);
       const y = Math.min(g.y0, g.y1);
       const w = Math.abs(g.x1 - g.x0);
@@ -261,6 +324,7 @@
   }
 
   function onDoubleClick(e: MouseEvent) {
+    if (performance.now() - connectEndedAt < 500) return;
     const p = local(e);
     const w = toWorld(p.x, p.y);
     const hit = nodeAt(w);
@@ -291,6 +355,8 @@
         selectedEdge = null;
       } else if (board.selected.length) removeNodes(board.selected);
       e.preventDefault();
+    } else if (e.key === 'Escape' && gesture?.kind === 'connect') {
+      gesture = null;
     } else if (e.key === 'Escape') {
       board.selected = [];
       selectedEdge = null;
@@ -410,13 +476,20 @@
   tabindex="0"
   role="application"
   aria-label="Canvas"
+  class:connecting={gesture?.kind === 'connect'}
+  onpointerdowncapture={onDownCapture}
+  onclickcapture={onClickCapture}
   onpointerdown={onBackgroundDown}
   onpointermove={onMove}
   onpointerup={onUp}
   onpointercancel={onUp}
   ondblclick={onDoubleClick}
   onkeydown={onKey}
-  onfocusout={() => (spaceDown = false)}
+  onfocusout={(e) => {
+    spaceDown = false;
+    // Going off to the library, top bar or a note's text ends click-to-connect, so Esc is never needed from there.
+    if (gesture?.kind === 'connect' && gesture.sticky && !viewport.contains(e.relatedTarget as Node | null)) gesture = null;
+  }}
   ondragover={onDragOver}
   ondragleave={() => (dropHover = false)}
   ondrop={onDrop}
@@ -469,8 +542,9 @@
       {#if gesture?.kind === 'connect'}
         {@const from = byId.get(gesture.from)}
         {#if from}
-          {@const p1 = edgeAnchor(from, { x: gesture.x, y: gesture.y })}
-          <line class="pending" x1={p1.x} y1={p1.y} x2={gesture.x} y2={gesture.y} marker-end="url(#arrow)" />
+          {@const end = toWorld(gesture.x, gesture.y)}
+          {@const p1 = edgeAnchor(from, end)}
+          <line class="pending" x1={p1.x} y1={p1.y} x2={end.x} y2={end.y} marker-end="url(#arrow)" />
         {/if}
       {/if}
     </svg>
@@ -494,6 +568,8 @@
         class:note={n.content.$type === NOTE}
         class:selected={selected.has(n.id)}
         class:drop-target={dropTargetIds.has(n.id)}
+        class:connect-target={connectTarget === n.id}
+        class:connect-source={gesture?.kind === 'connect' && gesture.from === n.id}
         style:left="{n.x}px"
         style:top="{n.y}px"
         style:width="{n.w}px"
@@ -504,7 +580,7 @@
         <div class="body"><NodeBody node={n} bind:editing={() => ui.editing === n.id, (v) => (ui.editing = v ? n.id : null)} /></div>
         <div
           class="handle connect"
-          title="Drag to connect"
+          title="Click or drag to connect"
           role="presentation"
           onpointerdown={(e) => onConnectDown(e, n)}
         ></div>
@@ -522,6 +598,10 @@
       ></div>
     {/if}
   </div>
+
+  {#if gesture?.kind === 'connect' && gesture.sticky}
+    <div class="connect-hint" role="status">Click a card to connect · Esc to cancel</div>
+  {/if}
 
   {#if editingEdge}
     {@const edge = board.canvas?.edges.find((x) => x.id === editingEdge)}
@@ -688,6 +768,29 @@
     border-style: solid;
     background: rgb(70 110 255 / 0.08);
   }
+  .node.connect-target {
+    outline: 2px dashed var(--accent);
+    outline-offset: 3px;
+  }
+  .viewport.connecting,
+  .viewport.connecting :global(*) {
+    cursor: crosshair !important;
+  }
+  .connect-hint {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    z-index: 5;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow: var(--shadow-sm);
+    font-size: 13px;
+    color: var(--muted);
+    pointer-events: none;
+    white-space: nowrap;
+  }
   .viewport.drop {
     box-shadow: inset 0 0 0 3px var(--accent-soft);
   }
@@ -794,6 +897,9 @@
   }
   .node:hover .handle,
   .node.selected .handle {
+    opacity: 1;
+  }
+  .node.connect-source .handle.connect {
     opacity: 1;
   }
   .handle.resize {
