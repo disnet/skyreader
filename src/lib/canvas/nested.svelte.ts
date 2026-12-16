@@ -118,6 +118,21 @@ function here(): Crumb[] {
 const MAP_INSET = 9;
 /** Room around the drawn nodes inside the map, as a share of their larger side (CanvasCard.svelte). */
 export const MAP_PAD = 0.05;
+/**
+ * The least of a canvas a card's map shows, in its own units: about what fits
+ * on a screen when it's opened (fitView zooms in no further than 120%). A
+ * canvas with a note or two is drawn at the size it will really appear, rather
+ * than blown up to fill the card, so going in doesn't overshoot and shrink back.
+ */
+const MAP_MIN = { w: 1100, h: 720 };
+
+/** The part of a canvas its card's map shows: its nodes with some room around, and never less than MAP_MIN. */
+export function mapBox(b: NonNullable<Preview['bounds']>): Rect {
+  const pad = Math.max(b.w, b.h) * MAP_PAD;
+  const w = Math.max(b.w + pad * 2, MAP_MIN.w);
+  const h = Math.max(b.h + pad * 2, MAP_MIN.h);
+  return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h };
+}
 /** How long the camera takes to move into a card, and to settle on the other side. */
 const ZOOM_IN_MS = 380;
 
@@ -127,8 +142,7 @@ const ZOOM_IN_MS = 380;
  */
 export function cardMapping(card: Rect, b: Preview['bounds']): { s: number; ox: number; oy: number } | null {
   if (!b) return null;
-  const pad = Math.max(b.w, b.h) * MAP_PAD;
-  const vb = { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+  const vb = mapBox(b);
   const area = { x: card.x + MAP_INSET, y: card.y + MAP_INSET, w: card.w - MAP_INSET * 2, h: card.h - MAP_INSET * 2 };
   if (area.w <= 0 || area.h <= 0) return null;
   const s = Math.min(area.w / vb.w, area.h / vb.h);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { NodeColor } from '../lib/canvas/model';
-  import { listingFor, MAP_PAD, preview } from '../lib/canvas/nested.svelte';
+  import { listingFor, mapBox, preview } from '../lib/canvas/nested.svelte';
   import { board } from '../lib/canvas/store.svelte';
 
   // Just a map of what's inside; its name sits above the card (Canvas.svelte), and a double-click goes in.
@@ -30,8 +30,8 @@
     <span class="note err">Couldn’t load it: {p.message}</span>
   {:else if sketch?.bounds}
     {@const b = sketch.bounds}
-    {@const pad = Math.max(b.w, b.h) * MAP_PAD}
-    <svg viewBox="{b.x - pad} {b.y - pad} {b.w + pad * 2} {b.h + pad * 2}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    {@const vb = mapBox(b)}
+    <svg viewBox="{vb.x} {vb.y} {vb.w} {vb.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       {#each sketch.boxes as box}
         <rect
           x={box.x}
@@ -55,8 +55,6 @@
     padding: 8px;
     /* Lighter than the canvas around it, so the card stands out from it. */
     background-color: color-mix(in srgb, var(--canvas) 30%, white);
-    background-image: radial-gradient(circle, color-mix(in srgb, var(--dot) 60%, white) 1px, transparent 1.2px);
-    background-size: 12px 12px;
     display: grid;
     place-items: center;
     overflow: hidden;
