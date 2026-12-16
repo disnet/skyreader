@@ -1090,8 +1090,12 @@ export interface MarginHighlightNote {
   selector: { type: 'TextQuoteSelector'; exact: string; prefix?: string; suffix?: string };
   note?: string;
   createdAt?: string;
-  /** The user's save this note's URL landed on, when there is one. */
-  match: { itemGuid: string | null; uri: string | null } | null;
+  /**
+   * The user's save this note's URL landed on, when there is one. A save backed
+   * by a Semble or Margin collection has no record_uri (and a link save no
+   * guid), so the rkey, which every save has, is the key that always resolves.
+   */
+  match: { itemGuid: string | null; uri: string | null; rkey: string } | null;
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -1190,8 +1194,8 @@ async function matchNotesToSaves(
   env: Env,
   did: string,
   urls: string[]
-): Promise<Map<string, { itemGuid: string | null; uri: string | null }>> {
-  const matches = new Map<string, { itemGuid: string | null; uri: string | null }>();
+): Promise<Map<string, { itemGuid: string | null; uri: string | null; rkey: string }>> {
+  const matches = new Map<string, { itemGuid: string | null; uri: string | null; rkey: string }>();
   if (urls.length === 0) return matches;
 
   // Current rows have an indexed normalized key, so keep that lookup bounded.
@@ -1199,11 +1203,12 @@ async function matchNotesToSaves(
     const chunk = urls.slice(i, i + MATCH_CHUNK);
     const placeholders = chunk.map(() => '?').join(', ');
     const result = await env.DB.prepare(
-      `SELECT url, url_normalized, item_guid, record_uri FROM saved_articles
+      `SELECT rkey, url, url_normalized, item_guid, record_uri FROM saved_articles
        WHERE user_did = ? AND url_normalized IN (${placeholders})`
     )
       .bind(did, ...chunk)
       .all<{
+        rkey: string;
         url: string | null;
         url_normalized: string | null;
         item_guid: string | null;
@@ -1213,7 +1218,7 @@ async function matchNotesToSaves(
     for (const row of result.results || []) {
       const key = row.url_normalized;
       if (!key || matches.has(key)) continue;
-      matches.set(key, { itemGuid: row.item_guid, uri: row.record_uri });
+      matches.set(key, { itemGuid: row.item_guid, uri: row.record_uri, rkey: row.rkey });
     }
   }
 
@@ -1239,17 +1244,22 @@ async function matchNotesToSaves(
     const chunk = prefixes.slice(i, i + MATCH_CHUNK);
     const clauses = chunk.map(() => `url LIKE ? ESCAPE '\\'`).join(' OR ');
     const unkeyed = await env.DB.prepare(
-      `SELECT url, item_guid, record_uri FROM saved_articles
+      `SELECT rkey, url, item_guid, record_uri FROM saved_articles
        WHERE user_did = ? AND url_normalized IS NULL AND (${clauses})
        ORDER BY id`
     )
       .bind(did, ...chunk)
-      .all<{ url: string | null; item_guid: string | null; record_uri: string | null }>();
+      .all<{
+        rkey: string;
+        url: string | null;
+        item_guid: string | null;
+        record_uri: string | null;
+      }>();
 
     for (const row of unkeyed.results || []) {
       const key = row.url ? normalizeArticleUrl(row.url) : null;
       if (!key || !requested.has(key) || matches.has(key)) continue;
-      matches.set(key, { itemGuid: row.item_guid, uri: row.record_uri });
+      matches.set(key, { itemGuid: row.item_guid, uri: row.record_uri, rkey: row.rkey });
     }
   }
   return matches;

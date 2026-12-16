@@ -1850,7 +1850,7 @@ export interface MarginHighlightNote {
   selector: TextQuoteSelector;
   note?: string;
   createdAt?: string;
-  match: { itemGuid: string | null; uri: string | null } | null;
+  match: { itemGuid: string | null; uri: string | null; rkey?: string } | null;
 }
 
 /**

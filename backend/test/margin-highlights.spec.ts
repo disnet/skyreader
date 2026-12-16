@@ -249,7 +249,23 @@ describe('GET /api/integrations/margin/highlights', () => {
     expect(res.body.notes[0].match).toEqual({
       itemGuid: 'guid-1',
       uri: `at://${DID}/app.skyreader.feed.saved/save1`,
+      rkey: 'save1',
     });
+  });
+
+  // A save backed by a Semble or Margin collection has no record_uri, and a link
+  // save no guid: without the rkey the client couldn't find the save at all.
+  it('names a backed save by its rkey, since it has no record uri', async () => {
+    await env.DB.prepare(
+      `INSERT INTO saved_articles (user_did, rkey, record_uri, url, url_normalized, saved_at)
+       VALUES (?, 'backed1', NULL, 'https://example.com/backed', 'https://example.com/backed', ?)`
+    )
+      .bind(DID, Date.now())
+      .run();
+    mockRecords([highlightNote('one', 'https://example.com/backed')]);
+
+    const res = await call();
+    expect(res.body.notes[0].match).toEqual({ itemGuid: null, uri: null, rkey: 'backed1' });
   });
 
   // url_normalized is only written on the backed-save path, so an un-keyed row is

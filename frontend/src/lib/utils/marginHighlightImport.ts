@@ -7,7 +7,7 @@ import type { Highlight, ItemLabelType, MarginHighlightNote, SavedItem } from '$
 // store/network half lives in services/marginHighlightImport.ts.
 
 /** The save fields both passes below need: the alias keys, plus its kind. */
-type SaveRef = Pick<SavedItem, 'itemGuid' | 'uri' | 'source'>;
+type SaveRef = Pick<SavedItem, 'itemGuid' | 'uri' | 'source'> & { rkey?: string };
 
 /**
  * The label type a matched note's group is written under.
@@ -23,10 +23,22 @@ function groupItemType(save: SaveRef | undefined): ItemLabelType {
   return save ? savedItemLabelType(save) : 'article';
 }
 
+/**
+ * The key a note's matched save goes by. A save backed by a Semble or Margin
+ * collection has no record uri on the server, and a link save no guid, so a
+ * match carrying neither falls back to the rkey, which every save has (older
+ * backends sent none).
+ */
+function noteMatchKey(note: MarginHighlightNote): string | null {
+  return note.match?.itemGuid || note.match?.uri || note.match?.rkey || null;
+}
+
 /** The save a server-side match points at, if the client still holds it. */
 function findSave(matchKey: string | null, saves: SaveRef[]): SaveRef | undefined {
   if (!matchKey) return undefined;
-  return saves.find((item) => item.itemGuid === matchKey || item.uri === matchKey);
+  return saves.find(
+    (item) => item.itemGuid === matchKey || item.uri === matchKey || item.rkey === matchKey
+  );
 }
 
 /** One item's worth of new highlights — written as a single union write. */
@@ -129,7 +141,7 @@ export function planMarginHighlightImport(
     // A duplicate rkey inside one poll would otherwise import twice.
     knownRkeys.add(note.rkey);
 
-    const matchKey = note.match?.itemGuid || note.match?.uri || null;
+    const matchKey = noteMatchKey(note);
     const save = findSave(matchKey, saves);
     const itemKey = matchKey
       ? resolveHighlightAliases(matchKey, saves).canonicalKey
@@ -189,7 +201,7 @@ export function planMarginHighlightRekeys(
 
   const groups = new Map<string, MarginRekeyGroup>();
   for (const note of notes) {
-    const matchKey = note.match?.itemGuid || note.match?.uri || null;
+    const matchKey = noteMatchKey(note);
     if (!matchKey) continue;
     const local = byRkey.get(note.rkey);
     if (!local) continue;
