@@ -1,7 +1,9 @@
 <script lang="ts">
+  import CardMenu from './CardMenu.svelte';
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
-  import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
+  import { COLORS, SWATCH } from '../lib/canvas/colors';
   import { canvasTitle, enterCanvas } from '../lib/canvas/nested.svelte';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { revealInPlace } from '../lib/canvas/reveal.svelte';
@@ -38,6 +40,10 @@
   let spaceDown = $state(false);
   /** The last press was a right-button press that started a pan, so its menu stays shut. */
   let rightPan = false;
+  /** The card a right-button press began on, whose menu opens if the press turns out to be a click. */
+  let rightCard: string | null = null;
+  /** The card menu, open at this point in the viewport. It acts on the selection. */
+  let menu = $state<{ x: number; y: number } | null>(null);
   /** The frames dragged nodes would join if let go now. */
   let dropTargetIds = $state<Set<string>>(new Set());
 
@@ -119,6 +125,7 @@
       if (!e.ctrlKey && !e.metaKey && e.timeStamp - lastPan > 150 && scrollsWithin(e)) return;
       e.preventDefault();
       stopFlight();
+      menu = null;
       const r = viewport.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
         zoomAt(e.clientX - r.left, e.clientY - r.top, wheelZoomFactor(e));
@@ -195,11 +202,16 @@
   }
 
   function onNodeDown(e: PointerEvent, n: CanvasNode) {
+    // A frame is held by its title; the rest of it is open canvas, for selecting and panning.
+    const onTitle = !!(e.target as HTMLElement).closest('.frame-title, .group-title');
+    // The right button pans from here as from anywhere (see onBackgroundDown); a click opens the card's menu.
+    if (e.button === 2) {
+      rightCard = isFrame(n) && !onTitle ? null : n.id;
+      return;
+    }
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('a, button, textarea, input')) return;
     e.stopPropagation();
-    // A frame is held by its title; the rest of it is open canvas, for selecting and panning.
-    const onTitle = !!(e.target as HTMLElement).closest('.frame-title, .group-title');
     if (spaceDown || (isFrame(n) && !onTitle)) {
       onBackgroundDown(e);
       return;
@@ -278,6 +290,7 @@
     ui.tidying = false;
     swallowClick = false;
     rightPan = false;
+    rightCard = null;
     const g = gesture;
     if (g?.kind !== 'connect' || !g.sticky) return;
     e.stopPropagation();
@@ -365,8 +378,10 @@
     gesture = null;
     dropTargetIds = new Set();
     if (!g) return;
-    // A plain click clears the selection; a right-click leaves it be.
-    if (g.kind === 'pan' && !g.moved && g.button !== 2) board.selected = [];
+    // A plain click clears the selection; a right-click leaves it be, or on a card opens its menu.
+    if (g.kind === 'pan' && !g.moved && g.button === 2) {
+      if (rightCard && e.type === 'pointerup') openMenu(rightCard, local(e));
+    } else if (g.kind === 'pan' && !g.moved) board.selected = [];
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
@@ -404,6 +419,20 @@
     ui.editing = n.id;
   }
 
+  /** Open the card menu at `at`, for the selection if the card is in it, otherwise for the card alone. */
+  function openMenu(id: string, at: { x: number; y: number }) {
+    if (gesture?.kind === 'connect') gesture = null;
+    if (!selected.has(id)) board.selected = [id];
+    selectedEdge = null;
+    editingEdge = null;
+    menu = at;
+  }
+
+  /** Connect from a card by click, as a click on its dot does, starting from `at`. */
+  function connectFrom(id: string, at: { x: number; y: number }) {
+    gesture = { kind: 'connect', from: id, x: at.x, y: at.y, startX: at.x, startY: at.y, moved: true, sticky: true };
+  }
+
   function cantOpen(err: unknown) {
     ui.canvasError = `Couldn’t open it: ${err instanceof Error ? err.message : err}`;
   }
@@ -424,6 +453,18 @@
     } else if (e.key === 'Escape') {
       board.selected = [];
       selectedEdge = null;
+    } else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && board.selected.length) {
+      // The keyboard's way to the card menu: by the selection's top-left corner.
+      const first = byId.get(board.selected[0]);
+      const box = selectionBox ?? (first && { x: first.x, y: first.y });
+      if (box) {
+        const x = Math.max(view.insetLeft, Math.min(box.x * view.zoom + view.x, view.width - view.insetRight)) + 12;
+        const y = Math.max(0, Math.min(box.y * view.zoom + view.y, view.height)) + 12;
+        openMenu(board.selected[0], { x, y });
+        // Some browsers follow the key with a contextmenu event of their own; keep that shut.
+        rightPan = true;
+      }
+      e.preventDefault();
     } else if (e.key === 'Enter' && board.selected.length === 1) {
       const n = byId.get(board.selected[0]);
       if (n?.content.$type === NOTE || n?.content.$type === GROUP) {
@@ -540,15 +581,6 @@
     return { p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
   }
 
-  const COLORS: NodeColor[] = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray'];
-  const SWATCH: Record<NodeColor, string> = {
-    yellow: '#fff4b8',
-    blue: '#d9ebff',
-    green: '#daf5dc',
-    pink: '#ffdcea',
-    purple: '#e9defd',
-    gray: '#eef0f3',
-  };
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
   const toolbarPos = $derived(
@@ -820,7 +852,7 @@
     {/if}
   {/if}
 
-  {#if single && toolbarPos && !gesture}
+  {#if single && toolbarPos && !gesture && !menu}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       {#each COLORS as c}
@@ -854,7 +886,7 @@
     </div>
   {/if}
 
-  {#if selectionBox && !gesture}
+  {#if selectionBox && !gesture && !menu}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       class="toolbar island selection-bar"
@@ -874,6 +906,11 @@
       <button class="icon-btn" onclick={makeCanvas} title="Move these into a new canvas, with a card for it here"><Icon name="canvas" size={16} /> Canvas</button>
       <button class="icon-btn danger" onclick={() => removeNodes(board.selected)} title="Remove from canvas (Delete)" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
     </div>
+  {/if}
+
+  {#if menu}
+    {@const at = menu}
+    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} oncantopen={cantOpen} />
   {/if}
 
   {#if nodes.length === 0}

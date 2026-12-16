@@ -4,7 +4,7 @@
   import { canRedo, canUndo, redo, undo } from '../lib/canvas/history.svelte';
   import { board } from '../lib/canvas/store.svelte';
   import { fitTo, flyTo, view, zoomBy } from '../lib/canvas/view.svelte';
-  import { makeCanvas, makeGroup, newNoteAtCenter, setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
+  import { makeCanvas, makeGroup, newNoteAtCenter } from '../lib/ui.svelte';
 
   // Clicking these shouldn't take focus from the canvas, whose keys act on the selection.
   function keepFocus(e: MouseEvent) {
@@ -24,12 +24,9 @@
   }
 </script>
 
+<!-- Making things: what goes on the canvas. Panels and search are in the top bar. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="island dock" role="toolbar" tabindex="-1" aria-label="Tools" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
-  <button class="icon-btn" class:on={ui.libraryOpen} onclick={() => setLibraryOpen(!ui.libraryOpen)} title="Library (L)">
-    <Icon name="library" />
-    <span class="label">Library</span>
-  </button>
+<div class="island dock" role="toolbar" tabindex="-1" aria-label="Add" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
   <button class="icon-btn" onclick={newNoteAtCenter} disabled={!board.canvas} title="New note (N, or double-click the canvas)">
     <Icon name="note" />
     <span class="label">Note</span>
@@ -42,26 +39,19 @@
     <Icon name="canvas" />
     <span class="label">Canvas</span>
   </button>
-  <button class="icon-btn" class:on={ui.outlineOpen} onclick={() => setOutlineOpen(!ui.outlineOpen)} disabled={!board.canvas} title="Outline (O): the canvas as a list">
-    <Icon name="outline" />
-    <span class="label">Outline</span>
-  </button>
-  <button class="icon-btn" onclick={() => (ui.searchOpen = true)} title="Search (/ or ⌘K)">
-    <Icon name="search" />
-    <span class="label">Search</span>
-  </button>
 </div>
 
+<!-- History and view. Zooming in and out is pinch, ⌘/Ctrl-scroll or + and −. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="island zoom" role="toolbar" tabindex="-1" aria-label="Zoom" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
+<div class="island view-bar" role="toolbar" tabindex="-1" aria-label="History and view" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
   <button class="icon-btn" onclick={undo} disabled={!canUndo()} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" size={16} /></button>
   <button class="icon-btn" onclick={redo} disabled={!canRedo()} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" size={16} /></button>
   <span class="sep"></span>
-  <button class="icon-btn" onclick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out (−)"><Icon name="minus" size={16} /></button>
-  <button class="icon-btn pct" onclick={actualSize} title="Reset to 100%">{Math.round(view.zoom * 100)}%</button>
-  <button class="icon-btn" onclick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)"><Icon name="plus" size={16} /></button>
-  <span class="sep"></span>
+  <!-- Touch screens have no ⌘-scroll or keys to zoom with. -->
+  <button class="icon-btn touch-only" onclick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out (−)"><Icon name="minus" size={16} /></button>
+  <button class="icon-btn touch-only" onclick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)"><Icon name="plus" size={16} /></button>
   <button class="icon-btn" onclick={fit} aria-label="Fit to screen" title="Fit to screen (⇧1)"><Icon name="fit" size={16} /></button>
+  <button class="icon-btn pct" onclick={actualSize} title="Zoom: click for 100% (zoom with pinch, ⌘-scroll, + and −)">{Math.round(view.zoom * 100)}%</button>
 </div>
 
 <style>
@@ -82,7 +72,7 @@
     border-radius: 10px;
     font-weight: 500;
   }
-  .zoom {
+  .view-bar {
     position: absolute;
     right: 12px;
     bottom: 16px;
@@ -92,7 +82,7 @@
     padding: 4px;
     z-index: 20;
   }
-  .zoom .icon-btn {
+  .view-bar .icon-btn {
     min-width: 30px;
     height: 30px;
     padding: 0 6px;
@@ -108,11 +98,16 @@
     background: var(--line);
     margin: 0 3px;
   }
+  @media not (pointer: coarse) {
+    .touch-only {
+      display: none !important;
+    }
+  }
   @media (max-width: 720px) {
     .dock .label {
       display: none;
     }
-    .zoom .pct {
+    .view-bar .pct {
       display: none;
     }
   }

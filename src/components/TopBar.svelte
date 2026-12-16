@@ -12,15 +12,15 @@
     setVisibility,
   } from '../lib/canvas/store.svelte';
   import { backTo, placeCanvas } from '../lib/canvas/nested.svelte';
-  import { ui } from '../lib/ui.svelte';
+  import { setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
-  let open = $state<'canvases' | 'account' | 'visibility' | null>(null);
+  let open = $state<'canvases' | 'visibility' | null>(null);
   let confirmDelete = $state(false);
   let confirmPublic = $state(false);
   let moving = $state(false);
   let moveError = $state<string | null>(null);
-  let leftEl: HTMLElement;
+  let barEl: HTMLElement;
   let nameEl: HTMLInputElement | undefined = $state();
 
   // A canvas just made inside another: put the cursor in its name.
@@ -46,7 +46,6 @@
       ui.canvasError = `Couldn’t open it: ${err instanceof Error ? err.message : err}`;
     }
   }
-  let rightEl: HTMLElement;
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -59,7 +58,7 @@
   function onWindowDown(e: PointerEvent) {
     if (!open) return;
     const t = e.target as Node;
-    if (!leftEl?.contains(t) && !rightEl?.contains(t)) open = null;
+    if (!barEl?.contains(t)) open = null;
   }
 
   async function move(to: 'private' | 'public') {
@@ -115,7 +114,7 @@
 
 <svelte:window onpointerdowncapture={onWindowDown} onkeydown={(e) => e.key === 'Escape' && (open = null)} />
 
-<div class="island left" bind:this={leftEl}>
+<div class="island bar" bind:this={barEl}>
   <button class="logo" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>ε</button>
   {#each board.trail as crumb, i (crumb.rkey)}
     <button class="crumb" title="Back to {crumb.name}" onclick={() => climb(i)}>{crumb.name}</button>
@@ -135,16 +134,56 @@
   <button class="icon-btn chev" aria-label="Your canvases" onclick={() => toggle('canvases')}><Icon name="chevron" size={16} /></button>
   {#if board.canvas}
     <span class="divider"></span>
-    <button
-      class="icon-btn vis"
-      class:public={board.visibility === 'public'}
-      disabled={moving}
-      onclick={() => toggle('visibility')}
-      aria-expanded={open === 'visibility'}
-    >
-      <Icon name={board.visibility === 'private' ? 'lock' : 'globe'} size={15} />
-      <span class="vis-text">{board.visibility === 'private' ? 'Private' : 'Public'}</span>
-    </button>
+    <span class="vis-wrap">
+      <button
+        class="icon-btn vis"
+        class:public={board.visibility === 'public'}
+        disabled={moving}
+        onclick={() => toggle('visibility')}
+        aria-expanded={open === 'visibility'}
+      >
+        <Icon name={board.visibility === 'private' ? 'lock' : 'globe'} size={15} />
+        <span class="vis-text">{board.visibility === 'private' ? 'Private' : 'Public'}</span>
+      </button>
+    {#if open === 'visibility'}
+      <div class="menu visibility" role="menu">
+        <button
+          role="menuitemradio"
+          aria-checked={board.visibility === 'private'}
+          class="menu-item choice"
+          disabled={!me?.privateCanvases}
+          onclick={() => board.visibility !== 'private' && move('private')}
+        >
+          <Icon name="lock" size={16} />
+          <span class="grow">
+            <strong>Private</strong>
+            <span class="sub">{me?.privateCanvases ? 'Only you. Kept in a private space on your PDS.' : 'Your PDS can’t keep private canvases yet.'}</span>
+          </span>
+          {#if board.visibility === 'private'}<Icon name="check" size={16} />{/if}
+        </button>
+        <button
+          role="menuitemradio"
+          aria-checked={board.visibility === 'public'}
+          class="menu-item choice"
+          onclick={() => board.visibility !== 'public' && (confirmPublic = true)}
+        >
+          <Icon name="globe" size={16} />
+          <span class="grow">
+            <strong>Public</strong>
+            <span class="sub">Anyone can read it. Stored as a record in your repo.</span>
+          </span>
+          {#if board.visibility === 'public'}<Icon name="check" size={16} />{/if}
+        </button>
+        {#if confirmPublic}
+          <div class="confirm">
+            <span>Anyone will be able to read this canvas.</span>
+            <button class="icon-btn" onclick={() => (confirmPublic = false)}>Cancel</button>
+            <button class="icon-btn make-public" onclick={() => move('public')}>Make public</button>
+          </div>
+        {/if}
+      </div>
+    {/if}
+    </span>
     <span class="status {status.tone}" title={moveError ?? board.error ?? status.text}>
       <span class="dot"></span>{status.text}
     </span>
@@ -152,6 +191,23 @@
       <button class="icon-btn" onclick={reloadCanvas}>Reload</button>
     {/if}
   {/if}
+  <span class="divider"></span>
+  <button class="icon-btn" class:on={ui.libraryOpen} aria-pressed={ui.libraryOpen} onclick={() => setLibraryOpen(!ui.libraryOpen)} title="Library (L)">
+    <Icon name="library" size={16} /><span class="label">Library</span>
+  </button>
+  <button
+    class="icon-btn"
+    class:on={ui.outlineOpen}
+    aria-pressed={ui.outlineOpen}
+    disabled={!board.canvas}
+    onclick={() => setOutlineOpen(!ui.outlineOpen)}
+    title="Outline (O): the canvas as a list"
+  >
+    <Icon name="outline" size={16} /><span class="label">Outline</span>
+  </button>
+  <button class="icon-btn" onclick={() => (ui.searchOpen = true)} title="Search (/ or {isMac ? '⌘' : 'Ctrl'} K)" aria-label="Search">
+    <Icon name="search" size={16} />
+  </button>
 
   {#if open === 'canvases'}
     <div class="menu canvases" role="menu">
@@ -196,69 +252,17 @@
           <button role="menuitem" class="menu-item danger" onclick={() => (confirmDelete = true)}><Icon name="trash" size={15} /> Delete this canvas…</button>
         {/if}
       {/if}
-    </div>
-  {/if}
-
-  {#if open === 'visibility'}
-    <div class="menu visibility" role="menu">
-      <button
-        role="menuitemradio"
-        aria-checked={board.visibility === 'private'}
-        class="menu-item choice"
-        disabled={!me?.privateCanvases}
-        onclick={() => board.visibility !== 'private' && move('private')}
-      >
-        <Icon name="lock" size={16} />
-        <span class="grow">
-          <strong>Private</strong>
-          <span class="sub">{me?.privateCanvases ? 'Only you. Kept in a private space on your PDS.' : 'Your PDS can’t keep private canvases yet.'}</span>
-        </span>
-        {#if board.visibility === 'private'}<Icon name="check" size={16} />{/if}
-      </button>
-      <button
-        role="menuitemradio"
-        aria-checked={board.visibility === 'public'}
-        class="menu-item choice"
-        onclick={() => board.visibility !== 'public' && (confirmPublic = true)}
-      >
-        <Icon name="globe" size={16} />
-        <span class="grow">
-          <strong>Public</strong>
-          <span class="sub">Anyone can read it. Stored as a record in your repo.</span>
-        </span>
-        {#if board.visibility === 'public'}<Icon name="check" size={16} />{/if}
-      </button>
-      {#if confirmPublic}
-        <div class="confirm">
-          <span>Anyone will be able to read this canvas.</span>
-          <button class="icon-btn" onclick={() => (confirmPublic = false)}>Cancel</button>
-          <button class="icon-btn make-public" onclick={() => move('public')}>Make public</button>
+      {#if me}
+        <div class="menu-sep"></div>
+        <div class="account">
+          <span class="avatar">{me.handle.slice(0, 1).toUpperCase()}</span>
+          <span class="grow handle" title="@{me.handle}">@{me.handle}</span>
+          <button class="icon-btn small" onclick={signOut} title="Sign out"><Icon name="logout" size={15} /> Sign out</button>
         </div>
       {/if}
     </div>
   {/if}
-</div>
 
-<div class="island right" bind:this={rightEl}>
-  <button class="icon-btn search" onclick={() => (ui.searchOpen = true)}>
-    <Icon name="search" size={16} />
-    <span class="label">Search</span>
-    <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
-  </button>
-  {#if me}
-    <span class="divider"></span>
-    <button class="icon-btn who" onclick={() => toggle('account')} aria-expanded={open === 'account'} title="@{me.handle}">
-      <span class="avatar">{me.handle.slice(0, 1).toUpperCase()}</span>
-    </button>
-    {#if open === 'account'}
-      <div class="menu account" role="menu">
-        <div class="menu-label">Signed in as</div>
-        <div class="handle">@{me.handle}</div>
-        <div class="menu-sep"></div>
-        <button role="menuitem" class="menu-item" onclick={signOut}><Icon name="logout" size={15} /> Sign out</button>
-      </div>
-    {/if}
-  {/if}
 </div>
 
 <style>
@@ -271,12 +275,9 @@
     padding: 4px;
     z-index: 20;
   }
-  .left {
+  .bar {
     left: 12px;
-    max-width: calc(100vw - 200px);
-  }
-  .right {
-    right: 12px;
+    max-width: calc(100vw - 24px);
   }
   .logo {
     width: 34px;
@@ -437,10 +438,14 @@
     color: var(--danger);
     padding: 4px 9px 6px;
   }
+  .vis-wrap {
+    position: relative;
+    display: inline-flex;
+  }
   .visibility {
     width: 320px;
-    left: auto;
-    right: 0;
+    top: calc(100% + 10px);
+    left: -4px;
   }
   .choice {
     align-items: flex-start;
@@ -482,39 +487,34 @@
     background: var(--accent) !important;
     color: white !important;
   }
-  .search {
-    color: var(--muted);
-    padding: 0 6px 0 10px;
-  }
-  .search .label {
-    margin-right: 18px;
-  }
-  .who {
-    padding: 0 3px;
+  .account {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px 0 9px;
   }
   .avatar {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
+    flex: none;
     display: grid;
     place-items: center;
     background: linear-gradient(135deg, #8aa0ff, #c48aff);
     color: white;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
-  }
-  .account {
-    left: auto;
-    right: 0;
   }
   .handle {
     font-size: 13px;
     font-weight: 600;
-    padding: 0 9px 4px;
+  }
+  .account .icon-btn {
+    height: 30px;
+    font-size: 12px;
   }
   @media (max-width: 720px) {
-    .search .label,
-    .search kbd,
+    .label,
     .vis-text,
     .status {
       display: none;
