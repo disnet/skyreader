@@ -22,7 +22,7 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt } from '../lib/canvas/view.svelte';
-  import { makeCanvas, makeGroup, setLibraryOpen, ui } from '../lib/ui.svelte';
+  import { canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
   import { EDGE_NOTE_MAX } from '../lib/canvas/model';
@@ -274,6 +274,8 @@
    * select, drag or follow a link.
    */
   function onDownCapture(e: PointerEvent) {
+    // Stop a tidy-up's slide, so a drag follows the pointer at once.
+    ui.tidying = false;
     swallowClick = false;
     rightPan = false;
     const g = gesture;
@@ -434,6 +436,9 @@
     } else if ((e.key === 'g' || e.key === 'G') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && board.selected.length) {
       makeGroup();
       e.preventDefault();
+    } else if ((e.key === 't' || e.key === 'T') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && tidyable) {
+      tidySelection();
+      e.preventDefault();
     } else if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
       board.selected = nodes.map((n) => n.id);
       e.preventDefault();
@@ -545,6 +550,7 @@
     gray: '#eef0f3',
   };
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
+  const tidyable = $derived(board.selected.length > 0 && canTidy());
   const toolbarPos = $derived(
     single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 } : null,
   );
@@ -564,6 +570,7 @@
   class:panning={gesture?.kind === 'pan'}
   class:space={spaceDown}
   class:drop={dropHover}
+  class:tidying={ui.tidying}
   bind:this={viewport}
   tabindex="0"
   role="application"
@@ -830,10 +837,16 @@
       <span class="sep"></span>
       {#if single.content.$type === GROUP}
         <button class="icon-btn" onclick={() => (ui.editing = single.id)} title="Rename (Enter)" aria-label="Rename group"><Icon name="note" size={16} /></button>
+        {#if tidyable}
+          <button class="icon-btn" onclick={tidySelection} title="Tidy up what's inside (T)" aria-label="Tidy up"><Icon name="tidy" size={16} /></button>
+        {/if}
         <button class="icon-btn" onclick={() => ungroup(single.id)} title="Ungroup (keeps what's inside)" aria-label="Ungroup"><Icon name="ungroup" size={16} /></button>
         <button class="icon-btn" onclick={makeCanvas} title="Make this group a canvas of its own, with a card for it here" aria-label="Make into a canvas"><Icon name="canvas" size={16} /></button>
       {:else}
         <button class="icon-btn" onclick={makeGroup} title="Group (G)" aria-label="Group"><Icon name="group" size={16} /></button>
+        {#if tidyable}
+          <button class="icon-btn" onclick={tidySelection} title="Tidy up what's inside (T)" aria-label="Tidy up"><Icon name="tidy" size={16} /></button>
+        {/if}
         <button class="icon-btn" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
         <button class="icon-btn" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
         <button class="icon-btn danger" onclick={() => removeNodes([single.id])} title="Remove from canvas" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
@@ -855,6 +868,9 @@
     >
       <span class="count">{board.selected.length} selected</span>
       <button class="icon-btn" onclick={makeGroup} title="Make a group of these (G)"><Icon name="group" size={16} /> Group</button>
+      {#if tidyable}
+        <button class="icon-btn" onclick={tidySelection} title="Line these up in rows (T)"><Icon name="tidy" size={16} /> Tidy up</button>
+      {/if}
       <button class="icon-btn" onclick={makeCanvas} title="Move these into a new canvas, with a card for it here"><Icon name="canvas" size={16} /> Canvas</button>
       <button class="icon-btn danger" onclick={() => removeNodes(board.selected)} title="Remove from canvas (Delete)" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
     </div>
@@ -997,6 +1013,20 @@
     box-shadow: var(--shadow-sm), 0 4px 14px rgb(20 24 40 / 0.05);
     cursor: grab;
     transition: box-shadow 0.15s;
+  }
+  /* Cards slide into place after a tidy-up; edges jump straight there. */
+  .viewport.tidying .node {
+    transition:
+      left 0.22s ease-out,
+      top 0.22s ease-out,
+      width 0.22s ease-out,
+      height 0.22s ease-out,
+      box-shadow 0.15s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .viewport.tidying .node {
+      transition: box-shadow 0.15s;
+    }
   }
   .node:hover {
     box-shadow: var(--shadow-sm), 0 8px 22px rgb(20 24 40 / 0.09);

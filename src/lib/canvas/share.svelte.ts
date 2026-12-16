@@ -287,3 +287,6 @@ edgeHooks.removed = (edges) => {
       .finally(() => shareState.delete(e.id));
   }
 };
+
+// Undo changed a shared connection's type or note: Semble follows.
+edgeHooks.changed = syncEdge;

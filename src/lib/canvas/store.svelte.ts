@@ -135,6 +135,7 @@ export async function openCanvas(rkey: string, visibility: Visibility, trail: Cr
   board.status = 'idle';
   board.error = null;
   board.selected = [];
+  historyHooks.opened();
   localStorage.setItem(LAST_KEY, `${visibility}:${rkey}`);
 }
 
@@ -170,6 +171,7 @@ export async function createCanvas(name: string, visibility: Visibility = defaul
   board.cid = cid ?? null;
   board.status = 'saved';
   board.selected = [];
+  historyHooks.opened();
   localStorage.setItem(LAST_KEY, `${visibility}:${rkey}`);
 }
 
@@ -180,6 +182,7 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
     if (board.canvas) edgeHooks.removed(board.canvas.edges);
     board.canvas = null;
     board.rkey = null;
+    historyHooks.opened();
   }
   board.trail = board.trail.filter((c) => c.rkey !== rkey);
   await storage[visibility].delete(requireSession(), rkey);
@@ -213,7 +216,11 @@ export async function setVisibility(visibility: Visibility) {
 let timer: ReturnType<typeof setTimeout> | undefined;
 let inflight: Promise<void> | null = null;
 
+/** Told when a canvas opens and after every edit, for undo (history.svelte.ts). */
+export const historyHooks: { opened: () => void; touched: () => void } = { opened: () => {}, touched: () => {} };
+
 function touch() {
+  historyHooks.touched();
   if (board.status === 'conflict') return;
   board.status = 'dirty';
   clearTimeout(timer);
@@ -326,6 +333,16 @@ export function moveNodes(ids: string[], dx: number, dy: number) {
   touch();
 }
 
+/** Set many nodes' geometry at once (a tidy-up). */
+export function applyLayout(plan: Map<string, Partial<Pick<CanvasNode, 'x' | 'y' | 'w' | 'h'>>>) {
+  if (!plan.size) return;
+  for (const [id, patch] of plan) {
+    const n = findNode(id);
+    if (n) Object.assign(n, patch);
+  }
+  touch();
+}
+
 /** These nodes and everything that belongs to them, for dragging together. */
 export function dragGroup(ids: string[]): string[] {
   return [...withMembers(ids, canvas().nodes)];
@@ -432,6 +449,8 @@ export function replaceContents(nodes: CanvasNode[], edges: CanvasEdge[]) {
   const ids = new Set(nodes.map((n) => n.id));
   board.selected = board.selected.filter((id) => ids.has(id));
   touch();
+  // What left now lives in another canvas: undoing past this would copy it back here.
+  historyHooks.opened();
 }
 
 export function removeNodes(ids: string[]) {
@@ -495,8 +514,25 @@ export function updateEdge(id: string, patch: Partial<Omit<CanvasEdge, 'id'>>) {
   touch();
 }
 
-/** Told when edges leave the canvas, so a shared one can leave Semble too (share.svelte.ts). */
-export const edgeHooks: { removed: (edges: CanvasEdge[]) => void } = { removed: () => {} };
+/**
+ * Told when edges leave the canvas, so a shared one can leave Semble too, and
+ * when undo changes a shared one's type or note, so Semble follows (share.svelte.ts).
+ */
+export const edgeHooks: {
+  removed: (edges: CanvasEdge[]) => void;
+  changed: (id: string, what: 'type' | 'note') => void;
+} = { removed: () => {}, changed: () => {} };
+
+/** Put back an earlier state of the open canvas (undo and redo). */
+export function restoreCanvas(snap: { name: string; nodes: CanvasNode[]; edges: CanvasEdge[] }) {
+  const c = canvas();
+  c.name = snap.name;
+  c.nodes = snap.nodes;
+  c.edges = snap.edges;
+  const ids = new Set(snap.nodes.map((n) => n.id));
+  board.selected = board.selected.filter((id) => ids.has(id));
+  touch();
+}
 
 export function removeEdge(id: string) {
   const c = canvas();

@@ -1,8 +1,9 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
 import { freeSpot } from './canvas/insert';
-import { note } from './canvas/model';
-import { addNode, board, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
+import { note, type CanvasNode } from './canvas/model';
+import { addNode, applyLayout, board, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
+import { planTidy, tidyTarget } from './canvas/tidy';
 import { viewCenter } from './canvas/view.svelte';
 import { liftSelection, newCanvasInside } from './canvas/nested.svelte';
 
@@ -25,6 +26,8 @@ export const ui = $state({
   searchOpen: false,
   /** The note whose text is being edited. */
   editing: null as string | null,
+  /** A tidy-up just moved cards: let them slide (see tidySelection). */
+  tidying: false,
   /** Set when a canvas was just made, so the top bar puts the cursor in its name. */
   nameCanvas: false,
   /** Why the last canvas action failed, shown until the next one. */
@@ -90,6 +93,28 @@ export function makeGroup() {
   if (!g) return;
   board.selected = [g.id];
   ui.editing = g.id;
+}
+
+let tidyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Tidy up the selection (or, for one group, what's inside it). The new layout
+ * is applied and saved at once; `ui.tidying` only lets the cards slide there
+ * on screen (a CSS transition), so nothing is ever half-tidied.
+ */
+export function tidySelection() {
+  if (!board.canvas) return;
+  const plan = planTidy(board.selected, $state.snapshot(board.canvas.nodes) as CanvasNode[]);
+  if (!plan?.size) return;
+  ui.tidying = true;
+  clearTimeout(tidyTimer);
+  tidyTimer = setTimeout(() => (ui.tidying = false), 300);
+  applyLayout(plan);
+}
+
+/** Whether Tidy up applies to the selection: several cards, or a group with something in it. */
+export function canTidy(): boolean {
+  return !!board.canvas && tidyTarget(board.selected, board.canvas.nodes) !== null;
 }
 
 /**

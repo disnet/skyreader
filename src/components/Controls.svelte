@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
+  import { canRedo, canUndo, redo, undo } from '../lib/canvas/history.svelte';
   import { board } from '../lib/canvas/store.svelte';
   import { fitTo, flyTo, view, zoomBy } from '../lib/canvas/view.svelte';
   import { makeCanvas, makeGroup, newNoteAtCenter, setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
@@ -53,6 +54,9 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="island zoom" role="toolbar" tabindex="-1" aria-label="Zoom" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
+  <button class="icon-btn" onclick={undo} disabled={!canUndo()} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" size={16} /></button>
+  <button class="icon-btn" onclick={redo} disabled={!canRedo()} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" size={16} /></button>
+  <span class="sep"></span>
   <button class="icon-btn" onclick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out (−)"><Icon name="minus" size={16} /></button>
   <button class="icon-btn pct" onclick={actualSize} title="Reset to 100%">{Math.round(view.zoom * 100)}%</button>
   <button class="icon-btn" onclick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)"><Icon name="plus" size={16} /></button>
