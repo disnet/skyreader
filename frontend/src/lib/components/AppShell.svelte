@@ -159,10 +159,10 @@
   // Margin highlight sync, app-wide: a highlight made, edited or deleted on Margin
   // should reach the reader as well, not only once /highlights is opened. Again
   // whenever the tab comes back. The service is interval-gated and shares one
-  // poll between callers, so asking often costs nothing; it's a no-op when off.
+  // poll between callers, so asking often costs nothing.
   let marginStoresReady = $derived(!itemLabelsStore.isLoading && !savesStore.loading);
   $effect(() => {
-    if (!auth.isAuthenticated || !preferences.marginHighlightImport) return;
+    if (!auth.isAuthenticated) return;
     if (!marginStoresReady || appManager.phase !== 'ready') return;
     // Untracked: the poll reads the highlight stores, which must not re-run this.
     const poll = () => void untrack(() => maybeImportMarginHighlights()).catch(() => {});

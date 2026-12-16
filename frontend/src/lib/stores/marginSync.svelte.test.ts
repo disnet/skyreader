@@ -25,14 +25,12 @@ describe('marginSyncStore', () => {
     expect(marginSyncStore.truncated).toBe(true);
   });
 
-  it('says the grant lapsed until the reader acts on it, or a sync succeeds', () => {
-    marginSyncStore.markLapsed();
-    expect(marginSyncStore.lapsed).toBe(true);
-    marginSyncStore.clearLapsed();
-    expect(marginSyncStore.lapsed).toBe(false);
-    marginSyncStore.markLapsed();
-    marginSyncStore.finished('did:plc:a', { truncated: false });
-    expect(marginSyncStore.lapsed).toBe(false);
+  it('says whether Margin writes can go through, unknown until told', () => {
+    expect(marginSyncStore.writable).toBeNull();
+    marginSyncStore.setWritable(false);
+    expect(marginSyncStore.writable).toBe(false);
+    marginSyncStore.setWritable(true);
+    expect(marginSyncStore.writable).toBe(true);
   });
 
   it('says a sync failed until the next one reaches Margin', () => {

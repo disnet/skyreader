@@ -100,7 +100,7 @@ an untuned highlight stays untouched.
 **Deck size is device-local** (`highlightReviewCount`, default 5, options 3/5/10), same posture as
 `dailyMagazineMinutes`.
 
-**Deck size lives with the deck; the Margin toggle can't.** Both are in `HighlightSettings.svelte`,
+**Deck size lives with the deck; the Margin sync status can't.** Both are in `HighlightSettings.svelte`,
 behind a gear in the review header (rendered inline in the review body rather than in an overlay —
 the page is one card tall, so there's nothing for a modal to protect). Deck size belongs there and
 only there: it configures a thing that is on screen while you change it, which is the whole argument
@@ -171,10 +171,13 @@ Two devices opening the deck before `lastReviewedAt` syncs will show overlapping
 Skyreader has always pushed highlights _out_ as `at.margin.note` records. `GET
 /api/integrations/margin/highlights` is the only path that reads the user's own notes back.
 
-- **Public read, scoped gate.** The read is auth-free public XRPC against the user's own repo (the
-  same `listAllRecordsPublic` primitive the backed-saves snapshot uses). It is still gated on the
-  margin scopes: without them, editing an imported highlight's note would queue a PDS write the
-  session can't perform — a worse state than not importing at all.
+- **Public read, no switch, writes wait for the grant.** The read is auth-free public XRPC against
+  the user's own repo (the same `listAllRecordsPublic` primitive the backed-saves snapshot uses), so
+  it needs no scope and runs for every reader; there is no opt-in. The listing says whether the
+  session holds the margin scopes (`writable`). Without them, an edit or delete of a Margin-linked
+  highlight raises the "Allow Margin access" prompt and waits, pending, in the sync queue (not
+  failed), and the poll skips notes with a delete still queued
+  (`pendingMarginNoteDeleteRkeys`), so a removed highlight can't come back before the grant.
 - **Defensive parsing.** `at.margin.note` is a third-party lexicon that has already changed shape
   once (see [EXTERNAL_BACKED_SAVES_PLAN.md](EXTERNAL_BACKED_SAVES_PLAN.md)). `parseMarginHighlightNote`
   skips anything it can't use — a bookmarking note, a missing or non-`TextQuoteSelector` selector, an

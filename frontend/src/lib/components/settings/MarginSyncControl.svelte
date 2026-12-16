@@ -1,31 +1,30 @@
 <script lang="ts">
-  // The Margin highlight sync switch, and what the sync is doing: when it last
-  // ran, whether it's running, whether it stopped because the grant lapsed.
-  // Shared by Settings (and the review deck's gear) and the top of /highlights,
-  // so the switch and what it says can't drift between them.
+  // What the Margin highlight sync is doing: when it last ran, whether it's
+  // running, and whether edits made here can reach Margin yet. Shared by Settings
+  // (and the review deck's gear) and the top of /highlights, so what it says
+  // can't drift between them.
   //
-  // The Margin toggle is gated on the margin scopes even though the read itself
-  // is public XRPC: without them, editing an imported highlight's note would
-  // queue a PDS write the session can't perform. Same posture as
-  // SaveBackingPicker — disabled plus a grant prompt, never a broken half-state.
+  // There is no switch. A reader's Margin highlights are public, so reading them
+  // needs no permission and the sync runs for everyone (AppShell). Writing back,
+  // a note edited or a highlight deleted here, needs the Margin scopes: without
+  // them those writes wait in the queue, and this is where the reader is told so
+  // and can allow access.
   import { onMount, untrack } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { api } from '$lib/services/api';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
-  import { savesStore } from '$lib/stores/saves.svelte';
-  import { preferences } from '$lib/stores/preferences.svelte';
   import { marginSyncStore } from '$lib/stores/marginSync.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import { maybeImportMarginHighlights } from '$lib/services/marginHighlightImport';
-  import SettingToggle from './SettingToggle.svelte';
 
   interface Props {
     returnUrl?: string;
-    /** Fired when switching the toggle on actually brought highlights in, so a
-        host showing those highlights (the review deck) can react. */
+    /** Fired when "Sync now" brought highlights in, so a host showing those
+        highlights (the review deck) can react. */
     onImported?: (imported: number) => void;
-    /** `bar`: one quiet line at the top of /highlights, the status beside the switch. */
+    /** `bar`: one quiet line at the top of /highlights, shown once the reader
+        has highlights on Margin. */
     variant?: 'settings' | 'bar';
   }
 
@@ -42,9 +41,11 @@
     return () => clearInterval(timer);
   });
 
+  let importing = $state(false);
+  let importNote = $state<string | null>(null);
+
   let lastSyncedAt = $derived(marginSyncStore.lastSyncedAt(auth.user?.did));
-  let status = $derived.by((): string | null => {
-    if (!preferences.marginHighlightImport) return null;
+  let status = $derived.by((): string => {
     if (marginSyncStore.syncing || importing) return 'Syncing…';
     if (marginSyncStore.failed)
       return 'Couldn’t reach Margin just now. Skyreader will try again soon.';
@@ -54,170 +55,122 @@
     return `Synced ${formatRelativeTime(lastSyncedAt)}.${partial}`;
   });
 
-  let loaded = $state(false);
   // Three states, not two. Offline and a failed status call both leave the grant
   // unknown, and treating unknown as missing tells a reader who granted the
-  // scopes months ago to grant them again — while offline, where the grant
-  // round-trip can't complete. It also locks the toggle, so they
-  // can't even switch the import off.
+  // scopes months ago to grant them again.
   let marginScopes = $state<'unknown' | 'granted' | 'missing'>('unknown');
-  let importing = $state(false);
-  let importNote = $state<string | null>(null);
-  let checkedOffline = $state(false);
 
-  // What the toggle said is news only until the next sync: once a background
-  // poll starts, the status line is the truer thing to show.
+  // The last listing's word wins over the mount-time check: it is newer, and it
+  // also catches a grant the PDS stopped honouring.
+  let writeAccessMissing = $derived(
+    marginSyncStore.writable === false ||
+      (marginSyncStore.writable === null && marginScopes === 'missing')
+  );
+
+  // The bar is for readers who have Margin highlights here; for everyone else a
+  // line about a service they don't use is noise.
+  let hasMarginHighlights = $derived(
+    itemLabelsStore.allHighlights.some(({ highlight }) => !!highlight.marginRkey)
+  );
+  let visible = $derived(variant === 'settings' || hasMarginHighlights);
+
+  // What "Sync now" said is news only until the next sync.
   $effect(() => {
     if (marginSyncStore.syncing && !untrack(() => importing)) importNote = null;
   });
 
   onMount(async () => {
-    if (!syncStore.isOnline) {
-      checkedOffline = true;
-      loaded = true;
-      return;
-    }
+    if (!syncStore.isOnline) return;
     try {
       const status = await api.getIntegrationStatus();
       marginScopes = status.scopeStatus.margin ? 'granted' : 'missing';
     } catch (error) {
       console.error('Failed to load integration status:', error);
     }
-    loaded = true;
   });
 
   function grantMarginAccess() {
     void auth.grantPermissions(['margin'], returnUrl);
   }
 
-  // Keeping the promise the toggle makes when it lands mid-hydration. The deck
-  // and the list each have an effect that calls the import once their stores are
-  // ready; the panel can be mounted on /settings, where nothing else will.
-  let storesReady = $derived(!itemLabelsStore.isLoading && !savesStore.loading);
-  let awaitingStores = $state(false);
-
-  $effect(() => {
-    if (!awaitingStores || !storesReady) return;
-    awaitingStores = false;
-    void toggleImport(true);
-  });
-
-  async function toggleImport(enabled: boolean) {
-    preferences.setMarginHighlightImport(enabled);
-    marginSyncStore.clearLapsed();
+  async function syncNow() {
     importNote = null;
-    if (!enabled) {
-      // Switching off has to cancel the deferred retry too. Without this, a
-      // reader who turned it on mid-hydration and changed their mind before the
-      // stores landed would watch the effect below switch it back on for them.
-      awaitingStores = false;
-      return;
-    }
-    // Turning it on should do something visible right away, not in 15 minutes.
     importing = true;
     try {
       const outcome = await maybeImportMarginHighlights({ force: true });
       if (outcome.status === 'imported') {
-        if (outcome.truncated) {
-          importNote = `Brought in ${outcome.imported}. Some highlights couldn’t be fetched yet.`;
-        } else if (outcome.imported === 0) {
-          // Removals get their own toast; the status line says it synced.
-          const changed = outcome.updated;
-          importNote =
-            changed > 0
-              ? `Brought over ${changed} change${changed === 1 ? '' : 's'} from Margin.`
-              : outcome.removed + outcome.unpublished > 0
-                ? null
-                : 'Nothing new to bring in.';
-        } else {
+        if (outcome.imported > 0) {
           importNote = `Brought in ${outcome.imported} highlight${
             outcome.imported === 1 ? '' : 's'
           }.`;
+          onImported?.(outcome.imported);
+        } else if (outcome.updated > 0) {
+          importNote = `Brought over ${outcome.updated} change${
+            outcome.updated === 1 ? '' : 's'
+          } from Margin.`;
+        } else if (outcome.removed + outcome.unpublished === 0) {
+          // Removals get their own toast; the status line says it synced.
+          importNote = 'Nothing new from Margin.';
         }
-        if (outcome.imported > 0) onImported?.(outcome.imported);
-      } else if (outcome.status === 'scope-expired') {
-        // The grant is gone and the import switched itself back off. Say that,
-        // rather than blaming the network for a permissions problem — and let
-        // the "Allow Margin access" prompt below appear, the way out of it.
-        marginScopes = 'missing';
-        importNote = null;
       } else if (outcome.status === 'skipped' && outcome.reason === 'stores-loading') {
-        // The import is gated on the local highlights being read: it writes each
-        // item's whole set, so running early would overwrite what it can't see.
-        awaitingStores = true;
-        importNote = 'Bringing them in as soon as your highlights finish loading.';
+        importNote = 'Your highlights are still loading. Try again in a moment.';
       } else if (outcome.status === 'skipped' && outcome.reason === 'offline') {
-        importNote = 'Offline. Skyreader will bring them in once you’re back.';
-      } else {
-        importNote = 'Couldn’t reach Margin just now. Skyreader will try again later.';
+        importNote = 'Offline. Skyreader will sync once you’re back.';
       }
+      // A failure shows in the status line.
     } finally {
       importing = false;
     }
   }
 </script>
 
-<!-- Rendered before the scope check lands, switch disabled meanwhile, so the
-     bar doesn't pop in above the list and push it down. -->
-<div class="margin-sync" class:bar={variant === 'bar'}>
-  {#if variant === 'bar'}
-    <SettingToggle
-      label="Sync with Margin"
-      checked={preferences.marginHighlightImport}
-      disabled={!loaded || marginScopes === 'missing' || importing}
-      onchange={toggleImport}
-    >
-      {importNote ??
-        status ??
-        (marginSyncStore.lapsed
-          ? 'Off.'
-          : 'Off. Highlights you make in Margin can show up here too.')}
-    </SettingToggle>
-  {:else}
-    <SettingToggle
-      label="Sync highlights with Margin"
-      checked={preferences.marginHighlightImport}
-      disabled={!loaded || marginScopes === 'missing' || importing}
-      onchange={toggleImport}
-    >
-      Highlights you make in Margin join your library here, and edits or deletes there carry over.
-    </SettingToggle>
-  {/if}
-  {#if loaded && (marginScopes === 'missing' || marginSyncStore.lapsed)}
-    <p class="setting-description">
-      {marginSyncStore.lapsed
-        ? 'Syncing stopped: Margin access lapsed.'
-        : 'This needs permission to read and write your Margin notes.'}
+{#if visible}
+  <div class="margin-sync" class:bar={variant === 'bar'}>
+    {#if variant === 'settings'}
+      <p class="setting-label">Margin highlights</p>
+      <p class="setting-description">
+        Highlights you make in Margin show up here, and edits or deletes there carry over.
+      </p>
+    {/if}
+    <p class="setting-description status">
+      {#if variant === 'bar'}Margin:{/if}
+      {importNote ?? status}
       <button
         class="link-btn"
-        onclick={grantMarginAccess}
-        disabled={auth.grantingPermissions}
+        onclick={syncNow}
+        disabled={importing || marginSyncStore.syncing}
         type="button"
       >
-        Allow Margin access
+        Sync now
       </button>
     </p>
-  {:else if loaded && marginScopes === 'unknown' && preferences.marginHighlightImport}
-    <p class="setting-description">
-      {checkedOffline
-        ? 'Offline. Syncing picks up once you’re back.'
-        : 'Couldn’t check your Margin permissions just now.'}
-    </p>
-  {/if}
-  {#if variant === 'settings'}
-    {#if importNote}
-      <p class="setting-description">{importNote}</p>
-    {:else if status}
-      <p class="setting-description">{status}</p>
+    {#if writeAccessMissing}
+      <p class="setting-description">
+        Editing or deleting them here needs permission to write to your Margin notes. Until then,
+        those changes wait.
+        <button
+          class="link-btn"
+          onclick={grantMarginAccess}
+          disabled={auth.grantingPermissions}
+          type="button"
+        >
+          Allow Margin access
+        </button>
+      </p>
     {/if}
-  {/if}
-</div>
+  </div>
+{/if}
 
 <style>
   .margin-sync.bar {
     max-width: 1080px;
     margin: 0 auto;
     padding: 0.75rem 1.5rem 0;
+  }
+
+  .setting-label {
+    margin: 0;
+    font-weight: var(--weight-medium);
   }
 
   .setting-description {
@@ -227,8 +180,13 @@
     line-height: var(--leading-relaxed, 1.5);
   }
 
+  .bar .setting-description.status {
+    margin-top: 0;
+  }
+
   .link-btn {
     padding: 0;
+    margin-left: 0.25rem;
     background: none;
     border: none;
     color: var(--color-primary);
@@ -236,6 +194,11 @@
     font-weight: var(--weight-medium);
     cursor: pointer;
     text-decoration: underline;
+  }
+
+  .link-btn:disabled {
+    color: var(--color-text-secondary);
+    cursor: default;
   }
 
   @media (max-width: 640px) {

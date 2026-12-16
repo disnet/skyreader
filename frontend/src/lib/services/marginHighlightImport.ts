@@ -1,9 +1,8 @@
-import { api, ScopeUpgradeError } from '$lib/services/api';
+import { api } from '$lib/services/api';
 import { auth } from '$lib/stores/auth.svelte';
 import { marginSyncStore } from '$lib/stores/marginSync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
-import { preferences } from '$lib/stores/preferences.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { syncStore } from '$lib/stores/sync.svelte';
 import { syncQueue } from '$lib/services/sync-queue';
@@ -16,9 +15,11 @@ import {
   type MarginImportOutcome,
 } from '$lib/utils/marginHighlightImport';
 
-// Opt-in ingest of the reader's own Margin highlights, so the review deck covers
+// Ingest of the reader's own Margin highlights, so the review deck covers
 // everything they've highlighted across the Atmosphere and not only what they
-// highlighted in Skyreader.
+// highlighted in Skyreader. It runs for every reader: the notes are public, so
+// the read needs no permission. Writing back does (see the sync queue, which
+// holds Margin writes the session isn't allowed to make yet).
 //
 // Imported highlights carry `marginUri`/`marginRkey` exactly like one Skyreader
 // pushed out, which is what makes the lifecycle symmetric: re-polls dedup on the
@@ -50,11 +51,6 @@ export type { MarginImportOutcome };
 export async function maybeImportMarginHighlights(
   options: { force?: boolean } = {}
 ): Promise<MarginImportOutcome> {
-  if (!preferences.marginHighlightImport) {
-    // Nothing is being imported, so nothing is partial.
-    marginSyncStore.clearTruncated();
-    return { status: 'skipped', reason: 'disabled' };
-  }
   if (!syncStore.isOnline) return { status: 'skipped', reason: 'offline' };
 
   // The import unions against the highlights it can see and writes the result
@@ -100,9 +96,14 @@ export async function maybeImportMarginHighlights(
       const pendingBefore = await syncQueue.pendingMarginNoteHighlightIds();
       const listing = await api.listMarginHighlights();
       const { notes, truncated } = listing;
+      if (listing.writable !== undefined) marginSyncStore.setWritable(listing.writable);
 
+      // A note whose delete is still queued here is one the reader removed:
+      // importing it again would bring it back. Asked after the listing, so a
+      // delete queued while it was out counts.
+      const deleting = await syncQueue.pendingMarginNoteDeleteRkeys();
       const groups = planMarginHighlightImport(
-        notes,
+        notes.filter((note) => !deleting.has(note.rkey)),
         itemLabelsStore.allHighlights,
         savesStore.articles
       );
@@ -138,12 +139,12 @@ export async function maybeImportMarginHighlights(
       // the reader's change.
       const pending = await syncQueue.pendingMarginNoteHighlightIds();
       for (const id of pendingBefore) pending.add(id);
-      // Switched off (or signed out) while the listing was out: an import is
-      // harmless to finish, but removals are not something to do unasked.
-      const accountChanged = Boolean(
-        listing.did && auth.user?.did && listing.did !== auth.user.did
-      );
-      if (!preferences.marginHighlightImport || accountChanged) {
+      // Signed out, or into another account, while the listing was out: an
+      // import is harmless to finish, but removals are not something to do
+      // to an account the listing didn't come from.
+      const accountChanged =
+        !auth.user?.did || Boolean(listing.did && listing.did !== auth.user.did);
+      if (accountChanged) {
         return { status: 'imported', imported, updated: 0, removed: 0, unpublished: 0, truncated };
       }
       const changes = planMarginHighlightSync(
@@ -202,16 +203,6 @@ export async function maybeImportMarginHighlights(
       announceRemovals(removed, unpublished);
       return { status: 'imported', imported, updated, removed, unpublished, truncated };
     } catch (error) {
-      if (error instanceof ScopeUpgradeError) {
-        // The grant lapsed — stop asking until the user turns it back on, and
-        // say so, so the surface that asked doesn't call it a network blip.
-        // The api's scope-upgrade banner says so wherever the reader is (the
-        // poll runs app-wide); the sync line on /highlights and in Settings
-        // says what stopped.
-        preferences.setMarginHighlightImport(false);
-        marginSyncStore.markLapsed();
-        return { status: 'scope-expired' };
-      }
       console.error('Failed to import Margin highlights:', error);
       // Let the next surface retry rather than sitting out the whole interval.
       lastPollAt = 0;
@@ -221,7 +212,6 @@ export async function maybeImportMarginHighlights(
     }
   })();
   void inFlight.then((outcome) => {
-    if (outcome.status === 'scope-expired') return;
     marginSyncStore.finished(did, outcome.status === 'imported' ? outcome : null, {
       failed: outcome.status === 'failed',
     });

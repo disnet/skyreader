@@ -2518,6 +2518,8 @@ class ApiClient {
     rkeys?: string[];
     did?: string;
     listedAt?: number;
+    /** Whether the session may write to Margin (edits and deletes made here). */
+    writable?: boolean;
   }> {
     return this.fetch('/api/integrations/margin/highlights');
   }

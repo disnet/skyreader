@@ -71,7 +71,11 @@ const api = {
   saveFromUrl: vi.fn(),
 };
 class RateLimitError extends Error {}
-vi.mock('./api', () => ({ api, ApiError, RateLimitError }));
+class ScopeUpgradeError extends Error {}
+vi.mock('$lib/stores/marginSync.svelte', () => ({
+  marginSyncStore: { writable: null, setWritable: vi.fn() },
+}));
+vi.mock('./api', () => ({ api, ApiError, RateLimitError, ScopeUpgradeError }));
 
 const { syncQueue } = await import('./sync-queue');
 

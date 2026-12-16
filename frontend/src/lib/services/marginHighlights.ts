@@ -5,6 +5,7 @@ import { syncStore } from '$lib/stores/sync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
+import { marginSyncStore } from '$lib/stores/marginSync.svelte';
 import type { Highlight } from '$lib/types';
 
 // Shared Margin (at.margin.note) sync for highlights. Used both by the in-reader
@@ -228,7 +229,10 @@ export async function removeHighlightFromMargin(
   try {
     await api.deleteMarginNote(highlight.marginRkey);
   } catch (err) {
-    console.error('Failed to delete Margin note, queueing:', err);
+    // Without the Margin grant the api has already asked for it; the delete
+    // waits in the queue until it's given.
+    if (err instanceof ScopeUpgradeError) marginSyncStore.setWritable(false);
+    else console.error('Failed to delete Margin note, queueing:', err);
     const retryAt = rateLimitRetryAt(err);
     await syncQueue.enqueue(
       'delete',
@@ -293,7 +297,9 @@ export async function updateHighlightNoteOnMargin(
       await unlinkDeletedMarginNote(itemKey, highlight.id, highlight.marginRkey);
       return true;
     }
-    console.error('Failed to update Margin note, queueing:', err);
+    // As for a delete: asked for already, and held in the queue until granted.
+    if (err instanceof ScopeUpgradeError) marginSyncStore.setWritable(false);
+    else console.error('Failed to update Margin note, queueing:', err);
     const retryAt = rateLimitRetryAt(err);
     await syncQueue.enqueue(
       'update',

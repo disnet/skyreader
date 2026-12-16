@@ -47,7 +47,11 @@ vi.mock('./db', () => ({
 }));
 
 const api = { saveFromUrl: vi.fn(), updateSaved: vi.fn() };
-vi.mock('./api', () => ({ api }));
+class ScopeUpgradeError extends Error {}
+vi.mock('$lib/stores/marginSync.svelte', () => ({
+  marginSyncStore: { writable: null, setWritable: vi.fn() },
+}));
+vi.mock('./api', () => ({ api, ScopeUpgradeError }));
 
 const { syncQueue } = await import('./sync-queue');
 

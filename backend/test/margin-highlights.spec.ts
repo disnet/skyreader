@@ -193,11 +193,19 @@ describe('GET /api/integrations/margin/highlights', () => {
   beforeEach(() => reset());
   afterEach(() => vi.restoreAllMocks());
 
-  it('403s without the margin scopes', async () => {
+  it('lists without the margin scopes, and says writes need them', async () => {
     await reset(GRANULAR_SCOPES);
+    mockRecords([highlightNote('one', 'https://example.com/a')]);
     const res = await call();
-    expect(res.status).toBe(403);
-    expect(res.body.error).toBe('scope_upgrade_required');
+    expect(res.status).toBe(200);
+    expect(res.body.notes).toHaveLength(1);
+    expect(res.body.writable).toBe(false);
+  });
+
+  it('says writes can go through when the session holds the margin scopes', async () => {
+    mockRecords([]);
+    const res = await call();
+    expect(res.body.writable).toBe(true);
   });
 
   it('returns highlighting notes and drops everything else', async () => {

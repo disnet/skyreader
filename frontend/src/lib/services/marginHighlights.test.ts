@@ -48,6 +48,9 @@ const itemLabelsStore = {
 vi.mock('$lib/stores/itemLabels.svelte', () => ({ itemLabelsStore }));
 
 vi.mock('$lib/services/db', () => ({ db: {} }));
+vi.mock('$lib/stores/marginSync.svelte', () => ({
+  marginSyncStore: { writable: null, setWritable: vi.fn() },
+}));
 
 const {
   setHighlightsMarginVisibility,

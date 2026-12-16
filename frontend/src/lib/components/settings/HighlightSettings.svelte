@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Highlight preferences: how big a review deck is, and whether Skyreader
-  // syncs the reader's own Margin highlights (MarginSyncControl, which the top
-  // of /highlights shares).
+  // Highlight preferences: how big a review deck is, and how the sync of the
+  // reader's own Margin highlights is doing (MarginSyncControl, which the top of
+  // /highlights shares).
   import {
     HIGHLIGHT_REVIEW_COUNT_OPTIONS,
     preferences,
@@ -11,12 +11,12 @@
 
   interface Props {
     returnUrl?: string;
-    /** Fired when switching the sync on actually brought highlights in, so a
-        host showing those highlights (the review deck) can react. */
+    /** Fired when "Sync now" brought highlights in, so a host showing those
+        highlights (the review deck) can react. */
     onImported?: (imported: number) => void;
     /**
      * Deck size only makes sense where the deck is: "5" means something when
-     * you can see it. `/settings` renders the Margin toggle alone, because that
+     * you can see it. `/settings` renders the Margin sync alone, because that
      * one has to be reachable *before* there's a deck to configure — a reader
      * with a Margin library and no Skyreader highlights has no Review entry in
      * the nav at all, so the deck's own gear can't be its only home.
