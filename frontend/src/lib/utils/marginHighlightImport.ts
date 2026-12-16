@@ -23,22 +23,41 @@ function groupItemType(save: SaveRef | undefined): ItemLabelType {
   return save ? savedItemLabelType(save) : 'article';
 }
 
-/**
- * The key a note's matched save goes by. A save backed by a Semble or Margin
- * collection has no record uri on the server, and a link save no guid, so a
- * match carrying neither falls back to the rkey, which every save has (older
- * backends sent none).
- */
-function noteMatchKey(note: MarginHighlightNote): string | null {
-  return note.match?.itemGuid || note.match?.uri || note.match?.rkey || null;
-}
-
 /** The save a server-side match points at, if the client still holds it. */
 function findSave(matchKey: string | null, saves: SaveRef[]): SaveRef | undefined {
   if (!matchKey) return undefined;
   return saves.find(
     (item) => item.itemGuid === matchKey || item.uri === matchKey || item.rkey === matchKey
   );
+}
+
+/**
+ * Where a matched note's highlight lives: the key and the save, or null when
+ * there's no match to use.
+ *
+ * A save backed by a Semble or Margin collection has no record uri on the
+ * server, and a link save no guid, so the match may name the save by its rkey
+ * alone (older backends sent no rkey). That rkey is used only for a save this
+ * device holds, and the highlight is filed under the rkey itself: every device
+ * reads a save's rkey as one of its keys, while the uri such a save goes by
+ * here can differ between devices. A save not here yet leaves the note on its
+ * URL, and the next poll after the saves load moves it.
+ */
+function matchedHome(
+  note: MarginHighlightNote,
+  saves: SaveRef[]
+): { key: string; save: SaveRef | undefined } | null {
+  const match = note.match;
+  const named = match?.itemGuid || match?.uri || null;
+  if (named) {
+    return {
+      key: resolveHighlightAliases(named, saves).canonicalKey,
+      save: findSave(named, saves),
+    };
+  }
+  if (!match?.rkey) return null;
+  const save = findSave(match.rkey, saves);
+  return save ? { key: match.rkey, save } : null;
 }
 
 /** One item's worth of new highlights — written as a single union write. */
@@ -141,11 +160,9 @@ export function planMarginHighlightImport(
     // A duplicate rkey inside one poll would otherwise import twice.
     knownRkeys.add(note.rkey);
 
-    const matchKey = noteMatchKey(note);
-    const save = findSave(matchKey, saves);
-    const itemKey = matchKey
-      ? resolveHighlightAliases(matchKey, saves).canonicalKey
-      : note.urlNormalized;
+    const home = matchedHome(note, saves);
+    const save = home?.save;
+    const itemKey = home ? home.key : note.urlNormalized;
 
     const createdAt = note.createdAt ? Date.parse(note.createdAt) : NaN;
     const highlight: Highlight = {
@@ -201,15 +218,20 @@ export function planMarginHighlightRekeys(
 
   const groups = new Map<string, MarginRekeyGroup>();
   for (const note of notes) {
-    const matchKey = noteMatchKey(note);
-    if (!matchKey) continue;
+    const home = matchedHome(note, saves);
+    if (!home) continue;
     const local = byRkey.get(note.rkey);
     if (!local) continue;
 
-    const to = resolveHighlightAliases(matchKey, saves).canonicalKey;
-    // Resolve the current key too: a highlight sitting on the save's record uri
-    // when `to` is that save's guid is already home, and moving it would be churn.
-    if (resolveHighlightAliases(local.itemKey, saves).canonicalKey === to) continue;
+    const to = home.key;
+    // Resolve both keys: a highlight sitting on the save's record uri when `to`
+    // is that save's guid (or rkey) is already home, and moving it would be churn.
+    if (
+      resolveHighlightAliases(local.itemKey, saves).canonicalKey ===
+      resolveHighlightAliases(to, saves).canonicalKey
+    ) {
+      continue;
+    }
 
     const key = `${local.itemKey} -> ${to}`;
     const group = groups.get(key);
@@ -218,7 +240,7 @@ export function planMarginHighlightRekeys(
       groups.set(key, {
         from: local.itemKey,
         to,
-        itemType: groupItemType(findSave(matchKey, saves)),
+        itemType: groupItemType(home.save),
         highlights: [local.highlight],
       });
     }

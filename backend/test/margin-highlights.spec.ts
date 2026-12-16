@@ -280,6 +280,7 @@ describe('GET /api/integrations/margin/highlights', () => {
 
     const res = await call();
     expect(res.body.notes[0].match?.uri).toBe(`at://${DID}/app.skyreader.feed.saved/save2`);
+    expect(res.body.notes[0].match?.rkey).toBe('save2');
   });
 
   it('narrows the un-keyed read by host without dropping same-host matches', async () => {

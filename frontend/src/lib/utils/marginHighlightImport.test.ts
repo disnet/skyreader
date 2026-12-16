@@ -80,7 +80,20 @@ describe('planMarginHighlightImport', () => {
       [{ itemGuid: undefined, uri: card, rkey: 'r1' }],
       makeId
     );
-    expect(groups[0].itemKey).toBe(card);
+    // Filed under the rkey: every device reads a save's rkey as one of its keys,
+    // while the uri such a save goes by can differ between devices.
+    expect(groups[0].itemKey).toBe('r1');
+    expect(groups[0].itemType).toBe('saved');
+  });
+
+  it("leaves a note on its URL while the save it names by rkey isn't here yet", () => {
+    const groups = planMarginHighlightImport(
+      [note({ match: { itemGuid: null, uri: null, rkey: 'r1' } })],
+      [],
+      [],
+      makeId
+    );
+    expect(groups[0].itemKey).toBe('https://example.com/post');
   });
 
   it('falls back to the record uri when the save has no guid', () => {
@@ -230,7 +243,28 @@ describe('planMarginHighlightRekeys', () => {
       [{ itemGuid: undefined, uri: card, rkey: 'r1' }]
     );
     expect(rekeys).toHaveLength(1);
-    expect(rekeys[0].to).toBe(card);
+    expect(rekeys[0].to).toBe('r1');
+  });
+
+  it("doesn't move one onto a save named by rkey that isn't here yet", () => {
+    expect(
+      planMarginHighlightRekeys(
+        [note({ match: { itemGuid: null, uri: null, rkey: 'r1' } })],
+        [stranded()],
+        saves
+      )
+    ).toEqual([]);
+  });
+
+  it('leaves one already on the backed save under another of its keys', () => {
+    const card = 'at://did:plc:me/network.cosmik.card/c1';
+    expect(
+      planMarginHighlightRekeys(
+        [note({ match: { itemGuid: null, uri: null, rkey: 'r1' } })],
+        [stranded('rk1', card)],
+        [{ itemGuid: undefined, uri: card, rkey: 'r1' }]
+      )
+    ).toEqual([]);
   });
 
   it('types the destination group by the save it is moving onto', () => {
