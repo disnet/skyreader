@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atUriCandidates, embeddedAtUri, isLinkLike } from './fromUrl';
+import { atUriCandidates, embeddedAtUri, isLinkLike, normalizeLink } from './fromUrl';
 
 describe('atUriCandidates', () => {
   it('passes an at:// URI through', () => {
@@ -38,7 +38,6 @@ describe('atUriCandidates', () => {
     // A Tangled issue or file page isn't the repo.
     expect(atUriCandidates('https://tangled.org/@alice.test/epsilon/issues/3')).toEqual([]);
     expect(atUriCandidates('https://whtwnd.com/about/team')).toEqual([]);
-    expect(atUriCandidates('https://bsky.app/profile/alice.test')).toEqual([]);
     expect(atUriCandidates('not a link')).toEqual([]);
     expect(atUriCandidates('ftp://example.com/x')).toEqual([]);
   });
@@ -60,5 +59,53 @@ describe('isLinkLike', () => {
     expect(isLinkLike('see https://example.com')).toBe(false);
     expect(isLinkLike('javascript:alert(1)')).toBe(false);
     expect(isLinkLike('')).toBe(false);
+  });
+
+  it('takes a bare address only when it plainly is one', () => {
+    for (const s of ['www.example.com', 'example.com/page', 'example.com?q=1', 'example.com:8080', 'bsky.app/profile/a.test/post/3k']) {
+      expect(isLinkLike(s), s).toBe(true);
+    }
+    for (const s of ['example.com', 'README.md', 'Node.js', 'console.log', 'Mr.Smith']) {
+      expect(isLinkLike(s), s).toBe(false);
+    }
+  });
+});
+
+describe('normalizeLink', () => {
+  it('assumes https for a bare address', () => {
+    expect(normalizeLink('example.com')).toBe('https://example.com/');
+    expect(normalizeLink(' www.example.com/a/b?c=1#d ')).toBe('https://www.example.com/a/b?c=1#d');
+    expect(normalizeLink('bsky.app/profile/alice.test/post/3abc')).toBe('https://bsky.app/profile/alice.test/post/3abc');
+    expect(normalizeLink('//example.com/x')).toBe('https://example.com/x');
+    expect(normalizeLink('example.com:8080/x')).toBe('https://example.com:8080/x');
+    expect(normalizeLink('<example.com>')).toBe('https://example.com/');
+  });
+
+  it('keeps an explicit scheme and at:// URIs as they are', () => {
+    expect(normalizeLink('http://example.com/a')).toBe('http://example.com/a');
+    expect(normalizeLink('HTTPS://Example.com/A')).toBe('HTTPS://Example.com/A');
+    expect(normalizeLink('<https://example.com/a>')).toBe('https://example.com/a');
+    expect(normalizeLink('at://did:plc:a/app.bsky.feed.post/3k')).toBe('at://did:plc:a/app.bsky.feed.post/3k');
+  });
+
+  it('turns down what only looks a bit like an address', () => {
+    for (const s of ['e.g.', 'i.e.', '3.14', '1.2.3.4', 'localhost', 'hello', 'a@b.com', '@alice', '@3.14', 'DID:PLC:EWVI7NXZYOUN6ZHXRHS64OIZ', 'mailto:a@b.com', 'javascript:alert(1)', 'ftp://example.com', 'example.com.', 'see example.com', '']) {
+      expect(normalizeLink(s), s).toBeNull();
+    }
+  });
+});
+
+describe('profiles', () => {
+  it('reads @handles and DIDs as Bluesky profiles', () => {
+    expect(normalizeLink('@Alice.bsky.social')).toBe('at://alice.bsky.social/app.bsky.actor.profile/self');
+    expect(normalizeLink('did:plc:ewvi7nxzyoun6zhxrhs64oiz')).toBe('at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/app.bsky.actor.profile/self');
+    expect(isLinkLike('@alice.bsky.social')).toBe(true);
+    // Without the @ it's the handle's own website.
+    expect(normalizeLink('alice.bsky.social')).toBe('https://alice.bsky.social/');
+  });
+
+  it('reads a Bluesky profile link', () => {
+    expect(atUriCandidates('https://bsky.app/profile/alice.test')).toEqual(['at://alice.test/app.bsky.actor.profile/self']);
+    expect(atUriCandidates('https://bsky.app/profile/did:plc:abc')).toEqual(['at://did:plc:abc/app.bsky.actor.profile/self']);
   });
 });

@@ -5,10 +5,11 @@
  */
 
 import { getPublicRecord, resolveHandle } from '../atproto/identity';
-import { atUriCandidates, isLinkLike } from '../atproto/fromUrl';
+import { atUriCandidates, normalizeLink, unwrapLink } from '../atproto/fromUrl';
 import { atUri, parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import type { Payload } from '../canvas/insert';
 import { LINK_MAX } from '../canvas/model';
+import { BSKY_PROFILE } from '../nsid';
 import { seedLink } from '../canvas/resolve.svelte';
 import { fetchLinkMeta } from './unfurl';
 
@@ -18,6 +19,8 @@ async function findRecord(uri: string): Promise<{ uri: string; cid?: string } | 
   if (!p) return null;
   try {
     const did = await resolveHandle(p.repo);
+    // A profile card reads the appview, which knows accounts that never wrote a profile record.
+    if (p.collection === BSKY_PROFILE) return { uri: atUri(did, p.collection, p.rkey) };
     const rec = await getPublicRecord(atUri(did, p.collection, p.rkey));
     return { uri: atUri(did, p.collection, p.rkey), cid: rec.cid };
   } catch {
@@ -36,9 +39,10 @@ export function tidyUrl(input: string): string {
 }
 
 export async function payloadFromInput(input: string): Promise<Payload> {
-  const text = input.trim();
-  if (parseSpaceRecordUri(text)) return { kind: 'space', uri: text };
-  if (!isLinkLike(text)) throw new Error('Paste a web link or an at:// address.');
+  const raw = unwrapLink(input);
+  if (parseSpaceRecordUri(raw)) return { kind: 'space', uri: raw };
+  const text = normalizeLink(input);
+  if (!text) throw new Error('That doesn’t look like a web address or an at:// link.');
 
   for (const candidate of atUriCandidates(text)) {
     const rec = await findRecord(candidate);

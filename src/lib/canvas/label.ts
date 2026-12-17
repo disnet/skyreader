@@ -11,13 +11,14 @@ import { recordGlance } from '../sources/generic';
 import { board } from './store.svelte';
 import { linkPreview, resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'popfeed' | 'event' | 'link' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'popfeed' | 'event' | 'link' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
   group: 'group',
   canvas: 'canvas',
   post: 'bluesky',
+  profile: 'bluesky',
   card: 'semble',
   collection: 'semble',
   save: 'skyreader',
@@ -52,6 +53,8 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
   switch (v.type) {
     case 'post':
       return { kind: 'post', title: v.post.text || v.post.external?.title || '(no text)', sub: `@${v.post.author.handle}` };
+    case 'profile':
+      return { kind: 'profile', title: v.profile.displayName || `@${v.profile.handle}`, sub: `Bluesky · @${v.profile.handle}` };
     case 'card':
       return {
         kind: 'card',

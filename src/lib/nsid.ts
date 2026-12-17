@@ -13,6 +13,7 @@ export const CANVAS_SPACE_KEY = 'self';
 
 // Bluesky
 export const BSKY_POST = 'app.bsky.feed.post';
+export const BSKY_PROFILE = 'app.bsky.actor.profile';
 
 // Semble (cosmik.network)
 export const SEMBLE_CARD = 'network.cosmik.card';

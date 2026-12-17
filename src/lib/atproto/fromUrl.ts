@@ -6,7 +6,7 @@
  * before it's used, and a link that matches none becomes a plain link card.
  */
 
-import { BSKY_POST, CALENDAR_EVENT, TANGLED_DECLARATION, TANGLED_REPO, WHTWND_ENTRY } from '../nsid';
+import { BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, TANGLED_DECLARATION, TANGLED_REPO, WHTWND_ENTRY } from '../nsid';
 import { atUri, parseAtUri } from './uri';
 
 /**
@@ -60,6 +60,9 @@ export function atUriCandidates(input: string): string[] {
     const collection = { post: BSKY_POST, feed: 'app.bsky.feed.generator', lists: 'app.bsky.graph.list' }[kind];
     if (collection) return [atUri(actor, collection, rkey)];
   }
+  if (BSKY_HOSTS.has(host) && parts[0] === 'profile' && parts.length === 2 && isActor(parts[1])) {
+    return [atUri(parts[1], BSKY_PROFILE, 'self')];
+  }
   if (BSKY_HOSTS.has(host) && parts[0] === 'starter-pack' && parts.length >= 3) {
     return [atUri(parts[1], 'app.bsky.graph.starterpack', parts[2])];
   }
@@ -100,15 +103,64 @@ function safeDecode(s: string): string {
   }
 }
 
-/** Whether text looks like something to add as a link or record: an at:// URI or a web address. */
-export function isLinkLike(input: string): boolean {
-  const text = input.trim();
-  if (!text || /\s/.test(text)) return false;
-  if (parseAtUri(text)) return true;
+/**
+ * Someone's Bluesky profile record, from "@alice.bsky.social" or a bare DID.
+ * The leading @ is what says a handle is meant rather than the handle's own site.
+ */
+function profileFor(text: string): string | null {
+  const handle = /^@([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:[a-z]{2,63}|xn--[a-z0-9-]+))$/i.exec(text)?.[1];
+  if (handle) return atUri(handle.toLowerCase(), BSKY_PROFILE, 'self');
+  if (/^did:(plc:[a-z2-7]{24}|web:[a-z0-9.%-]+)$/.test(text)) return atUri(text, BSKY_PROFILE, 'self');
+  return null;
+}
+
+/**
+ * What was typed or pasted, as an address to add: an at:// URI, or a web
+ * link with its scheme. A bare address ("example.com/page", "www.example.com",
+ * "//example.com") is taken to be https, and "@handle" or a DID is that
+ * person's Bluesky profile. Null when it isn't an address at all.
+ */
+export function normalizeLink(input: string): string | null {
+  const text = unwrapLink(input);
+  if (!text || /\s/.test(text)) return null;
+  if (parseAtUri(text)) return text;
+  const profile = profileFor(text);
+  if (profile) return profile;
+  if (text.startsWith('@')) return null;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  let u: URL;
   try {
-    const u = new URL(text);
-    return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname;
+    u = new URL(hasScheme ? text : `https://${text.replace(/^\/\//, '')}`);
   } catch {
-    return false;
+    return null;
   }
+  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname) return null;
+  if (!hasScheme) {
+    // Guessed: it must read as a public host name (a dot and a real-looking
+    // top-level domain), not "e.g." or "3.14", and not an email address.
+    if (u.username || u.password) return null;
+    const labels = u.hostname.split('.');
+    const tld = labels[labels.length - 1];
+    if (labels.length < 2 || labels.some((l) => !l) || !/^([a-z]{2,63}|xn--[a-z0-9-]+)$/i.test(tld)) return null;
+  }
+  return hasScheme ? text : u.href;
+}
+
+/** Trimmed, and unwrapped from the <...> that links copied from markdown or mail can come in. */
+export function unwrapLink(input: string): string {
+  return input.trim().replace(/^<(.*)>$/s, '$1').trim();
+}
+
+/**
+ * Whether pasted or dropped text is plainly a link or record: an at:// URI or
+ * a web address. Unlike the Link box, where whatever's typed is meant as a
+ * link, a bare "README.md" or "Node.js" here is more likely prose, so a bare
+ * address only counts with "www." or a path, query or port.
+ */
+export function isLinkLike(input: string): boolean {
+  const link = normalizeLink(input);
+  if (!link) return false;
+  const text = unwrapLink(input);
+  if (link === text || link.startsWith('at://')) return true;
+  return /^www\./i.test(text) || /[/?#:]/.test(text.replace(/^\/\//, ''));
 }

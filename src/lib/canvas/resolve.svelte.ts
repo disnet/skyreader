@@ -28,10 +28,11 @@ import {
   TANGLED_COLLECTIONS,
   WHTWND_ENTRY,
 } from '../nsid';
+import { BSKY_PROFILE } from '../nsid';
 import { summarizeBook, type BookSummary, type BookValue } from '../sources/bookhive';
 import { fetchArticleBody, getArticle, type ArticleSummary } from '../sources/longform';
 import type { Block } from '../sources/articleBody';
-import { canonicalPostUri, getPost, type PostSummary } from '../sources/bluesky';
+import { canonicalPostUri, getPost, getProfile, type PostSummary, type ProfileSummary } from '../sources/bluesky';
 import {
   summarizeList,
   summarizeListItem,
@@ -61,6 +62,7 @@ import {
 
 export type View =
   | { type: 'post'; post: PostSummary }
+  | { type: 'profile'; profile: ProfileSummary }
   | { type: 'card'; card: CardSummary }
   | { type: 'collection'; name: string; description?: string }
   | { type: 'save'; save: SavedValue }
@@ -286,6 +288,8 @@ async function load(uri: string): Promise<View> {
       if (!post) throw new Error('Post not found (deleted?)');
       return { type: 'post', post };
     }
+    case BSKY_PROFILE:
+      return { type: 'profile', profile: await getProfile(at.repo) };
     case SEMBLE_CARD: {
       const rec = await getPublicRecord<SembleCardValue>(uri);
       return { type: 'card', card: summarizeCard(rec) };

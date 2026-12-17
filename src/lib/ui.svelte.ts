@@ -1,9 +1,9 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
-import { freeSpot, insertPayload } from './canvas/insert';
+import { cardFor, freeSpot, insertPayload } from './canvas/insert';
 import { payloadFromInput } from './links/fromInput';
-import { note, type CanvasNode } from './canvas/model';
-import { addNode, applyLayout, board, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
+import { note, NOTE, type CanvasNode } from './canvas/model';
+import { addNode, applyLayout, board, findNode, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
 import { planTidy, tidyTarget } from './canvas/tidy';
 import { viewCenter } from './canvas/view.svelte';
 import { liftSelection, newCanvasInside } from './canvas/nested.svelte';
@@ -175,6 +175,39 @@ export async function addLink(text: string, at?: { x: number; y: number }): Prom
     ui.linkError = err instanceof Error ? err.message : String(err);
     linkErrorTimer = setTimeout(() => (ui.linkError = null), 6000);
     throw err;
+  } finally {
+    ui.linksPending--;
+  }
+}
+
+/**
+ * Turn a note that holds just a link into the card for it (the record it is,
+ * or a link card), in the same place. One undoable change; failures show in
+ * `ui.linkError` like any other link.
+ */
+export async function noteToCard(id: string): Promise<void> {
+  const before = findNode(id);
+  if (!before || before.content.$type !== NOTE) return;
+  const text = before.content.text;
+  const rkey = board.rkey;
+  ui.linksPending++;
+  ui.linkError = null;
+  clearTimeout(linkErrorTimer);
+  try {
+    const payload = await payloadFromInput(text);
+    if (payload.kind === 'collection') return;
+    const n = findNode(id);
+    // Edited, being edited, deleted or another canvas meanwhile: leave it be.
+    if (board.rkey !== rkey || !n || n.content.$type !== NOTE || n.content.text !== text || ui.editing === id) return;
+    const { content, size } = cardFor(payload);
+    // Yellow is just what a new note starts as; a color picked on purpose stays.
+    updateNode(id, { content, ...size, color: n.color === 'yellow' ? undefined : n.color });
+    board.selected = [id];
+    // The button that asked for this is gone with the note; the keys go back to the canvas.
+    focusCanvas();
+  } catch (err) {
+    ui.linkError = err instanceof Error ? err.message : String(err);
+    linkErrorTimer = setTimeout(() => (ui.linkError = null), 6000);
   } finally {
     ui.linksPending--;
   }

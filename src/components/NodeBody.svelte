@@ -12,6 +12,8 @@
   import { findPassage } from '../lib/sources/passage';
   import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
+  import { isLinkLike } from '../lib/atproto/fromUrl';
+  import { noteToCard, ui } from '../lib/ui.svelte';
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
@@ -227,6 +229,19 @@
     ></textarea>
   {:else}
     <div class="note">{node.content.text || 'Double-click to write'}</div>
+    {#if isLinkLike(node.content.text)}
+      <button
+        class="to-card"
+        disabled={ui.linksPending > 0}
+        title="Replace this note with a card for the link"
+        onpointerdown={(e) => e.stopPropagation()}
+        ondblclick={(e) => e.stopPropagation()}
+        onclick={(e) => {
+          e.stopPropagation();
+          noteToCard(node.id);
+        }}>{ui.linksPending > 0 ? 'Adding…' : 'Make link card'}</button
+      >
+    {/if}
   {/if}
 {:else if node.content.$type === GROUP}
   <div class="group-title">
@@ -292,6 +307,19 @@
       {#if v.post.quote}
         <blockquote><span class="muted">@{v.post.quote.handle}</span> {v.post.quote.text}</blockquote>
       {/if}
+    </article>
+  {:else if v.type === 'profile'}
+    <article class="pad profile">
+      <header>
+        {#if v.profile.avatar}<img class="avatar big" src={v.profile.avatar} alt="" draggable="false" />{/if}
+        <div class="who">
+          <a class="name" href={v.profile.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
+            >{v.profile.displayName || v.profile.handle}</a
+          >
+          <span class="muted">@{v.profile.handle}{v.profile.followersCount != null ? ` · ${v.profile.followersCount.toLocaleString()} followers` : ''}</span>
+        </div>
+      </header>
+      {#if v.profile.description}<p class="text">{v.profile.description}</p>{/if}
     </article>
   {:else if v.type === 'card'}
     <article class="pad card">
@@ -559,6 +587,22 @@
     height: 100%;
     box-sizing: border-box;
   }
+  .to-card {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .to-card:hover {
+    color: var(--accent);
+  }
   .note-edit {
     width: 100%;
     height: 100%;
@@ -592,6 +636,26 @@
   .name {
     font-weight: 600;
     font-size: 13px;
+  }
+  .profile header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .avatar.big {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+  .who {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .who .name {
+    font-size: 15px;
+    color: inherit;
+    text-decoration: none;
   }
   .when {
     margin-left: auto;

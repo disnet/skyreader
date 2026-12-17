@@ -78,8 +78,12 @@
     <input
       bind:this={linkInput}
       bind:value={linkText}
-      placeholder="Paste a link or at:// address"
+      placeholder="example.com, a Bluesky post, or an at:// address"
       aria-label="Link or at:// address"
+      inputmode="url"
+      autocapitalize="off"
+      autocomplete="off"
+      spellcheck="false"
       onkeydown={(e) => {
         if (e.key === 'Escape') {
           ui.addLinkOpen = false;

@@ -3,7 +3,8 @@
   import { CANVAS_REF, GROUP, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import { enterCanvas } from '../lib/canvas/nested.svelte';
   import { board, bringToFront, dragGroup, findNode, removeNodes, sendToBack, updateNode } from '../lib/canvas/store.svelte';
-  import { canTidy, focusCanvas, makeCanvas, makeGroup, tidySelection, ui } from '../lib/ui.svelte';
+  import { canTidy, focusCanvas, makeCanvas, makeGroup, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
+  import { isLinkLike } from '../lib/atproto/fromUrl';
   import { COLORS, SWATCH } from '../lib/canvas/colors';
 
   let {
@@ -128,6 +129,12 @@
     <button role="menuitem" class="menu-item" onclick={run(() => (ui.editing = single.id))}>
       <Icon name="note" size={15} /><span class="grow">Edit text</span><kbd>↵</kbd>
     </button>
+    {#if isLinkLike(single.content.text)}
+      {@const id = single.id}
+      <button role="menuitem" class="menu-item" onclick={run(() => noteToCard(id))}>
+        <Icon name="link" size={15} /><span class="grow">Make link card</span>
+      </button>
+    {/if}
   {:else if isGroup && single}
     <button role="menuitem" class="menu-item" onclick={run(() => (ui.editing = single.id))}>
       <Icon name="note" size={15} /><span class="grow">Rename</span><kbd>↵</kbd>

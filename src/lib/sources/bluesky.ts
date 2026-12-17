@@ -35,6 +35,37 @@ async function appview<T>(method: string, params: URLSearchParams): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface ProfileSummary {
+  did: string;
+  handle: string;
+  displayName?: string;
+  description?: string;
+  avatar?: string;
+  followersCount?: number;
+  url: string;
+}
+
+/** Someone's Bluesky profile, from the public appview. Actor is a handle or DID. */
+export async function getProfile(actor: string): Promise<ProfileSummary> {
+  const p = await appview<{
+    did: string;
+    handle: string;
+    displayName?: string;
+    description?: string;
+    avatar?: string;
+    followersCount?: number;
+  }>('app.bsky.actor.getProfile', new URLSearchParams({ actor }));
+  return {
+    did: p.did,
+    handle: p.handle,
+    displayName: p.displayName?.trim() || undefined,
+    description: p.description?.trim() || undefined,
+    avatar: p.avatar,
+    followersCount: p.followersCount,
+    url: `https://bsky.app/profile/${p.handle === 'handle.invalid' ? p.did : p.handle}`,
+  };
+}
+
 export function postWebUrl(uri: string, handle?: string): string {
   const p = parseAtUri(uri);
   if (!p) return 'https://bsky.app';

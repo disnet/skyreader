@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BOOKHIVE_BOOK, BSKY_POST, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_REVIEW, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
+import { BOOKHIVE_BOOK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_REVIEW, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
 import { gridLayout, isFrame, link, LINK, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
 import { peekLink } from './resolve.svelte';
 import { addNodes, board, updateNode } from './store.svelte';
@@ -39,6 +39,8 @@ export function sizeFor(uri: string): { w: number; h: number } {
       return { w: 320, h: 340 };
     case CALENDAR_EVENT:
       return { w: 280, h: 200 };
+    case BSKY_PROFILE:
+      return { w: 280, h: 150 };
     case POPFEED_REVIEW:
       // A poster beside the title and stars, with the review below.
       return { w: 300, h: 220 };
@@ -110,15 +112,16 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
     for (const id of ids.slice(1)) updateNode(id, { parent: ids[0] });
     return ids;
   }
-  if (payload.kind === 'link') {
-    const size = linkSize(payload.url);
-    const spot = opts.exact ? at : freeSpot(at, size, existing);
-    return addNodes([{ content: link(payload.url), ...spot, ...size }]);
-  }
-  const content = payload.kind === 'space' ? spaceRecordRef(payload.uri) : recordRef(payload.uri, payload.cid);
-  const size = sizeFor(payload.uri);
+  const { content, size } = cardFor(payload);
   const spot = opts.exact ? at : freeSpot(at, size, existing);
   return addNodes([{ content, ...spot, ...size }]);
+}
+
+/** The one card a link, record or space record makes, and its size. */
+export function cardFor(payload: Exclude<Payload, { kind: 'collection' }>): { content: NodeContent; size: { w: number; h: number } } {
+  if (payload.kind === 'link') return { content: link(payload.url), size: linkSize(payload.url) };
+  const content = payload.kind === 'space' ? spaceRecordRef(payload.uri) : recordRef(payload.uri, payload.cid);
+  return { content, size: sizeFor(payload.uri) };
 }
 
 /** Whether a record is already somewhere on the canvas, for marking it in the importer. */
