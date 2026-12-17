@@ -1913,7 +1913,9 @@
     const body = readerBodyEl;
     void sanitizedContent;
     if (!body) return;
-    markSavedLinks(body, itemUrl, (u) => savesStore.isSaved(u));
+    const changed = markSavedLinks(body, itemUrl, (u) => savesStore.isSaved(u));
+    // A mark can rewrap a line, and the pager doesn't watch attributes.
+    if (changed && paged) untrack(() => pagedController?.recalc());
   });
 
   // Room beside the paged spread, measured by PagedView.
@@ -3724,18 +3726,24 @@
   /* A link to a page already saved: a small bookmark after it, in the link's
      own color, so it reads as part of the link and not as a new control. */
   .reader-body :global(a[data-saved-link]::after) {
-    content: '';
-    display: inline-block;
-    width: 0.62em;
-    height: 0.78em;
-    margin-left: 0.18em;
-    vertical-align: -0.04em;
+    /* A word joiner, inline, so the mark never wraps away from the link's last
+       word; it's drawn in the padding. The alt text tells a screen reader. */
+    content: '\2060';
+    content: '\2060' / 'saved';
+    padding-left: 0.8em;
     background-color: currentColor;
     opacity: 0.75;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 3 14 18'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+      right center / 0.62em 0.78em no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 3 14 18'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+      right center / 0.62em 0.78em no-repeat;
+  }
+
+  @media (forced-colors: active) {
+    .reader-body :global(a[data-saved-link]::after) {
+      forced-color-adjust: none;
+      background-color: LinkText;
+    }
   }
 
   .reader-body :global(pre) {

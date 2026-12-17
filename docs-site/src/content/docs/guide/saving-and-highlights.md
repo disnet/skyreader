@@ -61,7 +61,7 @@ You can also save PDFs and EPUBs (with the [Supporter plan](/supporter/)) and Yo
 
 Tap a link in an article to see where it goes before you leave. From there you can open it, copy it, save it, or put it on your Desk without losing your place.
 
-A link to something you've already saved has a small bookmark after it, so you can tell before you tap. That covers anything you've saved, wherever you saved it from.
+In the reader, a link to something you've already saved has a small bookmark after it, so you can tell before you tap. That covers anything you've saved, wherever you saved it from.
 
 **Save to Skyreader** saves the linked article to your Queue. The menu closes so you can keep reading, and a short note at the bottom of the screen tells you when the save is done. If you've saved the link before, the top of the menu says where it is (your Queue, your Shelf, or how many collections). **Open in Skyreader** opens your saved copy in the reader. **Edit save…** opens the same panel the Save button does, to put it on your Shelf, file it in a collection, or remove it.
 

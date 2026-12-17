@@ -34,6 +34,7 @@ describe('markSavedLinks', () => {
       <a href="http://www.essays.example/how-cities-remember">self over http</a>
       <a href="https://x.example/a" data-note-marker>1</a>
       <a href="https://x.example/b"><img src="b.png"></a>
+      <a href="https://x.example/card"><div>Card title</div><div>card.example</div></a>
       <a href="mailto:a@b.example">mail</a>
       <a href="https://x.example/c">kept</a>`);
     markSavedLinks(el, ARTICLE, () => true);
@@ -42,9 +43,10 @@ describe('markSavedLinks', () => {
 
   it('unmarks a link once its page is no longer saved, without touching the text', () => {
     const el = body('<p>See <a href="https://x.example/a">this</a>.</p>');
-    markSavedLinks(el, ARTICLE, () => true);
+    expect(markSavedLinks(el, ARTICLE, () => true)).toBe(true);
     expect(marked(el)).toEqual(['this']);
-    markSavedLinks(el, ARTICLE, () => false);
+    expect(markSavedLinks(el, ARTICLE, () => true)).toBe(false);
+    expect(markSavedLinks(el, ARTICLE, () => false)).toBe(true);
     expect(marked(el)).toEqual([]);
     expect(el.textContent).toBe('See this.');
   });
