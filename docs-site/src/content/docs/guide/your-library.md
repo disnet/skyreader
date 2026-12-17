@@ -52,11 +52,25 @@ To file many items at once, choose **Select** above the Queue or the Shelf, tap 
 
 A collection can stay in step with one of your [Semble](https://semble.so) or [Margin](https://margin.at) collections. **A linked collection is public**, because Semble and Margin collections are. Uploaded PDFs and EPUBs stay private and aren't copied over, and your highlights and notes stay in Skyreader. Before you link, Skyreader tells you how many articles go across and how many uploads stay behind, and a linked collection keeps saying how many uploads stay. A collection of only uploads can still be linked; it has nothing to add there until you add an article. The collection's order is kept in Skyreader. **Unlink** stops the syncing; both collections keep what they hold.
 
-To link one, open it on the Shelf and choose **Link to Semble or Margin**, then pick one of your collections there, or let Skyreader make a new one with the same name. From then on, adding or removing an item in either place does the same in the other. Something added in Semble or Margin becomes a save in your Library and joins the collection. It goes straight to the Shelf, filed in your Queue's Archive rather than its inbox; an article you'd already saved stays where it was. Changes made there come in when you open the collection. To link all your saves, not one collection, open **Everything** and choose **Link to Semble or Margin** there: see [Where your saves live](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin).
+To link one, open it on the Shelf and choose **Link to Semble, Margin or bookmarks**, then pick one of your collections there, or let Skyreader make a new one with the same name. From then on, adding or removing an item in either place does the same in the other. Something added in Semble or Margin becomes a save in your Library and joins the collection. It goes straight to the Shelf, filed in your Queue's Archive rather than its inbox; an article you'd already saved stays where it was. Changes made there come in when you open the collection. To link all your saves, not one collection, open **Everything** and choose **Link to Semble or Margin** there: see [Where your saves live](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin).
 
-To bring in a collection you already keep in Semble or Margin, open **All** on the Shelf, choose **Import from Semble or Margin**, and pick it. It comes in as a new collection with the same name, already linked; its items show up over the next few moments (the collection says **Syncing…** meanwhile) and then stay in step. Deleting a linked collection here leaves the Semble or Margin one as it is.
+To bring in a collection you already keep in Semble or Margin, open **All** on the Shelf, choose **Import from Semble, Margin or bookmarks**, and pick it. It comes in as a new collection with the same name, already linked; its items show up over the next few moments (the collection says **Syncing…** meanwhile) and then stay in step. Deleting a linked collection here leaves the Semble or Margin one as it is.
 
-Any linked collection can also be read as a [reading room](/guide/reading-rooms/): choose **Open as room** on it to see who's reading along, and share that page's link to invite people.
+### Linking a collection to your bookmarks
+
+If you keep bookmarks in [kipclip](https://kipclip.com), or another Atmospheric app that uses the shared bookmark format, a collection can stay in step with the bookmarks that carry one tag. A collection linked to `toread` holds everything you've tagged `toread`, wherever you tagged it. These are the bookmarks in your Atmosphere account, not your Bluesky bookmarks, which are private and come in as a [source](/guide/adding-sources/#your-bluesky-likes-and-bookmarks) instead.
+
+**Those bookmarks are public**, as they already are in kipclip: anyone can see what's tagged. Your highlights and notes stay in Skyreader, and uploaded PDFs and EPUBs aren't bookmarked.
+
+To link one, open the collection on the Shelf, choose **Link to Semble, Margin or bookmarks**, then **Bookmarks**, and type the tag. Tags match without regard to capitals, so `ToRead` and `toread` are the same tag. The first time, Skyreader asks for permission to change tags on your bookmarks. From then on:
+
+- A bookmark you tag elsewhere becomes a save and joins the collection, filed in your Queue's Archive like anything else that comes in from a linked collection. Take the tag off, or delete the bookmark, and it leaves the collection; the save stays in your Library.
+- An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
+- An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
+
+Changes made elsewhere come in when you open the collection. To start from a tag instead, open **All** on the Shelf, choose **Import from Semble, Margin or bookmarks**, then **Bookmarks**, and type the tag: it comes in as a new collection named after it. Each tag can be linked to one collection. **Unlink** stops the syncing and leaves your bookmarks and their tags as they are.
+
+Any linked Semble or Margin collection can also be read as a [reading room](/guide/reading-rooms/): choose **Open as room** on it to see who's reading along, and share that page's link to invite people.
 
 ## New connections from Semble
 

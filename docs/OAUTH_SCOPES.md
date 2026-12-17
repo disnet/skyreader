@@ -29,6 +29,7 @@ callback).
 | ------------- | ---------------------------------------------------------- | -------------------------------------------------- |
 | `semble`      | `network.cosmik.card/collection/collectionLink/connection` | `include:network.cosmik.authFull` + `connection`   |
 | `margin`      | `at.margin.note/collection/collectionItem`                 | same (granular)                                    |
+| `bookmarks`   | `community.lexicon.bookmarks.bookmark`                     | same (granular)                                    |
 | `linkblog`    | `site.standard.publication/document`                       | `include:site.standard.authFull`                   |
 | `pckt`        | linkblog + `blog.pckt.document`                            | linkblog + `blog.pckt.document`                    |
 | `offprint`    | linkblog + `app.offprint.document.article`                 | linkblog + `app.offprint.document.article`         |

@@ -82,9 +82,12 @@ When writing user-facing copy about data ownership, portability, or AT Protocol,
   Highlights and notes are kept in the **private space** too, in their own space
   (`services/spaces/highlights-sync.ts`): private, two ways, and only for highlights on a page with
   a web address. Publishing a highlight to Margin is still the only way one becomes public.
-  The one way a save becomes _public_ is **external backing**: turning on a Semble or Margin backup
-  engine makes the user's whole Saved list _be_ a public foreign collection (see
-  [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)). So in copy: saves are private
+  The one way a save becomes _public_ is the reader linking it somewhere public: **external backing**
+  (turning on a Semble or Margin backup engine makes the user's whole Saved list _be_ a public
+  foreign collection; see [External-backed saves](docs/plans/EXTERNAL_BACKED_SAVES_PLAN.md)), or a
+  **linked Shelf collection** (one collection kept in step with a Semble/Margin collection, or with
+  the reader's public `community.lexicon.bookmarks.bookmark` records carrying one tag; see
+  `docs/plans/SHELF_PLAN.md`). So in copy: saves are private
   unless the user backs them with Semble/Margin, which is public. The space copy is the reader's **private
   space**: say it's private, and never say saves are published to the PDS or are
   public there.

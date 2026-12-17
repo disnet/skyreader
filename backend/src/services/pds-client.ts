@@ -630,13 +630,17 @@ export class PDSClient {
   async putRecord(
     collection: string,
     rkey: string,
-    record: unknown
+    record: unknown,
+    opts: { swapRecord?: string } = {}
   ): Promise<PDSResult<PutRecordResponse>> {
     return this.request<PutRecordResponse>('POST', 'com.atproto.repo.putRecord', {
       repo: this.session.did,
       collection,
       rkey,
       record,
+      // Compare-and-swap: the write fails if the record changed since `swapRecord`
+      // (its cid) was read, so an edit to a record other apps share can't undo theirs.
+      ...(opts.swapRecord ? { swapRecord: opts.swapRecord } : {}),
     });
   }
 
@@ -711,7 +715,11 @@ export class PDSClient {
   /**
    * Delete a record from the PDS
    */
-  async deleteRecord(collection: string, rkey: string): Promise<PDSResult<void>> {
+  async deleteRecord(
+    collection: string,
+    rkey: string,
+    opts: { swapRecord?: string } = {}
+  ): Promise<PDSResult<void>> {
     // deleteRecord returns empty body on success
     const result = await this.request<Record<string, never>>(
       'POST',
@@ -720,6 +728,8 @@ export class PDSClient {
         repo: this.session.did,
         collection,
         rkey,
+        // Compare-and-swap, as on putRecord: refused if the record changed since.
+        ...(opts.swapRecord ? { swapRecord: opts.swapRecord } : {}),
       }
     );
 

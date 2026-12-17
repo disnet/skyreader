@@ -8,6 +8,11 @@
   // With no `collection`, it imports instead: the reader picks one of their
   // collections there, and it comes in as a new Shelf collection, linked.
   //
+  // Or to the reader's public bookmarks with one tag (provider 'bookmarks'): the
+  // shared bookmark records kipclip and other apps write, where a tag stands in
+  // for a collection (services/bookmark-tags.ts). Importing one makes a new
+  // collection named after the tag.
+  //
   // With `everything`, it links the Shelf's Everything, so every save: the
   // reader's whole Library becomes that collection (the save backing,
   // services/backing/), and the saves already here are copied in, in the
@@ -24,6 +29,7 @@
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
+  import type { ShelfLinkProvider } from '$lib/types';
 
   interface Props {
     open: boolean;
@@ -41,9 +47,17 @@
   let { open, collection, onclose, onimported, everything = false, returnUrl }: Props = $props();
   let importing = $derived(!collection && !everything);
 
-  type Provider = 'semble' | 'margin';
+  type Provider = ShelfLinkProvider;
+  // Everything can't be a tag: backing the whole Library is Semble or Margin only.
+  let providers = $derived<Provider[]>(
+    everything ? ['semble', 'margin'] : ['semble', 'margin', 'bookmarks']
+  );
+  const providerLabel = (p: Provider) => (p === 'bookmarks' ? 'Bookmarks' : integrationLabel(p));
 
   let provider = $state<Provider>('semble');
+  // provider 'bookmarks': the tag to link (kipclip's reading list is "toread").
+  let tag = $state('');
+  let tagValue = $derived(tag.trim().replace(/^#+/, '').trim().toLowerCase());
   // '' = make a new collection named after this one.
   let chosenUri = $state('');
   let search = $state('');
@@ -58,13 +72,29 @@
     new Set(
       [
         ...shelfStore.collections.map((c) => c.link?.uri),
-        saveBackingStore.backing?.provider === provider
+        provider !== 'bookmarks' && saveBackingStore.backing?.provider === provider
           ? saveBackingStore.backing.collectionUri
           : null,
       ].filter((u): u is string => !!u)
     )
   );
-  let all = $derived(collectionsStore.collections[provider].filter((c) => !linkedUris.has(c.uri)));
+  let all = $derived(
+    provider === 'bookmarks'
+      ? []
+      : collectionsStore.collections[provider].filter((c) => !linkedUris.has(c.uri))
+  );
+  // Tags already linked to a Shelf collection, which the server refuses again.
+  let linkedTags = $derived(
+    new Set(
+      shelfStore.collections
+        .filter((c) => c.link?.provider === 'bookmarks' && c.id !== collection?.id)
+        .map((c) => c.link?.tag)
+    )
+  );
+  let tagTaken = $derived(provider === 'bookmarks' && linkedTags.has(tagValue));
+  let tagReady = $derived(
+    provider !== 'bookmarks' || (tagValue.length > 0 && tagValue.length <= 64 && !tagTaken)
+  );
   // Readers can keep hundreds of collections: alphabetical, so a name stays
   // where you'd look for it, narrowed by name or description as you type.
   let sorted = $derived(
@@ -94,17 +124,25 @@
     provider = 'semble';
     chosenUri = '';
     search = '';
+    tag = '';
     error = null;
     scopes = null;
     if (!saveBackingStore.loaded) void saveBackingStore.load();
     api
       .getIntegrationStatus()
-      .then((status) => (scopes = status.scopeStatus))
-      .catch(() => (scopes = { semble: false, margin: false }));
+      .then(
+        (status) =>
+          (scopes = {
+            semble: status.scopeStatus.semble,
+            margin: status.scopeStatus.margin,
+            bookmarks: status.scopeStatus.bookmarks ?? false,
+          })
+      )
+      .catch(() => (scopes = { semble: false, margin: false, bookmarks: false }));
   });
 
   $effect(() => {
-    if (open && granted) void collectionsStore.loadAndRefresh(provider);
+    if (open && granted && provider !== 'bookmarks') void collectionsStore.loadAndRefresh(provider);
   });
 
   function choose(next: Provider) {
@@ -116,10 +154,25 @@
   }
 
   async function submit() {
-    if (busy || !granted) return;
+    if (busy || !granted || !tagReady) return;
     busy = true;
     error = null;
     try {
+      if (provider === 'bookmarks') {
+        if (collection) {
+          await shelfStore.link(collection.id, 'bookmarks', undefined, tagValue);
+          onclose();
+          return;
+        }
+        const id = await shelfStore.importBookmarkTag(tagValue);
+        if (!id) {
+          error = "Couldn't make the collection here.";
+          return;
+        }
+        onclose();
+        onimported?.(id);
+        return;
+      }
       if (everything) {
         const res = await api.setBacking({
           action: 'enable',
@@ -174,8 +227,14 @@
       onclose();
     } catch (e) {
       if (e instanceof ScopeUpgradeError) {
-        scopes = { ...(scopes ?? { semble: false, margin: false }), [provider]: false };
-        error = `${integrationLabel(provider)} needs your permission first.`;
+        scopes = {
+          ...(scopes ?? { semble: false, margin: false, bookmarks: false }),
+          [provider]: false,
+        };
+        error =
+          provider === 'bookmarks'
+            ? 'Tagging your bookmarks needs your permission first.'
+            : `${integrationLabel(provider)} needs your permission first.`;
       } else {
         error =
           e instanceof Error && e.message
@@ -193,7 +252,11 @@
 <Modal
   {open}
   onclose={() => !busy && onclose()}
-  title={importing ? 'Import from Semble or Margin' : 'Link to Semble or Margin'}
+  title={importing
+    ? 'Import from Semble, Margin or bookmarks'
+    : everything
+      ? 'Link to Semble or Margin'
+      : 'Link to Semble, Margin or bookmarks'}
   icon="link"
   description={importing
     ? 'It comes in as a new collection, and stays in step both ways.'
@@ -207,7 +270,7 @@
     role="radiogroup"
     aria-label={importing ? 'Where to import from' : 'Where to link'}
   >
-    {#each ['semble', 'margin'] as const as p (p)}
+    {#each providers as p (p)}
       <button
         type="button"
         role="radio"
@@ -217,13 +280,58 @@
         onclick={() => choose(p)}
         disabled={busy}
       >
-        {integrationLabel(p)}
+        {providerLabel(p)}
       </button>
     {/each}
   </div>
 
   {#if scopes === null}
     <p class="muted">Checking permissions…</p>
+  {:else if !granted && provider === 'bookmarks'}
+    <p class="muted">
+      {importing ? 'Importing' : 'Linking'} needs permission to add and remove tags on your public bookmarks.
+    </p>
+    <button
+      type="button"
+      class="primary-btn"
+      onclick={() =>
+        auth.grantPermissions(['bookmarks'], returnUrl ?? page.url.pathname + page.url.search)}
+      disabled={auth.grantingPermissions}
+    >
+      Allow access to your bookmarks
+    </button>
+  {:else if provider === 'bookmarks'}
+    <label class="tag-field">
+      <span class="tag-label">Tag</span>
+      <input
+        class="search"
+        type="text"
+        placeholder="toread"
+        maxlength="64"
+        autocomplete="off"
+        spellcheck="false"
+        bind:value={tag}
+        disabled={busy}
+      />
+    </label>
+    <p class="split">
+      Your bookmarks with this tag come {importing ? 'in as a new collection' : 'here'}, from
+      kipclip or any app that uses the shared bookmark format.
+      {#if !importing}
+        {#if split.linkable > 0}
+          {articles} here will be bookmarked with it.
+        {/if}
+        Add an article here and it’s bookmarked with the tag; take it out and the tag comes off.
+      {/if}
+    </p>
+    {#if tagTaken}
+      <p class="error" role="alert">Another collection is already linked to “{tagValue}”.</p>
+    {/if}
+    <p class="notice">
+      <strong>Your bookmarks are public.</strong>
+      Anyone can see what’s tagged. Your highlights and notes stay in Skyreader{#if !importing && split.uploads === 0},
+        and uploaded files stay private and aren’t bookmarked{/if}.
+    </p>
   {:else if !granted}
     <p class="muted">
       {importing ? 'Importing' : 'Linking'} needs permission to write to your {integrationLabel(
@@ -338,7 +446,10 @@
         type="button"
         class="primary-btn"
         onclick={submit}
-        disabled={busy || !granted || (importing && (!chosenUri || shelfStore.loading))}
+        disabled={busy ||
+          !granted ||
+          !tagReady ||
+          (importing && provider !== 'bookmarks' && (!chosenUri || shelfStore.loading))}
       >
         {#if importing}{busy ? 'Importing…' : 'Import collection'}{:else}{busy
             ? 'Linking…'
@@ -446,6 +557,18 @@
     background: var(--color-bg);
     color: var(--color-text);
     font-size: var(--text-sm);
+  }
+
+  .tag-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .tag-label {
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
   }
 
   .split {

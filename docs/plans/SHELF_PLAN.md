@@ -148,11 +148,43 @@ collection per foreign collection (a partial unique index). Linking
 with no `collectionUri` creates one named after the Shelf collection. Unlinking, or deleting the
 Shelf collection, leaves the foreign collection as it is.
 
-| Method   | Path                              | Notes                                                     |
-| -------- | --------------------------------- | --------------------------------------------------------- |
-| `PUT`    | `/api/shelf/collections/:id/link` | `{provider, collectionUri?}`; needs the provider's scopes |
-| `DELETE` | `/api/shelf/collections/:id/link` | Stop syncing; both sides keep what they hold              |
-| `POST`   | `/api/shelf/collections/:id/sync` | `{force?}`; gated to once a minute unless forced or dirty |
+| Method   | Path                              | Notes                                                           |
+| -------- | --------------------------------- | --------------------------------------------------------------- |
+| `PUT`    | `/api/shelf/collections/:id/link` | `{provider, collectionUri?, tag?}`; needs the provider's scopes |
+| `DELETE` | `/api/shelf/collections/:id/link` | Stop syncing; both sides keep what they hold                    |
+| `POST`   | `/api/shelf/collections/:id/sync` | `{force?}`; gated to once a minute unless forced or dirty       |
+
+### Linked to a tag of public bookmarks
+
+A Shelf collection can also be linked to the reader's public bookmarks that carry one tag
+(provider `'bookmarks'`, `services/bookmark-tags.ts`, migration `0142_shelf_link_bookmarks.sql`).
+These are `community.lexicon.bookmarks.bookmark` records, the shared bookmark lexicon kipclip
+writes with tags (its reading list is the `toread` tag) and Margin writes for its saves, without.
+There's no collection record, so the tag is the collection: `link_uri` is
+`at://<did>/community.lexicon.bookmarks.bookmark#tag=<tag>`, the tag trimmed, `#` dropped and
+lowercased, since kipclip compares tags without case. The partial unique index then gives one Shelf
+collection per tag.
+
+The reconcile is the same diff, with the bookmark as both membership record and item:
+
+- **Snapshot**: one auth-free listing of the reader's bookmarks (`snapshotBookmarkTag`). The
+  listing is the data, so nothing is resolved. Titles for new members come from kipclip's
+  `com.kipclip.annotation` records when there are any; otherwise extraction fills them in.
+- **Removed there** is the tag taken off or the bookmark deleted. An empty listing isn't a deleted
+  collection (there's none to delete), so it never unlinks.
+- **Removed here** takes the tag off with a compare-and-swap `putRecord` on the cid the listing
+  saw, keeping every other field. The bookmark is deleted only when Skyreader made it for this link
+  (`shelf_link_members.created_here`) and no tag is left on it.
+- **Added here** adds the tag to the reader's existing bookmark of that URL, by the same
+  compare-and-swap, or creates `{subject, createdAt, tags: [tag]}` when there's none.
+
+The delete is swapped on the same cid, so a bookmark another app has tagged since is kept. The
+listing reads at most 15,000 bookmarks; past that it's short, so the link brings bookmarks in but
+writes nothing back. A swap that fails because another app changed the record leaves the baseline as it was, so the
+next reconcile reads the record again and retries. Writes need `repo:community.lexicon.bookmarks.bookmark`
+(`BOOKMARK_SCOPES`, scope feature `bookmarks`), asked for the first time a reader links a tag.
+Everything (the whole Library) can't be linked to a tag. Like the other links, it reconciles on
+open and after local changes, not from the firehose.
 
 A foreign item added there with a Semble/Margin-backed Library becomes a native-only save (shown by
 the backed list like an upload); it isn't also copied into the Library's backing collection.

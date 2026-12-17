@@ -3,7 +3,7 @@ import { api } from '$lib/services/api';
 import { getMetadata, setMetadata } from '$lib/services/db';
 import { generateTid } from '$lib/utils/tid';
 import { savedItemLabelKeys } from '$lib/utils/savedPile';
-import type { SavedItem, ShelfCollection, ShelfLinkSync } from '$lib/types';
+import type { SavedItem, ShelfCollection, ShelfLinkProvider, ShelfLinkSync } from '$lib/types';
 import { urlKey } from '$lib/utils/urlKey';
 import { auth } from './auth.svelte';
 import { itemLabelsStore } from './itemLabels.svelte';
@@ -400,8 +400,18 @@ function createShelfStore() {
    * can say why. Returns once the link is saved; the first sync, which brings
    * the other side's members in, carries on behind it (`isSyncing` shows it).
    */
-  async function link(id: string, provider: 'semble' | 'margin', collectionUri?: string) {
-    const res = await api.linkShelfCollection(id, { provider, collectionUri, deferSync: true });
+  async function link(
+    id: string,
+    provider: ShelfLinkProvider,
+    collectionUri?: string,
+    tag?: string
+  ) {
+    const res = await api.linkShelfCollection(id, {
+      provider,
+      collectionUri,
+      tag,
+      deferSync: true,
+    });
     await linked(id, res);
   }
 
@@ -437,6 +447,25 @@ function createShelfStore() {
     let res;
     try {
       res = await api.linkShelfCollection(id, { provider, collectionUri, deferSync: true });
+    } catch (e) {
+      await remove(id);
+      throw e;
+    }
+    await linked(id, res);
+    return id;
+  }
+
+  /**
+   * Bring in the reader's public bookmarks with `tag` as a new Shelf collection
+   * named after the tag, linked from the start, as `importLinked` does for a
+   * Semble/Margin collection. Null when the collection couldn't be made.
+   */
+  async function importBookmarkTag(tag: string): Promise<string | null> {
+    const id = await create(tag.trim().slice(0, 100) || 'Bookmarks');
+    if (!id) return null;
+    let res;
+    try {
+      res = await api.linkShelfCollection(id, { provider: 'bookmarks', tag, deferSync: true });
     } catch (e) {
       await remove(id);
       throw e;
@@ -663,6 +692,7 @@ function createShelfStore() {
     reorderCollections,
     link,
     importLinked,
+    importBookmarkTag,
     unlink,
     sync,
     collectionIdsFor,

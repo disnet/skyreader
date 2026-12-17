@@ -13,6 +13,7 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 - **Private space**: A part of your Atmosphere account that only you, and apps you allow, can read. Where your account supports it, Skyreader keeps your feed list, saves and highlights there. It lives with your account, so you control it. Nothing in it is public. See [Your data](/your-data/#your-private-space).
 - **Public feed list**: An optional switch, **Make my feed list public**, that also keeps your subscription list in your PDS, where anyone can see it and other apps can use it. It covers subscriptions only, and used to be called **Atmospheric sync**. See [Your data](/your-data/#subscriptions-and-a-public-feed-list).
 - **standard.site**: A shared format for blogs and publications on the Atmosphere. A standard.site publication is a blog you can follow in Skyreader like an RSS feed, usually with the full text.
+- **Bookmarks (in your Atmosphere account)**: Links you keep with a shared bookmark format that several Atmospheric apps use, such as [kipclip](https://kipclip.com). They're public, and can carry tags. Not the same as your Bluesky bookmarks, which are private. Skyreader can keep a collection in step with the ones that carry a tag. See [Your Library](/guide/your-library/#linking-a-collection-to-your-bookmarks).
 - **Leaflet**: An app for writing and publishing on the Atmosphere. Leaflet publications use standard.site, so you can follow them in Skyreader.
 - **Semble and Margin**: Two Atmospheric apps for keeping and annotating what you read in public. [Semble](https://semble.so) collects links into collections and lets people connect one article to another. [Margin](https://margin.at) collects links too, and holds highlights and notes on web pages. You don't need either to use Skyreader. If you do use them, Skyreader can keep your saves or a collection in step with one, which makes it public.
 
@@ -23,7 +24,7 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 - **Library**: Everything you've saved. You see it two ways, the Queue and the Shelf. See [Your Library](/guide/your-library/).
 - **Queue**: Your Library as a to-read list, newest first. **Archive** moves something out of the Queue's inbox once you're done with it.
 - **Shelf**: Your Library as a place to keep things you come back to, like books, papers and references. Finishing something doesn't take it off.
-- **Collection**: A group of things on your Shelf, like a course's readings. Private unless you link it to Semble or Margin.
+- **Collection**: A group of things on your Shelf, like a course's readings. Private unless you link it to Semble, Margin or a tag of your bookmarks.
 - **Watch**: A switch on a save that tells you when people share it or, for a paper, when it's cited. Private. See [Watching for updates](/guide/your-library/#watching-for-updates).
 - **Desk**: The few pieces you're reading right now, to flip between from inside the reader. Private, on one device, and gone once you finish them. See [Reading](/guide/reading/#reading-a-few-at-once-the-desk).
 - **Daily**: A magazine issue Skyreader builds from your saves, sized to the time you have. See [Reading](/guide/reading/#the-daily-magazine).

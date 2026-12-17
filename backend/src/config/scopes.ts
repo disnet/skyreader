@@ -70,6 +70,13 @@ export const MARGIN_SCOPES = [
   'repo:at.margin.collectionItem',
 ];
 
+// Public bookmarks — a Shelf collection linked to the reader's bookmarks with one
+// tag (services/bookmark-tags.ts) tags, untags and makes
+// community.lexicon.bookmarks.bookmark records, the shared bookmark lexicon kipclip
+// and Margin write too. Its own feature, asked for when a reader first links one,
+// so no other session is sent through a re-auth.
+export const BOOKMARK_SCOPES = ['repo:community.lexicon.bookmarks.bookmark'];
+
 // Linkblog scopes — sharing writes standard.site records to the user's PDS.
 export const LINKBLOG_SCOPES = ['repo:site.standard.publication', 'repo:site.standard.document'];
 
@@ -180,6 +187,7 @@ export const ALL_POSSIBLE_SCOPES = [
   ...SEMBLE_SCOPES,
   ...SEMBLE_CONNECTION_SCOPES,
   ...MARGIN_SCOPES,
+  ...BOOKMARK_SCOPES,
   ...LINKBLOG_SCOPES,
   ...PCKT_SCOPES,
   ...OFFPRINT_SCOPES,
@@ -210,6 +218,7 @@ export const ALL_POSSIBLE_SCOPES = [
 export type ScopeFeature =
   | 'semble'
   | 'margin'
+  | 'bookmarks'
   | 'linkblog'
   | 'pckt'
   | 'offprint'
@@ -221,6 +230,7 @@ export type ScopeFeature =
 export const SCOPE_FEATURES: Record<ScopeFeature, string[]> = {
   semble: [...SEMBLE_SCOPES, ...SEMBLE_CONNECTION_SCOPES],
   margin: MARGIN_SCOPES,
+  bookmarks: BOOKMARK_SCOPES,
   linkblog: LINKBLOG_SCOPES,
   // Companion records only make sense on top of a linkblog, so granting one
   // also grants the linkblog itself.

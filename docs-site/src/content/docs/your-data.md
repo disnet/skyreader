@@ -76,7 +76,7 @@ The text of those copies goes in your private space too, so the article itself c
 
 Your PDFs and EPUBs go there too, the files themselves, whether you uploaded them or saved them from a link. Like the text, they're private, and an app you allow to read your saves can read them. Skyreader puts in at most 250 MB of files, newest saves first, and stops adding once that's full, the same way as the text; files that don't fit, or are too large for your account to take, stay on Skyreader. Files take more of your account's storage than text, so if you'd rather keep them out, choose **Remove them** under **Saved articles** in Settings; **Add them** puts them back. Either way, Skyreader keeps its own copy, so nothing changes in the app.
 
-The one way a save becomes public is choosing it: linking your saves to **Semble or Margin** ([from the Library](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of your private space. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
+The one way a save becomes public is choosing it: linking your saves to **Semble or Margin** ([from the Library](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin)) turns the list into a public collection in that app, in place of your private space. Linking one [collection](/guide/your-library/#linking-a-collection-to-semble-or-margin) to Semble, Margin or a tag of your public bookmarks does the same for what's in that collection. Saved newsletters and uploaded PDFs and EPUBs stay private either way.
 
 ## Highlights and notes
 
