@@ -8,9 +8,10 @@ import type { Payload } from './canvas/insert';
 import { withoutCopies, type HighlightSource } from './sources/articleHighlights';
 import type { Like, PostSummary } from './sources/bluesky';
 import type { SembleLibrary } from './sources/semble';
+import type { ArticleSummary } from './sources/longform';
 import { highlightComment, highlightPassage, type MarginNoteValue, type SavedValue, type SpaceItem } from './sources/skyreader';
 
-export type InboxKind = 'highlight' | 'save' | 'card' | 'like' | 'post';
+export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'like' | 'post';
 
 export interface InboxItem {
   key: string;
@@ -32,6 +33,8 @@ export interface InboxSources {
   semble: SembleLibrary | null;
   likes: Like[];
   posts: PostSummary[];
+  /** Your long-form posts (standard.site, WhiteWind). */
+  articles?: ArticleSummary[];
 }
 
 /**
@@ -99,6 +102,17 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
       sub: card.kind === 'note' ? 'Semble note' : card.site ?? '',
       uri,
       payload: { kind: 'record', uri, cid: card.cid },
+    });
+  }
+  for (const a of src.articles ?? []) {
+    out.push({
+      key: `a:${a.uri}`,
+      kind: 'article',
+      at: a.publishedAt ?? '',
+      title: a.title,
+      sub: [a.draft ? 'Draft' : '', a.site].filter(Boolean).join(' · '),
+      uri: a.uri,
+      payload: { kind: 'record', uri: a.uri, cid: a.cid },
     });
   }
   for (const l of src.likes) {

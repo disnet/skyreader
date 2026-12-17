@@ -8,7 +8,17 @@ import { SvelteMap } from 'svelte/reactivity';
 import { getPublicRecord } from '../atproto/identity';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { auth } from '../atproto/auth.svelte';
-import { BSKY_POST, MARGIN_NOTE, MARGIN_QUOTES, SEMBLE_CARD, SEMBLE_COLLECTION, SKYREADER_SAVED } from '../nsid';
+import {
+  BSKY_POST,
+  MARGIN_NOTE,
+  MARGIN_QUOTES,
+  SEMBLE_CARD,
+  SEMBLE_COLLECTION,
+  SKYREADER_SAVED,
+  STANDARD_DOCUMENT,
+  WHTWND_ENTRY,
+} from '../nsid';
+import { getArticle, type ArticleSummary } from '../sources/longform';
 import { canonicalPostUri, getPost, type PostSummary } from '../sources/bluesky';
 import {
   summarizeCard,
@@ -33,6 +43,7 @@ export type View =
   | { type: 'collection'; name: string; description?: string }
   | { type: 'save'; save: SavedValue }
   | { type: 'highlight'; note: MarginNoteValue }
+  | { type: 'article'; article: ArticleSummary }
   | { type: 'record'; collection: string; value: Record<string, unknown> };
 
 export type Resolved =
@@ -197,6 +208,9 @@ async function load(uri: string): Promise<View> {
       const rec = await getPublicRecord<SembleCollectionValue>(uri);
       return { type: 'collection', name: rec.value.name ?? 'Untitled collection', description: rec.value.description };
     }
+    case STANDARD_DOCUMENT:
+    case WHTWND_ENTRY:
+      return { type: 'article', article: await getArticle(uri) };
     default: {
       if (MARGIN_QUOTES.includes(at.collection)) {
         const rec = await getPublicRecord<MarginNoteValue>(uri);

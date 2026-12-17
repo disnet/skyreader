@@ -6,7 +6,7 @@ import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
 import { board } from './store.svelte';
 import { resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -17,6 +17,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   collection: 'semble',
   save: 'skyreader',
   highlight: 'highlight',
+  article: 'article',
   record: 'link',
 };
 
@@ -52,6 +53,8 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
         title: highlightPassage(v.note),
         sub: [highlightComment(v.note), v.note.target?.title].filter(Boolean).join(' · ') || 'Highlight',
       };
+    case 'article':
+      return { kind: 'article', title: v.article.title, sub: v.article.site ?? 'Article' };
     default:
       return { kind: 'record', title: v.collection, sub: n.content.uri };
   }

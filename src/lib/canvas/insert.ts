@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BSKY_POST, MARGIN_QUOTES, SKYREADER_SAVED } from '../nsid';
+import { BSKY_POST, MARGIN_QUOTES, SKYREADER_SAVED, STANDARD_DOCUMENT, WHTWND_ENTRY } from '../nsid';
 import { gridLayout, isFrame, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
@@ -24,6 +24,8 @@ export function sizeFor(uri: string): { w: number; h: number } {
     case BSKY_POST:
       return { w: 300, h: 200 };
     case SKYREADER_SAVED:
+    case STANDARD_DOCUMENT:
+    case WHTWND_ENTRY:
       // Room for the article text below the title; it scrolls inside the card.
       return { w: 320, h: 340 };
     default:

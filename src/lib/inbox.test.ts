@@ -37,6 +37,39 @@ describe('inboxItems', () => {
   });
 });
 
+describe('inboxItems articles', () => {
+  it('lists your long-form posts under Articles, marking drafts', () => {
+    const article = (uri: string, publishedAt: string, draft?: boolean) => ({
+      uri,
+      cid: 'c',
+      title: 'Essay',
+      site: 'My Blog',
+      publishedAt,
+      paragraphs: [],
+      words: 0,
+      draft,
+    });
+    const items = inboxItems(
+      {
+        highlights: [],
+        saves: [],
+        semble: null,
+        likes: [],
+        posts: [post('at://did:plc:x/app.bsky.feed.post/1', '2026-12-02T00:00:00Z')],
+        articles: [
+          article('at://did:plc:x/site.standard.document/1', '2026-12-03T00:00:00Z'),
+          article('at://did:plc:x/com.whtwnd.blog.entry/2', '2026-12-01T00:00:00Z', true),
+        ],
+      },
+      'article',
+    );
+    expect(items.map((i) => [i.kind, i.sub])).toEqual([
+      ['article', 'My Blog'],
+      ['article', 'Draft · My Blog'],
+    ]);
+  });
+});
+
 describe('inboxCutoff', () => {
   it('stops at the newest of the oldest loaded items among sources with more to load', () => {
     const cut = inboxCutoff([

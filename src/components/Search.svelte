@@ -37,6 +37,7 @@
     ensureLoaded('semble');
     ensureLoaded('skyreader');
     ensureLoaded('margin');
+    ensureLoaded('articles');
   });
 
   $effect(() => {
@@ -188,6 +189,18 @@
         run: () => add({ kind: 'record', uri: m.uri }),
       });
     }
+    for (const a of library.articles) {
+      all.push({
+        key: `a:${a.uri}`,
+        uri: a.uri,
+        group: g,
+        icon: 'article',
+        title: a.title,
+        sub: ['Your article', a.site].filter(Boolean).join(' · '),
+        terms: a.description,
+        run: () => add({ kind: 'record', uri: a.uri, cid: a.cid }),
+      });
+    }
     // Things already placed show under "On this canvas" instead.
     return all.filter((item) => !onCanvas(item.uri));
   });
@@ -222,7 +235,7 @@
     return [...top(onThisCanvas, words, 6), ...top(fromLibrary, words, 8), ...top(canvases, words, 4), ...top(actions, words, 4)];
   });
 
-  const loading = $derived(library.postsLoading || library.sembleLoading || library.skyLoading);
+  const loading = $derived(library.postsLoading || library.sembleLoading || library.skyLoading || library.articlesLoading);
 
   $effect(() => {
     void query;

@@ -417,6 +417,27 @@
         {/if}
       {/if}
     </article>
+  {:else if v.type === 'article'}
+    {@const a = v.article}
+    <article class="pad save longform">
+      <div class="kind">{[a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</div>
+      {#if a.cover}<img class="hero" src={a.cover} alt="" draggable="false" />{/if}
+      {#if a.url}
+        <a class="title" href={a.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{a.title}</a>
+      {:else}
+        <strong class="title">{a.title}</strong>
+      {/if}
+      <div class="muted">
+        {[relativeTime(a.publishedAt), a.words ? `${Math.max(1, Math.round(a.words / 230))} min` : ''].filter(Boolean).join(' · ')}
+      </div>
+      {#if a.description}<p class="desc">{a.description}</p>{/if}
+      {#if a.paragraphs.length}
+        <!-- Scrolls and selects on its own, like a save's text. Move the card by its title. -->
+        <div class="fulltext" data-scrollable role="document" onpointerdown={(e) => e.stopPropagation()}>
+          {#each a.paragraphs as p, i (i)}<p>{p}</p>{/each}
+        </div>
+      {/if}
+    </article>
   {:else if v.type === 'highlight'}
     <article class="pad highlight">
       <div class="kind">Highlight</div>
@@ -689,6 +710,9 @@
   }
   .fulltext :global(a) {
     color: var(--accent);
+  }
+  .longform .fulltext p {
+    white-space: pre-line;
   }
   .textnote {
     margin-top: 6px;

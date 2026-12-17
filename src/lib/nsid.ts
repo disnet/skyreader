@@ -37,3 +37,8 @@ export const SKYREADER_FILE = 'app.skyreader.archive.file';
 export const SKYREADER_HIGHLIGHTS_SPACE = 'app.skyreader.space.highlights';
 export const SKYREADER_HIGHLIGHT_META = 'app.skyreader.highlight.meta';
 export const SKYREADER_SPACE_KEY = 'self';
+
+// Long-form writing: standard.site (Leaflet, pckt, Offprint, …) and the older WhiteWind
+export const STANDARD_DOCUMENT = 'site.standard.document';
+export const STANDARD_PUBLICATION = 'site.standard.publication';
+export const WHTWND_ENTRY = 'com.whtwnd.blog.entry';

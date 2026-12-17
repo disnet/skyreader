@@ -10,6 +10,7 @@ import { MARGIN_QUOTES } from './nsid';
 import { seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
+import { loadArticles, type ArticleSummary } from './sources/longform';
 import type { HighlightSource } from './sources/articleHighlights';
 import {
   highlightPassage,
@@ -41,6 +42,10 @@ export const library = $state<{
   margin: HighlightSource[];
   marginLoading: boolean;
   marginError: string | null;
+  /** Your long-form posts: standard.site documents and WhiteWind entries. */
+  articles: ArticleSummary[];
+  articlesLoading: boolean;
+  articlesError: string | null;
 }>({
   posts: [],
   postCursor: undefined,
@@ -60,12 +65,16 @@ export const library = $state<{
   margin: [],
   marginLoading: false,
   marginError: null,
+  articles: [],
+  articlesLoading: false,
+  articlesError: null,
 });
 
 let postsFor: string | null = null;
 let likesFor: string | null = null;
 let skyFor: string | null = null;
 let marginFor: string | null = null;
+let articlesFor: string | null = null;
 
 function signedIn() {
   return auth.current.status === 'signedIn' ? auth.current : null;
@@ -183,8 +192,27 @@ export async function loadMargin() {
   }
 }
 
+/** Load your standard.site and WhiteWind posts. */
+export async function loadLongform() {
+  const me = signedIn();
+  if (!me || library.articlesLoading) return;
+  articlesFor = me.did;
+  library.articlesLoading = true;
+  library.articlesError = null;
+  try {
+    const list = await loadArticles(me.did);
+    if (signedIn()?.did !== me.did) return;
+    for (const a of list) seed(a.uri, { type: 'article', article: a });
+    library.articles = list;
+  } catch (err) {
+    if (signedIn()?.did === me.did) library.articlesError = message(err);
+  } finally {
+    library.articlesLoading = false;
+  }
+}
+
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -201,5 +229,7 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
   } else if (source === 'margin' && marginFor !== me.did) {
     marginFor = me.did;
     void loadMargin();
+  } else if (source === 'articles' && articlesFor !== me.did) {
+    void loadLongform();
   }
 }

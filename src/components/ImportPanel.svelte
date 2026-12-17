@@ -6,7 +6,7 @@
   import { seed } from '../lib/canvas/resolve.svelte';
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
-  import { ensureLoaded, library, loadMargin, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadLongform, loadMargin, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
   import { board } from '../lib/canvas/store.svelte';
   import { setLibraryOpen } from '../lib/ui.svelte';
@@ -57,7 +57,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -67,11 +67,12 @@
     { id: 'highlight', label: 'Highlights' },
     { id: 'save', label: 'Saves' },
     { id: 'card', label: 'Semble' },
+    { id: 'article', label: 'Articles' },
     { id: 'like', label: 'Likes' },
     { id: 'post', label: 'Posts' },
   ];
-  const KIND_ICON: Record<InboxKind, IconName> = { highlight: 'highlight', save: 'skyreader', card: 'semble', like: 'heart', post: 'bluesky' };
-  const KIND_LABEL: Record<InboxKind, string> = { highlight: 'Highlight', save: 'Save', card: 'Semble', like: 'Liked', post: 'Your post' };
+  const KIND_ICON: Record<InboxKind, IconName> = { highlight: 'highlight', save: 'skyreader', card: 'semble', article: 'article', like: 'heart', post: 'bluesky' };
+  const KIND_LABEL: Record<InboxKind, string> = { highlight: 'Highlight', save: 'Save', card: 'Semble', article: 'Your article', like: 'Liked', post: 'Your post' };
   let kind = $state<InboxKind | 'all'>('all');
   let hidePlaced = $state(true);
   let shown = $state(100);
@@ -82,7 +83,7 @@
   });
   /** Addresses on the open canvas, looked up once per change rather than per row. */
   const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
-  const all = $derived(inboxItems({ highlights, margin: library.margin, saves, semble, likes: library.likes, posts }, kind));
+  const all = $derived(inboxItems({ highlights, margin: library.margin, saves, semble, likes: library.likes, posts, articles: library.articles }, kind));
   /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
   const pagedMore = $derived(
     (kind === 'all' || kind === 'like') && !!library.likeCursor
@@ -96,9 +97,9 @@
     ]),
   );
   const inbox = $derived(
-    all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || Date.parse(i.at) >= cutoff)),
+    all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
-  const inboxLoading = $derived(library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading);
+  const inboxLoading = $derived(library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading || library.articlesLoading);
   const inboxErrors = $derived(
     [
       library.postsError && `Posts: ${library.postsError}`,
@@ -106,6 +107,7 @@
       library.sembleError && `Semble: ${library.sembleError}`,
       library.skyError && `Skyreader: ${library.skyError}`,
       library.marginError && `Margin: ${library.marginError}`,
+      library.articlesError && `Articles: ${library.articlesError}`,
     ].filter(Boolean) as string[],
   );
   // A failed first load has no cursor yet, so offer it again too.
@@ -172,6 +174,9 @@
       {#each inboxErrors as err}<p class="error">{err}</p>{/each}
       {#if library.sembleError && (kind === 'all' || kind === 'card')}
         <button class="more" onclick={loadSemble}>Try Semble again</button>
+      {/if}
+      {#if library.articlesError && (kind === 'all' || kind === 'article')}
+        <button class="more" onclick={loadLongform}>Try articles again</button>
       {/if}
       {#if inbox.length > shown}
         <button class="more" onclick={() => (shown += 100)}>Show more</button>
