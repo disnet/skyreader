@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon, { type IconName } from './Icon.svelte';
+  import SourcePicker, { type PickerOption } from './SourcePicker.svelte';
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
   import { postUriFromInput } from '../lib/atproto/uri';
   import { DRAG_TYPE, onCanvas, placeAtCenter, type Payload } from '../lib/canvas/insert';
@@ -13,14 +14,17 @@
   import { relativeTime } from '../lib/time';
 
   type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin';
-  // Text only: five tabs with icons don't fit the panel's width.
-  const TABS: { id: Tab; label: string }[] = [
-    { id: 'inbox', label: 'Inbox' },
-    { id: 'bluesky', label: 'Bluesky' },
-    { id: 'semble', label: 'Semble' },
-    { id: 'skyreader', label: 'Skyreader' },
-    { id: 'margin', label: 'Margin' },
-  ];
+  /**
+   * The sources you can browse one at a time, in the picker's order. A new
+   * source adds one line here (and its branch in the list below); the picker
+   * is a menu, so there's no row of tabs to run out of room in.
+   */
+  const SOURCES: Record<Exclude<Tab, 'inbox'>, { label: string; icon: IconName }> = {
+    bluesky: { label: 'Bluesky', icon: 'bluesky' },
+    semble: { label: 'Semble', icon: 'semble' },
+    skyreader: { label: 'Skyreader', icon: 'skyreader' },
+    margin: { label: 'Margin', icon: 'highlight' },
+  };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
 
@@ -62,18 +66,51 @@
   });
 
   // --- inbox -------------------------------------------------------------------
-  const KINDS: { id: InboxKind | 'all'; label: string }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'highlight', label: 'Highlights' },
-    { id: 'save', label: 'Saves' },
-    { id: 'card', label: 'Semble' },
-    { id: 'article', label: 'Articles' },
-    { id: 'like', label: 'Likes' },
-    { id: 'post', label: 'Posts' },
-  ];
-  const KIND_ICON: Record<InboxKind, IconName> = { highlight: 'highlight', save: 'skyreader', card: 'semble', article: 'article', like: 'heart', post: 'bluesky' };
-  const KIND_LABEL: Record<InboxKind, string> = { highlight: 'Highlight', save: 'Save', card: 'Semble', article: 'Your article', like: 'Liked', post: 'Your post' };
+  /**
+   * Every kind the inbox mixes, in the picker's order: `plural` names the
+   * filter, `one` labels a row. A new kind adds one line here.
+   */
+  const KINDS: Record<InboxKind, { plural: string; one: string; icon: IconName }> = {
+    highlight: { plural: 'Highlights', one: 'Highlight', icon: 'highlight' },
+    save: { plural: 'Saves', one: 'Save', icon: 'skyreader' },
+    card: { plural: 'Semble cards', one: 'Semble', icon: 'semble' },
+    article: { plural: 'Your articles', one: 'Your article', icon: 'article' },
+    like: { plural: 'Likes', one: 'Liked', icon: 'heart' },
+    post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky' },
+  };
   let kind = $state<InboxKind | 'all'>('all');
+  const inboxSources = $derived({ highlights, margin: library.margin, saves, semble, likes: library.likes, posts, articles: library.articles });
+  const everything = $derived(inboxItems(inboxSources));
+  const all = $derived(kind === 'all' ? everything : inboxItems(inboxSources, kind));
+
+  // --- the picker: the inbox (all, or one kind of item) or one source --------
+  type Choice = 'inbox' | `inbox:${InboxKind}` | Exclude<Tab, 'inbox'>;
+  const choice = $derived<Choice>(tab !== 'inbox' ? tab : kind === 'all' ? 'inbox' : `inbox:${kind}`);
+  /** Kinds with something loaded; the rest stay out of the menu until they do. */
+  const present = $derived(new Set(everything.map((i) => i.kind)));
+  const groups = $derived<{ label: string; options: PickerOption<Choice>[] }[]>([
+    {
+      label: 'Inbox',
+      options: [
+        { id: 'inbox', label: 'Everything', icon: 'inbox' },
+        ...(Object.entries(KINDS) as [InboxKind, (typeof KINDS)[InboxKind]][])
+          .filter(([k]) => present.has(k) || k === kind)
+          .map(([k, v]) => ({ id: `inbox:${k}` as const, label: v.plural, icon: v.icon })),
+      ],
+    },
+    {
+      label: 'Browse a source',
+      options: (Object.entries(SOURCES) as [Exclude<Tab, 'inbox'>, (typeof SOURCES)[keyof typeof SOURCES]][]).map(([id, v]) => ({ id, ...v })),
+    },
+  ]);
+  /** What the trigger and the filter box call the current choice. */
+  const choiceLabel = $derived(tab !== 'inbox' ? SOURCES[tab].label : kind === 'all' ? 'Inbox' : KINDS[kind].plural);
+  function choose(c: Choice) {
+    if (c === 'inbox' || c.startsWith('inbox:')) {
+      tab = 'inbox';
+      kind = c === 'inbox' ? 'all' : (c.slice('inbox:'.length) as InboxKind);
+    } else tab = c as Exclude<Tab, 'inbox'>;
+  }
   let hidePlaced = $state(true);
   let shown = $state(100);
   // Back to the first hundred whenever the filters change.
@@ -83,7 +120,6 @@
   });
   /** Addresses on the open canvas, looked up once per change rather than per row. */
   const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
-  const all = $derived(inboxItems({ highlights, margin: library.margin, saves, semble, likes: library.likes, posts, articles: library.articles }, kind));
   /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
   const pagedMore = $derived(
     (kind === 'all' || kind === 'like') && !!library.likeCursor
@@ -136,24 +172,17 @@
     <span class="hint">Drag onto the canvas or press +</span>
     <button class="icon-btn close" aria-label="Close library" title="Close (L)" onclick={() => setLibraryOpen(false)}><Icon name="close" size={16} /></button>
   </header>
-  <nav class="tabs" aria-label="Sources">
-    {#each TABS as t (t.id)}
-      <button class:on={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>
-    {/each}
-  </nav>
-  <label class="filter">
-    <Icon name="search" size={15} />
-    <input type="search" placeholder="Filter {TABS.find((t) => t.id === tab)?.label}" bind:value={filter} />
-  </label>
+  <div class="bar">
+    <SourcePicker value={choice} label={choiceLabel} {groups} onpick={choose} />
+    <label class="filter">
+      <Icon name="search" size={15} />
+      <input type="search" placeholder="Filter {choiceLabel}" aria-label="Filter {choiceLabel}" bind:value={filter} />
+    </label>
+  </div>
 
   
 <div class="list">
     {#if tab === 'inbox'}
-      <div class="chips" role="group" aria-label="Show">
-        {#each KINDS as k (k.id)}
-          <button class:on={kind === k.id} onclick={() => (kind = k.id)}>{k.label}</button>
-        {/each}
-      </div>
       <label class="toggle"><input type="checkbox" bind:checked={hidePlaced} /> Hide what's already on this canvas</label>
       {#if !me?.skyreader}
         <div class="nudge">
@@ -163,10 +192,10 @@
       {/if}
       {#each inbox.slice(0, shown) as i (i.key)}
         <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
-          <span class="kind-icon" title={KIND_LABEL[i.kind]}><Icon name={KIND_ICON[i.kind]} size={14} /></span>
+          <span class="kind-icon" title={KINDS[i.kind].one}><Icon name={KINDS[i.kind].icon} size={14} /></span>
           <div class="main">
             <div class="snippet" class:quote={i.kind === 'highlight'}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
-            <div class="meta">{[KIND_LABEL[i.kind], i.sub, relativeTime(i.at)].filter(Boolean).join(' · ')}</div>
+            <div class="meta">{[KINDS[i.kind].one, i.sub, relativeTime(i.at)].filter(Boolean).join(' · ')}</div>
           </div>
           <button class="add" class:placed={placed.has(i.uri)} title="Add to canvas" onclick={() => place(i.payload)}><Icon name={placed.has(i.uri) ? 'check' : 'plus'} size={14} /></button>
         </div>
@@ -363,39 +392,17 @@
     height: 28px;
     padding: 0;
   }
-  .tabs {
+  .bar {
     display: flex;
-    gap: 2px;
-    margin: 6px 10px 0;
-    padding: 3px;
-    background: var(--hover);
-    border-radius: 9px;
-  }
-  .tabs button {
-    flex: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 6px 4px;
-    background: none;
-    border: 0;
-    border-radius: 7px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .tabs button.on {
-    color: var(--ink);
-    background: var(--paper);
-    box-shadow: var(--shadow-sm);
+    gap: 6px;
+    margin: 8px 10px 6px;
   }
   .filter {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 10px 10px 4px;
     padding: 0 10px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -502,28 +509,6 @@
     .add {
       opacity: 1;
     }
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 6px;
-  }
-  .chips button {
-    font: inherit;
-    font-size: 12px;
-    height: 24px;
-    padding: 0 9px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--paper);
-    color: var(--ink-soft);
-    cursor: pointer;
-  }
-  .chips button.on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: white;
   }
   .toggle {
     display: flex;
