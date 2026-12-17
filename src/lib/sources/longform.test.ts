@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   documentUrl,
-  markdownParagraphs,
   plaintextBlocks,
   summarizeDocument,
   summarizeWhtwnd,
@@ -45,17 +44,8 @@ describe('text', () => {
     };
     expect(plaintextBlocks(content)).toEqual(['Heading', 'Body', 'Item']);
   });
-  it('leaves snake_case, arithmetic, comparisons and parenthesised links alone', () => {
-    expect(markdownParagraphs('use my_var_name and 2 * 3 * 4, if x<3 and y>2 ok')).toEqual(['use my_var_name and 2 * 3 * 4, if x<3 and y>2 ok']);
-    expect(markdownParagraphs('[wiki](https://en.wikipedia.org/wiki/Foo_(bar)) end, _yes_')).toEqual(['wiki end, yes']);
-  });
   it('ignores fields of the wrong type', () => {
     expect(textParagraphs(5)).toEqual([]);
-    expect(markdownParagraphs({})).toEqual([]);
-  });
-  it('turns markdown into plain paragraphs', () => {
-    const md = '# Title\n\nSome **bold** and a [link](https://x.y).\nSame para.\n\n- a\n- b\n\n```\ncode\nmore\n```\n\n> quoted\n\n![alt](img.png)';
-    expect(markdownParagraphs(md)).toEqual(['Title', 'Some bold and a link. Same para.', 'a', 'b', 'code\nmore', 'quoted', 'alt']);
   });
 });
 

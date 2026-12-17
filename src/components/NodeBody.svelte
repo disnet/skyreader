@@ -10,11 +10,12 @@
   import PopfeedBody from './PopfeedBody.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
-  import { resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
+  import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
+  import { renderBlocks } from '../lib/sources/articleBody';
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
@@ -23,6 +24,8 @@
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
   const r = $derived(isRef(node.content) ? resolved(node.content.uri) : null);
+  // An article's text: inline in its record, or fetched from its content blob.
+  const ab = $derived(r?.state === 'ok' && r.view.type === 'article' ? articleBlocks(r.view.article) : null);
   // A Skyreader save's article text, fetched once the save itself has drawn.
   const t = $derived(
     isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
@@ -445,11 +448,26 @@
         {[relativeTime(a.publishedAt), a.words ? `${Math.max(1, Math.round(a.words / 230))} min` : ''].filter(Boolean).join(' · ')}
       </div>
       {#if a.description}<p class="desc">{a.description}</p>{/if}
-      {#if a.paragraphs.length}
-        <!-- Scrolls and selects on its own, like a save's text. Move the card by its title. -->
-        <div class="fulltext" data-scrollable role="document" onpointerdown={(e) => e.stopPropagation()}>
-          {#each a.paragraphs as p, i (i)}<p>{p}</p>{/each}
+      {#if ab?.state === 'loading'}
+        <div class="muted textnote">Loading the full text…</div>
+      {:else if ab?.state === 'error'}
+        <div class="muted textnote">
+          Couldn’t load the full text ({ab.message})
+          <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
         </div>
+      {/if}
+      {#if (ab?.state === 'ok' ? ab.blocks : a.blocks).length}
+        {@const blocks = ab?.state === 'ok' ? ab.blocks : a.blocks}
+        <!-- Scrolls and selects on its own, like a save's text. Move the card by its title.
+             Built from the record's blocks as plain DOM (renderBlocks), never parsed as HTML.
+             Until a content blob loads (or if it fails) this is the record's plain text. -->
+        <div
+          class="fulltext"
+          data-scrollable
+          role="document"
+          onpointerdown={(e) => e.stopPropagation()}
+          {@attach (el) => el.replaceChildren(renderBlocks(blocks))}
+        ></div>
       {/if}
     </article>
   {:else if v.type === 'highlight'}
@@ -741,8 +759,93 @@
   .fulltext :global(a) {
     color: var(--accent);
   }
-  .longform .fulltext p {
+  .longform .fulltext :global(:is(p, li, td, th, aside)) {
     white-space: pre-line;
+  }
+  .longform .fulltext :global(figure) {
+    margin: 0 0 0.8em;
+  }
+  .longform .fulltext :global(img) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+  .longform .fulltext :global(figcaption),
+  .longform .fulltext :global(.img-alt) {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .longform .fulltext :global(blockquote) {
+    margin-left: 0;
+    padding-left: 10px;
+    border-left: 3px solid var(--line);
+  }
+  .longform .fulltext :global(blockquote > :last-child) {
+    margin-bottom: 0;
+  }
+  .longform .fulltext :global(code) {
+    font-size: 12px;
+    background: var(--hover);
+    padding: 0 3px;
+    border-radius: 3px;
+  }
+  .longform .fulltext :global(pre) {
+    background: var(--hover);
+    padding: 6px 8px;
+    border-radius: 4px;
+    overflow-x: auto;
+  }
+  .longform .fulltext :global(pre code) {
+    background: none;
+    padding: 0;
+  }
+  .longform .fulltext :global(hr) {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 1em 0;
+  }
+  .longform .fulltext :global(li) {
+    margin: 0.2em 0;
+  }
+  .longform .fulltext :global(li.task) {
+    list-style: none;
+    margin-left: -1.1em;
+  }
+  .longform .fulltext :global(table) {
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .longform .fulltext :global(:is(td, th)) {
+    border: 1px solid var(--line);
+    padding: 3px 6px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .longform .fulltext :global(.callout) {
+    background: var(--hover);
+    border-radius: 6px;
+    padding: 6px 8px;
+    margin: 0 0 0.7em;
+  }
+  .longform .fulltext :global(a.bookmark) {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 8px;
+    margin: 0 0 0.7em;
+    text-decoration: none;
+    color: inherit;
+  }
+  .longform .fulltext :global(a.bookmark span) {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .longform .fulltext :global(mark) {
+    background: rgba(255, 220, 80, 0.5);
+    color: inherit;
   }
   .textnote {
     margin-top: 6px;

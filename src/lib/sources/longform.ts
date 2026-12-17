@@ -13,6 +13,7 @@
 
 import { getPublicRecord, listPublicRecords, resolvePds, type PublicRecord } from '../atproto/identity';
 import { parseAtUri } from '../atproto/uri';
+import { blobUrls, blockText, contentBlob, fromContent, fromContentBlob, fromMarkdown, tidyBlocks, type Block } from './articleBody';
 import { STANDARD_DOCUMENT, STANDARD_PUBLICATION, WHTWND_ENTRY } from '../nsid';
 
 interface BlobRef {
@@ -59,8 +60,15 @@ export interface ArticleSummary {
   site?: string;
   cover?: string;
   publishedAt?: string;
-  /** The text, one entry per paragraph, heading or list item. Plain text only. */
+  /** The text, one entry per paragraph, heading or list item. Plain text only; for search and reading time. */
   paragraphs: string[];
+  /** The text with its structure and styling, for the card. */
+  blocks: Block[];
+  /**
+   * When the record keeps its content in a blob (a long pckt post, say), where
+   * to fetch it and how to read it. The card loads it; `blocks` is empty until then.
+   */
+  body?: { url: string; format: 'pckt' | 'markdown' | 'leaflet'; pds?: string; did: string };
   words: number;
   /** A WhiteWind entry only its author can see in WhiteWind. */
   draft?: boolean;
@@ -166,67 +174,6 @@ export function textParagraphs(text: unknown): string[] {
     .filter(Boolean);
 }
 
-/**
- * Markdown (WhiteWind) to plain paragraphs: markup is dropped, the words kept.
- * Not a renderer; enough to read and search it on a card.
- */
-export function markdownParagraphs(md: unknown): string[] {
-  if (typeof md !== 'string') return [];
-  const out: string[] = [];
-  let fence = false;
-  let para: string[] = [];
-  const flush = () => {
-    if (para.length) out.push(para.join(fence ? '\n' : ' ').trim());
-    para = [];
-  };
-  for (const raw of md.replace(/\r\n?/g, '\n').split('\n')) {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      flush();
-      fence = !fence;
-      continue;
-    }
-    if (fence) {
-      para.push(raw);
-      continue;
-    }
-    const line = raw.trim();
-    if (!line) {
-      flush();
-      continue;
-    }
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
-      flush();
-      continue;
-    }
-    // Headings and list items stand on their own.
-    const heading = /^#{1,6}\s+(.*)$/.exec(line);
-    const item = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
-    if (heading || item) {
-      flush();
-      para.push(inline((heading ?? item)![1]));
-      flush();
-      continue;
-    }
-    para.push(inline(line.replace(/^>\s?/, '')));
-  }
-  flush();
-  return out.filter(Boolean);
-}
-
-function inline(s: string) {
-  return s
-    // Tags only, not a stray < or > in prose.
-    .replace(/<\/?[a-zA-Z][^<>]*>/g, '')
-    .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2')
-    // Emphasis only at word edges, so snake_case and 2 * 3 * 4 survive.
-    .replace(/(^|[^\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])/g, '$1$2')
-    .replace(/(^|[^\w])_(?=\S)([^_]+?)(?<=\S)_(?!\w)/g, '$1$2')
-    .replace(/`([^`]+)`/g, '$1')
-    .trim();
-}
-
 const countWords = (ps: string[]) => ps.reduce((n, p) => n + (p.match(/\S+/g)?.length ?? 0), 0);
 
 function blobUrl(pds: string | undefined, did: string, blob: BlobRef | undefined) {
@@ -245,9 +192,16 @@ export function summarizeDocument(
   const did = parseAtUri(rec.uri)?.repo ?? '';
   const looseSite = str(v.site)?.startsWith('http') ? str(v.site) : undefined;
   const base = pub?.url ?? looseSite;
+  const blobs = blobUrls(pds, did);
+  const inBlob = contentBlob(v.content);
+  const bodyUrl = inBlob && blobs(inBlob.cid);
+  let blocks = bodyUrl ? [] : tidyBlocks(fromContent(v.content, blobs) ?? []);
   let paragraphs = textParagraphs(v.textContent);
+  if (!paragraphs.length && blocks.length) paragraphs = blockText(blocks);
   if (!paragraphs.length) paragraphs = plaintextBlocks(v.content);
   paragraphs = capParagraphs(paragraphs);
+  // A content type with no renderer here (or none at all), or content still to fetch: the plain text.
+  if (!blocks.length) blocks = paragraphs.map((t) => ({ t: 'p', spans: [{ text: t }] }));
   const url = documentUrl(base, v.path);
   return {
     uri: rec.uri,
@@ -259,6 +213,8 @@ export function summarizeDocument(
     cover: blobUrl(pds, did, v.coverImage),
     publishedAt: str(v.publishedAt),
     paragraphs,
+    blocks,
+    body: bodyUrl && inBlob ? { url: bodyUrl, format: inBlob.format, pds, did } : undefined,
     words: countWords(paragraphs),
   };
 }
@@ -266,7 +222,8 @@ export function summarizeDocument(
 export function summarizeWhtwnd(rec: PublicRecord<WhtwndEntryValue>): ArticleSummary {
   const v = rec.value;
   const p = parseAtUri(rec.uri);
-  const paragraphs = capParagraphs(markdownParagraphs(v.content));
+  const blocks = tidyBlocks(fromMarkdown(typeof v.content === 'string' ? v.content.slice(0, 200_000) : undefined));
+  const paragraphs = capParagraphs(blockText(blocks));
   return {
     uri: rec.uri,
     cid: rec.cid,
@@ -276,9 +233,49 @@ export function summarizeWhtwnd(rec: PublicRecord<WhtwndEntryValue>): ArticleSum
     site: 'WhiteWind',
     publishedAt: str(v.createdAt),
     paragraphs,
+    blocks,
     words: countWords(paragraphs),
     draft: v.visibility === 'author' || v.isDraft === true || undefined,
   };
+}
+
+const MAX_BODY_BYTES = 5_000_000;
+
+/** A post's content kept in a blob, fetched and turned into blocks. */
+export async function fetchArticleBody(body: NonNullable<ArticleSummary['body']>): Promise<Block[]> {
+  const ctrl = new AbortController();
+  const res = await fetch(body.url, { signal: ctrl.signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
+    ctrl.abort();
+    throw new Error('Too long to show');
+  }
+  // Read with a byte count, since the PDS needn't say how long it is.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = res.body?.getReader();
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        ctrl.abort();
+        throw new Error('Too long to show');
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.byteLength;
+  }
+  const text = reader ? new TextDecoder().decode(bytes) : await res.text();
+  const blocks = tidyBlocks(fromContentBlob(body.format, text, blobUrls(body.pds, body.did)));
+  if (!blocks.length) throw new Error('The post’s content is empty');
+  return blocks;
 }
 
 const pubCache = new Map<string, Promise<Publication | undefined>>();

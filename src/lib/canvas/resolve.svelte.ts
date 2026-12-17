@@ -29,7 +29,8 @@ import {
   WHTWND_ENTRY,
 } from '../nsid';
 import { summarizeBook, type BookSummary, type BookValue } from '../sources/bookhive';
-import { getArticle, type ArticleSummary } from '../sources/longform';
+import { fetchArticleBody, getArticle, type ArticleSummary } from '../sources/longform';
+import type { Block } from '../sources/articleBody';
 import { canonicalPostUri, getPost, type PostSummary } from '../sources/bluesky';
 import {
   summarizeList,
@@ -111,6 +112,7 @@ export function retryFailed() {
   for (const [uri, t] of texts) if (t.state === 'error' || t.state === 'none') texts.delete(uri);
   for (const [uri, f] of files) if (f.state === 'error' || f.state === 'none') files.delete(uri);
   for (const [key, b] of fileUrls) if (b.state === 'error') fileUrls.delete(key);
+  for (const [key, b] of bodies) if (b.state === 'error') bodies.delete(key);
   for (const [url, l] of links) if (l.state === 'error') links.delete(url);
   forgetSnapshots();
 }
@@ -194,6 +196,29 @@ export function saveFileUrl(uri: string, file: FileValue): SaveFileUrl {
     getSaveFileBlob(state.session, uri, file).then(
       (blob) => fileUrls.set(key, { state: 'ok', url: URL.createObjectURL(blob) }),
       (err) => fileUrls.set(key, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+    );
+  });
+  return loading;
+}
+
+/** An article's blocks: inline ones at once, a content blob fetched the first time a card asks. */
+export type ArticleBlocks = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; blocks: Block[] };
+
+const bodies = new SvelteMap<string, ArticleBlocks>();
+
+export function articleBlocks(article: ArticleSummary): ArticleBlocks {
+  if (!article.body) return { state: 'ok', blocks: article.blocks };
+  const key = article.body.url;
+  const hit = bodies.get(key);
+  if (hit) return hit;
+  const loading: ArticleBlocks = { state: 'loading' };
+  const body = article.body;
+  queueMicrotask(() => {
+    if (bodies.get(key) !== undefined) return;
+    bodies.set(key, loading);
+    fetchArticleBody(body).then(
+      (blocks) => bodies.set(key, { state: 'ok', blocks }),
+      (err) => bodies.set(key, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
     );
   });
   return loading;

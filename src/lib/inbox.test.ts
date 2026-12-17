@@ -46,6 +46,7 @@ describe('inboxItems articles', () => {
       site: 'My Blog',
       publishedAt,
       paragraphs: [],
+      blocks: [],
       words: 0,
       draft,
     });
