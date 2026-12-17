@@ -11,6 +11,7 @@ const CARD = 'network.cosmik.card';
 const LINK = 'network.cosmik.collectionLink';
 const NOTE = 'at.margin.note';
 const ITEM = 'at.margin.collectionItem';
+const BOOKMARK = 'community.lexicon.bookmarks.bookmark';
 
 const COL_A = `at://${DID}/network.cosmik.collection/a`;
 const COL_B = `at://${DID}/network.cosmik.collection/b`;
@@ -77,6 +78,12 @@ const note = (rkey: string, source: string, motivation = 'bookmarking') => ({
   uri: `at://${DID}/${NOTE}/${rkey}`,
   cid: `cid-${rkey}`,
   value: { motivation, target: { source } },
+});
+
+const bookmarkRec = (rkey: string, subject: string, createdAt?: string) => ({
+  uri: `at://${DID}/${BOOKMARK}/${rkey}`,
+  cid: `cid-${rkey}`,
+  value: { subject, createdAt },
 });
 
 const collectionItem = (rkey: string, noteRkey: string, collectionUri: string) => ({
@@ -252,6 +259,54 @@ describe('findMemberships — Margin', () => {
         itemUri: `at://${DID}/${NOTE}/b1`,
       },
     ]);
+  });
+});
+
+describe('findMemberships — Margin bookmarks', () => {
+  it('finds a community bookmark as a save, beside an older note', async () => {
+    const pds = fakeClient({
+      [BOOKMARK]: [bookmarkRec('k1', URL_A, '2026-12-02T00:00:00Z')],
+      [NOTE]: [note('b1', URL_A)],
+      [ITEM]: [
+        {
+          uri: `at://${DID}/${ITEM}/i1`,
+          cid: 'cid-i1',
+          value: { annotation: `at://${DID}/${BOOKMARK}/k1`, collection: MCOL_A },
+        },
+      ],
+    });
+    const res = await findMemberships(pds, 'margin', URL_A);
+    if (!res.success) throw new Error('expected success');
+    expect(res.data.items.map((i) => i.uri)).toEqual([
+      `at://${DID}/${BOOKMARK}/k1`,
+      `at://${DID}/${NOTE}/b1`,
+    ]);
+    expect(res.data.memberships).toEqual([
+      {
+        collectionUri: MCOL_A,
+        linkUri: `at://${DID}/${ITEM}/i1`,
+        itemUri: `at://${DID}/${BOOKMARK}/k1`,
+      },
+    ]);
+  });
+
+  it('creates a community bookmark when the session may and the URL has none', async () => {
+    const pds = Object.assign(fakeClient({ [ITEM]: [] }), {
+      grantedScopes: `atproto repo:${BOOKMARK}`,
+      did: DID,
+    }) as PDSClient;
+    const res = await editMemberships(pds, DID, 'margin', {
+      url: URL_A,
+      title: 'One',
+      add: [{ uri: MCOL_A }],
+      remove: [],
+    });
+    const put = (pds.putRecord as ReturnType<typeof vi.fn>).mock.calls;
+    expect(put[0][0]).toBe(BOOKMARK);
+    expect(put[0][2]).toMatchObject({ subject: URL_A });
+    const writes = (pds.applyWrites as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(writes[0].value.annotation).toBe(res.item?.uri);
+    expect(res.item?.uri).toContain(BOOKMARK);
   });
 });
 

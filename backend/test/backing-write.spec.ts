@@ -131,6 +131,29 @@ describe('createMember — Margin (atomic applyWrites)', () => {
     expect(note.body).toBeUndefined();
   });
 
+  it('writes a community bookmark instead when the session may', async () => {
+    const pds = Object.assign(fakeClient(), {
+      grantedScopes: 'atproto repo:community.lexicon.bookmarks.bookmark',
+      did: DID,
+    }) as PDSClient;
+    const handles = await createMember(pds, DID, 'margin', MARGIN_COL, {
+      url: 'https://b.test/y',
+      title: 'B',
+      description: 'a summary',
+    });
+    const writes = (pds.applyWrites as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(writes[0].collection).toBe('community.lexicon.bookmarks.bookmark');
+    expect(writes[0].value).toEqual({
+      $type: 'community.lexicon.bookmarks.bookmark',
+      subject: 'https://b.test/y',
+      createdAt: expect.any(String),
+    });
+    expect(writes[1].value.annotation).toBe(
+      `at://${DID}/community.lexicon.bookmarks.bookmark/${writes[0].rkey}`
+    );
+    expect(handles.itemUri).toContain('community.lexicon.bookmarks.bookmark');
+  });
+
   it('omits the note body when no description is given', async () => {
     const pds = fakeClient();
     await createMember(pds, DID, 'margin', MARGIN_COL, { url: 'https://b.test/y' });
