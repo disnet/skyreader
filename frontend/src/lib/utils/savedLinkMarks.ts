@@ -1,5 +1,5 @@
 // Links in an article's body that go to a page the reader already saved get a
-// small bookmark after them (drawn in CSS from `data-saved-link`), so a trail
+// small bookmark before them (drawn in CSS from `data-saved-link`), so a trail
 // already kept reads as kept before it's followed. Only an attribute changes:
 // the body's text, which highlights are anchored to, stays as it was.
 import { looseKey } from '$lib/utils/articleLinks';
@@ -11,7 +11,7 @@ export const SAVED_LINK_ATTR = 'data-saved-link';
  * Mark (or unmark) every link in `root` by whether `isSaved` knows its page.
  * Links back to the article itself (a permalink, a footnote rewritten to the
  * source) and in-page footnote markers are never marked, nor is a link with no
- * words (a picture), where a mark after it would float beside the image, nor a
+ * words (a picture), where a mark before it would float beside the image, nor a
  * link wrapping blocks (a bookmark card), where it would get a line of its own.
  * Returns whether any link changed, since a mark can rewrap a line.
  */

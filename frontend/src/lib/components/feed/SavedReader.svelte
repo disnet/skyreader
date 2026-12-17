@@ -3723,24 +3723,25 @@
     color: var(--color-primary, #0066cc);
   }
 
-  /* A link to a page already saved: a small bookmark after it, in the link's
-     own color, so it reads as part of the link and not as a new control. */
-  .reader-body :global(a[data-saved-link]::after) {
-    /* A word joiner, inline, so the mark never wraps away from the link's last
+  /* A link to a page already saved: a small outlined bookmark before it, in
+     the link's own color, so it reads as part of the link and not as a new
+     control. */
+  .reader-body :global(a[data-saved-link]::before) {
+    /* A word joiner, inline, so the mark never wraps away from the link's first
        word; it's drawn in the padding. The alt text tells a screen reader. */
     content: '\2060';
     content: '\2060' / 'saved';
-    padding-left: 0.8em;
+    padding-right: 0.85em;
     background-color: currentColor;
-    opacity: 0.75;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 3 14 18'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-      right center / 0.62em 0.78em no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 3 14 18'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
-      right center / 0.62em 0.78em no-repeat;
+    opacity: 0.8;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 20' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+      left center / 0.66em 0.82em no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 20' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+      left center / 0.66em 0.82em no-repeat;
   }
 
   @media (forced-colors: active) {
-    .reader-body :global(a[data-saved-link]::after) {
+    .reader-body :global(a[data-saved-link]::before) {
       forced-color-adjust: none;
       background-color: LinkText;
     }
