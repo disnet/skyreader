@@ -1250,9 +1250,18 @@
     border-radius: 18px;
     box-shadow: none;
   }
-  .node.selected {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
+  /* The selection ring, drawn behind what's tucked under the card (its notes tab) rather than over it. */
+  .node.selected::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    z-index: -2;
+    border: 2px solid var(--accent);
+    border-radius: calc(12px + 6px);
+    pointer-events: none;
+  }
+  .node.frame.selected::before {
+    border-radius: calc(18px + 6px);
   }
   .color-yellow {
     background: #fff4b8;

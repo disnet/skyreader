@@ -7,14 +7,33 @@
   import { ATTACHED_TEXT_MAX, type CanvasNode } from '../lib/canvas/model';
   import { attachNote, moveAttachedNote, removeAttachedNote, setNotesOpen, updateAttachedNote } from '../lib/canvas/store.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { reducedMotion, view } from '../lib/canvas/view.svelte';
 
   let { node }: { node: CanvasNode } = $props();
 
   const notes = $derived(node.notes ?? []);
   const open = $derived(!!node.notesOpen && notes.length > 0);
   let panel: HTMLDivElement | undefined = $state();
-  /** The note being dragged to another place in the stack. */
-  let dragging = $state<string | null>(null);
+  /**
+   * A note being dragged to another place in the stack. It follows the
+   * pointer, lifted, while the others slide out of its way; the stack is only
+   * reordered when it's let go. Distances are in canvas units.
+   */
+  let drag = $state<{
+    id: string;
+    /** Where it started in the stack, and where it would land now. */
+    from: number;
+    to: number;
+    /** How far it has been carried from where it started. */
+    dy: number;
+    /** Its height plus the gap below it: how far the others move aside. */
+    room: number;
+  } | null>(null);
+  /** A note just let go, sliding the last bit into its new place. */
+  let settling = $state<{ id: string; dy: number; go: boolean } | null>(null);
+  /** The press that started a drag was a drag, so the click that follows it doesn't open the note. */
+  let dragged = false;
+  const GAP = 8;
 
   function add(index?: number) {
     const id = attachNote(node.id, index);
@@ -77,35 +96,99 @@
   }
 
   /**
-   * Drag a note by its grip. The pointer is followed on the window: moving the
-   * note in the list can lose a capture held by the grip.
+   * Press on a note (its text or its grip) and move to pick it up. A press on
+   * the grip lifts it at once; on the text, only once it moves a few pixels,
+   * so a plain click still opens it for writing.
    */
-  function onGripDown(e: PointerEvent, id: string) {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    e.preventDefault();
-    dragging = id;
-    const move = (ev: PointerEvent) => onGripMove(ev, id);
-    const end = () => {
-      dragging = null;
+  function onNoteDown(e: PointerEvent, id: string, fromGrip: boolean) {
+    if (e.button !== 0 || !panel || drag) return;
+    if (fromGrip) e.preventDefault();
+    dragged = false;
+    const z = view.zoom || 1;
+    const startY = e.clientY;
+    let from = -1;
+    let boxes: { mid: number; h: number }[] = [];
+    /**
+     * Measured when it's picked up, not on the press: the press may have
+     * ended the writing of another note, which can resize or remove it.
+     * Layout positions (not drawn ones), in canvas units, so a note still
+     * settling from the last drop doesn't throw them off.
+     */
+    const lift = () => {
+      const els = [...(panel?.querySelectorAll<HTMLElement>('[data-att]') ?? [])];
+      from = els.findIndex((el) => el.dataset.att === id);
+      if (from < 0) return false;
+      boxes = els.map((el) => ({ mid: el.offsetTop + el.offsetHeight / 2, h: el.offsetHeight }));
+      dragged = true;
+      settling = null;
+      drag = { id, from, to: from, dy: 0, room: boxes[from].h + GAP };
+      return true;
+    };
+    if (fromGrip && !lift()) return;
+    const move = (ev: PointerEvent) => {
+      const dy = (ev.clientY - startY) / z;
+      if (!drag) {
+        if (from >= 0 || Math.abs(ev.clientY - startY) < 5 || !lift()) return;
+      }
+      if (!drag) return;
+      // It goes after every other note whose middle its own middle has passed.
+      const mid = boxes[from].mid + dy;
+      const to = boxes.filter((b, i) => i !== from && b.mid < mid).length;
+      drag = { ...drag, dy, to };
+    };
+    const end = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      // The click that follows a drag isn't a click on the note; any later one is.
+      setTimeout(() => (dragged = false));
+      if (!drag) return;
+      // Taken over by the browser (a touch scroll): put it back where it was.
+      if (ev.type === 'pointercancel') {
+        drag = null;
+        return;
+      }
+      const { to, dy } = drag;
+      // Where it was let go, against where it now belongs: the rest of the way is the settle.
+      let landed = 0;
+      if (to > from) for (let i = from + 1; i <= to; i++) landed += boxes[i].h + GAP;
+      else for (let i = to; i < from; i++) landed -= boxes[i].h + GAP;
+      drag = null;
+      // Moving the note being written can blur it; that isn't the writer leaving.
+      const writing = ui.editingNote;
+      moving = true;
+      moveAttachedNote(node.id, id, to);
+      requestAnimationFrame(() => {
+        moving = false;
+        if (writing) {
+          ui.editingNote = writing;
+          panel?.querySelector<HTMLTextAreaElement>(`[data-att="${writing}"] textarea`)?.focus();
+        }
+      });
+      if (reducedMotion()) return;
+      settling = { id, dy: dy - landed, go: false };
+      // Two frames: the first draws it where it was let go, the second lets it slide home.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (settling?.id === id) settling = { ...settling, go: true };
+        }),
+      );
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
   }
 
-  /** While dragging a note by its grip: it takes the place among the others that the pointer is at. */
-  function onGripMove(e: PointerEvent, id: string) {
-    if (dragging !== id || !panel) return;
-    const others = [...panel.querySelectorAll<HTMLElement>('[data-att]')].filter((el) => el.dataset.att !== id);
-    const index = others.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return e.clientY > r.top + r.height / 2;
-    }).length;
-    moveAttachedNote(node.id, id, index);
+  /** Where a note is drawn while one is dragged or settling: carried, or moved aside, or where it sits. */
+  function shift(id: string, i: number): string | undefined {
+    if (drag) {
+      if (id === drag.id) return `translateY(${drag.dy}px) rotate(-1.2deg) scale(1.03)`;
+      if (drag.to > drag.from && i > drag.from && i <= drag.to) return `translateY(${-drag.room}px)`;
+      if (drag.to < drag.from && i >= drag.to && i < drag.from) return `translateY(${drag.room}px)`;
+      return undefined;
+    }
+    if (settling?.id === id && !settling.go) return `translateY(${settling.dy}px) rotate(-1.2deg) scale(1.03)`;
+    return undefined;
   }
 
   const stop = (e: Event) => e.stopPropagation();
@@ -146,12 +229,23 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="att-panel" bind:this={panel} onpointerdown={keepPress} onkeydown={keepKeys} ondblclick={stop} role="list" aria-label="Attached notes">
     {#each notes as a, i (a.id)}
-      <div class="att" class:dragging={dragging === a.id} data-att={a.id} role="listitem">
+      <div
+        class="att"
+        class:dragging={drag?.id === a.id}
+        class:shifting={!!drag && drag.id !== a.id}
+        class:settling={settling?.id === a.id && settling.go}
+        style:transform={shift(a.id, i)}
+        ontransitionend={(e) => {
+          if (e.target === e.currentTarget && e.propertyName === 'transform' && settling?.id === a.id && settling.go) settling = null;
+        }}
+        data-att={a.id}
+        role="listitem"
+      >
         <span
             class="grip"
             title="Drag to reorder (or Alt+↑/↓ while writing)"
             role="presentation"
-            onpointerdown={(e) => onGripDown(e, a.id)}><Icon name="grip" size={16} /></span
+            onpointerdown={(e) => onNoteDown(e, a.id, true)}><Icon name="grip" size={16} /></span
           >
           <button class="att-btn" title="Remove this note" aria-label="Remove this note" onclick={() => removeAttachedNote(node.id, a.id)}
             ><Icon name="close" size={11} /></button
@@ -170,7 +264,15 @@
             onkeydown={(e) => onEditKey(e, a.id, i)}
           ></textarea>
         {:else}
-          <button class="att-text" title="Click to edit" onclick={() => (ui.editingNote = a.id)}>{a.text || 'Write a note'}</button>
+          <button
+            class="att-text"
+            title="Click to edit, or drag to move"
+            onpointerdown={(e) => onNoteDown(e, a.id, false)}
+            onclick={() => {
+              if (dragged) dragged = false;
+              else ui.editingNote = a.id;
+            }}
+          >{a.text || 'Write a note'}</button>
         {/if}
       </div>
     {/each}
@@ -233,9 +335,19 @@
       linear-gradient(to bottom, #ffef9e, #ffe56b);
   }
   /* With no notes yet, a blank paper flag that shows only where handles do: on hover or when selected. */
+  /*
+   * With no notes yet, a blank paper flag that shows only where handles do: on
+   * hover or when selected. It lingers a moment after the pointer leaves the
+   * card, so it can still be reached on the way to it.
+   */
   .att-tab.empty {
     opacity: 0;
     pointer-events: none;
+    transition:
+      transform 0.15s ease-out,
+      opacity 0.2s ease-in 0.6s,
+      pointer-events 0s linear 0.8s;
+    transition-behavior: allow-discrete;
     background:
       linear-gradient(to bottom, transparent calc(var(--edge) - 5px), rgb(20 24 40 / 0.07) var(--edge)),
       linear-gradient(to bottom, #ffffff, #f1f2f5);
@@ -246,6 +358,10 @@
   .att-tab.empty:focus-visible {
     opacity: 1;
     pointer-events: auto;
+    transition:
+      transform 0.15s ease-out,
+      opacity 0.1s,
+      pointer-events 0s;
   }
   @media (prefers-reduced-motion: reduce) {
     .att-tab {
@@ -275,9 +391,36 @@
     border-radius: 10px;
     box-shadow: var(--shadow-sm), 0 4px 12px rgb(20 24 40 / 0.06);
   }
+  /* Picked up: above the others, with the shadow of something held off the page. */
   .att.dragging {
-    box-shadow: var(--shadow-sm), 0 10px 24px rgb(20 24 40 / 0.16);
-    outline: 2px solid var(--accent);
+    z-index: 1;
+    cursor: grabbing;
+    box-shadow:
+      0 2px 4px rgb(20 24 40 / 0.08),
+      0 14px 30px rgb(20 24 40 / 0.2);
+  }
+  .att.dragging .att-text {
+    cursor: grabbing;
+  }
+  .att.dragging > .att-btn {
+    opacity: 0;
+  }
+  /* The others make room for it. */
+  .att.shifting {
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* Let go: it drops into place with a little give. */
+  .att.settling {
+    z-index: 1;
+    transition:
+      transform 0.28s cubic-bezier(0.3, 1.35, 0.5, 1),
+      box-shadow 0.28s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .att.shifting,
+    .att.settling {
+      transition: none;
+    }
   }
   /* The grip and × sit just outside the note, so its text keeps even margins. */
   .grip,
@@ -295,9 +438,8 @@
   }
   .grip {
     left: 100%;
-    top: 50%;
-    transform: translateY(-50%);
-    padding: 4px 2px;
+    top: 7px;
+    padding: 2px;
     color: var(--ink-soft);
     cursor: grab;
     touch-action: none;
@@ -340,8 +482,8 @@
     overflow-wrap: anywhere;
   }
   .att-text {
-    cursor: text;
-    user-select: text;
+    cursor: grab;
+    touch-action: none;
   }
   .att-edit {
     resize: none;
