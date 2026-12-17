@@ -267,9 +267,12 @@ export class FakePds {
           const message = `Record already exists: ${this.uri(taken.collection, taken.rkey)}`;
           return respond(400, { error: 'InvalidRequest', message }, nonceHeader);
         }
-        // Compare-and-swap: a putRecord naming the cid it read fails if the
+        // Compare-and-swap: a putRecord or deleteRecord naming the cid it read fails if the
         // record has changed (or gone) since.
-        if (nsid === 'com.atproto.repo.putRecord' && typeof input.swapRecord === 'string') {
+        if (
+          (nsid === 'com.atproto.repo.putRecord' || nsid === 'com.atproto.repo.deleteRecord') &&
+          typeof input.swapRecord === 'string'
+        ) {
           const current = this.repo.get(input.collection)?.get(input.rkey);
           if (current?.cid !== input.swapRecord) {
             return respond(

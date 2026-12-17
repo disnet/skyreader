@@ -715,7 +715,11 @@ export class PDSClient {
   /**
    * Delete a record from the PDS
    */
-  async deleteRecord(collection: string, rkey: string): Promise<PDSResult<void>> {
+  async deleteRecord(
+    collection: string,
+    rkey: string,
+    opts: { swapRecord?: string } = {}
+  ): Promise<PDSResult<void>> {
     // deleteRecord returns empty body on success
     const result = await this.request<Record<string, never>>(
       'POST',
@@ -724,6 +728,8 @@ export class PDSClient {
         repo: this.session.did,
         collection,
         rkey,
+        // Compare-and-swap, as on putRecord: refused if the record changed since.
+        ...(opts.swapRecord ? { swapRecord: opts.swapRecord } : {}),
       }
     );
 

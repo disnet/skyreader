@@ -39,6 +39,15 @@ export const BOOKMARK_COLLECTION = 'community.lexicon.bookmarks.bookmark';
 export const KIPCLIP_ANNOTATION_COLLECTION = 'com.kipclip.annotation';
 /** kipclip's limit on a tag (com.kipclip.tag `value`). */
 export const MAX_TAG_LENGTH = 64;
+/**
+ * Pages of 100 the bookmark listing may read: 15,000 bookmarks. The listing is a
+ * reconcile's whole fetch cost (it runs at most twice a reconcile, inside the
+ * 1,000-subrequest cap). A repo past it lists short, and a short listing writes
+ * nothing back (shelf-link.ts), so the link only brings bookmarks in.
+ */
+const BOOKMARK_MAX_PAGES = 150;
+/** kipclip's annotations are only for titles: never worth more than this. */
+const ANNOTATION_MAX_PAGES = 50;
 
 /**
  * A tag as Skyreader keys it: trimmed, a leading `#` dropped, lowercased (tags
@@ -84,12 +93,14 @@ export interface BookmarkRecord {
   value: BookmarkValue;
 }
 
+/** Whether one entry of a bookmark's `tags` is `tag` (normalized), as normalizeTag sees it. */
+function isTag(t: unknown, tag: string): boolean {
+  return normalizeTag(t) === tag;
+}
+
 /** Whether a bookmark's `tags` hold `tag` (normalized), without case. */
 export function hasTag(value: BookmarkValue, tag: string): boolean {
-  return (
-    Array.isArray(value.tags) &&
-    value.tags.some((t) => typeof t === 'string' && t.trim().toLowerCase() === tag)
-  );
+  return Array.isArray(value.tags) && value.tags.some((t) => isTag(t, tag));
 }
 
 /** The bookmark's web address, if it's an http(s) one. */
@@ -141,7 +152,13 @@ export async function snapshotBookmarkTag(
 
   let listing;
   try {
-    listing = await listAllRecordsPublic<BookmarkValue>(pds, did, BOOKMARK_COLLECTION);
+    listing = await listAllRecordsPublic<BookmarkValue>(
+      pds,
+      did,
+      BOOKMARK_COLLECTION,
+      undefined,
+      BOOKMARK_MAX_PAGES
+    );
   } catch (err) {
     console.error('[bookmark-tags] listing bookmarks failed:', err);
     return result;
@@ -175,6 +192,9 @@ export async function snapshotBookmarkTag(
     });
   }
   if (members.length > 0) await addKipclipTitles(pds, did, members);
+  if (listing.truncated) {
+    console.warn('[bookmark-tags] more bookmarks than one listing reads; writes wait', { did });
+  }
 
   result.members = sortByAddedAt(members);
   result.skipped = skipped;
@@ -195,7 +215,9 @@ async function addKipclipTitles(pds: string, did: string, members: BackedMember[
     listing = await listAllRecordsPublic<Record<string, unknown>>(
       pds,
       did,
-      KIPCLIP_ANNOTATION_COLLECTION
+      KIPCLIP_ANNOTATION_COLLECTION,
+      undefined,
+      ANNOTATION_MAX_PAGES
     );
   } catch {
     return;
@@ -256,10 +278,11 @@ export async function removeBookmarkTag(
   opts: { deleteIfLast?: boolean } = {}
 ): Promise<'untagged' | 'deleted'> {
   const before = Array.isArray(record.value.tags) ? record.value.tags : [];
-  const tags = before.filter((t) => typeof t !== 'string' || t.trim().toLowerCase() !== tag);
+  const tags = before.filter((t) => !isTag(t, tag));
   const rkey = rkeyOf(record.uri);
   if (tags.length === 0 && opts.deleteIfLast) {
-    const res = await pds.deleteRecord(BOOKMARK_COLLECTION, rkey);
+    // Swapped on the cid the listing saw: a tag another app added since keeps it.
+    const res = await pds.deleteRecord(BOOKMARK_COLLECTION, rkey, { swapRecord: record.cid });
     if (!res.success) throw new BookmarkWriteError(`deleting a bookmark failed: ${res.error}`);
     return 'deleted';
   }

@@ -234,7 +234,8 @@ export async function listAllRecordsPublic<T = Record<string, unknown>>(
   pds: string,
   repo: string,
   collection: string,
-  budget?: SubrequestBudget
+  budget?: SubrequestBudget,
+  maxPages = MAX_PAGES
 ): Promise<{ records: RawRecord<T>[]; truncated: boolean }> {
   const all: RawRecord<T>[] = [];
   let cursor: string | undefined;
@@ -258,9 +259,9 @@ export async function listAllRecordsPublic<T = Record<string, unknown>>(
     cursor = data.cursor;
     pages++;
     if (!cursor || (data.records ?? []).length === 0) break;
-    if (pages >= MAX_PAGES) break;
+    if (pages >= maxPages) break;
   }
-  const truncated = cursor !== undefined && pages >= MAX_PAGES;
+  const truncated = cursor !== undefined && pages >= maxPages;
   return { records: all, truncated };
 }
 

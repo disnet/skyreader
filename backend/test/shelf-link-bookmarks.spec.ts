@@ -209,6 +209,28 @@ describe.each(PDS_PROFILES)('bookmark records on a $name PDS', (profile) => {
     );
     expect(bookmarks().get('3kbm0000000001')).toMatchObject({ tags: ['work'], via: 'kipclip' });
   });
+
+  it("won't delete a bookmark it made once another app has tagged it", async () => {
+    bookmark('3kbm0000000001', 'https://a.example/one', ['toread']);
+    const client = createPDSClient(pds.session());
+    const snap = await snapshotBookmarkTag(DID, 'toread', { pdsUrl: PDS_URL });
+    const stale = [...snap.tagged.values()][0];
+    // The reader tags it in kipclip after the listing.
+    bookmark('3kbm0000000001', 'https://a.example/one', ['toread', 'keep']);
+    await expect(
+      removeBookmarkTag(client, stale, 'toread', { deleteIfLast: true })
+    ).rejects.toThrow();
+    expect(bookmarks().get('3kbm0000000001')).toMatchObject({ tags: ['toread', 'keep'] });
+  });
+
+  it('matches a tag written with a leading #', async () => {
+    bookmark('3kbm0000000001', 'https://a.example/one', ['#ToRead']);
+    const snap = await snapshotBookmarkTag(DID, 'toread', { pdsUrl: PDS_URL });
+    expect(snap.listed).toHaveLength(1);
+    const client = createPDSClient(pds.session());
+    await removeBookmarkTag(client, [...snap.tagged.values()][0], 'toread');
+    expect(bookmarks().get('3kbm0000000001')).not.toHaveProperty('tags');
+  });
 });
 
 describe('a Shelf collection linked to a tag', () => {

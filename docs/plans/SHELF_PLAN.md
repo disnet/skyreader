@@ -178,7 +178,9 @@ The reconcile is the same diff, with the bookmark as both membership record and 
 - **Added here** adds the tag to the reader's existing bookmark of that URL, by the same
   compare-and-swap, or creates `{subject, createdAt, tags: [tag]}` when there's none.
 
-A swap that fails because another app changed the record leaves the baseline as it was, so the
+The delete is swapped on the same cid, so a bookmark another app has tagged since is kept. The
+listing reads at most 15,000 bookmarks; past that it's short, so the link brings bookmarks in but
+writes nothing back. A swap that fails because another app changed the record leaves the baseline as it was, so the
 next reconcile reads the record again and retries. Writes need `repo:community.lexicon.bookmarks.bookmark`
 (`BOOKMARK_SCOPES`, scope feature `bookmarks`), asked for the first time a reader links a tag.
 Everything (the whole Library) can't be linked to a tag. Like the other links, it reconciles on
