@@ -302,11 +302,21 @@ function memberInsert(
     description: m.description,
     image: m.image,
   };
+  // A refresh keeps any stored field the item record doesn't carry: a community
+  // bookmark has no title, so the one noted when it was added (noteRoomMember)
+  // stays rather than turning the row into a bare URL.
   return env.DB.prepare(
-    `INSERT OR REPLACE INTO room_members
+    `INSERT INTO room_members
        (collection_uri, link_uri, item_uri, url, url_normalized, item_type, metadata, added_at,
         resolved_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (collection_uri, link_uri) DO UPDATE SET
+       item_uri = excluded.item_uri, url = excluded.url, url_normalized = excluded.url_normalized,
+       item_type = excluded.item_type,
+       metadata = CASE WHEN json_valid(room_members.metadata)
+                       THEN json_patch(room_members.metadata, excluded.metadata)
+                       ELSE excluded.metadata END,
+       added_at = excluded.added_at, resolved_at = excluded.resolved_at, attempted_at = NULL`
   ).bind(
     uri,
     m.linkUri,

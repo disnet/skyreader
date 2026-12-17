@@ -204,11 +204,16 @@ export async function findMemberships(
 
   const items: MembershipItem[] = [];
   let itemsTruncated = false;
-  for (const collection of itemCollections(provider)) {
-    const itemsRes = await pds.listAllRecords<{ motivation?: string; createdAt?: string }>(
-      collection,
-      { maxPages: MAX_PAGES }
-    );
+  const collections = itemCollections(provider);
+  const listings = await Promise.all(
+    collections.map((collection) =>
+      pds.listAllRecords<{ motivation?: string; createdAt?: string }>(collection, {
+        maxPages: MAX_PAGES,
+      })
+    )
+  );
+  for (const [i, itemsRes] of listings.entries()) {
+    const collection = collections[i];
     if (!itemsRes.success) return { success: false, error: itemsRes.error };
     for (const rec of itemsRes.data) {
       const item = matchItem(collection, target, rec);
@@ -270,6 +275,10 @@ function matchItem(
   // Margin uses one lexicon for bookmarks AND highlights; only `motivation`
   // separates them, and a highlight on the same article must not read as a save.
   if (collection === MARGIN_NOTE && value.motivation !== 'bookmarking') return null;
+  // A tagged bookmark belongs to a bookmark app or a tag-linked Shelf collection
+  // (which may delete it when its tag comes off): never adopt one as a Margin item.
+  const tags = (value as { tags?: unknown }).tags;
+  if (collection === COMMUNITY_BOOKMARK && Array.isArray(tags) && tags.length > 0) return null;
   // listRecords only returns this collection, so stamping $type is safe and lets
   // extractUrlFromRecord pick the right URL field for the shape.
   const recordUrl = extractUrlFromRecord({ ...value, $type: collection });

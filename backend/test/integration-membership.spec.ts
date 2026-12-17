@@ -308,6 +308,26 @@ describe('findMemberships — Margin bookmarks', () => {
     expect(writes[0].value.annotation).toBe(res.item?.uri);
     expect(res.item?.uri).toContain(BOOKMARK);
   });
+
+  it("never adopts a tagged bookmark (a bookmark app's, or a tag-linked collection's)", async () => {
+    const pds = Object.assign(
+      fakeClient({
+        [BOOKMARK]: [{ ...bookmarkRec('t1', URL_A), value: { subject: URL_A, tags: ['toread'] } }],
+        [ITEM]: [],
+      }),
+      { grantedScopes: `atproto repo:${BOOKMARK}`, did: DID }
+    ) as PDSClient;
+    const found = await findMemberships(pds, 'margin', URL_A);
+    if (!found.success) throw new Error('expected success');
+    expect(found.data.items).toEqual([]);
+    const res = await editMemberships(pds, DID, 'margin', {
+      url: URL_A,
+      add: [{ uri: MCOL_A }],
+      remove: [],
+    });
+    expect(res.item?.uri).not.toBe(`at://${DID}/${BOOKMARK}/t1`);
+    expect((pds.putRecord as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe(BOOKMARK);
+  });
 });
 
 describe('editMemberships — removal validation', () => {

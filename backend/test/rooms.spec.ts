@@ -451,6 +451,29 @@ describe('GET /api/rooms — materialized in D1', () => {
     expect([...snapshot.mock.calls[2][3]!.skipLinks!].sort()).toEqual([L0, L1]);
   });
 
+  // A community bookmark carries no title, so a refresh must not wipe the one
+  // stored when the item was added.
+  it('keeps a stored title when the refreshed item has none', async () => {
+    mockCollection({ name: 'Theirs', accessType: 'OPEN' });
+    const snapshot = vi
+      .spyOn(read, 'snapshotBackedCollection')
+      .mockResolvedValue(snapshotOf([{ url: 'https://a.test/one', title: 'One' }]));
+    await call(get(ROOM));
+    await env.DB.prepare('UPDATE room_members SET resolved_at = ?')
+      .bind(Date.now() - ROOM_MEMBER_TTL_MS - 1)
+      .run();
+
+    snapshot.mockResolvedValue(snapshotOf([{ url: 'https://a.test/one', author: 'Ann' }]));
+    await pollRoom(env, OTHER_COLLECTION, { force: true });
+    const row = await env.DB.prepare(
+      'SELECT metadata, attempted_at FROM room_members WHERE collection_uri = ?'
+    )
+      .bind(OTHER_COLLECTION)
+      .first<{ metadata: string; attempted_at: number | null }>();
+    expect(JSON.parse(row!.metadata)).toEqual({ title: 'One', author: 'Ann' });
+    expect(row!.attempted_at).toBeNull();
+  });
+
   it('serves a stored room while its refresh is gated', async () => {
     mockCollection({ name: 'Theirs', accessType: 'OPEN' });
     const snapshot = emptySnapshot();
