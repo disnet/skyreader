@@ -7,8 +7,9 @@
   import { seed } from '../lib/canvas/resolve.svelte';
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
-  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyreader, loadTangled, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyreader, loadTangled, loadEvents, moreLikes, morePosts } from '../lib/library.svelte';
   import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
@@ -16,7 +17,7 @@
   import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed' | 'events';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -28,6 +29,7 @@
     skyreader: { label: 'Skyreader', icon: 'skyreader' },
     margin: { label: 'Margin', icon: 'highlight' },
     books: { label: 'Bookhive', icon: 'book' },
+    events: { label: 'Events', icon: 'calendar' },
     tangled: { label: 'Tangled', icon: 'tangled' },
     popfeed: { label: 'Popfeed', icon: 'popfeed' },
   };
@@ -80,7 +82,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -97,6 +99,7 @@
     popfeed: { plural: 'Reviews and lists', one: 'Popfeed', icon: 'popfeed' },
     like: { plural: 'Likes', one: 'Liked', icon: 'heart' },
     post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky' },
+    event: { plural: 'Your events', one: 'Event', icon: 'calendar' },
     book: { plural: 'Books', one: 'Book', icon: 'book' },
   };
   let kind = $state<InboxKind | 'all'>('all');
@@ -108,6 +111,7 @@
     likes: library.likes,
     posts,
     articles: library.articles,
+    events: library.events,
     books: library.books,
     popfeed: library.popfeed,
   });
@@ -167,8 +171,15 @@
     all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
   const inboxLoading = $derived(
-    library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading || library.articlesLoading || library.booksLoading ||
-      library.popfeedLoading,
+    library.postsLoading ||
+      library.likesLoading ||
+      library.sembleLoading ||
+      library.skyLoading ||
+      library.marginLoading ||
+      library.articlesLoading ||
+      library.booksLoading ||
+      library.popfeedLoading ||
+      library.eventsLoading,
   );
   const inboxErrors = $derived(
     [
@@ -177,6 +188,7 @@
       library.sembleError && `Semble: ${library.sembleError}`,
       library.skyError && `Skyreader: ${library.skyError}`,
       library.marginError && `Margin: ${library.marginError}`,
+      library.eventsError && `Events: ${library.eventsError}`,
       library.articlesError && `Articles: ${library.articlesError}`,
       library.booksError && `Books: ${library.booksError}`,
       library.popfeedError && `Popfeed: ${library.popfeedError}`,
@@ -406,6 +418,33 @@
             <button class="add" class:placed={onCanvas(m.uri)} onclick={() => place(payload)}><Icon name={onCanvas(m.uri) ? 'check' : 'plus'} size={14} /></button>
           </div>
         {/each}
+      {/if}
+    {:else if tab === 'events'}
+      {#if library.eventsLoading && !library.events.length}
+        <p class="muted">Loading…</p>
+      {:else if library.eventsError}
+        <p class="error">{library.eventsError}</p>
+        <button class="more" onclick={loadEvents}>Try again</button>
+      {:else}
+        {@const shownEvents = library.events.filter((e) => match(e.event.name, e.event.description, ...e.event.places))}
+        {#if library.events.length === 0}<p class="muted">No calendar events or RSVPs in your repo. Events you make or answer in Smoke Signal show here.</p>{/if}
+        {#each shownEvents as e, i (e.uri)}
+          {@const payload: Payload = { kind: 'record', uri: e.uri, cid: e.cid }}
+          {#if i === 0 && !isPast(e.event)}<h3>Upcoming</h3>{/if}
+          {#if isPast(e.event) && (i === 0 || !isPast(shownEvents[i - 1].event))}<h3>Past</h3>{/if}
+          <div class="item" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, payload)}>
+            <span class="kind-icon"><Icon name="calendar" size={14} /></span>
+            <div class="main">
+              <div class="snippet">{e.event.name}</div>
+              <div class="meta">{[eventWhen(e.event), eventWhere(e.event)].filter(Boolean).join(' · ')}</div>
+              {#if e.rsvp || e.mine}<div class="meta">{[e.rsvp ? RSVP_LABEL[e.rsvp] : '', e.mine ? 'Your event' : ''].filter(Boolean).join(' · ')}</div>{/if}
+            </div>
+            <button class="add" class:placed={onCanvas(e.uri)} title="Add to canvas" onclick={() => place(payload)}><Icon name={onCanvas(e.uri) ? 'check' : 'plus'} size={14} /></button>
+          </div>
+        {/each}
+        {#if library.eventsMissing}
+          <p class="muted">{library.eventsMissing} event{library.eventsMissing === 1 ? '' : 's'} you answered couldn’t be read (deleted, or its server is down).</p>
+        {/if}
       {/if}
     {:else if tab === 'tangled'}
       <div class="seg">

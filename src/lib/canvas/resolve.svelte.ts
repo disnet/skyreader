@@ -8,10 +8,12 @@ import { SvelteMap } from 'svelte/reactivity';
 import { getPublicRecord, resolvePds } from '../atproto/identity';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { auth } from '../atproto/auth.svelte';
+import { summarizeEvent, type EventSummary, type EventValue } from '../sources/events';
 import { summarizeTangled, type TangledItem } from '../sources/tangled';
 import {
   BOOKHIVE_BOOK,
   BSKY_POST,
+  CALENDAR_EVENT,
   MARGIN_NOTE,
   MARGIN_QUOTES,
   POPFEED_LIST,
@@ -60,6 +62,7 @@ export type View =
   | { type: 'collection'; name: string; description?: string }
   | { type: 'save'; save: SavedValue }
   | { type: 'highlight'; note: MarginNoteValue }
+  | { type: 'event'; event: EventSummary }
   | { type: 'tangled'; item: TangledItem }
   | { type: 'article'; article: ArticleSummary }
   | { type: 'book'; book: BookSummary }
@@ -228,6 +231,10 @@ async function load(uri: string): Promise<View> {
     case SEMBLE_COLLECTION: {
       const rec = await getPublicRecord<SembleCollectionValue>(uri);
       return { type: 'collection', name: rec.value.name ?? 'Untitled collection', description: rec.value.description };
+    }
+    case CALENDAR_EVENT: {
+      const rec = await getPublicRecord<EventValue>(uri);
+      return { type: 'event', event: { ...summarizeEvent(rec), uri } };
     }
     case STANDARD_DOCUMENT:
     case WHTWND_ENTRY:

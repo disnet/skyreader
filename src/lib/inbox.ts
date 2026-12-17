@@ -9,11 +9,12 @@ import { withoutCopies, type HighlightSource } from './sources/articleHighlights
 import { bookActivity, bookLine, type BookSummary } from './sources/bookhive';
 import type { Like, PostSummary } from './sources/bluesky';
 import type { SembleLibrary } from './sources/semble';
+import { eventWhen, RSVP_LABEL, type EventItem } from './sources/events';
 import type { ArticleSummary } from './sources/longform';
 import { stars, type PopfeedLibrary } from './sources/popfeed';
 import { highlightComment, highlightPassage, type MarginNoteValue, type SavedValue, type SpaceItem } from './sources/skyreader';
 
-export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'popfeed' | 'like' | 'post' | 'book';
+export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'popfeed' | 'like' | 'post' | 'book' | 'event';
 
 export interface InboxItem {
   key: string;
@@ -37,6 +38,8 @@ export interface InboxSources {
   popfeed?: PopfeedLibrary | null;
   likes: Like[];
   posts: PostSummary[];
+  /** Events you made or answered, dated by when you did. */
+  events?: EventItem[];
   /** Your long-form posts (standard.site, WhiteWind). */
   articles?: ArticleSummary[];
   /** Your Bookhive books. */
@@ -170,6 +173,17 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
       sub: '',
       uri: p.uri,
       payload: { kind: 'record', uri: p.uri, cid: p.cid },
+    });
+  }
+  for (const e of src.events ?? []) {
+    out.push({
+      key: `e:${e.uri}`,
+      kind: 'event',
+      at: e.at,
+      title: e.event.name,
+      sub: [eventWhen(e.event), e.rsvp ? RSVP_LABEL[e.rsvp] : e.mine ? 'Your event' : ''].filter(Boolean).join(' · '),
+      uri: e.uri,
+      payload: { kind: 'record', uri: e.uri, cid: e.cid },
     });
   }
   // Newest first; anything without a date goes last. A post you liked and also wrote shows once.

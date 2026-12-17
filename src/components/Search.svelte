@@ -10,6 +10,7 @@
   import { bookLine } from '../lib/sources/bookhive';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { withoutCopies } from '../lib/sources/articleHighlights';
+  import { eventWhen } from '../lib/sources/events';
   import { focusCanvas, newNoteAtCenter, setLibraryOpen, ui } from '../lib/ui.svelte';
 
   type Item = {
@@ -38,6 +39,7 @@
     ensureLoaded('semble');
     ensureLoaded('skyreader');
     ensureLoaded('margin');
+    ensureLoaded('events');
     ensureLoaded('articles');
     ensureLoaded('books');
     ensureLoaded('popfeed');
@@ -217,6 +219,18 @@
         sub: ['Margin highlight', m.note.target?.title].filter(Boolean).join(' · '),
         terms: highlightComment(m.note),
         run: () => add({ kind: 'record', uri: m.uri }),
+      });
+    }
+    for (const e of library.events) {
+      all.push({
+        key: `ev:${e.uri}`,
+        uri: e.uri,
+        group: g,
+        icon: 'calendar',
+        title: e.event.name,
+        sub: ['Event', eventWhen(e.event)].join(' · '),
+        terms: [e.event.description, ...e.event.places].filter(Boolean).join(' '),
+        run: () => add({ kind: 'record', uri: e.uri, cid: e.cid }),
       });
     }
     for (const a of library.articles) {

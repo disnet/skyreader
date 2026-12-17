@@ -46,6 +46,10 @@ export const SKYREADER_HIGHLIGHTS_SPACE = 'app.skyreader.space.highlights';
 export const SKYREADER_HIGHLIGHT_META = 'app.skyreader.highlight.meta';
 export const SKYREADER_SPACE_KEY = 'self';
 
+// Calendar events and RSVPs in the shared community format (Smoke Signal and others)
+export const CALENDAR_EVENT = 'community.lexicon.calendar.event';
+export const CALENDAR_RSVP = 'community.lexicon.calendar.rsvp';
+
 // Tangled (git hosting on atproto). Repos, issues and pull requests in your repo
 // still use sh.tangled.*; repos made since late 2026 are only an org.tangled
 // declaration, with the details in a manifest in the repo's own repository.

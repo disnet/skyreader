@@ -36,6 +36,7 @@
     popfeed: 'M12 3.5l2.6 5.3l5.9.9l-4.3 4.1l1 5.8L12 16.9l-5.2 2.7l1-5.8l-4.3-4.1l5.9-.9z',
     book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h10 M9 8h5',
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
+    calendar: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
     tangled: 'M6 3v12 M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 9c0 5-6 4-12 7',
   } as const;
   export type IconName = keyof typeof PATHS;

@@ -12,6 +12,7 @@ import { seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
+import { loadEventLibrary, type EventItem } from './sources/events';
 import { loadTangledLibrary, seedRepoInfo, type TangledLibrary } from './sources/tangled';
 import { loadArticles, type ArticleSummary } from './sources/longform';
 import { loadPopfeedLibrary, type PopfeedLibrary } from './sources/popfeed';
@@ -46,6 +47,12 @@ export const library = $state<{
   margin: HighlightSource[];
   marginLoading: boolean;
   marginError: string | null;
+  /** Calendar events you made or answered, upcoming first. */
+  events: EventItem[];
+  /** RSVPs whose event couldn't be read. */
+  eventsMissing: number;
+  eventsLoading: boolean;
+  eventsError: string | null;
   /** Your Tangled repos, and the issues and pull requests you opened. */
   tangled: TangledLibrary | null;
   tangledLoading: boolean;
@@ -80,6 +87,10 @@ export const library = $state<{
   margin: [],
   marginLoading: false,
   marginError: null,
+  events: [],
+  eventsMissing: 0,
+  eventsLoading: false,
+  eventsError: null,
   tangled: null,
   tangledLoading: false,
   tangledError: null,
@@ -98,6 +109,7 @@ let postsFor: string | null = null;
 let likesFor: string | null = null;
 let skyFor: string | null = null;
 let marginFor: string | null = null;
+let eventsFor: string | null = null;
 let tangledFor: string | null = null;
 let articlesFor: string | null = null;
 let popfeedFor: string | null = null;
@@ -255,6 +267,35 @@ export async function loadMargin() {
   }
 }
 
+/** Load your calendar events and the events you RSVP'd to. */
+export async function loadEvents() {
+  const me = signedIn();
+  if (!me || library.eventsLoading) return;
+  library.eventsLoading = true;
+  library.eventsError = null;
+  let stale = false;
+  try {
+    const { events, missing } = await loadEventLibrary(me.did);
+    // Switched accounts while this ran: drop it and load the new account's instead.
+    stale = signedIn()?.did !== me.did;
+    if (stale) return;
+    for (const e of events) seed(e.uri, { type: 'event', event: e.event });
+    library.events = events;
+    library.eventsMissing = missing;
+  } catch (err) {
+    library.eventsError = message(err);
+    eventsFor = null;
+  } finally {
+    library.eventsLoading = false;
+  }
+  if (stale) {
+    library.events = [];
+    library.eventsMissing = 0;
+    eventsFor = null;
+    ensureLoaded('events');
+  }
+}
+
 export async function loadTangled() {
   const me = signedIn();
   if (!me || library.tangledLoading) return;
@@ -295,7 +336,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'popfeed') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'popfeed' | 'events') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -320,6 +361,9 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
   } else if (source === 'margin' && marginFor !== me.did) {
     marginFor = me.did;
     void loadMargin();
+  } else if (source === 'events' && eventsFor !== me.did) {
+    eventsFor = me.did;
+    void loadEvents();
   } else if (source === 'articles' && articlesFor !== me.did) {
     void loadLongform();
   }

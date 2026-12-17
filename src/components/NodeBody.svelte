@@ -3,6 +3,7 @@
   import { CANVAS_REF, GROUP, isRef, NOTE } from '../lib/canvas/model';
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
+  import EventCard from './EventCard.svelte';
   import TangledCard from './TangledCard.svelte';
   import PopfeedBody from './PopfeedBody.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
@@ -424,6 +425,8 @@
         {/if}
       {/if}
     </article>
+  {:else if v.type === 'event'}
+    <EventCard event={v.event} />
   {:else if v.type === 'article'}
     {@const a = v.article}
     <article class="pad save longform">
