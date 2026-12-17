@@ -105,6 +105,11 @@
           {#if !open}<span class="n">{outlineSize(item.children)}</span>{/if}
         </button>
       </div>
+      {#if item.node.notes?.some((a) => a.text.trim())}
+        <ul class="att-notes" aria-label="Attached notes">
+          {#each item.node.notes.filter((a) => a.text.trim()) as a (a.id)}<li title={a.text}>{oneLine(a.text)}</li>{/each}
+        </ul>
+      {/if}
       {#if item.links.length}
         <ul class="links" aria-label="Connections">
           {#each item.links as e (e.id)}<li>{@render link(e)}</li>{/each}
@@ -266,6 +271,22 @@
     background: var(--hover);
     border-radius: 6px;
     padding: 1px 6px;
+  }
+  .att-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: calc(var(--depth) * 16px + 45px);
+    margin-bottom: 2px;
+  }
+  .att-notes li {
+    font-size: 12px;
+    color: var(--ink-soft);
+    padding: 1px 8px;
+    border-left: 3px solid #ffe56b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .links {
     display: flex;

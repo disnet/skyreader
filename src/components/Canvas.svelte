@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AttachedNotes from './AttachedNotes.svelte';
   import CardMenu from './CardMenu.svelte';
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
@@ -687,10 +688,10 @@
 
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
-  // A canvas card's name sits above it, so its toolbar goes above that.
+  // A canvas card's name sits above it, and a card's notes tab on its top edge, so its toolbar goes above those.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
   const toolbarPos = $derived(
-    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 - (nameAbove ? 26 * view.zoom : 0) } : null,
+    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 - (nameAbove ? 26 * view.zoom : 0) - (isFrame(single) ? 0 : 20 * view.zoom) } : null,
   );
 </script>
 
@@ -865,6 +866,7 @@
           onpointerdown={(e) => onConnectDown(e, n)}
         ></div>
         <div class="handle resize" role="presentation" onpointerdown={(e) => onResizeDown(e, n)}></div>
+        {#if !frame}<AttachedNotes node={n} />{/if}
       </div>
     {/each}
 
@@ -1205,6 +1207,8 @@
     height: 100%;
     overflow: hidden;
     border-radius: inherit;
+    /* Painted over anything tucked behind the card, such as its notes tab. */
+    background: inherit;
   }
   .node.note .body {
     overflow: auto;
@@ -1214,7 +1218,8 @@
     left: 2px;
     bottom: 100%;
     margin-bottom: 6px;
-    max-width: 100%;
+    /* Clear of the notes tab at the top-right corner. */
+    max-width: calc(100% - 52px);
     font-size: 14px;
     font-weight: 600;
     color: var(--ink-soft);

@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { CANVAS_REF, GROUP, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { ATTACHED_MAX, CANVAS_REF, GROUP, isFrame, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import { enterCanvas } from '../lib/canvas/nested.svelte';
-  import { board, bringToFront, dragGroup, findNode, removeNodes, sendToBack, updateNode } from '../lib/canvas/store.svelte';
+  import { attachNote, board, bringToFront, dragGroup, findNode, removeNodes, sendToBack, setNotesOpen, updateNode } from '../lib/canvas/store.svelte';
   import { canTidy, focusCanvas, makeCanvas, makeGroup, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { COLORS, SWATCH } from '../lib/canvas/colors';
@@ -31,6 +31,9 @@
   const cards = $derived(board.selected.map((id) => findNode(id)).filter((n): n is CanvasNode => !!n));
   const single = $derived(cards.length === 1 ? cards[0] : undefined);
   const isGroup = $derived(single?.content.$type === GROUP);
+  /** Selected cards with attached notes, and whether any of those are folded away. */
+  const withNotes = $derived(cards.filter((n) => n.notes?.length));
+  const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
   const sharedColor = $derived(cards.length && cards.every((n) => n.color === cards[0].color) ? (cards[0].color ?? null) : undefined);
 
   // Kept inside the canvas: flipped left or up near the far edges, and never off any side.
@@ -149,6 +152,25 @@
   </div>
   <div class="menu-sep"></div>
 
+  {#if single && !isFrame(single) && (single.notes?.length ?? 0) < ATTACHED_MAX}
+    {@const id = single.id}
+    <button
+      role="menuitem"
+      class="menu-item"
+      onclick={() => {
+        onclose();
+        const note = attachNote(id);
+        if (note) ui.editingNote = note;
+      }}
+    >
+      <Icon name="note" size={15} /><span class="grow">Attach a note</span>
+    </button>
+  {/if}
+  {#if withNotes.length}
+    <button role="menuitem" class="menu-item" onclick={run(() => setNotesOpen(withNotes.map((n) => n.id), anyFolded))}>
+      <Icon name={anyFolded ? 'chevron' : 'minus'} size={15} /><span class="grow">{anyFolded ? 'Show attached notes' : 'Hide attached notes'}</span>
+    </button>
+  {/if}
   {#if single}
     {@const id = single.id}
     <button role="menuitem" class="menu-item" onclick={run(() => onconnect(id))}>

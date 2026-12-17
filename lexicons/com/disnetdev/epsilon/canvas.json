@@ -31,7 +31,18 @@
         "h": { "type": "integer", "minimum": 30 },
         "parent": { "type": "string", "maxLength": 64, "description": "The key of the group or frame this node belongs to. It moves with that node. Membership is only what is stored here, not where the node happens to sit." },
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
-        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef", "#link"] }
+        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef", "#link"] },
+        "notes": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#attachedNote" }, "description": "Notes clipped to this node, in the order they're shown. They go wherever the node goes." },
+        "notesOpen": { "type": "boolean", "description": "True when the attached notes are shown beside the node rather than folded into its tab." }
+      }
+    },
+    "attachedNote": {
+      "type": "object",
+      "description": "A note clipped to a node. It has no position of its own.",
+      "required": ["key", "text"],
+      "properties": {
+        "key": { "type": "string", "maxLength": 64, "description": "Unique among the node's notes." },
+        "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 }
       }
     },
     "note": {

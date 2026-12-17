@@ -9,12 +9,16 @@
     openLastOrFirst,
     reloadCanvas,
     renameCanvas,
+    setNotesOpen,
     setVisibility,
   } from '../lib/canvas/store.svelte';
   import { backTo, placeCanvas } from '../lib/canvas/nested.svelte';
   import { setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
+  /** Cards on this canvas with attached notes, and whether any of those are folded away. */
+  const withNotes = $derived((board.canvas?.nodes ?? []).filter((n) => n.notes?.length));
+  const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
   let open = $state<'canvases' | 'visibility' | null>(null);
   let confirmDelete = $state(false);
   let confirmPublic = $state(false);
@@ -244,6 +248,16 @@
         {/each}
       </div>
       <div class="menu-sep"></div>
+      {#if withNotes.length}
+        <button
+          role="menuitem"
+          class="menu-item"
+          onclick={() => {
+            open = null;
+            setNotesOpen(withNotes.map((n) => n.id), anyFolded);
+          }}><Icon name="note" size={15} /> {anyFolded ? 'Show all attached notes' : 'Hide all attached notes'}</button
+        >
+      {/if}
       <button role="menuitem" class="menu-item" onclick={newCanvas}><Icon name="plus" size={15} /> New canvas</button>
       {#if board.rkey}
         {#if confirmDelete}

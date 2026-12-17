@@ -26,7 +26,21 @@ export interface CanvasNode {
   /** The group or frame this node belongs to and moves with. */
   parent?: string;
   content: NodeContent;
+  /** Notes clipped to this card, in the order they're shown. */
+  notes?: AttachedNote[];
+  /** Whether the attached notes are shown beside the card, or folded into its tab. */
+  notesOpen?: boolean;
 }
+
+/** A note clipped to a card: it has no place of its own and goes wherever the card does. */
+export interface AttachedNote {
+  id: string;
+  text: string;
+}
+
+/** As many notes as one card can carry, and as long as each can be (as for a note card). */
+export const ATTACHED_MAX = 50;
+export const ATTACHED_TEXT_MAX = 2000;
 
 export interface CanvasEdge {
   id: string;
@@ -64,7 +78,8 @@ export interface CanvasRecord {
  * The record as written to the PDS. Same as CanvasRecord except that nodes and
  * edges carry `key` rather than `id` (lexicon lint reserves `id`).
  */
-export type StoredNode = Omit<CanvasNode, 'id'> & { key: string };
+export type StoredAttachedNote = Omit<AttachedNote, 'id'> & { key: string };
+export type StoredNode = Omit<CanvasNode, 'id' | 'notes'> & { key: string; notes?: StoredAttachedNote[] };
 export type StoredEdge = Omit<CanvasEdge, 'id'> & { key: string };
 export interface StoredCanvasRecord extends Omit<CanvasRecord, 'nodes' | 'edges' | 'unknown'> {
   nodes: StoredNode[];
@@ -130,6 +145,11 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
       content: storedContent(n.content),
     };
     if (n.color) out.color = n.color;
+    const notes = storedNotes(n.notes);
+    if (notes.length) {
+      out.notes = notes;
+      if (n.notesOpen) out.notesOpen = true;
+    }
     return out;
   });
   const kept = canvas.unknown ?? [];
@@ -178,6 +198,28 @@ export function acyclicParents(nodes: { id: string; parent?: string }[]): Map<st
     for (const id of path) ok.add(id);
   }
   return parent;
+}
+
+/** Attached notes as stored: blank ones (a note just begun) aren't kept. */
+function storedNotes(notes: AttachedNote[] | undefined): StoredAttachedNote[] {
+  return (notes ?? [])
+    .filter((a) => a.text.trim())
+    .slice(0, ATTACHED_MAX)
+    .map((a) => ({ key: a.id, text: [...a.text].slice(0, ATTACHED_TEXT_MAX).join('') }));
+}
+
+/** Attached notes read off the PDS: malformed ones are dropped, and so are repeated keys. */
+function readNotes(raw: unknown): AttachedNote[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: AttachedNote[] = [];
+  for (const x of raw) {
+    const o = x as { key?: unknown; text?: unknown } | null;
+    if (!o || typeof o.key !== 'string' || typeof o.text !== 'string' || seen.has(o.key)) continue;
+    seen.add(o.key);
+    out.push({ id: o.key, text: o.text });
+  }
+  return out;
 }
 
 function storedContent(c: NodeContent): NodeContent {
@@ -257,7 +299,13 @@ export function fromRecord(value: unknown): CanvasRecord {
       Number.isFinite(n.h) &&
       validContent(n.content),
   );
-  for (const n of nodes) if (typeof n.parent !== 'string') delete n.parent;
+  for (const n of nodes) {
+    if (typeof n.parent !== 'string') delete n.parent;
+    const notes = readNotes(n.notes);
+    if (notes.length) n.notes = notes;
+    else delete n.notes;
+    if (n.notesOpen !== true || !notes.length) delete n.notesOpen;
+  }
   const loopFree = acyclicParents(nodes);
   for (const n of nodes) if (loopFree.get(n.id) === undefined) delete n.parent;
   const unknown = (Array.isArray(v.nodes) ? v.nodes : []).filter(isUnknownKind);

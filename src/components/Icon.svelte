@@ -38,6 +38,7 @@
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
     calendar: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
     tangled: 'M6 3v12 M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 9c0 5-6 4-12 7',
+    grip: 'M9 6v.01 M15 6v.01 M9 12v.01 M15 12v.01 M9 18v.01 M15 18v.01',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

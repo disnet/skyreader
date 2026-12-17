@@ -21,6 +21,8 @@ import {
   withMembers,
   newId,
   toRecord,
+  ATTACHED_MAX,
+  type AttachedNote,
   type CanvasEdge,
   type CanvasNode,
   type CanvasRecord,
@@ -564,4 +566,65 @@ export function removeEdge(id: string) {
 export async function ensureSaved() {
   await flushSave();
   if (board.status === 'conflict' || board.status === 'error') throw new Error(board.error ?? 'This canvas has changes that aren’t saved yet.');
+}
+
+// --- attached notes -----------------------------------------------------------
+
+/** Clip a new, empty note to a card (at the end, or at `index`) and show its notes. Returns the note's id. */
+export function attachNote(hostId: string, index?: number): string | null {
+  const n = findNode(hostId);
+  if (!n || (n.notes?.length ?? 0) >= ATTACHED_MAX) return null;
+  const note: AttachedNote = { id: newId(), text: '' };
+  const notes = [...(n.notes ?? [])];
+  notes.splice(index ?? notes.length, 0, note);
+  n.notes = notes;
+  n.notesOpen = true;
+  touch();
+  return note.id;
+}
+
+export function updateAttachedNote(hostId: string, noteId: string, text: string) {
+  const a = findNode(hostId)?.notes?.find((x) => x.id === noteId);
+  if (!a || a.text === text) return;
+  a.text = text;
+  touch();
+}
+
+export function removeAttachedNote(hostId: string, noteId: string) {
+  const n = findNode(hostId);
+  if (!n?.notes?.some((x) => x.id === noteId)) return;
+  n.notes = n.notes.filter((x) => x.id !== noteId);
+  if (!n.notes.length) {
+    delete n.notes;
+    delete n.notesOpen;
+  }
+  touch();
+}
+
+/** Move one of a card's notes to another place in its stack. */
+export function moveAttachedNote(hostId: string, noteId: string, to: number) {
+  const n = findNode(hostId);
+  const notes = n?.notes;
+  if (!n || !notes) return;
+  const from = notes.findIndex((x) => x.id === noteId);
+  const dest = Math.max(0, Math.min(to, notes.length - 1));
+  if (from < 0 || from === dest) return;
+  const next = [...notes];
+  const [a] = next.splice(from, 1);
+  next.splice(dest, 0, a);
+  n.notes = next;
+  touch();
+}
+
+/** Show or fold away the attached notes of these cards (those that have any). */
+export function setNotesOpen(ids: Iterable<string>, open: boolean) {
+  let changed = false;
+  for (const id of ids) {
+    const n = findNode(id);
+    if (!n?.notes?.length || !!n.notesOpen === open) continue;
+    if (open) n.notesOpen = true;
+    else delete n.notesOpen;
+    changed = true;
+  }
+  if (changed) touch();
 }

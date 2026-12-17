@@ -27,6 +27,8 @@ export const ui = $state({
   searchOpen: false,
   /** The note whose text is being edited. */
   editing: null as string | null,
+  /** The attached note (clipped to a card) whose text is being edited. */
+  editingNote: null as string | null,
   /** A tidy-up just moved cards: let them slide (see tidySelection). */
   tidying: false,
   /** Set when a canvas was just made, so the top bar puts the cursor in its name. */

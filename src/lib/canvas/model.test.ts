@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CanvasNode } from './model';
 import {
   edgeAnchor,
   emptyCanvas,
@@ -377,5 +378,35 @@ describe('link nodes', () => {
     expect(stored.nodes[0].content).toEqual({ $type: LINK, url: 'https://example.com/' });
     const back = fromRecord({ ...stored, nodes: [...stored.nodes, { key: 'b', x: 0, y: 0, w: 50, h: 50, content: { $type: LINK, url: 'javascript:alert(1)' } }] });
     expect(back.nodes.map((n) => n.id)).toEqual(['a']);
+  });
+});
+
+describe('attached notes', () => {
+  const host = (extra: Partial<CanvasNode>): CanvasNode => ({ id: 'a', x: 0, y: 0, w: 200, h: 100, content: note('card'), ...extra });
+
+  it('round-trips in order, with whether they show', () => {
+    const c = { ...emptyCanvas('t'), nodes: [host({ notes: [{ id: 'n1', text: 'first' }, { id: 'n2', text: 'second' }], notesOpen: true })] };
+    const stored = toRecord(c);
+    expect(stored.nodes[0].notes).toEqual([{ key: 'n1', text: 'first' }, { key: 'n2', text: 'second' }]);
+    expect(stored.nodes[0].notesOpen).toBe(true);
+    const back = fromRecord(JSON.parse(JSON.stringify(stored)));
+    expect(back.nodes[0].notes).toEqual([{ id: 'n1', text: 'first' }, { id: 'n2', text: 'second' }]);
+    expect(back.nodes[0].notesOpen).toBe(true);
+  });
+
+  it('leaves out blank notes, and the open flag when nothing is left', () => {
+    const stored = toRecord({ ...emptyCanvas('t'), nodes: [host({ notes: [{ id: 'n1', text: '  ' }], notesOpen: true })] });
+    expect(stored.nodes[0].notes).toBeUndefined();
+    expect(stored.nodes[0].notesOpen).toBeUndefined();
+  });
+
+  it('drops malformed and repeated notes when reading', () => {
+    const back = fromRecord({
+      name: 't',
+      nodes: [{ key: 'a', x: 0, y: 0, w: 200, h: 100, content: note('x'), notes: [{ key: 'n1', text: 'ok' }, { key: 'n1', text: 'again' }, { text: 'no key' }, 'junk'], notesOpen: 'yes' }],
+      edges: [],
+    });
+    expect(back.nodes[0].notes).toEqual([{ id: 'n1', text: 'ok' }]);
+    expect(back.nodes[0].notesOpen).toBeUndefined();
   });
 });
