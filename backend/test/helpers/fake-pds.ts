@@ -191,15 +191,23 @@ export class FakePds {
       });
     };
 
+    // A repo is public: reads with no credentials at all are answered as any PDS
+    // answers them (backed collections and public bookmarks are read this way).
+    const publicRead =
+      !req.headers.get('authorization') &&
+      (nsid === 'com.atproto.repo.getRecord' || nsid === 'com.atproto.repo.listRecords');
+
     // DPoP: the proof must carry the current nonce, which rotates on schedule.
     this.requestCount++;
     if (this.rotateNonceEvery > 0 && this.requestCount % this.rotateNonceEvery === 0) {
       this.nonce = `nonce-${++this.nonceCount}`;
     }
-    if (!req.headers.get('authorization')?.startsWith('DPoP ')) {
+    if (publicRead) {
+      // no DPoP to check
+    } else if (!req.headers.get('authorization')?.startsWith('DPoP ')) {
       return respond(401, { error: 'AuthRequired', message: 'Authentication Required' });
     }
-    if (proofNonce(req.headers.get('dpop')) !== this.nonce) {
+    if (!publicRead && proofNonce(req.headers.get('dpop')) !== this.nonce) {
       const headers = {
         'WWW-Authenticate': 'DPoP error="use_dpop_nonce", error_description="nonce required"',
         'DPoP-Nonce': this.nonce,
@@ -258,6 +266,18 @@ export class FakePds {
         if (taken) {
           const message = `Record already exists: ${this.uri(taken.collection, taken.rkey)}`;
           return respond(400, { error: 'InvalidRequest', message }, nonceHeader);
+        }
+        // Compare-and-swap: a putRecord naming the cid it read fails if the
+        // record has changed (or gone) since.
+        if (nsid === 'com.atproto.repo.putRecord' && typeof input.swapRecord === 'string') {
+          const current = this.repo.get(input.collection)?.get(input.rkey);
+          if (current?.cid !== input.swapRecord) {
+            return respond(
+              400,
+              { error: 'InvalidSwap', message: `Record was at ${current?.cid ?? 'null'}` },
+              nonceHeader
+            );
+          }
         }
         const cost =
           nsid === 'com.atproto.repo.putRecord'

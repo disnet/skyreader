@@ -630,13 +630,17 @@ export class PDSClient {
   async putRecord(
     collection: string,
     rkey: string,
-    record: unknown
+    record: unknown,
+    opts: { swapRecord?: string } = {}
   ): Promise<PDSResult<PutRecordResponse>> {
     return this.request<PutRecordResponse>('POST', 'com.atproto.repo.putRecord', {
       repo: this.session.did,
       collection,
       rkey,
       record,
+      // Compare-and-swap: the write fails if the record changed since `swapRecord`
+      // (its cid) was read, so an edit to a record other apps share can't undo theirs.
+      ...(opts.swapRecord ? { swapRecord: opts.swapRecord } : {}),
     });
   }
 

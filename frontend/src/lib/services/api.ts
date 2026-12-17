@@ -21,6 +21,7 @@ import type {
   SembleCollection,
   ShelfCollection,
   ShelfCollectionLink,
+  ShelfLinkProvider,
   ShelfLinkSync,
   SavedConnectionActivity,
   SembleCard,
@@ -1865,12 +1866,18 @@ class ApiClient {
   }
 
   /** Keep a collection in step with one of the reader's Semble/Margin collections
-   *  (a new one named after it when `collectionUri` is left out). */
+   *  (a new one named after it when `collectionUri` is left out), or with their
+   *  public bookmarks carrying `tag` (provider 'bookmarks'). */
   async linkShelfCollection(
     id: string,
     // `deferSync`: save the link and answer at once; the first sync is the
     // caller's to run (syncShelfCollection). `sync` is then null.
-    data: { provider: 'semble' | 'margin'; collectionUri?: string; deferSync?: boolean }
+    data: {
+      provider: ShelfLinkProvider;
+      collectionUri?: string;
+      tag?: string;
+      deferSync?: boolean;
+    }
   ): Promise<{ success: boolean; link: ShelfCollectionLink; sync: ShelfLinkSync | null }> {
     return this.fetch(`/api/shelf/collections/${encodeURIComponent(id)}/link`, {
       method: 'PUT',

@@ -14,6 +14,7 @@ import { SEMBLE_SCOPES, MARGIN_SCOPES } from './auth';
 import {
   BLUESKY_IMAGE_SCOPES,
   BLUESKY_POST_SCOPES,
+  BOOKMARK_SCOPES,
   SEMBLE_CONNECTION_SCOPES,
   USERINPUT_IMAGE_SCOPES,
   USERINPUT_SCOPES,
@@ -35,6 +36,7 @@ import { publicExcerpt } from '../utils/html-text';
 export type ScopeGate =
   | 'semble'
   | 'margin'
+  | 'bookmarks'
   | 'semble-connections'
   | 'userinput'
   | 'userinput-votes'
@@ -44,6 +46,8 @@ export type ScopeGate =
 const SCOPE_SETS: Record<ScopeGate, string[]> = {
   semble: SEMBLE_SCOPES,
   margin: MARGIN_SCOPES,
+  // A Shelf collection linked to the reader's public bookmarks with one tag.
+  bookmarks: BOOKMARK_SCOPES,
   'semble-connections': SEMBLE_CONNECTION_SCOPES,
   // Posting to the feedback board writes a record to the reader's own repo, the
   // same "external app lexicon on the user's PDS" shape as the two above.
@@ -66,6 +70,7 @@ export function hasIntegrationScopes(session: Session, integration: ScopeGate): 
 export const GATE_FEATURE: Record<ScopeGate, ScopeFeature> = {
   semble: 'semble',
   margin: 'margin',
+  bookmarks: 'bookmarks',
   'semble-connections': 'semble',
   userinput: 'feedback',
   'userinput-votes': 'feedback',
@@ -90,6 +95,7 @@ export async function handleIntegrationStatus(request: Request, env: Env): Promi
       scopeStatus: {
         semble: hasIntegrationScopes(session, 'semble'),
         margin: hasIntegrationScopes(session, 'margin'),
+        bookmarks: hasIntegrationScopes(session, 'bookmarks'),
         // Reported separately so a surface can tell "offer the control" from
         // "the control will trip the re-login banner" and say so up front.
         sembleConnections: hasIntegrationScopes(session, 'semble-connections'),

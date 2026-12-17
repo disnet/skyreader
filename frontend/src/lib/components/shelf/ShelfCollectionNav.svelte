@@ -12,7 +12,7 @@
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { collectionRow, pushRecent } from '$lib/utils/shelf';
   import type { ShelfCollection } from '$lib/types';
-  import { integrationLabel } from '$lib/types';
+  import { integrationLabel, shelfLinkLabel } from '$lib/types';
 
   interface Props {
     collectionId: string | null;
@@ -58,7 +58,11 @@
     if (!c.link) return null;
     if (shelfStore.isSyncing(c.id)) return 'Syncing…';
     const pending = shelfStore.pendingIn(c.id);
-    if (pending > 0) return `${pending} not on ${integrationLabel(c.link.provider)} yet`;
+    if (pending > 0) {
+      return c.link.provider === 'bookmarks'
+        ? `${pending} not bookmarked yet`
+        : `${pending} not on ${integrationLabel(c.link.provider)} yet`;
+    }
     return null;
   }
 
@@ -199,9 +203,9 @@
         {#if status}<span class="item-status">{status}</span>{/if}
       </span>
       {#if c.link}
-        <span class="badge" title="Linked to {integrationLabel(c.link.provider)}">
+        <span class="badge" title="Linked to {shelfLinkLabel(c.link)}">
           <Icon name="link" size={10} strokeWidth={2.25} />
-          {integrationLabel(c.link.provider)}
+          {c.link.provider === 'bookmarks' ? 'Bookmarks' : integrationLabel(c.link.provider)}
         </span>
       {/if}
       <span class="item-count">{c.items.length}</span>
@@ -319,7 +323,7 @@
       disabled={!shelfStore.canWrite}
     >
       <Icon name="link" size={15} />
-      Import from Semble or Margin
+      Import from Semble, Margin or bookmarks
     </button>
   </div>
 {/snippet}
@@ -340,7 +344,7 @@
       <button class="chip" class:active={collectionId === c.id} onclick={() => onSelect(c.id)}>
         {c.name}
         {#if c.link}
-          <span class="chip-link" title="Linked to {integrationLabel(c.link.provider)}">
+          <span class="chip-link" title="Linked to {shelfLinkLabel(c.link)}">
             <Icon name="link" size={12} strokeWidth={2} />
           </span>
         {/if}
@@ -361,7 +365,7 @@
         </button>
         <button class="chip chip-new" onclick={onImport} disabled={!shelfStore.canWrite}>
           <Icon name="link" size={12} strokeWidth={2} />
-          Import from Semble or Margin
+          Import from Semble, Margin or bookmarks
         </button>
       {/if}
     {/if}

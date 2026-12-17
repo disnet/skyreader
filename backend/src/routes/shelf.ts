@@ -9,6 +9,11 @@ import {
 import { backfillUrlNormalized, uniqueCollectionName } from '../services/backing/enable';
 import { extractMissingBackedContent } from '../services/backing/sync';
 import {
+  bookmarkTagLinkUri,
+  normalizeTag,
+  parseBookmarkTagLinkUri,
+} from '../services/bookmark-tags';
+import {
   collectionNsidFor,
   markShelfLinkDirty,
   reconcileShelfLink,
@@ -160,9 +165,21 @@ async function listCollections(env: Env, did: string): Promise<Response> {
 
 function linkView(
   c: Pick<CollectionRow, 'link_provider' | 'link_uri' | 'link_synced_at'>
-): { provider: string; uri: string; syncedAt: number | null } | null {
+): { provider: string; uri: string; syncedAt: number | null; tag?: string } | null {
   if (!c.link_uri || !c.link_provider) return null;
-  return { provider: c.link_provider, uri: c.link_uri, syncedAt: c.link_synced_at };
+  return {
+    provider: c.link_provider,
+    uri: c.link_uri,
+    syncedAt: c.link_synced_at,
+    ...bookmarkTag(c.link_provider, c.link_uri),
+  };
+}
+
+/** The tag of a link to the reader's public bookmarks, for the view. */
+function bookmarkTag(provider: string, uri: string): { tag?: string } {
+  if (provider !== 'bookmarks') return {};
+  const tag = parseBookmarkTagLinkUri(uri)?.tag;
+  return tag ? { tag } : {};
 }
 
 /**
@@ -616,9 +633,11 @@ function extractImported(env: Env, did: string, ctx: ExecutionContext, result: R
   );
 }
 
-// PUT /api/shelf/collections/:id/link {provider, collectionUri?} — keep this
+// PUT /api/shelf/collections/:id/link {provider, collectionUri?, tag?} — keep this
 // collection in step with one of the reader's own Semble or Margin collections,
-// or with a new one named after it when `collectionUri` is left out. Linking
+// or with a new one named after it when `collectionUri` is left out; or, with
+// provider 'bookmarks' and a `tag`, with the reader's public bookmarks carrying
+// that tag (services/bookmark-tags.ts). Linking
 // brings the foreign members in and starts writing this collection's linkable
 // members over there. The first reconcile runs before the response, unless
 // `deferSync`: then the link is only saved (and owed a sync), and the client runs
@@ -634,8 +653,13 @@ async function linkCollection(
   const body = await readJson(request);
   if (!body) return badRequest('Invalid JSON body');
   const provider = body.provider;
-  if (provider !== 'semble' && provider !== 'margin') {
-    return badRequest("provider must be 'semble' or 'margin'");
+  if (provider !== 'semble' && provider !== 'margin' && provider !== 'bookmarks') {
+    return badRequest("provider must be 'semble', 'margin' or 'bookmarks'");
+  }
+  let tag: string | null = null;
+  if (provider === 'bookmarks') {
+    tag = normalizeTag(body.tag);
+    if (!tag) return badRequest('tag must be a tag of at most 64 characters');
   }
   const denied = checkIntegrationScopes(session, provider);
   if (denied) return denied;
@@ -652,7 +676,11 @@ async function linkCollection(
   if (!collection) return json({ error: 'Not found' }, 404);
 
   let uri: string;
-  if (
+  if (tag) {
+    uri = bookmarkTagLinkUri(did, tag);
+  } else if (provider === 'bookmarks') {
+    return badRequest('tag is required');
+  } else if (
     body.collectionUri === undefined &&
     collection.link_uri &&
     collection.link_provider === provider
@@ -681,8 +709,12 @@ async function linkCollection(
   }
 
   if (collection.link_uri !== uri) {
-    const settings = await getUserSettings(env, did);
-    if (settings.backing.provider !== 'skyreader' && settings.backing.collectionUri === uri) {
+    const settings = provider === 'bookmarks' ? null : await getUserSettings(env, did);
+    if (
+      settings &&
+      settings.backing.provider !== 'skyreader' &&
+      settings.backing.collectionUri === uri
+    ) {
       return json({ error: 'That collection already backs your whole Library' }, 409);
     }
     const taken = await env.DB.prepare(
@@ -690,7 +722,16 @@ async function linkCollection(
     )
       .bind(did, uri, id)
       .first();
-    if (taken) return json({ error: 'Another Shelf collection is linked to that one' }, 409);
+    if (taken) {
+      return json(
+        {
+          error: tag
+            ? `Another Shelf collection is linked to the tag “${tag}”`
+            : 'Another Shelf collection is linked to that one',
+        },
+        409
+      );
+    }
 
     // Key legacy saves first, so one already here isn't brought in a second time.
     await backfillUrlNormalized(env, did);
@@ -718,7 +759,7 @@ async function linkCollection(
       .first<{ link_synced_at: number | null }>();
     return json({
       success: true,
-      link: { provider, uri, syncedAt: row?.link_synced_at ?? null },
+      link: { provider, uri, syncedAt: row?.link_synced_at ?? null, ...(tag ? { tag } : {}) },
       sync: null,
     });
   }
@@ -727,7 +768,7 @@ async function linkCollection(
   extractImported(env, did, ctx, result);
   return json({
     success: true,
-    link: { provider, uri, syncedAt: result.synced ? Date.now() : null },
+    link: { provider, uri, syncedAt: result.synced ? Date.now() : null, ...(tag ? { tag } : {}) },
     sync: syncView(result),
   });
 }

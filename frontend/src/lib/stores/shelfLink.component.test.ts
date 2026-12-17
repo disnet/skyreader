@@ -296,4 +296,28 @@ describe('shelfStore linked collections', () => {
     await vi.waitFor(() => expect(api.syncShelfCollection).toHaveBeenCalled());
     expect(shelfStore.find(id!)?.link?.uri).toBe(URI);
   });
+
+  it('imports the bookmarks with a tag as a new collection named after it', async () => {
+    api.getShelfCollections.mockResolvedValue({ collections: [] });
+    await shelfStore.load(true);
+    api.createShelfCollection.mockResolvedValue({ success: true });
+    const link = {
+      provider: 'bookmarks' as const,
+      uri: 'at://did:plc:me/community.lexicon.bookmarks.bookmark#tag=toread',
+      tag: 'toread',
+      syncedAt: null,
+    };
+    api.linkShelfCollection.mockResolvedValue({ success: true, link, sync: null });
+    api.syncShelfCollection.mockResolvedValue(synced());
+    const id = await shelfStore.importBookmarkTag('toread');
+    expect(api.createShelfCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ id, name: 'toread' })
+    );
+    expect(api.linkShelfCollection).toHaveBeenCalledWith(id, {
+      provider: 'bookmarks',
+      tag: 'toread',
+      deferSync: true,
+    });
+    expect(shelfStore.find(id!)?.link?.tag).toBe('toread');
+  });
 });

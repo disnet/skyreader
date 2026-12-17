@@ -7,6 +7,7 @@ import type { ChannelLabelFilter } from '$lib/utils/contentLabels';
 export type ScopeFeature =
   | 'semble'
   | 'margin'
+  | 'bookmarks'
   | 'linkblog'
   | 'pckt'
   | 'offprint'
@@ -19,6 +20,7 @@ export type ScopeFeature =
 export const SCOPE_FEATURE_LABELS: Record<ScopeFeature, string> = {
   semble: 'Semble',
   margin: 'Margin',
+  bookmarks: 'Your public bookmarks',
   linkblog: 'Your linkblog',
   pckt: 'pckt',
   offprint: 'Offprint',
@@ -30,6 +32,15 @@ export const SCOPE_FEATURE_LABELS: Record<ScopeFeature, string> = {
 
 /** The reader-facing name of Semble or Margin, for copy. */
 export const integrationLabel = (kind: 'semble' | 'margin'): string => SCOPE_FEATURE_LABELS[kind];
+
+/**
+ * What a linked Shelf collection is linked to, for copy: "Semble", or
+ * "bookmarks tagged “toread”" for the reader's public bookmarks.
+ */
+export const shelfLinkLabel = (link: { provider: ShelfLinkProvider; tag?: string }): string =>
+  link.provider === 'bookmarks'
+    ? `bookmarks tagged “${link.tag ?? ''}”`
+    : integrationLabel(link.provider);
 
 export interface User {
   did: string;
@@ -1512,16 +1523,25 @@ export interface ShelfCollection {
   updatedAt: number;
   /** Kept on the Shelf's collection row, ahead of the recently opened ones. */
   pinned?: boolean;
-  /** The Semble/Margin collection it's kept in step with, if linked. */
+  /** The Semble/Margin collection, or tag of public bookmarks, it's kept in step
+   *  with, if linked. */
   link?: ShelfCollectionLink | null;
   items: ShelfCollectionItem[];
 }
 
-/** A Shelf collection's link to one of the reader's Semble/Margin collections. */
+/** Where a Shelf collection can be linked: a Semble or Margin collection, or the
+ *  reader's public bookmarks (community.lexicon.bookmarks.bookmark) with one tag. */
+export type ShelfLinkProvider = 'semble' | 'margin' | 'bookmarks';
+
+/** A Shelf collection's link to one of the reader's Semble/Margin collections, or
+ *  to their public bookmarks with one tag. */
 export interface ShelfCollectionLink {
-  provider: 'semble' | 'margin';
-  /** the foreign collection's at-uri */
+  provider: ShelfLinkProvider;
+  /** the foreign collection's at-uri (for bookmarks, the bookmark collection with
+   *  the tag as a fragment: not a page anyone can open) */
   uri: string;
+  /** provider 'bookmarks': the tag, lowercased */
+  tag?: string;
   /** ms; when it was last reconciled, null before the first */
   syncedAt: number | null;
 }
@@ -1708,6 +1728,9 @@ export interface IntegrationStatus {
   scopeStatus: {
     margin: boolean;
     semble: boolean;
+    /** Tagging the reader's public bookmarks, for a Shelf collection linked to a
+     *  tag. Optional: an older backend omits it. */
+    bookmarks?: boolean;
     /**
      * Writing a Semble *connection* needs a scope no pre-existing session holds,
      * and it's checked separately from the card/collection scopes so those keep

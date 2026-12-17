@@ -64,7 +64,7 @@
     type ShelfSort,
   } from '$lib/utils/shelf';
   import type { SavedItem } from '$lib/types';
-  import { integrationLabel } from '$lib/types';
+  import { shelfLinkLabel } from '$lib/types';
 
   const VIEW_KEY = 'skyreader-shelf-view';
   const PAGE_SIZE = 60;
@@ -255,7 +255,9 @@
     if (!collection) return;
     // A linked one: say the other side keeps its copy, so no one goes looking.
     const kept = collection.link
-      ? ` The ${integrationLabel(collection.link.provider)} collection stays as it is.`
+      ? collection.link.provider === 'bookmarks'
+        ? ' Your bookmarks keep their tags.'
+        : ` The ${shelfLinkLabel(collection.link)} collection stays as it is.`
       : '';
     const ok = confirm(
       `Delete the collection “${collection.name}”?\n\nIts items stay in your Library.${kept}`
@@ -273,7 +275,9 @@
   // Uploads in a linked collection never go over there; say so on the line.
   let linkUploads = $derived(collection?.link ? shelfStore.linkSplit(collection.id).uploads : 0);
   let linkHref = $derived(
-    collection?.link ? ownCollectionHref(collection.link.uri, auth.user) : null
+    collection?.link && collection.link.provider !== 'bookmarks'
+      ? ownCollectionHref(collection.link.uri, auth.user)
+      : null
   );
 
   // Opening a linked collection brings in what changed over there (the server
@@ -292,7 +296,7 @@
   async function unlinkCollection() {
     if (!collection?.link) return;
     const ok = confirm(
-      `Unlink “${collection.name}” from ${integrationLabel(collection.link.provider)}?\n\n` +
+      `Unlink “${collection.name}” from ${shelfLinkLabel(collection.link)}?\n\n` +
         'Both keep what they hold now. Changes stop flowing between them.'
     );
     if (ok) await shelfStore.unlink(collection.id);
@@ -437,7 +441,7 @@
                 disabled={!shelfStore.canWrite}
               >
                 <Icon name="link" size={14} />
-                Link to Semble or Margin
+                Link to Semble, Margin or bookmarks
               </button>
             {/if}
           </div>
@@ -449,25 +453,28 @@
               <Icon name="link" size={13} />
               <span>
                 Linked to
-                <a href={linkHref} target="_blank" rel="noopener noreferrer"
-                  >{integrationLabel(collection.link.provider)}</a
-                >, public.
+                {#if linkHref}<a href={linkHref} target="_blank" rel="noopener noreferrer"
+                    >{shelfLinkLabel(collection.link)}</a
+                  >{:else}your {shelfLinkLabel(collection.link)}{/if}, public.
                 {#if linkUploads > 0}
                   {uploadsStay(linkUploads)} in Skyreader.
                 {/if}
                 {#if shelfStore.isSyncing(collection.id)}
                   Syncing…
                 {:else if shelfStore.pendingIn(collection.id) > 0}
-                  {shelfStore.pendingIn(collection.id)} not on {integrationLabel(
-                    collection.link.provider
-                  )} yet.
+                  {shelfStore.pendingIn(collection.id)}
+                  {collection.link.provider === 'bookmarks'
+                    ? 'not bookmarked'
+                    : `not on ${shelfLinkLabel(collection.link)}`} yet.
                 {:else if collection.link.syncedAt}
                   Synced {formatRelativeTime(collection.link.syncedAt)}.
                 {/if}
               </span>
-              <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(collection.link.uri)}`}>
-                Open as room
-              </a>
+              {#if collection.link.provider !== 'bookmarks'}
+                <a class="text-btn" href={`/rooms?uri=${encodeURIComponent(collection.link.uri)}`}>
+                  Open as room
+                </a>
+              {/if}
               <button class="text-btn" onclick={unlinkCollection} disabled={!shelfStore.canWrite}>
                 Unlink
               </button>

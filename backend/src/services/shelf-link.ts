@@ -40,6 +40,14 @@ import { generateTid } from '../utils/tid';
 import { lookupCollection } from './backing/room-sync';
 import { backfillUrlNormalized } from './backing/enable';
 import { MAX_ITEMS_PER_COLLECTION } from '../routes/shelf';
+import {
+  addBookmarkTag,
+  createTaggedBookmark,
+  parseBookmarkTagLinkUri,
+  removeBookmarkTag,
+  snapshotBookmarkTag,
+  type BookmarkTagSnapshot,
+} from './bookmark-tags';
 
 /** An unchanged, settled link is reconciled at most this often. */
 export const LINK_SYNC_GATE_MS = 60_000;
@@ -69,8 +77,19 @@ export function collectionNsidFor(provider: BackingProviderName): string {
   return provider === 'semble' ? SEMBLE_COLLECTION_NSID : MARGIN_COLLECTION_NSID;
 }
 
+/**
+ * Where a Shelf collection is linked: a Semble or Margin collection, or the
+ * reader's public bookmarks with one tag (services/bookmark-tags.ts), which act
+ * as a collection whose membership records are the bookmarks themselves.
+ */
+export type LinkProvider = BackingProviderName | 'bookmarks';
+
+export function isLinkProvider(value: unknown): value is LinkProvider {
+  return value === 'semble' || value === 'margin' || value === 'bookmarks';
+}
+
 export interface ShelfLink {
-  provider: BackingProviderName;
+  provider: LinkProvider;
   uri: string;
 }
 
@@ -92,7 +111,9 @@ export async function readShelfLink(
   )
     .bind(did, collectionId)
     .first<LinkRow>();
-  if (!row?.link_uri || (row.link_provider !== 'semble' && row.link_provider !== 'margin')) {
+  if (!row?.link_uri || !isLinkProvider(row.link_provider)) return null;
+  // A bookmarks link is only ever the reader's own bookmarks.
+  if (row.link_provider === 'bookmarks' && parseBookmarkTagLinkUri(row.link_uri)?.did !== did) {
     return null;
   }
   return {
@@ -296,6 +317,8 @@ interface BaselineRow {
   link_uri: string;
   item_uri: string;
   url_normalized: string | null;
+  /** Skyreader wrote this record for the link (bookmarks only). */
+  created_here: number;
 }
 
 interface MemberRow {
@@ -339,17 +362,27 @@ async function reconcileOnce(
   };
 
   const baselineRes = await env.DB.prepare(
-    `SELECT link_uri, item_uri, url_normalized FROM shelf_link_members
+    `SELECT link_uri, item_uri, url_normalized, created_here FROM shelf_link_members
       WHERE user_did = ? AND collection_id = ? AND external_collection = ?`
   )
     .bind(did, collectionId, link.uri)
     .all<BaselineRow>();
   const baseline = baselineRes.results;
 
-  const snapshot = await snapshotBackedCollection(link.provider, did, link.uri, {
-    skipLinks: new Set(baseline.map((b) => b.link_uri)),
-    maxSubrequests: opts.maxSubrequests ?? LINK_SNAPSHOT_SUBREQUESTS,
-  });
+  const skipLinks = new Set(baseline.map((b) => b.link_uri));
+  // The tag, for a link to the reader's public bookmarks (readShelfLink checked it).
+  const tag = link.provider === 'bookmarks' ? parseBookmarkTagLinkUri(link.uri)!.tag : null;
+  let bookmarks: BookmarkTagSnapshot | null = null;
+  let snapshot;
+  if (link.provider === 'bookmarks') {
+    bookmarks = await snapshotBookmarkTag(did, tag!, { skipLinks, pdsUrl: session.pdsUrl });
+    snapshot = bookmarks;
+  } else {
+    snapshot = await snapshotBackedCollection(link.provider, did, link.uri, {
+      skipLinks,
+      maxSubrequests: opts.maxSubrequests ?? LINK_SNAPSHOT_SUBREQUESTS,
+    });
+  }
   stats.complete = snapshot.complete;
   const listed = new Set(snapshot.listed);
   // Nothing listed and the listing is short: the PDS didn't answer. No information.
@@ -357,8 +390,13 @@ async function reconcileOnce(
 
   // Everything we knew of is gone at once. That is either a reader who emptied
   // the collection, or a collection that was deleted, and only the second
-  // should not empty the Shelf collection: a deleted one unlinks instead.
-  if (listed.size === 0 && baseline.some((b) => b.url_normalized)) {
+  // should not empty the Shelf collection: a deleted one unlinks instead. A tag
+  // has no record to be deleted: no bookmark carrying it is just an empty tag.
+  if (
+    link.provider !== 'bookmarks' &&
+    listed.size === 0 &&
+    baseline.some((b) => b.url_normalized)
+  ) {
     let lookup;
     try {
       lookup = await lookupCollection(link.uri);
@@ -540,7 +578,16 @@ async function reconcileOnce(
     // Each write is a PDS round trip, long enough for an unlink to land between.
     if (!(await stillOurs())) return stats;
     try {
-      await removeMember(pds, link.provider, { linkUri: b.link_uri });
+      if (link.provider === 'bookmarks') {
+        // Leaving a tag, not a collection: the tag comes off the bookmark, which
+        // goes too only if Skyreader made it and nothing else is left on it.
+        const record = bookmarks!.tagged.get(b.link_uri);
+        if (record) {
+          await removeBookmarkTag(pds, record, tag!, { deleteIfLast: b.created_here === 1 });
+        }
+      } else {
+        await removeMember(pds, link.provider, { linkUri: b.link_uri });
+      }
     } catch (err) {
       console.error('[shelf-link] membership delete failed (retried next time):', err);
       continue;
@@ -587,29 +634,53 @@ async function reconcileOnce(
     if (!(await stillOurs())) break;
     const key = linkableKey(m)!;
     let handles;
+    let createdHere = false;
     try {
-      handles = await createMember(
-        pds,
-        did,
-        link.provider,
-        link.uri,
-        {
-          url: m.url!,
-          title: m.title || undefined,
-          description: m.description || undefined,
-          author: m.author || undefined,
-          publishedAt: m.published_at ? new Date(m.published_at).toISOString() : undefined,
-          canonicalAtUri: m.source === 'document' ? m.item_guid || undefined : undefined,
-          doi: m.doi,
-        },
-        { collectionCid }
-      );
+      if (link.provider === 'bookmarks') {
+        // The reader's bookmark of it gets the tag; with none, a new one is made.
+        const existing = bookmarks!.untagged.get(key);
+        if (existing) {
+          await addBookmarkTag(pds, existing, tag!);
+          bookmarks!.untagged.delete(key);
+          handles = { linkUri: existing.uri, itemUri: existing.uri };
+        } else {
+          const uri = await createTaggedBookmark(pds, did, m.url!, tag!);
+          handles = { linkUri: uri, itemUri: uri };
+          createdHere = true;
+        }
+      } else
+        handles = await createMember(
+          pds,
+          did,
+          link.provider,
+          link.uri,
+          {
+            url: m.url!,
+            title: m.title || undefined,
+            description: m.description || undefined,
+            author: m.author || undefined,
+            publishedAt: m.published_at ? new Date(m.published_at).toISOString() : undefined,
+            canonicalAtUri: m.source === 'document' ? m.item_guid || undefined : undefined,
+            doi: m.doi,
+          },
+          { collectionCid }
+        );
     } catch (err) {
       console.error(`[shelf-link] write failed for ${m.url} (retried next time):`, err);
       continue;
     }
     await env.DB.batch([
-      baselineInsert(env, did, collectionId, link.uri, handles.linkUri, handles.itemUri, key, now),
+      baselineInsert(
+        env,
+        did,
+        collectionId,
+        link.uri,
+        handles.linkUri,
+        handles.itemUri,
+        key,
+        now,
+        createdHere
+      ),
       // Key the save for the next join, as the backing export does: only if unset,
       // and never onto a key another save already holds.
       env.DB.prepare(
@@ -631,13 +702,24 @@ function baselineInsert(
   linkUri: string,
   itemUri: string,
   urlNormalized: string | null,
-  now: number
+  now: number,
+  createdHere = false
 ): D1PreparedStatement {
   return env.DB.prepare(
     `INSERT OR REPLACE INTO shelf_link_members
-       (user_did, collection_id, external_collection, link_uri, item_uri, url_normalized, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).bind(did, collectionId, externalCollection, linkUri, itemUri, urlNormalized, now);
+       (user_did, collection_id, external_collection, link_uri, item_uri, url_normalized, created_at,
+        created_here)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    did,
+    collectionId,
+    externalCollection,
+    linkUri,
+    itemUri,
+    urlNormalized,
+    now,
+    createdHere ? 1 : 0
+  );
 }
 
 const BATCH_CHUNK = 100;
