@@ -14,7 +14,7 @@ const NOT_A_PAGE =
   /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|tiff?|heic|ico|mp3|m4a|wav|ogg|flac|mp4|m4v|mov|webm|avi|zip|gz|tgz|rar|7z|dmg|exe)$/i;
 
 /** A page's key with its scheme and `www.` set aside, to tell "the same site" apart loosely. */
-function looseKey(url: string): string | null {
+export function looseKey(url: string): string | null {
   const key = urlKey(url);
   return key ? key.replace(/^https?:\/\/(?:www\.)?/, '') : null;
 }

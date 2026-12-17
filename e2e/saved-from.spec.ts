@@ -170,6 +170,18 @@ test('the article lists all its links, saved ones marked, and saves one from the
   const list = reader.locator('.saved-from-here');
   const heading = list.getByRole('heading');
   await expect(heading).toHaveText(/3 · 2 saved/);
+
+  // In the body, a link to a page already saved carries a bookmark; the others don't.
+  const body = reader.locator('.reader-body');
+  const streetsLink = body.getByRole('link', { name: 'the old street names' });
+  const riversLink = body.getByRole('link', { name: 'rivers paved over long ago' });
+  await expect(streetsLink).toHaveAttribute('data-saved-link', '');
+  await expect(riversLink).not.toHaveAttribute('data-saved-link');
+  if (SHOTS)
+    await body
+      .locator('p')
+      .first()
+      .screenshot({ path: `${SHOTS}/body-links.png` });
   const toggle = list.getByRole('button', { name: 'Show all 3 links' });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
@@ -196,6 +208,8 @@ test('the article lists all its links, saved ones marked, and saves one from the
   await river.getByRole('button', { name: 'Save The Lost Rivers of London' }).click();
   await expect(river.getByText('Saved')).toBeVisible();
   await expect(heading).toHaveText(/3 · 3 saved/);
+  // Saved from the list, its link in the body is marked too.
+  await expect(riversLink).toHaveAttribute('data-saved-link', '');
   expect(posted).toMatchObject({
     url: 'https://atlas.example/lost-rivers',
     savedFromUrl: SOURCE_URL,

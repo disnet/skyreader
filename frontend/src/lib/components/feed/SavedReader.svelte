@@ -73,6 +73,7 @@
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
   import { useLinkInterception } from '$lib/hooks/useLinkInterception.svelte';
+  import { markSavedLinks } from '$lib/utils/savedLinkMarks';
   import { useHighlights } from '$lib/hooks/useHighlights.svelte';
   import { useSavePanel } from '$lib/hooks/useSavePanel.svelte';
   import { useCommunityHighlights } from '$lib/hooks/useCommunityHighlights.svelte';
@@ -1905,6 +1906,16 @@
     },
   });
 
+  // A link to a page already saved carries a bookmark after it. Runs again
+  // when the body is re-rendered and when a save comes or goes (isSaved reads
+  // the store), so a link saved from its menu is marked at once.
+  $effect(() => {
+    const body = readerBodyEl;
+    void sanitizedContent;
+    if (!body) return;
+    markSavedLinks(body, itemUrl, (u) => savesStore.isSaved(u));
+  });
+
   // Room beside the paged spread, measured by PagedView.
   let pagedSideRoom = $state(0);
 
@@ -3708,6 +3719,23 @@
 
   .reader-body :global(a) {
     color: var(--color-primary, #0066cc);
+  }
+
+  /* A link to a page already saved: a small bookmark after it, in the link's
+     own color, so it reads as part of the link and not as a new control. */
+  .reader-body :global(a[data-saved-link]::after) {
+    content: '';
+    display: inline-block;
+    width: 0.62em;
+    height: 0.78em;
+    margin-left: 0.18em;
+    vertical-align: -0.04em;
+    background-color: currentColor;
+    opacity: 0.75;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 3 14 18'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5 3 14 18'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
 
   .reader-body :global(pre) {
