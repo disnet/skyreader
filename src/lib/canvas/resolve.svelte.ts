@@ -8,6 +8,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { getPublicRecord, resolvePds } from '../atproto/identity';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { auth } from '../atproto/auth.svelte';
+import { summarizeTangled, type TangledItem } from '../sources/tangled';
 import {
   BOOKHIVE_BOOK,
   BSKY_POST,
@@ -17,6 +18,7 @@ import {
   SEMBLE_COLLECTION,
   SKYREADER_SAVED,
   STANDARD_DOCUMENT,
+  TANGLED_COLLECTIONS,
   WHTWND_ENTRY,
 } from '../nsid';
 import { summarizeBook, type BookSummary, type BookValue } from '../sources/bookhive';
@@ -45,6 +47,7 @@ export type View =
   | { type: 'collection'; name: string; description?: string }
   | { type: 'save'; save: SavedValue }
   | { type: 'highlight'; note: MarginNoteValue }
+  | { type: 'tangled'; item: TangledItem }
   | { type: 'article'; article: ArticleSummary }
   | { type: 'book'; book: BookSummary }
   | { type: 'record'; collection: string; value: Record<string, unknown> };
@@ -221,6 +224,10 @@ async function load(uri: string): Promise<View> {
       return { type: 'book', book: summarizeBook(rec, pds) };
     }
     default: {
+      if (TANGLED_COLLECTIONS.includes(at.collection)) {
+        const item = summarizeTangled(at.collection, await getPublicRecord(uri));
+        if (item) return { type: 'tangled', item };
+      }
       if (MARGIN_QUOTES.includes(at.collection)) {
         const rec = await getPublicRecord<MarginNoteValue>(uri);
         return { type: 'highlight', note: rec.value };

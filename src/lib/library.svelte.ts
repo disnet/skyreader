@@ -12,6 +12,7 @@ import { seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
+import { loadTangledLibrary, seedRepoInfo, type TangledLibrary } from './sources/tangled';
 import { loadArticles, type ArticleSummary } from './sources/longform';
 import type { HighlightSource } from './sources/articleHighlights';
 import {
@@ -44,6 +45,10 @@ export const library = $state<{
   margin: HighlightSource[];
   marginLoading: boolean;
   marginError: string | null;
+  /** Your Tangled repos, and the issues and pull requests you opened. */
+  tangled: TangledLibrary | null;
+  tangledLoading: boolean;
+  tangledError: string | null;
   /** Your long-form posts: standard.site documents and WhiteWind entries. */
   articles: ArticleSummary[];
   articlesLoading: boolean;
@@ -71,6 +76,9 @@ export const library = $state<{
   margin: [],
   marginLoading: false,
   marginError: null,
+  tangled: null,
+  tangledLoading: false,
+  tangledError: null,
   articles: [],
   articlesLoading: false,
   articlesError: null,
@@ -83,6 +91,7 @@ let postsFor: string | null = null;
 let likesFor: string | null = null;
 let skyFor: string | null = null;
 let marginFor: string | null = null;
+let tangledFor: string | null = null;
 let articlesFor: string | null = null;
 
 function signedIn() {
@@ -218,6 +227,26 @@ export async function loadMargin() {
   }
 }
 
+export async function loadTangled() {
+  const me = signedIn();
+  if (!me || library.tangledLoading) return;
+  if (tangledFor !== me.did) library.tangled = null;
+  tangledFor = me.did;
+  library.tangledLoading = true;
+  library.tangledError = null;
+  try {
+    const lib = await loadTangledLibrary(me.did);
+    if (signedIn()?.did !== me.did) return;
+    for (const r of lib.repos) seedRepoInfo(r);
+    for (const item of [...lib.repos, ...lib.issues, ...lib.pulls]) seed(item.uri, { type: 'tangled', item });
+    library.tangled = lib;
+  } catch (err) {
+    library.tangledError = message(err);
+  } finally {
+    library.tangledLoading = false;
+  }
+}
+
 /** Load your standard.site and WhiteWind posts. */
 export async function loadLongform() {
   const me = signedIn();
@@ -238,7 +267,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -254,6 +283,8 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void loadBooks();
   } else if (source === 'skyreader' && me.skyreader && skyFor !== me.did) {
     void loadSkyreader();
+  } else if (source === 'tangled' && (tangledFor !== me.did || (!library.tangled && !library.tangledError))) {
+    void loadTangled();
   } else if (source === 'margin' && marginFor !== me.did) {
     marginFor = me.did;
     void loadMargin();

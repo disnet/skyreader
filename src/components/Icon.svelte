@@ -35,6 +35,7 @@
     outline: 'M4 6h1.5 M8.5 6H20 M8 12h1.5 M12.5 12H20 M8 18h1.5 M12.5 18H20',
     book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h10 M9 8h5',
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
+    tangled: 'M6 3v12 M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 9c0 5-6 4-12 7',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

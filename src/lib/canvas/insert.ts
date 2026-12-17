@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BOOKHIVE_BOOK, BSKY_POST, MARGIN_QUOTES, SKYREADER_SAVED, STANDARD_DOCUMENT, WHTWND_ENTRY } from '../nsid';
+import { BOOKHIVE_BOOK, BSKY_POST, MARGIN_QUOTES, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
 import { gridLayout, isFrame, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
@@ -23,6 +23,10 @@ export function sizeFor(uri: string): { w: number; h: number } {
   switch (collection) {
     case BSKY_POST:
       return { w: 300, h: 200 };
+    case TANGLED_ISSUE:
+    case TANGLED_PULL:
+      // Room for some of the description under the title.
+      return { w: 280, h: 200 };
     case BOOKHIVE_BOOK:
       // A cover beside the title, and a few lines of review under it (it scrolls).
       return { w: 300, h: 165 };

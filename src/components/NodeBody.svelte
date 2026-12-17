@@ -3,6 +3,7 @@
   import { CANVAS_REF, GROUP, isRef, NOTE } from '../lib/canvas/model';
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
+  import TangledCard from './TangledCard.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
   import { resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
@@ -467,6 +468,8 @@
         {/if}
       {/if}
     </article>
+  {:else if v.type === 'tangled'}
+    <TangledCard item={v.item} />
   {:else if v.type === 'book'}
     <BookCard book={v.book} />
   {:else}

@@ -3,11 +3,12 @@
 import type { IconName } from '../../components/Icon.svelte';
 import { bookLine } from '../sources/bookhive';
 import { highlightComment, highlightPassage } from '../sources/skyreader';
+import { TANGLED_KIND } from '../sources/tangled';
 import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
 import { board } from './store.svelte';
 import { resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -18,6 +19,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   collection: 'semble',
   save: 'skyreader',
   highlight: 'highlight',
+  tangled: 'tangled',
   article: 'article',
   book: 'book',
   record: 'link',
@@ -54,6 +56,12 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
         kind: 'highlight',
         title: highlightPassage(v.note),
         sub: [highlightComment(v.note), v.note.target?.title].filter(Boolean).join(' · ') || 'Highlight',
+      };
+    case 'tangled':
+      return {
+        kind: 'tangled',
+        title: v.item.kind === 'repo' ? v.item.name : v.item.title,
+        sub: `Tangled ${TANGLED_KIND[v.item.kind]}`,
       };
     case 'article':
       return { kind: 'article', title: v.article.title, sub: v.article.site ?? 'Article' };

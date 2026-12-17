@@ -8,13 +8,14 @@
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
-  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadSemble, loadSkyreader, loadTangled, moreLikes, morePosts } from '../lib/library.svelte';
+  import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
   import { board } from '../lib/canvas/store.svelte';
   import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -26,6 +27,7 @@
     skyreader: { label: 'Skyreader', icon: 'skyreader' },
     margin: { label: 'Margin', icon: 'highlight' },
     books: { label: 'Bookhive', icon: 'book' },
+    tangled: { label: 'Tangled', icon: 'tangled' },
   };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
@@ -37,6 +39,19 @@
   const highlights = $derived(library.highlights);
   let skyView = $state<'saves' | 'highlights'>('saves');
   let openCollections = $state<Record<string, boolean>>({});
+
+  // Tangled: your repos, and the issues and pull requests you opened.
+  let tangledView = $state<'repos' | 'issues' | 'pulls'>('repos');
+  const tangled = $derived(library.tangled);
+  /** Your repos' names by repo DID and record, for the repo an issue or pull is on when it's yours. */
+  const tangledRepoName = $derived(
+    new Map((tangled?.repos ?? []).flatMap((r) => [...(r.repoDid ? [[r.repoDid, r.name] as [string, string]] : []), [r.uri, r.name] as [string, string]])),
+  );
+  const tangledShown = $derived(
+    (tangled?.[tangledView] ?? []).filter((i: TangledItem) =>
+      i.kind === 'repo' ? match(i.name, i.description, ...i.topics) : match(i.title, i.body, i.repo && tangledRepoName.get(i.repo)),
+    ),
+  );
 
   let pasted = $state('');
   let pasteError = $state<string | null>(null);
@@ -380,6 +395,43 @@
               <div class="meta">{[m.note.target?.title, relativeTime(m.note.createdAt)].filter(Boolean).join(' · ')}</div>
             </div>
             <button class="add" class:placed={onCanvas(m.uri)} onclick={() => place(payload)}><Icon name={onCanvas(m.uri) ? 'check' : 'plus'} size={14} /></button>
+          </div>
+        {/each}
+      {/if}
+    {:else if tab === 'tangled'}
+      <div class="seg">
+        <button class:on={tangledView === 'repos'} onclick={() => (tangledView = 'repos')}>Repos ({tangled?.repos.length ?? 0})</button>
+        <button class:on={tangledView === 'issues'} onclick={() => (tangledView = 'issues')}>Issues ({tangled?.issues.length ?? 0})</button>
+        <button class:on={tangledView === 'pulls'} onclick={() => (tangledView = 'pulls')}>Pulls ({tangled?.pulls.length ?? 0})</button>
+      </div>
+      {#if library.tangledLoading && !tangled}
+        <p class="muted">Loading…</p>
+      {:else if library.tangledError}
+        <p class="error">{library.tangledError}</p>
+        <button class="more" onclick={loadTangled}>Try again</button>
+      {:else if tangled}
+        {#if tangledShown.length === 0}
+          <p class="muted">
+            {q ? 'Nothing matches.' : tangledView === 'repos' ? 'No Tangled repos in your account.' : `You haven’t opened any Tangled ${tangledView === 'issues' ? 'issues' : 'pull requests'}.`}
+          </p>
+        {/if}
+        {#each tangledShown as i (i.uri)}
+          {@const payload: Payload = { kind: 'record', uri: i.uri, cid: i.cid }}
+          <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="main">
+              {#if i.kind === 'repo'}
+                <div class="snippet"><strong>{i.name}</strong></div>
+                <div class="meta">{[i.description, relativeTime(i.createdAt)].filter(Boolean).join(' · ')}</div>
+              {:else}
+                <div class="snippet">{i.title}</div>
+                <div class="meta">
+                  {[i.repo && tangledRepoName.get(i.repo), i.kind === 'pull' && i.sourceBranch && `from ${i.sourceBranch}`, relativeTime(i.createdAt)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              {/if}
+            </div>
+            <button class="add" class:placed={onCanvas(i.uri)} title="Add to canvas" onclick={() => place(payload)}><Icon name={onCanvas(i.uri) ? 'check' : 'plus'} size={14} /></button>
           </div>
         {/each}
       {/if}
