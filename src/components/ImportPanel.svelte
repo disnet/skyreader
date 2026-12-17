@@ -2,10 +2,7 @@
   import Icon, { type IconName } from './Icon.svelte';
   import SourcePicker, { type PickerOption } from './SourcePicker.svelte';
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
-  import { postUriFromInput } from '../lib/atproto/uri';
   import { DRAG_TYPE, onCanvas, placeAtCenter, type Payload } from '../lib/canvas/insert';
-  import { seed } from '../lib/canvas/resolve.svelte';
-  import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
@@ -14,7 +11,7 @@
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
   import { board } from '../lib/canvas/store.svelte';
-  import { setLibraryOpen } from '../lib/ui.svelte';
+  import { addLink, setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
   type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed' | 'events';
@@ -63,17 +60,8 @@
   async function addPasted(e: SubmitEvent) {
     e.preventDefault();
     pasteError = null;
-    const raw = postUriFromInput(pasted);
-    if (!raw) {
-      pasteError = 'Paste a bsky.app post link or an at:// post URI.';
-      return;
-    }
     try {
-      const uri = await canonicalPostUri(raw);
-      const post = await getPost(uri);
-      if (!post) throw new Error('Post not found');
-      seed(uri, { type: 'post', post });
-      place({ kind: 'record', uri, cid: post.cid });
+      await addLink(pasted);
       pasted = '';
     } catch (err) {
       pasteError = err instanceof Error ? err.message : String(err);
@@ -206,7 +194,7 @@
 
   function dragStart(e: DragEvent, payload: Payload) {
     e.dataTransfer?.setData(DRAG_TYPE, JSON.stringify(payload));
-    e.dataTransfer?.setData('text/plain', payload.uri);
+    e.dataTransfer?.setData('text/plain', payload.kind === 'link' ? payload.url : payload.uri);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
   }
 
@@ -279,7 +267,7 @@
       {/if}
     {:else if tab === 'bluesky'}
       <form class="paste" onsubmit={addPasted}>
-        <input placeholder="Paste any bsky.app post link" bind:value={pasted} />
+        <input placeholder="Paste any post link, web link or at:// address" bind:value={pasted} />
         <button type="submit">Add</button>
       </form>
       {#if pasteError}<p class="error">{pasteError}</p>{/if}

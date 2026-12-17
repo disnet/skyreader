@@ -8,6 +8,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import { getPublicRecord, resolvePds } from '../atproto/identity';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { auth } from '../atproto/auth.svelte';
+import type { LinkMeta } from '../links/meta';
+import { fetchLinkMeta } from '../links/unfurl';
 import { summarizeEvent, type EventSummary, type EventValue } from '../sources/events';
 import { summarizeTangled, type TangledItem } from '../sources/tangled';
 import {
@@ -109,6 +111,7 @@ export function retryFailed() {
   for (const [uri, t] of texts) if (t.state === 'error' || t.state === 'none') texts.delete(uri);
   for (const [uri, f] of files) if (f.state === 'error' || f.state === 'none') files.delete(uri);
   for (const [key, b] of fileUrls) if (b.state === 'error') fileUrls.delete(key);
+  for (const [url, l] of links) if (l.state === 'error') links.delete(url);
   forgetSnapshots();
 }
 
@@ -191,6 +194,40 @@ export function saveFileUrl(uri: string, file: FileValue): SaveFileUrl {
     getSaveFileBlob(state.session, uri, file).then(
       (blob) => fileUrls.set(key, { state: 'ok', url: URL.createObjectURL(blob) }),
       (err) => fileUrls.set(key, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+    );
+  });
+  return loading;
+}
+
+/**
+ * A plain link card's preview: the page's own title, description and image,
+ * read through the unfurl function. A page that can't be read still draws,
+ * from its address alone.
+ */
+export type LinkPreview = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; meta: LinkMeta };
+
+const links = new SvelteMap<string, LinkPreview>();
+
+export function seedLink(url: string, meta: LinkMeta) {
+  links.set(url, { state: 'ok', meta });
+}
+
+/** What's known of a link already, without fetching. */
+export function peekLink(url: string): LinkMeta | undefined {
+  const hit = links.get(url);
+  return hit?.state === 'ok' ? hit.meta : undefined;
+}
+
+export function linkPreview(url: string): LinkPreview {
+  const hit = links.get(url);
+  if (hit) return hit;
+  const loading: LinkPreview = { state: 'loading' };
+  queueMicrotask(() => {
+    if (links.get(url) !== undefined) return;
+    links.set(url, loading);
+    fetchLinkMeta(url).then(
+      (meta) => links.set(url, { state: 'ok', meta }),
+      (err) => links.set(url, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
     );
   });
   return loading;

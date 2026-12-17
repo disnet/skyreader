@@ -24,7 +24,8 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
-  import { canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
+  import { addLink, canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
+  import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
   import { EDGE_NOTE_MAX } from '../lib/canvas/model';
@@ -542,8 +543,46 @@
     }
   }
 
+  /**
+   * Pasting a link or at:// address while nothing else takes the text puts it
+   * on the canvas, as the record it is or as a link card.
+   */
+  function onPaste(e: ClipboardEvent) {
+    const t = e.target as HTMLElement | null;
+    if (!board.canvas || ui.searchOpen || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    const text = e.clipboardData?.getData('text/plain')?.trim() ?? '';
+    if (!isLinkLike(text)) return;
+    e.preventDefault();
+    addLink(text).catch(() => {});
+  }
+
+  /** A link dragged in from another tab or app: the first address in its uri-list, or link-like plain text. */
+  function droppedLink(dt: DataTransfer): string | null {
+    const list = dt.getData('text/uri-list').split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+    if (list && isLinkLike(list)) return list;
+    const text = dt.getData('text/plain').trim();
+    return isLinkLike(text) ? text : null;
+  }
+
+  /** A text field's own drop (a link dragged into a note) is left to the field. */
+  const intoTextField = (e: Event) => !!(e.target as Element | null)?.closest?.('textarea, input, [contenteditable]');
+
+  /**
+   * Whether a drag carries something to drop here: a library item, or a link
+   * from outside. A drag that started on the canvas (a card's title link)
+   * isn't a new link, or dropping it back would copy the card.
+   */
+  function accepts(e: DragEvent): boolean {
+    const types = e.dataTransfer?.types ?? [];
+    if (types.includes(DRAG_TYPE)) return true;
+    if (dragFromCanvas || intoTextField(e)) return false;
+    return types.includes('text/uri-list') || types.includes('text/plain');
+  }
+
+  let dragFromCanvas = false;
+
   function onDragOver(e: DragEvent) {
-    if (e.dataTransfer?.types.includes(DRAG_TYPE)) {
+    if (e.dataTransfer && accepts(e)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       dropHover = true;
@@ -552,9 +591,18 @@
 
   function onDrop(e: DragEvent) {
     dropHover = false;
-    const raw = e.dataTransfer?.getData(DRAG_TYPE);
-    if (!raw) return;
+    if (!accepts(e)) return;
+    // Accepted on dragover, so the browser's own drop (opening a dropped file: or data: link) must not run.
     e.preventDefault();
+    const raw = e.dataTransfer?.getData(DRAG_TYPE);
+    if (!raw) {
+      const link = e.dataTransfer && droppedLink(e.dataTransfer);
+      if (!link) return;
+      const p = local(e);
+      const w = toWorld(p.x, p.y);
+      addLink(link, { x: w.x - 40, y: w.y - 20 }).catch(() => {});
+      return;
+    }
     const p = local(e);
     const w = toWorld(p.x, p.y);
     const ids = insertPayload(JSON.parse(raw) as Payload, { x: w.x - 40, y: w.y - 20 }, { exact: true });
@@ -647,6 +695,7 @@
 </script>
 
 <svelte:window
+  onpaste={onPaste}
   onblur={() => (spaceDown = false)}
   onkeyup={(e) => {
     if (e.key === ' ') spaceDown = false;
@@ -681,6 +730,8 @@
     // Going off to the library, top bar or a note's text ends click-to-connect, so Esc is never needed from there.
     if (gesture?.kind === 'connect' && gesture.sticky && !viewport.contains(e.relatedTarget as Node | null)) gesture = null;
   }}
+  ondragstart={() => (dragFromCanvas = true)}
+  ondragend={() => (dragFromCanvas = false)}
   ondragover={onDragOver}
   ondragleave={() => (dropHover = false)}
   ondrop={onDrop}

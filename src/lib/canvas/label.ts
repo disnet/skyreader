@@ -5,11 +5,13 @@ import { bookLine } from '../sources/bookhive';
 import { highlightComment, highlightPassage } from '../sources/skyreader';
 import { eventWhen } from '../sources/events';
 import { TANGLED_KIND } from '../sources/tangled';
-import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
+import { CANVAS_REF, GROUP, LINK, NOTE, type CanvasNode } from './model';
+import { displayHost } from '../links/meta';
+import { recordGlance } from '../sources/generic';
 import { board } from './store.svelte';
-import { resolved } from './resolve.svelte';
+import { linkPreview, resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'popfeed' | 'event' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'popfeed' | 'event' | 'link' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -25,6 +27,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   article: 'article',
   book: 'book',
   popfeed: 'popfeed',
+  link: 'link',
   record: 'link',
 };
 
@@ -37,6 +40,11 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
   if (n.content.$type === CANVAS_REF) {
     const rkey = n.content.rkey;
     return { kind: 'canvas', title: board.list.find((c) => c.rkey === rkey)?.name ?? 'Canvas', sub: 'Canvas' };
+  }
+  if (n.content.$type === LINK) {
+    const p = linkPreview(n.content.url);
+    const meta = p.state === 'ok' ? p.meta : undefined;
+    return { kind: 'link', title: meta?.title ?? n.content.url, sub: ['Link', displayHost(n.content.url)].join(' · ') };
   }
   const r = resolved(n.content.uri);
   if (r.state !== 'ok') return { kind: 'record', title: r.state === 'loading' ? 'Loading…' : 'Couldn’t load', sub: n.content.uri };
@@ -77,6 +85,6 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
     case 'popfeedList':
       return { kind: 'popfeed', title: v.list.name, sub: 'Popfeed list' };
     default:
-      return { kind: 'record', title: v.collection, sub: n.content.uri };
+      return { kind: 'record', title: recordGlance(v.value).title ?? v.collection, sub: n.content.uri };
   }
 }

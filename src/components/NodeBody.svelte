@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { CanvasNode } from '../lib/canvas/model';
-  import { CANVAS_REF, GROUP, isRef, NOTE } from '../lib/canvas/model';
+  import { CANVAS_REF, GROUP, isRef, LINK, NOTE, RECORD_REF } from '../lib/canvas/model';
+  import { recordBrowserUrl, recordGlance } from '../lib/sources/generic';
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
+  import LinkCard from './LinkCard.svelte';
   import EventCard from './EventCard.svelte';
   import TangledCard from './TangledCard.svelte';
   import PopfeedBody from './PopfeedBody.svelte';
@@ -246,6 +248,8 @@
   </div>
 {:else if node.content.$type === CANVAS_REF}
   <CanvasCard rkey={node.content.rkey} />
+{:else if node.content.$type === LINK}
+  <LinkCard url={node.content.url} />
 {:else if !r || r.state === 'loading'}
   <div class="muted pad">Loading…</div>
 {:else if r.state === 'error'}
@@ -481,9 +485,21 @@
   {:else if v.type === 'book'}
     <BookCard book={v.book} />
   {:else}
-    <div class="pad">
+    {@const g = recordGlance(v.value)}
+    <div class="pad generic" data-scrollable>
       <div class="kind">{v.collection}</div>
-      <pre>{JSON.stringify(v.value, null, 2)}</pre>
+      {#if g.title}
+        {#if g.url}
+          <a class="title" href={g.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{g.title}</a>
+        {:else}
+          <div class="title">{g.title}</div>
+        {/if}
+      {/if}
+      {#if g.text}<p class="desc">{g.text}</p>{/if}
+      {#if isRef(node.content) && node.content.$type === RECORD_REF}
+        <a class="muted" href={recordBrowserUrl(node.content.uri)} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>View record</a>
+      {/if}
+      {#if !g.title && !g.text}<pre>{JSON.stringify(v.value, null, 2)}</pre>{/if}
     </div>
   {/if}
 {/if}
@@ -861,6 +877,15 @@
   }
   .frame-title strong {
     font-size: 16px;
+  }
+  .generic {
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
+  }
+  .generic .muted {
+    display: inline-block;
+    margin-top: 6px;
   }
   pre {
     font-size: 11px;

@@ -31,7 +31,7 @@
         "h": { "type": "integer", "minimum": 30 },
         "parent": { "type": "string", "maxLength": 64, "description": "The key of the group or frame this node belongs to. It moves with that node. Membership is only what is stored here, not where the node happens to sit." },
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
-        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef"] }
+        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef", "#link"] }
       }
     },
     "note": {
@@ -51,6 +51,14 @@
       "required": ["rkey"],
       "properties": {
         "rkey": { "type": "string", "format": "record-key", "maxLength": 512 }
+      }
+    },
+    "link": {
+      "type": "object",
+      "description": "A web page that isn't an atproto record. Only its address is stored; the title, description and image are read from the page's own metadata when drawn.",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "format": "uri", "maxLength": 2048 }
       }
     },
     "recordRef": {

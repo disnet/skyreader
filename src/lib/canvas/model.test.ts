@@ -367,3 +367,15 @@ describe('liftOut', () => {
     expect(outer.nodes).toHaveLength(6);
   });
 });
+
+describe('link nodes', () => {
+  it('round-trip, and a non-web address is dropped', async () => {
+    const { fromRecord, toRecord, link, emptyCanvas, LINK } = await import('./model');
+    const c = emptyCanvas('x');
+    c.nodes.push({ id: 'a', x: 0, y: 0, w: 260, h: 90, content: link('https://example.com/') });
+    const stored = toRecord(c);
+    expect(stored.nodes[0].content).toEqual({ $type: LINK, url: 'https://example.com/' });
+    const back = fromRecord({ ...stored, nodes: [...stored.nodes, { key: 'b', x: 0, y: 0, w: 50, h: 50, content: { $type: LINK, url: 'javascript:alert(1)' } }] });
+    expect(back.nodes.map((n) => n.id)).toEqual(['a']);
+  });
+});

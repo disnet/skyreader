@@ -1,6 +1,7 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
-import { freeSpot } from './canvas/insert';
+import { freeSpot, insertPayload } from './canvas/insert';
+import { payloadFromInput } from './links/fromInput';
 import { note, type CanvasNode } from './canvas/model';
 import { addNode, applyLayout, board, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
 import { planTidy, tidyTarget } from './canvas/tidy';
@@ -32,6 +33,11 @@ export const ui = $state({
   nameCanvas: false,
   /** Why the last canvas action failed, shown until the next one. */
   canvasError: null as string | null,
+  /** The Add link box above the dock. */
+  addLinkOpen: false,
+  /** Links being worked out (pasted, dropped or typed in), and why the last one failed. */
+  linksPending: 0,
+  linkError: null as string | null,
 });
 
 function remembered(key: string) {
@@ -138,5 +144,38 @@ export async function makeCanvas() {
     ui.canvasError = `Couldn’t make the canvas: ${err instanceof Error ? err.message : err}`;
   } finally {
     making = false;
+  }
+}
+
+let linkErrorTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Put a pasted or dropped link on the canvas: the atproto record it is when
+ * that can be worked out, or else a plain link card. A drop lands where it
+ * was dropped (joining a group there); otherwise it goes in the middle of the
+ * view. Throws when the text isn't something to add; failures also show in
+ * `ui.linkError`.
+ */
+export async function addLink(text: string, at?: { x: number; y: number }): Promise<string[]> {
+  ui.linksPending++;
+  ui.linkError = null;
+  clearTimeout(linkErrorTimer);
+  const rkey = board.rkey;
+  try {
+    const payload = await payloadFromInput(text);
+    // Moved to another canvas meanwhile: it doesn't belong there.
+    if (!board.canvas || board.rkey !== rkey) return [];
+    const c = viewCenter();
+    const ids = at ? insertPayload(payload, at, { exact: true }) : insertPayload(payload, { x: c.x - 130, y: c.y - 85 });
+    const host = at && ids.length ? frameAtPoint(at, new Set(ids)) : undefined;
+    if (host) updateNode(ids[0], { parent: host.id });
+    board.selected = ids.slice(0, 1);
+    return ids;
+  } catch (err) {
+    ui.linkError = err instanceof Error ? err.message : String(err);
+    linkErrorTimer = setTimeout(() => (ui.linkError = null), 6000);
+    throw err;
+  } finally {
+    ui.linksPending--;
   }
 }

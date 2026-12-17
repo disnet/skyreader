@@ -5,14 +5,16 @@
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { BOOKHIVE_BOOK, BSKY_POST, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_REVIEW, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
-import { gridLayout, isFrame, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
+import { gridLayout, isFrame, link, LINK, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
+import { peekLink } from './resolve.svelte';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
 
 export type Payload =
   | { kind: 'record'; uri: string; cid?: string }
   | { kind: 'space'; uri: string }
-  | { kind: 'collection'; uri: string; cid?: string; cardUris: string[] };
+  | { kind: 'collection'; uri: string; cid?: string; cardUris: string[] }
+  | { kind: 'link'; url: string };
 
 export const DRAG_TYPE = 'application/x-epsilon';
 
@@ -46,6 +48,14 @@ export function sizeFor(uri: string): { w: number; h: number } {
 }
 
 export { isFrame };
+
+/** A link card: taller when the page has a picture to show. */
+export function linkSize(url: string): { w: number; h: number } {
+  const meta = peekLink(url);
+  if (meta?.image) return { w: 280, h: 250 };
+  if (meta?.description) return { w: 280, h: 130 };
+  return { w: 260, h: 90 };
+}
 
 /**
  * The nearest spot to `at` where a box of `size` overlaps nothing, searching
@@ -100,6 +110,11 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
     for (const id of ids.slice(1)) updateNode(id, { parent: ids[0] });
     return ids;
   }
+  if (payload.kind === 'link') {
+    const size = linkSize(payload.url);
+    const spot = opts.exact ? at : freeSpot(at, size, existing);
+    return addNodes([{ content: link(payload.url), ...spot, ...size }]);
+  }
   const content = payload.kind === 'space' ? spaceRecordRef(payload.uri) : recordRef(payload.uri, payload.cid);
   const size = sizeFor(payload.uri);
   const spot = opts.exact ? at : freeSpot(at, size, existing);
@@ -108,7 +123,11 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
 
 /** Whether a record is already somewhere on the canvas, for marking it in the importer. */
 export function onCanvas(uri: string): boolean {
-  return board.canvas?.nodes.some((n) => 'uri' in n.content && n.content.uri === uri) ?? false;
+  return (
+    board.canvas?.nodes.some(
+      (n) => ('uri' in n.content && n.content.uri === uri) || (n.content.$type === LINK && n.content.url === uri),
+    ) ?? false
+  );
 }
 
 /** Place a payload in the middle of the view, as when clicking + or picking it in search. */

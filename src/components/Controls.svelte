@@ -4,7 +4,27 @@
   import { canRedo, canUndo, redo, undo } from '../lib/canvas/history.svelte';
   import { board } from '../lib/canvas/store.svelte';
   import { fitTo, flyTo, view, zoomBy } from '../lib/canvas/view.svelte';
-  import { makeCanvas, makeGroup, newNoteAtCenter } from '../lib/ui.svelte';
+  import { addLink, focusCanvas, makeCanvas, makeGroup, newNoteAtCenter, ui } from '../lib/ui.svelte';
+
+  let linkText = $state('');
+  let linkInput: HTMLInputElement | undefined = $state();
+
+  $effect(() => {
+    if (ui.addLinkOpen) linkInput?.focus();
+  });
+
+  async function submitLink(e: SubmitEvent) {
+    e.preventDefault();
+    if (!linkText.trim()) return;
+    try {
+      await addLink(linkText);
+      linkText = '';
+      ui.addLinkOpen = false;
+      focusCanvas();
+    } catch {
+      // Shown under the box from ui.linkError.
+    }
+  }
 
   // Clicking these shouldn't take focus from the canvas, whose keys act on the selection.
   function keepFocus(e: MouseEvent) {
@@ -39,7 +59,42 @@
     <Icon name="canvas" />
     <span class="label">Canvas</span>
   </button>
+  <button
+    class="icon-btn"
+    class:on={ui.addLinkOpen}
+    onclick={() => (ui.addLinkOpen = !ui.addLinkOpen)}
+    disabled={!board.canvas}
+    aria-expanded={ui.addLinkOpen}
+    title="Link: any web page or atproto record (or paste a link onto the canvas)"
+  >
+    <Icon name="link" />
+    <span class="label">Link</span>
+  </button>
 </div>
+
+{#if ui.addLinkOpen && board.canvas}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <form class="island add-link" onsubmit={submitLink} onpointerdown={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+    <input
+      bind:this={linkInput}
+      bind:value={linkText}
+      placeholder="Paste a link or at:// address"
+      aria-label="Link or at:// address"
+      onkeydown={(e) => {
+        if (e.key === 'Escape') {
+          ui.addLinkOpen = false;
+          focusCanvas();
+        }
+      }}
+    />
+    <button type="submit" disabled={ui.linksPending > 0 || !linkText.trim()}>{ui.linksPending > 0 ? 'Adding…' : 'Add'}</button>
+    {#if ui.linkError}<p class="link-error">{ui.linkError}</p>{/if}
+  </form>
+{:else if ui.linksPending > 0 || ui.linkError}
+  <div class="island link-status" class:bad={!!ui.linkError && ui.linksPending === 0} role="status">
+    {ui.linksPending > 0 ? 'Adding link…' : `Couldn’t add it: ${ui.linkError}`}
+  </div>
+{/if}
 
 <!-- History and view. Zooming in and out is pinch, ⌘/Ctrl-scroll or + and −. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -97,6 +152,72 @@
     height: 18px;
     background: var(--line);
     margin: 0 3px;
+  }
+  .dock .icon-btn.on {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .add-link,
+  .link-status {
+    position: absolute;
+    left: 50%;
+    bottom: 76px;
+    transform: translateX(-50%);
+    z-index: 21;
+    border-radius: 12px;
+  }
+  .add-link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px;
+    width: min(440px, calc(100vw - 24px));
+    box-sizing: border-box;
+  }
+  .add-link input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 14px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    outline: none;
+  }
+  .add-link input:focus {
+    border-color: var(--accent);
+  }
+  .add-link button {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: white;
+    cursor: pointer;
+  }
+  .add-link button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .link-error {
+    flex-basis: 100%;
+    margin: 0 4px 2px;
+    font-size: 12px;
+    color: var(--danger);
+  }
+  .link-status {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .link-status.bad {
+    color: var(--danger);
   }
   @media not (pointer: coarse) {
     .touch-only {

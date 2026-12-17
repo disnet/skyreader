@@ -13,7 +13,8 @@ export type NodeContent =
   | { $type: `${typeof NS}.canvas#recordRef`; uri: string; cid?: string }
   | { $type: `${typeof NS}.canvas#spaceRecordRef`; uri: string }
   | { $type: `${typeof NS}.canvas#group`; label?: string }
-  | { $type: `${typeof NS}.canvas#canvasRef`; rkey: string };
+  | { $type: `${typeof NS}.canvas#canvasRef`; rkey: string }
+  | { $type: `${typeof NS}.canvas#link`; url: string };
 
 export interface CanvasNode {
   id: string;
@@ -75,6 +76,7 @@ export const RECORD_REF = `${NS}.canvas#recordRef` as const;
 export const SPACE_RECORD_REF = `${NS}.canvas#spaceRecordRef` as const;
 export const GROUP = `${NS}.canvas#group` as const;
 export const CANVAS_REF = `${NS}.canvas#canvasRef` as const;
+export const LINK = `${NS}.canvas#link` as const;
 
 export const MIN_W = 40;
 export const MIN_H = 30;
@@ -93,6 +95,10 @@ export const recordRef = (uri: string, cid?: string): NodeContent =>
 export const spaceRecordRef = (uri: string): NodeContent => ({ $type: SPACE_RECORD_REF, uri });
 export const group = (label = ''): NodeContent => (label ? { $type: GROUP, label } : { $type: GROUP });
 export const canvasRef = (rkey: string): NodeContent => ({ $type: CANVAS_REF, rkey });
+export const link = (url: string): NodeContent => ({ $type: LINK, url });
+
+/** A web page's address can be long, but not unbounded. */
+export const LINK_MAX = 2048;
 
 /** The size a canvas card is drawn at when it's made. */
 export const CANVAS_CARD = { w: 320, h: 220 };
@@ -181,7 +187,7 @@ function storedContent(c: NodeContent): NodeContent {
   return label ? { $type: GROUP, label } : { $type: GROUP };
 }
 
-const KNOWN: unknown[] = [NOTE, RECORD_REF, SPACE_RECORD_REF, GROUP, CANVAS_REF];
+const KNOWN: unknown[] = [NOTE, RECORD_REF, SPACE_RECORD_REF, GROUP, CANVAS_REF, LINK];
 
 /** A node whose content is some other, newer kind: keep it as it is. */
 function isUnknownKind(x: unknown): x is StoredNode {
@@ -197,7 +203,7 @@ function isUnknownKind(x: unknown): x is StoredNode {
 }
 
 function validContent(c: unknown): boolean {
-  const o = c as { $type?: unknown; text?: unknown; uri?: unknown; label?: unknown; rkey?: unknown } | null;
+  const o = c as { $type?: unknown; text?: unknown; uri?: unknown; label?: unknown; rkey?: unknown; url?: unknown } | null;
   if (!o || typeof o !== 'object') return false;
   switch (o.$type) {
     case NOTE:
@@ -209,6 +215,8 @@ function validContent(c: unknown): boolean {
       return o.label === undefined || typeof o.label === 'string';
     case CANVAS_REF:
       return typeof o.rkey === 'string' && o.rkey.length > 0;
+    case LINK:
+      return typeof o.url === 'string' && /^https?:\/\//i.test(o.url);
     default:
       return false;
   }
