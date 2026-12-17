@@ -8,7 +8,7 @@ import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
 import { board } from './store.svelte';
 import { resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'popfeed' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -22,6 +22,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   tangled: 'tangled',
   article: 'article',
   book: 'book',
+  popfeed: 'popfeed',
   record: 'link',
 };
 
@@ -67,6 +68,10 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
       return { kind: 'article', title: v.article.title, sub: v.article.site ?? 'Article' };
     case 'book':
       return { kind: 'book', title: v.book.title, sub: ['Bookhive', bookLine(v.book)].filter(Boolean).join(' · ') };
+    case 'popfeed':
+      return { kind: 'popfeed', title: v.work.title, sub: ['Popfeed', v.work.type, v.work.year].filter(Boolean).join(' · ') };
+    case 'popfeedList':
+      return { kind: 'popfeed', title: v.list.name, sub: 'Popfeed list' };
     default:
       return { kind: 'record', title: v.collection, sub: n.content.uri };
   }

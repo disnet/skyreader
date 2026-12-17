@@ -106,3 +106,25 @@ describe('inboxItems with Margin', () => {
     expect(items[0]).toMatchObject({ kind: 'highlight', sub: 'Margin', payload: { kind: 'record', uri: 'at://did:plc:x/at.margin.note/2' } });
   });
 });
+
+describe('inboxItems with Popfeed', () => {
+  it('lists reviews and list items, naming the list an item is in', () => {
+    const w = (uri: string, kind: 'review' | 'item', at: string) => ({ uri, cid: 'c', kind, title: uri, at, href: '' });
+    const items = inboxItems({
+      highlights: [],
+      saves: [],
+      semble: null,
+      likes: [],
+      posts: [],
+      popfeed: {
+        reviews: [{ ...w('r1', 'review', '2026-12-02T00:00:00Z'), rating: 8 }],
+        lists: [{ uri: 'l1', cid: 'c', name: 'Watchlist', itemUris: ['i1'] }],
+        items: new Map([['i1', w('i1', 'item', '2026-12-03T00:00:00Z')]]),
+      },
+    });
+    expect(items.map((i) => [i.uri, i.kind, i.sub])).toEqual([
+      ['i1', 'popfeed', 'Watchlist'],
+      ['r1', 'popfeed', 'Review · ★★★★☆'],
+    ]);
+  });
+});

@@ -8,14 +8,15 @@
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
-  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadSemble, loadSkyreader, loadTangled, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyreader, loadTangled, moreLikes, morePosts } from '../lib/library.svelte';
+  import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
   import { board } from '../lib/canvas/store.svelte';
   import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -28,6 +29,7 @@
     margin: { label: 'Margin', icon: 'highlight' },
     books: { label: 'Bookhive', icon: 'book' },
     tangled: { label: 'Tangled', icon: 'tangled' },
+    popfeed: { label: 'Popfeed', icon: 'popfeed' },
   };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
@@ -78,7 +80,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -92,6 +94,7 @@
     save: { plural: 'Saves', one: 'Save', icon: 'skyreader' },
     card: { plural: 'Semble cards', one: 'Semble', icon: 'semble' },
     article: { plural: 'Your articles', one: 'Your article', icon: 'article' },
+    popfeed: { plural: 'Reviews and lists', one: 'Popfeed', icon: 'popfeed' },
     like: { plural: 'Likes', one: 'Liked', icon: 'heart' },
     post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky' },
     book: { plural: 'Books', one: 'Book', icon: 'book' },
@@ -106,6 +109,7 @@
     posts,
     articles: library.articles,
     books: library.books,
+    popfeed: library.popfeed,
   });
   const everything = $derived(inboxItems(inboxSources));
   const all = $derived(kind === 'all' ? everything : inboxItems(inboxSources, kind));
@@ -163,7 +167,8 @@
     all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
   const inboxLoading = $derived(
-    library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading || library.articlesLoading || library.booksLoading,
+    library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading || library.articlesLoading || library.booksLoading ||
+      library.popfeedLoading,
   );
   const inboxErrors = $derived(
     [
@@ -174,6 +179,7 @@
       library.marginError && `Margin: ${library.marginError}`,
       library.articlesError && `Articles: ${library.articlesError}`,
       library.booksError && `Books: ${library.booksError}`,
+      library.popfeedError && `Popfeed: ${library.popfeedError}`,
     ].filter(Boolean) as string[],
   );
   // A failed first load has no cursor yet, so offer it again too.
@@ -246,6 +252,9 @@
       {/if}
       {#if library.articlesError && (kind === 'all' || kind === 'article')}
         <button class="more" onclick={loadLongform}>Try articles again</button>
+      {/if}
+      {#if library.popfeedError && (kind === 'all' || kind === 'popfeed')}
+        <button class="more" onclick={loadPopfeed}>Try Popfeed again</button>
       {/if}
       {#if inbox.length > shown}
         <button class="more" onclick={() => (shown += 100)}>Show more</button>
@@ -457,6 +466,61 @@
           {/each}
         {/each}
       {/if}
+    {:else if tab === 'popfeed'}
+      {#if library.popfeedLoading && !library.popfeed}
+        <p class="muted">Loading your Popfeed reviews and lists…</p>
+      {:else if library.popfeedError}
+        <p class="error">{library.popfeedError}</p>
+        <button class="more" onclick={loadPopfeed}>Try again</button>
+      {:else if library.popfeed}
+        {@const pf = library.popfeed}
+        {#if pf.lists.length === 0 && pf.reviews.length === 0}
+          <p class="muted">No Popfeed reviews or lists in your repo.</p>
+        {/if}
+        {@const lists = pf.lists.filter((l) => match(l.name, l.description) || l.itemUris.some((u) => match(pf.items.get(u)?.title)))}
+        {#if lists.length}<h3>Lists</h3>{/if}
+        {#each lists as l (l.uri)}
+          {@const payload: Payload = { kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris }}
+          <div class="collection">
+            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+              <button class="twisty" onclick={() => (openCollections[l.uri] = !openCollections[l.uri])} aria-label="Show items"
+                >{openCollections[l.uri] ? '▾' : '▸'}</button
+              >
+              <div class="main">
+                <div class="snippet"><strong>{l.name}</strong></div>
+                <div class="meta">{l.itemUris.length} item{l.itemUris.length === 1 ? '' : 's'} · adds as a frame</div>
+              </div>
+              <button class="add" class:placed={onCanvas(l.uri)} title="Add list as a frame" onclick={() => place(payload)}><Icon name={onCanvas(l.uri) ? 'check' : 'plus'} size={14} /></button>
+            </div>
+            {#if openCollections[l.uri]}
+              {#each l.itemUris as uri (uri)}
+                {@const item = pf.items.get(uri)}
+                {@const itemPayload: Payload = { kind: 'record', uri, cid: item?.cid }}
+                <div class="item nested" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, itemPayload)}>
+                  <div class="main">
+                    <div class="snippet">{item?.title ?? uri}</div>
+                    <div class="meta">{[item?.type, item?.year, item?.status].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  <button class="add" class:placed={onCanvas(uri)} onclick={() => place(itemPayload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
+                </div>
+              {/each}
+            {/if}
+          </div>
+        {/each}
+        {@const reviews = pf.reviews.filter((r) => match(r.title, r.text, r.credit))}
+        {#if reviews.length}<h3>Reviews</h3>{/if}
+        {#each reviews as r (r.uri)}
+          {@const payload: Payload = { kind: 'record', uri: r.uri, cid: r.cid }}
+          <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="main">
+              <div class="snippet"><strong>{r.title}</strong>{#if r.rating !== undefined}&nbsp; <span class="stars">{stars(r.rating)}</span>{/if}</div>
+              {#if r.text && !r.spoilers}<div class="meta clip">{r.text}</div>{/if}
+              <div class="meta">{[r.type, r.year, relativeTime(r.at)].filter(Boolean).join(' · ')}</div>
+            </div>
+            <button class="add" class:placed={onCanvas(r.uri)} onclick={() => place(payload)}><Icon name={onCanvas(r.uri) ? 'check' : 'plus'} size={14} /></button>
+          </div>
+        {/each}
+      {/if}
     {/if}
   </div>
 </aside>
@@ -565,6 +629,17 @@
     line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+  .meta.clip {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .stars {
+    color: #e0a526;
+    white-space: nowrap;
   }
   .snippet.quote {
     font-style: italic;

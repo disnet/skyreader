@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri } from '../atproto/uri';
-import { CANVAS_COLLECTION, NS, SEMBLE_COLLECTION } from '../nsid';
+import { CANVAS_COLLECTION, NS, POPFEED_LIST, SEMBLE_COLLECTION } from '../nsid';
 
 export type NodeColor = 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray';
 
@@ -280,7 +280,9 @@ export interface Rect {
 /** Groups and Semble collections: drawn behind other nodes, and carrying their members when dragged. */
 export function isFrame(n: CanvasNode): boolean {
   if (n.content.$type === GROUP) return true;
-  return n.content.$type === RECORD_REF && parseAtUri(n.content.uri)?.collection === SEMBLE_COLLECTION;
+  if (n.content.$type !== RECORD_REF) return false;
+  const collection = parseAtUri(n.content.uri)?.collection;
+  return collection === SEMBLE_COLLECTION || collection === POPFEED_LIST;
 }
 
 /** These nodes and everything that belongs to them, however deeply. */

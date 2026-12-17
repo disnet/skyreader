@@ -14,6 +14,7 @@ import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
 import { loadTangledLibrary, seedRepoInfo, type TangledLibrary } from './sources/tangled';
 import { loadArticles, type ArticleSummary } from './sources/longform';
+import { loadPopfeedLibrary, type PopfeedLibrary } from './sources/popfeed';
 import type { HighlightSource } from './sources/articleHighlights';
 import {
   highlightPassage,
@@ -57,6 +58,9 @@ export const library = $state<{
   books: BookSummary[] | null;
   booksLoading: boolean;
   booksError: string | null;
+  popfeed: PopfeedLibrary | null;
+  popfeedLoading: boolean;
+  popfeedError: string | null;
 }>({
   posts: [],
   postCursor: undefined,
@@ -85,6 +89,9 @@ export const library = $state<{
   books: null,
   booksLoading: false,
   booksError: null,
+  popfeed: null,
+  popfeedLoading: false,
+  popfeedError: null,
 });
 
 let postsFor: string | null = null;
@@ -93,6 +100,7 @@ let skyFor: string | null = null;
 let marginFor: string | null = null;
 let tangledFor: string | null = null;
 let articlesFor: string | null = null;
+let popfeedFor: string | null = null;
 
 function signedIn() {
   return auth.current.status === 'signedIn' ? auth.current : null;
@@ -168,6 +176,26 @@ export async function loadBooks() {
     library.booksError = message(err);
   } finally {
     library.booksLoading = false;
+  }
+}
+
+/** Your Popfeed reviews and lists. */
+export async function loadPopfeed() {
+  const me = signedIn();
+  if (!me || library.popfeedLoading) return;
+  library.popfeedLoading = true;
+  library.popfeedError = null;
+  try {
+    const lib = await loadPopfeedLibrary(me.did);
+    if (signedIn()?.did !== me.did) return;
+    for (const r of lib.reviews) seed(r.uri, { type: 'popfeed', work: r });
+    for (const [uri, work] of lib.items) seed(uri, { type: 'popfeed', work });
+    for (const l of lib.lists) seed(l.uri, { type: 'popfeedList', list: l });
+    library.popfeed = lib;
+  } catch (err) {
+    library.popfeedError = message(err);
+  } finally {
+    library.popfeedLoading = false;
   }
 }
 
@@ -267,7 +295,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'popfeed') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -281,6 +309,10 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void loadSemble();
   } else if (source === 'books' && !library.books && !library.booksError) {
     void loadBooks();
+  } else if (source === 'popfeed' && popfeedFor !== me.did) {
+    popfeedFor = me.did;
+    library.popfeed = null;
+    void loadPopfeed();
   } else if (source === 'skyreader' && me.skyreader && skyFor !== me.did) {
     void loadSkyreader();
   } else if (source === 'tangled' && (tangledFor !== me.did || (!library.tangled && !library.tangledError))) {

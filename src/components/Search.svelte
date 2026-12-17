@@ -40,6 +40,7 @@
     ensureLoaded('margin');
     ensureLoaded('articles');
     ensureLoaded('books');
+    ensureLoaded('popfeed');
   });
 
   $effect(() => {
@@ -81,7 +82,7 @@
       icon: 'library',
       title: ui.libraryOpen ? 'Hide library' : 'Show library',
       hint: 'L',
-      terms: 'import bluesky semble skyreader sources panel',
+      terms: 'import bluesky semble skyreader popfeed sources panel',
       run: () => setLibraryOpen(!ui.libraryOpen),
     });
     a.push({ key: 'a:canvas', group: 'Actions', icon: 'plus', title: 'New canvas', terms: 'create board', run: () => createCanvas('Untitled canvas') });
@@ -151,6 +152,33 @@
           sub: ['Semble card', card.site].filter(Boolean).join(' · '),
           terms: card.description,
           run: () => add({ kind: 'record', uri, cid: card.cid }),
+        });
+      }
+    }
+    const pf = library.popfeed;
+    if (pf) {
+      for (const l of pf.lists) {
+        all.push({
+          key: `pl:${l.uri}`,
+          uri: l.uri,
+          group: g,
+          icon: 'popfeed',
+          title: l.name,
+          sub: `Popfeed list · ${l.itemUris.length} items`,
+          terms: l.description,
+          run: () => add({ kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris }),
+        });
+      }
+      for (const w of [...pf.reviews, ...pf.items.values()]) {
+        all.push({
+          key: `pf:${w.uri}`,
+          uri: w.uri,
+          group: g,
+          icon: 'popfeed',
+          title: w.title,
+          sub: [w.kind === 'review' ? 'Popfeed review' : 'Popfeed', w.type, w.year].filter(Boolean).join(' · '),
+          terms: [w.credit, w.spoilers ? '' : w.text].filter(Boolean).join(' '),
+          run: () => add({ kind: 'record', uri: w.uri, cid: w.cid }),
         });
       }
     }
@@ -249,7 +277,7 @@
     return [...top(onThisCanvas, words, 6), ...top(fromLibrary, words, 8), ...top(canvases, words, 4), ...top(actions, words, 4)];
   });
 
-  const loading = $derived(library.postsLoading || library.sembleLoading || library.skyLoading || library.articlesLoading || library.booksLoading);
+  const loading = $derived(library.postsLoading || library.sembleLoading || library.skyLoading || library.articlesLoading || library.booksLoading || library.popfeedLoading);
 
   $effect(() => {
     void query;

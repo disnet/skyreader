@@ -10,9 +10,10 @@ import { bookActivity, bookLine, type BookSummary } from './sources/bookhive';
 import type { Like, PostSummary } from './sources/bluesky';
 import type { SembleLibrary } from './sources/semble';
 import type { ArticleSummary } from './sources/longform';
+import { stars, type PopfeedLibrary } from './sources/popfeed';
 import { highlightComment, highlightPassage, type MarginNoteValue, type SavedValue, type SpaceItem } from './sources/skyreader';
 
-export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'like' | 'post' | 'book';
+export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'popfeed' | 'like' | 'post' | 'book';
 
 export interface InboxItem {
   key: string;
@@ -32,6 +33,8 @@ export interface InboxSources {
   margin?: HighlightSource[];
   saves: SpaceItem<SavedValue>[];
   semble: SembleLibrary | null;
+  /** Your Popfeed reviews and list items. */
+  popfeed?: PopfeedLibrary | null;
   likes: Like[];
   posts: PostSummary[];
   /** Your long-form posts (standard.site, WhiteWind). */
@@ -127,6 +130,24 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
       sub: bookLine(b),
       uri: b.uri,
       payload: { kind: 'record', uri: b.uri, cid: b.cid },
+    });
+  }
+  const listNames = new Map((src.popfeed?.lists ?? []).flatMap((l) => l.itemUris.map((u) => [u, l.name] as const)));
+  for (const w of [...(src.popfeed?.reviews ?? []), ...(src.popfeed?.items.values() ?? [])]) {
+    out.push({
+      key: `pf:${w.uri}`,
+      kind: 'popfeed',
+      at: w.at ?? '',
+      title: w.title,
+      sub: [
+        w.kind === 'review' ? 'Review' : listNames.get(w.uri),
+        w.rating !== undefined ? stars(w.rating) : '',
+        w.type,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      uri: w.uri,
+      payload: { kind: 'record', uri: w.uri, cid: w.cid },
     });
   }
   for (const l of src.likes) {

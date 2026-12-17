@@ -23,6 +23,11 @@ export const SEMBLE_CONNECTION = 'network.cosmik.connection';
 // Bookhive (bookhive.buzz): a book on your shelves, with status, rating and review
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book';
 
+// Popfeed (reviews and lists of movies, TV, books, games, music)
+export const POPFEED_REVIEW = 'social.popfeed.feed.review';
+export const POPFEED_LIST = 'social.popfeed.feed.list';
+export const POPFEED_LIST_ITEM = 'social.popfeed.feed.listItem';
+
 // Margin, which Skyreader uses for highlights
 export const MARGIN_NOTE = 'at.margin.note';
 /** Older Margin records, before everything moved to at.margin.note; same target shape. */

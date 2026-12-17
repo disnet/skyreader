@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BOOKHIVE_BOOK, BSKY_POST, MARGIN_QUOTES, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
+import { BOOKHIVE_BOOK, BSKY_POST, MARGIN_QUOTES, POPFEED_REVIEW, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
 import { gridLayout, isFrame, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
@@ -35,6 +35,9 @@ export function sizeFor(uri: string): { w: number; h: number } {
     case WHTWND_ENTRY:
       // Room for the article text below the title; it scrolls inside the card.
       return { w: 320, h: 340 };
+    case POPFEED_REVIEW:
+      // A poster beside the title and stars, with the review below.
+      return { w: 300, h: 220 };
     default:
       return { w: 260, h: 170 };
   }

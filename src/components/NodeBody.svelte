@@ -4,6 +4,7 @@
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
   import TangledCard from './TangledCard.svelte';
+  import PopfeedBody from './PopfeedBody.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
   import { resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
@@ -302,6 +303,10 @@
       <strong>{v.name}</strong>
       {#if v.description}<span class="muted">{v.description}</span>{/if}
     </div>
+  {:else if v.type === 'popfeed'}
+    <PopfeedBody work={v.work} />
+  {:else if v.type === 'popfeedList'}
+    <PopfeedBody list={v.list} />
   {:else if v.type === 'save'}
     <article class="pad save" bind:this={saveEl}>
       <div class="kind">Skyreader save</div>

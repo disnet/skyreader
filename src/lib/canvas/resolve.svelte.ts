@@ -14,6 +14,9 @@ import {
   BSKY_POST,
   MARGIN_NOTE,
   MARGIN_QUOTES,
+  POPFEED_LIST,
+  POPFEED_LIST_ITEM,
+  POPFEED_REVIEW,
   SEMBLE_CARD,
   SEMBLE_COLLECTION,
   SKYREADER_SAVED,
@@ -24,6 +27,16 @@ import {
 import { summarizeBook, type BookSummary, type BookValue } from '../sources/bookhive';
 import { getArticle, type ArticleSummary } from '../sources/longform';
 import { canonicalPostUri, getPost, type PostSummary } from '../sources/bluesky';
+import {
+  summarizeList,
+  summarizeListItem,
+  summarizeReview,
+  type PopfeedListSummary,
+  type PopfeedListItemValue,
+  type PopfeedListValue,
+  type PopfeedReviewValue,
+  type PopfeedWork,
+} from '../sources/popfeed';
 import {
   summarizeCard,
   type CardSummary,
@@ -50,6 +63,8 @@ export type View =
   | { type: 'tangled'; item: TangledItem }
   | { type: 'article'; article: ArticleSummary }
   | { type: 'book'; book: BookSummary }
+  | { type: 'popfeed'; work: PopfeedWork }
+  | { type: 'popfeedList'; list: PopfeedListSummary }
   | { type: 'record'; collection: string; value: Record<string, unknown> };
 
 export type Resolved =
@@ -223,6 +238,18 @@ async function load(uri: string): Promise<View> {
       const pds = await resolvePds(parseAtUri(rec.uri)?.repo ?? at.repo).catch(() => undefined);
       return { type: 'book', book: summarizeBook(rec, pds) };
     }
+    case POPFEED_REVIEW: {
+      const [rec, pds] = await Promise.all([getPublicRecord<PopfeedReviewValue>(uri), pdsOf(at.repo)]);
+      return { type: 'popfeed', work: summarizeReview(rec, pds) };
+    }
+    case POPFEED_LIST_ITEM: {
+      const [rec, pds] = await Promise.all([getPublicRecord<PopfeedListItemValue>(uri), pdsOf(at.repo)]);
+      return { type: 'popfeed', work: summarizeListItem(rec, pds) };
+    }
+    case POPFEED_LIST: {
+      const rec = await getPublicRecord<PopfeedListValue>(uri);
+      return { type: 'popfeedList', list: summarizeList(rec) };
+    }
     default: {
       if (TANGLED_COLLECTIONS.includes(at.collection)) {
         const item = summarizeTangled(at.collection, await getPublicRecord(uri));
@@ -236,4 +263,9 @@ async function load(uri: string): Promise<View> {
       return { type: 'record', collection: at.collection, value: rec.value };
     }
   }
+}
+
+/** A repo's PDS, for poster blobs; without it a card falls back to the record's poster address. */
+function pdsOf(repo: string): Promise<string | undefined> {
+  return repo.startsWith('did:') ? resolvePds(repo).catch(() => undefined) : Promise.resolve(undefined);
 }
