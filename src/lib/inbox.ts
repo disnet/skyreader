@@ -6,17 +6,18 @@
 
 import type { Payload } from './canvas/insert';
 import { withoutCopies, type HighlightSource } from './sources/articleHighlights';
+import { bookActivity, bookLine, type BookSummary } from './sources/bookhive';
 import type { Like, PostSummary } from './sources/bluesky';
 import type { SembleLibrary } from './sources/semble';
 import type { ArticleSummary } from './sources/longform';
 import { highlightComment, highlightPassage, type MarginNoteValue, type SavedValue, type SpaceItem } from './sources/skyreader';
 
-export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'like' | 'post';
+export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'like' | 'post' | 'book';
 
 export interface InboxItem {
   key: string;
   kind: InboxKind;
-  /** When it was captured: highlighted, saved, liked, posted. */
+  /** When it was captured: highlighted, saved, liked, posted, or a book shelved, started or finished. */
   at: string;
   title: string;
   /** A short line under the title: where it's from, or your comment. */
@@ -35,6 +36,8 @@ export interface InboxSources {
   posts: PostSummary[];
   /** Your long-form posts (standard.site, WhiteWind). */
   articles?: ArticleSummary[];
+  /** Your Bookhive books. */
+  books?: BookSummary[] | null;
 }
 
 /**
@@ -113,6 +116,17 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
       sub: [a.draft ? 'Draft' : '', a.site].filter(Boolean).join(' · '),
       uri: a.uri,
       payload: { kind: 'record', uri: a.uri, cid: a.cid },
+    });
+  }
+  for (const b of src.books ?? []) {
+    out.push({
+      key: `b:${b.uri}`,
+      kind: 'book',
+      at: bookActivity(b),
+      title: b.title,
+      sub: bookLine(b),
+      uri: b.uri,
+      payload: { kind: 'record', uri: b.uri, cid: b.cid },
     });
   }
   for (const l of src.likes) {

@@ -5,10 +5,11 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
-import { getPublicRecord } from '../atproto/identity';
+import { getPublicRecord, resolvePds } from '../atproto/identity';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { auth } from '../atproto/auth.svelte';
 import {
+  BOOKHIVE_BOOK,
   BSKY_POST,
   MARGIN_NOTE,
   MARGIN_QUOTES,
@@ -18,6 +19,7 @@ import {
   STANDARD_DOCUMENT,
   WHTWND_ENTRY,
 } from '../nsid';
+import { summarizeBook, type BookSummary, type BookValue } from '../sources/bookhive';
 import { getArticle, type ArticleSummary } from '../sources/longform';
 import { canonicalPostUri, getPost, type PostSummary } from '../sources/bluesky';
 import {
@@ -44,6 +46,7 @@ export type View =
   | { type: 'save'; save: SavedValue }
   | { type: 'highlight'; note: MarginNoteValue }
   | { type: 'article'; article: ArticleSummary }
+  | { type: 'book'; book: BookSummary }
   | { type: 'record'; collection: string; value: Record<string, unknown> };
 
 export type Resolved =
@@ -211,6 +214,12 @@ async function load(uri: string): Promise<View> {
     case STANDARD_DOCUMENT:
     case WHTWND_ENTRY:
       return { type: 'article', article: await getArticle(uri) };
+    case BOOKHIVE_BOOK: {
+      const rec = await getPublicRecord<BookValue>(uri);
+      // The cover is a blob on the same PDS; a card without it still draws.
+      const pds = await resolvePds(parseAtUri(rec.uri)?.repo ?? at.repo).catch(() => undefined);
+      return { type: 'book', book: summarizeBook(rec, pds) };
+    }
     default: {
       if (MARGIN_QUOTES.includes(at.collection)) {
         const rec = await getPublicRecord<MarginNoteValue>(uri);

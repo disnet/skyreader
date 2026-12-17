@@ -7,6 +7,7 @@
   import { board, createCanvas, openCanvas } from '../lib/canvas/store.svelte';
   import { fitTo, focusOn } from '../lib/canvas/view.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
+  import { bookLine } from '../lib/sources/bookhive';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { withoutCopies } from '../lib/sources/articleHighlights';
   import { focusCanvas, newNoteAtCenter, setLibraryOpen, ui } from '../lib/ui.svelte';
@@ -38,6 +39,7 @@
     ensureLoaded('skyreader');
     ensureLoaded('margin');
     ensureLoaded('articles');
+    ensureLoaded('books');
   });
 
   $effect(() => {
@@ -201,6 +203,18 @@
         run: () => add({ kind: 'record', uri: a.uri, cid: a.cid }),
       });
     }
+    for (const b of library.books ?? []) {
+      all.push({
+        key: `b:${b.uri}`,
+        uri: b.uri,
+        group: g,
+        icon: 'book',
+        title: b.title,
+        sub: ['Bookhive', bookLine(b)].filter(Boolean).join(' · '),
+        terms: b.review,
+        run: () => add({ kind: 'record', uri: b.uri, cid: b.cid }),
+      });
+    }
     // Things already placed show under "On this canvas" instead.
     return all.filter((item) => !onCanvas(item.uri));
   });
@@ -235,7 +249,7 @@
     return [...top(onThisCanvas, words, 6), ...top(fromLibrary, words, 8), ...top(canvases, words, 4), ...top(actions, words, 4)];
   });
 
-  const loading = $derived(library.postsLoading || library.sembleLoading || library.skyLoading || library.articlesLoading);
+  const loading = $derived(library.postsLoading || library.sembleLoading || library.skyLoading || library.articlesLoading || library.booksLoading);
 
   $effect(() => {
     void query;

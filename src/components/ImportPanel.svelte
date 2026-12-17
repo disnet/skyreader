@@ -7,13 +7,14 @@
   import { seed } from '../lib/canvas/resolve.svelte';
   import { canonicalPostUri, getPost } from '../lib/sources/bluesky';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
-  import { ensureLoaded, library, loadLongform, loadMargin, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
+  import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
+  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadSemble, loadSkyreader, moreLikes, morePosts } from '../lib/library.svelte';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
   import { board } from '../lib/canvas/store.svelte';
   import { setLibraryOpen } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -24,6 +25,7 @@
     semble: { label: 'Semble', icon: 'semble' },
     skyreader: { label: 'Skyreader', icon: 'skyreader' },
     margin: { label: 'Margin', icon: 'highlight' },
+    books: { label: 'Bookhive', icon: 'book' },
   };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
@@ -61,7 +63,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -77,9 +79,19 @@
     article: { plural: 'Your articles', one: 'Your article', icon: 'article' },
     like: { plural: 'Likes', one: 'Liked', icon: 'heart' },
     post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky' },
+    book: { plural: 'Books', one: 'Book', icon: 'book' },
   };
   let kind = $state<InboxKind | 'all'>('all');
-  const inboxSources = $derived({ highlights, margin: library.margin, saves, semble, likes: library.likes, posts, articles: library.articles });
+  const inboxSources = $derived({
+    highlights,
+    margin: library.margin,
+    saves,
+    semble,
+    likes: library.likes,
+    posts,
+    articles: library.articles,
+    books: library.books,
+  });
   const everything = $derived(inboxItems(inboxSources));
   const all = $derived(kind === 'all' ? everything : inboxItems(inboxSources, kind));
 
@@ -135,7 +147,9 @@
   const inbox = $derived(
     all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
-  const inboxLoading = $derived(library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading || library.articlesLoading);
+  const inboxLoading = $derived(
+    library.postsLoading || library.likesLoading || library.sembleLoading || library.skyLoading || library.marginLoading || library.articlesLoading || library.booksLoading,
+  );
   const inboxErrors = $derived(
     [
       library.postsError && `Posts: ${library.postsError}`,
@@ -144,6 +158,7 @@
       library.skyError && `Skyreader: ${library.skyError}`,
       library.marginError && `Margin: ${library.marginError}`,
       library.articlesError && `Articles: ${library.articlesError}`,
+      library.booksError && `Books: ${library.booksError}`,
     ].filter(Boolean) as string[],
   );
   // A failed first load has no cursor yet, so offer it again too.
@@ -161,6 +176,16 @@
     e.dataTransfer?.setData('text/plain', payload.uri);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
   }
+
+  // Books by shelf, in Bookhive's order: what you're reading first.
+  const SHELVES: (BookStatus | 'none')[] = ['reading', 'wantToRead', 'finished', 'abandoned', 'none'];
+  const shelves = $derived(
+    SHELVES.map((s) => ({
+      status: s,
+      label: s === 'none' ? 'No status' : STATUS_LABEL[s],
+      books: (library.books ?? []).filter((b) => (b.status ?? 'none') === s && match(b.title, b.authors.join(' '), b.review)),
+    })).filter((s) => s.books.length),
+  );
 
   const q = $derived(filter.trim().toLowerCase());
   const match = (...parts: (string | undefined)[]) => !q || parts.some((p) => p?.toLowerCase().includes(q));
@@ -356,6 +381,28 @@
             </div>
             <button class="add" class:placed={onCanvas(m.uri)} onclick={() => place(payload)}><Icon name={onCanvas(m.uri) ? 'check' : 'plus'} size={14} /></button>
           </div>
+        {/each}
+      {/if}
+    {:else if tab === 'books'}
+      {#if library.booksLoading && !library.books}
+        <p class="muted">Loading your Bookhive books…</p>
+      {:else if library.booksError}
+        <p class="error">{library.booksError}</p>
+        <button class="more" onclick={loadBooks}>Try again</button>
+      {:else if library.books}
+        {#if library.books.length === 0}<p class="muted">No Bookhive books in your repo.</p>{/if}
+        {#each shelves as s (s.status)}
+          <h3>{s.label} ({s.books.length})</h3>
+          {#each s.books as b (b.uri)}
+            {@const payload: Payload = { kind: 'record', uri: b.uri, cid: b.cid }}
+            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+              <div class="main">
+                <div class="snippet">{b.title}</div>
+                <div class="meta">{bookLine({ ...b, status: undefined })}</div>
+              </div>
+              <button class="add" class:placed={onCanvas(b.uri)} title="Add to canvas" onclick={() => place(payload)}><Icon name={onCanvas(b.uri) ? 'check' : 'plus'} size={14} /></button>
+            </div>
+          {/each}
         {/each}
       {/if}
     {/if}

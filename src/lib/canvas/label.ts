@@ -1,12 +1,13 @@
 /** A short text description of a node, for search. */
 
 import type { IconName } from '../../components/Icon.svelte';
+import { bookLine } from '../sources/bookhive';
 import { highlightComment, highlightPassage } from '../sources/skyreader';
 import { CANVAS_REF, GROUP, NOTE, type CanvasNode } from './model';
 import { board } from './store.svelte';
 import { resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -18,6 +19,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   save: 'skyreader',
   highlight: 'highlight',
   article: 'article',
+  book: 'book',
   record: 'link',
 };
 
@@ -55,6 +57,8 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
       };
     case 'article':
       return { kind: 'article', title: v.article.title, sub: v.article.site ?? 'Article' };
+    case 'book':
+      return { kind: 'book', title: v.book.title, sub: ['Bookhive', bookLine(v.book)].filter(Boolean).join(' · ') };
     default:
       return { kind: 'record', title: v.collection, sub: n.content.uri };
   }

@@ -1,7 +1,8 @@
 /**
- * What you can bring onto a canvas: your Bluesky posts, your Semble library
- * and your Skyreader saves and highlights. Kept here rather than in the
- * library panel so quick search can find things too, panel open or not.
+ * What you can bring onto a canvas: your Bluesky posts, your Semble library,
+ * your long-form posts, your Skyreader saves and highlights, and your Bookhive
+ * books. Kept here rather than in the library panel so quick search can find
+ * things too, panel open or not.
  */
 
 import { auth } from './atproto/auth.svelte';
@@ -9,6 +10,7 @@ import { listPublicRecords } from './atproto/identity';
 import { MARGIN_QUOTES } from './nsid';
 import { seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
+import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
 import { loadArticles, type ArticleSummary } from './sources/longform';
 import type { HighlightSource } from './sources/articleHighlights';
@@ -46,6 +48,10 @@ export const library = $state<{
   articles: ArticleSummary[];
   articlesLoading: boolean;
   articlesError: string | null;
+  /** Your Bookhive books, most recently active first; null until loaded. */
+  books: BookSummary[] | null;
+  booksLoading: boolean;
+  booksError: string | null;
 }>({
   posts: [],
   postCursor: undefined,
@@ -68,6 +74,9 @@ export const library = $state<{
   articles: [],
   articlesLoading: false,
   articlesError: null,
+  books: null,
+  booksLoading: false,
+  booksError: null,
 });
 
 let postsFor: string | null = null;
@@ -133,6 +142,23 @@ export async function loadSemble() {
     library.sembleError = message(err);
   } finally {
     library.sembleLoading = false;
+  }
+}
+
+export async function loadBooks() {
+  const me = signedIn();
+  if (!me || library.booksLoading) return;
+  library.booksLoading = true;
+  library.booksError = null;
+  try {
+    const books = await listBooks(me.did);
+    if (signedIn()?.did !== me.did) return;
+    for (const book of books) seed(book.uri, { type: 'book', book });
+    library.books = books;
+  } catch (err) {
+    library.booksError = message(err);
+  } finally {
+    library.booksLoading = false;
   }
 }
 
@@ -212,7 +238,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -224,6 +250,8 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void morePosts();
   } else if (source === 'semble' && !library.semble && !library.sembleError) {
     void loadSemble();
+  } else if (source === 'books' && !library.books && !library.booksError) {
+    void loadBooks();
   } else if (source === 'skyreader' && me.skyreader && skyFor !== me.did) {
     void loadSkyreader();
   } else if (source === 'margin' && marginFor !== me.did) {

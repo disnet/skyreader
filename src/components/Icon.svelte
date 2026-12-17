@@ -33,6 +33,7 @@
     redo: 'M15 14l5-5l-5-5 M20 9H10a6 6 0 0 0 0 12h3',
     article: 'M6 3h9l4 4v14H6z M9 11h7 M9 15h7 M9 7h3',
     outline: 'M4 6h1.5 M8.5 6H20 M8 12h1.5 M12.5 12H20 M8 18h1.5 M12.5 18H20',
+    book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h10 M9 8h5',
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
   } as const;
   export type IconName = keyof typeof PATHS;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CanvasNode } from '../lib/canvas/model';
   import { CANVAS_REF, GROUP, isRef, NOTE } from '../lib/canvas/model';
+  import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
@@ -466,6 +467,8 @@
         {/if}
       {/if}
     </article>
+  {:else if v.type === 'book'}
+    <BookCard book={v.book} />
   {:else}
     <div class="pad">
       <div class="kind">{v.collection}</div>
