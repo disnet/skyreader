@@ -184,3 +184,37 @@ describe('markdown', () => {
     expect(blockText(fromContent({ $type: 'at.markpub.markdown', text: { markdown: 'Hello *there*' } }, blob)!)).toEqual(['Hello there']);
   });
 });
+
+describe('markdown with breaks (notes)', () => {
+  it('keeps single line breaks as breaks', () => {
+    expect(fromMarkdown('one\ntwo', { note: true })).toEqual([{ t: 'p', spans: [{ text: 'one' }, { text: '\n' }, { text: 'two' }] }]);
+    expect(fromMarkdown('one\ntwo')).toEqual([{ t: 'p', spans: [{ text: 'one two' }] }]);
+  });
+  it('still reads lists, emphasis and links', () => {
+    const b = fromMarkdown('- **a**\n- [x] [b](https://example.com)\n- [c](javascript:alert(1))', { note: true });
+    expect(b).toEqual([
+      {
+        t: 'list',
+        ordered: false,
+        start: undefined,
+        items: [
+          { checked: undefined, blocks: [{ t: 'p', spans: [{ bold: true, text: 'a' }] }] },
+          { checked: true, blocks: [{ t: 'p', spans: [{ href: 'https://example.com/', text: 'b' }] }] },
+          { checked: undefined, blocks: [{ t: 'p', spans: [{ href: undefined, text: 'c' }] }] },
+        ],
+      },
+    ]);
+  });
+});
+
+describe('markdown in notes', () => {
+  it('shows HTML-looking text and link definitions as typed', () => {
+    expect(fromMarkdown('use List<T> and <tab>', { note: true })).toEqual([
+      { t: 'p', spans: [{ text: 'use List' }, { text: '<T>' }, { text: ' and ' }, { text: '<tab>' }] },
+    ]);
+    expect(html(fromMarkdown('<div>hi</div>', { note: true }))).toBe('<p>&lt;div&gt;hi&lt;/div&gt;</p>');
+    expect(html(fromMarkdown('[1]: https://x.test', { note: true }))).toBe('<p>[1]: https://x.test</p>');
+    // Articles still drop them.
+    expect(fromMarkdown('use List<T>')).toEqual([{ t: 'p', spans: [{ text: 'use List' }] }]);
+  });
+});

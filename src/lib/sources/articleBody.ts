@@ -418,23 +418,23 @@ export function fromOffprint(content: unknown, blob: BlobUrl): Block[] {
 
 // --- Markdown -------------------------------------------------------------------
 
-function mdInline(tokens: Token[] | undefined, style: Omit<Span, 'text'> = {}, out: Span[] = []): Span[] {
+function mdInline(tokens: Token[] | undefined, style: Omit<Span, 'text'> = {}, out: Span[] = [], lit = false): Span[] {
   for (const tok of tokens ?? []) {
     switch (tok.type) {
       case 'strong':
-        mdInline((tok as Tokens.Strong).tokens, { ...style, bold: true }, out);
+        mdInline((tok as Tokens.Strong).tokens, { ...style, bold: true }, out, lit);
         break;
       case 'em':
-        mdInline((tok as Tokens.Em).tokens, { ...style, italic: true }, out);
+        mdInline((tok as Tokens.Em).tokens, { ...style, italic: true }, out, lit);
         break;
       case 'del':
-        mdInline((tok as Tokens.Del).tokens, { ...style, strike: true }, out);
+        mdInline((tok as Tokens.Del).tokens, { ...style, strike: true }, out, lit);
         break;
       case 'codespan':
         out.push({ ...style, code: true, text: (tok as Tokens.Codespan).text });
         break;
       case 'link':
-        mdInline((tok as Tokens.Link).tokens, { ...style, href: safeHref((tok as Tokens.Link).href) }, out);
+        mdInline((tok as Tokens.Link).tokens, { ...style, href: safeHref((tok as Tokens.Link).href) }, out, lit);
         break;
       case 'image':
         // Inline images become their alt text; block-level ones are pulled out in mdBlocks.
@@ -444,12 +444,14 @@ function mdInline(tokens: Token[] | undefined, style: Omit<Span, 'text'> = {}, o
         out.push({ ...style, text: '\n' });
         break;
       case 'html':
-        // Raw HTML is never rendered; tags are dropped.
+        // Raw HTML is never rendered: an article's tags are dropped, a note's
+        // `List<T>` or `<tab>` is text someone typed and is shown as typed.
+        if (lit) out.push({ ...style, text: tok.raw });
         break;
       case 'text':
       case 'escape': {
         const t = tok as Tokens.Text;
-        if (t.tokens?.length) mdInline(t.tokens, style, out);
+        if (t.tokens?.length) mdInline(t.tokens, style, out, lit);
         // A line break inside a paragraph is a soft wrap; hard breaks come as `br`.
         else out.push({ ...style, text: decodeEntities(t.text).replace(/\n/g, ' ') });
         break;
@@ -475,7 +477,7 @@ function decodeEntities(t: string) {
   });
 }
 
-function mdBlocks(tokens: Token[], depth: number): Block[] {
+function mdBlocks(tokens: Token[], depth: number, lit = false): Block[] {
   if (depth > MAX_DEPTH) return [];
   const out: Block[] = [];
   for (const tok of tokens) {
@@ -487,19 +489,19 @@ function mdBlocks(tokens: Token[], depth: number): Block[] {
         if (only?.length === 1 && only[0].type === 'image') {
           const img = only[0] as Tokens.Image;
           out.push(...outsideImage(img.href, img.text));
-        } else out.push({ t: 'p', spans: mdInline(p.tokens) });
+        } else out.push({ t: 'p', spans: mdInline(p.tokens, {}, [], lit) });
         break;
       }
       case 'text': {
         const t = tok as Tokens.Text;
-        out.push({ t: 'p', spans: t.tokens ? mdInline(t.tokens) : [{ text: decodeEntities(t.text) }] });
+        out.push({ t: 'p', spans: t.tokens ? mdInline(t.tokens, {}, [], lit) : [{ text: decodeEntities(t.text) }] });
         break;
       }
       case 'heading':
-        out.push({ t: 'h', level: (tok as Tokens.Heading).depth, spans: mdInline((tok as Tokens.Heading).tokens) });
+        out.push({ t: 'h', level: (tok as Tokens.Heading).depth, spans: mdInline((tok as Tokens.Heading).tokens, {}, [], lit) });
         break;
       case 'blockquote':
-        out.push({ t: 'quote', blocks: mdBlocks((tok as Tokens.Blockquote).tokens, depth + 1) });
+        out.push({ t: 'quote', blocks: mdBlocks((tok as Tokens.Blockquote).tokens, depth + 1, lit) });
         break;
       case 'code':
         out.push({ t: 'code', text: (tok as Tokens.Code).text, lang: (tok as Tokens.Code).lang || undefined });
@@ -515,7 +517,7 @@ function mdBlocks(tokens: Token[], depth: number): Block[] {
           start: typeof l.start === 'number' ? l.start : undefined,
           items: l.items.map((it) => ({
             checked: it.task ? !!it.checked : undefined,
-            blocks: mdBlocks(it.tokens.filter((x) => x.type !== 'checkbox'), depth + 1),
+            blocks: mdBlocks(it.tokens.filter((x) => x.type !== 'checkbox'), depth + 1, lit),
           })),
         });
         break;
@@ -525,13 +527,18 @@ function mdBlocks(tokens: Token[], depth: number): Block[] {
         out.push({
           t: 'table',
           rows: [
-            { header: true, cells: t.header.map((c) => mdInline(c.tokens)) },
-            ...t.rows.map((r) => ({ cells: r.map((c) => mdInline(c.tokens)) })),
+            { header: true, cells: t.header.map((c) => mdInline(c.tokens, {}, [], lit)) },
+            ...t.rows.map((r) => ({ cells: r.map((c) => mdInline(c.tokens, {}, [], lit)) })),
           ],
         });
         break;
       }
       case 'html': {
+        if (lit) {
+          // A note's line that starts like a tag is text, shown as typed.
+          out.push({ t: 'p', spans: [{ text: (tok as Tokens.HTML).text.replace(/\n+$/, '') }] });
+          break;
+        }
         // Never rendered as HTML, but the words inside a block of it are kept.
         const text = decodeEntities((tok as Tokens.HTML).text
             .replace(/<!--[\s\S]*?-->/g, '')
@@ -541,18 +548,27 @@ function mdBlocks(tokens: Token[], depth: number): Block[] {
         if (text) out.push({ t: 'p', spans: [{ text }] });
         break;
       }
+      case 'def':
+        // A note's `[1]: https://…` line stays visible (links to it still work).
+        if (lit) out.push({ t: 'p', spans: [{ text: tok.raw.replace(/\n+$/, '') }] });
+        break;
       default:
-        // space, def: nothing to show.
+        // space: nothing to show.
         break;
     }
   }
   return out;
 }
 
-export function fromMarkdown(md: unknown): Block[] {
+/**
+ * Markdown as blocks. With `note`, it's a note typed on the canvas: every line
+ * break is kept, and text that looks like HTML or a link definition is shown as
+ * typed rather than dropped. Articles treat a single newline as a soft wrap.
+ */
+export function fromMarkdown(md: unknown, { note = false }: { note?: boolean } = {}): Block[] {
   if (typeof md !== 'string' || !md.trim()) return [];
   try {
-    return mdBlocks(new Lexer({ gfm: true }).lex(md.slice(0, MAX_MARKDOWN)), 0);
+    return mdBlocks(new Lexer({ gfm: true, breaks: note }).lex(md.slice(0, MAX_MARKDOWN)), 0, note);
   } catch {
     return [{ t: 'p', spans: [{ text: md }] }];
   }

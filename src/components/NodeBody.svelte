@@ -17,7 +17,7 @@
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
-  import { renderBlocks } from '../lib/sources/articleBody';
+  import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
@@ -228,7 +228,27 @@
       onpointerdown={(e) => e.stopPropagation()}
     ></textarea>
   {:else}
-    <div class="note">{node.content.text || 'Double-click to write'}</div>
+    <!-- A note that is only an address stays plain: it's offered as a link card instead. -->
+    {@const blocks = isLinkLike(node.content.text) ? [] : fromMarkdown(node.content.text, { note: true })}
+    {#if blocks.length}
+      <!-- The note's Markdown, built as plain DOM (renderBlocks), never parsed as HTML.
+           A left press on a link follows it instead of starting a drag (right presses still
+           open the menu or pan); the second click of a double-click edits the note
+           instead of opening the link again. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div
+        class="note md"
+        onpointerdown={(e) => {
+          if (e.button === 0 && (e.target as Element).closest?.('a')) e.stopPropagation();
+        }}
+        onclick={(e) => {
+          if (e.detail > 1 && (e.target as Element).closest?.('a')) e.preventDefault();
+        }}
+        {@attach (el) => el.replaceChildren(renderBlocks(blocks))}
+      ></div>
+    {:else}
+      <div class="note">{node.content.text || 'Double-click to write'}</div>
+    {/if}
     {#if isLinkLike(node.content.text)}
       <button
         class="to-card"
@@ -586,6 +606,80 @@
     line-height: 1.35;
     height: 100%;
     box-sizing: border-box;
+  }
+  .md {
+    overflow-wrap: anywhere;
+  }
+  .md :global(:is(p, ul, ol, blockquote, pre, table, figure, hr, aside, .bookmark)) {
+    margin: 0 0 0.5em;
+  }
+  .md :global(:is(h1, h2, h3, h4, h5, h6)) {
+    margin: 0.6em 0 0.3em;
+    line-height: 1.2;
+  }
+  .md :global(h1) {
+    font-size: 1.4em;
+  }
+  .md :global(h2) {
+    font-size: 1.2em;
+  }
+  .md :global(:is(h3, h4, h5, h6)) {
+    font-size: 1em;
+  }
+  .md > :global(:first-child) {
+    margin-top: 0;
+  }
+  .md > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  .md :global(:is(ul, ol)) {
+    padding-left: 1.3em;
+  }
+  .md :global(li.task) {
+    list-style: none;
+    margin-left: -1.3em;
+  }
+  .md :global(blockquote) {
+    margin-left: 0;
+    padding-left: 10px;
+    border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+  }
+  .md :global(code) {
+    font-size: 0.88em;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  .md :global(pre) {
+    white-space: pre-wrap;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+  }
+  .md :global(pre code) {
+    padding: 0;
+    background: none;
+  }
+  .md :global(hr) {
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  }
+  .md :global(table) {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.9em;
+  }
+  .md :global(:is(td, th)) {
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    padding: 2px 6px;
+  }
+  .md :global(a) {
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .md :global(.bookmark) {
+    display: block;
   }
   .to-card {
     position: absolute;
