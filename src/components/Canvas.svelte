@@ -1215,11 +1215,11 @@
   }
   .canvas-title {
     position: absolute;
-    left: 2px;
+    /* Just right of the notes tab at the top-left corner. */
+    left: 64px;
     bottom: 100%;
     margin-bottom: 6px;
-    /* Clear of the notes tab at the top-right corner. */
-    max-width: calc(100% - 52px);
+    max-width: calc(100% - 66px);
     font-size: 14px;
     font-weight: 600;
     color: var(--ink-soft);

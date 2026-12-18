@@ -182,12 +182,12 @@
   /** Where a note is drawn while one is dragged or settling: carried, or moved aside, or where it sits. */
   function shift(id: string, i: number): string | undefined {
     if (drag) {
-      if (id === drag.id) return `translateY(${drag.dy}px) rotate(-1.2deg) scale(1.03)`;
+      if (id === drag.id) return `translateY(${drag.dy}px) rotate(1.2deg) scale(1.03)`;
       if (drag.to > drag.from && i > drag.from && i <= drag.to) return `translateY(${-drag.room}px)`;
       if (drag.to < drag.from && i >= drag.to && i < drag.from) return `translateY(${drag.room}px)`;
       return undefined;
     }
-    if (settling?.id === id && !settling.go) return `translateY(${settling.dy}px) rotate(-1.2deg) scale(1.03)`;
+    if (settling?.id === id && !settling.go) return `translateY(${settling.dy}px) rotate(1.2deg) scale(1.03)`;
     return undefined;
   }
 
@@ -288,7 +288,7 @@
   .att-tab {
     position: absolute;
     z-index: -1;
-    right: 16px;
+    left: 16px;
     top: -19px;
     /* How far down the flag the card's edge falls: where its shadow lands. */
     --edge: 19px;
@@ -315,7 +315,7 @@
     font-weight: 600;
     line-height: 14px;
     cursor: pointer;
-    transform: rotate(-2deg);
+    transform: rotate(2deg);
     transform-origin: 50% 100%;
     transition:
       transform 0.15s ease-out,
@@ -323,7 +323,7 @@
   }
   .att-tab:hover,
   .att-tab:focus-visible {
-    transform: translateY(-3px) rotate(-2deg);
+    transform: translateY(-3px) rotate(2deg);
     --edge: 22px;
   }
   /* Pulled up a little further while its notes are out. */
@@ -376,7 +376,7 @@
   }
   .att-panel {
     position: absolute;
-    left: calc(100% + 14px);
+    right: calc(100% + 14px);
     top: 0;
     width: 220px;
     display: flex;
@@ -437,7 +437,7 @@
     opacity: 1;
   }
   .grip {
-    left: 100%;
+    right: 100%;
     top: 7px;
     padding: 2px;
     color: var(--ink-soft);
@@ -449,7 +449,7 @@
   }
   .att-btn {
     top: -7px;
-    right: -7px;
+    left: -7px;
     display: grid;
     place-items: center;
     width: 18px;
@@ -491,7 +491,7 @@
     overflow: hidden;
   }
   .att-add {
-    align-self: flex-start;
+    align-self: flex-end;
     display: flex;
     align-items: center;
     gap: 4px;

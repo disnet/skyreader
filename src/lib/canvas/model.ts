@@ -41,6 +41,8 @@ export interface AttachedNote {
 /** As many notes as one card can carry, and as long as each can be (as for a note card). */
 export const ATTACHED_MAX = 50;
 export const ATTACHED_TEXT_MAX = 2000;
+/** How far open attached notes reach out to the left of their card: their width and the gap (AttachedNotes.svelte). */
+export const ATTACHED_SPAN = 220 + 14;
 
 export interface CanvasEdge {
   id: string;

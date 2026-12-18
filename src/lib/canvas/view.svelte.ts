@@ -1,6 +1,6 @@
 /** The camera: screen = world * zoom + offset. Not saved; each device keeps its own. */
 
-import type { CanvasNode } from './model';
+import { ATTACHED_SPAN, type CanvasNode, type Rect } from './model';
 
 export const view = $state({
   x: 0,
@@ -168,9 +168,21 @@ export function fitTo(nodes: CanvasNode[], { pad = 80, animate = false } = {}) {
   }
 }
 
+/**
+ * The room a card takes with its open attached notes, which stand out to its
+ * left: their width exactly, their height roughly (a short note each, and the
+ * add button), since it depends on their text.
+ */
+function withNotes<T extends Rect & Pick<CanvasNode, 'notes' | 'notesOpen'>>(n: T): Rect {
+  const count = n.notesOpen ? (n.notes?.length ?? 0) : 0;
+  if (!count) return n;
+  return { x: n.x - ATTACHED_SPAN, y: n.y, w: n.w + ATTACHED_SPAN, h: Math.max(n.h, count * 64 + 36) };
+}
+
 /** The camera that shows all of these nodes, without moving there. */
-export function fitView(nodes: { x: number; y: number; w: number; h: number }[], pad = 80): Camera {
-  if (nodes.length === 0) return { ...visibleCenter(), zoom: 1 };
+export function fitView(shown: (Rect & Pick<CanvasNode, 'notes' | 'notesOpen'>)[], pad = 80): Camera {
+  if (shown.length === 0) return { ...visibleCenter(), zoom: 1 };
+  const nodes = shown.map(withNotes);
   const minX = Math.min(...nodes.map((n) => n.x));
   const minY = Math.min(...nodes.map((n) => n.y));
   const maxX = Math.max(...nodes.map((n) => n.x + n.w));
