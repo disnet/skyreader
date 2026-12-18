@@ -395,21 +395,27 @@
               <span class="choice-meta">“{collection?.name ?? 'Skyreader Queue'}”</span>
             </span>
           </label>
-          <select
-            class="new-app"
-            aria-label="Make the new collection in"
-            bind:value={newApp}
-            onfocus={() => (chosenUri = '')}
-            onchange={() => {
-              newAppPicked = true;
-              chosenUri = '';
-            }}
-            disabled={busy}
-          >
-            {#each APPS as a (a)}
-              <option value={a}>in {integrationLabel(a)}</option>
-            {/each}
-          </select>
+          <span class="new-app-wrap">
+            <span class="new-app-mark" aria-hidden="true"><Icon name={newApp} size={14} /></span>
+            <select
+              class="new-app"
+              aria-label="Make the new collection in"
+              bind:value={newApp}
+              onfocus={() => (chosenUri = '')}
+              onchange={() => {
+                newAppPicked = true;
+                chosenUri = '';
+              }}
+              disabled={busy}
+            >
+              {#each APPS as a (a)}
+                <option value={a}>in {integrationLabel(a)}</option>
+              {/each}
+            </select>
+            <span class="new-app-caret" aria-hidden="true"
+              ><Icon name="chevron-down" size={14} /></span
+            >
+          </span>
         </div>
       {/if}
 
@@ -720,14 +726,50 @@
     outline-offset: 2px;
   }
 
-  .new-app {
+  /* The new collection's app: a menu that looks like one (app mark, caret). */
+  .new-app-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
     margin-left: auto;
-    padding: 0.2rem 0.4rem;
+    flex-shrink: 0;
+  }
+
+  .new-app {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.3rem 1.8rem 0.3rem 1.85rem;
     border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-bg);
     color: var(--color-text);
     font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .new-app:hover:not(:disabled) {
+    border-color: var(--color-text-secondary);
+  }
+
+  .new-app:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  .new-app-mark,
+  .new-app-caret {
+    position: absolute;
+    display: flex;
+    pointer-events: none;
+  }
+
+  .new-app-mark {
+    left: 0.55rem;
+  }
+
+  .new-app-caret {
+    right: 0.5rem;
+    color: var(--color-text-secondary);
   }
 
   .notice strong {
