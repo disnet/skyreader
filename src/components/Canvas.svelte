@@ -472,7 +472,7 @@
       return;
     }
     const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
-    updateNode(n.id, { color: 'yellow', parent: frameAtPoint(w, new Set([n.id]))?.id });
+    updateNode(n.id, { parent: frameAtPoint(w, new Set([n.id]))?.id });
     board.selected = [n.id];
     ui.editing = n.id;
   }

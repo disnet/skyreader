@@ -84,7 +84,7 @@ export function newNoteAtCenter() {
   const c = viewCenter();
   const spot = freeSpot({ x: c.x - 100, y: c.y - 70 }, { w: 200, h: 140 }, board.canvas.nodes);
   const n = addNode(note(''), spot, { w: 200, h: 140 });
-  updateNode(n.id, { color: 'yellow', parent: frameAtPoint({ x: spot.x + 100, y: spot.y + 70 }, new Set([n.id]))?.id });
+  updateNode(n.id, { parent: frameAtPoint({ x: spot.x + 100, y: spot.y + 70 }, new Set([n.id]))?.id });
   board.selected = [n.id];
   ui.editing = n.id;
 }
