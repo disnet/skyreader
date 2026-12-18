@@ -72,6 +72,8 @@
   let knownTags = $state<Array<{ tag: string; count: number }> | null>(null);
   let tagsFailed = $state(false);
   let tagsAsked = false;
+  // Bumped each open, so a listing from an earlier open can't land in this one.
+  let tagsAsk = 0;
   let search = $state('');
   let scopes = $state<Record<Provider, boolean> | null>(null);
   let busy = $state(false);
@@ -159,6 +161,7 @@
     knownTags = null;
     tagsFailed = false;
     tagsAsked = false;
+    tagsAsk++;
     error = null;
     scopes = null;
     if (!saveBackingStore.loaded) void saveBackingStore.load();
@@ -192,12 +195,17 @@
   });
 
   $effect(() => {
-    if (!open || kind !== 'bookmarks' || tagsAsked) return;
+    // Not before the grant: granting leaves the page, and the listing with it.
+    if (!open || kind !== 'bookmarks' || tagsAsked || !scopes?.bookmarks) return;
     tagsAsked = true;
+    const ask = tagsAsk;
     api
       .getBookmarkTags()
-      .then((res) => (knownTags = res.tags))
+      .then((res) => {
+        if (ask === tagsAsk) knownTags = res.tags;
+      })
       .catch(() => {
+        if (ask !== tagsAsk) return;
         knownTags = [];
         tagsFailed = true;
       });
@@ -379,29 +387,27 @@
       />
     {/if}
     <div class="choices" role="radiogroup" aria-label="Choose a tag">
-      {#if !importing || tagsFailed || knownTags?.length === 0}
-        <div class="choice new" class:selected={tagChoice === ''}>
-          <label class="new-label">
-            <input type="radio" value="" bind:group={tagChoice} disabled={busy} />
-            <Icon name="plus" size={16} />
-            <span class="choice-text">
-              <span class="choice-name">New tag</span>
-            </span>
-          </label>
-          <input
-            class="tag-input"
-            type="text"
-            placeholder="Tag name"
-            aria-label="New tag"
-            maxlength="64"
-            autocomplete="off"
-            spellcheck="false"
-            bind:value={tag}
-            onfocus={() => (tagChoice = '')}
-            disabled={busy}
-          />
-        </div>
-      {/if}
+      <div class="choice new" class:selected={tagChoice === ''}>
+        <label class="new-label">
+          <input type="radio" value="" bind:group={tagChoice} disabled={busy} />
+          <Icon name="plus" size={16} />
+          <span class="choice-text">
+            <span class="choice-name">New tag</span>
+          </span>
+        </label>
+        <input
+          class="tag-input"
+          type="text"
+          placeholder="Tag name"
+          aria-label="New tag name"
+          maxlength="64"
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={tag}
+          onfocus={() => (tagChoice = '')}
+          disabled={busy}
+        />
+      </div>
       {#if knownTags === null}
         <p class="muted small">Loading your tags…</p>
       {:else if tagsFailed}
@@ -418,7 +424,11 @@
               </span>
             </label>
           {:else}
-            <p class="muted small">No tags match “{search.trim()}”.</p>
+            <p class="muted small">
+              {search.trim()
+                ? `No tags match “${search.trim()}”.`
+                : 'Your other tags are each linked to a collection already.'}
+            </p>
           {/each}
         </div>
       {/if}
@@ -779,12 +789,11 @@
     pointer-events: none;
   }
 
-  .choice.new:has(input:focus-visible) {
+  .choice.new:has(input[type='radio']:focus-visible) {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 
-  /* The new collection's app: a menu that looks like one (app mark, caret). */
   /* .choice hides its radio input; this one is a text field, shown. */
   .choice .tag-input {
     position: static;
@@ -800,6 +809,7 @@
     font-size: var(--text-sm);
   }
 
+  /* The new collection's app: a menu that looks like one (app mark, caret). */
   .new-app-wrap {
     position: relative;
     display: inline-flex;
