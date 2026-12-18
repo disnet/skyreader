@@ -87,6 +87,8 @@ The collections you use most sit at the top of the picker. Star a collection to 
 
 If the article is already in Semble or Margin, the picker opens on the collections it's in, so you can move it rather than save it twice.
 
+A link saved to Margin is kept as a public bookmark in the format bookmark apps like [kipclip](https://kipclip.com) share, so it shows up in them too, without tags. (If you connected Margin before Skyreader asked to write bookmarks, it's kept as a Margin note instead until you next sign in.)
+
 <span id="backing-your-saves-with-semble-or-margin"></span>
 
 ### Where your saves live: private, or in Semble or Margin

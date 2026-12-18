@@ -17,18 +17,20 @@
  *    and the note's uri is derivable from the rkey we pick — so both records go in
  *    one applyWrites batch.
  *
- * Margin lexicon note: current OAuth scopes grant repo:at.margin.note but NOT
- * repo:community.lexicon.bookmarks.bookmark, so the scope-compatible save we can
- * write today is an at.margin.note (motivation:'bookmarking'), which our read path
- * already resolves. Phase 0 live data shows Margin's own ecosystem uses the
- * community bookmark lexicon for saves; switching to it needs that scope + the
- * deferred auth probe. Tracked as the Phase 1 "Margin write half" open question.
+ * Margin lexicon note: Margin's own saves are `community.lexicon.bookmarks.bookmark`
+ * records (the shared bookmark lexicon kipclip and others write too), filed into
+ * its collections by at.margin.collectionItem. Skyreader writes the same when the
+ * session holds BOOKMARK_SCOPES, and otherwise the older at.margin.note
+ * (motivation 'bookmarking'), which Margin still shows. See `marginSaveItem`. Both
+ * shapes read back the same (read.ts).
  */
 
 import { pageDoi } from '../paper-doi';
 import { generateTid } from '../../utils/tid';
 import { parseAtUri } from '../../utils/canonical-url';
 import { isRecordNotFound, type PDSClient } from '../pds-client';
+import { grantsScopes } from '../scope-check';
+import { BOOKMARK_SCOPES } from '../../config/scopes';
 import type { BackingProviderName } from './read';
 import { publicExcerpt } from '../../utils/html-text';
 
@@ -36,6 +38,42 @@ const SEMBLE_CARD = 'network.cosmik.card';
 const SEMBLE_LINK = 'network.cosmik.collectionLink';
 const SEMBLE_COLLECTION = 'network.cosmik.collection';
 const MARGIN_NOTE = 'at.margin.note';
+const COMMUNITY_BOOKMARK = 'community.lexicon.bookmarks.bookmark';
+
+/**
+ * The item record a Margin save is written as: a community bookmark when the
+ * session may write one (Margin's own shape for saves, readable by every app
+ * using the shared bookmark lexicon), else an at.margin.note with motivation
+ * 'bookmarking', the shape sessions from before the bookmark scope can write.
+ *
+ * A bookmark carries no title: Margin fetches its own. A note carries the title,
+ * and no body, since on Margin a note's body is the reader's own words and a
+ * save carries none.
+ */
+export function marginSaveItem(
+  pds: PDSClient,
+  url: string,
+  title?: string
+): { collection: string; record: Record<string, unknown> } {
+  const createdAt = new Date().toISOString();
+  if (grantsScopes(pds.grantedScopes, BOOKMARK_SCOPES, pds.did)) {
+    return {
+      collection: COMMUNITY_BOOKMARK,
+      record: { $type: COMMUNITY_BOOKMARK, subject: url, createdAt },
+    };
+  }
+  return {
+    collection: MARGIN_NOTE,
+    record: {
+      $type: MARGIN_NOTE,
+      motivation: 'bookmarking',
+      target: { source: url, ...(title ? { title } : {}) },
+      tags: [],
+      generator: { name: 'Skyreader', homepage: 'https://skyreader.app' },
+      createdAt,
+    },
+  };
+}
 const MARGIN_ITEM = 'at.margin.collectionItem';
 const MARGIN_COLLECTION = 'at.margin.collection';
 
@@ -251,24 +289,13 @@ async function createMarginMember(
 ): Promise<MemberHandles> {
   // annotation is a flat at-uri string and the note's uri is derivable from its
   // rkey, so both records create atomically in one applyWrites batch.
+  // No description anywhere: on Margin a note's body is the reader's own words,
+  // and writing the article's description there showed it (for a full-text feed,
+  // the whole article) as the reader's comment.
   const noteRkey = generateTid();
   const itemRkey = generateTid();
-  const noteUri = `at://${did}/${MARGIN_NOTE}/${noteRkey}`;
-
-  const note = {
-    $type: MARGIN_NOTE,
-    motivation: 'bookmarking',
-    target: {
-      source: input.url,
-      ...(input.title ? { title: input.title } : {}),
-    },
-    // No body: on Margin a note's body is the reader's own words, and a save
-    // carries none. Writing the article's description there showed it (for a
-    // full-text feed, the whole article) as the reader's comment.
-    tags: [],
-    generator: { name: 'Skyreader', homepage: 'https://skyreader.app' },
-    createdAt: new Date().toISOString(),
-  };
+  const item = marginSaveItem(pds, input.url, input.title);
+  const noteUri = `at://${did}/${item.collection}/${noteRkey}`;
   const collectionItem = {
     $type: MARGIN_ITEM,
     collection: collectionUri,
@@ -279,9 +306,9 @@ async function createMarginMember(
   const res = await pds.applyWrites([
     {
       $type: 'com.atproto.repo.applyWrites#create',
-      collection: MARGIN_NOTE,
+      collection: item.collection,
       rkey: noteRkey,
-      value: note,
+      value: item.record,
     },
     {
       $type: 'com.atproto.repo.applyWrites#create',

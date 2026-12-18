@@ -236,6 +236,16 @@ export class PDSClient {
     this.recovery = recovery;
   }
 
+  /** The scopes this client's session was granted, to choose what it may write. */
+  get grantedScopes(): string | undefined {
+    return this.session.grantedScopes;
+  }
+
+  /** The DID whose repo this client writes. */
+  get did(): string {
+    return this.session.did;
+  }
+
   /** The write budget from this client's latest response that reported one. */
   get rateLimit(): PdsRateLimit | null {
     return this.lastRateLimit;

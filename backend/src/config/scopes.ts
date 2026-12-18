@@ -62,9 +62,9 @@ export const SEMBLE_SCOPES = [
 // solely on the connection endpoint.
 export const SEMBLE_CONNECTION_SCOPES = ['repo:network.cosmik.connection'];
 export const MARGIN_SCOPES = [
-  // Bookmarks are no longer a distinct collection — Margin folded them into
-  // at.margin.note (motivation: 'bookmarking'), so we only need the note +
-  // collection scopes.
+  // The note is a highlight, or an older save (motivation: 'bookmarking'); new
+  // saves are community bookmarks when the session holds BOOKMARK_SCOPES, which a
+  // grant for Margin now asks for too (SCOPE_FEATURES.margin).
   'repo:at.margin.note',
   'repo:at.margin.collection',
   'repo:at.margin.collectionItem',
@@ -229,7 +229,10 @@ export type ScopeFeature =
 
 export const SCOPE_FEATURES: Record<ScopeFeature, string[]> = {
   semble: [...SEMBLE_SCOPES, ...SEMBLE_CONNECTION_SCOPES],
-  margin: MARGIN_SCOPES,
+  // A Margin save is a community bookmark (backing/write.ts marginSaveItem), so a
+  // grant for Margin asks for that too. Gates still check MARGIN_SCOPES alone, so
+  // sessions from before keep saving to Margin, as notes.
+  margin: [...MARGIN_SCOPES, ...BOOKMARK_SCOPES],
   bookmarks: BOOKMARK_SCOPES,
   linkblog: LINKBLOG_SCOPES,
   // Companion records only make sense on top of a linkblog, so granting one
@@ -250,6 +253,7 @@ export const SCOPE_FEATURES: Record<ScopeFeature, string[]> = {
 export const FEATURE_OPT_IN_SCOPES: Record<ScopeFeature, string[]> = {
   ...SCOPE_FEATURES,
   semble: SEMBLE_SCOPES,
+  margin: MARGIN_SCOPES,
   feedback: USERINPUT_SCOPES,
   // Either form of the getTimeline grant (the `aud=*` one covers it).
   follows: FOLLOWS_LINKS_ACCESS_SCOPES,

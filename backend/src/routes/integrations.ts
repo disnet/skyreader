@@ -23,6 +23,7 @@ import {
 } from '../config/scopes';
 import { grantsScopes } from '../services/scope-check';
 import { listAllRecordsPublic } from '../services/backing/read';
+import { marginSaveItem } from '../services/backing/write';
 import { resolvePdsUrl } from '../utils/did-resolver';
 import { isScopeDenial } from '../services/follow-links-store';
 import { publicExcerpt } from '../utils/html-text';
@@ -659,10 +660,10 @@ export async function handleEditIntegrationMemberships(
 /**
  * POST /api/integrations/margin/bookmarks — save a page to Margin.
  *
- * Margin no longer has a distinct bookmark record; bookmarks are an
- * at.margin.note with `motivation: 'bookmarking'` (no selector, since the whole
- * page is the target). No `body`: that's the reader's own words on Margin, and
- * a save carries none, so a `description` in the request is ignored.
+ * Written as a community bookmark when the session may, else as an
+ * at.margin.note with `motivation: 'bookmarking'` (`marginSaveItem`). No `body`:
+ * that's the reader's own words on Margin, and a save carries none, so a
+ * `description` in the request is ignored.
  */
 export async function handleCreateMarginBookmark(request: Request, env: Env): Promise<Response> {
   const session = await getSessionFromRequest(request, env);
@@ -708,20 +709,9 @@ export async function handleCreateMarginBookmark(request: Request, env: Env): Pr
         : [];
 
   const rkey = generateTid();
-  const record = {
-    $type: 'at.margin.note',
-    motivation: 'bookmarking',
-    target: {
-      source: body.url,
-      ...(body.title ? { title: body.title } : {}),
-    },
-    tags: [],
-    generator: { name: 'Skyreader', homepage: 'https://skyreader.app' },
-    createdAt: new Date().toISOString(),
-  };
-
   const pdsClient = createPDSClient(session);
-  const result = await pdsClient.putRecord('at.margin.note', rkey, record);
+  const item = marginSaveItem(pdsClient, body.url, body.title);
+  const result = await pdsClient.putRecord(item.collection, rkey, item.record);
 
   if (!result.success) return pdsWriteFailure(result, 'margin', pdsClient);
 

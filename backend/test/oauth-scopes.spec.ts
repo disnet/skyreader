@@ -209,8 +209,14 @@ describe('progressive requests', () => {
       const granted = grantedFeatures(buildRequestedScopes(SETS_OFF, [feature]));
       expect(granted).toContain(feature);
       const extra = granted.filter((f) => f !== feature);
-      // pckt / offprint ride on the linkblog.
-      expect(extra).toEqual(feature === 'pckt' || feature === 'offprint' ? ['linkblog'] : []);
+      // pckt / offprint ride on the linkblog; a Margin save is a community bookmark.
+      const expected =
+        feature === 'pckt' || feature === 'offprint'
+          ? ['linkblog']
+          : feature === 'margin'
+            ? ['bookmarks']
+            : [];
+      expect(extra).toEqual(expected);
     }
   });
 

@@ -102,7 +102,9 @@ Not in the space:
 
 - pictures in an article;
 - a reader's saves while they back them with Semble or Margin. Those are a **public** collection in
-  that app instead, readable there like any public record;
+  that app instead, readable there like any public record. A Margin save is a
+  `community.lexicon.bookmarks.bookmark` (no tags) that the collection's `at.margin.collectionItem`
+  points at; sessions without that scope still write an `at.margin.note` with motivation `bookmarking`;
 - read state, Shelf collections and the reader's other organization of their Library.
 
 ### The feed list

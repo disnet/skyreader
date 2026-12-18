@@ -594,7 +594,9 @@ export async function handleRoomAddItem(request: Request, env: Env): Promise<Res
     const item: RoomItem = {
       url: rawUrl,
       urlNormalized,
-      itemType: collection.provider === 'semble' ? 'network.cosmik.card' : 'at.margin.note',
+      itemType:
+        parseAtUri(handles.itemUri)?.collection ??
+        (collection.provider === 'semble' ? 'network.cosmik.card' : 'at.margin.note'),
       title,
       author,
       description,

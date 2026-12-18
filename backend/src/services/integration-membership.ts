@@ -30,8 +30,10 @@
  *  - Semble: network.cosmik.card + network.cosmik.collectionLink (nested strongRefs
  *    {uri, cid} to both the card and the collection — sequential writes, the card's
  *    cid isn't known until it's written).
- *  - Margin: at.margin.note (motivation 'bookmarking') + at.margin.collectionItem
- *    (flat at-uri strings, no cids — so a batch applyWrites is safe).
+ *  - Margin: a community.lexicon.bookmarks.bookmark, or for older saves and
+ *    sessions without the bookmark scope an at.margin.note (motivation
+ *    'bookmarking'), + at.margin.collectionItem (flat at-uri strings, no cids — so
+ *    a batch applyWrites is safe). Both item shapes are found.
  *
  * Editing membership NEVER deletes the item record: the card/note is a shared
  * object that may carry annotations made elsewhere, same philosophy as
@@ -44,6 +46,7 @@ import { generateTid } from '../utils/tid';
 import { parseAtUri } from '../utils/canonical-url';
 import { normalizeArticleUrl } from '../utils/url-normalize';
 import { extractUrlFromRecord } from './backing/read';
+import { marginSaveItem } from './backing/write';
 import { isRecordNotFound, type PDSClient } from './pds-client';
 import { publicExcerpt } from '../utils/html-text';
 
@@ -52,6 +55,7 @@ export type IntegrationProvider = 'semble' | 'margin';
 const SEMBLE_CARD = 'network.cosmik.card';
 const SEMBLE_LINK = 'network.cosmik.collectionLink';
 const MARGIN_NOTE = 'at.margin.note';
+const COMMUNITY_BOOKMARK = 'community.lexicon.bookmarks.bookmark';
 const MARGIN_ITEM = 'at.margin.collectionItem';
 
 /** The membership NSID whose records this module is allowed to delete. */
@@ -59,8 +63,10 @@ export function membershipCollection(provider: IntegrationProvider): string {
   return provider === 'semble' ? SEMBLE_LINK : MARGIN_ITEM;
 }
 
-export function itemCollection(provider: IntegrationProvider): string {
-  return provider === 'semble' ? SEMBLE_CARD : MARGIN_NOTE;
+/** Where a provider's item records live: Margin's saves are bookmarks, or notes
+ *  from before. */
+export function itemCollections(provider: IntegrationProvider): string[] {
+  return provider === 'semble' ? [SEMBLE_CARD] : [COMMUNITY_BOOKMARK, MARGIN_NOTE];
 }
 
 /** One card/note in the user's repo whose URL matches the one being looked up. */
@@ -149,7 +155,7 @@ export const constellationIndex: BacklinkIndex = {
 function itemSources(provider: IntegrationProvider): string[] {
   return provider === 'semble'
     ? [`${SEMBLE_CARD}:content.url`, `${SEMBLE_CARD}:url`]
-    : [`${MARGIN_NOTE}:target.source`];
+    : [`${COMMUNITY_BOOKMARK}:subject`, `${MARGIN_NOTE}:target.source`];
 }
 
 /** Where each provider's membership records point at their item. */
@@ -196,16 +202,24 @@ export async function findMemberships(
   const { did } = options;
   const index = options.index ?? constellationIndex;
 
-  const itemsRes = await pds.listAllRecords<{ motivation?: string; createdAt?: string }>(
-    itemCollection(provider),
-    { maxPages: MAX_PAGES }
-  );
-  if (!itemsRes.success) return { success: false, error: itemsRes.error };
-
   const items: MembershipItem[] = [];
-  for (const rec of itemsRes.data) {
-    const item = matchItem(provider, target, rec);
-    if (item) items.push(item);
+  let itemsTruncated = false;
+  const collections = itemCollections(provider);
+  const listings = await Promise.all(
+    collections.map((collection) =>
+      pds.listAllRecords<{ motivation?: string; createdAt?: string }>(collection, {
+        maxPages: MAX_PAGES,
+      })
+    )
+  );
+  for (const [i, itemsRes] of listings.entries()) {
+    const collection = collections[i];
+    if (!itemsRes.success) return { success: false, error: itemsRes.error };
+    for (const rec of itemsRes.data) {
+      const item = matchItem(collection, target, rec);
+      if (item) items.push(item);
+    }
+    if (itemsRes.truncated === true) itemsTruncated = true;
   }
 
   // The scan stopped on its cap: the index fills in what it can past it. It only
@@ -213,7 +227,6 @@ export async function findMemberships(
   // not every one normalizeArticleUrl folds together (tracking params, fragment,
   // host case, param order), so its answer never proves no older save exists —
   // the items side stays truncated.
-  const itemsTruncated = itemsRes.truncated === true;
   if (itemsTruncated && did) {
     items.push(...(await itemsFromIndex(pds, provider, did, url, target, items, index)));
   }
@@ -252,19 +265,23 @@ export async function findMemberships(
 
 type ListedRecord = { uri: string; cid: string; value: Record<string, unknown> };
 
-/** An item record, if it is a save of `target` (the normalized URL). */
+/** An item record from `collection`, if it is a save of `target` (the normalized URL). */
 function matchItem(
-  provider: IntegrationProvider,
+  collection: string,
   target: string,
   rec: { uri: string; cid: string; value: unknown }
 ): MembershipItem | null {
   const value = (rec.value ?? {}) as { motivation?: string; createdAt?: unknown };
   // Margin uses one lexicon for bookmarks AND highlights; only `motivation`
   // separates them, and a highlight on the same article must not read as a save.
-  if (provider === 'margin' && value.motivation !== 'bookmarking') return null;
+  if (collection === MARGIN_NOTE && value.motivation !== 'bookmarking') return null;
+  // A tagged bookmark belongs to a bookmark app or a tag-linked Shelf collection
+  // (which may delete it when its tag comes off): never adopt one as a Margin item.
+  const tags = (value as { tags?: unknown }).tags;
+  if (collection === COMMUNITY_BOOKMARK && Array.isArray(tags) && tags.length > 0) return null;
   // listRecords only returns this collection, so stamping $type is safe and lets
   // extractUrlFromRecord pick the right URL field for the shape.
-  const recordUrl = extractUrlFromRecord({ ...value, $type: itemCollection(provider) });
+  const recordUrl = extractUrlFromRecord({ ...value, $type: collection });
   if (!recordUrl || normalizeArticleUrl(recordUrl) !== target) return null;
   return {
     uri: rec.uri,
@@ -317,19 +334,30 @@ async function itemsFromIndex(
   known: MembershipItem[],
   index: BacklinkIndex
 ): Promise<MembershipItem[]> {
+  // Each source names its collection (`<nsid>:<path>`), and the index answers
+  // rkeys in that collection only.
   const lookups = urlSpellings(url, target).flatMap((subject) =>
-    itemSources(provider).map((source) => index.backlinks(subject, source, did))
+    itemSources(provider).map(async (source) => ({
+      collection: source.split(':')[0],
+      answer: await index.backlinks(subject, source, did),
+    }))
   );
   const answers = await Promise.all(lookups);
 
-  const seen = new Set(known.map((i) => i.rkey));
-  const rkeys = [...new Set(answers.flatMap((a) => a.rkeys))].filter((r) => !seen.has(r));
+  const seen = new Set(known.map((i) => i.uri));
+  const wanted = new Map<string, { collection: string; rkey: string }>();
+  for (const { collection, answer } of answers) {
+    for (const rkey of answer.rkeys) {
+      const uri = `at://${did}/${collection}/${rkey}`;
+      if (!seen.has(uri)) wanted.set(uri, { collection, rkey });
+    }
+  }
   const items: MembershipItem[] = [];
   await Promise.all(
-    rkeys.map(async (rkey) => {
-      const rec = await readBack(pds, itemCollection(provider), rkey);
+    [...wanted.values()].map(async ({ collection, rkey }) => {
+      const rec = await readBack(pds, collection, rkey);
       if (!rec) return;
-      const item = matchItem(provider, target, rec);
+      const item = matchItem(collection, target, rec);
       if (item) items.push(item);
     })
   );
@@ -421,6 +449,7 @@ async function createItem(
   const nowIso = new Date().toISOString();
 
   let record: Record<string, unknown>;
+  let collection = SEMBLE_CARD;
   if (provider === 'semble') {
     const metadata: Record<string, string> = {};
     if (input.title) metadata.title = input.title;
@@ -441,22 +470,12 @@ async function createItem(
       createdAt: nowIso,
     };
   } else {
-    // No body: on Margin a note's body is the reader's own words, and a save
-    // carries none (see createMarginMember in backing/write.ts).
-    record = {
-      $type: MARGIN_NOTE,
-      motivation: 'bookmarking',
-      target: {
-        source: input.url,
-        ...(input.title ? { title: input.title } : {}),
-      },
-      tags: [],
-      generator: { name: 'Skyreader', homepage: 'https://skyreader.app' },
-      createdAt: nowIso,
-    };
+    const item = marginSaveItem(pds, input.url, input.title);
+    collection = item.collection;
+    record = item.record;
   }
 
-  const res = await pds.putRecord(itemCollection(provider), rkey, record);
+  const res = await pds.putRecord(collection, rkey, record);
   if (!res.success) throw new MembershipEditError(res.error, 502);
   return { uri: res.data.uri, cid: res.data.cid };
 }
