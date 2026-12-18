@@ -355,11 +355,7 @@
       ? 'Link to Semble or Margin'
       : 'Link to the Atmosphere'}
   icon="link"
-  description={importing
-    ? 'It comes in as a new collection, and stays in step both ways.'
-    : everything
-      ? 'Every save, in a collection there.'
-      : undefined}
+  description={everything ? 'Every save, in a collection there.' : undefined}
   maxWidth="440px"
 >
   {#if !everything}
