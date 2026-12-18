@@ -18,6 +18,7 @@ export const docsPages = {
   saveBacking: '/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin',
   highlights: '/guide/saving-and-highlights/#highlights',
   importLibrary: '/guide/importing-your-library/',
+  shelfCollections: '/guide/your-library/#linking-to-an-atmospheric-collection',
   shelfBookmarks: '/guide/your-library/#linking-to-your-atmospheric-bookmarks',
   sharingAndLinkblog: '/guide/sharing-and-your-linkblog/',
   readingRooms: '/guide/reading-rooms/',

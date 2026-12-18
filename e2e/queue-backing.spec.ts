@@ -45,7 +45,9 @@ test.describe('Queue backing line', () => {
     await expect(dialog.getByRole('combobox', { name: 'Make the new collection in' })).toHaveValue(
       'semble'
     );
-    await expect(dialog).toContainText('Anyone can see what you save.');
+    await expect(dialog).toContainText(
+      'This will make your saves public on your Atmosphere account.'
+    );
     await expect(dialog.getByRole('button', { name: 'Link collection' })).toBeEnabled();
   });
 

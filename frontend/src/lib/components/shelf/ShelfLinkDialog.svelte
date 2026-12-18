@@ -26,11 +26,11 @@
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
-  import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
+  import { shelfStore } from '$lib/stores/shelf.svelte';
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
   import type { ShelfLinkProvider } from '$lib/types';
-  import { docsUrl } from '$lib/constants/docs';
+  import { docsUrl, type DocsPage } from '$lib/constants/docs';
 
   interface Props {
     open: boolean;
@@ -146,7 +146,19 @@
   let split = $derived(
     open && collection ? shelfStore.linkSplit(collection.id) : { linkable: 0, uploads: 0, other: 0 }
   );
-  let articles = $derived(split.linkable === 1 ? '1 article' : `${split.linkable} articles`);
+  let articles = $derived(
+    split.linkable === 1 ? '1 article' : `${split.linkable.toLocaleString()} articles`
+  );
+  // What linking makes public, said once at the foot of every kind.
+  let publicLine = $derived(
+    everything
+      ? 'This will make your saves public on your Atmosphere account.'
+      : importing
+        ? 'This collection is public on your Atmosphere account.'
+        : split.linkable > 0
+          ? `This will make ${articles} public on your Atmosphere account.`
+          : 'Articles you add here will be public on your Atmosphere account.'
+  );
 
   // Each open starts fresh, and asks which providers Skyreader may write to.
   $effect(() => {
@@ -323,6 +335,17 @@
   }
 </script>
 
+<!-- What linking makes public, said once, the same for every kind. -->
+{#snippet publicNotice(docs: DocsPage)}
+  <p class="notice">
+    <Icon name="globe" size={14} />
+    <span>
+      <strong>{publicLine}</strong>
+      <a href={docsUrl(docs)} target="_blank" rel="noopener noreferrer">Learn more.</a>
+    </span>
+  </p>
+{/snippet}
+
 <Modal
   {open}
   onclose={() => !busy && onclose()}
@@ -433,27 +456,10 @@
         </div>
       {/if}
     </div>
-    <p class="split">
-      Your bookmarks with this tag come {importing ? 'in as a new collection' : 'here'}, from
-      kipclip, Sill and other bookmark apps.
-      {#if !importing && split.linkable > 0}
-        {articles} here will get the tag.
-      {/if}
-      <a href={docsUrl('shelfBookmarks')} target="_blank" rel="noopener noreferrer">How it works</a>
-    </p>
     {#if tagTaken}
       <p class="error" role="alert">Another collection is already linked to “{tagValue}”.</p>
     {/if}
-    <p class="notice">
-      <Icon name="globe" size={14} />
-      <span>
-        <strong>Atmospheric bookmarks are public.</strong>
-        Highlights and notes stay in Skyreader{#if !importing && split.uploads > 0}, and so {split.uploads ===
-          1
-            ? 'does 1 uploaded file'
-            : `do ${split.uploads} uploaded files`}{/if}.
-      </span>
-    </p>
+    {@render publicNotice('shelfBookmarks')}
   {:else}
     {#if anyCollections}
       <input
@@ -547,45 +553,9 @@
           chosenApp
         )} collections.
       </p>
-    {:else if everything}
-      <p class="split">
-        Your saves will be added to {integrationLabel(chosenApp)} in the background{#if chosenUri},
-          and what's already in it comes here{/if}. What you save from now on goes there too.
-      </p>
-    {:else if split.linkable > 0 || split.uploads > 0 || split.other > 0}
-      <p class="split">
-        {#if split.linkable > 0}
-          {#if chosenUri}
-            {articles} here will join it, and what's already in it comes here.
-          {:else}
-            {articles} will be added to {integrationLabel(chosenApp)}.
-          {/if}
-        {:else if split.other === 0}
-          Everything here is an uploaded file, so nothing will be added to {integrationLabel(
-            chosenApp
-          )} yet. Articles you add later will be.
-        {:else}
-          Nothing here can be added to {integrationLabel(chosenApp)} yet. Articles you add later will
-          be.
-        {/if}
-        {#if split.linkable > 0 && split.uploads > 0}
-          {uploadsStay(split.uploads)} in Skyreader.
-        {/if}
-      </p>
     {/if}
 
-    <p class="notice">
-      <Icon name="globe" size={14} />
-      <span>
-        <strong>The {integrationLabel(chosenApp)} collection is public.</strong>
-        {#if everything}
-          Anyone can see what you save. Your highlights and notes stay in Skyreader, and saved
-          newsletters and uploaded files stay private.
-        {:else}
-          Highlights and notes stay in Skyreader.
-        {/if}
-      </span>
-    </p>
+    {@render publicNotice(everything ? 'saveBacking' : 'shelfCollections')}
   {/if}
 
   {#if error}
@@ -637,10 +607,6 @@
   .provider.selected {
     background: var(--color-bg);
     color: var(--color-text);
-  }
-
-  .split a {
-    color: var(--color-primary);
   }
 
   .choices {
@@ -853,6 +819,10 @@
   .new-app-caret {
     right: 0.5rem;
     color: var(--color-text-secondary);
+  }
+
+  .notice a {
+    color: var(--color-primary);
   }
 
   .notice strong {
