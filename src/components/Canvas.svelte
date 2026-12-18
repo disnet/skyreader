@@ -4,6 +4,7 @@
   import PresetPicker from './PresetPicker.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
+  import ConnectionTypePicker from './ConnectionTypePicker.svelte';
   import NodeBody from './NodeBody.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import SembleConnections, { SEMBLE_DRAG } from './SembleConnections.svelte';
@@ -34,7 +35,7 @@
   import { addLink, canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
-  import { CONNECTION_TYPES, edgeColor, edgeText, isDirected, TYPE_GROUPS } from '../lib/canvas/connectionTypes';
+  import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { EDGE_NOTE_MAX } from '../lib/canvas/model';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
@@ -734,7 +735,7 @@
 
   /** Keep the connection panel on screen and clear of the side panels, centred under the line's middle where it fits. */
   function panelLeft(x: number) {
-    const half = Math.min(196, (view.width - 24) / 2);
+    const half = Math.min(170, (view.width - 24) / 2);
     return Math.max(view.insetLeft + half + 12, Math.min(x, view.width - view.insetRight - half - 12));
   }
   /** Below the label, or above it when there's no room below. */
@@ -1071,26 +1072,16 @@
         onpointerdown={(e) => e.stopPropagation()}
         ondblclick={(e) => e.stopPropagation()}
       >
-        <div class="type-cols">
-          {#each TYPE_GROUPS as g}
-            <div class="type-col" role="group" aria-label={g.name}>
-              <span class="group-name">{g.name}</span>
-              {#each CONNECTION_TYPES.filter((t) => t.group === g.id) as t}
-                <button
-                  class="type"
-                  class:on={edge.connectionType === t.value}
-                  style:--c={t.color}
-                  aria-pressed={edge.connectionType === t.value}
-                  title={t.directed ? undefined : 'Goes both ways, so it has no arrow'}
-                  onclick={() => setType(edge.id, edge.connectionType === t.value ? undefined : t.value)}><span class="dot"></span>{t.name}</button
-                >
-              {/each}
-            </div>
-          {/each}
+        <div class="edge-head">
+          <ConnectionTypePicker value={edge.connectionType} onpick={(v) => setType(edge.id, v)} />
+          <button
+            class="label-btn"
+            class:on={!!edge.label}
+            onclick={() => (editingEdge = edge.id)}
+            title={edge.label ? `Label: “${edge.label}” (shown instead of the type's name)` : "Your own words, shown instead of the type's name"}
+            >{#if edge.label}<span class="label-text">“{edge.label}”</span>{:else}<Icon name="plus" size={13} /> Label{/if}</button
+          >
         </div>
-        <button class="type custom" class:on={!!edge.label} onclick={() => (editingEdge = edge.id)} title="Your own words, shown instead of the type's name"
-          ><span class="tag-text">{edge.label ? `Label: “${edge.label}”` : '+ Your own label'}</span></button
-        >
         <textarea
           class="edge-note"
           rows="2"
@@ -1560,7 +1551,7 @@
     position: absolute;
     z-index: 12;
     transform: translateX(-50%);
-    width: 392px;
+    width: 340px;
     max-width: calc(100vw - 24px);
     padding: 10px;
     display: flex;
@@ -1570,76 +1561,39 @@
     border-radius: 14px;
     box-shadow: var(--shadow-lg);
   }
-  .type-cols {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .edge-head {
+    display: flex;
     gap: 6px;
   }
-  .type-col {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .type-col .type {
-    justify-content: flex-start;
-    overflow: hidden;
-  }
-  .group-name {
-    padding: 0 8px 4px;
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .type {
+  .label-btn {
+    flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px 0 8px;
-    border: 1px solid transparent;
-    border-radius: 8px;
+    gap: 4px;
+    max-width: 45%;
+    height: 34px;
+    padding: 0 11px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 9px;
     background: none;
-    color: var(--ink-soft);
+    color: var(--muted);
     font-size: 12.5px;
     cursor: pointer;
     white-space: nowrap;
-    transition: background 0.1s, border-color 0.1s;
   }
-  .type .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--c);
-  }
-  .type:hover {
-    background: color-mix(in srgb, var(--c, var(--ink)) 10%, white);
+  .label-btn:hover {
+    background: var(--hover);
     color: var(--ink);
   }
-  .type.on {
-    background: color-mix(in srgb, var(--c) 13%, white);
-    border-color: color-mix(in srgb, var(--c) 45%, white);
-    color: color-mix(in srgb, var(--c) 80%, black);
-    font-weight: 600;
-  }
-  .type.custom {
-    align-self: flex-start;
-    padding: 0 10px;
-    border: 1px dashed var(--line-strong);
-    color: var(--muted);
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .type.custom:hover {
-    background: var(--hover);
-  }
-  .type.custom.on {
+  .label-btn.on {
     border-style: solid;
+    border-color: var(--line-strong);
     color: var(--ink);
     font-weight: 500;
+  }
+  .label-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .edge-note {
     font: inherit;
