@@ -75,13 +75,13 @@ Atmospheric bookmarks are links kept in your Atmosphere account in a format seve
 
 **Atmospheric bookmarks are public**, as they already are in kipclip: anyone can see what's tagged. Your highlights and notes stay in Skyreader, and uploaded PDFs and EPUBs aren't bookmarked.
 
-To link one, open the collection on the Shelf, choose **Link to the Atmosphere**, then **Atmospheric bookmarks**, and type the tag. Tags match without regard to capitals, so `ToRead` and `toread` are the same tag. The first time, Skyreader asks for permission to change tags on your bookmarks. From then on:
+To link one, open the collection on the Shelf, choose **Link to the Atmosphere**, then **Atmospheric bookmarks**, and pick one of your tags (they're listed with how many bookmarks carry each) or type a new one. Tags match without regard to capitals, so `ToRead` and `toread` are the same tag. The first time, Skyreader asks for permission to change tags on your bookmarks. From then on:
 
 - A bookmark you tag elsewhere becomes a save and joins the collection, filed in your Queue's Archive like anything else that comes in from a linked collection. Take the tag off, or delete the bookmark, and it leaves the collection; the save stays in your Library.
 - An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
 - An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
 
-Changes made elsewhere come in when you open the collection. To start from a tag instead, open **All** on the Shelf, choose **Import from the Atmosphere**, then **Atmospheric bookmarks**, and type the tag: it comes in as a new collection named after it. Each tag can be linked to one collection. **Unlink** stops the syncing and leaves your bookmarks and their tags as they are.
+Changes made elsewhere come in when you open the collection. To start from a tag instead, open **All** on the Shelf, choose **Import from the Atmosphere**, then **Atmospheric bookmarks**, and pick the tag: it comes in as a new collection named after it. Each tag can be linked to one collection. **Unlink** stops the syncing and leaves your bookmarks and their tags as they are.
 
 Any linked Semble or Margin collection can also be read as a [reading room](/guide/reading-rooms/): choose **Open as room** on it to see who's reading along, and share that page's link to invite people.
 

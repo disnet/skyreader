@@ -102,7 +102,7 @@ import {
 } from './routes/saved';
 import { handleSavedTrash } from './routes/saved-trash';
 import { purgeSavedTrash } from './services/saved-trash';
-import { handleShelfCollections } from './routes/shelf';
+import { handleBookmarkTags, handleShelfCollections } from './routes/shelf';
 import { handleSavedConnections } from './routes/saved-connections';
 import { handleSaveWatches } from './routes/save-watches';
 import { handlePaperCitations } from './routes/paper-citations';
@@ -1108,6 +1108,12 @@ async function route(
     case url.pathname === ZOTERO_PATH || url.pathname === `${ZOTERO_PATH}/sync`:
       if (!session) return unauthorizedResponse(headers);
       response = await handleZotero(request, env, ctx, session);
+      break;
+
+    // Tags on the reader's public bookmarks, for linking one (routes/shelf.ts)
+    case url.pathname === '/api/shelf/bookmark-tags':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleBookmarkTags(request, session);
       break;
 
     // Shelf collections — ordered, private groups of saves (routes/shelf.ts)

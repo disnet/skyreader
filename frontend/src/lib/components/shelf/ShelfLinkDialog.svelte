@@ -64,8 +64,14 @@
   // Once the reader picks the new collection's app, stop defaulting it.
   let newAppPicked = false;
   // provider 'bookmarks': the tag to link (kipclip's reading list is "toread").
+  // A tag the reader already uses, picked from the list; '' = the typed `tag`.
+  let tagChoice = $state('');
   let tag = $state('');
-  let tagValue = $derived(tag.trim().replace(/^#+/, '').trim().toLowerCase());
+  let tagValue = $derived(tagChoice || tag.trim().replace(/^#+/, '').trim().toLowerCase());
+  // The tags on the reader's bookmarks, read once a dialog when they're asked for.
+  let knownTags = $state<Array<{ tag: string; count: number }> | null>(null);
+  let tagsFailed = $state(false);
+  let tagsAsked = false;
   let search = $state('');
   let scopes = $state<Record<Provider, boolean> | null>(null);
   let busy = $state(false);
@@ -149,6 +155,10 @@
     newAppPicked = false;
     search = '';
     tag = '';
+    tagChoice = '';
+    knownTags = null;
+    tagsFailed = false;
+    tagsAsked = false;
     error = null;
     scopes = null;
     if (!saveBackingStore.loaded) void saveBackingStore.load();
@@ -181,9 +191,28 @@
       (has('margin') && !has('semble')) || (scopes.margin && !scopes.semble) ? 'margin' : 'semble';
   });
 
+  $effect(() => {
+    if (!open || kind !== 'bookmarks' || tagsAsked) return;
+    tagsAsked = true;
+    api
+      .getBookmarkTags()
+      .then((res) => (knownTags = res.tags))
+      .catch(() => {
+        knownTags = [];
+        tagsFailed = true;
+      });
+  });
+  // Tags to offer: not one already linked to another collection, narrowed by search.
+  let shownTags = $derived.by(() => {
+    const q = search.trim().replace(/^#+/, '').toLowerCase();
+    return (knownTags ?? []).filter((t) => !linkedTags.has(t.tag) && (!q || t.tag.includes(q)));
+  });
+  const bookmarkCount = (n: number) => (n === 1 ? '1 bookmark' : `${n} bookmarks`);
+
   function chooseKind(next: 'collection' | 'bookmarks') {
     if (next === kind) return;
     kind = next;
+    search = '';
     error = null;
   }
 
@@ -340,19 +369,60 @@
       Allow access to your bookmarks
     </button>
   {:else if provider === 'bookmarks'}
-    <label class="tag-field">
-      <span class="tag-label">Tag</span>
+    {#if knownTags && knownTags.length > 0}
       <input
         class="search"
-        type="text"
-        placeholder="toread"
-        maxlength="64"
-        autocomplete="off"
-        spellcheck="false"
-        bind:value={tag}
-        disabled={busy}
+        type="search"
+        placeholder="Search your tags…"
+        aria-label="Search your tags"
+        bind:value={search}
       />
-    </label>
+    {/if}
+    <div class="choices" role="radiogroup" aria-label="Choose a tag">
+      {#if !importing || tagsFailed || knownTags?.length === 0}
+        <div class="choice new" class:selected={tagChoice === ''}>
+          <label class="new-label">
+            <input type="radio" value="" bind:group={tagChoice} disabled={busy} />
+            <Icon name="plus" size={16} />
+            <span class="choice-text">
+              <span class="choice-name">New tag</span>
+            </span>
+          </label>
+          <input
+            class="tag-input"
+            type="text"
+            placeholder="Tag name"
+            aria-label="New tag"
+            maxlength="64"
+            autocomplete="off"
+            spellcheck="false"
+            bind:value={tag}
+            onfocus={() => (tagChoice = '')}
+            disabled={busy}
+          />
+        </div>
+      {/if}
+      {#if knownTags === null}
+        <p class="muted small">Loading your tags…</p>
+      {:else if tagsFailed}
+        <p class="muted small">Couldn't load your tags. You can still type one.</p>
+      {:else if knownTags.length > 0}
+        <div class="list">
+          {#each shownTags as t (t.tag)}
+            <label class="choice" class:selected={tagChoice === t.tag}>
+              <input type="radio" value={t.tag} bind:group={tagChoice} disabled={busy} />
+              <Icon name="tag" size={16} />
+              <span class="choice-text">
+                <span class="choice-name">{t.tag}</span>
+                <span class="choice-meta">{bookmarkCount(t.count)}</span>
+              </span>
+            </label>
+          {:else}
+            <p class="muted small">No tags match “{search.trim()}”.</p>
+          {/each}
+        </div>
+      {/if}
+    </div>
     <p class="split">
       Your bookmarks with this tag come {importing ? 'in as a new collection' : 'here'}, from
       kipclip, Sill and other bookmark apps.
@@ -636,18 +706,6 @@
     font-size: var(--text-sm);
   }
 
-  .tag-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .tag-label {
-    color: var(--color-text);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-  }
-
   .split {
     margin: 1rem 0 0;
     color: var(--color-text);
@@ -727,6 +785,21 @@
   }
 
   /* The new collection's app: a menu that looks like one (app mark, caret). */
+  /* .choice hides its radio input; this one is a text field, shown. */
+  .choice .tag-input {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+    flex: 0 1 11rem;
+    min-width: 0;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+  }
+
   .new-app-wrap {
     position: relative;
     display: inline-flex;
