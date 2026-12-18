@@ -257,7 +257,41 @@
     viewport.setPointerCapture(e.pointerId);
   }
 
-  function onNodeDown(e: PointerEvent, n: CanvasNode) {
+  /**
+   * A card's insides (links, text, buttons, article text) answer presses only
+   * when it is the one card selected. Anywhere else on a card, a press selects
+   * and drags it, so a drag that starts on a link title moves the card instead
+   * of dragging the link's address out.
+   */
+  function isLive(id: string) {
+    return board.selected.length === 1 && board.selected[0] === id;
+  }
+  /** The current press began inside a card that isn't live, so its mousedown and click stop at the card. */
+  let inertPress = false;
+
+  /** Whether a press landed on its target's scrollbar rather than its content. A scrollbar press targets the scroller itself. */
+  function onScrollbar(e: PointerEvent, el: Element) {
+    if (!(el instanceof HTMLElement) || !el.offsetWidth || !el.offsetHeight) return false;
+    if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) return false;
+    // The rect is in screen pixels (after zoom); client sizes are layout pixels.
+    const r = el.getBoundingClientRect();
+    const x = ((e.clientX - r.left) * el.offsetWidth) / r.width;
+    const y = ((e.clientY - r.top) * el.offsetHeight) / r.height;
+    return x > el.clientLeft + el.clientWidth || y > el.clientTop + el.clientHeight;
+  }
+
+  function onBodyDownCapture(e: PointerEvent, n: CanvasNode) {
+    if (e.button !== 0 || spaceDown || isLive(n.id)) return;
+    const t = e.target as Element;
+    // A frame below its title is open canvas, handled as before.
+    if (isFrame(n) && !t.closest('.frame-title, .group-title')) return;
+    if (t.closest('textarea, input, select, [contenteditable]') || onScrollbar(e, t)) return;
+    inertPress = true;
+    e.stopPropagation();
+    onNodeDown(e, n, true);
+  }
+
+  function onNodeDown(e: PointerEvent, n: CanvasNode, whole = false) {
     // A frame is held by its title; the rest of it is open canvas, for selecting and panning.
     const onTitle = !!(e.target as HTMLElement).closest('.frame-title, .group-title');
     // The right button pans from here as from anywhere (see onBackgroundDown); a click opens the card's menu.
@@ -266,7 +300,7 @@
       return;
     }
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('a, button, textarea, input')) return;
+    if (!whole && (e.target as HTMLElement).closest('a, button, textarea, input')) return;
     e.stopPropagation();
     if (spaceDown || (isFrame(n) && !onTitle)) {
       onBackgroundDown(e);
@@ -345,6 +379,7 @@
     // Stop a tidy-up's slide, so a drag follows the pointer at once.
     ui.tidying = false;
     swallowClick = false;
+    inertPress = false;
     rightPan = false;
     rightCard = null;
     const g = gesture;
@@ -822,6 +857,7 @@
         class:frame
         class:note={n.content.$type === NOTE}
         class:selected={selected.has(n.id)}
+        class:live={isLive(n.id)}
         class:drop-target={dropTargetIds.has(n.id)}
         class:connect-target={connectTarget === n.id}
         class:connect-source={gesture?.kind === 'connect' && gesture.from === n.id}
@@ -832,7 +868,19 @@
         role="group"
         onpointerdown={(e) => onNodeDown(e, n)}
       >
-        <div class="body"><NodeBody node={n} bind:editing={() => ui.editing === n.id, (v) => (ui.editing = v ? n.id : null)} /></div>
+        <div
+          class="body"
+          role="presentation"
+          onpointerdowncapture={(e) => onBodyDownCapture(e, n)}
+          onmousedowncapture={(e) => inertPress && e.preventDefault()}
+          onclickcapture={(e) => {
+            // A keyboard click (detail 0) on a focused link isn't part of the press.
+            if (!inertPress || e.detail === 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          ondragstartcapture={(e) => inertPress && e.preventDefault()}
+        ><NodeBody node={n} bind:editing={() => ui.editing === n.id, (v) => (ui.editing = v ? n.id : null)} /></div>
         {#if n.content.$type === CANVAS_REF}
           {@const cardKey = n.content.rkey}
           {@const title = canvasTitle(cardKey)}
@@ -1212,6 +1260,14 @@
   }
   .node.note .body {
     overflow: auto;
+  }
+  /* Until a card is the one selected, all of it is a handle: no text cursor, link pointer or text selection. */
+  .node:not(.live) .body :global(*:not(textarea, input)) {
+    cursor: inherit;
+    user-select: none;
+    -webkit-user-select: none;
+    /* A finger drags the card rather than scrolling its text. */
+    touch-action: none;
   }
   .canvas-title {
     position: absolute;
