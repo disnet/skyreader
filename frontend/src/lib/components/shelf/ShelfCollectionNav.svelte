@@ -323,7 +323,7 @@
       disabled={!shelfStore.canWrite}
     >
       <Icon name="link" size={15} />
-      Import from Semble, Margin or bookmarks
+      Import from the Atmosphere
     </button>
   </div>
 {/snippet}
@@ -365,7 +365,7 @@
         </button>
         <button class="chip chip-new" onclick={onImport} disabled={!shelfStore.canWrite}>
           <Icon name="link" size={12} strokeWidth={2} />
-          Import from Semble, Margin or bookmarks
+          Import from the Atmosphere
         </button>
       {/if}
     {/if}

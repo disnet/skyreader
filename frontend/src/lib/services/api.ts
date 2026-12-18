@@ -2416,6 +2416,14 @@ class ApiClient {
     return this.fetch('/api/integrations/status');
   }
 
+  /** The tags on the reader's public bookmarks, most used first. */
+  async getBookmarkTags(): Promise<{
+    tags: Array<{ tag: string; count: number }>;
+    truncated: boolean;
+  }> {
+    return this.fetch('/api/shelf/bookmark-tags');
+  }
+
   async createSembleCard(data: {
     url: string;
     title?: string;

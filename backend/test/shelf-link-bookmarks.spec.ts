@@ -233,6 +233,33 @@ describe.each(PDS_PROFILES)('bookmark records on a $name PDS', (profile) => {
   });
 });
 
+describe('GET /api/shelf/bookmark-tags', () => {
+  beforeEach(() => reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lists every tag, most used first, each bookmark counted once per tag', async () => {
+    bookmark('3kbm0000000001', 'https://a.example/one', ['toread', 'ToRead']);
+    bookmark('3kbm0000000002', 'https://b.example/two', ['work', '#toread']);
+    bookmark('3kbm0000000003', 'https://c.example/three', ['work', 'zines']);
+    bookmark('3kbm0000000004', 'https://d.example/four');
+    const { status, body } = await call('GET', '/api/shelf/bookmark-tags');
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      tags: [
+        { tag: 'toread', count: 2 },
+        { tag: 'work', count: 2 },
+        { tag: 'zines', count: 1 },
+      ],
+      truncated: false,
+    });
+  });
+
+  it('is empty for a reader with no bookmarks', async () => {
+    const { body } = await call('GET', '/api/shelf/bookmark-tags');
+    expect(body).toEqual({ tags: [], truncated: false });
+  });
+});
+
 describe('a Shelf collection linked to a tag', () => {
   beforeEach(() => reset());
   afterEach(() => vi.restoreAllMocks());

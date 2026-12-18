@@ -10,6 +10,7 @@ import { backfillUrlNormalized, uniqueCollectionName } from '../services/backing
 import { extractMissingBackedContent } from '../services/backing/sync';
 import {
   bookmarkTagLinkUri,
+  listBookmarkTags,
   normalizeTag,
   parseBookmarkTagLinkUri,
 } from '../services/bookmark-tags';
@@ -798,6 +799,15 @@ async function syncCollection(
   }
   extractImported(env, session.did, ctx, result);
   return json(syncView(result));
+}
+
+// GET /api/shelf/bookmark-tags — the tags on the reader's public bookmarks, most
+// used first, for the link dialog to offer like collections.
+export async function handleBookmarkTags(request: Request, session: Session): Promise<Response> {
+  if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+  const res = await listBookmarkTags(session.did, { pdsUrl: session.pdsUrl });
+  if (!res) return json({ error: "Couldn't read your bookmarks" }, 502);
+  return json(res);
 }
 
 /** Router for everything under /api/shelf/collections. */

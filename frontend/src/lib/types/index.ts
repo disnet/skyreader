@@ -35,11 +35,11 @@ export const integrationLabel = (kind: 'semble' | 'margin'): string => SCOPE_FEA
 
 /**
  * What a linked Shelf collection is linked to, for copy: "Semble", or
- * "bookmarks tagged “toread”" for the reader's public bookmarks.
+ * "Atmospheric bookmarks tagged “toread”" for the reader's public bookmarks.
  */
 export const shelfLinkLabel = (link: { provider: ShelfLinkProvider; tag?: string }): string =>
   link.provider === 'bookmarks'
-    ? `bookmarks tagged “${link.tag ?? ''}”`
+    ? `Atmospheric bookmarks tagged “${link.tag ?? ''}”`
     : integrationLabel(link.provider);
 
 export interface User {
