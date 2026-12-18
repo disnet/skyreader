@@ -25,6 +25,9 @@ async function stubBacking(page: Page, backed: boolean) {
   await page.route('**/api/integrations/semble/collections', (route) =>
     route.fulfill({ json: { collections: [{ uri: URI, name: 'Reading queue' }] } })
   );
+  await page.route('**/api/integrations/margin/collections', (route) =>
+    route.fulfill({ json: { collections: [] } })
+  );
 }
 
 test.describe('Queue backing line', () => {
@@ -39,7 +42,9 @@ test.describe('Queue backing line', () => {
     const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('“Skyreader Queue”');
-    await expect(dialog.getByRole('combobox', { name: 'Make it in' })).toHaveValue('semble');
+    await expect(dialog.getByRole('combobox', { name: 'Make the new collection in' })).toHaveValue(
+      'semble'
+    );
     await expect(dialog).toContainText('Anyone can see what you save.');
     await expect(dialog.getByRole('button', { name: 'Link collection' })).toBeEnabled();
   });

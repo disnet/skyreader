@@ -89,9 +89,14 @@
       APPS.map((a) => [a, collectionsStore.collections[a].filter((c) => !linkedUris.has(c.uri))])
     ) as Record<App, CollectionEntry[]>
   );
-  // The app the chosen collection lives in.
+  // The app the chosen collection lives in, from its record type: a pick that
+  // has since dropped out of the list still names its own app.
   let chosenApp = $derived<App>(
-    (chosenUri && APPS.find((a) => available[a].some((c) => c.uri === chosenUri))) || newApp
+    chosenUri.includes('/at.margin.collection/')
+      ? 'margin'
+      : chosenUri.includes('/network.cosmik.collection/')
+        ? 'semble'
+        : newApp
   );
   let provider = $derived<Provider>(kind === 'bookmarks' ? 'bookmarks' : chosenApp);
   // Tags already linked to a Shelf collection, which the server refuses again.
@@ -169,6 +174,8 @@
   // that's all they have (or all Skyreader may write to), Semble otherwise.
   $effect(() => {
     if (!open || !scopes || newAppPicked) return;
+    // Wait for the lists, so the default doesn't flip as one arrives.
+    if (APPS.some((a) => scopes![a] && collectionsStore.loading[a])) return;
     const has = (a: App) => scopes![a] && collectionsStore.collections[a].length > 0;
     newApp =
       (has('margin') && !has('semble')) || (scopes.margin && !scopes.semble) ? 'margin' : 'semble';
@@ -182,6 +189,9 @@
 
   async function submit() {
     if (busy || !granted || !tagReady) return;
+    // From here the app is the reader's: a refused grant or a refreshed list
+    // mustn't move a new collection to the other one.
+    newAppPicked = true;
     busy = true;
     error = null;
     try {
@@ -376,17 +386,20 @@
     {/if}
     <div class="choices" role="radiogroup" aria-label="Choose a collection">
       {#if !importing}
-        <label class="choice" class:selected={chosenUri === ''}>
-          <input type="radio" value="" bind:group={chosenUri} disabled={busy} />
-          <Icon name="folder-plus" size={16} />
-          <span class="choice-text">
-            <span class="choice-name">New collection</span>
-            <span class="choice-meta">“{collection?.name ?? 'Skyreader Queue'}”</span>
-          </span>
+        <div class="choice new" class:selected={chosenUri === ''}>
+          <label class="new-label">
+            <input type="radio" value="" bind:group={chosenUri} disabled={busy} />
+            <Icon name="folder-plus" size={16} />
+            <span class="choice-text">
+              <span class="choice-name">New collection</span>
+              <span class="choice-meta">“{collection?.name ?? 'Skyreader Queue'}”</span>
+            </span>
+          </label>
           <select
             class="new-app"
-            aria-label="Make it in"
+            aria-label="Make the new collection in"
             bind:value={newApp}
+            onfocus={() => (chosenUri = '')}
             onchange={() => {
               newAppPicked = true;
               chosenUri = '';
@@ -397,7 +410,7 @@
               <option value={a}>in {integrationLabel(a)}</option>
             {/each}
           </select>
-        </label>
+        </div>
       {/if}
 
       <div class="list">
@@ -444,7 +457,9 @@
 
     {#if !granted}
       <p class="split">
-        Making a collection in {integrationLabel(chosenApp)} needs permission first.
+        {importing ? 'Importing' : 'Linking'} needs permission to write to your {integrationLabel(
+          chosenApp
+        )} collections.
       </p>
     {:else if everything}
       <p class="split">
@@ -683,6 +698,26 @@
     color: var(--color-primary);
     font-size: var(--text-sm);
     cursor: pointer;
+  }
+
+  .new-label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  .new-label input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .choice.new:has(input:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   .new-app {
