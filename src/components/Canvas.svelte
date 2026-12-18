@@ -5,6 +5,8 @@
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import ConnectionTypePicker from './ConnectionTypePicker.svelte';
+  import NoteEditor from './NoteEditor.svelte';
+  import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
   import NodeBody from './NodeBody.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import SembleConnections, { SEMBLE_DRAG } from './SembleConnections.svelte';
@@ -45,8 +47,10 @@
   let viewport: HTMLDivElement;
   let selectedEdge = $state<string | null>(null);
   let editingEdge = $state<string | null>(null);
-  /** A connection whose pill should open its menu as it appears (just made, or its pill pressed). */
-  let edgeMenuFor = $state<string | null>(null);
+  /** Writing in the selected connection's note, and where the press that started it landed. */
+  let edgeNoteEditing = $state(false);
+  let edgeNoteCaret: { x: number; y: number } | null = null;
+  let edgeNoteEscaped = false;
   /** The publish / make-private question on the selected connection's lock, while it shows. */
   let confirmVis = $state<{ id: string; publish: boolean } | null>(null);
   // Gone with a new selection, and with a pan or drag (which hides the box).
@@ -54,6 +58,10 @@
     void selectedEdge;
     void gesture;
     confirmVis = null;
+  });
+  $effect(() => {
+    void selectedEdge;
+    edgeNoteEditing = false;
   });
   let dropHover = $state(false);
   /** Space held: drag anywhere to pan, as in most canvas apps. */
@@ -391,10 +399,9 @@
   function finishConnect(from: string, at: { x: number; y: number }) {
     const target = nodeAt(at, from, true);
     const edge = target ? addEdge(from, target.id) : null;
-    // Select it, so the label choices show right away.
+    // Select it, so its box (type and note) shows right away.
     if (edge) {
       selectedEdge = edge.id;
-      edgeMenuFor = edge.id;
       board.selected = [];
     }
   }
@@ -775,7 +782,6 @@
     // Panning and other buttons go through to the canvas, as anywhere else.
     if (spaceDown || e.button !== 0) return;
     e.stopPropagation();
-    edgeMenuFor = null;
     viewport.focus();
     selectedEdge = id;
     board.selected = [];
@@ -915,17 +921,17 @@
           style:left="{path.mid.x}px"
           style:top="{path.mid.y}px"
           style:--c={edgeColor(edge) ?? 'var(--edge)'}
-          onpointerdown={(e) => {
-            selectEdge(e, edge.id);
-            if (selectedEdge === edge.id) edgeMenuFor = edge.id;
-          }}
+          onpointerdown={(e) => selectEdge(e, edge.id)}
           ondblclick={(e) => {
             e.stopPropagation();
             editingEdge = edge.id;
           }}
         >
           {#if text}<span class="tag-name" title={text}><span class="dot"></span><span class="tag-text">{text}</span></span>{/if}
-          {#if edge.note}<span class="tag-note" title={edge.note}>{edge.note}</span>{/if}
+          {#if edge.note}
+            <!-- Its Markdown, built as plain DOM, never parsed as HTML, as in note cards. -->
+            <div class="tag-note md" {@attach (el) => el.replaceChildren(renderBlocks(fromMarkdown(edge.note ?? '', { note: true })))}></div>
+          {/if}
         </div>
       {/if}
     {/each}
@@ -1088,11 +1094,14 @@
           if (!(e.target as Element).closest('.vis-confirm, .corner.vis')) confirmVis = null;
         }}
         onkeydown={(e) => {
-          // Keys here are the box's own: Backspace mustn't delete the connection from under it.
-          e.stopPropagation();
+          // Backspace on the box's buttons mustn't delete the connection from under them; other shortcuts still work.
+          if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Escape') e.stopPropagation();
           if (e.key === 'Escape') {
             if (confirmVis) confirmVis = null;
-            else viewport.focus();
+            else {
+              selectedEdge = null;
+              viewport.focus();
+            }
           }
         }}
         ondblclick={(e) => {
@@ -1106,24 +1115,48 @@
             <ConnectionTypePicker
               value={edge.connectionType}
               label={edge.label}
-              startOpen={edgeMenuFor === edge.id}
-              onopen={() => (edgeMenuFor = null)}
               onpick={(v) => setType(edge.id, v)}
               onlabel={() => (editingEdge = edge.id)}
             />
           {/key}
-          <textarea
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
             class="box-note"
-            rows="1"
-            placeholder="Add a note"
-            aria-label="Note: why are these connected?"
-            maxlength={EDGE_NOTE_MAX}
-            value={edge.note ?? ''}
-            oninput={(e) => {
-              updateEdge(edge.id, { note: e.currentTarget.value });
-              syncEdge(edge.id, 'note');
+            onpointerdown={(e) => {
+              if (edgeNoteEditing || e.button !== 0 || (e.target as Element).closest('a[href], .mention')) return;
+              edgeNoteCaret = { x: e.clientX, y: e.clientY };
+              edgeNoteEditing = true;
             }}
-          ></textarea>
+          >
+            {#key edge.id}
+              <NoteEditor
+                text={edge.note ?? ''}
+                editing={edgeNoteEditing}
+                placeholder="Add a note"
+                label="Note: why are these connected?"
+                maxLength={EDGE_NOTE_MAX}
+                caretAt={() => {
+                  const at = edgeNoteCaret;
+                  edgeNoteCaret = null;
+                  return at;
+                }}
+                onchange={(text) => {
+                  updateEdge(edge.id, { note: text });
+                  syncEdge(edge.id, 'note');
+                }}
+                onkeydown={(e) => {
+                  if (e.key === 'Escape') edgeNoteEscaped = true;
+                  return false;
+                }}
+                onblur={() => {
+                  edgeNoteEditing = false;
+                  // Finished with Escape: keys go back to the canvas (a second Escape deselects).
+                  if (edgeNoteEscaped) viewport.focus();
+                  edgeNoteEscaped = false;
+                }}
+              />
+            {/key}
+          </div>
           {#if edge.semble}
             <button
               class="corner vis public"
@@ -1636,29 +1669,19 @@
   }
   .box-note {
     width: 100%;
-    font: inherit;
+    min-height: calc(1.4em + 4px);
+    max-height: 160px;
+    overflow-y: auto;
+    padding: 2px 4px;
     font-size: 13px;
     line-height: 1.4;
-    text-align: center;
+    text-align: left;
     color: var(--ink-soft);
-    resize: none;
-    field-sizing: content;
-    min-height: 1.4em;
-    max-height: 140px;
-    padding: 2px 4px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
+    cursor: text;
   }
-  .box-note::placeholder {
-    color: var(--muted);
-  }
-  .box-note:hover {
-    background: var(--hover);
-  }
-  .box-note:focus {
+  .box-note :global(.ProseMirror) {
     outline: none;
-    background: var(--hover);
+    min-height: 1.4em;
   }
   .corner {
     position: absolute;
@@ -1728,11 +1751,6 @@
   .icon-btn.primary:hover {
     background: var(--accent-ink);
     color: white;
-  }
-  @supports not (field-sizing: content) {
-    .box-note {
-      resize: vertical;
-    }
   }
   .icon-btn.small {
     height: 28px;
@@ -1805,18 +1823,19 @@
     border-radius: 50%;
     background: var(--c);
   }
+  /* Links in an unselected box are only text: a press there selects the connection. */
+  .tag-note :global(a) {
+    pointer-events: none;
+  }
   .tag-note {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    -webkit-box-orient: vertical;
+    align-self: stretch;
+    max-height: calc(4 * 1.35em);
     overflow: hidden;
     padding-bottom: 2px;
     color: var(--ink-soft);
     font-size: 11.5px;
     line-height: 1.35;
-    text-align: center;
-    white-space: pre-line;
+    text-align: left;
   }
   .edge-label {
     position: absolute;

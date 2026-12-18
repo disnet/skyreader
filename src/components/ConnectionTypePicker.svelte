@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { CONNECTION_TYPES, TYPE_GROUPS, connectionType } from '../lib/canvas/connectionTypes';
   import Icon from './Icon.svelte';
 
@@ -10,17 +10,12 @@
   let {
     value,
     label,
-    startOpen = false,
-    onopen,
     onpick,
     onlabel,
   }: {
     value: string | undefined;
     /** The connection's own words, shown on the pill instead of the type's name. */
     label?: string;
-    startOpen?: boolean;
-    /** Called when it opens because of startOpen. */
-    onopen?: () => void;
     onpick: (value: string | undefined) => void;
     /** Offered under the types: write your own words instead of the type's name. */
     onlabel?: () => void;
@@ -31,7 +26,7 @@
   const rows: (string | undefined)[] = [undefined, ...TYPE_GROUPS.flatMap((g) => CONNECTION_TYPES.filter((t) => t.group === g.id).map((t) => t.value))];
 
   let open = $state(false);
-  let ignoreClick = false;
+  let pressed = false;
   let up = $state(false);
   let room = $state(420);
   let active = $state(0);
@@ -63,9 +58,6 @@
       if (m.left < 12) shift = 12 - m.left;
       else if (m.right > window.innerWidth - 12) shift = window.innerWidth - 12 - m.right;
     }
-    // After this press's own focus change (when opened from a pointerdown elsewhere).
-    await new Promise((r) => setTimeout(r));
-    if (!open) return;
     list?.focus();
     list?.querySelector(`#${optId(active)}`)?.scrollIntoView({ block: 'nearest' });
   }
@@ -97,17 +89,6 @@
     list?.querySelector(`#${optId(active)}`)?.scrollIntoView({ block: 'nearest' });
   }
 
-  onMount(() => {
-    if (startOpen) {
-      onopen?.();
-      // The press that opened it may end in a click on this trigger; don't let that shut it.
-      ignoreClick = true;
-      // Until just after the press is let go, however long it's held.
-      window.addEventListener('pointerup', () => setTimeout(() => (ignoreClick = false)), { once: true, capture: true });
-      show();
-    }
-  });
-
   $effect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -128,8 +109,11 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-label="Connection: {label?.trim() || current?.name || 'no type'}"
-    onclick={() => {
-      if (ignoreClick) return void (ignoreClick = false);
+    onpointerdown={() => (pressed = true)}
+    onclick={(e) => {
+      // Only a press that began here (or a key): not the end of the press that selected the connection.
+      if (e.detail > 0 && !pressed) return;
+      pressed = false;
       if (open) close();
       else show();
     }}

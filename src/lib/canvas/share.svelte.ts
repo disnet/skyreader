@@ -72,9 +72,21 @@ export function clipBytes(text: string, max: number): string {
   return out;
 }
 
+/**
+ * A note's Markdown as Semble shows it: plain text. Mentions of cards and
+ * records become their names (their addresses mean nothing outside epsilon),
+ * web links keep their address, and the editor's escapes are dropped.
+ */
+export function semblePlain(md: string): string {
+  return md
+    .replace(/\[([^\]]*)\]\((#card-[^)\s]*|at:[^)\s]*)\)/g, '$1')
+    .replace(/\[([^\]]*)\]\((https?:[^)\s]*)\)/gi, (_, label: string, url: string) => (label && label !== url ? `${label} (${url})` : url))
+    .replace(/\\([\\`*_{}\[\]()#+\-.!>|~])/g, '$1');
+}
+
 function record(edge: CanvasEdge, ends: { source: string; target: string }, createdAt?: string) {
   const now = new Date().toISOString();
-  const note = edge.note?.trim();
+  const note = edge.note ? semblePlain(edge.note).trim() : '';
   return {
     $type: SEMBLE_CONNECTION,
     source: ends.source,
