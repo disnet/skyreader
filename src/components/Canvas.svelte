@@ -297,26 +297,37 @@
   function onBodyDownCapture(e: PointerEvent, n: CanvasNode) {
     if (e.button !== 0 || spaceDown || isLive(n.id)) return;
     const t = e.target as Element;
-    // A frame below its title is open canvas, handled as before.
-    if (isFrame(n) && !t.closest('.frame-title, .group-title')) return;
+    // A frame's open space under a finger, with Shift, or inside a selection's box is canvas (see onNodeDown).
+    if (isFrame(n) && (e.pointerType === 'touch' || e.shiftKey || inSelectionBox(e)) && !t.closest('.frame-title, .group-title')) return;
     if (t.closest(`textarea, input:not([type=checkbox]), select, ${EDITABLE}`) || onScrollbar(e, t)) return;
     inertPress = true;
     e.stopPropagation();
     onNodeDown(e, n, true);
   }
 
+  /** Whether a press is inside the box around a multi-card selection, which drags the selection (see onBackgroundDown). */
+  function inSelectionBox(e: PointerEvent) {
+    const box = selectionBox;
+    if (!box) return false;
+    const p = local(e);
+    const w = toWorld(p.x, p.y);
+    return w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h;
+  }
+
   function onNodeDown(e: PointerEvent, n: CanvasNode, whole = false) {
-    // A frame is held by its title; the rest of it is open canvas, for selecting and panning.
+    // A frame is held anywhere, like a card, until it's the one selected; then its open space
+    // (below the title) is canvas again, for drawing a selection box over what's in it.
     const onTitle = !!(e.target as HTMLElement).closest('.frame-title, .group-title');
+    const openSpace = isFrame(n) && !onTitle && (isLive(n.id) || e.pointerType === 'touch' || e.shiftKey || inSelectionBox(e));
     // The right button pans from here as from anywhere (see onBackgroundDown); a click opens the card's menu.
     if (e.button === 2) {
-      rightCard = isFrame(n) && !onTitle ? null : n.id;
+      rightCard = openSpace ? null : n.id;
       return;
     }
     if (e.button !== 0) return;
     if (!whole && (e.target as HTMLElement).closest('a, button, textarea, input')) return;
     e.stopPropagation();
-    if (spaceDown || (isFrame(n) && !onTitle)) {
+    if (spaceDown || openSpace) {
       onBackgroundDown(e);
       return;
     }
@@ -433,6 +444,18 @@
     e.preventDefault();
   }
 
+  /**
+   * Where a dragged card lands, for joining a frame: under the pointer. A frame
+   * can be grabbed anywhere, so it lands by the middle of its title strip,
+   * wherever it was held.
+   */
+  function dropPoint(clickedId: string | null, p: { x: number; y: number }) {
+    if (!clickedId) return null;
+    const n = byId.get(clickedId);
+    if (n && isFrame(n)) return { x: n.x + n.w / 2, y: n.y + Math.min(n.h, GROUP_HEADER) / 2 };
+    return toWorld(p.x, p.y);
+  }
+
   function onMove(e: PointerEvent) {
     const g = gesture;
     if (!g) return;
@@ -455,7 +478,7 @@
       if (dx || dy) moveNodes(g.ids, dx, dy);
       g.lastX = p.x;
       g.lastY = p.y;
-      const at = g.clickedId ? toWorld(p.x, p.y) : null;
+      const at = dropPoint(g.clickedId, p);
       dropTargetIds = new Set([...dropTargets(g.ids, at).values()].filter((f) => !!f).map((f) => f!.id));
     } else if (g.kind === 'resize') {
       updateNode(g.id, {
@@ -489,7 +512,7 @@
     if (g.kind === 'pan' && !g.moved && g.button === 2) {
       if (rightCard && e.type === 'pointerup') openMenu(rightCard, local(e));
     } else if (g.kind === 'pan' && !g.moved) board.selected = [];
-    else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
+    else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
       if (g.textAt && e.type === 'pointerup') {
@@ -1376,7 +1399,6 @@
   }
   .node.frame {
     z-index: 0;
-    cursor: default;
     background: rgb(255 255 255 / 0.35);
     border: 1.5px dashed var(--frame);
     border-radius: 18px;
@@ -1391,6 +1413,10 @@
     border: 2px solid var(--accent);
     border-radius: calc(12px + 6px);
     pointer-events: none;
+  }
+  /* The one selected frame's open space draws a selection box. */
+  .node.frame.live {
+    cursor: default;
   }
   .node.frame.selected::before {
     border-radius: calc(18px + 6px);
