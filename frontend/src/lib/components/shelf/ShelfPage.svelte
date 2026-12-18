@@ -441,7 +441,7 @@
                 disabled={!shelfStore.canWrite}
               >
                 <Icon name="link" size={14} />
-                Link to Semble, Margin or bookmarks
+                Link to the Atmosphere
               </button>
             {/if}
           </div>

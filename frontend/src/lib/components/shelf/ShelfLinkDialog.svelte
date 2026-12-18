@@ -52,9 +52,16 @@
   let providers = $derived<Provider[]>(
     everything ? ['semble', 'margin'] : ['semble', 'margin', 'bookmarks']
   );
-  const providerLabel = (p: Provider) => (p === 'bookmarks' ? 'Bookmarks' : integrationLabel(p));
 
   let provider = $state<Provider>('semble');
+  // Two kinds of thing to link to, named for what they are rather than for one
+  // app: a collection in an Atmospheric app (Semble, Margin), or the reader's
+  // bookmarks in the shared format (kipclip, Sill), where a tag is the collection.
+  let kind = $derived<'collection' | 'bookmarks'>(
+    provider === 'bookmarks' ? 'bookmarks' : 'collection'
+  );
+  // The app last picked for a collection, so switching kinds back keeps it.
+  let app = $state<'semble' | 'margin'>('semble');
   // provider 'bookmarks': the tag to link (kipclip's reading list is "toread").
   let tag = $state('');
   let tagValue = $derived(tag.trim().replace(/^#+/, '').trim().toLowerCase());
@@ -122,6 +129,7 @@
   $effect(() => {
     if (!open) return;
     provider = 'semble';
+    app = 'semble';
     chosenUri = '';
     search = '';
     tag = '';
@@ -147,6 +155,7 @@
 
   function choose(next: Provider) {
     if (next === provider) return;
+    if (next !== 'bookmarks') app = next;
     provider = next;
     chosenUri = '';
     search = '';
@@ -253,10 +262,10 @@
   {open}
   onclose={() => !busy && onclose()}
   title={importing
-    ? 'Import from Semble, Margin or bookmarks'
+    ? 'Import from the Atmosphere'
     : everything
       ? 'Link to Semble or Margin'
-      : 'Link to Semble, Margin or bookmarks'}
+      : 'Link to the Atmosphere'}
   icon="link"
   description={importing
     ? 'It comes in as a new collection, and stays in step both ways.'
@@ -265,25 +274,44 @@
       : 'Add here or there, and it shows up in both.'}
   maxWidth="440px"
 >
-  <div
-    class="providers"
-    role="radiogroup"
-    aria-label={importing ? 'Where to import from' : 'Where to link'}
-  >
-    {#each providers as p (p)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={provider === p}
-        class="provider"
-        class:selected={provider === p}
-        onclick={() => choose(p)}
-        disabled={busy}
-      >
-        {providerLabel(p)}
-      </button>
-    {/each}
-  </div>
+  {#if !everything}
+    <div
+      class="providers"
+      role="radiogroup"
+      aria-label={importing ? 'What to import' : 'What to link to'}
+    >
+      {#each [['collection', 'Atmospheric collection'], ['bookmarks', 'Atmospheric bookmarks']] as const as [k, label] (k)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={kind === k}
+          class="provider"
+          class:selected={kind === k}
+          onclick={() => choose(k === 'bookmarks' ? 'bookmarks' : app)}
+          disabled={busy}
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
+  {/if}
+  {#if kind === 'collection'}
+    <div class="apps" role="radiogroup" aria-label="Which app">
+      {#each providers.filter((p) => p !== 'bookmarks') as p (p)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={provider === p}
+          class="app"
+          class:selected={provider === p}
+          onclick={() => choose(p)}
+          disabled={busy}
+        >
+          {integrationLabel(p as 'semble' | 'margin')}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   {#if scopes === null}
     <p class="muted">Checking permissions…</p>
@@ -315,22 +343,25 @@
       />
     </label>
     <p class="split">
-      Your bookmarks with this tag come {importing ? 'in as a new collection' : 'here'}, from
-      kipclip or any app that uses the shared bookmark format.
-      {#if !importing}
-        {#if split.linkable > 0}
-          {articles} here will be bookmarked with it.
-        {/if}
-        Add an article here and it’s bookmarked with the tag; take it out and the tag comes off.
+      Your bookmarks with this tag, from kipclip, Sill and other bookmark apps.
+      {#if !importing && split.linkable > 0}
+        {articles} here will get the tag.
       {/if}
+      <a
+        href="https://docs.skyreader.app/guide/your-library/#linking-a-collection-to-your-bookmarks"
+        target="_blank"
+        rel="noopener noreferrer">How it works</a
+      >
     </p>
     {#if tagTaken}
       <p class="error" role="alert">Another collection is already linked to “{tagValue}”.</p>
     {/if}
     <p class="notice">
-      <strong>Your bookmarks are public.</strong>
-      Anyone can see what’s tagged. Your highlights and notes stay in Skyreader{#if !importing && split.uploads === 0},
-        and uploaded files stay private and aren’t bookmarked{/if}.
+      <strong>Atmospheric bookmarks are public.</strong>
+      Highlights and notes stay in Skyreader{#if !importing && split.uploads > 0}, and so {split.uploads ===
+        1
+          ? 'does 1 uploaded file'
+          : `do ${split.uploads} uploaded files`}{/if}.
     </p>
   {:else if !granted}
     <p class="muted">
@@ -429,8 +460,7 @@
         Anyone can see what you save. Your highlights and notes stay in Skyreader, and saved
         newsletters and uploaded files stay private.
       {:else}
-        Anyone can see what's in it. Your highlights and notes stay in Skyreader{#if split.uploads === 0},
-          and uploaded files stay private and aren't copied over{/if}.
+        Highlights and notes stay in Skyreader.
       {/if}
     </p>
   {/if}
@@ -484,6 +514,32 @@
   .provider.selected {
     background: var(--color-bg);
     color: var(--color-text);
+  }
+
+  /* Which app, under "Atmospheric collection": a quieter second choice. */
+  .apps {
+    display: flex;
+    gap: 0.4rem;
+    margin: -0.25rem 0 1rem;
+  }
+
+  .app {
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .app.selected {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .split a {
+    color: var(--color-primary);
   }
 
   .choices {
