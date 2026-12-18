@@ -72,6 +72,8 @@
         /** The node grabbed, or null when the selection box was. */
         clickedId: string | null;
         additive: boolean;
+        /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
+        textAt?: { x: number; y: number; scroll: number };
       }
     | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
     | {
@@ -319,6 +321,7 @@
     viewport.focus();
     selectedEdge = null;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note > *');
     if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
     const p = local(e);
     gesture = {
@@ -331,6 +334,7 @@
       moved: false,
       clickedId: n.id,
       additive,
+      textAt: onText ? { x: e.clientX, y: e.clientY, scroll: (e.currentTarget as Element).querySelector('.body')?.scrollTop ?? 0 } : undefined,
     };
     viewport.setPointerCapture(e.pointerId);
   }
@@ -486,6 +490,10 @@
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, g.clickedId ? toWorld(g.lastX, g.lastY) : null);
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
+      if (g.textAt && e.type === 'pointerup') {
+        ui.caretAt = { id: g.clickedId, ...g.textAt };
+        ui.editing = g.clickedId;
+      }
       clickedHighlight(g.clickedId);
     }
     else if (g.kind === 'connect') finishConnect(g.from, toWorld(g.x, g.y));

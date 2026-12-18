@@ -14,7 +14,7 @@
   import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText, type View } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
-  import { noteToCard, ui } from '../lib/ui.svelte';
+  import { noteToCard, takeCaret, ui } from '../lib/ui.svelte';
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
@@ -268,6 +268,7 @@
       placeholder="Write, or type @ to mention a card"
       label="Note"
       maxLength={NOTE_TEXT_MAX}
+      caretAt={() => takeCaret(node.id)}
       onchange={(text) => updateNode(node.id, { content: { ...node.content, text } as typeof node.content })}
       onblur={() => (editing = false)}
     />
@@ -664,6 +665,10 @@
     line-height: 1.35;
     height: 100%;
     box-sizing: border-box;
+  }
+  /* On the one selected note, its text shows it's for writing: a click there puts the caret in. */
+  :global(.node.live) .note > :global(*) {
+    cursor: text;
   }
   .to-card {
     position: absolute;

@@ -27,6 +27,8 @@ export const ui = $state({
   searchOpen: false,
   /** The note whose text is being edited. */
   editing: null as string | null,
+  /** Where a click on a selected note's text landed, so its editor puts the caret there (see takeCaret). */
+  caretAt: null as { id: string; x: number; y: number; scroll: number } | null,
   /** The attached note (clipped to a card) whose text is being edited. */
   editingNote: null as string | null,
   /** A tidy-up just moved cards: let them slide (see tidySelection). */
@@ -213,4 +215,11 @@ export async function noteToCard(id: string): Promise<void> {
   } finally {
     ui.linksPending--;
   }
+}
+
+/** The point a click asked a note's editor to put its caret at, once: later opens (Enter, the menu) go to the end. */
+export function takeCaret(id: string): { x: number; y: number; scroll: number } | null {
+  const at = ui.caretAt;
+  ui.caretAt = null;
+  return at?.id === id ? at : null;
 }

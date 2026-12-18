@@ -339,3 +339,11 @@ export function focusAtEnd(view: EditorView) {
   view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
   view.focus();
 }
+
+/** Focus with the caret at a point on screen (where a press on the note's text landed), or at the end if it's off the text. */
+export function focusAt(view: EditorView, at: { x: number; y: number }) {
+  const hit = view.posAtCoords({ left: at.x, top: at.y });
+  if (!hit) return focusAtEnd(view);
+  view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(hit.pos))));
+  view.focus();
+}

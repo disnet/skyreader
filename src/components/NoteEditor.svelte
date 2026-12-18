@@ -19,6 +19,7 @@
     label,
     maxLength,
     class: cls = '',
+    caretAt,
     onchange,
     onblur,
     onkeydown,
@@ -31,6 +32,8 @@
     /** The longest the note's Markdown may be. */
     maxLength?: number;
     class?: string;
+    /** Where on screen to put the caret when the editor opens; the end of the text if left out. */
+    caretAt?: () => { x: number; y: number; scroll: number } | null;
     onchange: (text: string) => void;
     onblur?: (text: string) => void;
     /** Keys for the note's surroundings, before the editor's own: true if taken. */
@@ -105,8 +108,16 @@
     if (label) view.dom.setAttribute('aria-label', label);
     view.dom.setAttribute('role', 'textbox');
     view.dom.setAttribute('aria-multiline', 'true');
-    m.focusAtEnd(view);
+    const point = caretAt?.();
+    if (point) {
+      // The rendered note was scrolled; scroll the editor the same before reading the point.
+      host.scrollTop = point.scroll;
+      m.focusAt(view, point);
+      openedAt = performance.now();
+    } else m.focusAtEnd(view);
   }
+  /** When the editor opened at a click, so the second click of a double-click keeps that caret rather than selecting a word. */
+  let openedAt = -Infinity;
 
   /** The picker lives on the page's body, out of the canvas's scaling, under the `@`. */
   function portal(el: HTMLElement) {
@@ -117,7 +128,13 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="note-editor-host {cls}" tabindex="-1" bind:this={host} onkeydown={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}></div>
+<div class="note-editor-host {cls}" tabindex="-1" bind:this={host} onkeydown={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}
+  onmousedowncapture={(e) => {
+    if (e.detail >= 2 && performance.now() - openedAt < 600) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }}></div>
 
 {#if query && options.length}
   <div
