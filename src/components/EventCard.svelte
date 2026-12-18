@@ -2,7 +2,9 @@
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { dateTile, eventWhen, eventWhere, isPast, RSVP_LABEL, STATUS_LABEL, type EventSummary } from '../lib/sources/events';
 
-  let { event }: { event: EventSummary } = $props();
+  import type { CardPreset } from '../lib/canvas/model';
+
+  let { event, preset = 'large' }: { event: EventSummary; preset?: CardPreset } = $props();
 
   // Your RSVP comes from the library, so load it once a card needs it.
   $effect(() => ensureLoaded('events'));
@@ -17,12 +19,14 @@
   const off = $derived(event.status === 'cancelled' || event.status === 'postponed');
 </script>
 
-<article class="event" class:past class:off>
+<article class="event {preset}" class:past class:off>
+  {#if preset !== 'small'}
   <div class="kind">
     Event
     {#if status}<span class="badge" class:warn={off}>{status}</span>{/if}
     {#if rsvp}<span class="rsvp {rsvp}">{RSVP_LABEL[rsvp]}</span>{/if}
   </div>
+  {/if}
   <div class="top">
     {#if tile}
       <div class="tile" aria-hidden="true"><span class="month">{tile.month}</span><span class="day">{tile.day}</span></div>
@@ -30,13 +34,13 @@
     <div class="head">
       <strong class="title">{event.name}</strong>
       <div class="when">{when}</div>
-      {#if where}<div class="where">{where}</div>{/if}
+      {#if where && preset !== 'small'}<div class="where">{where}</div>{/if}
     </div>
   </div>
-  {#if event.description}
+  {#if preset === 'large' && event.description}
     <div class="desc" data-scrollable onpointerdown={(e) => e.stopPropagation()} role="document">{event.description}</div>
   {/if}
-  {#if event.links.length}
+  {#if preset === 'large' && event.links.length}
     <div class="links">
       {#each event.links.slice(0, 3) as l, i (i)}
         <a href={l.uri} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{l.name || l.uri.replace(/^https?:\/\/(www\.)?/, '')}</a>
@@ -88,6 +92,10 @@
   .rsvp.interested {
     background: #fff4cc;
     color: #7a5a00;
+  }
+  .event.small {
+    justify-content: center;
+    padding: 8px 12px;
   }
   .top {
     display: flex;

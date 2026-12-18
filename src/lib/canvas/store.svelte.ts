@@ -354,8 +354,8 @@ export function moveNodes(ids: string[], dx: number, dy: number) {
   touch();
 }
 
-/** Set many nodes' geometry at once (a tidy-up). */
-export function applyLayout(plan: Map<string, Partial<Pick<CanvasNode, 'x' | 'y' | 'w' | 'h'>>>) {
+/** Set many nodes' geometry at once (a tidy-up, or a size preset). */
+export function applyLayout(plan: Map<string, Partial<Pick<CanvasNode, 'x' | 'y' | 'w' | 'h' | 'preset'>>>) {
   if (!plan.size) return;
   for (const [id, patch] of plan) {
     const n = findNode(id);

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { STATUS_LABEL, starText, type BookSummary } from '../lib/sources/bookhive';
 
-  let { book }: { book: BookSummary } = $props();
+  import type { CardPreset } from '../lib/canvas/model';
+  import CompactCard from './CompactCard.svelte';
+
+  let { book, preset = 'large' }: { book: BookSummary; preset?: CardPreset } = $props();
 
   const date = (iso: string | undefined) => {
     const t = iso ? Date.parse(iso) : NaN;
@@ -17,6 +20,9 @@
   let failedCover = $state<string | null>(null);
 </script>
 
+{#if preset === 'small'}
+  <CompactCard thumb={book.cover} shape="cover" title={book.title} href={book.url} sub={[book.authors.join(', '), book.rating ? starText(book.rating) : ''].filter(Boolean).join(' · ') || undefined} />
+{:else}
 <article class="book">
   <div class="top">
     {#if book.cover && book.cover !== failedCover}
@@ -39,10 +45,11 @@
       {#if when}<div class="muted">{when}</div>{/if}
     </div>
   </div>
-  {#if book.review}
+  {#if preset === 'large' && book.review}
     <p class="review" data-scrollable>{book.review}</p>
   {/if}
 </article>
+{/if}
 
 <style>
   .book {

@@ -5,12 +5,13 @@
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
   import LinkCard from './LinkCard.svelte';
+  import CompactCard from './CompactCard.svelte';
   import EventCard from './EventCard.svelte';
   import TangledCard from './TangledCard.svelte';
   import PopfeedBody from './PopfeedBody.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
-  import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText } from '../lib/canvas/resolve.svelte';
+  import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText, type View } from '../lib/canvas/resolve.svelte';
   import { updateNode } from '../lib/canvas/store.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { noteToCard, ui } from '../lib/ui.svelte';
@@ -25,16 +26,58 @@
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
+  /** How much the card shows (presets.svelte.ts): small is a title line, medium adds the summary. */
+  const preset = $derived(node.preset ?? 'large');
+  const large = $derived(preset === 'large');
+
+  type Compact = { thumb?: string; shape?: 'square' | 'round' | 'cover'; title: string; href?: string; sub?: string };
+  /** What a card shows at its small preset, for the kinds drawn here (the others have their own components). */
+  function compact(v: View): Compact {
+    switch (v.type) {
+      case 'post':
+        return {
+          thumb: v.post.author.avatar,
+          shape: 'round',
+          title: v.post.text || v.post.external?.title || (v.post.images.length ? 'Image' : 'Post'),
+          href: v.post.url,
+          sub: [`@${v.post.author.handle}`, relativeTime(v.post.createdAt)].filter(Boolean).join(' · '),
+        };
+      case 'profile':
+        return { thumb: v.profile.avatar, shape: 'round', title: v.profile.displayName || v.profile.handle, href: v.profile.url, sub: `@${v.profile.handle}` };
+      case 'card':
+        return v.card.kind === 'note'
+          ? { title: v.card.text || v.card.title, sub: 'Semble note' }
+          : { thumb: v.card.image, title: v.card.title, href: v.card.url, sub: v.card.site };
+      case 'save':
+        return {
+          thumb: v.save.image,
+          title: v.save.title || v.save.url || 'Untitled',
+          href: v.save.url || undefined,
+          sub: [v.save.domain, v.save.wordCount ? `${Math.max(1, Math.round(v.save.wordCount / 230))} min` : ''].filter(Boolean).join(' · ') || undefined,
+        };
+      case 'article':
+        return { thumb: v.article.cover, title: v.article.title, href: v.article.url, sub: [v.article.site, relativeTime(v.article.publishedAt)].filter(Boolean).join(' · ') || undefined };
+      case 'highlight':
+        return { title: highlightPassage(v.note) || highlightComment(v.note) || 'Highlight', sub: v.note.target?.title || v.note.target?.source };
+      case 'record': {
+        const g = recordGlance(v.value);
+        return g.title ? { title: g.title, href: g.url, sub: v.collection } : { title: g.text || v.collection, sub: g.text ? v.collection : undefined };
+      }
+      default:
+        return { title: '' };
+    }
+  }
+
   const r = $derived(isRef(node.content) ? resolved(node.content.uri) : null);
   // An article's text: inline in its record, or fetched from its content blob.
-  const ab = $derived(r?.state === 'ok' && r.view.type === 'article' ? articleBlocks(r.view.article) : null);
+  const ab = $derived(large && r?.state === 'ok' && r.view.type === 'article' ? articleBlocks(r.view.article) : null);
   // A Skyreader save's article text, fetched once the save itself has drawn.
   const t = $derived(
-    isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
+    large && isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveText(node.content.uri) : null,
   );
   // The save's PDF or EPUB, when Skyreader keeps one. Only its record loads here; the bytes wait for a click.
   const f = $derived(
-    isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveFile(node.content.uri) : null,
+    large && isRef(node.content) && r?.state === 'ok' && r.view.type === 'save' ? saveFile(node.content.uri) : null,
   );
   const file = $derived(f?.state === 'ok' ? f.file : null);
   const kindOfFile = $derived(file ? fileType(file) : null);
@@ -182,7 +225,13 @@
   $effect(() => {
     const want = reveal.current;
     const el = fulltext;
-    if (!want || want.nodeId !== node.id || want.n === handled || t?.state !== 'ok' || !el) return;
+    if (!want || want.nodeId !== node.id || want.n === handled) return;
+    // No text shown at this size: drop the request rather than act on it later.
+    if (!large) {
+      reveal.current = null;
+      return;
+    }
+    if (t?.state !== 'ok' || !el) return;
     // Wait a frame so freshly inserted text has laid out.
     const frame = requestAnimationFrame(() => {
       handled = want.n;
@@ -287,7 +336,7 @@
 {:else if node.content.$type === CANVAS_REF}
   <CanvasCard rkey={node.content.rkey} />
 {:else if node.content.$type === LINK}
-  <LinkCard url={node.content.url} />
+  <LinkCard url={node.content.url} {preset} />
 {:else if !r || r.state === 'loading'}
   <div class="muted pad">Loading…</div>
 {:else if r.state === 'error'}
@@ -302,7 +351,10 @@
   </div>
 {:else}
   {@const v = r.view}
-  {#if v.type === 'post'}
+  {#if preset === 'small' && ['post', 'profile', 'card', 'save', 'article', 'highlight', 'record'].includes(v.type)}
+    {@const c = compact(v)}
+    <CompactCard thumb={c.thumb} shape={c.shape} title={c.title} href={c.href} sub={c.sub} />
+  {:else if v.type === 'post'}
     <article class="pad post">
       <header>
         {#if v.post.author.avatar}<img class="avatar" src={v.post.author.avatar} alt="" />{/if}
@@ -313,7 +365,7 @@
         >
       </header>
       <p class="text">{v.post.text}</p>
-      {#if v.post.images.length}
+      {#if large && v.post.images.length}
         <div class="images">
           {#each v.post.images.slice(0, 4) as img}<img src={img.thumb} alt={img.alt} draggable="false" />{/each}
         </div>
@@ -347,7 +399,7 @@
       {#if v.card.kind === 'note'}
         <p class="text">{v.card.text}</p>
       {:else}
-        {#if v.card.image}<img class="hero" src={v.card.image} alt="" draggable="false" />{/if}
+        {#if large && v.card.image}<img class="hero" src={v.card.image} alt="" draggable="false" />{/if}
         <a class="title" href={v.card.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.card.title}</a>
         {#if v.card.site}<div class="muted">{v.card.site}</div>{/if}
         {#if v.card.description}<p class="desc">{v.card.description}</p>{/if}
@@ -360,7 +412,7 @@
       {#if v.description}<span class="muted">{v.description}</span>{/if}
     </div>
   {:else if v.type === 'popfeed'}
-    <PopfeedBody work={v.work} />
+    <PopfeedBody work={v.work} {preset} />
   {:else if v.type === 'popfeedList'}
     <PopfeedBody list={v.list} />
   {:else if v.type === 'save'}
@@ -375,6 +427,9 @@
         {[v.save.author, v.save.domain].filter(Boolean).join(' · ')}
         {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
       </div>
+      {#if !large}
+        {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
+      {:else}
       {#if file && kindOfFile}
         <div class="filebar" onpointerdown={(e) => e.stopPropagation()} role="toolbar" aria-label="File" tabindex="-1">
           <span class="filetag">{kindOfFile === 'application/pdf' ? 'PDF' : 'EPUB'}</span>
@@ -479,14 +534,15 @@
           </div>
         {/if}
       {/if}
+      {/if}
     </article>
   {:else if v.type === 'event'}
-    <EventCard event={v.event} />
+    <EventCard event={v.event} {preset} />
   {:else if v.type === 'article'}
     {@const a = v.article}
     <article class="pad save longform">
       <div class="kind">{[a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</div>
-      {#if a.cover}<img class="hero" src={a.cover} alt="" draggable="false" />{/if}
+      {#if large && a.cover}<img class="hero" src={a.cover} alt="" draggable="false" />{/if}
       {#if a.url}
         <a class="title" href={a.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{a.title}</a>
       {:else}
@@ -496,7 +552,9 @@
         {[relativeTime(a.publishedAt), a.words ? `${Math.max(1, Math.round(a.words / 230))} min` : ''].filter(Boolean).join(' · ')}
       </div>
       {#if a.description}<p class="desc">{a.description}</p>{/if}
-      {#if ab?.state === 'loading'}
+      {#if !large}
+        <!-- Medium: the summary only. -->
+      {:else if ab?.state === 'loading'}
         <div class="muted textnote">Loading the full text…</div>
       {:else if ab?.state === 'error'}
         <div class="muted textnote">
@@ -504,7 +562,7 @@
           <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
         </div>
       {/if}
-      {#if (ab?.state === 'ok' ? ab.blocks : a.blocks).length}
+      {#if large && (ab?.state === 'ok' ? ab.blocks : a.blocks).length}
         {@const blocks = ab?.state === 'ok' ? ab.blocks : a.blocks}
         <!-- Scrolls and selects on its own, like a save's text. Move the card by its title.
              Built from the record's blocks as plain DOM (renderBlocks), never parsed as HTML.
@@ -523,7 +581,7 @@
       <div class="kind">Highlight</div>
       <blockquote>{highlightPassage(v.note)}</blockquote>
       {#if highlightComment(v.note)}<p class="text">{highlightComment(v.note)}</p>{/if}
-      {#if v.note.target?.source}
+      {#if large && v.note.target?.source}
         <a class="muted src" href={v.note.target.source} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
           >{v.note.target.title || v.note.target.source}</a
         >
@@ -547,9 +605,9 @@
       {/if}
     </article>
   {:else if v.type === 'tangled'}
-    <TangledCard item={v.item} />
+    <TangledCard item={v.item} {preset} />
   {:else if v.type === 'book'}
-    <BookCard book={v.book} />
+    <BookCard book={v.book} {preset} />
   {:else}
     {@const g = recordGlance(v.value)}
     <div class="pad generic" data-scrollable>
@@ -562,10 +620,10 @@
         {/if}
       {/if}
       {#if g.text}<p class="desc">{g.text}</p>{/if}
-      {#if isRef(node.content) && node.content.$type === RECORD_REF}
+      {#if large && isRef(node.content) && node.content.$type === RECORD_REF}
         <a class="muted" href={recordBrowserUrl(node.content.uri)} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>View record</a>
       {/if}
-      {#if !g.title && !g.text}<pre>{JSON.stringify(v.value, null, 2)}</pre>{/if}
+      {#if large && !g.title && !g.text}<pre>{JSON.stringify(v.value, null, 2)}</pre>{/if}
     </div>
   {/if}
 {/if}

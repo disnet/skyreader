@@ -3,7 +3,10 @@
   import { handleOf, itemUrl, repoInfo, repoUrl, TANGLED_KIND, type RepoInfo, type TangledItem } from '../lib/sources/tangled';
   import { relativeTime } from '../lib/time';
 
-  let { item }: { item: TangledItem } = $props();
+  import type { CardPreset } from '../lib/canvas/model';
+  import CompactCard from './CompactCard.svelte';
+
+  let { item, preset = 'large' }: { item: TangledItem; preset?: CardPreset } = $props();
 
   // The repo an issue or pull request is on: its owner and name come from the repo's manifest.
   // A repo that's only declared keeps its description there too.
@@ -51,15 +54,18 @@
   const stop = (e: PointerEvent) => e.stopPropagation();
 </script>
 
+{#if preset === 'small'}
+  <CompactCard title={item.kind === 'repo' ? (repoLabel ?? item.name) : item.title} href={url} sub={item.kind === 'repo' ? `Tangled ${TANGLED_KIND[item.kind]}` : (repoLabel ?? `Tangled ${TANGLED_KIND[item.kind]}`)} />
+{:else}
 <article class="tangled">
   <div class="kind">Tangled {TANGLED_KIND[item.kind]}</div>
   {#if item.kind === 'repo'}
     <a class="title" href={url} target="_blank" rel="noreferrer" onpointerdown={stop}>{repoLabel ?? item.name}</a>
     {#if description}<p class="desc">{description}</p>{/if}
-    {#if item.topics.length}
+    {#if preset === 'large' && item.topics.length}
       <div class="topics">{#each item.topics.slice(0, 6) as t}<span class="topic">{t}</span>{/each}</div>
     {/if}
-    {#if item.website}
+    {#if preset === 'large' && item.website}
       <a class="muted site" href={item.website} target="_blank" rel="noreferrer" onpointerdown={stop}>{item.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>
     {/if}
   {:else}
@@ -71,7 +77,7 @@
     {:else}
       <strong class="title">{item.title}</strong>
     {/if}
-    {#if item.kind === 'pull' && (item.sourceBranch || item.targetBranch)}
+    {#if preset === 'large' && item.kind === 'pull' && (item.sourceBranch || item.targetBranch)}
       <div class="branches muted">
         <code>{item.sourceBranch ?? '?'}</code> → <code>{item.targetBranch ?? '?'}</code>
         {#if item.rounds && item.rounds > 1}· {item.rounds} rounds{/if}
@@ -81,6 +87,7 @@
   {/if}
   {#if item.createdAt}<div class="muted when">{relativeTime(item.createdAt)}</div>{/if}
 </article>
+{/if}
 
 <style>
   .tangled {

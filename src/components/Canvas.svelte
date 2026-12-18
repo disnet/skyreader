@@ -1,6 +1,8 @@
 <script lang="ts">
   import AttachedNotes from './AttachedNotes.svelte';
   import CardMenu from './CardMenu.svelte';
+  import PresetPicker from './PresetPicker.svelte';
+  import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
   import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
@@ -1049,6 +1051,10 @@
       {/each}
       <button class="swatch none" class:on={!single.color} title="No color" aria-label="No color" onclick={() => updateNode(single.id, { color: undefined })}></button>
       <span class="sep"></span>
+      {#if presetKind(single)}
+        <PresetPicker cards={[single]} />
+        <span class="sep"></span>
+      {/if}
       {#if single.content.$type === GROUP}
         <button class="icon-btn" onclick={() => (ui.editing = single.id)} title="Rename (Enter)" aria-label="Rename group"><Icon name="note" size={16} /></button>
         {#if tidyable}

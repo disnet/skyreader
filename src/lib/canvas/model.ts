@@ -8,6 +8,10 @@ import { CANVAS_COLLECTION, NS, POPFEED_LIST, SEMBLE_COLLECTION } from '../nsid'
 
 export type NodeColor = 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray';
 
+/** How much a card shows: small is a title line, medium adds the summary, large shows everything. */
+export type CardPreset = 'small' | 'medium' | 'large';
+export const CARD_PRESETS: CardPreset[] = ['small', 'medium', 'large'];
+
 export type NodeContent =
   | { $type: `${typeof NS}.canvas#note`; text: string }
   | { $type: `${typeof NS}.canvas#recordRef`; uri: string; cid?: string }
@@ -30,6 +34,8 @@ export interface CanvasNode {
   notes?: AttachedNote[];
   /** Whether the attached notes are shown beside the card, or folded into its tab. */
   notesOpen?: boolean;
+  /** How much the card shows. Absent means everything, as large does. */
+  preset?: CardPreset;
 }
 
 /** A note clipped to a card: it has no place of its own and goes wherever the card does. */
@@ -152,6 +158,7 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
       content: storedContent(n.content),
     };
     if (n.color) out.color = n.color;
+    if (n.preset && n.preset !== 'large') out.preset = n.preset;
     const notes = storedNotes(n.notes);
     if (notes.length) {
       out.notes = notes;
@@ -312,6 +319,7 @@ export function fromRecord(value: unknown): CanvasRecord {
   );
   for (const n of nodes) {
     if (typeof n.parent !== 'string') delete n.parent;
+    if (!CARD_PRESETS.includes(n.preset as CardPreset)) delete n.preset;
     const notes = readNotes(n.notes);
     if (notes.length) n.notes = notes;
     else delete n.notes;

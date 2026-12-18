@@ -33,7 +33,8 @@
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
         "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef", "#link"] },
         "notes": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#attachedNote" }, "description": "Notes clipped to this node, in the order they're shown. They go wherever the node goes." },
-        "notesOpen": { "type": "boolean", "description": "True when the attached notes are shown beside the node rather than folded into its tab." }
+        "notesOpen": { "type": "boolean", "description": "True when the attached notes are shown beside the node rather than folded into its tab." },
+        "preset": { "type": "string", "maxLength": 32, "knownValues": ["small", "medium", "large"], "description": "How much a card shows: small is a title line, medium adds a summary, large (the default when absent) shows everything." }
       }
     },
     "attachedNote": {

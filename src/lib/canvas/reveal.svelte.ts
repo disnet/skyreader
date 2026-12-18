@@ -10,6 +10,7 @@ import { sameArticle } from '../sources/passage';
 import { highlightPassage, type MarginNoteValue } from '../sources/skyreader';
 import { freeSpot, sizeFor } from './insert';
 import { isRef, spaceRecordRef, type CanvasNode } from './model';
+import { applyPreset } from './presets.svelte';
 import { resolved } from './resolve.svelte';
 import { addEdge, addNodes, board, findNode } from './store.svelte';
 import { focusOn } from './view.svelte';
@@ -56,6 +57,8 @@ export async function showInArticle(highlightId: string, note: MarginNoteValue):
     }
   }
   if (!save) return 'not-saved';
+  // Only a large save shows its text, so asking to see the passage makes it large.
+  if (save.preset && save.preset !== 'large') applyPreset([save.id], 'large');
   focusOn(save, 0.7);
   board.selected = [save.id];
   reveal.current = { nodeId: save.id, passage: highlightPassage(note), n: ++count };
@@ -71,5 +74,6 @@ export function revealInPlace(note: MarginNoteValue) {
   const passage = highlightPassage(note);
   if (!source || !passage) return;
   const save = saveOnCanvas(source);
-  if (save) reveal.current = { nodeId: save.id, passage, n: ++count };
+  // A small or medium save has no text to scroll; a plain click doesn't resize it.
+  if (save && (save.preset ?? 'large') === 'large') reveal.current = { nodeId: save.id, passage, n: ++count };
 }

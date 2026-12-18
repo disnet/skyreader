@@ -16,6 +16,8 @@ import {
   GROUP,
   GROUP_HEADER,
   GROUP_PAD,
+  link,
+  LINK,
   nodesInside,
   note,
   recordRef,
@@ -378,6 +380,26 @@ describe('link nodes', () => {
     expect(stored.nodes[0].content).toEqual({ $type: LINK, url: 'https://example.com/' });
     const back = fromRecord({ ...stored, nodes: [...stored.nodes, { key: 'b', x: 0, y: 0, w: 50, h: 50, content: { $type: LINK, url: 'javascript:alert(1)' } }] });
     expect(back.nodes.map((n) => n.id)).toEqual(['a']);
+  });
+});
+
+describe('card presets', () => {
+  const card = (preset?: unknown) => ({ key: 'a', x: 0, y: 0, w: 260, h: 52, content: { $type: LINK, url: 'https://example.com/' }, preset });
+
+  it('stores small and medium, and leaves large (the default) out', () => {
+    for (const p of ['small', 'medium'] as const) {
+      const c = { ...emptyCanvas('t'), nodes: [{ id: 'a', x: 0, y: 0, w: 260, h: 52, content: link('https://example.com/'), preset: p }] };
+      const stored = toRecord(c);
+      expect(stored.nodes[0].preset).toBe(p);
+      expect(fromRecord(JSON.parse(JSON.stringify(stored))).nodes[0].preset).toBe(p);
+    }
+    const large = toRecord({ ...emptyCanvas('t'), nodes: [{ id: 'a', x: 0, y: 0, w: 260, h: 52, content: link('https://example.com/'), preset: 'large' }] });
+    expect(large.nodes[0].preset).toBeUndefined();
+  });
+
+  it('drops presets it does not know when reading', () => {
+    const back = fromRecord({ name: 't', nodes: [card('huge'), { ...card(3), key: 'b' }, { ...card('large'), key: 'c' }], edges: [] });
+    expect(back.nodes.map((n) => n.preset)).toEqual([undefined, undefined, 'large']);
   });
 });
 

@@ -6,6 +6,8 @@
   import { canTidy, focusCanvas, makeCanvas, makeGroup, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { COLORS, SWATCH } from '../lib/canvas/colors';
+  import { presetKind } from '../lib/canvas/presets.svelte';
+  import PresetPicker from './PresetPicker.svelte';
 
   let {
     x,
@@ -34,6 +36,8 @@
   /** Selected cards with attached notes, and whether any of those are folded away. */
   const withNotes = $derived(cards.filter((n) => openNotes(n).length));
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
+  /** The selected cards size presets apply to. */
+  const sizable = $derived(cards.filter((n) => presetKind(n)));
   const sharedColor = $derived(cards.length && cards.every((n) => n.color === cards[0].color) ? (cards[0].color ?? null) : undefined);
 
   // Kept inside the canvas: flipped left or up near the far edges, and never off any side.
@@ -150,6 +154,12 @@
     {/each}
     <button class="swatch none" class:on={sharedColor === null} title="No color" aria-label="No color" onclick={() => setColor(undefined)}></button>
   </div>
+  {#if sizable.length}
+    <div class="sizes">
+      <span class="grow">Size</span>
+      <PresetPicker cards={sizable} />
+    </div>
+  {/if}
   <div class="menu-sep"></div>
 
   {#if single && !isFrame(single) && (single.notes?.length ?? 0) < ATTACHED_MAX}
@@ -234,6 +244,13 @@
     display: flex;
     gap: 4px;
     padding: 6px 8px 4px;
+  }
+  .sizes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px 2px 9px;
+    font-size: 13px;
   }
   .swatch {
     width: 20px;

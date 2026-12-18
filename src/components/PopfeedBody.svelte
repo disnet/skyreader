@@ -1,7 +1,10 @@
 <script lang="ts">
   import { stars, type PopfeedListSummary, type PopfeedWork } from '../lib/sources/popfeed';
 
-  let { work, list }: { work?: PopfeedWork; list?: PopfeedListSummary } = $props();
+  import type { CardPreset } from '../lib/canvas/model';
+  import CompactCard from './CompactCard.svelte';
+
+  let { work, list, preset = 'large' }: { work?: PopfeedWork; list?: PopfeedListSummary; preset?: CardPreset } = $props();
 
   /** Spoilers stay hidden until asked for, per card. */
   let showSpoilers = $state(false);
@@ -18,6 +21,15 @@
     <span class="kind">Popfeed list</span>
     <strong>{list.name}</strong>
   </div>
+{:else if work && preset === 'small'}
+  <CompactCard
+    thumb={work.poster}
+    fallback={work.posterFallback}
+    shape="cover"
+    title={work.title}
+    href={work.href}
+    sub={[work.rating !== undefined ? stars(work.rating) : '', work.year, work.type].filter(Boolean).join(' · ') || undefined}
+  />
 {:else if work}
   <article class="pad pf">
     {#if posterSrc}
@@ -40,7 +52,7 @@
       {#if work.status || work.revisit}
         <div class="muted">{[work.status, work.revisit && 'Rewatch'].filter(Boolean).join(' · ')}</div>
       {/if}
-      {#if work.text}
+      {#if preset === 'large' && work.text}
         {#if work.spoilers && !showSpoilers}
           <button class="link" onclick={() => (showSpoilers = true)} onpointerdown={stop}>Show review (spoilers)</button>
         {:else}

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { linkPreview, retryFailed } from '../lib/canvas/resolve.svelte';
   import { displayHost } from '../lib/links/meta';
+  import type { CardPreset } from '../lib/canvas/model';
+  import CompactCard from './CompactCard.svelte';
 
-  let { url }: { url: string } = $props();
+  let { url, preset = 'large' }: { url: string; preset?: CardPreset } = $props();
 
   const p = $derived(linkPreview(url));
   const meta = $derived(p.state === 'ok' ? p.meta : null);
@@ -14,8 +16,11 @@
   const stop = (e: Event) => e.stopPropagation();
 </script>
 
+{#if preset === 'small'}
+  <CompactCard thumb={meta?.icon} {title} href={url} />
+{:else}
 <article class="link-card">
-  {#if meta?.image && meta.image !== failedImage}
+  {#if preset === 'large' && meta?.image && meta.image !== failedImage}
     <img class="hero" src={meta.image} alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer" onerror={() => (failedImage = meta.image ?? null)} />
   {/if}
   <div class="body">
@@ -38,6 +43,7 @@
     {/if}
   </div>
 </article>
+{/if}
 
 <style>
   .link-card {
