@@ -1,22 +1,47 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { CONNECTION_TYPES, TYPE_GROUPS, connectionType } from '../lib/canvas/connectionTypes';
   import Icon from './Icon.svelte';
 
-  /** A dropdown for a connection's kind, grouped as on Semble, with "No type" to clear it. */
-  let { value, onpick }: { value: string | undefined; onpick: (value: string | undefined) => void } = $props();
+  /**
+   * The type line of a selected connection's box, which opens as a dropdown of its kind
+   * (grouped as on Semble, with "No type" to clear it).
+   */
+  let {
+    value,
+    label,
+    startOpen = false,
+    onopen,
+    onpick,
+    onlabel,
+  }: {
+    value: string | undefined;
+    /** The connection's own words, shown on the pill instead of the type's name. */
+    label?: string;
+    startOpen?: boolean;
+    /** Called when it opens because of startOpen. */
+    onopen?: () => void;
+    onpick: (value: string | undefined) => void;
+    /** Offered under the types: write your own words instead of the type's name. */
+    onlabel?: () => void;
+  } = $props();
 
   const current = $derived(connectionType(value));
   /** Menu rows in display order; undefined is "No type". */
   const rows: (string | undefined)[] = [undefined, ...TYPE_GROUPS.flatMap((g) => CONNECTION_TYPES.filter((t) => t.group === g.id).map((t) => t.value))];
 
   let open = $state(false);
+  let ignoreClick = false;
   let up = $state(false);
   let room = $state(420);
   let active = $state(0);
   let root: HTMLDivElement;
   let trigger: HTMLButtonElement;
   let list = $state<HTMLDivElement>();
+  let menu = $state<HTMLDivElement>();
+  let labelBtn = $state<HTMLButtonElement>();
+  /** Sideways nudge that keeps the menu on screen. */
+  let shift = $state(0);
   const uid = Math.random().toString(36).slice(2, 8);
   const optId = (i: number) => `ctype-${uid}-${i}`;
 
@@ -27,10 +52,20 @@
     const r = trigger.getBoundingClientRect();
     const below = window.innerHeight - r.bottom - 80;
     const above = r.top - 72;
-    up = below < 420 && above > below;
-    room = Math.max(120, Math.min(420, up ? above : below));
+    const want = 420;
+    up = below < want && above > below;
+    room = Math.max(160, Math.min(want, up ? above : below));
+    shift = 0;
     open = true;
     await tick();
+    if (menu) {
+      const m = menu.getBoundingClientRect();
+      if (m.left < 12) shift = 12 - m.left;
+      else if (m.right > window.innerWidth - 12) shift = window.innerWidth - 12 - m.right;
+    }
+    // After this press's own focus change (when opened from a pointerdown elsewhere).
+    await new Promise((r) => setTimeout(r));
+    if (!open) return;
     list?.focus();
     list?.querySelector(`#${optId(active)}`)?.scrollIntoView({ block: 'nearest' });
   }
@@ -55,11 +90,23 @@
     else if (e.key === 'End') active = n - 1;
     // Enter only: picking moves focus to the trigger, and a Space keyup there would reopen it.
     else if (e.key === 'Enter') pick(rows[active]);
+    else if (e.key === 'Tab' && !e.shiftKey && labelBtn) labelBtn.focus();
     else if (e.key === 'Escape' || e.key === 'Tab') return close(e.key === 'Escape');
     else return;
     e.preventDefault();
     list?.querySelector(`#${optId(active)}`)?.scrollIntoView({ block: 'nearest' });
   }
+
+  onMount(() => {
+    if (startOpen) {
+      onopen?.();
+      // The press that opened it may end in a click on this trigger; don't let that shut it.
+      ignoreClick = true;
+      // Until just after the press is let go, however long it's held.
+      window.addEventListener('pointerup', () => setTimeout(() => (ignoreClick = false)), { once: true, capture: true });
+      show();
+    }
+  });
 
   $effect(() => {
     if (!open) return;
@@ -80,8 +127,12 @@
     style:--c={current?.color}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label="Connection type: {current?.name ?? 'none'}"
-    onclick={() => (open ? close() : show())}
+    aria-label="Connection: {label?.trim() || current?.name || 'no type'}"
+    onclick={() => {
+      if (ignoreClick) return void (ignoreClick = false);
+      if (open) close();
+      else show();
+    }}
     onkeydown={(e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -90,23 +141,27 @@
       }
     }}
   >
-    {#if current}
-      <span class="dot"></span>
-      <span class="name">{current.name}</span>
-      <span class="dir" title={current.directed ? 'Points one way' : 'Goes both ways'}>{current.directed ? '→' : '↔'}</span>
+    {#if current || label}
+      <span class="dot" class:empty={!current}></span>
+      <span class="name">{label?.trim() || current?.name}</span>
     {:else}
       <span class="dot empty"></span>
       <span class="name placeholder">Choose a type</span>
     {/if}
-    <span class="chev"><Icon name="chevron" size={14} /></span>
+    <span class="chev"><Icon name="chevron" size={13} /></span>
   </button>
 
   {#if open}
     <div
-      bind:this={list}
+      bind:this={menu}
       class="menu"
       class:up
       style:max-height="{room}px"
+      style:--shift="{shift}px"
+    >
+    <div
+      bind:this={list}
+      class="list"
       data-scrollable
       role="listbox"
       tabindex="-1"
@@ -157,57 +212,62 @@
         </div>
       {/each}
     </div>
+    {#if onlabel}
+      <button
+        bind:this={labelBtn}
+        class="own-label"
+        onkeydown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') close();
+          else if (e.key === 'Tab') close(false);
+        }}
+        onclick={() => {
+          close(false);
+          onlabel();
+        }}>{label?.trim() ? `Edit your label “${label.trim()}”` : 'Use your own words…'}</button
+      >
+    {/if}
+    </div>
   {/if}
 </div>
 
 <style>
   .picker {
     position: relative;
-    flex: 1;
-    min-width: 0;
-  }
-  .trigger {
     display: flex;
+    justify-content: center;
+  }
+  /* The box's type line: its name in its colour, with a chevron. */
+  .trigger {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 34px;
-    padding: 0 8px 0 11px;
-    border: 1px solid var(--line-strong);
-    border-radius: 9px;
-    background: var(--paper);
+    gap: 6px;
+    max-width: 100%;
+    height: 26px;
+    padding: 0 6px 0 8px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
     color: var(--ink);
     font-size: 13px;
     cursor: pointer;
-    text-align: left;
-    transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
   }
-  .trigger:hover {
-    border-color: color-mix(in srgb, var(--c, var(--ink)) 40%, var(--line-strong));
-  }
-  .trigger.set {
-    background: color-mix(in srgb, var(--c) 7%, white);
-    border-color: color-mix(in srgb, var(--c) 35%, white);
-  }
+  .trigger:hover,
   .trigger.open {
-    border-color: var(--c, var(--accent));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--accent)) 16%, transparent);
+    background: color-mix(in srgb, var(--c, var(--ink)) 9%, white);
   }
   .trigger .name {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 500;
   }
   .trigger.set .name {
-    color: color-mix(in srgb, var(--c) 78%, black);
+    color: color-mix(in srgb, var(--c) 80%, black);
     font-weight: 600;
   }
   .name.placeholder {
     color: var(--muted);
-    font-weight: 400;
   }
   .chev {
     display: inline-flex;
@@ -239,11 +299,12 @@
   .menu {
     position: absolute;
     z-index: 5;
-    top: calc(100% + 6px);
-    left: 0;
-    width: 100%;
-    min-width: 220px;
-    overflow-y: auto;
+    top: calc(100% + 8px);
+    left: 50%;
+    translate: calc(-50% + var(--shift, 0px)) 0;
+    width: 252px;
+    display: flex;
+    flex-direction: column;
     padding: 5px;
     background: var(--paper);
     border: 1px solid var(--line);
@@ -255,7 +316,7 @@
   }
   .menu.up {
     top: auto;
-    bottom: calc(100% + 6px);
+    bottom: calc(100% + 8px);
     transform-origin: bottom center;
   }
   @keyframes pop {
@@ -263,6 +324,29 @@
       opacity: 0;
       transform: scale(0.97) translateY(-3px);
     }
+  }
+  .own-label {
+    flex: none;
+    margin-top: 5px;
+    padding: 7px 9px 3px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: none;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .own-label:hover {
+    color: var(--ink);
+  }
+  .list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    outline: none;
   }
   .group {
     margin-top: 4px;

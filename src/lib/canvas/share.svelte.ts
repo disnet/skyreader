@@ -19,7 +19,7 @@ import { auth, connectSemble, requireSession } from '../atproto/auth.svelte';
 import { parseAtUri } from '../atproto/uri';
 import { xrpcGet, xrpcPost } from '../atproto/xrpc';
 import { BSKY_POST, SEMBLE_CARD, SEMBLE_CONNECTION } from '../nsid';
-import { RECORD_REF, SPACE_RECORD_REF, type CanvasEdge, type CanvasNode, type CanvasRecord } from './model';
+import { LINK, RECORD_REF, SPACE_RECORD_REF, type CanvasEdge, type CanvasNode, type CanvasRecord } from './model';
 import { resolved } from './resolve.svelte';
 import { board, edgeHooks, flushSave, updateEdge } from './store.svelte';
 
@@ -33,6 +33,7 @@ export function sembleEnd(n: CanvasNode | undefined): string | null {
     if (at?.collection === BSKY_POST) return `https://bsky.app/profile/${at.repo}/post/${at.rkey}`;
     return null;
   }
+  if (c.$type === LINK) return /^https?:\/\//i.test(c.url) ? c.url : null;
   if (c.$type === SPACE_RECORD_REF) {
     const r = resolved(c.uri);
     if (r.state === 'ok' && r.view.type === 'save' && r.view.save.url && /^https?:\/\//.test(r.view.save.url)) return r.view.save.url;

@@ -45,7 +45,16 @@
   let viewport: HTMLDivElement;
   let selectedEdge = $state<string | null>(null);
   let editingEdge = $state<string | null>(null);
-  let edgePanelHeight = $state(300);
+  /** A connection whose pill should open its menu as it appears (just made, or its pill pressed). */
+  let edgeMenuFor = $state<string | null>(null);
+  /** The publish / make-private question on the selected connection's lock, while it shows. */
+  let confirmVis = $state<{ id: string; publish: boolean } | null>(null);
+  // Gone with a new selection, and with a pan or drag (which hides the box).
+  $effect(() => {
+    void selectedEdge;
+    void gesture;
+    confirmVis = null;
+  });
   let dropHover = $state(false);
   /** Space held: drag anywhere to pan, as in most canvas apps. */
   let spaceDown = $state(false);
@@ -385,6 +394,7 @@
     // Select it, so the label choices show right away.
     if (edge) {
       selectedEdge = edge.id;
+      edgeMenuFor = edge.id;
       board.selected = [];
     }
   }
@@ -734,15 +744,16 @@
   );
 
   /** Keep the connection panel on screen and clear of the side panels, centred under the line's middle where it fits. */
-  function panelLeft(x: number) {
-    const half = Math.min(170, (view.width - 24) / 2);
-    return Math.max(view.insetLeft + half + 12, Math.min(x, view.width - view.insetRight - half - 12));
+  /** Where the selected connection's box goes: its arrow's middle, kept clear of panels and bars. */
+  function inlineLeft(x: number) {
+    const lo = view.insetLeft + 150;
+    const hi = view.width - view.insetRight - 150;
+    // Too narrow to fit: the middle of what's visible.
+    if (lo > hi) return (view.insetLeft + view.width - view.insetRight) / 2;
+    return Math.max(lo, Math.min(x, hi));
   }
-  /** Below the label, or above it when there's no room below. */
-  function panelTop(y: number) {
-    const below = y + 40;
-    if (below + edgePanelHeight > view.height - 72 && y - 40 - edgePanelHeight >= 64) return y - 40 - edgePanelHeight;
-    return Math.max(64, below);
+  function inlineTop(y: number) {
+    return Math.max(100, Math.min(y, view.height - 110));
   }
 
   function arrowFor(edge: { connectionType?: string }, selected: boolean) {
@@ -764,6 +775,7 @@
     // Panning and other buttons go through to the canvas, as anywhere else.
     if (spaceDown || e.button !== 0) return;
     e.stopPropagation();
+    edgeMenuFor = null;
     viewport.focus();
     selectedEdge = id;
     board.selected = [];
@@ -895,7 +907,7 @@
     {#each board.canvas?.edges ?? [] as edge (edge.id)}
       {@const path = edgePath(edge.from, edge.to)}
       {@const text = edgeText(edge)}
-      {#if path && (text || edge.note) && editingEdge !== edge.id}
+      {#if path && (text || edge.note) && editingEdge !== edge.id && !(selectedEdge === edge.id && !gesture)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="edge-tag"
@@ -903,7 +915,10 @@
           style:left="{path.mid.x}px"
           style:top="{path.mid.y}px"
           style:--c={edgeColor(edge) ?? 'var(--edge)'}
-          onpointerdown={(e) => selectEdge(e, edge.id)}
+          onpointerdown={(e) => {
+            selectEdge(e, edge.id);
+            if (selectedEdge === edge.id) edgeMenuFor = edge.id;
+          }}
           ondblclick={(e) => {
             e.stopPropagation();
             editingEdge = edge.id;
@@ -1033,8 +1048,8 @@
       <!-- svelte-ignore a11y_autofocus -->
       <input
         class="edge-label"
-        style:left="{path.mid.x * view.zoom + view.x}px"
-        style:top="{path.mid.y * view.zoom + view.y}px"
+        style:left="{inlineLeft(path.mid.x * view.zoom + view.x)}px"
+        style:top="{inlineTop(path.mid.y * view.zoom + view.y)}px"
         value={edge.label ?? ''}
         placeholder="Label"
         maxlength="64"
@@ -1062,57 +1077,99 @@
       {@const share = shareState.get(edge.id)}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
-        class="island edge-panel"
-        bind:clientHeight={edgePanelHeight}
-        style:left="{panelLeft(path.mid.x * view.zoom + view.x)}px"
-        style:top="{panelTop(path.mid.y * view.zoom + view.y)}px"
+        class="edge-inline"
+        style:left="{inlineLeft(path.mid.x * view.zoom + view.x)}px"
+        style:top="{inlineTop(path.mid.y * view.zoom + view.y)}px"
         role="toolbar"
         tabindex="-1"
         aria-label="Connection"
-        onpointerdown={(e) => e.stopPropagation()}
-        ondblclick={(e) => e.stopPropagation()}
+        onpointerdown={(e) => {
+          e.stopPropagation();
+          if (!(e.target as Element).closest('.vis-confirm, .corner.vis')) confirmVis = null;
+        }}
+        onkeydown={(e) => {
+          // Keys here are the box's own: Backspace mustn't delete the connection from under it.
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            if (confirmVis) confirmVis = null;
+            else viewport.focus();
+          }
+        }}
+        ondblclick={(e) => {
+          e.stopPropagation();
+          // As on an unselected box: a double press on the type writes your own label.
+          if ((e.target as Element).closest('.trigger')) editingEdge = edge.id;
+        }}
       >
-        <div class="edge-head">
-          <ConnectionTypePicker value={edge.connectionType} onpick={(v) => setType(edge.id, v)} />
-          <button
-            class="label-btn"
-            class:on={!!edge.label}
-            onclick={() => (editingEdge = edge.id)}
-            title={edge.label ? `Label: “${edge.label}” (shown instead of the type's name)` : "Your own words, shown instead of the type's name"}
-            >{#if edge.label}<span class="label-text">“{edge.label}”</span>{:else}<Icon name="plus" size={13} /> Label{/if}</button
-          >
-        </div>
-        <textarea
-          class="edge-note"
-          rows="2"
-          placeholder="Add a note: why are these connected?"
-          maxlength={EDGE_NOTE_MAX}
-          value={edge.note ?? ''}
-          onkeydown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur();
-          }}
-          oninput={(e) => {
-            updateEdge(edge.id, { note: e.currentTarget.value });
-            syncEdge(edge.id, 'note');
-          }}
-        ></textarea>
-        <div class="edge-actions">
+        <div class="edge-box" style:--c={edgeColor(edge) ?? 'var(--edge)'}>
+          {#key edge.id}
+            <ConnectionTypePicker
+              value={edge.connectionType}
+              label={edge.label}
+              startOpen={edgeMenuFor === edge.id}
+              onopen={() => (edgeMenuFor = null)}
+              onpick={(v) => setType(edge.id, v)}
+              onlabel={() => (editingEdge = edge.id)}
+            />
+          {/key}
+          <textarea
+            class="box-note"
+            rows="1"
+            placeholder="Add a note"
+            aria-label="Note: why are these connected?"
+            maxlength={EDGE_NOTE_MAX}
+            value={edge.note ?? ''}
+            oninput={(e) => {
+              updateEdge(edge.id, { note: e.currentTarget.value });
+              syncEdge(edge.id, 'note');
+            }}
+          ></textarea>
           {#if edge.semble}
-            <span class="shared"><Icon name="check" size={14} /> On Semble</span>
-            <button class="icon-btn small" disabled={share?.state === 'busy'} onclick={() => unshareEdge(edge.id)}>Unshare</button>
+            <button
+              class="corner vis public"
+              disabled={share?.state === 'busy'}
+              title="Public on Semble. Click to make it private."
+              aria-label="Public on Semble"
+              onclick={() => (confirmVis = confirmVis ? null : { id: edge.id, publish: false })}><Icon name="globe" size={13} /></button
+            >
           {:else}
             <button
-              class="icon-btn small"
+              class="corner vis"
               disabled={!ends || share?.state === 'busy' || auth.current.status !== 'signedIn'}
-              title={ends ? 'Publish this connection on Semble. It will be public.' : 'Semble can link web pages, Bluesky posts and Semble cards, not notes or highlights.'}
-              onclick={() => shareEdge(edge.id)}><Icon name="semble" size={14} />{share?.state === 'busy' ? 'Sharing…' : 'Share to Semble'}</button
+              title={ends ? 'Private to this canvas. Click to publish it on Semble.' : 'Private. Semble can link web pages, Bluesky posts and Semble cards, not notes or highlights.'}
+              aria-label="Private"
+              onclick={() => (confirmVis = confirmVis ? null : { id: edge.id, publish: true })}><Icon name="lock" size={13} /></button
             >
           {/if}
-          {#if share?.state === 'error'}<span class="share-error" title={share.message}><Icon name="alert" size={14} /> Couldn't reach Semble</span>{/if}
-          <span class="grow"></span>
-          <button class="icon-btn small danger" onclick={() => { removeEdge(edge.id); selectedEdge = null; }} title={edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'} aria-label="Remove connection"><Icon name="trash" size={15} /></button>
+          <button
+            class="corner trash"
+            onclick={() => {
+              removeEdge(edge.id);
+              selectedEdge = null;
+            }}
+            title={edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'}
+            aria-label="Remove connection"><Icon name="trash" size={13} /></button
+          >
+          {#if confirmVis?.id === edge.id}
+            <div class="vis-confirm" role="dialog" aria-label={confirmVis.publish ? 'Publish' : 'Make private'}>
+              {#if !confirmVis.publish}
+                <p>Take this connection off Semble? It stays on this canvas.</p>
+                <div class="row">
+                  <button class="icon-btn small" onclick={() => (confirmVis = null)}>Cancel</button>
+                  <button class="icon-btn small primary" disabled={!edge.semble || share?.state === 'busy'} onclick={() => { confirmVis = null; unshareEdge(edge.id); }}><Icon name="lock" size={13} /> Make private</button>
+                </div>
+              {:else}
+                <p>Publish this connection on Semble? Anyone will be able to see it.</p>
+                <div class="row">
+                  <button class="icon-btn small" onclick={() => (confirmVis = null)}>Cancel</button>
+                  <button class="icon-btn small primary" disabled={!!edge.semble || !ends || share?.state === 'busy' || auth.current.status !== 'signedIn'} onclick={() => { confirmVis = null; shareEdge(edge.id); }}><Icon name="globe" size={13} /> Publish</button>
+                </div>
+              {/if}
+            </div>
+          {/if}
         </div>
+        {#if share?.state === 'busy'}<span class="inline-status">Updating Semble…</span>{/if}
+        {#if share?.state === 'error'}<span class="inline-status share-error" title={share.message}><Icon name="alert" size={13} /> Couldn't reach Semble</span>{/if}
       </div>
     {/if}
   {/if}
@@ -1296,6 +1353,13 @@
   .edges line {
     stroke: currentColor;
     stroke-width: 2;
+  }
+  /* Presses on the drawn line go to the wider hit line under it. */
+  .edges line:not(.hit) {
+    pointer-events: none;
+  }
+  .edges line.hit:focus {
+    outline: none;
   }
   .edges line.hit {
     stroke: transparent;
@@ -1547,92 +1611,128 @@
     background: var(--line);
     margin: 0 4px;
   }
-  .edge-panel {
+  .edge-inline {
     position: absolute;
     z-index: 12;
-    transform: translateX(-50%);
-    width: 340px;
-    max-width: calc(100vw - 24px);
-    padding: 10px;
+    transform: translate(-50%, -50%);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    background: rgb(255 255 255 / 0.97);
-    border-radius: 14px;
-    box-shadow: var(--shadow-lg);
-  }
-  .edge-head {
-    display: flex;
+    align-items: center;
     gap: 6px;
   }
-  .label-btn {
-    flex: none;
-    display: inline-flex;
+  /* The connection's own box (as drawn on its arrow), editable while selected. */
+  .edge-box {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 4px;
-    max-width: 45%;
-    height: 34px;
-    padding: 0 11px;
-    border: 1px dashed var(--line-strong);
-    border-radius: 9px;
-    background: none;
-    color: var(--muted);
-    font-size: 12.5px;
-    cursor: pointer;
-    white-space: nowrap;
+    gap: 2px;
+    width: 236px;
+    padding: 6px 12px 8px;
+    border: 1px solid var(--c);
+    border-radius: 12px;
+    background: var(--paper);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent), var(--shadow);
   }
-  .label-btn:hover {
-    background: var(--hover);
-    color: var(--ink);
-  }
-  .label-btn.on {
-    border-style: solid;
-    border-color: var(--line-strong);
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .label-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .edge-note {
+  .box-note {
+    width: 100%;
     font: inherit;
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--ink-soft);
     resize: none;
     field-sizing: content;
-    min-height: 52px;
-    max-height: 160px;
-    padding: 8px 10px;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    background: var(--hover);
-    color: var(--ink);
+    min-height: 1.4em;
+    max-height: 140px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
   }
-  @supports not (field-sizing: content) {
-    .edge-note {
-      resize: vertical;
-    }
-  }
-  .edge-note::placeholder {
+  .box-note::placeholder {
     color: var(--muted);
   }
-  .edge-note:focus {
+  .box-note:hover {
+    background: var(--hover);
+  }
+  .box-note:focus {
     outline: none;
+    background: var(--hover);
+  }
+  .corner {
+    position: absolute;
+    top: -9px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
     background: var(--paper);
+    color: var(--muted);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+  }
+  .corner:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: var(--ink-soft);
+  }
+  .corner:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  .corner.vis {
+    left: -9px;
+  }
+  .corner.vis.public {
+    color: var(--accent-ink);
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    background: var(--accent-soft);
   }
-  .edge-actions {
+  .corner.trash {
+    right: -9px;
+  }
+  .corner.trash:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  .vis-confirm {
+    position: absolute;
+    z-index: 6;
+    top: 18px;
+    left: -12px;
+    width: 236px;
+    padding: 10px 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    box-shadow: var(--shadow-lg);
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+  .vis-confirm p {
+    margin: 0 0 8px;
+    line-height: 1.4;
+  }
+  .vis-confirm .row {
     display: flex;
-    align-items: center;
+    justify-content: flex-end;
     gap: 4px;
-    padding-top: 6px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
   }
-  .edge-actions .grow {
-    flex: 1;
+  .icon-btn.primary {
+    background: var(--accent);
+    color: white;
+  }
+  .icon-btn.primary:hover {
+    background: var(--accent-ink);
+    color: white;
+  }
+  @supports not (field-sizing: content) {
+    .box-note {
+      resize: vertical;
+    }
   }
   .icon-btn.small {
     height: 28px;
@@ -1643,18 +1743,18 @@
   .icon-btn.danger:hover {
     color: var(--danger);
   }
-  .edge-actions .shared,
-  .edge-actions .share-error {
+  .inline-status {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 0 4px;
+    padding: 2px 8px;
+    border-radius: 8px;
+    background: var(--paper);
+    box-shadow: var(--shadow-sm);
+    font-size: 11.5px;
+    color: var(--muted);
   }
-  .edge-actions .shared {
-    color: var(--ok);
-    font-weight: 500;
-  }
-  .edge-actions .share-error {
+  .inline-status.share-error {
     color: var(--danger);
   }
   .edge-tag {
