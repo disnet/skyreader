@@ -18,6 +18,8 @@
   import { ui } from '../lib/ui.svelte';
   import { reducedMotion, view } from '../lib/canvas/view.svelte';
   import { stepFrom } from '../lib/canvas/history.svelte';
+  import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
+  import { backOut, cubicIn, cubicOut } from 'svelte/easing';
 
   let { node }: { node: CanvasNode } = $props();
 
@@ -244,11 +246,36 @@
   };
   /** Keys pressed on the notes' buttons (Delete, Enter, G…) aren't the canvas's. */
   const keepKeys = (e: KeyboardEvent) => e.stopPropagation();
+
+  /**
+   * Showing: the stack unfolds out of the tab, from the card's top-left
+   * corner. Hiding plays it backwards, and the tab slides back out from
+   * behind the card as the stack goes.
+   */
+  function unfold(_el: Element, { out = false } = {}) {
+    if (reducedMotion()) return { duration: 0 };
+    return {
+      duration: out ? 160 : 260,
+      easing: out ? cubicIn : backOut,
+      css: (t: number) =>
+        `opacity: ${Math.min(1, t * 2.5)}; transform-origin: 100% 0; transform: translate(${(1 - t) * 18}px, ${(1 - t) * 8}px) scale(${0.55 + 0.45 * t});`,
+    };
+  }
+  function slideTab(_el: Element) {
+    if (reducedMotion()) return { duration: 0 };
+    return {
+      delay: 90,
+      duration: 200,
+      easing: cubicOut,
+      css: (t: number) => `transform: translateX(${(1 - t) * 14}px) rotate(-2deg);`,
+    };
+  }
 </script>
 
 {#if !open}
   <button
     class="att-tab"
+    in:slideTab
     class:empty={!notes.length}
     class:all-resolved={!active && !!resolvedCount}
     title={active ? 'Show attached notes' : resolvedCount ? 'Show resolved notes' : 'Attach a note'}
@@ -275,7 +302,7 @@
   </button>
 {:else}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="att-panel" bind:this={panel} onpointerdown={keepPress} onkeydown={keepKeys} ondblclick={stop} role="list" aria-label="Attached notes">
+  <div class="att-panel" in:unfold out:unfold={{ out: true }} bind:this={panel} onpointerdown={keepPress} onkeydown={keepKeys} ondblclick={stop} role="list" aria-label="Attached notes">
     <button
       class="att-hide"
       onclick={() => {
@@ -322,15 +349,33 @@
             onkeydown={(e) => onEditKey(e, a.id, i)}
           ></textarea>
         {:else}
-          <button
-            class="att-text"
+          <!-- Its Markdown, built as plain DOM (renderBlocks), never parsed as HTML, as in note
+               cards. A press on a link follows it rather than starting a drag or an edit. -->
+          {@const blocks = fromMarkdown(a.text, { note: true })}
+          <div
+            class="att-text md"
+            role="button"
+            tabindex="0"
             title="Click to edit, or drag to move"
-            onpointerdown={(e) => onNoteDown(e, a.id)}
-            onclick={() => {
-              if (dragged) dragged = false;
-              else ui.editingNote = a.id;
+            onpointerdown={(e) => {
+              if (e.button === 0 && (e.target as Element).closest?.('a')) return e.stopPropagation();
+              onNoteDown(e, a.id);
             }}
-          >{a.text || 'Write a note'}</button>
+            onclick={(e) => {
+              const onLink = !!(e.target as Element).closest?.('a');
+              // The second click of a double-click doesn't open the link again.
+              if (onLink && e.detail > 1) e.preventDefault();
+              if (dragged) dragged = false;
+              else if (!onLink) ui.editingNote = a.id;
+            }}
+            onkeydown={(e) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                ui.editingNote = a.id;
+              }
+            }}
+            {@attach (el) => el.replaceChildren(blocks.length ? renderBlocks(blocks) : document.createTextNode(a.text || 'Write a note'))}
+          ></div>
         {/if}
       </div>
     {/each}
@@ -574,6 +619,8 @@
   .att-text {
     cursor: grab;
     touch-action: none;
+    user-select: none;
+    outline-offset: -2px;
   }
   .att-edit {
     resize: none;

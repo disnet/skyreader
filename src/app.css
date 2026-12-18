@@ -133,3 +133,79 @@ kbd {
   color: var(--muted);
   padding: 6px 9px 4px;
 }
+
+/* Markdown in note cards and attached notes (built by renderBlocks). */
+.md {
+  overflow-wrap: anywhere;
+}
+.md :is(p, ul, ol, blockquote, pre, table, figure, hr, aside, .bookmark) {
+  margin: 0 0 0.5em;
+}
+.md :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.6em 0 0.3em;
+  line-height: 1.2;
+}
+.md h1 {
+  font-size: 1.4em;
+}
+.md h2 {
+  font-size: 1.2em;
+}
+.md :is(h3, h4, h5, h6) {
+  font-size: 1em;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.md li.task {
+  list-style: none;
+  margin-left: -1.3em;
+}
+.md blockquote {
+  margin-left: 0;
+  padding-left: 10px;
+  border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+.md code {
+  font-size: 0.88em;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.md pre {
+  white-space: pre-wrap;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.md pre code {
+  padding: 0;
+  background: none;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+.md table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.md :is(td, th) {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding: 2px 6px;
+}
+.md a {
+  color: var(--accent);
+  cursor: pointer;
+}
+.md .bookmark {
+  display: block;
+}
