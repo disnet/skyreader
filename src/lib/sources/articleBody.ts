@@ -24,6 +24,13 @@ export interface Span {
   strike?: boolean;
   mark?: boolean;
   href?: string;
+  /** In a note: a mention of a card or record (see isMentionHref), followed in the app rather than opened. */
+  mention?: string;
+}
+
+/** A note's mention target: a record (`at://…`, `at:space/…`) or a card on the same canvas (`#card-<id>`). */
+export function isMentionHref(href: string): boolean {
+  return /^at:(\/\/|space\/)\S+$/.test(href) || /^#card-[\w-]+$/.test(href);
 }
 
 export type Block =
@@ -433,9 +440,12 @@ function mdInline(tokens: Token[] | undefined, style: Omit<Span, 'text'> = {}, o
       case 'codespan':
         out.push({ ...style, code: true, text: (tok as Tokens.Codespan).text });
         break;
-      case 'link':
-        mdInline((tok as Tokens.Link).tokens, { ...style, href: safeHref((tok as Tokens.Link).href) }, out, lit);
+      case 'link': {
+        const href = (tok as Tokens.Link).href;
+        if (lit && isMentionHref(href)) mdInline((tok as Tokens.Link).tokens, { ...style, mention: href }, out, lit);
+        else mdInline((tok as Tokens.Link).tokens, { ...style, href: safeHref(href) }, out, lit);
         break;
+      }
       case 'image':
         // Inline images become their alt text; block-level ones are pulled out in mdBlocks.
         if ((tok as Tokens.Image).text) out.push({ ...style, text: (tok as Tokens.Image).text });
@@ -469,7 +479,7 @@ const ENTITIES: Record<string, string> = {
   lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', middot: '·', bull: '•', times: '×',
 };
 
-function decodeEntities(t: string) {
+export function decodeEntities(t: string) {
   return t.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]+);/gi, (m, e: string) => {
     if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? m;
     const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
@@ -769,7 +779,14 @@ function spansInto(el: Node, spans: Span[], doc: Document) {
     if (sp.underline) wrap('u');
     if (sp.strike) wrap('s');
     if (sp.mark) wrap('mark');
-    if (sp.href) {
+    if (sp.mention) {
+      // No href: the note follows it (to the card, or puts it on the canvas).
+      const a = doc.createElement('a');
+      a.className = 'mention';
+      a.dataset.mention = sp.mention;
+      a.appendChild(node);
+      node = a;
+    } else if (sp.href) {
       const a = doc.createElement('a');
       a.href = sp.href;
       a.target = '_blank';

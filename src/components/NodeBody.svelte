@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CanvasNode } from '../lib/canvas/model';
-  import { CANVAS_REF, GROUP, isRef, LINK, NOTE, RECORD_REF } from '../lib/canvas/model';
+  import { CANVAS_REF, GROUP, isRef, LINK, NOTE, NOTE_TEXT_MAX, RECORD_REF } from '../lib/canvas/model';
   import { recordBrowserUrl, recordGlance } from '../lib/sources/generic';
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
@@ -19,6 +19,8 @@
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
   import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
+  import NoteEditor from './NoteEditor.svelte';
+  import { decorateMentions, openMention } from '../lib/notes/mentions';
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
@@ -96,16 +98,11 @@
         )
       : [],
   );
-  let textarea: HTMLTextAreaElement | undefined = $state();
   let saveEl: HTMLElement | undefined = $state();
   let labelInput: HTMLInputElement | undefined = $state();
   let fulltext: HTMLDivElement | undefined = $state();
 
   $effect(() => {
-    if (editing && textarea) {
-      textarea.focus();
-      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-    }
     if (editing && labelInput) {
       labelInput.focus();
       labelInput.select();
@@ -264,18 +261,16 @@
 
 {#if node.content.$type === NOTE}
   {#if editing}
-    <textarea
-      bind:this={textarea}
-      class="note-edit"
-      value={node.content.text}
-      oninput={(e) => updateNode(node.id, { content: { ...node.content, text: e.currentTarget.value } as typeof node.content })}
+    <NoteEditor
+      class="note-card-editor"
+      text={node.content.text}
+      nodeId={node.id}
+      placeholder="Write, or type @ to mention a card"
+      label="Note"
+      maxLength={NOTE_TEXT_MAX}
+      onchange={(text) => updateNode(node.id, { content: { ...node.content, text } as typeof node.content })}
       onblur={() => (editing = false)}
-      onkeydown={(e) => {
-        if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur();
-        e.stopPropagation();
-      }}
-      onpointerdown={(e) => e.stopPropagation()}
-    ></textarea>
+    />
   {:else}
     <!-- A note that is only an address stays plain: it's offered as a link card instead. -->
     {@const blocks = isLinkLike(node.content.text) ? [] : fromMarkdown(node.content.text, { note: true })}
@@ -291,9 +286,14 @@
           if (e.button === 0 && (e.target as Element).closest?.('a')) e.stopPropagation();
         }}
         onclick={(e) => {
-          if (e.detail > 1 && (e.target as Element).closest?.('a')) e.preventDefault();
+          const a = (e.target as Element).closest?.('a');
+          if (e.detail > 1 && a) e.preventDefault();
+          else if (a instanceof HTMLElement && a.dataset.mention) openMention(a.dataset.mention, node.id);
         }}
-        {@attach (el) => el.replaceChildren(renderBlocks(blocks))}
+        {@attach (el) => {
+          el.replaceChildren(renderBlocks(blocks));
+          decorateMentions(el);
+        }}
       ></div>
     {:else}
       <div class="note">{node.content.text || 'Double-click to write'}</div>
@@ -681,18 +681,16 @@
   .to-card:hover {
     color: var(--accent);
   }
-  .note-edit {
-    width: 100%;
+  :global(.note-card-editor) {
     height: 100%;
+    overflow-y: auto;
+  }
+  :global(.note-card-editor .note-editor) {
+    min-height: 100%;
     box-sizing: border-box;
-    border: 0;
-    resize: none;
     padding: 12px 14px;
-    font: inherit;
     font-size: 15px;
     line-height: 1.35;
-    background: transparent;
-    outline: none;
   }
   .text {
     margin: 6px 0;

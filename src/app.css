@@ -209,3 +209,103 @@ kbd {
 .md .bookmark {
   display: block;
 }
+/* A mention of a card or record, in a note's view and in its editor. */
+.md .mention {
+  display: inline;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  text-decoration: none;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.md .mention-icon {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.25em;
+  vertical-align: -0.08em;
+  opacity: 0.75;
+}
+
+/* The note editor (ProseMirror): the same look as the note's view. */
+.ProseMirror {
+  position: relative;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+  outline: none;
+}
+.ProseMirror pre {
+  white-space: pre-wrap;
+}
+.ProseMirror li {
+  position: relative;
+}
+.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+.ProseMirror [draggable][contenteditable='false'] {
+  user-select: text;
+}
+.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+li.ProseMirror-selectednode {
+  outline: none;
+}
+li.ProseMirror-selectednode::after {
+  content: '';
+  position: absolute;
+  inset: -2px -2px -2px -32px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+.ProseMirror-gapcursor {
+  display: none;
+}
+.note-editor p.empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.note-editor li.task {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.note-editor li.task > input {
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+.note-editor li.task > .task-body {
+  flex: 1;
+  min-width: 0;
+}
+.note-editor li.task[data-checked='true'] > .task-body,
+.note-editor li.task:has(> input:checked) > .task-body {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.note-editor .md-raw {
+  margin: 0 0 0.5em;
+  padding: 4px 6px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.note-editor .mention.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}

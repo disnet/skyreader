@@ -6,11 +6,8 @@
   import type { CanvasNode } from '../lib/canvas/model';
   import { board, createCanvas, openCanvas } from '../lib/canvas/store.svelte';
   import { fitTo, focusOn } from '../lib/canvas/view.svelte';
-  import { ensureLoaded, library } from '../lib/library.svelte';
-  import { bookLine } from '../lib/sources/bookhive';
-  import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
-  import { withoutCopies } from '../lib/sources/articleHighlights';
-  import { eventWhen } from '../lib/sources/events';
+  import { library } from '../lib/library.svelte';
+  import { ensureSearchable, libraryEntries, matchScore } from '../lib/libraryItems';
   import { focusCanvas, newNoteAtCenter, setLibraryOpen, ui } from '../lib/ui.svelte';
 
   type Item = {
@@ -35,14 +32,7 @@
   // Opening search fetches the sources that haven't loaded yet, so they're searchable.
   $effect(() => {
     if (!me) return;
-    ensureLoaded('bluesky');
-    ensureLoaded('semble');
-    ensureLoaded('skyreader');
-    ensureLoaded('margin');
-    ensureLoaded('events');
-    ensureLoaded('articles');
-    ensureLoaded('books');
-    ensureLoaded('popfeed');
+    ensureSearchable();
   });
 
   $effect(() => {
@@ -115,170 +105,17 @@
     }),
   );
 
-  const fromLibrary = $derived.by((): Item[] => {
-    const all: (Item & { uri: string })[] = [];
-    const g = 'Add from your library';
-    for (const p of library.posts) {
-      all.push({
-        key: `p:${p.uri}`,
-        uri: p.uri,
-        group: g,
-        icon: 'bluesky',
-        title: p.text || p.external?.title || '(no text)',
-        sub: 'Your Bluesky post',
-        terms: p.external?.title,
-        run: () => add({ kind: 'record', uri: p.uri, cid: p.cid }),
-      });
-    }
-    const semble = library.semble;
-    if (semble) {
-      for (const c of semble.collections) {
-        all.push({
-          key: `sc:${c.uri}`,
-          uri: c.uri,
-          group: g,
-          icon: 'semble',
-          title: c.name,
-          sub: `Semble collection · ${c.cardUris.length} cards`,
-          terms: c.description,
-          run: () => add({ kind: 'collection', uri: c.uri, cid: c.cid, cardUris: c.cardUris }),
-        });
-      }
-      for (const [uri, card] of semble.cards) {
-        all.push({
-          key: `s:${uri}`,
-          uri,
-          group: g,
-          icon: 'semble',
-          title: (card.kind === 'note' ? card.text : card.title) ?? 'Card',
-          sub: ['Semble card', card.site].filter(Boolean).join(' · '),
-          terms: card.description,
-          run: () => add({ kind: 'record', uri, cid: card.cid }),
-        });
-      }
-    }
-    const pf = library.popfeed;
-    if (pf) {
-      for (const l of pf.lists) {
-        all.push({
-          key: `pl:${l.uri}`,
-          uri: l.uri,
-          group: g,
-          icon: 'popfeed',
-          title: l.name,
-          sub: `Popfeed list · ${l.itemUris.length} items`,
-          terms: l.description,
-          run: () => add({ kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris }),
-        });
-      }
-      for (const w of [...pf.reviews, ...pf.items.values()]) {
-        all.push({
-          key: `pf:${w.uri}`,
-          uri: w.uri,
-          group: g,
-          icon: 'popfeed',
-          title: w.title,
-          sub: [w.kind === 'review' ? 'Popfeed review' : 'Popfeed', w.type, w.year].filter(Boolean).join(' · '),
-          terms: [w.credit, w.spoilers ? '' : w.text].filter(Boolean).join(' '),
-          run: () => add({ kind: 'record', uri: w.uri, cid: w.cid }),
-        });
-      }
-    }
-    for (const s of library.saves) {
-      all.push({
-        key: `sv:${s.uri}`,
-        uri: s.uri,
-        group: g,
-        icon: 'skyreader',
-        title: s.value.title || s.value.url || 'Untitled',
-        sub: ['Skyreader save', s.value.domain].filter(Boolean).join(' · '),
-        terms: [s.value.author, s.value.url].filter(Boolean).join(' '),
-        run: () => add({ kind: 'space', uri: s.uri }),
-      });
-    }
-    for (const h of library.highlights) {
-      all.push({
-        key: `h:${h.uri}`,
-        uri: h.uri,
-        group: g,
-        icon: 'highlight',
-        title: highlightPassage(h.value),
-        sub: ['Highlight', h.value.target?.title].filter(Boolean).join(' · '),
-        terms: highlightComment(h.value),
-        run: () => add({ kind: 'space', uri: h.uri }),
-      });
-    }
-    const sky = library.highlights.map((h) => ({ uri: h.uri, note: h.value }));
-    for (const m of withoutCopies(library.margin, sky)) {
-      all.push({
-        key: `m:${m.uri}`,
-        uri: m.uri,
-        group: g,
-        icon: 'highlight',
-        title: highlightPassage(m.note),
-        sub: ['Margin highlight', m.note.target?.title].filter(Boolean).join(' · '),
-        terms: highlightComment(m.note),
-        run: () => add({ kind: 'record', uri: m.uri }),
-      });
-    }
-    for (const e of library.events) {
-      all.push({
-        key: `ev:${e.uri}`,
-        uri: e.uri,
-        group: g,
-        icon: 'calendar',
-        title: e.event.name,
-        sub: ['Event', eventWhen(e.event)].join(' · '),
-        terms: [e.event.description, ...e.event.places].filter(Boolean).join(' '),
-        run: () => add({ kind: 'record', uri: e.uri, cid: e.cid }),
-      });
-    }
-    for (const a of library.articles) {
-      all.push({
-        key: `a:${a.uri}`,
-        uri: a.uri,
-        group: g,
-        icon: 'article',
-        title: a.title,
-        sub: ['Your article', a.site].filter(Boolean).join(' · '),
-        terms: a.description,
-        run: () => add({ kind: 'record', uri: a.uri, cid: a.cid }),
-      });
-    }
-    for (const b of library.books ?? []) {
-      all.push({
-        key: `b:${b.uri}`,
-        uri: b.uri,
-        group: g,
-        icon: 'book',
-        title: b.title,
-        sub: ['Bookhive', bookLine(b)].filter(Boolean).join(' · '),
-        terms: b.review,
-        run: () => add({ kind: 'record', uri: b.uri, cid: b.cid }),
-      });
-    }
-    // Things already placed show under "On this canvas" instead.
-    return all.filter((item) => !onCanvas(item.uri));
-  });
-
-  /** Every word must appear somewhere; earlier and title matches rank higher. */
-  function score(item: Item, words: string[]): number {
-    const title = item.title.toLowerCase();
-    const all = `${title} ${item.sub ?? ''} ${item.terms ?? ''}`.toLowerCase();
-    let s = 0;
-    for (const w of words) {
-      const i = all.indexOf(w);
-      if (i < 0) return -1;
-      const t = title.indexOf(w);
-      s += t === 0 ? 30 : t > 0 && /\W/.test(title[t - 1]) ? 20 : t >= 0 ? 10 : 2;
-    }
-    return s;
-  }
+  const fromLibrary = $derived(
+    libraryEntries()
+      // Things already placed show under "On this canvas" instead.
+      .filter((e) => !onCanvas(e.uri))
+      .map((e): Item => ({ ...e, group: 'Add from your library', run: () => add(e.payload) })),
+  );
 
   function top(items: Item[], words: string[], n: number) {
     if (!words.length) return items.slice(0, n);
     return items
-      .map((item) => ({ item, s: score(item, words) }))
+      .map((item) => ({ item, s: matchScore(item, words) }))
       .filter((x) => x.s >= 0)
       .sort((a, b) => b.s - a.s)
       .slice(0, n)

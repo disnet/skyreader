@@ -41,6 +41,8 @@
     hide: 'M3 12s3.5-6 9-6c1.6 0 3 .5 4.2 1.2 M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.2-1.2 M9.9 14.1a3 3 0 0 1 4.2-4.2 M4 20L20 4',
   } as const;
   export type IconName = keyof typeof PATHS;
+  /** The same icons for DOM built outside Svelte (mention chips). */
+  export const ICON_PATHS: Record<IconName, string> = PATHS;
 </script>
 
 <script lang="ts">

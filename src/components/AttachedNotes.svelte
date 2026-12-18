@@ -19,7 +19,11 @@
   import { reducedMotion, view } from '../lib/canvas/view.svelte';
   import { stepFrom } from '../lib/canvas/history.svelte';
   import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
+  import NoteEditor from './NoteEditor.svelte';
+  import { refocus } from '../lib/notes/refocus';
+  import { decorateMentions, openMention } from '../lib/notes/mentions';
   import { backOut, cubicIn, cubicOut } from 'svelte/easing';
+  import { untrack } from 'svelte';
 
   let { node }: { node: CanvasNode } = $props();
 
@@ -79,25 +83,13 @@
     else placeAttachedNote(node.id, id, { after: others[others.length - 1].id });
   }
 
-  /** Grow a note's field with its text. */
-  function autosize(el: HTMLTextAreaElement) {
-    const id = el.closest<HTMLElement>('[data-att]')?.dataset.att;
-    if (id && !startText.has(id)) startText.set(id, el.value);
-    const fit = () => {
-      el.style.height = 'auto';
-      el.style.height = `${el.scrollHeight}px`;
-    };
-    fit();
-    el.addEventListener('input', fit);
-    const frame = requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      el.removeEventListener('input', fit);
-    };
-  }
+  // Remember what a note said when its writing began.
+  $effect(() => {
+    const id = ui.editingNote;
+    if (!id || startText.has(id)) return;
+    const a = untrack(() => node.notes?.find((x) => x.id === id));
+    if (a) startText.set(id, a.text);
+  });
 
   /** Set while a note being written moves in the stack: moving it can blur it, which isn't the writer leaving. */
   let moving = false;
@@ -121,26 +113,19 @@
     );
   }
 
-  function onEditKey(e: KeyboardEvent, id: string, index: number) {
-    e.stopPropagation();
-    const el = e.currentTarget as HTMLTextAreaElement;
-    if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
-      e.preventDefault();
-      el.blur();
-    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      // Move the note up or down the stack, keeping the cursor where it was.
-      e.preventDefault();
-      const caret = [el.selectionStart, el.selectionEnd] as const;
+  function onEditKey(e: KeyboardEvent, id: string, index: number): boolean {
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      // Move the note up or down the stack; the editor keeps its cursor.
       moving = true;
       placeAt(id, index + (e.key === 'ArrowUp' ? -1 : 1));
       requestAnimationFrame(() => {
         moving = false;
         ui.editingNote = id;
-        const moved = panel?.querySelector<HTMLTextAreaElement>(`[data-att="${id}"] textarea`);
-        moved?.focus();
-        moved?.setSelectionRange(...caret);
+        refocus(panel?.querySelector(`[data-att="${id}"]`));
       });
+      return true;
     }
+    return false;
   }
 
   /**
@@ -207,7 +192,7 @@
         moving = false;
         if (writing) {
           ui.editingNote = writing;
-          panel?.querySelector<HTMLTextAreaElement>(`[data-att="${writing}"] textarea`)?.focus();
+          refocus(panel?.querySelector(`[data-att="${writing}"]`));
         }
       });
       if (reducedMotion()) return;
@@ -336,18 +321,17 @@
           >
         {/if}
         {#if ui.editingNote === a.id}
-          <textarea
+          <NoteEditor
             class="att-edit"
-            rows="1"
-            value={a.text}
-            maxlength={ATTACHED_TEXT_MAX}
-            placeholder="Write a note (clear it to remove)"
-            aria-label="Attached note"
-            {@attach autosize}
-            oninput={(e) => updateAttachedNote(node.id, a.id, e.currentTarget.value)}
-            onblur={(e) => finish(a.id, e.currentTarget.value)}
+            text={a.text}
+            nodeId={node.id}
+            placeholder="Write a note, @ to mention (clear it to remove)"
+            label="Attached note"
+            maxLength={ATTACHED_TEXT_MAX}
+            onchange={(text) => updateAttachedNote(node.id, a.id, text)}
+            onblur={(text) => finish(a.id, text)}
             onkeydown={(e) => onEditKey(e, a.id, i)}
-          ></textarea>
+          />
         {:else}
           <!-- Its Markdown, built as plain DOM (renderBlocks), never parsed as HTML, as in note
                cards. A press on a link follows it rather than starting a drag or an edit. -->
@@ -362,9 +346,11 @@
               onNoteDown(e, a.id);
             }}
             onclick={(e) => {
-              const onLink = !!(e.target as Element).closest?.('a');
+              const link = (e.target as Element).closest?.('a');
+              const onLink = !!link;
               // The second click of a double-click doesn't open the link again.
               if (onLink && e.detail > 1) e.preventDefault();
+              else if (link instanceof HTMLElement && link.dataset.mention) openMention(link.dataset.mention, node.id);
               if (dragged) dragged = false;
               else if (!onLink) ui.editingNote = a.id;
             }}
@@ -374,7 +360,10 @@
                 ui.editingNote = a.id;
               }
             }}
-            {@attach (el) => el.replaceChildren(blocks.length ? renderBlocks(blocks) : document.createTextNode(a.text || 'Write a note'))}
+            {@attach (el) => {
+              el.replaceChildren(blocks.length ? renderBlocks(blocks) : document.createTextNode(a.text || 'Write a note'));
+              decorateMentions(el);
+            }}
           ></div>
         {/if}
       </div>
@@ -601,7 +590,7 @@
     color: var(--muted);
   }
   .att-text,
-  .att-edit {
+  .att :global(.att-edit .note-editor) {
     display: block;
     width: 100%;
     box-sizing: border-box;
@@ -622,10 +611,8 @@
     user-select: none;
     outline-offset: -2px;
   }
-  .att-edit {
-    resize: none;
-    outline: none;
-    overflow: hidden;
+  .att :global(.att-edit .note-editor) {
+    white-space: break-spaces;
   }
   .att-foot {
     display: flex;

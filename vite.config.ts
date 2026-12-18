@@ -1,4 +1,5 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -29,6 +30,8 @@ function pagesFunctionsInDev(): Plugin {
 // Function, functions/client-metadata.json.ts, from each request's origin.
 export default defineConfig({
   plugins: [svelte(), pagesFunctionsInDev()],
+  // prosemirror-markdown's serializer is used without its markdown-it parser (see the stub).
+  resolve: { alias: { 'markdown-it': fileURLToPath(new URL('./src/lib/notes/noMarkdownIt.ts', import.meta.url)) } },
   // The loopback OAuth client must be served from 127.0.0.1, not localhost.
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },

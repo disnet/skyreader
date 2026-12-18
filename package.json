@@ -24,6 +24,15 @@
   "dependencies": {
     "@atproto/common-web": "^0.5.22",
     "@atproto/oauth-client-browser": "^0.6.0",
-    "marked": "^18.4.2"
+    "marked": "^18.4.2",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-inputrules": "^1.7.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-markdown": "^1.14.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.44.4"
   }
 }
