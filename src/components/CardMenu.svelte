@@ -8,12 +8,14 @@
   import { COLORS, SWATCH } from '../lib/canvas/colors';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import PresetPicker from './PresetPicker.svelte';
+  import { nodeUrl } from '../lib/canvas/sembleLinks.svelte';
 
   let {
     x,
     y,
     onclose,
     onconnect,
+    onsemble,
     oncantopen,
   }: {
     /** Where it was asked for, in viewport pixels. */
@@ -22,6 +24,8 @@
     onclose: () => void;
     /** Start connecting from this card, as a click on its dot does. */
     onconnect: (id: string) => void;
+    /** Show this card's connections on Semble beside it. */
+    onsemble: (id: string) => void;
     oncantopen: (err: unknown) => void;
   } = $props();
 
@@ -186,6 +190,11 @@
     <button role="menuitem" class="menu-item" onclick={run(() => onconnect(id))}>
       <Icon name="link" size={15} /><span class="grow">Connect to…</span>
     </button>
+    {#if !isFrame(single) && nodeUrl(single)}
+      <button role="menuitem" class="menu-item" onclick={run(() => onsemble(id))}>
+        <Icon name="semble" size={15} /><span class="grow">Connections on Semble</span>
+      </button>
+    {/if}
   {/if}
   {#if isGroup && single}
     {@const id = single.id}

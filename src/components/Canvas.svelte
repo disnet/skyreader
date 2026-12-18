@@ -5,6 +5,10 @@
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import NodeBody from './NodeBody.svelte';
+  import { SvelteSet } from 'svelte/reactivity';
+  import SembleConnections, { SEMBLE_DRAG } from './SembleConnections.svelte';
+  import { nodeUrl, pageConnections, placeConnection } from '../lib/canvas/sembleLinks.svelte';
+  import type { PageConnection } from '../lib/sources/sembleConnections';
   import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
   import { COLORS, SWATCH } from '../lib/canvas/colors';
   import { canvasTitle, enterCanvas, renameNested } from '../lib/canvas/nested.svelte';
@@ -48,6 +52,10 @@
   let rightCard: string | null = null;
   /** The card menu, open at this point in the viewport. It acts on the selection. */
   let menu = $state<{ x: number; y: number } | null>(null);
+  /** The card whose Semble connections are showing beside it. */
+  let sembleFor = $state<string | null>(null);
+  /** Pages whose Semble connections were asked for this session, so their count can show. */
+  const sembleAsked = new SvelteSet<string>();
   /** The frames dragged nodes would join if let go now. */
   let dropTargetIds = $state<Set<string>>(new Set());
 
@@ -548,6 +556,7 @@
     } else if (e.key === 'Escape') {
       board.selected = [];
       selectedEdge = null;
+      sembleFor = null;
     } else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && board.selected.length) {
       // The keyboard's way to the card menu: by the selection's top-left corner.
       const first = byId.get(board.selected[0]);
@@ -612,7 +621,7 @@
    */
   function accepts(e: DragEvent): boolean {
     const types = e.dataTransfer?.types ?? [];
-    if (types.includes(DRAG_TYPE)) return true;
+    if (types.includes(DRAG_TYPE) || types.includes(SEMBLE_DRAG)) return true;
     if (dragFromCanvas || intoTextField(e)) return false;
     return types.includes('text/uri-list') || types.includes('text/plain');
   }
@@ -632,6 +641,20 @@
     if (!accepts(e)) return;
     // Accepted on dragover, so the browser's own drop (opening a dropped file: or data: link) must not run.
     e.preventDefault();
+    const fromSemble = e.dataTransfer?.getData(SEMBLE_DRAG);
+    if (fromSemble) {
+      let dropped: { cardId?: string; connection?: PageConnection } | null = null;
+      try {
+        dropped = JSON.parse(fromSemble);
+      } catch {
+        return;
+      }
+      if (typeof dropped?.cardId !== 'string' || typeof dropped.connection?.other?.url !== 'string') return;
+      const p = local(e);
+      const w = toWorld(p.x, p.y);
+      void placeConnection(dropped.cardId, dropped.connection, { x: w.x - 40, y: w.y - 20 });
+      return;
+    }
     const raw = e.dataTransfer?.getData(DRAG_TYPE);
     if (!raw) {
       const link = e.dataTransfer && droppedLink(e.dataTransfer);
@@ -725,6 +748,23 @@
 
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
+  /** How many Semble connections a page has, once its panel has been opened (selecting or hovering a card sends nothing to Semble). */
+  function sembleCount(url: string): string | undefined {
+    if (!sembleAsked.has(url)) return undefined;
+    const r = pageConnections(url);
+    if (r.state !== 'ok' || !r.connections.length) return undefined;
+    return `${r.connections.length}${r.truncated ? '+' : ''}`;
+  }
+  const sembleNode = $derived(sembleFor ? byId.get(sembleFor) : undefined);
+  const sembleUrl = $derived(sembleNode ? nodeUrl(sembleNode) : undefined);
+  $effect(() => {
+    if (sembleUrl) sembleAsked.add(sembleUrl);
+  });
+  // Another canvas: the panel was about a card on the last one.
+  $effect(() => {
+    void board.rkey;
+    sembleFor = null;
+  });
   // A canvas card's name sits above it, so its toolbar goes above that.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
   const toolbarPos = $derived(
@@ -916,6 +956,23 @@
           onpointerdown={(e) => onConnectDown(e, n)}
         ></div>
         <div class="handle resize" role="presentation" onpointerdown={(e) => onResizeDown(e, n)}></div>
+        {#if !frame}
+          {@const pageUrl = nodeUrl(n)}
+          {#if pageUrl}
+            {@const count = sembleCount(pageUrl)}
+            <button
+              class="handle semble"
+              class:on={sembleFor === n.id}
+              class:counted={!!count}
+              title="Connections on Semble, by you and others"
+              aria-label="Connections on Semble"
+              aria-pressed={sembleFor === n.id}
+              onpointerdown={(e) => e.stopPropagation()}
+              ondblclick={(e) => e.stopPropagation()}
+              onclick={() => (sembleFor = sembleFor === n.id ? null : n.id)}><Icon name="semble" size={11} />{#if count}<span>{count}</span>{/if}</button
+            >
+          {/if}
+        {/if}
         {#if !frame}<AttachedNotes node={n} />{/if}
       </div>
     {/each}
@@ -1096,9 +1153,13 @@
     </div>
   {/if}
 
+  {#if sembleNode && sembleUrl}
+    <SembleConnections node={sembleNode} url={sembleUrl} onclose={() => (sembleFor = null)} />
+  {/if}
+
   {#if menu}
     {@const at = menu}
-    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} oncantopen={cantOpen} />
+    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onsemble={(id) => (sembleFor = id)} oncantopen={cantOpen} />
   {/if}
 
   {#if nodes.length === 0}
@@ -1383,6 +1444,38 @@
     border: 3px solid var(--paper);
     box-sizing: border-box;
     cursor: crosshair;
+  }
+  /* Under the connect dot: this card's connections on Semble. */
+  .handle.semble {
+    left: calc(100% - 11px);
+    top: calc(50% + 13px);
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid var(--line-strong);
+    border-radius: 11px;
+    background: var(--paper);
+    color: var(--ink-soft);
+    box-shadow: var(--shadow-sm);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .handle.semble:hover,
+  .handle.semble.on {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+  }
+  /* The open one stays out while its panel shows. */
+  .handle.semble.on {
+    opacity: 1;
   }
   .marquee {
     position: absolute;
