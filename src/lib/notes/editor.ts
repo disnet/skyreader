@@ -111,6 +111,8 @@ class TaskItemView implements NodeView {
     this.box.addEventListener('mousedown', (e) => e.preventDefault());
     this.box.addEventListener('click', (e) => {
       e.preventDefault();
+      // A note only being shown is read-only, its boxes too.
+      if (!view.editable) return;
       const pos = getPos();
       if (pos == null) return;
       view.dispatch(view.state.tr.setNodeAttribute(pos, 'checked', !this.node.attrs.checked));
@@ -248,6 +250,19 @@ export interface NoteEditorOptions {
   mention?: MentionHandlers;
   /** Keys for the page around the editor, before the editor's own (Alt+↑ moves an attached note). */
   onKey?(e: KeyboardEvent, view: EditorView): boolean;
+  /** Whether the text can be changed now; read-only (just showing the note) when false. Defaults to always. */
+  editable?(): boolean;
+}
+
+/** Each editor's Markdown as last saved, so a change from outside (undo) can replace the text. */
+const lastText = new WeakMap<EditorView, { text: string }>();
+
+/** Show different text, from outside the editor (undo, another device). It isn't reported back through onChange. */
+export function setNoteText(view: EditorView, text: string) {
+  const last = lastText.get(view);
+  if (!last || last.text === text) return;
+  last.text = text;
+  view.updateState(EditorState.create({ doc: parseNote(text), plugins: view.state.plugins }));
 }
 
 /** Pasted plain text is read as Markdown, so a pasted note keeps its formatting. */
@@ -271,7 +286,7 @@ const leave: Command = (_state, _dispatch, view) => {
 };
 
 export function createNoteEditor(place: HTMLElement, o: NoteEditorOptions): EditorView {
-  let last = o.text;
+  const saved = { text: o.text };
   const state = EditorState.create({
     doc: parseNote(o.text),
     plugins: [
@@ -289,13 +304,14 @@ export function createNoteEditor(place: HTMLElement, o: NoteEditorOptions): Edit
         filterTransaction(tr) {
           if (!o.maxLength || !tr.docChanged) return true;
           const text = serializeNote(tr.doc);
-          return text.length <= last.length || [...text].length <= o.maxLength;
+          return text.length <= saved.text.length || [...text].length <= o.maxLength;
         },
       }),
     ],
   });
   const view: EditorView = new EditorView(place, {
     state,
+    editable: o.editable,
     attributes: { class: 'md note-editor', spellcheck: 'true' },
     nodeViews: {
       list_item: (node, v, getPos) => new TaskItemView(node, v, getPos),
@@ -315,8 +331,8 @@ export function createNoteEditor(place: HTMLElement, o: NoteEditorOptions): Edit
       view.updateState(next);
       if (tr.docChanged) {
         const text = serializeNote(next.doc);
-        if (text !== last) {
-          last = text;
+        if (text !== saved.text) {
+          saved.text = text;
           o.onChange(text);
         }
       }
@@ -325,12 +341,13 @@ export function createNoteEditor(place: HTMLElement, o: NoteEditorOptions): Edit
       blur: (v, e) => {
         // Focus moving to a part of the editor (a task box) isn't leaving it.
         if (e.relatedTarget instanceof Node && v.dom.contains(e.relatedTarget)) return false;
-        o.onBlur?.(last);
+        o.onBlur?.(saved.text);
         return false;
       },
     },
   });
   editorViews.set(view.dom, view);
+  lastText.set(view, saved);
   return view;
 }
 

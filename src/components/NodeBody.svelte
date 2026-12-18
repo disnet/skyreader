@@ -18,9 +18,8 @@
   import { connectSkyreader } from '../lib/atproto/auth.svelte';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
-  import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
+  import { renderBlocks } from '../lib/sources/articleBody';
   import NoteEditor from './NoteEditor.svelte';
-  import { decorateMentions, openMention } from '../lib/notes/mentions';
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
@@ -260,45 +259,21 @@
 </script>
 
 {#if node.content.$type === NOTE}
-  {#if editing}
-    <NoteEditor
-      class="note-card-editor"
-      text={node.content.text}
-      nodeId={node.id}
-      placeholder="Write, or type @ to mention a card"
-      label="Note"
-      maxLength={NOTE_TEXT_MAX}
-      caretAt={() => takeCaret(node.id)}
-      onchange={(text) => updateNode(node.id, { content: { ...node.content, text } as typeof node.content })}
-      onblur={() => (editing = false)}
-    />
-  {:else}
-    <!-- A note that is only an address stays plain: it's offered as a link card instead. -->
-    {@const blocks = isLinkLike(node.content.text) ? [] : fromMarkdown(node.content.text, { note: true })}
-    {#if blocks.length}
-      <!-- The note's Markdown, built as plain DOM (renderBlocks), never parsed as HTML.
-           A left press on a link follows it instead of starting a drag (right presses still
-           open the menu or pan); the second click of a double-click edits the note
-           instead of opening the link again. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div
-        class="note md"
-        onpointerdown={(e) => {
-          if (e.button === 0 && (e.target as Element).closest?.('a')) e.stopPropagation();
-        }}
-        onclick={(e) => {
-          const a = (e.target as Element).closest?.('a');
-          if (e.detail > 1 && a) e.preventDefault();
-          else if (a instanceof HTMLElement && a.dataset.mention) openMention(a.dataset.mention, node.id);
-        }}
-        {@attach (el) => {
-          el.replaceChildren(renderBlocks(blocks));
-          decorateMentions(el);
-        }}
-      ></div>
-    {:else}
-      <div class="note">{node.content.text || 'Double-click to write'}</div>
-    {/if}
+  <!-- One view for showing and writing, so starting to write swaps nothing in. -->
+  <NoteEditor
+    class="note-card-editor"
+    text={node.content.text}
+    nodeId={node.id}
+    {editing}
+    plainLinks={isLinkLike(node.content.text)}
+    placeholder="Write, or type @ to mention a card"
+    label="Note"
+    maxLength={NOTE_TEXT_MAX}
+    caretAt={() => takeCaret(node.id)}
+    onchange={(text) => updateNode(node.id, { content: { ...node.content, text } as typeof node.content })}
+    onblur={() => (editing = false)}
+  />
+  {#if !editing}
     {#if isLinkLike(node.content.text)}
       <button
         class="to-card"
@@ -658,16 +633,8 @@
     font: inherit;
     text-decoration: underline;
   }
-  .note {
-    padding: 12px 14px;
-    white-space: pre-wrap;
-    font-size: 15px;
-    line-height: 1.35;
-    height: 100%;
-    box-sizing: border-box;
-  }
   /* On the one selected note, its text shows it's for writing: a click there puts the caret in. */
-  :global(.node.live) .note > :global(*) {
+  :global(.node.live .note-card-editor .note-editor > *) {
     cursor: text;
   }
   .to-card {

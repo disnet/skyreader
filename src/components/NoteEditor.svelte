@@ -11,6 +11,8 @@
   import { mentionCandidates, type MentionCandidate } from '../lib/notes/mentions';
   import { ensureSearchable } from '../lib/libraryItems';
   import { findNode } from '../lib/canvas/store.svelte';
+  import { openMention } from '../lib/notes/mentions';
+  import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
 
   let {
     text,
@@ -20,6 +22,8 @@
     maxLength,
     class: cls = '',
     caretAt,
+    editing = true,
+    plainLinks = false,
     onchange,
     onblur,
     onkeydown,
@@ -33,7 +37,14 @@
     maxLength?: number;
     class?: string;
     /** Where on screen to put the caret when the editor opens; the end of the text if left out. */
-    caretAt?: () => { x: number; y: number; scroll: number } | null;
+    caretAt?: () => { x: number; y: number } | null;
+    /**
+     * False shows the note read-only, in the same view, so starting to write
+     * swaps nothing in. Links open in a new tab and mentions go to their card.
+     */
+    editing?: boolean;
+    /** While showing, links don't open: a note that is only an address is held and dragged like any other. */
+    plainLinks?: boolean;
     onchange: (text: string) => void;
     onblur?: (text: string) => void;
     /** Keys for the note's surroundings, before the editor's own: true if taken. */
@@ -42,8 +53,10 @@
 
   let host: HTMLDivElement;
   let view: EditorView | undefined;
-  /** The editor's code, loaded the first time a note is edited. */
-  let ed: typeof import('../lib/notes/editor') | undefined;
+  /** The editor's code, loaded the first time a note is shown. Until then the plain text shows. */
+  let ed = $state<typeof import('../lib/notes/editor') | undefined>();
+  /** `editing`, for the editor's own checks (a plain read, outside Svelte's tracking). */
+  let writable = false;
 
   /** The `@` being typed, where it is on screen, and what it could mention. */
   let query = $state<MentionQuery | null>(null);
@@ -62,7 +75,7 @@
 
   onMount(() => {
     // Until the editor's code arrives, keys land here rather than on the canvas's shortcuts.
-    host.focus();
+    if (editing) host.focus();
     let gone = false;
     void import('../lib/notes/editor').then((m) => {
       if (!gone) start(m);
@@ -74,9 +87,10 @@
   });
 
   function start(m: typeof import('../lib/notes/editor')) {
-    ed = m;
+    writable = editing;
     view = m.createNoteEditor(host, {
       text,
+      editable: () => writable,
       placeholder,
       maxLength,
       onChange: (t) => onchange(t),
@@ -108,14 +122,50 @@
     if (label) view.dom.setAttribute('aria-label', label);
     view.dom.setAttribute('role', 'textbox');
     view.dom.setAttribute('aria-multiline', 'true');
+    ed = m;
+    if (editing) begin(m, view);
+  }
+
+  /** Start writing: the caret where the click that asked for it landed, or at the end. */
+  function begin(m: typeof import('../lib/notes/editor'), v: EditorView) {
     const point = caretAt?.();
     if (point) {
-      // The rendered note was scrolled; scroll the editor the same before reading the point.
-      host.scrollTop = point.scroll;
-      m.focusAt(view, point);
+      m.focusAt(v, point);
       openedAt = performance.now();
-    } else m.focusAtEnd(view);
+    } else m.focusAtEnd(v);
   }
+
+  // Switching between showing and writing.
+  $effect(() => {
+    const on = editing;
+    if (!ed || !view || writable === on) return;
+    writable = on;
+    view.setProps({ editable: () => writable });
+    if (on) begin(ed, view);
+    else query = null;
+  });
+
+  // Text changed from outside (undo) while only showing.
+  $effect(() => {
+    const t = text;
+    if (ed && view && !editing) ed.setNoteText(view, t);
+  });
+
+  /** While only showing: a link opens in a new tab, a mention goes to its card. */
+  function onShownClick(e: MouseEvent) {
+    if (editing || plainLinks) return;
+    const t = e.target as Element;
+    const mention = t.closest?.<HTMLElement>('.mention[data-mention]');
+    const a = t.closest?.<HTMLAnchorElement>('a[href]');
+    if (!mention && !a) return;
+    e.preventDefault();
+    // The second click of a double-click edits the note instead of opening it again.
+    if (e.detail > 1) return;
+    if (mention) openMention(mention.dataset.mention!, nodeId);
+    else if (a) window.open(a.href, '_blank', 'noreferrer');
+  }
+  /** Key presses that began while writing. */
+  const typedHere = new WeakSet<Event>();
   /** When the editor opened at a click, so the second click of a double-click keeps that caret rather than selecting a word. */
   let openedAt = -Infinity;
 
@@ -128,13 +178,36 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="note-editor-host {cls}" tabindex="-1" bind:this={host} onkeydown={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}
+<div
+  class="note-editor-host {cls}"
+  class:editing
+  tabindex="-1"
+  bind:this={host}
+  onkeydowncapture={(e) => editing && typedHere.add(e)}
+  onkeydown={(e) => {
+    // Keys typed while writing stay in the note, Escape included (which has ended writing by the time it gets here).
+    // While only showing (a focused link), the canvas's keys work.
+    if (typedHere.has(e)) e.stopPropagation();
+  }}
+  onpointerdown={(e) => {
+    // While writing the editor takes presses. While showing, a left press on a link or mention follows it rather than dragging the card.
+    if (editing || (e.button === 0 && !plainLinks && (e.target as Element).closest?.('a[href], .mention'))) e.stopPropagation();
+  }}
+  onclick={onShownClick}
   onmousedowncapture={(e) => {
-    if (e.detail >= 2 && performance.now() - openedAt < 600) {
+    // While showing, a press on a link or mention only follows it: the read-only view doesn't select it.
+    const follows = !editing && !plainLinks && !!(e.target as Element).closest?.('a[href], .mention');
+    if (follows || (e.detail >= 2 && performance.now() - openedAt < 600)) {
       e.preventDefault();
       e.stopPropagation();
     }
-  }}></div>
+  }}
+>
+  {#if !ed}
+    <!-- Until the editor's code arrives: the same Markdown, built as plain DOM, never parsed as HTML. -->
+    <div class="md note-editor" {@attach (el) => el.replaceChildren(renderBlocks(fromMarkdown(text, { note: true })))}></div>
+  {/if}
+</div>
 
 {#if query && options.length}
   <div
@@ -165,8 +238,12 @@
 {/if}
 
 <style>
-  .note-editor-host {
+  .note-editor-host.editing {
     cursor: text;
+  }
+  /* A shown note's task boxes are read-only; a press there holds the card like the rest of it. */
+  .note-editor-host:not(.editing) :global(input[type='checkbox']) {
+    pointer-events: none;
   }
   .mention-picker {
     position: fixed;

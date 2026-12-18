@@ -39,6 +39,8 @@
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
 
+  /** Text being written. A note shown read-only is contenteditable="false", which doesn't count. */
+  const EDITABLE = '[contenteditable]:not([contenteditable="false"])';
   let viewport: HTMLDivElement;
   let selectedEdge = $state<string | null>(null);
   let editingEdge = $state<string | null>(null);
@@ -73,7 +75,7 @@
         clickedId: string | null;
         additive: boolean;
         /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
-        textAt?: { x: number; y: number; scroll: number };
+        textAt?: { x: number; y: number };
       }
     | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
     | {
@@ -297,7 +299,7 @@
     const t = e.target as Element;
     // A frame below its title is open canvas, handled as before.
     if (isFrame(n) && !t.closest('.frame-title, .group-title')) return;
-    if (t.closest('textarea, input, select, [contenteditable]') || onScrollbar(e, t)) return;
+    if (t.closest(`textarea, input:not([type=checkbox]), select, ${EDITABLE}`) || onScrollbar(e, t)) return;
     inertPress = true;
     e.stopPropagation();
     onNodeDown(e, n, true);
@@ -321,7 +323,7 @@
     viewport.focus();
     selectedEdge = null;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
-    const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note > *');
+    const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note-editor > *');
     if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
     const p = local(e);
     gesture = {
@@ -334,7 +336,7 @@
       moved: false,
       clickedId: n.id,
       additive,
-      textAt: onText ? { x: e.clientX, y: e.clientY, scroll: (e.currentTarget as Element).querySelector('.body')?.scrollTop ?? 0 } : undefined,
+      textAt: onText ? { x: e.clientX, y: e.clientY } : undefined,
     };
     viewport.setPointerCapture(e.pointerId);
   }
@@ -410,7 +412,7 @@
   }
 
   function keepsContextMenu(target: EventTarget | null) {
-    return target instanceof Element && !!target.closest('a, textarea, input, [contenteditable]');
+    return target instanceof Element && !!target.closest(`a, textarea, input, ${EDITABLE}`);
   }
 
   /**
@@ -620,7 +622,7 @@
   }
 
   /** A text field's own drop (a link dragged into a note) is left to the field. */
-  const intoTextField = (e: Event) => !!(e.target as Element | null)?.closest?.('textarea, input, [contenteditable]');
+  const intoTextField = (e: Event) => !!(e.target as Element | null)?.closest?.(`textarea, input, ${EDITABLE}`);
 
   /**
    * Whether a drag carries something to drop here: a library item, or a link
