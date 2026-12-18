@@ -410,3 +410,12 @@ describe('attached notes', () => {
     expect(back.nodes[0].notesOpen).toBeUndefined();
   });
 });
+
+describe('resolved attached notes', () => {
+  it('keeps the resolved mark through a save and load', () => {
+    const c = { ...emptyCanvas('t'), nodes: [{ id: 'a', x: 0, y: 0, w: 200, h: 100, content: note('card'), notes: [{ id: 'n1', text: 'done', resolved: true }, { id: 'n2', text: 'open' }] } as CanvasNode] };
+    const stored = toRecord(c);
+    expect(stored.nodes[0].notes).toEqual([{ key: 'n1', text: 'done', resolved: true }, { key: 'n2', text: 'open' }]);
+    expect(fromRecord(JSON.parse(JSON.stringify(stored))).nodes[0].notes).toEqual([{ id: 'n1', text: 'done', resolved: true }, { id: 'n2', text: 'open' }]);
+  });
+});

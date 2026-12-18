@@ -105,9 +105,9 @@
           {#if !open}<span class="n">{outlineSize(item.children)}</span>{/if}
         </button>
       </div>
-      {#if item.node.notes?.some((a) => a.text.trim())}
+      {#if item.node.notes?.some((a) => a.text.trim() && !a.resolved)}
         <ul class="att-notes" aria-label="Attached notes">
-          {#each item.node.notes.filter((a) => a.text.trim()) as a (a.id)}<li title={a.text}>{oneLine(a.text)}</li>{/each}
+          {#each item.node.notes.filter((a) => a.text.trim() && !a.resolved) as a (a.id)}<li title={a.text}>{oneLine(a.text)}</li>{/each}
         </ul>
       {/if}
       {#if item.links.length}

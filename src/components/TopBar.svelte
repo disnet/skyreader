@@ -13,11 +13,12 @@
     setVisibility,
   } from '../lib/canvas/store.svelte';
   import { backTo, placeCanvas } from '../lib/canvas/nested.svelte';
+  import { openNotes } from '../lib/canvas/model';
   import { setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
   /** Cards on this canvas with attached notes, and whether any of those are folded away. */
-  const withNotes = $derived((board.canvas?.nodes ?? []).filter((n) => n.notes?.length));
+  const withNotes = $derived((board.canvas?.nodes ?? []).filter((n) => openNotes(n).length));
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
   let open = $state<'canvases' | 'visibility' | null>(null);
   let confirmDelete = $state(false);

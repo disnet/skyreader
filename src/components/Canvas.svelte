@@ -723,10 +723,10 @@
 
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
-  // A canvas card's name sits above it, and a card's notes tab on its top edge, so its toolbar goes above those.
+  // A canvas card's name sits above it, so its toolbar goes above that.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
   const toolbarPos = $derived(
-    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 - (nameAbove ? 26 * view.zoom : 0) - (isFrame(single) ? 0 : 20 * view.zoom) } : null,
+    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 - (nameAbove ? 26 * view.zoom : 0) } : null,
   );
 </script>
 
@@ -1271,11 +1271,10 @@
   }
   .canvas-title {
     position: absolute;
-    /* Just right of the notes tab at the top-left corner. */
-    left: 64px;
+    left: 2px;
     bottom: 100%;
     margin-bottom: 6px;
-    max-width: calc(100% - 66px);
+    max-width: 100%;
     font-size: 14px;
     font-weight: 600;
     color: var(--ink-soft);

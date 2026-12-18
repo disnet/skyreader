@@ -1,18 +1,40 @@
 <script lang="ts">
   /**
-   * Notes clipped to a card: a tab on the card's top edge, and when it's
-   * open, the notes stacked beside the card. They go wherever the card goes.
+   * Notes clipped to a card, like comments on it: stacked beside the card
+   * when shown, or folded into a tab on its left edge. A note is resolved
+   * rather than deleted (resolved ones show only when asked for); clearing a
+   * note's text removes it. They go wherever the card goes.
    */
   import Icon from './Icon.svelte';
   import { ATTACHED_TEXT_MAX, type CanvasNode } from '../lib/canvas/model';
-  import { attachNote, moveAttachedNote, removeAttachedNote, setNotesOpen, updateAttachedNote } from '../lib/canvas/store.svelte';
+  import {
+    attachNote,
+    placeAttachedNote,
+    removeAttachedNote,
+    setNoteResolved,
+    setNotesOpen,
+    updateAttachedNote,
+  } from '../lib/canvas/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { reducedMotion, view } from '../lib/canvas/view.svelte';
+  import { stepFrom } from '../lib/canvas/history.svelte';
 
   let { node }: { node: CanvasNode } = $props();
 
-  const notes = $derived(node.notes ?? []);
-  const open = $derived(!!node.notesOpen && notes.length > 0);
+  /**
+   * A blank note is one being started, or one an undo brought back from
+   * before it was written: it isn't saved, so it's only shown while it's
+   * being written.
+   */
+  const notes = $derived((node.notes ?? []).filter((a) => a.text.trim() || ui.editingNote === a.id));
+  /** Not yet resolved: what the tab counts. */
+  const active = $derived(notes.filter((a) => !a.resolved).length);
+  const resolvedCount = $derived(notes.length - active);
+  /** Resolved notes are shown only when asked for, here and for now. */
+  let showResolved = $state(false);
+  const shown = $derived(showResolved ? notes : notes.filter((a) => !a.resolved));
+  /** Shown beside the card when asked for and there's something to show; otherwise folded into the tab. */
+  const open = $derived(!!node.notesOpen && shown.length > 0);
   let panel: HTMLDivElement | undefined = $state();
   /**
    * A note being dragged to another place in the stack. It follows the
@@ -40,25 +62,37 @@
     if (id) ui.editingNote = id;
   }
 
+  /** The tab: with notes to show, show them (resolved ones, when they're all there is); otherwise start one. */
   function onTab() {
-    if (!notes.length) add();
-    else setNotesOpen([node.id], !node.notesOpen);
+    if (!notes.length) return add();
+    if (!active) showResolved = true;
+    setNotesOpen([node.id], true);
+  }
+
+  /** Move a note to where position `to` is among the shown notes other than it. */
+  function placeAt(id: string, to: number) {
+    const others = shown.filter((a) => a.id !== id);
+    if (!others.length) return;
+    if (to < others.length) placeAttachedNote(node.id, id, { before: others[Math.max(0, to)].id });
+    else placeAttachedNote(node.id, id, { after: others[others.length - 1].id });
   }
 
   /** Grow a note's field with its text. */
   function autosize(el: HTMLTextAreaElement) {
+    const id = el.closest<HTMLElement>('[data-att]')?.dataset.att;
+    if (id && !startText.has(id)) startText.set(id, el.value);
     const fit = () => {
       el.style.height = 'auto';
       el.style.height = `${el.scrollHeight}px`;
     };
     fit();
     el.addEventListener('input', fit);
-    const id = requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
     });
     return () => {
-      cancelAnimationFrame(id);
+      cancelAnimationFrame(frame);
       el.removeEventListener('input', fit);
     };
   }
@@ -66,11 +100,23 @@
   /** Set while a note being written moves in the stack: moving it can blur it, which isn't the writer leaving. */
   let moving = false;
 
+  /** What each note said when its writing began, so clearing it to remove it can be undone. */
+  const startText = new Map<string, string>();
+
   function finish(id: string, text: string) {
     if (moving) return;
     if (ui.editingNote === id) ui.editingNote = null;
-    // A note left empty wasn't wanted.
-    if (!text.trim()) removeAttachedNote(node.id, id);
+    const was = startText.get(id) ?? '';
+    startText.delete(id);
+    if (text.trim()) return;
+    // A note left empty goes. One undo brings it back with the text it had, not empty.
+    stepFrom(
+      (snap) => {
+        const a = snap.nodes.find((n) => n.id === node.id)?.notes?.find((x) => x.id === id);
+        if (a && was.trim()) a.text = was;
+      },
+      () => removeAttachedNote(node.id, id),
+    );
   }
 
   function onEditKey(e: KeyboardEvent, id: string, index: number) {
@@ -84,7 +130,7 @@
       e.preventDefault();
       const caret = [el.selectionStart, el.selectionEnd] as const;
       moving = true;
-      moveAttachedNote(node.id, id, index + (e.key === 'ArrowUp' ? -1 : 1));
+      placeAt(id, index + (e.key === 'ArrowUp' ? -1 : 1));
       requestAnimationFrame(() => {
         moving = false;
         ui.editingNote = id;
@@ -96,13 +142,11 @@
   }
 
   /**
-   * Press on a note (its text or its grip) and move to pick it up. A press on
-   * the grip lifts it at once; on the text, only once it moves a few pixels,
-   * so a plain click still opens it for writing.
+   * Press on a note and move to pick it up. It lifts once it has moved a few
+   * pixels, so a plain click still opens it for writing.
    */
-  function onNoteDown(e: PointerEvent, id: string, fromGrip: boolean) {
+  function onNoteDown(e: PointerEvent, id: string) {
     if (e.button !== 0 || !panel || drag) return;
-    if (fromGrip) e.preventDefault();
     dragged = false;
     const z = view.zoom || 1;
     const startY = e.clientY;
@@ -124,7 +168,6 @@
       drag = { id, from, to: from, dy: 0, room: boxes[from].h + GAP };
       return true;
     };
-    if (fromGrip && !lift()) return;
     const move = (ev: PointerEvent) => {
       const dy = (ev.clientY - startY) / z;
       if (!drag) {
@@ -157,7 +200,7 @@
       // Moving the note being written can blur it; that isn't the writer leaving.
       const writing = ui.editingNote;
       moving = true;
-      moveAttachedNote(node.id, id, to);
+      placeAt(id, to);
       requestAnimationFrame(() => {
         moving = false;
         if (writing) {
@@ -203,34 +246,49 @@
   const keepKeys = (e: KeyboardEvent) => e.stopPropagation();
 </script>
 
-<button
-  class="att-tab"
-  class:empty={!notes.length}
-  class:open
-  title={!notes.length ? 'Attach a note' : open ? 'Hide attached notes' : 'Show attached notes'}
-  aria-label={!notes.length ? 'Attach a note' : open ? 'Hide attached notes' : `Show ${notes.length} attached note${notes.length === 1 ? '' : 's'}`}
-  aria-expanded={notes.length ? open : undefined}
-  onpointerdown={keepPress}
-  onkeydown={keepKeys}
-  ondblclick={stop}
-  onclick={(e) => {
-    e.stopPropagation();
-    onTab();
-  }}
->
-  {#if notes.length}
-    <Icon name="note" size={13} /><span class="count">{notes.length}</span>
-  {:else}
-    <Icon name="plus" size={13} />
-  {/if}
-</button>
-
-{#if open}
+{#if !open}
+  <button
+    class="att-tab"
+    class:empty={!notes.length}
+    class:all-resolved={!active && !!resolvedCount}
+    title={active ? 'Show attached notes' : resolvedCount ? 'Show resolved notes' : 'Attach a note'}
+    aria-label={active
+      ? `Show ${active} attached note${active === 1 ? '' : 's'}`
+      : resolvedCount
+        ? `Show ${resolvedCount} resolved note${resolvedCount === 1 ? '' : 's'}`
+        : 'Attach a note'}
+    onpointerdown={keepPress}
+    onkeydown={keepKeys}
+    ondblclick={stop}
+    onclick={(e) => {
+      e.stopPropagation();
+      onTab();
+    }}
+  >
+    {#if active}
+      <Icon name="note" size={13} /><span class="count">{active}</span>
+    {:else if resolvedCount}
+      <Icon name="check" size={13} /><span class="count">{resolvedCount}</span>
+    {:else}
+      <Icon name="plus" size={13} />
+    {/if}
+  </button>
+{:else}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="att-panel" bind:this={panel} onpointerdown={keepPress} onkeydown={keepKeys} ondblclick={stop} role="list" aria-label="Attached notes">
-    {#each notes as a, i (a.id)}
+    <button
+      class="att-hide"
+      onclick={() => {
+        showResolved = false;
+        setNotesOpen([node.id], false);
+      }}
+      title="Hide notes"
+      aria-label="Hide attached notes"><Icon name="hide" size={12} /></button
+    >
+    {#each shown as a, i (a.id)}
       <div
         class="att"
+        class:resolved={a.resolved}
         class:dragging={drag?.id === a.id}
         class:shifting={!!drag && drag.id !== a.id}
         class:settling={settling?.id === a.id && settling.go}
@@ -241,22 +299,22 @@
         data-att={a.id}
         role="listitem"
       >
-        <span
-            class="grip"
-            title="Drag to reorder (or Alt+↑/↓ while writing)"
-            role="presentation"
-            onpointerdown={(e) => onNoteDown(e, a.id, true)}><Icon name="grip" size={16} /></span
+        {#if a.resolved}
+          <button class="att-btn" title="Reopen" aria-label="Reopen this note" onclick={() => setNoteResolved(node.id, a.id, false)}
+            ><Icon name="undo" size={11} /></button
           >
-          <button class="att-btn" title="Remove this note" aria-label="Remove this note" onclick={() => removeAttachedNote(node.id, a.id)}
-            ><Icon name="close" size={11} /></button
+        {:else}
+          <button class="att-btn" title="Resolve" aria-label="Resolve this note" onclick={() => setNoteResolved(node.id, a.id, true)}
+            ><Icon name="check" size={12} /></button
           >
+        {/if}
         {#if ui.editingNote === a.id}
           <textarea
             class="att-edit"
             rows="1"
             value={a.text}
             maxlength={ATTACHED_TEXT_MAX}
-            placeholder="Write a note"
+            placeholder="Write a note (clear it to remove)"
             aria-label="Attached note"
             {@attach autosize}
             oninput={(e) => updateAttachedNote(node.id, a.id, e.currentTarget.value)}
@@ -267,7 +325,7 @@
           <button
             class="att-text"
             title="Click to edit, or drag to move"
-            onpointerdown={(e) => onNoteDown(e, a.id, false)}
+            onpointerdown={(e) => onNoteDown(e, a.id)}
             onclick={() => {
               if (dragged) dragged = false;
               else ui.editingNote = a.id;
@@ -276,67 +334,70 @@
         {/if}
       </div>
     {/each}
-    <button class="att-add" onclick={() => add()} title="Attach another note"><Icon name="plus" size={13} /> Note</button>
+    <div class="att-foot">
+      <button class="att-add" onclick={() => add()} title="Attach another note"><Icon name="plus" size={13} /> Note</button>
+      {#if resolvedCount}
+        <button
+          class="att-ctl resolved-toggle"
+          aria-pressed={showResolved}
+          onclick={() => (showResolved = !showResolved)}
+          title={showResolved ? 'Hide resolved notes' : 'Show resolved notes'}
+          ><Icon name="check" size={13} /> {resolvedCount} resolved</button
+        >
+      {/if}
+    </div>
   </div>
 {/if}
 
 <style>
   /*
-   * A sticky-note flag tucked behind the card: it sits under the card's body
-   * (z-index -1 inside the card), so only its top peeks out above the edge.
+   * A sticky-note flag tucked behind the card's left edge, near the top: it
+   * sits under the card's body (z-index -1 inside the card), so only its outer
+   * part shows. It's there while the notes are folded away, or when there are none.
    */
   .att-tab {
     position: absolute;
     z-index: -1;
-    left: 16px;
-    top: -19px;
-    /* How far down the flag the card's edge falls: where its shadow lands. */
-    --edge: 19px;
+    /* Its right part, --tuck wide, is under the card. */
+    --tuck: 12px;
+    right: calc(100% - var(--tuck));
+    top: 14px;
+    /* How far in from its right end the card's edge falls: where its shadow lands. */
+    --edge: var(--tuck);
     display: flex;
-    align-items: flex-start;
-    justify-content: center;
+    align-items: center;
     gap: 3px;
-    height: 32px;
-    min-width: 30px;
-    padding: 3px 7px 0;
+    height: 24px;
+    padding: 0 calc(var(--tuck) + 4px) 0 6px;
     box-sizing: border-box;
     border: 0;
-    border-radius: 4px 4px 0 0;
+    border-radius: 4px 0 0 4px;
     /* The shadow the card casts where it covers the flag, over the paper. */
     background:
-      linear-gradient(to bottom, transparent calc(var(--edge) - 5px), rgb(60 50 10 / 0.09) var(--edge)),
-      linear-gradient(to bottom, #fff7c7, #ffeb8f);
+      linear-gradient(to left, rgb(60 50 10 / 0.09) var(--edge), transparent calc(var(--edge) + 5px)),
+      linear-gradient(to right, #fff7c7, #ffeb8f);
     box-shadow:
-      0 -1px 0 rgb(120 100 20 / 0.12),
-      0 -2px 6px rgb(20 24 40 / 0.08);
+      -1px 0 0 rgb(120 100 20 / 0.12),
+      -2px 0 6px rgb(20 24 40 / 0.08);
     color: #6b5a12;
     font: inherit;
     font-size: 11px;
     font-weight: 600;
     line-height: 14px;
     cursor: pointer;
-    transform: rotate(2deg);
-    transform-origin: 50% 100%;
+    transform: rotate(-2deg);
+    transform-origin: 100% 50%;
     transition:
       transform 0.15s ease-out,
       opacity 0.1s;
   }
   .att-tab:hover,
   .att-tab:focus-visible {
-    transform: translateY(-3px) rotate(2deg);
-    --edge: 22px;
+    transform: translateX(-3px) rotate(-2deg);
+    --edge: calc(var(--tuck) + 3px);
   }
-  /* Pulled up a little further while its notes are out. */
-  .att-tab.open {
-    transform: translateY(-4px) rotate(0deg);
-    --edge: 23px;
-    background:
-      linear-gradient(to bottom, transparent calc(var(--edge) - 5px), rgb(60 50 10 / 0.09) var(--edge)),
-      linear-gradient(to bottom, #ffef9e, #ffe56b);
-  }
-  /* With no notes yet, a blank paper flag that shows only where handles do: on hover or when selected. */
   /*
-   * With no notes yet, a blank paper flag that shows only where handles do: on
+   * With no open notes, a blank paper flag that shows only where handles do: on
    * hover or when selected. It lingers a moment after the pointer leaves the
    * card, so it can still be reached on the way to it.
    */
@@ -349,8 +410,8 @@
       pointer-events 0s linear 0.8s;
     transition-behavior: allow-discrete;
     background:
-      linear-gradient(to bottom, transparent calc(var(--edge) - 5px), rgb(20 24 40 / 0.07) var(--edge)),
-      linear-gradient(to bottom, #ffffff, #f1f2f5);
+      linear-gradient(to left, rgb(20 24 40 / 0.07) var(--edge), transparent calc(var(--edge) + 5px)),
+      linear-gradient(to right, #ffffff, #f1f2f5);
     color: var(--ink-soft);
   }
   :global(.node:hover) > .att-tab.empty,
@@ -368,6 +429,13 @@
       transition: opacity 0.1s;
     }
   }
+  /* Only resolved notes: a paler flag, still there to get back to them. */
+  .att-tab.all-resolved {
+    background:
+      linear-gradient(to left, rgb(60 50 10 / 0.07) var(--edge), transparent calc(var(--edge) + 5px)),
+      linear-gradient(to right, #fdf9e6, #f6efcc);
+    color: var(--muted);
+  }
   :global(.viewport.diving) .att-tab {
     opacity: 0;
   }
@@ -383,6 +451,33 @@
     flex-direction: column;
     gap: 8px;
     cursor: default;
+  }
+  /* Hide floats on the stack's top corner, next to the card, like a note's resolve button. */
+  .att-hide {
+    position: absolute;
+    z-index: 2;
+    top: -7px;
+    right: -7px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid rgb(20 24 40 / 0.12);
+    border-radius: 50%;
+    background: var(--paper);
+    color: var(--ink-soft);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+  .att-panel:hover > .att-hide,
+  .att-hide:focus-visible {
+    opacity: 1;
+  }
+  .att-hide:hover {
+    color: var(--accent);
   }
   .att {
     position: relative;
@@ -422,32 +517,11 @@
       transition: none;
     }
   }
-  /* The grip and × sit just outside the note, so its text keeps even margins. */
-  .grip,
+  /* Resolve (or reopen) sits on the note's outer corner, so its text keeps even margins. */
   .att-btn {
     position: absolute;
     opacity: 0;
     transition: opacity 0.1s;
-  }
-  .att:hover > .grip,
-  .att:hover > .att-btn,
-  .att.dragging > .grip,
-  .att:focus-within > .att-btn,
-  .att-btn:focus-visible {
-    opacity: 1;
-  }
-  .grip {
-    right: 100%;
-    top: 7px;
-    padding: 2px;
-    color: var(--ink-soft);
-    cursor: grab;
-    touch-action: none;
-  }
-  .att.dragging .grip {
-    cursor: grabbing;
-  }
-  .att-btn {
     top: -7px;
     left: -7px;
     display: grid;
@@ -462,8 +536,24 @@
     box-shadow: var(--shadow-sm);
     cursor: pointer;
   }
+  .att:hover > .att-btn,
+  .att:focus-within > .att-btn,
+  .att-btn:focus-visible {
+    opacity: 1;
+  }
   .att-btn:hover {
-    color: var(--danger);
+    color: #1d8a4e;
+  }
+  .att.resolved .att-btn:hover {
+    color: var(--accent);
+  }
+  /* Dealt with: still readable, but set back. */
+  .att.resolved {
+    background: #fbf6dc;
+    box-shadow: none;
+  }
+  .att.resolved .att-text {
+    color: var(--muted);
   }
   .att-text,
   .att-edit {
@@ -490,8 +580,36 @@
     outline: none;
     overflow: hidden;
   }
+  .att-foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .att-ctl {
+    display: flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 5px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .resolved-toggle {
+    gap: 4px;
+  }
+  .resolved-toggle[aria-pressed='true'] {
+    background: rgb(20 24 40 / 0.07);
+    color: var(--ink);
+  }
+  .att-ctl:hover {
+    background: rgb(20 24 40 / 0.06);
+    color: var(--ink);
+  }
   .att-add {
-    align-self: flex-end;
     display: flex;
     align-items: center;
     gap: 4px;

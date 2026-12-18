@@ -36,13 +36,18 @@ export interface CanvasNode {
 export interface AttachedNote {
   id: string;
   text: string;
+  /** Dealt with: kept, but out of sight unless asked for, like a resolved comment. */
+  resolved?: boolean;
 }
 
-/** As many notes as one card can carry, and as long as each can be (as for a note card). */
+/** As many notes (resolved ones included) as one card can carry, and as long as each can be (as for a note card). */
 export const ATTACHED_MAX = 50;
 export const ATTACHED_TEXT_MAX = 2000;
 /** How far open attached notes reach out to the left of their card: their width and the gap (AttachedNotes.svelte). */
 export const ATTACHED_SPAN = 220 + 14;
+
+/** The notes a card shows by default: written, and not yet resolved. */
+export const openNotes = (n: { notes?: AttachedNote[] }) => (n.notes ?? []).filter((a) => !a.resolved && a.text.trim());
 
 export interface CanvasEdge {
   id: string;
@@ -207,7 +212,11 @@ function storedNotes(notes: AttachedNote[] | undefined): StoredAttachedNote[] {
   return (notes ?? [])
     .filter((a) => a.text.trim())
     .slice(0, ATTACHED_MAX)
-    .map((a) => ({ key: a.id, text: [...a.text].slice(0, ATTACHED_TEXT_MAX).join('') }));
+    .map((a) => {
+      const out: StoredAttachedNote = { key: a.id, text: [...a.text].slice(0, ATTACHED_TEXT_MAX).join('') };
+      if (a.resolved) out.resolved = true;
+      return out;
+    });
 }
 
 /** Attached notes read off the PDS: malformed ones are dropped, and so are repeated keys. */
@@ -216,10 +225,10 @@ function readNotes(raw: unknown): AttachedNote[] {
   const seen = new Set<string>();
   const out: AttachedNote[] = [];
   for (const x of raw) {
-    const o = x as { key?: unknown; text?: unknown } | null;
+    const o = x as { key?: unknown; text?: unknown; resolved?: unknown } | null;
     if (!o || typeof o.key !== 'string' || typeof o.text !== 'string' || seen.has(o.key)) continue;
     seen.add(o.key);
-    out.push({ id: o.key, text: o.text });
+    out.push(o.resolved === true ? { id: o.key, text: o.text, resolved: true } : { id: o.key, text: o.text });
   }
   return out;
 }

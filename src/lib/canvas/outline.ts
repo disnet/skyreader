@@ -94,7 +94,7 @@ export function outlineMarkdown(
       const l = label(item.node.id);
       const title = oneLine(l.title);
       lines.push(`${pad}- ${l.isGroup ? `**${title}**` : title}`);
-      for (const a of item.node.notes ?? []) if (a.text.trim()) lines.push(`${pad}  - Note: ${oneLine(a.text)}`);
+      for (const a of item.node.notes ?? []) if (a.text.trim() && !a.resolved) lines.push(`${pad}  - Note: ${oneLine(a.text)}`);
       for (const e of item.links) {
         const arrow = isDirected(e) ? '→' : '—';
         const note = e.note?.trim() ? ` (${oneLine(e.note)})` : '';

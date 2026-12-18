@@ -42,7 +42,8 @@
       "required": ["key", "text"],
       "properties": {
         "key": { "type": "string", "maxLength": 64, "description": "Unique among the node's notes." },
-        "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 }
+        "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
+        "resolved": { "type": "boolean", "description": "True once it has been dealt with, like a resolved comment: kept, but shown only when asked for." }
       }
     },
     "note": {

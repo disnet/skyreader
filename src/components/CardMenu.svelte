@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { ATTACHED_MAX, CANVAS_REF, GROUP, isFrame, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { ATTACHED_MAX, openNotes, CANVAS_REF, GROUP, isFrame, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import { enterCanvas } from '../lib/canvas/nested.svelte';
   import { attachNote, board, bringToFront, dragGroup, findNode, removeNodes, sendToBack, setNotesOpen, updateNode } from '../lib/canvas/store.svelte';
   import { canTidy, focusCanvas, makeCanvas, makeGroup, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
@@ -32,7 +32,7 @@
   const single = $derived(cards.length === 1 ? cards[0] : undefined);
   const isGroup = $derived(single?.content.$type === GROUP);
   /** Selected cards with attached notes, and whether any of those are folded away. */
-  const withNotes = $derived(cards.filter((n) => n.notes?.length));
+  const withNotes = $derived(cards.filter((n) => openNotes(n).length));
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
   const sharedColor = $derived(cards.length && cards.every((n) => n.color === cards[0].color) ? (cards[0].color ?? null) : undefined);
 

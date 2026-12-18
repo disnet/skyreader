@@ -128,6 +128,22 @@ function go(back: boolean) {
   for (const [id, what] of changed) edgeHooks.changed(id, what);
 }
 
+/**
+ * Make `edit` a step of its own whose undo goes back to the canvas as it is
+ * now, adjusted by `before`. A note removed because its text was cleared
+ * comes back, on undo, with the text it had when writing began.
+ */
+export function stepFrom(before: (snap: Snapshot) => void, edit: () => void) {
+  settle();
+  const snap = current();
+  if (!snap) return edit();
+  before(snap);
+  open = snap;
+  stacks.pending = true;
+  edit();
+  settle();
+}
+
 export function undo() {
   go(true);
 }

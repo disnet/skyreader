@@ -616,6 +616,39 @@ export function moveAttachedNote(hostId: string, noteId: string, to: number) {
   touch();
 }
 
+/** Mark one of a card's notes resolved (kept, but out of sight unless asked for), or open again. */
+export function setNoteResolved(hostId: string, noteId: string, resolved: boolean) {
+  const a = findNode(hostId)?.notes?.find((x) => x.id === noteId);
+  if (!a || !!a.resolved === resolved) return;
+  if (resolved) a.resolved = true;
+  else delete a.resolved;
+  touch();
+}
+
+/**
+ * Move one of a card's notes to just before `before`, or just after `after`
+ * (the notes on either side of where it was put down, which may skip over
+ * resolved notes that aren't shown).
+ */
+export function placeAttachedNote(hostId: string, noteId: string, at: { before?: string; after?: string }) {
+  const n = findNode(hostId);
+  const notes = n?.notes;
+  if (!n || !notes) return;
+  const moving = notes.find((x) => x.id === noteId);
+  if (!moving) return;
+  const rest = notes.filter((x) => x.id !== noteId);
+  let i = at.before ? rest.findIndex((x) => x.id === at.before) : -1;
+  if (i < 0 && at.after) {
+    const j = rest.findIndex((x) => x.id === at.after);
+    if (j >= 0) i = j + 1;
+  }
+  if (i < 0) return;
+  rest.splice(i, 0, moving);
+  if (rest.every((x, k) => x === notes[k])) return;
+  n.notes = rest;
+  touch();
+}
+
 /** Show or fold away the attached notes of these cards (those that have any). */
 export function setNotesOpen(ids: Iterable<string>, open: boolean) {
   let changed = false;

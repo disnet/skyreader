@@ -1,6 +1,6 @@
 /** The camera: screen = world * zoom + offset. Not saved; each device keeps its own. */
 
-import { ATTACHED_SPAN, type CanvasNode, type Rect } from './model';
+import { ATTACHED_SPAN, openNotes, type CanvasNode, type Rect } from './model';
 
 export const view = $state({
   x: 0,
@@ -174,7 +174,7 @@ export function fitTo(nodes: CanvasNode[], { pad = 80, animate = false } = {}) {
  * add button), since it depends on their text.
  */
 function withNotes<T extends Rect & Pick<CanvasNode, 'notes' | 'notesOpen'>>(n: T): Rect {
-  const count = n.notesOpen ? (n.notes?.length ?? 0) : 0;
+  const count = n.notesOpen ? openNotes(n).length : 0;
   if (!count) return n;
   return { x: n.x - ATTACHED_SPAN, y: n.y, w: n.w + ATTACHED_SPAN, h: Math.max(n.h, count * 64 + 36) };
 }
