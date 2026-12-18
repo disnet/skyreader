@@ -30,6 +30,7 @@
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
   import type { ShelfLinkProvider } from '$lib/types';
+  import { docsUrl } from '$lib/constants/docs';
 
   interface Props {
     open: boolean;
@@ -343,15 +344,12 @@
       />
     </label>
     <p class="split">
-      Your bookmarks with this tag, from kipclip, Sill and other bookmark apps.
+      Your bookmarks with this tag come {importing ? 'in as a new collection' : 'here'}, from
+      kipclip, Sill and other bookmark apps.
       {#if !importing && split.linkable > 0}
         {articles} here will get the tag.
       {/if}
-      <a
-        href="https://docs.skyreader.app/guide/your-library/#linking-a-collection-to-your-bookmarks"
-        target="_blank"
-        rel="noopener noreferrer">How it works</a
-      >
+      <a href={docsUrl('shelfBookmarks')} target="_blank" rel="noopener noreferrer">How it works</a>
     </p>
     {#if tagTaken}
       <p class="error" role="alert">Another collection is already linked to “{tagValue}”.</p>
@@ -520,7 +518,11 @@
   .apps {
     display: flex;
     gap: 0.4rem;
-    margin: -0.25rem 0 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .providers + .apps {
+    margin-top: -0.25rem;
   }
 
   .app {
