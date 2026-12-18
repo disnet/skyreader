@@ -22,7 +22,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import { api, ScopeUpgradeError } from '$lib/services/api';
   import { auth } from '$lib/stores/auth.svelte';
-  import { collectionsStore } from '$lib/stores/collections.svelte';
+  import { collectionsStore, type CollectionEntry } from '$lib/stores/collections.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
@@ -49,25 +49,23 @@
   let importing = $derived(!collection && !everything);
 
   type Provider = ShelfLinkProvider;
-  // Everything can't be a tag: backing the whole Library is Semble or Margin only.
-  let providers = $derived<Provider[]>(
-    everything ? ['semble', 'margin'] : ['semble', 'margin', 'bookmarks']
-  );
+  type App = 'semble' | 'margin';
+  const APPS: App[] = ['semble', 'margin'];
 
-  let provider = $state<Provider>('semble');
   // Two kinds of thing to link to, named for what they are rather than for one
   // app: a collection in an Atmospheric app (Semble, Margin), or the reader's
   // bookmarks in the shared format (kipclip, Sill), where a tag is the collection.
-  let kind = $derived<'collection' | 'bookmarks'>(
-    provider === 'bookmarks' ? 'bookmarks' : 'collection'
-  );
-  // The app last picked for a collection, so switching kinds back keeps it.
-  let app = $state<'semble' | 'margin'>('semble');
+  // Everything can't be a tag: backing the whole Library is a collection only.
+  let kind = $state<'collection' | 'bookmarks'>('collection');
+  // Collections from both apps sit in one list, grouped by app. '' = make a new
+  // collection named after this one, in `newApp`.
+  let chosenUri = $state('');
+  let newApp = $state<App>('semble');
+  // Once the reader picks the new collection's app, stop defaulting it.
+  let newAppPicked = false;
   // provider 'bookmarks': the tag to link (kipclip's reading list is "toread").
   let tag = $state('');
   let tagValue = $derived(tag.trim().replace(/^#+/, '').trim().toLowerCase());
-  // '' = make a new collection named after this one.
-  let chosenUri = $state('');
   let search = $state('');
   let scopes = $state<Record<Provider, boolean> | null>(null);
   let busy = $state(false);
@@ -80,17 +78,22 @@
     new Set(
       [
         ...shelfStore.collections.map((c) => c.link?.uri),
-        provider !== 'bookmarks' && saveBackingStore.backing?.provider === provider
+        saveBackingStore.backing && 'collectionUri' in saveBackingStore.backing
           ? saveBackingStore.backing.collectionUri
           : null,
       ].filter((u): u is string => !!u)
     )
   );
-  let all = $derived(
-    provider === 'bookmarks'
-      ? []
-      : collectionsStore.collections[provider].filter((c) => !linkedUris.has(c.uri))
+  let available = $derived(
+    Object.fromEntries(
+      APPS.map((a) => [a, collectionsStore.collections[a].filter((c) => !linkedUris.has(c.uri))])
+    ) as Record<App, CollectionEntry[]>
   );
+  // The app the chosen collection lives in.
+  let chosenApp = $derived<App>(
+    (chosenUri && APPS.find((a) => available[a].some((c) => c.uri === chosenUri))) || newApp
+  );
+  let provider = $derived<Provider>(kind === 'bookmarks' ? 'bookmarks' : chosenApp);
   // Tags already linked to a Shelf collection, which the server refuses again.
   let linkedTags = $derived(
     new Set(
@@ -105,19 +108,25 @@
   );
   // Readers can keep hundreds of collections: alphabetical, so a name stays
   // where you'd look for it, narrowed by name or description as you type.
-  let sorted = $derived(
-    [...all].sort((a, b) =>
-      (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
-    )
-  );
-  let filtered = $derived.by(() => {
+  let groups = $derived.by(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return sorted;
-    return sorted.filter(
-      (c) =>
-        (c.name || '').toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q)
-    );
+    return APPS.map((app) => ({
+      app,
+      granted: scopes?.[app] ?? false,
+      total: available[app].length,
+      items: [...available[app]]
+        .sort((a, b) =>
+          (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+        )
+        .filter(
+          (c) =>
+            !q ||
+            (c.name || '').toLowerCase().includes(q) ||
+            (c.description || '').toLowerCase().includes(q)
+        ),
+    }));
   });
+  let anyCollections = $derived(groups.some((g) => g.granted && g.total > 0));
   let granted = $derived(scopes?.[provider] ?? false);
   // What linking does with what's here, so a collection of uploads doesn't
   // look broken when nothing shows up over there.
@@ -129,9 +138,10 @@
   // Each open starts fresh, and asks which providers Skyreader may write to.
   $effect(() => {
     if (!open) return;
-    provider = 'semble';
-    app = 'semble';
+    kind = 'collection';
     chosenUri = '';
+    newApp = 'semble';
+    newAppPicked = false;
     search = '';
     tag = '';
     error = null;
@@ -151,15 +161,22 @@
   });
 
   $effect(() => {
-    if (open && granted && provider !== 'bookmarks') void collectionsStore.loadAndRefresh(provider);
+    if (!open || !scopes) return;
+    for (const app of APPS) if (scopes[app]) void collectionsStore.loadAndRefresh(app);
   });
 
-  function choose(next: Provider) {
-    if (next === provider) return;
-    if (next !== 'bookmarks') app = next;
-    provider = next;
-    chosenUri = '';
-    search = '';
+  // A new collection goes where the reader already keeps theirs: Margin when
+  // that's all they have (or all Skyreader may write to), Semble otherwise.
+  $effect(() => {
+    if (!open || !scopes || newAppPicked) return;
+    const has = (a: App) => scopes![a] && collectionsStore.collections[a].length > 0;
+    newApp =
+      (has('margin') && !has('semble')) || (scopes.margin && !scopes.semble) ? 'margin' : 'semble';
+  });
+
+  function chooseKind(next: 'collection' | 'bookmarks') {
+    if (next === kind) return;
+    kind = next;
     error = null;
   }
 
@@ -212,7 +229,7 @@
         return;
       }
       if (!collection) {
-        const chosen = all.find((c) => c.uri === chosenUri);
+        const chosen = available[chosenApp].find((c) => c.uri === chosenUri);
         if (!chosen) {
           chosenUri = '';
           error = 'That collection is no longer there. Pick another.';
@@ -271,8 +288,8 @@
   description={importing
     ? 'It comes in as a new collection, and stays in step both ways.'
     : everything
-      ? 'Every save, in a collection there. Add here or there, and it shows up in both.'
-      : 'Add here or there, and it shows up in both.'}
+      ? 'Every save, in a collection there.'
+      : undefined}
   maxWidth="440px"
 >
   {#if !everything}
@@ -288,27 +305,10 @@
           aria-checked={kind === k}
           class="provider"
           class:selected={kind === k}
-          onclick={() => choose(k === 'bookmarks' ? 'bookmarks' : app)}
+          onclick={() => chooseKind(k)}
           disabled={busy}
         >
           {label}
-        </button>
-      {/each}
-    </div>
-  {/if}
-  {#if kind === 'collection'}
-    <div class="apps" role="radiogroup" aria-label="Which app">
-      {#each providers.filter((p) => p !== 'bookmarks') as p (p)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={provider === p}
-          class="app"
-          class:selected={provider === p}
-          onclick={() => choose(p)}
-          disabled={busy}
-        >
-          {integrationLabel(p as 'semble' | 'margin')}
         </button>
       {/each}
     </div>
@@ -355,33 +355,21 @@
       <p class="error" role="alert">Another collection is already linked to “{tagValue}”.</p>
     {/if}
     <p class="notice">
-      <strong>Atmospheric bookmarks are public.</strong>
-      Highlights and notes stay in Skyreader{#if !importing && split.uploads > 0}, and so {split.uploads ===
-        1
-          ? 'does 1 uploaded file'
-          : `do ${split.uploads} uploaded files`}{/if}.
+      <Icon name="globe" size={14} />
+      <span>
+        <strong>Atmospheric bookmarks are public.</strong>
+        Highlights and notes stay in Skyreader{#if !importing && split.uploads > 0}, and so {split.uploads ===
+          1
+            ? 'does 1 uploaded file'
+            : `do ${split.uploads} uploaded files`}{/if}.
+      </span>
     </p>
-  {:else if !granted}
-    <p class="muted">
-      {importing ? 'Importing' : 'Linking'} needs permission to write to your {integrationLabel(
-        provider
-      )} collections.
-    </p>
-    <button
-      type="button"
-      class="primary-btn"
-      onclick={() =>
-        auth.grantPermissions([provider], returnUrl ?? page.url.pathname + page.url.search)}
-      disabled={auth.grantingPermissions}
-    >
-      Allow {integrationLabel(provider)} access
-    </button>
   {:else}
-    {#if all.length > 0}
+    {#if anyCollections}
       <input
         class="search"
         type="search"
-        placeholder="Search your {integrationLabel(provider)} collections…"
+        placeholder="Search your collections…"
         aria-label="Search your collections"
         bind:value={search}
       />
@@ -393,42 +381,74 @@
           <Icon name="folder-plus" size={16} />
           <span class="choice-text">
             <span class="choice-name">New collection</span>
-            <span class="choice-meta"
-              >“{collection?.name ?? 'Skyreader Queue'}” in {integrationLabel(provider)}</span
-            >
+            <span class="choice-meta">“{collection?.name ?? 'Skyreader Queue'}”</span>
           </span>
+          <select
+            class="new-app"
+            aria-label="Make it in"
+            bind:value={newApp}
+            onchange={() => {
+              newAppPicked = true;
+              chosenUri = '';
+            }}
+            disabled={busy}
+          >
+            {#each APPS as a (a)}
+              <option value={a}>in {integrationLabel(a)}</option>
+            {/each}
+          </select>
         </label>
       {/if}
 
-      {#if collectionsStore.loading[provider] && all.length === 0}
-        <p class="muted">Loading your collections…</p>
-      {:else if importing && all.length === 0}
-        <p class="muted">
-          {collectionsStore.error[provider]
-            ? `Couldn't load your ${integrationLabel(provider)} collections.`
-            : `No ${integrationLabel(provider)} collections to import.`}
-        </p>
-      {:else if all.length > 0}
-        <div class="list">
-          {#each filtered as c (c.uri)}
-            <label class="choice" class:selected={chosenUri === c.uri}>
-              <input type="radio" value={c.uri} bind:group={chosenUri} disabled={busy} />
-              <Icon name="folder" size={16} />
-              <span class="choice-text">
-                <span class="choice-name">{c.name || 'Untitled'}</span>
-                {#if c.description}<span class="choice-meta">{c.description}</span>{/if}
-              </span>
-            </label>
-          {:else}
-            <p class="muted small">No collections match “{search.trim()}”.</p>
-          {/each}
-        </div>
-      {/if}
+      <div class="list">
+        {#each groups as g (g.app)}
+          <div class="group" role="group" aria-label="{integrationLabel(g.app)} collections">
+            <div class="group-head">
+              <Icon name={g.app} size={14} />
+              {integrationLabel(g.app)}
+            </div>
+            {#if !g.granted}
+              <button
+                type="button"
+                class="allow-btn"
+                onclick={() =>
+                  auth.grantPermissions([g.app], returnUrl ?? page.url.pathname + page.url.search)}
+                disabled={auth.grantingPermissions}
+              >
+                Allow {integrationLabel(g.app)} access
+              </button>
+            {:else if collectionsStore.loading[g.app] && g.total === 0}
+              <p class="muted small">Loading…</p>
+            {:else if collectionsStore.error[g.app] && g.total === 0}
+              <p class="muted small">Couldn't load your {integrationLabel(g.app)} collections.</p>
+            {:else if g.total === 0}
+              <p class="muted small">No collections{importing ? ' to import' : ''}.</p>
+            {:else}
+              {#each g.items as c (c.uri)}
+                <label class="choice" class:selected={chosenUri === c.uri}>
+                  <input type="radio" value={c.uri} bind:group={chosenUri} disabled={busy} />
+                  <Icon name="folder" size={16} />
+                  <span class="choice-text">
+                    <span class="choice-name">{c.name || 'Untitled'}</span>
+                    {#if c.description}<span class="choice-meta">{c.description}</span>{/if}
+                  </span>
+                </label>
+              {:else}
+                <p class="muted small">No collections match “{search.trim()}”.</p>
+              {/each}
+            {/if}
+          </div>
+        {/each}
+      </div>
     </div>
 
-    {#if everything}
+    {#if !granted}
       <p class="split">
-        Your saves will be added to {integrationLabel(provider)} in the background{#if chosenUri},
+        Making a collection in {integrationLabel(chosenApp)} needs permission first.
+      </p>
+    {:else if everything}
+      <p class="split">
+        Your saves will be added to {integrationLabel(chosenApp)} in the background{#if chosenUri},
           and what's already in it comes here{/if}. What you save from now on goes there too.
       </p>
     {:else if split.linkable > 0 || split.uploads > 0 || split.other > 0}
@@ -437,14 +457,15 @@
           {#if chosenUri}
             {articles} here will join it, and what's already in it comes here.
           {:else}
-            {articles} will be added to {integrationLabel(provider)}.
+            {articles} will be added to {integrationLabel(chosenApp)}.
           {/if}
         {:else if split.other === 0}
           Everything here is an uploaded file, so nothing will be added to {integrationLabel(
-            provider
+            chosenApp
           )} yet. Articles you add later will be.
         {:else}
-          Nothing here can be added to {integrationLabel(provider)} yet. Articles you add later will be.
+          Nothing here can be added to {integrationLabel(chosenApp)} yet. Articles you add later will
+          be.
         {/if}
         {#if split.linkable > 0 && split.uploads > 0}
           {uploadsStay(split.uploads)} in Skyreader.
@@ -453,13 +474,16 @@
     {/if}
 
     <p class="notice">
-      <strong>The {integrationLabel(provider)} collection is public.</strong>
-      {#if everything}
-        Anyone can see what you save. Your highlights and notes stay in Skyreader, and saved
-        newsletters and uploaded files stay private.
-      {:else}
-        Highlights and notes stay in Skyreader.
-      {/if}
+      <Icon name="globe" size={14} />
+      <span>
+        <strong>The {integrationLabel(chosenApp)} collection is public.</strong>
+        {#if everything}
+          Anyone can see what you save. Your highlights and notes stay in Skyreader, and saved
+          newsletters and uploaded files stay private.
+        {:else}
+          Highlights and notes stay in Skyreader.
+        {/if}
+      </span>
     </p>
   {/if}
 
@@ -512,32 +536,6 @@
   .provider.selected {
     background: var(--color-bg);
     color: var(--color-text);
-  }
-
-  /* Which app, under "Atmospheric collection": a quieter second choice. */
-  .apps {
-    display: flex;
-    gap: 0.4rem;
-    margin-bottom: 1rem;
-  }
-
-  .providers + .apps {
-    margin-top: -0.25rem;
-  }
-
-  .app {
-    padding: 0.25rem 0.75rem;
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
-    background: none;
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-
-  .app.selected {
-    border-color: var(--color-primary);
-    color: var(--color-primary);
   }
 
   .split a {
@@ -641,10 +639,60 @@
   }
 
   .notice {
+    display: flex;
+    gap: 0.4rem;
+    align-items: baseline;
     margin: 1rem 0 0;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     line-height: 1.45;
+  }
+
+  .notice :global(svg) {
+    flex-shrink: 0;
+    position: relative;
+    top: 2px;
+  }
+
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .group + .group {
+    margin-top: 0.5rem;
+  }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.1rem 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+
+  .allow-btn {
+    align-self: flex-start;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: none;
+    color: var(--color-primary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .new-app {
+    margin-left: auto;
+    padding: 0.2rem 0.4rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--text-sm);
   }
 
   .notice strong {

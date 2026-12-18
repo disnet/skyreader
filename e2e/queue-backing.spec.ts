@@ -38,7 +38,8 @@ test.describe('Queue backing line', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('“Skyreader Queue” in Semble');
+    await expect(dialog).toContainText('“Skyreader Queue”');
+    await expect(dialog.getByRole('combobox', { name: 'Make it in' })).toHaveValue('semble');
     await expect(dialog).toContainText('Anyone can see what you save.');
     await expect(dialog.getByRole('button', { name: 'Link collection' })).toBeEnabled();
   });
