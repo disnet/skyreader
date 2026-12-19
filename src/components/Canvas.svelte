@@ -21,7 +21,7 @@
   import type { PageConnection } from '../lib/sources/sembleConnections';
   import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
   import { canvasTitle, enterCanvas, renameNested } from '../lib/canvas/nested.svelte';
-  import { resolved } from '../lib/canvas/resolve.svelte';
+  import { peekResolved, resolved } from '../lib/canvas/resolve.svelte';
   import { revealInPlace } from '../lib/canvas/reveal.svelte';
   import {
     addEdge,
@@ -879,7 +879,7 @@
     const url = nodeUrl(n);
     const s = url ? pageConnections(url) : undefined;
     const b = knownBacklinks(key);
-    const total = (s?.state === 'ok' ? s.connections.length : 0) + (b?.state === 'ok' ? b.items.length : 0);
+    const total = (s?.state === 'ok' ? s.connections.length : 0) + (b?.state === 'ok' ? b.items.filter((x) => peekResolved(x.uri)?.state !== 'error').length : 0);
     if (!total) return undefined;
     const more = (s?.state === 'ok' && s.truncated) || (b?.state === 'ok' && b.more.length > 0);
     return `${total}${more ? '+' : ''}`;

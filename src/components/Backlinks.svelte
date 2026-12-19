@@ -16,7 +16,7 @@
   import { GROUPS, RELATION_NAME, type Backlink } from '../lib/sources/backlinks';
   import { KIND_STYLE } from '../lib/kinds';
   import { refLabel } from '../lib/canvas/label';
-  import { resolved } from '../lib/canvas/resolve.svelte';
+  import { peekResolved, resolved } from '../lib/canvas/resolve.svelte';
   import { relativeTime } from '../lib/time';
   import { view } from '../lib/canvas/view.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
@@ -40,7 +40,7 @@
   });
   const groups = $derived(
     links.state === 'ok'
-      ? GROUPS.map((g) => ({ ...g, items: links.items.filter((b) => b.group === g.id), more: links.more.includes(g.id) })).filter((g) => g.items.length)
+      ? GROUPS.map((g) => ({ ...g, items: links.items.filter((b) => b.group === g.id && !failed(b.uri)), more: links.more.includes(g.id) })).filter((g) => g.items.length)
       : [],
   );
   const done = $derived(links.state !== 'loading' && (!semble || semble.state !== 'loading'));
@@ -53,6 +53,9 @@
       return url;
     }
   });
+
+  /** A record that couldn't be read (deleted, or its server is gone) isn't worth a row. */
+  const failed = (uri: string) => peekResolved(uri)?.state === 'error';
 
   /** Rows shown per group before "Show more". */
   const FIRST = 6;

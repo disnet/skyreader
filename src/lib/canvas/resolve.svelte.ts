@@ -86,6 +86,11 @@ export function seed(uri: string, view: View) {
   cache.set(uri, { state: 'ok', view });
 }
 
+/** What's known of a record already, without fetching it. */
+export function peekResolved(uri: string): Resolved | undefined {
+  return cache.get(uri);
+}
+
 export function resolved(uri: string): Resolved {
   const hit = cache.get(uri);
   if (hit) return hit;
