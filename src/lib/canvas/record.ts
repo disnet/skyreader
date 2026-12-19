@@ -50,6 +50,7 @@ import {
 import { CANVAS_COLLECTION } from '../nsid';
 import { editText, LOCAL_CLIENT, mergedText, readBytes, storedBytes } from './noteText';
 import { layerMentions } from '../notes/people';
+import { byRank, validRank } from './rank';
 
 type StampGroup = keyof Stamps;
 type Fields = Record<string, unknown>;
@@ -58,14 +59,14 @@ type Fields = Record<string, unknown>;
 const GROUPS: Record<PatchKind, Partial<Record<StampGroup, string[]>>> = {
   node: { place: ['x', 'y', 'parent'], size: ['w', 'h', 'preset'], color: ['color'], content: ['content'] },
   edge: { meaning: ['label', 'connectionType', 'note', 'semble'], route: ['shape', 'bend', 'bendAlong'] },
-  comment: { content: ['text'], resolved: ['resolved'] },
+  comment: { place: ['rank'], content: ['text'], resolved: ['resolved'] },
 };
 
 /** What a member may change on an item in someone else's layer: anything but where it lives. */
 const PATCHABLE: Record<PatchKind, StampGroup[]> = {
   node: ['place', 'size', 'color', 'content', 'removed'],
   edge: ['meaning', 'route', 'removed'],
-  comment: ['content', 'resolved', 'removed'],
+  comment: ['place', 'content', 'resolved', 'removed'],
 };
 
 const STAMP_GROUPS: StampGroup[] = ['place', 'size', 'color', 'content', 'meaning', 'route', 'resolved', 'removed'];
@@ -351,6 +352,7 @@ function storedNotes(notes: AttachedNote[] | undefined): AttachedNote[] {
 function storedComment(a: AttachedNote, target: string): StoredComment {
   const out: StoredComment = { key: a.id, target, text: [...a.text].slice(0, ATTACHED_TEXT_MAX).join('') };
   if (a.resolved) out.resolved = true;
+  if (validRank(a.rank)) out.rank = a.rank;
   return out;
 }
 
@@ -526,6 +528,7 @@ function readComments(raw: unknown[]): StoredComment[] {
     seen.add(o.key);
     const c: StoredComment = { key: o.key, target: o.target, text: o.text };
     if (o.resolved === true) c.resolved = true;
+    if (validRank(o.rank)) c.rank = o.rank;
     const s = readStamps(o.stamps);
     if (s) c.stamps = s;
     out.push(c);
@@ -566,6 +569,10 @@ function readPatch(x: unknown): StoredPatch | null {
       setGroup(p, GROUPS.edge[g]!, fields);
     } else if (g === 'resolved') {
       if (o.resolved === true) p.resolved = true;
+    } else if (g === 'place') {
+      // No rank: back to where it came.
+      if (o.rank !== undefined && !validRank(o.rank)) continue;
+      if (o.rank !== undefined) p.rank = o.rank;
     } else if (g === 'content') {
       if (typeof o.text !== 'string') continue;
       p.text = [...o.text].slice(0, ATTACHED_TEXT_MAX).join('');
@@ -734,7 +741,11 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
   }
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  for (const { did, v, removed, win } of items.comment.values()) {
+  // Owner's layer first, then by DID (each layer's in its own order), not yours first: notes
+  // with no rank keep this order, and it must be the same for everyone.
+  const layerAt = new Map(layers.map((l, i) => [l.did, i]));
+  const comments = [...items.comment.values()].sort((a, b) => layerAt.get(a.did)! - layerAt.get(b.did)!);
+  for (const { did, v, removed, win } of comments) {
     const n = byId.get(v.target);
     if (removed || !n) continue;
     // Its words as notes' are: everyone's edits together, when the last change came with them.
@@ -746,9 +757,10 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
       const last = layers.find((l) => l.did === (win.content?.[1] ?? did));
       if (last?.layer.texts.has(key)) text = m.text;
     }
-    const a: AttachedNote = { id: v.key, text, ...(v.resolved ? { resolved: true } : {}), ...by(did) };
+    const a: AttachedNote = { id: v.key, text, ...(v.resolved ? { resolved: true } : {}), ...(v.rank ? { rank: v.rank } : {}), ...by(did) };
     (n.notes ??= []).push(a);
   }
+  for (const n of nodes) if (n.notes) n.notes = byRank(n.notes);
   const open = new Set(mine?.notesOpen ?? []);
   for (const n of nodes) if (open.has(n.id) && n.notes?.length) n.notesOpen = true;
 

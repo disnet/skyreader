@@ -197,6 +197,39 @@ describe('merging layers', () => {
     expect(view(owner, alex2, OWNER).nodes[0].notes).toEqual([{ id: 'c1', text: 'rewritten', resolved: true }]);
   });
 
+  it('lets anyone move a comment, and everyone sees the same order', () => {
+    // The owner's two comments and Alex's one, all on the same card.
+    const owner = save({ ...emptyCanvas('t', T0), nodes: [box('a', { notes: [{ id: 'o1', text: 'one', rank: 'a' }, { id: 'o2', text: 'two', rank: 'm' }] })] }, T0);
+    const alex0 = save(emptyCanvas('t', T0), T0);
+    const start = json(view(owner, alex0, ALEX));
+    start.nodes[0].notes!.push({ id: 'x1', text: 'mine', rank: 'z' });
+    const alex = save(start, at(5), alex0, view(owner, alex0, ALEX));
+    const order = (who: string, a = alex) => view(owner, a, who).nodes[0].notes!.map((n) => n.id);
+    // Alex's own come first in the claim order, but ranks win, for both of them.
+    expect(order(ALEX)).toEqual(['o1', 'o2', 'x1']);
+    expect(order(OWNER)).toEqual(['o1', 'o2', 'x1']);
+    // Alex moves the owner's second comment to the top.
+    const base = view(owner, alex, ALEX);
+    const edited = json(base);
+    edited.nodes[0].notes![1].rank = '5';
+    const alex2 = save(edited, at(10), alex, base);
+    expect(alex2.patches).toEqual([{ target: 'o2', of: 'comment', rank: '5', stamps: { place: at(10).getTime() } }]);
+    expect(order(ALEX, alex2)).toEqual(['o2', 'o1', 'x1']);
+    expect(order(OWNER, alex2)).toEqual(['o2', 'o1', 'x1']);
+  });
+
+  it('shows notes with no rank in the same order to everyone', () => {
+    const owner = save({ ...emptyCanvas('t', T0), nodes: [box('a', { notes: [{ id: 'o1', text: 'one' }, { id: 'o2', text: 'two' }] })] }, T0);
+    const alex0 = save(emptyCanvas('t', T0), T0);
+    const start = json(view(owner, alex0, ALEX));
+    start.nodes[0].notes!.push({ id: 'x1', text: 'mine' });
+    const alex = save(start, at(5), alex0, view(owner, alex0, ALEX));
+    delete alex.comments![0].rank;
+    const order = (who: string) => view(owner, alex, who).nodes[0].notes!.map((n) => n.id);
+    expect(order(ALEX)).toEqual(['o1', 'o2', 'x1']);
+    expect(order(OWNER)).toEqual(['o1', 'o2', 'x1']);
+  });
+
   it('puts your comment on someone else’s card in your own layer', () => {
     const { owner, alex } = shared();
     const base = view(owner, alex, ALEX);

@@ -31,6 +31,7 @@ import {
   type NodeContent,
 } from './model';
 import { fromRecord, mergeLayers, toRecord } from './record';
+import { rankAt } from './rank';
 import { sharedAuthority, storage, type Visibility } from './storage';
 import { createSharedSpace, getOwnLayer, listMembers, listWriters, membersIn, putOwnLayer, readLayerOf, type Ctx, type Writer } from './shared';
 
@@ -987,7 +988,9 @@ export function attachNote(hostId: string, index?: number): string | null {
   if (!n || (n.notes?.length ?? 0) >= ATTACHED_MAX) return null;
   const note: AttachedNote = { id: newId(), text: '' };
   const notes = [...(n.notes ?? [])];
-  notes.splice(index ?? notes.length, 0, note);
+  const at = Math.max(0, Math.min(index ?? notes.length, notes.length));
+  notes.splice(at, 0, note);
+  rankAt(notes, at);
   n.notes = notes;
   n.notesOpen = true;
   touch();
@@ -1012,22 +1015,6 @@ export function removeAttachedNote(hostId: string, noteId: string) {
   touch();
 }
 
-/** Move one of a card's notes to another place in its stack. */
-export function moveAttachedNote(hostId: string, noteId: string, to: number) {
-  const n = findNode(hostId);
-  const notes = n?.notes;
-  if (!n || !notes) return;
-  const from = notes.findIndex((x) => x.id === noteId);
-  if (notes[from]?.by) return;
-  const dest = Math.max(0, Math.min(to, notes.length - 1));
-  if (from < 0 || from === dest) return;
-  const next = [...notes];
-  const [a] = next.splice(from, 1);
-  next.splice(dest, 0, a);
-  n.notes = next;
-  touch();
-}
-
 /** Mark one of a card's notes resolved (kept, but out of sight unless asked for), or open again. */
 export function setNoteResolved(hostId: string, noteId: string, resolved: boolean) {
   const a = findNode(hostId)?.notes?.find((x) => x.id === noteId);
@@ -1046,8 +1033,9 @@ export function placeAttachedNote(hostId: string, noteId: string, at: { before?:
   const n = findNode(hostId);
   const notes = n?.notes;
   if (!n || !notes) return;
+  // Anyone's, not only your own: where notes sit is shared, like where cards sit.
   const moving = notes.find((x) => x.id === noteId);
-  if (!moving || moving.by) return;
+  if (!moving) return;
   const rest = notes.filter((x) => x.id !== noteId);
   let i = at.before ? rest.findIndex((x) => x.id === at.before) : -1;
   if (i < 0 && at.after) {
@@ -1056,7 +1044,8 @@ export function placeAttachedNote(hostId: string, noteId: string, at: { before?:
   }
   if (i < 0) return;
   rest.splice(i, 0, moving);
-  if (rest.every((x, k) => x === notes[k])) return;
+  const ranked = rankAt(rest, i);
+  if (!ranked && rest.every((x, k) => x === notes[k])) return;
   n.notes = rest;
   touch();
 }

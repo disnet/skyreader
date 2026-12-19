@@ -33,13 +33,18 @@
     },
     "comment": {
       "type": "object",
-      "description": "A note clipped to a node, written by this layer's author. It has no position of its own and goes wherever the node goes. Anyone can edit its text (other members through their patches) or resolve it.",
+      "description": "A note clipped to a node, written by this layer's author. It has no position of its own and goes wherever the node goes. Anyone can edit its text, move it among the node's comments (other members through their patches) or resolve it.",
       "required": ["key", "target", "text"],
       "properties": {
         "key": { "type": "string", "maxLength": 64, "description": "Unique within the canvas." },
         "target": { "type": "string", "maxLength": 64, "description": "The key of the node it is clipped to." },
         "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
         "resolved": { "type": "boolean", "description": "True once it has been dealt with: kept, but shown only when asked for." },
+        "rank": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Where it sits among its node's comments, the same for every member: base-36 digits (0-9, a-z) compared as text, never ending in 0. Comments without one come after those with one."
+        },
         "stamps": { "type": "ref", "ref": "#stamps" }
       }
     },
@@ -55,13 +60,14 @@
     },
     "patch": {
       "type": "object",
-      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble), route (shape, bend, bendAlong), removed. Comment groups: content (text), resolved, removed.",
+      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble), route (shape, bend, bendAlong), removed. Comment groups: place (rank), content (text), resolved, removed.",
       "required": ["target", "of", "stamps"],
       "properties": {
         "target": { "type": "string", "maxLength": 64, "description": "The key of the node, connection or comment changed." },
         "of": { "type": "string", "maxLength": 32, "knownValues": ["node", "edge", "comment"] },
         "stamps": { "type": "ref", "ref": "#stamps" },
         "removed": { "type": "boolean", "description": "True when this author took it off the canvas; false when they brought it back." },
+        "rank": { "type": "string", "maxLength": 32, "description": "A comment's place among its node's comments (see #comment)." },
         "x": { "type": "integer" },
         "y": { "type": "integer" },
         "w": { "type": "integer", "minimum": 40 },

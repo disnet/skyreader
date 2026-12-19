@@ -340,11 +340,9 @@
             class="att-text md"
             role="button"
             tabindex="0"
-            title={a.by ? 'Click to edit' : 'Click to edit, or drag to move'}
+            title="Click to edit, or drag to move"
             onpointerdown={(e) => {
               if (e.button === 0 && (e.target as Element).closest?.('a')) return e.stopPropagation();
-              // Someone else's: anyone edits it, but where it sits is its author's.
-              if (a.by) return;
               onNoteDown(e, a.id);
             }}
             onclick={(e) => {

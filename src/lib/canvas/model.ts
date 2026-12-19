@@ -46,6 +46,8 @@ export interface AttachedNote {
   text: string;
   /** Dealt with: kept, but out of sight unless asked for, like a resolved comment. */
   resolved?: boolean;
+  /** Where it sits in the card's stack, the same for everyone (rank.ts). */
+  rank?: string;
   /** Who wrote it, when that isn't you. */
   by?: string;
 }
@@ -135,6 +137,7 @@ export interface StoredComment {
   target: string;
   text: string;
   resolved?: boolean;
+  rank?: string;
   stamps?: Stamps;
 }
 export type PatchKind = 'node' | 'edge' | 'comment';
@@ -145,6 +148,8 @@ export type StoredPatch = Partial<Omit<StoredNode, 'key' | 'stamps'>> &
     of: PatchKind;
     stamps: Stamps;
     removed?: boolean;
+    /** A comment's place in its card's stack. */
+    rank?: string;
     resolved?: boolean;
     /** A comment's words, changed by someone other than its author. */
     text?: string;
