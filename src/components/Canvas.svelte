@@ -37,7 +37,7 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
-  import { addLink, canTidy, makeCanvas, makeGroup, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
+  import { addLink, canTidy, makeCanvas, makeGroup, openSearch, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
@@ -664,7 +664,7 @@
    */
   function onPaste(e: ClipboardEvent) {
     const t = e.target as HTMLElement | null;
-    if (!board.canvas || pdfSpace.current || ui.searchOpen || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    if (!board.canvas || pdfSpace.current || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
     const text = e.clipboardData?.getData('text/plain')?.trim() ?? '';
     if (!isLinkLike(text)) return;
     e.preventDefault();
@@ -1295,7 +1295,7 @@
         <div class="empty-actions">
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => setLibraryOpen(true)}><Icon name="library" size={16} /> Open library <kbd>L</kbd></button>
-          <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => (ui.searchOpen = true)}><Icon name="search" size={16} /> Search <kbd>/</kbd></button>
+          <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={openSearch}><Icon name="search" size={16} /> Search <kbd>/</kbd></button>
         </div>
       </div>
     </div>

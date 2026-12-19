@@ -6,7 +6,7 @@ import { redo, undo } from './canvas/history.svelte';
 import { board } from './canvas/store.svelte';
 import { fitTo, flyTo, zoomBy } from './canvas/view.svelte';
 import { pdfSpace, spaceFit } from './pdf/pdf.svelte';
-import { newNoteAtCenter, setLibraryOpen, setOutlineOpen, ui } from './ui.svelte';
+import { focusCanvas, newNoteAtCenter, openSearch, setLibraryOpen, setOutlineOpen, ui } from './ui.svelte';
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
@@ -16,7 +16,9 @@ function typing(t: EventTarget | null) {
 export function onShortcut(e: KeyboardEvent) {
   if (auth.current.status !== 'signedIn') return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-    ui.searchOpen = !ui.searchOpen;
+    // A second press, from the search box, goes back to the canvas.
+    if ((e.target as HTMLElement | null)?.closest?.('.library-search')) focusCanvas();
+    else openSearch();
     e.preventDefault();
     return;
   }
@@ -25,16 +27,16 @@ export function onShortcut(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   // Inside a PDF: only the view keys and the panels; canvas edits wait until you're back out.
   const inPdf = !!pdfSpace.current;
-  if (mod && !e.altKey && !inPdf && (k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey)) && !ui.searchOpen && !typing(e.target)) {
+  if (mod && !e.altKey && !inPdf && (k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey)) && !typing(e.target)) {
     if (k === 'y' || e.shiftKey) redo();
     else undo();
     e.preventDefault();
     return;
   }
-  if (ui.searchOpen || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
   switch (e.key) {
     case '/':
-      ui.searchOpen = true;
+      openSearch();
       break;
     case 'l':
     case 'L':

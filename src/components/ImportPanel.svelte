@@ -11,8 +11,12 @@
   import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
-  import { board } from '../lib/canvas/store.svelte';
-  import { addLink, setLibraryOpen } from '../lib/ui.svelte';
+  import { board, openCanvas } from '../lib/canvas/store.svelte';
+  import { focusOn } from '../lib/canvas/view.svelte';
+  import { KIND_ICON, nodeLabel } from '../lib/canvas/label';
+  import type { CanvasNode } from '../lib/canvas/model';
+  import { libraryEntries, matchScore } from '../lib/libraryItems';
+  import { addLink, focusCanvas, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { relativeTime } from '../lib/time';
 
   type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed' | 'events';
@@ -33,6 +37,10 @@
   };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
+  const q = $derived(filter.trim().toLowerCase());
+  const words = $derived(q.split(/\s+/).filter(Boolean));
+  /** Every word of the search appears somewhere in these parts. */
+  const match = (...parts: (string | undefined)[]) => !words.length || matchScore({ title: parts.filter(Boolean).join(' ') }, words) >= 0;
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
   const posts = $derived(library.posts);
@@ -106,6 +114,16 @@
   });
   const everything = $derived(inboxItems(inboxSources));
   const all = $derived(kind === 'all' ? everything : inboxItems(inboxSources, kind));
+  /** Searching ranks the inbox by how well each item matches, not by when it came in. */
+  const ranked = $derived(
+    words.length
+      ? all
+          .map((i) => ({ i, s: matchScore({ title: i.title, sub: i.sub }, words) }))
+          .filter((x) => x.s >= 0)
+          .sort((a, b) => b.s - a.s)
+          .map((x) => x.i)
+      : all,
+  );
 
   // --- the picker: the inbox (all, or one kind of item) or one source --------
   type Choice = 'inbox' | `inbox:${InboxKind}` | Exclude<Tab, 'inbox'>;
@@ -161,7 +179,8 @@
     ]),
   );
   const inbox = $derived(
-    all.filter((i) => (!hidePlaced || !isPlaced(i)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
+    // Searching ranks by match, not date, so the paging cutoff doesn't apply.
+    ranked.filter((i) => (!hidePlaced || !isPlaced(i)) && (q || cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
   const inboxLoading = $derived(
     library.postsLoading ||
@@ -213,8 +232,125 @@
     })).filter((s) => s.books.length),
   );
 
-  const q = $derived(filter.trim().toLowerCase());
-  const match = (...parts: (string | undefined)[]) => !q || parts.some((p) => p?.toLowerCase().includes(q));
+
+  // --- search: this canvas and your other canvases, above the library --------
+  let searchInput: HTMLInputElement | undefined = $state();
+  let list: HTMLDivElement | undefined = $state();
+  let allOnCanvas = $state(false);
+  $effect(() => {
+    void q;
+    allOnCanvas = false;
+  });
+
+  // ⌘K, / and the search buttons put the cursor here (see openSearch).
+  $effect(() => {
+    if (!ui.focusSearch || !searchInput) return;
+    ui.focusSearch = false;
+    // ⌘K searches everything, whatever source the panel was left on.
+    tab = 'inbox';
+    kind = 'all';
+    searchInput.focus();
+    searchInput.select();
+  });
+
+  function ranks<T>(items: T[], text: (t: T) => { title: string; sub?: string; terms?: string }) {
+    return items
+      .map((item) => ({ item, s: matchScore(text(item), words) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => b.s - a.s)
+      .map((x) => x.item);
+  }
+
+  const onThisCanvas = $derived(
+    words.length ? ranks((board.canvas?.nodes ?? []).map((n) => ({ n, l: nodeLabel(n) })), (x) => ({ title: x.l.title, sub: x.l.sub })) : [],
+  );
+  const otherCanvases = $derived(
+    words.length
+      ? ranks(
+          board.list.filter((c) => !(c.rkey === board.rkey && c.visibility === board.visibility)),
+          (c) => ({ title: c.name, terms: 'canvas' }),
+        ).slice(0, 4)
+      : [],
+  );
+  /** Semble collections and Popfeed lists aren't inbox items, so searching everything finds them here. */
+  const collections = $derived(
+    words.length && tab === 'inbox' && kind === 'all' ? ranks(libraryEntries().filter((e) => e.payload.kind === 'collection' && (!hidePlaced || !isPlaced(e))), (e) => e).slice(0, 4) : [],
+  );
+
+  const narrowScreen = () => window.innerWidth <= 720;
+
+  function jumpTo(n: CanvasNode) {
+    board.selected = [n.id];
+    // On a phone the panel covers the canvas.
+    if (narrowScreen()) setLibraryOpen(false);
+    focusOn(n);
+    // So Delete, Enter and Escape act on the card it just selected.
+    focusCanvas();
+  }
+
+  async function goToCanvas(c: (typeof board.list)[number]) {
+    filter = '';
+    if (narrowScreen()) setLibraryOpen(false);
+    await openCanvas(c.rkey, c.visibility);
+    focusCanvas();
+  }
+
+  /** The rows you can move between with the arrow keys, in order. */
+  const rows = () => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
+
+  /** A row's own action: a result button presses itself; a library row adds what it holds. */
+  function act(row: HTMLElement | undefined) {
+    if (!row) return;
+    if (row.tagName === 'BUTTON') row.click();
+    else row.querySelector<HTMLElement>('.add')?.click();
+  }
+
+  /**
+   * Enter in the box: go to the top result, or add it when that's a single
+   * thing not yet placed. A whole collection, or something already here, only
+   * gets the focus, so Enter never drops a frame or a duplicate by surprise.
+   */
+  function actFirst() {
+    const row = rows()[0];
+    if (!row) return;
+    if (row.tagName === 'BUTTON' || (!row.hasAttribute('data-frame') && !row.querySelector('.add.placed'))) act(row);
+    else row.focus();
+  }
+
+  function onSearchKey(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown') {
+      rows()[0]?.focus();
+      e.preventDefault();
+    } else if (e.key === 'Enter' && q) {
+      actFirst();
+      e.preventDefault();
+    } else if (e.key === 'Escape') {
+      // First clear the search, then hand the keys back to the canvas.
+      if (filter) filter = '';
+      else focusCanvas();
+      e.preventDefault();
+    }
+  }
+
+  function onListKey(e: KeyboardEvent) {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-row]');
+    if (!row || (e.target !== row && e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    // Typing on a result goes on refining the search rather than firing canvas shortcuts.
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.stopPropagation();
+      searchInput?.focus();
+      return;
+    }
+    const all = rows();
+    const i = all.indexOf(row);
+    if (e.key === 'ArrowDown') all[i + 1]?.focus();
+    else if (e.key === 'ArrowUp') (i > 0 ? all[i - 1] : searchInput)?.focus();
+    else if (e.key === 'Enter') act(row);
+    else if (e.key === 'Escape') searchInput?.focus();
+    else return;
+    e.preventDefault();
+  }
 </script>
 
 <aside class="panel island" aria-label="Library">
@@ -223,26 +359,76 @@
     <span class="hint">Drag onto the canvas or press +</span>
     <button class="icon-btn close" aria-label="Close library" title="Close (L)" onclick={() => setLibraryOpen(false)}><Icon name="close" size={16} /></button>
   </header>
+  <label class="filter library-search">
+    <Icon name="search" size={15} />
+    <input
+      type="search"
+      placeholder="Search this canvas and your library"
+      aria-label="Search this canvas and your library"
+      bind:this={searchInput}
+      bind:value={filter}
+      onkeydown={onSearchKey}
+      autocomplete="off"
+      spellcheck="false"
+    />
+  </label>
   <div class="bar">
     <SourcePicker value={choice} label={choiceLabel} {groups} onpick={choose} />
-    <label class="filter">
-      <Icon name="search" size={15} />
-      <input type="search" placeholder="Filter {choiceLabel}" aria-label="Filter {choiceLabel}" bind:value={filter} />
-    </label>
   </div>
 
   
-<div class="list">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="list" bind:this={list} onkeydown={onListKey}>
+    {#if q}
+      {#if onThisCanvas.length}
+        <h3>On this canvas</h3>
+        {#each allOnCanvas ? onThisCanvas : onThisCanvas.slice(0, 5) as { n, l } (n.id)}
+          <button class="item result" data-row onclick={() => jumpTo(n)} title="Go to it">
+            <span class="kind-icon"><Icon name={KIND_ICON[l.kind]} size={14} /></span>
+            <span class="main">
+              <span class="snippet">{l.title}</span>
+              <span class="meta">{l.sub}</span>
+            </span>
+          </button>
+        {/each}
+        {#if !allOnCanvas && onThisCanvas.length > 5}
+          <button class="more" data-row onclick={() => (allOnCanvas = true)}>Show all {onThisCanvas.length} on this canvas</button>
+        {/if}
+      {/if}
+      {#if otherCanvases.length}
+        <h3>Your other canvases</h3>
+        {#each otherCanvases as c (c.visibility + c.rkey)}
+          <button class="item result" data-row onclick={() => goToCanvas(c)} title="Open this canvas">
+            <span class="kind-icon"><Icon name={c.visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+            <span class="main">
+              <span class="snippet">{c.name}</span>
+              <span class="meta">{c.nodeCount} item{c.nodeCount === 1 ? '' : 's'}</span>
+            </span>
+          </button>
+        {/each}
+      {/if}
+      <h3 class="from">From {tab === 'inbox' && kind === 'all' ? 'your library' : choiceLabel}</h3>
+    {/if}
     {#if tab === 'inbox'}
       <label class="toggle"><input type="checkbox" bind:checked={hidePlaced} /> Hide what's already on this canvas</label>
-      {#if !me?.skyreader}
+      {#if !me?.skyreader && !q}
         <div class="nudge">
           <span>Your Skyreader saves and highlights can show here too.</span>
           <button class="link" onclick={() => connectSkyreader()}>Connect</button>
         </div>
       {/if}
+      {#each collections as e (e.key)}
+        <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, e.payload)}>
+          <span class="kind-icon"><Icon name={e.icon} size={14} /></span>
+          <div class="main">
+            <div class="snippet"><strong>{e.title}</strong></div>
+            <div class="meta">{e.sub} · adds as a frame</div>
+          </div>
+          <button class="add" class:placed={isPlaced(e)} title="Add as a frame" onclick={() => place(e.payload)}><Icon name={isPlaced(e) ? 'check' : 'plus'} size={14} /></button>
+        </div>
+      {/each}
       {#each inbox.slice(0, shown) as i (i.key)}
-        <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
+        <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
           <span class="kind-icon" title={KINDS[i.kind].one}><Icon name={KINDS[i.kind].icon} size={14} /></span>
           <div class="main">
             <div class="snippet" class:quote={i.kind === 'highlight'}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
@@ -279,7 +465,7 @@
       <h3>Your posts</h3>
       {#each posts.filter((p) => match(p.text, p.external?.title)) as p (p.uri)}
         {@const payload: Payload = { kind: 'record', uri: p.uri, cid: p.cid }}
-        <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+        <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
           <div class="main">
             <div class="meta">{relativeTime(p.createdAt)}{#if p.images.length} · {p.images.length} image{p.images.length > 1 ? 's' : ''}{/if}</div>
             <div class="snippet">{p.text || p.external?.title || '(no text)'}</div>
@@ -308,7 +494,7 @@
         {#each semble.collections.filter((c) => match(c.name, c.description) || c.cardUris.some((u) => match(semble?.cards.get(u)?.title))) as c (c.uri)}
           {@const payload: Payload = { kind: 'collection', uri: c.uri, cid: c.cid, cardUris: c.cardUris }}
           <div class="collection">
-            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <button class="twisty" onclick={() => (openCollections[c.uri] = !openCollections[c.uri])} aria-label="Show cards"
                 >{openCollections[c.uri] ? '▾' : '▸'}</button
               >
@@ -322,7 +508,7 @@
               {#each c.cardUris as uri (uri)}
                 {@const card = semble.cards.get(uri)}
                 {@const cardPayload: Payload = { kind: 'record', uri, cid: card?.cid }}
-                <div class="item nested" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, cardPayload)}>
+                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, cardPayload)}>
                   <div class="main">
                     <div class="snippet">{card?.title ?? uri}</div>
                     {#if card?.site}<div class="meta">{card.site}</div>{/if}
@@ -338,7 +524,7 @@
           {#each semble.loose.filter((u) => match(semble?.cards.get(u)?.title, semble?.cards.get(u)?.text)) as uri (uri)}
             {@const card = semble.cards.get(uri)!}
             {@const payload: Payload = { kind: 'record', uri, cid: card.cid }}
-            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <div class="main">
                 <div class="snippet">{card.kind === 'note' ? card.text : card.title}</div>
                 {#if card.site}<div class="meta">{card.site}</div>{/if}
@@ -370,7 +556,7 @@
           {#if saves.length === 0}<p class="muted">No saves in your Skyreader space.</p>{/if}
           {#each saves.filter((s) => match(s.value.title, s.value.domain, s.value.author)) as s (s.uri)}
             {@const payload: Payload = { kind: 'space', uri: s.uri }}
-            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <div class="main">
                 <div class="snippet">{s.value.title || s.value.url || 'Untitled'}</div>
                 <div class="meta">{[s.value.domain, relativeTime(s.value.savedAt)].filter(Boolean).join(' · ')}</div>
@@ -382,7 +568,7 @@
           {#if highlights.length === 0}<p class="muted">No highlights in your Skyreader space.</p>{/if}
           {#each highlights.filter((h) => match(highlightPassage(h.value), highlightComment(h.value), h.value.target?.title)) as h (h.uri)}
             {@const payload: Payload = { kind: 'space', uri: h.uri }}
-            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <div class="main">
                 <div class="snippet quote">“{highlightPassage(h.value)}”</div>
                 <div class="meta">{h.value.target?.title ?? ''}</div>
@@ -402,7 +588,7 @@
         {#if library.margin.length === 0}<p class="muted">No public Margin highlights in your repo.</p>{/if}
         {#each library.margin.filter((m) => match(highlightPassage(m.note), highlightComment(m.note), m.note.target?.title)) as m (m.uri)}
           {@const payload: Payload = { kind: 'record', uri: m.uri }}
-          <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
             <div class="main">
               <div class="snippet quote">“{highlightPassage(m.note)}”</div>
               {#if highlightComment(m.note)}<div class="meta">{highlightComment(m.note)}</div>{/if}
@@ -425,7 +611,7 @@
           {@const payload: Payload = { kind: 'record', uri: e.uri, cid: e.cid }}
           {#if i === 0 && !isPast(e.event)}<h3>Upcoming</h3>{/if}
           {#if isPast(e.event) && (i === 0 || !isPast(shownEvents[i - 1].event))}<h3>Past</h3>{/if}
-          <div class="item" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, payload)}>
             <span class="kind-icon"><Icon name="calendar" size={14} /></span>
             <div class="main">
               <div class="snippet">{e.event.name}</div>
@@ -458,7 +644,7 @@
         {/if}
         {#each tangledShown as i (i.uri)}
           {@const payload: Payload = { kind: 'record', uri: i.uri, cid: i.cid }}
-          <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
             <div class="main">
               {#if i.kind === 'repo'}
                 <div class="snippet"><strong>{i.name}</strong></div>
@@ -488,7 +674,7 @@
           <h3>{s.label} ({s.books.length})</h3>
           {#each s.books as b (b.uri)}
             {@const payload: Payload = { kind: 'record', uri: b.uri, cid: b.cid }}
-            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <div class="main">
                 <div class="snippet">{b.title}</div>
                 <div class="meta">{bookLine({ ...b, status: undefined })}</div>
@@ -514,7 +700,7 @@
         {#each lists as l (l.uri)}
           {@const payload: Payload = { kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris }}
           <div class="collection">
-            <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <button class="twisty" onclick={() => (openCollections[l.uri] = !openCollections[l.uri])} aria-label="Show items"
                 >{openCollections[l.uri] ? '▾' : '▸'}</button
               >
@@ -528,7 +714,7 @@
               {#each l.itemUris as uri (uri)}
                 {@const item = pf.items.get(uri)}
                 {@const itemPayload: Payload = { kind: 'record', uri, cid: item?.cid }}
-                <div class="item nested" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, itemPayload)}>
+                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, itemPayload)}>
                   <div class="main">
                     <div class="snippet">{item?.title ?? uri}</div>
                     <div class="meta">{[item?.type, item?.year, item?.status].filter(Boolean).join(' · ')}</div>
@@ -543,7 +729,7 @@
         {#if reviews.length}<h3>Reviews</h3>{/if}
         {#each reviews as r (r.uri)}
           {@const payload: Payload = { kind: 'record', uri: r.uri, cid: r.cid }}
-          <div class="item" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
             <div class="main">
               <div class="snippet"><strong>{r.title}</strong>{#if r.rating !== undefined}&nbsp; <span class="stars">{stars(r.rating)}</span>{/if}</div>
               {#if r.text && !r.spoilers}<div class="meta clip">{r.text}</div>{/if}
@@ -590,7 +776,29 @@
   .bar {
     display: flex;
     gap: 6px;
-    margin: 8px 10px 6px;
+    margin: 0 10px 6px;
+  }
+  .filter.library-search {
+    flex: none;
+    margin: 8px 10px 8px;
+  }
+  .item.result {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: none;
+    cursor: pointer;
+  }
+  .item.result .meta {
+    display: block;
+  }
+  .item[data-row]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  h3.from {
+    margin-top: 16px;
   }
   .filter {
     flex: 1;

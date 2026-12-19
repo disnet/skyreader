@@ -24,7 +24,8 @@ function initialLibrary() {
 export const ui = $state({
   libraryOpen: initialLibrary(),
   outlineOpen: remembered(OUTLINE_KEY),
-  searchOpen: false,
+  /** Asks the library panel to put the cursor in its search box; the panel clears it (see openSearch). */
+  focusSearch: false,
   /** The note whose text is being edited. */
   editing: null as string | null,
   /** Where a click on a selected note's text landed, so its editor puts the caret there (see takeCaret). */
@@ -73,6 +74,12 @@ export function setLibraryOpen(open: boolean) {
   } catch {
     // Private mode: fine, it just won't be remembered.
   }
+}
+
+/** Open the library with the cursor in its search box, which searches this canvas and your library. */
+export function openSearch() {
+  setLibraryOpen(true);
+  ui.focusSearch = true;
 }
 
 /** Give the canvas keyboard focus, after a control outside it was used. */

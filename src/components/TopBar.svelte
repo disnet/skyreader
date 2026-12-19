@@ -15,7 +15,7 @@
   } from '../lib/canvas/store.svelte';
   import { backTo, placeCanvas } from '../lib/canvas/nested.svelte';
   import { openNotes } from '../lib/canvas/model';
-  import { setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
+  import { openSearch, setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
   /** Cards on this canvas with attached notes, and whether any of those are folded away. */
@@ -218,7 +218,7 @@
   >
     <Icon name="outline" size={16} /><span class="label">Outline</span>
   </button>
-  <button class="icon-btn" onclick={() => (ui.searchOpen = true)} title="Search (/ or {isMac ? '⌘' : 'Ctrl'} K)" aria-label="Search">
+  <button class="icon-btn" onclick={openSearch} title="Search this canvas and your library (/ or {isMac ? '⌘' : 'Ctrl'} K)" aria-label="Search">
     <Icon name="search" size={16} />
   </button>
 

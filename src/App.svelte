@@ -5,7 +5,6 @@
   import ImportPanel from './components/ImportPanel.svelte';
   import Login from './components/Login.svelte';
   import Outline from './components/Outline.svelte';
-  import Search from './components/Search.svelte';
   import TopBar from './components/TopBar.svelte';
   import { auth, initAuth } from './lib/atproto/auth.svelte';
   import { board, flushSave, openLastOrFirst } from './lib/canvas/store.svelte';
@@ -58,7 +57,6 @@
     {#if ui.libraryOpen}<ImportPanel />{/if}
     {#if ui.outlineOpen && board.canvas}<Outline />{/if}
     <Controls />
-    {#if ui.searchOpen}<Search />{/if}
   </div>
 {/if}
 
