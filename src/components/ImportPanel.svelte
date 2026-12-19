@@ -458,7 +458,7 @@
       {/if}
     {:else if tab === 'bluesky'}
       <form class="paste" onsubmit={addPasted}>
-        <input placeholder="Paste any post link, web link or at:// address" bind:value={pasted} inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" />
+        <input placeholder="Paste any post link, web link or at:// address" bind:value={pasted} inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
         <button type="submit">Add</button>
       </form>
       {#if pasteError}<p class="error">{pasteError}</p>{/if}

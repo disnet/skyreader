@@ -9,6 +9,8 @@
 
   let linkText = $state('');
   let linkInput: HTMLInputElement | undefined = $state();
+  let linkForm: HTMLFormElement | undefined = $state();
+  let linkButton: HTMLButtonElement | undefined = $state();
 
   $effect(() => {
     if (ui.addLinkOpen) linkInput?.focus();
@@ -25,6 +27,32 @@
     } catch {
       // Shown under the box from ui.linkError.
     }
+  }
+
+  // The box closes like a popover: Escape from anywhere, or a press anywhere outside it.
+  // The Link button toggles it itself. What was typed stays for next time.
+  function closeLink() {
+    if (!ui.addLinkOpen) return;
+    // Focus was in the box: hand the keys back to the canvas. A press elsewhere that
+    // takes focus still gets it, since its default runs after this.
+    const hadFocus = !!linkForm?.contains(document.activeElement);
+    ui.addLinkOpen = false;
+    if (hadFocus) focusCanvas();
+  }
+
+  function onWindowDown(e: PointerEvent) {
+    if (!ui.addLinkOpen) return;
+    const t = e.target as Node | null;
+    if (t && (linkForm?.contains(t) || linkButton?.contains(t))) return;
+    closeLink();
+  }
+
+  // Captured, so one Escape closes the box and nothing else (not the selection too).
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !ui.addLinkOpen || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeLink();
   }
 
   // Clicking these shouldn't take focus from the canvas, whose keys act on the selection.
@@ -46,6 +74,8 @@
   }
 </script>
 
+<svelte:window onpointerdowncapture={onWindowDown} onkeydowncapture={onWindowKey} />
+
 <!-- Inside a PDF there's nothing to add to, and nothing to undo. -->
 {#if !pdfSpace.current}
 <!-- Making things: what goes on the canvas. Panels and search are in the top bar. -->
@@ -65,6 +95,7 @@
   </button>
   <button
     class="icon-btn"
+    bind:this={linkButton}
     class:on={ui.addLinkOpen}
     onclick={() => (ui.addLinkOpen = !ui.addLinkOpen)}
     disabled={!board.canvas}
@@ -78,7 +109,7 @@
 
 {#if ui.addLinkOpen && board.canvas}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <form class="island add-link" onsubmit={submitLink} onpointerdown={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+  <form class="island add-link" bind:this={linkForm} onsubmit={submitLink} onpointerdown={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
     <input
       bind:this={linkInput}
       bind:value={linkText}
@@ -88,12 +119,10 @@
       autocapitalize="off"
       autocomplete="off"
       spellcheck="false"
-      onkeydown={(e) => {
-        if (e.key === 'Escape') {
-          ui.addLinkOpen = false;
-          focusCanvas();
-        }
-      }}
+      data-1p-ignore
+      data-lpignore="true"
+      data-bwignore
+      data-form-type="other"
     />
     <button type="submit" disabled={ui.linksPending > 0 || !linkText.trim()}>{ui.linksPending > 0 ? 'Adding…' : 'Add'}</button>
     {#if ui.linkError}<p class="link-error">{ui.linkError}</p>{/if}
