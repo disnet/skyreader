@@ -43,7 +43,7 @@
   import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, openSearch, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
-  import { edgeColor, edgeText } from '../lib/canvas/connectionTypes';
+  import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
   import { bendTo, endToward, inside, route } from '../lib/canvas/route';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
@@ -1000,6 +1000,14 @@
 >
   <div class="world" bind:this={world} style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
     <svg class="edges" width="1" height="1">
+      <defs>
+        <!-- A small rounded arrowhead per colour (a marker can't take the colour of the line using it everywhere yet). Its tip runs 2 units past the line, into the end gap, so the line's square end hides inside it. -->
+        {#each [['', 'var(--edge)'], ['-selected', 'var(--ink-soft)'], ...CONNECTION_TYPES.map((t) => [`-${t.value}`, t.color])] as [suffix, c] (suffix)}
+          <marker id="arrow{suffix}" viewBox="0 0 8 8" refX="5" refY="4" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1 L 7 4 L 1 7 z" style:fill={c} style:stroke={c} stroke-width="1.2" stroke-linejoin="round" />
+          </marker>
+        {/each}
+      </defs>
       {#each board.canvas?.edges ?? [] as edge (edge.id)}
         {@const path = edgePath(edge)}
         {#if path}
@@ -1017,7 +1025,7 @@
                 editingEdge = edge.id;
               }}
             />
-            <path class="line" d={path.d} />
+            <path class="line" d={path.d} marker-end={isDirected(edge) ? `url(#arrow${edgeColor(edge) ? `-${edge.connectionType}` : selectedEdge === edge.id ? '-selected' : ''})` : undefined} />
             {#if path.curved && (selectedEdge !== edge.id || bending)}
               <!-- A grip on the middle, shown on hover: drag it to bend the line. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->
