@@ -4,6 +4,7 @@
   import { canRedo, canUndo, redo, undo } from '../lib/canvas/history.svelte';
   import { board } from '../lib/canvas/store.svelte';
   import { fitTo, flyTo, view, zoomBy } from '../lib/canvas/view.svelte';
+  import { pdfSpace, spaceFit } from '../lib/pdf/pdf.svelte';
   import { addLink, focusCanvas, makeCanvas, makeGroup, newNoteAtCenter, ui } from '../lib/ui.svelte';
 
   let linkText = $state('');
@@ -32,6 +33,7 @@
   }
 
   function fit() {
+    if (pdfSpace.current) return void flyTo(spaceFit(pdfSpace.current));
     fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[], { animate: true });
   }
 
@@ -44,6 +46,8 @@
   }
 </script>
 
+<!-- Inside a PDF there's nothing to add to, and nothing to undo. -->
+{#if !pdfSpace.current}
 <!-- Making things: what goes on the canvas. Panels and search are in the top bar. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="island dock" role="toolbar" tabindex="-1" aria-label="Add" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
@@ -99,13 +103,16 @@
     {ui.linksPending > 0 ? 'Adding link…' : `Couldn’t add it: ${ui.linkError}`}
   </div>
 {/if}
+{/if}
 
 <!-- History and view. Zooming in and out is pinch, ⌘/Ctrl-scroll or + and −. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="island view-bar" role="toolbar" tabindex="-1" aria-label="History and view" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
-  <button class="icon-btn" onclick={undo} disabled={!canUndo()} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" size={16} /></button>
-  <button class="icon-btn" onclick={redo} disabled={!canRedo()} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" size={16} /></button>
-  <span class="sep"></span>
+  {#if !pdfSpace.current}
+    <button class="icon-btn" onclick={undo} disabled={!canUndo()} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" size={16} /></button>
+    <button class="icon-btn" onclick={redo} disabled={!canRedo()} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" size={16} /></button>
+    <span class="sep"></span>
+  {/if}
   <!-- Touch screens have no ⌘-scroll or keys to zoom with. -->
   <button class="icon-btn touch-only" onclick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out (−)"><Icon name="minus" size={16} /></button>
   <button class="icon-btn touch-only" onclick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)"><Icon name="plus" size={16} /></button>

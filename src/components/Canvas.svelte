@@ -1,8 +1,8 @@
 <script lang="ts">
   import AttachedNotes from './AttachedNotes.svelte';
   import CardMenu from './CardMenu.svelte';
-  import PdfReader from './PdfReader.svelte';
-  import { flyToGrid, pdfGrids, reader, readerClosedAt } from '../lib/pdf/pdf.svelte';
+  import PdfSpace from './PdfSpace.svelte';
+  import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
@@ -96,8 +96,6 @@
         additive: boolean;
         /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
         textAt?: { x: number; y: number };
-        /** Whether the pressed card was already the one selected, taking presses inside it. */
-        wasLive?: boolean;
       }
     | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
     | {
@@ -216,8 +214,8 @@
       // A plain vertical scroll over a card's scrolling text scrolls the text, while it can.
       if (!e.ctrlKey && !e.metaKey && e.timeStamp - lastPan > 150 && scrollsWithin(e)) return;
       e.preventDefault();
-      // The pinch that closed the PDF reader keeps sending events for a moment; let the flight back out finish.
-      if ((e.ctrlKey || e.metaKey) && performance.now() - readerClosedAt < 400) return;
+      // The pinch that left a PDF keeps sending events for a moment; let the flight back out finish.
+      if ((e.ctrlKey || e.metaKey) && performance.now() - closedAt < 400) return;
       stopFlight();
       menu = null;
       const r = viewport.getBoundingClientRect();
@@ -359,7 +357,6 @@
     selectedEdge = null;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
     const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note-editor > *');
-    const wasLive = isLive(n.id);
     if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
     const p = local(e);
     gesture = {
@@ -372,7 +369,6 @@
       moved: false,
       clickedId: n.id,
       additive,
-      wasLive,
       textAt: onText ? { x: e.clientX, y: e.clientY } : undefined,
     };
     viewport.setPointerCapture(e.pointerId);
@@ -418,9 +414,9 @@
   /** When click-to-connect last ended, so the double-click it may be part of doesn't add a note. */
   let connectEndedAt = 0;
 
-  // The PDF reader closes if its card goes: deleted, or another canvas opened.
+  // Inside a PDF whose card goes (deleted, undone, another canvas opened): out, without flying anywhere.
   $effect(() => {
-    if (reader.current && !byId.has(reader.current.nodeId)) reader.current = null;
+    if (pdfSpace.current && !byId.has(pdfSpace.current.nodeId)) void exitPdf(false);
   });
 
   // Connecting ends if its card goes: deleted, or another canvas opened.
@@ -546,8 +542,8 @@
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
-      // A click on a PDF's pages flies onto them; once there, a click on a page opens it.
-      if (g.wasLive === false && pdfGrids.has(g.clickedId) && e.type === 'pointerup') flyToGrid(g.clickedId);
+      // A click on a PDF's pages goes into it, as into a canvas card.
+      if (pdfGrids.has(g.clickedId) && e.type === 'pointerup') void enterPdf(g.clickedId);
       if (g.textAt && e.type === 'pointerup') {
         ui.caretAt = { id: g.clickedId, ...g.textAt };
         ui.editing = g.clickedId;
@@ -580,6 +576,7 @@
     if (hit && (!isFrame(hit) || w.y - hit.y < GROUP_HEADER)) {
       if (hit.content.$type === NOTE) ui.editing = hit.id;
       else if (hit.content.$type === CANVAS_REF) void enterCanvas(hit.content.rkey, hit.id).catch(cantOpen);
+      else if (pdfGrids.has(hit.id)) void enterPdf(hit.id);
       return;
     }
     const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
@@ -607,7 +604,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (ui.editing || editingEdge) return;
+    // Inside a PDF the cards are out of sight, so their keys (Delete, G, Enter…) wait until you're back out.
+    if (ui.editing || editingEdge || pdfSpace.current) return;
     if (e.key === ' ' && e.target === viewport) {
       spaceDown = true;
       e.preventDefault();
@@ -643,6 +641,9 @@
       } else if (n?.content.$type === CANVAS_REF) {
         void enterCanvas(n.content.rkey, n.id).catch(cantOpen);
         e.preventDefault();
+      } else if (n && pdfGrids.has(n.id)) {
+        void enterPdf(n.id);
+        e.preventDefault();
       }
     } else if ((e.key === 'g' || e.key === 'G') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && board.selected.length) {
       makeGroup();
@@ -662,7 +663,7 @@
    */
   function onPaste(e: ClipboardEvent) {
     const t = e.target as HTMLElement | null;
-    if (!board.canvas || ui.searchOpen || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    if (!board.canvas || pdfSpace.current || ui.searchOpen || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
     const text = e.clipboardData?.getData('text/plain')?.trim() ?? '';
     if (!isLinkLike(text)) return;
     e.preventDefault();
@@ -695,7 +696,7 @@
   let dragFromCanvas = false;
 
   function onDragOver(e: DragEvent) {
-    if (e.dataTransfer && accepts(e)) {
+    if (e.dataTransfer && !pdfSpace.current && accepts(e)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       dropHover = true;
@@ -704,7 +705,7 @@
 
   function onDrop(e: DragEvent) {
     dropHover = false;
-    if (!accepts(e)) return;
+    if (pdfSpace.current || !accepts(e)) return;
     // Accepted on dragover, so the browser's own drop (opening a dropped file: or data: link) must not run.
     e.preventDefault();
     const fromSemble = e.dataTransfer?.getData(SEMBLE_DRAG);
@@ -1286,9 +1287,8 @@
     <SembleConnections node={sembleNode} url={sembleUrl} onclose={() => (sembleFor = null)} />
   {/if}
 
-  {#if reader.current}
-    {@const r = reader.current}
-    {#key r}<PdfReader nodeId={r.nodeId} url={r.url} page={r.page} width={r.width} passage={r.passage} />{/key}
+  {#if pdfSpace.current}
+    {#key pdfSpace.current}<PdfSpace space={pdfSpace.current} />{/key}
   {/if}
 
   {#if menu}

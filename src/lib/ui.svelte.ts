@@ -77,7 +77,8 @@ export function setLibraryOpen(open: boolean) {
 
 /** Give the canvas keyboard focus, after a control outside it was used. */
 export function focusCanvas() {
-  document.querySelector<HTMLElement>('[role="application"]')?.focus({ preventScroll: true });
+  // Inside a PDF its space takes the keys.
+  (document.querySelector<HTMLElement>('.pdf-space') ?? document.querySelector<HTMLElement>('.viewport'))?.focus({ preventScroll: true });
 }
 
 /** Write a new note in the middle of the view. */

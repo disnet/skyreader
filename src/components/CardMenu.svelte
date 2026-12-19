@@ -9,7 +9,7 @@
   import { presetKind } from '../lib/canvas/presets.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import { nodeUrl } from '../lib/canvas/sembleLinks.svelte';
-  import { pdfAsText, pdfCards } from '../lib/pdf/pdf.svelte';
+  import { enterPdf, pdfAsText, pdfCards, pdfGrids } from '../lib/pdf/pdf.svelte';
 
   let {
     x,
@@ -154,6 +154,11 @@
   {:else if single && pdfCards.has(single.id)}
     {@const id = single.id}
     {@const url = pdfCards.get(id)}
+    {#if pdfGrids.has(id)}
+      <button role="menuitem" class="menu-item" onclick={run(() => enterPdf(id))}>
+        <Icon name="canvas" size={15} /><span class="grow">Open PDF</span><kbd>↵</kbd>
+      </button>
+    {/if}
     {#if pdfAsText.has(id)}
       <button role="menuitem" class="menu-item" onclick={run(() => pdfAsText.delete(id))}>
         <Icon name="canvas" size={15} /><span class="grow">Show PDF pages</span>

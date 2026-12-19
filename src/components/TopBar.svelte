@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { exitPdf, pdfSpace } from '../lib/pdf/pdf.svelte';
   import Icon from './Icon.svelte';
   import { auth, signOut } from '../lib/atproto/auth.svelte';
   import {
@@ -45,6 +46,8 @@
 
   async function climb(i: number) {
     open = null;
+    // Out of a PDF first, without flying: the canvas further back takes over the camera.
+    if (pdfSpace.current) await exitPdf(false);
     try {
       await backTo(i);
     } catch (err) {
@@ -125,7 +128,12 @@
     <button class="crumb" title="Back to {crumb.name}" onclick={() => climb(i)}>{crumb.name}</button>
     <span class="crumb-sep" aria-hidden="true">›</span>
   {/each}
-  {#if board.canvas}
+  {#if board.canvas && pdfSpace.current}
+    <!-- Inside a PDF: the canvas it's on is one step back. -->
+    <button class="crumb" title="Back to {board.canvas.name}" onclick={() => exitPdf()}>{board.canvas.name}</button>
+    <span class="crumb-sep" aria-hidden="true">›</span>
+    <span class="name pdf-name" title={pdfSpace.current.title}>{pdfSpace.current.title}</span>
+  {:else if board.canvas}
     <input
       bind:this={nameEl}
       class="name"
@@ -401,6 +409,15 @@
   .crumb:hover {
     background: var(--hover);
     color: var(--ink);
+  }
+  .pdf-name {
+    display: inline-block;
+    max-width: 260px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    padding: 6px 4px;
   }
   .crumb-sep {
     color: var(--muted);

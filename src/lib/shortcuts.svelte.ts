@@ -4,7 +4,8 @@ import { auth } from './atproto/auth.svelte';
 import type { CanvasNode } from './canvas/model';
 import { redo, undo } from './canvas/history.svelte';
 import { board } from './canvas/store.svelte';
-import { fitTo, zoomBy } from './canvas/view.svelte';
+import { fitTo, flyTo, zoomBy } from './canvas/view.svelte';
+import { pdfSpace, spaceFit } from './pdf/pdf.svelte';
 import { newNoteAtCenter, setLibraryOpen, setOutlineOpen, ui } from './ui.svelte';
 
 function typing(t: EventTarget | null) {
@@ -22,7 +23,9 @@ export function onShortcut(e: KeyboardEvent) {
   // Undo and redo canvas edits; in a text field they're the field's own.
   const mod = e.metaKey || e.ctrlKey;
   const k = e.key.toLowerCase();
-  if (mod && !e.altKey && (k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey)) && !ui.searchOpen && !typing(e.target)) {
+  // Inside a PDF: only the view keys and the panels; canvas edits wait until you're back out.
+  const inPdf = !!pdfSpace.current;
+  if (mod && !e.altKey && !inPdf && (k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey)) && !ui.searchOpen && !typing(e.target)) {
     if (k === 'y' || e.shiftKey) redo();
     else undo();
     e.preventDefault();
@@ -43,9 +46,14 @@ export function onShortcut(e: KeyboardEvent) {
       break;
     case 'n':
     case 'N':
+      if (inPdf) return;
       newNoteAtCenter();
       break;
     case '!': // Shift+1
+      if (pdfSpace.current) {
+        void flyTo(spaceFit(pdfSpace.current));
+        break;
+      }
       fitTo($state.snapshot(board.canvas?.nodes ?? []) as CanvasNode[], { animate: true });
       break;
     case '=':

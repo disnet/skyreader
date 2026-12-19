@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { closeReader, drawPage, drawText, openPdf, pageCell, READER_MARGIN, reader, worldRect, type Pdf } from '../lib/pdf/pdf.svelte';
+  import { cardOffset, closeReader, drawPage, drawText, exitPdf, openPdf, READER_MARGIN, reader, type Pdf } from '../lib/pdf/pdf.svelte';
   import { view } from '../lib/canvas/view.svelte';
   import { findNode } from '../lib/canvas/store.svelte';
   import { isRef } from '../lib/canvas/model';
@@ -125,26 +125,19 @@
     pop = hit && box ? { ...hit, x: e.clientX - box.left, y: e.clientY - box.top } : null;
   }
 
-  /** Put the highlight on the canvas beside the card, level with its page in the grid, and keep reading. */
+  /** Put the highlight on the canvas beside the card, level with its page on the card, and keep reading. */
   function popOutHere(p: NonNullable<typeof pop>) {
-    const n = findNode(nodeId);
-    const cell = pageCell(nodeId, p.page);
-    const r = cell && worldRect(nodeId, cell);
     const pageEl = p.range.startContainer.parentElement?.closest('.page');
-    let dy = 0;
-    if (n && r && pageEl) {
-      const pb = pageEl.getBoundingClientRect();
-      const at = (p.range.getBoundingClientRect().top - pb.top) / pb.height;
-      dy = r.y - n.y + Math.max(0, Math.min(1, at)) * r.h;
-    }
-    popOut(nodeId, p.h, dy);
+    const pb = pageEl?.getBoundingClientRect();
+    const at = pb ? (p.range.getBoundingClientRect().top - pb.top) / pb.height : 0;
+    popOut(nodeId, p.h, cardOffset(nodeId, p.page, at));
   }
 
-  /** It's on the canvas already: go back there and to it. */
+  /** It's on the canvas already: go back out there and to it. */
   async function showOnCanvas(p: NonNullable<typeof pop>) {
     pop = null;
     closing = true;
-    await closeReader(current());
+    await exitPdf();
     popOut(nodeId, p.h);
   }
 

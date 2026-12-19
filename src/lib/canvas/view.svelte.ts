@@ -31,7 +31,14 @@ export function toWorld(sx: number, sy: number) {
   return { x: (sx - view.x) / view.zoom, y: (sy - view.y) / view.zoom };
 }
 
+/**
+ * Set by a view that borrows the camera (inside a PDF): called before the
+ * canvas is looked at or moved to a card, so that happens on the canvas.
+ */
+export const cameraHooks: { leave: (() => void) | null } = { leave: null };
+
 export function viewCenter() {
+  cameraHooks.leave?.();
   const c = visibleCenter();
   return toWorld(c.x, c.y);
 }
@@ -147,6 +154,7 @@ export function stopFlight() {
 
 /** Centre a box in the view, zooming so it fills at most `fill` of the screen. */
 export function focusOn(r: { x: number; y: number; w: number; h: number }, fill = 0.6) {
+  cameraHooks.leave?.();
   const c = visibleCenter();
   const zoom = Math.min(1.2, Math.max(MIN_ZOOM, Math.min((visibleWidth() * fill) / r.w, (view.height * fill) / r.h)));
   flyTo({ zoom, x: c.x - (r.x + r.w / 2) * zoom, y: c.y - (r.y + r.h / 2) * zoom });
