@@ -51,6 +51,15 @@ Each canvas is either:
 
 - **Private** (the default): stored in your personal epsilon Space, `at:space/{your did}/com.disnetdev.epsilon.space/self`, which epsilon creates the first time it saves one. Only your own session can read it.
 - **Public**: an ordinary record in your repo, readable by anyone.
+- **Shared**: a memberspace of its own, `at:space/{owner did}/com.disnetdev.epsilon.shared/{rkey}` (`lexicons/com/disnetdev/epsilon/shared.json`). The owner adds members by handle; each member writes their own layer, under the same rkey, into their own repo in that space. Everyone's view is the merge of all layers.
+
+Shared canvases (`src/lib/canvas/shared.ts`):
+
+- Reading other members' layers takes a space credential: a delegation token from your own PDS, traded at the owner's PDS (`authorizeSpaceSync`) for a short-lived credential signed with a P-256 key that stays in the tab (`src/lib/atproto/spaceCredential.ts`). `listWriters` on the owner's PDS says who has a layer and at what rev, and `listRecords` on each member's PDS reads it.
+- An open shared canvas polls `listWriters` every 15 seconds and re-reads only layers whose rev changed. Remote changes are merged in while you're not dragging, typing or saving; your unsaved edits are kept, and undo history starts over.
+- The owner's "Copy link for members" gives `/?shared={owner did}/{rkey}`. Opening it after being added joins: epsilon asks for the shared grant if needed and writes your (empty) layer.
+- Removing a member drops their repo from the space, so their cards disappear for everyone. Leaving deletes your layer; the owner deleting the canvas deletes the whole space.
+- Known limits: a shared canvas can't go back to private; canvas cards inside it point at your own canvases, which other members can't open; comments written by someone else can't be edited.
 
 The lock/globe button in the top bar moves the open canvas between the two. It keeps the same rkey, writes the new copy first and then deletes the old one. Public writes use `swapRecord`; Spaces have no equivalent yet, so private writes are last-write-wins. A node is a free note, or a pointer to a record:
 
@@ -69,6 +78,8 @@ Edits are written back with `putRecord` after a short debounce, guarded by `swap
 Sign-in asks for `atproto repo:com.disnetdev.epsilon.canvas` (public canvases) and `space:com.disnetdev.epsilon.space?skey=self&collection=com.disnetdev.epsilon.canvas&manage=create` (private canvases). If the auth server refuses the space scope, epsilon remembers that, signs in again with the repo scope alone, and every canvas is public.
 
 **Before private canvases work against a real PDS**, the space declaration (`lexicons/com/disnetdev/epsilon/space.json`) has to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. It needs, once: a `_lexicon.epsilon.disnetdev.com` TXT record (`did=<publishing account's DID>`), a `LEXICON_ACCOUNT` repo variable with that DID, and a `LEXICON_APP_PASSWORD` repo secret. After the DNS record exists, run the workflow by hand on main.
+
+Making or opening a shared canvas asks, the first time, for `space:com.disnetdev.epsilon.shared?authority=*&collection=com.disnetdev.epsilon.canvas&manage=create&manage=update&manage=delete`: write your own layer in any shared canvas you're a member of, and create, update and delete the shared spaces you own. `shared.json` needs publishing like `space.json` before this works.
 
 The Skyreader tab asks, the first time you open it, for read-only `space:` grants on `app.skyreader.space.saved` and `app.skyreader.space.highlights` (same shape Skyreader itself asks for). Bluesky and Semble data is public, so reading it needs nothing.
 

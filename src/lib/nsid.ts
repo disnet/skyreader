@@ -10,6 +10,8 @@ export const CANVAS_COLLECTION = `${NS}.canvas`;
 /** The personal space private canvases live in (one per account, key 'self'). */
 export const CANVAS_SPACE = `${NS}.space`;
 export const CANVAS_SPACE_KEY = 'self';
+/** A canvas shared with its members: one member space per canvas, keyed by the canvas's rkey. */
+export const SHARED_SPACE = `${NS}.shared`;
 
 // Bluesky
 export const BSKY_POST = 'app.bsky.feed.post';

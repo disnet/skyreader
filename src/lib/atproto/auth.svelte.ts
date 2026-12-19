@@ -14,10 +14,12 @@ import {
   BASE_SCOPES,
   grantsPrivateCanvases,
   grantsSemble,
+  grantsSharing,
   grantsSkyreader,
   REPO_SCOPES,
   scopeString,
   SEMBLE_SCOPES,
+  SHARED_SCOPES,
   SKYREADER_SCOPES,
 } from './scopes';
 import { PUBLIC_APPVIEW } from './identity';
@@ -37,6 +39,8 @@ type AuthState =
       semble: boolean;
       /** False when the PDS refused the private-canvas space scope: canvases are public only. */
       privateCanvases: boolean;
+      /** Whether canvases can be shared and shared ones opened (asked for on first use). */
+      sharing: boolean;
     };
 
 export const auth = $state<{ current: AuthState }>({ current: { status: 'loading' } });
@@ -89,6 +93,7 @@ async function adopt(session: OAuthSession) {
     skyreader: grantsSkyreader(info?.scope),
     semble: grantsSemble(info?.scope),
     privateCanvases: grantsPrivateCanvases(info?.scope),
+    sharing: grantsSharing(info?.scope),
   };
 }
 
@@ -106,7 +111,13 @@ function baseScopes(): string[] {
   return spacesRefused() ? REPO_SCOPES : BASE_SCOPES;
 }
 
+/** Set while asking for an extra grant, so a refusal of it isn't taken for a refusal of private canvases. */
+const ASKING_KEY = 'epsilon:askingFor';
+const EXTRA_NAMES: Record<Extra, string> = { skyreader: 'Skyreader', semble: 'Semble connections', sharing: 'shared canvases' };
+
 export async function initAuth() {
+  const asking = sessionStorage.getItem(ASKING_KEY) as Extra | null;
+  sessionStorage.removeItem(ASKING_KEY);
   try {
     client = makeClient();
     const result = await client.init();
@@ -114,6 +125,10 @@ export async function initAuth() {
     else auth.current = { status: 'signedOut' };
   } catch (err) {
     console.error(err);
+    if (isScopeRefusal(err) && asking && asking in EXTRA_NAMES) {
+      auth.current = { status: 'signedOut', error: `Your PDS could not grant access to ${EXTRA_NAMES[asking]}. Sign in again to carry on without it.` };
+      return;
+    }
     if (isScopeRefusal(err) && !spacesRefused()) {
       localStorage.setItem(NO_SPACES_KEY, '1');
       auth.current = {
@@ -139,25 +154,33 @@ export async function signIn(handle: string) {
   }
 }
 
-/** Ask again, adding Skyreader's Spaces to what this session already holds. */
-export async function connectSkyreader() {
+type Extra = 'skyreader' | 'semble' | 'sharing';
+
+/** Ask again, adding `extra` to the grants this session already holds. */
+async function connect(extra: Extra) {
   const state = auth.current;
   if (!client || state.status !== 'signedIn') return;
+  const want = (k: Extra) => k === extra || state[k];
+  sessionStorage.setItem(ASKING_KEY, extra);
   await client.signIn(state.did, {
-    scope: scopeString([...baseScopes(), ...SKYREADER_SCOPES, ...(state.semble ? SEMBLE_SCOPES : [])]),
-    state: 'skyreader',
+    scope: scopeString([
+      ...baseScopes(),
+      ...(want('skyreader') ? SKYREADER_SCOPES : []),
+      ...(want('semble') ? SEMBLE_SCOPES : []),
+      ...(want('sharing') ? SHARED_SCOPES : []),
+    ]),
+    state: extra,
   });
 }
 
+/** Ask again, adding Skyreader's Spaces to what this session already holds. */
+export const connectSkyreader = () => connect('skyreader');
+
 /** Ask again, adding writing Semble connections to what this session already holds. */
-export async function connectSemble() {
-  const state = auth.current;
-  if (!client || state.status !== 'signedIn') return;
-  await client.signIn(state.did, {
-    scope: scopeString([...baseScopes(), ...(state.skyreader ? SKYREADER_SCOPES : []), ...SEMBLE_SCOPES]),
-    state: 'semble',
-  });
-}
+export const connectSemble = () => connect('semble');
+
+/** Ask again, adding shared canvases to what this session already holds. */
+export const connectSharing = () => connect('sharing');
 
 export async function signOut() {
   const state = auth.current;

@@ -233,7 +233,8 @@ const noteTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Keep a shared connection's Semble record in step after its type or note changed. */
 export function syncEdge(edgeId: string, what: 'type' | 'note') {
   const c = board.canvas;
-  if (!c?.edges.find((e) => e.id === edgeId)?.semble) return;
+  const edge = c?.edges.find((e) => e.id === edgeId);
+  if (!c || !edge?.semble || edge.by) return;
   clearTimeout(noteTimers.get(edgeId));
   if (what === 'note') {
     // Typing: write once it settles.
@@ -292,7 +293,8 @@ edgeHooks.removed = (edges) => {
     clearTimeout(noteTimers.get(e.id));
     noteTimers.delete(e.id);
     const uri = e.semble;
-    if (!uri) continue;
+    // Another member's connection is theirs to take off Semble.
+    if (!uri || e.by) continue;
     const prev = queues.get(e.id) ?? Promise.resolve();
     void prev
       .then(() => remove(uri))

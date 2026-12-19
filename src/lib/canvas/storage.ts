@@ -9,8 +9,10 @@
 import { spaceRef } from '../atproto/uri';
 import { XrpcError, xrpcGet, xrpcPost, type FetchSession } from '../atproto/xrpc';
 import { CANVAS_COLLECTION, CANVAS_SPACE, CANVAS_SPACE_KEY } from '../nsid';
+import { deleteOwnLayer, deleteSharedSpace, getOwnLayer, listShared, putOwnLayer } from './shared';
 
-export type Visibility = 'private' | 'public';
+/** Shared canvases live in a member space of their own (shared.ts). */
+export type Visibility = 'private' | 'public' | 'shared';
 
 export interface StoredCanvas {
   rkey: string;
@@ -150,4 +152,44 @@ const space = {
   },
 };
 
-export const storage: Record<Visibility, typeof space> = { private: space, public: repo };
+// --- shared: your layer in a canvas's own member space ---------------------------
+
+/** Whose space each shared canvas you know of is in, by rkey (a TID, so they don't collide). */
+export const sharedAuthority = new Map<string, string>();
+
+function authorityOf(rkey: string): string {
+  const a = sharedAuthority.get(rkey);
+  if (!a) throw new Error('That shared canvas isn’t known here. Open it from its link again.');
+  return a;
+}
+
+const shared = {
+  async list(ctx: Ctx): Promise<StoredCanvas[]> {
+    // One space per rkey: the first one known keeps it (see openShared).
+    const found = (await listShared(ctx)).filter((f) => {
+      const known = sharedAuthority.get(f.rkey);
+      if (known && known !== f.authority) return false;
+      sharedAuthority.set(f.rkey, f.authority);
+      return true;
+    });
+    return found.map((f) => ({ rkey: f.rkey, value: f.value }));
+  },
+  /** Your own layer only: the whole canvas is read with every member's (store.svelte.ts). */
+  async get(ctx: Ctx, rkey: string): Promise<StoredCanvas> {
+    const own = await getOwnLayer(ctx, authorityOf(rkey), rkey);
+    if (!own) throw new XrpcError(404, 'RecordNotFound', 'You have no layer in that shared canvas');
+    return { rkey, cid: own.cid, value: own.value };
+  },
+  // A space has no swapRecord, and your layer is yours alone: last write wins.
+  async put(ctx: Ctx, rkey: string, record: unknown, _swap?: string | null): Promise<string | undefined> {
+    return putOwnLayer(ctx, authorityOf(rkey), rkey, record);
+  },
+  /** Yours: the space goes, with everyone's layers. Someone else's: you leave it. */
+  async delete(ctx: Ctx, rkey: string) {
+    const authority = authorityOf(rkey);
+    if (authority === ctx.did) await deleteSharedSpace(ctx, rkey);
+    else await deleteOwnLayer(ctx, authority, rkey);
+  },
+};
+
+export const storage: Record<Visibility, typeof space> = { private: space, public: repo, shared };

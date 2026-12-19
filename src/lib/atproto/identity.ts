@@ -111,3 +111,30 @@ export async function listPublicRecords<T = Record<string, unknown>>(
   }
   return out;
 }
+
+export interface Profile {
+  did: string;
+  handle: string;
+  avatar?: string;
+}
+
+const profileCache = new Map<string, Promise<Profile>>();
+
+/** Who a DID is, for showing: handle and picture from the public appview, or the bare DID. */
+export function profileOf(did: string): Promise<Profile> {
+  let hit = profileCache.get(did);
+  if (!hit) {
+    hit = (async () => {
+      try {
+        const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`);
+        if (!res.ok) return { did, handle: did };
+        const p = (await res.json()) as { handle: string; avatar?: string };
+        return { did, handle: p.handle, ...(p.avatar ? { avatar: p.avatar } : {}) };
+      } catch {
+        return { did, handle: did };
+      }
+    })();
+    profileCache.set(did, hit);
+  }
+  return hit;
+}

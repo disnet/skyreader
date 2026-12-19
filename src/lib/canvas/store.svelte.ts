@@ -3,7 +3,10 @@
  * Every edit marks the canvas dirty; a short debounce then writes the whole
  * record back. Private canvases live in your epsilon space, public ones in
  * your repo (storage.ts); public writes are guarded by swapRecord so two tabs
- * can't silently overwrite each other.
+ * can't silently overwrite each other. A shared canvas is your layer in its
+ * own member space, merged with every other member's layer (shared.ts,
+ * record.ts); while one is open, other members' changes are polled for and
+ * merged in.
  */
 
 import { arrival } from './view.svelte';
@@ -27,8 +30,9 @@ import {
   type CanvasRecord,
   type NodeContent,
 } from './model';
-import { fromRecord, toRecord } from './record';
-import { storage, type Visibility } from './storage';
+import { fromRecord, mergeLayers, toRecord } from './record';
+import { sharedAuthority, storage, type Visibility } from './storage';
+import { createSharedSpace, getOwnLayer, listWriters, putOwnLayer, readLayerOf } from './shared';
 
 export type { Visibility };
 
@@ -40,6 +44,8 @@ export interface CanvasListing {
   nodeCount: number;
   /** The canvas it was made inside, which it lives in (model.ts CanvasRecord.home). */
   home?: string;
+  /** A shared canvas: whose space it's in (you, if you shared it). */
+  authority?: string;
 }
 
 /** A canvas you came from, on the way into the one that's open. */
@@ -58,6 +64,8 @@ export const board = $state<{
   listLoaded: boolean;
   /** Set when private canvases couldn't be listed (e.g. a PDS without Spaces). */
   listWarning: string | null;
+  /** Set when other members' changes to the open shared canvas couldn't be read. */
+  syncWarning: string | null;
   rkey: string | null;
   visibility: Visibility;
   canvas: CanvasRecord | null;
@@ -71,6 +79,7 @@ export const board = $state<{
   list: [],
   listLoaded: false,
   listWarning: null,
+  syncWarning: null,
   rkey: null,
   visibility: 'private',
   canvas: null,
@@ -132,12 +141,21 @@ export function defaultVisibility(): Visibility {
 
 export function listing(rkey: string, visibility: Visibility, value: unknown): CanvasListing {
   const rec = fromRecord(value);
-  return { rkey, visibility, name: rec.name, updatedAt: rec.updatedAt ?? rec.createdAt, nodeCount: rec.nodes.length, ...(rec.home ? { home: rec.home } : {}) };
+  const authority = visibility === 'shared' ? sharedAuthority.get(rkey) : undefined;
+  return {
+    rkey,
+    visibility,
+    name: rec.name,
+    updatedAt: rec.updatedAt ?? rec.createdAt,
+    nodeCount: rec.nodes.length,
+    ...(rec.home ? { home: rec.home } : {}),
+    ...(authority ? { authority } : {}),
+  };
 }
 
 export async function loadCanvasList() {
   const ctx = requireSession();
-  const [pub, priv] = await Promise.all([
+  const [pub, priv, shared] = await Promise.all([
     storage.public.list(ctx),
     ctx.privateCanvases
       ? storage.private.list(ctx).catch((err) => {
@@ -146,10 +164,18 @@ export async function loadCanvasList() {
           return [];
         })
       : Promise.resolve([]),
+    ctx.sharing
+      ? storage.shared.list(ctx).catch((err) => {
+          console.warn('shared canvases unavailable', err);
+          board.listWarning = `Couldn’t read your shared canvases: ${err instanceof Error ? err.message : err}`;
+          return [];
+        })
+      : Promise.resolve([]),
   ]);
   const out = [
     ...priv.map((r) => listing(r.rkey, 'private', r.value)),
     ...pub.map((r) => listing(r.rkey, 'public', r.value)),
+    ...shared.map((r) => listing(r.rkey, 'shared', r.value)),
   ];
   out.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
   board.list = out;
@@ -174,7 +200,7 @@ export async function openCanvas(
   const mine = ++opening;
   arrival.next = null;
   await flushSave();
-  const res = await storage[visibility].get(requireSession(), rkey);
+  const res = visibility === 'shared' ? await loadShared(rkey) : { ...(await storage[visibility].get(requireSession(), rkey)), shared: null };
   // Another canvas was asked for meanwhile: that one wins.
   if (mine !== opening) return;
   if (transition?.settled) {
@@ -184,15 +210,17 @@ export async function openCanvas(
   // Edits made while it loaded go out before the canvas they were made on closes.
   await flushSave();
   if (mine !== opening) return;
-  transition?.place(fromRecord(res.value));
+  const incoming = res.shared?.canvas ?? fromRecord(res.value);
+  transition?.place(incoming);
   if (board.rkey && board.canvas) canvasHooks.left(board.rkey, $state.snapshot(board.canvas) as CanvasRecord);
   board.trail = trail;
   board.rkey = rkey;
   board.visibility = visibility;
-  board.canvas = fromRecord(res.value);
+  board.canvas = incoming;
   // Saved before membership was stored: membership is still where things sit.
   if (!board.canvas.explicitMembership) adoptByPosition(board.canvas.nodes);
   wrote(res.value, $state.snapshot(board.canvas) as CanvasRecord);
+  following(res.shared?.state ?? null);
   board.cid = res.cid ?? null;
   board.status = 'idle';
   board.error = null;
@@ -226,6 +254,7 @@ export async function createCanvas(name: string, visibility: Visibility = defaul
   await flushSave();
   const { rkey, record, cid } = await writeNewCanvas(name, visibility);
   if (board.rkey && board.canvas) canvasHooks.left(board.rkey, $state.snapshot(board.canvas) as CanvasRecord);
+  following(null);
   board.trail = trail;
   board.rkey = rkey;
   board.visibility = visibility;
@@ -246,6 +275,7 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
     board.canvas = null;
     board.rkey = null;
     written = null;
+    following(null);
     historyHooks.opened();
   }
   board.trail = board.trail.filter((c) => c.rkey !== rkey);
@@ -260,21 +290,211 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
  */
 export async function setVisibility(visibility: Visibility) {
   if (!board.canvas || !board.rkey || board.visibility === visibility) return;
+  // A shared canvas is other members' too: it doesn't go back to being only yours.
+  if (board.visibility === 'shared') throw new Error('A shared canvas stays shared.');
   await flushSave();
   const ctx = requireSession();
   const rkey = board.rkey;
   const from = board.visibility;
+  if (visibility === 'shared') {
+    await createSharedSpace(ctx, rkey);
+    sharedAuthority.set(rkey, ctx.did);
+  }
   const snapshot = $state.snapshot(board.canvas) as CanvasRecord;
   const record = outgoing(snapshot);
   const cid = await storage[visibility].put(ctx, rkey, record, null);
   await storage[from].delete(ctx, rkey);
-  if (board.rkey === rkey) wrote(record, snapshot);
+  if (board.rkey === rkey) {
+    wrote(record, snapshot);
+    if (visibility === 'shared') following({ rkey, authority: ctx.did, revs: new Map(), others: new Map() });
+  }
   board.visibility = visibility;
   board.cid = cid ?? null;
   board.status = 'saved';
   const entry = board.list.find((c) => c.rkey === rkey && c.visibility === from);
-  if (entry) entry.visibility = visibility;
+  if (entry) {
+    entry.visibility = visibility;
+    if (visibility === 'shared') entry.authority = ctx.did;
+  }
   localStorage.setItem(LAST_KEY, `${visibility}:${rkey}`);
+}
+
+// --- shared canvases ------------------------------------------------------------
+
+/** The open shared canvas: whose space it's in, and every other member's layer as last read. */
+interface Following {
+  rkey: string;
+  authority: string;
+  /** Each member's repo revision when their layer was last read. */
+  revs: Map<string, string>;
+  others: Map<string, unknown>;
+  /** Shown when the canvas opens: whose changes couldn't be read. */
+  warning?: string | null;
+}
+
+const unreadable = (err: unknown) => `Couldn’t read the other members’ changes: ${err instanceof Error ? err.message : err}`;
+const someUnreadable = (n: number) => `Couldn’t read ${n === 1 ? 'one member’s' : `${n} members’`} changes. Trying again shortly.`;
+
+let follow: Following | null = null;
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+/** How often other members' changes are looked for while a shared canvas is open. */
+export const POLL_MS = 15_000;
+
+function following(f: Following | null) {
+  follow = f;
+  board.syncWarning = f?.warning ?? null;
+  clearInterval(pollTimer);
+  if (f) pollTimer = setInterval(() => void pollShared(), POLL_MS);
+}
+
+/** Every layer, the owner's first: yours as `own`, everyone else's as last read. */
+function layersOf(f: Following, own: unknown, self: string) {
+  const all = new Map(f.others);
+  all.set(self, own);
+  const owner = all.get(f.authority);
+  return [
+    ...(owner !== undefined ? [{ did: f.authority, value: owner }] : []),
+    ...[...all].filter(([did]) => did !== f.authority).map(([did, value]) => ({ did, value })),
+  ];
+}
+
+/** Read every member's layer of a shared canvas. Opening one from a link for the first time adds your (empty) layer. */
+async function loadShared(rkey: string) {
+  const ctx = requireSession();
+  const authority = sharedAuthority.get(rkey);
+  if (!authority) throw new Error('That shared canvas isn’t known here. Open it from its link again.');
+  const f: Following = { rkey, authority, revs: new Map(), others: new Map() };
+  try {
+    const { failed } = await readOthers(f, await listWriters(ctx, authority, rkey));
+    f.warning = failed ? someUnreadable(failed) : null;
+  } catch (err) {
+    console.warn('could not read other members', err);
+    f.warning = unreadable(err);
+  }
+  let own = await getOwnLayer(ctx, authority, rkey);
+  if (!own) {
+    const seen = mergeLayers(layersOf(f, { name: '', nodes: [], edges: [] }, ctx.did), ctx.did);
+    const value = toRecord(emptyCanvas(seen.name || 'Shared canvas'));
+    own = { value, cid: await putOwnLayer(ctx, authority, rkey, value) };
+  }
+  const canvas = mergeLayers(layersOf(f, own.value, ctx.did), ctx.did);
+  return { value: own.value, cid: own.cid, shared: { canvas, state: f } };
+}
+
+/**
+ * Read the layers of members whose revision moved, and forget members who are
+ * gone. One member's PDS being down doesn't hold up the rest: their old layer
+ * is kept and read again on the next poll.
+ */
+async function readOthers(f: Following, writers: { did: string; rev: string }[]): Promise<{ changed: boolean; failed: number }> {
+  const ctx = requireSession();
+  const changed = writers.filter((w) => w.did !== ctx.did && f.revs.get(w.did) !== w.rev);
+  const gone = [...f.others.keys()].filter((d) => !writers.some((w) => w.did === d));
+  const results = await Promise.allSettled(changed.map((w) => readLayerOf(ctx, f.authority, f.rkey, w.did)));
+  let read = 0;
+  let failed = 0;
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') {
+      console.warn('could not read a member’s layer', changed[i].did, r.reason);
+      failed++;
+      return;
+    }
+    read++;
+    const [w, value] = [changed[i], r.value];
+    f.revs.set(w.did, w.rev);
+    if (value) f.others.set(w.did, value);
+    else f.others.delete(w.did);
+  });
+  for (const d of gone) {
+    f.others.delete(d);
+    f.revs.delete(d);
+  }
+  return { changed: read > 0 || gone.length > 0, failed };
+}
+
+let polling = false;
+let remoteWaiting = false;
+
+/** Look for other members' changes to the open shared canvas, and merge them in. */
+export async function pollShared() {
+  const f = follow;
+  if (!f || polling || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+  polling = true;
+  try {
+    const { changed, failed } = await readOthers(f, await listWriters(requireSession(), f.authority, f.rkey));
+    if (follow !== f) return;
+    board.syncWarning = failed ? someUnreadable(failed) : null;
+    if (changed) {
+      remoteWaiting = true;
+      applyRemote();
+    }
+  } catch (err) {
+    if (follow === f) board.syncWarning = unreadable(err);
+  } finally {
+    polling = false;
+  }
+}
+
+let pointerHeld = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (pointerHeld = true), true);
+  for (const t of ['pointerup', 'pointercancel'] as const) window.addEventListener(t, () => (pointerHeld = false), true);
+}
+
+/** In the middle of something a swap of the canvas would trip up: a drag, typing, a save. */
+function busy() {
+  const el = typeof document !== 'undefined' ? document.activeElement : null;
+  const typing = !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable);
+  return pointerHeld || typing || !!inflight;
+}
+
+/**
+ * Merge what other members changed into the open canvas, with your own edits
+ * (saved or not) as your layer. Undo starts afresh: undoing past someone
+ * else's change would write it back as yours.
+ */
+function applyRemote() {
+  if (!remoteWaiting) return;
+  if (busy()) {
+    setTimeout(applyRemote, 1000);
+    return;
+  }
+  remoteWaiting = false;
+  const f = follow;
+  if (!f || !board.canvas || board.rkey !== f.rkey || !written) return;
+  const self = requireSession().did;
+  const snapshot = $state.snapshot(board.canvas) as CanvasRecord;
+  const own = toRecord(snapshot, new Date(), written.value, written.canvas);
+  const merged = mergeLayers(layersOf(f, own, self), self);
+  const same = (c: CanvasRecord) => JSON.stringify([c.name, c.nodes, c.edges]);
+  if (same(merged) === same(snapshot)) return;
+  board.canvas = merged;
+  // Your layer as it stands now, so the next save stamps only what you change after this.
+  wrote(own, $state.snapshot(board.canvas) as CanvasRecord);
+  const ids = new Set([...merged.nodes.map((n) => n.id), ...merged.edges.map((e) => e.id)]);
+  board.selected = board.selected.filter((id) => ids.has(id));
+  historyHooks.opened();
+}
+
+/** Open a shared canvas from its link: `authority`'s space for the canvas `rkey`. */
+export async function openShared(authority: string, rkey: string) {
+  // Spaces are named by owner and rkey, and anyone can pick an rkey: a second
+  // space with one you already know would get your edits meant for the first.
+  const known = sharedAuthority.get(rkey);
+  if (known && known !== authority) throw new Error('You’re already in another shared canvas with the same id, so this link can’t be opened.');
+  sharedAuthority.set(rkey, authority);
+  try {
+    await openCanvas(rkey, 'shared');
+  } catch (err) {
+    if (!known && board.rkey !== rkey) sharedAuthority.delete(rkey);
+    throw err;
+  }
+  if (!board.list.some((c) => c.rkey === rkey && c.visibility === 'shared') && board.canvas && board.rkey === rkey) {
+    board.list = [
+      { rkey, visibility: 'shared', name: board.canvas.name, nodeCount: board.canvas.nodes.length, authority, updatedAt: new Date().toISOString() },
+      ...board.list,
+    ];
+  }
 }
 
 // --- saving -----------------------------------------------------------------
@@ -636,7 +856,8 @@ export function attachNote(hostId: string, index?: number): string | null {
 
 export function updateAttachedNote(hostId: string, noteId: string, text: string) {
   const a = findNode(hostId)?.notes?.find((x) => x.id === noteId);
-  if (!a || a.text === text) return;
+  // Another member's words are theirs alone (record.ts).
+  if (!a || a.by || a.text === text) return;
   a.text = text;
   touch();
 }
@@ -658,6 +879,7 @@ export function moveAttachedNote(hostId: string, noteId: string, to: number) {
   const notes = n?.notes;
   if (!n || !notes) return;
   const from = notes.findIndex((x) => x.id === noteId);
+  if (notes[from]?.by) return;
   const dest = Math.max(0, Math.min(to, notes.length - 1));
   if (from < 0 || from === dest) return;
   const next = [...notes];
@@ -686,7 +908,7 @@ export function placeAttachedNote(hostId: string, noteId: string, at: { before?:
   const notes = n?.notes;
   if (!n || !notes) return;
   const moving = notes.find((x) => x.id === noteId);
-  if (!moving) return;
+  if (!moving || moving.by) return;
   const rest = notes.filter((x) => x.id !== noteId);
   let i = at.before ? rest.findIndex((x) => x.id === at.before) : -1;
   if (i < 0 && at.after) {

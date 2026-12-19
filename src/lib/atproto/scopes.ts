@@ -17,6 +17,7 @@ import {
   CANVAS_SPACE_KEY,
   MARGIN_NOTE,
   SEMBLE_CONNECTION,
+  SHARED_SPACE,
   SKYREADER_HIGHLIGHT_META,
   SKYREADER_HIGHLIGHTS_SPACE,
   SKYREADER_SAVED,
@@ -45,8 +46,16 @@ export const SKYREADER_SCOPES = [
 /** Sharing a connection to Semble: writing network.cosmik.connection records in your repo. */
 export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
 
+/**
+ * Shared canvases: a member space per canvas. Any authority, because you write
+ * your layer into spaces other people own; create, update (members) and delete
+ * for the ones you share. Asked for the first time you share a canvas or open
+ * a link to one.
+ */
+export const SHARED_SCOPES = [`space:${SHARED_SPACE}?authority=*&collection=${CANVAS_COLLECTION}&manage=create&manage=update&manage=delete`];
+
 /** The ceiling, published in the client metadata: every request must fit inside it. */
-export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES, ...SEMBLE_SCOPES];
+export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES];
 
 export const scopeString = (scopes: string[]) => scopes.join(' ');
 
@@ -76,6 +85,11 @@ export function grantsSemble(granted: string | undefined): boolean {
     if (!p.startsWith('repo?')) return false;
     return new URLSearchParams(p.slice(5)).getAll('collection').some((c) => c === SEMBLE_CONNECTION || c === '*');
   });
+}
+
+/** Whether the session can share canvases and open ones shared with you. */
+export function grantsSharing(granted: string | undefined): boolean {
+  return hasSpaceGrant(granted, SHARED_SPACE);
 }
 
 /** Whether the session can keep canvases in your private space. */

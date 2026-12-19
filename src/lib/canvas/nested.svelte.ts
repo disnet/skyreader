@@ -528,14 +528,15 @@ function goingWith(rkey: string): string[] {
   const out = [rkey];
   for (let i = 0; i < out.length; i++)
     for (const c of board.list)
-      if (c.home === out[i] && !out.includes(c.rkey) && !hasCardFor(c.rkey) && !inUse(c.rkey)) out.push(c.rkey);
+      if (c.home === out[i] && c.visibility !== 'shared' && !out.includes(c.rkey) && !hasCardFor(c.rkey) && !inUse(c.rkey)) out.push(c.rkey);
   return out;
 }
 
 canvasHooks.cardsGone = (rkeys) => {
   const from = board.rkey;
   for (const rkey of rkeys) {
-    if (!from || listingFor(rkey)?.home !== from) continue;
+    // A shared canvas is never deleted along with a card: that would delete it for every member.
+    if (!from || listingFor(rkey)?.home !== from || listingFor(rkey)?.visibility === 'shared') continue;
     queue(async () => {
       // Its card came back (undo), or it's open or on the way in.
       if ((board.rkey === from && hasCardFor(rkey)) || inUse(rkey)) return;

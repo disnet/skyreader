@@ -581,13 +581,16 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
   const at = (s: number | undefined) => Math.min(s ?? 0, cap);
   const items = { node: new Map<string, Item<StoredNode>>(), edge: new Map<string, Item<StoredEdge>>(), comment: new Map<string, Item<StoredComment>>() };
   const add = <T extends { stamps?: Stamps }>(map: Map<string, Item<T>>, key: string, did: string, x: T) => {
-    // The same key in two layers: the first (the owner's, then in order) keeps it.
+    // The same key in two layers: the first claim (yours, then the owner's, then in order) keeps it.
     if (map.has(key)) return;
     const win: Item<T>['win'] = {};
     for (const g of STAMP_GROUPS) win[g] = [at(x.stamps?.[g]), did];
     map.set(key, { did, v: { ...x } as T & Fields, win, removed: false });
   };
-  for (const { did, layer } of layers) {
+  // Your own items are claimed first, so a key copied into someone else's
+  // layer can't take your item over (and then drop it from your next save).
+  const claimOrder = [...layers.filter((l) => l.did === self), ...layers.filter((l) => l.did !== self)];
+  for (const { did, layer } of claimOrder) {
     for (const n of layer.nodes) add(items.node, n.key, did, n);
     for (const e of layer.edges) add(items.edge, e.key, did, e);
     for (const c of layer.comments) add(items.comment, c.key, did, c);
@@ -595,7 +598,8 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
   for (const { did, layer } of layers) {
     for (const p of layer.patches) {
       const item = (items[p.of] as Map<string, Item<object>>).get(p.target);
-      if (!item) continue;
+      // A layer's patches are for other layers' items; a stale one never hides its own.
+      if (!item || item.did === did) continue;
       for (const g of PATCHABLE[p.of]) {
         const s = p.stamps[g];
         if (s === undefined) continue;

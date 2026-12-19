@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "com.disnetdev.epsilon.shared",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "tid",
+      "title": "shared epsilon canvas",
+      "description": "One canvas shared with its members: a member space whose key is the canvas's record key. Each member keeps their own layer of the canvas (a com.disnetdev.epsilon.canvas record under that same key) in their repo in the space; the canvas is the merge of every member's layer.",
+      "collections": ["com.disnetdev.epsilon.canvas"]
+    }
+  }
+}

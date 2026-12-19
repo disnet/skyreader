@@ -1,7 +1,9 @@
 <script lang="ts">
   import { exitPdf, pdfSpace } from '../lib/pdf/pdf.svelte';
   import Icon from './Icon.svelte';
-  import { auth, signOut } from '../lib/atproto/auth.svelte';
+  import { auth, connectSharing, signOut } from '../lib/atproto/auth.svelte';
+  import SharePanel from './SharePanel.svelte';
+  import { sharedAuthority } from '../lib/canvas/storage';
   import {
     board,
     createCanvas,
@@ -28,6 +30,37 @@
   let open = $state<'canvases' | 'visibility' | null>(null);
   let confirmDelete = $state(false);
   let confirmPublic = $state(false);
+  let confirmShare = $state(false);
+  const SHARE_INTENT = 'epsilon:shareIntent';
+
+  /** Back from granting shared canvases, to share the canvas that asked for it. */
+  $effect(() => {
+    const intent = sessionStorage.getItem(SHARE_INTENT);
+    if (!intent || !me) return;
+    const [vis, rkey, at] = intent.split(':');
+    // Only straight back from the grant: a stale ask never shares anything later.
+    if (Date.now() - Number(at) > 10 * 60_000) return sessionStorage.removeItem(SHARE_INTENT);
+    if (!board.rkey || board.rkey !== rkey || board.visibility !== vis) return;
+    sessionStorage.removeItem(SHARE_INTENT);
+    if (me.sharing) void move('shared').then(() => (open = 'visibility'));
+  });
+
+  async function share() {
+    if (!me || !board.rkey) return;
+    if (!me.sharing) {
+      sessionStorage.setItem(SHARE_INTENT, `${board.visibility}:${board.rkey}:${Date.now()}`);
+      await connectSharing();
+      return;
+    }
+    await move('shared');
+    open = 'visibility';
+  }
+
+  /** A canvas someone else shared with you: deleting it is leaving it. */
+  // Same source as storage's delete, so the wording can't say "leave" when it deletes for everyone.
+  const leaving = $derived(board.visibility === 'shared' && !!me && !!board.rkey && sharedAuthority.get(board.rkey) !== me.did);
+  const visIcon = $derived(board.visibility === 'private' ? 'lock' : board.visibility === 'shared' ? 'people' : 'globe');
+  const visText = $derived(board.visibility === 'private' ? 'Private' : board.visibility === 'shared' ? 'Shared' : 'Public');
   let moving = $state(false);
   let moveError = $state<string | null>(null);
   let barEl: HTMLElement;
@@ -65,6 +98,7 @@
     open = open === menu ? null : menu;
     confirmDelete = false;
     confirmPublic = false;
+    confirmShare = false;
   }
 
   // Esc with a menu open only closes the menu: it doesn't also deselect cards or close the library.
@@ -85,7 +119,7 @@
     }
   }
 
-  async function move(to: 'private' | 'public') {
+  async function move(to: 'private' | 'public' | 'shared') {
     open = null;
     moving = true;
     moveError = null;
@@ -175,10 +209,14 @@
         onclick={() => toggle('visibility')}
         aria-expanded={open === 'visibility'}
       >
-        <Icon name={board.visibility === 'private' ? 'lock' : 'globe'} size={15} />
-        <span class="vis-text">{board.visibility === 'private' ? 'Private' : 'Public'}</span>
+        <Icon name={visIcon} size={15} />
+        <span class="vis-text">{visText}</span>
       </button>
-    {#if open === 'visibility'}
+    {#if open === 'visibility' && board.visibility === 'shared'}
+      <div class="menu visibility" role="dialog" aria-label="Sharing">
+        <SharePanel />
+      </div>
+    {:else if open === 'visibility'}
       <div class="menu visibility" role="menu">
         <button
           role="menuitemradio"
@@ -212,6 +250,20 @@
             <span>Anyone will be able to read this canvas.</span>
             <button class="icon-btn" onclick={() => (confirmPublic = false)}>Cancel</button>
             <button class="icon-btn make-public" onclick={() => move('public')}>Make public</button>
+          </div>
+        {/if}
+        <button role="menuitemradio" aria-checked="false" class="menu-item choice" disabled={!me?.privateCanvases} onclick={() => (confirmShare = true)}>
+          <Icon name="people" size={16} />
+          <span class="grow">
+            <strong>Shared</strong>
+            <span class="sub">{me?.privateCanvases ? 'With the people you add. Each keeps their changes on their own PDS.' : 'Your PDS can’t keep shared canvases yet.'}</span>
+          </span>
+        </button>
+        {#if confirmShare}
+          <div class="confirm">
+            <span>It moves to a space you share. It stays shared after this.{me?.sharing ? '' : ' Your PDS will ask you to allow shared canvases first.'}</span>
+            <button class="icon-btn" onclick={() => (confirmShare = false)}>Cancel</button>
+            <button class="icon-btn make-public" onclick={share}>Share</button>
           </div>
         {/if}
       </div>
@@ -258,7 +310,7 @@
                 await openCanvas(c.rkey, c.visibility);
               }}
             >
-              <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+              <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : c.visibility === 'shared' ? 'people' : 'globe'} size={14} /></span>
               <span class="grow">{c.name}</span>
               <span class="count">{c.nodeCount}</span>
             </button>
@@ -290,9 +342,14 @@
       <button role="menuitem" class="menu-item" onclick={newCanvas}><Icon name="plus" size={15} /> New canvas</button>
       {#if board.rkey}
         {#if confirmDelete}
-          <button role="menuitem" class="menu-item danger" onclick={remove}><Icon name="trash" size={15} /> Really delete “{board.canvas?.name}”?</button>
+          <button role="menuitem" class="menu-item danger" onclick={remove}
+            ><Icon name="trash" size={15} />
+            {leaving ? `Really leave “${board.canvas?.name}”? Your cards and notes leave with you.` : board.visibility === 'shared' ? `Really delete “${board.canvas?.name}” for every member?` : `Really delete “${board.canvas?.name}”?`}</button
+          >
         {:else}
-          <button role="menuitem" class="menu-item danger" onclick={() => (confirmDelete = true)}><Icon name="trash" size={15} /> Delete this canvas…</button>
+          <button role="menuitem" class="menu-item danger" onclick={() => (confirmDelete = true)}
+            ><Icon name="trash" size={15} /> {leaving ? 'Leave this shared canvas…' : 'Delete this canvas…'}</button
+          >
         {/if}
       {/if}
       {#if me}
