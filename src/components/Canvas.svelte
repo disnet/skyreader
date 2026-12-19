@@ -76,6 +76,8 @@
   let rightPan = false;
   /** The card a right-button press began on, whose menu opens if the press turns out to be a click. */
   let rightCard: string | null = null;
+  /** The right-button press began on a connection, so it opens no insert menu. */
+  let rightEdge = false;
   /** The card menu, open at this point in the viewport. It acts on the selection. */
   let menu = $state<{ x: number; y: number } | null>(null);
   /** The quick insert menu, open for this empty spot (canvas coordinates) after a click there. */
@@ -291,10 +293,15 @@
     if (e.button === 2) {
       // Fields and links keep their own menu (spelling, open in new tab).
       if (keepsContextMenu(e.target)) return;
+      // A right-click in the gaps of a selection's box is a right-click on the selection.
+      if (!rightCard && board.selected.length && inSelectionBox(e)) rightCard = board.selected[0];
+      // On empty canvas it offers things to add, unless it's only letting go of a menu, a note
+      // being written or a connection (which has no menu of its own yet).
+      const insert = !rightCard && !rightEdge && !ui.editing && !ui.editingNote && e.timeStamp !== ui.dismissedPress;
       viewport.focus();
       stopFlight();
       const p = local(e);
-      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: 2 };
+      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: 2, insert };
       rightPan = true;
       viewport.setPointerCapture(e.pointerId);
       return;
@@ -472,6 +479,7 @@
     inertPress = false;
     rightPan = false;
     rightCard = null;
+    rightEdge = false;
     const g = gesture;
     if (g?.kind !== 'connect' || !g.sticky) return;
     e.stopPropagation();
@@ -571,9 +579,15 @@
     gesture = null;
     dropTargetIds = new Set();
     if (!g) return;
-    // A plain click clears the selection; a right-click leaves it be, or on a card opens its menu.
+    // A plain click clears the selection. A right-click leaves it be: on a card it opens the card's
+    // menu, on empty canvas the insert menu (a right-drag pans instead).
     if (g.kind === 'pan' && !g.moved && g.button === 2) {
-      if (rightCard && e.type === 'pointerup') openMenu(rightCard, local(e));
+      if (e.type !== 'pointerup') return;
+      if (rightCard) openMenu(rightCard, local(e));
+      else if (g.insert && board.canvas && !pdfSpace.current) {
+        menu = null;
+        insertAt = toWorld(g.startX, g.startY);
+      }
     } else if (g.kind === 'pan' && !g.moved) {
       board.selected = [];
       if (g.insert && e.type === 'pointerup') insertAt = toWorld(g.startX, g.startY);
@@ -853,6 +867,7 @@
 
   function selectEdge(e: PointerEvent, id: string) {
     // Panning and other buttons go through to the canvas, as anywhere else.
+    if (e.button === 2) rightEdge = true;
     if (spaceDown || e.button !== 0) return;
     e.stopPropagation();
     viewport.focus();
