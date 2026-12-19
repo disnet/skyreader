@@ -4,20 +4,12 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A thinking canvas: a board of positioned nodes, most of them pointers to records elsewhere (Bluesky posts, Semble cards and collections, Skyreader saves and highlights), plus free notes and the connections drawn between them. Nodes hold references only; what a node shows is read live from the record it points to.",
+      "description": "One member's layer of a thinking canvas: a board of positioned nodes, most of them pointers to records elsewhere (Bluesky posts, Semble cards and collections, Skyreader saves and highlights), plus free notes, the connections drawn between them, and comments clipped to them. A canvas kept by one account is one layer. A canvas shared in a space is the merge of every member's layer under the same record key: each member's nodes, connections and comments are their own, and what they change on someone else's goes in their `patches`. Changes are merged field group by field group, the latest `stamps` winning. Nodes hold references only; what a node shows is read live from the record it points to.",
       "key": "tid",
       "record": {
         "type": "object",
         "required": ["name", "nodes", "edges", "createdAt"],
-        "properties": {
-          "name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
-          "nodes": { "type": "array", "maxLength": 2000, "items": { "type": "ref", "ref": "#node" } },
-          "edges": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#edge" } },
-          "createdAt": { "type": "string", "format": "datetime" },
-          "explicitMembership": { "type": "boolean", "description": "True when group membership is what nodes' `parent` says. Absent on canvases saved before that, where a node belonged to the frame its centre sat in." },
-          "updatedAt": { "type": "string", "format": "datetime" },
-          "home": { "type": "string", "maxLength": 64, "description": "Record key of the canvas this one was made inside, if any. A canvas lives in its home: taking its last card off there deletes it, while cards for it on other canvases are only references." }
-        }
+        "properties": { "name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 }, "nameAt": { "type": "integer", "minimum": 0, "description": "When this layer last renamed the canvas, in milliseconds since the Unix epoch. Across layers the latest name wins. Absent on layers that never renamed it." }, "nodes": { "type": "array", "maxLength": 2000, "items": { "type": "ref", "ref": "#node" } }, "edges": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#edge" } }, "comments": { "type": "array", "maxLength": 100000, "items": { "type": "ref", "ref": "#comment" }, "description": "Comments this layer's author clipped to nodes, their own or anyone's." }, "patches": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#patch" }, "description": "This layer's author's changes to nodes, connections and comments that other members made." }, "view": { "type": "ref", "ref": "#view" }, "createdAt": { "type": "string", "format": "datetime" }, "explicitMembership": { "type": "boolean", "description": "True when group membership is what nodes' `parent` says. Absent on canvases saved before that, where a node belonged to the frame its centre sat in." }, "updatedAt": { "type": "string", "format": "datetime" }, "home": { "type": "string", "maxLength": 64, "description": "Record key of the canvas this one was made inside, if any. A canvas lives in its home: taking its last card off there deletes it, while cards for it on other canvases are only references. In a shared canvas only the owner's removal deletes it; anyone else's only drops the card." } }
       }
     },
     "node": {
@@ -25,7 +17,7 @@
       "description": "A box on the canvas. Positions and sizes are integers in canvas units (the data model has no floats).",
       "required": ["key", "x", "y", "w", "h", "content"],
       "properties": {
-        "key": { "type": "string", "maxLength": 64, "description": "Unique within the canvas; edges point at it." },
+        "key": { "type": "string", "maxLength": 64, "description": "Unique within the canvas across every member's layer (random, so layers don't collide); connections, parents, comments and patches point at it." },
         "x": { "type": "integer" },
         "y": { "type": "integer" },
         "w": { "type": "integer", "minimum": 40 },
@@ -33,14 +25,80 @@
         "parent": { "type": "string", "maxLength": 64, "description": "The key of the group or frame this node belongs to. It moves with that node. Membership is only what is stored here, not where the node happens to sit." },
         "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
         "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef", "#link"] },
-        "notes": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#attachedNote" }, "description": "Notes clipped to this node, in the order they're shown. They go wherever the node goes." },
-        "notesOpen": { "type": "boolean", "description": "True when the attached notes are shown beside the node rather than folded into its tab." },
-        "preset": { "type": "string", "maxLength": 32, "knownValues": ["small", "medium", "large"], "description": "How much a card shows: small is a title line, medium adds a summary, large (the default when absent) shows everything." }
+        "notes": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#attachedNote" }, "description": "Superseded by the record's `comments`, which can be written by any member. Read from older records, no longer written." },
+        "notesOpen": { "type": "boolean", "description": "Superseded by the record's `view.notesOpen`, which is per viewer. Read from older records, no longer written." },
+        "preset": { "type": "string", "maxLength": 32, "knownValues": ["small", "medium", "large"], "description": "How much a card shows: small is a title line, medium adds a summary, large (the default when absent) shows everything." },
+        "stamps": { "type": "ref", "ref": "#stamps" }
+      }
+    },
+    "comment": {
+      "type": "object",
+      "description": "A note clipped to a node, written by this layer's author. It has no position of its own and goes wherever the node goes. Only its author edits the text; anyone can resolve it.",
+      "required": ["key", "target", "text"],
+      "properties": {
+        "key": { "type": "string", "maxLength": 64, "description": "Unique within the canvas." },
+        "target": { "type": "string", "maxLength": 64, "description": "The key of the node it is clipped to." },
+        "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
+        "resolved": { "type": "boolean", "description": "True once it has been dealt with: kept, but shown only when asked for." },
+        "stamps": { "type": "ref", "ref": "#stamps" }
+      }
+    },
+    "patch": {
+      "type": "object",
+      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble), route (shape, bend, bendAlong), removed. Comment groups: resolved, removed.",
+      "required": ["target", "of", "stamps"],
+      "properties": {
+        "target": { "type": "string", "maxLength": 64, "description": "The key of the node, connection or comment changed." },
+        "of": { "type": "string", "maxLength": 32, "knownValues": ["node", "edge", "comment"] },
+        "stamps": { "type": "ref", "ref": "#stamps" },
+        "removed": { "type": "boolean", "description": "True when this author took it off the canvas; false when they brought it back." },
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 40 },
+        "h": { "type": "integer", "minimum": 30 },
+        "parent": { "type": "string", "maxLength": 64, "description": "The key of the group or frame the node belongs to." },
+        "color": { "type": "string", "maxLength": 32, "knownValues": ["yellow", "blue", "green", "pink", "purple", "gray"] },
+        "preset": { "type": "string", "maxLength": 32, "knownValues": ["small", "medium", "large"], "description": "How much a card shows: small is a title line, medium adds a summary, large (the default when absent) shows everything." },
+        "content": { "type": "union", "refs": ["#note", "#recordRef", "#spaceRecordRef", "#group", "#canvasRef", "#link"] },
+        "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64, "description": "Free text shown on the connection instead of its type's name." },
+        "connectionType": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "How the ends relate, using Semble's network.cosmik.connection types.",
+          "knownValues": ["SUPPORTS", "OPPOSES", "ADDRESSES", "LEADS_TO", "EXPLAINER", "SUPPLEMENT", "REFERENCES", "RELATED", "HELPFUL", "SAME_AS"]
+        },
+        "note": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000, "description": "Why the two are connected." },
+        "semble": { "type": "string", "format": "at-uri", "description": "The network.cosmik.connection record this connection was shared to Semble as." },
+        "shape": { "type": "string", "maxLength": 32, "knownValues": ["curved", "straight"], "description": "How the line is drawn. Curved when absent." },
+        "bend": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "Where the middle of a curved line is pulled to, in canvas units from the midpoint of the line between the two cards' centres: square to that line, positive to the right going from `from` to `to` on screen (y down)." },
+        "bendAlong": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "The same point's offset along that line, positive toward `to`." },
+        "resolved": { "type": "boolean" }
+      }
+    },
+    "stamps": {
+      "type": "object",
+      "description": "When each group of an item's fields was last changed by this layer's author, in milliseconds since the Unix epoch. A group with no stamp hasn't changed since the item was made. Merging takes each group from the layer with the latest stamp, ties going to the later DID in string order.",
+      "properties": {
+        "place": { "type": "integer", "minimum": 0 },
+        "size": { "type": "integer", "minimum": 0 },
+        "color": { "type": "integer", "minimum": 0 },
+        "content": { "type": "integer", "minimum": 0 },
+        "meaning": { "type": "integer", "minimum": 0 },
+        "route": { "type": "integer", "minimum": 0 },
+        "resolved": { "type": "integer", "minimum": 0 },
+        "removed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "view": {
+      "type": "object",
+      "description": "How this layer's author has the canvas laid out for themselves. It isn't merged: each member sees their own.",
+      "properties": {
+        "notesOpen": { "type": "array", "maxLength": 2000, "items": { "type": "string", "maxLength": 64 }, "description": "Keys of nodes whose comments are shown beside them rather than folded into their tab." }
       }
     },
     "attachedNote": {
       "type": "object",
-      "description": "A note clipped to a node. It has no position of its own.",
+      "description": "A note clipped to a node, as older records stored it inside the node. Now written as a `comment`.",
       "required": ["key", "text"],
       "properties": {
         "key": { "type": "string", "maxLength": 64, "description": "Unique among the node's notes." },
@@ -52,19 +110,24 @@
       "type": "object",
       "description": "Free text written on the canvas itself.",
       "required": ["text"],
-      "properties": { "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 } }
+      "properties": {
+        "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 }
+      }
     },
     "group": {
       "type": "object",
       "description": "A titled region of the canvas. Nodes whose centre sits inside it belong to it and move with it.",
-      "properties": { "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 } }
+      "properties": {
+        "label": { "type": "string", "maxLength": 640, "maxGraphemes": 64 }
+      }
     },
     "canvasRef": {
       "type": "object",
-      "description": "Another canvas of the same account, drawn as a card you open to go inside it. It is named by record key because a canvas keeps its key when it moves between the owner's private space and their repo; a private one stays readable only by its owner.",
+      "description": "Another canvas, drawn as a card you open to go inside it. Without `space` it is a canvas of the same account, named by record key because a canvas keeps its key when it moves between the owner's private space and their repo; a private one stays readable only by its owner.",
       "required": ["rkey"],
       "properties": {
-        "rkey": { "type": "string", "format": "record-key", "maxLength": 512 }
+        "rkey": { "type": "string", "format": "record-key", "maxLength": 512 },
+        "space": { "type": "string", "maxLength": 2048, "description": "The space the canvas is in, when it isn't one of this account's own (at:space/{authority}/{type}/{skey}): a canvas shared with its members." }
       }
     },
     "link": {
@@ -111,7 +174,8 @@
         "semble": { "type": "string", "format": "at-uri", "description": "The network.cosmik.connection record this connection was shared to Semble as." },
         "shape": { "type": "string", "maxLength": 32, "knownValues": ["curved", "straight"], "description": "How the line is drawn. Curved when absent." },
         "bend": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "Where the middle of a curved line is pulled to, in canvas units from the midpoint of the line between the two cards' centres: square to that line, positive to the right going from `from` to `to` on screen (y down)." },
-        "bendAlong": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "The same point's offset along that line, positive toward `to`." }
+        "bendAlong": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "The same point's offset along that line, positive toward `to`." },
+        "stamps": { "type": "ref", "ref": "#stamps" }
       }
     }
   }

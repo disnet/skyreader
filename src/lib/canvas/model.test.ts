@@ -5,7 +5,6 @@ import {
   emptyCanvas,
   adoptByPosition,
   frameAt,
-  fromRecord,
   gridLayout,
   withMembers,
   canvasRef,
@@ -25,9 +24,9 @@ import {
   note,
   recordRef,
   spaceRecordRef,
-  toRecord,
   type CanvasRecord,
 } from './model';
+import { fromRecord, toRecord } from './record';
 import { parseAtUri, parseSpaceRecordUri, postUriFromInput } from '../atproto/uri';
 import { grantsSemble, grantsSkyreader } from '../atproto/scopes';
 import { edgeText, isDirected } from './connectionTypes';
@@ -376,7 +375,7 @@ describe('liftOut', () => {
 
 describe('link nodes', () => {
   it('round-trip, and a non-web address is dropped', async () => {
-    const { fromRecord, toRecord, link, emptyCanvas, LINK } = await import('./model');
+    const { link, emptyCanvas, LINK } = await import('./model');
     const c = emptyCanvas('x');
     c.nodes.push({ id: 'a', x: 0, y: 0, w: 260, h: 90, content: link('https://example.com/') });
     const stored = toRecord(c);
@@ -412,8 +411,8 @@ describe('attached notes', () => {
   it('round-trips in order, with whether they show', () => {
     const c = { ...emptyCanvas('t'), nodes: [host({ notes: [{ id: 'n1', text: 'first' }, { id: 'n2', text: 'second' }], notesOpen: true })] };
     const stored = toRecord(c);
-    expect(stored.nodes[0].notes).toEqual([{ key: 'n1', text: 'first' }, { key: 'n2', text: 'second' }]);
-    expect(stored.nodes[0].notesOpen).toBe(true);
+    expect(stored.comments).toEqual([{ key: 'n1', target: 'a', text: 'first' }, { key: 'n2', target: 'a', text: 'second' }]);
+    expect(stored.view).toEqual({ notesOpen: ['a'] });
     const back = fromRecord(JSON.parse(JSON.stringify(stored)));
     expect(back.nodes[0].notes).toEqual([{ id: 'n1', text: 'first' }, { id: 'n2', text: 'second' }]);
     expect(back.nodes[0].notesOpen).toBe(true);
@@ -421,8 +420,28 @@ describe('attached notes', () => {
 
   it('leaves out blank notes, and the open flag when nothing is left', () => {
     const stored = toRecord({ ...emptyCanvas('t'), nodes: [host({ notes: [{ id: 'n1', text: '  ' }], notesOpen: true })] });
-    expect(stored.nodes[0].notes).toBeUndefined();
-    expect(stored.nodes[0].notesOpen).toBeUndefined();
+    expect(stored.comments).toBeUndefined();
+    expect(stored.view).toBeUndefined();
+  });
+
+  it('reads notes kept inside nodes by older records, and writes them as comments', () => {
+    const old = {
+      name: 't',
+      nodes: [
+        { key: 'a', x: 0, y: 0, w: 200, h: 100, content: note('x'), notes: [{ key: 'n1', text: 'one', resolved: true }], notesOpen: true },
+        { key: 'b', x: 0, y: 0, w: 200, h: 100, content: note('y'), notes: [{ key: 'n1', text: 'two' }] },
+      ],
+      edges: [],
+    };
+    const back = fromRecord(old);
+    expect(back.nodes[0].notes).toEqual([{ id: 'n1', text: 'one', resolved: true }]);
+    expect(back.nodes[0].notesOpen).toBe(true);
+    // Keys were only unique per node: the second is renamed rather than lost.
+    expect(back.nodes[1].notes).toEqual([{ id: 'n1-b', text: 'two' }]);
+    const stored = toRecord(back, new Date(), old);
+    expect(stored.nodes.some((n) => 'notes' in n || 'notesOpen' in n)).toBe(false);
+    expect(stored.comments?.map((c) => [c.key, c.target])).toEqual([['n1', 'a'], ['n1-b', 'b']]);
+    expect(stored.view).toEqual({ notesOpen: ['a'] });
   });
 
   it('drops malformed and repeated notes when reading', () => {
@@ -440,7 +459,7 @@ describe('resolved attached notes', () => {
   it('keeps the resolved mark through a save and load', () => {
     const c = { ...emptyCanvas('t'), nodes: [{ id: 'a', x: 0, y: 0, w: 200, h: 100, content: note('card'), notes: [{ id: 'n1', text: 'done', resolved: true }, { id: 'n2', text: 'open' }] } as CanvasNode] };
     const stored = toRecord(c);
-    expect(stored.nodes[0].notes).toEqual([{ key: 'n1', text: 'done', resolved: true }, { key: 'n2', text: 'open' }]);
+    expect(stored.comments).toEqual([{ key: 'n1', target: 'a', text: 'done', resolved: true }, { key: 'n2', target: 'a', text: 'open' }]);
     expect(fromRecord(JSON.parse(JSON.stringify(stored))).nodes[0].notes).toEqual([{ id: 'n1', text: 'done', resolved: true }, { id: 'n2', text: 'open' }]);
   });
 });

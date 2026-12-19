@@ -36,7 +36,16 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 
 ## Data
 
-One `com.disnetdev.epsilon.canvas` record per canvas (`lexicons/com/disnetdev/epsilon/canvas.json`). It holds positioned nodes and edges.
+One `com.disnetdev.epsilon.canvas` record per canvas (`lexicons/com/disnetdev/epsilon/canvas.json`). It holds positioned nodes, the connections between them, and comments clipped to them.
+
+The record is shaped to be one member's *layer* of a canvas, so the same lexicon can later carry a canvas shared in a space, where each member writes only to their own repo (`src/lib/canvas/record.ts`):
+
+- Each member's nodes, connections and comments live in their own layer. Their changes to someone else's items go in their `patches`.
+- Fields are merged in groups: a node's place, size, colour and content; a connection's meaning and route; a comment's resolved flag; and whether an item was removed. Each group comes from whichever layer stamped it last (`stamps`, in ms), with ties going to the later DID.
+- Stamps are worked out when saving, by comparing with what was last written, so only groups that changed get a new one.
+- Which comments are shown open (`view.notesOpen`) is per viewer and isn't merged.
+
+A canvas kept by one account is simply a single layer. Records written before this kept comments inside their node (`notes`, `notesOpen`); those are still read, and are written in the new shape on the next save.
 
 Each canvas is either:
 

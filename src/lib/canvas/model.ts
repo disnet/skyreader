@@ -1,6 +1,6 @@
 /**
- * The canvas as it is stored: one com.disnetdev.epsilon.canvas record per board.
- * Pure functions only, so the shape can be tested without a browser.
+ * The canvas in memory, and the shapes it is stored as (written and read in
+ * record.ts). Pure functions only, so they can be tested without a browser.
  */
 
 import { parseAtUri } from '../atproto/uri';
@@ -17,7 +17,7 @@ export type NodeContent =
   | { $type: `${typeof NS}.canvas#recordRef`; uri: string; cid?: string }
   | { $type: `${typeof NS}.canvas#spaceRecordRef`; uri: string }
   | { $type: `${typeof NS}.canvas#group`; label?: string }
-  | { $type: `${typeof NS}.canvas#canvasRef`; rkey: string }
+  | { $type: `${typeof NS}.canvas#canvasRef`; rkey: string; space?: string }
   | { $type: `${typeof NS}.canvas#link`; url: string };
 
 export interface CanvasNode {
@@ -36,6 +36,8 @@ export interface CanvasNode {
   notesOpen?: boolean;
   /** How much the card shows. Absent means everything, as large does. */
   preset?: CardPreset;
+  /** The member whose layer it's in, when that isn't you (a shared canvas; record.ts). */
+  by?: string;
 }
 
 /** A note clipped to a card: it has no place of its own and goes wherever the card does. */
@@ -44,6 +46,8 @@ export interface AttachedNote {
   text: string;
   /** Dealt with: kept, but out of sight unless asked for, like a resolved comment. */
   resolved?: boolean;
+  /** Who wrote it, when that isn't you. */
+  by?: string;
 }
 
 /** As many notes (resolved ones included) as one card can carry, and as long as each can be (as for a note card). */
@@ -75,6 +79,8 @@ export interface CanvasEdge {
   bend?: number;
   /** …and along that line. */
   bendAlong?: number;
+  /** The member whose layer it's in, when that isn't you. */
+  by?: string;
 }
 
 export const EDGE_NOTE_MAX = 1000;
@@ -100,15 +106,58 @@ export interface CanvasRecord {
 }
 
 /**
- * The record as written to the PDS. Same as CanvasRecord except that nodes and
- * edges carry `key` rather than `id` (lexicon lint reserves `id`).
+ * When each group of an item's fields was last changed by the layer's author,
+ * in milliseconds since the epoch (lexicon #stamps). Absent means not since
+ * the item was made.
  */
-export type StoredAttachedNote = Omit<AttachedNote, 'id'> & { key: string };
-export type StoredNode = Omit<CanvasNode, 'id' | 'notes'> & { key: string; notes?: StoredAttachedNote[] };
-export type StoredEdge = Omit<CanvasEdge, 'id'> & { key: string };
-export interface StoredCanvasRecord extends Omit<CanvasRecord, 'nodes' | 'edges' | 'unknown'> {
+export interface Stamps {
+  place?: number;
+  size?: number;
+  color?: number;
+  content?: number;
+  meaning?: number;
+  route?: number;
+  resolved?: number;
+  removed?: number;
+}
+
+/**
+ * The record as written to the PDS: one member's layer of the canvas
+ * (record.ts). Nodes and edges carry `key` rather than `id` (lexicon lint
+ * reserves `id`), and comments are kept apart from the nodes they're on.
+ */
+export type StoredNode = Omit<CanvasNode, 'id' | 'notes' | 'notesOpen' | 'by'> & { key: string; stamps?: Stamps };
+export type StoredEdge = Omit<CanvasEdge, 'id' | 'by'> & { key: string; stamps?: Stamps };
+export interface StoredComment {
+  key: string;
+  target: string;
+  text: string;
+  resolved?: boolean;
+  stamps?: Stamps;
+}
+export type PatchKind = 'node' | 'edge' | 'comment';
+/** A change to an item in someone else's layer: the groups named in `stamps` take this patch's fields. */
+export type StoredPatch = Partial<Omit<StoredNode, 'key' | 'stamps'>> &
+  Partial<Omit<StoredEdge, 'key' | 'from' | 'to' | 'stamps'>> & {
+    target: string;
+    of: PatchKind;
+    stamps: Stamps;
+    removed?: boolean;
+    resolved?: boolean;
+  };
+export interface StoredCanvasRecord {
+  $type: typeof CANVAS_COLLECTION;
+  name: string;
+  nameAt?: number;
   nodes: StoredNode[];
   edges: StoredEdge[];
+  comments?: StoredComment[];
+  patches?: StoredPatch[];
+  view?: { notesOpen?: string[] };
+  createdAt: string;
+  updatedAt?: string;
+  explicitMembership?: boolean;
+  home?: string;
 }
 
 export const NOTE = `${NS}.canvas#note` as const;
@@ -156,52 +205,6 @@ export function contentKey(content: NodeContent): string | null {
 }
 
 /**
- * What goes to the PDS: integers only (the atproto data model has no floats),
- * sizes clamped, and edges dropped when either end is gone.
- */
-export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRecord {
-  const nodes = canvas.nodes.map((n) => {
-    const out: StoredNode = {
-      key: n.id,
-      x: Math.round(n.x),
-      y: Math.round(n.y),
-      w: Math.max(MIN_W, Math.round(n.w)),
-      h: Math.max(MIN_H, Math.round(n.h)),
-      content: storedContent(n.content),
-    };
-    if (n.color) out.color = n.color;
-    if (n.preset && n.preset !== 'large') out.preset = n.preset;
-    const notes = storedNotes(n.notes);
-    if (notes.length) {
-      out.notes = notes;
-      if (n.notesOpen) out.notesOpen = true;
-    }
-    return out;
-  });
-  const kept = canvas.unknown ?? [];
-  const ids = new Set([...nodes, ...kept].map((n) => n.key));
-  // A parent must exist, and following parents must never loop back.
-  const parents = acyclicParents(canvas.nodes.map((n) => ({ id: n.id, parent: n.parent && ids.has(n.parent) ? n.parent : undefined })));
-  nodes.forEach((out, i) => {
-    const p = parents.get(canvas.nodes[i].id);
-    if (p) out.parent = p;
-  });
-  const edges = canvas.edges
-    .filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to)
-    .map(storedEdge);
-  return {
-    $type: CANVAS_COLLECTION,
-    name: canvas.name.trim() || 'Untitled canvas',
-    nodes: [...nodes, ...kept],
-    edges,
-    createdAt: canvas.createdAt,
-    updatedAt: now.toISOString(),
-    explicitMembership: true,
-    ...(canvas.home ? { home: canvas.home } : {}),
-  };
-}
-
-/**
  * Each node's parent, with loops broken: where following parents comes back
  * round, the link that closes the loop is dropped and the rest are kept.
  */
@@ -225,159 +228,6 @@ export function acyclicParents(nodes: { id: string; parent?: string }[]): Map<st
     for (const id of path) ok.add(id);
   }
   return parent;
-}
-
-/** Attached notes as stored: blank ones (a note just begun) aren't kept. */
-function storedNotes(notes: AttachedNote[] | undefined): StoredAttachedNote[] {
-  return (notes ?? [])
-    .filter((a) => a.text.trim())
-    .slice(0, ATTACHED_MAX)
-    .map((a) => {
-      const out: StoredAttachedNote = { key: a.id, text: [...a.text].slice(0, ATTACHED_TEXT_MAX).join('') };
-      if (a.resolved) out.resolved = true;
-      return out;
-    });
-}
-
-/** Attached notes read off the PDS: malformed ones are dropped, and so are repeated keys. */
-function readNotes(raw: unknown): AttachedNote[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: AttachedNote[] = [];
-  for (const x of raw) {
-    const o = x as { key?: unknown; text?: unknown; resolved?: unknown } | null;
-    if (!o || typeof o.key !== 'string' || typeof o.text !== 'string' || seen.has(o.key)) continue;
-    seen.add(o.key);
-    out.push(o.resolved === true ? { id: o.key, text: o.text, resolved: true } : { id: o.key, text: o.text });
-  }
-  return out;
-}
-
-function storedContent(c: NodeContent): NodeContent {
-  if (c.$type !== GROUP) return { ...c };
-  // An untitled group stores no label at all.
-  const label = c.label?.trim();
-  return label ? { $type: GROUP, label } : { $type: GROUP };
-}
-
-const KNOWN: unknown[] = [NOTE, RECORD_REF, SPACE_RECORD_REF, GROUP, CANVAS_REF, LINK];
-
-/** A node whose content is some other, newer kind: keep it as it is. */
-function isUnknownKind(x: unknown): x is StoredNode {
-  const o = x as { key?: unknown; content?: { $type?: unknown } } | null;
-  return (
-    !!o &&
-    typeof o.key === 'string' &&
-    !!o.content &&
-    typeof o.content === 'object' &&
-    typeof o.content.$type === 'string' &&
-    !KNOWN.includes(o.content.$type)
-  );
-}
-
-function validContent(c: unknown): boolean {
-  const o = c as { $type?: unknown; text?: unknown; uri?: unknown; label?: unknown; rkey?: unknown; url?: unknown } | null;
-  if (!o || typeof o !== 'object') return false;
-  switch (o.$type) {
-    case NOTE:
-      return typeof o.text === 'string';
-    case RECORD_REF:
-    case SPACE_RECORD_REF:
-      return typeof o.uri === 'string';
-    case GROUP:
-      return o.label === undefined || typeof o.label === 'string';
-    case CANVAS_REF:
-      return typeof o.rkey === 'string' && o.rkey.length > 0;
-    case LINK:
-      return typeof o.url === 'string' && /^https?:\/\//i.test(o.url);
-    default:
-      return false;
-  }
-}
-
-/** A bend offset as stored: a whole number within ±BEND_MAX, or undefined for none or nonsense. */
-function clampBend(v: unknown): number | undefined {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
-  return Math.round(Math.max(-BEND_MAX, Math.min(v, BEND_MAX))) || undefined;
-}
-
-function storedEdge(e: CanvasEdge): StoredEdge {
-  const out: StoredEdge = { key: e.id, from: e.from, to: e.to };
-  const label = e.label?.trim();
-  if (label) out.label = label;
-  if (e.connectionType) out.connectionType = e.connectionType;
-  const note = e.note?.trim();
-  if (note) out.note = [...note].slice(0, EDGE_NOTE_MAX).join('');
-  if (e.semble) out.semble = e.semble;
-  if (e.shape === 'straight') out.shape = 'straight';
-  else {
-    const bend = clampBend(e.bend);
-    const along = clampBend(e.bendAlong);
-    if (bend) out.bend = bend;
-    if (along) out.bendAlong = along;
-  }
-  return out;
-}
-
-const optionalString = (o: Record<string, unknown>, k: string) => {
-  if (o[k] !== undefined && typeof o[k] !== 'string') delete o[k];
-};
-
-/** Read a record off the PDS defensively: anything malformed is dropped, not fatal. */
-export function fromRecord(value: unknown): CanvasRecord {
-  const v = (value ?? {}) as { name?: unknown; createdAt?: unknown; updatedAt?: string; nodes?: unknown; edges?: unknown };
-  // `key` on the PDS, `id` in memory.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const withId = (x: unknown): any => {
-    const o = (x ?? {}) as Record<string, unknown>;
-    const { key, ...rest } = o;
-    return { ...rest, id: typeof key === 'string' ? key : o.id };
-  };
-  const nodes = (Array.isArray(v.nodes) ? v.nodes.map(withId) : []).filter(
-    (n): n is CanvasNode =>
-      !!n &&
-      typeof n.id === 'string' &&
-      Number.isFinite(n.x) &&
-      Number.isFinite(n.y) &&
-      Number.isFinite(n.w) &&
-      Number.isFinite(n.h) &&
-      validContent(n.content),
-  );
-  for (const n of nodes) {
-    if (typeof n.parent !== 'string') delete n.parent;
-    if (!CARD_PRESETS.includes(n.preset as CardPreset)) delete n.preset;
-    const notes = readNotes(n.notes);
-    if (notes.length) n.notes = notes;
-    else delete n.notes;
-    if (n.notesOpen !== true || !notes.length) delete n.notesOpen;
-  }
-  const loopFree = acyclicParents(nodes);
-  for (const n of nodes) if (loopFree.get(n.id) === undefined) delete n.parent;
-  const unknown = (Array.isArray(v.nodes) ? v.nodes : []).filter(isUnknownKind);
-  const ids = new Set([...nodes.map((n) => n.id), ...unknown.map((n) => n.key)]);
-  const edges = (Array.isArray(v.edges) ? v.edges.map(withId) : []).filter(
-    (e): e is CanvasEdge => !!e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to),
-  );
-  for (const e of edges) {
-    for (const k of ['label', 'connectionType', 'note', 'semble']) optionalString(e as unknown as Record<string, unknown>, k);
-    if (e.shape !== 'straight') delete e.shape;
-    for (const k of ['bend', 'bendAlong'] as const) {
-      const v = e.shape ? undefined : clampBend(e[k]);
-      if (v) e[k] = v;
-      else delete e[k];
-    }
-  }
-  return {
-    $type: CANVAS_COLLECTION,
-    name: typeof v.name === 'string' ? v.name : 'Untitled canvas',
-    nodes,
-    edges,
-    createdAt: typeof v.createdAt === 'string' ? v.createdAt : new Date().toISOString(),
-    updatedAt: v.updatedAt,
-    explicitMembership: (v as { explicitMembership?: unknown }).explicitMembership === true,
-    ...(typeof (v as { home?: unknown }).home === 'string' ? { home: (v as { home: string }).home } : {}),
-    ...(unknown.length ? { unknown } : {}),
-  };
 }
 
 export interface Rect {
@@ -531,7 +381,7 @@ export function liftOut(
   const innerNodes = canvas.nodes
     .filter((n) => moving.has(n.id))
     .map((n) => {
-      const out = { ...n, content: { ...n.content } };
+      const out = { ...owned(n), content: { ...n.content } };
       if (out.parent && !moving.has(out.parent)) delete out.parent;
       return out;
     });
@@ -547,7 +397,7 @@ export function liftOut(
   for (const e of canvas.edges) {
     const a = moving.has(e.from);
     const b = moving.has(e.to);
-    if (a && b) innerEdges.push({ ...e });
+    if (a && b) innerEdges.push(owned(e));
     else if (!a && !b) {
       outerEdges.push(e);
       seen.add(`${e.from}>${e.to}`);
@@ -568,6 +418,17 @@ export function liftOut(
     inner: { nodes: innerNodes, edges: innerEdges },
     outer: { nodes: [...canvas.nodes.filter((n) => !moving.has(n.id)), placed], edges: outerEdges },
   };
+}
+
+/**
+ * A copy that is yours: put on another canvas, a node (and any notes on it)
+ * or connection from someone else's layer becomes an item of your own there.
+ */
+export function owned<T extends { by?: string; notes?: AttachedNote[] }>(x: T): T {
+  const { by: _, ...rest } = x;
+  const out = rest as T;
+  if (out.notes) out.notes = out.notes.map(({ by: _b, ...a }) => a);
+  return out;
 }
 
 /** Room left between what's already on a canvas and what's moved onto it. */
@@ -628,7 +489,7 @@ export function putInto(
   }
   const edgeIds = new Set(target.edges.map((e) => e.id));
   const nodes = moved.nodes.map((n) => {
-    const out: CanvasNode = { ...n, id: ids.get(n.id)!, x: n.x + dx, y: n.y + dy };
+    const out: CanvasNode = { ...owned(n), id: ids.get(n.id)!, x: n.x + dx, y: n.y + dy };
     if (n.parent) out.parent = ids.get(n.parent) ?? n.parent;
     return out;
   });
@@ -636,7 +497,7 @@ export function putInto(
     let id = e.id;
     while (edgeIds.has(id)) id = makeId();
     edgeIds.add(id);
-    return { ...e, id, from: ids.get(e.from) ?? e.from, to: ids.get(e.to) ?? e.to };
+    return { ...owned(e), id, from: ids.get(e.from) ?? e.from, to: ids.get(e.to) ?? e.to };
   });
   return { nodes: [...target.nodes, ...nodes], edges: [...target.edges, ...edges] };
 }

@@ -12,7 +12,6 @@ import { auth, requireSession } from '../atproto/auth.svelte';
 import { XrpcError } from '../atproto/xrpc';
 import {
   emptyCanvas,
-  fromRecord,
   adoptByPosition,
   frameAt,
   group,
@@ -20,7 +19,6 @@ import {
   isFrame,
   withMembers,
   newId,
-  toRecord,
   ATTACHED_MAX,
   CANVAS_REF,
   type AttachedNote,
@@ -29,6 +27,7 @@ import {
   type CanvasRecord,
   type NodeContent,
 } from './model';
+import { fromRecord, toRecord } from './record';
 import { storage, type Visibility } from './storage';
 
 export type { Visibility };
@@ -109,6 +108,22 @@ function reportCards(before: Set<string>, after: Set<string>) {
 
 const LAST_KEY = 'epsilon:lastCanvas';
 
+/**
+ * The open canvas's record as last written or read, and the canvas as it was
+ * then: what the next save is compared with, so only what changed since gets
+ * a new stamp (record.ts).
+ */
+let written: { value: unknown; canvas: CanvasRecord } | null = null;
+
+function wrote(value: unknown, canvas: CanvasRecord) {
+  written = { value, canvas };
+}
+
+/** The open canvas as it goes to the PDS. */
+function outgoing(snapshot: CanvasRecord): ReturnType<typeof toRecord> {
+  return toRecord(snapshot, new Date(), written?.value, written?.canvas);
+}
+
 /** Where a new canvas goes: private, unless this session can't use your space. */
 export function defaultVisibility(): Visibility {
   const state = auth.current;
@@ -177,6 +192,7 @@ export async function openCanvas(
   board.canvas = fromRecord(res.value);
   // Saved before membership was stored: membership is still where things sit.
   if (!board.canvas.explicitMembership) adoptByPosition(board.canvas.nodes);
+  wrote(res.value, $state.snapshot(board.canvas) as CanvasRecord);
   board.cid = res.cid ?? null;
   board.status = 'idle';
   board.error = null;
@@ -214,6 +230,7 @@ export async function createCanvas(name: string, visibility: Visibility = defaul
   board.rkey = rkey;
   board.visibility = visibility;
   board.canvas = fromRecord(record);
+  wrote(record, $state.snapshot(board.canvas) as CanvasRecord);
   board.cid = cid ?? null;
   board.status = 'saved';
   board.selected = [];
@@ -228,6 +245,7 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
     if (board.canvas) edgeHooks.removed(board.canvas.edges);
     board.canvas = null;
     board.rkey = null;
+    written = null;
     historyHooks.opened();
   }
   board.trail = board.trail.filter((c) => c.rkey !== rkey);
@@ -246,9 +264,11 @@ export async function setVisibility(visibility: Visibility) {
   const ctx = requireSession();
   const rkey = board.rkey;
   const from = board.visibility;
-  const record = toRecord($state.snapshot(board.canvas) as CanvasRecord);
+  const snapshot = $state.snapshot(board.canvas) as CanvasRecord;
+  const record = outgoing(snapshot);
   const cid = await storage[visibility].put(ctx, rkey, record, null);
   await storage[from].delete(ctx, rkey);
+  if (board.rkey === rkey) wrote(record, snapshot);
   board.visibility = visibility;
   board.cid = cid ?? null;
   board.status = 'saved';
@@ -278,12 +298,14 @@ async function save() {
   if (!board.canvas || !board.rkey || board.status !== 'dirty') return;
   const rkey = board.rkey;
   const visibility = board.visibility;
-  const record = toRecord($state.snapshot(board.canvas) as CanvasRecord);
+  const snapshot = $state.snapshot(board.canvas) as CanvasRecord;
+  const record = outgoing(snapshot);
   board.status = 'saving';
   inflight = (async () => {
     try {
       const cid = await storage[visibility].put(requireSession(), rkey, record, board.cid ?? undefined);
       if (board.rkey !== rkey) return;
+      wrote(record, snapshot);
       board.cid = cid ?? null;
       if (board.status === 'saving') board.status = 'saved';
       board.error = null;

@@ -7,7 +7,8 @@ const pts = (d: string) => {
   for (let i = 0; i < n.length; i += 2) out.push({ x: n[i], y: n[i + 1] });
   return out;
 };
-import { fromRecord, toRecord, emptyCanvas, note } from './model';
+import { emptyCanvas, note } from './model';
+import { fromRecord, toRecord } from './record';
 
 const box = (x: number, y: number, w = 200, h = 80) => ({ x, y, w, h });
 

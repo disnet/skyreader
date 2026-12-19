@@ -12,8 +12,6 @@ import {
   CANVAS_REF,
   canvasRef,
   emptyCanvas,
-  fromRecord,
-  toRecord,
   isFrame,
   liftOut,
   adoptByPosition,
@@ -27,6 +25,7 @@ import {
   type CanvasRecord,
   type NodeColor,
 } from './model';
+import { fromRecord, toRecord } from './record';
 import {
   addNode,
   board,
@@ -370,7 +369,7 @@ export async function moveSelectionTo(rkey: string, visibility: Visibility): Pro
     const base = fromRecord(res.value);
     // Saved before membership was stored: keep where things sit as what holds them, as opening it would.
     if (!base.explicitMembership) adoptByPosition(base.nodes);
-    const record = toRecord({ ...base, ...putInto(base, moved) });
+    const record = toRecord({ ...base, ...putInto(base, moved) }, new Date(), res.value, base);
     try {
       await store.put(ctx, rkey, record, res.cid ?? undefined);
       written = fromRecord(record);
@@ -397,7 +396,7 @@ export async function moveSelectionTo(rkey: string, visibility: Visibility): Pro
     const src = storage[fromVisibility];
     const res = await src.get(ctx, from);
     const before = fromRecord(res.value);
-    await src.put(ctx, from, toRecord({ ...before, ...removed(before, gone).rest }), res.cid ?? undefined);
+    await src.put(ctx, from, toRecord({ ...before, ...removed(before, gone).rest }, new Date(), res.value, before), res.cid ?? undefined);
   }
   return true;
 }
@@ -449,7 +448,7 @@ async function writeName(rkey: string, entry: CanvasListing, clean: string, befo
   try {
     const ctx = requireSession();
     const res = await storage[entry.visibility].get(ctx, rkey);
-    const value = { ...(res.value as Record<string, unknown>), name: clean, updatedAt: new Date().toISOString() };
+    const value = { ...(res.value as Record<string, unknown>), name: clean, nameAt: Date.now(), updatedAt: new Date().toISOString() };
     await storage[entry.visibility].put(ctx, rkey, value, res.cid ?? undefined);
     entry.updatedAt = value.updatedAt;
     const p = previews.get(rkey);
