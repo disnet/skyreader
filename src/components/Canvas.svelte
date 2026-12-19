@@ -4,6 +4,7 @@
   import PdfSpace from './PdfSpace.svelte';
   import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
+  import ColorPicker from './ColorPicker.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import ConnectionTypePicker from './ConnectionTypePicker.svelte';
@@ -15,7 +16,6 @@
   import { nodeUrl, pageConnections, placeConnection } from '../lib/canvas/sembleLinks.svelte';
   import type { PageConnection } from '../lib/sources/sembleConnections';
   import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
-  import { COLORS, SWATCH } from '../lib/canvas/colors';
   import { canvasTitle, enterCanvas, renameNested } from '../lib/canvas/nested.svelte';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { revealInPlace } from '../lib/canvas/reveal.svelte';
@@ -1226,17 +1226,7 @@
   {#if single && toolbarPos && !gesture && !menu}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      {#each COLORS as c}
-        <button
-          class="swatch"
-          class:on={single.color === c}
-          style:background={SWATCH[c]}
-          title={c}
-          aria-label="Color {c}"
-          onclick={() => updateNode(single.id, { color: c })}
-        ></button>
-      {/each}
-      <button class="swatch none" class:on={!single.color} title="No color" aria-label="No color" onclick={() => updateNode(single.id, { color: undefined })}></button>
+      <ColorPicker value={single.color} onpick={(c) => updateNode(single.id, { color: c })} />
       <span class="sep"></span>
       {#if presetKind(single)}
         <PresetPicker cards={[single]} />
@@ -1642,21 +1632,6 @@
   }
   .toolbar .danger:hover {
     color: var(--danger);
-  }
-  .swatch {
-    width: 20px;
-    height: 20px;
-    margin: 0 2px;
-    padding: 0;
-    border: 1px solid rgb(0 0 0 / 0.1);
-    border-radius: 50%;
-    cursor: pointer;
-  }
-  .swatch.none {
-    background: linear-gradient(135deg, var(--paper) 45%, var(--danger) 45% 55%, var(--paper) 55%);
-  }
-  .swatch.on {
-    box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent);
   }
   .sep {
     width: 1px;
