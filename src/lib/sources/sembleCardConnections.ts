@@ -51,7 +51,7 @@ interface ConnectionRecord {
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 /** `fetcher` with at most `n` requests running at once, all cut off by `signal`. */
-function limited(fetcher: typeof fetch, n: number, signal: AbortSignal): typeof fetch {
+export function limited(fetcher: typeof fetch, n: number, signal: AbortSignal): typeof fetch {
   let active = 0;
   const waiting: (() => void)[] = [];
   return (async (input: RequestInfo | URL) => {
@@ -83,13 +83,13 @@ export function cardSpellings(url: string): string[] {
   return [...out];
 }
 
-async function json<T>(fetcher: typeof fetch, url: string): Promise<T> {
+export async function json<T>(fetcher: typeof fetch, url: string): Promise<T> {
   const res = await fetcher(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as T;
 }
 
-async function backlinks(fetcher: typeof fetch, subject: string, source: string, limit: number): Promise<string[]> {
+export async function backlinks(fetcher: typeof fetch, subject: string, source: string, limit: number): Promise<string[]> {
   const q = new URLSearchParams({ subject, source, limit: String(limit) });
   const body = await json<{ records?: Backlink[] }>(fetcher, `${CONSTELLATION}/xrpc/blue.microcosm.links.getBacklinks?${q}`);
   return (Array.isArray(body.records) ? body.records : [])
@@ -97,7 +97,7 @@ async function backlinks(fetcher: typeof fetch, subject: string, source: string,
     .map((r) => `at://${r.did}/${r.collection}/${r.rkey}`);
 }
 
-async function getRecord<T>(fetcher: typeof fetch, uri: string): Promise<T> {
+export async function getRecord<T>(fetcher: typeof fetch, uri: string): Promise<T> {
   const at = parseAtUri(uri);
   if (!at) throw new Error(`Not an at:// address: ${uri}`);
   const q = new URLSearchParams({ repo: at.repo, collection: at.collection, rkey: at.rkey });
@@ -123,7 +123,7 @@ function isCardUri(v: string | undefined): v is string {
 }
 
 /** Up to 25 authors' handles, names and avatars at once. Missing ones just go without. */
-async function profiles(fetcher: typeof fetch, dids: string[]): Promise<Map<string, { handle?: string; name?: string; avatar?: string }>> {
+export async function profiles(fetcher: typeof fetch, dids: string[]): Promise<Map<string, { handle?: string; name?: string; avatar?: string }>> {
   const out = new Map<string, { handle?: string; name?: string; avatar?: string }>();
   for (let i = 0; i < dids.length; i += 25) {
     const q = new URLSearchParams();

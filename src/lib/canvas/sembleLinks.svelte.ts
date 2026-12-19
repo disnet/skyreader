@@ -10,7 +10,7 @@ import { fetchPageConnections, urlKey, webUrl, type ConnectionsResult, type Page
 import { connectionType } from './connectionTypes';
 import { addLink } from '../ui.svelte';
 import { isRef, LINK, type CanvasNode } from './model';
-import { resolved } from './resolve.svelte';
+import { resolved, type View } from './resolve.svelte';
 import { freeSpot } from './insert';
 import { addEdge, board, findNode, updateEdge } from './store.svelte';
 
@@ -19,8 +19,11 @@ export function nodeUrl(n: CanvasNode): string | undefined {
   if (n.content.$type === LINK) return n.content.url;
   if (!isRef(n.content)) return undefined;
   const r = resolved(n.content.uri);
-  if (r.state !== 'ok') return undefined;
-  const v = r.view;
+  return r.state === 'ok' ? viewUrl(r.view) : undefined;
+}
+
+/** The web page a record is of, or is at. */
+export function viewUrl(v: View): string | undefined {
   const url = (() => {
     switch (v.type) {
       case 'card':

@@ -47,8 +47,13 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
     const meta = p.state === 'ok' ? p.meta : undefined;
     return { kind: 'link', title: meta?.title ?? n.content.url, sub: ['Link', displayHost(n.content.url)].join(' · ') };
   }
-  const r = resolved(n.content.uri);
-  if (r.state !== 'ok') return { kind: 'record', title: r.state === 'loading' ? 'Loading…' : 'Couldn’t load', sub: n.content.uri };
+  return refLabel(n.content.uri);
+}
+
+/** The same, for a record by its address: what it is called and a line about it. */
+export function refLabel(uri: string): { kind: NodeKind; title: string; sub: string } {
+  const r = resolved(uri);
+  if (r.state !== 'ok') return { kind: 'record', title: r.state === 'loading' ? 'Loading…' : 'Couldn’t load', sub: uri };
   const v = r.view;
   switch (v.type) {
     case 'post':
@@ -88,6 +93,6 @@ export function nodeLabel(n: CanvasNode): { kind: NodeKind; title: string; sub: 
     case 'popfeedList':
       return { kind: 'popfeed', title: v.list.name, sub: 'Popfeed list' };
     default:
-      return { kind: 'record', title: recordGlance(v.value).title ?? v.collection, sub: n.content.uri };
+      return { kind: 'record', title: recordGlance(v.value).title ?? v.collection, sub: uri };
   }
 }

@@ -14,8 +14,10 @@
   import { fromMarkdown, renderBlocks } from '../lib/sources/articleBody';
   import NodeBody from './NodeBody.svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import SembleConnections, { SEMBLE_DRAG } from './SembleConnections.svelte';
+  import Backlinks, { BACKLINK_DRAG, SEMBLE_DRAG } from './Backlinks.svelte';
   import { nodeUrl, pageConnections, placeConnection } from '../lib/canvas/sembleLinks.svelte';
+  import { knownBacklinks, nodeSubjects, placeBacklink } from '../lib/canvas/backlinks.svelte';
+  import type { Backlink } from '../lib/sources/backlinks';
   import type { PageConnection } from '../lib/sources/sembleConnections';
   import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
   import { canvasTitle, enterCanvas, renameNested } from '../lib/canvas/nested.svelte';
@@ -78,10 +80,10 @@
   let menu = $state<{ x: number; y: number } | null>(null);
   /** The quick insert menu, open for this empty spot (canvas coordinates) after a click there. */
   let insertAt = $state<{ x: number; y: number } | null>(null);
-  /** The card whose Semble connections are showing beside it. */
-  let sembleFor = $state<string | null>(null);
-  /** Pages whose Semble connections were asked for this session, so their count can show. */
-  const sembleAsked = new SvelteSet<string>();
+  /** The card whose backlinks (Semble connections and records that point at it) are showing beside it. */
+  let linksFor = $state<string | null>(null);
+  /** Cards whose backlinks were asked for this session (by their subjects' key), so their count can show. */
+  const linksAsked = new SvelteSet<string>();
   /** The frames dragged nodes would join if let go now. */
   let dropTargetIds = $state<Set<string>>(new Set());
 
@@ -657,10 +659,10 @@
       e.preventDefault();
     } else if (e.key === 'Escape') {
       // With nothing to let go of, Esc is left for the app (it closes the library).
-      if (!board.selected.length && !selectedEdge && !sembleFor) return;
+      if (!board.selected.length && !selectedEdge && !linksFor) return;
       board.selected = [];
       selectedEdge = null;
-      sembleFor = null;
+      linksFor = null;
       e.preventDefault();
     } else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && board.selected.length) {
       // The keyboard's way to the card menu: by the selection's top-left corner.
@@ -729,7 +731,7 @@
    */
   function accepts(e: DragEvent): boolean {
     const types = e.dataTransfer?.types ?? [];
-    if (types.includes(DRAG_TYPE) || types.includes(SEMBLE_DRAG)) return true;
+    if (types.includes(DRAG_TYPE) || types.includes(SEMBLE_DRAG) || types.includes(BACKLINK_DRAG)) return true;
     if (dragFromCanvas || intoTextField(e)) return false;
     return types.includes('text/uri-list') || types.includes('text/plain');
   }
@@ -761,6 +763,20 @@
       const p = local(e);
       const w = toWorld(p.x, p.y);
       void placeConnection(dropped.cardId, dropped.connection, { x: w.x - 40, y: w.y - 20 });
+      return;
+    }
+    const fromBacklinks = e.dataTransfer?.getData(BACKLINK_DRAG);
+    if (fromBacklinks) {
+      let dropped: { cardId?: string; backlink?: Backlink } | null = null;
+      try {
+        dropped = JSON.parse(fromBacklinks);
+      } catch {
+        return;
+      }
+      if (typeof dropped?.cardId !== 'string' || typeof dropped.backlink?.uri !== 'string') return;
+      const p = local(e);
+      const w = toWorld(p.x, p.y);
+      placeBacklink(dropped.cardId, dropped.backlink, { x: w.x - 40, y: w.y - 20 });
       return;
     }
     const raw = e.dataTransfer?.getData(DRAG_TYPE);
@@ -857,22 +873,26 @@
 
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
-  /** How many Semble connections a page has, once its panel has been opened (selecting or hovering a card sends nothing to Semble). */
-  function sembleCount(url: string): string | undefined {
-    if (!sembleAsked.has(url)) return undefined;
-    const r = pageConnections(url);
-    if (r.state !== 'ok' || !r.connections.length) return undefined;
-    return `${r.connections.length}${r.truncated ? '+' : ''}`;
+  /** How many backlinks a card has, once its panel has been opened (selecting or hovering a card sends nothing out). */
+  function linksCount(n: CanvasNode, key: string): string | undefined {
+    if (!linksAsked.has(key)) return undefined;
+    const url = nodeUrl(n);
+    const s = url ? pageConnections(url) : undefined;
+    const b = knownBacklinks(key);
+    const total = (s?.state === 'ok' ? s.connections.length : 0) + (b?.state === 'ok' ? b.items.length : 0);
+    if (!total) return undefined;
+    const more = (s?.state === 'ok' && s.truncated) || (b?.state === 'ok' && b.more.length > 0);
+    return `${total}${more ? '+' : ''}`;
   }
-  const sembleNode = $derived(sembleFor ? byId.get(sembleFor) : undefined);
-  const sembleUrl = $derived(sembleNode ? nodeUrl(sembleNode) : undefined);
+  const linksNode = $derived(linksFor ? byId.get(linksFor) : undefined);
+  const linksSubjects = $derived(linksNode ? nodeSubjects(linksNode) : null);
   $effect(() => {
-    if (sembleUrl) sembleAsked.add(sembleUrl);
+    if (linksSubjects) linksAsked.add(linksSubjects.key);
   });
   // Another canvas: the panel was about a card on the last one, and the insert menu about a spot on it.
   $effect(() => {
     void board.rkey;
-    sembleFor = null;
+    linksFor = null;
     insertAt = null;
   });
   // A canvas card's name sits above it, so its toolbar goes above that.
@@ -1070,19 +1090,19 @@
         ></div>
         <div class="handle resize" role="presentation" onpointerdown={(e) => onResizeDown(e, n)}></div>
         {#if !frame}
-          {@const pageUrl = nodeUrl(n)}
-          {#if pageUrl}
-            {@const count = sembleCount(pageUrl)}
+          {@const subj = nodeSubjects(n)}
+          {#if subj}
+            {@const count = linksCount(n, subj.key)}
             <button
-              class="handle semble"
-              class:on={sembleFor === n.id}
+              class="handle backlinks"
+              class:on={linksFor === n.id}
               class:counted={!!count}
-              title="Connections on Semble, by you and others"
-              aria-label="Connections on Semble"
-              aria-pressed={sembleFor === n.id}
+              title="Backlinks: what links here, by you and others"
+              aria-label="Backlinks"
+              aria-pressed={linksFor === n.id}
               onpointerdown={(e) => e.stopPropagation()}
               ondblclick={(e) => e.stopPropagation()}
-              onclick={() => (sembleFor = sembleFor === n.id ? null : n.id)}><Icon name="semble" size={11} />{#if count}<span>{count}</span>{/if}</button
+              onclick={() => (linksFor = linksFor === n.id ? null : n.id)}><Icon name="backlinks" size={11} />{#if count}<span>{count}</span>{/if}</button
             >
           {/if}
         {/if}
@@ -1315,8 +1335,10 @@
     </div>
   {/if}
 
-  {#if sembleNode && sembleUrl}
-    <SembleConnections node={sembleNode} url={sembleUrl} onclose={() => (sembleFor = null)} />
+  {#if linksNode && linksSubjects}
+    {#key linksFor}
+      <Backlinks node={linksNode} url={nodeUrl(linksNode)} subjects={linksSubjects} onclose={() => (linksFor = null)} />
+    {/key}
   {/if}
 
   {#if pdfSpace.current}
@@ -1332,7 +1354,7 @@
 
   {#if menu}
     {@const at = menu}
-    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onsemble={(id) => (sembleFor = id)} oncantopen={cantOpen} />
+    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onbacklinks={(id) => (linksFor = id)} oncantopen={cantOpen} />
   {/if}
 
   {#if nodes.length === 0}
@@ -1628,8 +1650,8 @@
     box-sizing: border-box;
     cursor: crosshair;
   }
-  /* Under the connect dot: this card's connections on Semble. */
-  .handle.semble {
+  /* Under the connect dot: this card's backlinks. */
+  .handle.backlinks {
     left: calc(100% - 11px);
     top: calc(50% + 13px);
     min-width: 22px;
@@ -1650,14 +1672,14 @@
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
-  .handle.semble:hover,
-  .handle.semble.on {
+  .handle.backlinks:hover,
+  .handle.backlinks.on {
     border-color: var(--accent);
     color: var(--accent-ink);
     background: var(--accent-soft);
   }
   /* The open one stays out while its panel shows. */
-  .handle.semble.on {
+  .handle.backlinks.on {
     opacity: 1;
   }
   .marquee {

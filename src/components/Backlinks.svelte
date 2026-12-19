@@ -1,6 +1,8 @@
 <script lang="ts" module>
   /** What a row being dragged out of the panel carries: the card it's from and the connection. */
   export const SEMBLE_DRAG = 'application/x-epsilon-semble';
+  /** The same for a backlinking record: the card it's from and the backlink. */
+  export const BACKLINK_DRAG = 'application/x-epsilon-backlink';
 </script>
 
 <script lang="ts">
@@ -8,13 +10,18 @@
   import { auth } from '../lib/atproto/auth.svelte';
   import { focusCanvas } from '../lib/ui.svelte';
   import { connectionType } from '../lib/canvas/connectionTypes';
-  import { cardForUrl, joinAs, joined, pageConnections, placeConnection, refetchConnections } from '../lib/canvas/sembleLinks.svelte';
-  import { groupByCurator, type PageConnection } from '../lib/sources/sembleConnections';
+  import { cardForUrl, joinAs, joined, pageConnections, placeConnection, refetchConnections, viewUrl } from '../lib/canvas/sembleLinks.svelte';
+  import { cardBacklinks, cardForRecord, joinBacklink, placeBacklink, refetchBacklinks, type Subjects } from '../lib/canvas/backlinks.svelte';
+  import { groupByCurator, urlKey, type PageConnection } from '../lib/sources/sembleConnections';
+  import { GROUPS, RELATION_NAME, type Backlink } from '../lib/sources/backlinks';
+  import { KIND_STYLE } from '../lib/kinds';
+  import { refLabel } from '../lib/canvas/label';
+  import { resolved } from '../lib/canvas/resolve.svelte';
   import { relativeTime } from '../lib/time';
   import { view } from '../lib/canvas/view.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
 
-  let { node, url, onclose: close }: { node: CanvasNode; url: string; onclose: () => void } = $props();
+  let { node, url, subjects, onclose: close }: { node: CanvasNode; url?: string; subjects: Subjects; onclose: () => void } = $props();
 
   /** Closing takes the focused button with it: give the keys back to the canvas. */
   function onclose() {
@@ -22,16 +29,34 @@
     focusCanvas();
   }
 
-  const result = $derived(pageConnections(url));
+  const semble = $derived(url ? pageConnections(url) : undefined);
+  const links = $derived(cardBacklinks(subjects));
   const me = $derived(auth.current.status === 'signedIn' ? auth.current.did : undefined);
-  const groups = $derived(result.state === 'ok' ? groupByCurator(result.connections, me) : null);
-  const host = $derived.by(() => {
+  /** Yours first, then everyone else's. */
+  const connections = $derived.by(() => {
+    if (semble?.state !== 'ok') return [];
+    const g = groupByCurator(semble.connections, me);
+    return [...g.yours, ...g.others];
+  });
+  const groups = $derived(
+    links.state === 'ok'
+      ? GROUPS.map((g) => ({ ...g, items: links.items.filter((b) => b.group === g.id), more: links.more.includes(g.id) })).filter((g) => g.items.length)
+      : [],
+  );
+  const done = $derived(links.state !== 'loading' && (!semble || semble.state !== 'loading'));
+  const empty = $derived(done && !connections.length && !groups.length && links.state === 'ok' && semble?.state !== 'error');
+  const sub = $derived.by(() => {
+    if (!url) return refLabel(subjects.self[0] ?? '').title;
     try {
       return new URL(url).hostname.replace(/^www\./, '');
     } catch {
       return url;
     }
   });
+
+  /** Rows shown per group before "Show more". */
+  const FIRST = 6;
+  let opened = $state<string[]>([]);
 
   let el: HTMLDivElement | undefined = $state();
   let height = $state(0);
@@ -56,6 +81,13 @@
     e.dataTransfer.effectAllowed = 'copy';
   }
 
+  function dragBacklink(e: DragEvent, b: Backlink) {
+    if (!e.dataTransfer) return;
+    e.dataTransfer.setData(BACKLINK_DRAG, JSON.stringify({ cardId: node.id, backlink: b }));
+    e.dataTransfer.setData('text/plain', b.uri);
+    e.dataTransfer.effectAllowed = 'copy';
+  }
+
   /** How the other page relates to this card, in words, for the row's tooltip. */
   function relation(c: PageConnection) {
     const t = connectionType(c.type);
@@ -63,12 +95,28 @@
     if (t && !t.directed) return `${t.name}: goes both ways`;
     return c.direction === 'out' ? `This page ${name} that one` : `That page ${name} this one`;
   }
+
+  function retry() {
+    if (url && semble?.state === 'error') refetchConnections(url);
+    if (links.state === 'error') refetchBacklinks(subjects.key);
+  }
 </script>
 
-{#snippet row(c: PageConnection, showCurator: boolean)}
+{#snippet action(there: CanvasNode | undefined, join: () => void, place: () => void)}
+  {#if there && joined(node.id, there.id)}
+    <span class="placed" title="On the canvas and joined to this card"><Icon name="check" size={14} /></span>
+  {:else if there}
+    <button class="icon-btn small" title="It's on the canvas already: join it to this card" onclick={join}>Join</button>
+  {:else}
+    <button class="icon-btn small add" title="Put it beside this card, joined to it" aria-label="Add to canvas" onclick={place}
+      ><Icon name="plus" size={15} /></button
+    >
+  {/if}
+{/snippet}
+
+{#snippet row(c: PageConnection)}
   {@const t = connectionType(c.type)}
   {@const there = cardForUrl(c.other.url, node.id)}
-  {@const isJoined = !!there && joined(node.id, there.id)}
   <li class="row" draggable="true" ondragstart={(e) => dragStart(e, c)} title="Drag onto the canvas">
     <div class="main">
       <span class="kind" style:--c={t?.color ?? 'var(--edge)'} title={relation(c)}>
@@ -81,23 +129,49 @@
       {#if c.note}<span class="note">{c.note}</span>{/if}
       <span class="meta">
         {#if c.other.site}<span>{c.other.site}</span>{/if}
-        {#if showCurator}
+        {#if !me || c.curator.did !== me}
           <span class="who">
             {#if c.curator.avatar}<img src={c.curator.avatar} alt="" />{/if}@{c.curator.handle ?? c.curator.did}
           </span>
+        {:else}
+          <span>Yours</span>
         {/if}
         {#if c.createdAt}<span>{relativeTime(c.createdAt)}</span>{/if}
       </span>
     </div>
-    {#if isJoined}
-      <span class="placed" title="On the canvas and joined to this card"><Icon name="check" size={14} /></span>
-    {:else if there}
-      <button class="icon-btn small" title="It's on the canvas already: join it to this card" onclick={() => joinAs(node.id, there.id, c)}>Join</button>
-    {:else}
-      <button class="icon-btn small add" title="Put it beside this card, joined to it" aria-label="Add to canvas" onclick={() => placeConnection(node.id, c)}
-        ><Icon name="plus" size={15} /></button
-      >
-    {/if}
+    {@render action(there, () => there && joinAs(node.id, there.id, c), () => placeConnection(node.id, c))}
+  </li>
+{/snippet}
+
+{#snippet backlink(b: Backlink, kind: keyof typeof KIND_STYLE)}
+  {@const label = refLabel(b.uri)}
+  {@const r = resolved(b.uri)}
+  {@const own = r.state === 'ok' ? viewUrl(r.view) : undefined}
+  <!-- A Semble card of this page is of this page: its link and title are the card's own, so say whose it is instead. -->
+  {@const samePage = !!own && !!url && urlKey(own) === urlKey(url)}
+  {@const href = samePage ? undefined : own}
+  {@const title = samePage && b.author ? (b.author.did === me ? 'You saved it' : `${b.author.name ?? `@${b.author.handle ?? b.author.did}`} saved it`) : label.title}
+  {@const there = cardForRecord(b.uri, node.id)}
+  {@const style = KIND_STYLE[kind]}
+  <li class="row" draggable="true" ondragstart={(e) => dragBacklink(e, b)} title="Drag onto the canvas">
+    <span class="kicon" style:--c={style.color} style:--t={style.tint}><Icon name={style.icon} size={14} /></span>
+    <div class="main">
+      {#if !samePage}<span class="rel">{b.relations.map((x) => RELATION_NAME[x]).join(' · ')}</span>{/if}
+      {#if href}
+        <a class="title" {href} target="_blank" rel="noreferrer" draggable="false">{title}</a>
+      {:else}
+        <span class="title">{title}</span>
+      {/if}
+      <span class="meta">
+        {#if r.state !== 'error'}<span>{label.sub}</span>{/if}
+        {#if b.group !== 'post' && b.author}
+          <span class="who">
+            {#if b.author.avatar}<img src={b.author.avatar} alt="" />{/if}{b.author.did === me ? 'You' : `@${b.author.handle ?? b.author.did}`}
+          </span>
+        {/if}
+      </span>
+    </div>
+    {@render action(there, () => there && joinBacklink(node.id, there.id, b), () => placeBacklink(node.id, b))}
   </li>
 {/snippet}
 
@@ -105,7 +179,7 @@
 <div
   class="island semble-panel"
   role="dialog"
-  aria-label="Semble connections"
+  aria-label="Backlinks"
   tabindex="-1"
   bind:this={el}
   bind:clientHeight={height}
@@ -124,39 +198,42 @@
   }}
 >
   <header>
-    <Icon name="semble" size={16} />
+    <Icon name="backlinks" size={16} />
     <div class="head">
-      <strong>Connections on Semble</strong>
-      <span class="sub" title={url}>{host}</span>
+      <strong>Backlinks</strong>
+      <span class="sub" title={url ?? sub}>{sub}</span>
     </div>
     <button class="icon-btn small" aria-label="Close" title="Close (Esc)" onclick={onclose}><Icon name="close" size={15} /></button>
   </header>
 
   <div class="list">
-    {#if result.state === 'loading'}
-      <p class="empty">Asking Semble…</p>
-    {:else if result.state === 'error'}
+    {#if connections.length}
+      <h3><Icon name="semble" size={12} /> Semble connections <span class="count">{connections.length}{semble?.state === 'ok' && semble.truncated ? '+' : ''}</span></h3>
+      <ul>
+        {#each connections as c (c.id)}{@render row(c)}{/each}
+      </ul>
+    {/if}
+    {#each groups as g (g.id)}
+      {@const all = opened.includes(g.id)}
+      <h3><Icon name={KIND_STYLE[g.kind].icon} size={12} /> {g.name} <span class="count">{g.items.length}{g.more ? '+' : ''}</span></h3>
+      <ul>
+        {#each all ? g.items : g.items.slice(0, FIRST) as b (b.uri)}{@render backlink(b, g.kind)}{/each}
+      </ul>
+      {#if !all && g.items.length > FIRST}
+        <button class="link-btn more" onclick={() => (opened = [...opened, g.id])}>Show {g.items.length - FIRST} more</button>
+      {/if}
+    {/each}
+    {#if !done}
+      <p class="empty">{connections.length || groups.length ? 'Still looking…' : 'Looking across the network…'}</p>
+    {/if}
+    {#if links.state === 'error' || semble?.state === 'error'}
       <p class="empty">
-        Couldn't reach Semble ({result.message}).
-        <button class="link-btn" onclick={() => refetchConnections(url)}>Try again</button>
+        Couldn't reach {links.state === 'error' && semble?.state === 'error' ? 'Semble or the backlink index' : links.state === 'error' ? 'the backlink index' : 'Semble'}.
+        <button class="link-btn" onclick={retry}>Try again</button>
       </p>
-    {:else if groups && !result.connections.length}
-      <p class="empty">Nobody has connected this page to another on Semble yet.</p>
-    {:else if groups}
-      <p class="hint">Drag one onto the canvas, or press + to put it beside this card. It comes joined to this card the same way.</p>
-      {#if groups.yours.length}
-        <h3>Yours <span class="count">{groups.yours.length}</span></h3>
-        <ul>
-          {#each groups.yours as c (c.id)}{@render row(c, false)}{/each}
-        </ul>
-      {/if}
-      {#if groups.others.length}
-        <h3>{groups.yours.length || me ? 'Others' : 'Everyone'} <span class="count">{groups.others.length}</span></h3>
-        <ul>
-          {#each groups.others as c (c.id)}{@render row(c, true)}{/each}
-        </ul>
-      {/if}
-      {#if result.truncated}<p class="empty">Showing the newest {result.connections.length}.</p>{/if}
+    {/if}
+    {#if empty}
+      <p class="empty">Nothing on the network links here yet.</p>
     {/if}
   </div>
 </div>
@@ -199,7 +276,6 @@
     overflow-y: auto;
     padding: 4px 8px 8px;
   }
-  .hint,
   .empty {
     margin: 6px 4px;
     color: var(--muted);
@@ -330,5 +406,31 @@
     font: inherit;
     cursor: pointer;
     text-decoration: underline;
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .kicon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-top: 1px;
+    border-radius: 7px;
+    color: var(--c);
+    background: var(--t);
+  }
+  .rel {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .more {
+    margin: 2px 6px 4px;
+    font-size: 12px;
   }
 </style>
