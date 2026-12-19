@@ -28,8 +28,8 @@ describe('route', () => {
     const a = box(0, 0, 500, 100);
     const b = box(5, 200, 500, 120);
     const r = route(a, b);
-    expect(r.p1).toEqual({ x: 250, y: 100 });
-    expect(r.p2).toEqual({ x: 255, y: 200 });
+    expect(r.p1).toEqual({ x: 250, y: 106 }); // a little off the card
+    expect(r.p2).toEqual({ x: 255, y: 194 });
     // Heading down the whole way: y only grows along the curve.
     let last = -Infinity;
     for (let t = 0; t <= 1; t += 0.05) {
@@ -51,8 +51,8 @@ describe('route', () => {
     const r = route(a, b, { bend });
     expect(r.mid).toEqual(bendPoint(a, b, bend));
     expect(r.d).toContain(' 300 -200 C ');
-    expect(r.p1).toEqual({ x: 100, y: 0 }); // a's top, facing the point
-    expect(r.p2).toEqual({ x: 500, y: 0 }); // b's top
+    expect(r.p1).toEqual({ x: 100, y: -6 }); // a's top, facing the point
+    expect(r.p2).toEqual({ x: 500, y: -6 }); // b's top
   });
   it('a bend rides along when the cards move', () => {
     const bend = { along: 0, across: 100 };
@@ -63,8 +63,17 @@ describe('route', () => {
   });
   it('straight lines aim centre to centre and ignore bends', () => {
     const r = route(box(0, 0, 100, 100), box(300, 0, 100, 100), { straight: true, bend: { along: 0, across: 80 } });
-    expect(r.d).toBe('M 100 50 L 300 50');
+    expect(r.d).toBe('M 106 50 L 294 50');
     expect(r.curved).toBe(false);
+  });
+});
+
+describe('cards close together', () => {
+  it('keep their ends from crossing', () => {
+    const r = route(box(0, 0, 100, 50), box(108, 0, 100, 50));
+    expect(r.p1.x).toBeLessThan(r.p2.x);
+    const s = route(box(0, 0, 100, 50), box(100, 0, 100, 50), { straight: true });
+    expect(s.p1.x).toBeLessThanOrEqual(s.p2.x);
   });
 });
 

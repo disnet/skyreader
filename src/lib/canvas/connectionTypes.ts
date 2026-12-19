@@ -1,7 +1,7 @@
 /**
  * The kinds of connection, taken from Semble (network.cosmik.connection's
  * connectionType) so a connection shared there means the same thing.
- * Undirected kinds are drawn without an arrowhead.
+ * Whether a kind is directed shows in the outline (lines on the canvas have no arrowheads).
  */
 
 export interface ConnectionType {

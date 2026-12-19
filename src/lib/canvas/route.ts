@@ -52,6 +52,26 @@ export function facingSides(a: Rect, b: Rect): [Side, Side] {
   return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
 }
 
+/** The space left between a line's ends and the cards they join. */
+export const END_GAP = 6;
+
+/** Move `p` toward `to` by END_GAP, or by a quarter of the way when that's closer, so the two ends of a short line never cross. */
+function standOff(p: Pt, to: Pt, dir: Pt = { x: to.x - p.x, y: to.y - p.y }): Pt {
+  const len = Math.hypot(dir.x, dir.y);
+  const g = Math.min(END_GAP, Math.max(0, Math.hypot(to.x - p.x, to.y - p.y)) / 4);
+  return len ? { x: p.x + (dir.x / len) * g, y: p.y + (dir.y / len) * g } : p;
+}
+
+/** The middle of a card's side, stood off (square to the side) toward `to`. */
+function endOn(r: Rect, side: Side, to: Pt): Pt {
+  return standOff(sidePoint(r, side), to, NORMALS[side]);
+}
+
+/** Where a straight line from `r`'s centre toward `to` leaves it, stood off along the line. */
+export function endToward(r: Rect, to: Pt, other?: Pt): Pt {
+  return standOff(edgeAnchor(r, to), other ?? to);
+}
+
 export function sidePoint(r: Rect, side: Side): Pt {
   switch (side) {
     case 'top':
@@ -117,8 +137,10 @@ const reach = (from: Pt, to: Pt) => Math.max(10, Math.min(dist(from, to) * 0.3, 
 export function route(a: Rect, b: Rect, opts: { straight?: boolean; bend?: Bend } = {}): Route {
   // Overlapping cards (or a card inside a frame) have no facing sides: aim centre to centre.
   if (opts.straight || overlap(a, b)) {
-    const p1 = edgeAnchor(a, centre(b));
-    const p2 = edgeAnchor(b, centre(a));
+    const q1 = edgeAnchor(a, centre(b));
+    const q2 = edgeAnchor(b, centre(a));
+    const p1 = endToward(a, centre(b), q2);
+    const p2 = endToward(b, centre(a), q1);
     return { d: `M ${f(p1.x)} ${f(p1.y)} L ${f(p2.x)} ${f(p2.y)}`, p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, curved: false };
   }
   const h = opts.bend ? bendPoint(a, b, opts.bend) : null;
@@ -129,8 +151,8 @@ export function route(a: Rect, b: Rect, opts: { straight?: boolean; bend?: Bend 
     const at = { x: h.x, y: h.y, w: 0, h: 0 };
     const sa = facingSides(a, at)[0];
     const sb = facingSides(b, at)[0];
-    const p1 = sidePoint(a, sa);
-    const p2 = sidePoint(b, sb);
+    const p1 = endOn(a, sa, h);
+    const p2 = endOn(b, sb, h);
     const n1 = NORMALS[sa];
     const n2 = NORMALS[sb];
     const k1 = reach(p1, h);
@@ -153,8 +175,8 @@ export function route(a: Rect, b: Rect, opts: { straight?: boolean; bend?: Bend 
     };
   }
   const [sa, sb] = facingSides(a, b);
-  const p1 = sidePoint(a, sa);
-  const p2 = sidePoint(b, sb);
+  const p1 = endOn(a, sa, sidePoint(b, sb));
+  const p2 = endOn(b, sb, sidePoint(a, sa));
   const n1 = NORMALS[sa];
   const n2 = NORMALS[sb];
   // How far the line runs square to each side before turning: half the distance

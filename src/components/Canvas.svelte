@@ -19,7 +19,7 @@
   import { knownBacklinks, nodeSubjects, placeBacklink } from '../lib/canvas/backlinks.svelte';
   import type { Backlink } from '../lib/sources/backlinks';
   import type { PageConnection } from '../lib/sources/sembleConnections';
-  import { CANVAS_REF, edgeAnchor, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
+  import { CANVAS_REF, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
   import { canvasTitle, enterCanvas, renameNested } from '../lib/canvas/nested.svelte';
   import { peekResolved, resolved } from '../lib/canvas/resolve.svelte';
   import { revealInPlace } from '../lib/canvas/reveal.svelte';
@@ -43,9 +43,9 @@
   import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, openSearch, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
-  import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
+  import { edgeColor, edgeText } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
-  import { bendTo, inside, route } from '../lib/canvas/route';
+  import { bendTo, endToward, inside, route } from '../lib/canvas/route';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
 
@@ -854,7 +854,7 @@
   );
 
   /** Keep the connection panel on screen and clear of the side panels, centred under the line's middle where it fits. */
-  /** Where the selected connection's box goes: its arrow's middle, kept clear of panels and bars. */
+  /** Where the selected connection's box goes: its line's middle, kept clear of panels and bars. */
   function inlineLeft(x: number) {
     const lo = view.insetLeft + 150;
     const hi = view.width - view.insetRight - 150;
@@ -864,11 +864,6 @@
   }
   function inlineTop(y: number) {
     return Math.max(100, Math.min(y, view.height - 110));
-  }
-
-  function arrowFor(edge: { connectionType?: string }, selected: boolean) {
-    if (edgeColor(edge)) return `arrow-${edge.connectionType}`;
-    return selected ? 'arrow-selected' : 'arrow';
   }
 
   function setType(id: string, value: string | undefined) {
@@ -1005,14 +1000,6 @@
 >
   <div class="world" bind:this={world} style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
     <svg class="edges" width="1" height="1">
-      <defs>
-        <!-- One arrowhead per colour: markers don't take the colour of the line using them everywhere yet. -->
-        {#each [['arrow', 'var(--edge)'], ['arrow-accent', 'var(--accent)'], ['arrow-selected', 'var(--ink-soft)'], ...CONNECTION_TYPES.map((t) => [`arrow-${t.value}`, t.color])] as [id, fill] (id)}
-          <marker {id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" style:fill={fill} />
-          </marker>
-        {/each}
-      </defs>
       {#each board.canvas?.edges ?? [] as edge (edge.id)}
         {@const path = edgePath(edge)}
         {#if path}
@@ -1030,7 +1017,7 @@
                 editingEdge = edge.id;
               }}
             />
-            <path class="line" d={path.d} marker-end={isDirected(edge) ? `url(#${arrowFor(edge, selectedEdge === edge.id)})` : undefined} />
+            <path class="line" d={path.d} />
             {#if path.curved && (selectedEdge !== edge.id || bending)}
               <!-- A grip on the middle, shown on hover: drag it to bend the line. -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1043,8 +1030,8 @@
         {@const from = byId.get(gesture.from)}
         {#if from}
           {@const end = toWorld(gesture.x, gesture.y)}
-          {@const p1 = edgeAnchor(from, end)}
-          <line class="pending" x1={p1.x} y1={p1.y} x2={end.x} y2={end.y} marker-end="url(#arrow-accent)" />
+          {@const p1 = endToward(from, end)}
+          <line class="pending" x1={p1.x} y1={p1.y} x2={end.x} y2={end.y} />
         {/if}
       {/if}
     </svg>
@@ -1803,7 +1790,7 @@
     align-items: center;
     gap: 6px;
   }
-  /* The connection's own box (as drawn on its arrow), editable while selected. */
+  /* The connection's own box (as drawn on its line), editable while selected. */
   .edge-box {
     position: relative;
     display: flex;
