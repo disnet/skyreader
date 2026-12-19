@@ -1,6 +1,8 @@
 <script lang="ts">
   import AttachedNotes from './AttachedNotes.svelte';
   import CardMenu from './CardMenu.svelte';
+  import PdfReader from './PdfReader.svelte';
+  import { flyToGrid, pdfGrids, reader, readerClosedAt } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
@@ -94,6 +96,8 @@
         additive: boolean;
         /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
         textAt?: { x: number; y: number };
+        /** Whether the pressed card was already the one selected, taking presses inside it. */
+        wasLive?: boolean;
       }
     | { kind: 'resize'; id: string; startX: number; startY: number; w: number; h: number }
     | {
@@ -212,6 +216,8 @@
       // A plain vertical scroll over a card's scrolling text scrolls the text, while it can.
       if (!e.ctrlKey && !e.metaKey && e.timeStamp - lastPan > 150 && scrollsWithin(e)) return;
       e.preventDefault();
+      // The pinch that closed the PDF reader keeps sending events for a moment; let the flight back out finish.
+      if ((e.ctrlKey || e.metaKey) && performance.now() - readerClosedAt < 400) return;
       stopFlight();
       menu = null;
       const r = viewport.getBoundingClientRect();
@@ -353,6 +359,7 @@
     selectedEdge = null;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
     const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note-editor > *');
+    const wasLive = isLive(n.id);
     if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
     const p = local(e);
     gesture = {
@@ -365,6 +372,7 @@
       moved: false,
       clickedId: n.id,
       additive,
+      wasLive,
       textAt: onText ? { x: e.clientX, y: e.clientY } : undefined,
     };
     viewport.setPointerCapture(e.pointerId);
@@ -409,6 +417,11 @@
   let swallowClick = false;
   /** When click-to-connect last ended, so the double-click it may be part of doesn't add a note. */
   let connectEndedAt = 0;
+
+  // The PDF reader closes if its card goes: deleted, or another canvas opened.
+  $effect(() => {
+    if (reader.current && !byId.has(reader.current.nodeId)) reader.current = null;
+  });
 
   // Connecting ends if its card goes: deleted, or another canvas opened.
   $effect(() => {
@@ -533,6 +546,8 @@
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
+      // A click on a PDF's pages flies onto them; once there, a click on a page opens it.
+      if (g.wasLive === false && pdfGrids.has(g.clickedId) && e.type === 'pointerup') flyToGrid(g.clickedId);
       if (g.textAt && e.type === 'pointerup') {
         ui.caretAt = { id: g.clickedId, ...g.textAt };
         ui.editing = g.clickedId;
@@ -1269,6 +1284,11 @@
 
   {#if sembleNode && sembleUrl}
     <SembleConnections node={sembleNode} url={sembleUrl} onclose={() => (sembleFor = null)} />
+  {/if}
+
+  {#if reader.current}
+    {@const r = reader.current}
+    {#key r}<PdfReader nodeId={r.nodeId} url={r.url} page={r.page} width={r.width} passage={r.passage} />{/key}
   {/if}
 
   {#if menu}

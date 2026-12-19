@@ -82,23 +82,41 @@ function normalize(text: string): { text: string; map: number[] } {
 }
 
 /**
+ * Whether `passage` is in `text`, matched as findPassage matches: ignoring
+ * case, spacing and quote styles, or by its opening words if not whole.
+ */
+export function hasPassage(text: string, passage: string): boolean {
+  const hay = normalize(text).text;
+  const needle = normalize(passage).text;
+  if (!needle) return false;
+  if (hay.includes(needle)) return true;
+  const head = needle.split(' ').slice(0, 8).join(' ');
+  return head.length >= 12 && head !== needle && hay.includes(head);
+}
+
+/**
  * A Range over `passage` in the text under `root`, or null if it isn't there.
  * Matching ignores case, spacing and curly-versus-straight quotes, and the
  * passage may cross element boundaries. If the whole passage isn't found
  * (the page changed since it was highlighted), its opening words are tried.
  */
-export function findPassage(root: Node, passage: string): Range | null {
+export function findPassage(root: Node, passage: string, { textLayer = false } = {}): Range | null {
   const doc = root.ownerDocument ?? (root as Document);
-  const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  // A PDF's text layer splits words across spans and marks line ends with <br>: there, only a <br> is a space.
+  const walker = doc.createTreeWalker(root, textLayer ? 5 /* SHOW_TEXT | SHOW_ELEMENT */ : 4 /* NodeFilter.SHOW_TEXT */);
   const nodes: Text[] = [];
   const starts: number[] = [];
   let all = '';
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType !== 3) {
+      if ((n as Element).tagName === 'BR') all += ' ';
+      continue;
+    }
     nodes.push(n as Text);
     starts.push(all.length);
     all += (n as Text).data;
     // Block boundaries often carry no whitespace of their own in the DOM.
-    all += ' ';
+    if (!textLayer) all += ' ';
   }
   const hay = normalize(all);
   const needle = normalize(passage).text;

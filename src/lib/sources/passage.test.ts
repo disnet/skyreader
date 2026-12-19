@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { articleKey, findPassage, sameArticle } from './passage';
+import { articleKey, findPassage, hasPassage, sameArticle } from './passage';
 
 function root(html: string): HTMLElement {
   const div = document.createElement('div');
@@ -47,5 +47,20 @@ describe('findPassage', () => {
   it('returns null when the passage is not there', () => {
     expect(findPassage(root('<p>hello world</p>'), 'goodbye')).toBeNull();
     expect(findPassage(root('<p>hello world</p>'), '   ')).toBeNull();
+  });
+});
+
+describe('findPassage in a PDF text layer', () => {
+  it('joins spans without spaces and treats <br> as one', () => {
+    const r = root('<span>Self-att</span><span>ention relates</span><br><span>different positions</span>');
+    // Read as an article, the split word doesn't match.
+    expect(findPassage(r, 'Self-attention relates')).toBeNull();
+    expect(findPassage(r, 'Self-attention relates different positions', { textLayer: true })?.toString()).toBe('Self-attention relatesdifferent positions');
+  });
+
+  it('agrees with hasPassage on the same text', () => {
+    // pdf.js text items joined as the reader's search joins them: run together, a space at line ends.
+    expect(hasPassage('Self-attention relates different positions', 'attention relates different positions')).toBe(true);
+    expect(hasPassage('nothing here', 'attention relates')).toBe(false);
   });
 });

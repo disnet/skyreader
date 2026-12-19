@@ -16,7 +16,7 @@ import { addEdge, addNodes, board, findNode } from './store.svelte';
 import { focusOn } from './view.svelte';
 
 /** The passage a save card should scroll to and mark. `n` changes on every request, so asking twice scrolls again. */
-export const reveal = $state<{ current: { nodeId: string; passage: string; n: number } | null }>({ current: null });
+export const reveal = $state<{ current: { nodeId: string; passage: string; n: number; inPlace?: boolean } | null }>({ current: null });
 let count = 0;
 
 export type RevealResult = 'shown' | 'not-saved' | 'needs-skyreader' | 'error';
@@ -75,5 +75,5 @@ export function revealInPlace(note: MarginNoteValue) {
   if (!source || !passage) return;
   const save = saveOnCanvas(source);
   // A small or medium save has no text to scroll; a plain click doesn't resize it.
-  if (save && (save.preset ?? 'large') === 'large') reveal.current = { nodeId: save.id, passage, n: ++count };
+  if (save && (save.preset ?? 'large') === 'large') reveal.current = { nodeId: save.id, passage, n: ++count, inPlace: true };
 }

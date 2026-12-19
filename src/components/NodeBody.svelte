@@ -20,6 +20,8 @@
   import { readerFragment } from '../lib/sources/readerHtml';
   import { renderBlocks } from '../lib/sources/articleBody';
   import NoteEditor from './NoteEditor.svelte';
+  import PdfPages from './PdfPages.svelte';
+  import { pdfAsText, pdfCards, revealInPdf } from '../lib/pdf/pdf.svelte';
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
@@ -82,11 +84,32 @@
   );
   const file = $derived(f?.state === 'ok' ? f.file : null);
   const kindOfFile = $derived(file ? fileType(file) : null);
-  // Asked for the file on this card: a PDF shows in place of the text, an EPUB offers a download.
+  // A PDF shows as a grid of its pages (PdfPages), unless the card menu switched it to the article text.
+  const isPdf = $derived(kindOfFile === 'application/pdf');
+  const showPdf = $derived(isPdf && !pdfAsText.has(node.id));
+  // A PDF's bytes load once the card first comes near the screen; an EPUB's wait for "Get EPUB".
+  let seen = $state(false);
   let wantFile = $state(false);
-  const fu = $derived(wantFile && file && isRef(node.content) ? saveFileUrl(node.content.uri, file) : null);
-  const showPdf = $derived(wantFile && kindOfFile === 'application/pdf');
-  let pdfActive = $state(false);
+  const fu = $derived(
+    file && isRef(node.content) && ((isPdf && seen) || wantFile) ? saveFileUrl(node.content.uri, file) : null,
+  );
+  $effect(() => {
+    if (!isPdf) return;
+    const id = node.id;
+    pdfCards.set(id, fu?.state === 'ok' ? fu.url : null);
+    return () => pdfCards.delete(id);
+  });
+  /** Note when the card comes near the screen, once. */
+  function whenSeen(el: HTMLElement) {
+    if (seen) return;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen = true;
+      io.disconnect();
+    }, { rootMargin: '50%' });
+    io.observe(el);
+    return () => io.disconnect();
+  }
   // Your Skyreader and Margin highlights on this save's article, drawn in its text.
   const marks = $derived(
     t?.state === 'ok' && r?.state === 'ok' && r.view.type === 'save'
@@ -213,10 +236,25 @@
 
   // "Show in article" asked for a passage in this save: scroll its text there and mark it, once per request.
   let handled = 0;
-  // The passage is in the text, so a save showing its PDF goes back to the text first.
+  // A save showing its PDF's pages opens the passage's page in the reader. A plain click on a
+  // highlight card (inPlace) leaves the camera be; a passage not in the PDF's text goes to the article text.
   $effect(() => {
     const want = reveal.current;
-    if (want && want.nodeId === node.id && showPdf) wantFile = false;
+    if (!want || want.nodeId !== node.id || !showPdf || !large) return;
+    if (want.inPlace) {
+      reveal.current = null;
+      return;
+    }
+    const id = node.id;
+    // Not in the PDF, or the PDF won't open: show the passage in the article text instead.
+    const toText = () => {
+      pdfAsText.add(id);
+      reveal.current = want;
+    };
+    if (fu?.state === 'error') return toText();
+    if (fu?.state !== 'ok') return;
+    reveal.current = null;
+    revealInPdf(id, fu.url, want.passage).then((shown) => shown || toText(), toText);
   });
   $effect(() => {
     const want = reveal.current;
@@ -228,6 +266,8 @@
       return;
     }
     if (t?.state !== 'ok' || !el) return;
+    // Until the save's file record is in, it may yet turn out to be a PDF, which takes the request itself.
+    if (f?.state === 'loading') return;
     // Wait a frame so freshly inserted text has laid out.
     const frame = requestAnimationFrame(() => {
       handled = want.n;
@@ -392,7 +432,7 @@
   {:else if v.type === 'popfeedList'}
     <PopfeedBody list={v.list} />
   {:else if v.type === 'save'}
-    <article class="pad save" bind:this={saveEl}>
+    <article class="pad save" bind:this={saveEl} {@attach whenSeen}>
       <div class="kind">Skyreader save</div>
       {#if v.save.url}
         <a class="title" href={v.save.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.save.title || v.save.url}</a>
@@ -406,25 +446,20 @@
       {#if !large}
         {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
       {:else}
-      {#if file && kindOfFile}
+      {#if file && kindOfFile && !isPdf}
         <div class="filebar" onpointerdown={(e) => e.stopPropagation()} role="toolbar" aria-label="File" tabindex="-1">
-          <span class="filetag">{kindOfFile === 'application/pdf' ? 'PDF' : 'EPUB'}</span>
+          <span class="filetag">EPUB</span>
           {#if file.size}<span class="muted">{fileSize(file.size)}</span>{/if}
-          {#if kindOfFile === 'application/pdf'}
-            <button class="link" onclick={() => (wantFile = !wantFile)}>{showPdf ? 'Show text' : 'Show PDF'}</button>
-          {:else if !wantFile}
+          {#if !wantFile}
             <button class="link" onclick={() => (wantFile = true)}>Get EPUB</button>
           {/if}
-          {#if wantFile && !showPdf && fu?.state === 'loading'}
+          {#if fu?.state === 'loading'}
             <span class="muted">Loading…</span>
-          {:else if wantFile && !showPdf && fu?.state === 'error'}
+          {:else if fu?.state === 'error'}
             <span class="muted">Couldn’t load it ({fu.message})</span>
             <button class="link" onclick={() => retryFailed()}>Retry</button>
-          {/if}
-          {#if fu?.state === 'ok' && wantFile}
-            <a class="link" href={fu.url} target="_blank" rel="noreferrer" download={kindOfFile === 'application/pdf' ? undefined : fileName(file, v.save.title)}
-              >{kindOfFile === 'application/pdf' ? 'Open in new tab' : 'Download'}</a
-            >
+          {:else if fu?.state === 'ok'}
+            <a class="link" href={fu.url} target="_blank" rel="noreferrer" download={fileName(file, v.save.title)}>Download</a>
           {/if}
         </div>
       {/if}
@@ -439,19 +474,7 @@
       {/if}
       {#if showPdf}
         {#if fu?.state === 'ok'}
-          <!-- The browser's own PDF viewer. It would swallow the canvas's wheel and pinch, so a cover keeps
-               them on the canvas until you click into the PDF, and comes back when the pointer leaves. -->
-          <div class="pdf-wrap" role="presentation" onpointerleave={() => (pdfActive = false)}>
-            <iframe class="pdf" class:active={pdfActive} src={fu.url} title={v.save.title || 'PDF'}></iframe>
-            {#if !pdfActive}
-              <button
-                class="pdf-cover"
-                aria-label="Read the PDF"
-                onpointerdown={(e) => e.stopPropagation()}
-                onclick={() => (pdfActive = true)}><span>Click to read</span></button
-              >
-            {/if}
-          </div>
+          <PdfPages nodeId={node.id} url={fu.url} title={v.save.title || 'PDF'} />
         {:else if fu?.state === 'error'}
           <div class="muted textnote">
             Couldn’t load the PDF ({fu.message})
@@ -792,51 +815,6 @@
     border-radius: 4px;
     background: var(--line);
     color: var(--ink-soft);
-  }
-  .pdf-wrap {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    margin-top: 8px;
-  }
-  .pdf {
-    display: block;
-    width: 100%;
-    height: 100%;
-    box-sizing: border-box;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: #fff;
-    pointer-events: none;
-  }
-  .pdf.active {
-    pointer-events: auto;
-  }
-  .pdf-cover {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    padding: 0 0 10px;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    font: inherit;
-  }
-  .pdf-cover span {
-    font-size: 12px;
-    padding: 3px 8px;
-    border-radius: 10px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    color: var(--ink-soft);
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-  .pdf-cover:hover span,
-  .pdf-cover:focus-visible span {
-    opacity: 1;
   }
   .fulltext {
     flex: 1;

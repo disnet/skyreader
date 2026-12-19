@@ -9,6 +9,7 @@
   import { presetKind } from '../lib/canvas/presets.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import { nodeUrl } from '../lib/canvas/sembleLinks.svelte';
+  import { pdfAsText, pdfCards } from '../lib/pdf/pdf.svelte';
 
   let {
     x,
@@ -150,6 +151,23 @@
     <button role="menuitem" class="menu-item" onclick={run(() => (ui.editing = single.id))}>
       <Icon name="note" size={15} /><span class="grow">Rename</span><kbd>↵</kbd>
     </button>
+  {:else if single && pdfCards.has(single.id)}
+    {@const id = single.id}
+    {@const url = pdfCards.get(id)}
+    {#if pdfAsText.has(id)}
+      <button role="menuitem" class="menu-item" onclick={run(() => pdfAsText.delete(id))}>
+        <Icon name="canvas" size={15} /><span class="grow">Show PDF pages</span>
+      </button>
+    {:else}
+      <button role="menuitem" class="menu-item" onclick={run(() => pdfAsText.add(id))}>
+        <Icon name="note" size={15} /><span class="grow">Show article text</span>
+      </button>
+    {/if}
+    {#if url}
+      <a role="menuitem" class="menu-item plain" href={url} target="_blank" rel="noreferrer" onclick={() => onclose()}>
+        <Icon name="link" size={15} /><span class="grow">Open PDF in new tab</span>
+      </a>
+    {/if}
   {/if}
 
   <div class="swatches" role="group" aria-label="Color">
@@ -238,6 +256,11 @@
 </div>
 
 <style>
+  a.menu-item.plain {
+    color: inherit;
+    text-decoration: none;
+    box-sizing: border-box;
+  }
   .card-menu {
     min-width: 220px;
     outline: none;
