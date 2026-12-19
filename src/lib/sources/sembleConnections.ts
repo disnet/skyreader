@@ -3,8 +3,12 @@
  * Semble's own index (network.cosmik.connection.getForUrl on api.semble.so,
  * which is public and sends open CORS headers). Semble indexes connections
  * from every account, between URLs and between passages (annotation cards) on
- * URLs, so this finds what a firehose crawl of our own would.
+ * URLs. It doesn't match connections drawn between two Semble cards (whose
+ * ends are the cards' at:// addresses), so those are added from the backlink
+ * index (sembleCardConnections.ts).
  */
+
+import { fetchCardConnections } from './sembleCardConnections';
 
 export const SEMBLE_API = 'https://api.semble.so/xrpc';
 
@@ -199,12 +203,17 @@ export interface ConnectionsResult {
 /** Everyone's public connections from this page to others, newest first. */
 export async function fetchPageConnections(url: string, fetcher: typeof fetch = fetch): Promise<ConnectionsResult> {
   // One spelling failing shouldn't hide what the other found; only all failing is an error.
-  const settled = await Promise.allSettled(urlVariants(url).map((u) => fetchOne(u, fetcher)));
+  const spellings = urlVariants(url);
+  // Connections drawn between Semble cards aren't in Semble's answer; they come from the backlink index, best effort.
+  const [settled, viaCards] = await Promise.all([
+    Promise.allSettled(spellings.map((u) => fetchOne(u, fetcher))),
+    fetchCardConnections(url, fetcher).catch(() => [] as PageConnection[]),
+  ]);
   const results = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
-  if (!results.length) throw (settled[0] as PromiseRejectedResult).reason;
+  if (!results.length && !viaCards.length) throw (settled[0] as PromiseRejectedResult).reason;
   const seen = new Set<string>();
   const connections: PageConnection[] = [];
-  for (const c of summarizeConnections(url, results.flatMap((r) => r.raw))) {
+  for (const c of [...summarizeConnections(url, results.flatMap((r) => r.raw)), ...viaCards]) {
     if (seen.has(c.id)) continue;
     seen.add(c.id);
     connections.push(c);

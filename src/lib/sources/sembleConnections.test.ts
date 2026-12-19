@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchPageConnections, groupByCurator, summarizeConnections, urlKey, urlVariants } from './sembleConnections';
+import { SEMBLE_API, fetchPageConnections, groupByCurator, summarizeConnections, urlKey, urlVariants } from './sembleConnections';
 
 const user = (id: string, handle = 'someone.test') => ({ id, handle, name: handle });
 
@@ -62,6 +62,7 @@ describe('fetchPageConnections', () => {
     });
     const calls: string[] = [];
     const fetcher = (async (input: string) => {
+      if (!input.startsWith(SEMBLE_API)) return new Response('{}');
       calls.push(input);
       const asked = new URL(input).searchParams.get('url');
       const connections = asked === 'https://a.test/p' ? [conn('x', '2026-01-01'), conn('y', '2026-03-01')] : [conn('y', '2026-03-01'), conn('z', '2026-02-01')];
