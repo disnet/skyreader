@@ -3,6 +3,7 @@
   import Canvas from './components/Canvas.svelte';
   import Controls from './components/Controls.svelte';
   import ImportPanel from './components/ImportPanel.svelte';
+  import CardPreview from './components/CardPreview.svelte';
   import Login from './components/Login.svelte';
   import Outline from './components/Outline.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -57,6 +58,7 @@
     {#if ui.libraryOpen}<ImportPanel />{/if}
     {#if ui.outlineOpen && board.canvas}<Outline />{/if}
     <Controls />
+    <CardPreview />
   </div>
 {/if}
 

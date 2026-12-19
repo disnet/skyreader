@@ -7,6 +7,8 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { link, recordRef } from '../lib/canvas/model';
+  import { previewOf } from '../lib/canvas/preview.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
   import { focusCanvas } from '../lib/ui.svelte';
   import { connectionType } from '../lib/canvas/connectionTypes';
@@ -74,6 +76,9 @@
     if (leftSide >= view.insetLeft + 12) return leftSide;
     return Math.max(view.insetLeft + 12, maxLeft);
   });
+  /** Hover previews go on the side away from the card first, so it stays in sight. */
+  const away = $derived<'left' | 'right'>(left >= (node.x + node.w) * view.zoom + view.x ? 'right' : 'left');
+
   const top = $derived(Math.max(64, Math.min(node.y * view.zoom + view.y, view.height - height - 72)));
 
   function dragStart(e: DragEvent, c: PageConnection) {
@@ -120,7 +125,12 @@
 {#snippet row(c: PageConnection)}
   {@const t = connectionType(c.type)}
   {@const there = cardForUrl(c.other.url, node.id)}
-  <li class="row" draggable="true" ondragstart={(e) => dragStart(e, c)} title="Drag onto the canvas">
+  <li
+    class="row"
+    draggable="true"
+    ondragstart={(e) => dragStart(e, c)}
+    {@attach previewOf(link(c.other.url), () => away)}
+  >
     <div class="main">
       <span class="kind" style:--c={t?.color ?? 'var(--edge)'} title={relation(c)}>
         {#if c.direction === 'in' && t?.directed !== false}<span class="arrow">←</span>{/if}
@@ -156,7 +166,12 @@
   {@const title = samePage && b.author ? (b.author.did === me ? 'You saved it' : `${b.author.name ?? `@${b.author.handle ?? b.author.did}`} saved it`) : label.title}
   {@const there = cardForRecord(b.uri, node.id)}
   {@const style = KIND_STYLE[kind]}
-  <li class="row" draggable="true" ondragstart={(e) => dragBacklink(e, b)} title="Drag onto the canvas">
+  <li
+    class="row"
+    draggable="true"
+    ondragstart={(e) => dragBacklink(e, b)}
+    {@attach previewOf(recordRef(b.uri), () => away)}
+  >
     <span class="kicon" style:--c={style.color} style:--t={style.tint}><Icon name={style.icon} size={14} /></span>
     <div class="main">
       {#if !samePage}<span class="rel">{b.relations.map((x) => RELATION_NAME[x]).join(' · ')}</span>{/if}

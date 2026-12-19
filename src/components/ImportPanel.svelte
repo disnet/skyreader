@@ -3,6 +3,7 @@
   import SourcePicker, { type PickerOption } from './SourcePicker.svelte';
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
   import { DRAG_TYPE, onCanvas, placeAtCenter, type Payload } from '../lib/canvas/insert';
+  import { payloadContent, previewOf } from '../lib/canvas/preview.svelte';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { cardCopies } from '../lib/sources/semble';
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
@@ -447,7 +448,7 @@
         </div>
       {/if}
       {#each collections as e (e.key)}
-        <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, e.payload)}>
+        <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, e.payload)} {@attach previewOf(payloadContent(e.payload))}>
           <span class="kind-icon"><Icon name={e.icon} size={14} /></span>
           <div class="main">
             <div class="snippet"><strong>{e.title}</strong></div>
@@ -458,7 +459,7 @@
       {/each}
       {#each inboxRows as { i, head } (i.key)}
         {#if head}<h3 class="day">{head}</h3>{/if}
-        <div class="item line" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
+        <div class="item line" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)} {@attach previewOf(payloadContent(i.payload))}>
           <span class="kind-icon" role="img" aria-label={KINDS[i.kind].one} title={KINDS[i.kind].one} style:color={KIND_STYLE[KINDS[i.kind].style].color} style:background={KIND_STYLE[KINDS[i.kind].style].tint}
             ><Icon name={KIND_STYLE[KINDS[i.kind].style].icon} size={14} /></span
           >
@@ -505,7 +506,7 @@
       <h3>Your posts</h3>
       {#each posts.filter((p) => match(p.text, p.external?.title)) as p (p.uri)}
         {@const payload: Payload = { kind: 'record', uri: p.uri, cid: p.cid }}
-        <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+        <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
           <div class="main">
             <div class="meta">{relativeTime(p.createdAt)}{#if p.images.length} · {p.images.length} image{p.images.length > 1 ? 's' : ''}{/if}</div>
             <div class="snippet">{p.text || p.external?.title || '(no text)'}</div>
@@ -534,7 +535,7 @@
         {#each semble.collections.filter((c) => match(c.name, c.description) || c.cardUris.some((u) => match(semble?.cards.get(u)?.title))) as c (c.uri)}
           {@const payload: Payload = { kind: 'collection', uri: c.uri, cid: c.cid, cardUris: c.cardUris }}
           <div class="collection">
-            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <button class="twisty" onclick={() => (openCollections[c.uri] = !openCollections[c.uri])} aria-label="Show cards"
                 >{openCollections[c.uri] ? '▾' : '▸'}</button
               >
@@ -548,7 +549,7 @@
               {#each c.cardUris as uri (uri)}
                 {@const card = semble.cards.get(uri)}
                 {@const cardPayload: Payload = { kind: 'record', uri, cid: card?.cid }}
-                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, cardPayload)}>
+                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, cardPayload)} {@attach previewOf(payloadContent(cardPayload))}>
                   <div class="main">
                     <div class="snippet">{card?.title ?? uri}</div>
                     {#if card?.site}<div class="meta">{card.site}</div>{/if}
@@ -564,7 +565,7 @@
           {#each semble.loose.filter((u) => match(semble?.cards.get(u)?.title, semble?.cards.get(u)?.text)) as uri (uri)}
             {@const card = semble.cards.get(uri)!}
             {@const payload: Payload = { kind: 'record', uri, cid: card.cid }}
-            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <div class="main">
                 <div class="snippet">{card.kind === 'note' ? card.text : card.title}</div>
                 {#if card.site}<div class="meta">{card.site}</div>{/if}
@@ -596,7 +597,7 @@
           {#if saves.length === 0}<p class="muted">No saves in your Skyreader space.</p>{/if}
           {#each saves.filter((s) => match(s.value.title, s.value.domain, s.value.author)) as s (s.uri)}
             {@const payload: Payload = { kind: 'space', uri: s.uri }}
-            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <div class="main">
                 <div class="snippet">{s.value.title || s.value.url || 'Untitled'}</div>
                 <div class="meta">{[s.value.domain, relativeTime(s.value.savedAt)].filter(Boolean).join(' · ')}</div>
@@ -608,7 +609,7 @@
           {#if highlights.length === 0}<p class="muted">No highlights in your Skyreader space.</p>{/if}
           {#each highlights.filter((h) => match(highlightPassage(h.value), highlightComment(h.value), h.value.target?.title)) as h (h.uri)}
             {@const payload: Payload = { kind: 'space', uri: h.uri }}
-            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <div class="main">
                 <div class="snippet quote">“{highlightPassage(h.value)}”</div>
                 <div class="meta">{h.value.target?.title ?? ''}</div>
@@ -628,7 +629,7 @@
         {#if library.margin.length === 0}<p class="muted">No public Margin highlights in your repo.</p>{/if}
         {#each library.margin.filter((m) => match(highlightPassage(m.note), highlightComment(m.note), m.note.target?.title)) as m (m.uri)}
           {@const payload: Payload = { kind: 'record', uri: m.uri }}
-          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
             <div class="main">
               <div class="snippet quote">“{highlightPassage(m.note)}”</div>
               {#if highlightComment(m.note)}<div class="meta">{highlightComment(m.note)}</div>{/if}
@@ -651,7 +652,7 @@
           {@const payload: Payload = { kind: 'record', uri: e.uri, cid: e.cid }}
           {#if i === 0 && !isPast(e.event)}<h3>Upcoming</h3>{/if}
           {#if isPast(e.event) && (i === 0 || !isPast(shownEvents[i - 1].event))}<h3>Past</h3>{/if}
-          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(ev) => dragStart(ev, payload)} {@attach previewOf(payloadContent(payload))}>
             <span class="kind-icon"><Icon name="calendar" size={14} /></span>
             <div class="main">
               <div class="snippet">{e.event.name}</div>
@@ -684,7 +685,7 @@
         {/if}
         {#each tangledShown as i (i.uri)}
           {@const payload: Payload = { kind: 'record', uri: i.uri, cid: i.cid }}
-          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
             <div class="main">
               {#if i.kind === 'repo'}
                 <div class="snippet"><strong>{i.name}</strong></div>
@@ -714,7 +715,7 @@
           <h3>{s.label} ({s.books.length})</h3>
           {#each s.books as b (b.uri)}
             {@const payload: Payload = { kind: 'record', uri: b.uri, cid: b.cid }}
-            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <div class="main">
                 <div class="snippet">{b.title}</div>
                 <div class="meta">{bookLine({ ...b, status: undefined })}</div>
@@ -740,7 +741,7 @@
         {#each lists as l (l.uri)}
           {@const payload: Payload = { kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris }}
           <div class="collection">
-            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <button class="twisty" onclick={() => (openCollections[l.uri] = !openCollections[l.uri])} aria-label="Show items"
                 >{openCollections[l.uri] ? '▾' : '▸'}</button
               >
@@ -754,7 +755,7 @@
               {#each l.itemUris as uri (uri)}
                 {@const item = pf.items.get(uri)}
                 {@const itemPayload: Payload = { kind: 'record', uri, cid: item?.cid }}
-                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, itemPayload)}>
+                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, itemPayload)} {@attach previewOf(payloadContent(itemPayload))}>
                   <div class="main">
                     <div class="snippet">{item?.title ?? uri}</div>
                     <div class="meta">{[item?.type, item?.year, item?.status].filter(Boolean).join(' · ')}</div>
@@ -769,7 +770,7 @@
         {#if reviews.length}<h3>Reviews</h3>{/if}
         {#each reviews as r (r.uri)}
           {@const payload: Payload = { kind: 'record', uri: r.uri, cid: r.cid }}
-          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
             <div class="main">
               <div class="snippet"><strong>{r.title}</strong>{#if r.rating !== undefined}&nbsp; <span class="stars">{stars(r.rating)}</span>{/if}</div>
               {#if r.text && !r.spoilers}<div class="meta clip">{r.text}</div>{/if}
