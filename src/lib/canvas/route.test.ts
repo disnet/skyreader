@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { bezierAt, facingSides, nearestT, route } from './route';
+import { bendPoint, bendTo, bezierAt, facingSides, route } from './route';
+
+const pts = (d: string) => {
+  const n = d.match(/-?[\d.]+/g)!.map(Number);
+  const out = [];
+  for (let i = 0; i < n.length; i += 2) out.push({ x: n[i], y: n[i + 1] });
+  return out;
+};
 import { fromRecord, toRecord, emptyCanvas, note } from './model';
 
 const box = (x: number, y: number, w = 200, h = 80) => ({ x, y, w, h });
@@ -26,23 +33,38 @@ describe('route', () => {
     // Heading down the whole way: y only grows along the curve.
     let last = -Infinity;
     for (let t = 0; t <= 1; t += 0.05) {
-      const q = bezierAt(r.p1, r.c1!, r.c2!, r.p2, t);
+      const [p1, c1, c2, p2] = pts(r.d);
+      const q = bezierAt(p1, c1, c2, p2, t);
       expect(q.y).toBeGreaterThanOrEqual(last - 1e-9);
       last = q.y;
     }
   });
-  it('a bend moves the middle sideways by that much', () => {
+  it('a bent line passes through the point it was pulled to, leaving from the sides facing it', () => {
     const a = box(0, 0);
     const b = box(400, 0);
-    const plain = route(a, b);
-    const bent = route(a, b, { bend: 50 });
-    expect(Math.hypot(bent.mid.x - plain.mid.x, bent.mid.y - plain.mid.y)).toBeCloseTo(50);
-    expect(nearestT(bent, bent.mid)).toBeCloseTo(0.5, 1);
+    const to = { x: 300, y: -200 };
+    const bend = bendTo(a, b, to);
+    expect(bendPoint(a, b, bend).x).toBeCloseTo(300);
+    expect(bendPoint(a, b, bend).y).toBeCloseTo(-200);
+    // Pulled up, to the left of a→b: negative across (as in PR 74, positive is down for a line running right).
+    expect(bend.across).toBeLessThan(0);
+    const r = route(a, b, { bend });
+    expect(r.mid).toEqual(bendPoint(a, b, bend));
+    expect(r.d).toContain(' 300 -200 C ');
+    expect(r.p1).toEqual({ x: 100, y: 0 }); // a's top, facing the point
+    expect(r.p2).toEqual({ x: 500, y: 0 }); // b's top
+  });
+  it('a bend rides along when the cards move', () => {
+    const bend = { along: 0, across: 100 };
+    const m1 = route(box(0, 0), box(400, 0), { bend }).mid;
+    const m2 = route(box(50, 30), box(450, 30), { bend }).mid;
+    expect(m2.x - m1.x).toBeCloseTo(50);
+    expect(m2.y - m1.y).toBeCloseTo(30);
   });
   it('straight lines aim centre to centre and ignore bends', () => {
-    const r = route(box(0, 0, 100, 100), box(300, 0, 100, 100), { straight: true, bend: 80 });
+    const r = route(box(0, 0, 100, 100), box(300, 0, 100, 100), { straight: true, bend: { along: 0, across: 80 } });
     expect(r.d).toBe('M 100 50 L 300 50');
-    expect(r.normal).toBeNull();
+    expect(r.curved).toBe(false);
   });
 });
 
@@ -50,7 +72,7 @@ describe('overlapping cards', () => {
   it('fall back to a straight line instead of looping', () => {
     const frame = box(0, 0, 600, 400);
     const inner = box(100, 100, 200, 80);
-    expect(route(frame, inner).normal).toBeNull();
+    expect(route(frame, inner).curved).toBe(false);
   });
 });
 
@@ -62,7 +84,7 @@ describe('stored shape and bend', () => {
     return c;
   };
   it('keeps a rounded bend and the straight shape', () => {
-    expect(toRecord(withEdge({ bend: 41.6 })).edges[0]).toMatchObject({ bend: 42 });
+    expect(toRecord(withEdge({ bend: 41.6, bendAlong: -7.2 })).edges[0]).toMatchObject({ bend: 42, bendAlong: -7 });
     expect(toRecord(withEdge({ shape: 'straight', bend: 40 })).edges[0]).toEqual({ key: 'e', from: 'a', to: 'b', shape: 'straight' });
     expect(fromRecord(toRecord(withEdge({ bend: -30 }))).edges[0].bend).toBe(-30);
     const rec = toRecord(withEdge({}));

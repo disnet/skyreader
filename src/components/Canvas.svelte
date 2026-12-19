@@ -45,7 +45,7 @@
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
-  import { nearestT, route } from '../lib/canvas/route';
+  import { bendTo, inside, route } from '../lib/canvas/route';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
 
@@ -120,13 +120,11 @@
     | {
         kind: 'bend';
         id: string;
+        /** Where the press began, in client coordinates. */
         startX: number;
         startY: number;
-        /** The connection's bend when the press began. */
-        bend: number;
-        /** Which way a bend pushes, fixed for the drag so it doesn't flip under the pointer. */
-        normal: { x: number; y: number };
-        scale: number;
+        /** The middle of the line when the press began, in canvas units. */
+        from: { x: number; y: number };
         moved: boolean;
       }
     | {
@@ -570,13 +568,10 @@
         h: Math.max(50, g.h + (p.y - g.startY) / view.zoom),
       });
     } else if (g.kind === 'bend') {
-      if (!g.moved && Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) <= 5) return;
+      if (!g.moved && Math.abs(e.clientX - g.startX) + Math.abs(e.clientY - g.startY) <= 4) return;
       if (!g.moved) viewport.setPointerCapture(e.pointerId);
       g.moved = true;
-      const along = ((p.x - g.startX) * g.normal.x + (p.y - g.startY) * g.normal.y) / view.zoom;
-      // Snap back to the plain curve near the middle.
-      const bend = Math.round(g.bend + along * g.scale);
-      updateEdge(g.id, { bend: Math.abs(bend) < 6 ? undefined : Math.max(-BEND_MAX, Math.min(bend, BEND_MAX)) });
+      bendDrag(g, e);
     } else if (g.kind === 'connect') {
       g.x = p.x;
       g.y = p.y;
@@ -900,24 +895,39 @@
     const a = byId.get(edge.from);
     const b = byId.get(edge.to);
     if (!a || !b) return null;
-    return route(a, b, { straight: edge.shape === 'straight', bend: edge.bend });
+    const bend = edge.bend || edge.bendAlong ? { across: edge.bend ?? 0, along: edge.bendAlong ?? 0 } : undefined;
+    return route(a, b, { straight: edge.shape === 'straight', bend });
   }
 
   /**
-   * A press on a line selects it; dragging a curved one (selected or not, as
-   * the selected one's box covers its middle) bends it. The middle
-   * follows the pointer square to the line, scaled up for a grip nearer an
-   * end (which moves less than the middle does).
+   * A press on a line (or its label) selects it; dragging a curved one pulls
+   * its middle along with the pointer. Selected or not, as the selected one's
+   * box covers its middle.
    */
   function onEdgeDown(e: PointerEvent, edge: CanvasEdge) {
     selectEdge(e, edge.id);
     if (spaceDown || e.button !== 0) return;
     const r = edgePath(edge);
-    if (!r?.normal) return;
-    const p = local(e);
-    const t = Math.max(0.2, Math.min(nearestT(r, toWorld(p.x, p.y)), 0.8));
+    if (!r?.curved) return;
     // The pointer is captured only once it drags (onMove), so a double press still reaches the line.
-    gesture = { kind: 'bend', id: edge.id, startX: p.x, startY: p.y, bend: edge.bend ?? 0, normal: r.normal, scale: 1 / (4 * t * (1 - t)), moved: false };
+    gesture = { kind: 'bend', id: edge.id, startX: e.clientX, startY: e.clientY, from: r.mid, moved: false };
+  }
+
+  function bendDrag(g: { id: string; startX: number; startY: number; from: { x: number; y: number } }, e: PointerEvent) {
+    const edge = board.canvas?.edges.find((x) => x.id === g.id);
+    const a = edge && byId.get(edge.from);
+    const b = edge && byId.get(edge.to);
+    if (!edge || !a || !b) return;
+    const to = { x: g.from.x + (e.clientX - g.startX) / view.zoom, y: g.from.y + (e.clientY - g.startY) / view.zoom };
+    // Close to where an unbent line would be: snap back to it.
+    const plain = route(a, b).mid;
+    if (Math.hypot(to.x - plain.x, to.y - plain.y) < 8 / view.zoom) {
+      updateEdge(g.id, { bend: undefined, bendAlong: undefined });
+      return;
+    }
+    const clamp = (v: number) => Math.round(Math.max(-BEND_MAX, Math.min(v, BEND_MAX)));
+    const bend = bendTo(a, b, to);
+    updateEdge(g.id, { bend: clamp(bend.across), bendAlong: clamp(bend.along) });
   }
 
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
@@ -1006,7 +1016,8 @@
       {#each board.canvas?.edges ?? [] as edge (edge.id)}
         {@const path = edgePath(edge)}
         {#if path}
-          <g class="edge" class:selected={selectedEdge === edge.id} class:typed={!!edgeColor(edge)} class:bendable={!!path.normal} style:color={edgeColor(edge)}>
+          {@const bending = gesture?.kind === 'bend' && gesture.moved && gesture.id === edge.id}
+          <g class="edge" class:selected={selectedEdge === edge.id} class:typed={!!edgeColor(edge)} class:bendable={path.curved} style:color={edgeColor(edge)}>
             <path
               class="hit"
               d={path.d}
@@ -1020,6 +1031,11 @@
               }}
             />
             <path class="line" d={path.d} marker-end={isDirected(edge) ? `url(#${arrowFor(edge, selectedEdge === edge.id)})` : undefined} />
+            {#if path.curved && (selectedEdge !== edge.id || bending)}
+              <!-- A grip on the middle, shown on hover: drag it to bend the line. -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <circle class="grip" class:active={bending} cx={path.mid.x} cy={path.mid.y} r={5 / view.zoom} onpointerdown={(e) => onEdgeDown(e, edge)} />
+            {/if}
           </g>
         {/if}
       {/each}
@@ -1045,7 +1061,7 @@
           style:left="{path.mid.x}px"
           style:top="{path.mid.y}px"
           style:--c={edgeColor(edge) ?? 'var(--edge)'}
-          onpointerdown={(e) => selectEdge(e, edge.id)}
+          onpointerdown={(e) => onEdgeDown(e, edge)}
           ondblclick={(e) => {
             e.stopPropagation();
             editingEdge = edge.id;
@@ -1300,7 +1316,7 @@
           {/if}
           <button
             class="corner shape"
-            onclick={() => updateEdge(edge.id, edge.shape === 'straight' ? { shape: undefined } : { shape: 'straight', bend: undefined })}
+            onclick={() => updateEdge(edge.id, edge.shape === 'straight' ? { shape: undefined } : { shape: 'straight', bend: undefined, bendAlong: undefined })}
             title={edge.shape === 'straight' ? 'Straight line. Click to curve it.' : 'Curved line (drag it to bend). Click to straighten it.'}
             aria-label={edge.shape === 'straight' ? 'Make curved' : 'Make straight'}><Icon name={edge.shape === 'straight' ? 'straight' : 'curve'} size={13} /></button
           >
@@ -1536,9 +1552,18 @@
     cursor: pointer;
     pointer-events: stroke;
   }
-  /* A selected curve can be dragged to bend it (an unselected one too, but its press means "select" first). */
-  .edge.selected.bendable .hit {
+  .edges .grip {
+    fill: var(--paper);
+    stroke: currentColor;
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
     cursor: move;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .edge:hover .grip,
+  .edges .grip.active {
+    opacity: 1;
   }
   .edge.selected:not(.typed) {
     color: var(--ink-soft);

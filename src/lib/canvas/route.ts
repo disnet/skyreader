@@ -6,8 +6,8 @@
  * stacked → bottom to top), and the line leaves and arrives square to those
  * sides. Picking the sides from the layout is what keeps the curve from
  * doubling back on itself when cards are stacked. A bend, saved on the
- * connection, pushes the middle of the curve sideways by that many canvas
- * units.
+ * connection, pulls the middle of the curve to a point (kept relative to the
+ * two cards, so it rides along as they move), and the ends turn to face it.
  *
  * Straight (and always for overlapping cards): one segment aimed from card centre to card centre, cut where it
  * crosses each card's border.
@@ -28,11 +28,8 @@ export interface Route {
   p2: Pt;
   /** Halfway along the line: where its box and label sit. */
   mid: Pt;
-  /** Unit vector a bend pushes the middle along (null for straight lines). */
-  normal: Pt | null;
-  /** The cubic's control points, for curved lines. */
-  c1?: Pt;
-  c2?: Pt;
+  /** Whether it can be bent (straight lines can't). */
+  curved: boolean;
 }
 
 const NORMALS: Record<Side, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
@@ -79,13 +76,81 @@ export function bezierAt(p1: Pt, c1: Pt, c2: Pt, p2: Pt, t: number): Pt {
 
 const f = (n: number) => Math.round(n * 10) / 10;
 
+/** A bend, as stored on the connection: where the middle of the line is pulled to, from the middle of the line between the card centres. */
+export interface Bend {
+  /** Along the centre line, toward `b`. */
+  along: number;
+  /** Square to it, to the right of the way from `a` to `b` on screen (y down), as bends from PR 74 were. */
+  across: number;
+}
+
+function chord(a: Rect, b: Rect) {
+  const ca = centre(a);
+  const cb = centre(b);
+  const dx = cb.x - ca.x;
+  const dy = cb.y - ca.y;
+  const len = Math.hypot(dx, dy);
+  const u = len ? { x: dx / len, y: dy / len } : { x: 1, y: 0 };
+  return { mid: { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 }, u, v: { x: -u.y, y: u.x } };
+}
+
+/** The point a bend pulls the line's middle to. */
+export function bendPoint(a: Rect, b: Rect, bend: Bend): Pt {
+  const c = chord(a, b);
+  return { x: c.mid.x + c.u.x * bend.along + c.v.x * bend.across, y: c.mid.y + c.u.y * bend.along + c.v.y * bend.across };
+}
+
+/** The bend that pulls the line's middle to `p`. */
+export function bendTo(a: Rect, b: Rect, p: Pt): Bend {
+  const c = chord(a, b);
+  const dx = p.x - c.mid.x;
+  const dy = p.y - c.mid.y;
+  return { along: dx * c.u.x + dy * c.u.y, across: dx * c.v.x + dy * c.v.y };
+}
+
+export const inside = (r: Rect, p: Pt) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+const dist = (p: Pt, q: Pt) => Math.hypot(q.x - p.x, q.y - p.y);
+/** How far a line runs square to its side before turning toward `to`. */
+const reach = (from: Pt, to: Pt) => Math.max(10, Math.min(dist(from, to) * 0.3, 100));
+
 /** The line for a connection from card `a` to card `b`. */
-export function route(a: Rect, b: Rect, opts: { straight?: boolean; bend?: number } = {}): Route {
+export function route(a: Rect, b: Rect, opts: { straight?: boolean; bend?: Bend } = {}): Route {
   // Overlapping cards (or a card inside a frame) have no facing sides: aim centre to centre.
   if (opts.straight || overlap(a, b)) {
     const p1 = edgeAnchor(a, centre(b));
     const p2 = edgeAnchor(b, centre(a));
-    return { d: `M ${f(p1.x)} ${f(p1.y)} L ${f(p2.x)} ${f(p2.y)}`, p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, normal: null };
+    return { d: `M ${f(p1.x)} ${f(p1.y)} L ${f(p2.x)} ${f(p2.y)}`, p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, curved: false };
+  }
+  const h = opts.bend ? bendPoint(a, b, opts.bend) : null;
+  if (h && !inside(a, h) && !inside(b, h)) {
+    // Bent: the line passes through the point it was pulled to, leaving each
+    // card from the side that faces that point, and crossing it heading from
+    // one end toward the other.
+    const at = { x: h.x, y: h.y, w: 0, h: 0 };
+    const sa = facingSides(a, at)[0];
+    const sb = facingSides(b, at)[0];
+    const p1 = sidePoint(a, sa);
+    const p2 = sidePoint(b, sb);
+    const n1 = NORMALS[sa];
+    const n2 = NORMALS[sb];
+    const k1 = reach(p1, h);
+    const k2 = reach(p2, h);
+    const c1 = { x: p1.x + n1.x * k1, y: p1.y + n1.y * k1 };
+    const c4 = { x: p2.x + n2.x * k2, y: p2.y + n2.y * k2 };
+    // Through the point heading from where the line has turned to where it will turn, so it doesn't wiggle.
+    const tl = dist(c1, c4) || 1;
+    const t = { x: (c4.x - c1.x) / tl, y: (c4.y - c1.y) / tl };
+    const m1 = dist(p1, h) * 0.35;
+    const m2 = dist(h, p2) * 0.35;
+    const c2 = { x: h.x - t.x * m1, y: h.y - t.y * m1 };
+    const c3 = { x: h.x + t.x * m2, y: h.y + t.y * m2 };
+    return {
+      d: `M ${f(p1.x)} ${f(p1.y)} C ${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(h.x)} ${f(h.y)} C ${f(c3.x)} ${f(c3.y)} ${f(c4.x)} ${f(c4.y)} ${f(p2.x)} ${f(p2.y)}`,
+      p1,
+      p2,
+      mid: h,
+      curved: true,
+    };
   }
   const [sa, sb] = facingSides(a, b);
   const p1 = sidePoint(a, sa);
@@ -96,38 +161,13 @@ export function route(a: Rect, b: Rect, opts: { straight?: boolean; bend?: numbe
   // across the gap, so it never overshoots the other card.
   const across = sa === 'left' || sa === 'right' ? Math.abs(p2.x - p1.x) : Math.abs(p2.y - p1.y);
   const k = Math.max(12, Math.min(across / 2, 160));
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const normal = { x: -dy / len, y: dx / len };
-  // Moving both control points by v moves the curve's middle by ¾v.
-  const push = ((opts.bend ?? 0) * 4) / 3;
-  const c1 = { x: p1.x + n1.x * k + normal.x * push, y: p1.y + n1.y * k + normal.y * push };
-  const c2 = { x: p2.x + n2.x * k + normal.x * push, y: p2.y + n2.y * k + normal.y * push };
+  const c1 = { x: p1.x + n1.x * k, y: p1.y + n1.y * k };
+  const c2 = { x: p2.x + n2.x * k, y: p2.y + n2.y * k };
   return {
     d: `M ${f(p1.x)} ${f(p1.y)} C ${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(p2.x)} ${f(p2.y)}`,
     p1,
     p2,
     mid: bezierAt(p1, c1, c2, p2, 0.5),
-    normal,
-    c1,
-    c2,
+    curved: true,
   };
-}
-
-/** Roughly where along a curved route (0–1) the point nearest `p` is. */
-export function nearestT(r: Route, p: Pt): number {
-  if (!r.c1 || !r.c2) return 0.5;
-  let best = 0.5;
-  let bestD = Infinity;
-  for (let i = 0; i <= 40; i++) {
-    const t = i / 40;
-    const q = bezierAt(r.p1, r.c1, r.c2, r.p2, t);
-    const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = t;
-    }
-  }
-  return best;
 }

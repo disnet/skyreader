@@ -558,7 +558,7 @@ export function updateEdge(id: string, patch: Partial<Omit<CanvasEdge, 'id'>>) {
   const e = canvas().edges.find((x) => x.id === id);
   if (!e) return;
   Object.assign(e, patch);
-  for (const k of ['label', 'connectionType', 'note', 'semble', 'shape', 'bend'] as const) if (k in patch && !patch[k]) delete e[k];
+  for (const k of ['label', 'connectionType', 'note', 'semble', 'shape', 'bend', 'bendAlong'] as const) if (k in patch && !patch[k]) delete e[k];
   touch();
 }
 
