@@ -242,13 +242,20 @@ export async function readLayerOf(ctx: Ctx, authority: string, rkey: string, mem
   const credential = await credentialFor(ctx, space, authority);
   const host = await net.resolvePds(member);
   // listRecords needs no MAC handshake, unlike getRecord; a layer is the only record a member has here.
-  const res = await credentialGet<{ records: { rkey: string; value?: unknown }[] }>(
-    host,
-    credential,
-    member,
-    'com.atproto.space.listRecords',
-    { space, repo: member, collection: CANVAS_COLLECTION, limit: 10 },
-    net.fetch,
-  );
+  let res: { records: { rkey: string; value?: unknown }[] };
+  try {
+    res = await credentialGet<{ records: { rkey: string; value?: unknown }[] }>(
+      host,
+      credential,
+      member,
+      'com.atproto.space.listRecords',
+      { space, repo: member, collection: CANVAS_COLLECTION, limit: 10 },
+      net.fetch,
+    );
+  } catch (err) {
+    // A member who hasn't written yet has no repo in the space.
+    if (isMissing(err)) return null;
+    throw err;
+  }
   return res.records.find((r) => r.rkey === rkey && r.value)?.value ?? null;
 }

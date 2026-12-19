@@ -32,6 +32,8 @@ const world = {
   calls: [] as string[],
   /** Accounts whose PDS isn't answering. */
   down: new Set<string>(),
+  /** Writers the owner's PDS hasn't heard from, so listWriters leaves them out. */
+  unheard: new Set<string>(),
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -158,7 +160,7 @@ async function netFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   if (cred.holder !== s.authority && !s.members.has(cred.holder)) return fail('CredentialRevoked', 401);
   if (nsid === 'com.atproto.space.listWriters') {
     if (audience !== s.authority || host !== s.authority) return fail('BadSpaceAudience', 401);
-    return json({ repos: [...s.layers].map(([repo, l]) => ({ $type: 'com.atproto.space.defs#repoWrite', repo, repoRev: `r${l.rev}`, spaceRev: `s${l.rev}` })) });
+    return json({ repos: [...s.layers].filter(([repo]) => !world.unheard.has(repo)).map(([repo, l]) => ({ $type: 'com.atproto.space.defs#repoWrite', repo, repoRev: `r${l.rev}`, spaceRev: `s${l.rev}` })) });
   }
   if (nsid === 'com.atproto.space.listRecords') {
     const repo = url.searchParams.get('repo')!;
@@ -220,6 +222,7 @@ beforeEach(() => {
   world.repo.clear();
   world.calls = [];
   world.down.clear();
+  world.unheard.clear();
   sharedAuthority.clear();
 });
 afterEach(async () => {
@@ -387,14 +390,21 @@ describe('working together', () => {
     expect(sharedAuthority.get(rkey)).toBe(TIM);
   });
 
-  it('only reads layers that changed', async () => {
+  it('as the owner, reads members that listWriters leaves out', async () => {
     const rkey = await bothIn();
-    world.calls = [];
+    world.unheard.add(ALEX);
+    editAs(ALEX, TIM, rkey, (c) => c.nodes.push({ id: 'alex1', x: 300, y: 0, w: 200, h: 100, content: note('from Alex') }));
     await store.pollShared();
-    expect(world.calls.filter((c) => c.endsWith('listRecords'))).toEqual([]);
+    expect(store.board.canvas!.nodes.map((n) => n.id)).toEqual(['tim1', 'alex1']);
+  });
+
+  it('picks up a member’s change even when the owner’s PDS hasn’t heard of it yet', async () => {
+    const rkey = await bothIn();
+    const s = world.spaces.get(shared.sharedSpace(TIM, rkey))!;
+    const rev = s.layers.get(ALEX)!.rev;
     editAs(ALEX, TIM, rkey, (c) => (c.name = 'Better plans'));
+    s.layers.get(ALEX)!.rev = rev; // listWriters still reports the old revision
     await store.pollShared();
-    expect(world.calls.filter((c) => c.endsWith('listRecords'))).toHaveLength(1);
     expect(store.board.canvas!.name).toBe('Better plans');
   });
 

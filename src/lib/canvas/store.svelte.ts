@@ -32,7 +32,7 @@ import {
 } from './model';
 import { fromRecord, mergeLayers, toRecord } from './record';
 import { sharedAuthority, storage, type Visibility } from './storage';
-import { createSharedSpace, getOwnLayer, listWriters, putOwnLayer, readLayerOf } from './shared';
+import { createSharedSpace, getOwnLayer, listMembers, listWriters, putOwnLayer, readLayerOf, type Ctx, type Writer } from './shared';
 
 export type { Visibility };
 
@@ -328,6 +328,8 @@ interface Following {
   /** Each member's repo revision when their layer was last read. */
   revs: Map<string, string>;
   others: Map<string, unknown>;
+  /** Polls so far, for the occasional full re-read. */
+  polls?: number;
   /** Shown when the canvas opens: whose changes couldn't be read. */
   warning?: string | null;
 }
@@ -339,6 +341,10 @@ let follow: Following | null = null;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 /** How often other members' changes are looked for while a shared canvas is open. */
 export const POLL_MS = 15_000;
+/** Up to this many members, every poll re-reads every layer. */
+const SWEEP_ALL = 6;
+/** With more, every layer is re-read once in this many polls. */
+const SWEEP_EVERY = 4;
 
 function following(f: Following | null) {
   follow = f;
@@ -365,7 +371,7 @@ async function loadShared(rkey: string) {
   if (!authority) throw new Error('That shared canvas isn’t known here. Open it from its link again.');
   const f: Following = { rkey, authority, revs: new Map(), others: new Map() };
   try {
-    const { failed } = await readOthers(f, await listWriters(ctx, authority, rkey));
+    const { failed } = await readOthers(f, await writersOf(ctx, f));
     f.warning = failed ? someUnreadable(failed) : null;
   } catch (err) {
     console.warn('could not read other members', err);
@@ -382,13 +388,36 @@ async function loadShared(rkey: string) {
 }
 
 /**
+ * Whose layers to read. listWriters only lists repos the owner's PDS has heard
+ * from, and members on other PDSes may never show up there, so the owner (who
+ * alone can list members) adds every member too.
+ */
+async function writersOf(ctx: Ctx, f: Following): Promise<Writer[]> {
+  const writers = await listWriters(ctx, f.authority, f.rkey);
+  if (ctx.did !== f.authority) return writers;
+  // A failure here fails the poll, keeping the layers already read.
+  const members = new Set((await listMembers(ctx, f.rkey)).map((m) => m.did));
+  const listed = new Set(writers.map((w) => w.did));
+  return [
+    // Someone removed whose repo listWriters still lists isn't read.
+    ...writers.filter((w) => w.did === ctx.did || members.has(w.did)),
+    ...[...members].filter((d) => !listed.has(d) && d !== ctx.did).map((did) => ({ did, rev: '' })),
+  ];
+}
+
+/**
  * Read the layers of members whose revision moved, and forget members who are
  * gone. One member's PDS being down doesn't hold up the rest: their old layer
  * is kept and read again on the next poll.
  */
 async function readOthers(f: Following, writers: { did: string; rev: string }[]): Promise<{ changed: boolean; failed: number }> {
   const ctx = requireSession();
-  const changed = writers.filter((w) => w.did !== ctx.did && f.revs.get(w.did) !== w.rev);
+  // listWriters's revisions come from the owner's PDS hearing about members' writes, which can lag
+  // (or not come) for members on other PDSes. So small groups read everyone each time, and larger
+  // ones go by revision with a full sweep every few polls; unchanged layers are ignored below.
+  f.polls = (f.polls ?? 0) + 1;
+  const sweep = writers.length <= SWEEP_ALL || f.polls % SWEEP_EVERY === 0;
+  const changed = writers.filter((w) => w.did !== ctx.did && (sweep || f.revs.get(w.did) !== w.rev));
   const gone = [...f.others.keys()].filter((d) => !writers.some((w) => w.did === d));
   const results = await Promise.allSettled(changed.map((w) => readLayerOf(ctx, f.authority, f.rkey, w.did)));
   let read = 0;
@@ -399,9 +428,10 @@ async function readOthers(f: Following, writers: { did: string; rev: string }[])
       failed++;
       return;
     }
-    read++;
     const [w, value] = [changed[i], r.value];
     f.revs.set(w.did, w.rev);
+    if (JSON.stringify(value ?? null) === JSON.stringify(f.others.get(w.did) ?? null)) return;
+    read++;
     if (value) f.others.set(w.did, value);
     else f.others.delete(w.did);
   });
@@ -421,7 +451,7 @@ export async function pollShared() {
   if (!f || polling || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
   polling = true;
   try {
-    const { changed, failed } = await readOthers(f, await listWriters(requireSession(), f.authority, f.rkey));
+    const { changed, failed } = await readOthers(f, await writersOf(requireSession(), f));
     if (follow !== f) return;
     board.syncWarning = failed ? someUnreadable(failed) : null;
     if (changed) {
