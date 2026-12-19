@@ -77,3 +77,11 @@ export function revealInPlace(note: MarginNoteValue) {
   // A small or medium save has no text to scroll; a plain click doesn't resize it.
   if (save && (save.preset ?? 'large') === 'large') reveal.current = { nodeId: save.id, passage, n: ++count, inPlace: true };
 }
+
+/**
+ * A comment in a save's comments panel was clicked: scroll the save's text to
+ * its passage and mark it, without moving the view.
+ */
+export function revealInSave(saveId: string, passage: string) {
+  if (passage) reveal.current = { nodeId: saveId, passage, n: ++count, inPlace: true };
+}

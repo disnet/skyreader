@@ -1,5 +1,6 @@
 <script lang="ts">
   import AttachedNotes from './AttachedNotes.svelte';
+  import ArticleComments from './ArticleComments.svelte';
   import CardMenu from './CardMenu.svelte';
   import PdfSpace from './PdfSpace.svelte';
   import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
@@ -1044,7 +1045,7 @@
             >
           {/if}
         {/if}
-        {#if !frame}<AttachedNotes node={n} />{/if}
+        {#if !frame}<AttachedNotes node={n} /><ArticleComments node={n} />{/if}
       </div>
     {/each}
 

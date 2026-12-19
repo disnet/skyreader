@@ -25,7 +25,7 @@
   import { relativeTime } from '../lib/time';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
-  import { clearMarks, highlightOnCanvas, popOut, popOutAll, setMarks } from '../lib/canvas/popout';
+  import { clearMarks, commentFocus, commentsOpen, highlightOnCanvas, popOut, setMarks, textOrder } from '../lib/canvas/popout';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
@@ -139,8 +139,6 @@
 
   // Where each highlight sits in the text, for drawing it and for finding the one clicked.
   let found = $state.raw<{ h: ArticleHighlight; range: Range }[]>([]);
-  // Found in the text and not on the canvas yet, for "Pop out all".
-  const unplaced = $derived(found.filter((f) => !highlightOnCanvas(f.h)).length);
   $effect(() => {
     const el = fulltext;
     const list = marks;
@@ -157,8 +155,9 @@
           const range = findPassage(el, h.passage);
           return range ? [{ h, range }] : [];
         })
-        // In reading order, so "Pop out all" stacks them as they come.
+        // In reading order, so the comments panel and "Pop out all" list them as they come.
         .sort((a, b) => a.range.compareBoundaryPoints(Range.START_TO_START, b.range));
+      textOrder.set(key, found.map((f) => f.h.uri));
       setMarks(
         key,
         found.filter((f) => !f.h.comment).map((f) => f.range),
@@ -168,6 +167,7 @@
     return () => {
       cancelAnimationFrame(frame);
       clearMarks(key);
+      textOrder.delete(key);
     };
   });
 
@@ -194,6 +194,12 @@
     const card = saveEl;
     if (!hit || !card) {
       pop = null;
+      return;
+    }
+    // With the comments panel open, the panel points the highlight out instead.
+    if (commentsOpen.has(node.id)) {
+      pop = null;
+      commentFocus.set(node.id, { uri: hit.h.uri, n: (commentFocus.get(node.id)?.n ?? 0) + 1 });
       return;
     }
     const line = [...hit.range.getClientRects()].find(
@@ -462,15 +468,6 @@
             <a class="link" href={fu.url} target="_blank" rel="noreferrer" download={fileName(file, v.save.title)}>Download</a>
           {/if}
         </div>
-      {/if}
-      {#if !showPdf && t?.state === 'ok' && unplaced > 0}
-        <button
-          class="link popall"
-          disabled={library.marginLoading || library.skyLoading}
-          title={library.marginLoading || library.skyLoading ? 'Still loading your highlights' : undefined}
-          onclick={() => popOutAll(node.id, found.map((f) => f.h))} onpointerdown={(e) => e.stopPropagation()}
-          >Pop out {unplaced === 1 ? 'the highlight' : `all ${unplaced} highlights`}</button
-        >
       {/if}
       {#if showPdf}
         {#if fu?.state === 'ok'}
@@ -967,15 +964,6 @@
   }
   .save {
     position: relative;
-  }
-  .popall:disabled {
-    color: var(--muted);
-    cursor: default;
-  }
-  .popall {
-    align-self: flex-start;
-    margin-top: 4px;
-    font-size: 12px;
   }
   .mark-pop {
     position: absolute;

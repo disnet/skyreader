@@ -4,12 +4,29 @@
  * onto the canvas as its own card, linked back to the save.
  */
 
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { parseSpaceRecordUri } from '../atproto/uri';
 import type { ArticleHighlight } from '../sources/articleHighlights';
 import { freeSpot, sizeFor } from './insert';
 import { isFrame, recordRef, spaceRecordRef } from './model';
 import { addEdge, addNodes, board, findNode } from './store.svelte';
 import { focusOn } from './view.svelte';
+
+/**
+ * The comments panel beside a save (ArticleComments.svelte): which saves
+ * have it open, for now (not saved with the canvas).
+ */
+export const commentsOpen = new SvelteSet<string>();
+/** How far the open panel reaches out to the right of its save: its width and the gap. */
+export const COMMENTS_SPAN = 240 + 14;
+/** Each save's highlights in the order its text has them (by uri), once the text has been searched. */
+export const textOrder = new SvelteMap<string, string[]>();
+/** A highlight clicked in a save's text while its panel is open: the panel points it out. `n` changes every time. */
+export const commentFocus = new SvelteMap<string, { uri: string; n: number }>();
+
+/** Where a popped-out card goes: right of its save, past the comments panel when that's open. */
+const beside = (saveId: string, save: { x: number; w: number }) =>
+  save.x + save.w + 60 + (commentsOpen.has(saveId) ? COMMENTS_SPAN : 0);
 
 const supported = () => typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
 
@@ -53,7 +70,7 @@ export function popOut(saveId: string, h: ArticleHighlight, dy = 0): string | nu
     return existing.id;
   }
   const size = sizeFor(h.uri);
-  const at = { x: save.x + save.w + 60, y: Math.round(save.y + Math.max(0, dy) - size.h / 2) };
+  const at = { x: beside(saveId, save), y: Math.round(save.y + Math.max(0, dy) - size.h / 2) };
   const spot = freeSpot(at, size, board.canvas.nodes);
   const content = parseSpaceRecordUri(h.uri) ? spaceRecordRef(h.uri) : recordRef(h.uri);
   const [id] = addNodes([{ content, ...spot, ...size }]);
@@ -73,7 +90,7 @@ function overlaps(at: { x: number; y: number }, size: { w: number; h: number }, 
 export function popOutAll(saveId: string, highlights: ArticleHighlight[]): string[] {
   const save = findNode(saveId);
   if (!save || !board.canvas) return [];
-  const x = save.x + save.w + 60;
+  const x = beside(saveId, save);
   let y = save.y;
   const ids: string[] = [];
   for (const h of highlights) {
