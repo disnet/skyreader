@@ -7,6 +7,7 @@
 import { listPublicRecords, type PublicRecord } from '../atproto/identity';
 import { parseAtUri } from '../atproto/uri';
 import { SEMBLE_CARD, SEMBLE_COLLECTION, SEMBLE_COLLECTION_LINK } from '../nsid';
+import { urlKey } from './sameUrl';
 
 export interface SembleCardValue {
   type?: 'URL' | 'NOTE' | string;
@@ -85,6 +86,45 @@ export interface SembleLibrary {
   cards: Map<string, CardSummary>;
   /** Cards in no collection, newest first. */
   loose: string[];
+  /**
+   * Semble writes a separate card for each collection a URL is put in. For a
+   * card with copies: every card of that URL, oldest first (the first is the
+   * one shown in the inbox and search). Cards without copies aren't listed.
+   */
+  copies?: Map<string, string[]>;
+}
+
+/** Group URL cards that are the same page; see `SembleLibrary.copies`. */
+export function copiesByUrl(cards: Iterable<CardSummary>): Map<string, string[]> {
+  const groups = new Map<string, CardSummary[]>();
+  for (const c of cards) {
+    const k = c.kind === 'url' ? urlKey(c.url) : undefined;
+    if (!k) continue;
+    const g = groups.get(k);
+    if (g) g.push(c);
+    else groups.set(k, [c]);
+  }
+  const time = (c: CardSummary) => {
+    const t = Date.parse(c.createdAt ?? '');
+    return Number.isNaN(t) ? Infinity : t;
+  };
+  const out = new Map<string, string[]>();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const uris = g.sort((a, b) => time(a) - time(b)).map((c) => c.uri);
+    for (const u of uris) out.set(u, uris);
+  }
+  return out;
+}
+
+/** Every card of the same URL as this one, oldest first (just itself when it has no copies). */
+export function cardCopies(lib: SembleLibrary | null | undefined, uri: string): string[] {
+  return lib?.copies?.get(uri) ?? [uri];
+}
+
+/** Whether a card is shown on its own, or is a later copy of another card of the same URL. */
+export function isFirstCopy(lib: SembleLibrary | null | undefined, uri: string): boolean {
+  return cardCopies(lib, uri)[0] === uri;
 }
 
 /** Everything Semble keeps in one repo. Notes attached to a URL card aren't listed on their own. */
@@ -118,7 +158,7 @@ export async function loadSembleLibrary(did: string): Promise<SembleLibrary> {
     cardUris: members.get(rec.uri) ?? [],
   }));
   const loose = [...cards.keys()].filter((u) => !linked.has(u));
-  return { collections, cards, loose };
+  return { collections, cards, loose, copies: copiesByUrl(cards.values()) };
 }
 
 /** A collection's card URIs, read from the collection owner's repo (links can be by collaborators too, but v1 reads the owner's). */

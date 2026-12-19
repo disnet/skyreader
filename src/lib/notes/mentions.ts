@@ -11,7 +11,7 @@ import { KIND_ICON, nodeLabel } from '../canvas/label';
 import { contentKey, NOTE, type CanvasNode } from '../canvas/model';
 import { board } from '../canvas/store.svelte';
 import { focusOn } from '../canvas/view.svelte';
-import { libraryEntries, matchScore } from '../libraryItems';
+import { entryIs, libraryEntries, matchScore } from '../libraryItems';
 import { recordBrowserUrl } from '../sources/generic';
 
 /** A mention of a card that isn't a record: `#card-<id>`, good on this canvas. */
@@ -70,7 +70,7 @@ export function mentionCandidates(query: string, from: CanvasNode | undefined, l
   }
   if (words.length) {
     for (const e of libraryEntries()) {
-      if (placed.has(e.uri)) continue;
+      if (placed.has(e.uri) || e.also?.some((u) => placed.has(u))) continue;
       const s = matchScore(e, words);
       if (s < 0) continue;
       scored.push({ c: { key: e.key, href: e.uri, label: shortLabel(e.title), icon: e.icon, title: e.title, sub: e.sub, onCanvas: false }, s });
@@ -83,6 +83,20 @@ export function mentionCandidates(query: string, from: CanvasNode | undefined, l
 }
 
 /**
+ * The card a mention points at: the record itself, or else one that stands
+ * for the same page (another copy of a Semble card, or the Skyreader save
+ * a card was folded into).
+ */
+function mentionedNode(href: string, nodes: CanvasNode[]): CanvasNode | undefined {
+  const exact = nodes.find((n) => contentKey(n.content) === href);
+  if (exact) return exact;
+  const entry = libraryEntries().find((e) => entryIs(e, href));
+  if (!entry?.also) return undefined;
+  const same = new Set([entry.uri, ...entry.also]);
+  return nodes.find((n) => same.has(contentKey(n.content) ?? ''));
+}
+
+/**
  * Follow a mention: fly to its card. One that's only in your library is put
  * on the canvas beside the note that mentions it; one that can't be found
  * opens its record on the web, if it is one.
@@ -90,14 +104,14 @@ export function mentionCandidates(query: string, from: CanvasNode | undefined, l
 export function openMention(href: string, fromId?: string): void {
   const nodes = board.canvas?.nodes ?? [];
   const id = cardIdFromHref(href);
-  const target = id ? nodes.find((n) => n.id === id) : nodes.find((n) => contentKey(n.content) === href);
+  const target = id ? nodes.find((n) => n.id === id) : mentionedNode(href, nodes);
   if (target) {
     board.selected = [target.id];
     focusOn(target);
     return;
   }
   if (id) return;
-  const entry = libraryEntries().find((e) => e.uri === href);
+  const entry = libraryEntries().find((e) => entryIs(e, href));
   const from = nodes.find((n) => n.id === fromId);
   if (entry && from && board.canvas) {
     const ids = insertPayload(entry.payload, { x: from.x + from.w + 40, y: from.y });
@@ -114,7 +128,7 @@ export function mentionTitle(href: string): string {
   const id = cardIdFromHref(href);
   const nodes = board.canvas?.nodes ?? [];
   if (id) return nodes.some((n) => n.id === id) ? 'Go to this card' : 'This card is no longer on the canvas';
-  if (nodes.some((n) => contentKey(n.content) === href)) return 'Go to this card';
+  if (mentionedNode(href, nodes)) return 'Go to this card';
   return 'Put this on the canvas beside the note';
 }
 
@@ -143,6 +157,7 @@ export function mentionIcon(href: string): IconName {
     if (kind !== 'record') return KIND_ICON[kind];
   }
   if (id) return 'note';
+  // An entry standing in for this record (a save a card was folded into) has its own icon, not this record's.
   const entry = libraryEntries().find((e) => e.uri === href);
   if (entry) return entry.icon;
   const collection = parseAtUri(href)?.collection ?? parseSpaceRecordUri(href)?.collection ?? '';

@@ -4,6 +4,7 @@
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
   import { DRAG_TYPE, onCanvas, placeAtCenter, type Payload } from '../lib/canvas/insert';
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
+  import { cardCopies } from '../lib/sources/semble';
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
   import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyreader, loadTangled, loadEvents, moreLikes, morePosts } from '../lib/library.svelte';
@@ -143,6 +144,10 @@
   });
   /** Addresses on the open canvas, looked up once per change rather than per row. */
   const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
+  /** On the canvas as itself or as any record it stands for (a copy of the same Semble card, or the save of the same page). */
+  const isPlaced = (i: { uri: string; also?: string[] }) => placed.has(i.uri) || !!i.also?.some((u) => placed.has(u));
+  /** A Semble card is placed when any card of the same URL is. */
+  const cardPlaced = (uri: string) => cardCopies(semble, uri).some((u) => placed.has(u));
   /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
   const pagedMore = $derived(
     (kind === 'all' || kind === 'like') && !!library.likeCursor
@@ -156,7 +161,7 @@
     ]),
   );
   const inbox = $derived(
-    all.filter((i) => (!hidePlaced || !placed.has(i.uri)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
+    all.filter((i) => (!hidePlaced || !isPlaced(i)) && match(i.title, i.sub) && (cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
   const inboxLoading = $derived(
     library.postsLoading ||
@@ -243,7 +248,7 @@
             <div class="snippet" class:quote={i.kind === 'highlight'}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
             <div class="meta">{[KINDS[i.kind].one, i.sub, relativeTime(i.at)].filter(Boolean).join(' · ')}</div>
           </div>
-          <button class="add" class:placed={placed.has(i.uri)} title="Add to canvas" onclick={() => place(i.payload)}><Icon name={placed.has(i.uri) ? 'check' : 'plus'} size={14} /></button>
+          <button class="add" class:placed={isPlaced(i)} title="Add to canvas" onclick={() => place(i.payload)}><Icon name={isPlaced(i) ? 'check' : 'plus'} size={14} /></button>
         </div>
       {/each}
       {#each inboxErrors as err}<p class="error">{err}</p>{/each}
@@ -322,7 +327,7 @@
                     <div class="snippet">{card?.title ?? uri}</div>
                     {#if card?.site}<div class="meta">{card.site}</div>{/if}
                   </div>
-                  <button class="add" class:placed={onCanvas(uri)} onclick={() => place(cardPayload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
+                  <button class="add" class:placed={cardPlaced(uri)} onclick={() => place(cardPayload)}><Icon name={cardPlaced(uri) ? 'check' : 'plus'} size={14} /></button>
                 </div>
               {/each}
             {/if}
@@ -338,7 +343,7 @@
                 <div class="snippet">{card.kind === 'note' ? card.text : card.title}</div>
                 {#if card.site}<div class="meta">{card.site}</div>{/if}
               </div>
-              <button class="add" class:placed={onCanvas(uri)} onclick={() => place(payload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
+              <button class="add" class:placed={cardPlaced(uri)} onclick={() => place(payload)}><Icon name={cardPlaced(uri) ? 'check' : 'plus'} size={14} /></button>
             </div>
           {/each}
         {/if}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inboxCutoff, inboxItems } from './inbox';
 import type { PostSummary } from './sources/bluesky';
+import { copiesByUrl } from './sources/semble';
 
 const post = (uri: string, createdAt: string, text = 'hi'): PostSummary => ({
   uri,
@@ -127,5 +128,41 @@ describe('inboxItems with Popfeed', () => {
       ['i1', 'popfeed', 'Watchlist'],
       ['r1', 'popfeed', 'Review · ★★★★☆'],
     ]);
+  });
+});
+
+describe('inboxItems with one page in several places', () => {
+  const card = (n: string, url: string, createdAt: string) => ({ uri: `at://did:plc:x/network.cosmik.card/${n}`, cid: 'c', kind: 'url' as const, url, title: 'Essay', site: 'example.com', createdAt });
+  const cards = [card('1', 'https://example.com/essay', '2026-12-01T00:00:00Z'), card('2', 'https://example.com/essay/', '2026-12-05T00:00:00Z'), card('3', 'https://other.com/', '2026-12-02T00:00:00Z')];
+  const semble = {
+    collections: [
+      { uri: 'at://did:plc:x/network.cosmik.collection/a', cid: 'c', name: 'A', cardUris: [cards[0].uri] },
+      { uri: 'at://did:plc:x/network.cosmik.collection/b', cid: 'c', name: 'B', cardUris: [cards[1].uri, cards[2].uri] },
+    ],
+    loose: [],
+    cards: new Map(cards.map((c) => [c.uri, c])),
+    copies: copiesByUrl(cards),
+  };
+
+  it('shows a Semble card that is in several collections once', () => {
+    const items = inboxItems({ highlights: [], saves: [], semble, likes: [], posts: [] });
+    // Dated by its newest copy: putting it in collection B counts as capturing it again.
+    expect(items.map((i) => i.uri)).toEqual([cards[0].uri, cards[2].uri]);
+    expect(items[0]).toMatchObject({ at: '2026-12-05T00:00:00Z', sub: 'example.com · in 2 collections', also: [cards[1].uri] });
+  });
+
+  it('folds the cards of a page you saved in Skyreader into the save', () => {
+    const save = { uri: 'at:space/s1', rkey: 's1', value: { savedAt: '2026-12-03T00:00:00Z', title: 'Essay', url: 'https://www.example.com/essay?utm_source=rss', domain: 'example.com' } };
+    const items = inboxItems({ highlights: [], saves: [save], semble, likes: [], posts: [] });
+    expect(items.map((i) => i.kind)).toEqual(['save', 'card']);
+    expect(items[0]).toMatchObject({ uri: 'at:space/s1', at: '2026-12-05T00:00:00Z', sub: 'example.com · also on Semble', also: [cards[0].uri, cards[1].uri] });
+    // Asked for Semble cards alone, the card is still there.
+    expect(inboxItems({ highlights: [], saves: [save], semble, likes: [], posts: [] }, 'card').map((i) => i.uri)).toEqual([cards[0].uri, cards[2].uri]);
+  });
+
+  it('keeps two saves of one page apart', () => {
+    const save = (rkey: string) => ({ uri: `at:space/${rkey}`, rkey, value: { savedAt: '2026-12-03T00:00:00Z', url: 'https://example.com/essay' } });
+    const items = inboxItems({ highlights: [], saves: [save('s1'), save('s2')], semble: null, likes: [], posts: [] });
+    expect(items.map((i) => i.uri)).toEqual(['at:space/s1', 'at:space/s2']);
   });
 });

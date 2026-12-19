@@ -11,6 +11,8 @@ import { bookLine } from './sources/bookhive';
 import { highlightComment, highlightPassage } from './sources/skyreader';
 import { withoutCopies } from './sources/articleHighlights';
 import { eventWhen } from './sources/events';
+import { cardCopies, isFirstCopy } from './sources/semble';
+import { urlKey } from './sources/sameUrl';
 
 export interface LibraryEntry {
   key: string;
@@ -21,6 +23,13 @@ export interface LibraryEntry {
   /** Extra text that matches but isn't shown. */
   terms?: string;
   payload: Payload;
+  /** Other records this entry stands for: later copies of a Semble card, or the cards of a page you also saved in Skyreader. */
+  also?: string[];
+}
+
+/** Whether an entry is, or stands for, this record. */
+export function entryIs(e: LibraryEntry, uri: string): boolean {
+  return e.uri === uri || !!e.also?.includes(uri);
 }
 
 export function libraryEntries(): LibraryEntry[] {
@@ -50,6 +59,9 @@ export function libraryEntries(): LibraryEntry[] {
       });
     }
     for (const [uri, card] of semble.cards) {
+      // Semble writes a card per collection; list a page once.
+      if (!isFirstCopy(semble, uri)) continue;
+      const copies = cardCopies(semble, uri);
       all.push({
         key: `s:${uri}`,
         uri,
@@ -58,6 +70,7 @@ export function libraryEntries(): LibraryEntry[] {
         sub: ['Semble card', card.site].filter(Boolean).join(' · '),
         terms: card.description,
         payload: { kind: 'record', uri, cid: card.cid },
+        also: copies.length > 1 ? copies.slice(1) : undefined,
       });
     }
   }
@@ -86,15 +99,29 @@ export function libraryEntries(): LibraryEntry[] {
       });
     }
   }
+  // A page saved in Skyreader and carded in Semble is listed once, as the save.
+  const cardsByPage = new Map<string, LibraryEntry>();
+  for (const e of all) {
+    const card = e.key.startsWith('s:') ? semble?.cards.get(e.uri) : undefined;
+    const k = card?.kind === 'url' ? urlKey(card.url) : undefined;
+    if (k) cardsByPage.set(k, e);
+  }
   for (const sv of library.saves) {
+    const k = urlKey(sv.value.url);
+    const card = k ? cardsByPage.get(k) : undefined;
+    if (card) {
+      all.splice(all.indexOf(card), 1);
+      cardsByPage.delete(k!);
+    }
     all.push({
       key: `sv:${sv.uri}`,
       uri: sv.uri,
       icon: 'skyreader',
       title: sv.value.title || sv.value.url || 'Untitled',
-      sub: ['Skyreader save', sv.value.domain].filter(Boolean).join(' · '),
-      terms: [sv.value.author, sv.value.url].filter(Boolean).join(' '),
+      sub: ['Skyreader save', sv.value.domain, card ? 'also on Semble' : ''].filter(Boolean).join(' · '),
+      terms: [sv.value.author, sv.value.url, card?.terms].filter(Boolean).join(' '),
       payload: { kind: 'space', uri: sv.uri },
+      also: card ? [card.uri, ...(card.also ?? [])] : undefined,
     });
   }
   for (const h of library.highlights) {

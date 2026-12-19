@@ -8,7 +8,8 @@ import type { Payload } from './canvas/insert';
 import { withoutCopies, type HighlightSource } from './sources/articleHighlights';
 import { bookActivity, bookLine, type BookSummary } from './sources/bookhive';
 import type { Like, PostSummary } from './sources/bluesky';
-import type { SembleLibrary } from './sources/semble';
+import { cardCopies, isFirstCopy, type SembleLibrary } from './sources/semble';
+import { urlKey } from './sources/sameUrl';
 import { eventWhen, RSVP_LABEL, type EventItem } from './sources/events';
 import type { ArticleSummary } from './sources/longform';
 import { stars, type PopfeedLibrary } from './sources/popfeed';
@@ -26,6 +27,10 @@ export interface InboxItem {
   sub: string;
   uri: string;
   payload: Payload;
+  /** The page it saves, for showing a page saved in several places once. */
+  url?: string;
+  /** Other records this item also stands for: copies of a Semble card, or a card of a page you also saved in Skyreader. */
+  also?: string[];
 }
 
 export interface InboxSources {
@@ -100,17 +105,28 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
       sub: [s.value.domain, s.value.author].filter(Boolean).join(' · '),
       uri: s.uri,
       payload: { kind: 'space', uri: s.uri },
+      url: s.value.url,
     });
   }
-  for (const [uri, card] of src.semble?.cards ?? []) {
+  const semble = src.semble;
+  const collectionsOf = new Map<string, string[]>();
+  for (const c of semble?.collections ?? []) for (const u of c.cardUris) collectionsOf.set(u, [...(collectionsOf.get(u) ?? []), c.uri]);
+  for (const [uri, card] of semble?.cards ?? []) {
+    // Semble makes a card per collection; show the first, saying how many collections it's in.
+    if (!isFirstCopy(semble, uri)) continue;
+    const copies = cardCopies(semble, uri);
+    const inCollections = copies.length > 1 ? new Set(copies.flatMap((u) => collectionsOf.get(u) ?? [])).size : 0;
     out.push({
       key: `c:${uri}`,
       kind: 'card',
-      at: card.createdAt ?? '',
+      // Putting the page in another collection counts as capturing it again.
+      at: copies.length > 1 ? newest(copies.map((u) => semble?.cards.get(u)?.createdAt ?? '')) : card.createdAt ?? '',
       title: (card.kind === 'note' ? card.text : card.title) || 'Card',
-      sub: card.kind === 'note' ? 'Semble note' : card.site ?? '',
+      sub: card.kind === 'note' ? 'Semble note' : [card.site, inCollections > 1 ? `in ${inCollections} collections` : ''].filter(Boolean).join(' · '),
       uri,
       payload: { kind: 'record', uri, cid: card.cid },
+      url: card.url,
+      also: copies.length > 1 ? copies.slice(1) : undefined,
     });
   }
   for (const a of src.articles ?? []) {
@@ -192,8 +208,43 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
     return Number.isNaN(t) ? -Infinity : t;
   };
   const seen = new Set<string>();
-  return out
-    .filter((i) => kind === 'all' || i.kind === kind)
+  return mergeSamePage(out.filter((i) => kind === 'all' || i.kind === kind))
     .sort((a, b) => time(b.at) - time(a.at))
     .filter((i) => !seen.has(i.uri) && !!seen.add(i.uri));
+}
+
+/** The latest of these times, as given; '' when none is a date. */
+function newest(times: string[]): string {
+  let best = '';
+  for (const t of times) if (!Number.isNaN(Date.parse(t)) && (!best || Date.parse(t) > Date.parse(best))) best = t;
+  return best;
+}
+
+/**
+ * A page saved in Skyreader and also carded in Semble shows once, as the
+ * save (it has the article's text), dated by whichever was newest.
+ */
+function mergeSamePage(items: InboxItem[]): InboxItem[] {
+  const first = new Map<string, InboxItem>();
+  const out: InboxItem[] = [];
+  for (const i of items) {
+    const k = i.kind === 'save' || i.kind === 'card' ? urlKey(i.url) : undefined;
+    const kept = k ? first.get(k) : undefined;
+    // Only a card folds in; two saves of a page stay two saves.
+    if (!k || !kept || i.kind !== 'card') {
+      if (k && !kept) first.set(k, i);
+      out.push(i);
+      continue;
+    }
+    // Saves come before cards, so the kept item is the save when there is one.
+    const merged: InboxItem = {
+      ...kept,
+      at: newest([kept.at, i.at]) || kept.at,
+      sub: kept.kind === 'save' && i.kind === 'card' && !kept.sub.includes('also on Semble') ? [kept.sub, 'also on Semble'].filter(Boolean).join(' · ') : kept.sub,
+      also: [...(kept.also ?? []), i.uri, ...(i.also ?? [])],
+    };
+    first.set(k, merged);
+    out[out.indexOf(kept)] = merged;
+  }
+  return out;
 }

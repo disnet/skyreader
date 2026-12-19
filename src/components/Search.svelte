@@ -108,7 +108,7 @@
   const fromLibrary = $derived(
     libraryEntries()
       // Things already placed show under "On this canvas" instead.
-      .filter((e) => !onCanvas(e.uri))
+      .filter((e) => !onCanvas(e.uri) && !e.also?.some(onCanvas))
       .map((e): Item => ({ ...e, group: 'Add from your library', run: () => add(e.payload) })),
   );
 
