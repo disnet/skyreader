@@ -271,10 +271,17 @@ li.ProseMirror-selectednode::after {
 .ProseMirror-gapcursor {
   display: none;
 }
+/* The hint floats with no width of its own, so the caret stays at its start, and the
+   paragraph wraps around it (flow-root), so a hint that runs to two lines grows the note
+   instead of spilling out of it. */
+.note-editor p.empty {
+  display: flow-root;
+}
 .note-editor p.empty::before {
   content: attr(data-placeholder);
   float: left;
-  height: 0;
+  width: 100%;
+  margin-right: -100%;
   color: var(--muted);
   pointer-events: none;
 }
