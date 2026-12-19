@@ -39,6 +39,8 @@
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
     calendar: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
     tangled: 'M6 3v12 M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 9c0 5-6 4-12 7',
+    curve: 'M4 19c0-9 16-5 16-14',
+    straight: 'M4 19L20 5',
     hide: 'M3 12s3.5-6 9-6c1.6 0 3 .5 4.2 1.2 M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.2-1.2 M9.9 14.1a3 3 0 0 1 4.2-4.2 M4 20L20 4',
   } as const;
   export type IconName = keyof typeof PATHS;

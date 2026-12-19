@@ -69,9 +69,15 @@ export interface CanvasEdge {
   note?: string;
   /** The network.cosmik.connection record this was shared to Semble as. */
   semble?: string;
+  /** Drawn as one straight segment; curved when unset. */
+  shape?: 'straight';
+  /** How far the middle of a curved line is pushed sideways, in canvas units (route.ts). */
+  bend?: number;
 }
 
 export const EDGE_NOTE_MAX = 1000;
+/** Largest bend kept, in canvas units either way. */
+export const BEND_MAX = 2000;
 
 export interface CanvasRecord {
   $type: typeof CANVAS_COLLECTION;
@@ -295,6 +301,11 @@ function storedEdge(e: CanvasEdge): StoredEdge {
   const note = e.note?.trim();
   if (note) out.note = [...note].slice(0, EDGE_NOTE_MAX).join('');
   if (e.semble) out.semble = e.semble;
+  if (e.shape === 'straight') out.shape = 'straight';
+  else if (e.bend && Number.isFinite(e.bend)) {
+    const bend = Math.round(Math.max(-BEND_MAX, Math.min(e.bend, BEND_MAX)));
+    if (bend) out.bend = bend;
+  }
   return out;
 }
 
@@ -337,7 +348,13 @@ export function fromRecord(value: unknown): CanvasRecord {
   const edges = (Array.isArray(v.edges) ? v.edges.map(withId) : []).filter(
     (e): e is CanvasEdge => !!e && typeof e.id === 'string' && ids.has(e.from) && ids.has(e.to),
   );
-  for (const e of edges) for (const k of ['label', 'connectionType', 'note', 'semble']) optionalString(e as unknown as Record<string, unknown>, k);
+  for (const e of edges) {
+    for (const k of ['label', 'connectionType', 'note', 'semble']) optionalString(e as unknown as Record<string, unknown>, k);
+    if (e.shape !== 'straight') delete e.shape;
+    if (!Number.isFinite(e.bend) || e.shape) delete e.bend;
+    else e.bend = Math.round(Math.max(-BEND_MAX, Math.min(e.bend!, BEND_MAX))) || undefined;
+    if (e.bend === undefined) delete e.bend;
+  }
   return {
     $type: CANVAS_COLLECTION,
     name: typeof v.name === 'string' ? v.name : 'Untitled canvas',

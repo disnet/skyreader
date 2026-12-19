@@ -108,7 +108,9 @@
           "knownValues": ["SUPPORTS", "OPPOSES", "ADDRESSES", "LEADS_TO", "EXPLAINER", "SUPPLEMENT", "REFERENCES", "RELATED", "HELPFUL", "SAME_AS"]
         },
         "note": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000, "description": "Why the two are connected." },
-        "semble": { "type": "string", "format": "at-uri", "description": "The network.cosmik.connection record this connection was shared to Semble as." }
+        "semble": { "type": "string", "format": "at-uri", "description": "The network.cosmik.connection record this connection was shared to Semble as." },
+        "shape": { "type": "string", "maxLength": 32, "knownValues": ["curved", "straight"], "description": "How the line is drawn. Curved when absent." },
+        "bend": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "How far the middle of a curved line is pushed sideways, in canvas units, square to the line between its ends; the sign picks the side." }
       }
     }
   }
