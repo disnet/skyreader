@@ -3,10 +3,10 @@
 import { cardFor, freeSpot, insertPayload } from './canvas/insert';
 import { payloadFromInput } from './links/fromInput';
 import { note, NOTE, type CanvasNode } from './canvas/model';
-import { addNode, applyLayout, board, findNode, frameAtPoint, groupNodes, updateNode } from './canvas/store.svelte';
+import { addNode, applyLayout, board, findNode, frameAtPoint, groupNodes, updateNode, type Visibility } from './canvas/store.svelte';
 import { planTidy, tidyTarget } from './canvas/tidy';
 import { viewCenter } from './canvas/view.svelte';
-import { liftSelection, newCanvasInside } from './canvas/nested.svelte';
+import { liftSelection, moveSelectionTo, newCanvasInside } from './canvas/nested.svelte';
 
 const LIBRARY_KEY = 'epsilon:libraryOpen';
 const OUTLINE_KEY = 'epsilon:outlineOpen';
@@ -184,6 +184,21 @@ async function canvasFrom(lift: boolean, at?: { x: number; y: number }) {
   } catch (err) {
     console.error(err);
     ui.canvasError = `Couldn’t make the canvas: ${err instanceof Error ? err.message : err}`;
+  } finally {
+    making = false;
+  }
+}
+
+/** Move the selection onto another of your canvases, beside what's there. */
+export async function moveToCanvas(rkey: string, visibility: Visibility) {
+  if (!board.canvas || making) return;
+  making = true;
+  ui.canvasError = null;
+  try {
+    await moveSelectionTo(rkey, visibility);
+  } catch (err) {
+    console.error(err);
+    ui.canvasError = `Couldn’t move them: ${err instanceof Error ? err.message : err}`;
   } finally {
     making = false;
   }

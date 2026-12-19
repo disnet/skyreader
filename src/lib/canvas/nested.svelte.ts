@@ -16,6 +16,9 @@ import {
   toRecord,
   isFrame,
   liftOut,
+  adoptByPosition,
+  putInto,
+  takeOut,
   newId,
   withMembers,
   GROUP,
@@ -28,6 +31,7 @@ import {
   addNode,
   board,
   canvasHooks,
+  edgeHooks,
   ensureSaved,
   findNode,
   renameCanvas,
@@ -38,8 +42,10 @@ import {
   writeNewCanvas,
   type CanvasListing,
   type Crumb,
+  type Visibility,
 } from './store.svelte';
 import { storage } from './storage';
+import { XrpcError } from '../atproto/xrpc';
 import { arrival, fillView, fitView, flyTo, reducedMotion, startDive, view, viewCenter, type Camera } from './view.svelte';
 
 /** A sketch of a canvas: where its nodes sit, for drawing a small map of it on its card. */
@@ -328,6 +334,77 @@ export async function liftSelection(): Promise<CanvasNode | null> {
   previews.set(rkey, { state: 'ok', preview: previewOf(fromRecord(written)) });
   board.selected = [card.id];
   return card;
+}
+
+/**
+ * Move the selection (with everything in its groups) onto another of your
+ * canvases, beside what's there already. That canvas is written first, so if
+ * it fails nothing here has changed. Connections from what moves to what
+ * stays are dropped.
+ */
+export async function moveSelectionTo(rkey: string, visibility: Visibility): Promise<boolean> {
+  const entry = board.list.find((c) => c.rkey === rkey && c.visibility === visibility);
+  const from = board.rkey;
+  const fromVisibility = board.visibility;
+  const selected = [...board.selected];
+  if (!board.canvas || !from || !entry || rkey === from || !selected.length) return false;
+  // Not from a canvas that can't save: the moved nodes would end up in both.
+  await ensureSaved();
+  // A rename from its card still being written would be lost under this write.
+  await renames.get(rkey);
+  if (board.rkey !== from || !board.canvas) return false;
+  const { moved } = takeOut($state.snapshot(board.canvas) as CanvasRecord, selected);
+  if (!moved.nodes.length) return false;
+  const ctx = requireSession();
+  const store = storage[entry.visibility];
+  let written: CanvasRecord | null = null;
+  for (let tries = 0; !written; tries++) {
+    if (tries > 3) throw new Error('That canvas kept changing while things were being moved. Try again.');
+    const res = await store.get(ctx, rkey);
+    const base = fromRecord(res.value);
+    // Saved before membership was stored: keep where things sit as what holds them, as opening it would.
+    if (!base.explicitMembership) adoptByPosition(base.nodes);
+    const record = toRecord({ ...base, ...putInto(base, moved) });
+    try {
+      await store.put(ctx, rkey, record, res.cid ?? undefined);
+      written = fromRecord(record);
+    } catch (err) {
+      // Changed elsewhere since it was read: read it again and put them beside what's there now.
+      if (!(err instanceof XrpcError && err.error === 'InvalidSwap')) throw err;
+    }
+  }
+  entry.nodeCount = written.nodes.length;
+  entry.updatedAt = written.updatedAt;
+  previews.set(rkey, { state: 'ok', preview: previewOf(written) });
+  // Take out exactly what was written, so nothing ends up in both or in neither.
+  const gone = new Set(moved.nodes.map((n) => n.id));
+  if (board.rkey === from && board.canvas) {
+    const { rest } = removed($state.snapshot(board.canvas) as CanvasRecord, gone);
+    edgeHooks.removed(board.canvas.edges.filter((e) => gone.has(e.from) !== gone.has(e.to)));
+    replaceContents(rest.nodes, rest.edges);
+    board.selected = [];
+    await ensureSaved();
+  } else {
+    // Moved on to another canvas meanwhile (it was saved on the way out): take them out of the stored one.
+    const src = storage[fromVisibility];
+    const res = await src.get(ctx, from);
+    const before = fromRecord(res.value);
+    await src.put(ctx, from, toRecord({ ...before, ...removed(before, gone).rest }), res.cid ?? undefined);
+  }
+  return true;
+}
+
+/** A canvas without these nodes and their connections; anything they held is let go. */
+function removed(canvas: Pick<CanvasRecord, 'nodes' | 'edges'>, gone: Set<string>) {
+  const nodes = canvas.nodes
+    .filter((n) => !gone.has(n.id))
+    .map((n) => {
+      if (!n.parent || !gone.has(n.parent)) return n;
+      const out = { ...n };
+      delete out.parent;
+      return out;
+    });
+  return { rest: { nodes, edges: canvas.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to)) } };
 }
 
 /** Whether a node is a card for another canvas. */

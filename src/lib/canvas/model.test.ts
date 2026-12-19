@@ -11,6 +11,9 @@ import {
   canvasRef,
   CANVAS_REF,
   liftOut,
+  MOVE_GAP,
+  putInto,
+  takeOut,
   group,
   groupBounds,
   GROUP,
@@ -439,5 +442,64 @@ describe('resolved attached notes', () => {
     const stored = toRecord(c);
     expect(stored.nodes[0].notes).toEqual([{ key: 'n1', text: 'done', resolved: true }, { key: 'n2', text: 'open' }]);
     expect(fromRecord(JSON.parse(JSON.stringify(stored))).nodes[0].notes).toEqual([{ id: 'n1', text: 'done', resolved: true }, { id: 'n2', text: 'open' }]);
+  });
+});
+
+describe('takeOut and putInto', () => {
+  const source = (): Pick<CanvasRecord, 'nodes' | 'edges'> => ({
+    nodes: [
+      { id: 'g', x: 100, y: 100, w: 500, h: 400, parent: 'outer', content: group('Ideas') },
+      { id: 'a', x: 110, y: 160, w: 100, h: 100, parent: 'g', content: note('a') },
+      { id: 'b', x: 300, y: 160, w: 100, h: 100, parent: 'g', content: note('b') },
+      { id: 'outer', x: 0, y: 0, w: 900, h: 900, content: group('Outer') },
+      { id: 'x', x: 800, y: 0, w: 100, h: 100, content: note('x') },
+    ],
+    edges: [
+      { id: 'e1', from: 'a', to: 'b' },
+      { id: 'e2', from: 'x', to: 'a' },
+      { id: 'e3', from: 'outer', to: 'x' },
+    ],
+  });
+
+  it('takes a group with its members and the edges among them, and drops crossing ones', () => {
+    const { moved, rest } = takeOut(source(), ['g']);
+    expect(moved.nodes.map((n) => n.id)).toEqual(['g', 'a', 'b']);
+    expect(moved.nodes[0].parent).toBeUndefined();
+    expect(moved.nodes[1].parent).toBe('g');
+    expect(moved.edges.map((e) => e.id)).toEqual(['e1']);
+    expect(rest.nodes.map((n) => n.id)).toEqual(['outer', 'x']);
+    expect(rest.edges.map((e) => e.id)).toEqual(['e3']);
+  });
+
+  it('keeps positions on an empty canvas', () => {
+    const { moved } = takeOut(source(), ['g']);
+    const out = putInto({ nodes: [], edges: [] }, moved);
+    expect(out.nodes.map((n) => [n.id, n.x, n.y])).toEqual([
+      ['g', 100, 100],
+      ['a', 110, 160],
+      ['b', 300, 160],
+    ]);
+  });
+
+  it('places them to the right of what is there, tops lined up, with fresh ids where taken', () => {
+    const { moved } = takeOut(source(), ['g']);
+    const target = {
+      nodes: [
+        { id: 'a', x: -50, y: 40, w: 200, h: 100, content: note('other a') },
+        { id: 'z', x: 300, y: 500, w: 100, h: 100, content: note('z') },
+      ],
+      edges: [{ id: 'e1', from: 'a', to: 'z' }],
+    };
+    let n = 0;
+    const out = putInto(target, moved, () => `new${++n}`);
+    expect(out.nodes.slice(0, 2)).toEqual(target.nodes);
+    const [g, a, b] = out.nodes.slice(2);
+    expect([g.id, a.id, b.id]).toEqual(['g', 'new1', 'b']);
+    expect(g.x).toBe(400 + MOVE_GAP);
+    expect(g.y).toBe(40);
+    expect(a.x - g.x).toBe(10);
+    expect(a.parent).toBe('g');
+    const e = out.edges[1];
+    expect(e).toMatchObject({ id: 'new2', from: 'new1', to: 'b' });
   });
 });

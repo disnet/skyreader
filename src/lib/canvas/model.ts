@@ -536,3 +536,74 @@ export function liftOut(
     outer: { nodes: [...canvas.nodes.filter((n) => !moving.has(n.id)), placed], edges: outerEdges },
   };
 }
+
+/** Room left between what's already on a canvas and what's moved onto it. */
+export const MOVE_GAP = 80;
+
+/**
+ * Take the selection (with everything in its groups) out of a canvas, to put
+ * on another one. Connections between moved nodes go with them; ones that
+ * cross between what moves and what stays can't, and are dropped.
+ */
+export function takeOut(
+  canvas: Pick<CanvasRecord, 'nodes' | 'edges'>,
+  ids: Iterable<string>,
+): { moved: { nodes: CanvasNode[]; edges: CanvasEdge[] }; rest: { nodes: CanvasNode[]; edges: CanvasEdge[] } } {
+  const moving = withMembers(ids, canvas.nodes);
+  const nodes = canvas.nodes
+    .filter((n) => moving.has(n.id))
+    .map((n) => {
+      const out = { ...n, content: { ...n.content } };
+      if (out.parent && !moving.has(out.parent)) delete out.parent;
+      return out;
+    });
+  return {
+    moved: { nodes, edges: canvas.edges.filter((e) => moving.has(e.from) && moving.has(e.to)).map((e) => ({ ...e })) },
+    rest: {
+      nodes: canvas.nodes.filter((n) => !moving.has(n.id)),
+      edges: canvas.edges.filter((e) => !moving.has(e.from) && !moving.has(e.to)),
+    },
+  };
+}
+
+/**
+ * Put nodes taken out of one canvas onto another: to the right of what's
+ * there already, tops lined up, or where they were if it's empty. Any id the
+ * canvas already uses is given a fresh one.
+ */
+export function putInto(
+  target: Pick<CanvasRecord, 'nodes' | 'edges'>,
+  moved: { nodes: CanvasNode[]; edges: CanvasEdge[] },
+  makeId: () => string = newId,
+): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
+  if (!moved.nodes.length) return { nodes: target.nodes, edges: target.edges };
+  let dx = 0;
+  let dy = 0;
+  if (target.nodes.length) {
+    const right = Math.max(...target.nodes.map((n) => n.x + n.w));
+    const top = Math.min(...target.nodes.map((n) => n.y));
+    dx = right + MOVE_GAP - Math.min(...moved.nodes.map((n) => n.x));
+    dy = top - Math.min(...moved.nodes.map((n) => n.y));
+  }
+  const taken = new Set(target.nodes.map((n) => n.id));
+  const ids = new Map<string, string>();
+  for (const n of moved.nodes) {
+    let id = n.id;
+    while (taken.has(id)) id = makeId();
+    taken.add(id);
+    ids.set(n.id, id);
+  }
+  const edgeIds = new Set(target.edges.map((e) => e.id));
+  const nodes = moved.nodes.map((n) => {
+    const out: CanvasNode = { ...n, id: ids.get(n.id)!, x: n.x + dx, y: n.y + dy };
+    if (n.parent) out.parent = ids.get(n.parent) ?? n.parent;
+    return out;
+  });
+  const edges = moved.edges.map((e) => {
+    let id = e.id;
+    while (edgeIds.has(id)) id = makeId();
+    edgeIds.add(id);
+    return { ...e, id, from: ids.get(e.from) ?? e.from, to: ids.get(e.to) ?? e.to };
+  });
+  return { nodes: [...target.nodes, ...nodes], edges: [...target.edges, ...edges] };
+}

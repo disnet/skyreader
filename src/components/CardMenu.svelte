@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { ATTACHED_MAX, openNotes, CANVAS_REF, GROUP, isFrame, NOTE, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { ATTACHED_MAX, openNotes, CANVAS_REF, GROUP, isFrame, NOTE, withMembers, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import { enterCanvas } from '../lib/canvas/nested.svelte';
-  import { attachNote, board, bringToFront, dragGroup, findNode, removeNodes, sendToBack, setNotesOpen, updateNode } from '../lib/canvas/store.svelte';
-  import { canTidy, focusCanvas, makeCanvas, makeGroup, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
+  import { attachNote, board, type CanvasListing, bringToFront, dragGroup, findNode, removeNodes, sendToBack, setNotesOpen, updateNode } from '../lib/canvas/store.svelte';
+  import { canTidy, focusCanvas, makeCanvas, makeGroup, moveToCanvas, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { COLORS, SWATCH } from '../lib/canvas/colors';
   import { presetKind } from '../lib/canvas/presets.svelte';
@@ -58,6 +58,44 @@
     return [...cards].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   });
 
+  /** The canvases the selection can move to: not this one, nor one a card being moved opens (it would hold itself). */
+  const targets = $derived.by(() => {
+    const nodes = board.canvas?.nodes ?? [];
+    const moving = withMembers(board.selected, nodes);
+    const opens = new Set(nodes.filter((n) => moving.has(n.id) && n.content.$type === CANVAS_REF).map((n) => (n.content as { rkey: string }).rkey));
+    return board.list.filter((c) => c.rkey !== board.rkey && !opens.has(c.rkey));
+  });
+  /** Split into the canvases with a card on this one, and the rest. */
+  const inside = $derived.by(() => {
+    const here = new Set((board.canvas?.nodes ?? []).flatMap((n) => (n.content.$type === CANVAS_REF ? [n.content.rkey] : [])));
+    return targets.filter((c) => here.has(c.rkey));
+  });
+  const others = $derived(targets.filter((c) => !inside.includes(c)));
+
+  // "Move to canvas" opens a submenu beside the menu: on the right, or on the left if there's no room.
+  let subOpen = $state(false);
+  let subEl: HTMLDivElement | undefined = $state();
+  let subHost: HTMLDivElement | undefined = $state();
+  let subW = $state(0);
+  let subH = $state(0);
+  const subLeft = $derived(left + w + subW + 8 > (el?.parentElement?.clientWidth ?? Infinity));
+  /** Moved up from the item it opens beside, to stay inside the canvas at the bottom. */
+  const subShift = $derived.by(() => {
+    const room = el?.parentElement?.clientHeight ?? Infinity;
+    const at = top + (subOpen && subHost ? subHost.offsetTop : 0) - 6;
+    return Math.min(0, room - 8 - (at + subH));
+  });
+
+  function openSub(focusFirst: boolean) {
+    subOpen = true;
+    if (focusFirst) queueMicrotask(() => subEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+  }
+
+  function closeSub() {
+    subOpen = false;
+    subHost?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }
+
   /** Close, and if the keys were with the menu, give them back to the canvas. */
   function close() {
     if (el?.contains(document.activeElement)) focusCanvas();
@@ -89,19 +127,41 @@
 
   function onKey(e: KeyboardEvent) {
     e.stopPropagation();
-    if (e.key === 'Escape') {
+    const inSub = !!subEl?.contains(document.activeElement);
+    if (e.key === 'Escape' || (inSub && e.key === 'ArrowLeft')) {
       e.preventDefault();
-      close();
+      if (inSub) closeSub();
+      else close();
+      return;
+    }
+    if (e.key === 'ArrowRight' && !inSub && subHost?.contains(document.activeElement)) {
+      e.preventDefault();
+      openSub(true);
       return;
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const items = [...el!.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+    const items = [...el!.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')].filter((x) => !!subEl?.contains(x) === inSub);
     const i = items.indexOf(document.activeElement as HTMLElement);
     const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
     items[next]?.focus();
   }
 </script>
+
+{#snippet target(c: CanvasListing)}
+  {@const { rkey, visibility } = c}
+  {@const goesPublic = visibility === 'public' && board.visibility === 'private'}
+  <button
+    role="menuitem"
+    class="menu-item"
+    title={goesPublic ? `${c.name}: public, anyone can read what you move there` : c.name}
+    onclick={run(() => moveToCanvas(rkey, visibility))}
+  >
+    <span class="vis" title={visibility}><Icon name={visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+    <span class="grow name">{c.name}</span>
+    {#if goesPublic}<span class="pub">Public</span>{/if}
+  </button>
+{/snippet}
 
 <svelte:window
   onpointerdowncapture={(e) => {
@@ -237,9 +297,59 @@
       <Icon name="tidy" size={15} /><span class="grow">Tidy up</span><kbd>T</kbd>
     </button>
   {/if}
-  <button role="menuitem" class="menu-item" onclick={run(makeCanvas)}>
-    <Icon name="canvas" size={15} /><span class="grow">{isGroup ? 'Make into a canvas' : 'Move into a new canvas'}</span>
-  </button>
+  <div
+    class="sub-host"
+    role="none"
+    bind:this={subHost}
+    onpointerenter={(e) => {
+      if (e.pointerType === 'mouse') openSub(false);
+    }}
+    onpointerleave={(e) => {
+      // Not while the keys are in it: closing would drop them on the page.
+      if (e.pointerType === 'mouse' && !subEl?.contains(document.activeElement)) subOpen = false;
+    }}
+  >
+    <button
+      role="menuitem"
+      class="menu-item"
+      class:open={subOpen}
+      aria-haspopup="menu"
+      aria-expanded={subOpen}
+      onclick={(e) => openSub(e.detail === 0)}
+    >
+      <Icon name="canvas" size={15} /><span class="grow">Move to canvas</span><span class="more"><Icon name="chevron" size={13} /></span>
+    </button>
+    {#if subOpen}
+      <div
+        class="menu submenu"
+        class:flip={subLeft}
+        role="menu"
+        aria-label="Move to canvas"
+        data-scrollable
+        bind:this={subEl}
+        bind:clientWidth={subW}
+        bind:clientHeight={subH}
+        style:top="{subShift - 6}px"
+      >
+        <button role="menuitem" class="menu-item" onclick={run(makeCanvas)}>
+          <Icon name="plus" size={15} /><span class="grow">New canvas</span>
+        </button>
+        {#if targets.length}
+          <div class="menu-sep"></div>
+          <div class="scroll">
+            {#if inside.length}
+              <div class="menu-label">Inside this canvas</div>
+              {#each inside as c (c.visibility + c.rkey)}{@render target(c)}{/each}
+            {/if}
+            {#if others.length}
+              {#if inside.length}<div class="menu-label">Other canvases</div>{/if}
+              {#each others as c (c.visibility + c.rkey)}{@render target(c)}{/each}
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   {#if !isGroup}
     <div class="menu-sep"></div>
@@ -276,6 +386,56 @@
   }
   .grow {
     flex: 1;
+  }
+  .sub-host {
+    position: relative;
+  }
+  .menu-item.open {
+    background: var(--hover);
+  }
+  .more {
+    display: flex;
+    color: var(--muted);
+    transform: rotate(-90deg);
+  }
+  .submenu {
+    left: calc(100% + 10px);
+    min-width: 200px;
+    max-width: 280px;
+  }
+  .submenu.flip {
+    left: auto;
+    right: calc(100% + 10px);
+  }
+  /* Bridges the gap to the item it opens from, so the pointer can cross without closing it. */
+  .submenu::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -12px;
+    width: 12px;
+  }
+  .submenu.flip::before {
+    left: auto;
+    right: -12px;
+  }
+  .submenu .scroll {
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .submenu .vis {
+    display: flex;
+    color: var(--muted);
+  }
+  .submenu .pub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .submenu .name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .menu-item kbd {
     margin-left: 12px;
