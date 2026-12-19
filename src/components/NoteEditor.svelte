@@ -1,14 +1,16 @@
 <script lang="ts">
   /**
    * A note's Markdown, edited as formatted text (ProseMirror). Markdown
-   * shortcuts format as you type; `@` mentions a card on the canvas or
-   * something from your library. The text is saved as Markdown.
+   * shortcuts format as you type; `@` mentions a card on the canvas,
+   * something from your library, or a person (the canvas's members first).
+   * The text is saved as Markdown.
    */
   import { onMount } from 'svelte';
   import type { EditorView } from 'prosemirror-view';
   import Icon from './Icon.svelte';
   import type { MentionQuery } from '../lib/notes/editor';
-  import { mentionCandidates, type MentionCandidate } from '../lib/notes/mentions';
+  import { mentionCandidates, SECTION_NAME, type MentionCandidate } from '../lib/notes/mentions';
+  import { searchPeople } from '../lib/notes/people.svelte';
   import { ensureSearchable } from '../lib/libraryItems';
   import { findNode } from '../lib/canvas/store.svelte';
   import { openMention } from '../lib/notes/mentions';
@@ -104,6 +106,7 @@
           query = q;
           if (q && v) {
             ensureSearchable();
+            searchPeople(q.query);
             const c = v.coordsAtPos(q.from);
             at = { left: c.left, top: c.top, bottom: c.bottom };
           }
@@ -213,13 +216,16 @@
   <div
     class="mention-picker"
     role="listbox"
-    aria-label="Mention a card"
+    aria-label="Mention a card or person"
     style:left="{Math.min(at.left, window.innerWidth - 330)}px"
     style:top={below ? `${at.bottom + 4}px` : undefined}
     style:bottom={below ? undefined : `${window.innerHeight - at.top + 4}px`}
     {@attach portal}
   >
     {#each options as c, i (c.key)}
+      {#if c.section !== options[i - 1]?.section && (c.section !== 'cards' || i > 0)}
+        <div class="section" role="presentation">{SECTION_NAME[c.section]}</div>
+      {/if}
       <button
         class="opt"
         class:on={i === active}
@@ -229,9 +235,17 @@
         onmouseenter={() => (active = i)}
         onclick={() => choose(c)}
       >
-        <Icon name={c.icon} size={14} />
+        {#if c.avatar}
+          <img class="avatar" src={c.avatar} alt="" draggable="false" />
+        {:else}
+          <Icon name={c.icon} size={14} />
+        {/if}
         <span class="t">{c.title}</span>
-        <span class="where">{c.onCanvas ? 'On canvas' : 'Library'}</span>
+        {#if c.section !== 'cards'}
+          {#if c.sub && c.sub !== c.title}<span class="where handle">{c.sub}</span>{/if}
+        {:else}
+          <span class="where">{c.onCanvas ? 'On canvas' : 'Library'}</span>
+        {/if}
       </button>
     {/each}
   </div>
@@ -272,6 +286,30 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+  .section {
+    padding: 6px 8px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .section:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  .avatar {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .handle {
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .opt.on {
     background: color-mix(in srgb, var(--accent) 14%, transparent);

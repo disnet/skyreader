@@ -3,6 +3,8 @@
   import Icon from './Icon.svelte';
   import { auth, connectSharing, signOut } from '../lib/atproto/auth.svelte';
   import SharePanel from './SharePanel.svelte';
+  import NotificationsPanel from './NotificationsPanel.svelte';
+  import { unreadCount } from '../lib/notifications.svelte';
   import { sharedAuthority } from '../lib/canvas/storage';
   import { parseSpaceRecordUri } from '../lib/atproto/uri';
   import {
@@ -28,7 +30,8 @@
   let failedAvatar = $state<string | null>(null);
   const avatar = $derived(me?.avatar && me.avatar !== failedAvatar ? me.avatar : null);
   const onAvatarError = () => (failedAvatar = me?.avatar ?? null);
-  let open = $state<'canvases' | 'visibility' | null>(null);
+  let open = $state<'canvases' | 'visibility' | 'notifications' | null>(null);
+  const unread = $derived(unreadCount());
   let confirmDelete = $state(false);
   let confirmPublic = $state(false);
   let confirmShare = $state(false);
@@ -309,6 +312,24 @@
   <button class="icon-btn" onclick={openSearch} title="Search this canvas and your library (/ or {isMac ? '⌘' : 'Ctrl'} K)" aria-label="Search">
     <Icon name="search" size={16} />
   </button>
+  <span class="bell-wrap">
+    <button
+      class="icon-btn bell"
+      class:on={open === 'notifications'}
+      aria-expanded={open === 'notifications'}
+      aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'}
+      title="Notifications: where people @mentioned you"
+      onclick={() => toggle('notifications')}
+    >
+      <Icon name="bell" size={16} />
+      {#if unread}<span class="badge">{unread > 9 ? '9+' : unread}</span>{/if}
+    </button>
+    {#if open === 'notifications'}
+      <div class="menu notifications" role="dialog" aria-label="Notifications">
+        <NotificationsPanel onclose={() => (open = null)} />
+      </div>
+    {/if}
+  </span>
 
   {#if open === 'canvases'}
     <div class="menu canvases" role="menu">
@@ -582,9 +603,37 @@
     color: var(--danger);
     padding: 4px 9px 6px;
   }
-  .vis-wrap {
+  .vis-wrap,
+  .bell-wrap {
     position: relative;
     display: inline-flex;
+  }
+  .bell {
+    position: relative;
+  }
+  .badge {
+    position: absolute;
+    top: 2px;
+    right: 1px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--danger);
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--paper);
+  }
+  .notifications {
+    width: 340px;
+    max-width: calc(100vw - 24px);
+    top: calc(100% + 10px);
+    left: auto;
+    right: -4px;
+    padding: 4px;
   }
   .visibility {
     width: 320px;

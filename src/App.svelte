@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Canvas from './components/Canvas.svelte';
   import Controls from './components/Controls.svelte';
   import ImportPanel from './components/ImportPanel.svelte';
@@ -12,6 +12,7 @@
   import { askedForSharing, clearPendingLink, markAskedForSharing, pendingLink, takeLinkFromAddress } from './lib/canvas/join';
   import { onShortcut } from './lib/shortcuts.svelte';
   import { ui } from './lib/ui.svelte';
+  import { watchNotifications } from './lib/notifications.svelte';
 
   let loadError = $state<string | null>(null);
 
@@ -38,6 +39,13 @@
         loadError = err instanceof Error ? err.message : String(err);
       });
     }
+  });
+
+  // Mentions of you are looked for once your canvases are listed (the shared ones are read for them).
+  $effect(() => {
+    const state = auth.current;
+    const did = state.status === 'signedIn' && board.listLoaded ? state.did : null;
+    untrack(() => watchNotifications(did));
   });
 
   /** Open what a shared-canvas link pointed at (asking for the grant first, once), or else the last canvas. */

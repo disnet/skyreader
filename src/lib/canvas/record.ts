@@ -48,6 +48,7 @@ import {
   type StoredPatch,
 } from './model';
 import { CANVAS_COLLECTION } from '../nsid';
+import { layerMentions } from '../notes/people';
 
 type StampGroup = keyof Stamps;
 type Fields = Record<string, unknown>;
@@ -156,7 +157,7 @@ export function toRecord(canvas: CanvasRecord, now = new Date(), prev?: unknown,
   const lastName = base ? base.name.trim() || 'Untitled canvas' : before?.name;
   const nameAt = !before ? undefined : name === lastName ? before.nameAt : clock;
 
-  return {
+  const out: StoredCanvasRecord = {
     $type: CANVAS_COLLECTION,
     name,
     ...(nameAt !== undefined ? { nameAt } : {}),
@@ -170,6 +171,9 @@ export function toRecord(canvas: CanvasRecord, now = new Date(), prev?: unknown,
     explicitMembership: true,
     ...(canvas.home ? { home: canvas.home } : {}),
   };
+  // Who the text mentions, so they can find out (the backlink index reads this list, not the Markdown).
+  const mentions = layerMentions(out);
+  return mentions.length ? { ...out, mentions } : out;
 }
 
 /**

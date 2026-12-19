@@ -32,7 +32,7 @@ import {
 } from './model';
 import { fromRecord, mergeLayers, toRecord } from './record';
 import { sharedAuthority, storage, type Visibility } from './storage';
-import { createSharedSpace, getOwnLayer, listMembers, listWriters, putOwnLayer, readLayerOf, type Ctx, type Writer } from './shared';
+import { createSharedSpace, getOwnLayer, listMembers, listWriters, membersIn, putOwnLayer, readLayerOf, type Ctx, type Writer } from './shared';
 
 export type { Visibility };
 
@@ -75,6 +75,8 @@ export const board = $state<{
   selected: string[];
   /** The canvases above this one, outermost first, when it was opened from a card on them. */
   trail: Crumb[];
+  /** On a shared canvas: everyone else in it (DIDs), as last heard, for mentioning them. */
+  members: string[];
 }>({
   list: [],
   listLoaded: false,
@@ -88,7 +90,14 @@ export const board = $state<{
   error: null,
   selected: [],
   trail: [],
+  members: [],
 });
+
+/**
+ * Told whenever other members' layers of the open shared canvas are read, so
+ * what they wrote there (mentions of you) is noticed without reading it again.
+ */
+export const sharedHooks: { layers: (authority: string, rkey: string, layers: Map<string, unknown>, partial: boolean) => void } = { layers: () => {} };
 
 /**
  * Told when a canvas is closed, with what it held last, so a card for it can
@@ -336,6 +345,8 @@ interface Following {
   members?: string[];
   /** Shown when the canvas opens: whose changes couldn't be read. */
   warning?: string | null;
+  /** Everyone else in it, as last heard (board.members while it's open). */
+  people?: string[];
 }
 
 const unreadable = (err: unknown) => `Couldn’t read the other members’ changes: ${err instanceof Error ? err.message : err}`;
@@ -357,10 +368,21 @@ const SWEEP_EVERY = 4;
 function following(f: Following | null) {
   follow = f;
   board.syncWarning = f?.warning ?? null;
+  board.members = f?.people ?? [];
   clearTimeout(pollTimer);
   if (!f) return;
   f.lastChange ??= Date.now();
+  sharedHooks.layers(f.authority, f.rkey, f.others, !!f.warning);
   schedulePoll(f);
+}
+
+/** Note who else is in the open shared canvas: everyone whose layer is read, and the owner. */
+function notePeople(f: Following, writers: Writer[]) {
+  const self = requireSession().did;
+  const people = [...new Set([f.authority, ...writers.map((w) => w.did)])].filter((d) => d !== self);
+  if (JSON.stringify(people) === JSON.stringify(f.people)) return;
+  f.people = people;
+  if (follow === f) board.members = people;
 }
 
 function schedulePoll(f: Following) {
@@ -405,11 +427,14 @@ async function loadShared(rkey: string) {
   if (!authority) throw new Error('That shared canvas isn’t known here. Open it from its link again.');
   const f: Following = { rkey, authority, revs: new Map(), others: new Map() };
   try {
-    const { failed } = await readOthers(f, await writersOf(ctx, f));
+    const writers = await writersOf(ctx, f);
+    notePeople(f, writers);
+    const { failed } = await readOthers(f, writers);
     f.warning = failed ? someUnreadable(failed) : null;
   } catch (err) {
     console.warn('could not read other members', err);
     f.warning = unreadable(err);
+    notePeople(f, []);
   }
   let own = await getOwnLayer(ctx, authority, rkey);
   if (!own) {
@@ -456,12 +481,6 @@ async function writersOf(ctx: Ctx, f: Following): Promise<Writer[]> {
     ...writers.filter((w) => w.did === ctx.did || members.has(w.did)),
     ...[...members].filter((d) => !listed.has(d) && d !== ctx.did).map((did) => ({ did, rev: '' })),
   ];
-}
-
-/** The member list an owner's layer publishes, if it does. */
-function membersIn(layer: unknown): string[] | null {
-  const m = (layer as { members?: unknown } | null)?.members;
-  return Array.isArray(m) ? m.filter((d): d is string => typeof d === 'string' && d.startsWith('did:')) : null;
 }
 
 /** As the owner: keep the member list in your layer up to date, saving if it changed. */
@@ -537,10 +556,13 @@ async function pollOnce() {
   if (!f || polling || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
   polling = true;
   try {
-    const { changed, failed } = await readOthers(f, await writersOf(requireSession(), f));
+    const writers = await writersOf(requireSession(), f);
+    notePeople(f, writers);
+    const { changed, failed } = await readOthers(f, writers);
     if (follow !== f) return;
     board.syncWarning = failed ? someUnreadable(failed) : null;
     if (changed) {
+      sharedHooks.layers(f.authority, f.rkey, f.others, failed > 0);
       f.lastChange = Date.now();
       remoteWaiting = true;
       applyRemote();

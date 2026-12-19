@@ -14,7 +14,7 @@ import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
 import { noteSchema as s, parseNote, serializeNote } from './markdown';
 import { editorViews } from './refocus';
-import { iconElement, mentionIcon } from './mentions';
+import { mentionBadge } from './mentions';
 
 /** `**x**`, `*x*`, `` `x` ``, `~~x~~` typed: the text gets the mark and the markers go. */
 function markRule(re: RegExp, type: MarkType) {
@@ -320,7 +320,7 @@ export function createNoteEditor(place: HTMLElement, o: NoteEditorOptions): Edit
         const dom = document.createElement('span');
         dom.className = 'mention';
         dom.dataset.mention = node.attrs.href;
-        dom.append(iconElement(mentionIcon(node.attrs.href)), node.attrs.label || 'card');
+        dom.append(mentionBadge(node.attrs.href), node.attrs.label || 'card');
         return { dom };
       },
     },

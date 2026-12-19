@@ -259,3 +259,34 @@ export async function readLayerOf(ctx: Ctx, authority: string, rkey: string, mem
   }
   return res.records.find((r) => r.rkey === rkey && r.value)?.value ?? null;
 }
+
+/** The member list an owner's layer publishes, if it does. */
+export function membersIn(layer: unknown): string[] | null {
+  const m = (layer as { members?: unknown } | null)?.members;
+  return Array.isArray(m) ? m.filter((d): d is string => typeof d === 'string' && d.startsWith('did:')) : null;
+}
+
+/**
+ * Every other member's layer of a shared canvas that isn't open, by DID, for
+ * a look at what they wrote (mentions of you). Layers that can't be read are
+ * left out. The owner reads their member list; anyone else goes by who has
+ * written and the list the owner's layer publishes.
+ */
+export async function readOtherLayers(ctx: Ctx, authority: string, rkey: string): Promise<{ layers: Map<string, unknown>; partial: boolean }> {
+  const owner = authority === ctx.did;
+  const dids = new Set<string>(owner ? (await listMembers(ctx, rkey)).map((m) => m.did) : (await listWriters(ctx, authority, rkey)).map((w) => w.did));
+  if (!owner) dids.add(authority);
+  dids.delete(ctx.did);
+  const out = new Map<string, unknown>();
+  let partial = false;
+  const read = async (did: string) => {
+    const value = await readLayerOf(ctx, authority, rkey, did).catch(() => {
+      partial = true;
+      return null;
+    });
+    if (value) out.set(did, value);
+  };
+  await Promise.all([...dids].map(read));
+  if (!owner) await Promise.all((membersIn(out.get(authority)) ?? []).filter((d) => !dids.has(d) && d !== ctx.did).map(read));
+  return { layers: out, partial };
+}

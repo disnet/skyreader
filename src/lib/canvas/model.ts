@@ -158,6 +158,8 @@ export interface StoredCanvasRecord {
   updatedAt?: string;
   explicitMembership?: boolean;
   home?: string;
+  /** Accounts this layer's text mentions (notes/people.ts). */
+  mentions?: string[];
 }
 
 export const NOTE = `${NS}.canvas#note` as const;

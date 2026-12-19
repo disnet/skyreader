@@ -115,6 +115,8 @@ export async function listPublicRecords<T = Record<string, unknown>>(
 export interface Profile {
   did: string;
   handle: string;
+  /** Display name, when they have one. */
+  name?: string;
   avatar?: string;
 }
 
@@ -128,8 +130,8 @@ export function profileOf(did: string): Promise<Profile> {
       try {
         const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`);
         if (!res.ok) return { did, handle: did };
-        const p = (await res.json()) as { handle: string; avatar?: string };
-        return { did, handle: p.handle, ...(p.avatar ? { avatar: p.avatar } : {}) };
+        const p = (await res.json()) as { handle: string; displayName?: string; avatar?: string };
+        return { did, handle: p.handle, ...(p.displayName?.trim() ? { name: p.displayName.trim() } : {}), ...(p.avatar ? { avatar: p.avatar } : {}) };
       } catch {
         return { did, handle: did };
       }
@@ -152,8 +154,13 @@ export async function searchActors(query: string, limit = 6, signal?: AbortSigna
       { signal },
     );
     if (!res.ok) return [];
-    const { actors } = (await res.json()) as { actors?: { did: string; handle: string; avatar?: string }[] };
-    return (actors ?? []).map((a) => ({ did: a.did, handle: a.handle, ...(a.avatar ? { avatar: a.avatar } : {}) }));
+    const { actors } = (await res.json()) as { actors?: { did: string; handle: string; displayName?: string; avatar?: string }[] };
+    return (actors ?? []).map((a) => {
+      const p: Profile = { did: a.did, handle: a.handle, ...(a.displayName?.trim() ? { name: a.displayName.trim() } : {}), ...(a.avatar ? { avatar: a.avatar } : {}) };
+      // Seen here first: later lookups of the same account needn't ask again.
+      if (!profileCache.has(a.did)) profileCache.set(a.did, Promise.resolve(p));
+      return p;
+    });
   } catch {
     return [];
   }

@@ -229,6 +229,20 @@ kbd {
   vertical-align: -0.08em;
   opacity: 0.75;
 }
+/* A person's chip is short: it doesn't break between their picture and name. */
+.md .mention:has(> .mention-avatar, > .mention-icon.person) {
+  white-space: nowrap;
+}
+/* A person, by their picture. */
+.md .mention-avatar {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.25em;
+  border-radius: 50%;
+  object-fit: cover;
+  vertical-align: -0.18em;
+}
 
 /* The note editor (ProseMirror): the same look as the note's view. */
 .ProseMirror {
