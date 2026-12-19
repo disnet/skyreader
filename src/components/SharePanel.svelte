@@ -7,7 +7,7 @@
   import Icon from './Icon.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
   import { profileOf, resolveHandle, type Profile } from '../lib/atproto/identity';
-  import { board } from '../lib/canvas/store.svelte';
+  import { board, pollShared } from '../lib/canvas/store.svelte';
   import { sharedAuthority } from '../lib/canvas/storage';
   import { addMembers, listMembers, removeMembers } from '../lib/canvas/shared';
   import { sharedLink } from '../lib/canvas/join';
@@ -57,6 +57,7 @@
       const did = await resolveHandle(h);
       if (did === me.did) throw new Error('That’s you.');
       await addMembers(me, rkey, [did]);
+      void pollShared(); // publishes the new member list to the others
       const p = await profileOf(did);
       members = [...(members ?? []).filter((m) => m.did !== did), p];
       handle = '';
@@ -73,6 +74,7 @@
     error = null;
     try {
       await removeMembers(me, rkey, [did]);
+      void pollShared();
       members = (members ?? []).filter((m) => m.did !== did);
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);

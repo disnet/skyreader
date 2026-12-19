@@ -330,6 +330,10 @@ interface Following {
   others: Map<string, unknown>;
   /** Polls so far, for the occasional full re-read. */
   polls?: number;
+  /** When another member's change last came in (or the canvas opened), for polling faster while people are at work. */
+  lastChange?: number;
+  /** The owner's member list as last published in their layer (only the owner keeps this). */
+  members?: string[];
   /** Shown when the canvas opens: whose changes couldn't be read. */
   warning?: string | null;
 }
@@ -338,9 +342,13 @@ const unreadable = (err: unknown) => `Couldn’t read the other members’ chang
 const someUnreadable = (n: number) => `Couldn’t read ${n === 1 ? 'one member’s' : `${n} members’`} changes. Trying again shortly.`;
 
 let follow: Following | null = null;
-let pollTimer: ReturnType<typeof setInterval> | undefined;
-/** How often other members' changes are looked for while a shared canvas is open. */
-export const POLL_MS = 15_000;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+/** How often other members' changes are looked for: often while someone else is working, less when it's quiet or hidden. */
+export const POLL_ACTIVE_MS = 3_000;
+export const POLL_QUIET_MS = 15_000;
+const POLL_HIDDEN_MS = 30_000;
+/** How long after the last change from someone else polling stays fast. */
+const ACTIVE_FOR_MS = 2 * 60_000;
 /** Up to this many members, every poll re-reads every layer. */
 const SWEEP_ALL = 6;
 /** With more, every layer is re-read once in this many polls. */
@@ -349,8 +357,34 @@ const SWEEP_EVERY = 4;
 function following(f: Following | null) {
   follow = f;
   board.syncWarning = f?.warning ?? null;
-  clearInterval(pollTimer);
-  if (f) pollTimer = setInterval(() => void pollShared(), POLL_MS);
+  clearTimeout(pollTimer);
+  if (!f) return;
+  f.lastChange ??= Date.now();
+  schedulePoll(f);
+}
+
+function schedulePoll(f: Following) {
+  clearTimeout(pollTimer);
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const active = Date.now() - (f.lastChange ?? 0) < ACTIVE_FOR_MS;
+  pollTimer = setTimeout(
+    async () => {
+      if (follow !== f) return;
+      await pollShared();
+      if (follow === f) schedulePoll(f);
+    },
+    hidden ? POLL_HIDDEN_MS : active ? POLL_ACTIVE_MS : POLL_QUIET_MS,
+  );
+}
+
+// Coming back to the tab: look straight away.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && follow) {
+      const f = follow;
+      void pollShared().then(() => follow === f && schedulePoll(f));
+    }
+  });
 }
 
 /** Every layer, the owner's first: yours as `own`, everyone else's as last read. */
@@ -383,6 +417,8 @@ async function loadShared(rkey: string) {
     const value = toRecord(emptyCanvas(seen.name || 'Shared canvas'));
     own = { value, cid: await putOwnLayer(ctx, authority, rkey, value) };
   }
+  // What your layer already publishes, so an unchanged member list isn't written again.
+  if (authority === ctx.did) f.members = membersIn(own.value) ?? undefined;
   const canvas = mergeLayers(layersOf(f, own.value, ctx.did), ctx.did);
   return { value: own.value, cid: own.cid, shared: { canvas, state: f } };
 }
@@ -394,15 +430,55 @@ async function loadShared(rkey: string) {
  */
 async function writersOf(ctx: Ctx, f: Following): Promise<Writer[]> {
   const writers = await listWriters(ctx, f.authority, f.rkey);
-  if (ctx.did !== f.authority) return writers;
+  const listed = new Set(writers.map((w) => w.did));
+  if (ctx.did !== f.authority) {
+    // Only the owner can list members; they publish the list in their layer (publishMembers), so members
+    // find each other even when listWriters hasn't heard of someone.
+    // On opening, the owner's layer hasn't been read yet: read it first for its list (kept, so it isn't read twice).
+    let ownerLayer = f.others.get(f.authority);
+    if (!f.others.has(f.authority)) {
+      ownerLayer = await readLayerOf(ctx, f.authority, f.rkey, f.authority).catch(() => null);
+      const rev = writers.find((w) => w.did === f.authority)?.rev;
+      if (ownerLayer && rev) {
+        f.others.set(f.authority, ownerLayer);
+        f.revs.set(f.authority, rev);
+      }
+    }
+    // Added to, not filtered by: the list only changes when the owner's app next polls.
+    const published = membersIn(ownerLayer) ?? [];
+    return [...writers, ...published.filter((d) => !listed.has(d) && d !== ctx.did && d !== f.authority).map((did) => ({ did, rev: '' }))];
+  }
   // A failure here fails the poll, keeping the layers already read.
   const members = new Set((await listMembers(ctx, f.rkey)).map((m) => m.did));
-  const listed = new Set(writers.map((w) => w.did));
+  publishMembers(f, [...members].filter((d) => d !== ctx.did).sort());
   return [
     // Someone removed whose repo listWriters still lists isn't read.
     ...writers.filter((w) => w.did === ctx.did || members.has(w.did)),
     ...[...members].filter((d) => !listed.has(d) && d !== ctx.did).map((did) => ({ did, rev: '' })),
   ];
+}
+
+/** The member list an owner's layer publishes, if it does. */
+function membersIn(layer: unknown): string[] | null {
+  const m = (layer as { members?: unknown } | null)?.members;
+  return Array.isArray(m) ? m.filter((d): d is string => typeof d === 'string' && d.startsWith('did:')) : null;
+}
+
+/** As the owner: keep the member list in your layer up to date, saving if it changed. */
+function publishMembers(f: Following, members: string[]) {
+  if (follow !== f || JSON.stringify(f.members) === JSON.stringify(members)) return;
+  f.members = members;
+  if (board.status === 'conflict') return;
+  board.status = 'dirty';
+  clearTimeout(timer);
+  timer = setTimeout(() => void save(), 800);
+}
+
+/** Your layer as it goes out: on a shared canvas you own, with the member list for the others. */
+function withMemberList<T extends object>(record: T, visibility: Visibility): T {
+  const f = follow;
+  if (visibility !== 'shared' || !f?.members || f.rkey !== board.rkey || f.authority !== requireSession().did) return record;
+  return { ...record, members: f.members };
 }
 
 /**
@@ -446,7 +522,17 @@ let polling = false;
 let remoteWaiting = false;
 
 /** Look for other members' changes to the open shared canvas, and merge them in. */
-export async function pollShared() {
+let polled: Promise<void> = Promise.resolve();
+/** Resolves once any poll under way has finished (for tests). */
+export const pollSettled = () => polled;
+
+export function pollShared(): Promise<void> {
+  if (polling) return polled;
+  polled = pollOnce();
+  return polled;
+}
+
+async function pollOnce() {
   const f = follow;
   if (!f || polling || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
   polling = true;
@@ -455,6 +541,7 @@ export async function pollShared() {
     if (follow !== f) return;
     board.syncWarning = failed ? someUnreadable(failed) : null;
     if (changed) {
+      f.lastChange = Date.now();
       remoteWaiting = true;
       applyRemote();
     }
@@ -549,7 +636,7 @@ async function save() {
   const rkey = board.rkey;
   const visibility = board.visibility;
   const snapshot = $state.snapshot(board.canvas) as CanvasRecord;
-  const record = outgoing(snapshot);
+  const record = withMemberList(outgoing(snapshot), visibility);
   board.status = 'saving';
   inflight = (async () => {
     try {

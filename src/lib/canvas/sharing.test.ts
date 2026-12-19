@@ -398,6 +398,53 @@ describe('working together', () => {
     expect(store.board.canvas!.nodes.map((n) => n.id)).toEqual(['tim1', 'alex1']);
   });
 
+  it('lets members find each other through the list the owner publishes', async () => {
+    const rkey = await bothIn();
+    await shared.addMembers({ session: current, did: TIM }, rkey, [SAM]);
+    as(SAM);
+    await store.openShared(TIM, rkey);
+    editAs(SAM, TIM, rkey, (c) => c.nodes.push({ id: 'sam1', x: 0, y: 300, w: 200, h: 100, content: note('from Sam') }));
+    await store.flushSave();
+    world.unheard.add(SAM);
+    // Tim's app publishes who the members are in his layer.
+    as(TIM);
+    await store.openCanvas(rkey, 'shared');
+    await store.pollShared();
+    await store.flushSave();
+    const tims = world.spaces.get(shared.sharedSpace(TIM, rkey))!.layers.get(TIM)!.value as { members?: string[] };
+    expect(tims.members).toEqual([ALEX, SAM]);
+    // Alex never hears of Sam from listWriters, but reads Sam's layer anyway.
+    as(ALEX);
+    await store.openCanvas(rkey, 'shared');
+    expect(store.board.canvas!.nodes.map((n) => n.id)).toContain('sam1');
+  });
+
+  it('polls quickly while someone else is working, and slows down when it’s quiet', async () => {
+    const rkey = await bothIn();
+    // Signing runs on WebCrypto, outside the fake clock: wait for each poll to finish.
+    const after = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      await store.pollSettled();
+    };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await store.openCanvas(rkey, 'shared');
+      const polls = () => world.calls.filter((c) => c.endsWith('listWriters')).length;
+      const pollsOver = async (ms: number) => {
+        const before = polls();
+        for (let t = 0; t < ms; t += 1000) await after(1000);
+        return polls() - before;
+      };
+      editAs(ALEX, TIM, rkey, (c) => (c.name = 'Quick'));
+      expect(await pollsOver(30_000)).toBeGreaterThanOrEqual(8); // every 3s just after a change
+      expect(store.board.canvas!.name).toBe('Quick');
+      await pollsOver(3 * 60_000);
+      expect(await pollsOver(60_000)).toBeLessThanOrEqual(5); // every 15s once it's quiet
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('picks up a member’s change even when the owner’s PDS hasn’t heard of it yet', async () => {
     const rkey = await bothIn();
     const s = world.spaces.get(shared.sharedSpace(TIM, rkey))!;
