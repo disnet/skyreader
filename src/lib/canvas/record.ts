@@ -48,6 +48,7 @@ import {
   type StoredPatch,
 } from './model';
 import { CANVAS_COLLECTION } from '../nsid';
+import { editText, LOCAL_CLIENT, mergedText, readBytes, storedBytes } from './noteText';
 import { layerMentions } from '../notes/people';
 
 type StampGroup = keyof Stamps;
@@ -60,11 +61,11 @@ const GROUPS: Record<PatchKind, Partial<Record<StampGroup, string[]>>> = {
   comment: { content: ['text'], resolved: ['resolved'] },
 };
 
-/** What a member may change on an item in someone else's layer. A comment's words are its author's alone. */
+/** What a member may change on an item in someone else's layer: anything but where it lives. */
 const PATCHABLE: Record<PatchKind, StampGroup[]> = {
   node: ['place', 'size', 'color', 'content', 'removed'],
   edge: ['meaning', 'route', 'removed'],
-  comment: ['resolved', 'removed'],
+  comment: ['content', 'resolved', 'removed'],
 };
 
 const STAMP_GROUPS: StampGroup[] = ['place', 'size', 'color', 'content', 'meaning', 'route', 'resolved', 'removed'];
@@ -83,7 +84,13 @@ export const MAX_SKEW = 10 * 60 * 1000;
  * without it, nothing is patched on other members' items. Leave both out for
  * a new canvas.
  */
-export function toRecord(canvas: CanvasRecord, now = new Date(), prev?: unknown, base?: CanvasRecord): StoredCanvasRecord {
+export function toRecord(
+  canvas: CanvasRecord,
+  now = new Date(),
+  prev?: unknown,
+  base?: CanvasRecord,
+  opts: { texts?: boolean; clientID?: number } = {},
+): StoredCanvasRecord {
   const before = prev === undefined ? undefined : readLayer(prev);
   // After anything this layer stamped before, so a clock that went back still moves forward,
   // but never past what readers accept: one bad clock mustn't keep this layer in the future.
@@ -152,6 +159,15 @@ export function toRecord(canvas: CanvasRecord, now = new Date(), prev?: unknown,
 
   const patches = base ? repatch(canvas, base, before?.patches ?? [], parents, live, clock) : (before?.patches ?? []);
 
+  const texts = writeTexts(
+    canvas,
+    before,
+    base,
+    opts.texts || !!before?.texts.size,
+    opts.clientID ?? LOCAL_CLIENT,
+    new Set([...nodes.map((n) => n.key), ...comments.map((c) => textKey('comment', c.key))]),
+  );
+
   const notesOpen = canvas.nodes.filter((n) => n.notesOpen && storedNotes(n.notes).length).map((n) => n.id);
   const name = canvas.name.trim() || 'Untitled canvas';
   const lastName = base ? base.name.trim() || 'Untitled canvas' : before?.name;
@@ -165,6 +181,7 @@ export function toRecord(canvas: CanvasRecord, now = new Date(), prev?: unknown,
     edges,
     ...(comments.length ? { comments } : {}),
     ...(patches.length ? { patches } : {}),
+    ...(texts.length ? { texts } : {}),
     ...(notesOpen.length ? { view: { notesOpen } } : {}),
     createdAt: canvas.createdAt,
     updatedAt: now.toISOString(),
@@ -175,6 +192,55 @@ export function toRecord(canvas: CanvasRecord, now = new Date(), prev?: unknown,
   const mentions = layerMentions(out);
   return mentions.length ? { ...out, mentions } : out;
 }
+
+/**
+ * This layer's Yjs updates for note text (noteText.ts), on a shared canvas:
+ * each note whose words changed since the last merge (or last write) gets
+ * the change added to this layer's update for it. Updates for notes this
+ * canvas doesn't show now are kept as they were.
+ */
+function writeTexts(
+  canvas: CanvasRecord,
+  before: Layer | undefined,
+  base: CanvasRecord | undefined,
+  enabled: boolean,
+  clientID: number,
+  kept: Set<string>,
+): { target: string; of?: 'comment'; update: { $bytes: string } }[] {
+  if (!enabled) return [];
+  // Notes by their key, comments as `c:` + theirs (textKey).
+  const out = new Map(before?.texts ?? []);
+  const was = new Map<string, string>();
+  for (const n of before?.nodes ?? []) if (n.content.$type === NOTE) was.set(n.key, n.content.text);
+  for (const c of before?.comments ?? []) was.set(textKey('comment', c.key), c.text);
+  for (const n of base?.nodes ?? []) {
+    if (n.content.$type === NOTE) was.set(n.id, n.content.text);
+    for (const a of n.notes ?? []) was.set(textKey('comment', a.id), a.text);
+  }
+  const edit = (key: string, text: string) => {
+    const then = was.get(key);
+    // Unchanged since it was last merged or written: nothing new to add.
+    if (then === text) return;
+    const next = editText(key, text, [canvas.texts?.[key]], out.get(key), then, clientID);
+    if (next) out.set(key, next);
+    else out.delete(key);
+  };
+  for (const n of canvas.nodes) {
+    if (n.content.$type === NOTE) edit(n.id, n.content.text);
+    for (const a of n.notes ?? []) edit(textKey('comment', a.id), a.text);
+  }
+  // Kept for items this write doesn't show (another member's, in a layer not read now), but
+  // not for your own you took off.
+  const mine = new Set([...(before?.nodes.map((n) => n.key) ?? []), ...(before?.comments.map((c) => textKey('comment', c.key)) ?? [])]);
+  return [...out]
+    .filter(([key]) => !mine.has(key) || kept.has(key))
+    .map(([key, update]) =>
+      key.startsWith('c:') ? { target: key.slice(2), of: 'comment' as const, update: storedBytes(update) } : { target: key, update: storedBytes(update) },
+    );
+}
+
+/** Where a note's or comment's text edits are kept in a layer's `texts`. */
+const textKey = (of: 'node' | 'comment', key: string) => (of === 'comment' ? `c:${key}` : key);
 
 /**
  * This layer's patches after an edit: for each item of someone else's that is
@@ -331,6 +397,8 @@ export interface Layer {
   patches: StoredPatch[];
   /** Nodes whose comments this layer's author has open. */
   notesOpen: string[];
+  /** This layer's Yjs update for each note it has typed in (noteText.ts). */
+  texts: Map<string, Uint8Array>;
 }
 
 /** Read a record off the PDS defensively: anything malformed is dropped, not fatal. */
@@ -382,6 +450,14 @@ export function readLayer(value: unknown): Layer {
       patches.push(p);
     }
   }
+  const texts = new Map<string, Uint8Array>();
+  for (const x of Array.isArray(v.texts) ? v.texts : []) {
+    const t = (x ?? {}) as Fields;
+    const update = readBytes(t.update);
+    if (typeof t.target !== 'string' || !update) continue;
+    const key = textKey(t.of === 'comment' ? 'comment' : 'node', t.target);
+    if (!texts.has(key)) texts.set(key, update);
+  }
   return {
     name: typeof v.name === 'string' ? v.name : 'Untitled canvas',
     ...(stamp(v.nameAt) !== undefined ? { nameAt: stamp(v.nameAt) } : {}),
@@ -395,6 +471,7 @@ export function readLayer(value: unknown): Layer {
     comments,
     patches,
     notesOpen,
+    texts,
   };
 }
 
@@ -489,6 +566,9 @@ function readPatch(x: unknown): StoredPatch | null {
       setGroup(p, GROUPS.edge[g]!, fields);
     } else if (g === 'resolved') {
       if (o.resolved === true) p.resolved = true;
+    } else if (g === 'content') {
+      if (typeof o.text !== 'string') continue;
+      p.text = [...o.text].slice(0, ATTACHED_TEXT_MAX).join('');
     }
     p.stamps[g] = s;
   }
@@ -622,10 +702,24 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
   const unknown = mine?.unknown ?? [];
 
   const nodes: CanvasNode[] = [];
-  for (const { did, v, removed } of items.node.values()) {
+  const textBy = new Map<string, string>();
+  for (const { did, v, removed, win } of items.node.values()) {
     if (removed) continue;
+    textBy.set(v.key, win.content?.[1] ?? did);
     const { key, stamps: _s, ...rest } = v;
     nodes.push({ ...(rest as Omit<StoredNode, 'key' | 'stamps'>), id: key, ...by(did) });
+  }
+  // A note's words: every layer's Yjs edits together (noteText.ts), as long as whoever changed
+  // the text last wrote edits too. Otherwise (an older build, or a note too big for them) the
+  // plain text, last writer wins, is newer; the next edit here carries it into the edits.
+  const texts: Record<string, Uint8Array> = {};
+  for (const n of nodes) {
+    if (n.content.$type !== NOTE) continue;
+    const m = mergedText(layers.map((l) => l.layer.texts.get(n.id)).filter((u): u is Uint8Array => !!u));
+    if (!m) continue;
+    texts[n.id] = m.state;
+    const last = layers.find((l) => l.did === textBy.get(n.id));
+    if (last?.layer.texts.has(n.id)) n.content = { ...n.content, text: m.text };
   }
   const ids = new Set([...nodes.map((n) => n.id), ...unknown.map((n) => n.key)]);
   for (const n of nodes) if (n.parent && !ids.has(n.parent)) delete n.parent;
@@ -640,10 +734,19 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
   }
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  for (const { did, v, removed } of items.comment.values()) {
+  for (const { did, v, removed, win } of items.comment.values()) {
     const n = byId.get(v.target);
     if (removed || !n) continue;
-    const a: AttachedNote = { id: v.key, text: v.text, ...(v.resolved ? { resolved: true } : {}), ...by(did) };
+    // Its words as notes' are: everyone's edits together, when the last change came with them.
+    let text = v.text;
+    const key = textKey('comment', v.key);
+    const m = mergedText(layers.map((l) => l.layer.texts.get(key)).filter((u): u is Uint8Array => !!u));
+    if (m) {
+      texts[key] = m.state;
+      const last = layers.find((l) => l.did === (win.content?.[1] ?? did));
+      if (last?.layer.texts.has(key)) text = m.text;
+    }
+    const a: AttachedNote = { id: v.key, text, ...(v.resolved ? { resolved: true } : {}), ...by(did) };
     (n.notes ??= []).push(a);
   }
   const open = new Set(mine?.notesOpen ?? []);
@@ -672,5 +775,6 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
     explicitMembership: owner?.explicitMembership ?? true,
     ...(owner?.home ? { home: owner.home } : {}),
     ...(unknown.length ? { unknown } : {}),
+    ...(Object.keys(texts).length ? { texts } : {}),
   };
 }

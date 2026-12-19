@@ -139,7 +139,8 @@ function wrote(value: unknown, canvas: CanvasRecord) {
 
 /** The open canvas as it goes to the PDS. */
 function outgoing(snapshot: CanvasRecord): ReturnType<typeof toRecord> {
-  return toRecord(snapshot, new Date(), written?.value, written?.canvas);
+  // Note text merges character by character only where several people type (noteText.ts).
+  return toRecord(snapshot, new Date(), written?.value, written?.canvas, { texts: board.visibility === 'shared' });
 }
 
 /** Where a new canvas goes: private, unless this session can't use your space. */
@@ -603,7 +604,7 @@ function applyRemote() {
   if (!f || !board.canvas || board.rkey !== f.rkey || !written) return;
   const self = requireSession().did;
   const snapshot = $state.snapshot(board.canvas) as CanvasRecord;
-  const own = toRecord(snapshot, new Date(), written.value, written.canvas);
+  const own = toRecord(snapshot, new Date(), written.value, written.canvas, { texts: true });
   const merged = mergeLayers(layersOf(f, own, self), self);
   const same = (c: CanvasRecord) => JSON.stringify([c.name, c.nodes, c.edges]);
   if (same(merged) === same(snapshot)) return;
@@ -995,8 +996,7 @@ export function attachNote(hostId: string, index?: number): string | null {
 
 export function updateAttachedNote(hostId: string, noteId: string, text: string) {
   const a = findNode(hostId)?.notes?.find((x) => x.id === noteId);
-  // Another member's words are theirs alone (record.ts).
-  if (!a || a.by || a.text === text) return;
+  if (!a || a.text === text) return;
   a.text = text;
   touch();
 }

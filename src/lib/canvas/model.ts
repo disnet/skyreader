@@ -103,6 +103,8 @@ export interface CanvasRecord {
    * exactly as stored so saving doesn't erase them. They aren't drawn.
    */
   unknown?: StoredNode[];
+  /** Each note's merged Yjs state, where members have typed in it on a shared canvas (noteText.ts). Not stored as is. */
+  texts?: Record<string, Uint8Array>;
 }
 
 /**
@@ -144,6 +146,8 @@ export type StoredPatch = Partial<Omit<StoredNode, 'key' | 'stamps'>> &
     stamps: Stamps;
     removed?: boolean;
     resolved?: boolean;
+    /** A comment's words, changed by someone other than its author. */
+    text?: string;
   };
 export interface StoredCanvasRecord {
   $type: typeof CANVAS_COLLECTION;
@@ -158,6 +162,7 @@ export interface StoredCanvasRecord {
   updatedAt?: string;
   explicitMembership?: boolean;
   home?: string;
+  texts?: { target: string; of?: 'comment'; update: { $bytes: string } }[];
   /** Accounts this layer's text mentions (notes/people.ts). */
   mentions?: string[];
 }

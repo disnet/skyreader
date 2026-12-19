@@ -185,7 +185,7 @@ describe('merging layers', () => {
     expect(back.edges.map((e) => e.id)).toEqual(['e']);
   });
 
-  it('lets anyone resolve a comment, but only its author change the words', () => {
+  it('lets anyone resolve a comment or change its words', () => {
     const owner = save({ ...emptyCanvas('t', T0), nodes: [box('a', { notes: [{ id: 'c1', text: 'mine' }] })] }, T0);
     const alex = save(emptyCanvas('t', T0), T0);
     const base = view(owner, alex, ALEX);
@@ -194,7 +194,7 @@ describe('merging layers', () => {
     edited.nodes[0].notes![0].resolved = true;
     edited.nodes[0].notes![0].text = 'rewritten';
     const alex2 = save(edited, at(10), alex, base);
-    expect(view(owner, alex2, OWNER).nodes[0].notes).toEqual([{ id: 'c1', text: 'mine', resolved: true }]);
+    expect(view(owner, alex2, OWNER).nodes[0].notes).toEqual([{ id: 'c1', text: 'rewritten', resolved: true }]);
   });
 
   it('puts your comment on someone else’s card in your own layer', () => {

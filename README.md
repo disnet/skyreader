@@ -42,6 +42,7 @@ The record is shaped to be one member's *layer* of a canvas, so the same lexicon
 
 - Each member's nodes, connections and comments live in their own layer. Their changes to someone else's items go in their `patches`.
 - Fields are merged in groups: a node's place, size, colour and content; a connection's meaning and route; a comment's resolved flag; and whether an item was removed. Each group comes from whichever layer stamped it last (`stamps`, in ms), with ties going to the later DID.
+- Note text on a shared canvas also merges character by character: each layer keeps its own Yjs edits per note (`texts`), and a note's text is everyone's edits applied together, so two people typing in one note both keep their words (`src/lib/canvas/noteText.ts`). `text` is still written beside them for older builds. Comments work the same way: anyone can edit one, and concurrent edits merge.
 - Stamps are worked out when saving, by comparing with what was last written, so only groups that changed get a new one.
 - Which comments are shown open (`view.notesOpen`) is per viewer and isn't merged.
 

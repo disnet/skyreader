@@ -9,7 +9,7 @@
       "record": {
         "type": "object",
         "required": ["name", "nodes", "edges", "createdAt"],
-        "properties": { "name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 }, "nameAt": { "type": "integer", "minimum": 0, "description": "When this layer last renamed the canvas, in milliseconds since the Unix epoch. Across layers the latest name wins. Absent on layers that never renamed it." }, "nodes": { "type": "array", "maxLength": 2000, "items": { "type": "ref", "ref": "#node" } }, "edges": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#edge" } }, "comments": { "type": "array", "maxLength": 100000, "items": { "type": "ref", "ref": "#comment" }, "description": "Comments this layer's author clipped to nodes, their own or anyone's." }, "patches": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#patch" }, "description": "This layer's author's changes to nodes, connections and comments that other members made." }, "view": { "type": "ref", "ref": "#view" }, "createdAt": { "type": "string", "format": "datetime" }, "explicitMembership": { "type": "boolean", "description": "True when group membership is what nodes' `parent` says. Absent on canvases saved before that, where a node belonged to the frame its centre sat in." }, "updatedAt": { "type": "string", "format": "datetime" }, "members": { "type": "array", "maxLength": 1000, "items": { "type": "string", "format": "did" }, "description": "On a shared canvas, written only in the owner's layer: the other members, so every member knows whose layers to read. Only the owner can list the space's members." }, "mentions": { "type": "array", "maxLength": 1000, "items": { "type": "string", "format": "did" }, "description": "Accounts this layer's text mentions (links to at://{did} in notes, comments and connection notes), so a mentioned account can find the canvas through a backlink index." }, "home": { "type": "string", "maxLength": 64, "description": "Record key of the canvas this one was made inside, if any. A canvas lives in its home: taking its last card off there deletes it, while cards for it on other canvases are only references. In a shared canvas only the owner's removal deletes it; anyone else's only drops the card." } }
+        "properties": { "name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 }, "nameAt": { "type": "integer", "minimum": 0, "description": "When this layer last renamed the canvas, in milliseconds since the Unix epoch. Across layers the latest name wins. Absent on layers that never renamed it." }, "nodes": { "type": "array", "maxLength": 2000, "items": { "type": "ref", "ref": "#node" } }, "edges": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#edge" } }, "comments": { "type": "array", "maxLength": 100000, "items": { "type": "ref", "ref": "#comment" }, "description": "Comments this layer's author clipped to nodes, their own or anyone's." }, "patches": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#patch" }, "description": "This layer's author's changes to nodes, connections and comments that other members made." }, "texts": { "type": "array", "maxLength": 2000, "items": { "type": "ref", "ref": "#textEdits" }, "description": "On a shared canvas: this layer's author's edits to note text, as Yjs updates, so edits by several members to the same note merge instead of one replacing the other." }, "view": { "type": "ref", "ref": "#view" }, "createdAt": { "type": "string", "format": "datetime" }, "explicitMembership": { "type": "boolean", "description": "True when group membership is what nodes' `parent` says. Absent on canvases saved before that, where a node belonged to the frame its centre sat in." }, "updatedAt": { "type": "string", "format": "datetime" }, "members": { "type": "array", "maxLength": 1000, "items": { "type": "string", "format": "did" }, "description": "On a shared canvas, written only in the owner's layer: the other members, so every member knows whose layers to read. Only the owner can list the space's members." }, "mentions": { "type": "array", "maxLength": 1000, "items": { "type": "string", "format": "did" }, "description": "Accounts this layer's text mentions (links to at://{did} in notes, comments and connection notes), so a mentioned account can find the canvas through a backlink index." }, "home": { "type": "string", "maxLength": 64, "description": "Record key of the canvas this one was made inside, if any. A canvas lives in its home: taking its last card off there deletes it, while cards for it on other canvases are only references. In a shared canvas only the owner's removal deletes it; anyone else's only drops the card." } }
       }
     },
     "node": {
@@ -33,7 +33,7 @@
     },
     "comment": {
       "type": "object",
-      "description": "A note clipped to a node, written by this layer's author. It has no position of its own and goes wherever the node goes. Only its author edits the text; anyone can resolve it.",
+      "description": "A note clipped to a node, written by this layer's author. It has no position of its own and goes wherever the node goes. Anyone can edit its text (other members through their patches) or resolve it.",
       "required": ["key", "target", "text"],
       "properties": {
         "key": { "type": "string", "maxLength": 64, "description": "Unique within the canvas." },
@@ -43,9 +43,19 @@
         "stamps": { "type": "ref", "ref": "#stamps" }
       }
     },
+    "textEdits": {
+      "type": "object",
+      "description": "Everything this layer's author has done to one note's (or comment's) text: a Yjs update (v1 encoding) for a Y.Text named `t`. A note's text is every layer's update for it applied together; text that predates them is inserted once under a client id derived from the note key and that text, so members who seed it independently agree. The note's `text` is still written beside it.",
+      "required": ["target", "update"],
+      "properties": {
+        "target": { "type": "string", "maxLength": 64, "description": "The key of the note node, or of the comment when `of` is comment." },
+        "of": { "type": "string", "maxLength": 32, "knownValues": ["node", "comment"], "description": "What `target` names. A note node when absent." },
+        "update": { "type": "bytes", "maxLength": 20000 }
+      }
+    },
     "patch": {
       "type": "object",
-      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble), route (shape, bend, bendAlong), removed. Comment groups: resolved, removed.",
+      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble), route (shape, bend, bendAlong), removed. Comment groups: content (text), resolved, removed.",
       "required": ["target", "of", "stamps"],
       "properties": {
         "target": { "type": "string", "maxLength": 64, "description": "The key of the node, connection or comment changed." },
@@ -72,7 +82,8 @@
         "shape": { "type": "string", "maxLength": 32, "knownValues": ["curved", "straight"], "description": "How the line is drawn. Curved when absent." },
         "bend": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "Where the middle of a curved line is pulled to, in canvas units from the midpoint of the line between the two cards' centres: square to that line, positive to the right going from `from` to `to` on screen (y down)." },
         "bendAlong": { "type": "integer", "minimum": -2000, "maximum": 2000, "description": "The same point's offset along that line, positive toward `to`." },
-        "resolved": { "type": "boolean" }
+        "resolved": { "type": "boolean" },
+        "text": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000, "description": "A comment's words." }
       }
     },
     "stamps": {

@@ -204,7 +204,7 @@ function editAs(did: string, authority: string, rkey: string, change: (c: Canvas
   const next = JSON.parse(JSON.stringify(base)) as CanvasRecord;
   change(next);
   const prev = s.layers.get(did)?.value;
-  s.layers.set(did, { value: JSON.parse(JSON.stringify(record.toRecord(next, when, prev, base))), rev: ++world.rev });
+  s.layers.set(did, { value: JSON.parse(JSON.stringify(record.toRecord(next, when, prev, base, { texts: true, clientID: 1000 + world.rev }))), rev: ++world.rev });
 }
 
 async function shareTimsCanvas() {
@@ -398,6 +398,20 @@ describe('working together', () => {
     expect(store.board.canvas!.nodes.map((n) => n.id)).toEqual(['tim1', 'alex1']);
   });
 
+  it('merges two people typing in the same note at once', async () => {
+    const rkey = await bothIn();
+    // Tim types (not saved yet) while Alex types in the same note.
+    store.updateNode('tim1', { content: note('from Tim, edited') });
+    editAs(ALEX, TIM, rkey, (c) => (c.nodes[0].content = note('Hi from Tim')));
+    await store.pollShared();
+    await store.flushSave();
+    const text = (c: CanvasRecord | null) => (c!.nodes[0].content as { text: string }).text;
+    expect(text(store.board.canvas)).toBe('Hi from Tim, edited');
+    as(ALEX);
+    await store.openCanvas(rkey, 'shared');
+    expect(text(store.board.canvas)).toBe('Hi from Tim, edited');
+  });
+
   it('lets members find each other through the list the owner publishes', async () => {
     const rkey = await bothIn();
     await shared.addMembers({ session: current, did: TIM }, rkey, [SAM]);
@@ -455,12 +469,19 @@ describe('working together', () => {
     expect(store.board.canvas!.name).toBe('Better plans');
   });
 
-  it('won’t let you change another member’s note text', async () => {
+  it('lets anyone edit a comment, merging two people’s edits to it', async () => {
     const rkey = await bothIn();
     editAs(ALEX, TIM, rkey, (c) => (c.nodes[0].notes = [{ id: 'n1', text: 'Alex says' }]));
     await store.pollShared();
-    store.updateAttachedNote('tim1', 'n1', 'rewritten');
-    expect(store.board.canvas!.nodes[0].notes).toEqual([{ id: 'n1', text: 'Alex says', by: ALEX }]);
+    // Tim edits Alex's comment (not saved yet) while Alex edits it too.
+    store.updateAttachedNote('tim1', 'n1', 'Alex says hi');
+    editAs(ALEX, TIM, rkey, (c) => (c.nodes[0].notes![0].text = 'Alex says:'));
+    await store.pollShared();
+    await store.flushSave();
+    expect(store.board.canvas!.nodes[0].notes).toEqual([{ id: 'n1', text: 'Alex says: hi', by: ALEX }]);
+    as(ALEX);
+    await store.openCanvas(rkey, 'shared');
+    expect(store.board.canvas!.nodes[0].notes).toEqual([{ id: 'n1', text: 'Alex says: hi' }]);
   });
 
   it('leaving takes your layer out; deleting as the owner removes the space', async () => {

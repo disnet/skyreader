@@ -320,7 +320,7 @@
             ><Icon name="check" size={12} /></button
           >
         {/if}
-        {#if ui.editingNote === a.id && !a.by}
+        {#if ui.editingNote === a.id}
           <NoteEditor
             class="att-edit"
             text={a.text}
@@ -340,10 +340,10 @@
             class="att-text md"
             role="button"
             tabindex="0"
-            title={a.by ? 'Written by another member' : 'Click to edit, or drag to move'}
+            title={a.by ? 'Click to edit' : 'Click to edit, or drag to move'}
             onpointerdown={(e) => {
               if (e.button === 0 && (e.target as Element).closest?.('a')) return e.stopPropagation();
-              // Someone else's: only its author edits or moves it.
+              // Someone else's: anyone edits it, but where it sits is its author's.
               if (a.by) return;
               onNoteDown(e, a.id);
             }}
@@ -354,10 +354,10 @@
               if (onLink && e.detail > 1) e.preventDefault();
               else if (link instanceof HTMLElement && link.dataset.mention) openMention(link.dataset.mention, node.id);
               if (dragged) dragged = false;
-              else if (!onLink && !a.by) ui.editingNote = a.id;
+              else if (!onLink) ui.editingNote = a.id;
             }}
             onkeydown={(e) => {
-              if (e.target === e.currentTarget && !a.by && (e.key === 'Enter' || e.key === ' ')) {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
                 ui.editingNote = a.id;
               }
