@@ -68,6 +68,18 @@ export function openPdf(url: string): Promise<Pdf> {
   return hit;
 }
 
+/** Most pixels in one page's bitmap: under iOS Safari's per-canvas limit (16.7M). */
+const MAX_PIXELS = 16_000_000;
+
+/**
+ * How many device pixels wide to draw a page `cssWidth` layout pixels wide:
+ * big enough to be sharp, never so big a phone runs out of canvas memory.
+ */
+export function bitmapWidth(cssWidth: number, density: number, aspect: number): number {
+  const most = Math.min(4096, Math.floor(Math.sqrt(MAX_PIXELS / Math.max(aspect, 0.01))));
+  return Math.min(most, Math.max(1, Math.round(cssWidth * density)));
+}
+
 /**
  * Draw page `n` (from 1) into a canvas `cssWidth` layout pixels wide, sharp at
  * `density` device pixels per layout pixel. Returns a cancel function.
@@ -78,8 +90,7 @@ export function drawPage(pdf: Pdf, n: number, canvas: HTMLCanvasElement, cssWidt
   pdf.doc.getPage(n).then((page) => {
     if (cancelled) return;
     const base = page.getViewport({ scale: 1 });
-    // Big enough to be sharp, never so big a phone runs out of canvas memory.
-    const width = Math.min(4096, Math.max(1, Math.round(cssWidth * density)));
+    const width = bitmapWidth(cssWidth, density, base.height / base.width);
     const viewport = page.getViewport({ scale: width / base.width });
     // Draw off to the side and swap in, so a redraw at a new size doesn't flash white.
     const off = document.createElement('canvas');

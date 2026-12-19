@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { cardOffset, closeReader, drawPage, drawText, exitPdf, openPdf, READER_MARGIN, reader, type Pdf } from '../lib/pdf/pdf.svelte';
-  import { view } from '../lib/canvas/view.svelte';
+  import { bitmapWidth, cardOffset, closeReader, drawPage, drawText, exitPdf, openPdf, READER_MARGIN, reader, type Pdf } from '../lib/pdf/pdf.svelte';
+  import { flushSync } from 'svelte';
+  import { view, wheelZoomFactor } from '../lib/canvas/view.svelte';
+  import Icon from './Icon.svelte';
   import { findNode } from '../lib/canvas/store.svelte';
   import { isRef } from '../lib/canvas/model';
   import { resolved } from '../lib/canvas/resolve.svelte';
@@ -12,7 +14,8 @@
   /**
    * A PDF's pages in a column over the canvas, opened from a page on its card
    * at the size the camera flew in to. Scroll to read on; Esc, a click beside
-   * the pages or pinching out goes back to the card.
+   * the pages or pinching out at the starting size goes back to the card.
+   * The zoom buttons, + and −, or pinching zoom the pages in the reader.
    */
   let { nodeId, url, page, width, passage }: { nodeId: string; url: string; page: number; width: number; passage?: string } = $props();
 
@@ -34,7 +37,12 @@
     };
   });
 
-  const pageHeight = $derived(pdf ? width * pdf.aspect : 0);
+  /** Zoom in the reader, from the size the pages opened at (1) up to MAX_SCALE. */
+  const MAX_SCALE = 4;
+  let scale = $state(1);
+  /** The pages' width now. They're redrawn sharp for it a beat after the zoom settles. */
+  const pageWidth = $derived(Math.round(width * scale));
+  const pageHeight = $derived(pdf ? pageWidth * pdf.aspect : 0);
   /** Top and bottom room, so the first and last pages can sit where a page sat when the camera flew in. */
   const padY = $derived(Math.max(READER_MARGIN, (view.height - pageHeight) / 2));
 
@@ -150,8 +158,46 @@
 
   function close() {
     if (closing) return;
+    // The camera takes over from the page at the size it opened at.
+    zoomTo(1);
     closing = true;
     void closeReader(current());
+  }
+
+  let column: HTMLDivElement | undefined = $state();
+  let lastZoom = 0;
+
+  /**
+   * Zoom the pages about a point on screen (the middle by default), keeping
+   * what's under it in place.
+   */
+  function zoomTo(next: number, at?: { x: number; y: number }) {
+    next = Math.min(MAX_SCALE, Math.max(1, next));
+    if (!scroller || !column || Math.abs(next - scale) < 1e-3) return;
+    lastZoom = performance.now();
+    pop = null;
+    const box = scroller.getBoundingClientRect();
+    const sx = (at?.x ?? box.left + box.width / 2) - box.left;
+    const sy = (at?.y ?? box.top + box.height / 2) - box.top;
+    const fx = (scroller.scrollLeft + sx - column.offsetLeft) / column.offsetWidth;
+    const fy = (scroller.scrollTop + sy - column.offsetTop) / column.offsetHeight;
+    scale = next;
+    // Laid out at the new size now, so the next wheel event starts from where this one left things.
+    flushSync();
+    scroller.scrollLeft = column.offsetLeft + fx * column.offsetWidth - sx;
+    scroller.scrollTop = column.offsetTop + fy * column.offsetHeight - sy;
+  }
+  const STEP = 1.25;
+
+  function onKey(e: KeyboardEvent) {
+    // The canvas's keys would act on cards out of sight.
+    e.stopPropagation();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '=' || e.key === '+') zoomTo(scale * STEP);
+    else if (e.key === '-') zoomTo(scale / STEP);
+    else if (e.key === '0') zoomTo(1);
+    else return;
+    e.preventDefault();
   }
 
   // A window resized under it would leave the pages out of step with the camera: go back to the grid.
@@ -173,14 +219,21 @@
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
-  /** The wheel stays here: it scrolls the pages, and pinching or Ctrl-scrolling out goes back to the card. */
+  /**
+   * The wheel stays here: it scrolls the pages, and pinching or ⌘/Ctrl-scrolling
+   * zooms them. Pinching out at the starting size goes back to the card, unless
+   * it's the tail of a pinch that just zoomed down to it.
+   */
   function wheel(el: HTMLElement) {
     const onWheel = (e: WheelEvent) => {
       e.stopPropagation();
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        if (e.deltaY > 4) close();
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      if (scale <= 1 && e.deltaY > 0) {
+        if (e.deltaY > 4 && performance.now() - lastZoom > 300) close();
+        return;
       }
+      zoomTo(scale * wheelZoomFactor(e), { x: e.clientX, y: e.clientY });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -196,28 +249,74 @@
       const canvas = el.querySelector('canvas');
       const text = el.querySelector<HTMLElement>('.textLayer');
       if (!p || !scroller || !canvas || !text) return;
+      const dpr = devicePixelRatio || 1;
       let cancel: (() => void) | null = null;
+      let near = false;
+      let drawnAt = 0;
+      let wait = 0;
+      let stopPage = () => {};
+      /** The text as pdf.js laid it out, at page width `w`: zooming scales these rather than laying it out again. */
+      let laid: { w: number; scale: number; left: number; top: number } | null = null;
+      const fitText = (w: number) => {
+        if (!laid) return;
+        const k = w / laid.w;
+        text.style.setProperty('--total-scale-factor', String(laid.scale * k));
+        text.style.left = `${laid.left * k}px`;
+        text.style.top = `${laid.top * k}px`;
+      };
+      const paint = () => {
+        stopPage();
+        drawnAt = bitmapWidth(pageWidth, dpr, p.aspect);
+        stopPage = drawPage(p, n, canvas, pageWidth, dpr);
+      };
+      const start = () => {
+        paint();
+        const w = pageWidth;
+        const stopText = drawText(p, n, text, w, w * p.aspect, () => {
+          laid = {
+            w,
+            scale: Number(text.style.getPropertyValue('--total-scale-factor')) || 1,
+            left: parseFloat(text.style.left) || 0,
+            top: parseFloat(text.style.top) || 0,
+          };
+          fitText(pageWidth);
+          textDrawn(n, text);
+        });
+        cancel = () => {
+          stopPage();
+          stopText();
+          laid = null;
+          textGone(n);
+        };
+      };
       const io = new IntersectionObserver(
         (entries) => {
-          const near = entries.some((e) => e.isIntersecting);
-          if (near && !cancel) {
-            const stopPage = drawPage(p, n, canvas, width, devicePixelRatio || 1);
-            const stopText = drawText(p, n, text, width, pageHeight, () => textDrawn(n, text));
-            cancel = () => {
-              stopPage();
-              stopText();
-              textGone(n);
-            };
-          } else if (!near && cancel) {
+          near = entries.some((e) => e.isIntersecting);
+          if (near && !cancel) start();
+          else if (!near && cancel) {
+            clearTimeout(wait);
             cancel();
             cancel = null;
+            drawnAt = 0;
             canvas.width = canvas.height = 0;
           }
         },
         { root: scroller, rootMargin: '150% 0px' },
       );
       io.observe(el);
+      // Zooming moves the text at once and stretches the picture, which is redrawn sharp once the zoom settles.
+      const stop = $effect.root(() => {
+        $effect(() => {
+          const w = pageWidth;
+          fitText(w);
+          clearTimeout(wait);
+          if (!near || !cancel || bitmapWidth(w, dpr, p.aspect) === drawnAt) return;
+          wait = window.setTimeout(paint, 200);
+        });
+      });
       return () => {
+        stop();
+        clearTimeout(wait);
         io.disconnect();
         cancel?.();
       };
@@ -251,7 +350,7 @@
   role="presentation"
   {@attach wheel}
   onpointerdown={(e) => e.stopPropagation()}
-  onkeydown={(e) => e.stopPropagation()}
+  onkeydown={onKey}
   ondblclick={(e) => e.stopPropagation()}
 >
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
@@ -269,7 +368,7 @@
   >
     {#if pdf}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="column" style:width="{width}px" style:gap="{GAP}px" data-node={nodeId} onclick={onPagesClick}>
+      <div class="column" bind:this={column} style:width="{pageWidth}px" style:gap="{GAP}px" data-node={nodeId} onclick={onPagesClick}>
         {#each { length: pdf.pages } as _, i (i)}
           <div class="page" style:height="{pageHeight}px" {@attach draw(i + 1)}>
             <canvas></canvas>
@@ -295,6 +394,12 @@
     </div>
   {/if}
   <button class="close" onclick={close}>Done</button>
+  <!-- Clicks here leave the keys with the pages, so they still scroll, and + and − stay the reader's. -->
+  <div class="island zoom-bar" role="toolbar" tabindex="-1" aria-label="Zoom" onmousedown={(e) => e.preventDefault()}>
+    <button class="icon-btn" onclick={() => zoomTo(scale / STEP)} disabled={scale <= 1} aria-label="Zoom out" title="Zoom out (−)"><Icon name="minus" size={16} /></button>
+    <button class="icon-btn pct" onclick={() => zoomTo(1)} title="Back to the page's size (0)">{Math.round(scale * 100)}%</button>
+    <button class="icon-btn" onclick={() => zoomTo(scale * STEP)} disabled={scale >= MAX_SCALE} aria-label="Zoom in" title="Zoom in (+)"><Icon name="plus" size={16} /></button>
+  </div>
 </div>
 
 <style>
@@ -312,9 +417,9 @@
   .reader {
     position: absolute;
     inset: 0;
-    overflow-y: auto;
+    overflow: auto;
     overscroll-behavior: contain;
-    touch-action: pan-y;
+    touch-action: pan-x pan-y;
     user-select: none;
     box-sizing: border-box;
     padding-left: var(--inset-left);
@@ -467,6 +572,25 @@
     background: none;
     color: var(--muted);
     cursor: pointer;
+  }
+  .zoom-bar {
+    position: absolute;
+    right: calc(var(--inset-right) + 12px);
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    padding: 4px;
+  }
+  .zoom-bar .icon-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
+  }
+  .pct {
+    min-width: 52px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
   .close {
     position: absolute;
