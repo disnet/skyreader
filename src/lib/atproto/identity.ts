@@ -138,3 +138,23 @@ export function profileOf(did: string): Promise<Profile> {
   }
   return hit;
 }
+
+/**
+ * People whose handle or name starts like `query`, best matches first, from
+ * the public appview's typeahead. Never throws: no answer is no matches.
+ */
+export async function searchActors(query: string, limit = 6, signal?: AbortSignal): Promise<Profile[]> {
+  const q = query.trim().replace(/^@/, '');
+  if (!q) return [];
+  try {
+    const res = await fetch(
+      `${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.searchActorsTypeahead?q=${encodeURIComponent(q)}&limit=${limit}`,
+      { signal },
+    );
+    if (!res.ok) return [];
+    const { actors } = (await res.json()) as { actors?: { did: string; handle: string; avatar?: string }[] };
+    return (actors ?? []).map((a) => ({ did: a.did, handle: a.handle, ...(a.avatar ? { avatar: a.avatar } : {}) }));
+  } catch {
+    return [];
+  }
+}

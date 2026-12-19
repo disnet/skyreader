@@ -110,7 +110,12 @@
   // Esc with a menu open only closes the menu: it doesn't also deselect cards or close the library.
   function onWindowKey(e: KeyboardEvent) {
     if (e.key !== 'Escape' || !open) return;
-    open = null;
+    // An open suggestion list inside the menu closes first, and the menu stays.
+    if (e.target instanceof Element && e.target.matches('[role="combobox"][aria-expanded="true"]')) {
+      e.target.dispatchEvent(new CustomEvent('dismiss'));
+    } else {
+      open = null;
+    }
     e.preventDefault();
     // Immediate: the PDF reader listens on the window too, and shouldn't also close.
     e.stopImmediatePropagation();
