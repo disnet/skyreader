@@ -10,7 +10,7 @@
   import { link, recordRef } from '../lib/canvas/model';
   import { previewOf } from '../lib/canvas/preview.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
-  import { focusCanvas } from '../lib/ui.svelte';
+  import { focusCanvas, ui } from '../lib/ui.svelte';
   import { connectionType } from '../lib/canvas/connectionTypes';
   import { cardForUrl, joinAs, joined, pageConnections, placeConnection, refetchConnections, viewUrl } from '../lib/canvas/sembleLinks.svelte';
   import { cardBacklinks, cardForRecord, joinBacklink, placeBacklink, refetchBacklinks, type Subjects } from '../lib/canvas/backlinks.svelte';
@@ -192,6 +192,18 @@
     {@render action(there, () => there && joinBacklink(node.id, there.id, b), () => placeBacklink(node.id, b))}
   </li>
 {/snippet}
+
+<!-- A press anywhere off the panel closes it, except on a card's Backlinks button, which toggles it itself. -->
+<svelte:window
+  onpointerdowncapture={(e) => {
+    const t = e.target as Element | null;
+    if (!el || !t || el.contains(t) || t.closest?.('.handle.backlinks')) return;
+    // Like the other popups: this press only lets go of the panel, so the canvas doesn't open its insert menu too.
+    ui.dismissedPress = e.timeStamp;
+    // Not onclose: the press is taking focus where it lands (a search box, a card), not back to the canvas.
+    close();
+  }}
+/>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
