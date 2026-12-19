@@ -11,11 +11,17 @@
   import { sharedAuthority } from '../lib/canvas/storage';
   import { addMembers, listMembers, removeMembers } from '../lib/canvas/shared';
   import { sharedLink } from '../lib/canvas/join';
+  import { SPACE_RECORD_REF } from '../lib/canvas/model';
+  import { parseSpaceRecordUri } from '../lib/atproto/uri';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
   const rkey = $derived(board.rkey);
   const authority = $derived(rkey ? sharedAuthority.get(rkey) : undefined);
   const owner = $derived(!!me && authority === me.did);
+  /** Your cards here that point into your private spaces: other members see only a placeholder for them. */
+  const privateCards = $derived(
+    me && board.canvas ? board.canvas.nodes.filter((n) => n.content.$type === SPACE_RECORD_REF && parseSpaceRecordUri(n.content.uri)?.authority === me.did).length : 0,
+  );
 
   let members = $state<Profile[] | null>(null);
   let ownerProfile = $state<Profile | null>(null);
@@ -119,6 +125,11 @@
   {/if}
   {#if error}<div class="warn">{error}</div>{/if}
   {#if board.syncWarning}<div class="warn">{board.syncWarning}</div>{/if}
+  {#if privateCards}
+    <div class="private-warn">
+      {privateCards === 1 ? '1 of your cards is' : `${privateCards} of your cards are`} from your private Skyreader. Other members see only a placeholder for {privateCards === 1 ? 'it' : 'them'}.
+    </div>
+  {/if}
   <button class="icon-btn small link" onclick={copy}><Icon name={copied ? 'check' : 'link'} size={13} /> {copied ? 'Copied' : 'Copy link for members'}</button>
 </div>
 
@@ -189,5 +200,9 @@
   }
   .link {
     align-self: flex-start;
+  }
+  .private-warn {
+    color: var(--warn);
+    font-size: 12px;
   }
 </style>

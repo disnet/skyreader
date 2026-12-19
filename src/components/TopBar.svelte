@@ -4,6 +4,7 @@
   import { auth, connectSharing, signOut } from '../lib/atproto/auth.svelte';
   import SharePanel from './SharePanel.svelte';
   import { sharedAuthority } from '../lib/canvas/storage';
+  import { parseSpaceRecordUri } from '../lib/atproto/uri';
   import {
     board,
     createCanvas,
@@ -16,7 +17,7 @@
     setVisibility,
   } from '../lib/canvas/store.svelte';
   import { backTo, placeCanvas } from '../lib/canvas/nested.svelte';
-  import { openNotes } from '../lib/canvas/model';
+  import { openNotes, SPACE_RECORD_REF } from '../lib/canvas/model';
   import { openSearch, setLibraryOpen, setOutlineOpen, ui } from '../lib/ui.svelte';
 
   const me = $derived(auth.current.status === 'signedIn' ? auth.current : null);
@@ -44,6 +45,11 @@
     sessionStorage.removeItem(SHARE_INTENT);
     if (me.sharing) void move('shared').then(() => (open = 'visibility'));
   });
+
+  /** Cards on the open canvas that point into your private spaces: other members will see only a placeholder. */
+  const privateCards = $derived(
+    me && board.canvas ? board.canvas.nodes.filter((n) => n.content.$type === SPACE_RECORD_REF && parseSpaceRecordUri(n.content.uri)?.authority === me.did).length : 0,
+  );
 
   async function share() {
     if (!me || !board.rkey) return;
@@ -262,6 +268,11 @@
         {#if confirmShare}
           <div class="confirm">
             <span>It moves to a space you share. It stays shared after this.{me?.sharing ? '' : ' Your PDS will ask you to allow shared canvases first.'}</span>
+            {#if privateCards}
+              <span class="private-warn">
+                {privateCards === 1 ? '1 card is' : `${privateCards} cards are`} from your private Skyreader. Other members will see only a placeholder, not what’s in it.
+              </span>
+            {/if}
             <button class="icon-btn" onclick={() => (confirmShare = false)}>Cancel</button>
             <button class="icon-btn make-public" onclick={share}>Share</button>
           </div>
@@ -594,8 +605,13 @@
     color: var(--muted);
     line-height: 1.35;
   }
+  .confirm .private-warn {
+    flex: 1 1 100%;
+    color: var(--warn);
+  }
   .confirm {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
     margin-top: 4px;

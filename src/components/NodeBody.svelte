@@ -1,7 +1,9 @@
 <script lang="ts">
   import KindTag from './KindTag.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
-  import { CANVAS_REF, GROUP, isRef, LINK, NOTE, NOTE_TEXT_MAX, RECORD_REF } from '../lib/canvas/model';
+  import { CANVAS_REF, GROUP, isRef, LINK, NOTE, NOTE_TEXT_MAX, RECORD_REF, SPACE_RECORD_REF } from '../lib/canvas/model';
+  import { parseSpaceRecordUri } from '../lib/atproto/uri';
+  import { profileOf } from '../lib/atproto/identity';
   import { recordBrowserUrl, recordGlance } from '../lib/sources/generic';
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
@@ -16,7 +18,7 @@
   import { updateNode } from '../lib/canvas/store.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { noteToCard, takeCaret, ui } from '../lib/ui.svelte';
-  import { connectSkyreader } from '../lib/atproto/auth.svelte';
+  import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
   import { renderBlocks } from '../lib/sources/articleBody';
@@ -72,7 +74,15 @@
     }
   }
 
-  const r = $derived(isRef(node.content) ? resolved(node.content.uri) : null);
+  // A record in someone else's private space (a shared canvas member's Skyreader save): never readable here.
+  const privateTo = $derived.by(() => {
+    if (node.content.$type !== SPACE_RECORD_REF) return null;
+    // Signed out or still loading: the usual path (connect Skyreader) applies.
+    if (auth.current.status !== 'signedIn') return null;
+    const owner = parseSpaceRecordUri(node.content.uri)?.authority;
+    return owner && owner !== auth.current.did ? owner : null;
+  });
+  const r = $derived(isRef(node.content) && !privateTo ? resolved(node.content.uri) : null);
   // An article's text: inline in its record, or fetched from its content blob.
   const ab = $derived(large && r?.state === 'ok' && r.view.type === 'article' ? articleBlocks(r.view.article) : null);
   // A Skyreader save's article text, fetched once the save itself has drawn.
@@ -360,6 +370,17 @@
   <CanvasCard rkey={node.content.rkey} />
 {:else if node.content.$type === LINK}
   <LinkCard url={node.content.url} {preset} />
+{:else if privateTo}
+  <div class="pad private-ref">
+    <div class="kind">Private</div>
+    {#await profileOf(privateTo)}
+      <div>In another member’s private Skyreader. Only they can open it.</div>
+    {:then p}
+      <div>In {p.handle.startsWith('did:') ? 'another member’s' : `@${p.handle}’s`} private Skyreader. Only they can open it.</div>
+    {:catch}
+      <div>In another member’s private Skyreader. Only they can open it.</div>
+    {/await}
+  </div>
 {:else if !r || r.state === 'loading'}
   <div class="muted pad">Loading…</div>
 {:else if r.state === 'error'}
@@ -631,6 +652,9 @@
   .muted {
     color: var(--muted);
     font-size: 12px;
+  }
+  .private-ref {
+    color: var(--muted);
   }
   .kind {
     font-size: 10px;
