@@ -2,6 +2,7 @@
   import AttachedNotes from './AttachedNotes.svelte';
   import ArticleComments from './ArticleComments.svelte';
   import CardMenu from './CardMenu.svelte';
+  import InsertMenu from './InsertMenu.svelte';
   import PdfSpace from './PdfSpace.svelte';
   import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
@@ -37,7 +38,7 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
-  import { addLink, canTidy, makeCanvas, makeGroup, openSearch, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
+  import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, openSearch, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
@@ -75,6 +76,8 @@
   let rightCard: string | null = null;
   /** The card menu, open at this point in the viewport. It acts on the selection. */
   let menu = $state<{ x: number; y: number } | null>(null);
+  /** The quick insert menu, open for this empty spot (canvas coordinates) after a click there. */
+  let insertAt = $state<{ x: number; y: number } | null>(null);
   /** The card whose Semble connections are showing beside it. */
   let sembleFor = $state<string | null>(null);
   /** Pages whose Semble connections were asked for this session, so their count can show. */
@@ -83,7 +86,17 @@
   let dropTargetIds = $state<Set<string>>(new Set());
 
   type Gesture =
-    | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number; moved: boolean; button: number }
+    | {
+        kind: 'pan';
+        startX: number;
+        startY: number;
+        viewX: number;
+        viewY: number;
+        moved: boolean;
+        button: number;
+        /** A tap here (rather than a drag) opens the insert menu. */
+        insert?: boolean;
+      }
     | {
         kind: 'move';
         ids: string[];
@@ -112,7 +125,15 @@
         /** Set by a click on the dot: the line follows the pointer until the next click. */
         sticky: boolean;
       }
-    | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number };
+    | {
+        kind: 'marquee';
+        x0: number;
+        y0: number;
+        x1: number;
+        y1: number;
+        /** A click here (rather than a drag) opens the insert menu. */
+        insert: boolean;
+      };
   let gesture = $state<Gesture | null>(null);
 
   const nodes = $derived(board.canvas?.nodes ?? []);
@@ -219,6 +240,7 @@
       if ((e.ctrlKey || e.metaKey) && performance.now() - closedAt < 400) return;
       stopFlight();
       menu = null;
+      insertAt = null;
       const r = viewport.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
         zoomAt(e.clientX - r.left, e.clientY - r.top, wheelZoomFactor(e));
@@ -276,6 +298,16 @@
       return;
     }
     if (e.button !== 0 && e.button !== 1) return;
+    // A click on empty canvas offers things to add there, unless it's just letting go of a selection or menu.
+    const insert =
+      e.button === 0 &&
+      !board.selected.length &&
+      !selectedEdge &&
+      !ui.editing &&
+      !ui.editingNote &&
+      e.timeStamp !== ui.dismissedPress &&
+      !!board.canvas &&
+      !pdfSpace.current;
     viewport.focus();
     stopFlight();
     selectedEdge = null;
@@ -284,12 +316,13 @@
     const w = toWorld(p.x, p.y);
     const box = selectionBox;
     if (e.shiftKey || spaceDown || e.button === 1 || e.pointerType === 'touch') {
-      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: e.button };
+      // Shift and Space say "move around"; a finger can only tap to add.
+      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: e.button, insert: insert && e.pointerType === 'touch' && !e.shiftKey && !spaceDown };
     } else if (box && w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h) {
       // Inside the selection box: drag the selection.
       gesture = { kind: 'move', ids: dragGroup(board.selected), startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, moved: false, clickedId: null, additive: true };
     } else {
-      gesture = { kind: 'marquee', x0: w.x, y0: w.y, x1: w.x, y1: w.y };
+      gesture = { kind: 'marquee', x0: w.x, y0: w.y, x1: w.x, y1: w.y, insert };
     }
     viewport.setPointerCapture(e.pointerId);
   }
@@ -539,7 +572,10 @@
     // A plain click clears the selection; a right-click leaves it be, or on a card opens its menu.
     if (g.kind === 'pan' && !g.moved && g.button === 2) {
       if (rightCard && e.type === 'pointerup') openMenu(rightCard, local(e));
-    } else if (g.kind === 'pan' && !g.moved) board.selected = [];
+    } else if (g.kind === 'pan' && !g.moved) {
+      board.selected = [];
+      if (g.insert && e.type === 'pointerup') insertAt = toWorld(g.startX, g.startY);
+    }
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
@@ -552,7 +588,10 @@
       clickedHighlight(g.clickedId);
     }
     else if (g.kind === 'connect') finishConnect(g.from, toWorld(g.x, g.y));
-    else if (g.kind === 'marquee') {
+    else if (g.kind === 'marquee' && g.insert && e.type === 'pointerup' && (Math.abs(g.x1 - g.x0) + Math.abs(g.y1 - g.y0)) * view.zoom <= 3) {
+      board.selected = [];
+      insertAt = { x: g.x0, y: g.y0 };
+    } else if (g.kind === 'marquee') {
       const x = Math.min(g.x0, g.x1);
       const y = Math.min(g.y0, g.y1);
       const w = Math.abs(g.x1 - g.x0);
@@ -580,10 +619,7 @@
       else if (pdfGrids.has(hit.id)) void enterPdf(hit.id);
       return;
     }
-    const n = addNode(note(''), { x: w.x - 100, y: w.y - 70 }, { w: 200, h: 140 });
-    updateNode(n.id, { parent: frameAtPoint(w, new Set([n.id]))?.id });
-    board.selected = [n.id];
-    ui.editing = n.id;
+    newNoteAt(w);
   }
 
   /** Open the card menu at `at`, for the selection if the card is in it, otherwise for the card alone. */
@@ -829,10 +865,11 @@
   $effect(() => {
     if (sembleUrl) sembleAsked.add(sembleUrl);
   });
-  // Another canvas: the panel was about a card on the last one.
+  // Another canvas: the panel was about a card on the last one, and the insert menu about a spot on it.
   $effect(() => {
     void board.rkey;
     sembleFor = null;
+    insertAt = null;
   });
   // A canvas card's name sits above it, so its toolbar goes above that.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
@@ -1282,6 +1319,13 @@
     {#key pdfSpace.current}<PdfSpace space={pdfSpace.current} />{/key}
   {/if}
 
+  {#if insertAt && board.canvas && !pdfSpace.current}
+    <InsertMenu
+      at={insertAt}
+      onclose={() => (insertAt = null)}
+    />
+  {/if}
+
   {#if menu}
     {@const at = menu}
     <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onsemble={(id) => (sembleFor = id)} oncantopen={cantOpen} />
@@ -1291,7 +1335,7 @@
     <div class="empty" style:padding-left="{view.insetLeft}px">
       <div class="empty-card">
         <div class="empty-title">A blank canvas</div>
-        <p>Double-click anywhere to write a note, or bring in posts, cards and saves from your library. Drag to select; right-drag, Shift-drag or Space-drag to move around.</p>
+        <p>Click anywhere to add a note, link, group or canvas there, or bring in posts, cards and saves from your library. Drag to select; right-drag, Shift-drag or Space-drag to move around.</p>
         <div class="empty-actions">
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => setLibraryOpen(true)}><Icon name="library" size={16} /> Open library <kbd>L</kbd></button>

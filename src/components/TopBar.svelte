@@ -70,7 +70,10 @@
   function onWindowDown(e: PointerEvent) {
     if (!open) return;
     const t = e.target as Node;
-    if (!barEl?.contains(t)) open = null;
+    if (!barEl?.contains(t)) {
+      open = null;
+      ui.dismissedPress = e.timeStamp;
+    }
   }
 
   async function move(to: 'private' | 'public') {

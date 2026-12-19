@@ -250,11 +250,12 @@ export async function backTo(index: number) {
   });
 }
 
-/** Put a card for one of your canvases in the middle of the view. */
-export function placeCanvas(rkey: string): CanvasNode | null {
+/** Put a card for one of your canvases in the middle of the view, or centred on `at`. */
+export function placeCanvas(rkey: string, at?: { x: number; y: number }): CanvasNode | null {
   if (!board.canvas || rkey === board.rkey) return null;
-  const c = viewCenter();
-  const spot = freeSpot({ x: c.x - CANVAS_CARD.w / 2, y: c.y - CANVAS_CARD.h / 2 }, CANVAS_CARD, board.canvas.nodes);
+  const c = at ?? viewCenter();
+  const corner = { x: c.x - CANVAS_CARD.w / 2, y: c.y - CANVAS_CARD.h / 2 };
+  const spot = at ? corner : freeSpot(corner, CANVAS_CARD, board.canvas.nodes);
   const n = addNode(canvasRef(rkey), spot, CANVAS_CARD);
   const host = frameAtPoint({ x: spot.x + CANVAS_CARD.w / 2, y: spot.y + CANVAS_CARD.h / 2 }, new Set([n.id]));
   if (host) updateNode(n.id, { parent: host.id });
@@ -262,8 +263,8 @@ export function placeCanvas(rkey: string): CanvasNode | null {
   return n;
 }
 
-/** Make an empty canvas, put its card here, and go inside it. */
-export async function newCanvasInside() {
+/** Make an empty canvas, put its card here (centred on `at`, or mid-view), and go inside it. */
+export async function newCanvasInside(at?: { x: number; y: number }) {
   if (!board.canvas) return;
   await ensureSaved();
   const from = board.rkey;
@@ -272,7 +273,7 @@ export async function newCanvasInside() {
   // Moved on to another canvas meanwhile: the new one is in the canvases menu, but gets no card there.
   if (board.rkey !== from) return;
   // Only go in once the card is saved, so the way back leads to it.
-  const card = placeCanvas(rkey);
+  const card = placeCanvas(rkey, at);
   await ensureSaved();
   await zoomInto(card ?? undefined, rkey, visibility, parent);
 }

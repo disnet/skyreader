@@ -105,7 +105,10 @@
 
 <svelte:window
   onpointerdowncapture={(e) => {
-    if (!el?.contains(e.target as Node)) close();
+    if (!el?.contains(e.target as Node)) {
+      ui.dismissedPress = e.timeStamp;
+      close();
+    }
   }}
   onblur={onclose}
 />

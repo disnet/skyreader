@@ -783,7 +783,7 @@
     position: absolute;
     left: 12px;
     top: 64px;
-    bottom: 76px;
+    bottom: 16px;
     width: 340px;
     display: flex;
     flex-direction: column;

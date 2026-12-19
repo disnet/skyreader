@@ -38,8 +38,11 @@ export const ui = $state({
   nameCanvas: false,
   /** Why the last canvas action failed, shown until the next one. */
   canvasError: null as string | null,
-  /** The Add link box above the dock. */
-  addLinkOpen: false,
+  /**
+   * The timeStamp of the last press that only closed a popup (a menu, a dropdown),
+   * so the canvas doesn't also treat it as a click that opens the insert menu.
+   */
+  dismissedPress: -1,
   /** Links being worked out (pasted, dropped or typed in), and why the last one failed. */
   linksPending: 0,
   linkError: null as string | null,
@@ -93,10 +96,28 @@ export function newNoteAtCenter() {
   if (!board.canvas) return;
   const c = viewCenter();
   const spot = freeSpot({ x: c.x - 100, y: c.y - 70 }, { w: 200, h: 140 }, board.canvas.nodes);
-  const n = addNode(note(''), spot, { w: 200, h: 140 });
-  updateNode(n.id, { parent: frameAtPoint({ x: spot.x + 100, y: spot.y + 70 }, new Set([n.id]))?.id });
+  newNoteAt({ x: spot.x + 100, y: spot.y + 70 });
+}
+
+/**
+ * A note centred on `at`, joining the group it lands in. With no text it opens
+ * for writing; with text (typed into the insert menu) it's just selected.
+ */
+export function newNoteAt(at: { x: number; y: number }, text = '') {
+  if (!board.canvas) return;
+  const n = addNode(note(text), { x: at.x - 100, y: at.y - 70 }, { w: 200, h: 140 });
+  updateNode(n.id, { parent: frameAtPoint(at, new Set([n.id]))?.id });
   board.selected = [n.id];
-  ui.editing = n.id;
+  if (!text) ui.editing = n.id;
+}
+
+/** An empty group centred on `at`, to name. */
+export function newGroupAt(at: { x: number; y: number }) {
+  if (!board.canvas) return;
+  const g = groupNodes([], { x: at.x - 240, y: at.y - 160 });
+  if (!g) return;
+  board.selected = [g.id];
+  ui.editing = g.id;
 }
 
 /** Group the selection, or with nothing selected start an empty group in the middle of the view. Then name it. */
@@ -141,14 +162,23 @@ export function canTidy(): boolean {
  */
 let making = false;
 
-export async function makeCanvas() {
+export function makeCanvas() {
+  return canvasFrom(board.selected.length > 0);
+}
+
+/** An empty canvas inside this one, its card centred on `at`; then go in to name it. */
+export function newCanvasAt(at: { x: number; y: number }) {
+  return canvasFrom(false, at);
+}
+
+async function canvasFrom(lift: boolean, at?: { x: number; y: number }) {
   if (!board.canvas || making) return;
   making = true;
   ui.canvasError = null;
   try {
-    if (board.selected.length) await liftSelection();
+    if (lift) await liftSelection();
     else {
-      await newCanvasInside();
+      await newCanvasInside(at);
       ui.nameCanvas = true;
     }
   } catch (err) {
@@ -168,7 +198,7 @@ let linkErrorTimer: ReturnType<typeof setTimeout> | undefined;
  * view. Throws when the text isn't something to add; failures also show in
  * `ui.linkError`.
  */
-export async function addLink(text: string, at?: { x: number; y: number }): Promise<string[]> {
+export async function addLink(text: string, at?: { x: number; y: number }, opts: { center?: boolean } = {}): Promise<string[]> {
   ui.linksPending++;
   ui.linkError = null;
   clearTimeout(linkErrorTimer);
@@ -178,7 +208,10 @@ export async function addLink(text: string, at?: { x: number; y: number }): Prom
     // Moved to another canvas meanwhile: it doesn't belong there.
     if (!board.canvas || board.rkey !== rkey) return [];
     const c = viewCenter();
-    const ids = at ? insertPayload(payload, at, { exact: true }) : insertPayload(payload, { x: c.x - 130, y: c.y - 85 });
+    // Centred on `at` (the insert menu's spot) by the card's own size; otherwise `at` is its corner (a drop).
+    const size = opts.center && at && payload.kind !== 'collection' ? cardFor(payload).size : null;
+    const corner = at && size ? { x: at.x - size.w / 2, y: at.y - size.h / 2 } : at;
+    const ids = corner ? insertPayload(payload, corner, { exact: true }) : insertPayload(payload, { x: c.x - 130, y: c.y - 85 });
     const host = at && ids.length ? frameAtPoint(at, new Set(ids)) : undefined;
     if (host) updateNode(ids[0], { parent: host.id });
     board.selected = ids.slice(0, 1);
