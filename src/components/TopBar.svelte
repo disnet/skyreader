@@ -21,6 +21,10 @@
   /** Cards on this canvas with attached notes, and whether any of those are folded away. */
   const withNotes = $derived((board.canvas?.nodes ?? []).filter((n) => openNotes(n).length));
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
+  /** A profile picture that didn't load: fall back to the ε mark. */
+  let failedAvatar = $state<string | null>(null);
+  const avatar = $derived(me?.avatar && me.avatar !== failedAvatar ? me.avatar : null);
+  const onAvatarError = () => (failedAvatar = me?.avatar ?? null);
   let open = $state<'canvases' | 'visibility' | null>(null);
   let confirmDelete = $state(false);
   let confirmPublic = $state(false);
@@ -123,7 +127,11 @@
 <svelte:window onpointerdowncapture={onWindowDown} onkeydown={(e) => e.key === 'Escape' && (open = null)} />
 
 <div class="island bar" bind:this={barEl}>
-  <button class="logo" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>ε</button>
+  <button class="logo" class:has-avatar={avatar} aria-label="Canvases" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>
+    {#if avatar}
+      <img src={avatar} alt="" draggable="false" onerror={onAvatarError} />
+    {:else}ε{/if}
+  </button>
   {#each board.trail as crumb, i (crumb.rkey)}
     <button class="crumb" title="Back to {crumb.name}" onclick={() => climb(i)}>{crumb.name}</button>
     <span class="crumb-sep" aria-hidden="true">›</span>
@@ -278,7 +286,11 @@
       {#if me}
         <div class="menu-sep"></div>
         <div class="account">
-          <span class="avatar">{me.handle.slice(0, 1).toUpperCase()}</span>
+          {#if avatar}
+            <img class="avatar" src={avatar} alt="" draggable="false" onerror={onAvatarError} />
+          {:else}
+            <span class="avatar">{me.handle.slice(0, 1).toUpperCase()}</span>
+          {/if}
           <span class="grow handle" title="@{me.handle}">@{me.handle}</span>
           <button class="icon-btn small" onclick={signOut} title="Sign out"><Icon name="logout" size={15} /> Sign out</button>
         </div>
@@ -316,6 +328,21 @@
   }
   .logo:hover {
     background: var(--accent-ink);
+  }
+  .logo.has-avatar {
+    padding: 0;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--line, #ddd);
+  }
+  .logo.has-avatar:hover {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .logo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .name {
     font: inherit;
@@ -536,6 +563,7 @@
     color: white;
     font-size: 12px;
     font-weight: 600;
+    object-fit: cover;
   }
   .handle {
     font-size: 13px;

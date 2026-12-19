@@ -29,6 +29,8 @@ type AuthState =
       status: 'signedIn';
       did: string;
       handle: string;
+      /** Profile picture URL from the Bluesky appview, when there is one. */
+      avatar?: string;
       session: OAuthSession;
       skyreader: boolean;
       /** Whether connections can be shared to Semble (asked for on first share). */
@@ -64,19 +66,25 @@ function makeClient(): BrowserOAuthClient {
 
 async function adopt(session: OAuthSession) {
   let handle: string = session.did;
+  let avatar: string | undefined;
   try {
     const res = await fetch(
       `${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(session.did)}`,
     );
-    if (res.ok) handle = ((await res.json()) as { handle: string }).handle;
+    if (res.ok) {
+      const p = (await res.json()) as { handle: string; avatar?: string };
+      handle = p.handle;
+      avatar = p.avatar || undefined;
+    }
   } catch {
-    // The handle is cosmetic; the DID is enough to work with.
+    // The handle and avatar are cosmetic; the DID is enough to work with.
   }
   const info = await session.getTokenInfo(false).catch(() => null);
   auth.current = {
     status: 'signedIn',
     did: session.did,
     handle,
+    avatar,
     session,
     skyreader: grantsSkyreader(info?.scope),
     semble: grantsSemble(info?.scope),
