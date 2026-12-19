@@ -17,7 +17,7 @@
   import type { CanvasNode } from '../lib/canvas/model';
   import { libraryEntries, matchScore } from '../lib/libraryItems';
   import { addLink, focusCanvas, setLibraryOpen, ui } from '../lib/ui.svelte';
-  import { relativeTime } from '../lib/time';
+  import { dayGroup, relativeTime } from '../lib/time';
 
   type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed' | 'events';
   /**
@@ -86,18 +86,19 @@
   // --- inbox -------------------------------------------------------------------
   /**
    * Every kind the inbox mixes, in the picker's order: `plural` names the
-   * filter, `one` labels a row. A new kind adds one line here.
+   * filter, `one` names a row's icon, and `color`/`tint` colour that icon so
+   * kinds tell apart at a glance. A new kind adds one line here.
    */
-  const KINDS: Record<InboxKind, { plural: string; one: string; icon: IconName }> = {
-    highlight: { plural: 'Highlights', one: 'Highlight', icon: 'highlight' },
-    save: { plural: 'Saves', one: 'Save', icon: 'skyreader' },
-    card: { plural: 'Semble cards', one: 'Semble', icon: 'semble' },
-    article: { plural: 'Your articles', one: 'Your article', icon: 'article' },
-    popfeed: { plural: 'Reviews and lists', one: 'Popfeed', icon: 'popfeed' },
-    like: { plural: 'Likes', one: 'Liked', icon: 'heart' },
-    post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky' },
-    event: { plural: 'Your events', one: 'Event', icon: 'calendar' },
-    book: { plural: 'Books', one: 'Book', icon: 'book' },
+  const KINDS: Record<InboxKind, { plural: string; one: string; icon: IconName; color: string; tint: string }> = {
+    highlight: { plural: 'Highlights', one: 'Highlight', icon: 'highlight', color: '#a86d12', tint: '#fdf1d3' },
+    save: { plural: 'Saves', one: 'Save', icon: 'skyreader', color: '#4650c4', tint: '#e8eaff' },
+    card: { plural: 'Semble cards', one: 'Semble', icon: 'semble', color: '#8a3fc4', tint: '#f4e7ff' },
+    article: { plural: 'Your articles', one: 'Your article', icon: 'article', color: '#357a4c', tint: '#e2f3e7' },
+    popfeed: { plural: 'Reviews and lists', one: 'Popfeed', icon: 'popfeed', color: '#c27a00', tint: '#fff0d4' },
+    like: { plural: 'Likes', one: 'Liked', icon: 'heart', color: '#cc3d62', tint: '#ffe5ed' },
+    post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky', color: '#0f7ae5', tint: '#e0efff' },
+    event: { plural: 'Your events', one: 'Event', icon: 'calendar', color: '#0d8585', tint: '#dbf3f1' },
+    book: { plural: 'Books', one: 'Book', icon: 'book', color: '#9a4f2c', tint: '#f7e8de' },
   };
   let kind = $state<InboxKind | 'all'>('all');
   const inboxSources = $derived({
@@ -182,6 +183,28 @@
     // Searching ranks by match, not date, so the paging cutoff doesn't apply.
     ranked.filter((i) => (!hidePlaced || !isPlaced(i)) && (q || cutoff === -Infinity || !(Date.parse(i.at) < cutoff))),
   );
+  /** The rows on show, each with the day heading it starts, if any. Search results are ranked, not dated, so they get none. */
+  const inboxRows = $derived.by(() => {
+    const now = Date.now();
+    let last = '';
+    return inbox.slice(0, shown).map((i) => {
+      const group = q ? '' : dayGroup(i.at, now);
+      const head = group !== last ? group : '';
+      last = group;
+      return { i, head };
+    });
+  });
+  /** The site's own icon, for an item that saves a page; hidden if the site has none. */
+  function favicon(url?: string): string | undefined {
+    try {
+      const u = new URL(url ?? '');
+      // An http: icon would be blocked as mixed content on the https app.
+      return u.protocol === 'https:' ? `${u.origin}/favicon.ico` : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   const inboxLoading = $derived(
     library.postsLoading ||
       library.likesLoading ||
@@ -427,14 +450,23 @@
           <button class="add" class:placed={isPlaced(e)} title="Add as a frame" onclick={() => place(e.payload)}><Icon name={isPlaced(e) ? 'check' : 'plus'} size={14} /></button>
         </div>
       {/each}
-      {#each inbox.slice(0, shown) as i (i.key)}
-        <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
-          <span class="kind-icon" title={KINDS[i.kind].one}><Icon name={KINDS[i.kind].icon} size={14} /></span>
+      {#each inboxRows as { i, head } (i.key)}
+        {#if head}<h3 class="day">{head}</h3>{/if}
+        <div class="item line" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
+          <span class="kind-icon" role="img" aria-label={KINDS[i.kind].one} title={KINDS[i.kind].one} style:color={KINDS[i.kind].color} style:background={KINDS[i.kind].tint}><Icon name={KINDS[i.kind].icon} size={14} /></span>
           <div class="main">
-            <div class="snippet" class:quote={i.kind === 'highlight'}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
-            <div class="meta">{[KINDS[i.kind].one, i.sub, relativeTime(i.at)].filter(Boolean).join(' · ')}</div>
+            <div class="snippet" class:quote={i.kind === 'highlight'} title={i.title}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
+            {#if i.sub}
+              <div class="meta">
+                {#if favicon(i.url)}<img class="favicon" src={favicon(i.url)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={(e) => ((e.currentTarget as HTMLElement).hidden = true)} />{/if}
+                <span>{i.sub}</span>
+              </div>
+            {/if}
           </div>
-          <button class="add" class:placed={isPlaced(i)} title="Add to canvas" onclick={() => place(i.payload)}><Icon name={isPlaced(i) ? 'check' : 'plus'} size={14} /></button>
+          <span class="end">
+            <span class="when" title={Number.isNaN(Date.parse(i.at)) ? undefined : new Date(i.at).toLocaleString()}>{relativeTime(i.at)}</span>
+            <button class="add" class:placed={isPlaced(i)} title="Add to canvas" onclick={() => place(i.payload)}><Icon name={isPlaced(i) ? 'check' : 'plus'} size={14} /></button>
+          </span>
         </div>
       {/each}
       {#each inboxErrors as err}<p class="error">{err}</p>{/each}
@@ -955,6 +987,84 @@
     color: var(--accent);
     text-decoration: underline;
     cursor: pointer;
+  }
+  /* Inbox rows: one line of title, one of where it's from, the time on the right. */
+  .item.line {
+    padding: 6px 8px 6px 10px;
+    align-items: center;
+  }
+  .item.line .snippet {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-weight: 550;
+  }
+  .item.line .snippet.quote {
+    font-weight: 400;
+    border-left: 0;
+    padding-left: 0;
+  }
+  .item.line .meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 1px;
+    min-width: 0;
+  }
+  .item.line .meta span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item.line .kind-icon {
+    align-self: center;
+    margin-top: 0;
+  }
+  .favicon {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+  }
+  /* The time and the add button share one slot, so the row doesn't shift when one replaces the other. */
+  .end {
+    flex: none;
+    display: grid;
+    min-width: 26px;
+    justify-items: end;
+    align-self: flex-start;
+  }
+  .end > * {
+    grid-area: 1 / 1;
+  }
+  .when {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .item.line:hover .when,
+  .item.line:focus-within .when,
+  .item.line .end:has(.add.placed) .when {
+    visibility: hidden;
+  }
+  .item.line:focus-within .add {
+    opacity: 1;
+  }
+  /* No hover on touch: show the time and the button side by side. */
+  @media (hover: none) {
+    .end {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .item.line .when {
+      visibility: visible;
+    }
+  }
+  h3.day {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 10.5px;
+    margin: 12px 8px 3px;
   }
   .kind-icon {
     flex: none;
