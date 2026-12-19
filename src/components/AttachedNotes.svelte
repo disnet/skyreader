@@ -325,7 +325,7 @@
             class="att-edit"
             text={a.text}
             nodeId={node.id}
-            placeholder="Write a note, @ to mention (clear it to remove)"
+            placeholder="Write a note, @ to mention"
             label="Attached note"
             maxLength={ATTACHED_TEXT_MAX}
             onchange={(text) => updateAttachedNote(node.id, a.id, text)}
