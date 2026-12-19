@@ -15,7 +15,8 @@
           "edges": { "type": "array", "maxLength": 4000, "items": { "type": "ref", "ref": "#edge" } },
           "createdAt": { "type": "string", "format": "datetime" },
           "explicitMembership": { "type": "boolean", "description": "True when group membership is what nodes' `parent` says. Absent on canvases saved before that, where a node belonged to the frame its centre sat in." },
-          "updatedAt": { "type": "string", "format": "datetime" }
+          "updatedAt": { "type": "string", "format": "datetime" },
+          "home": { "type": "string", "maxLength": 64, "description": "Record key of the canvas this one was made inside, if any. A canvas lives in its home: taking its last card off there deletes it, while cards for it on other canvases are only references." }
         }
       }
     },

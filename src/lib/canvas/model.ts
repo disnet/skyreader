@@ -82,6 +82,8 @@ export interface CanvasRecord {
   updatedAt?: string;
   /** Set on every save; absent on canvases saved before membership was stored. */
   explicitMembership?: boolean;
+  /** Record key of the canvas this one was made inside: removing its last card there deletes it. */
+  home?: string;
   /**
    * Nodes of a kind this build doesn't know (written by a newer one), kept
    * exactly as stored so saving doesn't erase them. They aren't drawn.
@@ -187,6 +189,7 @@ export function toRecord(canvas: CanvasRecord, now = new Date()): StoredCanvasRe
     createdAt: canvas.createdAt,
     updatedAt: now.toISOString(),
     explicitMembership: true,
+    ...(canvas.home ? { home: canvas.home } : {}),
   };
 }
 
@@ -343,6 +346,7 @@ export function fromRecord(value: unknown): CanvasRecord {
     createdAt: typeof v.createdAt === 'string' ? v.createdAt : new Date().toISOString(),
     updatedAt: v.updatedAt,
     explicitMembership: (v as { explicitMembership?: unknown }).explicitMembership === true,
+    ...(typeof (v as { home?: unknown }).home === 'string' ? { home: (v as { home: string }).home } : {}),
     ...(unknown.length ? { unknown } : {}),
   };
 }

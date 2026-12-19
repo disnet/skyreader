@@ -31,11 +31,13 @@ import {
   addNode,
   board,
   canvasHooks,
+  deleteCanvas,
   edgeHooks,
   ensureSaved,
   findNode,
   renameCanvas,
   frameAtPoint,
+  listing,
   openCanvas,
   replaceContents,
   updateNode,
@@ -45,6 +47,7 @@ import {
   type Visibility,
 } from './store.svelte';
 import { storage } from './storage';
+import { ui } from '../ui.svelte';
 import { XrpcError } from '../atproto/xrpc';
 import { arrival, fillView, fitView, flyTo, reducedMotion, startDive, view, viewCenter, type Camera } from './view.svelte';
 
@@ -275,7 +278,7 @@ export async function newCanvasInside(at?: { x: number; y: number }) {
   await ensureSaved();
   const from = board.rkey;
   const parent = here();
-  const { rkey, visibility } = await writeNewCanvas('Untitled canvas');
+  const { rkey, visibility } = await writeNewCanvas('Untitled canvas', undefined, { nodes: [], edges: [], home: from ?? undefined });
   // Moved on to another canvas meanwhile: the new one is in the canvases menu, but gets no card there.
   if (board.rkey !== from) return;
   // Only go in once the card is saved, so the way back leads to it.
@@ -315,7 +318,8 @@ export async function liftSelection(): Promise<CanvasNode | null> {
   };
   let { inner } = liftOut(snapshot, board.selected, card);
   const from = board.rkey;
-  const { rkey, record, visibility } = await writeNewCanvas(name, undefined, inner);
+  const home = from ?? undefined;
+  const { rkey, record, visibility } = await writeNewCanvas(name, undefined, { ...inner, home });
   let written = record;
   // Things may have changed while it was being written (a note typed in, one dropped into the
   // group): lift from what's here now, and write the new canvas again until it holds all of it.
@@ -328,11 +332,13 @@ export async function liftSelection(): Promise<CanvasNode | null> {
     }
     if (tries >= 3) throw new Error('The canvas kept changing while it was being moved. Try again.');
     inner = now.inner;
-    written = toRecord({ ...emptyCanvas(name), createdAt: record.createdAt, ...inner });
+    written = toRecord({ ...emptyCanvas(name), createdAt: record.createdAt, home, ...inner });
     await storage[visibility].put(requireSession(), rkey, written);
   }
   previews.set(rkey, { state: 'ok', preview: previewOf(fromRecord(written)) });
   board.selected = [card.id];
+  // Canvases that lived here and were lifted along now live in the new one.
+  void rehome(cardsIn(fromRecord(written).nodes), from, rkey);
   return card;
 }
 
@@ -375,6 +381,8 @@ export async function moveSelectionTo(rkey: string, visibility: Visibility): Pro
   }
   entry.nodeCount = written.nodes.length;
   entry.updatedAt = written.updatedAt;
+  // Canvases that lived here and moved along now live there.
+  void rehome(cardsIn(moved.nodes), from, rkey);
   previews.set(rkey, { state: 'ok', preview: previewOf(written) });
   // Take out exactly what was written, so nothing ends up in both or in neither.
   const gone = new Set(moved.nodes.map((n) => n.id));
@@ -452,3 +460,136 @@ async function writeName(rkey: string, entry: CanvasListing, clean: string, befo
     throw err;
   }
 }
+
+// --- where a canvas lives ------------------------------------------------------
+
+/**
+ * A canvas made inside another lives there, like a note does (its record's
+ * `home`). Taking its last card off its home deletes it, with the canvases
+ * that live in it; undo writes them all back. A card for it anywhere else, or
+ * for a canvas with no home, is only a reference: taking it off leaves the canvas be.
+ */
+
+/** The canvases that cards among these nodes open. */
+function cardsIn(nodes: CanvasNode[]): string[] {
+  return nodes.flatMap((n) => (n.content.$type === CANVAS_REF ? [n.content.rkey] : []));
+}
+
+/** Move the canvases that lived in `from` to live in `to`, as when their cards are moved there. */
+async function rehome(rkeys: string[], from: string | null, to: string) {
+  for (const rkey of new Set(rkeys)) {
+    const entry = listingFor(rkey);
+    if (!entry || !from || entry.home !== from) continue;
+    // Into a canvas that lives inside it (a card moved down into its own child): homes would loop. It keeps its home.
+    if (withResidents(rkey).includes(to)) continue;
+    try {
+      await renames.get(rkey);
+      const ctx = requireSession();
+      const res = await storage[entry.visibility].get(ctx, rkey);
+      await storage[entry.visibility].put(ctx, rkey, { ...(res.value as Record<string, unknown>), home: to }, res.cid ?? undefined);
+      entry.home = to;
+    } catch (err) {
+      console.warn('couldn’t move where a canvas lives', rkey, err);
+      ui.canvasError = `Couldn’t move where “${entry.name}” lives: ${err instanceof Error ? err.message : err}`;
+    }
+  }
+}
+
+/** A canvas deleted with its card: what it held, so undo can write it back. */
+interface Discarded {
+  rkey: string;
+  visibility: Visibility;
+  value: unknown;
+}
+
+/** Canvases deleted because a card was taken off, by the card's canvas: it and those that lived in it. */
+const discarded = new Map<string, Discarded[]>();
+
+/** Deletes and restores run one at a time, in order, so an undo waits for the delete it undoes. */
+let tidying: Promise<void> = Promise.resolve();
+function queue(job: () => Promise<void>) {
+  tidying = tidying.then(job).catch((err) => {
+    console.warn('couldn’t delete or restore a canvas', err);
+    ui.canvasError = `Couldn’t delete or restore a canvas: ${err instanceof Error ? err.message : err}`;
+  });
+}
+
+const hasCardFor = (rkey: string) => !!board.canvas?.nodes.some((n) => n.content.$type === CANVAS_REF && n.content.rkey === rkey);
+const inUse = (rkey: string) => rkey === board.rkey || board.trail.some((c) => c.rkey === rkey);
+
+/** A canvas and every canvas living in it, however deep. */
+function withResidents(rkey: string): string[] {
+  const out = [rkey];
+  for (let i = 0; i < out.length; i++) for (const c of board.list) if (c.home === out[i] && !out.includes(c.rkey)) out.push(c.rkey);
+  return out;
+}
+
+/** The canvases to delete with this one: those living in it, less any with a card on the open canvas (or open, or on the way in). */
+function goingWith(rkey: string): string[] {
+  const out = [rkey];
+  for (let i = 0; i < out.length; i++)
+    for (const c of board.list)
+      if (c.home === out[i] && !out.includes(c.rkey) && !hasCardFor(c.rkey) && !inUse(c.rkey)) out.push(c.rkey);
+  return out;
+}
+
+canvasHooks.cardsGone = (rkeys) => {
+  const from = board.rkey;
+  for (const rkey of rkeys) {
+    if (!from || listingFor(rkey)?.home !== from) continue;
+    queue(async () => {
+      // Its card came back (undo), or it's open or on the way in.
+      if ((board.rkey === from && hasCardFor(rkey)) || inUse(rkey)) return;
+      // The card's removal must be saved first, or a reload would bring back a card for nothing.
+      if (board.rkey === from) await ensureSaved();
+      if ((board.rkey === from && hasCardFor(rkey)) || inUse(rkey)) return;
+      const ctx = requireSession();
+      const gone: Discarded[] = [];
+      for (const r of goingWith(rkey)) {
+        const entry = listingFor(r);
+        if (!entry || inUse(r)) continue;
+        await renames.get(r);
+        let value: Record<string, unknown>;
+        try {
+          value = (await storage[entry.visibility].get(ctx, r)).value as Record<string, unknown>;
+        } catch (err) {
+          if (err instanceof XrpcError && (err.error === 'RecordNotFound' || err.status === 404)) continue;
+          throw err;
+        }
+        const edges = fromRecord(value).edges;
+        await deleteCanvas(r, entry.visibility);
+        previews.delete(r);
+        // Its shared connections leave Semble with it, and come back unshared, as undo does on a canvas.
+        edgeHooks.removed(edges);
+        const kept = Array.isArray(value.edges)
+          ? value.edges.map((e) => {
+              const { semble: _, ...rest } = e as Record<string, unknown>;
+              return rest;
+            })
+          : value.edges;
+        gone.push({ rkey: r, visibility: entry.visibility, value: { ...value, edges: kept } });
+        discarded.set(rkey, gone);
+      }
+    });
+  }
+};
+
+/** Undo brought back the card for a canvas deleted with it: write it back, and what lived in it, under the same keys. */
+canvasHooks.cardsBack = (rkeys) => {
+  for (const rkey of rkeys) {
+    queue(async () => {
+      const gone = discarded.get(rkey);
+      if (!gone) return;
+      const ctx = requireSession();
+      // Each is let go only once it's written back, so a failed write can be undone again.
+      while (gone.length) {
+        const g = gone[0];
+        await storage[g.visibility].put(ctx, g.rkey, g.value, null);
+        gone.shift();
+        if (!listingFor(g.rkey)) board.list = [listing(g.rkey, g.visibility, g.value), ...board.list];
+        previews.set(g.rkey, { state: 'ok', preview: previewOf(fromRecord(g.value)) });
+      }
+      discarded.delete(rkey);
+    });
+  }
+};

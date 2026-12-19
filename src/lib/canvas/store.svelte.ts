@@ -22,6 +22,7 @@ import {
   newId,
   toRecord,
   ATTACHED_MAX,
+  CANVAS_REF,
   type AttachedNote,
   type CanvasEdge,
   type CanvasNode,
@@ -38,6 +39,8 @@ export interface CanvasListing {
   visibility: Visibility;
   updatedAt?: string;
   nodeCount: number;
+  /** The canvas it was made inside, which it lives in (model.ts CanvasRecord.home). */
+  home?: string;
 }
 
 /** A canvas you came from, on the way into the one that's open. */
@@ -79,8 +82,30 @@ export const board = $state<{
   trail: [],
 });
 
-/** Told when a canvas is closed, with what it held last, so a card for it can show it without fetching. */
-export const canvasHooks: { left: (rkey: string, canvas: CanvasRecord) => void } = { left: () => {} };
+/**
+ * Told when a canvas is closed, with what it held last, so a card for it can
+ * show it without fetching; and when the last card on the open canvas for
+ * another canvas goes (`cardsGone`) or comes back on undo (`cardsBack`), so a
+ * canvas that lives here can go with its card and come back with it (nested.svelte.ts).
+ */
+export const canvasHooks: {
+  left: (rkey: string, canvas: CanvasRecord) => void;
+  cardsGone: (rkeys: string[]) => void;
+  cardsBack: (rkeys: string[]) => void;
+} = { left: () => {}, cardsGone: () => {}, cardsBack: () => {} };
+
+/** The canvases that cards among these nodes open. */
+function cardTargets(nodes: CanvasNode[]): Set<string> {
+  return new Set(nodes.flatMap((n) => (n.content.$type === CANVAS_REF ? [n.content.rkey] : [])));
+}
+
+/** Tell canvasHooks which canvases lost or regained their last card here between two states of the open canvas. */
+function reportCards(before: Set<string>, after: Set<string>) {
+  const gone = [...before].filter((r) => !after.has(r));
+  const back = [...after].filter((r) => !before.has(r));
+  if (gone.length) canvasHooks.cardsGone(gone);
+  if (back.length) canvasHooks.cardsBack(back);
+}
 
 const LAST_KEY = 'epsilon:lastCanvas';
 
@@ -90,9 +115,9 @@ export function defaultVisibility(): Visibility {
   return state.status === 'signedIn' && state.privateCanvases ? 'private' : 'public';
 }
 
-function listing(rkey: string, visibility: Visibility, value: unknown): CanvasListing {
+export function listing(rkey: string, visibility: Visibility, value: unknown): CanvasListing {
   const rec = fromRecord(value);
-  return { rkey, visibility, name: rec.name, updatedAt: rec.updatedAt ?? rec.createdAt, nodeCount: rec.nodes.length };
+  return { rkey, visibility, name: rec.name, updatedAt: rec.updatedAt ?? rec.createdAt, nodeCount: rec.nodes.length, ...(rec.home ? { home: rec.home } : {}) };
 }
 
 export async function loadCanvasList() {
@@ -172,7 +197,7 @@ export async function openLastOrFirst() {
 export async function writeNewCanvas(
   name: string,
   visibility: Visibility = defaultVisibility(),
-  content: Pick<CanvasRecord, 'nodes' | 'edges'> = { nodes: [], edges: [] },
+  content: Pick<CanvasRecord, 'nodes' | 'edges' | 'home'> = { nodes: [], edges: [] },
 ) {
   const rkey = TID.nextStr();
   const record = toRecord({ ...emptyCanvas(name), ...content });
@@ -477,6 +502,7 @@ export function replaceContents(nodes: CanvasNode[], edges: CanvasEdge[]) {
 export function removeNodes(ids: string[]) {
   const gone = new Set(ids);
   const c = canvas();
+  const before = cardTargets(c.nodes);
   // Members of a removed group stay, and belong to whatever held the group.
   const parentOf = new Map(c.nodes.map((n) => [n.id, n.parent]));
   for (const n of c.nodes) {
@@ -497,6 +523,7 @@ export function removeNodes(ids: string[]) {
   c.edges = c.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
   board.selected = board.selected.filter((id) => !gone.has(id));
   touch();
+  reportCards(before, cardTargets(c.nodes));
 }
 
 export function bringToFront(id: string) {
@@ -547,12 +574,14 @@ export const edgeHooks: {
 /** Put back an earlier state of the open canvas (undo and redo). */
 export function restoreCanvas(snap: { name: string; nodes: CanvasNode[]; edges: CanvasEdge[] }) {
   const c = canvas();
+  const before = cardTargets(c.nodes);
   c.name = snap.name;
   c.nodes = snap.nodes;
   c.edges = snap.edges;
   const ids = new Set(snap.nodes.map((n) => n.id));
   board.selected = board.selected.filter((id) => ids.has(id));
   touch();
+  reportCards(before, cardTargets(c.nodes));
 }
 
 export function removeEdge(id: string) {
