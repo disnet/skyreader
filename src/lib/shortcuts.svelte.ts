@@ -33,6 +33,10 @@ export function onShortcut(e: KeyboardEvent) {
     e.preventDefault();
     return;
   }
+  if (e.key === 'Escape') {
+    closeLibraryOnEscape(e);
+    return;
+  }
   if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
   switch (e.key) {
     case '/':
@@ -68,5 +72,20 @@ export function onShortcut(e: KeyboardEvent) {
     default:
       return;
   }
+  e.preventDefault();
+}
+
+/**
+ * Esc closes the library once nothing nearer has used it: menus and pickers
+ * stop it, the canvas takes it to drop a selection, and inside a PDF it first
+ * goes back out (unless the keys are in the library itself).
+ */
+function closeLibraryOnEscape(e: KeyboardEvent) {
+  if (e.defaultPrevented || !ui.libraryOpen) return;
+  // Any field in the library (its checkbox, the paste box) closes it too; the search box clears itself first.
+  const inLibrary = !!(e.target as HTMLElement | null)?.closest?.('[aria-label="Library"]');
+  if (!inLibrary && (typing(e.target) || pdfSpace.current)) return;
+  setLibraryOpen(false);
+  if (inLibrary) focusCanvas();
   e.preventDefault();
 }

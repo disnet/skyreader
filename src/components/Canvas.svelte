@@ -654,10 +654,14 @@
       e.preventDefault();
     } else if (e.key === 'Escape' && gesture?.kind === 'connect') {
       gesture = null;
+      e.preventDefault();
     } else if (e.key === 'Escape') {
+      // With nothing to let go of, Esc is left for the app (it closes the library).
+      if (!board.selected.length && !selectedEdge && !sembleFor) return;
       board.selected = [];
       selectedEdge = null;
       sembleFor = null;
+      e.preventDefault();
     } else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && board.selected.length) {
       // The keyboard's way to the card menu: by the selection's top-left corner.
       const first = byId.get(board.selected[0]);

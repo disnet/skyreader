@@ -67,6 +67,15 @@
     confirmPublic = false;
   }
 
+  // Esc with a menu open only closes the menu: it doesn't also deselect cards or close the library.
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !open) return;
+    open = null;
+    e.preventDefault();
+    // Immediate: the PDF reader listens on the window too, and shouldn't also close.
+    e.stopImmediatePropagation();
+  }
+
   function onWindowDown(e: PointerEvent) {
     if (!open) return;
     const t = e.target as Node;
@@ -127,7 +136,7 @@
   }
 </script>
 
-<svelte:window onpointerdowncapture={onWindowDown} onkeydown={(e) => e.key === 'Escape' && (open = null)} />
+<svelte:window onpointerdowncapture={onWindowDown} onkeydowncapture={onWindowKey} />
 
 <div class="island bar" bind:this={barEl}>
   <button class="logo" class:has-avatar={avatar} aria-label="Canvases" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>

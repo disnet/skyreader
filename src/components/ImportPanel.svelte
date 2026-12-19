@@ -341,6 +341,11 @@
     else row.focus();
   }
 
+  function closeLibrary() {
+    setLibraryOpen(false);
+    focusCanvas();
+  }
+
   function onSearchKey(e: KeyboardEvent) {
     if (e.isComposing) return;
     if (e.key === 'ArrowDown') {
@@ -350,9 +355,9 @@
       actFirst();
       e.preventDefault();
     } else if (e.key === 'Escape') {
-      // First clear the search, then hand the keys back to the canvas.
+      // First clear the search, then close the library.
       if (filter) filter = '';
-      else focusCanvas();
+      else closeLibrary();
       e.preventDefault();
     }
   }
@@ -371,7 +376,7 @@
     if (e.key === 'ArrowDown') all[i + 1]?.focus();
     else if (e.key === 'ArrowUp') (i > 0 ? all[i - 1] : searchInput)?.focus();
     else if (e.key === 'Enter') act(row);
-    else if (e.key === 'Escape') searchInput?.focus();
+    else if (e.key === 'Escape') closeLibrary();
     else return;
     e.preventDefault();
   }
