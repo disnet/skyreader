@@ -90,8 +90,8 @@
   <div class="stage">
     {#if board.canvas}
       <Canvas />
-    {:else if loadError}
-      <div class="center error">Couldn’t load your canvases: {loadError}</div>
+    {:else if loadError || board.error}
+      <div class="center error">Couldn’t load your canvases: {loadError ?? board.error}</div>
     {:else}
       <div class="center muted">Opening your canvas…</div>
     {/if}

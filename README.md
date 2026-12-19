@@ -51,7 +51,7 @@ A canvas kept by one account is simply a single layer. Records written before th
 Each canvas is either:
 
 - **Private** (the default): stored in your personal epsilon Space, `at:space/{your did}/com.disnetdev.epsilon.space/self`, which epsilon creates the first time it saves one. Only your own session can read it.
-- **Public**: an ordinary record in your repo, readable by anyone.
+- **Public** (no longer offered): an ordinary record in your repo, readable by anyone. Canvases made public before still open, and can be moved to private or shared, but no canvas can be made public any more.
 - **Shared**: a memberspace of its own, `at:space/{owner did}/com.disnetdev.epsilon.shared/{rkey}` (`lexicons/com/disnetdev/epsilon/shared.json`). The owner adds members by handle; each member writes their own layer, under the same rkey, into their own repo in that space. Everyone's view is the merge of all layers.
 
 Shared canvases (`src/lib/canvas/shared.ts`):
@@ -62,7 +62,7 @@ Shared canvases (`src/lib/canvas/shared.ts`):
 - Removing a member drops their repo from the space, so their cards disappear for everyone. Leaving deletes your layer; the owner deleting the canvas deletes the whole space.
 - Known limits: a shared canvas can't go back to private; canvas cards inside it point at your own canvases, which other members can't open; comments written by someone else can't be edited.
 
-The lock/globe button in the top bar moves the open canvas between the two. It keeps the same rkey, writes the new copy first and then deletes the old one. Public writes use `swapRecord`; Spaces have no equivalent yet, so private writes are last-write-wins. A node is a free note, or a pointer to a record:
+The visibility button in the top bar moves the open canvas to private or shared. It keeps the same rkey, writes the new copy first and then deletes the old one. Public writes use `swapRecord`; Spaces have no equivalent yet, so private writes are last-write-wins. A node is a free note, or a pointer to a record:
 
 | Node content     | Points at                                                                                 | Read from                                             |
 | ---------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -76,7 +76,7 @@ Edits are written back with `putRecord` after a short debounce, guarded by `swap
 
 ## Permissions
 
-Sign-in asks for `atproto repo:com.disnetdev.epsilon.canvas` (public canvases) and `space:com.disnetdev.epsilon.space?skey=self&collection=com.disnetdev.epsilon.canvas&manage=create` (private canvases). If the auth server refuses the space scope, epsilon remembers that, signs in again with the repo scope alone, and every canvas is public.
+Sign-in asks for `atproto repo:com.disnetdev.epsilon.canvas` (public canvases) and `space:com.disnetdev.epsilon.space?skey=self&collection=com.disnetdev.epsilon.canvas&manage=create` (private canvases). If the auth server refuses the space scope, epsilon remembers that, signs in again with the repo scope alone: older public canvases still open, but no new canvas can be made.
 
 **Before private canvases work against a real PDS**, the space declaration (`lexicons/com/disnetdev/epsilon/space.json`) has to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. It needs, once: a `_lexicon.epsilon.disnetdev.com` TXT record (`did=<publishing account's DID>`), a `LEXICON_ACCOUNT` repo variable with that DID, and a `LEXICON_APP_PASSWORD` repo secret. After the DNS record exists, run the workflow by hand on main.
 

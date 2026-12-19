@@ -30,7 +30,7 @@
       <button type="submit" disabled={busy}>{busy ? 'Redirecting…' : 'Sign in'}</button>
     </form>
     {#if error}<p class="error">{error}</p>{/if}
-    <p class="fine">Canvases are saved on your own PDS: privately in a Space by default, or as public records when you choose. Nothing is stored anywhere else.</p>
+    <p class="fine">Canvases are saved privately on your own PDS, in a Space, and can be shared with people you choose. Nothing is stored anywhere else.</p>
   </div>
 </main>
 

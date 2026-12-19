@@ -33,7 +33,6 @@
   let open = $state<'canvases' | 'visibility' | 'notifications' | null>(null);
   const unread = $derived(unreadCount());
   let confirmDelete = $state(false);
-  let confirmPublic = $state(false);
   let confirmShare = $state(false);
   const SHARE_INTENT = 'epsilon:shareIntent';
 
@@ -106,7 +105,6 @@
   function toggle(menu: NonNullable<typeof open>) {
     open = open === menu ? null : menu;
     confirmDelete = false;
-    confirmPublic = false;
     confirmShare = false;
   }
 
@@ -133,7 +131,7 @@
     }
   }
 
-  async function move(to: 'private' | 'public' | 'shared') {
+  async function move(to: 'private' | 'shared') {
     open = null;
     moving = true;
     moveError = null;
@@ -168,7 +166,11 @@
 
   async function newCanvas() {
     open = null;
-    await createCanvas('Untitled canvas');
+    try {
+      await createCanvas('Untitled canvas');
+    } catch (err) {
+      ui.canvasError = `Couldn’t make a canvas: ${err instanceof Error ? err.message : err}`;
+    }
   }
 
   async function remove() {
@@ -179,8 +181,12 @@
     const parent = board.trail.length - 1;
     await deleteCanvas(rkey, board.visibility);
     // Deleted from inside another canvas: go back out to it.
-    if (parent >= 0 && board.trail[parent]) await backTo(parent);
-    else await openLastOrFirst();
+    try {
+      if (parent >= 0 && board.trail[parent]) await backTo(parent);
+      else await openLastOrFirst();
+    } catch (err) {
+      board.error = err instanceof Error ? err.message : String(err);
+    }
   }
 </script>
 
@@ -246,26 +252,6 @@
           </span>
           {#if board.visibility === 'private'}<Icon name="check" size={16} />{/if}
         </button>
-        <button
-          role="menuitemradio"
-          aria-checked={board.visibility === 'public'}
-          class="menu-item choice"
-          onclick={() => board.visibility !== 'public' && (confirmPublic = true)}
-        >
-          <Icon name="globe" size={16} />
-          <span class="grow">
-            <strong>Public</strong>
-            <span class="sub">Anyone can read it. Stored as a record in your repo.</span>
-          </span>
-          {#if board.visibility === 'public'}<Icon name="check" size={16} />{/if}
-        </button>
-        {#if confirmPublic}
-          <div class="confirm">
-            <span>Anyone will be able to read this canvas.</span>
-            <button class="icon-btn" onclick={() => (confirmPublic = false)}>Cancel</button>
-            <button class="icon-btn make-public" onclick={() => move('public')}>Make public</button>
-          </div>
-        {/if}
         <button role="menuitemradio" aria-checked="false" class="menu-item choice" disabled={!me?.privateCanvases} onclick={() => (confirmShare = true)}>
           <Icon name="people" size={16} />
           <span class="grow">

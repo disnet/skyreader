@@ -11,7 +11,7 @@
 
 import { arrival } from './view.svelte';
 import { TID } from '@atproto/common-web';
-import { auth, requireSession } from '../atproto/auth.svelte';
+import { requireSession } from '../atproto/auth.svelte';
 import { XrpcError } from '../atproto/xrpc';
 import {
   emptyCanvas,
@@ -144,10 +144,11 @@ function outgoing(snapshot: CanvasRecord): ReturnType<typeof toRecord> {
   return toRecord(snapshot, new Date(), written?.value, written?.canvas, { texts: board.visibility === 'shared' });
 }
 
-/** Where a new canvas goes: private, unless this session can't use your space. */
+const NO_PRIVATE = 'Your PDS can’t keep private canvases, so a new canvas can’t be made. Public canvases are no longer an option.';
+
+/** Where a new canvas goes: always private. Public canvases from before can still be opened, but no new ones are made. */
 export function defaultVisibility(): Visibility {
-  const state = auth.current;
-  return state.status === 'signedIn' && state.privateCanvases ? 'private' : 'public';
+  return 'private';
 }
 
 export function listing(rkey: string, visibility: Visibility, value: unknown): CanvasListing {
@@ -254,9 +255,11 @@ export async function writeNewCanvas(
   visibility: Visibility = defaultVisibility(),
   content: Pick<CanvasRecord, 'nodes' | 'edges' | 'home'> = { nodes: [], edges: [] },
 ) {
+  const ctx = requireSession();
+  if (visibility === 'private' && !ctx.privateCanvases) throw new Error(NO_PRIVATE);
   const rkey = TID.nextStr();
   const record = toRecord({ ...emptyCanvas(name), ...content });
-  const cid = await storage[visibility].put(requireSession(), rkey, record, null);
+  const cid = await storage[visibility].put(ctx, rkey, record, null);
   board.list = [listing(rkey, visibility, record), ...board.list];
   return { rkey, record, cid, visibility };
 }
@@ -285,6 +288,7 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
     if (board.canvas) edgeHooks.removed(board.canvas.edges);
     board.canvas = null;
     board.rkey = null;
+    board.error = null;
     written = null;
     following(null);
     historyHooks.opened();
@@ -303,6 +307,7 @@ export async function setVisibility(visibility: Visibility) {
   if (!board.canvas || !board.rkey || board.visibility === visibility) return;
   // A shared canvas is other members' too: it doesn't go back to being only yours.
   if (board.visibility === 'shared') throw new Error('A shared canvas stays shared.');
+  if (visibility === 'public') throw new Error('Canvases can no longer be made public.');
   await flushSave();
   const ctx = requireSession();
   const rkey = board.rkey;

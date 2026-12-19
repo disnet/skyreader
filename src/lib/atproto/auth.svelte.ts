@@ -37,7 +37,7 @@ type AuthState =
       skyreader: boolean;
       /** Whether connections can be shared to Semble (asked for on first share). */
       semble: boolean;
-      /** False when the PDS refused the private-canvas space scope: canvases are public only. */
+      /** False when the PDS refused the private-canvas space scope: only canvases made public before can be opened. */
       privateCanvases: boolean;
       /** Whether canvases can be shared and shared ones opened (asked for on first use). */
       sharing: boolean;
@@ -100,7 +100,7 @@ async function adopt(session: OAuthSession) {
 /**
  * Set once an auth server has refused the space scope (a PDS without Spaces,
  * or one that can't resolve epsilon's space declaration). Sign-in then asks for
- * the repo scopes only, and every canvas is public.
+ * the repo scopes only: existing public canvases can still be opened, but no new canvas can be made.
  */
 const NO_SPACES_KEY = 'epsilon:noSpaces';
 const spacesRefused = () => localStorage.getItem(NO_SPACES_KEY) === '1';
@@ -133,7 +133,7 @@ export async function initAuth() {
       localStorage.setItem(NO_SPACES_KEY, '1');
       auth.current = {
         status: 'signedOut',
-        error: 'Your PDS could not grant access to private canvases. Sign in again to use public canvases only.',
+        error: 'Your PDS could not grant access to private canvases. Sign in again to open any older public canvases; new canvases need a PDS with Spaces.',
       };
       return;
     }
