@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KindTag from './KindTag.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
   import { CANVAS_REF, GROUP, isRef, LINK, NOTE, NOTE_TEXT_MAX, RECORD_REF } from '../lib/canvas/model';
   import { recordBrowserUrl, recordGlance } from '../lib/sources/generic';
@@ -366,9 +367,9 @@
     <div class="kind">Couldn’t load</div>
     <div>{r.message}</div>
     {#if r.needsSkyreader}
-      <button class="link" onclick={() => connectSkyreader()} onpointerdown={(e) => e.stopPropagation()}>Connect Skyreader</button>
+      <button class="c-action" onclick={() => connectSkyreader()} onpointerdown={(e) => e.stopPropagation()}>Connect Skyreader</button>
     {:else}
-      <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+      <button class="c-action" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
     {/if}
   </div>
 {:else}
@@ -377,16 +378,14 @@
     {@const c = compact(v)}
     <CompactCard thumb={c.thumb} shape={c.shape} title={c.title} href={c.href} sub={c.sub} />
   {:else if v.type === 'post'}
-    <article class="pad post">
-      <header>
-        {#if v.post.author.avatar}<img class="avatar" src={v.post.author.avatar} alt="" />{/if}
+    <article class="c-card post">
+      <KindTag kind="bluesky" aside={relativeTime(v.post.createdAt) || 'Open'} asideHref={v.post.url}>Bluesky post</KindTag>
+      <header class="author">
+        {#if v.post.author.avatar}<img class="avatar" src={v.post.author.avatar} alt="" draggable="false" />{/if}
         <span class="name">{v.post.author.displayName || v.post.author.handle}</span>
-        <span class="muted">@{v.post.author.handle}</span>
-        <a class="muted when" href={v.post.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
-          >{relativeTime(v.post.createdAt)}</a
-        >
+        <span class="handle">@{v.post.author.handle}</span>
       </header>
-      <p class="text">{v.post.text}</p>
+      <p class="c-body">{v.post.text}</p>
       {#if large && v.post.images.length}
         <div class="images">
           {#each v.post.images.slice(0, 4) as img}<img src={img.thumb} alt={img.alt} draggable="false" />{/each}
@@ -395,41 +394,42 @@
       {#if v.post.external}
         <a class="ext" href={v.post.external.uri} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>
           <strong>{v.post.external.title || v.post.external.uri}</strong>
-          {#if v.post.external.description}<span class="muted">{v.post.external.description}</span>{/if}
+          {#if v.post.external.description}<span class="c-meta">{v.post.external.description}</span>{/if}
         </a>
       {/if}
       {#if v.post.quote}
-        <blockquote><span class="muted">@{v.post.quote.handle}</span> {v.post.quote.text}</blockquote>
+        <blockquote class="quoted"><span class="handle">@{v.post.quote.handle}</span> {v.post.quote.text}</blockquote>
       {/if}
     </article>
   {:else if v.type === 'profile'}
-    <article class="pad profile">
-      <header>
+    <article class="c-card">
+      <KindTag kind="bluesky">Bluesky profile</KindTag>
+      <div class="c-row">
         {#if v.profile.avatar}<img class="avatar big" src={v.profile.avatar} alt="" draggable="false" />{/if}
-        <div class="who">
-          <a class="name" href={v.profile.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
+        <div class="c-main">
+          <a class="c-title" href={v.profile.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
             >{v.profile.displayName || v.profile.handle}</a
           >
-          <span class="muted">@{v.profile.handle}{v.profile.followersCount != null ? ` · ${v.profile.followersCount.toLocaleString()} followers` : ''}</span>
+          <div class="c-meta">@{v.profile.handle}{v.profile.followersCount != null ? ` · ${v.profile.followersCount.toLocaleString()} followers` : ''}</div>
         </div>
-      </header>
-      {#if v.profile.description}<p class="text">{v.profile.description}</p>{/if}
+      </div>
+      {#if v.profile.description}<p class="c-text" data-scrollable>{v.profile.description}</p>{/if}
     </article>
   {:else if v.type === 'card'}
-    <article class="pad card">
-      <div class="kind">Semble {v.card.kind === 'note' ? 'note' : 'card'}</div>
+    <article class="c-card">
+      {#if large && v.card.kind !== 'note' && v.card.image}<img class="c-hero" src={v.card.image} alt="" draggable="false" />{/if}
+      <KindTag kind="semble" aside={relativeTime(v.card.createdAt)}>Semble {v.card.kind === 'note' ? 'note' : 'card'}</KindTag>
       {#if v.card.kind === 'note'}
-        <p class="text">{v.card.text}</p>
+        <p class="c-body">{v.card.text}</p>
       {:else}
-        {#if large && v.card.image}<img class="hero" src={v.card.image} alt="" draggable="false" />{/if}
-        <a class="title" href={v.card.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.card.title}</a>
-        {#if v.card.site}<div class="muted">{v.card.site}</div>{/if}
-        {#if v.card.description}<p class="desc">{v.card.description}</p>{/if}
+        <a class="c-title" href={v.card.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.card.title}</a>
+        {#if v.card.site}<div class="c-meta">{v.card.site}</div>{/if}
+        {#if v.card.description}<p class="c-text" data-scrollable>{v.card.description}</p>{/if}
       {/if}
     </article>
   {:else if v.type === 'collection'}
     <div class="frame-title">
-      <span class="kind">Semble collection</span>
+      <KindTag kind="semble">Semble collection</KindTag>
       <strong>{v.name}</strong>
       {#if v.description}<span class="muted">{v.description}</span>{/if}
     </div>
@@ -438,34 +438,34 @@
   {:else if v.type === 'popfeedList'}
     <PopfeedBody list={v.list} />
   {:else if v.type === 'save'}
-    <article class="pad save" bind:this={saveEl} {@attach whenSeen}>
-      <div class="kind">Skyreader save</div>
+    <article class="c-card save" bind:this={saveEl} {@attach whenSeen}>
+      <KindTag kind="save" aside={relativeTime(v.save.savedAt)}>Skyreader save</KindTag>
       {#if v.save.url}
-        <a class="title" href={v.save.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.save.title || v.save.url}</a>
+        <a class="c-title" href={v.save.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{v.save.title || v.save.url}</a>
       {:else}
-        <strong class="title">{v.save.title || 'Untitled'}</strong>
+        <strong class="c-title">{v.save.title || 'Untitled'}</strong>
       {/if}
-      <div class="muted">
+      <div class="c-meta">
         {[v.save.author, v.save.domain].filter(Boolean).join(' · ')}
         {#if v.save.wordCount}· {Math.max(1, Math.round(v.save.wordCount / 230))} min{/if}
       </div>
       {#if !large}
-        {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
+        {#if v.save.description}<p class="c-text" data-scrollable>{v.save.description}</p>{/if}
       {:else}
       {#if file && kindOfFile && !isPdf}
         <div class="filebar" onpointerdown={(e) => e.stopPropagation()} role="toolbar" aria-label="File" tabindex="-1">
           <span class="filetag">EPUB</span>
           {#if file.size}<span class="muted">{fileSize(file.size)}</span>{/if}
           {#if !wantFile}
-            <button class="link" onclick={() => (wantFile = true)}>Get EPUB</button>
+            <button class="c-action" onclick={() => (wantFile = true)}>Get EPUB</button>
           {/if}
           {#if fu?.state === 'loading'}
             <span class="muted">Loading…</span>
           {:else if fu?.state === 'error'}
             <span class="muted">Couldn’t load it ({fu.message})</span>
-            <button class="link" onclick={() => retryFailed()}>Retry</button>
+            <button class="c-action" onclick={() => retryFailed()}>Retry</button>
           {:else if fu?.state === 'ok'}
-            <a class="link" href={fu.url} target="_blank" rel="noreferrer" download={fileName(file, v.save.title)}>Download</a>
+            <a class="c-action" href={fu.url} target="_blank" rel="noreferrer" download={fileName(file, v.save.title)}>Download</a>
           {/if}
         </div>
       {/if}
@@ -475,7 +475,7 @@
         {:else if fu?.state === 'error'}
           <div class="muted textnote">
             Couldn’t load the PDF ({fu.message})
-            <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+            <button class="c-action" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
           </div>
         {:else}
           <div class="muted textnote">Loading PDF…</div>
@@ -521,12 +521,12 @@
           </div>
         {/if}
       {:else}
-        {#if v.save.description}<p class="desc">{v.save.description}</p>{/if}
+        {#if v.save.description}<p class="c-text" data-scrollable>{v.save.description}</p>{/if}
         {#if t?.state === 'loading'}<div class="muted textnote">Loading text…</div>{/if}
         {#if t?.state === 'error'}
           <div class="muted textnote">
             Couldn’t load the text ({t.message})
-            <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+            <button class="c-action" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
           </div>
         {/if}
       {/if}
@@ -536,18 +536,16 @@
     <EventCard event={v.event} {preset} />
   {:else if v.type === 'article'}
     {@const a = v.article}
-    <article class="pad save longform">
-      <div class="kind">{[a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</div>
-      {#if large && a.cover}<img class="hero" src={a.cover} alt="" draggable="false" />{/if}
+    <article class="c-card save longform">
+      {#if large && a.cover}<img class="c-hero" src={a.cover} alt="" draggable="false" />{/if}
+      <KindTag kind="article" aside={relativeTime(a.publishedAt)}>{[a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</KindTag>
       {#if a.url}
-        <a class="title" href={a.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{a.title}</a>
+        <a class="c-title" href={a.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{a.title}</a>
       {:else}
-        <strong class="title">{a.title}</strong>
+        <strong class="c-title">{a.title}</strong>
       {/if}
-      <div class="muted">
-        {[relativeTime(a.publishedAt), a.words ? `${Math.max(1, Math.round(a.words / 230))} min` : ''].filter(Boolean).join(' · ')}
-      </div>
-      {#if a.description}<p class="desc">{a.description}</p>{/if}
+      {#if a.words}<div class="c-meta">{Math.max(1, Math.round(a.words / 230))} min read</div>{/if}
+      {#if a.description}<p class="c-text" data-scrollable>{a.description}</p>{/if}
       {#if !large}
         <!-- Medium: the summary only. -->
       {:else if ab?.state === 'loading'}
@@ -555,7 +553,7 @@
       {:else if ab?.state === 'error'}
         <div class="muted textnote">
           Couldn’t load the full text ({ab.message})
-          <button class="link" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
+          <button class="c-action" onclick={() => retryFailed()} onpointerdown={(e) => e.stopPropagation()}>Retry</button>
         </div>
       {/if}
       {#if large && (ab?.state === 'ok' ? ab.blocks : a.blocks).length}
@@ -573,28 +571,30 @@
       {/if}
     </article>
   {:else if v.type === 'highlight'}
-    <article class="pad highlight">
-      <div class="kind">Highlight</div>
-      <blockquote>{highlightPassage(v.note)}</blockquote>
-      {#if highlightComment(v.note)}<p class="text">{highlightComment(v.note)}</p>{/if}
+    <article class="c-card">
+      <KindTag kind="highlight" aside={relativeTime(v.note.createdAt)}>Highlight</KindTag>
+      <blockquote class="c-quote">{highlightPassage(v.note)}</blockquote>
+      {#if highlightComment(v.note)}<p class="c-text" data-scrollable>{highlightComment(v.note)}</p>{/if}
       {#if large && v.note.target?.source}
-        <a class="muted src" href={v.note.target.source} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
+        <a class="c-meta src" href={v.note.target.source} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
           >{v.note.target.title || v.note.target.source}</a
         >
         {#if highlightPassage(v.note)}
-          <button
-            class="link show"
-            disabled={revealNote === 'working'}
-            onclick={() => onShowInArticle(v.note)}
-            onpointerdown={(e) => e.stopPropagation()}>{revealNote === 'working' ? 'Finding the article…' : 'Show in article'}</button
-          >
+          <div class="c-actions">
+            <button
+              class="c-action"
+              disabled={revealNote === 'working'}
+              onclick={() => onShowInArticle(v.note)}
+              onpointerdown={(e) => e.stopPropagation()}>{revealNote === 'working' ? 'Finding the article…' : 'Show in article'}</button
+            >
+          </div>
           {#if revealNote === 'not-saved'}
-            <div class="muted">This article isn’t in your Skyreader saves.</div>
+            <div class="c-meta">This article isn’t in your Skyreader saves.</div>
           {:else if revealNote === 'error'}
-            <div class="muted">Couldn’t read your Skyreader saves. Try again in a moment.</div>
+            <div class="c-meta">Couldn’t read your Skyreader saves. Try again in a moment.</div>
           {:else if revealNote === 'needs-skyreader'}
-            <div class="muted">
-              <button class="link" onclick={() => connectSkyreader()} onpointerdown={(e) => e.stopPropagation()}>Connect Skyreader</button> to open it.
+            <div class="c-meta">
+              <button class="c-action" onclick={() => connectSkyreader()} onpointerdown={(e) => e.stopPropagation()}>Connect Skyreader</button> to open it.
             </div>
           {/if}
         {/if}
@@ -643,16 +643,6 @@
     color: var(--danger);
     font-size: 13px;
   }
-  .link {
-    margin-top: 6px;
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--accent);
-    cursor: pointer;
-    font: inherit;
-    text-decoration: underline;
-  }
   /* On the one selected note, its text shows it's for writing: a click there puts the caret in. */
   :global(.node.live .note-card-editor .note-editor > *) {
     cursor: text;
@@ -684,49 +674,29 @@
     font-size: 15px;
     line-height: 1.35;
   }
-  .text {
-    margin: 6px 0;
-    white-space: pre-wrap;
-    font-size: 14px;
-    line-height: 1.35;
-  }
-  .post header {
+  .author {
     display: flex;
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
   }
   .avatar {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
   }
   .name {
     font-weight: 600;
     font-size: 13px;
   }
-  .profile header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .handle {
+    font-size: 12px;
+    color: var(--muted);
   }
   .avatar.big {
     width: 40px;
     height: 40px;
     flex: none;
-  }
-  .who {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .who .name {
-    font-size: 15px;
-    color: inherit;
-    text-decoration: none;
-  }
-  .when {
-    margin-left: auto;
   }
   .images {
     display: grid;
@@ -752,16 +722,12 @@
   .ext span {
     display: block;
   }
-  blockquote {
-    margin: 6px 0;
+  .quoted {
+    margin: 6px 0 0;
     padding-left: 8px;
     border-left: 3px solid var(--accent-soft);
     font-size: 13px;
     white-space: pre-wrap;
-  }
-  .highlight blockquote {
-    font-size: 14px;
-    font-style: italic;
   }
   .title {
     display: block;
@@ -779,13 +745,6 @@
     margin: 6px 0 0;
     color: var(--ink-soft);
   }
-  .hero {
-    width: 100%;
-    max-height: 90px;
-    object-fit: cover;
-    border-radius: 6px;
-    margin-bottom: 6px;
-  }
   .save {
     display: flex;
     flex-direction: column;
@@ -799,10 +758,6 @@
     flex-wrap: wrap;
     margin-top: 4px;
     cursor: auto;
-  }
-  .filebar .link {
-    margin-top: 0;
-    font-size: 12px;
   }
   .filetag {
     font-size: 10px;
@@ -936,19 +891,6 @@
   }
   .textnote {
     margin-top: 6px;
-  }
-  .src {
-    display: block;
-    margin-top: 4px;
-  }
-  .show {
-    display: block;
-    font-size: 12px;
-  }
-  .show:disabled {
-    color: var(--muted);
-    cursor: default;
-    text-decoration: none;
   }
   .fulltext.over-mark {
     cursor: pointer;

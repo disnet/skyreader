@@ -18,6 +18,7 @@
   import { libraryEntries, matchScore } from '../lib/libraryItems';
   import { addLink, focusCanvas, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { dayGroup, relativeTime } from '../lib/time';
+  import { KIND_STYLE, type StyledKind } from '../lib/kinds';
 
   type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed' | 'events';
   /**
@@ -86,19 +87,19 @@
   // --- inbox -------------------------------------------------------------------
   /**
    * Every kind the inbox mixes, in the picker's order: `plural` names the
-   * filter, `one` names a row's icon, and `color`/`tint` colour that icon so
-   * kinds tell apart at a glance. A new kind adds one line here.
+   * filter, `one` names a row's icon, and `style` picks its icon and colour
+   * (shared with the cards on the canvas, lib/kinds.ts). A new kind adds one line here.
    */
-  const KINDS: Record<InboxKind, { plural: string; one: string; icon: IconName; color: string; tint: string }> = {
-    highlight: { plural: 'Highlights', one: 'Highlight', icon: 'highlight', color: '#a86d12', tint: '#fdf1d3' },
-    save: { plural: 'Saves', one: 'Save', icon: 'skyreader', color: '#4650c4', tint: '#e8eaff' },
-    card: { plural: 'Semble cards', one: 'Semble', icon: 'semble', color: '#8a3fc4', tint: '#f4e7ff' },
-    article: { plural: 'Your articles', one: 'Your article', icon: 'article', color: '#357a4c', tint: '#e2f3e7' },
-    popfeed: { plural: 'Reviews and lists', one: 'Popfeed', icon: 'popfeed', color: '#c27a00', tint: '#fff0d4' },
-    like: { plural: 'Likes', one: 'Liked', icon: 'heart', color: '#cc3d62', tint: '#ffe5ed' },
-    post: { plural: 'Your posts', one: 'Your post', icon: 'bluesky', color: '#0f7ae5', tint: '#e0efff' },
-    event: { plural: 'Your events', one: 'Event', icon: 'calendar', color: '#0d8585', tint: '#dbf3f1' },
-    book: { plural: 'Books', one: 'Book', icon: 'book', color: '#9a4f2c', tint: '#f7e8de' },
+  const KINDS: Record<InboxKind, { plural: string; one: string; style: StyledKind }> = {
+    highlight: { plural: 'Highlights', one: 'Highlight', style: 'highlight' },
+    save: { plural: 'Saves', one: 'Save', style: 'save' },
+    card: { plural: 'Semble cards', one: 'Semble', style: 'semble' },
+    article: { plural: 'Your articles', one: 'Your article', style: 'article' },
+    popfeed: { plural: 'Reviews and lists', one: 'Popfeed', style: 'popfeed' },
+    like: { plural: 'Likes', one: 'Liked', style: 'like' },
+    post: { plural: 'Your posts', one: 'Your post', style: 'bluesky' },
+    event: { plural: 'Your events', one: 'Event', style: 'event' },
+    book: { plural: 'Books', one: 'Book', style: 'book' },
   };
   let kind = $state<InboxKind | 'all'>('all');
   const inboxSources = $derived({
@@ -138,7 +139,7 @@
         { id: 'inbox', label: 'Everything', icon: 'inbox' },
         ...(Object.entries(KINDS) as [InboxKind, (typeof KINDS)[InboxKind]][])
           .filter(([k]) => present.has(k) || k === kind)
-          .map(([k, v]) => ({ id: `inbox:${k}` as const, label: v.plural, icon: v.icon })),
+          .map(([k, v]) => ({ id: `inbox:${k}` as const, label: v.plural, icon: KIND_STYLE[v.style].icon })),
       ],
     },
     {
@@ -453,7 +454,9 @@
       {#each inboxRows as { i, head } (i.key)}
         {#if head}<h3 class="day">{head}</h3>{/if}
         <div class="item line" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, i.payload)}>
-          <span class="kind-icon" role="img" aria-label={KINDS[i.kind].one} title={KINDS[i.kind].one} style:color={KINDS[i.kind].color} style:background={KINDS[i.kind].tint}><Icon name={KINDS[i.kind].icon} size={14} /></span>
+          <span class="kind-icon" role="img" aria-label={KINDS[i.kind].one} title={KINDS[i.kind].one} style:color={KIND_STYLE[KINDS[i.kind].style].color} style:background={KIND_STYLE[KINDS[i.kind].style].tint}
+            ><Icon name={KIND_STYLE[KINDS[i.kind].style].icon} size={14} /></span
+          >
           <div class="main">
             <div class="snippet" class:quote={i.kind === 'highlight'} title={i.title}>{i.kind === 'highlight' ? `“${i.title}”` : i.title}</div>
             {#if i.sub}

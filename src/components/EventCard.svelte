@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KindTag from './KindTag.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { dateTile, eventWhen, eventWhere, isPast, RSVP_LABEL, STATUS_LABEL, type EventSummary } from '../lib/sources/events';
 
@@ -19,71 +20,49 @@
   const off = $derived(event.status === 'cancelled' || event.status === 'postponed');
 </script>
 
-<article class="event {preset}" class:past class:off>
+<article class="c-card event {preset}" class:past class:off>
   {#if preset !== 'small'}
-  <div class="kind">
-    Event
-    {#if status}<span class="badge" class:warn={off}>{status}</span>{/if}
-    {#if rsvp}<span class="rsvp {rsvp}">{RSVP_LABEL[rsvp]}</span>{/if}
-  </div>
+    <KindTag kind="event">
+      Event{#if status}{' · '}<span class="status" class:warn={off}>{status}</span>{/if}
+      {#snippet end()}{#if rsvp}<span class="rsvp {rsvp}">{RSVP_LABEL[rsvp]}</span>{/if}{/snippet}
+    </KindTag>
   {/if}
-  <div class="top">
+  <div class="c-row">
     {#if tile}
       <div class="tile" aria-hidden="true"><span class="month">{tile.month}</span><span class="day">{tile.day}</span></div>
     {/if}
-    <div class="head">
-      <strong class="title">{event.name}</strong>
-      <div class="when">{when}</div>
-      {#if where && preset !== 'small'}<div class="where">{where}</div>{/if}
+    <div class="c-main">
+      <strong class="c-title">{event.name}</strong>
+      <div class="c-meta">{when}</div>
+      {#if where && preset !== 'small'}<div class="c-meta">{where}</div>{/if}
     </div>
   </div>
   {#if preset === 'large' && event.description}
-    <div class="desc" data-scrollable onpointerdown={(e) => e.stopPropagation()} role="document">{event.description}</div>
+    <div class="c-text desc" data-scrollable onpointerdown={(e) => e.stopPropagation()} role="document">{event.description}</div>
   {/if}
   {#if preset === 'large' && event.links.length}
-    <div class="links">
+    <div class="c-actions">
       {#each event.links.slice(0, 3) as l, i (i)}
-        <a href={l.uri} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{l.name || l.uri.replace(/^https?:\/\/(www\.)?/, '')}</a>
+        <a class="c-action link" href={l.uri} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{l.name || l.uri.replace(/^https?:\/\/(www\.)?/, '')}</a>
       {/each}
     </div>
   {/if}
 </article>
 
 <style>
-  .event {
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    box-sizing: border-box;
+  .status.warn {
+    color: var(--danger);
   }
-  .kind {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--muted);
-    margin-bottom: 6px;
-  }
-  .badge,
   .rsvp {
+    flex: none;
     text-transform: none;
     letter-spacing: 0;
     font-size: 11px;
     font-weight: 600;
-    padding: 1px 6px;
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--hover);
     color: var(--ink-soft);
-  }
-  .badge.warn {
-    background: #fde8e6;
-    color: var(--danger);
-  }
-  .rsvp {
-    margin-left: auto;
   }
   .rsvp.going {
     background: var(--accent-soft);
@@ -93,14 +72,13 @@
     background: #fff4cc;
     color: #7a5a00;
   }
+  .event {
+    display: flex;
+    flex-direction: column;
+  }
   .event.small {
     justify-content: center;
     padding: 8px 12px;
-  }
-  .top {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
   }
   .tile {
     flex: none;
@@ -127,26 +105,9 @@
     font-weight: 600;
     line-height: 1.5;
   }
-  .head {
-    min-width: 0;
-  }
-  .title {
-    display: block;
-    font-size: 14px;
-    line-height: 1.3;
-  }
-  .off .title {
+  .off .c-title {
     text-decoration: line-through;
     text-decoration-color: var(--muted);
-  }
-  .when,
-  .where {
-    font-size: 12px;
-    color: var(--ink-soft);
-    margin-top: 2px;
-  }
-  .where {
-    color: var(--muted);
   }
   .past .tile {
     opacity: 0.55;
@@ -158,25 +119,11 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    margin-top: 8px;
-    font-size: 13px;
-    line-height: 1.4;
-    color: var(--ink-soft);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
     cursor: auto;
     user-select: text;
     touch-action: pan-y;
   }
-  .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    margin-top: 6px;
-    font-size: 12px;
-  }
-  .links a {
-    color: var(--accent);
+  .link {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
