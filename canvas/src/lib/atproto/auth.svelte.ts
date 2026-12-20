@@ -26,6 +26,9 @@ import {
   SKYREADER_SCOPES,
 } from './scopes';
 import { PUBLIC_APPVIEW } from './identity';
+import { rememberAccount } from './recent';
+
+export { forgetAccount, recentAccounts, type RecentAccount } from './recent';
 
 type AuthState =
   | { status: 'loading' }
@@ -75,19 +78,22 @@ function makeClient(): BrowserOAuthClient {
 
 async function adopt(session: OAuthSession) {
   let handle: string = session.did;
+  let name: string | undefined;
   let avatar: string | undefined;
   try {
     const res = await fetch(
       `${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(session.did)}`,
     );
     if (res.ok) {
-      const p = (await res.json()) as { handle: string; avatar?: string };
+      const p = (await res.json()) as { handle: string; displayName?: string; avatar?: string };
       handle = p.handle;
+      name = p.displayName?.trim() || undefined;
       avatar = p.avatar || undefined;
     }
   } catch {
     // The handle and avatar are cosmetic; the DID is enough to work with.
   }
+  if (handle !== session.did) rememberAccount({ did: session.did, handle, ...(name ? { name } : {}), ...(avatar ? { avatar } : {}) });
   const info = await session.getTokenInfo(false).catch(() => null);
   auth.current = {
     status: 'signedIn',
@@ -181,6 +187,12 @@ export async function signIn(handle: string) {
     }
   }
 }
+
+/**
+ * Make an account with a provider: OAuth against its PDS or entryway, with no
+ * account yet. The provider offers to create one, then sends you back signed in.
+ */
+export const signUp = (provider: string) => signIn(provider);
 
 type Extra = 'skyreader' | 'semble' | 'sharing' | 'highlights';
 
