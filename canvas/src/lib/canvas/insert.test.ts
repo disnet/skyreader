@@ -32,3 +32,12 @@ describe('dropping a collection', () => {
     expect(collectionGroup('  ')).toEqual({ $type: GROUP });
   });
 });
+
+describe('collection names', () => {
+  it('cuts by grapheme, and takes a name that is not text as untitled', () => {
+    const family = '👨‍👩‍👧';
+    expect(collectionGroup(family.repeat(70))).toEqual({ $type: GROUP, label: family.repeat(64) });
+    expect(collectionGroup(5)).toEqual({ $type: GROUP });
+    expect(collectionGroup(undefined)).toEqual({ $type: GROUP });
+  });
+});

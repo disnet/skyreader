@@ -5,7 +5,7 @@
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { BOOKHIVE_BOOK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_REVIEW, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
-import { group, GROUP_LABEL_MAX, gridLayout, isFrame, link, LINK, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
+import { group, GROUP, GROUP_LABEL_MAX, gridLayout, isFrame, link, LINK, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
 import { peekLink } from './resolve.svelte';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
@@ -120,9 +120,26 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
 }
 
 /** The plain group a dropped collection becomes, named for it (as long as a group's name can be). */
-export function collectionGroup(name: string): NodeContent {
-  // By code point, so a cut never splits an emoji's surrogate pair.
-  return group(Array.from(name.trim()).slice(0, GROUP_LABEL_MAX).join(''));
+export function collectionGroup(name: unknown): NodeContent {
+  // A public record's name may be anything; cut by grapheme, as the lexicon counts.
+  const text = typeof name === 'string' ? name.trim() : '';
+  const parts = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment);
+  return group(parts.slice(0, GROUP_LABEL_MAX).join(''));
+}
+
+/**
+ * The group a dropped collection made, if it's on the canvas: one named for it
+ * that still holds every one of its cards. A group keeps no address, so this
+ * is how a mention of the collection finds it again.
+ */
+export function collectionGroupOn(payload: Extract<Payload, { kind: 'collection' }>, nodes: CanvasNode[]): CanvasNode | undefined {
+  const label = (collectionGroup(payload.name) as { label?: string }).label;
+  return nodes.find(
+    (g) =>
+      g.content.$type === GROUP &&
+      g.content.label === label &&
+      payload.cardUris.every((uri) => nodes.some((n) => n.parent === g.id && 'uri' in n.content && n.content.uri === uri)),
+  );
 }
 
 /** The one card a link, record or space record makes, and its size. */
