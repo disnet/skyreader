@@ -167,6 +167,8 @@
   const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
   /** On the canvas as itself or as any record it stands for (a copy of the same Semble card, or the save of the same page). */
   const isPlaced = (i: { uri: string; also?: string[] }) => placed.has(i.uri) || !!i.also?.some((u) => placed.has(u));
+  /** A collection is placed once each of its cards is (it lands as a plain group, which keeps no address), or as an old frame. */
+  const collectionPlaced = (p: Payload) => p.kind === 'collection' && (placed.has(p.uri) || (p.cardUris.length > 0 && p.cardUris.every((u) => placed.has(u))));
   /** A Semble card is placed when any card of the same URL is. */
   const cardPlaced = (uri: string) => cardCopies(semble, uri).some((u) => placed.has(u));
   /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
@@ -299,7 +301,7 @@
   );
   /** Semble collections and Popfeed lists aren't inbox items, so searching everything finds them here. */
   const collections = $derived(
-    words.length && tab === 'inbox' && kind === 'all' ? ranks(libraryEntries().filter((e) => e.payload.kind === 'collection' && (!hidePlaced || !isPlaced(e))), (e) => e).slice(0, 4) : [],
+    words.length && tab === 'inbox' && kind === 'all' ? ranks(libraryEntries().filter((e) => e.payload.kind === 'collection' && (!hidePlaced || !collectionPlaced(e.payload))), (e) => e).slice(0, 4) : [],
   );
 
   const narrowScreen = () => window.innerWidth <= 720;
@@ -452,9 +454,9 @@
           <span class="kind-icon"><Icon name={e.icon} size={14} /></span>
           <div class="main">
             <div class="snippet"><strong>{e.title}</strong></div>
-            <div class="meta">{e.sub} · adds as a frame</div>
+            <div class="meta">{e.sub} · adds as a group</div>
           </div>
-          <button class="add" class:placed={isPlaced(e)} title="Add as a frame" onclick={() => place(e.payload)}><Icon name={isPlaced(e) ? 'check' : 'plus'} size={14} /></button>
+          <button class="add" class:placed={collectionPlaced(e.payload)} title="Add as a group" onclick={() => place(e.payload)}><Icon name={collectionPlaced(e.payload) ? 'check' : 'plus'} size={14} /></button>
         </div>
       {/each}
       {#each inboxRows as { i, head } (i.key)}
@@ -533,7 +535,7 @@
           <p class="muted">No Semble cards or collections in your repo.</p>
         {/if}
         {#each semble.collections.filter((c) => match(c.name, c.description) || c.cardUris.some((u) => match(semble?.cards.get(u)?.title))) as c (c.uri)}
-          {@const payload: Payload = { kind: 'collection', uri: c.uri, cid: c.cid, cardUris: c.cardUris }}
+          {@const payload: Payload = { kind: 'collection', uri: c.uri, cid: c.cid, name: c.name, cardUris: c.cardUris }}
           <div class="collection">
             <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <button class="twisty" onclick={() => (openCollections[c.uri] = !openCollections[c.uri])} aria-label="Show cards"
@@ -541,9 +543,9 @@
               >
               <div class="main">
                 <div class="snippet"><strong>{c.name}</strong></div>
-                <div class="meta">{c.cardUris.length} card{c.cardUris.length === 1 ? '' : 's'} · adds as a frame</div>
+                <div class="meta">{c.cardUris.length} card{c.cardUris.length === 1 ? '' : 's'} · adds as a group</div>
               </div>
-              <button class="add" class:placed={onCanvas(c.uri)} title="Add collection as a frame" onclick={() => place(payload)}><Icon name={onCanvas(c.uri) ? 'check' : 'plus'} size={14} /></button>
+              <button class="add" class:placed={collectionPlaced(payload)} title="Add collection as a group" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
             </div>
             {#if openCollections[c.uri]}
               {#each c.cardUris as uri (uri)}
@@ -739,7 +741,7 @@
         {@const lists = pf.lists.filter((l) => match(l.name, l.description) || l.itemUris.some((u) => match(pf.items.get(u)?.title)))}
         {#if lists.length}<h3>Lists</h3>{/if}
         {#each lists as l (l.uri)}
-          {@const payload: Payload = { kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris }}
+          {@const payload: Payload = { kind: 'collection', uri: l.uri, cid: l.cid, name: l.name, cardUris: l.itemUris }}
           <div class="collection">
             <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
               <button class="twisty" onclick={() => (openCollections[l.uri] = !openCollections[l.uri])} aria-label="Show items"
@@ -747,9 +749,9 @@
               >
               <div class="main">
                 <div class="snippet"><strong>{l.name}</strong></div>
-                <div class="meta">{l.itemUris.length} item{l.itemUris.length === 1 ? '' : 's'} · adds as a frame</div>
+                <div class="meta">{l.itemUris.length} item{l.itemUris.length === 1 ? '' : 's'} · adds as a group</div>
               </div>
-              <button class="add" class:placed={onCanvas(l.uri)} title="Add list as a frame" onclick={() => place(payload)}><Icon name={onCanvas(l.uri) ? 'check' : 'plus'} size={14} /></button>
+              <button class="add" class:placed={collectionPlaced(payload)} title="Add list as a group" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
             </div>
             {#if openCollections[l.uri]}
               {#each l.itemUris as uri (uri)}

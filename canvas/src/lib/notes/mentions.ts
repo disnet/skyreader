@@ -6,7 +6,7 @@
 import { ICON_PATHS, type IconName } from '../../components/Icon.svelte';
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import * as N from '../nsid';
-import { insertPayload } from '../canvas/insert';
+import { collectionGroupOn, insertPayload } from '../canvas/insert';
 import { KIND_ICON, nodeLabel } from '../canvas/label';
 import { contentKey, NOTE, type CanvasNode } from '../canvas/model';
 import { board } from '../canvas/store.svelte';
@@ -130,6 +130,7 @@ export function mentionCandidates(query: string, from: CanvasNode | undefined, l
   if (words.length) {
     for (const e of libraryEntries()) {
       if (placed.has(e.uri) || e.also?.some((u) => placed.has(u))) continue;
+      if (e.payload.kind === 'collection' && collectionGroupOn(e.payload, nodes)) continue;
       const s = matchScore(e, words);
       if (s < 0) continue;
       scored.push({ c: { key: e.key, href: e.uri, label: shortLabel(e.title), icon: e.icon, title: e.title, sub: e.sub, onCanvas: false, section: 'cards' }, s });
@@ -152,6 +153,7 @@ function mentionedNode(href: string, nodes: CanvasNode[]): CanvasNode | undefine
   const exact = nodes.find((n) => contentKey(n.content) === href);
   if (exact) return exact;
   const entry = libraryEntries().find((e) => entryIs(e, href));
+  if (entry?.payload.kind === 'collection') return collectionGroupOn(entry.payload, nodes);
   if (!entry?.also) return undefined;
   const same = new Set([entry.uri, ...entry.also]);
   return nodes.find((n) => same.has(contentKey(n.content) ?? ''));

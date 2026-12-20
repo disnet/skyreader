@@ -55,7 +55,7 @@ export function libraryEntries(): LibraryEntry[] {
         title: c.name,
         sub: `Semble collection · ${c.cardUris.length} cards`,
         terms: c.description,
-        payload: { kind: 'collection', uri: c.uri, cid: c.cid, cardUris: c.cardUris },
+        payload: { kind: 'collection', uri: c.uri, cid: c.cid, name: c.name, cardUris: c.cardUris },
       });
     }
     for (const [uri, card] of semble.cards) {
@@ -84,7 +84,7 @@ export function libraryEntries(): LibraryEntry[] {
         title: l.name,
         sub: `Popfeed list · ${l.itemUris.length} items`,
         terms: l.description,
-        payload: { kind: 'collection', uri: l.uri, cid: l.cid, cardUris: l.itemUris },
+        payload: { kind: 'collection', uri: l.uri, cid: l.cid, name: l.name, cardUris: l.itemUris },
       });
     }
     for (const w of [...pf.reviews, ...pf.items.values()]) {

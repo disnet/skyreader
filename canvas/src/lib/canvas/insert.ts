@@ -5,7 +5,7 @@
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
 import { BOOKHIVE_BOOK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_REVIEW, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
-import { gridLayout, isFrame, link, LINK, recordRef, spaceRecordRef, type NodeContent, type Rect } from './model';
+import { group, GROUP, GROUP_LABEL_MAX, gridLayout, isFrame, link, LINK, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
 import { peekLink } from './resolve.svelte';
 import { addNodes, board, updateNode } from './store.svelte';
 import { viewCenter } from './view.svelte';
@@ -13,7 +13,9 @@ import { viewCenter } from './view.svelte';
 export type Payload =
   | { kind: 'record'; uri: string; cid?: string }
   | { kind: 'space'; uri: string }
-  | { kind: 'collection'; uri: string; cid?: string; cardUris: string[] }
+  // A Semble collection or Popfeed list: its cards, under its name. The canvas keeps a plain
+  // group of them, a copy, so it doesn't pretend to stay in step with the collection.
+  | { kind: 'collection'; uri: string; cid?: string; name: string; cardUris: string[] }
   | { kind: 'link'; url: string };
 
 export const DRAG_TYPE = 'application/x-skyreader-canvas';
@@ -105,16 +107,39 @@ export function insertPayload(payload: Payload, at: { x: number; y: number }, op
     const origin = opts.exact ? at : freeSpot(at, size, existing);
     const { positions, frame } = gridLayout(payload.cardUris.length, origin, box);
     const ids = addNodes([
-      { content: recordRef(payload.uri, payload.cid), ...frame, color: 'gray' },
+      { content: collectionGroup(payload.name), ...frame },
       ...payload.cardUris.map((uri, i) => ({ content: recordRef(uri) as NodeContent, ...positions[i], ...box })),
     ]);
-    // The cards belong to the collection's frame.
+    // The cards belong to the group.
     for (const id of ids.slice(1)) updateNode(id, { parent: ids[0] });
     return ids;
   }
   const { content, size } = cardFor(payload);
   const spot = opts.exact ? at : freeSpot(at, size, existing);
   return addNodes([{ content, ...spot, ...size }]);
+}
+
+/** The plain group a dropped collection becomes, named for it (as long as a group's name can be). */
+export function collectionGroup(name: unknown): NodeContent {
+  // A public record's name may be anything; cut by grapheme, as the lexicon counts.
+  const text = typeof name === 'string' ? name.trim() : '';
+  const parts = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment);
+  return group(parts.slice(0, GROUP_LABEL_MAX).join(''));
+}
+
+/**
+ * The group a dropped collection made, if it's on the canvas: one named for it
+ * that still holds every one of its cards. A group keeps no address, so this
+ * is how a mention of the collection finds it again.
+ */
+export function collectionGroupOn(payload: Extract<Payload, { kind: 'collection' }>, nodes: CanvasNode[]): CanvasNode | undefined {
+  const label = (collectionGroup(payload.name) as { label?: string }).label;
+  return nodes.find(
+    (g) =>
+      g.content.$type === GROUP &&
+      g.content.label === label &&
+      payload.cardUris.every((uri) => nodes.some((n) => n.parent === g.id && 'uri' in n.content && n.content.uri === uri)),
+  );
 }
 
 /** The one card a link, record or space record makes, and its size. */
