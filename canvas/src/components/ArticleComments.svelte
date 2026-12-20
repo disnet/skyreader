@@ -6,6 +6,8 @@
    * canvas as its own card; clicking one shows its passage in the card.
    */
   import Icon from './Icon.svelte';
+  import HighlightNote from './HighlightNote.svelte';
+  import { canEditNote } from '../lib/highlighting.svelte';
   import { isRef, type CanvasNode } from '../lib/canvas/model';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
@@ -281,6 +283,9 @@
               ><Icon name={placed ? 'pointer' : 'front'} size={12} /> {placed ? 'On canvas' : 'Pop out'}</button
             >
           </div>
+          {#if canEditNote(h.uri)}
+            <div class="cm-note"><HighlightNote uri={h.uri} comment={h.comment} compact /></div>
+          {/if}
         </div>
       {/each}
       {#if unplaced.length > 1}
@@ -301,6 +306,10 @@
 {/if}
 
 <style>
+  .cm-note {
+    margin-top: -4px;
+    padding: 0 8px 6px 12px;
+  }
   /*
    * A paper flag tucked behind the card's right edge, near the top, like the
    * attached notes' flag on the left: only its outer part shows.

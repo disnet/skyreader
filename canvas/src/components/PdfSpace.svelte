@@ -2,6 +2,9 @@
   import { MAX_ZOOM, MIN_ZOOM, view, wheelZoomFactor, stopFlight, reducedMotion } from '../lib/canvas/view.svelte';
   import { closedAt, drawPage, exitPdf, openPage, reader, spaceBounds, spaceFit, spacePage, type PdfSpace } from '../lib/pdf/pdf.svelte';
   import PdfReader from './PdfReader.svelte';
+  import { findNode } from '../lib/canvas/store.svelte';
+  import { isRef } from '../lib/canvas/model';
+  import { getPlace } from '../lib/places.svelte';
 
   /**
    * Inside a PDF: its pages laid out as on its card, full size, over the
@@ -12,6 +15,14 @@
   let { space }: { space: PdfSpace } = $props();
 
   let el: HTMLDivElement | undefined = $state();
+
+  /** The page you last read this PDF on, in this browser, to go back to. */
+  const lastPage = $derived.by(() => {
+    if (reader.current) return null;
+    const n = findNode(space.nodeId);
+    const p = n && isRef(n.content) ? getPlace(n.content.uri)?.page : undefined;
+    return p && p > 1 && p <= space.pdf.pages ? p : null;
+  });
   const bounds = $derived(spaceBounds(space));
   const pages = $derived(Array.from({ length: space.pdf.pages }, (_, i) => ({ n: i + 1, box: spacePage(space, i + 1) })));
 
@@ -200,6 +211,9 @@
     {/each}
   </div>
 </div>
+{#if lastPage}
+  <button class="island continue" onclick={() => openPage(lastPage)}>Continue on page {lastPage}</button>
+{/if}
 {#if reader.current}
   {@const r = reader.current}
   {#key r}<PdfReader nodeId={space.nodeId} url={space.url} page={r.page} width={r.width} passage={r.passage} />{/key}
@@ -216,6 +230,22 @@
     touch-action: none;
     user-select: none;
     cursor: default;
+  }
+  .continue {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    z-index: 16;
+    transform: translateX(-50%);
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    color: var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .continue:hover {
+    background: var(--hover);
   }
   .pdf-space.moving {
     cursor: grabbing;

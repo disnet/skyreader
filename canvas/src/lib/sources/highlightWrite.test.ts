@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSelector, findTextInDOM } from '../../../../shared/reader/textSelector';
 import { XrpcError } from '../atproto/xrpc';
-import { highlightNoteRecord, HighlightWriteError, isWebUrl, writeHighlight } from './highlightWrite';
+import { highlightNoteRecord, HighlightWriteError, isWebUrl, withNote, writeHighlight } from './highlightWrite';
 import { readerFragment } from './readerHtml';
 
 const selector = { type: 'TextQuoteSelector' as const, exact: 'the passage', prefix: 'before ', suffix: ' after' };
@@ -93,5 +93,38 @@ describe('a selection in a save’s text', () => {
     const found = findTextInDOM(sel, el);
     expect(found?.startContainer).toBe(text);
     expect(found?.startOffset).toBe(4);
+  });
+});
+
+describe('withNote', () => {
+  const skyreaders = {
+    $type: 'at.margin.note',
+    motivation: 'highlighting',
+    target: { source: 'https://e.com', selector },
+    tags: ['keep'],
+    generator: { name: 'Skyreader', homepage: 'https://skyreader.app' },
+    createdAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('adds a note and keeps everything else', () => {
+    expect(withNote(skyreaders, ' a thought ')).toEqual({ ...skyreaders, motivation: 'commenting', body: { value: 'a thought', format: 'text/plain' } });
+  });
+
+  it('takes an emptied note off', () => {
+    const noted = withNote(skyreaders, 'a thought');
+    expect(withNote(noted, '  ')).toEqual(skyreaders);
+  });
+
+  it('leaves a motivation it doesn’t know alone', () => {
+    expect((withNote({ ...skyreaders, motivation: 'bookmarking' }, 'x') as Record<string, unknown>).motivation).toBe('bookmarking');
+  });
+});
+
+describe('writeHighlight over an existing note', () => {
+  it('keeps its key', async () => {
+    const fetchHandler = vi.fn(async (_path: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
+    const out = await writeHighlight({ fetchHandler }, 'did:plc:me', highlightNoteRecord({ url: 'https://e.com', selector, createdAt: at }), '3kold22222222');
+    expect(JSON.parse(String(fetchHandler.mock.calls[0][1]!.body)).rkey).toBe('3kold22222222');
+    expect(out.rkey).toBe('3kold22222222');
   });
 });

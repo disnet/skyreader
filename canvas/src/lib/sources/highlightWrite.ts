@@ -79,14 +79,17 @@ export function highlightNoteRecord(h: NewHighlight): MarginNoteValue {
 
 export class HighlightWriteError extends Error {}
 
-/** Write the note under a fresh TID (Skyreader only reads back notes keyed by one). Returns its address. */
+/**
+ * Write the note: a new one under a fresh TID (Skyreader only reads back notes
+ * keyed by one), or over an existing one's key. Returns its address.
+ */
 export async function writeHighlight(
   session: FetchSession,
   did: string,
   record: MarginNoteValue,
+  rkey: string = TID.nextStr(),
 ): Promise<{ uri: string; rkey: string }> {
   const space = spaceRef(did, SKYREADER_HIGHLIGHTS_SPACE, SKYREADER_SPACE_KEY);
-  const rkey = TID.nextStr();
   try {
     await xrpcPost(session, 'com.atproto.space.putRecord', { space, repo: did, collection: MARGIN_NOTE, rkey, record });
   } catch (err) {
@@ -98,4 +101,21 @@ export async function writeHighlight(
     throw err;
   }
   return { uri: spaceRecordUri(space, did, MARGIN_NOTE, rkey), rkey };
+}
+
+/**
+ * A highlight's note with its note set to `note` (none when empty): the body
+ * and the motivation that goes with it change, and everything else, Skyreader's
+ * tags and generator included, stays as it was.
+ */
+export function withNote<T extends MarginNoteValue>(record: T, note: string): T {
+  const text = note.trim();
+  const next: Record<string, unknown> = { ...(record as Record<string, unknown>) };
+  if (text) next.body = { value: text, format: 'text/plain' };
+  else delete next.body;
+  const motivation = (record as Record<string, unknown>).motivation;
+  if (motivation === undefined || motivation === 'highlighting' || motivation === 'commenting') {
+    next.motivation = text ? 'commenting' : 'highlighting';
+  }
+  return next as T;
 }
