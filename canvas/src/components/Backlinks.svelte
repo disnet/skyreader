@@ -7,13 +7,14 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { link, recordRef } from '../lib/canvas/model';
+  import { link, recordRef, spaceRecordRef } from '../lib/canvas/model';
+  import { ensureLoaded, library } from '../lib/library.svelte';
   import { previewOf } from '../lib/canvas/preview.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
   import { focusCanvas, ui } from '../lib/ui.svelte';
   import { connectionType } from '../lib/canvas/connectionTypes';
   import { cardForUrl, joinAs, joined, pageConnections, placeConnection, refetchConnections, viewUrl } from '../lib/canvas/sembleLinks.svelte';
-  import { cardBacklinks, cardForRecord, joinBacklink, placeBacklink, refetchBacklinks, type Subjects } from '../lib/canvas/backlinks.svelte';
+  import { cardBacklinks, cardForRecord, joinBacklink, placeBacklink, refetchBacklinks, saveBacklink, yourSaves, type Subjects } from '../lib/canvas/backlinks.svelte';
   import { groupByCurator, urlKey, type PageConnection } from '../lib/sources/sembleConnections';
   import { GROUPS, RELATION_NAME, type Backlink } from '../lib/sources/backlinks';
   import { KIND_STYLE } from '../lib/kinds';
@@ -45,8 +46,13 @@
       ? GROUPS.map((g) => ({ ...g, items: links.items.filter((b) => b.group === g.id && !failed(b.uri)), more: links.more.includes(g.id) })).filter((g) => g.items.length)
       : [],
   );
-  const done = $derived(links.state !== 'loading' && (!semble || semble.state !== 'loading'));
-  const empty = $derived(done && !connections.length && !groups.length && links.state === 'ok' && semble?.state !== 'error');
+  /** Your own Skyreader saves of this page come first: they're private, so the network can't list them. */
+  const saves = $derived(me && url ? yourSaves(url, subjects.self).map((s) => saveBacklink(s, me)) : []);
+  $effect(() => {
+    if (url) ensureLoaded('skyreader');
+  });
+  const done = $derived(links.state !== 'loading' && (!semble || semble.state !== 'loading') && !(url && library.skyLoading));
+  const empty = $derived(done && !saves.length && !connections.length && !groups.length && links.state === 'ok' && semble?.state !== 'error');
   const sub = $derived.by(() => {
     if (!url) return refLabel(subjects.self[0] ?? '').title;
     try {
@@ -161,8 +167,9 @@
   {@const r = resolved(b.uri)}
   {@const own = r.state === 'ok' ? viewUrl(r.view) : undefined}
   <!-- A Semble card of this page is of this page: its link and title are the card's own, so say whose it is instead. -->
-  {@const samePage = !!own && !!url && urlKey(own) === urlKey(url)}
+  {@const samePage = b.group === 'save' || (!!own && !!url && urlKey(own) === urlKey(url))}
   {@const href = samePage ? undefined : own}
+  {@const savedAt = r.state === 'ok' && r.view.type === 'save' ? r.view.save.savedAt : undefined}
   {@const title = samePage && b.author ? (b.author.did === me ? 'You saved it' : `${b.author.name ?? `@${b.author.handle ?? b.author.did}`} saved it`) : label.title}
   {@const there = cardForRecord(b.uri, node.id)}
   {@const style = KIND_STYLE[kind]}
@@ -170,7 +177,7 @@
     class="row"
     draggable="true"
     ondragstart={(e) => dragBacklink(e, b)}
-    {@attach previewOf(recordRef(b.uri), () => away)}
+    {@attach previewOf(b.group === 'save' ? spaceRecordRef(b.uri) : recordRef(b.uri), () => away)}
   >
     <span class="kicon" style:--c={style.color} style:--t={style.tint}><Icon name={style.icon} size={14} /></span>
     <div class="main">
@@ -182,7 +189,8 @@
       {/if}
       <span class="meta">
         {#if r.state !== 'error'}<span>{label.sub}</span>{/if}
-        {#if b.group !== 'post' && b.author}
+        {#if savedAt}<span>{relativeTime(savedAt)}</span>{/if}
+        {#if b.group !== 'post' && b.group !== 'save' && b.author}
           <span class="who">
             {#if b.author.avatar}<img src={b.author.avatar} alt="" />{/if}{b.author.did === me ? 'You' : `@${b.author.handle ?? b.author.did}`}
           </span>
@@ -237,6 +245,12 @@
   </header>
 
   <div class="list">
+    {#if saves.length}
+      <h3><Icon name={KIND_STYLE.save.icon} size={12} /> Your Skyreader saves <span class="count">{saves.length}</span></h3>
+      <ul>
+        {#each saves as b (b.uri)}{@render backlink(b, 'save')}{/each}
+      </ul>
+    {/if}
     {#if connections.length}
       <h3><Icon name="semble" size={12} /> Semble connections <span class="count">{connections.length}{semble?.state === 'ok' && semble.truncated ? '+' : ''}</span></h3>
       <ul>
@@ -254,7 +268,7 @@
       {/if}
     {/each}
     {#if !done}
-      <p class="empty">{connections.length || groups.length ? 'Still looking…' : 'Looking across the network…'}</p>
+      <p class="empty">{saves.length || connections.length || groups.length ? 'Still looking…' : 'Looking across the network…'}</p>
     {/if}
     {#if links.state === 'error' || semble?.state === 'error'}
       <p class="empty">
