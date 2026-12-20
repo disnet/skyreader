@@ -74,7 +74,7 @@
         sharedError = 'Opening a shared canvas needs permission to use shared canvases, which wasn’t given.';
       }
     }
-    await openLastOrFirst();
+    await openLastOrFirst({ firstRun: true });
   }
 
   let sharedError = $state<string | null>(null);

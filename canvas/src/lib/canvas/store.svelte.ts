@@ -29,6 +29,7 @@ import {
   type CanvasRecord,
   type NodeContent,
 } from './model';
+import { exampleCanvas, EXAMPLE_NAME } from './example';
 import { fromRecord, mergeLayers, toRecord } from './record';
 import { rankAt } from './rank';
 import { sharedAuthority, storage, type Visibility } from './storage';
@@ -238,12 +239,19 @@ export async function openCanvas(
   localStorage.setItem(LAST_KEY, `${visibility}:${rkey}`);
 }
 
-export async function openLastOrFirst() {
+/**
+ * Open the canvas you were last on, or the newest. With none at all, make one:
+ * on arrival (`firstRun`) the example canvas, so a new account starts on cards
+ * that show how it works; otherwise (the last one deleted) an empty one.
+ */
+export async function openLastOrFirst({ firstRun = false } = {}) {
   const list = board.listLoaded ? board.list : await loadCanvasList();
   const last = localStorage.getItem(LAST_KEY);
   const pick = list.find((c) => `${c.visibility}:${c.rkey}` === last) ?? list[0];
   if (pick) await openCanvas(pick.rkey, pick.visibility);
-  else await createCanvas('My first canvas');
+  // A list that couldn't be read isn't an empty space: don't seed an example over canvases that may be there.
+  else if (firstRun && !board.listWarning) await createCanvas(EXAMPLE_NAME, defaultVisibility(), [], exampleCanvas());
+  else await createCanvas('Untitled canvas');
 }
 
 /** Write a new canvas and list it, without opening it. */
@@ -261,9 +269,14 @@ export async function writeNewCanvas(
   return { rkey, record, cid, visibility };
 }
 
-export async function createCanvas(name: string, visibility: Visibility = defaultVisibility(), trail: Crumb[] = []) {
+export async function createCanvas(
+  name: string,
+  visibility: Visibility = defaultVisibility(),
+  trail: Crumb[] = [],
+  content?: Pick<CanvasRecord, 'nodes' | 'edges'>,
+) {
   await flushSave();
-  const { rkey, record, cid } = await writeNewCanvas(name, visibility);
+  const { rkey, record, cid } = await writeNewCanvas(name, visibility, content);
   if (board.rkey && board.canvas) canvasHooks.left(board.rkey, $state.snapshot(board.canvas) as CanvasRecord);
   following(null);
   board.trail = trail;

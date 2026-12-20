@@ -165,11 +165,14 @@ async function connect(extra: Extra) {
   const want = (k: Extra) => k === extra || state[k];
   sessionStorage.setItem(ASKING_KEY, extra);
   await client.signIn(state.did, {
+    // A Set: sign-in's base already holds Skyreader's scopes (unless spaces were refused).
     scope: scopeString([
-      ...baseScopes(),
-      ...(want('skyreader') ? SKYREADER_SCOPES : []),
-      ...(want('semble') ? SEMBLE_SCOPES : []),
-      ...(want('sharing') ? SHARED_SCOPES : []),
+      ...new Set([
+        ...baseScopes(),
+        ...(want('skyreader') ? SKYREADER_SCOPES : []),
+        ...(want('semble') ? SEMBLE_SCOPES : []),
+        ...(want('sharing') ? SHARED_SCOPES : []),
+      ]),
     ]),
     state: extra,
   });

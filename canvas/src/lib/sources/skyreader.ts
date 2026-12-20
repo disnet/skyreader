@@ -2,7 +2,7 @@
  * Skyreader's private data, which lives in atproto Spaces on your PDS: the
  * saved-space (one app.skyreader.feed.saved per save) and the highlights-space
  * (one at.margin.note per highlight). Read through your own session, with the
- * `space:` grants asked for when you first open the Skyreader tab.
+ * `space:` grants asked for at sign-in.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';

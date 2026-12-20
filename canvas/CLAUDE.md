@@ -26,8 +26,8 @@ It runs on the same port as the main frontend's dev server; run one at a time, o
   for no `repo:` scope for canvases. Only sharing a Semble connection writes a public record.
 - **Nodes hold addresses, never copies** of what they point at, so a canvas never leaks a private
   save.
-- **Scopes are asked for when first needed** (`src/lib/atproto/scopes.ts`): Skyreader's spaces,
-  Semble, and sharing each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
+- **Scopes** (`src/lib/atproto/scopes.ts`): sign-in asks for your canvases and reading Skyreader's
+  spaces; Semble and sharing each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
   new scope goes there too.
 - The record model (`src/lib/canvas/model.ts`, `record.ts`) is pure and tested: change it with tests.
 - No Prettier here yet (it's in the root `.prettierignore`): it came over from its own repo

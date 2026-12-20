@@ -255,7 +255,7 @@
           <Icon name="people" size={16} />
           <span class="grow">
             <strong>Shared</strong>
-            <span class="sub">{me?.privateCanvases ? 'With the people you add. Each keeps their changes on their own PDS.' : 'Your PDS can’t keep shared canvases yet.'}</span>
+            <span class="sub">{me?.privateCanvases ? 'Add people to collaborate with.' : 'Your PDS can’t keep shared canvases yet.'}</span>
           </span>
         </button>
         {#if confirmShare}
