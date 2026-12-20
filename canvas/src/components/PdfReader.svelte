@@ -8,8 +8,11 @@
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
-  import { findPassage } from '../lib/sources/passage';
+  import { findPassage, textLayerSelector } from '../lib/sources/passage';
   import { clearMarks, highlightOnCanvas, popOut, setMarks } from '../lib/canvas/popout';
+  import HighlightNote from './HighlightNote.svelte';
+  import SelectionActions from './SelectionActions.svelte';
+  import { setPlace } from '../lib/places.svelte';
 
   /**
    * A PDF's pages in a column over the canvas, opened from a page on its card
@@ -63,13 +66,21 @@
     return () => cancelAnimationFrame(f);
   });
 
+  /** The save this PDF is, for its highlights, making new ones and keeping your place. */
+  const saveUri = $derived.by(() => {
+    const n = findNode(nodeId);
+    return n && isRef(n.content) ? n.content.uri : null;
+  });
+  const save = $derived.by(() => {
+    const r = saveUri ? resolved(saveUri) : null;
+    return r?.state === 'ok' && r.view.type === 'save' ? r.view.save : null;
+  });
+
   // Your Skyreader and Margin highlights on this save, drawn on the pages' text as each page's text is laid out.
   const highlights = $derived.by(() => {
-    const n = findNode(nodeId);
-    const r = n && isRef(n.content) ? resolved(n.content.uri) : null;
-    if (r?.state !== 'ok' || r.view.type !== 'save') return [];
+    if (!save) return [];
     return articleHighlights(
-      r.view.save.url,
+      save.url,
       library.highlights.map((h) => ({ uri: h.uri, note: h.value })),
       library.margin,
     );
@@ -123,6 +134,8 @@
   /** The open highlight's control: where it was clicked, in the reader's own pixels. */
   let pop = $state<{ h: ArticleHighlight; range: Range; page: number; x: number; y: number } | null>(null);
   let wrap: HTMLDivElement | undefined = $state();
+  /** A note being written in the open control: scrolling leaves it open. */
+  let noteOpen = false;
   const popPlaced = $derived(pop ? !!highlightOnCanvas(pop.h) : false);
 
   function onPagesClick(e: MouseEvent) {
@@ -210,7 +223,8 @@
   // Esc anywhere closes it, even when the keys have wandered off to the canvas.
   $effect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // A note being written takes its own Esc.
+      if (e.key !== 'Escape' || (e.target as Element | null)?.closest?.('textarea, input')) return;
       e.preventDefault();
       e.stopPropagation();
       close();
@@ -362,7 +376,10 @@
     bind:this={scroller}
     style:padding-top="{padY}px"
     style:padding-bottom="{padY}px"
-    onscroll={() => (pop = null)}
+    onscroll={() => {
+      if (!noteOpen) pop = null;
+      if (saveUri && pdf) setPlace(saveUri, { page: current() });
+    }}
     onpointerdown={(e) => (e.target as Element).closest?.('.textLayer')?.classList.add('selecting')}
     onclick={onBackdropClick}
   >
@@ -380,8 +397,9 @@
   </div>
   {#if pop}
     {@const p = pop}
+    {@const now = highlights.find((h) => h.uri === p.h.uri) ?? p.h}
     <div class="mark-pop" role="dialog" aria-label="Highlight" style:left="{p.x}px" style:top="{p.y + 14}px">
-      {#if p.h.comment}<p class="pop-comment">{p.h.comment}</p>{/if}
+      <div class="pop-note"><HighlightNote uri={now.uri} comment={now.comment} onediting={(on) => (noteOpen = on)} /></div>
       <div class="pop-row">
         <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
         {#if popPlaced}
@@ -393,6 +411,7 @@
       </div>
     </div>
   {/if}
+  <SelectionActions container={column} url={save?.url} title={save?.title} selectorFor={textLayerSelector} ondone={() => scroller?.focus({ preventScroll: true })} />
   <button class="close" onclick={close}>Done</button>
   <!-- Clicks here leave the keys with the pages, so they still scroll, and + and − stay the reader's. -->
   <div class="island zoom-bar" role="toolbar" tabindex="-1" aria-label="Zoom" onmousedown={(e) => e.preventDefault()}>
@@ -541,11 +560,9 @@
     box-shadow: var(--shadow);
     font-size: 12px;
   }
-  .pop-comment {
-    margin: 0 0 6px;
+  .pop-note {
     font-size: 13px;
     color: var(--ink);
-    white-space: pre-wrap;
   }
   .pop-row {
     display: flex;

@@ -1,3 +1,4 @@
+import { MAX_EXACT_LENGTH, selectorFromText, type TextQuoteSelector } from '../../../../shared/reader/textSelector';
 /**
  * Finding a highlighted passage again inside an article's text, and telling
  * whether a highlight and a save are about the same page.
@@ -151,4 +152,33 @@ export function findPassage(root: Node, passage: string, { textLayer = false } =
   range.setStart(start.node, start.offset);
   range.setEnd(end.node, end.offset);
   return range;
+}
+
+/**
+ * A quote selector for a selection in a PDF's text layer, read as
+ * `findPassage` reads that layer: a <br> (pdf.js's line end) is a space, so
+ * words either side of a line break stay apart. `Range.toString()` would run
+ * them together. Null when the selection doesn't start and end in its text.
+ */
+export function textLayerSelector(range: Range, root: Node): TextQuoteSelector | null {
+  const doc = root.ownerDocument ?? (root as Document);
+  const walker = doc.createTreeWalker(root, 5 /* SHOW_TEXT | SHOW_ELEMENT */);
+  let all = '';
+  let start = -1;
+  let end = -1;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType !== 3) {
+      if ((n as Element).tagName === 'BR') all += ' ';
+      continue;
+    }
+    if (n === range.startContainer) start = all.length + range.startOffset;
+    if (n === range.endContainer) end = all.length + range.endOffset;
+    all += (n as Text).data;
+  }
+  if (start < 0 || end <= start) return null;
+  // The selection's own ends trimmed, as a reader means the words, not the spaces around them.
+  while (start < end && /\s/.test(all[start])) start++;
+  while (end > start && /\s/.test(all[end - 1])) end--;
+  if (end <= start) return null;
+  return selectorFromText(all, start, Math.min(end, start + MAX_EXACT_LENGTH));
 }

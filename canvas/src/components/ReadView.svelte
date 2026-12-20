@@ -2,6 +2,8 @@
   import Icon from './Icon.svelte';
   import ReadingSettings from './ReadingSettings.svelte';
   import SelectionActions from './SelectionActions.svelte';
+  import HighlightNote from './HighlightNote.svelte';
+  import { canEditNote } from '../lib/highlighting.svelte';
   import { findNode } from '../lib/canvas/store.svelte';
   import { isRef } from '../lib/canvas/model';
   import { resolved, saveText } from '../lib/canvas/resolve.svelte';
@@ -11,6 +13,7 @@
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { closeRead, readView } from '../lib/readView.svelte';
   import { reading } from '../lib/reading.svelte';
+  import { getPlace, movedPlace, setPlace } from '../lib/places.svelte';
   import { pageAt, pageCount, pageLayout, type PageLayout } from '../lib/paging';
 
   /**
@@ -70,6 +73,12 @@
     const at = pages > 1 ? page / pages : 0;
     const count = () => {
       pages = pageCount(el.scrollWidth, l);
+      // The first count opens where you were in this save (this browser only).
+      if (!opened && uri) {
+        opened = true;
+        page = Math.round((getPlace(uri)?.at ?? 0) * (pages - 1));
+        return;
+      }
       page = Math.min(pages - 1, Math.round(at * pages));
     };
     const frame = requestAnimationFrame(count);
@@ -94,6 +103,21 @@
     el.scrollLeft = 0;
     go(to);
   }
+
+  let opened = false;
+  // Keep your place as you turn, and hand it to the card when you close.
+  $effect(() => {
+    const p = page;
+    const n = pages;
+    if (!opened || !uri) return;
+    setPlace(uri, { at: n > 1 ? p / (n - 1) : 0 });
+  });
+  $effect(() => {
+    const u = uri;
+    return () => {
+      if (u) movedPlace(u);
+    };
+  });
 
   const go = (n: number) => {
     page = Math.max(0, Math.min(pages - 1, n));
@@ -134,20 +158,21 @@
     };
   });
 
-  // A highlight's note, shown when you click the highlight.
+  // A highlight's note, shown when you click the highlight, with a way to add or change your own.
   let shown = $state<{ h: ArticleHighlight; left: number; top: number } | null>(null);
   function onTextClick(e: MouseEvent) {
     if ((e.target as Element).closest?.('a')) return;
     const sel = getSelection();
     if (sel && !sel.isCollapsed) return;
     const hit = found.find((f) => [...f.range.getClientRects()].some((b) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom));
-    shown = hit?.h.comment ? { h: hit.h, left: Math.min(e.clientX, innerWidth - 300), top: e.clientY + 14 } : null;
+    shown = hit && (hit.h.comment || canEditNote(hit.h.uri)) ? { h: hit.h, left: Math.min(e.clientX, innerWidth - 300), top: e.clientY + 14 } : null;
   }
 
-  // Turning the page puts away what pointed into the old one.
+  // Turning the page puts away what pointed into the old one, unless a note is being written there.
+  let noteOpen = false;
   $effect(() => {
     void page;
-    shown = null;
+    if (!noteOpen) shown = null;
   });
 
   function onKey(e: KeyboardEvent) {
@@ -274,9 +299,10 @@
   <footer class="foot" aria-live="polite">Page {page + 1} of {pages}</footer>
 
   {#if shown}
+    {@const now = marks.find((m) => m.uri === shown!.h.uri) ?? shown.h}
     <div class="mark-note island" style:left={`${shown.left}px`} style:top={`${shown.top}px`} role="note">
-      <p>{shown.h.comment}</p>
-      <span class="muted">{shown.h.from === 'margin' ? 'Margin' : 'Skyreader'} note</span>
+      <HighlightNote uri={now.uri} comment={now.comment} onediting={(on) => (noteOpen = on)} />
+      <span class="muted">{now.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
     </div>
   {/if}
 
@@ -464,9 +490,8 @@
     font-size: 14px;
     background: var(--paper);
   }
-  .mark-note p {
-    margin: 0 0 6px;
-    white-space: pre-wrap;
+  .mark-note :global(.hn-link) {
+    margin-right: 8px;
   }
   .muted {
     color: var(--muted);

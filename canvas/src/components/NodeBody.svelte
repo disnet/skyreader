@@ -30,6 +30,9 @@
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { clearMarks, commentFocus, commentsOpen, highlightOnCanvas, popOut, setMarks, textOrder } from '../lib/canvas/popout';
   import SelectionActions from './SelectionActions.svelte';
+  import HighlightNote from './HighlightNote.svelte';
+  import { getPlace, placeMoved, setPlace } from '../lib/places.svelte';
+  import { untrack } from 'svelte';
   import ReadingSettings from './ReadingSettings.svelte';
   import { openRead } from '../lib/readView.svelte';
 
@@ -164,6 +167,31 @@
   let labelInput: HTMLInputElement | undefined = $state();
   let fulltext: HTMLDivElement | undefined = $state();
 
+  // Where you were in the text (this browser only): back there when it's shown, or when Read closes on it.
+  const saveUri = $derived(isRef(node.content) && t?.state === 'ok' ? node.content.uri : null);
+  let seenMoved = untrack(() => placeMoved.n);
+  $effect(() => {
+    const el = fulltext;
+    const uri = saveUri;
+    // Read closing on another save moves only that one.
+    const moved = placeMoved.n !== seenMoved;
+    seenMoved = placeMoved.n;
+    if (moved && untrack(() => placeMoved.uri) !== uri) return;
+    // "Show in article" is taking the text to a passage: leave it there.
+    if (!el || !uri || untrack(() => reveal.current?.nodeId === node.id)) return;
+    const frame = requestAnimationFrame(() => {
+      const at = getPlace(uri)?.at;
+      if (at) el.scrollTop = at * (el.scrollHeight - el.clientHeight);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  function keepPlace() {
+    const el = fulltext;
+    if (!el || !saveUri) return;
+    const room = el.scrollHeight - el.clientHeight;
+    setPlace(saveUri, { at: room > 0 ? el.scrollTop / room : 0 });
+  }
+
   $effect(() => {
     if (editing && labelInput) {
       labelInput.focus();
@@ -219,6 +247,10 @@
   let overMark = $state(false);
   let pop = $state<{ h: ArticleHighlight; lineTop: number; lineBottom: number; x: number } | null>(null);
   let popEl: HTMLDivElement | undefined = $state();
+  /** A note being written in the open control: scrolling the text leaves it open. */
+  let noteOpen = false;
+  /** The open highlight's note as it is now: it may have been written since the control opened. */
+  const popComment = $derived(pop ? (marks.find((m) => m.uri === pop!.h.uri)?.comment ?? pop.h.comment) : '');
   // Whether the open highlight is on the canvas already, so the button says where it goes.
   const popPlaced = $derived(pop ? !!highlightOnCanvas(pop.h) : false);
 
@@ -559,7 +591,10 @@
           bind:this={fulltext}
           onclick={onTextClick}
           onpointermove={(e) => (overMark = found.length > 0 && !!markAt(e.clientX, e.clientY))}
-          onscroll={() => (pop = null)}
+          onscroll={() => {
+            if (!noteOpen) pop = null;
+            keepPlace();
+          }}
           data-scrollable
           role="document"
           onpointerdown={(e) => e.stopPropagation()}
@@ -575,7 +610,7 @@
             aria-label="Highlight"
             onpointerdown={(e) => e.stopPropagation()}
           >
-            {#if p.h.comment}<p class="pop-comment">{p.h.comment}</p>{/if}
+            <div class="pop-note"><HighlightNote uri={p.h.uri} comment={popComment} onediting={(on) => (noteOpen = on)} /></div>
             <div class="pop-row">
               <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
               <button
@@ -1007,7 +1042,10 @@
     font-size: 12px;
     cursor: auto;
   }
-  .pop-comment {
+  .pop-note {
+    font-size: 13px;
+  }
+  .pop-note :global(.hn-comment) {
     margin: 0 0 6px;
     font-size: 13px;
     white-space: pre-wrap;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createSelector, exceedsSelectorLimit } from '../../../shared/reader/textSelector';
+  import { createSelector, exceedsSelectorLimit, type TextQuoteSelector } from '../../../shared/reader/textSelector';
   import { highlighting, makeHighlight } from '../lib/highlighting.svelte';
   import { isWebUrl } from '../lib/sources/highlightWrite';
 
@@ -13,12 +13,15 @@
     url,
     title,
     ondone,
+    selectorFor,
   }: {
     container: HTMLElement | undefined;
     url: string | undefined;
     title?: string;
     /** After the bar goes away from a press in it: where the keys go next. */
     ondone?: () => void;
+    /** How to quote the selection, when not as a page's text (a PDF's text layer). */
+    selectorFor?: (range: Range, container: HTMLElement) => TextQuoteSelector | null;
   } = $props();
 
   /** The selected passage, while there is one in this text. */
@@ -112,7 +115,8 @@
       tooLong = true;
       return;
     }
-    const selector = createSelector(r, container);
+    const selector = selectorFor ? selectorFor(r, container) : createSelector(r, container);
+    if (!selector) return;
     const ok = await makeHighlight({ url, title, selector, note: withNote ? note : undefined, createdAt: new Date() });
     if (ok) done();
   }
