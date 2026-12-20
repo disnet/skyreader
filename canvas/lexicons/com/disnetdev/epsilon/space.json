@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "com.disnetdev.epsilon.space",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "epsilon canvases",
+      "description": "Your private epsilon canvases: one personal space per account (space key 'self'), readable only by you and the apps you allow. Public canvases live in your repo instead.",
+      "collections": ["com.disnetdev.epsilon.canvas"]
+    }
+  }
+}

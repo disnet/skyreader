@@ -1,0 +1,132 @@
+name: Deploy
+
+# Builds the app and deploys it to Cloudflare Pages: production on every push
+# to main (or by hand), and a preview for every pull request from this repo.
+# The Pages project is created on the first run if it's missing.
+#
+# /client-metadata.json (the OAuth client_id) is a Pages Function that answers
+# for whatever origin it's requested on, so production, a custom domain and
+# each preview can all be signed in to with nothing to configure.
+#
+# Setup, once: secrets CLOUDFLARE_API_TOKEN (with "Cloudflare Pages: Edit") and
+# CLOUDFLARE_ACCOUNT_ID. Optional variable PAGES_PROJECT (default "epsilon").
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['lexicons/**', '**.md', '.github/workflows/lexicons.yml', '.github/workflows/ci.yml']
+  pull_request:
+    branches: [main]
+    paths-ignore: ['lexicons/**', '**.md', '.github/workflows/lexicons.yml', '.github/workflows/ci.yml']
+
+# Production deploys queue rather than cancel, so the newest commit is always
+# the one left live; a PR's preview only needs its latest push.
+concurrency:
+  group: deploy-${{ github.event_name == 'pull_request' && github.head_ref || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PAGES_PROJECT: ${{ vars.PAGES_PROJECT || 'epsilon' }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER: npx --yes wrangler@4
+
+jobs:
+  deploy:
+    name: Build and deploy to Cloudflare Pages
+    # Production from main only; previews only for PRs from this repo (a fork's
+    # PR gets no secrets).
+    if: >-
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      # Production fails without the secrets. A preview just notes it and
+      # skips, so a PR isn't red before Cloudflare is set up.
+      - name: Check configuration
+        id: config
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [ "$IS_PR" = true ]; then
+            echo "::warning::No preview deploy: set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets."
+            exit 1
+          fi
+
+      - name: Checkout
+        if: steps.config.outputs.ok == 'true'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        if: steps.config.outputs.ok == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install, check, test, build
+        if: steps.config.outputs.ok == 'true'
+        run: npm ci && npm run check && npm test && npm run build
+
+      - name: Create the Pages project if it's missing
+        if: steps.config.outputs.ok == 'true'
+        run: |
+          if $WRANGLER pages project list 2>/dev/null | grep -Eq "(^|[^a-z0-9-])${PAGES_PROJECT}([^a-z0-9-]|$)"; then
+            echo "Pages project $PAGES_PROJECT exists."
+          else
+            $WRANGLER pages project create "$PAGES_PROJECT" --production-branch=main
+          fi
+
+      # Run from the repo root so wrangler picks up functions/ alongside dist/.
+      - name: Deploy
+        id: deploy
+        if: steps.config.outputs.ok == 'true'
+        env:
+          BRANCH: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+        run: |
+          out="$($WRANGLER pages deploy dist --project-name="$PAGES_PROJECT" --branch="$BRANCH" --commit-dirty=true 2>&1)"
+          echo "$out"
+          if [ "$BRANCH" = main ]; then
+            # Production lives at the project's own pages.dev subdomain, which
+            # Cloudflare may have suffixed (epsilon-xyz.pages.dev) if the name was taken.
+            sub="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT" \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["subdomain"])')"
+            url="https://$sub"
+          else
+            # The branch alias, which stays the same across a PR's pushes.
+            url="$(grep -Eo 'Deployment alias URL: https://[a-z0-9.-]+\.pages\.dev' <<<"$out" | grep -Eo 'https://.*' | tail -1)"
+            [ -n "$url" ] || url="$(grep -Eo 'https://[a-z0-9.-]+\.pages\.dev' <<<"$out" | tail -1)"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed to $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # The client_id is the metadata URL, so if it doesn't serve metadata
+      # naming itself, nobody can sign in. A new project's pages.dev hostname
+      # can take a few minutes to resolve, so this waits up to ~5 minutes.
+      - name: Smoke check client metadata
+        if: steps.config.outputs.ok == 'true'
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          url="${URL%/}/client-metadata.json"
+          for i in $(seq 1 30); do
+            body="$(curl -sS --max-time 10 "$url" 2>&1 || true)"
+            got="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["client_id"])' "$body" 2>/dev/null || true)"
+            if [ "$got" = "$url" ]; then echo "OK: $url"; exit 0; fi
+            echo "Not yet: $(head -c 200 <<<"$body")"; sleep 10
+          done
+          echo "::error::$url did not serve client metadata with a matching client_id."
+          exit 1
