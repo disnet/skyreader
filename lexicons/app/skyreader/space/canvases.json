@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.space.canvases",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Skyreader canvases",
+      "description": "A reader's private Skyreader Canvas boards: one personal space per reader (space key 'self'), readable only by them and the apps they allow.",
+      "collections": ["app.skyreader.canvas.board"]
+    }
+  }
+}

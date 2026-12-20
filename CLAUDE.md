@@ -4,13 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Structure
 
-This is a monorepo with 8 packages:
+This is a monorepo with 9 packages:
 
 - `backend/` - Cloudflare Workers API
 - `frontend/` - SvelteKit PWA
 - `admin/` - SvelteKit admin dashboard (Cloudflare Pages)
 - `feed-proxy/` - Feed crawler + article extraction (Fly.io; one app per environment)
 - `pdf-extractor/` - Cloudflare Worker that reflows saved PDFs into reader HTML, for the feed proxy's `/extract` (PDFs saved by link) and the backend's `POST /api/saved/pdf` (uploads)
+- `canvas/` - Skyreader Canvas, a visual canvas for thinking at `canvas.skyreader.app` (Svelte + Vite, Cloudflare Pages; a browser-only atproto client, no backend). Came over from its own repo, epsilon
 - `linkblog-site/` - Standalone SvelteKit app rendering public linkblogs at `linkblogs.skyreader.app` (Cloudflare Pages)
 - `extension/` - Chrome + Firefox extension for one-click saves with live-DOM article extraction (Manifest V3)
 - `docs-site/` - User-facing docs at `docs.skyreader.app` (Astro Starlight; Cloudflare Pages)
@@ -331,5 +332,10 @@ network with `goat lex publish` from the repo root; see `docs/OAUTH_SCOPES.md`.
   [the plan](docs/plans/SPACES_HIGHLIGHTS.md)
 - `highlight/meta.json` - That sidecar (`app.skyreader.highlight.meta`, same rkey as the note): pins,
   review state, the full tag list, and the item the highlight is filed under
+- `canvas/board.json` - One Skyreader Canvas (`canvas/`), or one member's layer of a shared one:
+  positioned cards that hold only addresses, connections, and comments
+- `space/canvases.json` - The reader's private canvas space (one per reader, key `self`)
+- `space/sharedCanvas.json` - A shared canvas's member space (one per canvas, keyed by its rkey);
+  each member writes their own layer there
 
 Records are synced bidirectionally between the app and user's PDS.

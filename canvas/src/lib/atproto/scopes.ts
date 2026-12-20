@@ -1,0 +1,102 @@
+/**
+ * What Canvas asks your PDS for.
+ *
+ * Sign-in asks only for the base: your own canvases, in your private canvas
+ * space. Reading Skyreader's
+ * private Spaces is asked for the first time you open the Skyreader tab, so an
+ * account (or PDS) that never uses Skyreader is never shown a Spaces consent
+ * line, and a PDS that refuses `space:` scopes can't break sign-in.
+ *
+ * Bluesky posts and Semble records are public, so reading them needs no scope.
+ * Writing Semble connections is asked for the first time you share one.
+ */
+
+import {
+  CANVAS_COLLECTION,
+  CANVAS_SPACE,
+  CANVAS_SPACE_KEY,
+  MARGIN_NOTE,
+  SEMBLE_CONNECTION,
+  SHARED_SPACE,
+  SKYREADER_HIGHLIGHT_META,
+  SKYREADER_HIGHLIGHTS_SPACE,
+  SKYREADER_SAVED,
+  SKYREADER_SAVED_SPACE,
+  SKYREADER_SPACE_KEY,
+} from '../nsid';
+
+/**
+ * Signing in at all. Canvases are never written to your public repo, so this
+ * asks for no `repo:` access; it's what's left when a PDS refuses Spaces.
+ */
+export const SIGN_IN_SCOPES = ['atproto'];
+
+/**
+ * Your canvases: your personal canvas space, which the app may create
+ * (`manage=create`) and read and write. Needs the published space declaration
+ * (lexicons/app/skyreader/space/canvases.json at the monorepo root), or the
+ * auth server refuses it.
+ */
+export const PRIVATE_CANVAS_SCOPE = `space:${CANVAS_SPACE}?skey=${CANVAS_SPACE_KEY}&collection=${CANVAS_COLLECTION}&manage=create`;
+
+export const BASE_SCOPES = [...SIGN_IN_SCOPES, PRIVATE_CANVAS_SCOPE];
+
+/** Read-only grants on Skyreader's saved-space and highlights-space, same shape Skyreader asks for. */
+export const SKYREADER_SCOPES = [
+  `space:${SKYREADER_SAVED_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${SKYREADER_SAVED}&action=read`,
+  `space:${SKYREADER_HIGHLIGHTS_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${MARGIN_NOTE}&collection=${SKYREADER_HIGHLIGHT_META}&action=read`,
+];
+
+/** Sharing a connection to Semble: writing network.cosmik.connection records in your repo. */
+export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
+
+/**
+ * Shared canvases: a member space per canvas. Any authority, because you write
+ * your layer into spaces other people own; create, update (members) and delete
+ * for the ones you share. Asked for the first time you share a canvas or open
+ * a link to one.
+ */
+export const SHARED_SCOPES = [`space:${SHARED_SPACE}?authority=*&collection=${CANVAS_COLLECTION}&manage=create&manage=update&manage=delete`];
+
+/** The ceiling, published in the client metadata: every request must fit inside it. */
+export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES];
+
+export const scopeString = (scopes: string[]) => scopes.join(' ');
+
+/**
+ * Whether a granted scope string covers Skyreader. A PDS may hand back a space
+ * grant reworded (expanded collections, reordered params), so this looks for a
+ * space grant on each space type rather than comparing strings.
+ */
+export function grantsSkyreader(granted: string | undefined): boolean {
+  return hasSpaceGrant(granted, SKYREADER_SAVED_SPACE) && hasSpaceGrant(granted, SKYREADER_HIGHLIGHTS_SPACE);
+}
+
+function hasSpaceGrant(granted: string | undefined, type: string): boolean {
+  if (!granted) return false;
+  return granted
+    .split(/\s+/)
+    .some((p) => p === 'space:*' || p.startsWith('space:*?') || p === `space:${type}` || p.startsWith(`space:${type}?`));
+}
+
+/** Whether the session can write Semble connections (`repo:*` or a repo grant naming the collection). */
+export function grantsSemble(granted: string | undefined): boolean {
+  if (!granted) return false;
+  return granted.split(/\s+/).some((p) => {
+    if (p === 'repo:*' || p.startsWith('repo:*?')) return true;
+    if (p === `repo:${SEMBLE_CONNECTION}` || p.startsWith(`repo:${SEMBLE_CONNECTION}?`)) return true;
+    // repo?collection=a&collection=b
+    if (!p.startsWith('repo?')) return false;
+    return new URLSearchParams(p.slice(5)).getAll('collection').some((c) => c === SEMBLE_CONNECTION || c === '*');
+  });
+}
+
+/** Whether the session can share canvases and open ones shared with you. */
+export function grantsSharing(granted: string | undefined): boolean {
+  return hasSpaceGrant(granted, SHARED_SPACE);
+}
+
+/** Whether the session can keep canvases in your private space. */
+export function grantsPrivateCanvases(granted: string | undefined): boolean {
+  return hasSpaceGrant(granted, CANVAS_SPACE);
+}
