@@ -36,7 +36,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
-          files=$(git diff --name-only "$BASE...$HEAD")
+          # --no-renames: a file moved into canvas/ also lists the path it left.
+          files=$(git diff --no-renames --name-only "$BASE...$HEAD")
           printf '%s\n' "$files"
           # Anything outside these paths runs the suite. An empty diff runs it too.
           if [ -n "$files" ] && ! printf '%s\n' "$files" \
