@@ -21,13 +21,15 @@ let count = 0;
 
 export type RevealResult = 'shown' | 'not-saved' | 'needs-skyreader' | 'error';
 
-/** A save already on the canvas for this article (or at this address, even if it hasn't loaded yet). */
+/** A save, or a standard.site article, already on the canvas for this page (or at this address, even if it hasn't loaded yet). */
 function saveOnCanvas(source: string, uri?: string): CanvasNode | undefined {
   return board.canvas?.nodes.find((n) => {
     if (!isRef(n.content)) return false;
     if (uri && n.content.uri === uri) return true;
     const r = resolved(n.content.uri);
-    return r.state === 'ok' && r.view.type === 'save' && sameArticle(r.view.save.url, source);
+    if (r.state !== 'ok') return false;
+    if (r.view.type === 'save') return sameArticle(r.view.save.url, source);
+    return r.view.type === 'article' && sameArticle(r.view.article.url, source);
   });
 }
 

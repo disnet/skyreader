@@ -8,12 +8,11 @@
  */
 
 import { auth, connectHighlights, connectMargin } from './atproto/auth.svelte';
-import { parseAtUri, parseSpaceRecordUri, type SpaceRecordUri } from './atproto/uri';
+import { atUri, parseAtUri, parseSpaceRecordUri, type SpaceRecordUri } from './atproto/uri';
 import { XrpcError, xrpcGet, xrpcPost, type FetchSession } from './atproto/xrpc';
 import { seed } from './canvas/resolve.svelte';
 import { library } from './library.svelte';
 import { MARGIN_NOTE, SKYREADER_HIGHLIGHT_META, SKYREADER_HIGHLIGHTS_SPACE } from './nsid';
-import { copyKey } from './sources/articleHighlights';
 import {
   CANVAS_GENERATOR,
   highlightNoteRecord,
@@ -24,7 +23,7 @@ import {
   writeHighlight,
   type NewHighlight,
 } from './sources/highlightWrite';
-import { highlightComment, type MarginNoteValue } from './sources/skyreader';
+import { highlightComment, type HighlightMetaValue, type MarginNoteValue } from './sources/skyreader';
 
 const PENDING_KEY = 'canvas:pendingHighlight';
 
@@ -58,24 +57,29 @@ function remember(uri: string, rkey: string, value: (typeof library.highlights)[
   library.highlights = i < 0 ? [{ uri, rkey, value }, ...library.highlights] : library.highlights.with(i, { uri, rkey, value });
 }
 
+const isCanvasCopy = (note: unknown) =>
+  (note as { generator?: { name?: unknown } } | undefined)?.generator?.name === CANVAS_GENERATOR.name;
+
 /**
- * The public copy of one of your Skyreader highlights, if it has one: a Margin
- * note in your repo under its key (made public here), or quoting the same
- * passage of the same page (published from Skyreader, under a key of its own).
+ * Where one of your Skyreader highlights stands with Margin, from what's
+ * loaded: `margin` when it came from Margin (it's your Margin note, so it's
+ * public already and only Margin changes that), `public` when it was published
+ * (by Skyreader, as its sidecar says, or by Canvas, as a copy under its key),
+ * `private`, or `unknown` until your Margin notes and Skyreader's sidecars are in.
  */
-export function publicCopyOf(uri: string): { uri: string; rkey: string; note: MarginNoteValue } | null {
+export function publicState(uri: string): 'margin' | 'public' | 'private' | 'unknown' {
   const state = auth.current;
   const p = parseSpaceRecordUri(uri);
-  if (state.status !== 'signedIn' || !p) return null;
-  const mine = library.margin.flatMap((m) => {
+  if (state.status !== 'signedIn' || !p || !library.marginReady || library.skyLoading) return 'unknown';
+  const meta = library.highlightMeta[p.rkey];
+  if (meta?.highlightId?.startsWith('margin:')) return 'margin';
+  if (meta?.marginRkey) return 'public';
+  const atKey = library.margin.find((m) => {
     const a = parseAtUri(m.uri);
-    return a && a.repo === state.did && a.collection === MARGIN_NOTE ? [{ uri: m.uri, rkey: a.rkey, note: m.note }] : [];
+    return a?.repo === state.did && a.collection === MARGIN_NOTE && a.rkey === p.rkey;
   });
-  const byKey = mine.find((m) => m.rkey === p.rkey);
-  if (byKey) return byKey;
-  const own = library.highlights.find((h) => h.uri === uri);
-  const key = own && copyKey({ uri, note: own.value });
-  return (key && mine.find((m) => copyKey(m) === key)) || null;
+  if (atKey) return isCanvasCopy(atKey.note) ? 'public' : 'margin';
+  return 'private';
 }
 
 /** A record in your highlights space as it is now, not as it was when Canvas loaded. */
@@ -102,26 +106,64 @@ async function currentNote(session: FetchSession, uri: string, p: SpaceRecordUri
   }
 }
 
-/**
- * Tell Skyreader's sidecar for the highlight which public note it now has, or
- * that it has none, the way Skyreader records one it publishes. Best effort:
- * Skyreader also links a public copy itself when it next reads your Margin
- * notes, and a highlight it hasn't taken in from the space yet has no sidecar.
- */
-async function linkSidecar(session: FetchSession, p: SpaceRecordUri, link: Parameters<typeof withMarginLink>[1]) {
+/** A record in your public repo, or null when there's none at that key. */
+async function publicRecord(session: FetchSession, did: string, rkey: string) {
   try {
-    const meta = await current(session, p, SKYREADER_HIGHLIGHT_META);
-    if (!link && meta.marginRkey === undefined) return;
-    await xrpcPost(session, 'com.atproto.space.putRecord', {
-      space: p.space,
-      repo: p.repo,
-      collection: SKYREADER_HIGHLIGHT_META,
-      rkey: p.rkey,
-      record: withMarginLink(meta, link),
+    const { value } = await xrpcGet<{ value: MarginNoteValue }>(session, 'com.atproto.repo.getRecord', {
+      repo: did,
+      collection: MARGIN_NOTE,
+      rkey,
     });
+    return value;
   } catch (err) {
-    if (!(err instanceof XrpcError && err.error === 'RecordNotFound')) console.warn('Couldn’t update the highlight’s sidecar', err);
+    if (err instanceof XrpcError && (err.error === 'RecordNotFound' || err.status === 404)) return null;
+    throw err;
   }
+}
+
+/** Skyreader's sidecar for the highlight, or null when Skyreader hasn't taken it in yet. */
+async function sidecar(session: FetchSession, p: SpaceRecordUri) {
+  try {
+    return (await current(session, p, SKYREADER_HIGHLIGHT_META)) as HighlightMetaValue;
+  } catch (err) {
+    if (err instanceof XrpcError && err.error === 'RecordNotFound') return null;
+    throw err;
+  }
+}
+
+/**
+ * Where the highlight stands with Margin, read fresh: its sidecar first (a
+ * highlight from Margin, or one Skyreader published), then your repo at its
+ * key (a copy Canvas made, or a Margin note it was imported from).
+ */
+async function publicCopy(session: FetchSession, did: string, p: SpaceRecordUri) {
+  const meta = await sidecar(session, p);
+  if (meta?.highlightId?.startsWith('margin:')) return { kind: 'margin' as const, meta };
+  if (meta?.marginRkey) {
+    return { kind: 'public' as const, meta, rkey: meta.marginRkey, record: await publicRecord(session, did, meta.marginRkey) };
+  }
+  const record = await publicRecord(session, did, p.rkey);
+  if (!record) return { kind: 'private' as const, meta };
+  return isCanvasCopy(record) ? { kind: 'public' as const, meta, rkey: p.rkey, record } : { kind: 'margin' as const, meta };
+}
+
+/**
+ * Tell Skyreader's sidecar which public note the highlight now has, or that it
+ * has none, the way Skyreader records one it publishes. Only when Skyreader has
+ * taken the highlight in (a sidecar exists); Skyreader links a copy Canvas made
+ * itself too, when it next reads your Margin notes.
+ */
+async function linkSidecar(session: FetchSession, p: SpaceRecordUri, meta: HighlightMetaValue | null, link: Parameters<typeof withMarginLink>[1]) {
+  if (!meta) return;
+  const record = withMarginLink(meta, link);
+  await xrpcPost(session, 'com.atproto.space.putRecord', {
+    space: p.space,
+    repo: p.repo,
+    collection: SKYREADER_HIGHLIGHT_META,
+    rkey: p.rkey,
+    record,
+  });
+  library.highlightMeta = { ...library.highlightMeta, [p.rkey]: record };
 }
 
 async function apply(did: string, change: Change) {
@@ -135,32 +177,39 @@ async function apply(did: string, change: Change) {
   }
   const p = parseSpaceRecordUri(change.uri);
   if (!p) throw new Error('that isn’t one of your Skyreader highlights.');
-  const copy = publicCopyOf(change.uri);
   if (change.kind === 'note') {
     const record = withNote(await currentNote(state.session, change.uri, p), change.note);
     await writeHighlight(state.session, did, record, p.rkey);
     remember(change.uri, p.rkey, record);
-    // A public highlight's copy says the same, when Canvas may write it.
-    if (copy && state.margin) {
-      const next = withNote(copy.note, change.note);
-      await xrpcPost(state.session, 'com.atproto.repo.putRecord', { repo: did, collection: MARGIN_NOTE, rkey: copy.rkey, record: next });
-      library.margin = library.margin.map((m) => (m.uri === copy.uri ? { uri: m.uri, note: next } : m));
+    // A public highlight's copy says the same, when Canvas may write it. Margin's own note is Margin's.
+    if (state.margin) {
+      const copy = await publicCopy(state.session, did, p);
+      if (copy.kind === 'public' && copy.record) {
+        const next = withNote(copy.record, change.note);
+        await xrpcPost(state.session, 'com.atproto.repo.putRecord', { repo: did, collection: MARGIN_NOTE, rkey: copy.rkey, record: next });
+        const uri = atUri(did, MARGIN_NOTE, copy.rkey);
+        library.margin = library.margin.map((m) => (m.uri === uri ? { uri, note: next } : m));
+      }
     }
     return;
   }
+  const record = await currentNote(state.session, change.uri, p);
+  const copy = await publicCopy(state.session, did, p);
+  if (copy.kind === 'margin') {
+    throw new Error('it came from Margin, so it’s public there already, and only Margin can change that.');
+  }
   if (change.on) {
-    if (copy) return;
-    const record = await currentNote(state.session, change.uri, p);
-    const uri = await publishHighlight(state.session, did, record, p.rkey);
-    const note = { ...record, generator: CANVAS_GENERATOR };
-    library.margin = [{ uri, note }, ...library.margin.filter((m) => m.uri !== uri)];
-    if (state.highlights) await linkSidecar(state.session, p, { uri, rkey: p.rkey, note: highlightComment(record) });
+    if (copy.kind === 'public') return;
+    const { uri, record: published } = await publishHighlight(state.session, did, record, p.rkey);
+    library.margin = [{ uri, note: published }, ...library.margin.filter((m) => m.uri !== uri)];
+    await linkSidecar(state.session, p, copy.meta, { uri, rkey: p.rkey, note: highlightComment(record) });
     return;
   }
-  if (!copy) return;
-  await unpublishHighlight(state.session, did, copy.rkey);
-  library.margin = library.margin.filter((m) => m.uri !== copy.uri);
-  if (state.highlights) await linkSidecar(state.session, p, null);
+  if (copy.kind !== 'public') throw new Error('it isn’t public.');
+  if (copy.record) await unpublishHighlight(state.session, did, copy.rkey);
+  const uri = atUri(did, MARGIN_NOTE, copy.rkey);
+  library.margin = library.margin.filter((m) => m.uri !== uri);
+  await linkSidecar(state.session, p, copy.meta, null);
 }
 
 function stash(did: string, change: Change) {

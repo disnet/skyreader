@@ -131,17 +131,31 @@ export function withNote<T extends MarginNoteValue>(record: T, note: string): T 
 /**
  * Make a highlight public: a copy of its note in your public repo, under the
  * same record key, so Skyreader can tell which highlight it copies. Written by
- * Canvas, whatever wrote the private one. Returns its address.
+ * Canvas, whatever wrote the private one. Returns its address and what was written.
  */
 export async function publishHighlight(
   session: FetchSession,
   did: string,
   record: MarginNoteValue,
   rkey: string,
-): Promise<string> {
-  const copy = { ...record, generator: CANVAS_GENERATOR };
+): Promise<{ uri: string; record: MarginNoteValue }> {
+  const copy = publicNoteRecord(record);
   await xrpcPost(session, 'com.atproto.repo.putRecord', { repo: did, collection: MARGIN_NOTE, rkey, record: copy });
-  return atUri(did, MARGIN_NOTE, rkey);
+  return { uri: atUri(did, MARGIN_NOTE, rkey), record: copy };
+}
+
+/**
+ * The public copy of a private note: only the passage, the note on it and when
+ * it was made, as Skyreader publishes one (`buildMarginNoteRecord` in the
+ * backend's routes/integrations.ts). Tags, and anything else kept on the
+ * private note, stay private.
+ */
+export function publicNoteRecord(record: MarginNoteValue): MarginNoteValue {
+  const r = record as Record<string, unknown>;
+  const out: Record<string, unknown> = { $type: MARGIN_NOTE };
+  for (const key of ['motivation', 'target', 'body', 'createdAt']) if (r[key] !== undefined) out[key] = r[key];
+  out.generator = CANVAS_GENERATOR;
+  return out as MarginNoteValue;
 }
 
 /** Take a highlight's public copy down. */

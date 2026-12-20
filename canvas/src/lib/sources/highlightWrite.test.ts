@@ -130,16 +130,17 @@ describe('writeHighlight over an existing note', () => {
 });
 
 describe('making a highlight public', () => {
-  it('copies its note to your repo under the same key, written by Canvas', async () => {
+  it('copies the passage and note to your repo under the same key, written by Canvas, keeping its tags private', async () => {
     const fetchHandler = vi.fn(async (_path: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
     const record = { ...highlightNoteRecord({ url: 'https://e.com', selector, note: 'why', createdAt: at }), tags: ['t'], generator: { name: 'Skyreader' } };
-    const uri = await publishHighlight({ fetchHandler }, 'did:plc:me', record, '3kold22222222');
+    const { uri } = await publishHighlight({ fetchHandler }, 'did:plc:me', { ...record, sidecarish: 1 } as typeof record, '3kold22222222');
     expect(uri).toBe('at://did:plc:me/at.margin.note/3kold22222222');
     const [path, init] = fetchHandler.mock.calls[0];
     expect(path).toContain('com.atproto.repo.putRecord');
     const body = JSON.parse(String(init!.body));
     expect(body).toMatchObject({ repo: 'did:plc:me', collection: 'at.margin.note', rkey: '3kold22222222' });
-    expect(body.record).toEqual({ ...record, generator: CANVAS_GENERATOR });
+    const { tags: _tags, ...rest } = record;
+    expect(body.record).toEqual({ ...rest, generator: CANVAS_GENERATOR });
   });
 
   it('takes the copy down by its key', async () => {

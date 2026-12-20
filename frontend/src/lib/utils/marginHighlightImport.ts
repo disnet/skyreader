@@ -226,13 +226,16 @@ export function planMarginHighlightLinks(
     if (note.generator !== CANVAS_GENERATOR || !note.rkey || known.has(note.rkey)) continue;
     const free = (e: MarginHighlightLocation) =>
       !e.highlight.marginRkey && !claimed.has(e.highlight.id);
-    const key = matchedHome(note, saves)?.key ?? note.urlNormalized;
+    const home = matchedHome(note, saves)?.key ?? note.urlNormalized;
+    // The save a highlight is filed under may go by any of its keys here.
+    const key = resolveHighlightAliases(home, saves).canonicalKey;
     const target =
       existing.find((e) => free(e) && e.highlight.id === `space:${note.rkey}`) ??
       existing.find(
         (e) =>
           free(e) &&
-          (e.itemKey === key || e.highlight.sourceUrl === note.url) &&
+          (resolveHighlightAliases(e.itemKey, saves).canonicalKey === key ||
+            e.highlight.sourceUrl === note.url) &&
           sameQuote(e.highlight.selector, note.selector)
       );
     if (!target) continue;

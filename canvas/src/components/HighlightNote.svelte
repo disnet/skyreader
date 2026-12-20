@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { canEditNote, highlighting, publicCopyOf, setHighlightNote, setHighlightPublic } from '../lib/highlighting.svelte';
+  import { canEditNote, highlighting, publicState, setHighlightNote, setHighlightPublic } from '../lib/highlighting.svelte';
+  import { ensureLoaded } from '../lib/library.svelte';
 
   /**
    * A highlight's note, and the way to add one or change it when the highlight
@@ -25,7 +26,14 @@
   let draft = $state('');
   let box: HTMLTextAreaElement | undefined = $state();
   const editable = $derived(canEditNote(uri));
-  const isPublic = $derived(editable && !!publicCopyOf(uri));
+  /** Whether it's public: read from your Margin notes and Skyreader's sidecars, so those load wherever this shows. */
+  const pub = $derived(editable ? publicState(uri) : 'unknown');
+  const isPublic = $derived(pub === 'public');
+  $effect(() => {
+    if (!editable) return;
+    ensureLoaded('skyreader');
+    ensureLoaded('margin');
+  });
   /** Making it public or private failed: say why, beside the button. */
   let publicFailed = $state(false);
   async function togglePublic() {
@@ -84,12 +92,14 @@
   {#if editable}
     <div class="hn-links">
       <button class="hn-link" onclick={start}>{comment ? 'Edit note' : 'Add note'}</button>
-      {#if isPublic}
+      {#if pub === 'margin'}
+        <span class="hn-public" title="It came from Margin: change who sees it there">Public on Margin</span>
+      {:else if isPublic}
         <button class="hn-link" disabled={highlighting.busy} title="Take it off Margin: only you will see it" onclick={togglePublic}
           >Make private</button
         >
         <span class="hn-public">Public on Margin</span>
-      {:else}
+      {:else if pub === 'private'}
         <button class="hn-link" disabled={highlighting.busy} title="Publish it to Margin, where anyone can see it" onclick={togglePublic}
           >Make public</button
         >

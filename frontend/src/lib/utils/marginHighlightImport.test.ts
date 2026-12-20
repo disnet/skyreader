@@ -636,3 +636,34 @@ describe('Notes Skyreader Canvas made public', () => {
     expect(planMarginHighlightLinks([note()], [here('space:rk1', 'k')], [])).toEqual([]);
   });
 });
+
+describe('Linking a note Canvas made public', () => {
+  it('finds the highlight under any key of the save it is filed under', () => {
+    const save = {
+      itemGuid: 'guid-1',
+      uri: 'at://did:plc:me/app.skyreader.feed.saved/s1',
+      source: 'link',
+      rkey: 's1',
+    } as never;
+    const links = planMarginHighlightLinks(
+      [
+        note({
+          generator: CANVAS_GENERATOR,
+          match: { itemGuid: 'guid-1', uri: null, rkey: 's1' },
+        }),
+      ],
+      [
+        {
+          itemKey: 'at://did:plc:me/app.skyreader.feed.saved/s1',
+          highlight: {
+            id: 'made-here',
+            selector: { type: 'TextQuoteSelector', exact: 'a quote' },
+            createdAt: 1,
+          },
+        },
+      ],
+      [save]
+    );
+    expect(links).toMatchObject([{ highlightId: 'made-here' }]);
+  });
+});
