@@ -126,7 +126,7 @@
 
 <main class="login">
   <div class="box">
-    <div class="mark" aria-hidden="true">ε</div>
+    <img class="mark" src="/logo.svg" alt="" width="72" height="72" />
     <h1>Skyreader Canvas <span class="beta">Beta</span></h1>
     <p class="tagline">Log in with your Atmosphere account</p>
 
@@ -239,7 +239,6 @@
       </div>
     </div>
 
-    <p class="fine">Canvases stay in your private space unless you share them.</p>
   </div>
 </main>
 
@@ -250,8 +249,6 @@
     display: grid;
     place-items: center;
     padding: 24px 0;
-    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
-    background-size: 24px 24px;
   }
   .box {
     width: min(400px, 92vw);
@@ -263,16 +260,10 @@
     text-align: center;
   }
   .mark {
-    width: 56px;
-    height: 56px;
+    display: block;
+    width: 72px;
+    height: 72px;
     margin: 0 auto 12px;
-    display: grid;
-    place-items: center;
-    border-radius: 14px;
-    background: var(--accent);
-    color: white;
-    font-size: 30px;
-    font-weight: 600;
   }
   h1 {
     margin: 0 0 6px;
@@ -558,10 +549,5 @@
   .split-main:hover:not(:disabled),
   .split-caret:hover:not(:disabled) {
     background: var(--hover);
-  }
-  .fine {
-    color: var(--muted);
-    font-size: 12px;
-    margin: 18px 0 0;
   }
 </style>
