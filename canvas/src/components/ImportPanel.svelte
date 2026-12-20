@@ -429,7 +429,7 @@
         <h3>Your other canvases</h3>
         {#each otherCanvases as c (c.visibility + c.rkey)}
           <button class="item result" data-row onclick={() => goToCanvas(c)} title="Open this canvas">
-            <span class="kind-icon"><Icon name={c.visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+            <span class="kind-icon"><Icon name={c.visibility === 'private' ? 'lock' : 'people'} size={14} /></span>
             <span class="main">
               <span class="snippet">{c.name}</span>
               <span class="meta">{c.nodeCount} item{c.nodeCount === 1 ? '' : 's'}</span>
@@ -578,8 +578,8 @@
     {:else if tab === 'skyreader'}
       {#if !me?.skyreader}
         <div class="connect">
-          <p>Your Skyreader saves and highlights live in private atproto Spaces on your PDS.</p>
-          <p>epsilon needs read access to them. It never writes to Skyreader, and a canvas only stores the address of a save, so what you place stays private.</p>
+          <p>Your Skyreader saves and highlights live in your private space.</p>
+          <p>Canvas needs read access to them. It never writes to Skyreader, and a canvas only stores the address of a save, so what you place stays private.</p>
           <button class="primary" onclick={() => connectSkyreader()}>Connect Skyreader</button>
         </div>
       {:else}

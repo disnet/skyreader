@@ -109,7 +109,7 @@
       const top = range.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
       scroller.scrollTo({ top: scroller.scrollTop + top - view.height / 3, behavior: 'smooth' });
       if (typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined') {
-        CSS.highlights.set('epsilon-passage', new Highlight(range));
+        CSS.highlights.set('canvas-passage', new Highlight(range));
       }
     }
   }
@@ -330,7 +330,7 @@
   });
 
   // Leaving the reader clears the passage it was brought to.
-  $effect(() => () => CSS.highlights?.delete('epsilon-passage'));
+  $effect(() => () => CSS.highlights?.delete('canvas-passage'));
 
   /** A click beside the pages closes, but not the end of a drag that selected text. */
   function onBackdropClick(e: MouseEvent) {
@@ -504,19 +504,19 @@
     cursor: default;
   }
   .page :global(.textLayer ::selection) {
-    background: rgb(74 99 245 / 0.28);
+    background: rgb(0 102 204 / 0.28);
     color: transparent;
   }
-  .page :global(.textLayer span::highlight(epsilon-mark)),
-  .page :global(.textLayer span::highlight(epsilon-mark-note)) {
+  .page :global(.textLayer span::highlight(canvas-mark)),
+  .page :global(.textLayer span::highlight(canvas-mark-note)) {
     background: rgba(255, 220, 80, 0.45);
     color: transparent;
   }
-  .page :global(.textLayer span::highlight(epsilon-mark-note)) {
+  .page :global(.textLayer span::highlight(canvas-mark-note)) {
     text-decoration: underline dotted rgba(180, 130, 0, 0.9);
     text-underline-offset: 3px;
   }
-  .page :global(.textLayer span::highlight(epsilon-passage)) {
+  .page :global(.textLayer span::highlight(canvas-passage)) {
     background: rgba(255, 190, 40, 0.6);
     color: transparent;
   }

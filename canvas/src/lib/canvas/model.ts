@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri } from '../atproto/uri';
-import { CANVAS_COLLECTION, NS, POPFEED_LIST, SEMBLE_COLLECTION } from '../nsid';
+import { CANVAS_COLLECTION, POPFEED_LIST, SEMBLE_COLLECTION } from '../nsid';
 
 export type NodeColor = 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray';
 
@@ -13,12 +13,12 @@ export type CardPreset = 'small' | 'medium' | 'large';
 export const CARD_PRESETS: CardPreset[] = ['small', 'medium', 'large'];
 
 export type NodeContent =
-  | { $type: `${typeof NS}.canvas#note`; text: string }
-  | { $type: `${typeof NS}.canvas#recordRef`; uri: string; cid?: string }
-  | { $type: `${typeof NS}.canvas#spaceRecordRef`; uri: string }
-  | { $type: `${typeof NS}.canvas#group`; label?: string }
-  | { $type: `${typeof NS}.canvas#canvasRef`; rkey: string; space?: string }
-  | { $type: `${typeof NS}.canvas#link`; url: string };
+  | { $type: `${typeof CANVAS_COLLECTION}#note`; text: string }
+  | { $type: `${typeof CANVAS_COLLECTION}#recordRef`; uri: string; cid?: string }
+  | { $type: `${typeof CANVAS_COLLECTION}#spaceRecordRef`; uri: string }
+  | { $type: `${typeof CANVAS_COLLECTION}#group`; label?: string }
+  | { $type: `${typeof CANVAS_COLLECTION}#canvasRef`; rkey: string; space?: string }
+  | { $type: `${typeof CANVAS_COLLECTION}#link`; url: string };
 
 export interface CanvasNode {
   id: string;
@@ -172,12 +172,12 @@ export interface StoredCanvasRecord {
   mentions?: string[];
 }
 
-export const NOTE = `${NS}.canvas#note` as const;
-export const RECORD_REF = `${NS}.canvas#recordRef` as const;
-export const SPACE_RECORD_REF = `${NS}.canvas#spaceRecordRef` as const;
-export const GROUP = `${NS}.canvas#group` as const;
-export const CANVAS_REF = `${NS}.canvas#canvasRef` as const;
-export const LINK = `${NS}.canvas#link` as const;
+export const NOTE = `${CANVAS_COLLECTION}#note` as const;
+export const RECORD_REF = `${CANVAS_COLLECTION}#recordRef` as const;
+export const SPACE_RECORD_REF = `${CANVAS_COLLECTION}#spaceRecordRef` as const;
+export const GROUP = `${CANVAS_COLLECTION}#group` as const;
+export const CANVAS_REF = `${CANVAS_COLLECTION}#canvasRef` as const;
+export const LINK = `${CANVAS_COLLECTION}#link` as const;
 
 export const MIN_W = 40;
 export const MIN_H = 30;

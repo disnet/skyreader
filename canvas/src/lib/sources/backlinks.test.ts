@@ -14,7 +14,7 @@ describe('classify', () => {
     expect(classify('app.bsky.feed.post', '.reply.root.author.verification.verifications[].issuer')).toBeNull();
   });
 
-  it('knows the other kinds epsilon shows, and nothing else', () => {
+  it('knows the other kinds Canvas shows, and nothing else', () => {
     expect(classify('network.cosmik.card', '.content.url')).toEqual({ group: 'card', relation: 'card' });
     expect(classify('network.cosmik.card', '.parentCard.uri')).toEqual({ group: 'card', relation: 'note' });
     expect(classify('network.cosmik.collectionLink', '.card.uri')?.group).toBe('collection');

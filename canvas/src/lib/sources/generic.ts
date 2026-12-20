@@ -1,5 +1,5 @@
 /**
- * A record of a kind epsilon has no card for: a best guess at its title and
+ * A record of a kind Canvas has no card for: a best guess at its title and
  * text from the field names most lexicons use, so it reads as more than JSON.
  */
 

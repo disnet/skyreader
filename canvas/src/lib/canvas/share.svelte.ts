@@ -45,7 +45,7 @@ export type ShareState = { state: 'busy' } | { state: 'error'; message: string }
 /** Per edge, while a write is under way or after one failed. */
 export const shareState = new SvelteMap<string, ShareState>();
 
-const PENDING_KEY = 'epsilon:pendingShare';
+const PENDING_KEY = 'canvas:pendingShare';
 /** A share waiting on permission is dropped if you don't come back within this long. */
 const PENDING_TTL = 10 * 60 * 1000;
 /** Semble's note limit is 1000 UTF-8 bytes. */
@@ -74,7 +74,7 @@ export function clipBytes(text: string, max: number): string {
 
 /**
  * A note's Markdown as Semble shows it: plain text. Mentions of cards and
- * records become their names (their addresses mean nothing outside epsilon),
+ * records become their names (their addresses mean nothing outside the canvas),
  * web links keep their address, and the editor's escapes are dropped.
  */
 export function semblePlain(md: string): string {

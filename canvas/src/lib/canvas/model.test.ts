@@ -182,7 +182,7 @@ describe('groups', () => {
 
 describe('node kinds from newer builds', () => {
   it('keeps them, and edges to them, through a load and save', () => {
-    const future = { key: 'f', x: 1, y: 2, w: 100, h: 100, content: { $type: 'com.disnetdev.epsilon.canvas#sketch', strokes: [[1, 2]] } };
+    const future = { key: 'f', x: 1, y: 2, w: 100, h: 100, content: { $type: 'app.skyreader.canvas.board#sketch', strokes: [[1, 2]] } };
     const rec = {
       name: 'x',
       createdAt: '2026-12-16T00:00:00Z',
@@ -288,7 +288,7 @@ describe('typed connections', () => {
   });
 
   it('knows when Semble connections may be written', () => {
-    expect(grantsSemble('atproto repo:com.disnetdev.epsilon.canvas')).toBe(false);
+    expect(grantsSemble('atproto repo:app.skyreader.canvas.board')).toBe(false);
     expect(grantsSemble('atproto repo:network.cosmik.connection')).toBe(true);
     expect(grantsSemble('atproto repo:network.cosmik.connection?action=create')).toBe(true);
     expect(grantsSemble('atproto repo?collection=a.b.c&collection=network.cosmik.connection')).toBe(true);

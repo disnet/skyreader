@@ -297,7 +297,7 @@
       const top = (range.getBoundingClientRect().top - box.top) / scale;
       el.scrollTo({ top: el.scrollTop + top - el.clientHeight / 4, behavior: 'smooth' });
       if (typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined') {
-        CSS.highlights.set('epsilon-passage', new Highlight(range));
+        CSS.highlights.set('canvas-passage', new Highlight(range));
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -919,12 +919,12 @@
   .fulltext.over-mark {
     cursor: pointer;
   }
-  .fulltext::highlight(epsilon-mark),
-  .fulltext::highlight(epsilon-mark-note) {
+  .fulltext::highlight(canvas-mark),
+  .fulltext::highlight(canvas-mark-note) {
     background: rgba(255, 220, 80, 0.38);
     color: inherit;
   }
-  .fulltext::highlight(epsilon-mark-note) {
+  .fulltext::highlight(canvas-mark-note) {
     text-decoration: underline dotted rgba(180, 130, 0, 0.9);
     text-underline-offset: 3px;
   }
@@ -980,7 +980,7 @@
     color: var(--muted);
     cursor: pointer;
   }
-  .fulltext::highlight(epsilon-passage) {
+  .fulltext::highlight(canvas-passage) {
     background: #ffe66b;
     color: var(--ink);
   }

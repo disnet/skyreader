@@ -1,6 +1,6 @@
 /**
  * Plain XRPC calls to your PDS through the OAuth session (which DPoP-signs them).
- * epsilon only needs a handful of com.atproto.repo methods, so this stands in for
+ * Canvas only needs a handful of com.atproto.repo methods, so this stands in for
  * @atproto/api and keeps the bundle small.
  */
 

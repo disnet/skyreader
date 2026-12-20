@@ -21,8 +21,8 @@
 
 <main class="login">
   <div class="box">
-    <h1>epsilon</h1>
-    <p class="lede">A canvas for thinking with what’s already in your atproto account: Bluesky posts, Semble collections, Skyreader saves and highlights.</p>
+    <h1>Skyreader Canvas</h1>
+    <p class="lede">A canvas for thinking with what you read and save: Skyreader saves and highlights, Bluesky posts, Semble collections.</p>
     <form onsubmit={submit}>
       <label for="handle">Your handle</label>
       <!-- svelte-ignore a11y_autofocus -->
@@ -30,7 +30,7 @@
       <button type="submit" disabled={busy}>{busy ? 'Redirecting…' : 'Sign in'}</button>
     </form>
     {#if error}<p class="error">{error}</p>{/if}
-    <p class="fine">Canvases are saved privately on your own PDS, in a Space, and can be shared with people you choose. Nothing is stored anywhere else.</p>
+    <p class="fine">Canvases are kept in your private space, a part of your Atmosphere account that only you and the apps you allow can read. Share one with the people you choose. Nothing is stored anywhere else.</p>
   </div>
 </main>
 

@@ -1,9 +1,8 @@
 /**
  * The open canvas and your list of canvases, kept in sync with your PDS.
  * Every edit marks the canvas dirty; a short debounce then writes the whole
- * record back. Private canvases live in your epsilon space, public ones in
- * your repo (storage.ts); public writes are guarded by swapRecord so two tabs
- * can't silently overwrite each other. A shared canvas is your layer in its
+ * record back. Private canvases live in your canvas space (storage.ts), where
+ * writes are last-write-wins (Spaces have no swapRecord yet). A shared canvas is your layer in its
  * own member space, merged with every other member's layer (shared.ts,
  * record.ts); while one is open, other members' changes are polled for and
  * merged in.
@@ -125,7 +124,7 @@ function reportCards(before: Set<string>, after: Set<string>) {
   if (back.length) canvasHooks.cardsBack(back);
 }
 
-const LAST_KEY = 'epsilon:lastCanvas';
+const LAST_KEY = 'canvas:lastCanvas';
 
 /**
  * The open canvas's record as last written or read, and the canvas as it was
@@ -144,9 +143,9 @@ function outgoing(snapshot: CanvasRecord): ReturnType<typeof toRecord> {
   return toRecord(snapshot, new Date(), written?.value, written?.canvas, { texts: board.visibility === 'shared' });
 }
 
-const NO_PRIVATE = 'Your PDS can’t keep private canvases, so a new canvas can’t be made. Public canvases are no longer an option.';
+const NO_PRIVATE = 'Your PDS can’t keep canvases (it has no Spaces), so a new canvas can’t be made.';
 
-/** Where a new canvas goes: always private. Public canvases from before can still be opened, but no new ones are made. */
+/** Where a new canvas goes: always private, until it's shared. */
 export function defaultVisibility(): Visibility {
   return 'private';
 }
@@ -167,8 +166,7 @@ export function listing(rkey: string, visibility: Visibility, value: unknown): C
 
 export async function loadCanvasList() {
   const ctx = requireSession();
-  const [pub, priv, shared] = await Promise.all([
-    storage.public.list(ctx),
+  const [priv, shared] = await Promise.all([
     ctx.privateCanvases
       ? storage.private.list(ctx).catch((err) => {
           console.warn('private canvases unavailable', err);
@@ -186,7 +184,6 @@ export async function loadCanvasList() {
   ]);
   const out = [
     ...priv.map((r) => listing(r.rkey, 'private', r.value)),
-    ...pub.map((r) => listing(r.rkey, 'public', r.value)),
     ...shared.map((r) => listing(r.rkey, 'shared', r.value)),
   ];
   out.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
@@ -299,15 +296,14 @@ export async function deleteCanvas(rkey: string, visibility: Visibility) {
 }
 
 /**
- * Move the open canvas between your space and your repo: write it to the new
- * side first, then delete it from the old one, so a failure part-way leaves a
+ * Share the open canvas, moving it from your space to a member space of its
+ * own: write it to the new side first, then delete it from the old one, so a failure part-way leaves a
  * copy rather than nothing.
  */
 export async function setVisibility(visibility: Visibility) {
   if (!board.canvas || !board.rkey || board.visibility === visibility) return;
   // A shared canvas is other members' too: it doesn't go back to being only yours.
   if (board.visibility === 'shared') throw new Error('A shared canvas stays shared.');
-  if (visibility === 'public') throw new Error('Canvases can no longer be made public.');
   await flushSave();
   const ctx = requireSession();
   const rkey = board.rkey;

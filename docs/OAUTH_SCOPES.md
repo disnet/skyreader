@@ -102,6 +102,7 @@ resolves via `_lexicon.skyreader.app` but `app.skyreader.feed.subscription` via
    | Name                             | Covers                    |
    | -------------------------------- | ------------------------- |
    | `_lexicon.skyreader.app`         | `app.skyreader.authFull`  |
+   | `_lexicon.canvas.skyreader.app`  | `app.skyreader.canvas.*`  |
    | `_lexicon.feed.skyreader.app`    | `app.skyreader.feed.*`    |
    | `_lexicon.reading.skyreader.app` | `app.skyreader.reading.*` |
    | `_lexicon.social.skyreader.app`  | `app.skyreader.social.*`  |

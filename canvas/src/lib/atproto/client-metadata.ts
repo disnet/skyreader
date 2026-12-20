@@ -1,5 +1,5 @@
 /**
- * OAuth client metadata for a deployed epsilon, for a given origin. The same
+ * OAuth client metadata for a deployed Skyreader Canvas, for a given origin. The same
  * function is burned into the bundle and serves /client-metadata.json (the Pages
  * Function in functions/), so the two can never disagree.
  */
@@ -10,7 +10,7 @@ export function clientMetadata(publicUrl: string) {
   const origin = publicUrl.replace(/\/$/, '');
   return {
     client_id: `${origin}/client-metadata.json`,
-    client_name: 'epsilon',
+    client_name: 'Skyreader Canvas',
     client_uri: origin,
     redirect_uris: [`${origin}/`] as [string],
     scope: scopeString(ALL_SCOPES),

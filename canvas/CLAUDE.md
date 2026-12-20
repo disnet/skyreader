@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+Skyreader Canvas: a visual canvas for thinking, served at canvas.skyreader.app (staging:
+canvas-staging.skyreader.app). A browser-only atproto OAuth client (Svelte 5 + Vite, no SvelteKit)
+on Cloudflare Pages: no Skyreader backend. Canvases live in the reader's own spaces; Skyreader saves
+and highlights are read straight from the reader's private spaces with the reader's session.
+`README.md` is the full reference: how to use it, the record model, sharing and permissions.
+
+```bash
+npm ci
+npm run dev      # http://127.0.0.1:5173 (127.0.0.1, not localhost: OAuth loopback client)
+npm test         # vitest
+npm run check    # svelte-check + tsc
+npm run build    # vite → dist/; functions/ are the Pages Functions deployed beside it
+```
+
+It runs on the same port as the main frontend's dev server; run one at a time, or pass `--port`.
+
+## Rules
+
+- **Every NSID goes through `src/lib/nsid.ts`.** The app's own records are `app.skyreader.canvas.board`
+  in `app.skyreader.space.canvases` (private) and `app.skyreader.space.sharedCanvas` (shared). Their
+  lexicons are in the monorepo's root `lexicons/`, published by `lexicons.yml`; a change to the
+  record shape changes both.
+- **Canvases are never public.** Nothing is written to the reader's public repo, and sign-in asks
+  for no `repo:` scope for canvases. Only sharing a Semble connection writes a public record.
+- **Nodes hold addresses, never copies** of what they point at, so a canvas never leaks a private
+  save.
+- **Scopes are asked for when first needed** (`src/lib/atproto/scopes.ts`): Skyreader's spaces,
+  Semble, and sharing each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
+  new scope goes there too.
+- The record model (`src/lib/canvas/model.ts`, `record.ts`) is pure and tested: change it with tests.
+- No Prettier here yet (it's in the root `.prettierignore`): it came over from its own repo
+  unformatted, and formatting it is a separate change.
+
+## Deploys
+
+`.github/workflows/canvas-deploy.yml`: staging on push to main, production on release.
+`scripts/ensure-pages.sh` creates the Pages projects (`skyreader-canvas`, `skyreader-canvas-staging`)
+and attaches their domains on first run.

@@ -1,4 +1,4 @@
-/** Parsing for the two kinds of record address epsilon handles. */
+/** Parsing for the two kinds of record address Canvas handles. */
 
 export interface AtUri {
   repo: string;

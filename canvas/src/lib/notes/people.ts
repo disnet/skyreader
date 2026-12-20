@@ -53,7 +53,7 @@ const stamp = (x: Obj, group: string) => {
 
 /**
  * Every bit of written text in one member's layer of a canvas (a stored
- * com.disnetdev.epsilon.canvas record): note cards, comments clipped to cards,
+ * app.skyreader.canvas.board record): note cards, comments clipped to cards,
  * connection notes, and what they wrote over other members' notes and
  * connections. Read defensively: it's someone else's record.
  */

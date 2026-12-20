@@ -1,7 +1,7 @@
 /**
- * Shared canvases: one member space per canvas (`com.disnetdev.epsilon.shared`,
+ * Shared canvases: one member space per canvas (`app.skyreader.space.sharedCanvas`,
  * keyed by the canvas's rkey), owned by whoever shared it. Each member keeps
- * their layer of the canvas, a com.disnetdev.epsilon.canvas record under that
+ * their layer of the canvas, an app.skyreader.canvas.board record under that
  * same rkey, in their own repo in the space; the canvas is the merge of every
  * member's layer (record.ts).
  *

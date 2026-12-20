@@ -48,7 +48,7 @@
 <div class="scroll" data-scrollable>
   {#each notifications.items as m (m.id)}
     {@const p = profiles[m.from]}
-    <button class="item" class:fresh={fresh.has(m.id)} onclick={() => go(m)} title={m.place.kind === 'public' ? 'Open this canvas on the web' : 'Go to the note'}>
+    <button class="item" class:fresh={fresh.has(m.id)} onclick={() => go(m)} title="Go to the note">
       {#if p?.avatar}
         <img class="avatar" src={p.avatar} alt="" draggable="false" />
       {:else}
@@ -57,7 +57,6 @@
       <span class="body">
         <span class="line">
           <strong>{p?.name ?? (p ? `@${p.handle}` : '…')}</strong> mentioned you in <strong>{m.canvasName}</strong>
-          {#if m.place.kind === 'public'}<span class="tag" title="A public canvas"><Icon name="globe" size={11} /></span>{/if}
         </span>
         {#if m.snippet}<span class="snippet">{m.snippet}</span>{/if}
         <span class="when">{relativeTime(new Date(m.at).toISOString())}</span>
@@ -69,7 +68,7 @@
       {#if !notifications.loaded}
         Looking…
       {:else}
-        Nothing yet. When someone @mentions you on a shared or public canvas, it shows up here.
+        Nothing yet. When someone @mentions you on a shared canvas, it shows up here.
       {/if}
     </div>
   {/each}
@@ -138,11 +137,6 @@
   }
   .line strong {
     font-weight: 600;
-  }
-  .tag {
-    display: inline-block;
-    vertical-align: -1px;
-    color: var(--muted);
   }
   .snippet {
     color: var(--muted);

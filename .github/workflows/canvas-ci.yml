@@ -1,4 +1,4 @@
-name: CI
+name: Canvas CI
 
 permissions:
   contents: read
@@ -6,12 +6,18 @@ permissions:
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+    # The workflow file is in the filter on purpose: a PR that only edits this
+    # file still has to run it.
+    paths: ['canvas/**', '.github/workflows/canvas-ci.yml']
+  merge_group:
 
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
+  group: canvas-ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: canvas
 
 jobs:
   check:
@@ -26,8 +32,11 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+          cache-dependency-path: canvas/package-lock.json
 
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
+
       - run: npm run check
       - run: npm test
       - run: npm run build

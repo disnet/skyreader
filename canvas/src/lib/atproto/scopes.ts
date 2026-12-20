@@ -1,8 +1,8 @@
 /**
- * What epsilon asks your PDS for.
+ * What Canvas asks your PDS for.
  *
- * Sign-in asks only for the base: your own canvases, public (repo) and
- * private (your epsilon space). Reading Skyreader's
+ * Sign-in asks only for the base: your own canvases, in your private canvas
+ * space. Reading Skyreader's
  * private Spaces is asked for the first time you open the Skyreader tab, so an
  * account (or PDS) that never uses Skyreader is never shown a Spaces consent
  * line, and a PDS that refuses `space:` scopes can't break sign-in.
@@ -25,17 +25,21 @@ import {
   SKYREADER_SPACE_KEY,
 } from '../nsid';
 
-/** Public canvases: records in your repo. */
-export const REPO_SCOPES = ['atproto', `repo:${CANVAS_COLLECTION}`];
+/**
+ * Signing in at all. Canvases are never written to your public repo, so this
+ * asks for no `repo:` access; it's what's left when a PDS refuses Spaces.
+ */
+export const SIGN_IN_SCOPES = ['atproto'];
 
 /**
- * Private canvases: your personal epsilon space, which epsilon may create
+ * Your canvases: your personal canvas space, which the app may create
  * (`manage=create`) and read and write. Needs the published space declaration
- * (lexicons/com/disnetdev/epsilon/space.json), or the auth server refuses it.
+ * (lexicons/app/skyreader/space/canvases.json at the monorepo root), or the
+ * auth server refuses it.
  */
 export const PRIVATE_CANVAS_SCOPE = `space:${CANVAS_SPACE}?skey=${CANVAS_SPACE_KEY}&collection=${CANVAS_COLLECTION}&manage=create`;
 
-export const BASE_SCOPES = [...REPO_SCOPES, PRIVATE_CANVAS_SCOPE];
+export const BASE_SCOPES = [...SIGN_IN_SCOPES, PRIVATE_CANVAS_SCOPE];
 
 /** Read-only grants on Skyreader's saved-space and highlights-space, same shape Skyreader asks for. */
 export const SKYREADER_SCOPES = [

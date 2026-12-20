@@ -1,5 +1,5 @@
 /**
- * A canvas as records: each member's layer (one com.disnetdev.epsilon.canvas
+ * A canvas as records: each member's layer (one app.skyreader.canvas.board
  * record) and the merge of layers into the canvas you see.
  *
  * A canvas kept by one account is a single layer. A shared canvas is the merge

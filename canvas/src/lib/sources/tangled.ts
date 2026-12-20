@@ -109,7 +109,7 @@ const web = (v: unknown) => {
   return s && /^https?:\/\//i.test(s) ? s : undefined;
 };
 
-/** Turn any of the Tangled records epsilon reads into what a card shows. */
+/** Turn any of the Tangled records Canvas reads into what a card shows. */
 export function summarizeTangled(collection: string, rec: PublicRecord): TangledItem | null {
   const p = parseAtUri(rec.uri);
   if (!p) return null;

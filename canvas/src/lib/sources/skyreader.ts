@@ -50,7 +50,7 @@ export interface FileValue {
   body?: { ref?: { $link?: string }; mimeType?: string; size?: number };
 }
 
-/** The file types Skyreader keeps, which are the only ones epsilon will turn into a viewable blob. */
+/** The file types Skyreader keeps, which are the only ones Canvas will turn into a viewable blob. */
 export const FILE_TYPES = ['application/pdf', 'application/epub+zip'] as const;
 export type FileType = (typeof FILE_TYPES)[number];
 
@@ -93,7 +93,7 @@ async function spaceGet<T>(session: OAuthSession, method: string, params: URLSea
   if (res.status === 501 || body.error === 'MethodNotImplemented')
     throw new SpacesError('Your PDS does not support atproto Spaces yet.', 'unsupported');
   if (res.status === 401 || res.status === 403 || body.error === 'InsufficientScope')
-    throw new SpacesError(`epsilon isn't allowed to read this space (${detail}).`, 'forbidden');
+    throw new SpacesError(`Skyreader Canvas isn't allowed to read this space (${detail}).`, 'forbidden');
   if (body.error === 'SpaceNotFound' || body.error === 'RecordNotFound' || res.status === 404)
     throw new SpacesError(detail, 'missing');
   throw new SpacesError(detail, 'other');

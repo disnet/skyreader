@@ -1,0 +1,100 @@
+name: Deploy Canvas
+
+# Skyreader Canvas (canvas/) on Cloudflare Pages: staging on every push to main
+# (canvas-staging.skyreader.app), production on every release (canvas.skyreader.app).
+#
+# canvas/scripts/ensure-pages.sh creates each Pages project on its first run and
+# attaches its domain, so there's nothing to set up by hand beyond the DNS record
+# when the token can't edit DNS. /client-metadata.json (the OAuth client_id) is a
+# Pages Function that names whatever origin it's served from, so nothing about
+# the address is baked into the build.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+  # The workflow file is in its own paths filter on purpose: a commit that only
+  # changes this file still has to run it.
+  push:
+    branches: [main]
+    paths: ['canvas/**', '.github/workflows/canvas-deploy.yml']
+  release:
+    types: [published]
+
+# Every release shares one production group and queues rather than cancels, so two
+# releases in a row deploy in order instead of racing and leaving the older one live.
+concurrency:
+  group: canvas-deploy-${{ github.event_name == 'release' && 'production' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+defaults:
+  run:
+    working-directory: canvas
+
+jobs:
+  deploy:
+    name: Deploy to ${{ github.event_name == 'release' && 'Production' || 'Staging' }}
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'release' && 'production' || 'staging' }}
+    env:
+      PAGES_PROJECT: ${{ github.event_name == 'release' && 'skyreader-canvas' || 'skyreader-canvas-staging' }}
+      CANVAS_HOST: ${{ github.event_name == 'release' && 'canvas.skyreader.app' || 'canvas-staging.skyreader.app' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: canvas/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check, test, build
+        run: npm run check && npm test && npm run build
+
+      - name: Make sure the Pages project and its domain exist
+        id: pages
+        run: echo "subdomain=$(scripts/ensure-pages.sh "$PAGES_PROJECT" "$CANVAS_HOST")" >> "$GITHUB_OUTPUT"
+
+      # Run from canvas/ so wrangler picks up functions/ alongside dist/.
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ env.PAGES_PROJECT }} --branch=main --commit-dirty=true
+          workingDirectory: canvas
+
+      # The client_id is the metadata URL, so if it doesn't serve metadata naming
+      # itself, nobody can sign in. The pages.dev address must pass. The custom
+      # domain must too once it resolves; until its DNS record exists (the first
+      # deploy, without DNS access) it only warns.
+      - name: Smoke check client metadata
+        env:
+          SUBDOMAIN: ${{ steps.pages.outputs.subdomain }}
+        run: |
+          check() {
+            local url="https://$1/client-metadata.json" tries="$2" body got
+            for i in $(seq 1 "$tries"); do
+              body="$(curl -sS --max-time 10 "$url" 2>&1 || true)"
+              got="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["client_id"])' "$body" 2>/dev/null || true)"
+              if [ "$got" = "$url" ]; then echo "OK: $url"; return 0; fi
+              echo "Not yet: $(head -c 200 <<<"$body")"; sleep 10
+            done
+            return 1
+          }
+          check "$SUBDOMAIN" 30 || { echo "::error::$SUBDOMAIN did not serve client metadata naming itself."; exit 1; }
+          if getent hosts "$CANVAS_HOST" >/dev/null; then
+            check "$CANVAS_HOST" 18 || { echo "::error::$CANVAS_HOST did not serve client metadata naming itself."; exit 1; }
+          else
+            echo "::warning::$CANVAS_HOST doesn't resolve yet: add its CNAME to $SUBDOMAIN."
+          fi

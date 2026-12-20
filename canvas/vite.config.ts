@@ -10,7 +10,7 @@ import { defineConfig, type Plugin } from 'vite';
  */
 function pagesFunctionsInDev(): Plugin {
   return {
-    name: 'epsilon-pages-functions',
+    name: 'canvas-pages-functions',
     configureServer(server) {
       server.middlewares.use('/api/unfurl', async (req, res) => {
         try {
@@ -39,7 +39,7 @@ function pdfjsAssets(): Plugin {
   const DIRS = ['wasm', 'cmaps', 'standard_fonts', 'iccs'];
   const wanted = (dir: string, name: string) => !name.startsWith('LICENSE') && !(dir === 'wasm' && name.startsWith('quickjs'));
   return {
-    name: 'epsilon-pdfjs-assets',
+    name: 'canvas-pdfjs-assets',
     configureServer(server) {
       server.middlewares.use('/pdfjs', (req, res, next) => {
         const [dir, name] = decodeURIComponent((req.url ?? '').split('?')[0]).split('/').filter(Boolean);

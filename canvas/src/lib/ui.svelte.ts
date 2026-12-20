@@ -8,8 +8,8 @@ import { planTidy, tidyTarget } from './canvas/tidy';
 import { viewCenter } from './canvas/view.svelte';
 import { liftSelection, moveSelectionTo, newCanvasInside } from './canvas/nested.svelte';
 
-const LIBRARY_KEY = 'epsilon:libraryOpen';
-const OUTLINE_KEY = 'epsilon:outlineOpen';
+const LIBRARY_KEY = 'canvas:libraryOpen';
+const OUTLINE_KEY = 'canvas:outlineOpen';
 
 function initialLibrary() {
   try {

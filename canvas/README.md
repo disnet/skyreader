@@ -1,6 +1,6 @@
-# epsilon
+# Skyreader Canvas
 
-A visual canvas for thinking, built on atproto. You arrange things that already live in your account (Bluesky posts, Semble cards and collections, Skyreader saves and highlights) next to your own notes, draw connections between them, and the canvas itself is saved as a record in your own repo.
+A visual canvas for thinking, built on atproto, at [canvas.skyreader.app](https://canvas.skyreader.app) (staging: canvas-staging.skyreader.app). It began as its own app, epsilon, and came into the Skyreader monorepo with its history. You arrange things that already live in your account (Bluesky posts, Semble cards and collections, Skyreader saves and highlights) next to your own notes, draw connections between them, and the canvas itself is kept in your own private space, readable only by you and the people you share it with.
 
 ## Running it
 
@@ -13,13 +13,13 @@ npm run check    # svelte-check + tsc
 
 Sign in with your handle. In development the app is an atproto OAuth loopback client, so nothing has to be hosted.
 
-Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a Cloudflare Pages Function (`functions/client-metadata.json.ts`) from the origin it's requested on. Nothing about the address is baked into the build, so production, a custom domain and preview deploys all work as they are.
+Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a Cloudflare Pages Function (`functions/client-metadata.json.ts`) from the origin it's requested on. Nothing about the address is baked into the build, so production, staging and any other address all work as they are.
 
 ### Cloudflare Pages
 
-`.github/workflows/deploy.yml` deploys production on every push to `main` (or by hand) and a preview for every PR from this repo, creating the Pages project on its first run. After deploying it checks that `/client-metadata.json` names itself. It needs, once, the secrets `CLOUDFLARE_API_TOKEN` (with Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID`, and optionally a `PAGES_PROJECT` variable (default `epsilon`).
+`.github/workflows/canvas-deploy.yml` (at the monorepo root) deploys staging (`skyreader-canvas-staging`, canvas-staging.skyreader.app) on every push to `main` that touches `canvas/`, and production (`skyreader-canvas`, canvas.skyreader.app) on every Skyreader release. Before deploying, `scripts/ensure-pages.sh` creates the Pages project if it's missing, attaches its domain, and adds the domain's CNAME when the token can edit DNS (it warns otherwise; add the record once by hand). After deploying it checks that `/client-metadata.json` names itself. It uses Skyreader's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
 
-`.github/workflows/ci.yml` runs the type check, tests and build on every PR.
+`.github/workflows/canvas-ci.yml` runs the type check, tests and build on every PR that touches `canvas/`.
 
 ## Using the canvas
 
@@ -36,7 +36,7 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 
 ## Data
 
-One `com.disnetdev.epsilon.canvas` record per canvas (`lexicons/com/disnetdev/epsilon/canvas.json`). It holds positioned nodes, the connections between them, and comments clipped to them.
+One `app.skyreader.canvas.board` record per canvas (`lexicons/app/skyreader/canvas/board.json` at the monorepo root). It holds positioned nodes, the connections between them, and comments clipped to them.
 
 The record is shaped to be one member's *layer* of a canvas, so the same lexicon can later carry a canvas shared in a space, where each member writes only to their own repo (`src/lib/canvas/record.ts`):
 
@@ -50,19 +50,18 @@ A canvas kept by one account is simply a single layer. Records written before th
 
 Each canvas is either:
 
-- **Private** (the default): stored in your personal epsilon Space, `at:space/{your did}/com.disnetdev.epsilon.space/self`, which epsilon creates the first time it saves one. Only your own session can read it.
-- **Public** (no longer offered): an ordinary record in your repo, readable by anyone. Canvases made public before still open, and can be moved to private or shared, but no canvas can be made public any more.
-- **Shared**: a memberspace of its own, `at:space/{owner did}/com.disnetdev.epsilon.shared/{rkey}` (`lexicons/com/disnetdev/epsilon/shared.json`). The owner adds members by handle; each member writes their own layer, under the same rkey, into their own repo in that space. Everyone's view is the merge of all layers.
+- **Private** (the default): stored in your personal canvas space, `at:space/{your did}/app.skyreader.space.canvases/self` (`lexicons/app/skyreader/space/canvases.json`), which the app creates the first time it saves one. Only your own session can read it.
+- **Shared**: a memberspace of its own, `at:space/{owner did}/app.skyreader.space.sharedCanvas/{rkey}` (`lexicons/app/skyreader/space/sharedCanvas.json`). The owner adds members by handle; each member writes their own layer, under the same rkey, into their own repo in that space. Everyone's view is the merge of all layers.
 
 Shared canvases (`src/lib/canvas/shared.ts`):
 
 - Reading other members' layers takes a space credential: a delegation token from your own PDS, traded at the owner's PDS (`authorizeSpaceSync`) for a short-lived credential signed with a P-256 key that stays in the tab (`src/lib/atproto/spaceCredential.ts`). `listWriters` on the owner's PDS says who has a layer and at what rev, and `listRecords` on each member's PDS reads it.
 - An open shared canvas polls every 3 seconds for two minutes after someone else's change (or opening it), then every 15 seconds; it pauses while the tab is hidden and looks again as soon as you come back. Whose layers to read comes from `listWriters`, the owner's `listMembers`, and for other members the `members` list the owner's app publishes in the owner's layer (only the owner can list members); layers that haven't changed are ignored. Remote changes are merged in while you're not dragging, typing or saving; your unsaved edits are kept, and undo history starts over.
-- The owner's "Copy link for members" gives `/?shared={owner did}/{rkey}`. Opening it after being added joins: epsilon asks for the shared grant if needed and writes your (empty) layer.
+- The owner's "Copy link for members" gives `/?shared={owner did}/{rkey}`. Opening it after being added joins: the app asks for the shared grant if needed and writes your (empty) layer.
 - Removing a member drops their repo from the space, so their cards disappear for everyone. Leaving deletes your layer; the owner deleting the canvas deletes the whole space.
 - Known limits: a shared canvas can't go back to private; canvas cards inside it point at your own canvases, which other members can't open; comments written by someone else can't be edited.
 
-The visibility button in the top bar moves the open canvas to private or shared. It keeps the same rkey, writes the new copy first and then deletes the old one. Public writes use `swapRecord`; Spaces have no equivalent yet, so private writes are last-write-wins. A node is a free note, or a pointer to a record:
+The visibility button in the top bar shares the open canvas. It keeps the same rkey, writes the new copy first and then deletes the old one. Spaces have no `swapRecord` yet, so writes are last-write-wins. Canvases are never written to the public repo. A node is a free note, or a pointer to a record:
 
 | Node content     | Points at                                                                                 | Read from                                             |
 | ---------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -70,17 +69,17 @@ The visibility button in the top bar moves the open canvas to private or shared.
 | `#spaceRecordRef`| `at:space/…` URI: a Skyreader save or highlight                                            | Your PDS's `com.atproto.space.getRecord`, your session |
 | `#group`         | Nothing: a titled region. Nodes name it in their `parent` to belong to it                   | The canvas record itself                              |
 
-Nodes store addresses only, never copies, so what a node shows is always the record as it is now. For Skyreader items that also means a canvas never leaks the private save it points to: only its address is in the public record.
+Nodes store addresses only, never copies, so what a node shows is always the record as it is now. For Skyreader items that also means a canvas never leaks the private save it points to: only its address is in the canvas record.
 
-Edits are written back with `putRecord` after a short debounce, guarded by `swapRecord` so two open tabs can't silently overwrite each other.
+Edits are written back with `com.atproto.space.putRecord` after a short debounce.
 
 ## Permissions
 
-Sign-in asks for `atproto repo:com.disnetdev.epsilon.canvas` (public canvases) and `space:com.disnetdev.epsilon.space?skey=self&collection=com.disnetdev.epsilon.canvas&manage=create` (private canvases). If the auth server refuses the space scope, epsilon remembers that, signs in again with the repo scope alone: older public canvases still open, but no new canvas can be made.
+Sign-in asks for `atproto` and `space:app.skyreader.space.canvases?skey=self&collection=app.skyreader.canvas.board&manage=create` (your canvases). It asks for no `repo:` access. If the auth server refuses the space scope, the app remembers that and signs in again with `atproto` alone: you can look around, but no canvas can be made.
 
-**Before private canvases work against a real PDS**, the space declaration (`lexicons/com/disnetdev/epsilon/space.json`) has to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. It needs, once: a `_lexicon.epsilon.disnetdev.com` TXT record (`did=<publishing account's DID>`), a `LEXICON_ACCOUNT` repo variable with that DID, and a `LEXICON_APP_PASSWORD` repo secret. After the DNS record exists, run the workflow by hand on main.
+**Before canvases work against a real PDS**, the space declarations have to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. The monorepo's `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. The `canvas` lexicon group needs a `_lexicon.canvas.skyreader.app` TXT record before it can publish (see `docs/OAUTH_SCOPES.md`); the `space` group already has one.
 
-Making or opening a shared canvas asks, the first time, for `space:com.disnetdev.epsilon.shared?authority=*&collection=com.disnetdev.epsilon.canvas&manage=create&manage=update&manage=delete`: write your own layer in any shared canvas you're a member of, and create, update and delete the shared spaces you own. `shared.json` needs publishing like `space.json` before this works.
+Making or opening a shared canvas asks, the first time, for `space:app.skyreader.space.sharedCanvas?authority=*&collection=app.skyreader.canvas.board&manage=create&manage=update&manage=delete`: write your own layer in any shared canvas you're a member of, and create, update and delete the shared spaces you own.
 
 The Skyreader tab asks, the first time you open it, for read-only `space:` grants on `app.skyreader.space.saved` and `app.skyreader.space.highlights` (same shape Skyreader itself asks for). Bluesky and Semble data is public, so reading it needs nothing.
 

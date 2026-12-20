@@ -34,7 +34,7 @@
   const unread = $derived(unreadCount());
   let confirmDelete = $state(false);
   let confirmShare = $state(false);
-  const SHARE_INTENT = 'epsilon:shareIntent';
+  const SHARE_INTENT = 'canvas:shareIntent';
 
   /** Back from granting shared canvases, to share the canvas that asked for it. */
   $effect(() => {
@@ -67,8 +67,8 @@
   /** A canvas someone else shared with you: deleting it is leaving it. */
   // Same source as storage's delete, so the wording can't say "leave" when it deletes for everyone.
   const leaving = $derived(board.visibility === 'shared' && !!me && !!board.rkey && sharedAuthority.get(board.rkey) !== me.did);
-  const visIcon = $derived(board.visibility === 'private' ? 'lock' : board.visibility === 'shared' ? 'people' : 'globe');
-  const visText = $derived(board.visibility === 'private' ? 'Private' : board.visibility === 'shared' ? 'Shared' : 'Public');
+  const visIcon = $derived(board.visibility === 'private' ? 'lock' : 'people');
+  const visText = $derived(board.visibility === 'private' ? 'Private' : 'Shared');
   let moving = $state(false);
   let moveError = $state<string | null>(null);
   let barEl: HTMLElement;
@@ -224,7 +224,6 @@
     <span class="vis-wrap">
       <button
         class="icon-btn vis"
-        class:public={board.visibility === 'public'}
         disabled={moving}
         onclick={() => toggle('visibility')}
         aria-expanded={open === 'visibility'}
@@ -248,7 +247,7 @@
           <Icon name="lock" size={16} />
           <span class="grow">
             <strong>Private</strong>
-            <span class="sub">{me?.privateCanvases ? 'Only you. Kept in a private space on your PDS.' : 'Your PDS can’t keep private canvases yet.'}</span>
+            <span class="sub">{me?.privateCanvases ? 'Only you. Kept in your private space.' : 'Your PDS can’t keep private canvases yet.'}</span>
           </span>
           {#if board.visibility === 'private'}<Icon name="check" size={16} />{/if}
         </button>
@@ -333,7 +332,7 @@
                 await openCanvas(c.rkey, c.visibility);
               }}
             >
-              <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : c.visibility === 'shared' ? 'people' : 'globe'} size={14} /></span>
+              <span class="vis-ico" title={c.visibility}><Icon name={c.visibility === 'private' ? 'lock' : 'people'} size={14} /></span>
               <span class="grow">{c.name}</span>
               <span class="count">{c.nodeCount}</span>
             </button>
@@ -471,9 +470,6 @@
   .vis {
     font-size: 12px;
     font-weight: 500;
-  }
-  .vis.public {
-    color: var(--accent-ink);
   }
   .status {
     display: inline-flex;

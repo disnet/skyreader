@@ -1,5 +1,5 @@
 /**
- * Backlinks: the public records, of the kinds epsilon can show as cards, that
+ * Backlinks: the public records, of the kinds Canvas can show as cards, that
  * point at a card's page or record. Read from the network's backlink index
  * (Constellation): first which collections and fields link to the address at
  * all (`/links/all`), then the newest records for each field we care about.

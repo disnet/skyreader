@@ -9,7 +9,7 @@ const json = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const card = (id: string, text: string): CanvasNode => ({ id, x: 0, y: 0, w: 200, h: 100, content: note(text) });
 const textIn = (c: CanvasRecord, id: string) => {
   const n = c.nodes.find((n) => n.id === id)!;
-  return n.content.$type === 'com.disnetdev.epsilon.canvas#note' ? n.content.text : null;
+  return n.content.$type === 'app.skyreader.canvas.board#note' ? n.content.text : null;
 };
 const setText = (c: CanvasRecord, id: string, text: string): CanvasRecord => ({
   ...c,

@@ -36,8 +36,8 @@ const marks = new Map<string, { plain: Range[]; noted: Range[] }>();
 function redraw() {
   if (!supported()) return;
   const all = [...marks.values()];
-  CSS.highlights.set('epsilon-mark', new Highlight(...all.flatMap((m) => m.plain)));
-  CSS.highlights.set('epsilon-mark-note', new Highlight(...all.flatMap((m) => m.noted)));
+  CSS.highlights.set('canvas-mark', new Highlight(...all.flatMap((m) => m.plain)));
+  CSS.highlights.set('canvas-mark-note', new Highlight(...all.flatMap((m) => m.noted)));
 }
 
 export function setMarks(key: string, plain: Range[], noted: Range[]) {

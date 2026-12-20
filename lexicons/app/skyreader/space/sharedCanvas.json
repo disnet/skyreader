@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "app.skyreader.space.sharedCanvas",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "tid",
+      "title": "Shared Skyreader canvas",
+      "description": "One canvas shared with its members: a member space whose key is the canvas's record key. Each member keeps their own layer of the canvas (an app.skyreader.canvas.board record under that same key) in their repo in the space; the canvas is the merge of every member's layer.",
+      "collections": ["app.skyreader.canvas.board"]
+    }
+  }
+}

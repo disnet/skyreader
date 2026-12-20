@@ -4,8 +4,8 @@
  * it can be, across the sign-in redirect.
  */
 
-const PENDING = 'epsilon:openShared';
-const ASKED = 'epsilon:sharingAsked';
+const PENDING = 'canvas:openShared';
+const ASKED = 'canvas:sharingAsked';
 
 export function sharedLink(authority: string, rkey: string, origin = location.origin): string {
   return `${origin}/?shared=${encodeURIComponent(`${authority}/${rkey}`)}`;

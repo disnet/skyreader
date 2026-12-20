@@ -1,9 +1,9 @@
 /**
  * Where a canvas lives. Private canvases (the default) are records in your
- * personal epsilon Space, readable only through your own session. Public ones
- * are ordinary records in your repo. Both hold the same
- * com.disnetdev.epsilon.canvas record under the same rkey, so moving a canvas
- * between them is a write to one side and a delete on the other.
+ * personal canvas space, readable only through your own session. Shared ones
+ * are a member space of their own (shared.ts). Both hold the same
+ * app.skyreader.canvas.board record under the same rkey, so sharing a canvas
+ * is a write to one side and a delete on the other.
  */
 
 import { spaceRef } from '../atproto/uri';
@@ -12,7 +12,7 @@ import { CANVAS_COLLECTION, CANVAS_SPACE, CANVAS_SPACE_KEY } from '../nsid';
 import { deleteOwnLayer, deleteSharedSpace, getOwnLayer, listShared, putOwnLayer } from './shared';
 
 /** Shared canvases live in a member space of their own (shared.ts). */
-export type Visibility = 'private' | 'public' | 'shared';
+export type Visibility = 'private' | 'shared';
 
 export interface StoredCanvas {
   rkey: string;
@@ -32,50 +32,7 @@ export function canvasSpace(did: string): string {
   return spaceRef(did, CANVAS_SPACE, CANVAS_SPACE_KEY);
 }
 
-const rkeyOf = (uri: string) => uri.split('/').pop()!;
-
-// --- public: com.atproto.repo.* ----------------------------------------------
-
-const repo = {
-  async list({ session, did }: Ctx): Promise<StoredCanvas[]> {
-    const out: StoredCanvas[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 20; page++) {
-      const res = await xrpcGet<{ records: { uri: string; cid: string; value: unknown }[]; cursor?: string }>(
-        session,
-        'com.atproto.repo.listRecords',
-        { repo: did, collection: CANVAS_COLLECTION, limit: 100, cursor },
-      );
-      out.push(...res.records.map((r) => ({ rkey: rkeyOf(r.uri), cid: r.cid, value: r.value })));
-      if (!res.cursor || res.records.length === 0) break;
-      cursor = res.cursor;
-    }
-    return out;
-  },
-  async get({ session, did }: Ctx, rkey: string): Promise<StoredCanvas> {
-    const res = await xrpcGet<{ cid?: string; value: unknown }>(session, 'com.atproto.repo.getRecord', {
-      repo: did,
-      collection: CANVAS_COLLECTION,
-      rkey,
-    });
-    return { rkey, cid: res.cid, value: res.value };
-  },
-  async put({ session, did }: Ctx, rkey: string, record: unknown, swap?: string | null): Promise<string | undefined> {
-    const res = await xrpcPost<{ cid: string }>(session, 'com.atproto.repo.putRecord', {
-      repo: did,
-      collection: CANVAS_COLLECTION,
-      rkey,
-      record,
-      ...(swap !== undefined ? { swapRecord: swap } : {}),
-    });
-    return res.cid;
-  },
-  async delete({ session, did }: Ctx, rkey: string) {
-    await xrpcPost(session, 'com.atproto.repo.deleteRecord', { repo: did, collection: CANVAS_COLLECTION, rkey });
-  },
-};
-
-// --- private: com.atproto.space.* in your personal epsilon space -------------
+// --- private: com.atproto.space.* in your personal canvas space --------------
 
 async function createSpace({ session, did }: Ctx) {
   try {
@@ -192,4 +149,4 @@ const shared = {
   },
 };
 
-export const storage: Record<Visibility, typeof space> = { private: space, public: repo, shared };
+export const storage: Record<Visibility, typeof space> = { private: space, shared };

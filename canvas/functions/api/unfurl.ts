@@ -18,7 +18,7 @@ function json(body: unknown, status = 200, maxAge = 86400): Response {
     headers: {
       'content-type': 'application/json',
       'cache-control': status === 200 ? `public, max-age=${maxAge}` : 'no-store',
-      // No CORS header: only epsilon's own pages (same origin) may read this.
+      // No CORS header: only the app's own pages (same origin) may read this.
     },
   });
 }
@@ -108,7 +108,7 @@ export async function unfurl(target: string, fetcher: typeof fetch = fetch): Pro
       redirect: 'manual',
       signal,
       headers: {
-        'user-agent': 'Mozilla/5.0 (compatible; epsilon-unfurl/1.0)',
+        'user-agent': 'Mozilla/5.0 (compatible; SkyreaderCanvas-unfurl/1.0)',
         accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
       },
     });

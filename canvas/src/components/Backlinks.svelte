@@ -1,8 +1,8 @@
 <script lang="ts" module>
   /** What a row being dragged out of the panel carries: the card it's from and the connection. */
-  export const SEMBLE_DRAG = 'application/x-epsilon-semble';
+  export const SEMBLE_DRAG = 'application/x-skyreader-canvas-semble';
   /** The same for a backlinking record: the card it's from and the backlink. */
-  export const BACKLINK_DRAG = 'application/x-epsilon-backlink';
+  export const BACKLINK_DRAG = 'application/x-skyreader-canvas-backlink';
 </script>
 
 <script lang="ts">

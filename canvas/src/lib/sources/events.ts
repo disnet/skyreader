@@ -186,7 +186,7 @@ export async function loadEventLibrary(did: string): Promise<{ events: EventItem
   const answers = new Map<string, { status?: RsvpStatus; at: string }>();
   for (const r of rsvpRecs) {
     const p = parseAtUri(str(r.value.subject?.uri) ?? '');
-    // Only events in this format; epsilon can't draw other collections as events.
+    // Only events in this format; Canvas can't draw other collections as events.
     if (!p || p.collection !== CALENDAR_EVENT) continue;
     const repo = p.repo.startsWith('did:') ? p.repo : await resolveHandle(p.repo).catch(() => null);
     if (!repo) continue;

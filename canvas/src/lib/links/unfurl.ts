@@ -1,4 +1,4 @@
-/** The browser side of /api/unfurl: a page's metadata, through epsilon's own function (pages don't send CORS headers). */
+/** The browser side of /api/unfurl: a page's metadata, through the app's own function (pages don't send CORS headers). */
 
 import type { LinkMeta } from './meta';
 

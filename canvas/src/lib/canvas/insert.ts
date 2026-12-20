@@ -16,7 +16,7 @@ export type Payload =
   | { kind: 'collection'; uri: string; cid?: string; cardUris: string[] }
   | { kind: 'link'; url: string };
 
-export const DRAG_TYPE = 'application/x-epsilon';
+export const DRAG_TYPE = 'application/x-skyreader-canvas';
 
 export function sizeFor(uri: string): { w: number; h: number } {
   const space = parseSpaceRecordUri(uri);

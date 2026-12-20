@@ -3,10 +3,8 @@
  *
  * There's no server, so the app looks for itself. On shared canvases you're
  * in, it reads the other members' layers (the open one's as they're polled,
- * the rest every few minutes) for text that links your DID. On public
- * canvases anyone wrote, it asks the network's backlink index which canvas
- * records list you in `mentions`, then reads those. Private canvases are only
- * their owner's, so nobody can be told about mentions there.
+ * the rest every few minutes) for text that links your DID. Private canvases
+ * are only their owner's, so nobody can be told about mentions there.
  *
  * What you've seen is kept in this browser, per account.
  */
@@ -17,13 +15,10 @@ import { readOtherLayers } from './canvas/shared';
 import { sharedAuthority } from './canvas/storage';
 import { focusOn } from './canvas/view.svelte';
 import { MAX_SKEW } from './canvas/record';
-import { CANVAS_COLLECTION } from './nsid';
 import { layerTexts, mentionedIn, plainText } from './notes/people';
-import { backlinks, getRecord, limited } from './sources/sembleCardConnections';
-import { recordBrowserUrl } from './sources/generic';
 import { ui } from './ui.svelte';
 
-export type MentionPlace = { kind: 'shared'; authority: string; rkey: string } | { kind: 'public'; uri: string };
+export type MentionPlace = { kind: 'shared'; authority: string; rkey: string };
 
 export interface Mention {
   /** Stable across looks: the canvas, who wrote it, and which of their items it's in. */
@@ -43,18 +38,16 @@ export const notifications = $state<{ items: Mention[]; checking: boolean; loade
 
 export const unreadCount = () => notifications.items.filter((m) => !m.read).length;
 
-/** How often to look again: shared canvases read every member's layer, public ones ask the index. */
+/** How often to look again at shared canvases, reading every member's layer. */
 const SHARED_EVERY_MS = 5 * 60_000;
-const PUBLIC_EVERY_MS = 10 * 60_000;
 /** Shown at most, newest first. */
 const SHOW_MAX = 50;
-/** Public canvases read per look, and requests in flight at once. */
-const PUBLIC_MAX = 40;
+/** Requests in flight at once. */
 const PARALLEL = 4;
 /** Remembered ids, so the record of what's been seen doesn't grow forever. */
 const REMEMBER_MAX = 500;
 
-const placeId = (p: MentionPlace) => (p.kind === 'shared' ? `shared:${p.authority}/${p.rkey}` : p.uri);
+const placeId = (p: MentionPlace) => `shared:${p.authority}/${p.rkey}`;
 
 // --- what's been seen ---------------------------------------------------------
 
@@ -63,7 +56,7 @@ let seenKey = '';
 let seen: Seen = {};
 
 function loadSeen(did: string) {
-  seenKey = `epsilon:notifications:${did}`;
+  seenKey = `canvas:notifications:${did}`;
   try {
     seen = JSON.parse(localStorage.getItem(seenKey) ?? '{}') as Seen;
   } catch {
@@ -201,59 +194,27 @@ async function checkShared(g: number) {
   publish();
 }
 
-/** Public canvases anyone made that list you in `mentions`, from the backlink index. */
-async function checkPublic(me: string, g: number) {
-  const fetcher = limited(fetch, PARALLEL, AbortSignal.timeout(20_000));
-  const uris = (await backlinks(fetcher, me, `${CANVAS_COLLECTION}:mentions[]`, PUBLIC_MAX)).filter((u) => !u.startsWith(`at://${me}/`));
-  await Promise.all(
-    uris.map(async (uri) => {
-      const place: MentionPlace = { kind: 'public', uri };
-      try {
-        const value = await getRecord<unknown>(fetcher, uri);
-        const from = uri.slice('at://'.length).split('/')[0];
-        setPlace(place, mentionsInLayer(value, from, me, place, nameOf(value)), g);
-      } catch {
-        // Deleted since, or not reachable now: dropped if deleted (the index stops listing it).
-      }
-    }),
-  );
-  if (g !== gen) return;
-  for (const key of [...byPlace.keys()]) if (key.startsWith('at://') && !uris.includes(key)) byPlace.delete(key);
-  publish();
-}
-
 // --- looking, now and then ---------------------------------------------------------
 
 let watching: string | null = null;
 let sharedTimer: ReturnType<typeof setInterval> | undefined;
-let publicTimer: ReturnType<typeof setInterval> | undefined;
 let lastShared = 0;
-let lastPublic = 0;
 /** Looks under way, so a timer and coming back to the tab don't start the same one twice. */
-const busy = { shared: false, public: false };
+const busy = { shared: false };
 
-async function look(which: { shared?: boolean; public?: boolean }) {
-  const me = watching;
+async function look() {
   const g = gen;
-  if (!me || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-  const run = async (kind: 'shared' | 'public', go: () => Promise<void>) => {
-    if (!which[kind] || busy[kind]) return;
-    busy[kind] = true;
-    if (kind === 'shared') lastShared = Date.now();
-    else lastPublic = Date.now();
-    try {
-      await go();
-    } catch (err) {
-      console.warn(`mentions on ${kind} canvases`, err);
-    } finally {
-      if (g === gen) busy[kind] = false;
-    }
-  };
+  if (!watching || busy.shared || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+  busy.shared = true;
+  lastShared = Date.now();
   notifications.checking = true;
   try {
-    await Promise.all([run('shared', () => checkShared(g)), run('public', () => checkPublic(me, g))]);
+    await checkShared(g);
+  } catch (err) {
+    console.warn('mentions on shared canvases', err);
   } finally {
     if (g === gen) {
+      busy.shared = false;
       notifications.checking = false;
       notifications.loaded = true;
     }
@@ -263,7 +224,7 @@ async function look(which: { shared?: boolean; public?: boolean }) {
 function onVisible() {
   if (document.visibilityState !== 'visible' || !watching) return;
   const now = Date.now();
-  void look({ shared: now - lastShared > SHARED_EVERY_MS, public: now - lastPublic > PUBLIC_EVERY_MS });
+  if (now - lastShared > SHARED_EVERY_MS) void look();
 }
 
 /** Start looking for mentions of this account (once its canvases are listed); null stops. */
@@ -271,10 +232,9 @@ export function watchNotifications(did: string | null) {
   if (did === watching) return;
   watching = did;
   gen++;
-  busy.shared = busy.public = false;
+  busy.shared = false;
   lastHooked.clear();
   clearInterval(sharedTimer);
-  clearInterval(publicTimer);
   byPlace.clear();
   notifications.items = [];
   notifications.loaded = false;
@@ -283,16 +243,15 @@ export function watchNotifications(did: string | null) {
   if (!did) return;
   loadSeen(did);
   sharedHooks.layers = fromSharedLayers;
-  sharedTimer = setInterval(() => void look({ shared: true }), SHARED_EVERY_MS);
-  publicTimer = setInterval(() => void look({ public: true }), PUBLIC_EVERY_MS);
+  sharedTimer = setInterval(() => void look(), SHARED_EVERY_MS);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
-  void look({ shared: true, public: true });
+  void look();
 }
 
 /** Look again now (opening the list, when it last looked a while ago). */
 export function checkNow() {
   const now = Date.now();
-  if (now - lastShared > 60_000 || now - lastPublic > 60_000) void look({ shared: now - lastShared > 60_000, public: now - lastPublic > 60_000 });
+  if (now - lastShared > 60_000) void look();
 }
 
 export function markRead(ids: string[]) {
@@ -315,16 +274,10 @@ export const markAllRead = () => markRead(notifications.items.filter((m) => !m.r
 const frame = () => new Promise<void>((go) => requestAnimationFrame(() => go()));
 
 /**
- * Go to a mention: open the shared canvas it's on and fly to the card. A
- * public canvas of someone else's opens on the web, since epsilon only opens
- * your own canvases.
+ * Go to a mention: open the shared canvas it's on and fly to the card.
  */
 export async function openMentionPlace(m: Mention) {
   markRead([m.id]);
-  if (m.place.kind === 'public') {
-    window.open(recordBrowserUrl(m.place.uri), '_blank', 'noreferrer');
-    return;
-  }
   const { authority, rkey } = m.place;
   const here = () => board.visibility === 'shared' && board.rkey === rkey;
   if (!here()) {

@@ -150,16 +150,14 @@
 
 {#snippet target(c: CanvasListing)}
   {@const { rkey, visibility } = c}
-  {@const goesPublic = visibility === 'public' && board.visibility === 'private'}
   <button
     role="menuitem"
     class="menu-item"
-    title={goesPublic ? `${c.name}: public, anyone can read what you move there` : c.name}
+    title={c.name}
     onclick={run(() => moveToCanvas(rkey, visibility))}
   >
-    <span class="vis" title={visibility}><Icon name={visibility === 'private' ? 'lock' : 'globe'} size={14} /></span>
+    <span class="vis" title={visibility}><Icon name={visibility === 'private' ? 'lock' : 'people'} size={14} /></span>
     <span class="grow name">{c.name}</span>
-    {#if goesPublic}<span class="pub">Public</span>{/if}
   </button>
 {/snippet}
 
@@ -426,10 +424,6 @@
   }
   .submenu .vis {
     display: flex;
-    color: var(--muted);
-  }
-  .submenu .pub {
-    font-size: 11px;
     color: var(--muted);
   }
   .submenu .name {

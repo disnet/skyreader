@@ -1,17 +1,18 @@
 /**
- * Every NSID epsilon reads or writes, in one place.
+ * Every NSID Skyreader Canvas reads or writes, in one place.
  *
- * epsilon's own namespace is `com.disnetdev.epsilon`. Renaming it is a find and
- * replace here plus the lexicon folder, as long as nothing has been written yet.
+ * Its own records are Skyreader's (`app.skyreader.*`), declared in the
+ * monorepo's root lexicons/ folder: the canvas record in the `canvas` group,
+ * its two spaces beside Skyreader's other spaces in the `space` group.
  */
 
-export const NS = 'com.disnetdev.epsilon';
-export const CANVAS_COLLECTION = `${NS}.canvas`;
-/** The personal space private canvases live in (one per account, key 'self'). */
-export const CANVAS_SPACE = `${NS}.space`;
+/** One canvas, or one member's layer of a shared canvas. */
+export const CANVAS_COLLECTION = 'app.skyreader.canvas.board';
+/** The personal space canvases live in (one per account, key 'self'). */
+export const CANVAS_SPACE = 'app.skyreader.space.canvases';
 export const CANVAS_SPACE_KEY = 'self';
 /** A canvas shared with its members: one member space per canvas, keyed by the canvas's rkey. */
-export const SHARED_SPACE = `${NS}.shared`;
+export const SHARED_SPACE = 'app.skyreader.space.sharedCanvas';
 
 // Bluesky
 export const BSKY_POST = 'app.bsky.feed.post';
