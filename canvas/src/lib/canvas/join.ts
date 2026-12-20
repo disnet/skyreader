@@ -1,45 +1,51 @@
 /**
- * Links to shared canvases: `/?shared={authority}/{rkey}`. A link opened while
- * signed out, or before this session can open shared canvases, is kept until
- * it can be, across the sign-in redirect.
+ * Opening a canvas from its address (address.ts). The place the address named
+ * is kept until it can be opened: across signing in, and across asking for
+ * permission to open shared canvases, both of which come back to the bare app.
+ * It's kept for this tab only, so tabs opened together each open their own.
  */
+
+import { parsePlace, placePath, type Place } from './address';
 
 const PENDING = 'canvas:openShared';
 const ASKED = 'canvas:sharingAsked';
 
+/** The link members of a shared canvas are sent. */
 export function sharedLink(authority: string, rkey: string, origin = location.origin): string {
-  return `${origin}/?shared=${encodeURIComponent(`${authority}/${rkey}`)}`;
+  return `${origin}${placePath({ authority, rkey })}`;
 }
 
-export function parseSharedParam(value: string | null): { authority: string; rkey: string } | null {
-  const m = value ? /^(did:[a-z]+:[A-Za-z0-9._:%-]+)\/([A-Za-z0-9._~:-]{1,512})$/.exec(value) : null;
-  return m ? { authority: m[1], rkey: m[2] } : null;
-}
-
-/** Take a shared-canvas link out of the address bar and keep it for once signed in. */
+/** Keep the place the address bar names, if it names one, for once signed in. */
 export function takeLinkFromAddress() {
-  const url = new URL(location.href);
-  const target = parseSharedParam(url.searchParams.get('shared'));
-  if (!url.searchParams.has('shared')) return;
-  url.searchParams.delete('shared');
-  history.replaceState(history.state, '', url);
-  if (target) localStorage.setItem(PENDING, `${target.authority}/${target.rkey}`);
+  const place = parsePlace(location);
+  if (!place) return;
+  // An old `/?shared=` link reads as the new address from here on.
+  if (new URLSearchParams(location.search).has('shared')) history.replaceState(history.state, '', placePath(place));
+  sessionStorage.setItem(PENDING, JSON.stringify(place));
 }
 
-export function pendingLink(): { authority: string; rkey: string } | null {
-  return parseSharedParam(localStorage.getItem(PENDING));
+export function pendingLink(): Place | null {
+  const kept = sessionStorage.getItem(PENDING);
+  if (!kept) return null;
+  try {
+    const p = JSON.parse(kept) as Place;
+    // Checked as an address would be.
+    return typeof p?.rkey === 'string' ? parsePlace(new URL(placePath(p), location.origin)) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function clearPendingLink() {
-  localStorage.removeItem(PENDING);
-  localStorage.removeItem(ASKED);
+  sessionStorage.removeItem(PENDING);
+  sessionStorage.removeItem(ASKED);
 }
 
 /** Ask for the sharing grant at most once per link, so a refusal doesn't loop through sign-in. */
 export function askedForSharing(): boolean {
-  return localStorage.getItem(ASKED) === '1';
+  return sessionStorage.getItem(ASKED) === '1';
 }
 
 export function markAskedForSharing() {
-  localStorage.setItem(ASKED, '1');
+  sessionStorage.setItem(ASKED, '1');
 }

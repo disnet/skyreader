@@ -8,7 +8,8 @@
   import Outline from './components/Outline.svelte';
   import TopBar from './components/TopBar.svelte';
   import { auth, connectSharing, initAuth } from './lib/atproto/auth.svelte';
-  import { board, flushSave, openLastOrFirst, openShared } from './lib/canvas/store.svelte';
+  import { board, flushSave, openLastOrFirst } from './lib/canvas/store.svelte';
+  import { followAddress, openPlace, syncAddress } from './lib/canvas/navigate.svelte';
   import { askedForSharing, clearPendingLink, markAskedForSharing, pendingLink, takeLinkFromAddress } from './lib/canvas/join';
   import { onShortcut } from './lib/shortcuts.svelte';
   import { ui } from './lib/ui.svelte';
@@ -30,9 +31,17 @@
         e.preventDefault();
       }
     };
+    const popstate = () => void followAddress();
     window.addEventListener('beforeunload', beforeUnload);
-    return () => window.removeEventListener('beforeunload', beforeUnload);
+    window.addEventListener('popstate', popstate);
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload);
+      window.removeEventListener('popstate', popstate);
+    };
   });
+
+  // The address bar names the open canvas and the selected card, so either opens in another tab.
+  $effect(syncAddress);
 
   // The reading font and size, for save cards and the Read view.
   $effect(() => applyReading(document.documentElement));
@@ -58,10 +67,10 @@
     untrack(() => watchNotifications(did));
   });
 
-  /** Open what a shared-canvas link pointed at (asking for the grant first, once), or else the last canvas. */
+  /** Open what the address named (asking for the grant to open a shared canvas first, once), or else the last canvas. */
   async function start(sharing: boolean) {
     const link = pendingLink();
-    if (link && !sharing && !askedForSharing()) {
+    if (link?.authority && !sharing && !askedForSharing()) {
       markAskedForSharing();
       try {
         await connectSharing();
@@ -72,13 +81,13 @@
     }
     if (link) {
       clearPendingLink();
-      if (sharing) {
+      if (!link.authority || sharing) {
         try {
-          await openShared(link.authority, link.rkey);
+          await openPlace(link);
           return;
         } catch (err) {
           console.error(err);
-          sharedError = `Couldn’t open the shared canvas: ${err instanceof Error ? err.message : err}`;
+          sharedError = `Couldn’t open the ${link.authority ? 'shared ' : ''}canvas: ${err instanceof Error ? err.message : err}`;
         }
       } else {
         sharedError = 'Opening a shared canvas needs permission to use shared canvases, which wasn’t given.';

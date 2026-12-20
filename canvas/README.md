@@ -34,6 +34,7 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 - Drag the blue dot on a node's right edge onto another node to connect them. A new or clicked connection offers labels (supports, contradicts, example of, leads to, questions, any you've used before, or your own).
 - On a highlight, **Show in article** finds the Skyreader save it came from (placing it beside the highlight if it isn't on the canvas yet), scrolls its text to the passage and marks it.
 - Pinch or Ctrl/⌘-scroll to zoom. Delete removes the selection.
+- Every canvas has its own address, `/c/{rkey}` (a shared one: `/shared/{owner did}/{rkey}`), and with one card selected the address names it too (`?card={id}`): open either in another tab, bookmark it or send it, and it opens there with the card selected and in view. Opening another canvas is a step Back returns from; selecting cards isn't (`src/lib/canvas/address.ts`, `navigate.svelte.ts`). Opened signed out, the address is kept through sign-in. Cloudflare Pages serves the app for any path, since it has no `404.html`.
 
 ### Reading a save
 
@@ -68,7 +69,7 @@ Shared canvases (`src/lib/canvas/shared.ts`):
 
 - Reading other members' layers takes a space credential: a delegation token from your own PDS, traded at the owner's PDS (`authorizeSpaceSync`) for a short-lived credential signed with a P-256 key that stays in the tab (`src/lib/atproto/spaceCredential.ts`). `listWriters` on the owner's PDS says who has a layer and at what rev, and `listRecords` on each member's PDS reads it.
 - An open shared canvas polls every 3 seconds for two minutes after someone else's change (or opening it), then every 15 seconds; it pauses while the tab is hidden and looks again as soon as you come back. Whose layers to read comes from `listWriters`, the owner's `listMembers`, and for other members the `members` list the owner's app publishes in the owner's layer (only the owner can list members); layers that haven't changed are ignored. Remote changes are merged in while you're not dragging, typing or saving; your unsaved edits are kept, and undo history starts over.
-- The owner's "Copy link for members" gives `/?shared={owner did}/{rkey}`. Opening it after being added joins: the app asks for the shared grant if needed and writes your (empty) layer.
+- The owner's "Copy link for members" gives `/shared/{owner did}/{rkey}` (older `/?shared={owner did}/{rkey}` links still work). Opening it after being added joins: the app asks for the shared grant if needed and writes your (empty) layer.
 - Removing a member drops their repo from the space, so their cards disappear for everyone. Leaving deletes your layer; the owner deleting the canvas deletes the whole space.
 - Known limits: a shared canvas can't go back to private; canvas cards inside it point at your own canvases, which other members can't open; comments written by someone else can't be edited.
 
