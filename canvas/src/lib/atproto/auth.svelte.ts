@@ -12,6 +12,7 @@ import { clientMetadata } from './client-metadata';
 import {
   ALL_SCOPES,
   BASE_SCOPES,
+  PRIVATE_CANVAS_SCOPE,
   grantsPrivateCanvases,
   grantsSemble,
   grantsSharing,
@@ -106,11 +107,19 @@ async function adopt(session: OAuthSession) {
  */
 const NO_SPACES_KEY = 'canvas:noSpaces';
 const spacesRefused = () => sessionStorage.getItem(NO_SPACES_KEY) === '1';
+/** Set once an auth server has refused Skyreader's spaces at sign-in: sign-in then asks for canvases alone. */
+const NO_SKYREADER_KEY = 'canvas:noSkyreader';
+const skyreaderRefused = () => sessionStorage.getItem(NO_SKYREADER_KEY) === '1';
 const isScopeRefusal = (err: unknown) => /invalid_scope|space declaration/i.test(String((err as Error)?.message ?? err));
 
-/** The scopes to ask for: private canvases unless they were refused before. */
+/** Your canvases, unless they were refused before. */
+function canvasScopes(): string[] {
+  return spacesRefused() ? SIGN_IN_SCOPES : [...SIGN_IN_SCOPES, PRIVATE_CANVAS_SCOPE];
+}
+
+/** What sign-in asks for: canvases and Skyreader, dropping whichever was refused before. */
 function baseScopes(): string[] {
-  return spacesRefused() ? SIGN_IN_SCOPES : BASE_SCOPES;
+  return spacesRefused() || skyreaderRefused() ? canvasScopes() : BASE_SCOPES;
 }
 
 /** Set while asking for an extra grant, so a refusal of it isn't taken for a refusal of private canvases. */
@@ -131,6 +140,12 @@ export async function initAuth() {
       auth.current = { status: 'signedOut', error: `Your PDS could not grant access to ${EXTRA_NAMES[asking]}. Sign in again to carry on without it.` };
       return;
     }
+    // Refused at sign-in: Skyreader goes first, so canvases alone are tried before giving up on spaces.
+    if (isScopeRefusal(err) && !skyreaderRefused() && !spacesRefused()) {
+      sessionStorage.setItem(NO_SKYREADER_KEY, '1');
+      auth.current = { status: 'signedOut', error: 'Your PDS could not grant access to your Skyreader saves and highlights. Sign in again to carry on without them.' };
+      return;
+    }
     if (isScopeRefusal(err) && !spacesRefused()) {
       sessionStorage.setItem(NO_SPACES_KEY, '1');
       auth.current = {
@@ -146,13 +161,14 @@ export async function initAuth() {
 export async function signIn(handle: string) {
   if (!client) throw new Error('Auth is not ready yet');
   const id = handle.trim().replace(/^@/, '');
-  try {
-    await client.signIn(id, { scope: scopeString(baseScopes()) });
-  } catch (err) {
-    // Refused before the redirect (at the pushed authorization request): retry without spaces.
-    if (!isScopeRefusal(err) || spacesRefused()) throw err;
-    sessionStorage.setItem(NO_SPACES_KEY, '1');
-    await client.signIn(id, { scope: scopeString(SIGN_IN_SCOPES) });
+  // Refused before the redirect (at the pushed authorization request): retry without Skyreader, then without spaces.
+  for (;;) {
+    try {
+      return await client.signIn(id, { scope: scopeString(baseScopes()) });
+    } catch (err) {
+      if (!isScopeRefusal(err) || spacesRefused()) throw err;
+      sessionStorage.setItem(skyreaderRefused() ? NO_SPACES_KEY : NO_SKYREADER_KEY, '1');
+    }
   }
 }
 
@@ -165,8 +181,9 @@ async function connect(extra: Extra) {
   const want = (k: Extra) => k === extra || state[k];
   sessionStorage.setItem(ASKING_KEY, extra);
   await client.signIn(state.did, {
+    // Only what this session holds and what it's asking for: an older session without Skyreader isn't asked for it here.
     scope: scopeString([
-      ...baseScopes(),
+      ...canvasScopes(),
       ...(want('skyreader') ? SKYREADER_SCOPES : []),
       ...(want('semble') ? SEMBLE_SCOPES : []),
       ...(want('sharing') ? SHARED_SCOPES : []),

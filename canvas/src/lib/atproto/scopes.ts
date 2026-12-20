@@ -1,11 +1,10 @@
 /**
  * What Canvas asks your PDS for.
  *
- * Sign-in asks only for the base: your own canvases, in your private canvas
- * space. Reading Skyreader's
- * private Spaces is asked for the first time you open the Skyreader tab, so an
- * account (or PDS) that never uses Skyreader is never shown a Spaces consent
- * line, and a PDS that refuses `space:` scopes can't break sign-in.
+ * Sign-in asks for the base: your own canvases, in your private canvas space,
+ * and read access to Skyreader's private Spaces (saves and highlights), so the
+ * library has them from the first visit. A PDS that refuses `space:` scopes
+ * can't break sign-in: it falls back to signing in alone (auth.svelte.ts).
  *
  * Bluesky posts and Semble records are public, so reading them needs no scope.
  * Writing Semble connections is asked for the first time you share one.
@@ -39,13 +38,14 @@ export const SIGN_IN_SCOPES = ['atproto'];
  */
 export const PRIVATE_CANVAS_SCOPE = `space:${CANVAS_SPACE}?skey=${CANVAS_SPACE_KEY}&collection=${CANVAS_COLLECTION}&manage=create`;
 
-export const BASE_SCOPES = [...SIGN_IN_SCOPES, PRIVATE_CANVAS_SCOPE];
-
 /** Read-only grants on Skyreader's saved-space and highlights-space, same shape Skyreader asks for. */
 export const SKYREADER_SCOPES = [
   `space:${SKYREADER_SAVED_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${SKYREADER_SAVED}&action=read`,
   `space:${SKYREADER_HIGHLIGHTS_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${MARGIN_NOTE}&collection=${SKYREADER_HIGHLIGHT_META}&action=read`,
 ];
+
+/** What sign-in asks for: your canvases, and reading your Skyreader saves and highlights. */
+export const BASE_SCOPES = [...SIGN_IN_SCOPES, PRIVATE_CANVAS_SCOPE, ...SKYREADER_SCOPES];
 
 /** Sharing a connection to Semble: writing network.cosmik.connection records in your repo. */
 export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
@@ -59,7 +59,7 @@ export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
 export const SHARED_SCOPES = [`space:${SHARED_SPACE}?authority=*&collection=${CANVAS_COLLECTION}&manage=create&manage=update&manage=delete`];
 
 /** The ceiling, published in the client metadata: every request must fit inside it. */
-export const ALL_SCOPES = [...BASE_SCOPES, ...SKYREADER_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES];
+export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES];
 
 export const scopeString = (scopes: string[]) => scopes.join(' ');
 

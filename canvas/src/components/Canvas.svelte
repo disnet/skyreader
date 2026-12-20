@@ -40,7 +40,7 @@
     updateNode,
   } from '../lib/canvas/store.svelte';
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
-  import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, openSearch, setLibraryOpen, tidySelection, ui } from '../lib/ui.svelte';
+  import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
@@ -1420,19 +1420,6 @@
     <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onbacklinks={(id) => (linksFor = id)} oncantopen={cantOpen} />
   {/if}
 
-  {#if nodes.length === 0}
-    <div class="empty" style:padding-left="{view.insetLeft}px">
-      <div class="empty-card">
-        <div class="empty-title">A blank canvas</div>
-        <p>Click anywhere to add a note, link, group or canvas there, or bring in posts, cards and saves from your library. Drag to select; right-drag, Shift-drag or Space-drag to move around.</p>
-        <div class="empty-actions">
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={() => setLibraryOpen(true)}><Icon name="library" size={16} /> Open library <kbd>L</kbd></button>
-          <button class="icon-btn" onpointerdown={(e) => e.stopPropagation()} onclick={openSearch}><Icon name="search" size={16} /> Search <kbd>/</kbd></button>
-        </div>
-      </div>
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -1997,43 +1984,5 @@
     border-radius: 7px;
     box-shadow: var(--shadow);
     z-index: 6;
-  }
-  .empty {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    pointer-events: none;
-  }
-  .empty-card {
-    pointer-events: auto;
-    max-width: 380px;
-    text-align: center;
-    padding: 26px 28px 20px;
-    border: 1.5px dashed var(--line-strong);
-    border-radius: 18px;
-    background: rgb(255 255 255 / 0.55);
-    color: var(--ink-soft);
-  }
-  .empty-title {
-    font-size: 17px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .empty-card p {
-    margin: 8px 0 16px;
-    font-size: 14px;
-    line-height: 1.45;
-    color: var(--muted);
-  }
-  .empty-actions {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-  }
-  .empty-actions .icon-btn {
-    border: 1px solid var(--line);
-    background: var(--paper);
-    padding: 0 10px;
   }
 </style>
