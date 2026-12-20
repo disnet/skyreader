@@ -16,6 +16,7 @@
   import { reducedMotion } from '../lib/canvas/view.svelte';
   import { backOut, cubicIn, cubicOut } from 'svelte/easing';
   import { untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
 
   let { node }: { node: CanvasNode } = $props();
 
@@ -79,6 +80,29 @@
   const unplaced = $derived(comments.filter((h) => !highlightOnCanvas(h)));
 
   let panel: HTMLDivElement | undefined = $state();
+
+  /**
+   * Long passages and comments are cut to a few lines, so one long one can't
+   * stretch the list down the canvas. "More" shows one whole.
+   */
+  const cut = new SvelteSet<string>();
+  const whole = new SvelteSet<string>();
+  /** The text is passed in only so the measuring starts over when it changes (a clamped box keeps its size). */
+  function measureCut(uri: string, ..._text: unknown[]) {
+    return (el: HTMLElement) => {
+      const check = () => {
+        if (whole.has(uri)) return;
+        const over = [...el.children].some((c) => c.scrollHeight > c.clientHeight + 1);
+        if (over) cut.add(uri);
+        else cut.delete(uri);
+      };
+      const ro = new ResizeObserver(check);
+      for (const c of el.children) ro.observe(c);
+      // Untracked: toggling another entry's More shouldn't re-measure this one.
+      untrack(check);
+      return () => ro.disconnect();
+    };
+  }
 
   /** A highlight clicked in the text points out its comment here for a moment. */
   let flash = $state<string | null>(null);
@@ -176,18 +200,33 @@
       {#each comments as h (h.uri)}
         {@const placed = !!highlightOnCanvas(h)}
         {@const page = pdfUrl ? pages.get(h.uri) : undefined}
-        <div class="cm" class:flash={flash === h.uri} role="listitem">
+        <div class="cm" class:flash={flash === h.uri} class:whole={whole.has(h.uri)} role="listitem">
           <button
             class="cm-show"
             disabled={!large}
             title={large ? (pdfUrl ? 'Show it in the PDF' : 'Show it in the text') : undefined}
             onclick={() => show(h)}
+            {@attach measureCut(h.uri, h.passage, h.comment)}
           >
             <span class="cm-passage">{h.passage}</span>
             {#if h.comment}<span class="cm-comment">{h.comment}</span>{/if}
           </button>
           <div class="cm-row">
-            <span class="cm-from">{h.from === 'margin' ? 'Margin' : 'Skyreader'}{page ? ` · p. ${page}` : ''}</span>
+            <span class="cm-from"
+              >{h.from === 'margin' ? 'Margin' : 'Skyreader'}{page ? ` · p. ${page}` : ''}{#if cut.has(h.uri) || whole.has(h.uri)}
+                ·
+                <button
+                  class="cm-more"
+                  aria-expanded={whole.has(h.uri)}
+                  onclick={(e) => {
+                    if (whole.has(h.uri)) whole.delete(h.uri);
+                    else whole.add(h.uri);
+                    // Keys (Delete, Escape) should go on to the canvas, as after Pop out.
+                    e.currentTarget.blur();
+                  }}
+                  >{whole.has(h.uri) ? 'Less' : 'More'}</button
+                >{/if}</span
+            >
             <button
               class="cm-pop"
               class:placed
@@ -349,11 +388,35 @@
     line-height: 1.4;
     color: var(--ink-soft);
   }
+  /* A long comment is cut too, a little later than its passage. */
   .cm-comment {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
+    overflow: hidden;
     font-size: 13.5px;
     line-height: 1.35;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .cm.whole .cm-passage,
+  .cm.whole .cm-comment {
+    display: block;
+    -webkit-line-clamp: unset;
+    line-clamp: none;
+  }
+  .cm-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-soft);
+    font: inherit;
+    cursor: pointer;
+  }
+  .cm-more:hover {
+    color: var(--accent-ink);
+    text-decoration: underline;
   }
   .cm-row {
     display: flex;
