@@ -21,8 +21,8 @@
 
 <main class="login">
   <div class="box">
-    <h1>Skyreader Canvas</h1>
-    <p class="lede">A canvas for thinking with what you read and save: Skyreader saves and highlights, Bluesky posts, Semble collections.</p>
+    <h1>Skyreader Canvas <span class="beta">Beta</span></h1>
+    <p class="lede">Lay out what you read and see how it connects.</p>
     <form onsubmit={submit}>
       <label for="handle">Your handle</label>
       <!-- svelte-ignore a11y_autofocus -->
@@ -30,7 +30,7 @@
       <button type="submit" disabled={busy}>{busy ? 'Redirecting…' : 'Sign in'}</button>
     </form>
     {#if error}<p class="error">{error}</p>{/if}
-    <p class="fine">Canvases are kept in your private space, a part of your Atmosphere account that only you and the apps you allow can read. Share one with the people you choose. Nothing is stored anywhere else.</p>
+    <p class="fine">Canvases stay in your private space unless you share them.</p>
   </div>
 </main>
 
@@ -54,6 +54,18 @@
     margin: 0 0 6px;
     font-size: 28px;
     letter-spacing: -0.02em;
+  }
+  .beta {
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--muted);
   }
   .lede {
     color: var(--ink-soft);
