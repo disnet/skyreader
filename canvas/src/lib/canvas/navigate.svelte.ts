@@ -28,18 +28,23 @@ function here(): Place | null {
   return { rkey, ...(authority ? { authority } : {}), ...(card ? { card } : {}) };
 }
 
-/** The canvas last put in the address bar, so the first one replaces whatever was there. */
+/** The canvas last put in the address bar, so the first one (or the one after a deletion) replaces whatever was there. */
 let shown: string | null = null;
+/** Back or Forward being followed: the address is already where it's going, and is left alone until it gets there. */
+let follows = 0;
+let following = false;
 
 /** Put what's open in the address bar (and its name in the tab). Call from an effect. */
 export function syncAddress() {
   const place = here();
   document.title = board.canvas?.name ? `${board.canvas.name} · ${APP_NAME}` : APP_NAME;
-  if (!place) return;
-  untrack(() => writeAddress(place));
+  // Closed (deleted): what opens next takes its place rather than leaving a step back to it.
+  if (!board.rkey) shown = null;
+  if (place) untrack(() => writeAddress(place));
 }
 
 function writeAddress(place: Place) {
+  if (following) return;
   const path = placePath(place);
   if (`${location.pathname}${location.search}` === path) {
     shown = place.rkey;
@@ -86,6 +91,9 @@ export async function openPlace(place: Place) {
 export async function followAddress() {
   const place = parsePlace(location);
   if (!place || !board.canvas) return;
+  const mine = ++follows;
+  following = true;
+  let failed = false;
   try {
     if (place.rkey !== board.rkey) {
       const up = board.trail.findIndex((c) => c.rkey === place.rkey);
@@ -93,11 +101,22 @@ export async function followAddress() {
       if (up >= 0) await backTo(up);
       else if (!place.authority && board.canvas.nodes.some((n) => isCanvasCard(n) && n.content.rkey === place.rkey)) await enterCanvas(place.rkey);
     }
+    // Back or Forward pressed again meanwhile: that one wins.
+    if (mine !== follows) return;
     await openPlace(place);
   } catch (err) {
+    if (mine !== follows) return;
+    failed = true;
     ui.canvasError = `Couldn’t open it: ${err instanceof Error ? err.message : err}`;
-    // The address goes back to naming what's still open.
-    const now = here();
-    if (now) history.replaceState(history.state, '', placePath(now));
+  } finally {
+    if (mine === follows) {
+      following = false;
+      // Name what's open now: the card selected on arrival, or, if it couldn't be opened, what's still open.
+      const now = here();
+      if (failed && now) {
+        history.replaceState(history.state, '', placePath(now));
+        shown = now.rkey;
+      } else if (now) writeAddress(now);
+    }
   }
 }
