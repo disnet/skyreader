@@ -206,11 +206,12 @@ const COLLECTION_ICON: [test: (c: string) => boolean, icon: IconName][] = [
   [(c) => c === N.BOOKHIVE_BOOK, 'book'],
   [(c) => c.startsWith('social.popfeed.'), 'popfeed'],
   [(c) => N.MARGIN_QUOTES.includes(c) || c.startsWith('app.skyreader.space.highlights') || c === N.SKYREADER_HIGHLIGHT_META, 'highlight'],
+  // Before the app.skyreader. catch-all below: canvases are app.skyreader.canvas.board.
+  [(c) => c === N.CANVAS_COLLECTION, 'canvas'],
   [(c) => c.startsWith('app.skyreader.'), 'skyreader'],
   [(c) => c.startsWith('community.lexicon.calendar.'), 'calendar'],
   [(c) => c.startsWith('sh.tangled.'), 'tangled'],
   [(c) => c === N.STANDARD_DOCUMENT || c === N.WHTWND_ENTRY, 'article'],
-  [(c) => c === N.CANVAS_COLLECTION, 'canvas'],
 ];
 
 /** The icon of the kind of card a mention points at, as the canvas and library show it. */

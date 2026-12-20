@@ -17,7 +17,7 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 
 ### Cloudflare Pages
 
-`.github/workflows/canvas-deploy.yml` (at the monorepo root) deploys staging (`skyreader-canvas-staging`, canvas-staging.skyreader.app) on every push to `main` that touches `canvas/`, and production (`skyreader-canvas`, canvas.skyreader.app) on every Skyreader release. Before deploying, `scripts/ensure-pages.sh` creates the Pages project if it's missing, attaches its domain, and adds the domain's CNAME when the token can edit DNS (it warns otherwise; add the record once by hand). After deploying it checks that `/client-metadata.json` names itself. It uses Skyreader's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
+`.github/workflows/canvas-deploy.yml` (at the monorepo root) deploys staging (`skyreader-canvas-staging`, canvas-staging.skyreader.app) on every push to `main` that touches `canvas/`, and production (`skyreader-canvas`, canvas.skyreader.app) on every Skyreader release. Before deploying, `scripts/ensure-pages.sh` creates the Pages project if it's missing and attaches its domain. The domain's CNAME to the project's pages.dev address is added by hand, once. After deploying it checks that `/client-metadata.json` names itself on pages.dev (and warns if the custom domain doesn't yet). It uses Skyreader's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
 
 `.github/workflows/canvas-ci.yml` runs the type check, tests and build on every PR that touches `canvas/`.
 

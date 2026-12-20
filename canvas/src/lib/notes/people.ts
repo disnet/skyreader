@@ -1,8 +1,8 @@
 /**
  * People in notes: a mention of an account is a link to its DID,
  * `[@handle](at://did:…)`, so it survives handle changes. A layer of a canvas
- * also lists the accounts its text mentions (`mentions`), so the network's
- * backlink index can tell someone they were mentioned on a public canvas.
+ * also lists the accounts its text mentions (`mentions`), so whoever reads
+ * the layer can find who it mentions without parsing every note.
  *
  * Pure functions only.
  */

@@ -100,7 +100,7 @@
               "type": "string",
               "format": "did"
             },
-            "description": "Accounts this layer's text mentions (links to at://{did} in notes, comments and connection notes), so a mentioned account can find the canvas through a backlink index."
+            "description": "Accounts this layer's text mentions (links to at://{did} in notes, comments and connection notes), so a reader of the layer can find who it mentions without parsing its text."
           },
           "home": {
             "type": "string",

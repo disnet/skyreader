@@ -16,7 +16,7 @@ import {
   grantsSemble,
   grantsSharing,
   grantsSkyreader,
-    scopeString,
+  scopeString,
   SIGN_IN_SCOPES,
   SEMBLE_SCOPES,
   SHARED_SCOPES,
@@ -100,10 +100,12 @@ async function adopt(session: OAuthSession) {
 /**
  * Set once an auth server has refused the space scope (a PDS without Spaces,
  * or one that can't resolve the canvas space declaration). Sign-in then asks
- * for no more than signing in: no canvas can be made or opened.
+ * for no more than signing in: no canvas can be made or opened. Kept for this
+ * tab only (it has to outlast the OAuth redirect), so a PDS that gains Spaces,
+ * or a declaration published since, is tried again next time.
  */
 const NO_SPACES_KEY = 'canvas:noSpaces';
-const spacesRefused = () => localStorage.getItem(NO_SPACES_KEY) === '1';
+const spacesRefused = () => sessionStorage.getItem(NO_SPACES_KEY) === '1';
 const isScopeRefusal = (err: unknown) => /invalid_scope|space declaration/i.test(String((err as Error)?.message ?? err));
 
 /** The scopes to ask for: private canvases unless they were refused before. */
@@ -130,10 +132,10 @@ export async function initAuth() {
       return;
     }
     if (isScopeRefusal(err) && !spacesRefused()) {
-      localStorage.setItem(NO_SPACES_KEY, '1');
+      sessionStorage.setItem(NO_SPACES_KEY, '1');
       auth.current = {
         status: 'signedOut',
-        error: 'Your PDS could not grant access to your canvas space. Canvases need a PDS with Spaces. You can still sign in again to look around.',
+        error: 'Your PDS could not grant access to your canvas space, so it can’t keep canvases. Canvases need a PDS with Spaces.',
       };
       return;
     }
@@ -149,7 +151,7 @@ export async function signIn(handle: string) {
   } catch (err) {
     // Refused before the redirect (at the pushed authorization request): retry without spaces.
     if (!isScopeRefusal(err) || spacesRefused()) throw err;
-    localStorage.setItem(NO_SPACES_KEY, '1');
+    sessionStorage.setItem(NO_SPACES_KEY, '1');
     await client.signIn(id, { scope: scopeString(SIGN_IN_SCOPES) });
   }
 }

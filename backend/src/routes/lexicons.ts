@@ -11,6 +11,9 @@ import spaceHighlights from '../../../lexicons/app/skyreader/space/highlights.js
 import highlightMeta from '../../../lexicons/app/skyreader/highlight/meta.json';
 import archiveFile from '../../../lexicons/app/skyreader/archive/file.json';
 import archiveSnapshot from '../../../lexicons/app/skyreader/archive/snapshot.json';
+import canvasBoard from '../../../lexicons/app/skyreader/canvas/board.json';
+import spaceCanvases from '../../../lexicons/app/skyreader/space/canvases.json';
+import spaceSharedCanvas from '../../../lexicons/app/skyreader/space/sharedCanvas.json';
 import authFull from '../../../lexicons/app/skyreader/authFull.json';
 
 const lexicons: Record<string, object> = {
@@ -42,6 +45,11 @@ const lexicons: Record<string, object> = {
   // docs/plans/SPACES_HIGHLIGHTS.md.
   'app/skyreader/space/highlights.json': spaceHighlights,
   'app/skyreader/highlight/meta.json': highlightMeta,
+  // Skyreader Canvas (canvas/): the canvas record and its two spaces, private
+  // (one per reader) and shared (one per canvas).
+  'app/skyreader/canvas/board.json': canvasBoard,
+  'app/skyreader/space/canvases.json': spaceCanvases,
+  'app/skyreader/space/sharedCanvas.json': spaceSharedCanvas,
 };
 
 export function handleLexicon(request: Request): Response {
