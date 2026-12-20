@@ -8,7 +8,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { link, recordRef, spaceRecordRef } from '../lib/canvas/model';
-  import { ensureLoaded, library } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadSkyreader } from '../lib/library.svelte';
   import { previewOf } from '../lib/canvas/preview.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
   import { focusCanvas, ui } from '../lib/ui.svelte';
@@ -51,8 +51,9 @@
   $effect(() => {
     if (url) ensureLoaded('skyreader');
   });
+  const skyFailed = $derived(!!url && !!library.skyError);
   const done = $derived(links.state !== 'loading' && (!semble || semble.state !== 'loading') && !(url && library.skyLoading));
-  const empty = $derived(done && !saves.length && !connections.length && !groups.length && links.state === 'ok' && semble?.state !== 'error');
+  const empty = $derived(done && !saves.length && !connections.length && !groups.length && links.state === 'ok' && semble?.state !== 'error' && !skyFailed);
   const sub = $derived.by(() => {
     if (!url) return refLabel(subjects.self[0] ?? '').title;
     try {
@@ -113,6 +114,7 @@
   function retry() {
     if (url && semble?.state === 'error') refetchConnections(url);
     if (links.state === 'error') refetchBacklinks(subjects.key);
+    if (skyFailed) void loadSkyreader();
   }
 </script>
 
@@ -270,9 +272,10 @@
     {#if !done}
       <p class="empty">{saves.length || connections.length || groups.length ? 'Still looking…' : 'Looking across the network…'}</p>
     {/if}
-    {#if links.state === 'error' || semble?.state === 'error'}
+    {#if links.state === 'error' || semble?.state === 'error' || skyFailed}
+      {@const down = [skyFailed && 'your Skyreader saves', semble?.state === 'error' && 'Semble', links.state === 'error' && 'the backlink index'].filter(Boolean)}
       <p class="empty">
-        Couldn't reach {links.state === 'error' && semble?.state === 'error' ? 'Semble or the backlink index' : links.state === 'error' ? 'the backlink index' : 'Semble'}.
+        Couldn't reach {down.length > 1 ? `${down.slice(0, -1).join(', ')} or ${down.at(-1)}` : down[0]}.
         <button class="link-btn" onclick={retry}>Try again</button>
       </p>
     {/if}

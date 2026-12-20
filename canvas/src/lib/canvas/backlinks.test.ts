@@ -17,7 +17,7 @@ describe('yourSaves', () => {
 
 describe('placeBacklink', () => {
   it('puts a save on the canvas as a space record, joined to the card', () => {
-    board.canvas = { nodes: [{ id: 'n1', x: 0, y: 0, w: 260, h: 170, content: { $type: 'app.skyreader.canvas.board#link', url: 'https://example.com/post' } }], edges: [] } as never;
+    board.canvas = { nodes: [{ id: 'n1', x: 0, y: 0, w: 260, h: 170, content: { $type: 'app.skyreader.canvas.board#link', url: 'https://example.com/post' } }], edges: [] } as unknown as NonNullable<typeof board.canvas>;
     const id = placeBacklink('n1', saveBacklink(save('a', 'https://example.com/post'), 'did:plc:me'));
     const placed = board.canvas!.nodes.find((n) => n.id === id);
     expect(placed?.content).toEqual({ $type: 'app.skyreader.canvas.board#spaceRecordRef', uri: `${space}/a` });
