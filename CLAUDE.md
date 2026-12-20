@@ -213,6 +213,9 @@ e2e/
 - **Sharded in CI:** `e2e.yml` splits the suite per test across 4 runners (one worker each — several
   workers against one dev stack flake), so a test must never depend on another having run first.
   The `Playwright E2E` job gates on all shards and merges their reports.
+- **Canvas-only changes skip it:** a `changes` job diffs the PR (or queue entry) against its base,
+  and when every file is under `canvas/` (or is a Canvas workflow) the shards are skipped and
+  `Playwright E2E` passes. The workflow keeps no paths filter so that required check always reports.
 - **Backend crashes:** `wrangler dev` sometimes dies mid-run in CI (a bare `✘ [ERROR]` after workerd
   "Broken pipe" lines). `backend-supervisor.sh` restarts it, and `seed.ts` waits for `/api/health`
   before every D1 call, so a crash costs a pause, not the rest of the shard. A failing shard uploads

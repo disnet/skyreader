@@ -14,11 +14,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Canvas (canvas/) is a standalone app the suite never starts or imports, so a
+  # change that touches nothing else skips the shards. The workflow still runs,
+  # rather than using a paths filter, so the required "Playwright E2E" check
+  # always reports (a filtered-out workflow never does, and the PR or merge
+  # queue would wait on it forever).
+  changes:
+    name: Detect E2E-relevant changes
+    runs-on: ubuntu-latest
+    outputs:
+      e2e: ${{ steps.diff.outputs.e2e }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Diff against the base
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          # --no-renames: a file moved into canvas/ also lists the path it left.
+          files=$(git diff --no-renames --name-only "$BASE...$HEAD")
+          printf '%s\n' "$files"
+          # Anything outside these paths runs the suite. An empty diff runs it too.
+          if [ -n "$files" ] && ! printf '%s\n' "$files" \
+              | grep -qvE '^(canvas/|\.github/workflows/canvas-(ci|deploy)\.yml$)'; then
+            echo "Only Canvas changed: skipping the E2E shards."
+            echo "e2e=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # The suite runs one test at a time against one set of dev servers (see
   # playwright.config.ts), so it's split across runners instead. Each shard
   # starts its own feed proxy, backend and frontend.
   shard:
     name: Playwright E2E (shard ${{ matrix.shard }}/4)
+    needs: changes
+    if: ${{ needs.changes.outputs.e2e == 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -95,16 +131,31 @@ jobs:
 
   # Keeps the single "Playwright E2E" check that branch protection and the merge
   # queue require, whatever the shard count, and merges the shards' reports.
+  # It passes when the shards were skipped for a Canvas-only change.
   e2e:
     name: Playwright E2E
-    needs: shard
+    needs: [changes, shard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    env:
+      RAN: ${{ needs.changes.outputs.e2e == 'true' }}
     steps:
+      - name: Fail if the change detection failed
+        if: ${{ needs.changes.result != 'success' }}
+        run: |
+          echo "Change detection ${{ needs.changes.result }}." >&2
+          exit 1
+
+      - name: Skipped
+        if: ${{ env.RAN != 'true' }}
+        run: echo "Only Canvas changed, so the E2E shards were skipped."
+
       - name: Checkout
+        if: ${{ env.RAN == 'true' }}
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - name: Setup Node.js
+        if: ${{ env.RAN == 'true' }}
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
@@ -112,9 +163,11 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install root dependencies
+        if: ${{ env.RAN == 'true' }}
         run: npm ci
 
       - name: Download blob reports
+        if: ${{ env.RAN == 'true' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: all-blob-reports
@@ -122,9 +175,11 @@ jobs:
           merge-multiple: true
 
       - name: Merge into HTML report
+        if: ${{ env.RAN == 'true' }}
         run: npx playwright merge-reports --reporter html ./all-blob-reports
 
       - name: Upload Playwright report
+        if: ${{ env.RAN == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-report
@@ -132,7 +187,7 @@ jobs:
           retention-days: 14
 
       - name: Fail if any shard failed
-        if: ${{ needs.shard.result != 'success' }}
+        if: ${{ env.RAN == 'true' && needs.shard.result != 'success' }}
         run: |
           echo "One or more E2E shards ${{ needs.shard.result }}." >&2
           exit 1
