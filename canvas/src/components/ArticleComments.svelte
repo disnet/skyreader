@@ -15,8 +15,23 @@
   import { openPdf, pageOfPassage, pdfAsText, pdfCards, revealInPdf } from '../lib/pdf/pdf.svelte';
   import { reducedMotion } from '../lib/canvas/view.svelte';
   import { backOut, cubicIn, cubicOut } from 'svelte/easing';
-  import { untrack } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
+  import { tick, untrack } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+
+  /**
+   * Move keyboard focus from a More or Less button that's about to go to its
+   * counterpart in the same entry, once the DOM has updated (the first of
+   * `selectors` there wins).
+   */
+  function refocus(from: HTMLElement, ...selectors: string[]) {
+    const entry = from.closest<HTMLElement>('.cm');
+    void tick().then(() => {
+      for (const sel of selectors) {
+        const el = entry?.querySelector<HTMLElement>(sel);
+        if (el) return el.focus();
+      }
+    });
+  }
 
   let { node }: { node: CanvasNode } = $props();
 
@@ -83,24 +98,38 @@
 
   /**
    * Long passages and comments are cut to a few lines, so one long one can't
-   * stretch the list down the canvas. "More" shows one whole.
+   * stretch the list down the canvas. A cut one fades out at the bottom, with
+   * "More" on the fade to show it whole.
+   * cut: where the last cut part ends, in px from the entry's top, for placing "More".
    */
-  const cut = new SvelteSet<string>();
+  const cut = new SvelteMap<string, number>();
   const whole = new SvelteSet<string>();
+  /** Each entry's measuring, to run again on Less: text that changed while open may fit now, and its boxes won't resize. */
+  const remeasure = new Map<string, () => void>();
   /** The text is passed in only so the measuring starts over when it changes (a clamped box keeps its size). */
   function measureCut(uri: string, ..._text: unknown[]) {
     return (el: HTMLElement) => {
       const check = () => {
         if (whole.has(uri)) return;
-        const over = [...el.children].some((c) => c.scrollHeight > c.clientHeight + 1);
-        if (over) cut.add(uri);
-        else cut.delete(uri);
+        let end = 0;
+        for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
+          const over = c.scrollHeight > c.clientHeight + 1;
+          c.classList.toggle('faded', over);
+          if (over) end = c.offsetTop + c.offsetHeight;
+        }
+        if (end) {
+          if (cut.get(uri) !== end) cut.set(uri, end);
+        } else cut.delete(uri);
       };
       const ro = new ResizeObserver(check);
       for (const c of el.children) ro.observe(c);
       // Untracked: toggling another entry's More shouldn't re-measure this one.
       untrack(check);
-      return () => ro.disconnect();
+      remeasure.set(uri, check);
+      return () => {
+        ro.disconnect();
+        if (remeasure.get(uri) === check) remeasure.delete(uri);
+      };
     };
   }
 
@@ -211,20 +240,37 @@
             <span class="cm-passage">{h.passage}</span>
             {#if h.comment}<span class="cm-comment">{h.comment}</span>{/if}
           </button>
+          {#if cut.has(h.uri) && !whole.has(h.uri)}
+            <button
+              class="cm-more"
+              style:top="{cut.get(h.uri)}px"
+              aria-label="Show the whole highlight"
+              onclick={(e) => {
+                whole.add(h.uri);
+                // This button goes away: from the keyboard, carry on from Less instead.
+                if (e.detail === 0) return refocus(e.currentTarget, '.cm-less');
+                // Keys (Delete, Escape) should go on to the canvas, as after Pop out.
+                e.currentTarget.blur();
+              }}>More</button
+            >
+          {/if}
           <div class="cm-row">
             <span class="cm-from"
-              >{h.from === 'margin' ? 'Margin' : 'Skyreader'}{page ? ` · p. ${page}` : ''}{#if cut.has(h.uri) || whole.has(h.uri)}
+              >{h.from === 'margin' ? 'Margin' : 'Skyreader'}{page ? ` · p. ${page}` : ''}{#if whole.has(h.uri)}
                 ·
                 <button
-                  class="cm-more"
-                  aria-expanded={whole.has(h.uri)}
+                  class="cm-less"
+                  aria-label="Show less of the highlight"
                   onclick={(e) => {
-                    if (whole.has(h.uri)) whole.delete(h.uri);
-                    else whole.add(h.uri);
-                    // Keys (Delete, Escape) should go on to the canvas, as after Pop out.
-                    e.currentTarget.blur();
-                  }}
-                  >{whole.has(h.uri) ? 'Less' : 'More'}</button
+                    whole.delete(h.uri);
+                    const keyboard = e.detail === 0;
+                    const from = e.currentTarget;
+                    if (!keyboard) from.blur();
+                    tick().then(() => {
+                      remeasure.get(h.uri)?.();
+                      if (keyboard) refocus(from, '.cm-more', '.cm-show');
+                    });
+                  }}>Less</button
                 >{/if}</span
             >
             <button
@@ -345,6 +391,7 @@
     color: var(--accent);
   }
   .cm {
+    position: relative;
     background: var(--paper);
     border: 1px solid rgb(20 24 40 / 0.08);
     border-radius: 10px;
@@ -377,10 +424,7 @@
   }
   /* The passage, marked as in the text, cut to a few lines. */
   .cm-passage {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+    max-height: calc(4 * 1.4em);
     overflow: hidden;
     padding-left: 8px;
     border-left: 3px solid rgba(255, 200, 40, 0.85);
@@ -390,10 +434,7 @@
   }
   /* A long comment is cut too, a little later than its passage. */
   .cm-comment {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 6;
-    line-clamp: 6;
+    max-height: calc(6 * 1.35em);
     overflow: hidden;
     font-size: 13.5px;
     line-height: 1.35;
@@ -402,11 +443,34 @@
   }
   .cm.whole .cm-passage,
   .cm.whole .cm-comment {
-    display: block;
-    -webkit-line-clamp: unset;
-    line-clamp: none;
+    max-height: none;
   }
+  /* Cut text fades out at the bottom, so it's plain there's more. */
+  .cm:not(.whole) .cm-show > :global(.faded) {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 2.4em), transparent calc(100% - 0.2em));
+  }
+  /* Sits on the fade, at the bottom of the cut text. */
   .cm-more {
+    position: absolute;
+    right: 10px;
+    transform: translateY(-100%);
+    height: 20px;
+    padding: 0 9px;
+    border: 1px solid rgb(20 24 40 / 0.12);
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow: var(--shadow-sm);
+    color: var(--ink-soft);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cm-more:hover {
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+  }
+  .cm-less {
     padding: 0;
     border: 0;
     background: none;
@@ -414,7 +478,7 @@
     font: inherit;
     cursor: pointer;
   }
-  .cm-more:hover {
+  .cm-less:hover {
     color: var(--accent-ink);
     text-decoration: underline;
   }
