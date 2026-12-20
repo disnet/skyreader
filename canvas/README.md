@@ -23,7 +23,7 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 
 ## Using the canvas
 
-- A new account starts on an example canvas, "Getting started" (`src/lib/canvas/example.ts`): a few cards and connections that show how it works. It's made once, when your space has no canvases; after that it's an ordinary canvas.
+- A new account starts on an example canvas, "Getting started" (`src/lib/canvas/example.ts`): a few cards and connections that show how it works. It's made on arrival when your space has no canvases and this browser hasn't opened one before; after that it's an ordinary canvas.
 - Drag items from the left panel onto the canvas, or click **+** to drop one in the middle of the view.
 - The panel opens on **Inbox**: your Skyreader highlights and saves, Semble cards, Bluesky likes and your own posts in one list, newest first. The menu beside the filter box narrows it to one kind (only kinds you have show up) or switches to browsing one source, and by default it hides what's already on the open canvas, so it reads as what's left to sort. Likes are read from the `app.bsky.feed.like` records in your repo, so they need no extra permission.
 - A Semble collection lands as a frame with its cards in it.
@@ -76,7 +76,7 @@ Edits are written back with `com.atproto.space.putRecord` after a short debounce
 
 ## Permissions
 
-Sign-in asks for `atproto`, `space:app.skyreader.space.canvases?skey=self&collection=app.skyreader.canvas.board&manage=create` (your canvases), and read-only `space:` grants on `app.skyreader.space.saved` and `app.skyreader.space.highlights` (your Skyreader saves and highlights, same shape Skyreader itself asks for). It asks for no `repo:` access. If the auth server refuses the space scopes, the app remembers that and signs in again with `atproto` alone: you can look around, but no canvas can be made.
+Sign-in asks for `atproto`, `space:app.skyreader.space.canvases?skey=self&collection=app.skyreader.canvas.board&manage=create` (your canvases), and read-only `space:` grants on `app.skyreader.space.saved` and `app.skyreader.space.highlights` (your Skyreader saves and highlights, same shape Skyreader itself asks for). It asks for no `repo:` access. If the auth server refuses those, the app remembers that and asks again without Skyreader's spaces, then, if that's refused too, with `atproto` alone: you can look around, but no canvas can be made.
 
 **Before canvases work against a real PDS**, the space declarations have to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. The monorepo's `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. The `canvas` lexicon group needs a `_lexicon.canvas.skyreader.app` TXT record before it can publish (see `docs/OAUTH_SCOPES.md`); the `space` group already has one.
 

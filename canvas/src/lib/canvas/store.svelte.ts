@@ -249,8 +249,9 @@ export async function openLastOrFirst({ firstRun = false } = {}) {
   const last = localStorage.getItem(LAST_KEY);
   const pick = list.find((c) => `${c.visibility}:${c.rkey}` === last) ?? list[0];
   if (pick) await openCanvas(pick.rkey, pick.visibility);
-  // A list that couldn't be read isn't an empty space: don't seed an example over canvases that may be there.
-  else if (firstRun && !board.listWarning) await createCanvas(EXAMPLE_NAME, defaultVisibility(), [], exampleCanvas());
+  // Only for someone new: a list that couldn't be read may hide canvases, and a remembered last
+  // canvas means this browser has had one (since shared, say, and not listed without the grant).
+  else if (firstRun && !board.listWarning && !last) await createCanvas(EXAMPLE_NAME, defaultVisibility(), [], exampleCanvas());
   else await createCanvas('Untitled canvas');
 }
 
