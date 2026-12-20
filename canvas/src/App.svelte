@@ -13,6 +13,11 @@
   import { onShortcut } from './lib/shortcuts.svelte';
   import { ui } from './lib/ui.svelte';
   import { watchNotifications } from './lib/notifications.svelte';
+  import { applyReading } from './lib/reading.svelte';
+  import { finishPendingHighlight, hasPendingHighlight, highlighting } from './lib/highlighting.svelte';
+  import { loadSkyreader } from './lib/library.svelte';
+  import ReadView from './components/ReadView.svelte';
+  import { readView } from './lib/readView.svelte';
 
   let loadError = $state<string | null>(null);
 
@@ -29,11 +34,16 @@
     return () => window.removeEventListener('beforeunload', beforeUnload);
   });
 
+  // The reading font and size, for save cards and the Read view.
+  $effect(() => applyReading(document.documentElement));
+
   let loadedFor: string | null = null;
   $effect(() => {
     const state = auth.current;
     if (state.status === 'signedIn' && loadedFor !== state.did) {
       loadedFor = state.did;
+      // Back from giving permission to make highlights: write the one that was waiting.
+      if (hasPendingHighlight()) void loadSkyreader().then(finishPendingHighlight);
       start(state.sharing).catch((err) => {
         console.error(err);
         loadError = err instanceof Error ? err.message : String(err);
@@ -102,10 +112,17 @@
         <button class="icon-btn small" onclick={() => (sharedError = null)}>Dismiss</button>
       </div>
     {/if}
+    {#if highlighting.notice}
+      <div class="toast" role="status">
+        {highlighting.notice}
+        <button class="icon-btn small" onclick={() => (highlighting.notice = null)}>Dismiss</button>
+      </div>
+    {/if}
     {#if ui.libraryOpen}<ImportPanel />{/if}
     {#if ui.outlineOpen && board.canvas}<Outline />{/if}
     <Controls />
     <CardPreview />
+    {#if readView.current}{#key readView.current.nodeId}<ReadView />{/key}{/if}
   </div>
 {/if}
 

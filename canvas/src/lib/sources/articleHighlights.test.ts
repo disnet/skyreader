@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { articleHighlights } from './articleHighlights';
+import { articleHighlights, locateHighlight, type ArticleHighlight } from './articleHighlights';
 
 const note = (source: string, exact: string, comment?: string) => ({
   target: { source, selector: { type: 'TextQuoteSelector', exact } },
@@ -36,5 +37,25 @@ describe('articleHighlights', () => {
 
   it('has nothing for a save without a URL', () => {
     expect(articleHighlights(undefined, [{ uri: 'a', note: note('https://example.com', 'x') }], [])).toEqual([]);
+  });
+});
+
+describe('locateHighlight', () => {
+  const html = '<p>A phrase that repeats. Then more.</p><p>A phrase that repeats. The one we meant.</p>';
+  const h = (selector: Record<string, string>) =>
+    ({ uri: 'x', uris: ['x'], passage: selector.exact, comment: '', from: 'skyreader', note: { target: { source: 'https://e.com', selector } } }) as ArticleHighlight;
+
+  it('uses the quote’s context to find the right one of a repeated phrase', () => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    const range = locateHighlight(root, h({ type: 'TextQuoteSelector', exact: 'A phrase that repeats.', prefix: 'Then more.', suffix: ' The one' }));
+    expect(range?.startContainer.parentElement).toBe(root.querySelectorAll('p')[1]);
+  });
+
+  it('falls back to the passage alone when the quote isn’t there as stored', () => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    const range = locateHighlight(root, h({ type: 'TextQuoteSelector', exact: 'a  PHRASE that repeats' }));
+    expect(range?.toString()).toBe('A phrase that repeats');
   });
 });

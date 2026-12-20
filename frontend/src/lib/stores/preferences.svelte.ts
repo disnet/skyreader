@@ -23,18 +23,27 @@ import {
 } from '$lib/utils/contentLabels';
 import { coerceAskAgentChoice, DEFAULT_ASK_AGENT, type AskAgentChoice } from '$lib/utils/askAgent';
 
+import {
+  ARTICLE_FONT_SIZE_DEFAULT,
+  ARTICLE_FONT_SIZE_STEP,
+  clampFontSize,
+  type ArticleFont,
+} from '../../../../shared/reader/fonts';
+
 export { HIGHLIGHT_REVIEW_COUNT_OPTIONS, type HighlightReviewCount };
 
-export type ArticleFont = 'sans-serif' | 'serif' | 'mono' | 'literata';
+// The fonts and size bounds are shared with Skyreader Canvas (shared/reader/fonts.ts).
+export {
+  ARTICLE_FONT_SIZE_DEFAULT,
+  ARTICLE_FONT_SIZE_MAX,
+  ARTICLE_FONT_SIZE_MIN,
+  ARTICLE_FONT_SIZE_STEP,
+  type ArticleFont,
+} from '../../../../shared/reader/fonts';
 // Reader body size, in CSS pixels. Was a fixed xs…xl scale (12–20px); now a
 // wider numeric range so large-type reading is actually reachable. Legacy
 // stored keys are migrated on load (see LEGACY_FONT_SIZE_PX).
 export type ArticleFontSize = number;
-
-export const ARTICLE_FONT_SIZE_MIN = 14;
-export const ARTICLE_FONT_SIZE_MAX = 40;
-export const ARTICLE_FONT_SIZE_STEP = 2;
-export const ARTICLE_FONT_SIZE_DEFAULT = 18;
 
 // Map the retired xs…xl keys onto their old px values so a returning user keeps
 // roughly the size they had (clamped into the new range).
@@ -45,10 +54,6 @@ const LEGACY_FONT_SIZE_PX: Record<string, number> = {
   lg: 18,
   xl: 20,
 };
-
-function clampFontSize(px: number): number {
-  return Math.max(ARTICLE_FONT_SIZE_MIN, Math.min(ARTICLE_FONT_SIZE_MAX, Math.round(px)));
-}
 
 // Accept either a modern numeric px value or a legacy key; null if unusable.
 function coerceFontSize(value: unknown): number | null {

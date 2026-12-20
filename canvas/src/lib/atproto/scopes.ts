@@ -58,8 +58,18 @@ export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
  */
 export const SHARED_SCOPES = [`space:${SHARED_SPACE}?authority=*&collection=${CANVAS_COLLECTION}&manage=create&manage=update&manage=delete`];
 
+/**
+ * Making highlights and notes in a save's text: writing Margin notes into
+ * Skyreader's highlights-space, which Skyreader reads back as highlights of its
+ * own. The same grant Skyreader asks for itself, so the auth server already
+ * knows its shape. Asked for the first time you highlight.
+ */
+export const HIGHLIGHT_WRITE_SCOPES = [
+  `space:${SKYREADER_HIGHLIGHTS_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${MARGIN_NOTE}&collection=${SKYREADER_HIGHLIGHT_META}&manage=create`,
+];
+
 /** The ceiling, published in the client metadata: every request must fit inside it. */
-export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES];
+export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES, ...HIGHLIGHT_WRITE_SCOPES];
 
 export const scopeString = (scopes: string[]) => scopes.join(' ');
 
@@ -88,6 +98,24 @@ export function grantsSemble(granted: string | undefined): boolean {
     // repo?collection=a&collection=b
     if (!p.startsWith('repo?')) return false;
     return new URLSearchParams(p.slice(5)).getAll('collection').some((c) => c === SEMBLE_CONNECTION || c === '*');
+  });
+}
+
+/**
+ * Whether the session can write Margin notes into Skyreader's highlights-space:
+ * a grant on that space (or any space) that isn't limited to reading, and whose
+ * collections, if it names any, include Margin's notes.
+ */
+export function grantsHighlightWrites(granted: string | undefined): boolean {
+  if (!granted) return false;
+  return granted.split(/\s+/).some((p) => {
+    const [res, query = ''] = p.split('?');
+    if (res !== 'space:*' && res !== `space:${SKYREADER_HIGHLIGHTS_SPACE}`) return false;
+    const params = new URLSearchParams(query);
+    const actions = params.getAll('action');
+    if (actions.length && !actions.includes('create')) return false;
+    const collections = params.getAll('collection');
+    return !collections.length || collections.some((c) => c === MARGIN_NOTE || c === '*');
   });
 }
 

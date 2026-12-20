@@ -19,7 +19,7 @@ on:
   # changes this file still has to run it.
   push:
     branches: [main]
-    paths: ['canvas/**', '.github/workflows/canvas-deploy.yml']
+    paths: ['canvas/**', 'shared/**', '.github/workflows/canvas-deploy.yml']
   release:
     types: [published]
 

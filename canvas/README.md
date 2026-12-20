@@ -35,6 +35,13 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 - On a highlight, **Show in article** finds the Skyreader save it came from (placing it beside the highlight if it isn't on the canvas yet), scrolls its text to the passage and marks it.
 - Pinch or Ctrl/⌘-scroll to zoom. Delete removes the selection.
 
+### Reading a save
+
+- A Skyreader save, at its large size, shows its article text. **Aa** picks the reading font (Skyreader's four: Serif, Literata, Sans and Mono) and size for every save's text; it's kept in this browser, apart from what you chose in Skyreader. Cards show it scaled down to card size.
+- **Read** opens the save over the whole window, a page at a time (two columns to a page on a wide screen). Turn pages with the arrow keys, Page Up/Down or Space, the arrows at the sides, a scroll or a swipe. Esc or × goes back to the canvas.
+- Select text, on the card or in Read, to **Highlight** it or **Add note**. It's written into your private highlights space as Skyreader writes its own (an `at.margin.note`, `src/lib/sources/highlightWrite.ts`), so Skyreader picks it up the next time you open it (it looks at most every half hour) and files it under your save of that page. Click a highlight with a note in Read to see the note. Only saves of a web page can be highlighted: Skyreader can't place a note without one.
+- Your highlights are found in the text by their quote and its context (`shared/reader/textSelector.ts` at the monorepo root, the same code Skyreader's reader uses), else by the passage alone.
+
 ## Data
 
 One `app.skyreader.canvas.board` record per canvas (`lexicons/app/skyreader/canvas/board.json` at the monorepo root). It holds positioned nodes, the connections between them, and comments clipped to them.
@@ -81,6 +88,8 @@ Sign-in asks for `atproto`, `space:app.skyreader.space.canvases?skey=self&collec
 **Before canvases work against a real PDS**, the space declarations have to be published: the auth server resolves every space type in a `space:` scope and answers `invalid_scope` if it can't. The monorepo's `.github/workflows/lexicons.yml` lints `lexicons/` on every PR and publishes it on main. The `canvas` lexicon group needs a `_lexicon.canvas.skyreader.app` TXT record before it can publish (see `docs/OAUTH_SCOPES.md`); the `space` group already has one.
 
 Making or opening a shared canvas asks, the first time, for `space:app.skyreader.space.sharedCanvas?authority=*&collection=app.skyreader.canvas.board&manage=create&manage=update&manage=delete`: write your own layer in any shared canvas you're a member of, and create, update and delete the shared spaces you own.
+
+Making your first highlight or note asks, the first time, for `space:app.skyreader.space.highlights?skey=self&collection=at.margin.note&collection=app.skyreader.highlight.meta&manage=create`, the same grant Skyreader asks for, so Canvas can write notes into your highlights space. Leaving to ask loses nothing: the highlight waits in the tab and is written when you come back.
 
 A session signed in before sign-in asked for Skyreader gets a Connect button in the Skyreader tab, which asks for the same grants. Bluesky and Semble data is public, so reading it needs nothing.
 

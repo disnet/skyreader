@@ -4,7 +4,8 @@
  * the save by URL and folded together when they quote the same passage.
  */
 
-import { articleKey, sameArticle } from './passage';
+import { findTextInDOM } from '../../../../shared/reader/textSelector';
+import { articleKey, findPassage, sameArticle } from './passage';
 import { highlightComment, highlightPassage, type MarginNoteValue } from './skyreader';
 
 export interface HighlightSource {
@@ -64,4 +65,18 @@ export function withoutCopies(margin: HighlightSource[], skyreader: HighlightSou
     const key = copyKey(m);
     return !key || !sky.has(key);
   });
+}
+
+/**
+ * Where a highlight sits in a save's text under `root`: by its quote selector
+ * first, as Skyreader finds it, so its context picks the right one of a phrase
+ * that repeats; else by the passage alone, which forgives a page that changed.
+ */
+export function locateHighlight(root: HTMLElement, h: ArticleHighlight): Range | null {
+  const sel = h.note.target?.selector;
+  const quote = (Array.isArray(sel) ? sel : sel ? [sel] : []).find(
+    (s): s is { type: 'TextQuoteSelector'; exact: string; prefix?: string; suffix?: string } =>
+      s.type === 'TextQuoteSelector' && !!s.exact,
+  );
+  return (quote && findTextInDOM(quote, root)) || findPassage(root, h.passage);
 }

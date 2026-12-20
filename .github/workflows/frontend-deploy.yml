@@ -15,6 +15,7 @@ on:
     # welcome.md is the in-app welcome tour's text (frontend/src/lib/content/welcome.ts).
     paths:
       - 'frontend/**'
+      - 'shared/**'
       - 'docs-site/src/content/docs/welcome.md'
       - '.github/workflows/frontend-deploy.yml'
   release:
