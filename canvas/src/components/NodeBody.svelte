@@ -26,9 +26,12 @@
   import PdfPages from './PdfPages.svelte';
   import { pdfAsText, pdfCards, revealInPdf } from '../lib/pdf/pdf.svelte';
   import { relativeTime } from '../lib/time';
-  import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
+  import { articleHighlights, locateHighlight, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { clearMarks, commentFocus, commentsOpen, highlightOnCanvas, popOut, setMarks, textOrder } from '../lib/canvas/popout';
+  import SelectionActions from './SelectionActions.svelte';
+  import ReadingSettings from './ReadingSettings.svelte';
+  import { openRead } from '../lib/readView.svelte';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
@@ -132,6 +135,30 @@
       : [],
   );
   let saveEl: HTMLElement | undefined = $state();
+  /** The text settings, opened from the card's Aa: where on the page, since they're drawn outside the card. */
+  let textSettings = $state<{ left: number; top: number } | null>(null);
+  let textSettingsEl: HTMLDivElement | undefined = $state();
+  function toggleTextSettings(e: MouseEvent) {
+    if (textSettings) {
+      textSettings = null;
+      return;
+    }
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    textSettings = { left: Math.max(8, Math.min(b.left, innerWidth - 260)), top: Math.min(b.bottom + 6, innerHeight - 140) };
+  }
+  $effect(() => {
+    if (!textSettings) return;
+    const close = (e: PointerEvent) => {
+      if (!textSettingsEl?.contains(e.target as Node)) textSettings = null;
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (textSettings = null);
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', esc);
+    };
+  });
   let labelInput: HTMLInputElement | undefined = $state();
   let fulltext: HTMLDivElement | undefined = $state();
 
@@ -163,7 +190,7 @@
     const frame = requestAnimationFrame(() => {
       found = list
         .flatMap((h) => {
-          const range = findPassage(el, h.passage);
+          const range = locateHighlight(el, h);
           return range ? [{ h, range }] : [];
         })
         // In reading order, so the comments panel and "Pop out all" list them as they come.
@@ -502,6 +529,25 @@
           <div class="muted textnote">Loading PDF…</div>
         {/if}
       {:else if t?.state === 'ok'}
+        <div class="readbar" role="toolbar" aria-label="Reading" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
+          <button class="c-action" onclick={() => openRead(node.id)}>Read</button>
+          <button class="c-action aa" aria-label="Text settings" aria-expanded={!!textSettings} onclick={toggleTextSettings}>Aa</button>
+        </div>
+        {#if textSettings}
+          <div
+            class="card-text-settings island"
+            bind:this={textSettingsEl}
+            style:left={`${textSettings.left}px`}
+            style:top={`${textSettings.top}px`}
+            {@attach (el) => {
+              document.body.appendChild(el);
+              return () => el.remove();
+            }}
+          >
+            <ReadingSettings />
+          </div>
+        {/if}
+        <SelectionActions container={fulltext} url={v.save.url} title={v.save.title} />
         <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
              Clicking a highlight opens a control to pop it out. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -792,6 +838,20 @@
     background: var(--line);
     color: var(--ink-soft);
   }
+  .readbar {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+    cursor: auto;
+  }
+  .readbar .aa {
+    font-family: var(--reading-font);
+  }
+  .card-text-settings {
+    position: fixed;
+    z-index: 1000;
+    background: var(--paper);
+  }
   .fulltext {
     flex: 1;
     min-height: 0;
@@ -799,7 +859,8 @@
     margin-top: 8px;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-    font-size: 13px;
+    font-family: var(--reading-font, inherit);
+    font-size: var(--reading-card-size, 13px);
     line-height: 1.45;
     color: var(--ink-soft);
     overflow-wrap: anywhere;

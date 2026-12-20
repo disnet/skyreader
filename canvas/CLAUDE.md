@@ -27,9 +27,13 @@ It runs on the same port as the main frontend's dev server; run one at a time, o
 - **Nodes hold addresses, never copies** of what they point at, so a canvas never leaks a private
   save.
 - **Scopes** (`src/lib/atproto/scopes.ts`): sign-in asks for your canvases and reading Skyreader's
-  spaces; Semble and sharing each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
+  spaces; Semble, sharing and writing highlights each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
   new scope goes there too.
 - The record model (`src/lib/canvas/model.ts`, `record.ts`) is pure and tested: change it with tests.
+- **Reading code shared with Skyreader's frontend** lives in the monorepo's `shared/reader/` (quote
+  selectors, the reading fonts), imported by relative path. A highlight made here is an
+  `at.margin.note` shaped like the backend's `highlightToNoteRecord`
+  (`backend/src/services/spaces/highlight-records.ts`); a change to one is a change to both.
 - No Prettier here yet (it's in the root `.prettierignore`): it came over from its own repo
   unformatted, and formatting it is a separate change.
 

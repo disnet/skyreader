@@ -1,0 +1,454 @@
+<script lang="ts">
+  import Icon from './Icon.svelte';
+  import ReadingSettings from './ReadingSettings.svelte';
+  import SelectionActions from './SelectionActions.svelte';
+  import { findNode } from '../lib/canvas/store.svelte';
+  import { isRef } from '../lib/canvas/model';
+  import { resolved, saveText } from '../lib/canvas/resolve.svelte';
+  import { readerFragment } from '../lib/sources/readerHtml';
+  import { articleHighlights, locateHighlight, type ArticleHighlight } from '../lib/sources/articleHighlights';
+  import { clearMarks, setMarks } from '../lib/canvas/popout';
+  import { ensureLoaded, library } from '../lib/library.svelte';
+  import { closeRead, readView } from '../lib/readView.svelte';
+  import { reading } from '../lib/reading.svelte';
+  import { pageCount, pageLayout, type PageLayout } from '../lib/paging';
+
+  /**
+   * A save's text over the whole window, a page at a time, in the reading font
+   * and size. Turn with the arrow keys, Page Up/Down or Space, the buttons at
+   * the sides, a swipe or a scroll; Esc or × goes back to the canvas. Select
+   * text to highlight it or add a note, as on the card.
+   */
+  const nodeId = $derived(readView.current?.nodeId ?? '');
+  const node = $derived(findNode(nodeId));
+  const uri = $derived(node && isRef(node.content) ? node.content.uri : null);
+  const r = $derived(uri ? resolved(uri) : null);
+  const save = $derived(r?.state === 'ok' && r.view.type === 'save' ? r.view.save : null);
+  const t = $derived(uri && save ? saveText(uri) : null);
+
+  // The card went away (undo, a shared canvas's change): nothing left to read.
+  $effect(() => {
+    if (!node) closeRead();
+  });
+
+  let root: HTMLDivElement | undefined = $state();
+  let pager: HTMLDivElement | undefined = $state();
+  let flow: HTMLDivElement | undefined = $state();
+  let width = $state(0);
+  let height = $state(0);
+  const layout = $derived<PageLayout>(pageLayout(width));
+  let page = $state(0);
+  let pages = $state(1);
+  let settingsOpen = $state(false);
+
+  $effect(() => {
+    root?.focus({ preventScroll: true });
+  });
+
+  $effect(() => {
+    const el = pager;
+    if (!el) return;
+    // The content box: the pager's padding is the page's margin.
+    const ro = new ResizeObserver(([entry]) => {
+      width = entry.contentRect.width;
+      height = entry.contentRect.height;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  // Count the pages again whenever the text, the page size or the type changes, keeping your place.
+  $effect(() => {
+    const el = flow;
+    const l = layout;
+    void height;
+    void reading.font;
+    void reading.size;
+    void t?.state;
+    if (!el) return;
+    const at = pages > 1 ? page / pages : 0;
+    const frame = requestAnimationFrame(() => {
+      pages = pageCount(el.scrollWidth, l);
+      page = Math.min(pages - 1, Math.round(at * pages));
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const go = (n: number) => {
+    page = Math.max(0, Math.min(pages - 1, n));
+  };
+
+  // Your Skyreader and Margin highlights on this save, drawn in the text.
+  const marks = $derived(
+    t?.state === 'ok' && save ? articleHighlights(save.url, library.highlights.map((h) => ({ uri: h.uri, note: h.value })), library.margin) : [],
+  );
+  $effect(() => {
+    ensureLoaded('skyreader');
+    ensureLoaded('margin');
+  });
+  let found = $state.raw<{ h: ArticleHighlight; range: Range }[]>([]);
+  const MARK_KEY = 'read-view';
+  $effect(() => {
+    const el = flow;
+    const list = marks;
+    if (!el || !list.length || t?.state !== 'ok') {
+      found = [];
+      clearMarks(MARK_KEY);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      found = list.flatMap((h) => {
+        const range = locateHighlight(el, h);
+        return range ? [{ h, range }] : [];
+      });
+      setMarks(
+        MARK_KEY,
+        found.filter((f) => !f.h.comment).map((f) => f.range),
+        found.filter((f) => f.h.comment).map((f) => f.range),
+      );
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearMarks(MARK_KEY);
+    };
+  });
+
+  // A highlight's note, shown when you click the highlight.
+  let shown = $state<{ h: ArticleHighlight; left: number; top: number } | null>(null);
+  function onTextClick(e: MouseEvent) {
+    if ((e.target as Element).closest?.('a')) return;
+    const sel = getSelection();
+    if (sel && !sel.isCollapsed) return;
+    const hit = found.find((f) => [...f.range.getClientRects()].some((b) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom));
+    shown = hit?.h.comment ? { h: hit.h, left: Math.min(e.clientX, innerWidth - 300), top: e.clientY + 14 } : null;
+  }
+
+  // Turning the page puts away what pointed into the old one.
+  $effect(() => {
+    void page;
+    shown = null;
+  });
+
+  function onKey(e: KeyboardEvent) {
+    const typing = (e.target as HTMLElement).closest?.('textarea, input');
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (settingsOpen) settingsOpen = false;
+      else if (shown) shown = null;
+      else closeRead();
+      return;
+    }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (['ArrowRight', 'PageDown', 'ArrowDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) go(page + 1);
+    else if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) go(page - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(pages - 1);
+    else return;
+    e.preventDefault();
+  }
+
+  // A scroll turns one page per gesture, however long the gesture's momentum runs.
+  let wheelSum = 0;
+  let wheelTurned = false;
+  let wheelIdle: ReturnType<typeof setTimeout> | undefined;
+  function onWheel(e: WheelEvent) {
+    if ((e.target as Element).closest?.('.read-settings')) return;
+    e.preventDefault();
+    clearTimeout(wheelIdle);
+    wheelIdle = setTimeout(() => {
+      wheelSum = 0;
+      wheelTurned = false;
+    }, 200);
+    if (wheelTurned) return;
+    wheelSum += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(wheelSum) < 40) return;
+    go(page + Math.sign(wheelSum));
+    wheelTurned = true;
+  }
+
+  // A sideways swipe on a touch screen turns the page.
+  let swipe: { x: number; y: number } | null = null;
+  function onPointerDown(e: PointerEvent) {
+    swipe = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
+  }
+  function onPointerUp(e: PointerEvent) {
+    const s = swipe;
+    swipe = null;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (getSelection()?.isCollapsed === false) return;
+    go(page + (dx < 0 ? 1 : -1));
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div class="read" bind:this={root} role="dialog" aria-modal="true" aria-label={save?.title || 'Read'} tabindex="-1" onkeydown={onKey}>
+  <header class="bar">
+    <div class="title">
+      {#if save?.url}
+        <a href={save.url} target="_blank" rel="noreferrer">{save.title || save.url}</a>
+      {:else}
+        <span>{save?.title || 'Untitled'}</span>
+      {/if}
+    </div>
+    <div class="tools">
+      <div class="settings-host">
+        <button class="icon-btn" class:on={settingsOpen} aria-expanded={settingsOpen} aria-label="Text settings" onclick={() => (settingsOpen = !settingsOpen)}>
+          <span class="aa">Aa</span>
+        </button>
+        {#if settingsOpen}
+          <div class="read-settings island"><ReadingSettings /></div>
+        {/if}
+      </div>
+      <button class="icon-btn" aria-label="Close" onclick={closeRead}><Icon name="close" /></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <button class="turn prev" aria-label="Previous page" disabled={page === 0} onclick={() => go(page - 1)}>‹</button>
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div
+      class="pager"
+      bind:this={pager}
+      onwheel={onWheel}
+      onpointerdown={onPointerDown}
+      onpointerup={onPointerUp}
+      onpointercancel={() => (swipe = null)}
+      onclick={onTextClick}
+      role="document"
+    >
+      {#if t?.state === 'ok'}
+        <div
+          class="flow"
+          bind:this={flow}
+          style:width={`${layout.pageWidth}px`}
+          style:height={`${height}px`}
+          style:column-width={`${layout.columnWidth}px`}
+          style:column-count={layout.columns}
+          style:transform={`translateX(${-page * layout.step}px)`}
+        >
+          <div class="head">
+            <h1>{save?.title || 'Untitled'}</h1>
+            {#if save?.author || save?.domain}<p class="byline">{[save.author, save.domain].filter(Boolean).join(' · ')}</p>{/if}
+          </div>
+          <div class="text" {@attach (el) => el.replaceChildren(readerFragment(t.html))}></div>
+        </div>
+      {:else if t?.state === 'error'}
+        <p class="note">Couldn’t load the text ({t.message})</p>
+      {:else}
+        <p class="note">Loading text…</p>
+      {/if}
+    </div>
+    <button class="turn next" aria-label="Next page" disabled={page >= pages - 1} onclick={() => go(page + 1)}>›</button>
+  </div>
+
+  <footer class="foot" aria-live="polite">Page {page + 1} of {pages}</footer>
+
+  {#if shown}
+    <div class="mark-note island" style:left={`${shown.left}px`} style:top={`${shown.top}px`} role="note">
+      <p>{shown.h.comment}</p>
+      <span class="muted">{shown.h.from === 'margin' ? 'Margin' : 'Skyreader'} note</span>
+    </div>
+  {/if}
+
+  <SelectionActions container={flow} url={save?.url} title={save?.title} />
+</div>
+
+<style>
+  .read {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: var(--paper);
+    color: var(--ink);
+    outline: none;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px 8px 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+  .title a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .title a:hover {
+    text-decoration: underline;
+  }
+  .tools {
+    display: flex;
+    gap: 4px;
+  }
+  .settings-host {
+    position: relative;
+  }
+  .aa {
+    font-family: var(--reading-font);
+    font-size: 16px;
+  }
+  .read-settings {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 2;
+    background: var(--paper);
+  }
+  .body {
+    display: grid;
+    grid-template-columns: 56px 1fr 56px;
+    min-height: 0;
+  }
+  .turn.next {
+    grid-column: 3;
+  }
+  .turn {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 32px;
+    cursor: pointer;
+  }
+  .turn:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--hover);
+  }
+  .turn:disabled {
+    opacity: 0.25;
+    cursor: default;
+  }
+  .pager {
+    grid-column: 2;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    padding: 32px 0;
+    min-width: 0;
+  }
+  .flow {
+    flex: none;
+    column-gap: 64px;
+    column-fill: auto;
+    font-family: var(--reading-font);
+    font-size: var(--reading-size);
+    line-height: 1.6;
+    transition: transform 0.22s ease;
+    will-change: transform;
+    overflow-wrap: break-word;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .flow {
+      transition: none;
+    }
+  }
+  .head h1 {
+    font-size: 1.6em;
+    line-height: 1.2;
+    margin: 0 0 0.3em;
+  }
+  .byline {
+    margin: 0 0 1.4em;
+    color: var(--muted);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.75em;
+  }
+  .text :global(:is(p, ul, ol, blockquote, pre, figure, table, dl)) {
+    margin: 0 0 1em;
+  }
+  .text :global(:is(h1, h2, h3, h4, h5, h6)) {
+    line-height: 1.25;
+    margin: 1.2em 0 0.5em;
+    break-after: avoid;
+  }
+  .text :global(h1) {
+    font-size: 1.4em;
+  }
+  .text :global(h2) {
+    font-size: 1.25em;
+  }
+  .text :global(:is(h3, h4, h5, h6)) {
+    font-size: 1.1em;
+  }
+  .text :global(blockquote) {
+    padding-left: 1em;
+    border-left: 3px solid var(--line-strong);
+    color: var(--ink-soft);
+  }
+  .text :global(pre) {
+    white-space: pre-wrap;
+    font-size: 0.85em;
+  }
+  .text :global(a) {
+    color: var(--accent);
+  }
+  .text :global(table) {
+    border-collapse: collapse;
+    font-size: 0.85em;
+  }
+  .text :global(:is(td, th)) {
+    border: 1px solid var(--line);
+    padding: 4px 6px;
+  }
+  .flow::highlight(canvas-mark),
+  .flow::highlight(canvas-mark-note) {
+    background: rgba(255, 220, 80, 0.38);
+    color: inherit;
+  }
+  .flow::highlight(canvas-mark-note) {
+    text-decoration: underline dotted rgba(180, 130, 0, 0.9);
+    text-underline-offset: 3px;
+  }
+  .note {
+    align-self: center;
+    color: var(--muted);
+  }
+  .foot {
+    padding: 8px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .mark-note {
+    position: fixed;
+    z-index: 3;
+    max-width: 300px;
+    padding: 10px 12px;
+    font-size: 14px;
+    background: var(--paper);
+  }
+  .mark-note p {
+    margin: 0 0 6px;
+    white-space: pre-wrap;
+  }
+  .muted {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  @media (max-width: 640px) {
+    .body {
+      grid-template-columns: 0 1fr 0;
+    }
+    .turn {
+      display: none;
+    }
+    .pager {
+      padding: 20px 16px;
+    }
+  }
+</style>

@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main]
     # welcome.md is the in-app welcome tour's text (frontend/src/lib/content/welcome.ts).
-    paths: ['frontend/**', 'docs-site/src/content/docs/welcome.md']
+    paths: ['frontend/**', 'shared/**', 'docs-site/src/content/docs/welcome.md']
   merge_group:
 
 concurrency:

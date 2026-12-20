@@ -1883,12 +1883,9 @@ export interface MarginHighlightNote {
  */
 export type ReviewIntent = 'soon' | 'later' | 'someday' | 'never';
 
-export interface TextQuoteSelector {
-  type: 'TextQuoteSelector';
-  exact: string;
-  prefix?: string;
-  suffix?: string;
-}
+// Shared with Skyreader Canvas (shared/reader/textSelector.ts).
+import type { TextQuoteSelector } from '../../../../shared/reader/textSelector';
+export type { TextQuoteSelector };
 
 export interface Highlight {
   id: string;

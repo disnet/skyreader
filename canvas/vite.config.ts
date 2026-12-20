@@ -2,7 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 
 /**
  * In dev, serve the Pages Functions under /api the way Cloudflare does in
@@ -66,6 +66,11 @@ export default defineConfig({
   // prosemirror-markdown's serializer is used without its markdown-it parser (see the stub).
   resolve: { alias: { 'markdown-it': fileURLToPath(new URL('./src/lib/notes/noMarkdownIt.ts', import.meta.url)) } },
   // The loopback OAuth client must be served from 127.0.0.1, not localhost.
-  server: { host: '127.0.0.1', port: 5173 },
+  // The reader code shared with Skyreader's frontend (../shared/reader/) sits outside this package.
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../shared/reader/', import.meta.url))] },
+  },
   preview: { host: '127.0.0.1', port: 4173 },
 });

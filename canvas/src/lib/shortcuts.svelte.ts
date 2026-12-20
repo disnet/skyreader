@@ -6,6 +6,7 @@ import { redo, undo } from './canvas/history.svelte';
 import { board } from './canvas/store.svelte';
 import { fitTo, flyTo, zoomBy } from './canvas/view.svelte';
 import { pdfSpace, spaceFit } from './pdf/pdf.svelte';
+import { readView } from './readView.svelte';
 import { focusCanvas, newNoteAtCenter, openSearch, setLibraryOpen, setOutlineOpen, ui } from './ui.svelte';
 
 function typing(t: EventTarget | null) {
@@ -15,6 +16,8 @@ function typing(t: EventTarget | null) {
 
 export function onShortcut(e: KeyboardEvent) {
   if (auth.current.status !== 'signedIn') return;
+  // The Read view keeps its own keys.
+  if (readView.current) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     // A second press, from the search box, goes back to the canvas.
     if ((e.target as HTMLElement | null)?.closest?.('.library-search')) focusCanvas();

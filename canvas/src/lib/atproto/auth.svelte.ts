@@ -12,7 +12,9 @@ import { clientMetadata } from './client-metadata';
 import {
   ALL_SCOPES,
   BASE_SCOPES,
+  HIGHLIGHT_WRITE_SCOPES,
   PRIVATE_CANVAS_SCOPE,
+  grantsHighlightWrites,
   grantsPrivateCanvases,
   grantsSemble,
   grantsSharing,
@@ -42,6 +44,8 @@ type AuthState =
       privateCanvases: boolean;
       /** Whether canvases can be shared and shared ones opened (asked for on first use). */
       sharing: boolean;
+      /** Whether highlights and notes can be made in Skyreader saves (asked for on the first one). */
+      highlights: boolean;
     };
 
 export const auth = $state<{ current: AuthState }>({ current: { status: 'loading' } });
@@ -95,6 +99,7 @@ async function adopt(session: OAuthSession) {
     semble: grantsSemble(info?.scope),
     privateCanvases: grantsPrivateCanvases(info?.scope),
     sharing: grantsSharing(info?.scope),
+    highlights: grantsHighlightWrites(info?.scope),
   };
 }
 
@@ -124,7 +129,12 @@ function baseScopes(): string[] {
 
 /** Set while asking for an extra grant, so a refusal of it isn't taken for a refusal of private canvases. */
 const ASKING_KEY = 'canvas:askingFor';
-const EXTRA_NAMES: Record<Extra, string> = { skyreader: 'Skyreader', semble: 'Semble connections', sharing: 'shared canvases' };
+const EXTRA_NAMES: Record<Extra, string> = {
+  skyreader: 'Skyreader',
+  semble: 'Semble connections',
+  sharing: 'shared canvases',
+  highlights: 'making Skyreader highlights',
+};
 
 export async function initAuth() {
   const asking = sessionStorage.getItem(ASKING_KEY) as Extra | null;
@@ -172,7 +182,7 @@ export async function signIn(handle: string) {
   }
 }
 
-type Extra = 'skyreader' | 'semble' | 'sharing';
+type Extra = 'skyreader' | 'semble' | 'sharing' | 'highlights';
 
 /** Ask again, adding `extra` to the grants this session already holds. */
 async function connect(extra: Extra) {
@@ -187,6 +197,7 @@ async function connect(extra: Extra) {
       ...(want('skyreader') ? SKYREADER_SCOPES : []),
       ...(want('semble') ? SEMBLE_SCOPES : []),
       ...(want('sharing') ? SHARED_SCOPES : []),
+      ...(want('highlights') ? HIGHLIGHT_WRITE_SCOPES : []),
     ]),
     state: extra,
   });
@@ -200,6 +211,9 @@ export const connectSemble = () => connect('semble');
 
 /** Ask again, adding shared canvases to what this session already holds. */
 export const connectSharing = () => connect('sharing');
+
+/** Ask again, adding making highlights in Skyreader saves to what this session already holds. */
+export const connectHighlights = () => connect('highlights');
 
 export async function signOut() {
   const state = auth.current;

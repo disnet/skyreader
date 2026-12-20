@@ -86,6 +86,7 @@ function pdfjsDecoders(): Plugin {
 // directory, not the file: Vite also checks the id with its query (welcome.md?raw),
 // which only a directory prefix matches.
 const DOCS_PAGES = fileURLToPath(new URL('../docs-site/src/content/docs', import.meta.url));
+const SHARED_READER = fileURLToPath(new URL('../shared/reader/', import.meta.url));
 
 export default defineConfig({
   plugins: [
@@ -168,8 +169,9 @@ export default defineConfig({
     port: 5173,
     fs: {
       // The welcome tour's text is the docs page (lib/content/welcome.ts imports it),
-      // which sits outside this package. SvelteKit adds its own dirs to this list.
-      allow: [DOCS_PAGES],
+      // which sits outside this package, as does the reader code shared with
+      // Skyreader Canvas (shared/reader/). SvelteKit adds its own dirs to this list.
+      allow: [DOCS_PAGES, SHARED_READER],
     },
     proxy: {
       '/api': {

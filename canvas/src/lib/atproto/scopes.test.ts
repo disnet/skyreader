@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SCOPES, BASE_SCOPES, SIGN_IN_SCOPES } from './scopes';
+import { ALL_SCOPES, BASE_SCOPES, HIGHLIGHT_WRITE_SCOPES, SIGN_IN_SCOPES, grantsHighlightWrites } from './scopes';
 import { CANVAS_COLLECTION } from '../nsid';
 
 // The space declarations in the monorepo's root lexicons/: an auth server
@@ -31,5 +31,23 @@ describe('scopes', () => {
     expect(SIGN_IN_SCOPES).toEqual(['atproto']);
     for (const s of ALL_SCOPES) expect(s.startsWith('repo:') && s.includes(CANVAS_COLLECTION)).toBe(false);
     expect(BASE_SCOPES.some((s) => s.startsWith('space:app.skyreader.space.canvases?'))).toBe(true);
+  });
+});
+
+describe('grantsHighlightWrites', () => {
+  it('is granted by the write scope Canvas asks for', () => {
+    expect(grantsHighlightWrites(['atproto', ...HIGHLIGHT_WRITE_SCOPES].join(' '))).toBe(true);
+  });
+  it('is not granted by the read-only grant sign-in asks for', () => {
+    expect(grantsHighlightWrites(BASE_SCOPES.join(' '))).toBe(false);
+  });
+  it('is not granted by a write grant on other collections only', () => {
+    expect(grantsHighlightWrites('atproto space:app.skyreader.space.highlights?skey=self&collection=app.skyreader.highlight.meta')).toBe(false);
+  });
+  it('is granted by a grant on every space', () => {
+    expect(grantsHighlightWrites('atproto space:*')).toBe(true);
+  });
+  it('is not granted with no scope', () => {
+    expect(grantsHighlightWrites(undefined)).toBe(false);
   });
 });
