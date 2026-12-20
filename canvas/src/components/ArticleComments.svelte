@@ -18,6 +18,21 @@
   import { tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
+  /**
+   * Move keyboard focus from a More or Less button that's about to go to its
+   * counterpart in the same entry, once the DOM has updated (the first of
+   * `selectors` there wins).
+   */
+  function refocus(from: HTMLElement, ...selectors: string[]) {
+    const entry = from.closest<HTMLElement>('.cm');
+    void tick().then(() => {
+      for (const sel of selectors) {
+        const el = entry?.querySelector<HTMLElement>(sel);
+        if (el) return el.focus();
+      }
+    });
+  }
+
   let { node }: { node: CanvasNode } = $props();
 
   const r = $derived(isRef(node.content) ? resolved(node.content.uri) : null);
@@ -229,9 +244,11 @@
             <button
               class="cm-more"
               style:top="{cut.get(h.uri)}px"
-              aria-expanded="false"
+              aria-label="Show the whole highlight"
               onclick={(e) => {
                 whole.add(h.uri);
+                // This button goes away: from the keyboard, carry on from Less instead.
+                if (e.detail === 0) return refocus(e.currentTarget, '.cm-less');
                 // Keys (Delete, Escape) should go on to the canvas, as after Pop out.
                 e.currentTarget.blur();
               }}>More</button
@@ -243,11 +260,16 @@
                 ·
                 <button
                   class="cm-less"
-                  aria-expanded="true"
+                  aria-label="Show less of the highlight"
                   onclick={(e) => {
                     whole.delete(h.uri);
-                    e.currentTarget.blur();
-                    tick().then(() => remeasure.get(h.uri)?.());
+                    const keyboard = e.detail === 0;
+                    const from = e.currentTarget;
+                    if (!keyboard) from.blur();
+                    tick().then(() => {
+                      remeasure.get(h.uri)?.();
+                      if (keyboard) refocus(from, '.cm-more', '.cm-show');
+                    });
                   }}>Less</button
                 >{/if}</span
             >
