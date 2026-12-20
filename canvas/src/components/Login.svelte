@@ -117,9 +117,12 @@
   function onWindowDown(e: PointerEvent) {
     if (providersOpen && splitEl && !splitEl.contains(e.target as Node)) providersOpen = false;
   }
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && providersOpen) providersOpen = false;
+  }
 </script>
 
-<svelte:window onpointerdown={onWindowDown} />
+<svelte:window onpointerdown={onWindowDown} onkeydown={onWindowKey} />
 
 <main class="login">
   <div class="box">
@@ -141,7 +144,7 @@
       <ul class="accounts">
         {#each recent as a (a.did)}
           <li class="account-row">
-            <button type="button" class="account" disabled={busy} onclick={() => go(() => signIn(a.handle))}>
+            <button type="button" class="account" disabled={busy} onclick={() => go(() => signIn(a.did))}>
               {#if a.avatar && !brokenAvatars.has(a.did)}
                 <img class="avatar" src={a.avatar} alt="" onerror={() => (brokenAvatars = new Set(brokenAvatars).add(a.did))} />
               {:else}
@@ -226,7 +229,7 @@
         {#if providersOpen}
           <div class="providers">
             {#each providers as p (p.pds)}
-              <button type="button" class="provider" onclick={() => ((providersOpen = false), go(() => signUp(p.pds)))}>
+              <button type="button" class="provider" disabled={busy} onclick={() => ((providersOpen = false), go(() => signUp(p.pds)))}>
                 <span class="name">{p.name}</span>
                 <span class="handle">{p.note}</span>
               </button>
