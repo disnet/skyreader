@@ -11,7 +11,7 @@
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { closeRead, readView } from '../lib/readView.svelte';
   import { reading } from '../lib/reading.svelte';
-  import { pageCount, pageLayout, type PageLayout } from '../lib/paging';
+  import { pageAt, pageCount, pageLayout, type PageLayout } from '../lib/paging';
 
   /**
    * A save's text over the whole window, a page at a time, in the reading font
@@ -34,6 +34,7 @@
   let root: HTMLDivElement | undefined = $state();
   let pager: HTMLDivElement | undefined = $state();
   let flow: HTMLDivElement | undefined = $state();
+  let pageEl: HTMLDivElement | undefined = $state();
   let width = $state(0);
   let height = $state(0);
   const layout = $derived<PageLayout>(pageLayout(width));
@@ -67,12 +68,32 @@
     void t?.state;
     if (!el) return;
     const at = pages > 1 ? page / pages : 0;
-    const frame = requestAnimationFrame(() => {
+    const count = () => {
       pages = pageCount(el.scrollWidth, l);
       page = Math.min(pages - 1, Math.round(at * pages));
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+    const frame = requestAnimationFrame(count);
+    // A web font (Literata) arrives after the first count and reflows the text.
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    fonts?.addEventListener('loadingdone', count);
+    return () => {
+      cancelAnimationFrame(frame);
+      fonts?.removeEventListener('loadingdone', count);
+    };
   });
+
+  function onPageScroll() {
+    const el = pageEl;
+    if (!el || !el.scrollLeft) return;
+    // A focused link: the page it's on. Otherwise (a find match), what the browser brought to the middle.
+    const focused = document.activeElement;
+    const to =
+      flow && focused && flow.contains(focused)
+        ? pageAt(focused.getBoundingClientRect().left - flow.getBoundingClientRect().left, layout)
+        : pageAt(page * layout.step + el.scrollLeft + layout.pageWidth / 2, layout);
+    el.scrollLeft = 0;
+    go(to);
+  }
 
   const go = (n: number) => {
     page = Math.max(0, Math.min(pages - 1, n));
@@ -139,6 +160,8 @@
       return;
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Space and Enter press a focused button rather than turn the page.
+    if (e.key === ' ' && (e.target as HTMLElement).closest?.('button, a')) return;
     if (['ArrowRight', 'PageDown', 'ArrowDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) go(page + 1);
     else if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) go(page - 1);
     else if (e.key === 'Home') go(0);
@@ -220,6 +243,9 @@
       role="document"
     >
       {#if t?.state === 'ok'}
+        <!-- Only this page shows: the flow's other pages run on past its edges. A browser that
+             scrolls it to show a focused link or a find match turns to that page instead. -->
+        <div class="page" bind:this={pageEl} style:width={`${layout.pageWidth}px`} onscroll={onPageScroll}>
         <div
           class="flow"
           bind:this={flow}
@@ -234,6 +260,7 @@
             {#if save?.author || save?.domain}<p class="byline">{[save.author, save.domain].filter(Boolean).join(' · ')}</p>{/if}
           </div>
           <div class="text" {@attach (el) => el.replaceChildren(readerFragment(t.html))}></div>
+        </div>
         </div>
       {:else if t?.state === 'error'}
         <p class="note">Couldn’t load the text ({t.message})</p>
@@ -253,7 +280,7 @@
     </div>
   {/if}
 
-  <SelectionActions container={flow} url={save?.url} title={save?.title} />
+  <SelectionActions container={flow} url={save?.url} title={save?.title} ondone={() => root?.focus({ preventScroll: true })} />
 </div>
 
 <style>
@@ -339,9 +366,14 @@
     justify-content: center;
     padding: 32px 0;
     min-width: 0;
+    /* Sideways swipes are the page's to turn, not the browser's. */
+    touch-action: pan-y;
+  }
+  .page {
+    flex: none;
+    overflow: hidden;
   }
   .flow {
-    flex: none;
     column-gap: 64px;
     column-fill: auto;
     font-family: var(--reading-font);

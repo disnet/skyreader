@@ -149,7 +149,9 @@
   $effect(() => {
     if (!textSettings) return;
     const close = (e: PointerEvent) => {
-      if (!textSettingsEl?.contains(e.target as Node)) textSettings = null;
+      const target = e.target as Element;
+      // The Aa button toggles them itself.
+      if (!textSettingsEl?.contains(target) && !target.closest?.('.readbar .aa')) textSettings = null;
     };
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && (textSettings = null);
     window.addEventListener('pointerdown', close, true);

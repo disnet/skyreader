@@ -14,7 +14,7 @@
   import { ui } from './lib/ui.svelte';
   import { watchNotifications } from './lib/notifications.svelte';
   import { applyReading } from './lib/reading.svelte';
-  import { finishPendingHighlight, hasPendingHighlight } from './lib/highlighting.svelte';
+  import { finishPendingHighlight, hasPendingHighlight, highlighting } from './lib/highlighting.svelte';
   import { loadSkyreader } from './lib/library.svelte';
   import ReadView from './components/ReadView.svelte';
   import { readView } from './lib/readView.svelte';
@@ -110,6 +110,12 @@
       <div class="toast error" role="alert">
         {sharedError}
         <button class="icon-btn small" onclick={() => (sharedError = null)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if highlighting.notice}
+      <div class="toast" role="status">
+        {highlighting.notice}
+        <button class="icon-btn small" onclick={() => (highlighting.notice = null)}>Dismiss</button>
       </div>
     {/if}
     {#if ui.libraryOpen}<ImportPanel />{/if}

@@ -8,7 +8,18 @@
    * a small bar under the selection. It lives on the page itself rather than in
    * the card, so it stays its own size however far the canvas is zoomed.
    */
-  let { container, url, title }: { container: HTMLElement | undefined; url: string | undefined; title?: string } = $props();
+  let {
+    container,
+    url,
+    title,
+    ondone,
+  }: {
+    container: HTMLElement | undefined;
+    url: string | undefined;
+    title?: string;
+    /** After the bar goes away from a press in it: where the keys go next. */
+    ondone?: () => void;
+  } = $props();
 
   /** The selected passage, while there is one in this text. */
   let range = $state.raw<Range | null>(null);
@@ -90,11 +101,12 @@
     noting = false;
     note = '';
     getSelection()?.removeAllRanges();
+    ondone?.();
   }
 
   async function save(withNote: boolean) {
     const r = range;
-    if (!r || !container || !url) return;
+    if (!r || !container || !url || highlighting.busy || (withNote && !note.trim())) return;
     const text = r.toString();
     if (exceedsSelectorLimit(text)) {
       tooLong = true;
@@ -144,7 +156,13 @@
     {#if noting}
       <textarea bind:this={box} bind:value={note} rows="3" placeholder="Your note" aria-label="Note"></textarea>
       <div class="row">
-        <button class="sel-btn" onclick={() => (noting = false)}>Cancel</button>
+        <button
+          class="sel-btn"
+          onclick={() => {
+            noting = false;
+            ondone?.();
+          }}>Cancel</button
+        >
         <button class="sel-btn primary" disabled={highlighting.busy || !note.trim()} onclick={() => save(true)}>
           {highlighting.busy ? 'Saving…' : 'Save note'}
         </button>

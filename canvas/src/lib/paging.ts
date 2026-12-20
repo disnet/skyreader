@@ -34,3 +34,8 @@ export function pageLayout(width: number): PageLayout {
 export function pageCount(scrollWidth: number, layout: PageLayout): number {
   return Math.max(1, Math.ceil((scrollWidth + COLUMN_GAP - 1) / layout.step));
 }
+
+/** The page an offset into the flow (from its left edge, unturned) falls on. */
+export function pageAt(offset: number, layout: PageLayout): number {
+  return Math.max(0, Math.floor((offset + COLUMN_GAP / 2) / layout.step));
+}

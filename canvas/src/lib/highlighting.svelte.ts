@@ -12,7 +12,13 @@ import { highlightNoteRecord, writeHighlight, type NewHighlight } from './source
 
 const PENDING_KEY = 'canvas:pendingHighlight';
 
-export const highlighting = $state<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+export const highlighting = $state<{
+  busy: boolean;
+  /** What went wrong with the highlight being made, shown on its selection bar. */
+  error: string | null;
+  /** What became of a highlight that waited through the permission request, shown app-wide. */
+  notice: string | null;
+}>({ busy: false, error: null, notice: null });
 
 type Stored = Omit<NewHighlight, 'createdAt'> & { createdAt: string; did: string };
 
@@ -29,7 +35,7 @@ async function write(did: string, h: NewHighlight) {
 /** Highlight a passage of a save, with a note if there is one. False if it had to leave to ask permission. */
 export async function makeHighlight(h: NewHighlight): Promise<boolean> {
   const state = auth.current;
-  if (state.status !== 'signedIn') return false;
+  if (state.status !== 'signedIn' || highlighting.busy) return false;
   highlighting.error = null;
   if (!state.highlights) {
     const stored: Stored = { ...h, createdAt: h.createdAt.toISOString(), did: state.did };
@@ -72,13 +78,14 @@ export async function finishPendingHighlight() {
   }
   if (stored.did !== state.did) return;
   if (!state.highlights) {
-    highlighting.error = 'The highlight wasn’t saved: Canvas wasn’t given permission to make highlights.';
+    highlighting.notice = 'Your highlight wasn’t saved: Canvas wasn’t given permission to make highlights.';
     return;
   }
   try {
     await write(state.did, { ...stored, createdAt: new Date(stored.createdAt) });
+    highlighting.notice = 'Highlight saved.';
   } catch (err) {
-    highlighting.error = `Couldn’t save the highlight: ${err instanceof Error ? err.message : String(err)}`;
+    highlighting.notice = `Couldn’t save your highlight: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
 
