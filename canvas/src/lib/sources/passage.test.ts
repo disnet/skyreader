@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { articleKey, findPassage, hasPassage, sameArticle } from './passage';
+import { articleKey, findPassage, hasPassage, sameArticle, textLayerSelector } from './passage';
 
 function root(html: string): HTMLElement {
   const div = document.createElement('div');
@@ -62,5 +62,44 @@ describe('findPassage in a PDF text layer', () => {
     // pdf.js text items joined as the reader's search joins them: run together, a space at line ends.
     expect(hasPassage('Self-attention relates different positions', 'attention relates different positions')).toBe(true);
     expect(hasPassage('nothing here', 'attention relates')).toBe(false);
+  });
+});
+
+describe('textLayerSelector', () => {
+  const layer = () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<span>The lazy</span><br><span>dog while the</span><br><span>committee met.</span>';
+    document.body.append(root);
+    return root;
+  };
+
+  it('keeps words apart across a line end, so the reader finds the highlight again', () => {
+    const root = layer();
+    const spans = root.querySelectorAll('span');
+    const range = document.createRange();
+    range.setStart(spans[0].firstChild!, 4);
+    range.setEnd(spans[2].firstChild!, 9);
+    const sel = textLayerSelector(range, root)!;
+    expect(sel.exact).toBe('lazy dog while the committee');
+    expect(sel.prefix).toBe('The ');
+    expect(sel.suffix).toBe(' met.');
+    expect(findPassage(root, sel.exact, { textLayer: true })?.toString()).toBe('lazydog while thecommittee');
+  });
+
+  it('trims the spaces at a selection’s ends', () => {
+    const root = layer();
+    const spans = root.querySelectorAll('span');
+    const range = document.createRange();
+    range.setStart(spans[1].firstChild!, 3);
+    range.setEnd(spans[1].firstChild!, 10);
+    expect(textLayerSelector(range, root)!.exact).toBe('while');
+  });
+
+  it('is null for a selection that isn’t in the layer’s text', () => {
+    const root = layer();
+    const range = document.createRange();
+    range.setStart(document.body, 0);
+    range.setEnd(document.body, 0);
+    expect(textLayerSelector(range, root)).toBeNull();
   });
 });

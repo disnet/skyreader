@@ -8,10 +8,12 @@
 
 import { auth, connectHighlights } from './atproto/auth.svelte';
 import { parseSpaceRecordUri } from './atproto/uri';
+import { XrpcError, xrpcGet } from './atproto/xrpc';
 import { seed } from './canvas/resolve.svelte';
 import { library } from './library.svelte';
 import { SKYREADER_HIGHLIGHTS_SPACE } from './nsid';
 import { highlightNoteRecord, withNote, writeHighlight, type NewHighlight } from './sources/highlightWrite';
+import type { MarginNoteValue } from './sources/skyreader';
 
 const PENDING_KEY = 'canvas:pendingHighlight';
 
@@ -48,9 +50,24 @@ async function apply(did: string, change: Change) {
     return;
   }
   const p = parseSpaceRecordUri(change.uri);
-  const item = library.highlights.find((x) => x.uri === change.uri);
-  if (!p || !item) throw new Error('that highlight isn’t in your Skyreader highlights any more.');
-  const record = withNote(item.value, change.note);
+  if (!p) throw new Error('that isn’t one of your Skyreader highlights.');
+  // As it is now, not as it was when Canvas loaded: Skyreader may have changed its tags or passage since.
+  let current: MarginNoteValue;
+  try {
+    ({ value: current } = await xrpcGet<{ value: MarginNoteValue }>(state.session, 'com.atproto.space.getRecord', {
+      space: p.space,
+      repo: p.repo,
+      collection: p.collection,
+      rkey: p.rkey,
+    }));
+  } catch (err) {
+    if (err instanceof XrpcError && err.error === 'RecordNotFound') {
+      library.highlights = library.highlights.filter((x) => x.uri !== change.uri);
+      throw new Error('that highlight was deleted in Skyreader.');
+    }
+    throw err;
+  }
+  const record = withNote(current, change.note);
   await writeHighlight(state.session, did, record, p.rkey);
   remember(change.uri, p.rkey, record);
 }

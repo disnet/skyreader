@@ -41,12 +41,20 @@ export function trimPlaces(map: Record<string, Place>, max = MAX): Record<string
   return Object.fromEntries(entries.sort((a, b) => (b[1].t ?? 0) - (a[1].t ?? 0)).slice(0, max));
 }
 
+/** Two maps of places, the newer of each kept. Exported for tests. */
+export function mergePlaces(a: Record<string, Place>, b: Record<string, Place>): Record<string, Place> {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) if (!out[k] || (out[k].t ?? 0) <= (v.t ?? 0)) out[k] = v;
+  return out;
+}
+
 function store() {
   clearTimeout(timer);
   // Scrolling sets the place many times a second; write once it settles.
   timer = setTimeout(() => {
     try {
-      places = trimPlaces(all());
+      // Another tab may have kept places since this one loaded: the newer of each wins.
+      places = trimPlaces(mergePlaces(load(), all()));
       localStorage.setItem(KEY, JSON.stringify(places));
     } catch {
       // Private mode or full storage: the place lasts this visit.

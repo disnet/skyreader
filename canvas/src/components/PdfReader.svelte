@@ -8,7 +8,7 @@
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
-  import { findPassage } from '../lib/sources/passage';
+  import { findPassage, textLayerSelector } from '../lib/sources/passage';
   import { clearMarks, highlightOnCanvas, popOut, setMarks } from '../lib/canvas/popout';
   import HighlightNote from './HighlightNote.svelte';
   import SelectionActions from './SelectionActions.svelte';
@@ -134,6 +134,8 @@
   /** The open highlight's control: where it was clicked, in the reader's own pixels. */
   let pop = $state<{ h: ArticleHighlight; range: Range; page: number; x: number; y: number } | null>(null);
   let wrap: HTMLDivElement | undefined = $state();
+  /** A note being written in the open control: scrolling leaves it open. */
+  let noteOpen = false;
   const popPlaced = $derived(pop ? !!highlightOnCanvas(pop.h) : false);
 
   function onPagesClick(e: MouseEvent) {
@@ -375,7 +377,7 @@
     style:padding-top="{padY}px"
     style:padding-bottom="{padY}px"
     onscroll={() => {
-      pop = null;
+      if (!noteOpen) pop = null;
       if (saveUri && pdf) setPlace(saveUri, { page: current() });
     }}
     onpointerdown={(e) => (e.target as Element).closest?.('.textLayer')?.classList.add('selecting')}
@@ -397,7 +399,7 @@
     {@const p = pop}
     {@const now = highlights.find((h) => h.uri === p.h.uri) ?? p.h}
     <div class="mark-pop" role="dialog" aria-label="Highlight" style:left="{p.x}px" style:top="{p.y + 14}px">
-      <div class="pop-note"><HighlightNote uri={now.uri} comment={now.comment} /></div>
+      <div class="pop-note"><HighlightNote uri={now.uri} comment={now.comment} onediting={(on) => (noteOpen = on)} /></div>
       <div class="pop-row">
         <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
         {#if popPlaced}
@@ -409,7 +411,7 @@
       </div>
     </div>
   {/if}
-  <SelectionActions container={column} url={save?.url} title={save?.title} ondone={() => scroller?.focus({ preventScroll: true })} />
+  <SelectionActions container={column} url={save?.url} title={save?.title} selectorFor={textLayerSelector} ondone={() => scroller?.focus({ preventScroll: true })} />
   <button class="close" onclick={close}>Done</button>
   <!-- Clicks here leave the keys with the pages, so they still scroll, and + and − stay the reader's. -->
   <div class="island zoom-bar" role="toolbar" tabindex="-1" aria-label="Zoom" onmousedown={(e) => e.preventDefault()}>

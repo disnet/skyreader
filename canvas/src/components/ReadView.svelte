@@ -168,10 +168,11 @@
     shown = hit && (hit.h.comment || canEditNote(hit.h.uri)) ? { h: hit.h, left: Math.min(e.clientX, innerWidth - 300), top: e.clientY + 14 } : null;
   }
 
-  // Turning the page puts away what pointed into the old one.
+  // Turning the page puts away what pointed into the old one, unless a note is being written there.
+  let noteOpen = false;
   $effect(() => {
     void page;
-    shown = null;
+    if (!noteOpen) shown = null;
   });
 
   function onKey(e: KeyboardEvent) {
@@ -300,7 +301,7 @@
   {#if shown}
     {@const now = marks.find((m) => m.uri === shown!.h.uri) ?? shown.h}
     <div class="mark-note island" style:left={`${shown.left}px`} style:top={`${shown.top}px`} role="note">
-      <HighlightNote uri={now.uri} comment={now.comment} />
+      <HighlightNote uri={now.uri} comment={now.comment} onediting={(on) => (noteOpen = on)} />
       <span class="muted">{now.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
     </div>
   {/if}

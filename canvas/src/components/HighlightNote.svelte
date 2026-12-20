@@ -39,6 +39,10 @@
     if (highlighting.busy || draft.trim() === comment.trim()) return stop();
     if (await setHighlightNote(uri, draft)) stop();
   }
+  // Taken away while writing (its control closed): the host isn't held open any more.
+  $effect(() => () => {
+    if (editing) onediting?.(false);
+  });
   $effect(() => {
     if (editing && box) {
       box.focus();

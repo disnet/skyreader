@@ -169,10 +169,14 @@
 
   // Where you were in the text (this browser only): back there when it's shown, or when Read closes on it.
   const saveUri = $derived(isRef(node.content) && t?.state === 'ok' ? node.content.uri : null);
+  let seenMoved = untrack(() => placeMoved.n);
   $effect(() => {
     const el = fulltext;
     const uri = saveUri;
-    void placeMoved.n;
+    // Read closing on another save moves only that one.
+    const moved = placeMoved.n !== seenMoved;
+    seenMoved = placeMoved.n;
+    if (moved && untrack(() => placeMoved.uri) !== uri) return;
     // "Show in article" is taking the text to a passage: leave it there.
     if (!el || !uri || untrack(() => reveal.current?.nodeId === node.id)) return;
     const frame = requestAnimationFrame(() => {
@@ -243,6 +247,8 @@
   let overMark = $state(false);
   let pop = $state<{ h: ArticleHighlight; lineTop: number; lineBottom: number; x: number } | null>(null);
   let popEl: HTMLDivElement | undefined = $state();
+  /** A note being written in the open control: scrolling the text leaves it open. */
+  let noteOpen = false;
   /** The open highlight's note as it is now: it may have been written since the control opened. */
   const popComment = $derived(pop ? (marks.find((m) => m.uri === pop!.h.uri)?.comment ?? pop.h.comment) : '');
   // Whether the open highlight is on the canvas already, so the button says where it goes.
@@ -586,7 +592,7 @@
           onclick={onTextClick}
           onpointermove={(e) => (overMark = found.length > 0 && !!markAt(e.clientX, e.clientY))}
           onscroll={() => {
-            pop = null;
+            if (!noteOpen) pop = null;
             keepPlace();
           }}
           data-scrollable
@@ -604,7 +610,7 @@
             aria-label="Highlight"
             onpointerdown={(e) => e.stopPropagation()}
           >
-            <div class="pop-note"><HighlightNote uri={p.h.uri} comment={popComment} /></div>
+            <div class="pop-note"><HighlightNote uri={p.h.uri} comment={popComment} onediting={(on) => (noteOpen = on)} /></div>
             <div class="pop-row">
               <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
               <button

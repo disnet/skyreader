@@ -212,7 +212,7 @@
   </div>
 </div>
 {#if lastPage}
-  <button class="island continue" onclick={() => openPage(lastPage)}>Continue on page {lastPage}</button>
+  <button class="island continue" onpointerdown={(e) => e.stopPropagation()} onclick={() => openPage(lastPage)}>Continue on page {lastPage}</button>
 {/if}
 {#if reader.current}
   {@const r = reader.current}
