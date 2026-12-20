@@ -12,6 +12,7 @@ export function clientMetadata(publicUrl: string) {
     client_id: `${origin}/client-metadata.json`,
     client_name: 'Skyreader Canvas',
     client_uri: origin,
+    logo_uri: `${origin}/icons/icon-512.png`,
     redirect_uris: [`${origin}/`] as [string],
     scope: scopeString(ALL_SCOPES),
     grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
