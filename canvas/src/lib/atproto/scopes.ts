@@ -68,8 +68,16 @@ export const HIGHLIGHT_WRITE_SCOPES = [
   `space:${SKYREADER_HIGHLIGHTS_SPACE}?skey=${SKYREADER_SPACE_KEY}&collection=${MARGIN_NOTE}&collection=${SKYREADER_HIGHLIGHT_META}&manage=create`,
 ];
 
+/**
+ * Making a highlight public: a copy of its note as an `at.margin.note` in your
+ * public repo, where Margin and anyone else can read it. The same record
+ * Skyreader writes when you publish a highlight there. Asked for the first time
+ * you make one public.
+ */
+export const MARGIN_PUBLISH_SCOPES = [`repo:${MARGIN_NOTE}`];
+
 /** The ceiling, published in the client metadata: every request must fit inside it. */
-export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES, ...HIGHLIGHT_WRITE_SCOPES];
+export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES, ...HIGHLIGHT_WRITE_SCOPES, ...MARGIN_PUBLISH_SCOPES];
 
 export const scopeString = (scopes: string[]) => scopes.join(' ');
 
@@ -89,17 +97,23 @@ function hasSpaceGrant(granted: string | undefined, type: string): boolean {
     .some((p) => p === 'space:*' || p.startsWith('space:*?') || p === `space:${type}` || p.startsWith(`space:${type}?`));
 }
 
-/** Whether the session can write Semble connections (`repo:*` or a repo grant naming the collection). */
-export function grantsSemble(granted: string | undefined): boolean {
+/** Whether a granted scope string lets the session write `collection` in your repo (`repo:*` or a repo grant naming it). */
+function grantsRepo(granted: string | undefined, collection: string): boolean {
   if (!granted) return false;
   return granted.split(/\s+/).some((p) => {
     if (p === 'repo:*' || p.startsWith('repo:*?')) return true;
-    if (p === `repo:${SEMBLE_CONNECTION}` || p.startsWith(`repo:${SEMBLE_CONNECTION}?`)) return true;
+    if (p === `repo:${collection}` || p.startsWith(`repo:${collection}?`)) return true;
     // repo?collection=a&collection=b
     if (!p.startsWith('repo?')) return false;
-    return new URLSearchParams(p.slice(5)).getAll('collection').some((c) => c === SEMBLE_CONNECTION || c === '*');
+    return new URLSearchParams(p.slice(5)).getAll('collection').some((c) => c === collection || c === '*');
   });
 }
+
+/** Whether the session can write Semble connections. */
+export const grantsSemble = (granted: string | undefined) => grantsRepo(granted, SEMBLE_CONNECTION);
+
+/** Whether the session can publish highlights as Margin notes in your repo. */
+export const grantsMarginPublish = (granted: string | undefined) => grantsRepo(granted, MARGIN_NOTE);
 
 /**
  * Whether the session can write Margin notes into Skyreader's highlights-space:

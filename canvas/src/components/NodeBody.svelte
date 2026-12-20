@@ -31,6 +31,7 @@
   import { clearMarks, commentFocus, commentsOpen, highlightOnCanvas, popOut, setMarks, textOrder } from '../lib/canvas/popout';
   import SelectionActions from './SelectionActions.svelte';
   import HighlightNote from './HighlightNote.svelte';
+  import { canEditNote } from '../lib/highlighting.svelte';
   import { getPlace, placeMoved, setPlace } from '../lib/places.svelte';
   import { untrack } from 'svelte';
   import ReadingSettings from './ReadingSettings.svelte';
@@ -127,16 +128,34 @@
     io.observe(el);
     return () => io.disconnect();
   }
-  // Your Skyreader and Margin highlights on this save's article, drawn in its text.
+  /** The page a save's text, or a standard.site article's, is of, while its text is shown: what its highlights are on. */
+  const textUrl = $derived(
+    r?.state !== 'ok'
+      ? undefined
+      : r.view.type === 'save'
+        ? t?.state === 'ok'
+          ? r.view.save.url
+          : undefined
+        : r.view.type === 'article' && large
+          ? r.view.article.url
+          : undefined,
+  );
+  // Your Skyreader and Margin highlights on that page, drawn in its text.
   const marks = $derived(
-    t?.state === 'ok' && r?.state === 'ok' && r.view.type === 'save'
+    textUrl
       ? articleHighlights(
-          r.view.save.url,
+          textUrl,
           library.highlights.map((h) => ({ uri: h.uri, note: h.value })),
           library.margin,
         )
       : [],
   );
+  /** Bumped when the text is put in again (an article's full text arriving), so its highlights are found again. */
+  let textRev = $state(0);
+  function fillText(el: HTMLElement, fragment: DocumentFragment | Node) {
+    el.replaceChildren(fragment);
+    textRev = untrack(() => textRev) + 1;
+  }
   let saveEl: HTMLElement | undefined = $state();
   /** The text settings, opened from the card's Aa: where on the page, since they're drawn outside the card. */
   let textSettings = $state<{ left: number; top: number } | null>(null);
@@ -200,7 +219,7 @@
   });
 
   $effect(() => {
-    if (t?.state !== 'ok') return;
+    if (!textUrl) return;
     ensureLoaded('skyreader');
     ensureLoaded('margin');
   });
@@ -211,6 +230,7 @@
     const el = fulltext;
     const list = marks;
     const key = node.id;
+    void textRev;
     if (!el || !list.length) {
       found = [];
       clearMarks(key);
@@ -343,7 +363,7 @@
       reveal.current = null;
       return;
     }
-    if (t?.state !== 'ok' || !el) return;
+    if (!el) return;
     // Until the save's file record is in, it may yet turn out to be a PDF, which takes the request itself.
     if (f?.state === 'loading') return;
     // Wait a frame so freshly inserted text has laid out.
@@ -581,49 +601,7 @@
             <ReadingSettings />
           </div>
         {/if}
-        <SelectionActions container={fulltext} url={v.save.url} title={v.save.title} />
-        <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
-             Clicking a highlight opens a control to pop it out. -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <div
-          class="fulltext"
-          class:over-mark={overMark}
-          bind:this={fulltext}
-          onclick={onTextClick}
-          onpointermove={(e) => (overMark = found.length > 0 && !!markAt(e.clientX, e.clientY))}
-          onscroll={() => {
-            if (!noteOpen) pop = null;
-            keepPlace();
-          }}
-          data-scrollable
-          role="document"
-          onpointerdown={(e) => e.stopPropagation()}
-          {@attach (el) => el.replaceChildren(readerFragment(t.html))}
-        ></div>
-        {#if pop}
-          {@const p = pop}
-          <div
-            class="mark-pop"
-            bind:this={popEl}
-            role="dialog"
-            tabindex="-1"
-            aria-label="Highlight"
-            onpointerdown={(e) => e.stopPropagation()}
-          >
-            <div class="pop-note"><HighlightNote uri={p.h.uri} comment={popComment} onediting={(on) => (noteOpen = on)} /></div>
-            <div class="pop-row">
-              <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
-              <button
-                class="pop-btn"
-                onclick={() => {
-                  popOut(node.id, p.h, p.lineTop);
-                  pop = null;
-                }}>{popPlaced ? 'Show on canvas' : 'Pop out'}</button
-              >
-              <button class="pop-close" aria-label="Close" onclick={() => (pop = null)}>×</button>
-            </div>
-          </div>
-        {/if}
+        {@render readingText(v.save.url, v.save.title, (el) => fillText(el, readerFragment(t.html)))}
       {:else}
         {#if v.save.description}<p class="c-text" data-scrollable>{v.save.description}</p>{/if}
         {#if t?.state === 'loading'}<div class="muted textnote">Loading text…</div>{/if}
@@ -640,7 +618,7 @@
     <EventCard event={v.event} {preset} />
   {:else if v.type === 'article'}
     {@const a = v.article}
-    <article class="c-card save longform">
+    <article class="c-card save longform" bind:this={saveEl}>
       {#if large && a.cover}<img class="c-hero" src={a.cover} alt="" draggable="false" />{/if}
       <KindTag kind="article" aside={relativeTime(a.publishedAt)}>{[a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</KindTag>
       {#if a.url}
@@ -665,13 +643,7 @@
         <!-- Scrolls and selects on its own, like a save's text. Move the card by its title.
              Built from the record's blocks as plain DOM (renderBlocks), never parsed as HTML.
              Until a content blob loads (or if it fails) this is the record's plain text. -->
-        <div
-          class="fulltext"
-          data-scrollable
-          role="document"
-          onpointerdown={(e) => e.stopPropagation()}
-          {@attach (el) => el.replaceChildren(renderBlocks(blocks))}
-        ></div>
+        {@render readingText(a.url, a.title, (el) => fillText(el, renderBlocks(blocks)))}
       {/if}
     </article>
   {:else if v.type === 'highlight'}
@@ -679,6 +651,11 @@
       <KindTag kind="highlight" aside={relativeTime(v.note.createdAt)}>Highlight</KindTag>
       <blockquote class="c-quote">{highlightPassage(v.note)}</blockquote>
       {#if highlightComment(v.note)}<p class="c-text" data-scrollable>{highlightComment(v.note)}</p>{/if}
+      {#if large && isRef(node.content) && canEditNote(node.content.uri)}
+        <div class="c-note-actions" role="group" onpointerdown={(e) => e.stopPropagation()}>
+          <HighlightNote uri={node.content.uri} comment={highlightComment(v.note)} compact />
+        </div>
+      {/if}
       {#if large && v.note.target?.source}
         <a class="c-meta src" href={v.note.target.source} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}
           >{v.note.target.title || v.note.target.source}</a
@@ -727,6 +704,53 @@
     </div>
   {/if}
 {/if}
+
+
+{#snippet readingText(url: string | undefined, title: string | undefined, fill: (el: HTMLElement) => void)}
+    <SelectionActions container={fulltext} {url} {title} />
+    <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
+         Clicking a highlight opens a control to pop it out. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="fulltext"
+      class:over-mark={overMark}
+      bind:this={fulltext}
+      onclick={onTextClick}
+      onpointermove={(e) => (overMark = found.length > 0 && !!markAt(e.clientX, e.clientY))}
+      onscroll={() => {
+        if (!noteOpen) pop = null;
+        if (saveUri) keepPlace();
+      }}
+      data-scrollable
+      role="document"
+      onpointerdown={(e) => e.stopPropagation()}
+      {@attach fill}
+    ></div>
+    {#if pop}
+      {@const p = pop}
+      <div
+        class="mark-pop"
+        bind:this={popEl}
+        role="dialog"
+        tabindex="-1"
+        aria-label="Highlight"
+        onpointerdown={(e) => e.stopPropagation()}
+      >
+        <div class="pop-note"><HighlightNote uri={p.h.uri} comment={popComment} onediting={(on) => (noteOpen = on)} /></div>
+        <div class="pop-row">
+          <span class="muted">{p.h.from === 'margin' ? 'Margin' : 'Skyreader'} highlight</span>
+          <button
+            class="pop-btn"
+            onclick={() => {
+              popOut(node.id, p.h, p.lineTop);
+              pop = null;
+            }}>{popPlaced ? 'Show on canvas' : 'Pop out'}</button
+          >
+          <button class="pop-close" aria-label="Close" onclick={() => (pop = null)}>×</button>
+        </div>
+      </div>
+    {/if}
+{/snippet}
 
 <style>
   .pad {
@@ -874,6 +898,9 @@
     border-radius: 4px;
     background: var(--line);
     color: var(--ink-soft);
+  }
+  .c-note-actions {
+    margin-top: 6px;
   }
   .readbar {
     display: flex;

@@ -10,6 +10,7 @@ import { parseSpaceRecordUri, spaceRecordUri, spaceRef } from '../atproto/uri';
 import {
   MARGIN_NOTE,
   SKYREADER_FILE,
+  SKYREADER_HIGHLIGHT_META,
   SKYREADER_HIGHLIGHTS_SPACE,
   SKYREADER_SAVED,
   SKYREADER_SAVED_SPACE,
@@ -137,6 +138,24 @@ export async function listSaves(session: OAuthSession): Promise<SpaceItem<SavedV
 export async function listHighlights(session: OAuthSession): Promise<SpaceItem<MarginNoteValue>[]> {
   const notes = await listAll<MarginNoteValue>(session, SKYREADER_HIGHLIGHTS_SPACE, MARGIN_NOTE);
   return notes.sort((a, b) => (b.value.createdAt ?? '').localeCompare(a.value.createdAt ?? ''));
+}
+
+/**
+ * Skyreader's sidecar for a highlight (`app.skyreader.highlight.meta`, same key
+ * as its note): which highlight it is in Skyreader, and the public Margin note
+ * it was published as, if any. Only the fields Canvas reads.
+ */
+export interface HighlightMetaValue {
+  highlightId?: string;
+  marginUri?: string;
+  marginRkey?: string;
+  [key: string]: unknown;
+}
+
+/** Every highlight's sidecar, by its key. */
+export async function listHighlightMeta(session: OAuthSession): Promise<Record<string, HighlightMetaValue>> {
+  const metas = await listAll<HighlightMetaValue>(session, SKYREADER_HIGHLIGHTS_SPACE, SKYREADER_HIGHLIGHT_META);
+  return Object.fromEntries(metas.map((m) => [m.rkey, m.value]));
 }
 
 /** One record by its at:space URI, for drawing a node. Only spaces you own are readable this way. */

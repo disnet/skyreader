@@ -153,6 +153,15 @@ describe('parseMarginHighlightNote — the at.margin.note shape we consume', () 
     expect(parsed?.note).toBe('a thought');
   });
 
+  it('says which app wrote the note, when it does', () => {
+    const value = (generator: unknown) =>
+      highlightNote('abc', 'https://example.com/a', { generator }).value;
+    expect(parseMarginHighlightNote(uri, value({ name: 'Skyreader Canvas' }))?.generator).toBe(
+      'Skyreader Canvas'
+    );
+    expect(parseMarginHighlightNote(uri, value('Skyreader Canvas'))?.generator).toBeUndefined();
+  });
+
   it('skips bookmarking notes — those are saves, not highlights', () => {
     expect(
       parseMarginHighlightNote(uri, {

@@ -16,7 +16,7 @@
   import { watchNotifications } from './lib/notifications.svelte';
   import { applyReading } from './lib/reading.svelte';
   import { finishPendingHighlight, hasPendingHighlight, highlighting } from './lib/highlighting.svelte';
-  import { loadSkyreader } from './lib/library.svelte';
+  import { loadMargin, loadSkyreader } from './lib/library.svelte';
   import ReadView from './components/ReadView.svelte';
   import { readView } from './lib/readView.svelte';
 
@@ -52,7 +52,7 @@
     if (state.status === 'signedIn' && loadedFor !== state.did) {
       loadedFor = state.did;
       // Back from giving permission to make highlights: write the one that was waiting.
-      if (hasPendingHighlight()) void loadSkyreader().then(finishPendingHighlight);
+      if (hasPendingHighlight()) void Promise.all([loadSkyreader(), loadMargin()]).then(finishPendingHighlight);
       start(state.sharing).catch((err) => {
         console.error(err);
         loadError = err instanceof Error ? err.message : String(err);

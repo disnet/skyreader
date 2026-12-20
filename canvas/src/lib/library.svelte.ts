@@ -19,9 +19,11 @@ import { loadPopfeedLibrary, type PopfeedLibrary } from './sources/popfeed';
 import type { HighlightSource } from './sources/articleHighlights';
 import {
   highlightPassage,
+  listHighlightMeta,
   listHighlights,
   listSaves,
   SpacesError,
+  type HighlightMetaValue,
   type MarginNoteValue,
   type SavedValue,
   type SpaceItem,
@@ -41,10 +43,14 @@ export const library = $state<{
   sembleError: string | null;
   saves: SpaceItem<SavedValue>[];
   highlights: SpaceItem<MarginNoteValue>[];
+  /** Skyreader's sidecar for each highlight, by its key: whether, and where, it's published. */
+  highlightMeta: Record<string, HighlightMetaValue>;
   skyLoading: boolean;
   skyError: string | null;
   /** Your public Margin notes that quote a passage (at.margin.note, and the older collections). */
   margin: HighlightSource[];
+  /** Whether `margin` has loaded for the account signed in. */
+  marginReady: boolean;
   marginLoading: boolean;
   marginError: string | null;
   /** Calendar events you made or answered, upcoming first. */
@@ -82,9 +88,11 @@ export const library = $state<{
   sembleError: null,
   saves: [],
   highlights: [],
+  highlightMeta: {},
   skyLoading: false,
   skyError: null,
   margin: [],
+  marginReady: false,
   marginLoading: false,
   marginError: null,
   events: [],
@@ -223,11 +231,17 @@ export function loadSkyreader(): Promise<void> {
   library.skyError = null;
   skyLoad = (async () => {
     try {
-      const [s, h] = await Promise.all([listSaves(me.session), listHighlights(me.session)]);
+      const [s, h, meta] = await Promise.all([
+        listSaves(me.session),
+        listHighlights(me.session),
+        // Only for knowing which highlights are public: losing it costs only that.
+        listHighlightMeta(me.session).catch(() => ({})),
+      ]);
       for (const item of s) seed(item.uri, { type: 'save', save: item.value });
       for (const item of h) seed(item.uri, { type: 'highlight', note: item.value });
       library.saves = s;
       library.highlights = h;
+      library.highlightMeta = meta;
     } catch (err) {
       library.skyError =
         err instanceof SpacesError && err.code === 'forbidden' ? `${err.message} Try connecting Skyreader again.` : message(err);
@@ -239,32 +253,40 @@ export function loadSkyreader(): Promise<void> {
   return skyLoad;
 }
 
-/** Load your public Margin highlights and notes, for marking them in saved articles. */
-export async function loadMargin() {
+let marginLoad: Promise<void> | null = null;
+
+/** Load your public Margin highlights and notes, for marking them in saved articles. Calls while a load is running share it. */
+export function loadMargin(): Promise<void> {
   const me = signedIn();
-  if (!me || library.marginLoading) return;
+  if (!me) return Promise.resolve();
+  if (marginLoad) return marginLoad;
   library.marginLoading = true;
   library.marginError = null;
-  try {
-    // The older collections are usually empty; one failing shouldn't lose the rest.
-    const lists = await Promise.allSettled(MARGIN_QUOTES.map((c) => listPublicRecords<MarginNoteValue>(me.did, c)));
-    if (signedIn()?.did !== me.did) return;
-    const failed = lists.find((l) => l.status === 'rejected');
-    if (failed && lists.every((l) => l.status === 'rejected')) throw failed.reason;
-    const notes = lists
-      .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
-      .filter((r) => highlightPassage(r.value).trim());
-    for (const r of notes) seed(r.uri, { type: 'highlight', note: r.value });
-    library.margin = notes
-      .map((r) => ({ uri: r.uri, note: r.value }))
-      .sort((a, b) => (b.note.createdAt ?? '').localeCompare(a.note.createdAt ?? ''));
-  } catch (err) {
-    library.marginError = message(err);
-    // Let the next save card try again.
-    marginFor = null;
-  } finally {
-    library.marginLoading = false;
-  }
+  marginLoad = (async () => {
+    try {
+      // The older collections are usually empty; one failing shouldn't lose the rest.
+      const lists = await Promise.allSettled(MARGIN_QUOTES.map((c) => listPublicRecords<MarginNoteValue>(me.did, c)));
+      if (signedIn()?.did !== me.did) return;
+      const failed = lists.find((l) => l.status === 'rejected');
+      if (failed && lists.every((l) => l.status === 'rejected')) throw failed.reason;
+      const notes = lists
+        .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+        .filter((r) => highlightPassage(r.value).trim());
+      for (const r of notes) seed(r.uri, { type: 'highlight', note: r.value });
+      library.margin = notes
+        .map((r) => ({ uri: r.uri, note: r.value }))
+        .sort((a, b) => (b.note.createdAt ?? '').localeCompare(a.note.createdAt ?? ''));
+      library.marginReady = true;
+    } catch (err) {
+      library.marginError = message(err);
+      // Let the next save card try again.
+      marginFor = null;
+    } finally {
+      library.marginLoading = false;
+      marginLoad = null;
+    }
+  })();
+  return marginLoad;
 }
 
 /** Load your calendar events and the events you RSVP'd to. */

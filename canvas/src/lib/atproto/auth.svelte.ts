@@ -13,8 +13,10 @@ import {
   ALL_SCOPES,
   BASE_SCOPES,
   HIGHLIGHT_WRITE_SCOPES,
+  MARGIN_PUBLISH_SCOPES,
   PRIVATE_CANVAS_SCOPE,
   grantsHighlightWrites,
+  grantsMarginPublish,
   grantsPrivateCanvases,
   grantsSemble,
   grantsSharing,
@@ -49,6 +51,8 @@ type AuthState =
       sharing: boolean;
       /** Whether highlights and notes can be made in Skyreader saves (asked for on the first one). */
       highlights: boolean;
+      /** Whether highlights can be made public, as Margin notes in your repo (asked for on the first one). */
+      margin: boolean;
     };
 
 export const auth = $state<{ current: AuthState }>({ current: { status: 'loading' } });
@@ -106,6 +110,7 @@ async function adopt(session: OAuthSession) {
     privateCanvases: grantsPrivateCanvases(info?.scope),
     sharing: grantsSharing(info?.scope),
     highlights: grantsHighlightWrites(info?.scope),
+    margin: grantsMarginPublish(info?.scope),
   };
 }
 
@@ -140,6 +145,7 @@ const EXTRA_NAMES: Record<Extra, string> = {
   semble: 'Semble connections',
   sharing: 'shared canvases',
   highlights: 'making Skyreader highlights',
+  margin: 'making highlights public',
 };
 
 export async function initAuth() {
@@ -194,7 +200,7 @@ export async function signIn(handle: string) {
  */
 export const signUp = (provider: string) => signIn(provider);
 
-type Extra = 'skyreader' | 'semble' | 'sharing' | 'highlights';
+type Extra = 'skyreader' | 'semble' | 'sharing' | 'highlights' | 'margin';
 
 /** Ask again, adding `extra` to the grants this session already holds. */
 async function connect(extra: Extra) {
@@ -210,6 +216,7 @@ async function connect(extra: Extra) {
       ...(want('semble') ? SEMBLE_SCOPES : []),
       ...(want('sharing') ? SHARED_SCOPES : []),
       ...(want('highlights') ? HIGHLIGHT_WRITE_SCOPES : []),
+      ...(want('margin') ? MARGIN_PUBLISH_SCOPES : []),
     ]),
     state: extra,
   });
@@ -226,6 +233,9 @@ export const connectSharing = () => connect('sharing');
 
 /** Ask again, adding making highlights in Skyreader saves to what this session already holds. */
 export const connectHighlights = () => connect('highlights');
+
+/** Ask again, adding making highlights public (Margin notes in your repo) to what this session already holds. */
+export const connectMargin = () => connect('margin');
 
 export async function signOut() {
   const state = auth.current;

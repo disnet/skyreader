@@ -157,6 +157,9 @@ export function planMarginHighlightImport(
 
   for (const note of notes) {
     if (!note.rkey || knownRkeys.has(note.rkey)) continue;
+    // Canvas publishes only highlights the reader already has: its notes are
+    // linked to those (planMarginHighlightLinks), never imported as new ones.
+    if (note.generator === CANVAS_GENERATOR) continue;
     // A duplicate rkey inside one poll would otherwise import twice.
     knownRkeys.add(note.rkey);
 
@@ -183,6 +186,70 @@ export function planMarginHighlightImport(
   }
 
   return [...groups.values()];
+}
+
+/** The generator name Skyreader Canvas writes on a highlight it makes public. */
+export const CANVAS_GENERATOR = 'Skyreader Canvas';
+
+/** A highlight here that a note on Margin is the public copy of. */
+export interface MarginLink {
+  itemKey: string;
+  highlightId: string;
+  uri: string;
+  rkey: string;
+  note: string;
+}
+
+const sameQuote = (a: Highlight['selector'], b: MarginHighlightNote['selector']) =>
+  a.exact === b.exact &&
+  (a.prefix ?? '') === (b.prefix ?? '') &&
+  (a.suffix ?? '') === (b.suffix ?? '');
+
+/**
+ * Notes Skyreader Canvas published from highlights in the reader's private
+ * space: each is linked to the highlight it copies, as if Skyreader had
+ * published it, rather than imported as a second one. That's the highlight
+ * the space note was imported as (`space:<rkey>`, the same key Canvas gives
+ * the public copy), else an unpublished one on the same page quoting the same
+ * passage (one made here, whose space key is derived from it). A note whose
+ * highlight hasn't come in from the space yet waits for a later poll.
+ */
+export function planMarginHighlightLinks(
+  notes: MarginHighlightNote[],
+  existing: MarginHighlightLocation[],
+  saves: SaveRef[]
+): MarginLink[] {
+  const known = new Set(existing.map((e) => e.highlight.marginRkey).filter(Boolean));
+  const claimed = new Set<string>();
+  const links: MarginLink[] = [];
+  for (const note of notes) {
+    if (note.generator !== CANVAS_GENERATOR || !note.rkey || known.has(note.rkey)) continue;
+    const free = (e: MarginHighlightLocation) =>
+      !e.highlight.marginRkey && !claimed.has(e.highlight.id);
+    const home = matchedHome(note, saves)?.key ?? note.urlNormalized;
+    // The save a highlight is filed under may go by any of its keys here.
+    const key = resolveHighlightAliases(home, saves).canonicalKey;
+    const target =
+      existing.find((e) => free(e) && e.highlight.id === `space:${note.rkey}`) ??
+      existing.find(
+        (e) =>
+          free(e) &&
+          (resolveHighlightAliases(e.itemKey, saves).canonicalKey === key ||
+            e.highlight.sourceUrl === note.url) &&
+          sameQuote(e.highlight.selector, note.selector)
+      );
+    if (!target) continue;
+    claimed.add(target.highlight.id);
+    known.add(note.rkey);
+    links.push({
+      itemKey: target.itemKey,
+      highlightId: target.highlight.id,
+      uri: note.uri,
+      rkey: note.rkey,
+      note: note.note?.trim() || '',
+    });
+  }
+  return links;
 }
 
 /**

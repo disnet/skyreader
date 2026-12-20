@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The highlights and comments on a save's article (your Skyreader
+   * The highlights and comments on a save's article, or a standard.site article (your Skyreader
    * highlights and Margin notes), listed beside the card on its right, or
    * folded into a tab on its right edge. Each can be popped out onto the
    * canvas as its own card; clicking one shows its passage in the card.
@@ -38,7 +38,10 @@
   let { node }: { node: CanvasNode } = $props();
 
   const r = $derived(isRef(node.content) ? resolved(node.content.uri) : null);
-  const url = $derived(r?.state === 'ok' && r.view.type === 'save' ? r.view.save.url : undefined);
+  // A save's page, or a standard.site article's.
+  const url = $derived(
+    r?.state !== 'ok' ? undefined : r.view.type === 'save' ? r.view.save.url : r.view.type === 'article' ? r.view.article.url : undefined,
+  );
 
   $effect(() => {
     if (!url) return;
