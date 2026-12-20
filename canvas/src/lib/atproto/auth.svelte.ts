@@ -69,21 +69,55 @@ function makeClient(): BrowserOAuthClient {
   return new BrowserOAuthClient({ handleResolver, clientMetadata: clientMetadata(window.location.origin) });
 }
 
+/** An account that has signed in on this browser, offered on the sign-in screen to continue as. */
+export interface RecentAccount {
+  did: string;
+  handle: string;
+  name?: string;
+  avatar?: string;
+}
+
+const RECENT_KEY = 'canvas:recentAccounts';
+const RECENT_MAX = 5;
+
+export function recentAccounts(): RecentAccount[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((a) => a && typeof a.did === 'string' && typeof a.handle === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberAccount(account: RecentAccount) {
+  const rest = recentAccounts().filter((a) => a.did !== account.did);
+  localStorage.setItem(RECENT_KEY, JSON.stringify([account, ...rest].slice(0, RECENT_MAX)));
+}
+
+export function forgetAccount(did: string): RecentAccount[] {
+  const rest = recentAccounts().filter((a) => a.did !== did);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(rest));
+  return rest;
+}
+
 async function adopt(session: OAuthSession) {
   let handle: string = session.did;
+  let name: string | undefined;
   let avatar: string | undefined;
   try {
     const res = await fetch(
       `${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(session.did)}`,
     );
     if (res.ok) {
-      const p = (await res.json()) as { handle: string; avatar?: string };
+      const p = (await res.json()) as { handle: string; displayName?: string; avatar?: string };
       handle = p.handle;
+      name = p.displayName?.trim() || undefined;
       avatar = p.avatar || undefined;
     }
   } catch {
     // The handle and avatar are cosmetic; the DID is enough to work with.
   }
+  if (handle !== session.did) rememberAccount({ did: session.did, handle, ...(name ? { name } : {}), ...(avatar ? { avatar } : {}) });
   const info = await session.getTokenInfo(false).catch(() => null);
   auth.current = {
     status: 'signedIn',
@@ -171,6 +205,12 @@ export async function signIn(handle: string) {
     }
   }
 }
+
+/**
+ * Make an account with a provider: OAuth against its PDS or entryway, with no
+ * account yet. The provider offers to create one, then sends you back signed in.
+ */
+export const signUp = (provider: string) => signIn(provider);
 
 type Extra = 'skyreader' | 'semble' | 'sharing';
 
