@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CANVAS_GENERATOR,
   planMarginHighlightImport,
+  planMarginHighlightLinks,
   planMarginHighlightRekeys,
   planMarginHighlightSync,
 } from './marginHighlightImport';
@@ -573,5 +575,64 @@ describe('planMarginHighlightSync', () => {
   it('leaves unlinked highlights alone', () => {
     const entries = [linked(OLD, { marginRkey: undefined, marginUri: undefined, id: 'plain' })];
     expect(plan(listing([]), entries)).toEqual([]);
+  });
+});
+
+describe('Notes Skyreader Canvas made public', () => {
+  const canvas = (overrides: Partial<MarginHighlightNote> = {}) =>
+    note({ generator: CANVAS_GENERATOR, ...overrides });
+  const here = (id: string, itemKey: string, extra: Partial<Highlight> = {}) => ({
+    itemKey,
+    highlight: {
+      id,
+      selector: { type: 'TextQuoteSelector' as const, exact: 'a quote' },
+      createdAt: 1,
+      ...extra,
+    },
+  });
+
+  it('are never imported as new highlights', () => {
+    expect(planMarginHighlightImport([canvas()], [], [], makeId)).toEqual([]);
+  });
+
+  it('link to the highlight the space note came in as, by its key', () => {
+    const links = planMarginHighlightLinks(
+      [canvas({ selector: { type: 'TextQuoteSelector', exact: 'other words' } })],
+      [here('space:rk1', 'save-1')],
+      []
+    );
+    expect(links).toEqual([
+      {
+        itemKey: 'save-1',
+        highlightId: 'space:rk1',
+        uri: 'at://did:plc:me/at.margin.note/rk1',
+        rkey: 'rk1',
+        note: '',
+      },
+    ]);
+  });
+
+  it('else link to an unpublished highlight on the same page quoting the same passage', () => {
+    const links = planMarginHighlightLinks(
+      [canvas({ note: ' why ' })],
+      [
+        here('published', 'https://example.com/post', { marginRkey: 'other' }),
+        here('elsewhere', 'https://example.com/another'),
+        here('made-here', 'https://example.com/post'),
+      ],
+      []
+    );
+    expect(links).toMatchObject([{ highlightId: 'made-here', note: 'why' }]);
+  });
+
+  it('wait when the highlight has not come in yet, and skip what is linked already', () => {
+    expect(planMarginHighlightLinks([canvas()], [], [])).toEqual([]);
+    expect(
+      planMarginHighlightLinks([canvas()], [here('space:rk1', 'k', { marginRkey: 'rk1' })], [])
+    ).toEqual([]);
+  });
+
+  it('leave notes from other apps to the import', () => {
+    expect(planMarginHighlightLinks([note()], [here('space:rk1', 'k')], [])).toEqual([]);
   });
 });

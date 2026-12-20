@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSelector, findTextInDOM } from '../../../../shared/reader/textSelector';
 import { XrpcError } from '../atproto/xrpc';
-import { highlightNoteRecord, HighlightWriteError, isWebUrl, withNote, writeHighlight } from './highlightWrite';
+import { CANVAS_GENERATOR, highlightNoteRecord, HighlightWriteError, isWebUrl, publishHighlight, unpublishHighlight, withMarginLink, withNote, writeHighlight } from './highlightWrite';
 import { readerFragment } from './readerHtml';
 
 const selector = { type: 'TextQuoteSelector' as const, exact: 'the passage', prefix: 'before ', suffix: ' after' };
@@ -126,5 +126,34 @@ describe('writeHighlight over an existing note', () => {
     const out = await writeHighlight({ fetchHandler }, 'did:plc:me', highlightNoteRecord({ url: 'https://e.com', selector, createdAt: at }), '3kold22222222');
     expect(JSON.parse(String(fetchHandler.mock.calls[0][1]!.body)).rkey).toBe('3kold22222222');
     expect(out.rkey).toBe('3kold22222222');
+  });
+});
+
+describe('making a highlight public', () => {
+  it('copies its note to your repo under the same key, written by Canvas', async () => {
+    const fetchHandler = vi.fn(async (_path: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
+    const record = { ...highlightNoteRecord({ url: 'https://e.com', selector, note: 'why', createdAt: at }), tags: ['t'], generator: { name: 'Skyreader' } };
+    const uri = await publishHighlight({ fetchHandler }, 'did:plc:me', record, '3kold22222222');
+    expect(uri).toBe('at://did:plc:me/at.margin.note/3kold22222222');
+    const [path, init] = fetchHandler.mock.calls[0];
+    expect(path).toContain('com.atproto.repo.putRecord');
+    const body = JSON.parse(String(init!.body));
+    expect(body).toMatchObject({ repo: 'did:plc:me', collection: 'at.margin.note', rkey: '3kold22222222' });
+    expect(body.record).toEqual({ ...record, generator: CANVAS_GENERATOR });
+  });
+
+  it('takes the copy down by its key', async () => {
+    const fetchHandler = vi.fn(async (_path: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
+    await unpublishHighlight({ fetchHandler }, 'did:plc:me', '3kold22222222');
+    const [path, init] = fetchHandler.mock.calls[0];
+    expect(path).toContain('com.atproto.repo.deleteRecord');
+    expect(JSON.parse(String(init!.body))).toEqual({ repo: 'did:plc:me', collection: 'at.margin.note', rkey: '3kold22222222' });
+  });
+
+  it('tells Skyreader’s sidecar which note it was published as, and takes that off again', () => {
+    const meta = { highlightId: 'h1', subject: { itemKey: 'k', itemType: 'saved' }, pinnedAt: 'x' };
+    const linked = withMarginLink(meta, { uri: 'at://did:plc:me/at.margin.note/r', rkey: 'r', note: 'why' });
+    expect(linked).toEqual({ ...meta, marginUri: 'at://did:plc:me/at.margin.note/r', marginRkey: 'r', marginNote: 'why' });
+    expect(withMarginLink(linked, null)).toEqual(meta);
   });
 });

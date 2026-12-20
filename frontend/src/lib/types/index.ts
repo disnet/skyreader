@@ -1873,6 +1873,8 @@ export interface MarginHighlightNote {
   selector: TextQuoteSelector;
   note?: string;
   createdAt?: string;
+  /** The app that wrote the note (`generator.name`), when it says. */
+  generator?: string;
   match: { itemGuid: string | null; uri: string | null; rkey?: string } | null;
 }
 

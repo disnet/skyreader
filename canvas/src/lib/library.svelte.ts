@@ -239,32 +239,39 @@ export function loadSkyreader(): Promise<void> {
   return skyLoad;
 }
 
-/** Load your public Margin highlights and notes, for marking them in saved articles. */
-export async function loadMargin() {
+let marginLoad: Promise<void> | null = null;
+
+/** Load your public Margin highlights and notes, for marking them in saved articles. Calls while a load is running share it. */
+export function loadMargin(): Promise<void> {
   const me = signedIn();
-  if (!me || library.marginLoading) return;
+  if (!me) return Promise.resolve();
+  if (marginLoad) return marginLoad;
   library.marginLoading = true;
   library.marginError = null;
-  try {
-    // The older collections are usually empty; one failing shouldn't lose the rest.
-    const lists = await Promise.allSettled(MARGIN_QUOTES.map((c) => listPublicRecords<MarginNoteValue>(me.did, c)));
-    if (signedIn()?.did !== me.did) return;
-    const failed = lists.find((l) => l.status === 'rejected');
-    if (failed && lists.every((l) => l.status === 'rejected')) throw failed.reason;
-    const notes = lists
-      .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
-      .filter((r) => highlightPassage(r.value).trim());
-    for (const r of notes) seed(r.uri, { type: 'highlight', note: r.value });
-    library.margin = notes
-      .map((r) => ({ uri: r.uri, note: r.value }))
-      .sort((a, b) => (b.note.createdAt ?? '').localeCompare(a.note.createdAt ?? ''));
-  } catch (err) {
-    library.marginError = message(err);
-    // Let the next save card try again.
-    marginFor = null;
-  } finally {
-    library.marginLoading = false;
-  }
+  marginLoad = (async () => {
+    try {
+      // The older collections are usually empty; one failing shouldn't lose the rest.
+      const lists = await Promise.allSettled(MARGIN_QUOTES.map((c) => listPublicRecords<MarginNoteValue>(me.did, c)));
+      if (signedIn()?.did !== me.did) return;
+      const failed = lists.find((l) => l.status === 'rejected');
+      if (failed && lists.every((l) => l.status === 'rejected')) throw failed.reason;
+      const notes = lists
+        .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+        .filter((r) => highlightPassage(r.value).trim());
+      for (const r of notes) seed(r.uri, { type: 'highlight', note: r.value });
+      library.margin = notes
+        .map((r) => ({ uri: r.uri, note: r.value }))
+        .sort((a, b) => (b.note.createdAt ?? '').localeCompare(a.note.createdAt ?? ''));
+    } catch (err) {
+      library.marginError = message(err);
+      // Let the next save card try again.
+      marginFor = null;
+    } finally {
+      library.marginLoading = false;
+      marginLoad = null;
+    }
+  })();
+  return marginLoad;
 }
 
 /** Load your calendar events and the events you RSVP'd to. */

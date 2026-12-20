@@ -52,7 +52,8 @@ export function articleHighlights(
   return [...byPassage.values()];
 }
 
-function copyKey(h: HighlightSource): string | null {
+/** The article and passage a highlight quotes: the same for a highlight and its public copy. */
+export function copyKey(h: HighlightSource): string | null {
   const article = articleKey(h.note.target?.source);
   return article && `${article}|${passageKey(highlightPassage(h.note))}`;
 }

@@ -28,7 +28,7 @@ import {
 } from './model';
 import { fromRecord, toRecord } from './record';
 import { parseAtUri, parseSpaceRecordUri, postUriFromInput } from '../atproto/uri';
-import { grantsSemble, grantsSkyreader } from '../atproto/scopes';
+import { grantsMarginPublish, grantsSemble, grantsSkyreader } from '../atproto/scopes';
 import { edgeText, isDirected } from './connectionTypes';
 
 const base = (): CanvasRecord => ({
@@ -290,6 +290,9 @@ describe('typed connections', () => {
   it('knows when Semble connections may be written', () => {
     expect(grantsSemble('atproto repo:app.skyreader.canvas.board')).toBe(false);
     expect(grantsSemble('atproto repo:network.cosmik.connection')).toBe(true);
+    expect(grantsMarginPublish('atproto repo:at.margin.note')).toBe(true);
+    expect(grantsMarginPublish('atproto repo:network.cosmik.connection')).toBe(false);
+    expect(grantsMarginPublish('atproto repo?collection=at.margin.note&collection=x')).toBe(true);
     expect(grantsSemble('atproto repo:network.cosmik.connection?action=create')).toBe(true);
     expect(grantsSemble('atproto repo?collection=a.b.c&collection=network.cosmik.connection')).toBe(true);
     expect(grantsSemble('atproto repo:*')).toBe(true);

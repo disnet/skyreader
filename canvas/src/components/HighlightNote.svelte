@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { canEditNote, highlighting, setHighlightNote } from '../lib/highlighting.svelte';
+  import { canEditNote, highlighting, publicCopyOf, setHighlightNote, setHighlightPublic } from '../lib/highlighting.svelte';
 
   /**
    * A highlight's note, and the way to add one or change it when the highlight
-   * is one of your Skyreader highlights. Used in the controls a highlight opens
+   * is one of your Skyreader highlights, and to make it public on Margin or
+   * private again. Used in the controls a highlight opens
    * (on a card, in Read, in a PDF's reader) and in the comments beside a save.
    */
   let {
@@ -24,6 +25,13 @@
   let draft = $state('');
   let box: HTMLTextAreaElement | undefined = $state();
   const editable = $derived(canEditNote(uri));
+  const isPublic = $derived(editable && !!publicCopyOf(uri));
+  /** Making it public or private failed: say why, beside the button. */
+  let publicFailed = $state(false);
+  async function togglePublic() {
+    publicFailed = false;
+    if (!(await setHighlightPublic(uri, !isPublic)) && highlighting.error) publicFailed = true;
+  }
 
   function start() {
     draft = comment;
@@ -74,7 +82,20 @@
 {:else}
   {#if comment && !compact}<p class="hn-comment">{comment}</p>{/if}
   {#if editable}
-    <button class="hn-link" onclick={start}>{comment ? 'Edit note' : 'Add note'}</button>
+    <div class="hn-links">
+      <button class="hn-link" onclick={start}>{comment ? 'Edit note' : 'Add note'}</button>
+      {#if isPublic}
+        <button class="hn-link" disabled={highlighting.busy} title="Take it off Margin: only you will see it" onclick={togglePublic}
+          >Make private</button
+        >
+        <span class="hn-public">Public on Margin</span>
+      {:else}
+        <button class="hn-link" disabled={highlighting.busy} title="Publish it to Margin, where anyone can see it" onclick={togglePublic}
+          >Make public</button
+        >
+      {/if}
+    </div>
+    {#if publicFailed && highlighting.error}<p class="hn-msg">{highlighting.error}</p>{/if}
   {/if}
 {/if}
 
@@ -92,8 +113,22 @@
     font-size: 12px;
     cursor: pointer;
   }
-  .hn-link:hover {
+  .hn-link:hover:not(:disabled) {
     text-decoration: underline;
+  }
+  .hn-link:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .hn-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  .hn-public {
+    color: var(--muted);
+    font-size: 12px;
   }
   .hn-edit {
     margin: 4px 0;

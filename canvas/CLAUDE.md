@@ -23,11 +23,13 @@ It runs on the same port as the main frontend's dev server; run one at a time, o
   lexicons are in the monorepo's root `lexicons/`, published by `lexicons.yml`; a change to the
   record shape changes both.
 - **Canvases are never public.** Nothing is written to the reader's public repo, and sign-in asks
-  for no `repo:` scope for canvases. Only sharing a Semble connection writes a public record.
+  for no `repo:` scope for canvases. Only sharing a Semble connection, and making a highlight public
+  (a copy of its `at.margin.note` under the same rkey, generator "Skyreader Canvas", which Skyreader's
+  `planMarginHighlightLinks` keys on), write public records.
 - **Nodes hold addresses, never copies** of what they point at, so a canvas never leaks a private
   save.
 - **Scopes** (`src/lib/atproto/scopes.ts`): sign-in asks for your canvases and reading Skyreader's
-  spaces; Semble, sharing and writing highlights each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
+  spaces; Semble, sharing, writing highlights and making them public each come on first use. `ALL_SCOPES` is the client metadata's ceiling, so a
   new scope goes there too.
 - The record model (`src/lib/canvas/model.ts`, `record.ts`) is pure and tested: change it with tests.
 - **Reading code shared with Skyreader's frontend** lives in the monorepo's `shared/reader/` (quote

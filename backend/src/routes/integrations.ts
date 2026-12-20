@@ -1086,6 +1086,8 @@ export interface MarginHighlightNote {
   selector: { type: 'TextQuoteSelector'; exact: string; prefix?: string; suffix?: string };
   note?: string;
   createdAt?: string;
+  /** The app that wrote the note (`generator.name`), when it says. */
+  generator?: string;
   /**
    * The user's save this note's URL landed on, when there is one. A save backed
    * by a Semble or Margin collection has no record_uri (and a link save no
@@ -1153,6 +1155,10 @@ export function parseMarginHighlightNote(
     },
     note,
     createdAt: optionalString(record.createdAt),
+    generator:
+      record.generator && typeof record.generator === 'object'
+        ? optionalString((record.generator as Record<string, unknown>).name)
+        : undefined,
   };
 }
 

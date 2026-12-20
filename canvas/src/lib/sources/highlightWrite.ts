@@ -10,10 +10,18 @@
 
 import { TID } from '@atproto/common-web';
 import { spaceRecordUri, spaceRef } from '../atproto/uri';
+import { atUri } from '../atproto/uri';
 import { XrpcError, xrpcPost, type FetchSession } from '../atproto/xrpc';
 import { MARGIN_NOTE, SKYREADER_HIGHLIGHTS_SPACE, SKYREADER_SPACE_KEY } from '../nsid';
 import type { TextQuoteSelector } from '../../../../shared/reader/textSelector';
 import type { MarginNoteValue } from './skyreader';
+
+/**
+ * Who wrote the note. Skyreader looks for this name on a public note to know
+ * it's a copy of a highlight it already has (planMarginHighlightLinks in the
+ * frontend's utils/marginHighlightImport.ts), so keep the two in step.
+ */
+export const CANVAS_GENERATOR = { name: 'Skyreader Canvas', homepage: 'https://canvas.skyreader.app' };
 
 /** `target.title`'s cap in Margin's lexicon, in bytes. */
 const MAX_TITLE_BYTES = 500;
@@ -71,7 +79,7 @@ export function highlightNoteRecord(h: NewHighlight): MarginNoteValue {
       },
     },
     ...(note ? { body: { value: note, format: 'text/plain' } } : {}),
-    generator: { name: 'Skyreader Canvas', homepage: 'https://canvas.skyreader.app' },
+    generator: CANVAS_GENERATOR,
     createdAt: h.createdAt.toISOString(),
   };
   return record;
@@ -117,5 +125,43 @@ export function withNote<T extends MarginNoteValue>(record: T, note: string): T 
   if (motivation === undefined || motivation === 'highlighting' || motivation === 'commenting') {
     next.motivation = text ? 'commenting' : 'highlighting';
   }
+  return next as T;
+}
+
+/**
+ * Make a highlight public: a copy of its note in your public repo, under the
+ * same record key, so Skyreader can tell which highlight it copies. Written by
+ * Canvas, whatever wrote the private one. Returns its address.
+ */
+export async function publishHighlight(
+  session: FetchSession,
+  did: string,
+  record: MarginNoteValue,
+  rkey: string,
+): Promise<string> {
+  const copy = { ...record, generator: CANVAS_GENERATOR };
+  await xrpcPost(session, 'com.atproto.repo.putRecord', { repo: did, collection: MARGIN_NOTE, rkey, record: copy });
+  return atUri(did, MARGIN_NOTE, rkey);
+}
+
+/** Take a highlight's public copy down. */
+export async function unpublishHighlight(session: FetchSession, did: string, rkey: string): Promise<void> {
+  await xrpcPost(session, 'com.atproto.repo.deleteRecord', { repo: did, collection: MARGIN_NOTE, rkey });
+}
+
+/**
+ * Skyreader's sidecar for a highlight (`app.skyreader.highlight.meta`), saying
+ * which public note it was published as, or that it's private again. The
+ * fields Skyreader keeps there when it publishes one itself.
+ */
+export function withMarginLink<T extends Record<string, unknown>>(
+  meta: T,
+  link: { uri: string; rkey: string; note: string } | null,
+): T {
+  const next: Record<string, unknown> = { ...meta };
+  delete next.marginUri;
+  delete next.marginRkey;
+  delete next.marginNote;
+  if (link) Object.assign(next, { marginUri: link.uri, marginRkey: link.rkey, marginNote: link.note });
   return next as T;
 }

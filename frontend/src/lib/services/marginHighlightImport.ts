@@ -10,6 +10,7 @@ import { marginRkeysWrittenSince } from '$lib/services/marginWrites';
 import { updateHighlightNoteOnMargin } from '$lib/services/marginHighlights';
 import {
   planMarginHighlightImport,
+  planMarginHighlightLinks,
   planMarginHighlightRekeys,
   planMarginHighlightSync,
   type MarginImportOutcome,
@@ -102,8 +103,24 @@ export async function maybeImportMarginHighlights(
       // importing it again would bring it back. Asked after the listing, so a
       // delete queued while it was out counts.
       const deleting = await syncQueue.pendingMarginNoteDeleteRkeys();
+      const listed = notes.filter((note) => !deleting.has(note.rkey));
+
+      // Highlights Skyreader Canvas made public: link them, as if published here.
+      for (const link of planMarginHighlightLinks(
+        listed,
+        itemLabelsStore.allHighlights,
+        savesStore.articles
+      )) {
+        await itemLabelsStore.setHighlightMargin(
+          link.itemKey,
+          link.highlightId,
+          { uri: link.uri, rkey: link.rkey },
+          link.note
+        );
+      }
+
       const groups = planMarginHighlightImport(
-        notes.filter((note) => !deleting.has(note.rkey)),
+        listed,
         itemLabelsStore.allHighlights,
         savesStore.articles
       );
