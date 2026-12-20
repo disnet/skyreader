@@ -16,7 +16,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Backlinks, { BACKLINK_DRAG, SEMBLE_DRAG } from './Backlinks.svelte';
   import { nodeUrl, pageConnections, placeConnection } from '../lib/canvas/sembleLinks.svelte';
-  import { knownBacklinks, nodeSubjects, placeBacklink } from '../lib/canvas/backlinks.svelte';
+  import { knownBacklinks, nodeSubjects, placeBacklink, yourSaves } from '../lib/canvas/backlinks.svelte';
   import type { Backlink } from '../lib/sources/backlinks';
   import type { PageConnection } from '../lib/sources/sembleConnections';
   import { CANVAS_REF, GROUP, GROUP_HEADER, isRef, note, NOTE, type CanvasNode } from '../lib/canvas/model';
@@ -928,12 +928,13 @@
   const single = $derived(board.selected.length === 1 ? byId.get(board.selected[0]) : undefined);
   const tidyable = $derived(board.selected.length > 0 && canTidy());
   /** How many backlinks a card has, once its panel has been opened (selecting or hovering a card sends nothing out). */
-  function linksCount(n: CanvasNode, key: string): string | undefined {
+  function linksCount(n: CanvasNode, subj: { key: string; self: string[] }): string | undefined {
+    const key = subj.key;
     if (!linksAsked.has(key)) return undefined;
     const url = nodeUrl(n);
     const s = url ? pageConnections(url) : undefined;
     const b = knownBacklinks(key);
-    const total = (s?.state === 'ok' ? s.connections.length : 0) + (b?.state === 'ok' ? b.items.filter((x) => peekResolved(x.uri)?.state !== 'error').length : 0);
+    const total = yourSaves(url, subj.self).length + (s?.state === 'ok' ? s.connections.length : 0) + (b?.state === 'ok' ? b.items.filter((x) => peekResolved(x.uri)?.state !== 'error').length : 0);
     if (!total) return undefined;
     const more = (s?.state === 'ok' && s.truncated) || (b?.state === 'ok' && b.more.length > 0);
     return `${total}${more ? '+' : ''}`;
@@ -1149,7 +1150,7 @@
         {#if !frame}
           {@const subj = nodeSubjects(n)}
           {#if subj}
-            {@const count = linksCount(n, subj.key)}
+            {@const count = linksCount(n, subj)}
             <button
               class="handle backlinks"
               class:on={linksFor === n.id}

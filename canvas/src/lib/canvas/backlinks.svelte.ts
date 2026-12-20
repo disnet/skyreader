@@ -5,7 +5,10 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
-import { atUri, parseAtUri } from '../atproto/uri';
+import { atUri, parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
+import { library } from '../library.svelte';
+import { sameArticle } from '../sources/passage';
+import type { SavedValue, SpaceItem } from '../sources/skyreader';
 import { BSKY_PROFILE } from '../nsid';
 import { fetchBacklinks, type Backlink, type BacklinksResult } from '../sources/backlinks';
 import { resolveHandle } from '../atproto/identity';
@@ -94,6 +97,22 @@ export function refetchBacklinks(key: string) {
 }
 
 /**
+ * Your Skyreader saves of the card's page, newest first, leaving out the card
+ * itself when it is one. Read from the saves already loaded: the panel loads
+ * them when it opens. Saves are private (in your saved space), so the
+ * backlink index never sees them; they're matched by address instead.
+ */
+export function yourSaves(url: string | undefined, self: string[] = []): SpaceItem<SavedValue>[] {
+  if (!url) return [];
+  return library.saves.filter((s) => !self.includes(s.uri) && sameArticle(s.value.url, url));
+}
+
+/** A save as a backlink row: yours, and of the same page. */
+export function saveBacklink(s: SpaceItem<SavedValue>, me: string): Backlink {
+  return { uri: s.uri, group: 'save', relations: ['card'], author: { did: me } };
+}
+
+/**
  * The card on this canvas that shows this record, if there is one. Backlinks
  * come DID-form; a card may hold the same record under a handle, so the
  * collection and record key decide when the repo is a handle.
@@ -108,11 +127,12 @@ export function cardForRecord(uri: string, except?: string): CanvasNode | undefi
   });
 }
 
-/** Join the record's card to the card it points at: it references it (a collection just holds it). */
+/** Join the record's card to the card it points at. */
 export function joinBacklink(cardId: string, otherId: string, b: Backlink) {
   if (joined(cardId, otherId)) return;
   const edge = addEdge(otherId, cardId);
-  if (edge && b.group !== 'collection') updateEdge(edge.id, { connectionType: 'REFERENCES' });
+  // A collection just holds it, and your save is of the same page: neither references it.
+  if (edge && b.group !== 'collection' && b.group !== 'save') updateEdge(edge.id, { connectionType: 'REFERENCES' });
 }
 
 /**
@@ -122,7 +142,8 @@ export function joinBacklink(cardId: string, otherId: string, b: Backlink) {
  */
 export function placeBacklink(cardId: string, b: Backlink, at?: { x: number; y: number }): string | null {
   const card = findNode(cardId);
-  if (!card || !board.canvas || !parseAtUri(b.uri)) return null;
+  const space = !!parseSpaceRecordUri(b.uri);
+  if (!card || !board.canvas || (!space && !parseAtUri(b.uri))) return null;
   const existing = cardForRecord(b.uri, cardId);
   if (existing) {
     joinBacklink(cardId, existing.id, b);
@@ -130,7 +151,7 @@ export function placeBacklink(cardId: string, b: Backlink, at?: { x: number; y: 
     return existing.id;
   }
   const spot = at ?? freeSpot({ x: card.x + card.w + 80, y: card.y }, sizeFor(b.uri), board.canvas.nodes);
-  const [id] = insertPayload({ kind: 'record', uri: b.uri }, spot, { exact: true });
+  const [id] = insertPayload(space ? { kind: 'space', uri: b.uri } : { kind: 'record', uri: b.uri }, spot, { exact: true });
   if (id) joinBacklink(cardId, id, b);
   return id ?? null;
 }

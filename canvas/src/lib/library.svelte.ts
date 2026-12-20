@@ -243,6 +243,8 @@ export function loadSkyreader(): Promise<void> {
       library.highlights = h;
       library.highlightMeta = meta;
     } catch (err) {
+      // Let the next ask try again.
+      skyFor = null;
       library.skyError =
         err instanceof SpacesError && err.code === 'forbidden' ? `${err.message} Try connecting Skyreader again.` : message(err);
     } finally {
