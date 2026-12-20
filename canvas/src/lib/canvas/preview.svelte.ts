@@ -29,7 +29,7 @@ export function payloadContent(p: Payload): NodeContent | null {
     case 'link':
       return link(p.url);
     default:
-      // A collection makes a frame of cards: no one card to show.
+      // A collection makes a group of cards: no one card to show.
       return null;
   }
 }

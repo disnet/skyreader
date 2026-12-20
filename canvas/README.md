@@ -26,7 +26,7 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 - A new account starts on an example canvas, "Getting started" (`src/lib/canvas/example.ts`): a few cards and connections that show how it works. It's made on arrival when your space has no canvases and this browser hasn't opened one before; after that it's an ordinary canvas.
 - Drag items from the left panel onto the canvas, or click **+** to drop one in the middle of the view.
 - The panel opens on **Inbox**: your Skyreader highlights and saves, Semble cards, Bluesky likes and your own posts in one list, newest first. The menu beside the filter box narrows it to one kind (only kinds you have show up) or switches to browsing one source, and by default it hides what's already on the open canvas, so it reads as what's left to sort. Likes are read from the `app.bsky.feed.like` records in your repo, so they need no extra permission.
-- A Semble collection lands as a frame with its cards in it.
+- A Semble collection (or a Popfeed list) lands as an ordinary group of its cards, named for it. It's a copy: adding or removing cards here doesn't change the collection, and later changes to the collection don't show up here.
 - Double-click empty space to write a note; double-click a note (or press Enter) to edit it.
 - Drag on empty space to draw a selection box. It stays around what it selected: drag it to move them, or use its Group and Delete buttons. Shift-click adds to the selection.
 - Right-button drag pans, from cards too (article text keeps its usual menu, for copying). Shift-drag, Space-drag or middle-button drag pans too (and on a touch screen, a one-finger drag). Scrolling pans too.
