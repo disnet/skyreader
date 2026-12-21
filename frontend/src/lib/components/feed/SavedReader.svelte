@@ -3732,7 +3732,10 @@
     content: '\2060';
     content: '\2060' / 'saved';
     padding-right: 0.85em;
-    background-color: currentColor;
+    /* The color is painted only in the mark's own tile, the same one the mask
+       sits in, never the whole box: iOS Safari can leave a mask's area outside
+       its tile unmasked, which drew a solid square around the mark. */
+    background: linear-gradient(currentColor, currentColor) left center / 0.66em 0.82em no-repeat;
     opacity: 0.8;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 20' fill='none' stroke='black' stroke-width='2.25' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
       left center / 0.66em 0.82em no-repeat;
@@ -3743,7 +3746,7 @@
   @media (forced-colors: active) {
     .reader-body :global(a[data-saved-link]::before) {
       forced-color-adjust: none;
-      background-color: LinkText;
+      background-image: linear-gradient(LinkText, LinkText);
     }
   }
 
