@@ -7,6 +7,7 @@
 
 import { getPublicRecord, listPublicRecords, resolveHandle, type PublicRecord } from '../atproto/identity';
 import { atUri, parseAtUri } from '../atproto/uri';
+import { hostOf } from '../links/meta';
 import { CALENDAR_EVENT, CALENDAR_RSVP } from '../nsid';
 
 export interface EventValue {
@@ -75,21 +76,13 @@ function oneOf<T extends string>(v: unknown, known: T[]): T | undefined {
 
 export const rsvpStatus = (v: unknown) => oneOf(v, RSVPS);
 
-function host(uri: string): string | undefined {
-  try {
-    return new URL(uri).hostname.replace(/^www\./, '');
-  } catch {
-    return undefined;
-  }
-}
-
 /** A location entry (address, geo point, Foursquare place, H3 cell or link) as one line, or nothing. */
 export function placeLabel(loc: unknown): string | undefined {
   if (!loc || typeof loc !== 'object') return undefined;
   const l = loc as Record<string, unknown>;
   const name = str(l.name);
   const type = str(l.$type) ?? '';
-  if (type.endsWith('#uri') || (!type && str(l.uri))) return name ?? (str(l.uri) && host(str(l.uri)!)) ?? str(l.uri);
+  if (type.endsWith('#uri') || (!type && str(l.uri))) return name ?? (str(l.uri) && hostOf(str(l.uri)!)) ?? str(l.uri);
   if (type.endsWith('location.address') || str(l.locality) || str(l.street)) {
     const parts = [str(l.street), str(l.locality), str(l.region)].filter(Boolean);
     const addr = parts.length ? parts.join(', ') : str(l.country);

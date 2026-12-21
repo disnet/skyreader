@@ -27,6 +27,7 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
+  import { normalizeBookmarkTag } from '$lib/utils/bookmarkTag';
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
   import type { ShelfLinkProvider } from '$lib/types';
@@ -67,7 +68,8 @@
   // A tag the reader already uses, picked from the list; '' = the typed `tag`.
   let tagChoice = $state('');
   let tag = $state('');
-  let tagValue = $derived(tagChoice || tag.trim().replace(/^#+/, '').trim().toLowerCase());
+  // '' while the typed tag is one the backend would refuse (normalizeBookmarkTag).
+  let tagValue = $derived(tagChoice || (normalizeBookmarkTag(tag) ?? ''));
   // The tags on the reader's bookmarks, read once a dialog when they're asked for.
   let knownTags = $state<Array<{ tag: string; count: number }> | null>(null);
   let tagsFailed = $state(false);
@@ -116,9 +118,7 @@
     )
   );
   let tagTaken = $derived(provider === 'bookmarks' && linkedTags.has(tagValue));
-  let tagReady = $derived(
-    provider !== 'bookmarks' || (tagValue.length > 0 && tagValue.length <= 64 && !tagTaken)
-  );
+  let tagReady = $derived(provider !== 'bookmarks' || (tagValue.length > 0 && !tagTaken));
   // Readers can keep hundreds of collections: alphabetical, so a name stays
   // where you'd look for it, narrowed by name or description as you type.
   let groups = $derived.by(() => {

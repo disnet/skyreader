@@ -8,6 +8,7 @@
  * index (sembleCardConnections.ts).
  */
 
+import { hostOf } from '../links/meta';
 import { fetchCardConnections } from './sembleCardConnections';
 
 export const SEMBLE_API = 'https://api.semble.so/xrpc';
@@ -105,14 +106,6 @@ function endUrl(end: RawEnd | undefined): string | undefined {
   if (!end) return undefined;
   if (end.type === 'CARD' && 'card' in end) return webUrl(end.card?.url);
   return 'url' in end ? webUrl(end.url) : undefined;
-}
-
-function hostOf(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return undefined;
-  }
 }
 
 function describeEnd(end: RawEnd, url: string): PageConnection['other'] {
