@@ -213,6 +213,16 @@ export function parseMeta(html: string, pageUrl: string): LinkMeta {
   return out;
 }
 
+/** A page's host without `www.`; undefined for anything that isn't an address. */
+export function hostOf(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return undefined;
+  }
+}
+
 /** The host to show for a link, without www. */
 export function displayHost(url: string): string {
   try {

@@ -12,6 +12,7 @@
  */
 
 import { getPublicRecord, listPublicRecords, resolvePds, type PublicRecord } from '../atproto/identity';
+import { hostOf } from '../links/meta';
 import { parseAtUri } from '../atproto/uri';
 import { blobUrls, blockText, contentBlob, fromContent, fromContentBlob, fromMarkdown, tidyBlocks, type Block } from './articleBody';
 import { STANDARD_DOCUMENT, STANDARD_PUBLICATION, WHTWND_ENTRY } from '../nsid';
@@ -98,15 +99,6 @@ function capParagraphs(ps: string[]): string[] {
     left -= p.length;
   }
   return out;
-}
-
-function host(url: string | undefined) {
-  if (!url) return undefined;
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return undefined;
-  }
 }
 
 /** Only http(s) links are made clickable. */
@@ -209,7 +201,7 @@ export function summarizeDocument(
     title: clip(str(v.title) ?? 'Untitled', MAX_TITLE),
     description: clip(str(v.description) ?? '', 2000) || undefined,
     url,
-    site: clip(str(pub?.name) ?? host(base) ?? '', MAX_TITLE) || undefined,
+    site: clip(str(pub?.name) ?? hostOf(base) ?? '', MAX_TITLE) || undefined,
     cover: blobUrl(pds, did, v.coverImage),
     publishedAt: str(v.publishedAt),
     paragraphs,

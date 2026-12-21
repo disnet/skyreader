@@ -52,7 +52,8 @@ const ANNOTATION_MAX_PAGES = 50;
 /**
  * A tag as Skyreader keys it: trimmed, a leading `#` dropped, lowercased (tags
  * match without case), at most MAX_TAG_LENGTH. Null when nothing is left, or it
- * holds a control character.
+ * holds a control character. The Shelf link dialog checks a typed tag with a
+ * mirror of this (frontend utils/bookmarkTag.ts): a change to one is a change to both.
  */
 export function normalizeTag(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;

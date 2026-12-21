@@ -13,6 +13,7 @@
  */
 
 import { PUBLIC_APPVIEW } from '../atproto/identity';
+import { hostOf } from '../links/meta';
 import { parseAtUri } from '../atproto/uri';
 import { SEMBLE_CARD, SEMBLE_CONNECTION } from '../nsid';
 import { urlKey, webUrl, type PageConnection } from './sembleConnections';
@@ -108,14 +109,6 @@ export async function getRecord<T>(fetcher: typeof fetch, uri: string): Promise<
 
 function cardUrl(card: CardRecord): string | undefined {
   return webUrl(card.content?.url) ?? webUrl(card.url);
-}
-
-function hostOf(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return undefined;
-  }
 }
 
 function isCardUri(v: string | undefined): v is string {
