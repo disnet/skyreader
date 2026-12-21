@@ -11,7 +11,14 @@
 
   let { node }: { node: CanvasNode } = $props();
 
-  const uris = $derived(collectionsOf(node));
+  const all = $derived(collectionsOf(node));
+  /** Those with a name to show (a chip waits for its name). */
+  const named = $derived(all.filter((u) => nameOf(u)));
+  /** Two at first, then a chip that opens out to the rest, wrapping. */
+  const FIRST = 2;
+  let open = $state(false);
+  const uris = $derived(open ? named : named.slice(0, FIRST));
+  const more = $derived(named.length - uris.length);
 
   function nameOf(uri: string): string | null {
     const r = resolved(uri);
@@ -20,20 +27,30 @@
 </script>
 
 {#if uris.length}
-  <div class="chips" role="group" aria-label="In Semble collections">
+  <div class="chips" class:open role="group" aria-label="In Semble collections">
     {#each uris as uri (uri)}
       {@const name = nameOf(uri)}
-      {#if name}
-        <button
-          class="chip"
-          class:yours={isYours(uri)}
-          title="In {isYours(uri) ? 'your' : 'the'} Semble collection “{name}”: show it"
-          onpointerdown={(e) => e.stopPropagation()}
-          ondblclick={(e) => e.stopPropagation()}
-          onclick={() => placeCollection(node.id, uri)}><Icon name="semble" size={11} /><span>{name}</span></button
-        >
-      {/if}
+      <button
+        class="chip"
+        class:yours={isYours(uri)}
+        title="In {isYours(uri) ? 'your' : 'the'} Semble collection “{name}”: show it"
+        onpointerdown={(e) => e.stopPropagation()}
+        ondblclick={(e) => e.stopPropagation()}
+        onclick={() => placeCollection(node.id, uri)}><Icon name="semble" size={11} /><span>{name}</span></button
+      >
     {/each}
+    {#if more > 0}
+      <button
+        class="chip count"
+        title={named.slice(uris.length).map(nameOf).join(', ')}
+        aria-label="Show {more} more"
+        onpointerdown={(e) => e.stopPropagation()}
+        ondblclick={(e) => e.stopPropagation()}
+        onclick={() => (open = true)}>+{more}</button
+      >
+    {:else if open && named.length > FIRST}
+      <button class="chip count" aria-label="Show fewer" title="Show fewer" onpointerdown={(e) => e.stopPropagation()} onclick={() => (open = false)}>Less</button>
+    {/if}
   </div>
 {/if}
 
@@ -61,6 +78,14 @@
     font-size: 12px;
     line-height: 1.4;
     cursor: pointer;
+  }
+  .chips.open {
+    flex-wrap: wrap;
+    overflow: auto;
+  }
+  .chip.count {
+    flex: none;
+    color: var(--muted);
   }
   .chip span {
     overflow: hidden;

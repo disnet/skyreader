@@ -72,6 +72,29 @@
   }
 
   const stop = (e: Event) => e.stopPropagation();
+
+  // A row's menu (its … or a right-click): what to do with it, kept inside the card, which clips.
+  let cardEl: HTMLElement | undefined = $state();
+  let menuEl: HTMLDivElement | undefined = $state();
+  let menuH = $state(0);
+  let menuFor = $state<{ uri: string; below: number } | null>(null);
+  function openMenu(u: string, rowEl: HTMLElement) {
+    const listEl = rowEl.parentElement as HTMLElement;
+    // Layout offsets (the card is the row's offset parent), unscaled by the canvas's zoom: the row's foot, in the card.
+    menuFor = { uri: u, below: rowEl.offsetTop - listEl.scrollTop + rowEl.offsetHeight };
+    queueMicrotask(() => menuEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true }));
+  }
+  /** Under the row, or as low as fits. */
+  const menuTop = $derived(menuFor ? Math.max(6, Math.min(menuFor.below, (cardEl?.clientHeight ?? Infinity) - menuH - 6)) : 0);
+  // The action runs before the menu shuts: what it names is read from the open menu.
+  const act = (fn: () => unknown) => () => {
+    fn();
+    menuFor = null;
+  };
+  // Not left open on a card that's no longer the one in hand.
+  $effect(() => {
+    if (!board.selected.includes(node.id)) menuFor = null;
+  });
   const style = $derived(KIND_STYLE[semble ? 'semble' : 'popfeed']);
 
   /** The site's own icon, as the library shows it; hidden if the site has none. */
@@ -86,7 +109,7 @@
   }
 </script>
 
-<article class="c-card collection-card">
+<article class="c-card collection-card" bind:this={cardEl}>
   <KindTag kind={semble ? 'semble' : 'popfeed'} aside={yours ? 'Yours' : (owner ?? undefined)}>{semble ? 'Semble collection' : 'Popfeed list'}</KindTag>
   <div class="head" title={description}>
     <strong class="name">{name}</strong>
@@ -118,9 +141,15 @@
         <li
           class="item"
           draggable="true"
+          class:menu-open={menuFor?.uri === u}
           ondragstart={(e) => dragStart(e, u)}
           onpointerdown={stop}
           ondblclick={stop}
+          oncontextmenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openMenu(u, e.currentTarget as HTMLElement);
+          }}
           {@attach previewOf(recordRef(u))}
         >
           <span class="kind-icon" style:color={style.color} style:background={style.tint}><Icon name={style.icon} size={14} /></span>
@@ -138,15 +167,6 @@
             {/if}
           </div>
           <span class="end">
-            {#if yours}
-              <button
-                class="add remove"
-                title="Remove from this collection"
-                aria-label="Remove from this collection"
-                disabled={changing}
-                onclick={() => removeFromCollection(uri, [u])}><Icon name="minus" size={14} /></button
-              >
-            {/if}
             <button
               class="add"
               class:placed={there}
@@ -154,16 +174,92 @@
               aria-label={there ? 'Show it on the canvas' : 'Put a copy on the canvas'}
               onclick={() => placeItem(node.id, u)}><Icon name={there ? 'check' : 'plus'} size={14} /></button
             >
+            <button
+              class="add"
+              title="More"
+              aria-label="More"
+              aria-haspopup="menu"
+              aria-expanded={menuFor?.uri === u}
+              onclick={(e) => (menuFor?.uri === u ? (menuFor = null) : openMenu(u, (e.currentTarget as HTMLElement).closest('li')!))}><Icon name="more" size={14} /></button
+            >
           </span>
         </li>
       {/each}
     </ul>
   {/if}
+
+  {#if menuFor && list.state === 'ok'}
+    {@const u = menuFor?.uri ?? ""}
+    {@const it = row(u)}
+    {@const there = isPlaced(u)}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      class="menu row-menu"
+      role="menu"
+      tabindex="-1"
+      aria-label={it.title}
+      bind:this={menuEl}
+      bind:clientHeight={menuH}
+      style:top="{menuTop}px"
+      onpointerdown={stop}
+      ondblclick={stop}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onkeydown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') menuFor = null;
+      }}
+    >
+      <button role="menuitem" class="menu-item" onclick={act(() => placeItem(node.id, u))}>
+        <Icon name={there ? 'check' : 'plus'} size={15} /><span>{there ? 'Show it on the canvas' : 'Put a copy on the canvas'}</span>
+      </button>
+      {#if it.href}
+        <a role="menuitem" class="menu-item plain" href={it.href} target="_blank" rel="noreferrer" onclick={() => (menuFor = null)}>
+          <Icon name="link" size={15} /><span>Open the page</span>
+        </a>
+      {/if}
+      {#if yours}
+        <div class="menu-sep"></div>
+        <button role="menuitem" class="menu-item danger" disabled={changing} onclick={act(() => removeFromCollection(uri, [u]))}>
+          <Icon name="minus" size={15} /><span>Remove from collection</span>
+        </button>
+      {/if}
+    </div>
+  {/if}
 </article>
+
+<svelte:window
+  onpointerdowncapture={(e) => {
+    if (menuFor && !menuEl?.contains(e.target as Node)) menuFor = null;
+  }}
+/>
 
 <style>
   .collection-card {
     gap: 6px;
+    position: relative;
+  }
+  .row-menu {
+    right: 8px;
+    min-width: 200px;
+    z-index: 5;
+  }
+  .row-menu .menu-item {
+    width: 100%;
+  }
+  a.menu-item.plain {
+    color: inherit;
+    text-decoration: none;
+    box-sizing: border-box;
+  }
+  .item.menu-open {
+    background: var(--paper);
+    border-color: var(--line);
+  }
+  .item.menu-open .add {
+    opacity: 1;
   }
   .head {
     display: flex;
@@ -299,10 +395,6 @@
     background: var(--accent-soft);
     border-color: transparent;
     color: var(--accent-ink);
-  }
-  .add.remove:hover {
-    border-color: var(--danger);
-    color: var(--danger);
   }
   .tiny {
     width: 24px;

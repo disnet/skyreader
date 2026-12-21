@@ -14,6 +14,7 @@
     trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
     close: 'M6 6l12 12 M18 6L6 18',
     refresh: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3 M19.5 4.5v4.5H15',
+    more: 'M6 12h.01 M12 12h.01 M18 12h.01',
     front: 'M8 8h12v12H8z M4 16V4h12',
     back: 'M4 4h12v12H4z M20 8v12H8',
     canvas: 'M4 4h16v16H4z M4 10h16 M10 10v10',
