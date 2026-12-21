@@ -549,7 +549,7 @@
     return toWorld(p.x, p.y);
   }
 
-  /** Room left between a guide and the cards it joins, clear of their rings and round corners. */
+  /** Room left between a guide and the cards it joins, clear of their rings and round corners; less in a small gap. */
   const GUIDE_INSET = 16;
   const NO_SNAP: { dx: number; dy: number; guides: Guide[]; near: string[] } = { dx: 0, dy: 0, guides: [], near: [] };
 
@@ -1222,11 +1222,13 @@
 
     {#if gesture?.kind === 'move'}
       {#each gesture.guides as l (`${l.axis} ${l.side} ${l.at}`)}
+        {@const gap = l.to - l.from}
+        {@const inset = Math.min(GUIDE_INSET, gap / 3)}
         <div
           class="guide {l.axis}"
-          style:left="{l.axis === 'x' ? l.at : l.from + GUIDE_INSET}px"
-          style:top="{l.axis === 'x' ? l.from + GUIDE_INSET : l.at}px"
-          style:--length="{Math.max(0, l.to - l.from - GUIDE_INSET * 2)}px"
+          style:left="{l.axis === 'x' ? l.at : l.from + inset}px"
+          style:top="{l.axis === 'x' ? l.from + inset : l.at}px"
+          style:--length="{gap - inset * 2}px"
           style:--thick="{1.5 / view.zoom}px"
         ></div>
       {/each}
@@ -1825,7 +1827,7 @@
   .handle.backlinks.on {
     opacity: 1;
   }
-  /* The line a dragged card shares with a neighbour, in the gap between them and behind any card there. */
+  /* The line a dragged card shares with a neighbour, in the gap between them: behind any card there, over a group. */
   .guide {
     position: absolute;
     z-index: 1;

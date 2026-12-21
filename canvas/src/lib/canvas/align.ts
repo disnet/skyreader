@@ -35,6 +35,9 @@ const alongY = (r: Rect): Span => ({ start: r.y, size: r.h, from: r.x, to: r.x +
 const edges = (s: Span) => [s.start, s.start + s.size];
 const middle = (s: Span) => s.start + s.size / 2;
 
+/** Positions are fractional while dragging, so equal means equal but for rounding. */
+const EPS = 0.01;
+
 /** Every line of `box` that could meet one of `other`'s: edges with edges, middle with middle. */
 function* pairs(box: Span, other: Span): Generator<{ mine: number; theirs: number; centre: boolean }> {
   for (const mine of edges(box)) for (const theirs of edges(other)) yield { mine, theirs, centre: false };
@@ -62,9 +65,8 @@ function guidesAlong(axis: Guide['axis'], box: Span, others: Span[]): { guides: 
     const lines: { at: number; on: number[] }[] = [];
     others.forEach((o, i) => {
       for (const p of pairs(box, o)) {
-        // Positions are fractional while dragging, so equal means equal but for rounding.
-        if (p.centre !== centre || Math.abs(p.mine - p.theirs) > 0.01) continue;
-        const line = lines.find((l) => Math.abs(l.at - p.theirs) <= 0.01);
+        if (p.centre !== centre || Math.abs(p.mine - p.theirs) > EPS) continue;
+        const line = lines.find((l) => Math.abs(l.at - p.theirs) <= EPS);
         if (line) line.on.push(i);
         else lines.push({ at: p.theirs, on: [i] });
       }
@@ -79,14 +81,14 @@ function guidesAlong(axis: Guide['axis'], box: Span, others: Span[]): { guides: 
     let before: number | undefined;
     let after: number | undefined;
     for (const i of on) {
-      if (others[i].to <= box.from) {
+      if (others[i].to <= box.from + EPS) {
         if (before === undefined || others[i].to > others[before].to) before = i;
-      } else if (others[i].from >= box.to) {
+      } else if (others[i].from >= box.to - EPS) {
         if (after === undefined || others[i].from < others[after].from) after = i;
       } else near.push(i);
     }
-    if (before !== undefined) guides.push({ axis, side: 'before', at, from: others[before].to, to: box.from });
-    if (after !== undefined) guides.push({ axis, side: 'after', at, from: box.to, to: others[after].from });
+    if (before !== undefined) guides.push({ axis, side: 'before', at, from: Math.min(others[before].to, box.from), to: box.from });
+    if (after !== undefined) guides.push({ axis, side: 'after', at, from: box.to, to: Math.max(others[after].from, box.to) });
     for (const i of [before, after]) if (i !== undefined) near.push(i);
   }
   return { guides, near };

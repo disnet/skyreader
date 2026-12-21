@@ -49,6 +49,12 @@ describe('align', () => {
     expect(r).toEqual({ dx: -3, dy: 0, guides: [], near: [0] });
   });
 
+  it('stops at a box it touches, whatever rounding does to the shared edge', () => {
+    const r = align({ x: 261.9417978486842, y: 382.11640430263157, w: 240, h: 130 }, [box(263, 680, 240, 130), box(263, 510, 240, 130)], 6);
+    expect(r.near).toEqual([1]);
+    for (const g of r.guides) expect(g.to - g.from).toBeCloseTo(0);
+  });
+
   it('leaves a box alone when nothing is in reach', () => {
     expect(align(box(20, 300), [box(0, 0)], 6)).toEqual({ dx: 0, dy: 0, guides: [], near: [] });
     expect(align(box(20, 300), [], 6)).toEqual({ dx: 0, dy: 0, guides: [], near: [] });
