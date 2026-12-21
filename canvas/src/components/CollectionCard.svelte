@@ -169,18 +169,18 @@
           <span class="end">
             <button
               class="add"
-              class:placed={there}
-              title={there ? 'On the canvas: show it' : 'Put a copy on the canvas'}
-              aria-label={there ? 'Show it on the canvas' : 'Put a copy on the canvas'}
-              onclick={() => placeItem(node.id, u)}><Icon name={there ? 'check' : 'plus'} size={14} /></button
-            >
-            <button
-              class="add"
               title="More"
               aria-label="More"
               aria-haspopup="menu"
               aria-expanded={menuFor?.uri === u}
               onclick={(e) => (menuFor?.uri === u ? (menuFor = null) : openMenu(u, (e.currentTarget as HTMLElement).closest('li')!))}><Icon name="more" size={14} /></button
+            >
+            <button
+              class="add"
+              class:placed={there}
+              title={there ? 'On the canvas: show it' : 'Put a copy on the canvas'}
+              aria-label={there ? 'Show it on the canvas' : 'Put a copy on the canvas'}
+              onclick={() => placeItem(node.id, u)}><Icon name={there ? 'check' : 'plus'} size={14} /></button
             >
           </span>
         </li>
