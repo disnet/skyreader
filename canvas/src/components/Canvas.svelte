@@ -45,7 +45,7 @@
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
-  import { align, SNAP_PX, type Guide } from '../lib/canvas/align';
+  import { align, landingFrame, SNAP_PX, type Guide } from '../lib/canvas/align';
   import { bendTo, endToward, inside, route } from '../lib/canvas/route';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
@@ -565,8 +565,7 @@
       h: Math.max(...lead.map((n) => n.y + n.h)) - y,
     };
     const held = g.clickedId ? byId.get(g.clickedId) : undefined;
-    const at = held && !isFrame(held) ? toWorld(p.x, p.y) : { x: box.x + box.w / 2, y: box.y + (held ? GROUP_HEADER / 2 : box.h / 2) };
-    const home = frameAtPoint(at, moving)?.id;
+    const home = landingFrame(lead, held, toWorld(p.x, p.y), { x: dx, y: dy }, nodes, moving);
     const from = toWorld(view.insetLeft, 0);
     const to = toWorld(view.width - view.insetRight, view.height);
     const around = nodes.filter(

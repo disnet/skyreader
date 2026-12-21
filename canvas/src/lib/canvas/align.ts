@@ -4,7 +4,7 @@
  * they can be tested without a browser.
  */
 
-import type { Rect } from './model';
+import { frameAt, GROUP_HEADER, isFrame, type CanvasNode, type Rect } from './model';
 
 /** How near, in screen pixels, a card's edge or centre has to come to another's to snap to it. */
 export const SNAP_PX = 6;
@@ -78,4 +78,24 @@ export function align(box: Rect, others: Rect[], reach: number): { dx: number; d
   const dy = nearest(alongY(box), ys, reach);
   const at = { ...box, x: box.x + dx, y: box.y + dy };
   return { dx, dy, guides: [...guidesAlong('x', alongX(at), xs), ...guidesAlong('y', alongY(at), ys)] };
+}
+
+/**
+ * The group a drag would land in once its leading cards move `by`, or
+ * undefined for the open canvas. The same rule as dropping: the pointer for a
+ * held card, the middle of its title for a held group, each card's own middle
+ * for a selection box (the open canvas when those differ).
+ */
+export function landingFrame(
+  lead: CanvasNode[],
+  held: CanvasNode | undefined,
+  pointer: { x: number; y: number },
+  by: { x: number; y: number },
+  nodes: CanvasNode[],
+  moving: Set<string>,
+): string | undefined {
+  if (held && !isFrame(held)) return frameAt(pointer, nodes, moving)?.id;
+  if (held) return frameAt({ x: held.x + by.x + held.w / 2, y: held.y + by.y + Math.min(held.h, GROUP_HEADER) / 2 }, nodes, moving)?.id;
+  const homes = new Set(lead.map((n) => frameAt({ x: n.x + by.x + n.w / 2, y: n.y + by.y + n.h / 2 }, nodes, moving)?.id));
+  return homes.size === 1 ? [...homes][0] : undefined;
 }

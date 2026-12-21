@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { align } from './align';
+import { align, landingFrame } from './align';
+import { group, note, type CanvasNode } from './model';
 
 const box = (x: number, y: number, w = 100, h = 80) => ({ x, y, w, h });
 
@@ -42,5 +43,34 @@ describe('align', () => {
   it('leaves a box alone when nothing is in reach', () => {
     expect(align(box(20, 300), [box(0, 0)], 6)).toEqual({ dx: 0, dy: 0, guides: [] });
     expect(align(box(20, 300), [], 6)).toEqual({ dx: 0, dy: 0, guides: [] });
+  });
+});
+
+describe('landingFrame', () => {
+  const node = (id: string, x: number, y: number, w: number, h: number, frame = false): CanvasNode => ({ id, x, y, w, h, content: frame ? group() : note(id) });
+  const big = node('big', 500, 0, 400, 400, true);
+  const g = node('g', 0, 0, 200, 150, true);
+  const p = node('p', 0, 200, 100, 80);
+  const q = node('q', 900, 200, 100, 80);
+  const nodes = [big, g, p, q];
+  const none = { x: 0, y: 0 };
+  const ids = (...n: CanvasNode[]) => new Set(n.map((x) => x.id));
+
+  it('goes by the pointer for a held card', () => {
+    expect(landingFrame([p], p, { x: 600, y: 100 }, none, nodes, ids(p))).toBe('big');
+    expect(landingFrame([p], p, { x: 450, y: 100 }, { x: 550, y: 0 }, nodes, ids(p))).toBeUndefined();
+  });
+
+  it('goes by a held group\'s own title, whatever else is dragged with it', () => {
+    // The middle of g and q together is over big; g itself isn't, until it moves there.
+    expect(landingFrame([g, q], g, none, none, nodes, ids(g, q))).toBeUndefined();
+    expect(landingFrame([g, q], g, none, { x: 500, y: 0 }, nodes, ids(g, q))).toBe('big');
+  });
+
+  it('goes by each card for a selection box, and by the open canvas when they differ', () => {
+    // p and q sit either side of big, with their shared middle over it.
+    expect(landingFrame([p, q], undefined, none, none, nodes, ids(p, q))).toBeUndefined();
+    expect(landingFrame([p, q], undefined, none, { x: 550, y: 0 }, nodes, ids(p, q))).toBeUndefined();
+    expect(landingFrame([p], undefined, none, { x: 550, y: 0 }, nodes, ids(p))).toBe('big');
   });
 });
