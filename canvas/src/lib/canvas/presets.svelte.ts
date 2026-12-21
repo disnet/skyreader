@@ -6,7 +6,7 @@
 
 import { isFrame, isRef, LINK, type CanvasNode, type CardPreset } from './model';
 import { resolved, type View } from './resolve.svelte';
-import { applyLayout, board, findNode } from './store.svelte';
+import { applyLayout, findNode } from './store.svelte';
 
 /** The kinds of card a preset changes: a link, or what a record resolves to (frames excluded). */
 export type PresetKind = 'link' | Exclude<View['type'], 'collection' | 'popfeedList'>;
@@ -63,6 +63,3 @@ export function applyPreset(ids: string[], preset: CardPreset) {
   }
   applyLayout(plan);
 }
-
-/** The selected cards a preset would change. */
-export const presettable = () => board.selected.map((id) => findNode(id)).filter((n): n is CanvasNode => !!n && !!presetKind(n));

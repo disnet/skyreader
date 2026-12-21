@@ -269,8 +269,6 @@ export function markRead(ids: string[]) {
   publish();
 }
 
-export const markAllRead = () => markRead(notifications.items.filter((m) => !m.read).map((m) => m.id));
-
 const frame = () => new Promise<void>((go) => requestAnimationFrame(() => go()));
 
 /**
