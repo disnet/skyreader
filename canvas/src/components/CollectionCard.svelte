@@ -14,7 +14,7 @@
   import { DRAG_TYPE, type Payload } from '../lib/canvas/insert';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { board } from '../lib/canvas/store.svelte';
-  import { busy, collectionMembers, isSembleCollection, isYours, membersLoading, placeItem, refreshCollection, removeFromCollection } from '../lib/canvas/collections.svelte';
+  import { isBusy, collectionMembers, isSembleCollection, isYours, membersLoading, placeItem, refreshCollection, removeFromCollection } from '../lib/canvas/collections.svelte';
   import { sameRecord } from '../lib/sources/sembleCollections';
 
   let { node, name, description }: { node: CanvasNode; name: string; description?: string } = $props();
@@ -24,7 +24,7 @@
   const yours = $derived(isYours(uri));
   const list = $derived(collectionMembers(uri));
   const loading = $derived(membersLoading(uri));
-  const changing = $derived(busy.has(uri));
+  const changing = $derived(isBusy(uri));
 
   let owner = $state<string | null>(null);
   $effect(() => {
@@ -49,13 +49,15 @@
   const isPlaced = (u: string) => placed.some((p) => sameRecord(p, u));
 
   type Row = { title: string; sub?: string; href?: string; thumb?: string };
+  /** Only web addresses become links or pictures: anyone writes these records. */
+  const web = (u: string | undefined) => (u && /^https?:\/\//i.test(u) ? u : undefined);
   function row(u: string): Row {
     const r = resolved(u);
     if (r.state === 'loading') return { title: 'Loading…' };
     if (r.state === 'error') return { title: 'Couldn’t read this card', sub: r.message };
     const v = r.view;
-    if (v.type === 'card') return v.card.kind === 'note' ? { title: v.card.text || 'Note', sub: 'Semble note' } : { title: v.card.title, sub: v.card.site, href: v.card.url, thumb: v.card.image };
-    if (v.type === 'popfeed') return { title: v.work.title, sub: [v.work.year, v.work.type].filter(Boolean).join(' · ') || undefined, href: v.work.href, thumb: v.work.poster };
+    if (v.type === 'card') return v.card.kind === 'note' ? { title: v.card.text || 'Note', sub: 'Semble note' } : { title: v.card.title, sub: v.card.site, href: web(v.card.url), thumb: web(v.card.image) };
+    if (v.type === 'popfeed') return { title: v.work.title, sub: [v.work.year, v.work.type].filter(Boolean).join(' · ') || undefined, href: web(v.work.href), thumb: web(v.work.poster) };
     return { title: v.type };
   }
 

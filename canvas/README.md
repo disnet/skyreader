@@ -101,7 +101,7 @@ Making your first highlight or note asks, the first time, for `space:app.skyread
 
 Making your first highlight public asks for `repo:at.margin.note`, so Canvas can write and delete Margin notes in your public repo, only ever for copies of highlights you make public.
 
-Changing one of your Semble collections asks, the first time, for `repo:network.cosmik.collectionLink` and `repo:network.cosmik.card`: the links that put a card in a collection, and your own card of a page when you add one you have none of. Semble collections are public, so these are public records, written only when you add to or take out of a collection.
+Changing one of your Semble collections asks, the first time, for `repo:network.cosmik.collectionLink` and `repo:network.cosmik.card?action=create&action=delete`: the links that put a card in a collection, and your own card of a page when you add one you have none of. Semble collections are public, so these are public records, written only when you add to or take out of a collection.
 
 A session signed in before sign-in asked for Skyreader gets a Connect button in the Skyreader tab, which asks for the same grants. Bluesky and Semble data is public, so reading it needs nothing.
 

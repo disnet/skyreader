@@ -58,7 +58,7 @@ export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
  * card itself when what you add isn't one of your Semble cards yet (as Semble
  * does). Asked for the first time you add to or remove from a collection.
  */
-export const SEMBLE_COLLECTION_SCOPES = [`repo:${SEMBLE_COLLECTION_LINK}`, `repo:${SEMBLE_CARD}`];
+export const SEMBLE_COLLECTION_SCOPES = [`repo:${SEMBLE_COLLECTION_LINK}`, `repo:${SEMBLE_CARD}?action=create&action=delete`];
 
 /**
  * Shared canvases: a member space per canvas. Any authority, because you write

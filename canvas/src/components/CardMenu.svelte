@@ -3,7 +3,7 @@
   import { ATTACHED_MAX, openNotes, CANVAS_REF, GROUP, isCollectionRef, isFrame, NOTE, withMembers, type CanvasNode, type NodeColor } from '../lib/canvas/model';
   import {
     addToCollection,
-    busy,
+    isBusy,
     collectable,
     collectionMembers,
     copyAsGroup,
@@ -438,7 +438,7 @@
                   aria-checked={holds}
                   class="menu-item"
                   title={holds ? `In “${c.name}”: take it out` : `Put it in “${c.name}”`}
-                  disabled={busy.has(c.uri)}
+                  disabled={isBusy(c.uri)}
                   onclick={run(() => (holds ? removeFromCollection(c.uri, cardUris) : addToCollection(c.uri, id)))}
                 >
                   <span class="check">{#if holds}<Icon name="check" size={14} />{/if}</span><span class="grow name">{c.name}</span>

@@ -51,13 +51,33 @@ const clip = (s: string | undefined, max: number) => {
   return t.length > max ? t.slice(0, max - 1) + '…' : t;
 };
 
+/**
+ * A description as plain, short text: a save's can be its article's own HTML,
+ * and a card is public, so no more than an excerpt goes (as the backend's
+ * publicExcerpt does for Semble).
+ */
+export function plainExcerpt(text: string | undefined, max = 300): string | undefined {
+  if (!text) return undefined;
+  const plain = text
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clip(plain, max);
+}
+
 const webUrl = (s: string | undefined) => (s && /^https?:\/\//i.test(s) ? s : undefined);
 
 /** A new URL card in your library, of the page, naming the card it was taken from if it's someone else's. */
 export function cardRecord(page: PageInfo, now: string, original?: StrongRef) {
   const metadata: Record<string, string> = { $type: `${SEMBLE_CARD}#urlMetadata`, retrievedAt: now };
   const title = clip(page.title, 300);
-  const description = clip(page.description, 1000);
+  const description = plainExcerpt(page.description);
   const siteName = clip(page.siteName, 100);
   const imageUrl = webUrl(page.imageUrl);
   if (title) metadata.title = title;

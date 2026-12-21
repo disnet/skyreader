@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardRecord, collectionsHolding, inRepo, linkRecord, linksToRemove, sameRecord, yourCardFor, yourCardsOf } from './sembleCollections';
+import { cardRecord, plainExcerpt, collectionsHolding, inRepo, linkRecord, linksToRemove, sameRecord, yourCardFor, yourCardsOf } from './sembleCollections';
 import type { CardSummary, CollectionSummary } from './semble';
 
 const me = { did: 'did:plc:me', handle: 'me.test' };
@@ -95,5 +95,13 @@ describe('records Semble reads', () => {
       { uri: 'l4', value: { collection: { uri: col } } },
     ];
     expect(linksToRemove(links, 'at://me.test/network.cosmik.collection/x', ['at://did:plc:me/network.cosmik.card/1']).map((l) => l.uri)).toEqual(['l1']);
+  });
+});
+
+describe('a public description', () => {
+  it('is plain text, short', () => {
+    expect(plainExcerpt('<p>Hello &amp; <a href="x">world</a></p>\n\n  again')).toBe('Hello & world again');
+    expect(plainExcerpt('x'.repeat(400))!.length).toBe(300);
+    expect(plainExcerpt('<p> </p>')).toBeUndefined();
   });
 });

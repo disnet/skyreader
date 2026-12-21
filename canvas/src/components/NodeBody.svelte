@@ -14,6 +14,7 @@
   import PopfeedBody from './PopfeedBody.svelte';
   import CollectionCard from './CollectionCard.svelte';
   import CollectionChips from './CollectionChips.svelte';
+  import { collectionsOf, nameMigratedGroup } from '../lib/canvas/collections.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
   import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText, type View } from '../lib/canvas/resolve.svelte';
@@ -41,6 +42,15 @@
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
 
+  // A group that was once a collection's frame takes the collection's name once it's read.
+  const wasCollection = $derived(node.content.$type === GROUP && !node.content.label && node.fromCollection ? resolved(node.fromCollection) : null);
+  $effect(() => {
+    const w = wasCollection;
+    if (w?.state !== 'ok') return;
+    const name = w.view.type === 'collection' ? w.view.name : w.view.type === 'popfeedList' ? w.view.list.name : '';
+    if (name) nameMigratedGroup(node.id, name);
+  });
+
   /** How much the card shows (presets.svelte.ts): small is a title line, medium adds the summary. */
   const preset = $derived(node.preset ?? 'large');
   const large = $derived(preset === 'large');
@@ -59,10 +69,17 @@
         };
       case 'profile':
         return { thumb: v.profile.avatar, shape: 'round', title: v.profile.displayName || v.profile.handle, href: v.profile.url, sub: `@${v.profile.handle}` };
-      case 'card':
+      case 'card': {
+        // No room for chips on a title line: the collections it's in go in its second line.
+        const inside = collectionsOf(node).flatMap((u) => {
+          const c = resolved(u);
+          return c.state === 'ok' && c.view.type === 'collection' ? [c.view.name] : [];
+        });
+        const held = inside.length ? `in ${inside[0]}${inside.length > 1 ? ` +${inside.length - 1}` : ''}` : '';
         return v.card.kind === 'note'
-          ? { title: v.card.text || v.card.title, sub: 'Semble note' }
-          : { thumb: v.card.image, title: v.card.title, href: v.card.url, sub: v.card.site };
+          ? { title: v.card.text || v.card.title, sub: ['Semble note', held].filter(Boolean).join(' · ') }
+          : { thumb: v.card.image, title: v.card.title, href: v.card.url, sub: [v.card.site, held].filter(Boolean).join(' · ') || undefined };
+      }
       case 'save':
         return {
           thumb: v.save.image,
@@ -446,9 +463,7 @@
         onpointerdown={(e) => e.stopPropagation()}
       />
     {:else}
-      {@const was = !node.content.label && node.fromCollection ? resolved(node.fromCollection) : null}
-      {@const wasName = was?.state === 'ok' && was.view.type === 'collection' ? was.view.name : was?.state === 'ok' && was.view.type === 'popfeedList' ? was.view.list.name : ''}
-      <strong class:placeholder={!node.content.label && !wasName}>{node.content.label || wasName || 'Untitled group'}</strong>
+      <strong class:placeholder={!node.content.label}>{node.content.label || 'Untitled group'}</strong>
     {/if}
   </div>
 {:else if node.content.$type === CANVAS_REF}

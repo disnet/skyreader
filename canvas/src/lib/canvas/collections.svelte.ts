@@ -31,7 +31,7 @@ import {
   type StrongRef,
 } from '../sources/sembleCollections';
 import { cardFor, collectionGroup, freeSpot } from './insert';
-import { gridLayout, isRef, LINK, recordRef, RECORD_REF, SPACE_RECORD_REF, type CanvasNode, type NodeContent } from './model';
+import { GROUP, gridLayout, isRef, LINK, recordRef, RECORD_REF, SPACE_RECORD_REF, type CanvasNode, type NodeContent } from './model';
 import { peekLink, resolved, seed } from './resolve.svelte';
 import { addNodes, board, findNode, updateNode } from './store.svelte';
 import { focusOn } from './view.svelte';
@@ -135,7 +135,6 @@ export function refreshCollection(uri: string) {
     return;
   }
   owners.delete(ownerKey(at.repo, at.collection));
-  chips.clear();
 }
 
 export function membersLoading(uri: string): boolean {
@@ -177,6 +176,18 @@ export function placeItem(hostId: string, uri: string) {
 
 /** Show a collection's own card: the one on the canvas, or a new one beside the card asking. */
 export const placeCollection = placeItem;
+
+/**
+ * Give a group that was once a collection's frame (migrateCollectionFrames)
+ * the collection's name, once it's known, so the name is stored with the next
+ * save. Not an edit of yours: nothing to undo, and nothing saved by itself.
+ */
+export function nameMigratedGroup(id: string, name: string) {
+  const n = findNode(id);
+  if (!n || n.content.$type !== GROUP || n.content.label || !n.fromCollection) return;
+  n.content = collectionGroup(name);
+  delete n.fromCollection;
+}
 
 /** Lay a collection's cards out beside it as a plain group: a copy, which you're free to rearrange. */
 export function copyAsGroup(hostId: string) {
@@ -270,6 +281,27 @@ function othersCollections(cardUri: string): string[] {
   return [];
 }
 
+/** Requests to the public indexes in flight at once, across every card: a canvas of many cards mustn't set off a burst. */
+const indexSlots = { active: 0, waiting: [] as (() => void)[] };
+async function slot<T>(work: () => Promise<T>): Promise<T> {
+  if (indexSlots.active >= 6) await new Promise<void>((go) => indexSlots.waiting.push(go));
+  indexSlots.active++;
+  try {
+    return await work();
+  } finally {
+    indexSlots.active--;
+    indexSlots.waiting.shift()?.();
+  }
+}
+const slotted = ((input: RequestInfo | URL, init?: RequestInit) => slot(() => fetch(input, init))) as typeof fetch;
+
+/**
+ * The collections whose links name this card, as Semble writes them: the card
+ * in the collector's own library (`card`), or, when someone collected a copy of
+ * it, the card it was copied from (`originalCard`). Only a link written by the
+ * collection's owner counts: anyone can write a link, but Semble honours only
+ * the owner's (and collaborators', which this leaves out).
+ */
 function lookUp(cardUri: string) {
   chips.set(cardUri, { state: 'loading' });
   void (async () => {
@@ -277,13 +309,19 @@ function lookUp(cardUri: string) {
       const at = parseAtUri(cardUri);
       const did = at && !at.repo.startsWith('did:') ? await resolveHandle(at.repo) : at?.repo;
       const subject = at && did ? `at://${did}/${at.collection}/${at.rkey}` : cardUri;
-      const links = await backlinks(fetch, subject, `${SEMBLE_COLLECTION_LINK}:card.uri`, MAX_LINKS);
+      const [direct, copied] = await Promise.all([
+        backlinks(slotted, subject, `${SEMBLE_COLLECTION_LINK}:card.uri`, MAX_LINKS),
+        backlinks(slotted, subject, `${SEMBLE_COLLECTION_LINK}:originalCard.uri`, MAX_LINKS).catch(() => [] as string[]),
+      ]);
+      const links = [...new Set([...direct, ...copied])].slice(0, MAX_LINKS);
       const found = await Promise.all(
         links.map(async (l) => {
           try {
-            const v = await getRecord<SembleLinkValue>(fetch, l);
+            const v = await getRecord<SembleLinkValue>(slotted, l);
             const c = v.collection?.uri;
-            return c && parseAtUri(c)?.collection === SEMBLE_COLLECTION ? c : null;
+            const owner = c ? parseAtUri(c) : null;
+            if (!owner || owner.collection !== SEMBLE_COLLECTION) return null;
+            return owner.repo === parseAtUri(l)?.repo ? c! : null;
           } catch {
             return null;
           }
@@ -319,13 +357,19 @@ export function collectionsOf(n: CanvasNode): string[] {
 
 // --- changing your collections ------------------------------------------------------
 
-/** Collections with a change under way, so a second click can't race the first. */
-export const busy = new SvelteMap<string, true>();
+/** A collection's key for `busy`: its kind and record key (only your own are changed, so the repo is yours). */
+const busyKey = (uri: string) => {
+  const at = parseAtUri(uri);
+  return at ? `${at.collection}/${at.rkey}` : uri;
+};
+/** Collections with a change under way or waiting, for their spinners and to keep their buttons still. */
+const busy = new SvelteMap<string, number>();
+export const isBusy = (uri: string) => (busy.get(busyKey(uri)) ?? 0) > 0;
 
 function needsGrant(): boolean {
   const s = auth.current;
   if (s.status !== 'signedIn' || s.collections) return false;
-  notify('Canvas needs your permission to change your Semble collections.', { label: 'Allow', run: () => void connectCollections() });
+  notify('Canvas needs your permission to change your Semble collections. Try again once it has it.', { label: 'Allow', run: () => void connectCollections() });
   return true;
 }
 
@@ -343,24 +387,48 @@ function yourCollection(lib: { collections: CollectionSummary[] }, uri: string):
 
 const rkeyOf = (uri: string) => parseAtUri(uri)!.rkey;
 
-async function run(collectionUri: string, work: () => Promise<void>) {
-  if (busy.has(collectionUri)) return;
-  busy.set(collectionUri, true);
-  try {
-    await work();
-  } catch (err) {
-    notify(`Couldn’t change the collection: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    busy.delete(collectionUri);
-  }
+/**
+ * Every change to your collections runs one at a time, in order, Undo
+ * included: two quick adds of the same page can't each make a card of it,
+ * and an Undo waits for the change before it rather than being dropped.
+ */
+let queue: Promise<void> = Promise.resolve();
+function run(collectionUri: string, work: () => Promise<void>): Promise<void> {
+  const key = busyKey(collectionUri);
+  busy.set(key, (busy.get(key) ?? 0) + 1);
+  const next = queue.then(async () => {
+    try {
+      await work();
+    } catch (err) {
+      notify(`Couldn’t change the collection: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      const left = (busy.get(key) ?? 1) - 1;
+      if (left > 0) busy.set(key, left);
+      else busy.delete(key);
+    }
+  });
+  queue = next;
+  return next;
 }
 
-/** Your card for a page, made if you have none: Semble collects only cards in your own library. */
-async function cardToCollect(what: { cardUri?: string; page?: PageInfo }): Promise<{ card: StrongRef; made: boolean }> {
+const deleteRecord = (m: { session: Parameters<typeof xrpcPost>[0]; did: string }, collection: string, uri: string) =>
+  xrpcPost(m.session, 'com.atproto.repo.deleteRecord', { repo: m.did, collection, rkey: rkeyOf(uri) });
+
+/**
+ * Your card for a page, made if you have none: Semble collects only cards in
+ * your own library. `original` is the card yours copies, when it's someone else's.
+ */
+async function cardToCollect(what: { cardUri?: string; page?: PageInfo }): Promise<{ card: StrongRef; made: boolean; original?: StrongRef }> {
   const m = requireSession();
   const lib = await yourLibrary();
   const have = yourCardFor(lib.cards, { cardUri: what.cardUri, url: what.page?.url }, m);
   if (have) return { card: { uri: have.uri, cid: have.cid }, made: false };
+  if (what.cardUri && inRepo(what.cardUri, m)) {
+    // Yours, but made since your library was read: collect it as it is.
+    const rec = await getPublicRecord<SembleCardValue>(what.cardUri);
+    lib.cards.set(rec.uri, summarizeCard(rec));
+    return { card: { uri: rec.uri, cid: rec.cid }, made: false };
+  }
   let page = what.page;
   let original: StrongRef | undefined;
   if (what.cardUri) {
@@ -368,35 +436,47 @@ async function cardToCollect(what: { cardUri?: string; page?: PageInfo }): Promi
     const theirs = await getPublicRecord<SembleCardValue>(what.cardUri);
     original = { uri: theirs.uri, cid: theirs.cid };
     const s = summarizeCard(theirs);
-    if (s.kind === 'url' && s.url) page = { url: s.url, title: s.title, description: s.description, siteName: s.site, imageUrl: s.image };
+    page = s.kind === 'url' && s.url ? { url: s.url, title: s.title, description: s.description, siteName: s.site, imageUrl: s.image } : undefined;
   }
-  if (!page?.url) throw new Error('Semble collects web pages; this card has no address');
+  if (!page?.url || !/^https?:\/\//i.test(page.url)) throw new Error('Semble collects web pages; this card has no web address');
   const now = new Date().toISOString();
   const record = cardRecord(page, now, original);
   const res = await xrpcPost<{ uri: string; cid: string }>(m.session, 'com.atproto.repo.createRecord', { repo: m.did, collection: SEMBLE_CARD, record });
   const summary = summarizeCard({ uri: res.uri, cid: res.cid, value: record as SembleCardValue });
   lib.cards.set(res.uri, summary);
   seed(res.uri, { type: 'card', card: summary });
-  return { card: { uri: res.uri, cid: res.cid }, made: true };
+  return { card: { uri: res.uri, cid: res.cid }, made: true, original };
 }
 
 /** Put a card's page in one of your collections. */
 export function addToCollection(collectionUri: string, nodeId: string): Promise<void> {
   if (needsGrant()) return Promise.resolve();
+  // What it is now, before the queue: the card may be gone or changed by the time its turn comes.
+  const what = collectable(findNode(nodeId));
   return run(collectionUri, async () => {
-    const what = collectable(findNode(nodeId));
     if (!what) throw new Error('Semble can’t collect this card');
     const m = requireSession();
     const lib = await yourLibrary();
     const col = yourCollection(lib, collectionUri);
-    const { card, made } = await cardToCollect(what);
-    if (col.cardUris.some((u) => sameRecord(u, card.uri))) return;
+    const already = yourCardsOf(lib.cards, { cardUri: what.cardUri, url: what.page?.url }, m);
+    if (col.cardUris.some((u) => already.some((y) => sameRecord(u, y)))) return;
+    const { card, made, original } = await cardToCollect(what);
     const now = new Date().toISOString();
-    const res = await xrpcPost<{ uri: string }>(m.session, 'com.atproto.repo.createRecord', {
-      repo: m.did,
-      collection: SEMBLE_COLLECTION_LINK,
-      record: linkRecord(col, card, m.did, now),
-    });
+    let res: { uri: string };
+    try {
+      res = await xrpcPost<{ uri: string }>(m.session, 'com.atproto.repo.createRecord', {
+        repo: m.did,
+        collection: SEMBLE_COLLECTION_LINK,
+        record: linkRecord(col, card, m.did, now, original),
+      });
+    } catch (err) {
+      // Don't leave a card made only for this behind in your public library.
+      if (made) {
+        await deleteRecord(m, SEMBLE_CARD, card.uri).catch(() => {});
+        lib.cards.delete(card.uri);
+      }
+      throw err;
+    }
     col.cardUris.push(card.uri);
     notify(`Added to ${col.name}`, { label: 'Undo', run: () => void undoAdd(col.uri, res.uri, card.uri, made) });
   });
@@ -405,14 +485,15 @@ export function addToCollection(collectionUri: string, nodeId: string): Promise<
 function undoAdd(collectionUri: string, linkUri: string, cardUri: string, made: boolean) {
   return run(collectionUri, async () => {
     const m = requireSession();
-    await xrpcPost(m.session, 'com.atproto.repo.deleteRecord', { repo: m.did, collection: SEMBLE_COLLECTION_LINK, rkey: rkeyOf(linkUri) });
+    await deleteRecord(m, SEMBLE_COLLECTION_LINK, linkUri);
     const lib = await yourLibrary();
-    if (made) {
-      await xrpcPost(m.session, 'com.atproto.repo.deleteRecord', { repo: m.did, collection: SEMBLE_CARD, rkey: rkeyOf(cardUri) });
-      lib.cards.delete(cardUri);
-    }
     const col = yourCollection(lib, collectionUri);
     col.cardUris = col.cardUris.filter((u) => !sameRecord(u, cardUri));
+    // The card made for it goes too, unless another collection has taken it since.
+    if (made && !lib.collections.some((c) => c.cardUris.some((u) => sameRecord(u, cardUri)))) {
+      await deleteRecord(m, SEMBLE_CARD, cardUri);
+      lib.cards.delete(cardUri);
+    }
     notify('Undone');
   });
 }
@@ -427,13 +508,13 @@ export function removeFromCollection(collectionUri: string, cardUris: string[]):
     const m = requireSession();
     const lib = await yourLibrary();
     const col = yourCollection(lib, collectionUri);
+    const leaving = col.cardUris.filter((u) => cardUris.some((c) => sameRecord(u, c)));
+    if (!leaving.length) return;
     const mine = await listPublicRecords<SembleLinkValue>(m.did, SEMBLE_COLLECTION_LINK);
-    const gone = linksToRemove(mine, col.uri, cardUris);
-    for (const l of gone) {
-      await xrpcPost(m.session, 'com.atproto.repo.deleteRecord', { repo: m.did, collection: SEMBLE_COLLECTION_LINK, rkey: rkeyOf(l.uri) });
-    }
-    const before = col.cardUris;
-    col.cardUris = col.cardUris.filter((u) => !cardUris.some((c) => sameRecord(u, c)));
+    const gone = linksToRemove(mine, col.uri, leaving);
+    if (!gone.length) throw new Error('none of your links puts it there (someone you collect with may have added it)');
+    for (const l of gone) await deleteRecord(m, SEMBLE_COLLECTION_LINK, l.uri);
+    col.cardUris = col.cardUris.filter((u) => !leaving.includes(u));
     notify(`Removed from ${col.name}`, {
       label: 'Undo',
       run: () =>
@@ -442,7 +523,7 @@ export function removeFromCollection(collectionUri: string, cardUris: string[]):
             await xrpcPost(m.session, 'com.atproto.repo.putRecord', { repo: m.did, collection: SEMBLE_COLLECTION_LINK, rkey: rkeyOf(l.uri), record: l.value });
           }
           const now = yourCollection(await yourLibrary(), collectionUri);
-          now.cardUris = [...new Set([...now.cardUris, ...before.filter((u) => cardUris.some((c) => sameRecord(u, c)))])];
+          now.cardUris = [...new Set([...now.cardUris, ...leaving])];
           notify('Undone');
         }),
     });
