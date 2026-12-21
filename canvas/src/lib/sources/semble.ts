@@ -5,7 +5,6 @@
  */
 
 import { listPublicRecords, type PublicRecord } from '../atproto/identity';
-import { parseAtUri } from '../atproto/uri';
 import { SEMBLE_CARD, SEMBLE_COLLECTION, SEMBLE_COLLECTION_LINK } from '../nsid';
 import { urlKey } from './sameUrl';
 
@@ -159,12 +158,4 @@ export async function loadSembleLibrary(did: string): Promise<SembleLibrary> {
   }));
   const loose = [...cards.keys()].filter((u) => !linked.has(u));
   return { collections, cards, loose, copies: copiesByUrl(cards.values()) };
-}
-
-/** A collection's card URIs, read from the collection owner's repo (links can be by collaborators too, but v1 reads the owner's). */
-export async function collectionCardUris(collectionUri: string): Promise<string[]> {
-  const p = parseAtUri(collectionUri);
-  if (!p) return [];
-  const links = await listPublicRecords<SembleLinkValue>(p.repo, SEMBLE_COLLECTION_LINK);
-  return links.filter((l) => l.value.collection?.uri === collectionUri).map((l) => l.value.card!.uri);
 }
