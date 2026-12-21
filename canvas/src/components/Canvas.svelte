@@ -45,6 +45,7 @@
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
+  import { align, SNAP_PX, type Guide } from '../lib/canvas/align';
   import { bendTo, endToward, inside, route } from '../lib/canvas/route';
   import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
@@ -109,6 +110,10 @@
         startY: number;
         lastX: number;
         lastY: number;
+        /** How far the cards now sit from where the pointer alone would put them, having snapped into line. */
+        snapX: number;
+        snapY: number;
+        guides: Guide[];
         moved: boolean;
         /** The node grabbed, or null when the selection box was. */
         clickedId: string | null;
@@ -340,7 +345,7 @@
       gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: e.button, insert: insert && e.pointerType === 'touch' && !e.shiftKey && !spaceDown };
     } else if (box && w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h) {
       // Inside the selection box: drag the selection.
-      gesture = { kind: 'move', ids: dragGroup(board.selected), startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, moved: false, clickedId: null, additive: true };
+      gesture = { kind: 'move', ids: dragGroup(board.selected), startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, snapX: 0, snapY: 0, guides: [], moved: false, clickedId: null, additive: true };
     } else {
       gesture = { kind: 'marquee', x0: w.x, y0: w.y, x1: w.x, y1: w.y, insert };
     }
@@ -420,6 +425,9 @@
       startY: p.y,
       lastX: p.x,
       lastY: p.y,
+      snapX: 0,
+      snapY: 0,
+      guides: [],
       moved: false,
       clickedId: n.id,
       additive,
@@ -538,6 +546,35 @@
     return toWorld(p.x, p.y);
   }
 
+  /**
+   * Line the dragged cards up with the ones around where the pointer alone
+   * would put them: cards on screen in the group they'd land in, or on the
+   * open canvas. `dx`, `dy` is how far they are from there now.
+   */
+  function snapDrag(g: { ids: string[]; clickedId: string | null }, p: { x: number; y: number }, dx: number, dy: number) {
+    const moving = new Set(g.ids);
+    // Cards carried by a dragged group go along; only what leads the drag lines up.
+    const lead = nodes.filter((n) => moving.has(n.id) && !(n.parent && moving.has(n.parent)));
+    if (!lead.length) return { dx: 0, dy: 0, guides: [] };
+    const x = Math.min(...lead.map((n) => n.x));
+    const y = Math.min(...lead.map((n) => n.y));
+    const box = {
+      x: x + dx,
+      y: y + dy,
+      w: Math.max(...lead.map((n) => n.x + n.w)) - x,
+      h: Math.max(...lead.map((n) => n.y + n.h)) - y,
+    };
+    const held = g.clickedId ? byId.get(g.clickedId) : undefined;
+    const at = held && !isFrame(held) ? toWorld(p.x, p.y) : { x: box.x + box.w / 2, y: box.y + (held ? GROUP_HEADER / 2 : box.h / 2) };
+    const home = frameAtPoint(at, moving)?.id;
+    const from = toWorld(view.insetLeft, 0);
+    const to = toWorld(view.width - view.insetRight, view.height);
+    const around = nodes.filter(
+      (n) => !moving.has(n.id) && n.parent === home && n.x < to.x && n.x + n.w > from.x && n.y < to.y && n.y + n.h > from.y,
+    );
+    return align(box, around, SNAP_PX / view.zoom);
+  }
+
   function onMove(e: PointerEvent) {
     const g = gesture;
     if (!g) return;
@@ -555,9 +592,15 @@
       // A click that wobbles a pixel or two isn't a drag.
       if (!g.moved && Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) <= 3) return;
       g.moved = true;
-      const dx = (p.x - g.lastX) / view.zoom;
-      const dy = (p.y - g.lastY) / view.zoom;
-      if (dx || dy) moveNodes(g.ids, dx, dy);
+      // From where the cards are, lined up or not, to where the pointer alone would put them.
+      const dx = (p.x - g.lastX) / view.zoom - g.snapX;
+      const dy = (p.y - g.lastY) / view.zoom - g.snapY;
+      // Holding Ctrl or ⌘ places them freely.
+      const snap = e.ctrlKey || e.metaKey ? { dx: 0, dy: 0, guides: [] } : snapDrag(g, p, dx, dy);
+      if (dx + snap.dx || dy + snap.dy) moveNodes(g.ids, dx + snap.dx, dy + snap.dy);
+      g.snapX = snap.dx;
+      g.snapY = snap.dy;
+      g.guides = snap.guides;
       g.lastX = p.x;
       g.lastY = p.y;
       const at = dropPoint(g.clickedId, p);
@@ -1168,6 +1211,18 @@
       </div>
     {/each}
 
+    {#if gesture?.kind === 'move'}
+      {#each gesture.guides as l (`${l.axis}${l.at}`)}
+        <div
+          class="guide"
+          style:left="{l.axis === 'x' ? l.at : l.from}px"
+          style:top="{l.axis === 'x' ? l.from : l.at}px"
+          style:width="{l.axis === 'x' ? 1 / view.zoom : l.to - l.from}px"
+          style:height="{l.axis === 'x' ? l.to - l.from : 1 / view.zoom}px"
+        ></div>
+      {/each}
+    {/if}
+
     {#if gesture?.kind === 'marquee'}
       <div
         class="marquee"
@@ -1748,6 +1803,13 @@
   /* The open one stays out while its panel shows. */
   .handle.backlinks.on {
     opacity: 1;
+  }
+  /* Where a dragged card lines up with others; a pixel wide at any zoom. */
+  .guide {
+    position: absolute;
+    z-index: 3;
+    background: var(--accent);
+    pointer-events: none;
   }
   .marquee {
     position: absolute;
