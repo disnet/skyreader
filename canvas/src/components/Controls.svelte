@@ -6,6 +6,7 @@
   import { fitTo, flyTo, view, zoomBy } from '../lib/canvas/view.svelte';
   import { pdfSpace, spaceFit } from '../lib/pdf/pdf.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { dismissNotice, notice } from '../lib/notice.svelte';
 
   // Clicking these shouldn't take focus from the canvas, whose keys act on the selection.
   function keepFocus(e: MouseEvent) {
@@ -31,6 +32,22 @@
   <!-- Centred on the open canvas, clear of the library and outline panels. -->
   <div class="island link-status" style:left="calc(50% + {(view.insetLeft - view.insetRight) / 2}px)" class:bad={!!ui.linkError && ui.linksPending === 0} role="status">
     {ui.linksPending > 0 ? 'Adding link…' : `Couldn’t add it: ${ui.linkError}`}
+  </div>
+{/if}
+
+{#if !pdfSpace.current && notice.current && !(ui.linksPending > 0 || ui.linkError)}
+  <div class="island link-status notice" style:left="calc(50% + {(view.insetLeft - view.insetRight) / 2}px)" role="status" onpointerdown={(e) => e.stopPropagation()}>
+    <span class="text">{notice.current?.text}</span>
+    {#if notice.current?.action}
+      <button
+        class="notice-act"
+        onclick={() => {
+          const act = notice.current?.action;
+          dismissNotice();
+          act?.run();
+        }}>{notice.current.action.label}</button
+      >
+    {/if}
   </div>
 {/if}
 
@@ -92,6 +109,29 @@
     font-size: 13px;
     color: var(--ink-soft);
     white-space: nowrap;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-right: 8px;
+  }
+  .notice .text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .notice-act {
+    border: 0;
+    background: none;
+    padding: 2px 6px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+    border-radius: 6px;
+  }
+  .notice-act:hover {
+    background: var(--hover);
   }
   .link-status.bad {
     color: var(--danger);

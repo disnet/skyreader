@@ -38,6 +38,11 @@ export interface CanvasNode {
   preset?: CardPreset;
   /** The member whose layer it's in, when that isn't you (a shared canvas; record.ts). */
   by?: string;
+  /**
+   * A group that was once a Semble collection's frame (migrateCollectionFrames):
+   * the collection's address, so an unnamed one can show its name. Never stored.
+   */
+  fromCollection?: string;
 }
 
 /** A note clipped to a card: it has no place of its own and goes wherever the card does. */
@@ -251,12 +256,32 @@ export interface Rect {
   h: number;
 }
 
-/** Groups and Semble collections: drawn behind other nodes, and carrying their members when dragged. */
+/** Groups: drawn behind other nodes, and carrying their members when dragged. */
 export function isFrame(n: CanvasNode): boolean {
-  if (n.content.$type === GROUP) return true;
-  if (n.content.$type !== RECORD_REF) return false;
-  const collection = parseAtUri(n.content.uri)?.collection;
+  return n.content.$type === GROUP;
+}
+
+/** A Semble collection or Popfeed list: a card that lists what's in it, read live. */
+export function isCollectionRef(content: NodeContent): content is Extract<NodeContent, { $type: typeof RECORD_REF }> {
+  if (content.$type !== RECORD_REF) return false;
+  const collection = parseAtUri(content.uri)?.collection;
   return collection === SEMBLE_COLLECTION || collection === POPFEED_LIST;
+}
+
+/**
+ * Canvases from before collections were cards kept a collection as a frame
+ * holding copies of its cards. Such a frame (one something still belongs to)
+ * becomes a plain group of them, as a collection dropped then would be now,
+ * remembering the collection so an unnamed one can show its name. Changes
+ * `nodes` in place.
+ */
+export function migrateCollectionFrames(nodes: CanvasNode[]) {
+  const holding = new Set(nodes.flatMap((n) => (n.parent ? [n.parent] : [])));
+  for (const n of nodes) {
+    if (!holding.has(n.id) || !isCollectionRef(n.content)) continue;
+    n.fromCollection = n.content.uri;
+    n.content = { $type: GROUP };
+  }
 }
 
 /** These nodes and everything that belongs to them, however deeply. */

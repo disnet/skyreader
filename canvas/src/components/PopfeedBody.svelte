@@ -1,12 +1,12 @@
 <script lang="ts">
   import KindTag from './KindTag.svelte';
   import { relativeTime } from '../lib/time';
-  import { stars, type PopfeedListSummary, type PopfeedWork } from '../lib/sources/popfeed';
+  import { stars, type PopfeedWork } from '../lib/sources/popfeed';
 
   import type { CardPreset } from '../lib/canvas/model';
   import CompactCard from './CompactCard.svelte';
 
-  let { work, list, preset = 'large' }: { work?: PopfeedWork; list?: PopfeedListSummary; preset?: CardPreset } = $props();
+  let { work, preset = 'large' }: { work?: PopfeedWork; preset?: CardPreset } = $props();
 
   /** Spoilers stay hidden until asked for, per card. */
   let showSpoilers = $state(false);
@@ -17,13 +17,7 @@
   const stop = (e: Event) => e.stopPropagation();
 </script>
 
-{#if list}
-  <!-- The description is a tooltip: a second line would run under the list's cards. -->
-  <div class="frame-title" title={list.description}>
-    <KindTag kind="popfeed">Popfeed list</KindTag>
-    <strong>{list.name}</strong>
-  </div>
-{:else if work && preset === 'small'}
+{#if work && preset === 'small'}
   <CompactCard
     thumb={work.poster}
     fallback={work.posterFallback}
@@ -67,15 +61,3 @@
   </article>
 {/if}
 
-<style>
-  .frame-title {
-    cursor: grab;
-    padding: 10px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .frame-title strong {
-    font-size: 16px;
-  }
-</style>

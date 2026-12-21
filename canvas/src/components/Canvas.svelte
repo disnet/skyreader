@@ -374,7 +374,7 @@
     if (e.button !== 0 || spaceDown || isLive(n.id)) return;
     const t = e.target as Element;
     // A frame's open space under a finger, with Shift, or inside a selection's box is canvas (see onNodeDown).
-    if (isFrame(n) && (e.pointerType === 'touch' || e.shiftKey || inSelectionBox(e)) && !t.closest('.frame-title, .group-title')) return;
+    if (isFrame(n) && (e.pointerType === 'touch' || e.shiftKey || inSelectionBox(e)) && !t.closest('.group-title')) return;
     if (t.closest(`textarea, input:not([type=checkbox]), select, ${EDITABLE}`) || onScrollbar(e, t)) return;
     inertPress = true;
     e.stopPropagation();
@@ -393,7 +393,7 @@
   function onNodeDown(e: PointerEvent, n: CanvasNode, whole = false) {
     // A frame is held anywhere, like a card, until it's the one selected; then its open space
     // (below the title) is canvas again, for drawing a selection box over what's in it.
-    const onTitle = !!(e.target as HTMLElement).closest('.frame-title, .group-title');
+    const onTitle = !!(e.target as HTMLElement).closest('.group-title');
     const openSpace = isFrame(n) && !onTitle && (isLive(n.id) || e.pointerType === 'touch' || e.shiftKey || inSelectionBox(e));
     // The right button pans from here as from anywhere (see onBackgroundDown); a click opens the card's menu.
     if (e.button === 2) {

@@ -349,3 +349,27 @@ describe('comment keys', () => {
     expect(fromRecord(rec).nodes[1].notes).toEqual([{ id: 'k-b', text: 'two' }]);
   });
 });
+
+describe('collection frames from before collections were cards', () => {
+  const col = 'at://did:plc:a/network.cosmik.collection/c';
+  const card = 'at://did:plc:a/network.cosmik.card/1';
+  const ref = (uri: string) => ({ $type: 'app.skyreader.canvas.board#recordRef' as const, uri });
+
+  it('become plain groups of what they held, remembering the collection', () => {
+    const rec = save({ ...emptyCanvas('t', T0), nodes: [box('f', { content: ref(col) }), box('a', { content: ref(card), parent: 'f' })], edges: [] }, T0);
+    const c = fromRecord(rec);
+    const f = c.nodes.find((n) => n.id === 'f')!;
+    expect(f.content).toEqual(group());
+    expect(f.fromCollection).toBe(col);
+    expect(c.nodes.find((n) => n.id === 'a')!.parent).toBe('f');
+    // Never stored: saving it again writes a plain group.
+    expect(save(c, at(1000), rec).nodes.find((n) => n.key === 'f')!.content).toEqual(group());
+  });
+
+  it('leave a collection that holds nothing as the card that lists it', () => {
+    const rec = save({ ...emptyCanvas('t', T0), nodes: [box('f', { content: ref(col) })], edges: [] }, T0);
+    const f = fromRecord(rec).nodes[0];
+    expect(f.content).toEqual(ref(col));
+    expect(f.fromCollection).toBeUndefined();
+  });
+});

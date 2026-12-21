@@ -19,11 +19,13 @@ import {
   grantsMarginPublish,
   grantsPrivateCanvases,
   grantsSemble,
+  grantsSembleCollections,
   grantsSharing,
   grantsSkyreader,
   scopeString,
   SIGN_IN_SCOPES,
   SEMBLE_SCOPES,
+  SEMBLE_COLLECTION_SCOPES,
   SHARED_SCOPES,
   SKYREADER_SCOPES,
 } from './scopes';
@@ -45,6 +47,8 @@ type AuthState =
       skyreader: boolean;
       /** Whether connections can be shared to Semble (asked for on first share). */
       semble: boolean;
+      /** Whether your Semble collections can be changed (asked for on the first add or remove). */
+      collections: boolean;
       /** False when the PDS refused the canvas space scope: you can sign in and look around, but no canvas can be kept. */
       privateCanvases: boolean;
       /** Whether canvases can be shared and shared ones opened (asked for on first use). */
@@ -107,6 +111,7 @@ async function adopt(session: OAuthSession) {
     session,
     skyreader: grantsSkyreader(info?.scope),
     semble: grantsSemble(info?.scope),
+    collections: grantsSembleCollections(info?.scope),
     privateCanvases: grantsPrivateCanvases(info?.scope),
     sharing: grantsSharing(info?.scope),
     highlights: grantsHighlightWrites(info?.scope),
@@ -143,6 +148,7 @@ const ASKING_KEY = 'canvas:askingFor';
 const EXTRA_NAMES: Record<Extra, string> = {
   skyreader: 'Skyreader',
   semble: 'Semble connections',
+  collections: 'changing your Semble collections',
   sharing: 'shared canvases',
   highlights: 'making Skyreader highlights',
   margin: 'making highlights public',
@@ -200,7 +206,7 @@ export async function signIn(handle: string) {
  */
 export const signUp = (provider: string) => signIn(provider);
 
-type Extra = 'skyreader' | 'semble' | 'sharing' | 'highlights' | 'margin';
+type Extra = 'skyreader' | 'semble' | 'collections' | 'sharing' | 'highlights' | 'margin';
 
 /** Ask again, adding `extra` to the grants this session already holds. */
 async function connect(extra: Extra) {
@@ -214,6 +220,7 @@ async function connect(extra: Extra) {
       ...canvasScopes(),
       ...(want('skyreader') ? SKYREADER_SCOPES : []),
       ...(want('semble') ? SEMBLE_SCOPES : []),
+      ...(want('collections') ? SEMBLE_COLLECTION_SCOPES : []),
       ...(want('sharing') ? SHARED_SCOPES : []),
       ...(want('highlights') ? HIGHLIGHT_WRITE_SCOPES : []),
       ...(want('margin') ? MARGIN_PUBLISH_SCOPES : []),
@@ -227,6 +234,9 @@ export const connectSkyreader = () => connect('skyreader');
 
 /** Ask again, adding writing Semble connections to what this session already holds. */
 export const connectSemble = () => connect('semble');
+
+/** Ask again, adding changing your Semble collections to what this session already holds. */
+export const connectCollections = () => connect('collections');
 
 /** Ask again, adding shared canvases to what this session already holds. */
 export const connectSharing = () => connect('sharing');

@@ -7,7 +7,8 @@
  * can't break sign-in: it falls back to signing in alone (auth.svelte.ts).
  *
  * Bluesky posts and Semble records are public, so reading them needs no scope.
- * Writing Semble connections is asked for the first time you share one.
+ * Writing Semble connections is asked for the first time you share one, and
+ * changing your Semble collections the first time you add to or remove from one.
  */
 
 import {
@@ -15,6 +16,8 @@ import {
   CANVAS_SPACE,
   CANVAS_SPACE_KEY,
   MARGIN_NOTE,
+  SEMBLE_CARD,
+  SEMBLE_COLLECTION_LINK,
   SEMBLE_CONNECTION,
   SHARED_SPACE,
   SKYREADER_HIGHLIGHT_META,
@@ -51,6 +54,13 @@ export const BASE_SCOPES = [...SIGN_IN_SCOPES, PRIVATE_CANVAS_SCOPE, ...SKYREADE
 export const SEMBLE_SCOPES = [`repo:${SEMBLE_CONNECTION}`];
 
 /**
+ * Changing your Semble collections: the links that put a card in one, and the
+ * card itself when what you add isn't one of your Semble cards yet (as Semble
+ * does). Asked for the first time you add to or remove from a collection.
+ */
+export const SEMBLE_COLLECTION_SCOPES = [`repo:${SEMBLE_COLLECTION_LINK}`, `repo:${SEMBLE_CARD}?action=create&action=delete`];
+
+/**
  * Shared canvases: a member space per canvas. Any authority, because you write
  * your layer into spaces other people own; create, update (members) and delete
  * for the ones you share. Asked for the first time you share a canvas or open
@@ -77,7 +87,7 @@ export const HIGHLIGHT_WRITE_SCOPES = [
 export const MARGIN_PUBLISH_SCOPES = [`repo:${MARGIN_NOTE}`];
 
 /** The ceiling, published in the client metadata: every request must fit inside it. */
-export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SHARED_SCOPES, ...HIGHLIGHT_WRITE_SCOPES, ...MARGIN_PUBLISH_SCOPES];
+export const ALL_SCOPES = [...BASE_SCOPES, ...SEMBLE_SCOPES, ...SEMBLE_COLLECTION_SCOPES, ...SHARED_SCOPES, ...HIGHLIGHT_WRITE_SCOPES, ...MARGIN_PUBLISH_SCOPES];
 
 export const scopeString = (scopes: string[]) => scopes.join(' ');
 
@@ -111,6 +121,10 @@ function grantsRepo(granted: string | undefined, collection: string): boolean {
 
 /** Whether the session can write Semble connections. */
 export const grantsSemble = (granted: string | undefined) => grantsRepo(granted, SEMBLE_CONNECTION);
+
+/** Whether the session can add to and remove from your Semble collections. */
+export const grantsSembleCollections = (granted: string | undefined) =>
+  grantsRepo(granted, SEMBLE_COLLECTION_LINK) && grantsRepo(granted, SEMBLE_CARD);
 
 /** Whether the session can publish highlights as Margin notes in your repo. */
 export const grantsMarginPublish = (granted: string | undefined) => grantsRepo(granted, MARGIN_NOTE);
