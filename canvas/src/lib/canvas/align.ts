@@ -9,9 +9,14 @@ import { frameAt, GROUP_HEADER, isFrame, type CanvasNode, type Rect } from './mo
 /** How near, in screen pixels, a card's edge or centre has to come to another's to snap to it. */
 export const SNAP_PX = 6;
 
-/** A line to draw: at `at` across its axis (x for a vertical one), running `from`–`to` along it. */
+/**
+ * A line to draw between the dragged box and a neighbour in line with it: at
+ * `at` across its axis (x for a vertical one), filling the gap `from`–`to`.
+ */
 export interface Guide {
   axis: 'x' | 'y';
+  /** Which way from the dragged box: up or left, or down or right. */
+  side: 'before' | 'after';
   at: number;
   from: number;
   to: number;
@@ -47,37 +52,60 @@ function nearest(box: Span, others: Span[], reach: number): number {
   return best ?? 0;
 }
 
-/** The lines `box` shares with `others` where it is, each running past every box on it. */
-function guidesAlong(axis: Guide['axis'], box: Span, others: Span[]): Guide[] {
+/**
+ * The lines `box` shares with `others` where it is. On each line only the
+ * nearest box either side counts, plus any that box overlaps along it (they
+ * have no gap to draw in): `near` holds their indexes.
+ */
+function guidesAlong(axis: Guide['axis'], box: Span, others: Span[]): { guides: Guide[]; near: number[] } {
   const found = (centre: boolean) => {
-    const lines: Guide[] = [];
-    for (const o of others)
+    const lines: { at: number; on: number[] }[] = [];
+    others.forEach((o, i) => {
       for (const p of pairs(box, o)) {
         // Positions are fractional while dragging, so equal means equal but for rounding.
         if (p.centre !== centre || Math.abs(p.mine - p.theirs) > 0.01) continue;
-        let line = lines.find((l) => Math.abs(l.at - p.mine) <= 0.01);
-        if (!line) lines.push((line = { axis, at: p.mine, from: box.from, to: box.to }));
-        line.from = Math.min(line.from, o.from);
-        line.to = Math.max(line.to, o.to);
+        const line = lines.find((l) => Math.abs(l.at - p.theirs) <= 0.01);
+        if (line) line.on.push(i);
+        else lines.push({ at: p.theirs, on: [i] });
       }
+    });
     return lines;
   };
   // Boxes of one size share their middle whenever they share an edge; the edges say enough.
   const byEdge = found(false);
-  return byEdge.length ? byEdge : found(true);
+  const guides: Guide[] = [];
+  const near: number[] = [];
+  for (const { at, on } of byEdge.length ? byEdge : found(true)) {
+    let before: number | undefined;
+    let after: number | undefined;
+    for (const i of on) {
+      if (others[i].to <= box.from) {
+        if (before === undefined || others[i].to > others[before].to) before = i;
+      } else if (others[i].from >= box.to) {
+        if (after === undefined || others[i].from < others[after].from) after = i;
+      } else near.push(i);
+    }
+    if (before !== undefined) guides.push({ axis, side: 'before', at, from: others[before].to, to: box.from });
+    if (after !== undefined) guides.push({ axis, side: 'after', at, from: box.to, to: others[after].from });
+    for (const i of [before, after]) if (i !== undefined) near.push(i);
+  }
+  return { guides, near };
 }
 
 /**
  * How far to shift a dragged box so it lines up with the boxes around it (each
- * axis on its own, within `reach`), and the guides to show once it's there.
+ * axis on its own, within `reach`), the guides to show once it's there, and
+ * which of `others` (by index) they lead to.
  */
-export function align(box: Rect, others: Rect[], reach: number): { dx: number; dy: number; guides: Guide[] } {
+export function align(box: Rect, others: Rect[], reach: number): { dx: number; dy: number; guides: Guide[]; near: number[] } {
   const xs = others.map(alongX);
   const ys = others.map(alongY);
   const dx = nearest(alongX(box), xs, reach);
   const dy = nearest(alongY(box), ys, reach);
   const at = { ...box, x: box.x + dx, y: box.y + dy };
-  return { dx, dy, guides: [...guidesAlong('x', alongX(at), xs), ...guidesAlong('y', alongY(at), ys)] };
+  const x = guidesAlong('x', alongX(at), xs);
+  const y = guidesAlong('y', alongY(at), ys);
+  return { dx, dy, guides: [...x.guides, ...y.guides], near: [...new Set([...x.near, ...y.near])] };
 }
 
 /**

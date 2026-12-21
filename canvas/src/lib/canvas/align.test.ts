@@ -5,25 +5,26 @@ import { group, note, type CanvasNode } from './model';
 const box = (x: number, y: number, w = 100, h = 80) => ({ x, y, w, h });
 
 describe('align', () => {
-  it('snaps an edge that comes near another, with a line along both boxes', () => {
+  it('snaps an edge that comes near another, with a line in the gap between', () => {
     expect(align(box(4, 200), [box(0, 0, 300)], 6)).toEqual({
       dx: -4,
       dy: 0,
-      guides: [{ axis: 'x', at: 0, from: 0, to: 280 }],
+      guides: [{ axis: 'x', side: 'before', at: 0, from: 80, to: 200 }],
+      near: [0],
     });
   });
 
   it('snaps opposite edges, so cards can sit flush', () => {
     const r = align(box(103, 300), [box(0, 0)], 6);
     expect(r.dx).toBe(-3);
-    expect(r.guides).toEqual([{ axis: 'x', at: 100, from: 0, to: 380 }]);
+    expect(r.guides).toEqual([{ axis: 'x', side: 'before', at: 100, from: 80, to: 300 }]);
   });
 
   it('snaps middle to middle, never middle to edge', () => {
     const r = align(box(102, 200), [box(0, 0, 300)], 6);
     expect(r.dx).toBe(-2);
-    expect(r.guides).toEqual([{ axis: 'x', at: 150, from: 0, to: 280 }]);
-    expect(align(box(-49, 200), [box(0, 0, 300)], 6)).toEqual({ dx: 0, dy: 0, guides: [] });
+    expect(r.guides).toEqual([{ axis: 'x', side: 'before', at: 150, from: 80, to: 200 }]);
+    expect(align(box(-49, 200), [box(0, 0, 300)], 6)).toEqual({ dx: 0, dy: 0, guides: [], near: [] });
   });
 
   it('takes the nearest line and handles each axis on its own', () => {
@@ -32,17 +33,25 @@ describe('align', () => {
     expect(r.guides.filter((g) => g.axis === 'y').map((g) => g.at)).toEqual([0, 80]);
   });
 
-  it('draws one line through every box on it, and no middle line where edges meet', () => {
-    const r = align(box(1, 500), [box(0, 0), box(0, 200)], 6);
+  it('leads only to the nearest box either side, with no middle line where edges meet', () => {
+    const r = align(box(1, 500), [box(0, 0), box(0, 200), box(0, 700)], 6);
     expect(r.guides).toEqual([
-      { axis: 'x', at: 0, from: 0, to: 580 },
-      { axis: 'x', at: 100, from: 0, to: 580 },
+      { axis: 'x', side: 'before', at: 0, from: 280, to: 500 },
+      { axis: 'x', side: 'after', at: 0, from: 580, to: 700 },
+      { axis: 'x', side: 'before', at: 100, from: 280, to: 500 },
+      { axis: 'x', side: 'after', at: 100, from: 580, to: 700 },
     ]);
+    expect(r.near).toEqual([1, 2]);
+  });
+
+  it('names a box it sits flush beside, though there is no gap to draw in', () => {
+    const r = align(box(103, 30), [box(0, 0)], 6);
+    expect(r).toEqual({ dx: -3, dy: 0, guides: [], near: [0] });
   });
 
   it('leaves a box alone when nothing is in reach', () => {
-    expect(align(box(20, 300), [box(0, 0)], 6)).toEqual({ dx: 0, dy: 0, guides: [] });
-    expect(align(box(20, 300), [], 6)).toEqual({ dx: 0, dy: 0, guides: [] });
+    expect(align(box(20, 300), [box(0, 0)], 6)).toEqual({ dx: 0, dy: 0, guides: [], near: [] });
+    expect(align(box(20, 300), [], 6)).toEqual({ dx: 0, dy: 0, guides: [], near: [] });
   });
 });
 
