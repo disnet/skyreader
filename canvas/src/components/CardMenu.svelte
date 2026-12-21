@@ -1,6 +1,20 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { ATTACHED_MAX, openNotes, CANVAS_REF, GROUP, isFrame, NOTE, withMembers, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import { ATTACHED_MAX, openNotes, CANVAS_REF, GROUP, isCollectionRef, isFrame, NOTE, withMembers, type CanvasNode, type NodeColor } from '../lib/canvas/model';
+  import {
+    addToCollection,
+    busy,
+    collectable,
+    collectionMembers,
+    copyAsGroup,
+    refreshCollection,
+    removeFromCollection,
+    yourCollections,
+    yourCollectionsOf,
+  } from '../lib/canvas/collections.svelte';
+  import { yourCardsOf } from '../lib/sources/sembleCollections';
+  import { library } from '../lib/library.svelte';
+  import { auth } from '../lib/atproto/auth.svelte';
   import { enterCanvas } from '../lib/canvas/nested.svelte';
   import { attachNote, board, type CanvasListing, bringToFront, dragGroup, findNode, removeNodes, sendToBack, setNotesOpen, updateNode } from '../lib/canvas/store.svelte';
   import { canTidy, focusCanvas, makeCanvas, makeGroup, moveToCanvas, noteToCard, tidySelection, ui } from '../lib/ui.svelte';
@@ -43,6 +57,19 @@
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
   /** The selected cards size presets apply to. */
   const sizable = $derived(cards.filter((n) => presetKind(n)));
+  /** A Semble collection or Popfeed list card: its address. */
+  const listing = $derived(single && isCollectionRef(single.content) ? single.content.uri : null);
+  /** A card Semble can collect, and your collections that hold it already. */
+  const collecting = $derived(single && !isFrame(single) && collectable(single) ? single : undefined);
+  const mine = $derived(collecting ? yourCollections() : []);
+  const holding = $derived(collecting ? yourCollectionsOf(collecting) : []);
+  /** Your cards of the page, for taking it out of a collection. */
+  function yourCardsFor(n: CanvasNode): string[] {
+    const s = auth.current;
+    const what = collectable(n);
+    if (s.status !== 'signedIn' || !what || !library.semble) return [];
+    return yourCardsOf(library.semble.cards, { cardUri: what.cardUri, url: what.page?.url }, s);
+  }
   const sharedColor = $derived(cards.length && cards.every((n) => n.color === cards[0].color) ? (cards[0].color ?? null) : undefined);
 
   // Kept inside the canvas: flipped left or up near the far edges, and never off any side.
@@ -72,10 +99,13 @@
   });
   const others = $derived(targets.filter((c) => !inside.includes(c)));
 
-  // "Move to canvas" opens a submenu beside the menu: on the right, or on the left if there's no room.
-  let subOpen = $state(false);
+  // "Move to canvas" and "Add to collection" each open a submenu beside the menu: on the right, or
+  // on the left if there's no room. One at a time.
+  type Sub = 'canvas' | 'collection';
+  let subOpen = $state<Sub | null>(null);
   let subEl: HTMLDivElement | undefined = $state();
-  let subHost: HTMLDivElement | undefined = $state();
+  const hosts: Partial<Record<Sub, HTMLDivElement>> = $state({});
+  const subHost = $derived(subOpen ? hosts[subOpen] : undefined);
   let subW = $state(0);
   let subH = $state(0);
   const subLeft = $derived(left + w + subW + 8 > (el?.parentElement?.clientWidth ?? Infinity));
@@ -86,14 +116,15 @@
     return Math.min(0, room - 8 - (at + subH));
   });
 
-  function openSub(focusFirst: boolean) {
-    subOpen = true;
-    if (focusFirst) queueMicrotask(() => subEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+  function openSub(which: Sub, focusFirst: boolean) {
+    subOpen = which;
+    if (focusFirst) queueMicrotask(() => subEl?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')?.focus());
   }
 
   function closeSub() {
-    subOpen = false;
-    subHost?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const host = subHost;
+    subOpen = null;
+    host?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }
 
   /** Close, and if the keys were with the menu, give them back to the canvas. */
@@ -134,14 +165,15 @@
       else close();
       return;
     }
-    if (e.key === 'ArrowRight' && !inSub && subHost?.contains(document.activeElement)) {
+    const onHost = (Object.keys(hosts) as Sub[]).find((k) => hosts[k]?.querySelector('[role="menuitem"]') === document.activeElement);
+    if (e.key === 'ArrowRight' && !inSub && onHost) {
       e.preventDefault();
-      openSub(true);
+      openSub(onHost, true);
       return;
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const items = [...el!.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')].filter((x) => !!subEl?.contains(x) === inSub);
+    const items = [...el!.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)')].filter((x) => !!subEl?.contains(x) === inSub);
     const i = items.indexOf(document.activeElement as HTMLElement);
     const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
     items[next]?.focus();
@@ -234,6 +266,15 @@
         <Icon name="link" size={15} /><span class="grow">Open PDF in new tab</span>
       </a>
     {/if}
+  {:else if single && listing}
+    {@const id = single.id}
+    {@const uri = listing}
+    <button role="menuitem" class="menu-item" disabled={collectionMembers(uri).state !== 'ok'} onclick={run(() => copyAsGroup(id))}>
+      <Icon name="group" size={15} /><span class="grow">Copy as group</span>
+    </button>
+    <button role="menuitem" class="menu-item" onclick={run(() => refreshCollection(uri))}>
+      <Icon name="refresh" size={15} /><span class="grow">Read it again</span>
+    </button>
   {/if}
 
   <div class="swatches" role="group" aria-label="Color">
@@ -298,26 +339,26 @@
   <div
     class="sub-host"
     role="none"
-    bind:this={subHost}
+    bind:this={hosts.canvas}
     onpointerenter={(e) => {
-      if (e.pointerType === 'mouse') openSub(false);
+      if (e.pointerType === 'mouse') openSub('canvas', false);
     }}
     onpointerleave={(e) => {
       // Not while the keys are in it: closing would drop them on the page.
-      if (e.pointerType === 'mouse' && !subEl?.contains(document.activeElement)) subOpen = false;
+      if (e.pointerType === 'mouse' && subOpen === 'canvas' && !subEl?.contains(document.activeElement)) subOpen = null;
     }}
   >
     <button
       role="menuitem"
       class="menu-item"
-      class:open={subOpen}
+      class:open={subOpen === 'canvas'}
       aria-haspopup="menu"
-      aria-expanded={subOpen}
-      onclick={(e) => openSub(e.detail === 0)}
+      aria-expanded={subOpen === 'canvas'}
+      onclick={(e) => openSub('canvas', e.detail === 0)}
     >
       <Icon name="canvas" size={15} /><span class="grow">Move to canvas</span><span class="more"><Icon name="chevron" size={13} /></span>
     </button>
-    {#if subOpen}
+    {#if subOpen === 'canvas'}
       <div
         class="menu submenu"
         class:flip={subLeft}
@@ -349,6 +390,66 @@
     {/if}
   </div>
 
+  {#if collecting}
+    <div
+      class="sub-host"
+      role="none"
+      bind:this={hosts.collection}
+      onpointerenter={(e) => {
+        if (e.pointerType === 'mouse') openSub('collection', false);
+      }}
+      onpointerleave={(e) => {
+        if (e.pointerType === 'mouse' && subOpen === 'collection' && !subEl?.contains(document.activeElement)) subOpen = null;
+      }}
+    >
+      <button
+        role="menuitem"
+        class="menu-item"
+        class:open={subOpen === 'collection'}
+        aria-haspopup="menu"
+        aria-expanded={subOpen === 'collection'}
+        onclick={(e) => openSub('collection', e.detail === 0)}
+      >
+        <Icon name="semble" size={15} /><span class="grow">Add to collection</span><span class="more"><Icon name="chevron" size={13} /></span>
+      </button>
+      {#if subOpen === 'collection'}
+        <div
+          class="menu submenu"
+          class:flip={subLeft}
+          role="menu"
+          aria-label="Your Semble collections"
+          data-scrollable
+          bind:this={subEl}
+          bind:clientWidth={subW}
+          bind:clientHeight={subH}
+          style:top="{subShift - 6}px"
+        >
+          <div class="menu-label">Your Semble collections · public</div>
+          {#if !mine.length}
+            <div class="menu-note">{library.sembleLoading ? 'Reading them…' : library.sembleError ? library.sembleError : 'You have none yet. Make one in Semble.'}</div>
+          {:else}
+            <div class="scroll">
+              {#each mine as c (c.uri)}
+                {@const id = collecting.id}
+                {@const holds = holding.some((h) => h.uri === c.uri)}
+                {@const cardUris = holds ? yourCardsFor(collecting) : []}
+                <button
+                  role="menuitemcheckbox"
+                  aria-checked={holds}
+                  class="menu-item"
+                  title={holds ? `In “${c.name}”: take it out` : `Put it in “${c.name}”`}
+                  disabled={busy.has(c.uri)}
+                  onclick={run(() => (holds ? removeFromCollection(c.uri, cardUris) : addToCollection(c.uri, id)))}
+                >
+                  <span class="check">{#if holds}<Icon name="check" size={14} />{/if}</span><span class="grow name">{c.name}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
   {#if !isGroup}
     <div class="menu-sep"></div>
     <button role="menuitem" class="menu-item" onclick={run(() => stacked.forEach((n) => bringToFront(n.id)))}>
@@ -425,6 +526,17 @@
   .submenu .vis {
     display: flex;
     color: var(--muted);
+  }
+  .submenu .check {
+    display: flex;
+    width: 15px;
+    color: var(--accent);
+  }
+  .menu-note {
+    padding: 4px 9px 6px;
+    font-size: 12px;
+    color: var(--muted);
+    max-width: 240px;
   }
   .submenu .name {
     overflow: hidden;

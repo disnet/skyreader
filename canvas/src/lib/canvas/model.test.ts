@@ -28,7 +28,7 @@ import {
 } from './model';
 import { fromRecord, toRecord } from './record';
 import { parseAtUri, parseSpaceRecordUri, postUriFromInput } from '../atproto/uri';
-import { grantsMarginPublish, grantsSemble, grantsSkyreader } from '../atproto/scopes';
+import { grantsMarginPublish, grantsSemble, grantsSembleCollections, grantsSkyreader } from '../atproto/scopes';
 import { edgeText, isDirected } from './connectionTypes';
 
 const base = (): CanvasRecord => ({
@@ -296,6 +296,14 @@ describe('typed connections', () => {
     expect(grantsSemble('atproto repo:network.cosmik.connection?action=create')).toBe(true);
     expect(grantsSemble('atproto repo?collection=a.b.c&collection=network.cosmik.connection')).toBe(true);
     expect(grantsSemble('atproto repo:*')).toBe(true);
+  });
+
+  it('knows when Semble collections may be changed: their links and cards both', () => {
+    expect(grantsSembleCollections('atproto repo:network.cosmik.connection')).toBe(false);
+    expect(grantsSembleCollections('atproto repo:network.cosmik.collectionLink')).toBe(false);
+    expect(grantsSembleCollections('atproto repo:network.cosmik.collectionLink repo:network.cosmik.card')).toBe(true);
+    expect(grantsSembleCollections('atproto repo?collection=network.cosmik.card&collection=network.cosmik.collectionLink')).toBe(true);
+    expect(grantsSembleCollections('atproto repo:*')).toBe(true);
   });
 });
 

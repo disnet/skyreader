@@ -12,6 +12,8 @@
   import EventCard from './EventCard.svelte';
   import TangledCard from './TangledCard.svelte';
   import PopfeedBody from './PopfeedBody.svelte';
+  import CollectionCard from './CollectionCard.svelte';
+  import CollectionChips from './CollectionChips.svelte';
   import { reveal, showInArticle, type RevealResult } from '../lib/canvas/reveal.svelte';
   import { findPassage } from '../lib/sources/passage';
   import { articleBlocks, resolved, retryFailed, saveFile, saveFileUrl, saveText, type View } from '../lib/canvas/resolve.svelte';
@@ -444,7 +446,9 @@
         onpointerdown={(e) => e.stopPropagation()}
       />
     {:else}
-      <strong class:placeholder={!node.content.label}>{node.content.label || 'Untitled group'}</strong>
+      {@const was = !node.content.label && node.fromCollection ? resolved(node.fromCollection) : null}
+      {@const wasName = was?.state === 'ok' && was.view.type === 'collection' ? was.view.name : was?.state === 'ok' && was.view.type === 'popfeedList' ? was.view.list.name : ''}
+      <strong class:placeholder={!node.content.label && !wasName}>{node.content.label || wasName || 'Untitled group'}</strong>
     {/if}
   </div>
 {:else if node.content.$type === CANVAS_REF}
@@ -528,17 +532,14 @@
         {#if v.card.site}<div class="c-meta">{v.card.site}</div>{/if}
         {#if v.card.description}<p class="c-text" data-scrollable>{v.card.description}</p>{/if}
       {/if}
+      <CollectionChips {node} />
     </article>
   {:else if v.type === 'collection'}
-    <div class="frame-title">
-      <KindTag kind="semble">Semble collection</KindTag>
-      <strong>{v.name}</strong>
-      {#if v.description}<span class="muted">{v.description}</span>{/if}
-    </div>
+    <CollectionCard {node} name={v.name} description={v.description} />
   {:else if v.type === 'popfeed'}
     <PopfeedBody work={v.work} {preset} />
   {:else if v.type === 'popfeedList'}
-    <PopfeedBody list={v.list} />
+    <CollectionCard {node} name={v.list.name} description={v.list.description} />
   {:else if v.type === 'save'}
     <article class="c-card save" bind:this={saveEl} {@attach whenSeen}>
       <KindTag kind="save" aside={relativeTime(v.save.savedAt)}>Skyreader save</KindTag>
@@ -1142,16 +1143,6 @@
     background: transparent;
     outline: none;
     padding: 2px 0;
-  }
-  .frame-title {
-    cursor: grab;
-    padding: 10px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .frame-title strong {
-    font-size: 16px;
   }
   .generic {
     height: 100%;

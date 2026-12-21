@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { emptyCanvas, GROUP, note } from '../canvas/model';
+import { emptyCanvas, group, GROUP, note, RECORD_REF } from '../canvas/model';
 import { addNode, board } from '../canvas/store.svelte';
 import { library } from '../library.svelte';
 import { mentionCandidates, mentionTitle, openMention } from './mentions';
@@ -19,16 +19,25 @@ beforeEach(() => {
 });
 
 describe('mentioning a collection', () => {
-  it('puts it on the canvas once, then finds the group it made', () => {
+  it('puts its card on the canvas once, then finds that card', () => {
     const from = addNode(note('see @Reading list'), { x: 0, y: 0 });
     openMention(coll, from.id);
     openMention(coll, from.id);
-    const groups = board.canvas!.nodes.filter((n) => n.content.$type === GROUP);
-    expect(groups).toHaveLength(1);
-    expect(board.selected).toEqual([groups[0].id]);
-    expect(board.canvas!.nodes).toHaveLength(1 + 1 + cards.length);
+    const lists = board.canvas!.nodes.filter((n) => n.content.$type === RECORD_REF && n.content.uri === coll);
+    expect(lists).toHaveLength(1);
+    expect(board.selected).toEqual([lists[0].id]);
+    expect(board.canvas!.nodes).toHaveLength(2);
     expect(mentionTitle(coll)).not.toMatch(/Put this on the canvas/);
     // Not offered again as something to place.
     expect(mentionCandidates('Reading', from).some((c) => c.href === coll)).toBe(false);
+  });
+
+  it('finds a group its cards were copied into', () => {
+    const from = addNode(note('see @Reading list'), { x: 0, y: 0 });
+    const g = addNode(group('Reading list'), { x: 400, y: 0 });
+    for (const uri of cards) board.canvas!.nodes.push({ id: uri, x: 410, y: 40, w: 100, h: 60, content: { $type: RECORD_REF, uri }, parent: g.id });
+    openMention(coll, from.id);
+    expect(board.selected).toEqual([g.id]);
+    expect(board.canvas!.nodes.filter((n) => n.content.$type === GROUP)).toHaveLength(1);
   });
 });

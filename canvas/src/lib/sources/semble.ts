@@ -27,7 +27,7 @@ export interface SembleCollectionValue {
   createdAt?: string;
 }
 
-interface SembleLinkValue {
+export interface SembleLinkValue {
   collection?: { uri: string };
   card?: { uri: string };
 }

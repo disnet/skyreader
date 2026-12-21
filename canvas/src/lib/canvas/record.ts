@@ -20,6 +20,7 @@
 
 import {
   acyclicParents,
+  migrateCollectionFrames,
   ATTACHED_MAX,
   ATTACHED_TEXT_MAX,
   BEND_MAX,
@@ -732,6 +733,7 @@ function canvasOf(given: { did: string; layer: Layer }[], self: string, now: num
   for (const n of nodes) if (n.parent && !ids.has(n.parent)) delete n.parent;
   const loopFree = acyclicParents(nodes);
   for (const n of nodes) if (loopFree.get(n.id) === undefined) delete n.parent;
+  migrateCollectionFrames(nodes);
 
   const edges: CanvasEdge[] = [];
   for (const { did, v, removed } of items.edge.values()) {

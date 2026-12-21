@@ -167,7 +167,7 @@
   const placed = $derived(new Set((board.canvas?.nodes ?? []).flatMap((n) => ('uri' in n.content ? [n.content.uri] : []))));
   /** On the canvas as itself or as any record it stands for (a copy of the same Semble card, or the save of the same page). */
   const isPlaced = (i: { uri: string; also?: string[] }) => placed.has(i.uri) || !!i.also?.some((u) => placed.has(u));
-  /** A collection is placed once each of its cards is (it lands as a plain group, which keeps no address), or as an old frame. */
+  /** A collection is placed once its card is, or once each of its cards is (copied into a group, which keeps no address). */
   const collectionPlaced = (p: Payload) => p.kind === 'collection' && (placed.has(p.uri) || (p.cardUris.length > 0 && p.cardUris.every((u) => placed.has(u))));
   /** A Semble card is placed when any card of the same URL is. */
   const cardPlaced = (uri: string) => cardCopies(semble, uri).some((u) => placed.has(u));
@@ -454,9 +454,9 @@
           <span class="kind-icon"><Icon name={e.icon} size={14} /></span>
           <div class="main">
             <div class="snippet"><strong>{e.title}</strong></div>
-            <div class="meta">{e.sub} · adds as a group</div>
+            <div class="meta">{e.sub} · adds as a live list</div>
           </div>
-          <button class="add" class:placed={collectionPlaced(e.payload)} title="Add as a group" onclick={() => place(e.payload)}><Icon name={collectionPlaced(e.payload) ? 'check' : 'plus'} size={14} /></button>
+          <button class="add" class:placed={collectionPlaced(e.payload)} title="Add it as a card that lists what's in it" onclick={() => place(e.payload)}><Icon name={collectionPlaced(e.payload) ? 'check' : 'plus'} size={14} /></button>
         </div>
       {/each}
       {#each inboxRows as { i, head } (i.key)}
@@ -543,9 +543,9 @@
               >
               <div class="main">
                 <div class="snippet"><strong>{c.name}</strong></div>
-                <div class="meta">{c.cardUris.length} card{c.cardUris.length === 1 ? '' : 's'} · adds as a group</div>
+                <div class="meta">{c.cardUris.length} card{c.cardUris.length === 1 ? '' : 's'} · adds as a live list</div>
               </div>
-              <button class="add" class:placed={collectionPlaced(payload)} title="Add collection as a group" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
+              <button class="add" class:placed={collectionPlaced(payload)} title="Add the collection as a card that lists what's in it" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
             </div>
             {#if openCollections[c.uri]}
               {#each c.cardUris as uri (uri)}
@@ -749,9 +749,9 @@
               >
               <div class="main">
                 <div class="snippet"><strong>{l.name}</strong></div>
-                <div class="meta">{l.itemUris.length} item{l.itemUris.length === 1 ? '' : 's'} · adds as a group</div>
+                <div class="meta">{l.itemUris.length} item{l.itemUris.length === 1 ? '' : 's'} · adds as a live list</div>
               </div>
-              <button class="add" class:placed={collectionPlaced(payload)} title="Add list as a group" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
+              <button class="add" class:placed={collectionPlaced(payload)} title="Add the list as a card that lists what's in it" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
             </div>
             {#if openCollections[l.uri]}
               {#each l.itemUris as uri (uri)}
