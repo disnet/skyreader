@@ -54,10 +54,10 @@ export async function payloadFromInput(input: string): Promise<Payload> {
   if (url.length > LINK_MAX) throw new Error('That link is too long to keep.');
   // The page may name the record it shows; otherwise it's a plain link.
   const meta = await fetchLinkMeta(url).catch(() => null);
+  if (meta) seedLink(url, meta);
   if (meta?.atUri) {
     const rec = await findRecord(meta.atUri);
     if (rec) return { kind: 'record', ...rec };
   }
-  if (meta) seedLink(url, meta);
   return { kind: 'link', url };
 }

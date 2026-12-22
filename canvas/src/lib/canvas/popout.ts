@@ -25,7 +25,7 @@ export const textOrder = new SvelteMap<string, string[]>();
 export const commentFocus = new SvelteMap<string, { uri: string; n: number }>();
 
 /** Where a popped-out card goes: right of its save, past the comments panel when that's open. */
-const beside = (saveId: string, save: { x: number; w: number }) =>
+export const beside = (saveId: string, save: { x: number; w: number }) =>
   save.x + save.w + 60 + (commentsOpen.has(saveId) ? COMMENTS_SPAN : 0);
 
 const supported = () => typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
