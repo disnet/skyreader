@@ -5,7 +5,7 @@ const payloadFromInput = vi.hoisted(() => vi.fn());
 vi.mock('../links/fromInput', () => ({ payloadFromInput }));
 
 import { addLink } from '../ui.svelte';
-import { cardShowing, embedRecord } from './embeds';
+import { cardShowing, embedPlaced, embedRecord } from './embeds.svelte';
 import { link, recordRef, type CanvasNode } from './model';
 import { board } from './store.svelte';
 
@@ -28,6 +28,32 @@ describe('embedRecord', () => {
     expect(embedRecord('https://a.test/post', DOC)).toBe(DOC);
     expect(embedRecord('https://bsky.app/profile/did:plc:b/post/3kabc')).toBe(POST);
     expect(embedRecord('https://a.test/post')).toBeUndefined();
+  });
+});
+
+describe('embedPlaced', () => {
+  const add = (content: CanvasNode['content']) => board.canvas!.nodes.push(card('there', 800, content));
+
+  it('knows a record’s card, and a link card standing in for a record that’s gone', () => {
+    expect(embedPlaced('https://a.test/post', DOC)).toBe(false);
+    add(link('https://a.test/post'));
+    expect(embedPlaced('https://a.test/post', DOC)).toBe(true);
+    board.canvas!.nodes[1].content = recordRef(DOC);
+    expect(embedPlaced('https://a.test/post', DOC)).toBe(true);
+  });
+
+  it('knows a repo by any of the records its address could be of', () => {
+    add(recordRef('at://did:plc:a/sh.tangled.repo/loom'));
+    expect(embedPlaced('https://tangled.org/alice.test/loom')).toBe(true);
+  });
+
+  it('doesn’t take one person’s profile for another’s', () => {
+    add(recordRef('at://did:plc:b/app.bsky.actor.profile/self'));
+    expect(embedPlaced('https://bsky.app/profile/alice.test')).toBe(false);
+  });
+
+  it('copes with an address that can’t be decoded', () => {
+    expect(embedPlaced('https://bsky.app/profile/%25zz/post/3k')).toBe(false);
   });
 });
 

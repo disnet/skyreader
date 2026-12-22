@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarize } from './bluesky';
+import { postWebUrl, summarize } from './bluesky';
 
 const DOC = 'at://did:plc:a/site.standard.document/3n4vfs2wwis2p';
 const PUB = 'at://did:plc:a/site.standard.publication/3m4vqsa4nyc2z';
@@ -29,4 +29,12 @@ describe('summarize', () => {
     expect(p.external?.document).toBe(DOC);
     expect(p.quote).toEqual({ uri: quoted.uri, text: 'quoted', handle: 'c.test' });
   });
+
+  it('survives a reference that can’t be read', () => {
+    expect(post({ external: external([{ uri: 'at://did:web:%zz/site.standard.document/3k' }]) }).external?.document).toBeUndefined();
+  });
+});
+
+it('links a post by its author’s DID when their handle doesn’t verify', () => {
+  expect(postWebUrl('at://did:plc:b/app.bsky.feed.post/3k', 'handle.invalid')).toBe('https://bsky.app/profile/did:plc:b/post/3k');
 });

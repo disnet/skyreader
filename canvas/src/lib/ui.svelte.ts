@@ -1,7 +1,7 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
 import { cardFor, freeSpot, insertPayload, type Payload } from './canvas/insert';
-import { cardShowing } from './canvas/embeds';
+import { cardShowing } from './canvas/embeds.svelte';
 import { beside } from './canvas/popout';
 import { payloadFromInput } from './links/fromInput';
 import { joined } from './canvas/sembleLinks.svelte';

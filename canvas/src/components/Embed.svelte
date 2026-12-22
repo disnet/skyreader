@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { KIND_STYLE } from '../lib/kinds';
   import { parseAtUri } from '../lib/atproto/uri';
-  import { cardShowing, EMBED_DRAG, embedRecord, type EmbedDrag } from '../lib/canvas/embeds';
+  import { EMBED_DRAG, embedPlaced, embedRecord, type EmbedDrag } from '../lib/canvas/embeds.svelte';
   import { recordRef } from '../lib/canvas/model';
   import { previewOf } from '../lib/canvas/preview.svelte';
   import { BSKY_POST, STANDARD_DOCUMENT } from '../lib/nsid';
@@ -19,7 +19,7 @@
   const uri = $derived(embedRecord(href, record));
   const collection = $derived(uri ? parseAtUri(uri)?.collection : undefined);
   const style = $derived(KIND_STYLE[collection === STANDARD_DOCUMENT ? 'article' : collection === BSKY_POST ? 'bluesky' : 'link']);
-  const there = $derived(!!cardShowing(uri ? { kind: 'record', uri } : { kind: 'link', url: href }));
+  const there = $derived(embedPlaced(href, record));
   // A record that's gone still has its web address.
   const drag = $derived<EmbedDrag>({ cardId, link: record ?? href, fallback: record ? href : undefined });
 
@@ -74,7 +74,7 @@
   .embed:active {
     cursor: grabbing;
   }
-  /* In a post, the words and what's embedded share a short card: both give way, and neither goes out of sight. */
+  /* In a post, the words and what's embedded share a short card: both give way. */
   :global(.c-card.post) > .embed {
     flex: 0 1 auto;
     min-height: 54px;

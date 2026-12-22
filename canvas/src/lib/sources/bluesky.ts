@@ -71,7 +71,7 @@ export async function getProfile(actor: string): Promise<ProfileSummary> {
 export function postWebUrl(uri: string, handle?: string): string {
   const p = parseAtUri(uri);
   if (!p) return 'https://bsky.app';
-  return `https://bsky.app/profile/${handle ?? p.repo}/post/${p.rkey}`;
+  return `https://bsky.app/profile/${handle && handle !== 'handle.invalid' ? handle : p.repo}/post/${p.rkey}`;
 }
 
 type ExternalView = { uri: string; title: string; description: string; thumb?: string; associatedRefs?: { uri?: string }[] };

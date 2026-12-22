@@ -180,7 +180,8 @@
   /** An article's text, with its link previews and embedded posts as ones that can be pulled out. */
   function fillArticle(el: HTMLElement, blocks: Block[]) {
     fillText(el, renderBlocks(blocks));
-    const cardId = node.id;
+    // Untracked: undo and other people's changes replace the node, and the text shouldn't start over for that.
+    const cardId = untrack(() => node.id);
     const embeds = untrack(() =>
       [...el.querySelectorAll<HTMLAnchorElement>('a.bookmark')].map((a) => {
         const slot = document.createElement('div');
@@ -310,7 +311,7 @@
   const popPlaced = $derived(pop ? !!highlightOnCanvas(pop.h) : false);
 
   function onTextClick(e: MouseEvent) {
-    if ((e.target as Element).closest?.('a')) return;
+    if ((e.target as Element).closest?.('a, .embed')) return;
     // Selecting text isn't a click on a highlight.
     const sel = getSelection();
     if (sel && !sel.isCollapsed) {
@@ -842,6 +843,11 @@
     min-height: 40px;
     overflow: auto;
     touch-action: pan-y;
+  }
+  .post:has(> :global(.embed)) > .images {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden;
   }
   .author {
     display: flex;

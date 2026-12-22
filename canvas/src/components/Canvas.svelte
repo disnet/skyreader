@@ -42,7 +42,7 @@
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
   import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
-  import { EMBED_DRAG, type EmbedDrag } from '../lib/canvas/embeds';
+  import { EMBED_DRAG, type EmbedDrag } from '../lib/canvas/embeds.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
@@ -873,8 +873,9 @@
       const p = local(e);
       const w = toWorld(p.x, p.y);
       // Let go over its own card: it never left.
-      if (!card || (w.x >= card.x && w.x <= card.x + card.w && w.y >= card.y && w.y <= card.y + card.h)) return;
-      addLink(dropped.link, { x: w.x - 40, y: w.y - 20 }, { from: dropped.cardId, fallback: dropped.fallback }).catch(() => {});
+      if (card && w.x >= card.x && w.x <= card.x + card.w && w.y >= card.y && w.y <= card.y + card.h) return;
+      // From a canvas in another window, there's no card here to join it to.
+      addLink(dropped.link, { x: w.x - 40, y: w.y - 20 }, { from: card?.id, fallback: dropped.fallback }).catch(() => {});
       return;
     }
     const raw = e.dataTransfer?.getData(DRAG_TYPE);
