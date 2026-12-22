@@ -42,6 +42,7 @@
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
   import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
+  import { EMBED_DRAG, type EmbedDrag } from '../lib/canvas/embeds.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
@@ -812,7 +813,7 @@
    */
   function accepts(e: DragEvent): boolean {
     const types = e.dataTransfer?.types ?? [];
-    if (types.includes(DRAG_TYPE) || types.includes(SEMBLE_DRAG) || types.includes(BACKLINK_DRAG)) return true;
+    if (types.includes(DRAG_TYPE) || types.includes(SEMBLE_DRAG) || types.includes(BACKLINK_DRAG) || types.includes(EMBED_DRAG)) return true;
     if (dragFromCanvas || intoTextField(e)) return false;
     return types.includes('text/uri-list') || types.includes('text/plain');
   }
@@ -858,6 +859,23 @@
       const p = local(e);
       const w = toWorld(p.x, p.y);
       placeBacklink(dropped.cardId, dropped.backlink, { x: w.x - 40, y: w.y - 20 });
+      return;
+    }
+    const fromCard = e.dataTransfer?.getData(EMBED_DRAG);
+    if (fromCard) {
+      let dropped: EmbedDrag;
+      try {
+        dropped = JSON.parse(fromCard);
+      } catch {
+        return;
+      }
+      const card = byId.get(dropped.cardId);
+      const p = local(e);
+      const w = toWorld(p.x, p.y);
+      // Let go over its own card: it never left.
+      if (card && w.x >= card.x && w.x <= card.x + card.w && w.y >= card.y && w.y <= card.y + card.h) return;
+      // From a canvas in another window, there's no card here to join it to.
+      addLink(dropped.link, { x: w.x - 40, y: w.y - 20 }, { from: card?.id, fallback: dropped.fallback }).catch(() => {});
       return;
     }
     const raw = e.dataTransfer?.getData(DRAG_TYPE);

@@ -7,6 +7,7 @@
   import { recordBrowserUrl, recordGlance } from '../lib/sources/generic';
   import BookCard from './BookCard.svelte';
   import CanvasCard from './CanvasCard.svelte';
+  import Embed from './Embed.svelte';
   import LinkCard from './LinkCard.svelte';
   import CompactCard from './CompactCard.svelte';
   import EventCard from './EventCard.svelte';
@@ -22,9 +23,10 @@
   import { isLinkLike } from '../lib/atproto/fromUrl';
   import { noteToCard, takeCaret, ui } from '../lib/ui.svelte';
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
+  import { postWebUrl } from '../lib/sources/bluesky';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
-  import { renderBlocks } from '../lib/sources/articleBody';
+  import { renderBlocks, type Block } from '../lib/sources/articleBody';
   import NoteEditor from './NoteEditor.svelte';
   import PdfPages from './PdfPages.svelte';
   import { pdfAsText, pdfCards, revealInPdf } from '../lib/pdf/pdf.svelte';
@@ -36,7 +38,7 @@
   import HighlightNote from './HighlightNote.svelte';
   import { canEditNote } from '../lib/highlighting.svelte';
   import { getPlace, placeMoved, setPlace } from '../lib/places.svelte';
-  import { untrack } from 'svelte';
+  import { mount, unmount, untrack } from 'svelte';
   import ReadingSettings from './ReadingSettings.svelte';
   import { openRead } from '../lib/readView.svelte';
 
@@ -175,6 +177,21 @@
     el.replaceChildren(fragment);
     textRev = untrack(() => textRev) + 1;
   }
+  /** An article's text, with its link previews and embedded posts as ones that can be pulled out. */
+  function fillArticle(el: HTMLElement, blocks: Block[]) {
+    fillText(el, renderBlocks(blocks));
+    // Untracked: undo and other people's changes replace the node, and the text shouldn't start over for that.
+    const cardId = untrack(() => node.id);
+    const embeds = untrack(() =>
+      [...el.querySelectorAll<HTMLAnchorElement>('a.bookmark')].map((a) => {
+        const slot = document.createElement('div');
+        a.replaceWith(slot);
+        const props = { cardId, href: a.href, title: a.querySelector('strong')?.textContent ?? a.href, text: a.querySelector('span')?.textContent ?? '' };
+        return mount(Embed, { target: slot, props });
+      }),
+    );
+    return () => embeds.forEach((e) => void unmount(e));
+  }
   let saveEl: HTMLElement | undefined = $state();
   /** The text settings, opened from the card's Aa: where on the page, since they're drawn outside the card. */
   let textSettings = $state<{ left: number; top: number } | null>(null);
@@ -294,7 +311,7 @@
   const popPlaced = $derived(pop ? !!highlightOnCanvas(pop.h) : false);
 
   function onTextClick(e: MouseEvent) {
-    if ((e.target as Element).closest?.('a')) return;
+    if ((e.target as Element).closest?.('a, .embed')) return;
     // Selecting text isn't a click on a highlight.
     const sel = getSelection();
     if (sel && !sel.isCollapsed) {
@@ -506,20 +523,19 @@
         <span class="name">{v.post.author.displayName || v.post.author.handle}</span>
         <span class="handle">@{v.post.author.handle}</span>
       </header>
-      <p class="c-body">{v.post.text}</p>
+      <p class="c-body" data-scrollable>{v.post.text}</p>
       {#if large && v.post.images.length}
         <div class="images">
           {#each v.post.images.slice(0, 4) as img}<img src={img.thumb} alt={img.alt} draggable="false" />{/each}
         </div>
       {/if}
       {#if v.post.external}
-        <a class="ext" href={v.post.external.uri} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>
-          <strong>{v.post.external.title || v.post.external.uri}</strong>
-          {#if v.post.external.description}<span class="c-meta">{v.post.external.description}</span>{/if}
-        </a>
+        {@const x = v.post.external}
+        <Embed cardId={node.id} href={x.uri} record={x.document} title={x.title || x.uri} text={x.description} />
       {/if}
       {#if v.post.quote}
-        <blockquote class="quoted"><span class="handle">@{v.post.quote.handle}</span> {v.post.quote.text}</blockquote>
+        {@const q = v.post.quote}
+        <Embed cardId={node.id} href={postWebUrl(q.uri, q.handle)} record={q.uri} title="@{q.handle}" text={q.text} />
       {/if}
     </article>
   {:else if v.type === 'profile'}
@@ -659,7 +675,7 @@
         <!-- Scrolls and selects on its own, like a save's text. Move the card by its title.
              Built from the record's blocks as plain DOM (renderBlocks), never parsed as HTML.
              Until a content blob loads (or if it fails) this is the record's plain text. -->
-        {@render readingText(a.url, a.title, (el) => fillText(el, renderBlocks(blocks)))}
+        {@render readingText(a.url, a.title, (el) => fillArticle(el, blocks))}
       {/if}
     </article>
   {:else if v.type === 'highlight'}
@@ -722,7 +738,7 @@
 {/if}
 
 
-{#snippet readingText(url: string | undefined, title: string | undefined, fill: (el: HTMLElement) => void)}
+{#snippet readingText(url: string | undefined, title: string | undefined, fill: (el: HTMLElement) => void | (() => void))}
     <SelectionActions container={fulltext} {url} {title} />
     <!-- Its own pointer events: drag the scrollbar, select text, scroll by touch. Move the card by its title.
          Clicking a highlight opens a control to pop it out. -->
@@ -821,6 +837,18 @@
     font-size: 15px;
     line-height: 1.35;
   }
+  /* A long post scrolls in what its embeds leave it (see Embed). */
+  .post:has(> :global(.embed)) > .c-body {
+    flex: 0 1 auto;
+    min-height: 40px;
+    overflow: auto;
+    touch-action: pan-y;
+  }
+  .post:has(> :global(.embed)) > .images {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
   .author {
     display: flex;
     align-items: center;
@@ -855,26 +883,6 @@
     aspect-ratio: 1;
     object-fit: cover;
     border-radius: 6px;
-  }
-  .ext {
-    display: block;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 8px;
-    font-size: 13px;
-    color: inherit;
-    text-decoration: none;
-    margin-top: 6px;
-  }
-  .ext span {
-    display: block;
-  }
-  .quoted {
-    margin: 6px 0 0;
-    padding-left: 8px;
-    border-left: 3px solid var(--accent-soft);
-    font-size: 13px;
-    white-space: pre-wrap;
   }
   .title {
     display: block;
@@ -1036,19 +1044,8 @@
     padding: 6px 8px;
     margin: 0 0 0.7em;
   }
-  .longform .fulltext :global(a.bookmark) {
-    display: block;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 6px 8px;
+  .longform .fulltext :global(.embed) {
     margin: 0 0 0.7em;
-    text-decoration: none;
-    color: inherit;
-  }
-  .longform .fulltext :global(a.bookmark span) {
-    display: block;
-    font-size: 12px;
-    color: var(--muted);
   }
   .longform .fulltext :global(mark) {
     background: rgba(255, 220, 80, 0.5);

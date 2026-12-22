@@ -10,7 +10,12 @@ export interface AtUri {
 export function parseAtUri(uri: string): AtUri | null {
   const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/?#]+)$/.exec(uri);
   if (!m) return null;
-  return { repo: decodeURIComponent(m[1]), collection: m[2], rkey: m[3] };
+  try {
+    return { repo: decodeURIComponent(m[1]), collection: m[2], rkey: m[3] };
+  } catch {
+    // A malformed escape: anyone can write these.
+    return null;
+  }
 }
 
 export function atUri(repo: string, collection: string, rkey: string): string {

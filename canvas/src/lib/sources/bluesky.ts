@@ -2,6 +2,7 @@
 
 import { listPublicRecordsPage, PUBLIC_APPVIEW, resolveHandle } from '../atproto/identity';
 import { atUri, parseAtUri } from '../atproto/uri';
+import { STANDARD_DOCUMENT } from '../nsid';
 
 export interface PostSummary {
   uri: string;
@@ -11,7 +12,8 @@ export interface PostSummary {
   createdAt?: string;
   author: { did: string; handle: string; displayName?: string; avatar?: string };
   images: { thumb: string; alt: string }[];
-  external?: { uri: string; title: string; description: string; thumb?: string };
+  /** `document` is the standard.site article the link is to, when the post names it. */
+  external?: { uri: string; title: string; description: string; thumb?: string; document?: string };
   quote?: { uri: string; text: string; handle: string };
   likeCount?: number;
   replyCount?: number;
@@ -69,15 +71,24 @@ export async function getProfile(actor: string): Promise<ProfileSummary> {
 export function postWebUrl(uri: string, handle?: string): string {
   const p = parseAtUri(uri);
   if (!p) return 'https://bsky.app';
-  return `https://bsky.app/profile/${handle ?? p.repo}/post/${p.rkey}`;
+  return `https://bsky.app/profile/${handle && handle !== 'handle.invalid' ? handle : p.repo}/post/${p.rkey}`;
 }
 
-function summarize(view: PostView): PostSummary {
+type ExternalView = { uri: string; title: string; description: string; thumb?: string; associatedRefs?: { uri?: string }[] };
+
+/** A post's link, with the article it is when the post says (`associatedRefs`: the document, and its publication). */
+function summarizeExternal(x: ExternalView | undefined): PostSummary['external'] {
+  if (!x) return undefined;
+  const document = x.associatedRefs?.find((r) => r.uri && parseAtUri(r.uri)?.collection === STANDARD_DOCUMENT)?.uri;
+  return { uri: x.uri, title: x.title, description: x.description, thumb: x.thumb, document };
+}
+
+export function summarize(view: PostView): PostSummary {
   const embed = view.embed as
     | {
         $type?: string;
         images?: { thumb: string; alt: string }[];
-        external?: { uri: string; title: string; description: string; thumb?: string };
+        external?: ExternalView;
         record?: Record<string, unknown>;
         media?: Record<string, unknown>;
       }
@@ -96,7 +107,7 @@ function summarize(view: PostView): PostSummary {
     createdAt: view.record.createdAt,
     author: view.author,
     images: media?.images?.map((i) => ({ thumb: i.thumb, alt: i.alt })) ?? [],
-    external: media?.external,
+    external: summarizeExternal(media?.external),
     quote,
     likeCount: view.likeCount,
     replyCount: view.replyCount,

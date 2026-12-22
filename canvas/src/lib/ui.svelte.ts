@@ -1,11 +1,14 @@
 /** Which floating panels are open. Not saved; each tab keeps its own. */
 
-import { cardFor, freeSpot, insertPayload } from './canvas/insert';
+import { cardFor, freeSpot, insertPayload, type Payload } from './canvas/insert';
+import { cardShowing } from './canvas/embeds.svelte';
+import { beside } from './canvas/popout';
 import { payloadFromInput } from './links/fromInput';
+import { joined } from './canvas/sembleLinks.svelte';
 import { note, NOTE, type CanvasNode } from './canvas/model';
-import { addNode, applyLayout, board, findNode, frameAtPoint, groupNodes, updateNode, type Visibility } from './canvas/store.svelte';
+import { addEdge, addNode, applyLayout, board, findNode, frameAtPoint, groupNodes, updateNode, type Visibility } from './canvas/store.svelte';
 import { planTidy, tidyTarget } from './canvas/tidy';
-import { viewCenter } from './canvas/view.svelte';
+import { focusOn, viewCenter } from './canvas/view.svelte';
 import { liftSelection, moveSelectionTo, newCanvasInside } from './canvas/nested.svelte';
 
 const LIBRARY_KEY = 'canvas:libraryOpen';
@@ -204,6 +207,11 @@ export async function moveToCanvas(rkey: string, visibility: Visibility) {
   }
 }
 
+/** Connect two cards, unless they are already, either way round. */
+function join(from: string, to: string) {
+  if (!joined(from, to)) addEdge(from, to);
+}
+
 let linkErrorTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -212,16 +220,40 @@ let linkErrorTimer: ReturnType<typeof setTimeout> | undefined;
  * was dropped (joining a group there); otherwise it goes in the middle of the
  * view. Throws when the text isn't something to add; failures also show in
  * `ui.linkError`.
+ *
+ * With `from`, the link was in that card (an embed pulled out of it): the new
+ * card is joined to it, and goes beside it unless dropped somewhere. If it's
+ * on the canvas already, the two are just joined. `fallback` is tried when
+ * `text` can't be added.
  */
-export async function addLink(text: string, at?: { x: number; y: number }, opts: { center?: boolean } = {}): Promise<string[]> {
+export async function addLink(
+  text: string,
+  at?: { x: number; y: number },
+  opts: { center?: boolean; from?: string; fallback?: string } = {},
+): Promise<string[]> {
   ui.linksPending++;
   ui.linkError = null;
   clearTimeout(linkErrorTimer);
   const rkey = board.rkey;
   try {
-    const payload = await payloadFromInput(text);
+    const payload = await payloadFromInput(text).catch((err) => {
+      if (opts.fallback) return payloadFromInput(opts.fallback);
+      throw err;
+    });
     // Moved to another canvas meanwhile: it doesn't belong there.
     if (!board.canvas || board.rkey !== rkey) return [];
+    if (opts.from) {
+      const from = findNode(opts.from);
+      if (!from) return [];
+      const there = cardShowing(payload);
+      if (there) {
+        join(from.id, there.id);
+        board.selected = [there.id];
+        focusOn(there, 0.5);
+        return [there.id];
+      }
+      at ??= freeSpot({ x: beside(from.id, from), y: from.y }, cardFor(payload as Exclude<Payload, { kind: 'collection' }>).size, board.canvas.nodes);
+    }
     const c = viewCenter();
     // Centred on `at` (the insert menu's spot) by the card's own size; otherwise `at` is its corner (a drop).
     const size = opts.center && at && payload.kind !== 'collection' ? cardFor(payload).size : null;
@@ -229,6 +261,7 @@ export async function addLink(text: string, at?: { x: number; y: number }, opts:
     const ids = corner ? insertPayload(payload, corner, { exact: true }) : insertPayload(payload, { x: c.x - 130, y: c.y - 85 });
     const host = at && ids.length ? frameAtPoint(at, new Set(ids)) : undefined;
     if (host) updateNode(ids[0], { parent: host.id });
+    if (opts.from && ids.length) join(opts.from, ids[0]);
     board.selected = ids.slice(0, 1);
     return ids;
   } catch (err) {
