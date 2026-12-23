@@ -956,7 +956,7 @@ export function updateEdge(id: string, patch: Partial<Omit<CanvasEdge, 'id'>>) {
   const e = canvas().edges.find((x) => x.id === id);
   if (!e) return;
   Object.assign(e, patch);
-  for (const k of ['label', 'connectionType', 'note', 'semble', 'shape', 'bend', 'bendAlong'] as const) if (k in patch && !patch[k]) delete e[k];
+  for (const k of ['label', 'connectionType', 'note', 'semble', 'sembleBy', 'sembleAt', 'shape', 'bend', 'bendAlong'] as const) if (k in patch && !patch[k]) delete e[k];
   touch();
 }
 
@@ -968,6 +968,9 @@ export const edgeHooks: {
   removed: (edges: CanvasEdge[]) => void;
   changed: (id: string, what: 'type' | 'note') => void;
 } = { removed: () => {}, changed: () => {} };
+
+/** Connections added from Semble that were taken off it here this session: undo brings one back as an ordinary private one. */
+export const madePrivate = new Set<string>();
 
 /** Put back an earlier state of the open canvas (undo and redo). */
 export function restoreCanvas(snap: { name: string; nodes: CanvasNode[]; edges: CanvasEdge[] }) {

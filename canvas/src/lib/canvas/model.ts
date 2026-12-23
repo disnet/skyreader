@@ -82,6 +82,13 @@ export interface CanvasEdge {
   note?: string;
   /** The network.cosmik.connection record this was shared to Semble as. */
   semble?: string;
+  /**
+   * Set when it was added from Semble rather than drawn here: the DID whose public connection it is.
+   * Its type and note are that record's, so only they may change them, and taking it off the canvas leaves the record be.
+   */
+  sembleBy?: string;
+  /** With `sembleBy`: when that record was made, which finds it in its author's repo (its address changes when its type does). */
+  sembleAt?: string;
   /** Drawn as one straight segment; curved when unset. */
   shape?: 'straight';
   /** Where the middle of a curved line is pulled to, square to the line between the card centres, in canvas units (route.ts). */
@@ -448,7 +455,7 @@ export function liftOut(
     if (a === b) continue;
     const from = a ? placed.id : e.from;
     const to = b ? placed.id : e.to;
-    const bare = !e.label?.trim() && !e.connectionType && !e.note?.trim() && !e.semble;
+    const bare = !e.label?.trim() && !e.connectionType && !e.note?.trim() && !e.semble && !e.sembleBy;
     if (bare && seen.has(`${from}>${to}`)) continue;
     seen.add(`${from}>${to}`);
     outerEdges.push({ ...e, from, to });

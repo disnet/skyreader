@@ -254,7 +254,7 @@
     },
     "patch": {
       "type": "object",
-      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble), route (shape, bend, bendAlong), removed. Comment groups: place (rank), content (text), resolved, removed.",
+      "description": "This layer's author's change to a node, connection or comment from another member's layer. Each group named in `stamps` is set to this patch's fields for that group, a field absent from the patch meaning unset, unless another layer's stamp for the group is later. Node groups: place (x, y, parent), size (w, h, preset), color (color), content (content), removed. Connection groups: meaning (label, connectionType, note, semble, sembleBy, sembleAt), route (shape, bend, bendAlong), removed. Comment groups: place (rank), content (text), resolved, removed.",
       "required": [
         "target",
         "of",
@@ -373,6 +373,16 @@
           "type": "string",
           "format": "at-uri",
           "description": "The network.cosmik.connection record this connection was shared to Semble as."
+        },
+        "sembleBy": {
+          "type": "string",
+          "format": "did",
+          "description": "Set when this connection was added from Semble rather than drawn here: the author of the public network.cosmik.connection it is. Only they change its type and note, and removing it from the canvas leaves the record."
+        },
+        "sembleAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "With sembleBy: that record's createdAt, which finds it in its author's repo."
         },
         "shape": {
           "type": "string",
@@ -605,6 +615,16 @@
           "type": "string",
           "format": "at-uri",
           "description": "The network.cosmik.connection record this connection was shared to Semble as."
+        },
+        "sembleBy": {
+          "type": "string",
+          "format": "did",
+          "description": "Set when this connection was added from Semble rather than drawn here: the author of the public network.cosmik.connection it is. Only they change its type and note, and removing it from the canvas leaves the record."
+        },
+        "sembleAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "With sembleBy: that record's createdAt, which finds it in its author's repo."
         },
         "shape": {
           "type": "string",

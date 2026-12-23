@@ -9,7 +9,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { fetchPageConnections, urlKey, webUrl, type ConnectionsResult, type PageConnection } from '../sources/sembleConnections';
 import { connectionType } from './connectionTypes';
 import { addLink } from '../ui.svelte';
-import { isRef, LINK, type CanvasNode } from './model';
+import { EDGE_NOTE_MAX, isRef, LINK, type CanvasNode } from './model';
 import { resolved, type View } from './resolve.svelte';
 import { freeSpot } from './insert';
 import { addEdge, board, findNode, updateEdge } from './store.svelte';
@@ -93,15 +93,33 @@ export function joined(cardId: string, otherId: string): boolean {
   return !!board.canvas?.edges.some((e) => (e.from === cardId && e.to === otherId) || (e.from === otherId && e.to === cardId));
 }
 
-/** Join two cards as the Semble connection does: same direction, kind and note. */
+/** Plain text as a note's Markdown that reads the same, web addresses left bare. */
+export function plainNote(text: string): string {
+  return text
+    .split('\n')
+    .map((line) =>
+      line
+        .trim()
+        .split(/((?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?'")\]_*~])/)
+        .map((s, i) => (i % 2 ? s : s.replace(/[\\`*_[\]~<&|]/g, '\\$&')))
+        .join('')
+        .replace(/^([#>+=-])/, '\\$1')
+        .replace(/^(\d+)([.)])/, '$1\\$2'),
+    )
+    .join('\n');
+}
+
+/**
+ * Join two cards as the Semble connection does: same direction, kind and note.
+ * The line stays that connection: only its author can change what it says (share.svelte.ts).
+ */
 export function joinAs(cardId: string, otherId: string, c: PageConnection) {
   if (joined(cardId, otherId)) return;
   const [from, to] = c.direction === 'out' ? [cardId, otherId] : [otherId, cardId];
   const edge = addEdge(from, to);
-  // Not marked as shared: the record is Semble's (and often someone else's), so removing the edge here must leave it be.
   // A kind this build doesn't know would draw as nothing, and couldn't be picked again.
   const type = connectionType(c.type) ? c.type : undefined;
-  if (edge && (type || c.note)) updateEdge(edge.id, { connectionType: type, note: c.note?.slice(0, 1000) });
+  if (edge) updateEdge(edge.id, { connectionType: type, note: c.note && plainNote(c.note.slice(0, EDGE_NOTE_MAX)), sembleBy: c.curator.did, sembleAt: c.createdAt });
 }
 
 /**

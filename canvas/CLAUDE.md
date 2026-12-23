@@ -23,7 +23,8 @@ It runs on the same port as the main frontend's dev server; run one at a time, o
   lexicons are in the monorepo's root `lexicons/`, published by `lexicons.yml`; a change to the
   record shape changes both.
 - **Canvases are never public.** Nothing is written to the reader's public repo, and sign-in asks
-  for no `repo:` scope for canvases. Only sharing a Semble connection, changing one of your Semble collections (its
+  for no `repo:` scope for canvases. Only sharing a Semble connection, editing one of
+  yours that was added from Semble (`sembleBy`; other people's are read-only), changing one of your Semble collections (its
   `network.cosmik.collectionLink`s, and a `network.cosmik.card` of a page you had none of), and making
   a highlight public (a copy of its `at.margin.note` under the same rkey, generator "Skyreader
   Canvas", which Skyreader's `planMarginHighlightLinks` keys on), write public records. A collection

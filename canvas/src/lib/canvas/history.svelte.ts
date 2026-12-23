@@ -13,7 +13,7 @@
  */
 
 import type { CanvasEdge, CanvasNode } from './model';
-import { board, edgeHooks, historyHooks, restoreCanvas } from './store.svelte';
+import { board, edgeHooks, historyHooks, madePrivate, restoreCanvas } from './store.svelte';
 
 export interface Snapshot {
   name: string;
@@ -34,7 +34,7 @@ function current(): Snapshot | null {
 
 /** Same canvas, not counting Semble shares (which history leaves alone). */
 export function sameCanvas(a: Snapshot, b: Snapshot): boolean {
-  const key = (s: Snapshot) => JSON.stringify({ ...s, edges: s.edges.map(({ semble: _, ...e }) => e) });
+  const key = (s: Snapshot) => JSON.stringify({ ...s, edges: s.edges.map(({ semble: _, sembleBy: _by, sembleAt: _at, ...e }) => e) });
   return key(a) === key(b);
 }
 
@@ -49,12 +49,14 @@ export function reconcile(now: Snapshot, to: Snapshot): { snap: Snapshot; gone: 
   const gone = now.edges.filter((e) => !keep.has(e.id));
   const changed: [string, 'type' | 'note'][] = [];
   const edges = to.edges.map((e): CanvasEdge => {
-    const { semble: _, ...rest } = e;
+    const { semble: _, sembleBy, sembleAt, ...own } = e;
+    // One added from Semble stays on it when it leaves the canvas, so it comes back as it was.
+    const rest: CanvasEdge = sembleBy && !madePrivate.has(e.id) ? { ...own, sembleBy, ...(sembleAt ? { sembleAt } : {}) } : own;
     const cur = nowEdges.get(e.id);
-    if (!cur?.semble) return rest;
+    if (!cur?.semble && !cur?.sembleBy) return rest;
     if ((cur.connectionType ?? '') !== (e.connectionType ?? '')) changed.push([e.id, 'type']);
     else if ((cur.note ?? '') !== (e.note ?? '')) changed.push([e.id, 'note']);
-    return { ...rest, semble: cur.semble };
+    return cur.semble ? { ...rest, semble: cur.semble } : rest;
   });
   return { snap: { ...to, edges }, gone, changed };
 }
