@@ -111,11 +111,12 @@ describe('groupBySource', () => {
       ...rows[0],
       id: String(n),
       createdAt: n,
-      source: { ...rows[0].source, itemKey: n % 2 ? 'x' : 'y', title: 'Untitled' },
+      source: { ...rows[0].source, itemKey: n % 2 ? 'caf\u00e9' : 'cafe\u0301', title: 'Untitled' },
     }));
+    // The two keys are the same to localeCompare: composed and decomposed.
     expect(groupBySource(sortHighlights(same, 'title')).map((g) => ids(g.rows))).toEqual([
-      ['1', '3'],
       ['2', '4'],
+      ['1', '3'],
     ]);
   });
 });

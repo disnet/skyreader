@@ -119,6 +119,63 @@ test.describe('highlights library', () => {
     await expect(authedPage).toHaveURL(/read=/);
   });
 
+  test('a long card counts every highlight, follows Expand all, and keeps your place', async ({
+    authedPage,
+    testUser,
+  }) => {
+    // More than one window of the list, one of them pinned.
+    await seedSavedArticle(testUser, {
+      url: 'https://example.com/lib-long',
+      title: 'A Long Book',
+      itemGuid: 'lib-long',
+      source: 'feed',
+      domain: 'example.com',
+      contentType: 'article',
+    });
+    await seedItemLabel(testUser, {
+      itemKey: 'lib-long',
+      itemType: 'article',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: Array.from({ length: 50 }, (_, n) => ({
+          id: `hl-long-${n}`,
+          selector: {
+            type: 'TextQuoteSelector',
+            exact: `Passage ${n}. ${n === 20 ? 'It goes on and on. '.repeat(200) : ''}`,
+          },
+          createdAt: Date.now() - DAY + n,
+          ...(n === 0 ? { pinnedAt: Date.now() } : {}),
+        })),
+      }),
+    });
+    await authedPage.goto('/highlights');
+    const card = authedPage.locator('.source-card');
+    await expect(card.locator('.source-info')).toContainText('50 highlights', { timeout: 15_000 });
+    await expect(card.locator('.source-info')).toContainText('1 pinned');
+
+    // Closing a passage from its middle brings its line back, clear of the header.
+    const long = card.getByRole('button', { name: /^Passage 20\./ });
+    await long.click();
+    await long.evaluate((el) => {
+      const scroller = document.getElementById('app-scroll') ?? document.scrollingElement!;
+      scroller.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight / 2);
+    });
+    await expect.poll(async () => (await long.boundingBox())!.y).toBeLessThan(0);
+    await long.evaluate((el: HTMLElement) => el.click());
+    await expect(long).toHaveAttribute('aria-expanded', 'false');
+    const header = (await card.locator('.source-header').boundingBox())!;
+    expect((await long.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+
+    // Opened by hand and by Expand all, then the lines that load later.
+    await authedPage.getByRole('button', { name: 'Expand all' }).click();
+    const lines = card.locator('.quote-btn');
+    await expect(async () => {
+      await lines.last().scrollIntoViewIfNeeded();
+      await expect(lines).toHaveCount(49, { timeout: 500 });
+    }).toPass();
+    await expect(card.locator('.quote-btn[aria-expanded="true"]')).toHaveCount(49);
+  });
+
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
     await seed(testUser);
     await authedPage.goto('/highlights');
@@ -137,6 +194,8 @@ test.describe('highlights library', () => {
 
     const pinned = authedPage.locator('.pinned-card', { hasText: 'optimised for recency' });
     await expect(pinned).toBeVisible();
+    // Its only highlight is up on the shelf, so the article has no card.
+    await expect(authedPage.locator('.source-card')).toHaveCount(1);
     // A pinned card has no room for the button, so its menu offers Publish.
     await pinned.getByRole('button', { name: '⋯' }).click();
     await expect(authedPage.getByRole('menuitem', { name: 'Publish to Margin' })).toBeVisible();

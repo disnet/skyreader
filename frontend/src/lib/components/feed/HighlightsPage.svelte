@@ -42,11 +42,13 @@
   import { REVIEW_INTENT_DEFAULT } from '$lib/utils/highlightReview';
   import { maybeImportMarginHighlights } from '$lib/services/marginHighlightImport';
   import MarginSyncControl from '$lib/components/settings/MarginSyncControl.svelte';
+  import { tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import HighlightTagPicker from '$lib/components/feed/HighlightTagPicker.svelte';
   import {
     EMPTY_FILTER,
+    countSources,
     filterHighlights,
     groupBySource,
     highlightFacets,
@@ -233,10 +235,11 @@
   // Pins lead the page as their own shelf. In the Pinned view they ARE the list,
   // so there's no shelf above it.
   let pinned = $derived(filter.view === 'pinned' ? [] : pinnedHighlights(matches));
+  // Sorted before the pins come out, so pinning a highlight doesn't move its
+  // article's card.
   let listed = $derived(
-    sortHighlights(
-      filter.view === 'pinned' ? matches : matches.filter((r) => r.pinnedAt === undefined),
-      sort
+    sortHighlights(matches, sort).filter(
+      (r) => filter.view === 'pinned' || r.pinnedAt === undefined
     )
   );
 
@@ -245,13 +248,10 @@
   const PAGE_SIZE = 40;
   let loadedCount = $state(PAGE_SIZE);
   let groups = $derived(groupBySource(listed.slice(0, loadedCount)));
-  // Counted over the whole list: the window can end partway through a source.
-  let countBySource = $derived(
-    listed.reduce(
-      (counts, { source }) => counts.set(source.itemKey, (counts.get(source.itemKey) ?? 0) + 1),
-      new Map<string, number>()
-    )
-  );
+  // Counted over every match: the window can end partway through a source, and
+  // some of its highlights may be up on the pinned shelf.
+  let countBySource = $derived(countSources(matches));
+  let pinnedBySource = $derived(countSources(pinned));
   let hasMore = $derived(loadedCount < listed.length);
 
   $effect(() => {
@@ -273,12 +273,18 @@
     return allOpen !== flipped.has(row.id);
   }
 
-  function toggleRow(row: HighlightLibraryRow) {
+  let everyOpen = $derived(listed.length > 0 && listed.every(isOpen));
+
+  async function toggleRow(button: HTMLElement, row: HighlightLibraryRow) {
     if (!flipped.delete(row.id)) flipped.add(row.id);
+    if (isOpen(row)) return;
+    // Closed from the middle of a long passage, its line would be left offscreen.
+    await tick();
+    button.scrollIntoView({ block: 'nearest' });
   }
 
   function toggleAll() {
-    allOpen = !allOpen;
+    allOpen = !everyOpen;
     flipped.clear();
   }
 
@@ -754,7 +760,7 @@
           <div class="list-controls">
             {#if listed.length > 0}
               <button class="expand-all" onclick={toggleAll}>
-                {allOpen ? 'Collapse all' : 'Expand all'}
+                {everyOpen ? 'Collapse all' : 'Expand all'}
               </button>
             {/if}
             <label class="sort">
@@ -808,6 +814,7 @@
         <div class="highlight-list">
           {#each groups as { source, rows: sourceRows } (source.itemKey)}
             {@const count = countBySource.get(source.itemKey)}
+            {@const pinnedCount = pinnedBySource.get(source.itemKey)}
             <article class="source-card">
               <header class="source-header">
                 <h3 class="source-title">
@@ -824,13 +831,21 @@
                     {count}
                     {count === 1 ? 'highlight' : 'highlights'}
                   </span>
+                  {#if pinnedCount}
+                    <span class="dot">·</span>
+                    <span class="source-count">{pinnedCount} pinned</span>
+                  {/if}
                 </p>
               </header>
               <ul class="source-rows">
                 {#each sourceRows as row (row.id)}
                   {@const open = isOpen(row)}
                   <li class="highlight-row" class:open>
-                    <button class="quote-btn" aria-expanded={open} onclick={() => toggleRow(row)}>
+                    <button
+                      class="quote-btn"
+                      aria-expanded={open}
+                      onclick={(e) => toggleRow(e.currentTarget, row)}
+                    >
                       <span class="quote">{row.text}</span>
                       {#if row.note && !open}
                         <span class="has-note" title="Has a note">
@@ -1420,6 +1435,11 @@
 
   .highlight-row + .highlight-row {
     border-top: 1px solid var(--color-border);
+  }
+
+  /* Focus and closing a passage scroll to these: land clear of the card's header. */
+  .highlight-row button {
+    scroll-margin-top: calc(6rem + var(--safe-area-top));
   }
 
   .quote-btn {

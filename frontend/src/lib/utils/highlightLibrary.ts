@@ -128,9 +128,17 @@ export function sortHighlights(
   return [...rows].sort(
     (a, b) =>
       compareSources(a.source, b.source) ||
-      a.source.itemKey.localeCompare(b.source.itemKey) ||
+      // Not localeCompare, which can call two different keys equal.
+      (a.source.itemKey < b.source.itemKey ? -1 : a.source.itemKey > b.source.itemKey ? 1 : 0) ||
       a.createdAt - b.createdAt
   );
+}
+
+/** How many of these rows each source has, by its key. */
+export function countSources(rows: HighlightLibraryRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { source } of rows) counts.set(source.itemKey, (counts.get(source.itemKey) ?? 0) + 1);
+  return counts;
 }
 
 export interface HighlightGroup {
