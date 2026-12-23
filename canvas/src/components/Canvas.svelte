@@ -88,6 +88,8 @@
   let rightEdge = false;
   /** The card menu, open at this point in the viewport. It acts on the selection. */
   let menu = $state<{ x: number; y: number } | null>(null);
+  /** Where it last opened, for what's chosen from it: by then it has closed. */
+  let menuAt = { x: 0, y: 0 };
   /** The quick insert menu, open for this empty spot (canvas coordinates) after a click there. */
   let insertAt = $state<{ x: number; y: number } | null>(null);
   /** The card whose backlinks (Semble connections and records that point at it) are showing beside it. */
@@ -97,6 +99,8 @@
   /** The frames dragged nodes would join if let go now. */
   let dropTargetIds = $state<Set<string>>(new Set());
 
+  /** What a finger came down on: a card, a connection, or, while connecting by tap, whatever is there to connect to. */
+  type Tap = { node: string; onKind: boolean } | { edge: string } | { connectFrom: string };
   type Gesture =
     | {
         kind: 'pan';
@@ -111,7 +115,7 @@
         /** A finger's: it moves nothing until it's clearly more than a tap. */
         touch?: boolean;
         /** The finger came down on this card or connection, which a tap selects. */
-        tap?: { node: string; onKind: boolean } | { edge: string };
+        tap?: Tap;
       }
     | {
         kind: 'move';
@@ -130,6 +134,8 @@
         /** The node grabbed, or null when the selection box was. */
         clickedId: string | null;
         additive: boolean;
+        /** Picking cards, and this one was picked already: a click takes it out. */
+        unpick?: boolean;
         /** The press was on the card's kind label: a click opens its menu. */
         onKind?: boolean;
         /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
@@ -203,10 +209,16 @@
   }
   $effect(() => () => clearTimeout(holdTimer));
 
+  /** A pinch is under way, until every finger has lifted. */
+  let pinching = false;
   /** A second finger came down: whatever the first had begun was the start of a pinch, so it's put back. */
   function startPinch() {
+    pinching = true;
     clearTimeout(holdTimer);
-    gesture = null;
+    const g = gesture;
+    // Zooming out to find the card to connect to doesn't end connecting.
+    if (g?.kind === 'pan' && g.tap && 'connectFrom' in g.tap) connectFrom(g.tap.connectFrom, { x: g.startX, y: g.startY });
+    else gesture = null;
     dropTargetIds = new Set();
     revert?.();
     revert = null;
@@ -491,7 +503,7 @@
     }
     if (e.pointerType === 'touch') {
       touchPress = true;
-      holdForMenu(e, n.id);
+      if (!picking) holdForMenu(e, n.id);
       // A finger moves around the canvas wherever it lands, or a small screen full of cards
       // couldn't be moved around at all. A tap selects a card; then it can be dragged.
       if (!selected.has(n.id)) {
@@ -503,6 +515,7 @@
     selectedEdge = null;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey || picking;
     const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note-editor > *');
+    const unpick = picking && selected.has(n.id);
     if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
     const p = local(e);
     gesture = {
@@ -519,6 +532,7 @@
       moved: false,
       clickedId: n.id,
       additive,
+      unpick,
       onKind,
       textAt: onText ? { x: e.clientX, y: e.clientY } : undefined,
     };
@@ -526,7 +540,7 @@
   }
 
   /** Pan with a finger that came down on a card or connection, or select that if it turns out to be a tap. */
-  function touchPan(e: PointerEvent, tap: { node: string; onKind: boolean } | { edge: string }) {
+  function touchPan(e: PointerEvent, tap: Tap) {
     viewport.focus();
     stopFlight();
     const p = local(e);
@@ -601,8 +615,10 @@
    * select, drag or follow a link.
    */
   function onDownCapture(e: PointerEvent) {
+    if (e.isPrimary) pinching = false;
     // Another finger, while the first is doing something: a pinch (see startPinch), not a press of its own.
-    if (e.pointerType === 'touch' && !e.isPrimary && gesture) {
+    // So is one put back, or a third, once it has begun.
+    if (e.pointerType === 'touch' && !e.isPrimary && (gesture || pinching)) {
       e.stopPropagation();
       return;
     }
@@ -621,6 +637,12 @@
     if (g?.kind !== 'connect' || !g.sticky) return;
     e.stopPropagation();
     e.preventDefault();
+    if (e.pointerType === 'touch') {
+      // A finger may be moving around to find the card, so it's the tap that connects (onUp).
+      touchPress = true;
+      touchPan(e, { connectFrom: g.from });
+      return;
+    }
     gesture = null;
     connectEndedAt = performance.now();
     // Only the main button is followed by a click to swallow.
@@ -646,7 +668,8 @@
   }
 
   function onClickCapture(e: MouseEvent) {
-    if (!swallowClick) return;
+    // A keyboard click (detail 0) isn't part of the press.
+    if (!swallowClick || e.detail === 0) return;
     swallowClick = false;
     e.stopPropagation();
     e.preventDefault();
@@ -780,25 +803,37 @@
         menu = null;
         insertAt = toWorld(g.startX, g.startY);
       }
+    } else if (g.kind === 'pan' && g.tap && 'connectFrom' in g.tap) {
+      const from = g.tap.connectFrom;
+      if (g.moved || e.type !== 'pointerup') return connectFrom(from, local(e));
+      swallowClick = true;
+      connectEndedAt = performance.now();
+      finishConnect(from, toWorld(g.startX, g.startY));
     } else if (g.kind === 'pan' && !g.moved && g.tap) {
       if (e.type !== 'pointerup') return;
+      // Its toolbar can appear right under the finger; the click this tap ends with isn't for that.
+      swallowClick = true;
       if ('edge' in g.tap) {
+        if (picking) return;
         selectedEdge = g.tap.edge;
         board.selected = [];
-      } else {
+      } else if ('node' in g.tap) {
         selectedEdge = null;
         if (picking) board.selected = [...board.selected, g.tap.node];
-        else clickedCard(g.tap.node, e, g.tap.onKind);
+        else clickedCard(g.tap.node, e, g.tap.onKind, undefined, true);
       }
     } else if (g.kind === 'pan' && !g.moved) {
       // While picking cards, a tap that misses one doesn't lose the rest.
       if (picking) return;
       board.selected = [];
-      if (g.insert && e.type === 'pointerup') insertAt = toWorld(g.startX, g.startY);
+      if (g.insert && e.type === 'pointerup') {
+        insertAt = toWorld(g.startX, g.startY);
+        swallowClick = true;
+      }
     }
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && picking) {
-      if (e.type === 'pointerup') board.selected = board.selected.filter((id) => id !== g.clickedId);
+      if (g.unpick && e.type === 'pointerup') board.selected = board.selected.filter((id) => id !== g.clickedId);
     } else if (g.kind === 'move' && g.clickedId && g.additive === false) clickedCard(g.clickedId, e, g.onKind, g.textAt);
     else if (g.kind === 'connect') finishConnect(g.from, toWorld(g.x, g.y));
     else if (g.kind === 'marquee' && g.insert && e.type === 'pointerup' && (Math.abs(g.x1 - g.x0) + Math.abs(g.y1 - g.y0)) * view.zoom <= 3) {
@@ -813,8 +848,11 @@
     }
   }
 
-  /** A click or tap on a card, rather than a drag: it's the one selected, and what was clicked on it does its thing. */
-  function clickedCard(id: string, e: PointerEvent, onKind?: boolean, textAt?: { x: number; y: number }) {
+  /**
+   * A click or tap on a card, rather than a drag: it's the one selected, and what was clicked on it does its thing.
+   * `selecting`: a finger's first tap, which only selects a PDF, or there'd be no way to get hold of one.
+   */
+  function clickedCard(id: string, e: PointerEvent, onKind?: boolean, textAt?: { x: number; y: number }, selecting = false) {
     board.selected = [id];
     if (onKind) {
       kindClickedAt = performance.now();
@@ -822,7 +860,7 @@
       return;
     }
     // A click on a PDF's pages goes into it, as into a canvas card.
-    if (pdfGrids.has(id) && e.type === 'pointerup') void enterPdf(id);
+    if (!selecting && pdfGrids.has(id) && e.type === 'pointerup') void enterPdf(id);
     if (textAt && e.type === 'pointerup') {
       ui.caretAt = { id, ...textAt };
       ui.editing = id;
@@ -831,6 +869,8 @@
   }
 
   function onDoubleClick(e: MouseEvent) {
+    // Two quick taps while picking are a card in and out again.
+    if (picking) return;
     if (performance.now() - connectEndedAt < 500) return;
     if (performance.now() - kindClickedAt < 500) return;
     // The second click of one on a card's name, which renames it instead.
@@ -856,6 +896,8 @@
   /** Open the card menu at `at`, for the selection if the card is in it, otherwise for the card alone. */
   function openMenu(id: string, at: { x: number; y: number }) {
     if (gesture?.kind === 'connect') gesture = null;
+    picking = false;
+    menuAt = at;
     if (!selected.has(id)) board.selected = [id];
     selectedEdge = null;
     editingEdge = null;
@@ -1190,9 +1232,14 @@
   /** The size of the toolbar showing (the selected card's or the selection's), to keep it on screen. */
   let barW = $state(0);
   let barH = $state(40);
-  const barLeft = (x: number) => Math.max(view.insetLeft + 8, Math.min(x, view.width - view.insetRight - barW - 8));
+  /** Kept on screen while any of what it's for (from `from` to `to`) is, and off with it. */
+  function barLeft(x: number, from: number, to: number) {
+    const lo = view.insetLeft + 8;
+    const hi = view.width - view.insetRight - 8;
+    return to < lo || from > hi ? x : Math.max(lo, Math.min(x, hi - barW));
+  }
   const toolbarPos = $derived(
-    single ? { x: barLeft(single.x * view.zoom + view.x), y: single.y * view.zoom + view.y - barH - 14 - (nameAbove ? 26 * view.zoom : 0) } : null,
+    single ? { x: barLeft(single.x * view.zoom + view.x, single.x * view.zoom + view.x, (single.x + single.w) * view.zoom + view.x), y: single.y * view.zoom + view.y - barH - 14 - (nameAbove ? 26 * view.zoom : 0) } : null,
   );
   /**
    * What undoes the zoom, so handles and lines stay big enough for a finger
@@ -1681,7 +1728,7 @@
       class="toolbar island selection-bar"
       bind:offsetWidth={barW}
       bind:offsetHeight={barH}
-      style:left="{barLeft((selectionBox.x + selectionBox.w) * view.zoom + view.x - barW)}px"
+      style:left="{barLeft((selectionBox.x + selectionBox.w) * view.zoom + view.x - barW, selectionBox.x * view.zoom + view.x, (selectionBox.x + selectionBox.w) * view.zoom + view.x)}px"
       style:top="{Math.max(64, selectionBox.y * view.zoom + view.y - barH - 6)}px"
       role="toolbar"
       tabindex="-1"
@@ -1690,11 +1737,11 @@
       ondblclick={(e) => e.stopPropagation()}
     >
       <span class="count">{board.selected.length} selected</span>
-      <button class="icon-btn" onclick={makeGroup} title="Make a group of these (G)"><Icon name="group" size={16} /> Group</button>
+      <button class="icon-btn" onclick={() => { picking = false; makeGroup(); }} title="Make a group of these (G)"><Icon name="group" size={16} /> Group</button>
       {#if tidyable}
         <button class="icon-btn" onclick={tidySelection} title="Line these up in rows (T)"><Icon name="tidy" size={16} /> Tidy up</button>
       {/if}
-      <button class="icon-btn" onclick={makeCanvas} title="Move these into a new canvas, with a card for it here"><Icon name="canvas" size={16} /> Canvas</button>
+      <button class="icon-btn" onclick={() => { picking = false; makeCanvas(); }} title="Move these into a new canvas, with a card for it here"><Icon name="canvas" size={16} /> Canvas</button>
       <button class="icon-btn danger" onclick={() => removeNodes(board.selected)} title="Remove from canvas (Delete)" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
     </div>
   {/if}
@@ -1726,7 +1773,7 @@
 
   {#if menu}
     {@const at = menu}
-    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onbacklinks={(id) => (linksFor = id)} onpick={() => (picking = true)} oncantopen={cantOpen} />
+    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, menuAt)} onbacklinks={(id) => (linksFor = id)} onpick={() => (picking = true)} oncantopen={cantOpen} />
   {/if}
 
 </div>
@@ -1807,6 +1854,7 @@
     align-items: center;
     gap: 10px;
     padding: 5px 5px 5px 14px;
+    top: 66px;
     z-index: 13;
     pointer-events: auto;
   }

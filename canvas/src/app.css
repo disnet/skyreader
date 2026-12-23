@@ -138,10 +138,6 @@ button {
   .menu-item kbd {
     display: none !important;
   }
-  .menu-item {
-    padding-top: 10px;
-    padding-bottom: 10px;
-  }
 }
 kbd {
   font: inherit;
@@ -177,6 +173,11 @@ kbd {
   background: none;
   border-radius: 7px;
   cursor: pointer;
+}
+@media (pointer: coarse) {
+  .menu-item {
+    padding: 10px 9px;
+  }
 }
 .menu-item:hover {
   background: var(--hover);

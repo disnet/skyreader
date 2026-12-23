@@ -586,9 +586,7 @@
       width: 28px;
       height: 28px;
     }
-  }
-  /* No room beside the menu: what opens from an item unfolds under it, and the whole menu scrolls. */
-  @media (max-width: 720px) {
+    /* No room beside the menu on a phone: what opens from an item unfolds under it, and the whole menu scrolls. */
     .card-menu {
       max-height: calc(100% - 16px);
       overflow-y: auto;
