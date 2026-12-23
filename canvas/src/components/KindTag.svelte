@@ -6,6 +6,7 @@
    */
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import KindSwap from './KindSwap.svelte';
   import { KIND_STYLE, type StyledKind } from '../lib/kinds';
 
   let {
@@ -30,12 +31,15 @@
 </script>
 
 <div class="kind-tag" style:--kind-color={s.color}>
-  {#if favicon && favicon !== failed}
-    <img class="favicon" src={favicon} alt="" draggable="false" referrerpolicy="no-referrer" onerror={() => (failed = favicon ?? null)} />
-  {:else}
-    <Icon name={s.icon} size={12} />
-  {/if}
-  <span class="label">{@render children()}</span>
+  <KindSwap>
+    {#if favicon && favicon !== failed}
+      <img class="favicon" src={favicon} alt="" draggable="false" referrerpolicy="no-referrer" onerror={() => (failed = favicon ?? null)} />
+    {:else}
+      <Icon name={s.icon} size={12} />
+    {/if}
+    <span class="label">{@render children()}</span>
+  </KindSwap>
+  <span class="gap"></span>
   {#if end}
     {@render end()}
   {:else if aside && asideHref}
@@ -68,8 +72,11 @@
     height: 12px;
     border-radius: 2px;
   }
-  .label {
+  .gap {
     flex: 1;
+    margin-left: -5px;
+  }
+  .label {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

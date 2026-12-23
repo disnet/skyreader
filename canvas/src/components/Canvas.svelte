@@ -7,7 +7,8 @@
   import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import ColorPicker from './ColorPicker.svelte';
-  import KindPicker from './KindPicker.svelte';
+  import KindMenu from './KindMenu.svelte';
+  import { kindMenu, toggleKindMenu } from '../lib/canvas/cardKinds.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import ConnectionTypePicker from './ConnectionTypePicker.svelte';
@@ -122,6 +123,8 @@
         /** The node grabbed, or null when the selection box was. */
         clickedId: string | null;
         additive: boolean;
+        /** The press was on the card's kind label: a click opens its menu. */
+        onKind?: boolean;
         /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
         textAt?: { x: number; y: number };
       }
@@ -410,7 +413,9 @@
       return;
     }
     if (e.button !== 0) return;
-    if (!whole && (e.target as HTMLElement).closest('a, button, textarea, input')) return;
+    // The kind label is a button the card can also be dragged by: a click on it opens its menu (onUp).
+    const onKind = !!(e.target as HTMLElement).closest('.kind-swap');
+    if (!whole && !onKind && (e.target as HTMLElement).closest('a, button, textarea, input')) return;
     e.stopPropagation();
     if (spaceDown || openSpace) {
       onBackgroundDown(e);
@@ -436,6 +441,7 @@
       moved: false,
       clickedId: n.id,
       additive,
+      onKind,
       textAt: onText ? { x: e.clientX, y: e.clientY } : undefined,
     };
     viewport.setPointerCapture(e.pointerId);
@@ -664,6 +670,10 @@
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
+      if (g.onKind) {
+        if (e.type === 'pointerup') toggleKindMenu(g.clickedId);
+        return;
+      }
       // A click on a PDF's pages goes into it, as into a canvas card.
       if (pdfGrids.has(g.clickedId) && e.type === 'pointerup') void enterPdf(g.clickedId);
       if (g.textAt && e.type === 'pointerup') {
@@ -1019,6 +1029,7 @@
     void board.rkey;
     linksFor = null;
     insertAt = null;
+    kindMenu.current = null;
   });
   // A canvas card's name sits above it, so its toolbar goes above that.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
@@ -1157,6 +1168,7 @@
       {@const frame = isFrame(n)}
       <div
         class="node color-{n.color ?? 'none'}"
+        data-id={n.id}
         class:frame
         class:note={n.content.$type === NOTE}
         class:selected={selected.has(n.id)}
@@ -1437,7 +1449,6 @@
   {#if single && toolbarPos && !gesture && !menu}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      <KindPicker node={single} />
       <ColorPicker value={single.color} onpick={(c) => updateNode(single.id, { color: c })} />
       <span class="sep"></span>
       {#if presetKind(single)}
@@ -1489,6 +1500,14 @@
     {#key linksFor}
       <Backlinks node={linksNode} url={nodeUrl(linksNode)} subjects={linksSubjects} onclose={() => (linksFor = null)} />
     {/key}
+  {/if}
+
+  {#if kindMenu.current && !(gesture?.kind === 'move' && gesture.moved)}
+    {@const at = kindMenu.current}
+    {@const n = byId.get(at.id)}
+    {#if n}
+      {#key at.id}<KindMenu node={n} {at} />{/key}
+    {/if}
   {/if}
 
   {#if pdfSpace.current}
@@ -1684,6 +1703,9 @@
     overflow: auto;
   }
   /* Until a card is the one selected, all of it is a handle: no text cursor, link pointer or text selection. */
+  .node:not(.live) .body :global(:is(.kind-swap, .kind-swap *)) {
+    cursor: pointer;
+  }
   .node:not(.live) .body :global(*:not(textarea, input)) {
     cursor: inherit;
     user-select: none;

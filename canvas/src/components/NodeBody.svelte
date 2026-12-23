@@ -1,5 +1,6 @@
 <script lang="ts">
   import KindTag from './KindTag.svelte';
+  import { setCard } from './KindSwap.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
   import { CANVAS_REF, GROUP, isRef, LINK, NOTE, NOTE_TEXT_MAX, RECORD_REF, SPACE_RECORD_REF } from '../lib/canvas/model';
   import { parseSpaceRecordUri } from '../lib/atproto/uri';
@@ -43,6 +44,7 @@
   import { openRead } from '../lib/readView.svelte';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
+  setCard(() => node);
 
   // A group that was once a collection's frame takes the collection's name once it's read.
   const wasCollection = $derived(node.content.$type === GROUP && !node.content.label && node.fromCollection ? resolved(node.fromCollection) : null);

@@ -6,12 +6,12 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
-import { auth } from '../atproto/auth.svelte';
 import { atUriCandidates } from '../atproto/fromUrl';
+import { KIND_STYLE, type KindStyle, type StyledKind } from '../kinds';
 import { ensureLoaded, library } from '../library.svelte';
 import { payloadFromInput, tidyUrl } from '../links/fromInput';
 import { urlKey } from '../sources/sameUrl';
-import { yourCardFor } from '../sources/sembleCollections';
+import type { CardSummary } from '../sources/semble';
 import { collectable } from './collections.svelte';
 import { cardFor, linkSize, type Payload } from './insert';
 import { nodeLabel, refLabel, type NodeKind } from './label';
@@ -20,6 +20,7 @@ import { sizeAt } from './presets.svelte';
 import { peekLink, peekResolved } from './resolve.svelte';
 import { nodeUrl, viewUrl } from './sembleLinks.svelte';
 import { findNode, updateNode } from './store.svelte';
+import { view } from './view.svelte';
 
 /** In the order they're offered. Only kinds with an address to come back by: a profile or a book would be a one-way swap. */
 const NAMES = {
@@ -30,6 +31,9 @@ const NAMES = {
   link: 'Link',
 } satisfies Partial<Record<NodeKind, string>>;
 export type SwapKind = keyof typeof NAMES;
+const STYLE = { save: 'save', card: 'semble', article: 'article', post: 'bluesky', link: 'link' } satisfies Record<SwapKind, StyledKind>;
+export const styleOf = (kind: SwapKind): KindStyle => KIND_STYLE[STYLE[kind]];
+
 const ORDER = Object.keys(NAMES) as SwapKind[];
 const isSwapKind = (k: NodeKind): k is SwapKind => k in NAMES;
 
@@ -53,6 +57,48 @@ function shownAs(n: CanvasNode) {
   const all = shown.get(n.id) ?? [];
   return all.some((s) => address(s.content) === address(n.content)) ? all : [];
 }
+
+/** The card whose menu of kinds is open, and where its kind label is on it, in canvas units from its corner. */
+export const kindMenu = $state<{ current: { id: string; x: number; top: number; bottom: number } | null }>({ current: null });
+
+/** Open a card's menu of kinds under its label, or close it if it's open. */
+export function toggleKindMenu(id: string) {
+  if (kindMenu.current?.id === id) {
+    kindMenu.current = null;
+    return;
+  }
+  const card = document.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+  const label = card?.querySelector('.kind-swap');
+  if (!card || !label) return;
+  const c = card.getBoundingClientRect();
+  const l = label.getBoundingClientRect();
+  kindMenu.current = { id, x: (l.left - c.left) / view.zoom, top: (l.top - c.top) / view.zoom, bottom: (l.bottom - c.top) / view.zoom };
+}
+
+// Your saves and Semble cards by page, worked out once for the canvas since every card asks.
+const savesByPage = $derived.by(() => {
+  const out = new Map<string, string>();
+  for (const s of library.saves) {
+    const key = urlKey(s.value.url);
+    if (key && !out.has(key)) out.set(key, s.uri);
+  }
+  return out;
+});
+const cardsByPage = $derived.by(() => {
+  const out = new Map<string, CardSummary>();
+  const lib = library.semble;
+  if (!lib) return out;
+  // The cards are a plain Map: adding a page to a collection, which can make a card, shows in the collection.
+  for (const c of lib.collections) void c.cardUris.length;
+  const time = (c: CardSummary) => Date.parse(c.createdAt ?? '') || Infinity;
+  for (const c of lib.cards.values()) {
+    const key = c.kind === 'url' ? urlKey(c.url) : undefined;
+    const have = key ? out.get(key) : undefined;
+    // The oldest stands for its copies, as in the library.
+    if (key && (!have || time(c) < time(have))) out.set(key, c);
+  }
+  return out;
+});
 
 /** Load your saves and Semble cards, which say what else a card's page could be. */
 export function loadKinds() {
@@ -116,10 +162,9 @@ export function cardKinds(n: CanvasNode): CardKind[] {
   for (const s of shownAs(n)) add(s.kind, s.content);
 
   // By the same key as Semble's cards. Not on someone else's card: they couldn't open it, or swap it back.
-  const save = n.by ? undefined : library.saves.find((s) => urlKey(s.value.url) === page);
-  if (save) add('save', spaceRecordRef(save.uri));
-  const me = auth.current;
-  const card = library.semble && me.status === 'signedIn' ? yourCardFor(library.semble.cards, { url }, me) : undefined;
+  const save = n.by ? undefined : savesByPage.get(page);
+  if (save) add('save', spaceRecordRef(save));
+  const card = cardsByPage.get(page);
   if (card) add('card', recordRef(card.uri, card.cid));
 
   const looked = lookups.get(page);
