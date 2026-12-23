@@ -31,6 +31,9 @@ export function sembleEnd(n: CanvasNode | undefined): string | null {
     const at = parseAtUri(c.uri);
     if (at?.collection === SEMBLE_CARD) return c.uri;
     if (at?.collection === BSKY_POST) return `https://bsky.app/profile/${at.repo}/post/${at.rkey}`;
+    // A card shared as another kind may be shown as the article now (cardKinds.svelte.ts): it's still that page.
+    const r = resolved(c.uri);
+    if (r.state === 'ok' && r.view.type === 'article' && r.view.article.url && /^https?:\/\//.test(r.view.article.url)) return r.view.article.url;
     return null;
   }
   if (c.$type === LINK) return /^https?:\/\//i.test(c.url) ? c.url : null;

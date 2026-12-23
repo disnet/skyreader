@@ -58,8 +58,7 @@ export function sizeFor(uri: string): { w: number; h: number } {
 export { isFrame };
 
 /** A link card: taller when the page has a picture to show. */
-export function linkSize(url: string): { w: number; h: number } {
-  const meta = peekLink(url);
+export function linkSize(url: string, meta: { image?: string; description?: string } | undefined = peekLink(url)): { w: number; h: number } {
   if (meta?.image) return { w: 280, h: 250 };
   if (meta?.description) return { w: 280, h: 130 };
   return { w: 260, h: 90 };

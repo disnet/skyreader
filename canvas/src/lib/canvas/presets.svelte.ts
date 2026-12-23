@@ -29,6 +29,9 @@ const SIZES: Record<PresetKind, Record<CardPreset, Size>> = {
   record: { small: { w: 240, h: 60 }, medium: { w: 260, h: 120 }, large: { w: 260, h: 170 } },
 };
 
+/** The size a kind of card has at a preset. */
+export const sizeAt = (kind: PresetKind, preset: CardPreset): Size => SIZES[kind][preset];
+
 /** What kind of card this is for presets, or null when presets don't apply (notes, groups, frames, canvases, still loading). */
 export function presetKind(n: CanvasNode): PresetKind | null {
   if (n.content.$type === LINK) return 'link';

@@ -7,6 +7,7 @@
   import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import ColorPicker from './ColorPicker.svelte';
+  import KindPicker from './KindPicker.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import ConnectionTypePicker from './ConnectionTypePicker.svelte';
@@ -1436,6 +1437,7 @@
   {#if single && toolbarPos && !gesture && !menu}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      <KindPicker node={single} />
       <ColorPicker value={single.color} onpick={(c) => updateNode(single.id, { color: c })} />
       <span class="sep"></span>
       {#if presetKind(single)}
