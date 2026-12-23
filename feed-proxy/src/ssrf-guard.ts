@@ -74,16 +74,14 @@ function isPrivateIPv4(ip: string): boolean {
   );
 }
 
+// Public IPv6 is allocated only from 2000::/3, so anything outside it is refused:
+// loopback, link-local, ULA (incl. Fly 6PN fdaa::), multicast, and addresses that
+// embed an IPv4 one (mapped, compatible, NAT64), however they're spelled. 6to4
+// (2002::/16) is inside the range but embeds an IPv4 address too. An embedded
+// address is refused even when it's public: no real site needs one.
 function isPrivateIPv6(ip: string): boolean {
-  const addr = ip.toLowerCase().split('%')[0]; // strip any zone id
-  if (addr === '::1' || addr === '::') return true; // loopback / unspecified
-  // IPv4-mapped (::ffff:a.b.c.d) / IPv4-compatible — validate the embedded v4.
-  const mapped = addr.match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateIPv4(mapped[1]);
-  if (addr.startsWith('fe80')) return true; // link-local
-  if (addr.startsWith('fc') || addr.startsWith('fd')) return true; // ULA, incl. Fly 6PN fdaa::
-  if (addr.startsWith('ff')) return true; // multicast
-  return false;
+  const first = parseInt(ip.split(':')[0] || '0', 16);
+  return (first & 0xe000) !== 0x2000 || first === 0x2002;
 }
 
 export function isPrivateAddress(ip: string): boolean {
