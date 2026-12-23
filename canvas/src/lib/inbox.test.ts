@@ -38,6 +38,18 @@ describe('inboxItems', () => {
   });
 });
 
+describe('inboxItems with kinds hidden', () => {
+  it('leaves out the hidden kinds, but not when one is asked for by name', () => {
+    const own = post('at://did:plc:x/app.bsky.feed.post/3', '2026-12-01T00:00:00Z');
+    const other = post('at://did:plc:y/app.bsky.feed.post/4', '2026-12-02T00:00:00Z');
+    const likes = [own, other].map((p) => ({ likedAt: '2026-12-10T00:00:00Z', post: p }));
+    const src = { highlights: [], saves: [], semble: null, likes, posts: [own] };
+    // Your own post stays, as a post, though you also liked it.
+    expect(inboxItems(src, 'all', ['like']).map((i) => [i.kind, i.uri])).toEqual([['post', own.uri]]);
+    expect(inboxItems(src, 'like', ['like']).map((i) => i.kind)).toEqual(['like', 'like']);
+  });
+});
+
 describe('inboxItems articles', () => {
   it('lists your long-form posts under Articles, marking drafts', () => {
     const article = (uri: string, publishedAt: string, draft?: boolean) => ({

@@ -12,6 +12,7 @@
   import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
+  import { inboxHidden, toggleInboxKind } from '../lib/inboxHidden.svelte';
   import { board, openCanvas } from '../lib/canvas/store.svelte';
   import { focusOn } from '../lib/canvas/view.svelte';
   import { KIND_ICON, nodeLabel } from '../lib/canvas/label';
@@ -116,7 +117,11 @@
     popfeed: library.popfeed,
   });
   const everything = $derived(inboxItems(inboxSources));
-  const all = $derived(kind === 'all' ? everything : inboxItems(inboxSources, kind));
+  /** The kinds left out of Everything. A search still looks through them, so nothing is quietly missing from it. */
+  const hidden = $derived(words.length ? [] : inboxHidden.kinds);
+  /** Whether items of this kind are on show. */
+  const shows = (k: InboxKind) => (kind === 'all' ? !hidden.includes(k) : kind === k);
+  const all = $derived(kind === 'all' && !hidden.length ? everything : inboxItems(inboxSources, kind, hidden));
   /** Searching ranks the inbox by how well each item matches, not by when it came in. */
   const ranked = $derived(
     words.length
@@ -133,6 +138,8 @@
   const choice = $derived<Choice>(tab !== 'inbox' ? tab : kind === 'all' ? 'inbox' : `inbox:${kind}`);
   /** Kinds with something loaded; the rest stay out of the menu until they do. */
   const present = $derived(new Set(everything.map((i) => i.kind)));
+  /** Kinds to switch on and off in Everything: what's loaded, and what's hidden (so it can come back). */
+  const switches = $derived((Object.keys(KINDS) as InboxKind[]).filter((k) => present.has(k) || inboxHidden.kinds.includes(k)));
   const groups = $derived<{ label: string; options: PickerOption<Choice>[] }[]>([
     {
       label: 'Inbox',
@@ -160,7 +167,7 @@
   let shown = $state(100);
   // Back to the first hundred whenever the filters change.
   $effect(() => {
-    void [kind, hidePlaced, q];
+    void [kind, hidePlaced, q, hidden];
     shown = 100;
   });
   /** Addresses on the open canvas, looked up once per change rather than per row. */
@@ -173,14 +180,12 @@
   const cardPlaced = (uri: string) => cardCopies(semble, uri).some((u) => placed.has(u));
   /** Likes and posts page in; stop the list where they'd have gaps (see inboxCutoff). */
   const pagedMore = $derived(
-    (kind === 'all' || kind === 'like') && !!library.likeCursor
-      ? true
-      : (kind === 'all' || kind === 'post') && !!library.postCursor,
+    (shows('like') && !!library.likeCursor) || (shows('post') && !!library.postCursor),
   );
   const cutoff = $derived(
     inboxCutoff([
-      { times: library.likes.map((l) => l.likedAt), more: (kind === 'all' || kind === 'like') && !!library.likeCursor },
-      { times: posts.map((p) => p.createdAt ?? ''), more: (kind === 'all' || kind === 'post') && !!library.postCursor },
+      { times: library.likes.map((l) => l.likedAt), more: shows('like') && !!library.likeCursor },
+      { times: posts.map((p) => p.createdAt ?? ''), more: shows('post') && !!library.postCursor },
     ]),
   );
   const inbox = $derived(
@@ -235,10 +240,10 @@
   );
   // A failed first load has no cursor yet, so offer it again too.
   const likesRetry = $derived(!!library.likesError && !library.likes.length);
-  const canLoadOlder = $derived(pagedMore || ((kind === 'all' || kind === 'like') && likesRetry));
+  const canLoadOlder = $derived(pagedMore || (shows('like') && likesRetry));
   function loadOlder() {
-    if ((kind === 'all' || kind === 'post') && library.postCursor) void morePosts();
-    if ((kind === 'all' || kind === 'like') && (library.likeCursor || likesRetry)) void moreLikes();
+    if (shows('post') && library.postCursor) void morePosts();
+    if (shows('like') && (library.likeCursor || likesRetry)) void moreLikes();
   }
 
   const place = placeAtCenter;
@@ -406,6 +411,24 @@
   </label>
   <div class="bar">
     <SourcePicker value={choice} label={choiceLabel} {groups} onpick={choose} />
+    {#if tab === 'inbox' && kind === 'all' && !q && (switches.length > 1 || hidden.length)}
+      <div class="kinds" role="group" aria-label="Kinds to show">
+        {#each switches as k (k)}
+          {@const style = KIND_STYLE[KINDS[k].style]}
+          {@const on = shows(k)}
+          <button
+            class="kind-switch"
+            class:off={!on}
+            aria-pressed={on}
+            aria-label={KINDS[k].plural}
+            title="{KINDS[k].plural} ({on ? 'shown' : 'hidden'})"
+            style:color={on ? style.color : undefined}
+            style:background={on ? style.tint : undefined}
+            onclick={() => toggleInboxKind(k)}><Icon name={style.icon} size={14} /></button
+          >
+        {/each}
+      </div>
+    {/if}
   </div>
 
   
@@ -481,13 +504,13 @@
         </div>
       {/each}
       {#each inboxErrors as err}<p class="error">{err}</p>{/each}
-      {#if library.sembleError && (kind === 'all' || kind === 'card')}
+      {#if library.sembleError && shows('card')}
         <button class="more" onclick={loadSemble}>Try Semble again</button>
       {/if}
-      {#if library.articlesError && (kind === 'all' || kind === 'article')}
+      {#if library.articlesError && shows('article')}
         <button class="more" onclick={loadLongform}>Try articles again</button>
       {/if}
-      {#if library.popfeedError && (kind === 'all' || kind === 'popfeed')}
+      {#if library.popfeedError && shows('popfeed')}
         <button class="more" onclick={loadPopfeed}>Try Popfeed again</button>
       {/if}
       {#if inbox.length > shown}
@@ -497,7 +520,7 @@
       {:else if canLoadOlder}
         <button class="more" onclick={loadOlder}>Load older</button>
       {:else if inbox.length === 0}
-        <p class="muted">{hidePlaced || kind !== 'all' || q ? 'Nothing here with these filters.' : 'Nothing captured yet.'}</p>
+        <p class="muted">{hidePlaced || kind !== 'all' || hidden.length || q ? 'Nothing here with these filters.' : 'Nothing captured yet.'}</p>
       {/if}
     {:else if tab === 'bluesky'}
       <form class="paste" onsubmit={addPasted}>
@@ -818,8 +841,48 @@
   }
   .bar {
     display: flex;
+    align-items: flex-start;
     gap: 6px;
     margin: 0 10px 6px;
+  }
+  .kinds {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .kind-switch {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    cursor: pointer;
+  }
+  .kind-switch:hover {
+    border-color: currentColor;
+  }
+  .kind-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .kind-switch.off {
+    border-color: var(--line);
+    color: var(--muted);
+  }
+  /* Struck through, so off doesn't rest on colour alone. */
+  .kind-switch.off::after {
+    content: '';
+    position: absolute;
+    width: 20px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: currentColor;
+    transform: rotate(-45deg);
   }
   .filter.library-search {
     flex: none;
