@@ -48,6 +48,21 @@ describe('inboxItems with kinds hidden', () => {
     expect(inboxItems(src, 'all', ['like']).map((i) => [i.kind, i.uri])).toEqual([['post', own.uri]]);
     expect(inboxItems(src, 'like', ['like']).map((i) => i.kind)).toEqual(['like', 'like']);
   });
+
+  it('treats a page that is a save and a Semble card as the save, whichever is hidden', () => {
+    const uri = 'at://did:plc:x/network.cosmik.card/1';
+    const card = { uri, cid: 'c', kind: 'url' as const, url: 'https://example.com/a', title: 'Card' };
+    const src = {
+      highlights: [],
+      saves: [{ uri: 'at:space/s1', rkey: 's1', value: { savedAt: '2026-12-15T10:00:00Z', title: 'Saved', url: 'https://example.com/a' } }],
+      semble: { collections: [], loose: [], cards: new Map([[uri, card]]) },
+      likes: [],
+      posts: [],
+    };
+    expect(inboxItems(src, 'all', ['save'])).toEqual([]);
+    // Still known as the card too, so it counts as placed when the card is on the canvas.
+    expect(inboxItems(src, 'all', ['card'])).toMatchObject([{ kind: 'save', also: [uri] }]);
+  });
 });
 
 describe('inboxItems articles', () => {

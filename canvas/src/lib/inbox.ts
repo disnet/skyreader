@@ -208,7 +208,9 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all', h
     return Number.isNaN(t) ? -Infinity : t;
   };
   const seen = new Set<string>();
-  return mergeSamePage(out.filter((i) => (kind === 'all' ? !hidden.includes(i.kind) : i.kind === kind)))
+  // Hidden after merging, so a page that's a save and a card goes with the save rather than coming back as the card.
+  return mergeSamePage(out.filter((i) => kind === 'all' || i.kind === kind))
+    .filter((i) => kind !== 'all' || !hidden.includes(i.kind))
     .sort((a, b) => time(b.at) - time(a.at))
     .filter((i) => !seen.has(i.uri) && !!seen.add(i.uri));
 }

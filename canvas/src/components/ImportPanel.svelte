@@ -136,8 +136,8 @@
   // --- the picker: the inbox (all, or one kind of item) or one source --------
   type Choice = 'inbox' | `inbox:${InboxKind}` | Exclude<Tab, 'inbox'>;
   const choice = $derived<Choice>(tab !== 'inbox' ? tab : kind === 'all' ? 'inbox' : `inbox:${kind}`);
-  /** Kinds with something loaded; the rest stay out of the menu until they do. */
-  const present = $derived(new Set(everything.map((i) => i.kind)));
+  /** Kinds with something loaded; the rest stay out of the menu until they do. Your posts count even when each is listed as a like. */
+  const present = $derived(new Set<InboxKind>([...everything.map((i) => i.kind), ...(posts.length ? (['post'] as const) : [])]));
   /** Kinds to switch on and off in Everything: what's loaded, and what's hidden (so it can come back). */
   const switches = $derived((Object.keys(KINDS) as InboxKind[]).filter((k) => present.has(k) || inboxHidden.kinds.includes(k)));
   const groups = $derived<{ label: string; options: PickerOption<Choice>[] }[]>([
