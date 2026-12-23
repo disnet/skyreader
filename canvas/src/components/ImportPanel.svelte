@@ -147,8 +147,14 @@
   const choice = $derived<Choice>(tab !== 'inbox' ? tab : kind === 'all' ? 'inbox' : `inbox:${kind}`);
   /** Kinds with something loaded; the rest stay out of the menu until they do. Your posts count even when each is listed as a like. */
   const present = $derived(new Set<InboxKind>([...everything.map((i) => i.kind), ...(posts.length ? (['post'] as const) : [])]));
+  /** Kinds switched since the panel opened: they stay in the filter's menu, so one with nothing loaded doesn't vanish from it when switched back on. */
+  let switched = $state<InboxKind[]>([]);
   /** Kinds to switch on and off in Everything: what's loaded, and what's hidden (so it can come back). */
-  const switches = $derived((Object.keys(KINDS) as InboxKind[]).filter((k) => present.has(k) || inboxHidden.kinds.includes(k)));
+  const switches = $derived((Object.keys(KINDS) as InboxKind[]).filter((k) => present.has(k) || inboxHidden.kinds.includes(k) || switched.includes(k)));
+  function switchKind(k: InboxKind) {
+    if (!switched.includes(k)) switched.push(k);
+    toggleInboxKind(k);
+  }
   const groups = $derived<{ label: string; options: PickerOption<Choice>[] }[]>([
     {
       label: 'Inbox',
@@ -420,23 +426,17 @@
   </label>
   <div class="bar">
     <SourcePicker value={choice} label={choiceLabel} {groups} onpick={choose} />
-    {#if tab === 'inbox' && kind === 'all' && !q && (switches.length > 1 || hidden.length)}
-      <div class="kinds" role="group" aria-label="Kinds to show">
-        {#each switches as k (k)}
-          {@const style = KIND_STYLE[KINDS[k].style]}
-          {@const on = shows(k)}
-          <button
-            class="kind-switch"
-            class:off={!on}
-            aria-pressed={on}
-            aria-label={KINDS[k].plural}
-            title="{KINDS[k].plural} ({on ? 'shown' : 'hidden'})"
-            style:color={on ? style.color : undefined}
-            style:background={on ? style.tint : undefined}
-            onclick={() => toggleInboxKind(k)}><Icon name={style.icon} size={14} /></button
-          >
-        {/each}
-      </div>
+    {#if tab === 'inbox' && kind === 'all' && !q && (switches.length > 1 || hidden.length || switched.length)}
+      {@const off = switches.filter((k) => !shows(k)).length}
+      <SourcePicker
+        name="Kinds to show"
+        icon="filter"
+        checked={switches.filter(shows)}
+        label={off ? `${off} hidden` : 'Filter'}
+        marked={off > 0}
+        groups={[{ label: 'Show in the inbox', options: switches.map((k) => ({ id: k, label: KINDS[k].plural, icon: KIND_STYLE[KINDS[k].style].icon, color: KIND_STYLE[KINDS[k].style].color })) }]}
+        onpick={switchKind}
+      />
     {/if}
   </div>
 
@@ -903,45 +903,6 @@
     align-items: flex-start;
     gap: 6px;
     margin: 0 10px 6px;
-  }
-  .kinds {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .kind-switch {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: none;
-    cursor: pointer;
-  }
-  .kind-switch:hover {
-    border-color: currentColor;
-  }
-  .kind-switch:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  .kind-switch.off {
-    border-color: var(--line);
-    color: var(--muted);
-  }
-  /* Struck through, so off doesn't rest on colour alone. */
-  .kind-switch.off::after {
-    content: '';
-    position: absolute;
-    width: 20px;
-    height: 1.5px;
-    border-radius: 1px;
-    background: currentColor;
-    transform: rotate(-45deg);
   }
   .filter.library-search {
     flex: none;

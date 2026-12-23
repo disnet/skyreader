@@ -47,6 +47,7 @@
     straight: 'M4 19L20 5',
     person: 'M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8z M4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5',
     bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 20.5a2.2 2.2 0 0 0 4 0',
+    filter: 'M4 6h16 M7 12h10 M10 18h4',
     hide: 'M3 12s3.5-6 9-6c1.6 0 3 .5 4.2 1.2 M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.2-1.2 M9.9 14.1a3 3 0 0 1 4.2-4.2 M4 20L20 4',
   } as const;
   export type IconName = keyof typeof PATHS;
