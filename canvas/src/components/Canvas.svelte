@@ -51,6 +51,7 @@
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
   import { align, landingFrame, SNAP_PX, type Guide } from '../lib/canvas/align';
+  import { tapTarget } from '../lib/canvas/connectTarget';
   import { bendTo, endToward, inside, route } from '../lib/canvas/route';
   import { ensureProfiles, people } from '../lib/notes/people.svelte';
   import { askToEdit, resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge, wordsLocked } from '../lib/canvas/share.svelte';
@@ -100,7 +101,7 @@
   let dropTargetIds = $state<Set<string>>(new Set());
 
   /** What a finger came down on: a card, a connection, or, while connecting by tap, whatever is there to connect to. */
-  type Tap = { node: string; onKind: boolean } | { edge: string } | { connectFrom: string };
+  type Tap = { node: string; onKind: boolean } | { edge: string } | { connectFrom: string; pressed?: string };
   type Gesture =
     | {
         kind: 'pan';
@@ -164,6 +165,8 @@
         moved: boolean;
         /** Set by a click on the dot: the line follows the pointer until the next click. */
         sticky: boolean;
+        /** By tapping: there's no pointer for a line to follow between taps. */
+        touch?: boolean;
       }
     | {
         kind: 'marquee';
@@ -217,8 +220,8 @@
     clearTimeout(holdTimer);
     const g = gesture;
     // Zooming out to find the card to connect to doesn't end connecting.
-    if (g?.kind === 'pan' && g.tap && 'connectFrom' in g.tap) connectFrom(g.tap.connectFrom, { x: g.startX, y: g.startY });
-    else gesture = null;
+    if (g?.kind === 'pan' && g.tap && 'connectFrom' in g.tap) keepConnecting(g.tap.connectFrom, { x: g.startX, y: g.startY });
+    else if (!(g?.kind === 'connect' && g.sticky)) gesture = null;
     dropTargetIds = new Set();
     revert?.();
     revert = null;
@@ -246,7 +249,11 @@
   const selected = $derived(new Set(board.selected));
   /** The card a connection being made would land on. */
   const connectEnd = $derived(gesture?.kind === 'connect' ? toWorld(gesture.x, gesture.y) : null);
-  const connectTarget = $derived(gesture?.kind === 'connect' && connectEnd ? nodeAt(connectEnd, gesture.from, true)?.id : undefined);
+  /** The card being connected from by click or tap. A finger may pan or pinch meanwhile, which is a gesture of its own. */
+  const connectingFrom = $derived(
+    gesture?.kind === 'connect' && gesture.sticky ? gesture.from : gesture?.kind === 'pan' && gesture.tap && 'connectFrom' in gesture.tap ? gesture.tap.connectFrom : null,
+  );
+  const connectTarget = $derived(gesture?.kind === 'connect' && !gesture.touch && connectEnd ? nodeAt(connectEnd, gesture.from, true)?.id : undefined);
 
   // Fit the camera to a canvas each time a different one is opened.
   // Keep fitting and centring clear of the library and outline panels when they're open on a wide screen.
@@ -578,7 +585,12 @@
   /** Connect from `from` to whatever card is at the point, and select the new connection. */
   function finishConnect(from: string, at: { x: number; y: number }) {
     const target = nodeAt(at, from, true);
-    const edge = target ? addEdge(from, target.id) : null;
+    if (target) connectCards(from, target);
+  }
+
+  function connectCards(from: string, target: CanvasNode) {
+    // Joined already: that connection, rather than nothing seeming to happen.
+    const edge = addEdge(from, target.id) ?? board.canvas?.edges.find((x) => x.from === from && x.to === target.id);
     // Select it, so its box (type and note) shows right away.
     if (edge) {
       selectedEdge = edge.id;
@@ -589,6 +601,8 @@
   let swallowClick = false;
   /** When click-to-connect last ended, so the double-click it may be part of doesn't add a note. */
   let connectEndedAt = 0;
+  /** When it was last started from the toolbar or the card's menu. */
+  let connectBeganAt = 0;
   /** When a card's kind label was last clicked: a double-click on it is just two of those. */
   let kindClickedAt = 0;
 
@@ -597,9 +611,9 @@
     if (pdfSpace.current && !byId.has(pdfSpace.current.nodeId)) void exitPdf(false);
   });
 
-  // Connecting ends if its card goes: deleted, or another canvas opened.
+  // Connecting ends if its card goes: deleted, another canvas opened, or a PDF opened over it.
   $effect(() => {
-    if (gesture?.kind === 'connect' && !byId.has(gesture.from)) gesture = null;
+    if (gesture?.kind === 'connect' && (!byId.has(gesture.from) || pdfSpace.current)) gesture = null;
   });
 
   // So does the menu of a card's kinds, handing the keys back.
@@ -611,7 +625,7 @@
 
   /**
    * While connecting by click, the next press anywhere ends it: on a card it
-   * connects, elsewhere it cancels. It goes no further, so it doesn't also
+   * connects, elsewhere it cancels. (A tap that misses doesn't: there's a Cancel button.) It goes no further, so it doesn't also
    * select, drag or follow a link.
    */
   function onDownCapture(e: PointerEvent) {
@@ -634,13 +648,27 @@
     rightCard = null;
     rightEdge = false;
     const g = gesture;
-    if (g?.kind !== 'connect' || !g.sticky) return;
+    if (g?.kind !== 'connect' || !g.sticky || (e.target as Element).closest('.connect-hint')) return;
     e.stopPropagation();
     e.preventDefault();
     if (e.pointerType === 'touch') {
       // A finger may be moving around to find the card, so it's the tap that connects (onUp).
       touchPress = true;
-      touchPan(e, { connectFrom: g.from });
+      // The second of two quick taps on Connect, now that the toolbar has gone from under it.
+      if (performance.now() - connectBeganAt < 300) swallowClick = true;
+      else touchPan(e, { connectFrom: g.from, pressed: pressedNode(e) });
+      return;
+    }
+    if (g.touch) {
+      // A pencil or mouse, with the bar and its Cancel showing: it goes by the same rules as a tap.
+      if (e.button !== 0) return;
+      swallowClick = true;
+      const p = local(e);
+      const target = tapTarget(ordered, g.from, toWorld(p.x, p.y), pressedNode(e));
+      if (!target) return;
+      gesture = null;
+      connectEndedAt = performance.now();
+      connectCards(g.from, target);
       return;
     }
     gesture = null;
@@ -789,6 +817,7 @@
     // A click on the dot, rather than a drag from it, starts connecting by click.
     if (g?.kind === 'connect' && !g.moved && e.type === 'pointerup') {
       g.sticky = true;
+      g.touch = e.pointerType === 'touch';
       return;
     }
     gesture = null;
@@ -805,10 +834,12 @@
       }
     } else if (g.kind === 'pan' && g.tap && 'connectFrom' in g.tap) {
       const from = g.tap.connectFrom;
-      if (g.moved || e.type !== 'pointerup') return connectFrom(from, local(e));
+      if (g.moved || e.type !== 'pointerup') return keepConnecting(from, local(e));
       swallowClick = true;
+      const target = tapTarget(ordered, from, toWorld(g.startX, g.startY), g.tap.pressed);
+      if (!target) return keepConnecting(from, local(e));
       connectEndedAt = performance.now();
-      finishConnect(from, toWorld(g.startX, g.startY));
+      connectCards(from, target);
     } else if (g.kind === 'pan' && !g.moved && g.tap) {
       if (e.type !== 'pointerup') return;
       // Its toolbar can appear right under the finger; the click this tap ends with isn't for that.
@@ -870,7 +901,7 @@
 
   function onDoubleClick(e: MouseEvent) {
     // Two quick taps while picking are a card in and out again.
-    if (picking) return;
+    if (picking || connectingFrom) return;
     if (performance.now() - connectEndedAt < 500) return;
     if (performance.now() - kindClickedAt < 500) return;
     // The second click of one on a card's name, which renames it instead.
@@ -906,8 +937,19 @@
 
   /** Connect from a card by click, as a click on its dot does, starting from `at`. */
   function connectFrom(id: string, at: { x: number; y: number }) {
-    gesture = { kind: 'connect', from: id, x: at.x, y: at.y, startX: at.x, startY: at.y, moved: true, sticky: true };
+    connectBeganAt = performance.now();
+    // Out of any note being written, whose keyboard would cover what to connect to.
+    viewport.focus({ preventScroll: true });
+    gesture = { kind: 'connect', from: id, x: at.x, y: at.y, startX: at.x, startY: at.y, moved: true, sticky: true, touch: coarsePointer() };
   }
+
+  /** Go on connecting by touch, after a pan, a pinch or a tap that missed. */
+  function keepConnecting(from: string, at: { x: number; y: number }) {
+    gesture = { kind: 'connect', from, x: at.x, y: at.y, startX: at.x, startY: at.y, moved: true, sticky: true, touch: true };
+  }
+
+  /** The card whose element a press landed on. */
+  const pressedNode = (e: PointerEvent) => (e.target as Element).closest<HTMLElement>('.node')?.dataset.id;
 
   function cantOpen(err: unknown) {
     ui.canvasError = `Couldn’t open it: ${err instanceof Error ? err.message : err}`;
@@ -1291,7 +1333,8 @@
   onfocusout={(e) => {
     spaceDown = false;
     // Going off to the library, top bar or a note's text ends click-to-connect, so Esc is never needed from there.
-    if (gesture?.kind === 'connect' && gesture.sticky && !viewport.contains(e.relatedTarget as Node | null)) gesture = null;
+    // Not by touch: a tap on a button can drop focus without it going anywhere, and there's a Cancel button.
+    if (gesture?.kind === 'connect' && gesture.sticky && !gesture.touch && !viewport.contains(e.relatedTarget as Node | null)) gesture = null;
   }}
   ondragstart={() => (dragFromCanvas = true)}
   ondragend={() => (dragFromCanvas = false)}
@@ -1335,7 +1378,7 @@
           </g>
         {/if}
       {/each}
-      {#if gesture?.kind === 'connect'}
+      {#if gesture?.kind === 'connect' && !gesture.touch}
         {@const from = byId.get(gesture.from)}
         {#if from}
           {@const end = toWorld(gesture.x, gesture.y)}
@@ -1395,7 +1438,7 @@
         class:aligned={gesture?.kind === 'move' && gesture.near.includes(n.id)}
         class:drop-target={dropTargetIds.has(n.id)}
         class:connect-target={connectTarget === n.id}
-        class:connect-source={gesture?.kind === 'connect' && gesture.from === n.id}
+        class:connect-source={connectingFrom === n.id || (gesture?.kind === 'connect' && gesture.from === n.id)}
         style:left="{n.x}px"
         style:top="{n.y}px"
         style:width="{n.w}px"
@@ -1496,12 +1539,18 @@
     {/if}
   </div>
 
-  {#if gesture?.kind === 'connect' && gesture.sticky}
-    <div class="connect-hint" role="status">{coarsePointer() ? 'Tap a card to connect, or anywhere else to cancel' : 'Click a card to connect · Esc to cancel'}</div>
+  {#if connectingFrom && (gesture?.kind !== 'connect' || gesture.touch)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="connect-hint bar" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      <span role="status">Tap the card to connect to</span>
+      <button class="icon-btn small" onclick={() => (gesture = null)}>Cancel</button>
+    </div>
+  {:else if connectingFrom}
+    <div class="connect-hint" role="status">Click a card to connect · Esc to cancel</div>
   {/if}
   {#if picking}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="connect-hint picking" onpointerdown={(e) => e.stopPropagation()}>
+    <div class="connect-hint bar picking" onpointerdown={(e) => e.stopPropagation()}>
       <span role="status">Tap cards to select them</span>
       <button class="icon-btn small primary" onclick={() => (picking = false)}>Done</button>
     </div>
@@ -1709,7 +1758,7 @@
         <button class="icon-btn" onclick={() => ungroup(single.id)} title="Ungroup (keeps what's inside)" aria-label="Ungroup"><Icon name="ungroup" size={16} /></button>
         <button class="icon-btn" onclick={makeCanvas} title="Make this group a canvas of its own, with a card for it here" aria-label="Make into a canvas"><Icon name="canvas" size={16} /></button>
       {:else}
-        <button class="icon-btn" onclick={makeGroup} title="Group (G)" aria-label="Group"><Icon name="group" size={16} /></button>
+        <button class="icon-btn fine-only" onclick={makeGroup} title="Group (G)" aria-label="Group"><Icon name="group" size={16} /></button>
         {#if tidyable}
           <button class="icon-btn" onclick={tidySelection} title="Tidy up what's inside (T)" aria-label="Tidy up"><Icon name="tidy" size={16} /></button>
         {/if}
@@ -1717,6 +1766,7 @@
         <button class="icon-btn fine-only" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
         <button class="icon-btn danger" onclick={() => removeNodes([single.id])} title="Remove from canvas" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
       {/if}
+      <button class="icon-btn touch-only" onclick={() => connectFrom(single.id, toolbarPos)} aria-label="Connect to another card"><Icon name="connect" size={18} /> Connect</button>
       <!-- What a right-click gives; a held finger does too, but nothing says so. -->
       <button class="icon-btn touch-only" onclick={() => openMenu(single.id, { x: toolbarPos.x, y: Math.max(64, toolbarPos.y) })} aria-label="More" aria-haspopup="menu"><Icon name="more" size={16} /></button>
     </div>
@@ -1826,6 +1876,9 @@
     border-style: solid;
     background: rgb(70 110 255 / 0.08);
   }
+  .node.connect-source::before {
+    border-style: dashed !important;
+  }
   .node.connect-target {
     outline: 2px dashed var(--accent);
     outline-offset: 3px;
@@ -1849,7 +1902,7 @@
     pointer-events: none;
     white-space: nowrap;
   }
-  .connect-hint.picking {
+  .connect-hint.bar {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1858,7 +1911,8 @@
     z-index: 13;
     pointer-events: auto;
   }
-  .connect-hint.picking .icon-btn {
+  .connect-hint.bar .icon-btn {
+    height: 36px;
     border-radius: 999px;
     padding: 0 12px;
   }
@@ -2438,15 +2492,14 @@
     .node:not(.selected) .handle {
       pointer-events: none;
     }
-    /* In the card's menu instead. */
+    /* The toolbar's Connect button and the card's menu instead. */
+    .handle.connect,
     .handle.backlinks {
       display: none;
     }
-    .handle.connect,
     .handle.resize {
       transform: scale(var(--unzoom, 1));
     }
-    .handle.connect::after,
     .handle.resize::after,
     .corner::after {
       content: '';
@@ -2454,10 +2507,6 @@
       inset: -12px;
     }
     /* Mostly outside the card, which is for dragging it. */
-    .handle.connect::after {
-      left: -5px;
-      right: -20px;
-    }
     .handle.resize::after {
       inset: -6px -20px -20px -6px;
     }
