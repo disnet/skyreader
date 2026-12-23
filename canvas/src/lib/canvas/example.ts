@@ -57,7 +57,7 @@ export function exampleCanvas(touch = false): Pick<CanvasRecord, 'nodes' | 'edge
     color: 'pink',
     content: note(
       touch
-        ? '**Connect cards**\n\nSelect a card, then drag the dot on its right edge onto another. Tap a connection to say how they relate.\n\nDrag to move around, and pinch to zoom.'
+        ? '**Connect cards**\n\nTap a card, then **Connect**, then the card to connect it to. Tap a connection to say how they relate.\n\nDrag to move around, and pinch to zoom.'
         : '**Connect cards**\n\nDrag the dot on a card’s right edge onto another card. Click a connection to say how they relate.\n\nScroll or Space-drag to move around; press **Shift+1** to see everything.',
     ),
   };
