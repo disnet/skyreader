@@ -11,10 +11,11 @@
  *   - no embedded credentials (user:pass@host)
  *   - the host does not resolve to a private/loopback/link-local/ULA/CGNAT/metadata
  *     address (IPv4 and IPv6, including IPv4-mapped IPv6)
- *
+ *   - the connection goes to an address that was checked, not to whatever a second
+ *     DNS lookup would return
  */
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { connect, isIP } from 'node:net';
 
 export class SsrfBlockedError extends Error {
   constructor(message: string) {
@@ -93,9 +94,10 @@ export function isPrivateAddress(ip: string): boolean {
 
 /**
  * Validate one URL: http(s) scheme, no embedded credentials, and that every
- * resolved address is public. Throws SsrfBlockedError on any violation.
+ * resolved address is public. Throws SsrfBlockedError on any violation. Returns the
+ * addresses the host resolved to, or none when there was nothing to look up.
  */
-export async function assertPublicUrl(raw: string): Promise<void> {
+async function resolvePublicUrl(raw: string): Promise<string[]> {
   let u: URL;
   try {
     u = new URL(raw);
@@ -115,7 +117,7 @@ export async function assertPublicUrl(raw: string): Promise<void> {
     if (isPrivateAddress(host)) {
       throw new SsrfBlockedError(`Blocked private address: ${host}`);
     }
-    return;
+    return [];
   }
 
   // Resolve the name and reject if ANY returned address is private. The mocked-fetch
@@ -123,7 +125,7 @@ export async function assertPublicUrl(raw: string): Promise<void> {
   // global fetch, so when running under the test runner with no injected resolver we
   // skip real DNS; production (NODE_ENV unset) always resolves. The ssrf-guard's own
   // tests inject a resolver to exercise this branch.
-  if (!customLookup && process.env.NODE_ENV === 'test') return;
+  if (!customLookup && process.env.NODE_ENV === 'test') return [];
 
   let addrs: Array<{ address: string }>;
   try {
@@ -138,6 +140,81 @@ export async function assertPublicUrl(raw: string): Promise<void> {
     if (isPrivateAddress(address)) {
       throw new SsrfBlockedError(`Host ${host} resolves to private address ${address}`);
     }
+  }
+  return addrs.map(({ address }) => address);
+}
+
+/** Validate one URL as `resolvePublicUrl` does, for a caller that isn't fetching it yet. */
+export async function assertPublicUrl(raw: string): Promise<void> {
+  await resolvePublicUrl(raw);
+}
+
+/**
+ * Choose which of a host's checked addresses to fetch from. fetch() does this itself
+ * for a name, but not for a pinned address, so a host with one dead address would fail
+ * whenever that one came first. IPv4 leads because not every machine has an IPv6 route,
+ * and the list is capped because whoever runs the host's DNS writes it. When nothing
+ * answers, the first address is returned and fetch() reports the failure.
+ */
+export async function pickReachable(addresses: string[], port: number): Promise<string> {
+  const candidates = [
+    ...addresses.filter((a) => isIP(a) === 4).slice(0, 3),
+    ...addresses.filter((a) => isIP(a) === 6).slice(0, 2),
+  ];
+  if (candidates.length === 1) return candidates[0];
+  return new Promise((resolve) => {
+    const socket = connect({
+      host: 'checked.invalid', // never looked up: `lookup` answers for it
+      port,
+      autoSelectFamily: true,
+      autoSelectFamilyAttemptTimeout: 1000,
+      lookup: (_host, _options, callback) =>
+        callback(
+          null,
+          candidates.map((address) => ({ address, family: isIP(address) }))
+        ),
+    });
+    const finish = () => {
+      clearTimeout(timer);
+      resolve(candidates.find((a) => a === socket.remoteAddress) ?? candidates[0]);
+      socket.destroy();
+    };
+    const timer = setTimeout(finish, 4000);
+    socket.on('connect', finish);
+    socket.on('error', finish);
+  });
+}
+
+/**
+ * Fetch `url` from one of the addresses its host was checked against, so fetch()
+ * never looks the name up again. The Host header and the TLS server name (which the
+ * certificate is verified against) stay the real host's.
+ */
+async function fetchPinned(url: string, init: RequestInit, addresses: string[]): Promise<Response> {
+  if (addresses.length === 0) return fetch(url, init);
+  const { host, hostname, port, protocol } = new URL(url);
+  const address = await pickReachable(
+    addresses,
+    Number(port) || (protocol === 'https:' ? 443 : 80)
+  );
+  const pinned = new URL(url);
+  pinned.hostname = isIP(address) === 6 ? `[${address}]` : address;
+  try {
+    const response = await fetch(pinned.href, {
+      ...init,
+      headers: mergeHeaders(init.headers, { Host: host }),
+      tls: { serverName: hostname.replace(/\.$/, '') },
+    });
+    // Callers read `url` as the page's own address.
+    Object.defineProperty(response, 'url', { value: url });
+    return response;
+  } catch (error) {
+    // Bun's messages quote the URL, and they reach readers and logs. A timeout is a
+    // DOMException, whose message is read-only and has no URL.
+    if (error instanceof Error && !(error instanceof DOMException)) {
+      error.message = error.message.replaceAll(pinned.host, () => host);
+    }
+    throw error;
   }
 }
 
@@ -177,10 +254,10 @@ export async function safeFetch(
 ): Promise<Response> {
   let url = input;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    await assertPublicUrl(url);
+    const addresses = await resolvePublicUrl(url);
     const extra = hooks.beforeHop ? await hooks.beforeHop(url, hop) : undefined;
     const headers = extra ? mergeHeaders(init.headers, extra) : init.headers;
-    const response = await fetch(url, { ...init, headers, redirect: 'manual' });
+    const response = await fetchPinned(url, { ...init, headers, redirect: 'manual' }, addresses);
 
     const isRedirect =
       response.status >= 300 && response.status < 400 && response.headers.has('location');

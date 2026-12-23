@@ -2,6 +2,7 @@ import { describe, expect, it, afterEach, spyOn } from 'bun:test';
 import {
   assertPublicUrl,
   isPrivateAddress,
+  pickReachable,
   safeFetch,
   SsrfBlockedError,
   __setDnsLookupForTests,
@@ -155,6 +156,48 @@ describe('safeFetch', () => {
     expect(call).toBe(2);
   });
 
+  it('connects to the address it checked, as the real host', async () => {
+    __setDnsLookupForTests(async (host) => [
+      { address: host === 'good.example' ? '93.184.216.34' : '2606:4700::1' },
+    ]);
+    fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async (url: string) =>
+      url.includes('93.184.216.34')
+        ? new Response(null, { status: 302, headers: { location: 'https://other.example/b' } })
+        : new Response('ok')) as unknown as typeof fetch);
+
+    const res = await safeFetch('http://good.example:8080/a?q=1', { headers: { Accept: 'x' } });
+    expect(res.url).toBe('https://other.example/b');
+    expect(fetchMock.mock.calls).toMatchObject([
+      ['http://93.184.216.34:8080/a?q=1', { headers: { Accept: 'x', Host: 'good.example:8080' } }],
+      [
+        'https://[2606:4700::1]/b',
+        { headers: { Host: 'other.example' }, tls: { serverName: 'other.example' } },
+      ],
+    ]);
+  });
+
+  it("names the host, not the address, when it can't connect", async () => {
+    __setDnsLookupForTests(async () => [{ address: '93.184.216.34' }]);
+    fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+      throw new Error(`Unable to connect to ${url}`);
+    }) as unknown as typeof fetch);
+
+    await expect(safeFetch('https://good.example/')).rejects.toThrow(
+      'Unable to connect to https://good.example/'
+    );
+  });
+
+  it('passes a timeout through unchanged', async () => {
+    __setDnsLookupForTests(async () => [{ address: '93.184.216.34' }]);
+    fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async () => {
+      throw new DOMException('The operation timed out.', 'TimeoutError');
+    }) as unknown as typeof fetch);
+
+    await expect(safeFetch('https://good.example/')).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+  });
+
   it('rejects a blocked initial scheme before fetching', async () => {
     fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async () => {
       return new Response('should not happen');
@@ -162,5 +205,18 @@ describe('safeFetch', () => {
 
     await expect(safeFetch('file:///etc/passwd')).rejects.toBeInstanceOf(SsrfBlockedError);
     expect(fetchMock.mock.calls.length).toBe(0);
+  });
+});
+
+describe('pickReachable', () => {
+  it('skips an address that refuses, and falls back to the first when none answer', async () => {
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() });
+    const port = server.port!;
+    try {
+      expect(await pickReachable(['::1', '127.0.0.2', '127.0.0.1'], port)).toBe('127.0.0.1');
+    } finally {
+      await server.stop(true);
+    }
+    expect(await pickReachable(['::1', '127.0.0.2', '127.0.0.1'], port)).toBe('127.0.0.2');
   });
 });
