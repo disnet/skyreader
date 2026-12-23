@@ -55,9 +55,12 @@
     return [...(menu?.querySelectorAll<HTMLButtonElement>('.menu-item') ?? [])];
   }
 
+  /** The menu's width, in px. */
+  const WIDTH = 240;
+
   function show() {
     const r = button?.getBoundingClientRect();
-    if (r) at = { left: r.left, top: r.bottom + 6, maxHeight: Math.max(160, window.innerHeight - r.bottom - 18) };
+    if (r) at = { left: Math.max(8, Math.min(r.left, window.innerWidth - WIDTH - 8)), top: r.bottom + 6, maxHeight: Math.max(160, window.innerHeight - r.bottom - 18) };
     open = true;
     // Focus the current choice once the menu is drawn, so the arrow keys start from it.
     queueMicrotask(() => (items().find((b) => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus());
@@ -139,6 +142,7 @@
       aria-label={name}
       tabindex="-1"
       style:left="{at.left}px"
+      style:width="{WIDTH}px"
       style:top="{at.top}px"
       style:max-height="{at.maxHeight}px"
       bind:this={menu}
@@ -216,7 +220,6 @@
   }
   .menu {
     position: fixed;
-    width: 230px;
     overflow-y: auto;
   }
   .menu-item.current {
@@ -231,7 +234,7 @@
     color: var(--icon, var(--muted));
   }
   .menu-item.off {
-    color: var(--muted);
+    color: var(--ink-soft);
   }
   .menu-item.off > :global(svg:first-child) {
     color: var(--muted);
