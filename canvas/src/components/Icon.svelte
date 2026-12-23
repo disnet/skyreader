@@ -42,6 +42,7 @@
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
     calendar: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
     tangled: 'M6 3v12 M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 9c0 5-6 4-12 7',
+    skyboard: 'M4 4h4.5v16H4z M9.75 4h4.5v9h-4.5z M15.5 4H20v12.5h-4.5z',
     curve: 'M4 19c0-9 16-5 16-14',
     straight: 'M4 19L20 5',
     person: 'M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8z M4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5',

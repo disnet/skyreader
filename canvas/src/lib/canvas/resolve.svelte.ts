@@ -11,6 +11,7 @@ import { auth } from '../atproto/auth.svelte';
 import type { LinkMeta } from '../links/meta';
 import { fetchLinkMeta } from '../links/unfurl';
 import { summarizeEvent, type EventSummary, type EventValue } from '../sources/events';
+import { readTask, summarizeBoard, type SkyboardBoard, type SkyboardTask } from '../sources/skyboard';
 import { summarizeTangled, type TangledItem } from '../sources/tangled';
 import {
   BOOKHIVE_BOOK,
@@ -23,6 +24,8 @@ import {
   POPFEED_REVIEW,
   SEMBLE_CARD,
   SEMBLE_COLLECTION,
+  SKYBOARD_BOARD,
+  SKYBOARD_TASK,
   SKYREADER_SAVED,
   STANDARD_DOCUMENT,
   TANGLED_COLLECTIONS,
@@ -69,6 +72,8 @@ export type View =
   | { type: 'highlight'; note: MarginNoteValue }
   | { type: 'event'; event: EventSummary }
   | { type: 'tangled'; item: TangledItem }
+  | { type: 'skyboard'; task: SkyboardTask }
+  | { type: 'skyboardBoard'; board: SkyboardBoard }
   | { type: 'article'; article: ArticleSummary }
   | { type: 'book'; book: BookSummary }
   | { type: 'popfeed'; work: PopfeedWork }
@@ -328,6 +333,10 @@ async function load(uri: string): Promise<View> {
       const rec = await getPublicRecord<PopfeedListValue>(uri);
       return { type: 'popfeedList', list: summarizeList(rec) };
     }
+    case SKYBOARD_BOARD:
+      return { type: 'skyboardBoard', board: summarizeBoard(await getPublicRecord(uri)) };
+    case SKYBOARD_TASK:
+      return { type: 'skyboard', task: await readTask(uri) };
     default: {
       if (TANGLED_COLLECTIONS.includes(at.collection)) {
         const item = summarizeTangled(at.collection, await getPublicRecord(uri));

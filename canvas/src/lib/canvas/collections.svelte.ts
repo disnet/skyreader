@@ -1,5 +1,5 @@
 /**
- * Semble collections and Popfeed lists on a canvas: a card that lists what's
+ * Semble collections, Popfeed lists and Skyboard boards on a canvas: a card that lists what's
  * in one, read live from its owner's repo. Where a card sits never says what's
  * in a collection; your own Semble collections change only by asking (Add to
  * collection, Remove from collection), and each change can be undone.
@@ -14,9 +14,10 @@ import { getPublicRecord, listPublicRecords, resolveHandle } from '../atproto/id
 import { parseAtUri } from '../atproto/uri';
 import { xrpcPost } from '../atproto/xrpc';
 import { ensureLoaded, library, loadPopfeed, loadSemble } from '../library.svelte';
-import { POPFEED_LIST, SEMBLE_CARD, SEMBLE_COLLECTION, SEMBLE_COLLECTION_LINK } from '../nsid';
+import { POPFEED_LIST, SEMBLE_CARD, SEMBLE_COLLECTION, SEMBLE_COLLECTION_LINK, SKYBOARD_BOARD } from '../nsid';
 import { loadPopfeedLibrary } from '../sources/popfeed';
 import { loadSembleLibrary, summarizeCard, type CollectionSummary, type SembleCardValue, type SembleLinkValue } from '../sources/semble';
+import { readBoard } from '../sources/skyboard';
 import { backlinks, getRecord } from '../sources/sembleCardConnections';
 import {
   cardRecord,
@@ -49,7 +50,7 @@ function me(): Me | null {
 
 export const isSembleCollection = (uri: string) => parseAtUri(uri)?.collection === SEMBLE_COLLECTION;
 
-/** Whether a collection is yours, so it can be changed here. Popfeed lists never are. */
+/** Whether a collection is yours, so it can be changed here. Popfeed lists and Skyboard boards never are. */
 export function isYours(uri: string): boolean {
   const m = me();
   return !!m && isSembleCollection(uri) && inRepo(uri, m);
@@ -57,7 +58,9 @@ export function isYours(uri: string): boolean {
 
 // --- what's in a collection -----------------------------------------------------
 
-export type Members = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; uris: string[] };
+export type Members = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; uris: string[]; sections?: Section[]; partial?: boolean };
+/** A board's column: its name and what's in it. `uris` holds every section's, in order. */
+export type Section = { name: string; uris: string[] };
 
 /** Someone else's Semble library or Popfeed lists, read once per session (or when asked again), by their DID. */
 type Owned = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; lists: { uri: string; uris: string[] }[] };
@@ -97,10 +100,30 @@ function readOwner(key: string, repo: string, kind: string) {
   })();
 }
 
-/** What's in a Semble collection or Popfeed list, newest reading of it. */
+/** Skyboard boards by address, yours too: a board's tasks can be in several people's repos. */
+const skyboards = new SvelteMap<string, Members>();
+
+function loadSkyboardTasks(uri: string, fresh = false) {
+  skyboards.set(uri, { state: 'loading' });
+  readBoard(uri, fresh).then(
+    ({ board: b, columns, tasks, partial }) => {
+      seed(uri, { type: 'skyboardBoard', board: b });
+      for (const [u, task] of tasks) seed(u, { type: 'skyboard', task });
+      skyboards.set(uri, { state: 'ok', uris: columns.flatMap((c) => c.uris), sections: columns, partial });
+    },
+    (err) => skyboards.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+  );
+}
+
+/** What's in a Semble collection, Popfeed list or Skyboard board, newest reading of it. */
 export function collectionMembers(uri: string): Members {
   const at = parseAtUri(uri);
   if (!at) return { state: 'error', message: 'Not a collection' };
+  if (at.collection === SKYBOARD_BOARD) {
+    const hit = skyboards.get(uri);
+    if (!hit) later(() => skyboards.has(uri) || loadSkyboardTasks(uri));
+    return hit ?? { state: 'loading' };
+  }
   const m = me();
   if (m && inRepo(uri, m)) {
     if (at.collection === SEMBLE_COLLECTION) {
@@ -128,6 +151,7 @@ export function collectionMembers(uri: string): Members {
 export function refreshCollection(uri: string) {
   const at = parseAtUri(uri);
   if (!at) return;
+  if (at.collection === SKYBOARD_BOARD) return loadSkyboardTasks(uri, true);
   const m = me();
   if (m && inRepo(uri, m)) {
     if (at.collection === SEMBLE_COLLECTION) void loadSemble();
@@ -139,7 +163,7 @@ export function refreshCollection(uri: string) {
 
 export function membersLoading(uri: string): boolean {
   const m = me();
-  if (m && inRepo(uri, m)) return isSembleCollection(uri) ? library.sembleLoading : library.popfeedLoading;
+  if (m && inRepo(uri, m) && parseAtUri(uri)?.collection !== SKYBOARD_BOARD) return isSembleCollection(uri) ? library.sembleLoading : library.popfeedLoading;
   return collectionMembers(uri).state === 'loading';
 }
 
@@ -197,7 +221,7 @@ export function copyAsGroup(hostId: string) {
   const list = collectionMembers(uri);
   if (list.state !== 'ok') return;
   const r = resolved(uri);
-  const name = r.state === 'ok' ? (r.view.type === 'collection' ? r.view.name : r.view.type === 'popfeedList' ? r.view.list.name : '') : '';
+  const name = r.state === 'ok' ? (r.view.type === 'collection' ? r.view.name : r.view.type === 'popfeedList' ? r.view.list.name : r.view.type === 'skyboardBoard' ? r.view.board.name : '') : '';
   const box = { w: 260, h: 170 };
   const size = gridLayout(list.uris.length, { x: 0, y: 0 }, box).frame;
   const origin = besideOf(host, size);

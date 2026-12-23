@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BOOKHIVE_BOOK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_LIST, POPFEED_REVIEW, SEMBLE_COLLECTION, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
+import { BOOKHIVE_BOOK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_LIST, POPFEED_REVIEW, SEMBLE_COLLECTION, SKYBOARD_BOARD, SKYBOARD_TASK, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
 import { group, GROUP, GROUP_LABEL_MAX, isFrame, link, LINK, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
 import { peekLink } from './resolve.svelte';
 import { addNodes, board } from './store.svelte';
@@ -13,7 +13,7 @@ import { viewCenter } from './view.svelte';
 export type Payload =
   | { kind: 'record'; uri: string; cid?: string }
   | { kind: 'space'; uri: string }
-  // A Semble collection or Popfeed list. It lands as one card that lists what's in it, read
+  // A Semble collection, Popfeed list or Skyboard board. It lands as one card that lists what's in it, read
   // live (CollectionCard); its name and cards are for search and mentions.
   | { kind: 'collection'; uri: string; cid?: string; name: string; cardUris: string[] }
   | { kind: 'link'; url: string };
@@ -29,6 +29,7 @@ export function sizeFor(uri: string): { w: number; h: number } {
       return { w: 300, h: 200 };
     case TANGLED_ISSUE:
     case TANGLED_PULL:
+    case SKYBOARD_TASK:
       // Room for some of the description under the title.
       return { w: 280, h: 200 };
     case BOOKHIVE_BOOK:
@@ -48,6 +49,7 @@ export function sizeFor(uri: string): { w: number; h: number } {
       return { w: 300, h: 220 };
     case SEMBLE_COLLECTION:
     case POPFEED_LIST:
+    case SKYBOARD_BOARD:
       // Its name, and a list of what's in it that scrolls.
       return { w: 300, h: 360 };
     default:
@@ -133,6 +135,8 @@ export function collectionGroupOn(payload: Extract<Payload, { kind: 'collection'
     (g) =>
       g.content.$type === GROUP &&
       g.content.label === label &&
+      // A board's tasks aren't known until it's read, so no group can be told to hold them.
+      payload.cardUris.length > 0 &&
       payload.cardUris.every((uri) => nodes.some((n) => n.parent === g.id && 'uri' in n.content && n.content.uri === uri)),
   );
 }

@@ -29,6 +29,7 @@ describe('atUriCandidates', () => {
       'at://alice.test/sh.tangled.repo/epsilon',
     ]);
     expect(atUriCandidates('https://smokesignal.events/did:plc:abc/3e')).toEqual(['at://did:plc:abc/community.lexicon.calendar.event/3e']);
+    expect(atUriCandidates('https://skyboard.dev/board/did:plc:abc/3m')).toEqual(['at://did:plc:abc/dev.skyboard.board/3m']);
   });
 
   it('leaves other pages alone', () => {
