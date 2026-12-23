@@ -44,7 +44,8 @@
   import { openRead } from '../lib/readView.svelte';
 
   let { node, editing = $bindable(false) }: { node: CanvasNode; editing?: boolean } = $props();
-  setCard(() => node);
+  // A hover preview (CardPreview) isn't a card on the canvas, so there's nothing to swap.
+  setCard(() => (node.id === 'preview' ? undefined : node));
 
   // A group that was once a collection's frame takes the collection's name once it's read.
   const wasCollection = $derived(node.content.$type === GROUP && !node.content.label && node.fromCollection ? resolved(node.fromCollection) : null);

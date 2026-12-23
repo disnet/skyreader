@@ -21,7 +21,10 @@
   const uid = $props.id();
 
   // Under the label, or above it when there's no room; it stays its own size and follows the card.
-  const left = $derived(Math.max(8, Math.min((node.x + at.x) * view.zoom + view.x, view.width - WIDTH - 8)));
+  // Clear of the side panels.
+  const left = $derived(
+    Math.max(view.insetLeft + 8, Math.min((node.x + at.x) * view.zoom + view.x, view.width - view.insetRight - WIDTH - 8)),
+  );
   const top = $derived.by(() => {
     const below = (node.y + at.bottom) * view.zoom + view.y + 4;
     const above = (node.y + at.top) * view.zoom + view.y - 4 - height;
@@ -46,8 +49,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    // Undo and the like.
-    if (e.metaKey || e.ctrlKey) return;
+    // App shortcuts, but not Ctrl+Backspace, which would delete the card.
+    if ((e.metaKey || e.ctrlKey) && e.key !== 'Backspace' && e.key !== 'Delete') return;
     // Keep Escape and Backspace from reaching the canvas (deselect / delete the card).
     e.stopPropagation();
     const n = kinds.length;
@@ -67,7 +70,7 @@
 <svelte:window
   onpointerdowncapture={(e) => {
     const t = e.target as Element;
-    if (el?.contains(t) || t.closest?.('.kind-swap.open')) return;
+    if (el?.contains(t) || (e.button === 0 && t.closest?.('.kind-swap.open'))) return;
     ui.dismissedPress = e.timeStamp;
     close(false);
   }}

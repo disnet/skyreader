@@ -4,7 +4,7 @@
 
   const CARD = Symbol('card');
   /** Says which card what's inside is drawn for, so its kind label can offer to swap it. */
-  export const setCard = (node: () => CanvasNode) => setContext(CARD, node);
+  export const setCard = (node: () => CanvasNode | undefined) => setContext(CARD, node);
 </script>
 
 <script lang="ts">
@@ -20,17 +20,12 @@
   import { cardKinds, kindMenu, loadKinds, lookUpKinds, namesRecord, styleOf, toggleKindMenu } from '../lib/canvas/cardKinds.svelte';
   import { LINK } from '../lib/canvas/model';
   import { nodeUrl } from '../lib/canvas/sembleLinks.svelte';
-  import { findNode } from '../lib/canvas/store.svelte';
   import Icon from './Icon.svelte';
 
   let { children }: { children?: Snippet } = $props();
 
-  const card = getContext<(() => CanvasNode) | undefined>(CARD);
-  // Not in a preview of a card that isn't on the canvas.
-  const node = $derived.by(() => {
-    const n = card?.();
-    return n && findNode(n.id) ? n : undefined;
-  });
+  const card = getContext<(() => CanvasNode | undefined) | undefined>(CARD);
+  const node = $derived(card?.());
   const kinds = $derived(node ? cardKinds(node) : []);
   const others = $derived(kinds.filter((k) => k.content !== node?.content && k.kind !== 'link'));
   const open = $derived(!!node && kindMenu.current?.id === node.id);
@@ -55,6 +50,7 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-label={children ? undefined : 'Show as another kind'}
+    onmousedown={(e) => e.preventDefault() /* the canvas keeps the keys (Space pans) */}
     onclick={(e) => {
       // The keyboard's click; a pointer's is taken by the canvas.
       if (e.detail === 0) toggleKindMenu(id);
@@ -108,6 +104,18 @@
   }
   .quiet .chev {
     opacity: 0;
+  }
+  /* On a title-line card an unseen chevron mustn't take the title's room. */
+  :global(.compact) > .quiet {
+    position: absolute;
+    right: 4px;
+    background: var(--paper);
+    opacity: 0;
+  }
+  :global(.node:hover .compact) > .quiet,
+  :global(.node.live .compact) > .quiet,
+  :global(.compact) > .quiet:focus-visible {
+    opacity: 1;
   }
   :global(.node:hover) .quiet .chev,
   :global(.node.live) .quiet .chev,

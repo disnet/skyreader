@@ -493,6 +493,8 @@ function undoAdd(collectionUri: string, linkUri: string, cardUri: string, made: 
     if (made && !lib.collections.some((c) => c.cardUris.some((u) => sameRecord(u, cardUri)))) {
       await deleteRecord(m, SEMBLE_CARD, cardUri);
       lib.cards.delete(cardUri);
+      // `cards` is a plain Map: this tells what's worked out from it (cardKinds.svelte.ts) to look again.
+      col.cardUris = [...col.cardUris];
     }
     notify('Undone');
   });

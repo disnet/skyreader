@@ -268,6 +268,10 @@
       stopFlight();
       menu = null;
       insertAt = null;
+      if (kindMenu.current) {
+        kindMenu.current = null;
+        viewport.focus({ preventScroll: true });
+      }
       const r = viewport.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
         zoomAt(e.clientX - r.left, e.clientY - r.top, wheelZoomFactor(e));
@@ -486,6 +490,8 @@
   let swallowClick = false;
   /** When click-to-connect last ended, so the double-click it may be part of doesn't add a note. */
   let connectEndedAt = 0;
+  /** When a card's kind label was last clicked: a double-click on it is just two of those. */
+  let kindClickedAt = 0;
 
   // Inside a PDF whose card goes (deleted, undone, another canvas opened): out, without flying anywhere.
   $effect(() => {
@@ -495,6 +501,13 @@
   // Connecting ends if its card goes: deleted, or another canvas opened.
   $effect(() => {
     if (gesture?.kind === 'connect' && !byId.has(gesture.from)) gesture = null;
+  });
+
+  // So does the menu of a card's kinds, handing the keys back.
+  $effect(() => {
+    if (!kindMenu.current || byId.has(kindMenu.current.id)) return;
+    kindMenu.current = null;
+    viewport?.focus({ preventScroll: true });
   });
 
   /**
@@ -671,6 +684,7 @@
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
       if (g.onKind) {
+        kindClickedAt = performance.now();
         if (e.type === 'pointerup') toggleKindMenu(g.clickedId);
         return;
       }
@@ -697,6 +711,7 @@
 
   function onDoubleClick(e: MouseEvent) {
     if (performance.now() - connectEndedAt < 500) return;
+    if (performance.now() - kindClickedAt < 500) return;
     // The second click of one on a card's name, which renames it instead.
     if (performance.now() - renamedAt < DOUBLE_PRESS_MS) return;
     const p = local(e);

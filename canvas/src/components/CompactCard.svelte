@@ -43,6 +43,7 @@
 
 <style>
   .compact {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 9px;
