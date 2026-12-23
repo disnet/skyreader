@@ -80,6 +80,17 @@ test.describe('highlights library', () => {
     await rail.getByRole('searchbox', { name: 'Search highlights' }).fill('adler');
     await expect(list.locator('.highlight-row')).toHaveCount(1);
     await expect(list).toContainText('argue with');
+    // The match is in the note, so the line opens to show it. It can still be
+    // closed, and clearing the search closes the rest.
+    const lines = list.locator('.quote-btn');
+    await expect(list.getByText('Pairs with Adler')).toBeVisible();
+    await lines.click();
+    await expect(lines).toHaveAttribute('aria-expanded', 'false');
+    await rail.getByRole('searchbox', { name: 'Search highlights' }).fill('reading');
+    await expect(list.locator('.quote-btn[aria-expanded="true"]')).not.toHaveCount(0);
+    await rail.getByRole('searchbox', { name: 'Search highlights' }).fill('');
+    await expect(lines).toHaveCount(3);
+    await expect(list.locator('.quote-btn[aria-expanded="true"]')).toHaveCount(0);
 
     await rail.getByRole('searchbox', { name: 'Search highlights' }).fill('nothing matches this');
     await expect(authedPage.getByText('No highlights match.')).toBeVisible();

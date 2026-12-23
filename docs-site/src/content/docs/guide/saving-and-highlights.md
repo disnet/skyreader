@@ -163,7 +163,7 @@ The **Highlights** page gathers every highlight in one place, on a card for each
 
 Each highlight is one line, and a speech bubble marks the ones with a note. Choose a line to see the whole passage with its note, tags and buttons, and again to close it. **Expand all** opens them all at once. Highlights you've pinned sit above the cards instead, on a shelf of their own.
 
-Search your highlights, or narrow the list to **Pinned**, **With notes**, **From rereads** (pieces you've [read more than once](/guide/your-library/#reading-it-again), each highlight marked with its reading), **On Margin**, a tag, or one source (on a phone, choose **Only this source** from a highlight's **⋯** menu). Sort the articles by their newest highlight, their oldest, or by title.
+Search your highlights and each match opens in full, so you can see where your words appear. You can also narrow the list to **Pinned**, **With notes**, **From rereads** (pieces you've [read more than once](/guide/your-library/#reading-it-again), each highlight marked with its reading), **On Margin**, a tag, or one source (on a phone, choose **Only this source** from a highlight's **⋯** menu). Sort the articles by their newest highlight, their oldest, or by title.
 
 With a highlight open, you can:
 

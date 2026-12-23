@@ -273,6 +273,14 @@
     return allOpen !== flipped.has(row.id);
   }
 
+  // A search opens what it finds, since the match may be past the first line or
+  // in the note; clearing it goes back to a line each.
+  let searching = $derived(filter.query.trim() !== '');
+  $effect(() => {
+    allOpen = searching;
+    flipped.clear();
+  });
+
   let everyOpen = $derived(listed.length > 0 && listed.every(isOpen));
 
   async function toggleRow(button: HTMLElement, row: HighlightLibraryRow) {
