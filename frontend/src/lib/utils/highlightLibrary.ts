@@ -2,8 +2,8 @@ import type { Highlight, ItemLabelType, ReviewIntent } from '$lib/types';
 import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 
 // The highlights page is a library to manage, not a feed to scroll: every
-// highlight is one row, and the reader narrows the set with a view, a tag, a
-// source and a search. This is the pure part of that — rows in, rows out — so
+// highlight is one row on its source's card, and the reader narrows the set with
+// a view, a tag, a source and a search. This is the pure part of that — rows in, rows out — so
 // the page only wires it to the stores.
 
 export interface HighlightSourceInfo {
@@ -37,7 +37,8 @@ export interface HighlightLibraryRow {
 /** The fixed views down the side, each a question the reader asks of the set. */
 export type HighlightView = 'all' | 'pinned' | 'notes' | 'rereads' | 'published' | 'not-in-review';
 
-export type HighlightSort = 'newest' | 'oldest' | 'source';
+/** The order of the sources; inside one, highlights always run oldest first. */
+export type HighlightSort = 'newest' | 'oldest' | 'title';
 
 export interface HighlightFilter {
   view: HighlightView;
@@ -102,30 +103,58 @@ export function filterHighlights(
   );
 }
 
+/**
+ * Rows with each source's kept together. The sort orders the sources, by their
+ * newest or oldest highlight or by title; the highlights inside one run in the
+ * order they were made, which is roughly the order of the piece.
+ */
 export function sortHighlights(
   rows: HighlightLibraryRow[],
   sort: HighlightSort
 ): HighlightLibraryRow[] {
-  const out = [...rows];
-  if (sort === 'oldest') {
-    out.sort((a, b) => a.createdAt - b.createdAt);
-  } else if (sort === 'source') {
-    // Sources by their newest highlight, then the highlights inside a source in
-    // reading order of when they were made.
-    const latest = new Map<string, number>();
-    for (const row of out) {
-      latest.set(row.source.itemKey, Math.max(latest.get(row.source.itemKey) ?? 0, row.createdAt));
-    }
-    out.sort(
-      (a, b) =>
-        latest.get(b.source.itemKey)! - latest.get(a.source.itemKey)! ||
-        a.source.itemKey.localeCompare(b.source.itemKey) ||
-        a.createdAt - b.createdAt
-    );
-  } else {
-    out.sort((a, b) => b.createdAt - a.createdAt);
+  const spans = new Map<string, { first: number; last: number }>();
+  for (const { source, createdAt } of rows) {
+    const span = spans.get(source.itemKey);
+    spans.set(source.itemKey, {
+      first: Math.min(span?.first ?? createdAt, createdAt),
+      last: Math.max(span?.last ?? createdAt, createdAt),
+    });
   }
-  return out;
+  const compareSources = (a: HighlightSourceInfo, b: HighlightSourceInfo): number => {
+    if (sort === 'title') return a.title.localeCompare(b.title);
+    if (sort === 'oldest') return spans.get(a.itemKey)!.first - spans.get(b.itemKey)!.first;
+    return spans.get(b.itemKey)!.last - spans.get(a.itemKey)!.last;
+  };
+  return [...rows].sort(
+    (a, b) =>
+      compareSources(a.source, b.source) ||
+      // Not localeCompare, which can call two different keys equal.
+      (a.source.itemKey < b.source.itemKey ? -1 : a.source.itemKey > b.source.itemKey ? 1 : 0) ||
+      a.createdAt - b.createdAt
+  );
+}
+
+/** How many of these rows each source has, by its key. */
+export function countSources(rows: HighlightLibraryRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { source } of rows) counts.set(source.itemKey, (counts.get(source.itemKey) ?? 0) + 1);
+  return counts;
+}
+
+export interface HighlightGroup {
+  source: HighlightSourceInfo;
+  rows: HighlightLibraryRow[];
+}
+
+/** Sorted rows as one group per source, in the order they came. */
+export function groupBySource(sorted: HighlightLibraryRow[]): HighlightGroup[] {
+  const groups: HighlightGroup[] = [];
+  for (const row of sorted) {
+    const last = groups[groups.length - 1];
+    if (last?.source.itemKey === row.source.itemKey) last.rows.push(row);
+    else groups.push({ source: row.source, rows: [row] });
+  }
+  return groups;
 }
 
 /** Pinned rows, most recently pinned first. */
