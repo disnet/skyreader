@@ -45,6 +45,10 @@ describe('captureLine', () => {
     const unknown = captureLine({ ...snapshot, method: null });
     expect(unknown).toMatch(/^Captured on .+\.$/);
     expect(unknown).not.toMatch(/from|fetched/);
+    // Not a capture of the page, so it doesn't say it is one.
+    expect(captureLine({ ...snapshot, method: 'backfill' })).toMatch(
+      /^Kept on .+, from the text already saved\.$/
+    );
   });
 });
 

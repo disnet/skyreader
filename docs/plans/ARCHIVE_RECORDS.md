@@ -181,7 +181,8 @@ usage figure there is: a PDS reports no storage quota. Captures of uploads, of b
 saves in the trash aren't sent; pictures aren't yet (`images` stays to do).
 `snapshotToRecord` / `snapshotFromRecord` follow the save mapping's rules. `method` says how the
 body was captured: `live-dom` (the extension, from the open tab), `server` (Skyreader fetched the
-page), `feed`, `record` (a standard.site document) or `upload`; absent when unknown. A client can
+page), `feed`, `record` (a standard.site document) or `upload`; `backfill` for text
+Skyreader already held (below); absent when unknown. A client can
 claim only `live-dom` or `server`.
 
 `GET /api/saved/<rkey>/snapshots` lists a save's captures (no bodies), and the reader shows the
@@ -204,8 +205,13 @@ feature (`TierLimits.snapshotImages`), and the pictures count against the plan's
 files beside kept originals (`storedFileBytes`). At the space write each row becomes an entry in the
 snapshot record's `images` array (`{ url, contentType, sha256, size, blob }`).
 
-**Not captured yet:** saves made before snapshots existed (no backfill: a body captured at an
-unknown time would claim a capture time it doesn't have), and pictures a body loads some other way
+**Saves made before snapshots existed** are backfilled for readers who keep text in their private
+space: its pass gives each one a snapshot of the body Skyreader holds (`backfillSnapshots`, 25 a hop,
+text only), with `method: 'backfill'` and the time it was copied as `capturedAt`, so it doesn't
+claim to be the page as it was saved. A real capture of the same text replaces it. In a full space they get
+only the room other captures leave. Imported books are left out: their body is their highlights.
+
+**Not captured yet:** pictures a body loads some other way
 (CSS backgrounds, `<video>` posters). A PDF's or EPUB's original is already kept in `saved_files`.
 
 ## Not yet verified against production

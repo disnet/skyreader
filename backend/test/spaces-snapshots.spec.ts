@@ -13,6 +13,11 @@ import {
   wantedSnapshots,
   type SnapshotSyncDeps,
 } from '../src/services/spaces/snapshots-sync';
+import {
+  backfillSnapshots,
+  captureSnapshot,
+  listSnapshots,
+} from '../src/services/archive/snapshots';
 import * as mirror from '../src/services/spaces/mirror';
 import { SpacesClient, type XrpcCall } from '../src/services/spaces/client';
 import { SpaceXrpcError } from '../src/services/spaces/transport';
@@ -635,5 +640,104 @@ describe('PDFs and EPUBs', () => {
     await pass(pds.deps);
     expect(pds.records.has('3laaaaaaaaaa2')).toBe(true);
     expect(pds.files.has('3laaaaaaaaaa2')).toBe(true);
+  });
+});
+
+describe('saves from before snapshots', () => {
+  const hold = (rkey: string, content: string) =>
+    env.DB.prepare('UPDATE saved_articles SET content = ? WHERE user_did = ? AND rkey = ?')
+      .bind(content, DID, rkey)
+      .run();
+
+  it('gives each a snapshot of the text it holds, and sends it', async () => {
+    await save('old', 1000);
+    await hold('old', '<p>held</p>');
+    await save('had', 2000);
+    await hold('had', '<p>now</p>');
+    const had = await capture('had', '<p>then</p>', 2000);
+    // Nothing to keep: no text yet, blank, or the note a failed fetch leaves.
+    await save('none', 3000);
+    await save('blank', 4000);
+    await hold('blank', ' \n');
+    await save('failed', 5000);
+    await hold('failed', '<p data-skyreader-note="fetch-failed">No text.</p>');
+
+    const pds = fakePds();
+    const before = Date.now();
+    await pass(pds.deps);
+    const bySave = [...pds.records.entries()].map(([rkey, r]) => ({ rkey, ...r })) as {
+      rkey: string;
+      save: string;
+      method: string;
+      capturedAt: string;
+    }[];
+    expect(bySave.map((r) => r.save).sort()).toEqual(['had', 'old']);
+    expect(bySave.find((r) => r.save === 'had')!.rkey).toBe(had);
+    const old = bySave.find((r) => r.save === 'old')!;
+    expect(old.method).toBe('backfill');
+    // Dated when it was copied, not when it was saved.
+    expect(Date.parse(old.capturedAt)).toBeGreaterThanOrEqual(before);
+
+    // Nothing left to do the next time, and no pass asked for by the backfill.
+    expect(sent).toEqual([]);
+    await pass(pds.deps, 9_000_000);
+    expect(pds.calls.put).toBe(2);
+  });
+
+  it('works through more than a hop makes', async () => {
+    for (let i = 0; i < 60; i++) {
+      await save(`old${i}`, 1000 + i);
+      await hold(`old${i}`, `<p>${i}</p>`);
+    }
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.records.size).toBe(60);
+  });
+
+  it('leaves a save still making its own capture, and an imported book', async () => {
+    await save('fresh', Date.now());
+    await hold('fresh', '<p>fresh</p>');
+    await save('book', 1000);
+    await hold('book', '<blockquote>a highlight</blockquote>');
+    await env.DB.prepare(
+      "UPDATE saved_articles SET content_type = 'book' WHERE user_did = ? AND rkey = 'book'"
+    )
+      .bind(DID)
+      .run();
+    expect(await backfillSnapshots(env, DID, 25)).toBe(0);
+  });
+
+  it('a real capture of the same text takes its place', async () => {
+    await save('old', 1000);
+    await hold('old', '<p>held</p>');
+    expect(await backfillSnapshots(env, DID, 25)).toBe(1);
+    const again = { did: DID, saveRkey: 'old', url: 'https://a.test/old', body: '<p>held</p>' };
+    const real = await captureSnapshot(env, { ...again, method: 'live-dom' });
+    expect(real?.method).toBe('live-dom');
+    expect((await listSnapshots(env, DID, 'old')).map((s) => s.rkey)).toEqual([real!.rkey]);
+    expect(await env.SAVED_FILES.get(real!.r2_key)).not.toBeNull();
+    // A second one is no news.
+    expect(await captureSnapshot(env, { ...again, method: 'live-dom' })).toBeNull();
+  });
+
+  it('in a full space, gets only the room other captures leave', async () => {
+    await save('old', 1000);
+    await hold('old', '<p>0123456789</p>'); // 17 bytes
+    const pds = fakePds();
+    await pass(pds.deps);
+    const [old] = [...pds.records.keys()];
+    const wanted = async (cap: number) =>
+      (await wantedSnapshots(env, DID, 1000, cap)).want.map((w) => w.rkey);
+    // Its own save's newer capture comes first.
+    const newer = await capture('old', '<p>9876543210</p>', Date.now() + 1000);
+    expect(await wanted(20)).toEqual([newer]);
+    await env.DB.prepare('DELETE FROM saved_snapshots WHERE rkey = ?').bind(newer).run();
+    // So does another save's.
+    await save('new', 2000);
+    const fresh = await capture('new', '<p>abcdefghij</p>', 2000);
+    expect(await wanted(20)).toEqual([fresh]);
+    // One that doesn't fit anyway costs it nothing.
+    await capture('new', `<p>${'x'.repeat(100)}</p>`, 3000);
+    expect(await wanted(40)).toEqual([fresh, old]);
   });
 });

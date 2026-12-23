@@ -179,7 +179,7 @@ export interface SavedSnapshot {
   contentType: string;
   sha256: string;
   size: number;
-  method: 'live-dom' | 'server' | 'feed' | 'record' | 'upload' | null;
+  method: 'live-dom' | 'server' | 'feed' | 'record' | 'upload' | 'backfill' | null;
 }
 
 /** The original file behind an uploaded save, served only to its owner. */

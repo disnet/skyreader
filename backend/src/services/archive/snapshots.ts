@@ -26,7 +26,16 @@ import {
 import type { StoredFileRef } from '../saved-file-store';
 import { nudgeSnapshotSync } from '../spaces/snapshots-sync';
 
-export const SNAPSHOT_METHODS = ['live-dom', 'server', 'feed', 'record', 'upload'] as const;
+export const SNAPSHOT_METHODS = [
+  'live-dom',
+  'server',
+  'feed',
+  'record',
+  'upload',
+  // Not a capture of the page: the body Skyreader already held for a save made
+  // before snapshots were kept (backfillSnapshots), dated when it was copied.
+  'backfill',
+] as const;
 export type SnapshotMethod = (typeof SNAPSHOT_METHODS)[number];
 
 export function isSnapshotMethod(value: unknown): value is SnapshotMethod {
@@ -55,6 +64,8 @@ export interface CaptureInput {
   url: string;
   body: string | null | undefined;
   method: SnapshotMethod | null;
+  /** When the body was taken (default now). */
+  capturedAt?: number;
 }
 
 /**
@@ -73,16 +84,34 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
     const bytes = new TextEncoder().encode(body);
     const sha256 = await sha256Hex(bytes);
     const latest = await env.DB.prepare(
-      `SELECT sha256, (SELECT COUNT(*) FROM saved_snapshots WHERE user_did = ?1 AND save_rkey = ?2) AS n
+      `SELECT rkey, r2_key, sha256, method, (SELECT COUNT(*) FROM saved_snapshots WHERE user_did = ?1 AND save_rkey = ?2) AS n
        FROM saved_snapshots WHERE user_did = ?1 AND save_rkey = ?2
        ORDER BY captured_at DESC, rkey DESC LIMIT 1`
     )
       .bind(did, saveRkey)
-      .first<{ sha256: string; n: number }>();
-    if (latest?.sha256 === sha256) return null;
+      .first<{
+        rkey: string;
+        r2_key: string;
+        sha256: string;
+        method: SnapshotMethod | null;
+        n: number;
+      }>();
+    const backfill = method === 'backfill';
+    // Only for a save with no capture; one made since this was picked wins.
+    if (latest && backfill) return null;
+    if (latest?.sha256 === sha256) {
+      if (latest.method !== 'backfill') return null;
+      // The page still says what the backfilled copy does: this capture, with
+      // its real source and its pictures, takes that copy's place.
+      await env.DB.prepare('DELETE FROM saved_snapshots WHERE user_did = ? AND rkey = ?')
+        .bind(did, latest.rkey)
+        .run();
+      await env.SAVED_FILES.delete(latest.r2_key);
+    }
     // Read before the cap below can drop any: the pictures this capture shares
     // with an earlier one are reused, not downloaded again.
-    const keptImages = /<img\b/i.test(body) ? await keptImagesByUrl(env, did, saveRkey) : new Map();
+    const keptImages =
+      !backfill && /<img\b/i.test(body) ? await keptImagesByUrl(env, did, saveRkey) : new Map();
     if (latest && latest.n >= MAX_SNAPSHOTS_PER_SAVE) {
       log.warn('snapshot_cap_reached', { method });
       const newest = await env.DB.prepare(
@@ -103,7 +132,7 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
     const row: SnapshotRow = {
       rkey,
       save_rkey: saveRkey,
-      captured_at: Date.now(),
+      captured_at: input.capturedAt ?? Date.now(),
       url,
       content_type: 'text/html',
       sha256,
@@ -139,16 +168,20 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
       throw err;
     }
     // Its pictures. A failure here keeps the text snapshot, which stands alone.
+    // A backfill is text only: years of saves' pictures would fill the plan's
+    // storage, and many are gone from their sites anyway.
     let images = 0;
     try {
-      images = await captureSnapshotImages(env, {
-        did,
-        saveRkey,
-        snapshotRkey: rkey,
-        pageUrl: url,
-        body,
-        kept: keptImages,
-      });
+      if (!backfill) {
+        images = await captureSnapshotImages(env, {
+          did,
+          saveRkey,
+          snapshotRkey: rkey,
+          pageUrl: url,
+          body,
+          kept: keptImages,
+        });
+      }
     } catch (error) {
       log.error('snapshot_images_failed', { method, error: String(error) });
       reportError(error, { tags: { op: 'snapshot_images' } });
@@ -166,7 +199,8 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
     }
     log.info('snapshot_captured', { method, size: row.size, images });
     // Its text goes to the reader's private space, if they keep it there.
-    await nudgeSnapshotSync(env, did);
+    // (A backfill runs inside that pass already.)
+    if (!backfill) await nudgeSnapshotSync(env, did);
     return row;
   } catch (error) {
     log.error('snapshot_capture_failed', { method, error: String(error) });
@@ -179,6 +213,54 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
       log.error('snapshot_image_prune_failed', { error: String(error) })
     );
   }
+}
+
+/** A save this new may still be making its own capture (it runs after the response). */
+const BACKFILL_MIN_AGE_MS = 10 * 60_000;
+
+/**
+ * Keep a snapshot of the body Skyreader holds for up to `limit` saves that have
+ * none, newest first: saves made before snapshots existed, whose text would
+ * otherwise never reach the reader's private space. Run by that space's pass
+ * (spaces/snapshots-sync.ts), so only for readers who keep text there. Not for
+ * an imported book, whose body is its highlights and changes with each import.
+ * Returns how many were kept.
+ */
+export async function backfillSnapshots(env: Env, did: string, limit: number): Promise<number> {
+  const saves = (
+    await env.DB.prepare(
+      `SELECT rkey, url FROM saved_articles s
+        WHERE user_did = ?1 AND record_uri IS NOT NULL AND created_at < ?4
+          AND content_type IS NOT 'book'
+          AND NOT EXISTS (SELECT 1 FROM saved_snapshots n
+                           WHERE n.user_did = ?1 AND n.save_rkey = s.rkey)
+          AND TRIM(content, char(9, 10, 11, 12, 13, 32, 160, 65279)) != '' AND INSTR(content, ?2) = 0
+        ORDER BY saved_at DESC LIMIT ?3`
+    )
+      .bind(did, FAILED_CAPTURE_MARKER, limit, Date.now() - BACKFILL_MIN_AGE_MS)
+      .all<{ rkey: string; url: string | null }>()
+  ).results;
+  let kept = 0;
+  for (const save of saves) {
+    // Dated before the body is read: a capture that replaces the body meanwhile
+    // is then the later of the two.
+    const capturedAt = Date.now();
+    const row = await env.DB.prepare(
+      'SELECT content FROM saved_articles WHERE user_did = ? AND rkey = ?'
+    )
+      .bind(did, save.rkey)
+      .first<{ content: string | null }>();
+    const snapshot = await captureSnapshot(env, {
+      did,
+      saveRkey: save.rkey,
+      url: save.url ?? '',
+      body: row?.content,
+      method: 'backfill',
+      capturedAt,
+    });
+    if (snapshot) kept++;
+  }
+  return kept;
 }
 
 /** A save's snapshots, oldest first. */
