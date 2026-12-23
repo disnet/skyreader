@@ -12,8 +12,6 @@ import { addLink } from '../ui.svelte';
 import { EDGE_NOTE_MAX, isRef, LINK, type CanvasNode } from './model';
 import { resolved, type View } from './resolve.svelte';
 import { freeSpot } from './insert';
-import { auth } from '../atproto/auth.svelte';
-import { findOwnConnection } from './share.svelte';
 import { addEdge, board, findNode, updateEdge } from './store.svelte';
 
 /** The web page a card stands for, when it has one Semble could know. */
@@ -95,25 +93,33 @@ export function joined(cardId: string, otherId: string): boolean {
   return !!board.canvas?.edges.some((e) => (e.from === cardId && e.to === otherId) || (e.from === otherId && e.to === cardId));
 }
 
+/** Plain text as a note's Markdown that reads the same, web addresses left bare. */
+export function plainNote(text: string): string {
+  return text
+    .split('\n')
+    .map((line) =>
+      line
+        .trim()
+        .split(/((?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?'")\]_*~])/)
+        .map((s, i) => (i % 2 ? s : s.replace(/[\\`*_[\]~<&|]/g, '\\$&')))
+        .join('')
+        .replace(/^([#>+=-])/, '\\$1')
+        .replace(/^(\d+)([.)])/, '$1\\$2'),
+    )
+    .join('\n');
+}
+
 /**
  * Join two cards as the Semble connection does: same direction, kind and note.
- * The line stays that connection: only its author can change what it says
- * (share.svelte.ts), so your own is joined once its record has been found.
+ * The line stays that connection: only its author can change what it says (share.svelte.ts).
  */
-export async function joinAs(cardId: string, otherId: string, c: PageConnection) {
+export function joinAs(cardId: string, otherId: string, c: PageConnection) {
   if (joined(cardId, otherId)) return;
-  const me = auth.current.status === 'signedIn' ? auth.current.did : undefined;
-  const canvas = board.canvas;
-  const own = c.curator.did === me ? await findOwnConnection(c) : null;
-  // Another canvas now, or a card went, or they were joined meanwhile.
-  if (board.canvas !== canvas || !findNode(cardId) || !findNode(otherId) || joined(cardId, otherId)) return;
-  // Yours may have changed since Semble was asked; the record is what counts.
-  const { type: kind, note } = own ?? c;
   const [from, to] = c.direction === 'out' ? [cardId, otherId] : [otherId, cardId];
   const edge = addEdge(from, to);
   // A kind this build doesn't know would draw as nothing, and couldn't be picked again.
-  const type = connectionType(kind) ? kind : undefined;
-  if (edge) updateEdge(edge.id, { connectionType: type, note: note?.slice(0, EDGE_NOTE_MAX), sembleBy: c.curator.did, semble: own?.uri });
+  const type = connectionType(c.type) ? c.type : undefined;
+  if (edge) updateEdge(edge.id, { connectionType: type, note: c.note && plainNote(c.note.slice(0, EDGE_NOTE_MAX)), sembleBy: c.curator.did, sembleAt: c.createdAt });
 }
 
 /**
@@ -126,7 +132,7 @@ export async function placeConnection(cardId: string, c: PageConnection, at?: { 
   if (!card || !board.canvas || !webUrl(c.other.url)) return null;
   const existing = cardForUrl(c.other.url, cardId);
   if (existing) {
-    await joinAs(cardId, existing.id, c);
+    joinAs(cardId, existing.id, c);
     board.selected = [existing.id];
     return existing.id;
   }
@@ -137,6 +143,6 @@ export async function placeConnection(cardId: string, c: PageConnection, at?: { 
   // The card went, or this is another canvas now.
   if (!ids.length || board.rkey !== rkey) return ids[0] ?? null;
   placed.set(urlKey(c.other.url), ids[0]);
-  if (findNode(cardId)) await joinAs(cardId, ids[0], c);
+  if (findNode(cardId)) joinAs(cardId, ids[0], c);
   return ids[0];
 }

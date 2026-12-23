@@ -59,7 +59,7 @@ type Fields = Record<string, unknown>;
 /** Which fields each group carries, per kind of item. */
 const GROUPS: Record<PatchKind, Partial<Record<StampGroup, string[]>>> = {
   node: { place: ['x', 'y', 'parent'], size: ['w', 'h', 'preset'], color: ['color'], content: ['content'] },
-  edge: { meaning: ['label', 'connectionType', 'note', 'semble', 'sembleBy'], route: ['shape', 'bend', 'bendAlong'] },
+  edge: { meaning: ['label', 'connectionType', 'note', 'semble', 'sembleBy', 'sembleAt'], route: ['shape', 'bend', 'bendAlong'] },
   comment: { place: ['rank'], content: ['text'], resolved: ['resolved'] },
 };
 
@@ -372,7 +372,10 @@ function storedEdge(e: CanvasEdge): StoredEdge {
   const note = e.note?.trim();
   if (note) out.note = [...note].slice(0, EDGE_NOTE_MAX).join('');
   if (e.semble) out.semble = e.semble;
-  if (e.sembleBy) out.sembleBy = e.sembleBy;
+  if (e.sembleBy) {
+    out.sembleBy = e.sembleBy;
+    if (e.sembleAt) out.sembleAt = e.sembleAt;
+  }
   if (e.shape === 'straight') out.shape = 'straight';
   else {
     const bend = clampBend(e.bend);
@@ -511,7 +514,7 @@ function readEdge(x: unknown): StoredEdge | null {
 
 /** A connection's optional fields, from `o` onto `out`, dropping nonsense. */
 function edgeFields(o: Fields, out: Fields) {
-  for (const k of ['label', 'connectionType', 'note', 'semble', 'sembleBy']) if (typeof o[k] === 'string') out[k] = o[k];
+  for (const k of ['label', 'connectionType', 'note', 'semble', 'sembleBy', 'sembleAt']) if (typeof o[k] === 'string') out[k] = o[k];
   if (o.shape === 'straight') out.shape = 'straight';
   else {
     for (const k of ['bend', 'bendAlong']) {

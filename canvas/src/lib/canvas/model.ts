@@ -87,6 +87,8 @@ export interface CanvasEdge {
    * Its type and note are that record's, so only they may change them, and taking it off the canvas leaves the record be.
    */
   sembleBy?: string;
+  /** With `sembleBy`: when that record was made, which finds it in its author's repo (its address changes when its type does). */
+  sembleAt?: string;
   /** Drawn as one straight segment; curved when unset. */
   shape?: 'straight';
   /** Where the middle of a curved line is pulled to, square to the line between the card centres, in canvas units (route.ts). */

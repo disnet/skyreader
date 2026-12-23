@@ -1433,7 +1433,7 @@
               title={locked === 'theirs' ? 'Public on Semble. Only its author can change it.' : 'Public on Semble'}
               aria-label="Public on Semble"><Icon name="globe" size={13} /></span
             >
-          {:else if edge.semble}
+          {:else if edge.semble || edge.sembleBy}
             <button
               class="corner vis public"
               disabled={share?.state === 'busy'}
@@ -1471,7 +1471,7 @@
                 <p>Take this connection off Semble? It stays on this canvas.</p>
                 <div class="row">
                   <button class="icon-btn small" onclick={() => (confirmVis = null)}>Cancel</button>
-                  <button class="icon-btn small primary" disabled={!edge.semble || share?.state === 'busy'} onclick={() => { confirmVis = null; unshareEdge(edge.id); }}><Icon name="lock" size={13} /> Make private</button>
+                  <button class="icon-btn small primary" disabled={!(edge.semble || edge.sembleBy) || share?.state === 'busy'} onclick={() => { confirmVis = null; unshareEdge(edge.id); }}><Icon name="lock" size={13} /> Make private</button>
                 </div>
               {:else}
                 <p>Publish this connection on Semble? Anyone will be able to see it.</p>
@@ -1485,11 +1485,9 @@
         </div>
         {#if locked === 'grant'}
           <button class="inline-status ask" title="Asks for permission to change your Semble connections, then brings you back here" onclick={() => askToEdit(edge.id)}>Allow editing…</button>
-        {:else if locked === 'missing'}
-          <span class="inline-status">Couldn’t find it in your Semble connections, so it can’t be edited here</span>
         {/if}
         {#if share?.state === 'busy'}<span class="inline-status">Updating Semble…</span>{/if}
-        {#if share?.state === 'error'}<span class="inline-status share-error" title={share.message}><Icon name="alert" size={13} /> Couldn't reach Semble</span>{/if}
+        {#if share?.state === 'error'}<span class="inline-status share-error" title={share.message}><Icon name="alert" size={13} /> {edge.sembleBy ? 'Not saved to Semble' : "Couldn't reach Semble"}</span>{/if}
       </div>
     {/if}
   {/if}
