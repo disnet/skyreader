@@ -6,7 +6,7 @@
  * before it's used, and a link that matches none becomes a plain link card.
  */
 
-import { BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, TANGLED_DECLARATION, TANGLED_REPO, WHTWND_ENTRY } from '../nsid';
+import { BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, SKYBOARD_BOARD, TANGLED_DECLARATION, TANGLED_REPO, WHTWND_ENTRY } from '../nsid';
 import { atUri, parseAtUri } from './uri';
 
 /**
@@ -86,6 +86,11 @@ export function atUriCandidates(input: string): string[] {
   // Smoke Signal events: /{handle or did}/{rkey}.
   if (host === 'smokesignal.events' && parts.length === 2 && isActor(parts[0])) {
     return [atUri(parts[0], CALENDAR_EVENT, parts[1])];
+  }
+
+  // Skyboard boards: /board/{did}/{rkey}.
+  if (host === 'skyboard.dev' && parts[0] === 'board' && parts.length === 3 && isActor(parts[1])) {
+    return [atUri(parts[1], SKYBOARD_BOARD, parts[2])];
   }
   return [];
 }

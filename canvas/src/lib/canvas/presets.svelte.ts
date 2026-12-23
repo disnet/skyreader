@@ -9,7 +9,7 @@ import { resolved, type View } from './resolve.svelte';
 import { applyLayout, findNode } from './store.svelte';
 
 /** The kinds of card a preset changes: a link, or what a record resolves to (frames excluded). */
-export type PresetKind = 'link' | Exclude<View['type'], 'collection' | 'popfeedList'>;
+export type PresetKind = 'link' | Exclude<View['type'], 'collection' | 'popfeedList' | 'skyboardBoard'>;
 
 type Size = { w: number; h: number };
 
@@ -25,6 +25,7 @@ const SIZES: Record<PresetKind, Record<CardPreset, Size>> = {
   book: { small: { w: 260, h: 60 }, medium: { w: 300, h: 110 }, large: { w: 300, h: 165 } },
   event: { small: { w: 290, h: 70 }, medium: { w: 280, h: 110 }, large: { w: 280, h: 200 } },
   tangled: { small: { w: 260, h: 60 }, medium: { w: 280, h: 130 }, large: { w: 280, h: 200 } },
+  skyboard: { small: { w: 260, h: 60 }, medium: { w: 280, h: 130 }, large: { w: 280, h: 200 } },
   popfeed: { small: { w: 260, h: 60 }, medium: { w: 300, h: 140 }, large: { w: 300, h: 220 } },
   record: { small: { w: 240, h: 60 }, medium: { w: 260, h: 120 }, large: { w: 260, h: 170 } },
 };
@@ -39,7 +40,7 @@ export function presetKind(n: CanvasNode): PresetKind | null {
   const r = resolved(n.content.uri);
   if (r.state !== 'ok') return null;
   const t = r.view.type;
-  return t === 'collection' || t === 'popfeedList' ? null : t;
+  return t === 'collection' || t === 'popfeedList' || t === 'skyboardBoard' ? null : t;
 }
 
 /** The preset a card is showing: absent means large. */

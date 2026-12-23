@@ -11,7 +11,7 @@ import { recordGlance } from '../sources/generic';
 import { board } from './store.svelte';
 import { linkPreview, resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'popfeed' | 'event' | 'link' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'skyboard' | 'popfeed' | 'event' | 'link' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -25,6 +25,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   highlight: 'highlight',
   event: 'calendar',
   tangled: 'tangled',
+  skyboard: 'skyboard',
   article: 'article',
   book: 'book',
   popfeed: 'popfeed',
@@ -84,6 +85,10 @@ export function refLabel(uri: string): { kind: NodeKind; title: string; sub: str
         title: v.item.kind === 'repo' ? v.item.name : v.item.title,
         sub: `Tangled ${TANGLED_KIND[v.item.kind]}`,
       };
+    case 'skyboard':
+      return { kind: 'skyboard', title: v.task.title, sub: ['Skyboard', v.task.board?.name, v.task.column].filter(Boolean).join(' · ') };
+    case 'skyboardBoard':
+      return { kind: 'skyboard', title: v.board.name, sub: 'Skyboard board' };
     case 'article':
       return { kind: 'article', title: v.article.title, sub: v.article.site ?? 'Article' };
     case 'book':

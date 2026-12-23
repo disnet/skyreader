@@ -14,6 +14,7 @@ import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
 import { loadEventLibrary, type EventItem } from './sources/events';
 import { loadTangledLibrary, seedRepoInfo, type TangledLibrary } from './sources/tangled';
+import { loadSkyboardLibrary, type SkyboardBoard } from './sources/skyboard';
 import { loadArticles, type ArticleSummary } from './sources/longform';
 import { loadPopfeedLibrary, type PopfeedLibrary } from './sources/popfeed';
 import type { HighlightSource } from './sources/articleHighlights';
@@ -63,6 +64,10 @@ export const library = $state<{
   tangled: TangledLibrary | null;
   tangledLoading: boolean;
   tangledError: string | null;
+  /** Your Skyboard boards, and the ones you joined. Their tasks are read when a board is opened. */
+  skyboard: SkyboardBoard[] | null;
+  skyboardLoading: boolean;
+  skyboardError: string | null;
   /** Your long-form posts: standard.site documents and WhiteWind entries. */
   articles: ArticleSummary[];
   articlesLoading: boolean;
@@ -102,6 +107,9 @@ export const library = $state<{
   tangled: null,
   tangledLoading: false,
   tangledError: null,
+  skyboard: null,
+  skyboardLoading: false,
+  skyboardError: null,
   articles: [],
   articlesLoading: false,
   articlesError: null,
@@ -119,6 +127,7 @@ let skyFor: string | null = null;
 let marginFor: string | null = null;
 let eventsFor: string | null = null;
 let tangledFor: string | null = null;
+let skyboardFor: string | null = null;
 let articlesFor: string | null = null;
 let popfeedFor: string | null = null;
 
@@ -340,6 +349,26 @@ export async function loadTangled() {
   }
 }
 
+/** Your Skyboard boards, and the ones you joined. */
+export async function loadSkyboard() {
+  const me = signedIn();
+  if (!me || library.skyboardLoading) return;
+  if (skyboardFor !== me.did) library.skyboard = null;
+  skyboardFor = me.did;
+  library.skyboardLoading = true;
+  library.skyboardError = null;
+  try {
+    const boards = await loadSkyboardLibrary(me.did);
+    if (signedIn()?.did !== me.did) return;
+    for (const b of boards) seed(b.uri, { type: 'skyboardBoard', board: b });
+    library.skyboard = boards;
+  } catch (err) {
+    library.skyboardError = message(err);
+  } finally {
+    library.skyboardLoading = false;
+  }
+}
+
 /** Load your standard.site and WhiteWind posts. */
 export async function loadLongform() {
   const me = signedIn();
@@ -360,7 +389,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'popfeed' | 'events') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -382,6 +411,8 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void loadSkyreader();
   } else if (source === 'tangled' && (tangledFor !== me.did || (!library.tangled && !library.tangledError))) {
     void loadTangled();
+  } else if (source === 'skyboard' && (skyboardFor !== me.did || (!library.skyboard && !library.skyboardError))) {
+    void loadSkyboard();
   } else if (source === 'margin' && marginFor !== me.did) {
     marginFor = me.did;
     void loadMargin();

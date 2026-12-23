@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * A Semble collection or Popfeed list on the canvas: what's in it, read live
-   * from its owner's repo, as a list to pick from. Dragging a row out (or its +)
+   * A Semble collection, Popfeed list or Skyboard board on the canvas: what's in it (a
+   * board's tasks under their columns), read live, as a list to pick from. Dragging a row out (or its +)
    * puts a copy of that card on the canvas; the collection doesn't change. Your
    * own Semble collection can lose a card here (−); adding is on a card's menu.
    */
@@ -9,6 +9,7 @@
   import Icon from './Icon.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
   import { isRef, recordRef } from '../lib/canvas/model';
+  import { SKYBOARD_BOARD } from '../lib/nsid';
   import { KIND_STYLE } from '../lib/kinds';
   import { previewOf } from '../lib/canvas/preview.svelte';
   import { profileOf } from '../lib/atproto/identity';
@@ -19,12 +20,14 @@
   import { isBusy, collectionMembers, isSembleCollection, isYours, membersLoading, placeItem, refreshCollection, removeFromCollection } from '../lib/canvas/collections.svelte';
   import { sameRecord } from '../lib/sources/sembleCollections';
 
-  let { node, name, description }: { node: CanvasNode; name: string; description?: string } = $props();
+  let { node, name, description, href }: { node: CanvasNode; name: string; description?: string; href?: string } = $props();
 
   const uri = $derived(isRef(node.content) ? node.content.uri : '');
   const semble = $derived(isSembleCollection(uri));
   const yours = $derived(isYours(uri));
   const list = $derived(collectionMembers(uri));
+  /** Columns, for a board; one nameless run of everything otherwise. */
+  const sections = $derived<{ name?: string; uris: string[] }[]>(list.state === 'ok' ? (list.sections ?? [{ uris: list.uris }]) : []);
   const loading = $derived(membersLoading(uri));
   const changing = $derived(isBusy(uri));
 
@@ -60,6 +63,7 @@
     const v = r.view;
     if (v.type === 'card') return v.card.kind === 'note' ? { title: v.card.text || 'Note', sub: 'Semble note' } : { title: v.card.title, sub: v.card.site, href: web(v.card.url) };
     if (v.type === 'popfeed') return { title: v.work.title, sub: [v.work.year, v.work.type].filter(Boolean).join(' · ') || undefined, href: web(v.work.href) };
+    if (v.type === 'skyboard') return { title: v.task.title, sub: v.task.labels.map((l) => l.name).join(' · ') || undefined };
     return { title: v.type };
   }
 
@@ -95,7 +99,9 @@
   $effect(() => {
     if (!board.selected.includes(node.id)) menuFor = null;
   });
-  const style = $derived(KIND_STYLE[semble ? 'semble' : 'popfeed']);
+  const kind = $derived(semble ? 'semble' : parseAtUri(uri)?.collection === SKYBOARD_BOARD ? 'skyboard' : 'popfeed');
+  const KIND_LABEL = { semble: 'Semble collection', popfeed: 'Popfeed list', skyboard: 'Skyboard board' };
+  const style = $derived(KIND_STYLE[kind]);
 
   /** The site's own icon, as the library shows it; hidden if the site has none. */
   function favicon(url?: string): string | undefined {
@@ -110,9 +116,13 @@
 </script>
 
 <article class="c-card collection-card" bind:this={cardEl}>
-  <KindTag kind={semble ? 'semble' : 'popfeed'} aside={yours ? 'Yours' : (owner ?? undefined)}>{semble ? 'Semble collection' : 'Popfeed list'}</KindTag>
+  <KindTag {kind} aside={yours ? 'Yours' : (owner ?? undefined)}>{KIND_LABEL[kind]}</KindTag>
   <div class="head" title={description}>
-    <strong class="name">{name}</strong>
+    {#if href}
+      <a class="name" {href} target="_blank" rel="noreferrer" draggable="false" onpointerdown={stop}>{name}</a>
+    {:else}
+      <strong class="name">{name}</strong>
+    {/if}
     <span class="count">
       {#if list.state === 'ok'}{list.uris.length}{/if}
       <button
@@ -127,6 +137,7 @@
     </span>
   </div>
 
+  {#if list.state === 'ok' && list.partial}<p class="muted empty">Some people’s tasks or changes couldn’t be read, so this may be out of date.</p>{/if}
   {#if list.state === 'error'}
     <p class="muted empty">{list.message}</p>
   {:else if list.state === 'loading'}
@@ -135,7 +146,7 @@
     <p class="muted empty">Nothing in it yet.{#if yours} Add cards from their menu.{/if}</p>
   {:else}
     <ul class="items" data-scrollable>
-      {#each list.uris as u (u)}
+      {#snippet item(u: string)}
         {@const it = row(u)}
         {@const there = isPlaced(u)}
         <li
@@ -184,6 +195,10 @@
             >
           </span>
         </li>
+      {/snippet}
+      {#each sections as s, i (i)}
+        {#if s.name}<li class="section">{s.name}<span>{s.uris.length}</span></li>{/if}
+        {#each s.uris as u (u)}{@render item(u)}{/each}
       {/each}
     </ul>
   {/if}
@@ -274,6 +289,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  a.name {
+    font-weight: 700;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  a.name:hover {
+    text-decoration: underline;
+  }
   .count {
     display: flex;
     align-items: center;
@@ -298,6 +321,18 @@
     margin: 0 -6px;
     padding: 0;
     list-style: none;
+  }
+  .section {
+    display: flex;
+    gap: 6px;
+    padding: 8px 8px 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  .section span {
+    font-weight: 400;
+    color: var(--muted);
   }
   .item {
     display: flex;

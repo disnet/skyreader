@@ -63,6 +63,14 @@ export const TANGLED_PULL = 'sh.tangled.repo.pull';
 export const TANGLED_DECLARATION = 'org.tangled.repo.declaration';
 export const TANGLED_MANIFEST = 'org.tangled.repo.manifest';
 export const TANGLED_COLLECTIONS = [TANGLED_REPO, TANGLED_ISSUE, TANGLED_PULL, TANGLED_DECLARATION];
+
+// Skyboard (kanban boards): tasks are written once, and every change to one is an op
+export const SKYBOARD_BOARD = 'dev.skyboard.board';
+export const SKYBOARD_TASK = 'dev.skyboard.task';
+export const SKYBOARD_OP = 'dev.skyboard.op';
+export const SKYBOARD_TRUST = 'dev.skyboard.trust';
+export const SKYBOARD_APPROVAL = 'dev.skyboard.approval';
+
 // Long-form writing: standard.site (Leaflet, pckt, Offprint, …) and the older WhiteWind
 export const STANDARD_DOCUMENT = 'site.standard.document';
 export const STANDARD_PUBLICATION = 'site.standard.publication';

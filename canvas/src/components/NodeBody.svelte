@@ -12,6 +12,7 @@
   import LinkCard from './LinkCard.svelte';
   import CompactCard from './CompactCard.svelte';
   import EventCard from './EventCard.svelte';
+  import SkyboardCard from './SkyboardCard.svelte';
   import TangledCard from './TangledCard.svelte';
   import PopfeedBody from './PopfeedBody.svelte';
   import CollectionCard from './CollectionCard.svelte';
@@ -27,6 +28,7 @@
   import { postWebUrl } from '../lib/sources/bluesky';
   import { fileName, fileSize, fileType, highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { readerFragment } from '../lib/sources/readerHtml';
+  import { boardUrl } from '../lib/sources/skyboard';
   import { renderBlocks, type Block } from '../lib/sources/articleBody';
   import NoteEditor from './NoteEditor.svelte';
   import PdfPages from './PdfPages.svelte';
@@ -721,6 +723,10 @@
     </article>
   {:else if v.type === 'tangled'}
     <TangledCard item={v.item} {preset} />
+  {:else if v.type === 'skyboard'}
+    <SkyboardCard task={v.task} {preset} />
+  {:else if v.type === 'skyboardBoard'}
+    <CollectionCard {node} name={v.board.name} description={v.board.description} href={boardUrl(v.board.uri)} />
   {:else if v.type === 'book'}
     <BookCard book={v.book} {preset} />
   {:else}

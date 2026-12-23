@@ -57,7 +57,7 @@
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
   /** The selected cards size presets apply to. */
   const sizable = $derived(cards.filter((n) => presetKind(n)));
-  /** A Semble collection or Popfeed list card: its address. */
+  /** A Semble collection, Popfeed list or Skyboard board card: its address. */
   const listing = $derived(single && isCollectionRef(single.content) ? single.content.uri : null);
   /** A card Semble can collect, and your collections that hold it already. */
   const collecting = $derived(single && !isFrame(single) && collectable(single) ? single : undefined);

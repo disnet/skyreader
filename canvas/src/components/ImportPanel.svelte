@@ -8,7 +8,9 @@
   import { cardCopies } from '../lib/sources/semble';
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
-  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyreader, loadTangled, loadEvents, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, moreLikes, morePosts } from '../lib/library.svelte';
+  import { collectionMembers, refreshCollection } from '../lib/canvas/collections.svelte';
+  import { peekResolved } from '../lib/canvas/resolve.svelte';
   import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
@@ -22,7 +24,7 @@
   import { dayGroup, relativeTime } from '../lib/time';
   import { KIND_STYLE, type StyledKind } from '../lib/kinds';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'popfeed' | 'events';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -37,6 +39,7 @@
     events: { label: 'Events', icon: 'calendar' },
     tangled: { label: 'Tangled', icon: 'tangled' },
     popfeed: { label: 'Popfeed', icon: 'popfeed' },
+    skyboard: { label: 'Skyboard', icon: 'skyboard' },
   };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
@@ -66,6 +69,12 @@
     ),
   );
 
+  /** A Skyboard task that's been read, for its row. */
+  function skyboardTask(uri: string) {
+    const r = peekResolved(uri);
+    return r?.state === 'ok' && r.view.type === 'skyboard' ? r.view.task : undefined;
+  }
+
   let pasted = $state('');
   let pasteError = $state<string | null>(null);
 
@@ -82,7 +91,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events', 'skyboard'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -304,7 +313,7 @@
         ).slice(0, 4)
       : [],
   );
-  /** Semble collections and Popfeed lists aren't inbox items, so searching everything finds them here. */
+  /** Semble collections, Popfeed lists and Skyboard boards aren't inbox items, so searching everything finds them here. */
   const collections = $derived(
     words.length && tab === 'inbox' && kind === 'all' ? ranks(libraryEntries().filter((e) => e.payload.kind === 'collection' && (!hidePlaced || !collectionPlaced(e.payload))), (e) => e).slice(0, 4) : [],
   );
@@ -728,6 +737,56 @@
           </div>
         {/each}
       {/if}
+    {:else if tab === 'skyboard'}
+      {#if library.skyboardLoading && !library.skyboard}
+        <p class="muted">Loading your Skyboard boards…</p>
+      {:else if library.skyboardError}
+        <p class="error">{library.skyboardError}</p>
+        <button class="more" onclick={loadSkyboard}>Try again</button>
+      {:else if library.skyboard}
+        {@const boards = library.skyboard.filter((b) => match(b.name, b.description))}
+        {#if boards.length === 0}<p class="muted">{q ? 'No boards match.' : 'No Skyboard boards in your account.'}</p>{/if}
+        {#each boards as b (b.uri)}
+          {@const payload: Payload = { kind: 'collection', uri: b.uri, cid: b.cid, name: b.name, cardUris: [] }}
+          <div class="collection">
+            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+              <button class="twisty" onclick={() => (openCollections[b.uri] = !openCollections[b.uri])} aria-label="Show tasks" aria-expanded={!!openCollections[b.uri]}
+                >{openCollections[b.uri] ? '▾' : '▸'}</button
+              >
+              <div class="main">
+                <div class="snippet"><strong>{b.name}</strong></div>
+                <div class="meta">{[b.description, 'adds as a live board'].filter(Boolean).join(' · ')}</div>
+              </div>
+              <button class="add" class:placed={collectionPlaced(payload)} title="Add the board as a card that lists its tasks" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
+            </div>
+            {#if openCollections[b.uri]}
+              {@const members = collectionMembers(b.uri)}
+              {#if members.state === 'loading'}
+                <p class="muted">Reading its tasks…</p>
+              {:else if members.state === 'error'}
+                <p class="error">{members.message}</p>
+                <button class="more" onclick={() => refreshCollection(b.uri)}>Try again</button>
+              {:else}
+                {#if members.uris.length === 0}<p class="muted">No tasks on it yet.</p>{/if}
+                {#each (members.sections ?? []).filter((s) => s.uris.length) as s, i (i)}
+                  <h3 class="column">{s.name} ({s.uris.length})</h3>
+                  {#each s.uris as uri (uri)}
+                    {@const task = skyboardTask(uri)}
+                    {@const taskPayload: Payload = { kind: 'record', uri }}
+                    <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, taskPayload)} {@attach previewOf(payloadContent(taskPayload))}>
+                      <div class="main">
+                        <div class="snippet">{task?.title ?? uri}</div>
+                        {#if task?.labels.length}<div class="meta">{task.labels.map((l) => l.name).join(' · ')}</div>{/if}
+                      </div>
+                      <button class="add" class:placed={onCanvas(uri)} title="Add to canvas" onclick={() => place(taskPayload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
+                    </div>
+                  {/each}
+                {/each}
+              {/if}
+            {/if}
+          </div>
+        {/each}
+      {/if}
     {:else if tab === 'books'}
       {#if library.booksLoading && !library.books}
         <p class="muted">Loading your Bookhive books…</p>
@@ -962,6 +1021,9 @@
   }
   .item.nested {
     margin-left: 22px;
+  }
+  h3.column {
+    margin-left: 30px;
   }
   .main {
     flex: 1;
