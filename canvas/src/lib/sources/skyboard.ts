@@ -52,6 +52,8 @@ export interface SkyboardTask {
   labels: SkyboardLabel[];
   board?: { uri: string; name: string };
   createdAt?: string;
+  /** Some changes on its board couldn't be read, so it may be out of date. */
+  partial?: boolean;
 }
 
 /** A board and what's on it. */
@@ -68,18 +70,32 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : unde
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isOptionalText = (v: unknown) => v === undefined || isText(v);
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText);
+/** What Skyboard allows a board; past it, a record is only trying to be slow. */
+const MAX_COLUMNS = 100;
+const MAX_LABELS = 200;
+/** One of each id: they key rows, and a task sits in one column. */
+const uniqueIds = <T extends { id: string }>(items: T[]) => [...new Map(items.toReversed().map((i) => [i.id, i])).values()].reverse();
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Whether anyone can propose tasks. Boards from before `open` said so with a rule for anyone. */
+function isOpen(v: Record<string, unknown>): boolean {
+  if (typeof v.open === 'boolean') return v.open;
+  const rules = isObject(v.permissions) ? v.permissions.rules : undefined;
+  return Array.isArray(rules) && rules.some((r) => isObject(r) && r.scope === 'anyone');
+}
 
 /** A board's record. Anything malformed is left out rather than failing the board. */
 export function summarizeBoard(rec: PublicRecord): SkyboardBoard {
   const v = rec.value;
-  const columns = (Array.isArray(v.columns) ? v.columns : [])
-    .filter((c): c is { id: string; name: string; order?: unknown } => isObject(c) && isText(c.id) && isText(c.name))
+  const columns = uniqueIds(
+    (Array.isArray(v.columns) ? v.columns.slice(0, MAX_COLUMNS) : []).filter((c): c is { id: string; name: string; order?: unknown } => isObject(c) && isText(c.id) && isText(c.name)),
+  )
     .map((c) => ({ id: c.id, name: c.name, order: typeof c.order === 'number' ? c.order : 0 }))
     .sort((a, b) => a.order - b.order)
     .map(({ id, name }) => ({ id, name }));
-  const labels = (Array.isArray(v.labels) ? v.labels : [])
-    .filter((l): l is { id: string; name: string; color?: unknown } => isObject(l) && isText(l.id) && isText(l.name))
+  const labels = uniqueIds(
+    (Array.isArray(v.labels) ? v.labels.slice(0, MAX_LABELS) : []).filter((l): l is { id: string; name: string; color?: unknown } => isObject(l) && isText(l.id) && isText(l.name)),
+  )
     // The colour goes into a style, so only a plain hex one.
     .map((l) => ({ id: l.id, name: l.name, color: isText(l.color) && /^#[0-9a-f]{3,8}$/i.test(l.color) ? l.color : undefined }));
   return {
@@ -89,7 +105,7 @@ export function summarizeBoard(rec: PublicRecord): SkyboardBoard {
     description: str(v.description),
     columns,
     labels,
-    open: v.open === true,
+    open: isOpen(v),
     createdAt: str(v.createdAt),
   };
 }
@@ -186,7 +202,9 @@ export function assembleBoard(
   for (const op of ops) {
     if (op.value.boardUri !== board.uri || !validOp(op.value)) continue;
     const target = op.value.targetTaskUri as string;
-    opsOf.set(target, [...(opsOf.get(target) ?? []), op]);
+    const list = opsOf.get(target);
+    if (list) list.push(op);
+    else opsOf.set(target, [op]);
   }
   const placed: { uri: string; fields: Fields; createdAt: unknown }[] = [];
   for (const t of new Map(tasks.map((x) => [x.uri, x])).values()) {
@@ -218,13 +236,38 @@ const MAX_PAGES = 50;
 const MAX_PEOPLE = 50;
 const MAX_APPROVED = 200;
 
+/** Longest wait for one person's records: a server that never answers mustn't hold up the board. */
+export const READ_MS = 20_000;
+function timed<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('Their server didn’t answer')), READ_MS)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Whose a record is decides whether it counts, so it's never taken from the
+ * address a server puts on it: only records of the repo that was asked are kept.
+ */
+async function listOf(did: string, collection: string, maxPages?: number): Promise<PublicRecord[]> {
+  const all = await timed(listPublicRecords(did, collection, maxPages));
+  return all.filter((r) => isObject(r) && isText(r.uri) && r.uri.startsWith(`at://${did}/${collection}/`) && !!parseAtUri(r.uri) && isObject(r.value));
+}
+
+/** One record, under the address it was asked for by (which has a DID). */
+async function recordAt(uri: string): Promise<PublicRecord> {
+  const rec = await timed(getPublicRecord(uri));
+  if (!isObject(rec.value)) throw new Error('Record not found');
+  return { ...rec, uri };
+}
+const isGone = (err: unknown) => err instanceof Error && err.message === 'Record not found';
+
 /** Someone's records, kept while the app is open: their boards share them. Read afresh with `readBoard(uri, true)`. */
 const listings = new Map<string, Promise<PublicRecord[]>>();
 function listing(did: string, collection: string): Promise<PublicRecord[]> {
   const key = `${did} ${collection}`;
   let hit = listings.get(key);
   if (!hit) {
-    hit = listPublicRecords(did, collection, MAX_PAGES);
+    hit = listOf(did, collection, MAX_PAGES);
     hit.catch(() => listings.get(key) === hit && listings.delete(key));
     listings.set(key, hit);
   }
@@ -233,10 +276,10 @@ function listing(did: string, collection: string): Promise<PublicRecord[]> {
 
 const boards = new Map<string, Promise<SkyboardContents>>();
 
-/** A board's address with its owner's DID, as tasks name it. */
+/** A record's address with its owner's DID, as Skyboard's records name each other. */
 async function canonical(uri: string): Promise<string> {
   const at = parseAtUri(uri);
-  if (at?.collection !== SKYBOARD_BOARD) throw new Error('Not a Skyboard board');
+  if (!at) throw new Error('Unrecognized address');
   return atUri(await resolveHandle(at.repo), at.collection, at.rkey);
 }
 
@@ -260,12 +303,12 @@ async function fetchBoard(uri: string): Promise<SkyboardContents> {
   const owner = parseAtUri(uri)!.repo;
   const onBoard = (r: PublicRecord) => r.value.boardUri === uri;
   // Without the owner's own records there's no telling what the board shows, so those failing fails it.
-  const [record, trusts, approvals] = await Promise.all([getPublicRecord(uri), listing(owner, SKYBOARD_TRUST), listing(owner, SKYBOARD_APPROVAL)]);
-  const board = { ...summarizeBoard(record), uri };
+  const [record, trusts, approvals] = await Promise.all([recordAt(uri), listing(owner, SKYBOARD_TRUST), listing(owner, SKYBOARD_APPROVAL)]);
+  const board = summarizeBoard(record);
   const isDid = (v: unknown): v is string => isText(v) && v.startsWith('did:');
   const trusted = new Set(trusts.filter(onBoard).map((t) => t.value.trustedDid).filter(isDid));
   const approved = new Set(
-    board.open ? approvals.filter(onBoard).map((a) => a.value.targetUri).filter((u): u is string => isText(u) && parseAtUri(u)?.collection === SKYBOARD_TASK) : [],
+    board.open ? approvals.filter(onBoard).map((a) => a.value.targetUri).filter((u): u is string => isText(u) && isDid(parseAtUri(u)?.repo) && parseAtUri(u)?.collection === SKYBOARD_TASK) : [],
   );
 
   const members = [...new Set([owner, ...trusted])];
@@ -286,10 +329,10 @@ async function fetchBoard(uri: string): Promise<SkyboardContents> {
   };
   const readGuest = async (task: string) => {
     try {
-      return [await getPublicRecord(task)];
+      return [await recordAt(task)];
     } catch (err) {
       // Deleted since it was approved: it's not on the board any more.
-      if (!(err instanceof Error && err.message === 'Record not found')) partial = true;
+      if (!isGone(err)) partial = true;
       return [];
     }
   };
@@ -299,17 +342,27 @@ async function fetchBoard(uri: string): Promise<SkyboardContents> {
     Promise.all(guests.slice(0, MAX_APPROVED).map(readGuest)),
     Promise.all([...people, ...guestAuthors.slice(0, MAX_PEOPLE)].map((did) => read(did, SKYBOARD_OP))),
   ]);
-  return { ...assembleBoard(board, { trusted, approved, tasks: [...tasks, ...guestTasks].flat(), ops: ops.flat() }), partial };
+  const contents = assembleBoard(board, { trusted, approved, tasks: [...tasks, ...guestTasks].flat(), ops: ops.flat() });
+  if (partial) for (const t of contents.tasks.values()) t.partial = true;
+  return { ...contents, partial };
 }
 
 /**
- * One task as its board shows it. When the board can't be read, or doesn't
- * show the task (it's waiting for approval), it's shown as first written,
- * with no column, since where it is now isn't known.
+ * One task as its board shows it. When the board is gone, or doesn't show the
+ * task (it's waiting for approval), it's shown as first written, with no
+ * column. A board that couldn't be read this time is an error, to try again:
+ * the first wording may be long out of date.
  */
 export async function readTask(uri: string): Promise<SkyboardTask> {
-  const rec = await getPublicRecord(uri);
-  const contents = isText(rec.value.boardUri) ? await readBoard(rec.value.boardUri).catch(() => null) : null;
+  const rec = await recordAt(await canonical(uri));
+  const boardUri = rec.value.boardUri;
+  const contents =
+    isText(boardUri) && parseAtUri(boardUri)?.collection === SKYBOARD_BOARD
+      ? await readBoard(boardUri).catch((err) => {
+          if (isGone(err)) return null;
+          throw err;
+        })
+      : null;
   return (
     contents?.tasks.get(rec.uri) ??
     summarizeTask(
@@ -324,10 +377,10 @@ export async function readTask(uri: string): Promise<SkyboardTask> {
 
 /** Your boards, and the ones you joined (joining writes a trust record that names the board), newest first. */
 export async function loadSkyboardLibrary(did: string): Promise<SkyboardBoard[]> {
-  const [own, trusts] = await Promise.all([listPublicRecords(did, SKYBOARD_BOARD), listPublicRecords(did, SKYBOARD_TRUST)]);
+  const [own, trusts] = await Promise.all([listOf(did, SKYBOARD_BOARD), listOf(did, SKYBOARD_TRUST)]);
   const have = new Set(own.map((b) => b.uri));
-  const joined = [...new Set(trusts.map((t) => t.value.boardUri))].filter((u): u is string => isText(u) && !have.has(u) && parseAtUri(u)?.collection === SKYBOARD_BOARD);
+  const joined = [...new Set(trusts.map((t) => t.value.boardUri))].filter((u): u is string => isText(u) && !have.has(u) && u.startsWith('did:', 5) && parseAtUri(u)?.collection === SKYBOARD_BOARD);
   // A joined board that's gone, or whose server is down, is left out.
-  const others = await Promise.all(joined.slice(0, 100).map((u) => getPublicRecord(u).catch(() => null)));
+  const others = await Promise.all(joined.slice(0, 100).map((u) => recordAt(u).catch(() => null)));
   return [...own, ...others.filter((r) => r !== null)].map(summarizeBoard).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 }

@@ -9,7 +9,7 @@
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
   import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, moreLikes, morePosts } from '../lib/library.svelte';
-  import { collectionMembers } from '../lib/canvas/collections.svelte';
+  import { collectionMembers, refreshCollection } from '../lib/canvas/collections.svelte';
   import { peekResolved } from '../lib/canvas/resolve.svelte';
   import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
@@ -742,6 +742,7 @@
                 <p class="muted">Reading its tasks…</p>
               {:else if members.state === 'error'}
                 <p class="error">{members.message}</p>
+                <button class="more" onclick={() => refreshCollection(b.uri)}>Try again</button>
               {:else}
                 {#if members.uris.length === 0}<p class="muted">No tasks on it yet.</p>{/if}
                 {#each (members.sections ?? []).filter((s) => s.uris.length) as s, i (i)}

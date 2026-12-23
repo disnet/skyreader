@@ -28,6 +28,7 @@
       {#each task.labels as l (l.id)}<span class="label"><span class="dot" style:background={l.color}></span>{l.name}</span>{/each}
     </div>
   {/if}
+  {#if task.partial}<div class="c-meta">Some changes couldn’t be read, so this may be out of date.</div>{/if}
   {#if task.description}
     {@const text = task.description}
     <!-- Its Markdown, built as plain DOM (renderBlocks), never parsed as HTML, as in notes. -->

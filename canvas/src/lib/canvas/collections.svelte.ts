@@ -33,7 +33,7 @@ import {
 } from '../sources/sembleCollections';
 import { cardFor, collectionGroup, freeSpot } from './insert';
 import { GROUP, gridLayout, isRef, LINK, recordRef, RECORD_REF, SPACE_RECORD_REF, type CanvasNode, type NodeContent } from './model';
-import { peekLink, resolved, seed } from './resolve.svelte';
+import { forget, peekLink, resolved, seed } from './resolve.svelte';
 import { addNodes, board, findNode, updateNode } from './store.svelte';
 import { focusOn } from './view.svelte';
 import { notify } from '../notice.svelte';
@@ -102,16 +102,29 @@ function readOwner(key: string, repo: string, kind: string) {
 
 /** Skyboard boards by address, yours too: a board's tasks can be in several people's repos. */
 const skyboards = new SvelteMap<string, Members>();
+/** Each board's latest read, so a slower earlier one can't replace it, and the tasks it last listed. */
+const skyboardReads = new Map<string, symbol>();
+const skyboardTasks = new Map<string, string[]>();
 
 function loadSkyboardTasks(uri: string, fresh = false) {
+  const read = Symbol();
+  skyboardReads.set(uri, read);
+  const latest = () => skyboardReads.get(uri) === read;
   skyboards.set(uri, { state: 'loading' });
   readBoard(uri, fresh).then(
     ({ board: b, columns, tasks, partial }) => {
+      if (!latest()) return;
       seed(uri, { type: 'skyboardBoard', board: b });
       for (const [u, task] of tasks) seed(u, { type: 'skyboard', task });
-      skyboards.set(uri, { state: 'ok', uris: columns.flatMap((c) => c.uris), sections: columns, partial });
+      // A task that has left the board: its card is read again, to say what it is now.
+      for (const u of skyboardTasks.get(uri) ?? []) if (!tasks.has(u)) forget(u);
+      const uris = columns.flatMap((c) => c.uris);
+      skyboardTasks.set(uri, uris);
+      skyboards.set(uri, { state: 'ok', uris, sections: columns, partial });
     },
-    (err) => skyboards.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) }),
+    (err) => {
+      if (latest()) skyboards.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) });
+    },
   );
 }
 

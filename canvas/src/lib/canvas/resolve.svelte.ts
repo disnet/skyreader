@@ -91,6 +91,11 @@ export function seed(uri: string, view: View) {
   cache.set(uri, { state: 'ok', view });
 }
 
+/** Read a record afresh the next time it's shown. */
+export function forget(uri: string) {
+  cache.delete(uri);
+}
+
 /** What's known of a record already, without fetching it. */
 export function peekResolved(uri: string): Resolved | undefined {
   return cache.get(uri);

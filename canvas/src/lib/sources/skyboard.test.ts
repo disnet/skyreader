@@ -4,6 +4,9 @@ import type { PublicRecord } from '../atproto/identity';
 /** The network: each repo's records by address, and the repos whose server is down. */
 let records: Record<string, Record<string, unknown>> = {};
 let down = new Set<string>();
+/** Repos whose server never answers, and records a server lists that aren't its own. */
+let hung = new Set<string>();
+let forged: Record<string, PublicRecord[]> = {};
 
 vi.mock('../atproto/identity', () => ({
   resolveHandle: async (h: string) => (h === 'owner.test' ? OWNER : h),
@@ -13,14 +16,16 @@ vi.mock('../atproto/identity', () => ({
     return { uri, cid: 'c', value: records[uri] };
   },
   listPublicRecords: async (did: string, collection: string) => {
+    if (hung.has(did)) return new Promise(() => {});
     if (down.has(did)) throw new Error('HTTP 500');
-    return Object.entries(records)
+    const own = Object.entries(records)
       .filter(([u]) => u.startsWith(`at://${did}/${collection}/`))
       .map(([uri, value]) => ({ uri, cid: 'c', value }) as PublicRecord);
+    return [...own, ...(forged[`${did} ${collection}`] ?? [])];
   },
 }));
 
-import { boardUrl, loadSkyboardLibrary, orderToPosition, readBoard, readTask, summarizeBoard } from './skyboard';
+import { boardUrl, loadSkyboardLibrary, orderToPosition, READ_MS, readBoard, readTask, summarizeBoard } from './skyboard';
 
 const OWNER = 'did:plc:owner';
 const FRIEND = 'did:plc:friend';
@@ -42,6 +47,8 @@ const shape = async () => Object.fromEntries((await read()).columns.map((c) => [
 
 beforeEach(() => {
   down = new Set();
+  hung = new Set();
+  forged = {};
   records = {
     [BOARD]: {
       name: 'Plans',
@@ -110,6 +117,40 @@ describe('a board', () => {
     await expect(read()).rejects.toThrow('HTTP 500');
   });
 
+  it('takes who wrote a record from the repo it was asked of, not the address the server gives', async () => {
+    const a = task(OWNER, 'a');
+    const fake = (uri: string, value: unknown) => ({ uri, cid: 'c', value }) as PublicRecord;
+    forged[`${FRIEND} dev.skyboard.op`] = [fake(at(OWNER, 'op', 'x'), { targetTaskUri: a, boardUri: BOARD, fields: { title: 'forged' }, createdAt: day(5) }), fake(at(FRIEND, 'op', 'n'), null)];
+    forged[`${FRIEND} dev.skyboard.task`] = [fake('at://did:plc:victim/app.bsky.feed.post/1', { title: 'x', columnId: 'todo', boardUri: BOARD, createdAt: day(1) })];
+    const b = await read();
+    expect([...b.tasks.values()].map((t) => t.title)).toEqual(['a']);
+  });
+
+  it('doesn’t wait forever for a server that never answers', async () => {
+    const a = task(OWNER, 'a');
+    hung.add(FRIEND);
+    vi.useFakeTimers();
+    const reading = read();
+    await vi.advanceTimersByTimeAsync(READ_MS);
+    vi.useRealTimers();
+    const b = await reading;
+    expect(b.partial).toBe(true);
+    expect(b.tasks.get(a)?.partial).toBe(true);
+  });
+
+  it('is open, on an old board, when a rule lets anyone in', () => {
+    const open = (value: Record<string, unknown>) => summarizeBoard({ uri: BOARD, cid: 'c', value }).open;
+    expect(open({ permissions: { rules: [{ scope: 'anyone' }] } })).toBe(true);
+    expect(open({ open: false, permissions: { rules: [{ scope: 'anyone' }] } })).toBe(false);
+    expect(open({})).toBe(false);
+  });
+
+  it('keeps one column and label of each id', () => {
+    const twice = [{ id: 'x', name: 'one', order: 0 }, { id: 'x', name: 'two', order: 1 }];
+    const b = summarizeBoard({ uri: BOARD, cid: 'c', value: { columns: twice, labels: twice } });
+    expect([b.columns.length, b.labels.length, b.columns[0].name]).toEqual([1, 1, 'one']);
+  });
+
   it('is found by its owner’s handle too', async () => {
     task(OWNER, 'a');
     expect((await readBoard('at://owner.test/dev.skyboard.board/b', true)).board.uri).toBe(BOARD);
@@ -122,6 +163,16 @@ describe('a task', () => {
     op(OWNER, 'o', a, { columnId: 'done', title: 'Renamed' });
     await read();
     expect(await readTask(a)).toMatchObject({ title: 'Renamed', column: 'Done' });
+  });
+
+  it('is an error, not its first wording, while its board can’t be read', async () => {
+    const f = task(FRIEND, 'f');
+    await readBoard(BOARD, true);
+    down.add(OWNER);
+    await readBoard(BOARD, true).catch(() => {});
+    await expect(readTask(f)).rejects.toThrow('HTTP 500');
+    down.delete(OWNER);
+    expect(await readTask(f)).toMatchObject({ column: 'To do' });
   });
 
   it('claims no column when the board is gone or doesn’t show it', async () => {
