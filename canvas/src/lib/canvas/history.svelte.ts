@@ -166,7 +166,9 @@ export function canRedo() {
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'pointerdown',
-    () => {
+    (e) => {
+      // Another finger joins the gesture under way (a pinch).
+      if (e.pointerType === 'touch' && !e.isPrimary) return;
       // A new gesture starts a new step.
       settle();
       held = true;

@@ -156,6 +156,7 @@
       return true;
     };
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       const dy = (ev.clientY - startY) / z;
       if (!drag) {
         if (from >= 0 || Math.abs(ev.clientY - startY) < 5 || !lift()) return;
@@ -167,6 +168,10 @@
       drag = { ...drag, dy, to };
     };
     const end = (ev: PointerEvent) => {
+      // Another finger came down: a pinch, so it's put back.
+      const pinched = ev.type === 'pointerdown';
+      if (pinched ? ev.pointerType !== 'touch' : ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointerdown', end, true);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
@@ -174,7 +179,7 @@
       setTimeout(() => (dragged = false));
       if (!drag) return;
       // Taken over by the browser (a touch scroll): put it back where it was.
-      if (ev.type === 'pointercancel') {
+      if (pinched || ev.type === 'pointercancel') {
         drag = null;
         return;
       }
@@ -207,6 +212,7 @@
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
+    window.addEventListener('pointerdown', end, true);
   }
 
   /** Where a note is drawn while one is dragged or settling: carried, or moved aside, or where it sits. */

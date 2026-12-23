@@ -2,6 +2,7 @@
   import { bitmapWidth, cardOffset, closeReader, drawPage, drawText, exitPdf, openPdf, READER_MARGIN, reader, type Pdf } from '../lib/pdf/pdf.svelte';
   import { flushSync } from 'svelte';
   import { view, wheelZoomFactor } from '../lib/canvas/view.svelte';
+  import { pinch } from '../lib/pinch';
   import Icon from './Icon.svelte';
   import { findNode } from '../lib/canvas/store.svelte';
   import { isRef } from '../lib/canvas/model';
@@ -253,6 +254,21 @@
     return () => el.removeEventListener('wheel', onWheel);
   }
 
+  /** Two fingers zoom the pages as the wheel does. Pinched in from the starting size, they go back to the card. */
+  let pinched = { from: 1, to: 1 };
+  const followPinch = pinch({
+    start: () => (pinched = { from: scale, to: scale }),
+    move: (s) => {
+      if (closing || !scroller) return;
+      pinched.to *= s.factor;
+      if (pinched.from <= 1 && pinched.to < 0.8) return close();
+      // Not held at the limits, so fingers that go past one and come back pick up where they left it.
+      zoomTo(pinched.to, { x: s.x, y: s.y });
+      scroller.scrollLeft -= s.dx;
+      scroller.scrollTop -= s.dy;
+    },
+  });
+
   /**
    * Draw a page, and lay its text over it to select, while it's near the screen;
    * let go of both once it's far off, so a long book doesn't eat memory.
@@ -363,6 +379,7 @@
   style:--inset-right="{view.insetRight}px"
   role="presentation"
   {@attach wheel}
+  {@attach followPinch}
   onpointerdown={(e) => e.stopPropagation()}
   onkeydown={onKey}
   ondblclick={(e) => e.stopPropagation()}

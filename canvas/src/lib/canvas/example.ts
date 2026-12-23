@@ -9,7 +9,8 @@ import { link, newId, note, type CanvasEdge, type CanvasNode, type CanvasRecord 
 
 export const EXAMPLE_NAME = 'Getting started';
 
-export function exampleCanvas(): Pick<CanvasRecord, 'nodes' | 'edges'> {
+/** `touch` words it for a finger: taps, and no keys to press. */
+export function exampleCanvas(touch = false): Pick<CanvasRecord, 'nodes' | 'edges'> {
   const welcome: CanvasNode = {
     id: newId(),
     x: 0,
@@ -28,7 +29,11 @@ export function exampleCanvas(): Pick<CanvasRecord, 'nodes' | 'edges'> {
     w: 240,
     h: 170,
     color: 'blue',
-    content: note('**Bring in what you read**\n\nPress **L** for your library: Skyreader saves and highlights, Bluesky posts, Semble cards. Drag one onto the canvas.'),
+    content: note(
+      touch
+        ? '**Bring in what you read**\n\nTap the books at the top for your library: Skyreader saves and highlights, Bluesky posts, Semble cards. Tap **+** to add one.'
+        : '**Bring in what you read**\n\nPress **L** for your library: Skyreader saves and highlights, Bluesky posts, Semble cards. Drag one onto the canvas.',
+    ),
   };
   const add: CanvasNode = {
     id: newId(),
@@ -37,7 +42,11 @@ export function exampleCanvas(): Pick<CanvasRecord, 'nodes' | 'edges'> {
     w: 260,
     h: 170,
     color: 'green',
-    content: note('**Add your own**\n\nClick an empty spot to add a note, link, group or canvas there. Paste a link to make a card of it.'),
+    content: note(
+      touch
+        ? '**Add your own**\n\nTap an empty spot to add a note, link, group or canvas there. Tap a card to select it, then drag it to move it.'
+        : '**Add your own**\n\nClick an empty spot to add a note, link, group or canvas there. Paste a link to make a card of it.',
+    ),
   };
   const connect: CanvasNode = {
     id: newId(),
@@ -47,7 +56,9 @@ export function exampleCanvas(): Pick<CanvasRecord, 'nodes' | 'edges'> {
     h: 200,
     color: 'pink',
     content: note(
-      '**Connect cards**\n\nDrag the dot on a card’s right edge onto another card. Click a connection to say how they relate.\n\nScroll or Space-drag to move around; press **Shift+1** to see everything.',
+      touch
+        ? '**Connect cards**\n\nSelect a card, then drag the dot on its right edge onto another. Tap a connection to say how they relate.\n\nDrag to move around, and pinch to zoom.'
+        : '**Connect cards**\n\nDrag the dot on a card’s right edge onto another card. Click a connection to say how they relate.\n\nScroll or Space-drag to move around; press **Shift+1** to see everything.',
     ),
   };
   const docs: CanvasNode = { id: newId(), x: 360, y: 530, w: 280, h: 120, content: link('https://docs.skyreader.app/') };
