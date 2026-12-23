@@ -67,8 +67,8 @@ export function inboxCutoff(paged: { times: string[]; more: boolean }[]): number
   return cutoff;
 }
 
-/** Every item of the given kind (or all), newest first. */
-export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): InboxItem[] {
+/** Every item of the given kind (or all but the `hidden` ones), newest first. */
+export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all', hidden: readonly InboxKind[] = []): InboxItem[] {
   const out: InboxItem[] = [];
   for (const h of src.highlights) {
     const comment = highlightComment(h.value);
@@ -208,7 +208,9 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all'): 
     return Number.isNaN(t) ? -Infinity : t;
   };
   const seen = new Set<string>();
+  // Hidden after merging, so a page that's a save and a card goes with the save rather than coming back as the card.
   return mergeSamePage(out.filter((i) => kind === 'all' || i.kind === kind))
+    .filter((i) => kind !== 'all' || !hidden.includes(i.kind))
     .sort((a, b) => time(b.at) - time(a.at))
     .filter((i) => !seen.has(i.uri) && !!seen.add(i.uri));
 }

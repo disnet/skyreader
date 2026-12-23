@@ -155,6 +155,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    height: 28px;
     min-width: 0;
     font: inherit;
     font-size: 13px;

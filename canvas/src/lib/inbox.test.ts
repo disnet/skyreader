@@ -38,6 +38,33 @@ describe('inboxItems', () => {
   });
 });
 
+describe('inboxItems with kinds hidden', () => {
+  it('leaves out the hidden kinds, but not when one is asked for by name', () => {
+    const own = post('at://did:plc:x/app.bsky.feed.post/3', '2026-12-01T00:00:00Z');
+    const other = post('at://did:plc:y/app.bsky.feed.post/4', '2026-12-02T00:00:00Z');
+    const likes = [own, other].map((p) => ({ likedAt: '2026-12-10T00:00:00Z', post: p }));
+    const src = { highlights: [], saves: [], semble: null, likes, posts: [own] };
+    // Your own post stays, as a post, though you also liked it.
+    expect(inboxItems(src, 'all', ['like']).map((i) => [i.kind, i.uri])).toEqual([['post', own.uri]]);
+    expect(inboxItems(src, 'like', ['like']).map((i) => i.kind)).toEqual(['like', 'like']);
+  });
+
+  it('treats a page that is a save and a Semble card as the save, whichever is hidden', () => {
+    const uri = 'at://did:plc:x/network.cosmik.card/1';
+    const card = { uri, cid: 'c', kind: 'url' as const, url: 'https://example.com/a', title: 'Card' };
+    const src = {
+      highlights: [],
+      saves: [{ uri: 'at:space/s1', rkey: 's1', value: { savedAt: '2026-12-15T10:00:00Z', title: 'Saved', url: 'https://example.com/a' } }],
+      semble: { collections: [], loose: [], cards: new Map([[uri, card]]) },
+      likes: [],
+      posts: [],
+    };
+    expect(inboxItems(src, 'all', ['save'])).toEqual([]);
+    // Still known as the card too, so it counts as placed when the card is on the canvas.
+    expect(inboxItems(src, 'all', ['card'])).toMatchObject([{ kind: 'save', also: [uri] }]);
+  });
+});
+
 describe('inboxItems articles', () => {
   it('lists your long-form posts under Articles, marking drafts', () => {
     const article = (uri: string, publishedAt: string, draft?: boolean) => ({
