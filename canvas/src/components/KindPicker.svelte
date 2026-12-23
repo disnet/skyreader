@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { cardKinds, kindsLoading, loadKinds, lookUpKinds, namesRecord, swapCard, type CardKind, type SwapKind } from '../lib/canvas/cardKinds.svelte';
   import { LINK, type CanvasNode } from '../lib/canvas/model';
+  import { nodeUrl } from '../lib/canvas/sembleLinks.svelte';
   import { board } from '../lib/canvas/store.svelte';
   import { KIND_STYLE, type StyledKind } from '../lib/kinds';
   import Icon from './Icon.svelte';
@@ -14,7 +15,6 @@
     card: 'semble',
     article: 'article',
     post: 'bluesky',
-    book: 'book',
     link: 'link',
   };
   const styleOf = (k: CardKind) => KIND_STYLE[STYLE[k.kind]];
@@ -23,9 +23,10 @@
   const current = $derived(kinds.find((k) => k.content === node.content));
 
   $effect(() => {
-    loadKinds();
+    if (!nodeUrl(node)) return;
+    untrack(loadKinds);
     // A link is only worth a choice if its page is something else too, and that may be known already.
-    if (node.content.$type === LINK && namesRecord(node.content.url)) lookUpKinds(node);
+    if (node.content.$type === LINK && namesRecord(node.content.url)) untrack(() => lookUpKinds(node));
   });
 
   let open = $state(false);
@@ -67,6 +68,8 @@
   }
 
   function onListKey(e: KeyboardEvent) {
+    // Undo and the like.
+    if (e.metaKey || e.ctrlKey) return;
     // Keep Escape and Backspace from reaching the canvas (deselect / delete the card).
     e.stopPropagation();
     const n = kinds.length;
@@ -105,7 +108,8 @@
       aria-expanded={open}
       onclick={() => (open ? close() : show())}
       onkeydown={(e) => {
-        // Canvas shortcuts stay out while this has focus, as on the color picker.
+        // Undo must reach the app right after a swap; the canvas's own shortcuts stay out, as on the color picker.
+        if (e.metaKey || e.ctrlKey) return;
         if (e.key !== 'Tab') e.stopPropagation();
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
@@ -147,7 +151,7 @@
             <span class="kind" style:color={ks.color}><Icon name={ks.icon} size={16} /></span>
             <span class="name">
               {k.name}
-              {#if k.kind === 'save' && board.visibility === 'shared'}<small>Only you can open it</small>{/if}
+              {#if k.kind === 'save' && board.visibility === 'shared'}<small>Others here can’t see it</small>{/if}
             </span>
             <span class="tick">{#if k === current}<Icon name="check" size={14} />{/if}</span>
           </div>

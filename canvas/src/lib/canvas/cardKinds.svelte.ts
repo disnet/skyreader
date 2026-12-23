@@ -1,6 +1,6 @@
 /**
  * The other kinds of card the same web page could be: your Skyreader save of
- * it, your Semble card, the record it is (an article, a post), or a plain
+ * it, your Semble card, the record it is (an article or a post), or a plain
  * link. A card can be swapped for any of them in place, keeping its spot,
  * colour, notes and connections.
  */
@@ -12,23 +12,21 @@ import { ensureLoaded, library } from '../library.svelte';
 import { payloadFromInput, tidyUrl } from '../links/fromInput';
 import { urlKey } from '../sources/sameUrl';
 import { yourCardFor } from '../sources/sembleCollections';
-import { yourSaves } from './backlinks.svelte';
 import { collectable } from './collections.svelte';
 import { cardFor, linkSize, type Payload } from './insert';
 import { nodeLabel, refLabel, type NodeKind } from './label';
 import { isRef, link, LINK_MAX, recordRef, spaceRecordRef, type CanvasNode, type NodeContent } from './model';
 import { sizeAt } from './presets.svelte';
 import { peekLink, peekResolved } from './resolve.svelte';
-import { nodeUrl } from './sembleLinks.svelte';
+import { nodeUrl, viewUrl } from './sembleLinks.svelte';
 import { findNode, updateNode } from './store.svelte';
 
-/** In the order they're offered. Only kinds with an address to come back by: a profile or an event would be a one-way swap. */
+/** In the order they're offered. Only kinds with an address to come back by: a profile or a book would be a one-way swap. */
 const NAMES = {
   save: 'Skyreader save',
   card: 'Semble card',
   article: 'Article',
   post: 'Bluesky post',
-  book: 'Bookhive book',
   link: 'Link',
 } satisfies Partial<Record<NodeKind, string>>;
 export type SwapKind = keyof typeof NAMES;
@@ -41,7 +39,7 @@ export interface CardKind {
   content: NodeContent;
 }
 
-type Lookup = { state: 'loading' } | { state: 'done'; payload: Payload | null };
+type Lookup = { state: 'loading' } | { state: 'done'; payload: Payload };
 /** The record each page turned out to be, if any, by the page's key; asked for once a session. */
 const lookups = new SvelteMap<string, Lookup>();
 
@@ -58,7 +56,8 @@ function shownAs(n: CanvasNode) {
 
 /** Load your saves and Semble cards, which say what else a card's page could be. */
 export function loadKinds() {
-  ensureLoaded('skyreader');
+  // One that failed waits for its Retry, rather than going out again with every selection.
+  if (!library.skyError) ensureLoaded('skyreader');
   ensureLoaded('semble');
 }
 
@@ -69,8 +68,12 @@ export function lookUpKinds(n: CanvasNode) {
   if (!url || !key || lookups.has(key) || !['save', 'card', 'link'].includes(nodeLabel(n).kind)) return;
   lookups.set(key, { state: 'loading' });
   payloadFromInput(url).then(
-    (payload) => lookups.set(key, { state: 'done', payload }),
-    () => lookups.set(key, { state: 'done', payload: null }),
+    (payload) => {
+      // A plain link though the page couldn't be read, or names a record: that's a failure, so ask again next time.
+      if (payload.kind === 'link' && (!peekLink(url) || namesRecord(url))) lookups.delete(key);
+      else lookups.set(key, { state: 'done', payload });
+    },
+    () => lookups.delete(key),
   );
 }
 
@@ -83,8 +86,19 @@ export function namesRecord(url: string): boolean {
 export function kindsLoading(n: CanvasNode): boolean {
   const key = urlKey(nodeUrl(n));
   const looked = key ? lookups.get(key) : undefined;
-  const reading = looked?.state === 'done' && looked.payload?.kind === 'record' && peekResolved(looked.payload.uri)?.state === 'loading';
+  const reading = looked?.state === 'done' && looked.payload.kind === 'record' && peekResolved(looked.payload.uri)?.state === 'loading';
   return library.skyLoading || library.sembleLoading || looked?.state === 'loading' || reading;
+}
+
+/**
+ * Whether a record's own address will do for the page. It can be another one (a
+ * custom domain), but with none there's no way back, and an article that only
+ * knows its site's front page would stand for the wrong page.
+ */
+function namesPage(own: string | undefined, url: string): boolean {
+  if (!own) return false;
+  const front = (u: string) => new URL(u).pathname === '/' && !new URL(u).search;
+  return !front(own) || front(url);
 }
 
 /** Every kind of card this one's page can be shown as, its own included. Empty when it isn't of a web page. */
@@ -101,18 +115,20 @@ export function cardKinds(n: CanvasNode): CardKind[] {
   };
   for (const s of shownAs(n)) add(s.kind, s.content);
 
-  const save = yourSaves(url)[0];
+  // By the same key as Semble's cards. Not on someone else's card: they couldn't open it, or swap it back.
+  const save = n.by ? undefined : library.saves.find((s) => urlKey(s.value.url) === page);
   if (save) add('save', spaceRecordRef(save.uri));
   const me = auth.current;
   const card = library.semble && me.status === 'signedIn' ? yourCardFor(library.semble.cards, { url }, me) : undefined;
   if (card) add('card', recordRef(card.uri, card.cid));
 
   const looked = lookups.get(page);
-  if (looked?.state === 'done' && looked.payload?.kind === 'record') {
+  if (looked?.state === 'done' && looked.payload.kind === 'record') {
     const { uri, cid } = looked.payload;
     const { kind } = refLabel(uri);
     // Until it's read there's no saying what kind it is; one that can't be read isn't offered.
-    if (peekResolved(uri)?.state === 'ok' && isSwapKind(kind)) add(kind, recordRef(uri, cid));
+    const r = peekResolved(uri);
+    if (r?.state === 'ok' && isSwapKind(kind) && namesPage(viewUrl(r.view), url)) add(kind, recordRef(uri, cid));
   }
   const plain = tidyUrl(url);
   if (plain.length <= LINK_MAX) add('link', link(plain));

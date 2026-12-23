@@ -11,7 +11,7 @@ import type { CardSummary, SembleLibrary } from '../sources/semble';
 import { cardKinds, lookUpKinds, swapCard } from './cardKinds.svelte';
 import { undo } from './history.svelte';
 import { emptyCanvas, link, note, recordRef, spaceRecordRef, type NodeContent } from './model';
-import { seed } from './resolve.svelte';
+import { seed, seedLink } from './resolve.svelte';
 import { addEdge, addNode, attachNote, board, findNode, updateNode } from './store.svelte';
 
 const ME = 'did:plc:me';
@@ -30,6 +30,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => {
   // A page of its own each time: what a page turned out to be is kept for the session.
   page = `https://example.com/post-${++n}`;
+  seedLink(page, { url: page });
   payloadFromInput.mockReset().mockResolvedValue({ kind: 'link', url: page });
   board.rkey = null;
   board.canvas = emptyCanvas('t');
@@ -66,6 +67,46 @@ describe('cardKinds', () => {
     // The article gives another address, but the card can still go back.
     swap(id, 'article');
     expect(kinds(id)).toContain('save');
+  });
+});
+
+describe('what isn’t offered', () => {
+  const article = (uri: string, url?: string) => {
+    seed(uri, { type: 'article', article: { uri, title: 'A', url, blocks: [] } as unknown as ArticleSummary });
+    payloadFromInput.mockResolvedValue({ kind: 'record', uri });
+  };
+
+  it('a save of another route of the same app; tracking parameters don’t matter', () => {
+    library.saves[0].value.url = 'https://app.example/#/post/1';
+    expect(kinds(put(link('https://app.example/#/post/2')).id)).toEqual(['link']);
+    library.saves[0].value.url = 'https://a.example/p?fbclid=1';
+    expect(kinds(put(link('https://a.example/p')).id)).toEqual(['save', 'link']);
+  });
+
+  it('an article with no address, or only its site’s front page', async () => {
+    for (const [i, url] of [undefined, 'https://example.com/'].entries()) {
+      page = `${page}-${i}`;
+      article(`at://did:plc:them/site.standard.document/no${i}`, url);
+      const { id } = put(link(page));
+      lookUpKinds(findNode(id)!);
+      await flush();
+      expect(kinds(id)).toEqual(['link']);
+    }
+  });
+
+  it('your save, on another member’s card', () => {
+    const { id } = put(link(page));
+    updateNode(id, { by: 'did:plc:them' });
+    expect(kinds(id)).toEqual(['card', 'link']);
+  });
+
+  it('nothing for good after a lookup that failed: the next one asks again', async () => {
+    const { id } = put(spaceRecordRef(SAVE));
+    payloadFromInput.mockRejectedValueOnce(new Error('offline'));
+    lookUpKinds(findNode(id)!);
+    await flush();
+    lookUpKinds(findNode(id)!);
+    expect(payloadFromInput).toHaveBeenCalledTimes(2);
   });
 });
 
