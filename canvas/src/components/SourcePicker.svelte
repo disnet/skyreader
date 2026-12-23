@@ -5,6 +5,8 @@
     id: T;
     label: string;
     icon: IconName;
+    /** The icon's colour in the menu; muted without one. */
+    color?: string;
   }
 </script>
 
@@ -13,13 +15,26 @@
 
   let {
     value,
+    checked,
     label,
+    icon,
+    name = 'Show',
+    marked = false,
     groups,
     onpick,
   }: {
-    value: T;
+    /** The option chosen, when one is. */
+    value?: T;
+    /** The options that are on, when several can be: picking one switches it and leaves the menu open. */
+    checked?: T[];
     /** What the trigger says; defaults to the current option's label. */
     label?: string;
+    /** The trigger's icon; defaults to the current option's. */
+    icon?: IconName;
+    /** What the menu is for, for screen readers. */
+    name?: string;
+    /** Draw the trigger as changed from its default. */
+    marked?: boolean;
     groups: { label: string; options: PickerOption<T>[] }[];
     onpick: (id: T) => void;
   } = $props();
@@ -34,8 +49,10 @@
 
   const current = $derived(groups.flatMap((g) => g.options).find((o) => o.id === value));
 
+  const isOn = (id: T) => (checked ? checked.includes(id) : id === value);
+
   function items() {
-    return [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
+    return [...(menu?.querySelectorAll<HTMLButtonElement>('.menu-item') ?? [])];
   }
 
   function show() {
@@ -53,7 +70,7 @@
 
   function pick(id: T) {
     onpick(id);
-    close(true);
+    if (!checked) close(true);
   }
 
   function onMenuKey(e: KeyboardEvent) {
@@ -97,10 +114,11 @@
   <button
     bind:this={button}
     class="trigger"
+    class:marked
     aria-haspopup="menu"
     aria-expanded={open}
     title="Choose what to show"
-    aria-label="Show: {label ?? current?.label ?? ''}"
+    aria-label="{name}: {label ?? current?.label ?? ''}"
     onclick={() => (open ? close(false) : show())}
     onkeydown={(e) => {
       if (e.key === 'ArrowDown' && !open) {
@@ -109,7 +127,7 @@
       }
     }}
   >
-    {#if current}<Icon name={current.icon} size={15} />{/if}
+    {#if icon ?? current}<Icon name={(icon ?? current?.icon)!} size={15} />{/if}
     <span class="label">{label ?? current?.label ?? 'Show'}</span>
     <Icon name="chevron" size={14} />
   </button>
@@ -118,7 +136,7 @@
     <div
       class="menu"
       role="menu"
-      aria-label="Show"
+      aria-label={name}
       tabindex="-1"
       style:left="{at.left}px"
       style:top="{at.top}px"
@@ -132,10 +150,18 @@
         <div role="group" aria-labelledby="{uid}-{gi}">
           <div class="menu-label" id="{uid}-{gi}">{g.label}</div>
           {#each g.options as o (o.id)}
-            <button role="menuitemradio" aria-checked={o.id === value} class="menu-item" class:current={o.id === value} onclick={() => pick(o.id)}>
+            <button
+              role={checked ? 'menuitemcheckbox' : 'menuitemradio'}
+              aria-checked={isOn(o.id)}
+              class="menu-item"
+              class:current={!checked && isOn(o.id)}
+              class:off={checked && !isOn(o.id)}
+              style:--icon={o.color}
+              onclick={() => pick(o.id)}
+            >
               <Icon name={o.icon} size={15} />
               <span class="grow">{o.label}</span>
-              {#if o.id === value}<Icon name="check" size={14} />{/if}
+              {#if isOn(o.id)}<Icon name="check" size={14} />{/if}
             </button>
           {/each}
         </div>
@@ -171,6 +197,10 @@
   .trigger[aria-expanded='true'] {
     border-color: var(--line-strong);
   }
+  .trigger.marked {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
   .trigger:focus-visible {
     outline: none;
     border-color: var(--accent);
@@ -197,7 +227,16 @@
   .menu-item :global(svg) {
     color: var(--muted);
   }
-  .menu-item.current :global(svg) {
+  .menu-item > :global(svg:first-child) {
+    color: var(--icon, var(--muted));
+  }
+  .menu-item.off {
+    color: var(--muted);
+  }
+  .menu-item.off > :global(svg:first-child) {
+    color: var(--muted);
+  }
+  .menu-item.current > :global(svg) {
     color: inherit;
   }
   .grow {
