@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { coarsePointer } from '../lib/pinch';
   import Icon, { type IconName } from './Icon.svelte';
   import SourcePicker, { type PickerOption } from './SourcePicker.svelte';
   import { auth, connectSkyreader } from '../lib/atproto/auth.svelte';
@@ -402,7 +403,7 @@
 <aside class="panel island" aria-label="Library">
   <header class="head">
     <strong>Library</strong>
-    <span class="hint">Drag onto the canvas or press +</span>
+    <span class="hint">{coarsePointer() ? 'Tap + to put one on the canvas' : 'Drag onto the canvas or press +'}</span>
     <button class="icon-btn close" aria-label="Close library" title="Close (L)" onclick={() => setLibraryOpen(false)}><Icon name="close" size={16} /></button>
   </header>
   <label class="filter library-search">

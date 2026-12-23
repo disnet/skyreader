@@ -127,6 +127,22 @@ button {
   opacity: 0.5;
   cursor: default;
 }
+/* For a finger alone, or for anything but. */
+@media not (pointer: coarse) {
+  .touch-only {
+    display: none !important;
+  }
+}
+@media (pointer: coarse) {
+  .fine-only,
+  .menu-item kbd {
+    display: none !important;
+  }
+  .menu-item {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+}
 kbd {
   font: inherit;
   font-size: 11px;

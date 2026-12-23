@@ -53,7 +53,7 @@
 
 <!-- History and view. Zooming in and out is pinch, ⌘/Ctrl-scroll or + and −. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="island view-bar" role="toolbar" tabindex="-1" aria-label="History and view" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
+<div class="island view-bar" class:under-panel={ui.libraryOpen || ui.outlineOpen} role="toolbar" tabindex="-1" aria-label="History and view" onpointerdown={(e) => e.stopPropagation()} onmousedown={keepFocus}>
   {#if !pdfSpace.current}
     <button class="icon-btn" onclick={undo} disabled={!canUndo()} aria-label="Undo" title="Undo (⌘Z)"><Icon name="undo" size={16} /></button>
     <button class="icon-btn" onclick={redo} disabled={!canRedo()} aria-label="Redo" title="Redo (⇧⌘Z)"><Icon name="redo" size={16} /></button>
@@ -136,13 +136,18 @@
   .link-status.bad {
     color: var(--danger);
   }
-  @media not (pointer: coarse) {
-    .touch-only {
-      display: none !important;
+  @media (pointer: coarse) {
+    .view-bar .icon-btn {
+      min-width: 40px;
+      height: 40px;
     }
   }
   @media (max-width: 720px) {
     .view-bar .pct {
+      display: none;
+    }
+    /* The library or outline fills a small screen, and this would sit on its last rows. */
+    .view-bar.under-panel {
       display: none;
     }
   }

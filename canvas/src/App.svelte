@@ -140,6 +140,9 @@
     position: relative;
     height: 100%;
     overflow: hidden;
+    /* Fingers scroll panels and zoom the canvas. Zooming the page itself from a toolbar would leave
+       no way back, since the canvas takes every pinch on it. */
+    touch-action: pan-x pan-y;
   }
   .center {
     height: 100%;

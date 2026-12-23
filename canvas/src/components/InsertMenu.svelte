@@ -206,12 +206,6 @@
   .menu-item kbd {
     margin-left: 12px;
   }
-  /* No keyboard to press them on. */
-  @media (pointer: coarse) {
-    .menu-item kbd {
-      display: none;
-    }
-  }
   /* Where what's picked will go. */
   .spot {
     position: absolute;

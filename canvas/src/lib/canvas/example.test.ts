@@ -26,6 +26,13 @@ describe('example canvas', () => {
     expect(back.nodes.filter((n) => n.content.$type === NOTE).every((n) => 'text' in n.content && n.content.text.length <= 2000)).toBe(true);
   });
 
+  it('names no keys or clicks when worded for touch', () => {
+    const { nodes, edges } = exampleCanvas(true);
+    const text = nodes.map((n) => ('text' in n.content ? n.content.text : '')).join(' ');
+    expect(text).not.toMatch(/press|click|scroll|shift/i);
+    expect(edges).toHaveLength(exampleCanvas().edges.length);
+  });
+
   it('makes fresh ids each time, so two examples never share cards', () => {
     const a = exampleCanvas().nodes.map((n) => n.id);
     const b = new Set(exampleCanvas().nodes.map((n) => n.id));

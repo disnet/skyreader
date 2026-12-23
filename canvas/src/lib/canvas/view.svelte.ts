@@ -195,9 +195,11 @@ export function fitView(shown: (Rect & Pick<CanvasNode, 'notes' | 'notesOpen'>)[
   const minY = Math.min(...nodes.map((n) => n.y));
   const maxX = Math.max(...nodes.map((n) => n.x + n.w));
   const maxY = Math.max(...nodes.map((n) => n.y + n.h));
+  // A narrow screen has no width to spare at the sides.
+  const side = Math.min(pad, visibleWidth() / 16);
   const zoom = Math.min(
     1.2,
-    Math.max(MIN_ZOOM, Math.min((visibleWidth() - pad * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
+    Math.max(MIN_ZOOM, Math.min((visibleWidth() - side * 2) / (maxX - minX), (view.height - pad * 2) / (maxY - minY))),
   );
   return {
     zoom,

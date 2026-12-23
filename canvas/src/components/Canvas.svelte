@@ -28,6 +28,7 @@
   import {
     addEdge,
     addNode,
+    applyLayout,
     board,
     bringToFront,
     dragGroup,
@@ -44,6 +45,7 @@
   import { fitTo, stopFlight, toWorld, view, wheelZoomFactor, zoomAt, arrival, flyTo, reducedMotion, startDive, endDives } from '../lib/canvas/view.svelte';
   import { addLink, canTidy, makeCanvas, makeGroup, newNoteAt, tidySelection, ui } from '../lib/ui.svelte';
   import { isLinkLike } from '../lib/atproto/fromUrl';
+  import { coarsePointer, pinch } from '../lib/pinch';
   import { EMBED_DRAG, type EmbedDrag } from '../lib/canvas/embeds.svelte';
   import { DRAG_TYPE, insertPayload, isFrame, type Payload } from '../lib/canvas/insert';
   import { CONNECTION_TYPES, edgeColor, edgeText, isDirected } from '../lib/canvas/connectionTypes';
@@ -106,6 +108,10 @@
         button: number;
         /** A tap here (rather than a drag) opens the insert menu. */
         insert?: boolean;
+        /** A finger's: it moves nothing until it's clearly more than a tap. */
+        touch?: boolean;
+        /** The finger came down on this card or connection, which a tap selects. */
+        tap?: { node: string; onKind: boolean } | { edge: string };
       }
     | {
         kind: 'move';
@@ -163,6 +169,63 @@
         insert: boolean;
       };
   let gesture = $state<Gesture | null>(null);
+  /** Puts back what the gesture under way has changed so far, for when it turns out to be a pinch. */
+  let revert: (() => void) | null = null;
+  /** How far a press may wander and still be a click. A finger is less steady than a mouse. */
+  const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? 8 : 3);
+
+  /**
+   * Picking several cards by touch, which has no Shift key or selection box:
+   * each tap adds a card to the selection or takes it out.
+   */
+  let picking = $state(false);
+  $effect(() => {
+    if (!board.selected.length) picking = false;
+  });
+
+  /** A finger held still on a card opens its menu, as a right-click does. */
+  const HOLD_MS = 500;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The press under way is a finger's on the canvas or a card, so the browser's own long-press menu stays shut. */
+  let touchPress = false;
+  /** The menu just opened under a held finger: lifting it mustn't click there. */
+  let heldOpen = false;
+  function holdForMenu(e: PointerEvent, id: string) {
+    clearTimeout(holdTimer);
+    const at = local(e);
+    holdTimer = setTimeout(() => {
+      const g = gesture;
+      if (!g || (g.kind !== 'pan' && g.kind !== 'move') || g.moved) return;
+      gesture = null;
+      heldOpen = true;
+      openMenu(id, at);
+    }, HOLD_MS);
+  }
+  $effect(() => () => clearTimeout(holdTimer));
+
+  /** A second finger came down: whatever the first had begun was the start of a pinch, so it's put back. */
+  function startPinch() {
+    clearTimeout(holdTimer);
+    gesture = null;
+    dropTargetIds = new Set();
+    revert?.();
+    revert = null;
+    stopFlight();
+    menu = null;
+    insertAt = null;
+    kindMenu.current = null;
+  }
+  const followPinch = pinch({
+    // Not from the toolbars and panels over the canvas, nor inside a PDF, which has its own.
+    within: (t) => !pdfSpace.current && (t === viewport || world.contains(t)),
+    start: startPinch,
+    move: (s) => {
+      const p = local({ clientX: s.x, clientY: s.y });
+      zoomAt(p.x, p.y, s.factor);
+      view.x += s.dx;
+      view.y += s.dy;
+    },
+  });
 
   const nodes = $derived(board.canvas?.nodes ?? []);
   // Frames (collections) always sit behind everything else.
@@ -354,7 +417,7 @@
     const box = selectionBox;
     if (e.shiftKey || spaceDown || e.button === 1 || e.pointerType === 'touch') {
       // Shift and Space say "move around"; a finger can only tap to add.
-      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: e.button, insert: insert && e.pointerType === 'touch' && !e.shiftKey && !spaceDown };
+      gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: e.button, touch: e.pointerType === 'touch', insert: insert && e.pointerType === 'touch' && !e.shiftKey && !spaceDown };
     } else if (box && w.x >= box.x && w.x <= box.x + box.w && w.y >= box.y && w.y <= box.y + box.h) {
       // Inside the selection box: drag the selection.
       gesture = { kind: 'move', ids: dragGroup(board.selected), startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, snapX: 0, snapY: 0, guides: [], near: [], moved: false, clickedId: null, additive: true };
@@ -426,9 +489,19 @@
       onBackgroundDown(e);
       return;
     }
+    if (e.pointerType === 'touch') {
+      touchPress = true;
+      holdForMenu(e, n.id);
+      // A finger moves around the canvas wherever it lands, or a small screen full of cards
+      // couldn't be moved around at all. A tap selects a card; then it can be dragged.
+      if (!selected.has(n.id)) {
+        touchPan(e, { node: n.id, onKind });
+        return;
+      }
+    }
     viewport.focus();
     selectedEdge = null;
-    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey || picking;
     const onText = !whole && !additive && isLive(n.id) && n.content.$type === NOTE && (e.target as Element).closest('.note-editor > *');
     if (!selected.has(n.id)) board.selected = additive ? [...board.selected, n.id] : [n.id];
     const p = local(e);
@@ -452,6 +525,15 @@
     viewport.setPointerCapture(e.pointerId);
   }
 
+  /** Pan with a finger that came down on a card or connection, or select that if it turns out to be a tap. */
+  function touchPan(e: PointerEvent, tap: { node: string; onKind: boolean } | { edge: string }) {
+    viewport.focus();
+    stopFlight();
+    const p = local(e);
+    gesture = { kind: 'pan', startX: p.x, startY: p.y, viewX: view.x, viewY: view.y, moved: false, button: 0, touch: true, tap };
+    viewport.setPointerCapture(e.pointerId);
+  }
+
   /** A click (not a drag) on a highlight card scrolls its save's text, if that's on the canvas, to the passage. */
   function clickedHighlight(id: string) {
     const n = byId.get(id);
@@ -465,6 +547,8 @@
     e.stopPropagation();
     const p = local(e);
     gesture = { kind: 'resize', id: n.id, startX: p.x, startY: p.y, w: n.w, h: n.h };
+    const { id, w, h } = n;
+    revert = () => updateNode(id, { w, h });
     viewport.setPointerCapture(e.pointerId);
   }
 
@@ -517,6 +601,15 @@
    * select, drag or follow a link.
    */
   function onDownCapture(e: PointerEvent) {
+    // Another finger, while the first is doing something: a pinch (see startPinch), not a press of its own.
+    if (e.pointerType === 'touch' && !e.isPrimary && gesture) {
+      e.stopPropagation();
+      return;
+    }
+    clearTimeout(holdTimer);
+    revert = null;
+    heldOpen = false;
+    touchPress = false;
     // Stop a tidy-up's slide, so a drag follows the pointer at once.
     ui.tidying = false;
     swallowClick = false;
@@ -548,7 +641,7 @@
    * such as selected article text, the menu opens as usual.
    */
   function onContextMenu(e: MouseEvent) {
-    if (rightPan) e.preventDefault();
+    if (rightPan || touchPress) e.preventDefault();
     rightPan = false;
   }
 
@@ -614,12 +707,17 @@
       return;
     }
     if (g.kind === 'pan') {
+      if (Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) > slop(e)) g.moved = true;
+      if (g.touch && !g.moved) return;
       view.x = g.viewX + (p.x - g.startX);
       view.y = g.viewY + (p.y - g.startY);
-      if (Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) > 3) g.moved = true;
     } else if (g.kind === 'move') {
       // A click that wobbles a pixel or two isn't a drag.
-      if (!g.moved && Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) <= 3) return;
+      if (!g.moved && Math.abs(p.x - g.startX) + Math.abs(p.y - g.startY) <= slop(e)) return;
+      if (!g.moved) {
+        const from = new Map(nodes.filter((n) => g.ids.includes(n.id)).map((n) => [n.id, { x: n.x, y: n.y }]));
+        revert = () => applyLayout(from);
+      }
       g.moved = true;
       // From where the cards are, lined up or not, to where the pointer alone would put them.
       const dx = (p.x - g.lastX) / view.zoom - g.snapX;
@@ -641,8 +739,12 @@
         h: Math.max(50, g.h + (p.y - g.startY) / view.zoom),
       });
     } else if (g.kind === 'bend') {
-      if (!g.moved && Math.abs(e.clientX - g.startX) + Math.abs(e.clientY - g.startY) <= 4) return;
-      if (!g.moved) viewport.setPointerCapture(e.pointerId);
+      if (!g.moved && Math.abs(e.clientX - g.startX) + Math.abs(e.clientY - g.startY) <= Math.max(4, slop(e))) return;
+      if (!g.moved) {
+        viewport.setPointerCapture(e.pointerId);
+        const { bend, bendAlong } = board.canvas?.edges.find((x) => x.id === g.id) ?? {};
+        revert = () => updateEdge(g.id, { bend, bendAlong });
+      }
       g.moved = true;
       bendDrag(g, e);
     } else if (g.kind === 'connect') {
@@ -657,6 +759,7 @@
   }
 
   function onUp(e: PointerEvent) {
+    clearTimeout(holdTimer);
     const g = gesture;
     // Connecting by click lasts past the release; the next press ends it.
     if (g?.kind === 'connect' && g.sticky) return;
@@ -677,26 +780,26 @@
         menu = null;
         insertAt = toWorld(g.startX, g.startY);
       }
+    } else if (g.kind === 'pan' && !g.moved && g.tap) {
+      if (e.type !== 'pointerup') return;
+      if ('edge' in g.tap) {
+        selectedEdge = g.tap.edge;
+        board.selected = [];
+      } else {
+        selectedEdge = null;
+        if (picking) board.selected = [...board.selected, g.tap.node];
+        else clickedCard(g.tap.node, e, g.tap.onKind);
+      }
     } else if (g.kind === 'pan' && !g.moved) {
+      // While picking cards, a tap that misses one doesn't lose the rest.
+      if (picking) return;
       board.selected = [];
       if (g.insert && e.type === 'pointerup') insertAt = toWorld(g.startX, g.startY);
     }
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
-    else if (g.kind === 'move' && g.clickedId && g.additive === false) {
-      board.selected = [g.clickedId];
-      if (g.onKind) {
-        kindClickedAt = performance.now();
-        if (e.type === 'pointerup') toggleKindMenu(g.clickedId);
-        return;
-      }
-      // A click on a PDF's pages goes into it, as into a canvas card.
-      if (pdfGrids.has(g.clickedId) && e.type === 'pointerup') void enterPdf(g.clickedId);
-      if (g.textAt && e.type === 'pointerup') {
-        ui.caretAt = { id: g.clickedId, ...g.textAt };
-        ui.editing = g.clickedId;
-      }
-      clickedHighlight(g.clickedId);
-    }
+    else if (g.kind === 'move' && g.clickedId && picking) {
+      if (e.type === 'pointerup') board.selected = board.selected.filter((id) => id !== g.clickedId);
+    } else if (g.kind === 'move' && g.clickedId && g.additive === false) clickedCard(g.clickedId, e, g.onKind, g.textAt);
     else if (g.kind === 'connect') finishConnect(g.from, toWorld(g.x, g.y));
     else if (g.kind === 'marquee' && g.insert && e.type === 'pointerup' && (Math.abs(g.x1 - g.x0) + Math.abs(g.y1 - g.y0)) * view.zoom <= 3) {
       board.selected = [];
@@ -708,6 +811,23 @@
       const h = Math.abs(g.y1 - g.y0);
       board.selected = nodes.filter((n) => n.x >= x && n.y >= y && n.x + n.w <= x + w && n.y + n.h <= y + h).map((n) => n.id);
     }
+  }
+
+  /** A click or tap on a card, rather than a drag: it's the one selected, and what was clicked on it does its thing. */
+  function clickedCard(id: string, e: PointerEvent, onKind?: boolean, textAt?: { x: number; y: number }) {
+    board.selected = [id];
+    if (onKind) {
+      kindClickedAt = performance.now();
+      if (e.type === 'pointerup') toggleKindMenu(id);
+      return;
+    }
+    // A click on a PDF's pages goes into it, as into a canvas card.
+    if (pdfGrids.has(id) && e.type === 'pointerup') void enterPdf(id);
+    if (textAt && e.type === 'pointerup') {
+      ui.caretAt = { id, ...textAt };
+      ui.editing = id;
+    }
+    clickedHighlight(id);
   }
 
   function onDoubleClick(e: MouseEvent) {
@@ -1007,6 +1127,13 @@
    * box covers its middle.
    */
   function onEdgeDown(e: PointerEvent, edge: CanvasEdge) {
+    // As on a card, a finger pans until a tap has selected the connection.
+    if (e.pointerType === 'touch' && selectedEdge !== edge.id) {
+      e.stopPropagation();
+      touchPress = true;
+      touchPan(e, { edge: edge.id });
+      return;
+    }
     selectEdge(e, edge.id);
     if (spaceDown || e.button !== 0) return;
     const r = edgePath(edge);
@@ -1060,9 +1187,18 @@
   });
   // A canvas card's name sits above it, so its toolbar goes above that.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
+  /** The size of the toolbar showing (the selected card's or the selection's), to keep it on screen. */
+  let barW = $state(0);
+  let barH = $state(40);
+  const barLeft = (x: number) => Math.max(view.insetLeft + 8, Math.min(x, view.width - view.insetRight - barW - 8));
   const toolbarPos = $derived(
-    single ? { x: single.x * view.zoom + view.x, y: single.y * view.zoom + view.y - 54 - (nameAbove ? 26 * view.zoom : 0) } : null,
+    single ? { x: barLeft(single.x * view.zoom + view.x), y: single.y * view.zoom + view.y - barH - 14 - (nameAbove ? 26 * view.zoom : 0) } : null,
   );
+  /**
+   * What undoes the zoom, so handles and lines stay big enough for a finger
+   * when zoomed out; only so far, or they'd cover the cards.
+   */
+  const unzoom = $derived(Math.min(3, 1 / view.zoom));
 </script>
 
 <svelte:window
@@ -1087,7 +1223,16 @@
   aria-label="Canvas"
   class:connecting={gesture?.kind === 'connect'}
   class:diving={view.diving}
+  {@attach followPinch}
   onpointerdowncapture={onDownCapture}
+  onmousedown={(e) => {
+    // The mouse events a tap ends with would take focus from the menu the tap just opened, closing it.
+    if (insertAt && !(e.target as Element).closest('.insert-menu')) e.preventDefault();
+  }}
+  ontouchend={(e) => {
+    if (heldOpen && e.cancelable) e.preventDefault();
+    heldOpen = false;
+  }}
   onclickcapture={onClickCapture}
   onpointerdown={onBackgroundDown}
   onpointermove={onMove}
@@ -1108,7 +1253,7 @@
   ondrop={onDrop}
 >
   <div class="world" bind:this={world} style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
-    <svg class="edges" width="1" height="1">
+    <svg class="edges" width="1" height="1" style:--unzoom={unzoom}>
       <defs>
         <!-- A small rounded arrowhead per colour (a marker can't take the colour of the line using it everywhere yet). Its tip runs 2 units past the line, into the end gap, so the line's square end hides inside it. -->
         {#each [['', 'var(--edge)'], ['-selected', 'var(--ink-soft)'], ...CONNECTION_TYPES.map((t) => [`-${t.value}`, t.color])] as [suffix, c] (suffix)}
@@ -1208,6 +1353,7 @@
         style:top="{n.y}px"
         style:width="{n.w}px"
         style:height="{n.h}px"
+        style:--unzoom={selected.has(n.id) ? unzoom : undefined}
         role="group"
         onpointerdown={(e) => onNodeDown(e, n)}
       >
@@ -1304,7 +1450,14 @@
   </div>
 
   {#if gesture?.kind === 'connect' && gesture.sticky}
-    <div class="connect-hint" role="status">Click a card to connect · Esc to cancel</div>
+    <div class="connect-hint" role="status">{coarsePointer() ? 'Tap a card to connect, or anywhere else to cancel' : 'Click a card to connect · Esc to cancel'}</div>
+  {/if}
+  {#if picking}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="connect-hint picking" onpointerdown={(e) => e.stopPropagation()}>
+      <span role="status">Tap cards to select them</span>
+      <button class="icon-btn small primary" onclick={() => (picking = false)}>Done</button>
+    </div>
   {/if}
 
   {#if editingEdge}
@@ -1492,9 +1645,9 @@
     {/if}
   {/if}
 
-  {#if single && toolbarPos && !gesture && !menu}
+  {#if single && toolbarPos && !gesture && !menu && !picking}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="toolbar island" style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+    <div class="toolbar island" bind:offsetWidth={barW} bind:offsetHeight={barH} style:left="{toolbarPos.x}px" style:top="{Math.max(64, toolbarPos.y)}px" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       <ColorPicker value={single.color} onpick={(c) => updateNode(single.id, { color: c })} />
       <span class="sep"></span>
       {#if presetKind(single)}
@@ -1513,10 +1666,12 @@
         {#if tidyable}
           <button class="icon-btn" onclick={tidySelection} title="Tidy up what's inside (T)" aria-label="Tidy up"><Icon name="tidy" size={16} /></button>
         {/if}
-        <button class="icon-btn" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
-        <button class="icon-btn" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
+        <button class="icon-btn fine-only" onclick={() => bringToFront(single.id)} title="Bring to front" aria-label="Bring to front"><Icon name="front" size={16} /></button>
+        <button class="icon-btn fine-only" onclick={() => sendToBack(single.id)} title="Send to back" aria-label="Send to back"><Icon name="back" size={16} /></button>
         <button class="icon-btn danger" onclick={() => removeNodes([single.id])} title="Remove from canvas" aria-label="Remove from canvas"><Icon name="trash" size={16} /></button>
       {/if}
+      <!-- What a right-click gives; a held finger does too, but nothing says so. -->
+      <button class="icon-btn touch-only" onclick={() => openMenu(single.id, { x: toolbarPos.x, y: Math.max(64, toolbarPos.y) })} aria-label="More" aria-haspopup="menu"><Icon name="more" size={16} /></button>
     </div>
   {/if}
 
@@ -1524,8 +1679,10 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       class="toolbar island selection-bar"
-      style:left="{(selectionBox.x + selectionBox.w) * view.zoom + view.x}px"
-      style:top="{Math.max(64, selectionBox.y * view.zoom + view.y - 46)}px"
+      bind:offsetWidth={barW}
+      bind:offsetHeight={barH}
+      style:left="{barLeft((selectionBox.x + selectionBox.w) * view.zoom + view.x - barW)}px"
+      style:top="{Math.max(64, selectionBox.y * view.zoom + view.y - barH - 6)}px"
       role="toolbar"
       tabindex="-1"
       aria-label="Selection"
@@ -1569,7 +1726,7 @@
 
   {#if menu}
     {@const at = menu}
-    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onbacklinks={(id) => (linksFor = id)} oncantopen={cantOpen} />
+    <CardMenu x={at.x} y={at.y} onclose={() => (menu = null)} onconnect={(id) => connectFrom(id, at)} onbacklinks={(id) => (linksFor = id)} onpick={() => (picking = true)} oncantopen={cantOpen} />
   {/if}
 
 </div>
@@ -1606,9 +1763,6 @@
   }
   .selection-box.moving {
     background: rgb(70 110 255 / 0.08);
-  }
-  .selection-bar {
-    transform: translateX(-100%);
   }
   .selection-bar .count {
     font-size: 12px;
@@ -1647,6 +1801,24 @@
     color: var(--muted);
     pointer-events: none;
     white-space: nowrap;
+  }
+  .connect-hint.picking {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 5px 5px 14px;
+    z-index: 13;
+    pointer-events: auto;
+  }
+  .connect-hint.picking .icon-btn {
+    border-radius: 999px;
+    padding: 0 12px;
+  }
+  /* Clear of the top bar, which runs the width of a small screen. */
+  @media (max-width: 720px) {
+    .connect-hint {
+      top: 66px;
+    }
   }
   .viewport.drop {
     box-shadow: inset 0 0 0 3px var(--accent-soft);
@@ -1756,6 +1928,8 @@
     cursor: inherit;
     user-select: none;
     -webkit-user-select: none;
+    /* Holding a link opens the card's menu, not the link's. */
+    -webkit-touch-callout: none;
     /* A finger drags the card rather than scrolling its text. */
     touch-action: none;
   }
@@ -1953,6 +2127,9 @@
     gap: 2px;
     padding: 4px 6px;
     z-index: 12;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    flex-wrap: wrap;
   }
   .toolbar .icon-btn {
     min-width: 30px;
@@ -2199,5 +2376,42 @@
     border-radius: 7px;
     box-shadow: var(--shadow);
     z-index: 6;
+  }
+  /* Room for a finger. */
+  @media (pointer: coarse) {
+    .toolbar .icon-btn {
+      min-width: 38px;
+      height: 38px;
+    }
+    .edges .hit {
+      stroke-width: max(14px, calc(28px * var(--unzoom)));
+    }
+    /* Unseen until the card is selected, so they mustn't catch a tap meant for the card or the canvas. */
+    .node:not(.selected) .handle {
+      pointer-events: none;
+    }
+    /* In the card's menu instead. */
+    .handle.backlinks {
+      display: none;
+    }
+    .handle.connect,
+    .handle.resize {
+      transform: scale(var(--unzoom, 1));
+    }
+    .handle.connect::after,
+    .handle.resize::after,
+    .corner::after {
+      content: '';
+      position: absolute;
+      inset: -12px;
+    }
+    /* Mostly outside the card, which is for dragging it. */
+    .handle.connect::after {
+      left: -5px;
+      right: -20px;
+    }
+    .handle.resize::after {
+      inset: -6px -20px -20px -6px;
+    }
   }
 </style>

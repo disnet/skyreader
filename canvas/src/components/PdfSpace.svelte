@@ -2,6 +2,7 @@
   import { MAX_ZOOM, MIN_ZOOM, view, wheelZoomFactor, stopFlight, reducedMotion } from '../lib/canvas/view.svelte';
   import { closedAt, drawPage, exitPdf, openPage, reader, spaceBounds, spaceFit, spacePage, type PdfSpace } from '../lib/pdf/pdf.svelte';
   import PdfReader from './PdfReader.svelte';
+  import { pinch } from '../lib/pinch';
   import { findNode } from '../lib/canvas/store.svelte';
   import { isRef } from '../lib/canvas/model';
   import { getPlace } from '../lib/places.svelte';
@@ -70,6 +71,8 @@
   function onDown(e: PointerEvent) {
     e.stopPropagation();
     if (e.button !== 0 && e.button !== 1) return;
+    // Another finger: a pinch, not a drag of its own.
+    if (!e.isPrimary) return;
     stopFlight();
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, id: e.pointerId };
     el?.setPointerCapture(e.pointerId);
@@ -123,6 +126,29 @@
     node.addEventListener('wheel', onWheel, { passive: false });
     return () => node.removeEventListener('wheel', onWheel);
   }
+
+  /** Two fingers zoom and pan; pinched well past all the pages, they go back out to the canvas. */
+  let leaving = false;
+  const followPinch = pinch({
+    start: () => {
+      drag = null;
+      moving = false;
+      leaving = false;
+      stopFlight();
+    },
+    move: (s) => {
+      if (leaving) return;
+      if (s.factor < 1 && view.zoom <= spaceFit(space).zoom * 0.75) {
+        leaving = true;
+        void exitPdf();
+        return;
+      }
+      const r = el!.getBoundingClientRect();
+      zoomAt(s.x - r.left, s.y - r.top, s.factor);
+      view.x += s.dx;
+      view.y += s.dy;
+    },
+  });
 
   /** Draw a page while it's near the screen, at the sharpness the zoom calls for; let go of it when it's far off. */
   function draw(n: number) {
@@ -190,6 +216,7 @@
   tabindex="0"
   bind:this={el}
   {@attach wheel}
+  {@attach followPinch}
   onpointerdown={onDown}
   onpointermove={onMove}
   onpointerup={onUp}

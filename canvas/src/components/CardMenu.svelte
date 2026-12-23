@@ -31,6 +31,7 @@
     onclose,
     onconnect,
     onbacklinks,
+    onpick,
     oncantopen,
   }: {
     /** Where it was asked for, in viewport pixels. */
@@ -41,6 +42,8 @@
     onconnect: (id: string) => void;
     /** Show this card's backlinks beside it. */
     onbacklinks: (id: string) => void;
+    /** Start picking more cards by tapping them. */
+    onpick: () => void;
     oncantopen: (err: unknown) => void;
   } = $props();
 
@@ -321,6 +324,9 @@
       </button>
     {/if}
   {/if}
+  <button role="menuitem" class="menu-item touch-only" onclick={run(onpick)}>
+    <Icon name="check" size={15} /><span class="grow">Select more</span>
+  </button>
   {#if isGroup && single}
     {@const id = single.id}
     <button role="menuitem" class="menu-item" onclick={run(() => removeNodes([id]))}>
@@ -571,5 +577,37 @@
   }
   .swatch.on {
     box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent);
+  }
+  @media (pointer: coarse) {
+    .swatches {
+      gap: 8px;
+    }
+    .swatch {
+      width: 28px;
+      height: 28px;
+    }
+  }
+  /* No room beside the menu: what opens from an item unfolds under it, and the whole menu scrolls. */
+  @media (max-width: 720px) {
+    .card-menu {
+      max-height: calc(100% - 16px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+    .submenu,
+    .submenu.flip {
+      position: static;
+      min-width: 0;
+      padding: 0 0 0 14px;
+      border: 0;
+      box-shadow: none;
+    }
+    .submenu::before {
+      display: none;
+    }
+    .menu-item.open .more {
+      transform: none;
+    }
   }
 </style>

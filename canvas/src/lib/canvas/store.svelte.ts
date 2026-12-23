@@ -30,6 +30,7 @@ import {
   type NodeContent,
 } from './model';
 import { exampleCanvas, EXAMPLE_NAME } from './example';
+import { coarsePointer } from '../pinch';
 import { fromRecord, mergeLayers, toRecord } from './record';
 import { rankAt } from './rank';
 import { sharedAuthority, storage, type Visibility } from './storage';
@@ -251,7 +252,7 @@ export async function openLastOrFirst({ firstRun = false } = {}) {
   if (pick) await openCanvas(pick.rkey, pick.visibility);
   // Only for someone new: a list that couldn't be read may hide canvases, and a remembered last
   // canvas means this browser has had one (since shared, say, and not listed without the grant).
-  else if (firstRun && !board.listWarning && !last) await createCanvas(EXAMPLE_NAME, defaultVisibility(), [], exampleCanvas());
+  else if (firstRun && !board.listWarning && !last) await createCanvas(EXAMPLE_NAME, defaultVisibility(), [], exampleCanvas(coarsePointer()));
   else await createCanvas('Untitled canvas');
 }
 

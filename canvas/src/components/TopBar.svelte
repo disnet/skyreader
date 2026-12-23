@@ -700,5 +700,9 @@
     .status {
       display: none;
     }
+    /* Inside something, its trail gives way before the buttons do. */
+    .crumb {
+      max-width: 64px;
+    }
   }
 </style>
