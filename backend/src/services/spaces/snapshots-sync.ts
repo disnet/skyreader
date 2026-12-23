@@ -13,9 +13,9 @@
 // never a body larger than the reader's PDS takes as one blob
 // (`describeServer`'s `blobUploadLimit`). What doesn't fit stays on Skyreader.
 //
-// Saves made before snapshots existed have none, so each hop first makes some
-// from the text Skyreader holds (archive/snapshots.ts backfillSnapshots). Those
-// give their room in a full space back to newer saves.
+// Saves made before snapshots existed have none, so a pass first makes
+// them, in hops of their own, from the text Skyreader holds (archive/snapshots.ts
+// backfillSnapshots). In a full space those get only the room other captures leave.
 //
 // A pass per reader, as a chain of queued `spaces.snapshots` hops (the chain
 // mechanics of spaces/highlights-sync.ts). Each hop works out the set the space
@@ -81,7 +81,7 @@ export const SNAPSHOT_POINTS_PER_HOUR = (35_000 * 0.125) / 24;
 export const SNAPSHOT_UPLOADS_PER_HOUR = 500 / 24;
 
 const HOP_UPLOADS = 20;
-/** Older saves given a snapshot a hop: a little more than it uploads. */
+/** Older saves given a snapshot in one hop: five subrequests each. */
 const HOP_BACKFILLS = 25;
 const HOP_POINTS = 150;
 /** Bytes a hop may upload past its first: files are held whole while they're sent. */
@@ -285,8 +285,8 @@ async function storedKeys(env: Env, did: string, collection: string): Promise<Se
  * never evicts it), then the rest goes in newest first until one doesn't fit:
  * the space is full, and it and everything older stay on Skyreader, so a
  * smaller, older item can't take a newer one's place. Room comes back only when
- * the reader deletes saves. A backfilled capture is the exception: it's stored
- * only while nothing newer needs its room. `rows` come newest first, and so does `want`.
+ * the reader deletes saves. Backfilled captures are the exception: they
+ * get what room every other capture leaves, stored or not. `rows` come newest first, and so does `want`.
  */
 function fitToCap<T extends { rkey: string; sha256: string; size: number; method?: string | null }>(
   rows: T[],
@@ -307,20 +307,22 @@ function fitToCap<T extends { rkey: string; sha256: string; size: number; method
   for (const row of rows) if (stored.has(row.rkey) && row.method !== 'backfill') add(row);
   let tooLarge = 0;
   let overCap = 0;
-  let full = false;
-  for (const row of rows) {
-    if (keep.has(row)) continue;
-    if (row.size > blobLimit) {
-      tooLarge++;
-      continue;
+  for (const backfilled of [false, true]) {
+    let full = false;
+    for (const row of rows) {
+      if (keep.has(row) || (row.method === 'backfill') !== backfilled) continue;
+      if (row.size > blobLimit) {
+        tooLarge++;
+        continue;
+      }
+      const extra = counted.has(blobCidFromSha256(row.sha256)) ? 0 : row.size;
+      if (full || bytes + extra > cap) {
+        full = true;
+        overCap++;
+        continue;
+      }
+      add(row);
     }
-    const extra = counted.has(blobCidFromSha256(row.sha256)) ? 0 : row.size;
-    if (full || bytes + extra > cap) {
-      full = true;
-      overCap++;
-      continue;
-    }
-    add(row);
   }
   return { want: rows.filter((row) => keep.has(row)), tooLarge, overCap };
 }
@@ -806,10 +808,14 @@ export async function runSnapshotSync(
     // delete them once the reader turned them off.
     if (deps.mayKeepFiles ?? true) collections.push(FILE_COLLECTION);
     if (seq === 0) await forgetMissing(env, deps, did, resolved.space, collections);
-    const backfilled = await backfillSnapshots(env, did, HOP_BACKFILLS);
+    // Before any upload, so the whole library is counted from the start. Once a
+    // hop keeps none, there are none left (or they failed, and the next pass tries).
+    if ((await backfillSnapshots(env, did, HOP_BACKFILLS)) > 0) {
+      await schedule(env, hop, now + 1000, now, { succeeded: true });
+      return;
+    }
     const outcome = await reconcileHop(env, deps, hop, resolved.space, now, collections);
-    // A full batch means there may be more older saves to go through.
-    if (outcome.done && backfilled < HOP_BACKFILLS) {
+    if (outcome.done) {
       await finish(env, hop, now, null);
       return;
     }

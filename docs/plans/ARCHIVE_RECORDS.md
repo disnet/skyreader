@@ -208,8 +208,8 @@ snapshot record's `images` array (`{ url, contentType, sha256, size, blob }`).
 **Saves made before snapshots existed** are backfilled for readers who keep text in their private
 space: its pass gives each one a snapshot of the body Skyreader holds (`backfillSnapshots`, 25 a hop,
 text only), with `method: 'backfill'` and the time it was copied as `capturedAt`, so it doesn't
-claim to be the page as it was saved. In a full space these make way for newer saves; other captures
-stay.
+claim to be the page as it was saved. A real capture of the same text replaces it. In a full space they get
+only the room other captures leave. Imported books are left out: their body is their highlights.
 
 **Not captured yet:** pictures a body loads some other way
 (CSS backgrounds, `<video>` posters). A PDF's or EPUB's original is already kept in `saved_files`.
