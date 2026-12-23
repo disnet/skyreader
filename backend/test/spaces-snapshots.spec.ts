@@ -637,3 +637,67 @@ describe('PDFs and EPUBs', () => {
     expect(pds.files.has('3laaaaaaaaaa2')).toBe(true);
   });
 });
+
+describe('saves from before snapshots', () => {
+  const hold = (rkey: string, content: string) =>
+    env.DB.prepare('UPDATE saved_articles SET content = ? WHERE user_did = ? AND rkey = ?')
+      .bind(content, DID, rkey)
+      .run();
+
+  it('gives each a snapshot of the text it holds, and sends it', async () => {
+    await save('old', 1000);
+    await hold('old', '<p>held</p>');
+    await save('had', 2000);
+    await hold('had', '<p>now</p>');
+    const had = await capture('had', '<p>then</p>', 2000);
+    // Nothing to keep: no text yet, blank, or the note a failed fetch leaves.
+    await save('none', 3000);
+    await save('blank', 4000);
+    await hold('blank', ' \n');
+    await save('failed', 5000);
+    await hold('failed', '<p data-skyreader-note="fetch-failed">No text.</p>');
+
+    const pds = fakePds();
+    const before = Date.now();
+    await pass(pds.deps);
+    const bySave = [...pds.records.entries()].map(([rkey, r]) => ({ rkey, ...r })) as {
+      rkey: string;
+      save: string;
+      method: string;
+      capturedAt: string;
+    }[];
+    expect(bySave.map((r) => r.save).sort()).toEqual(['had', 'old']);
+    expect(bySave.find((r) => r.save === 'had')!.rkey).toBe(had);
+    const old = bySave.find((r) => r.save === 'old')!;
+    expect(old.method).toBe('backfill');
+    // Dated when it was copied, not when it was saved.
+    expect(Date.parse(old.capturedAt)).toBeGreaterThanOrEqual(before);
+
+    // Nothing left to do the next time, and no pass asked for by the backfill.
+    expect(sent).toEqual([]);
+    await pass(pds.deps, 9_000_000);
+    expect(pds.calls.put).toBe(2);
+  });
+
+  it('works through more than a hop makes', async () => {
+    for (let i = 0; i < 60; i++) {
+      await save(`old${i}`, 1000 + i);
+      await hold(`old${i}`, `<p>${i}</p>`);
+    }
+    const pds = fakePds();
+    await pass(pds.deps);
+    expect(pds.records.size).toBe(60);
+  });
+
+  it('one makes way for a newer save in a full space', async () => {
+    await save('old', 1000);
+    await hold('old', '<p>0123456789</p>');
+    const pds = fakePds();
+    await pass(pds.deps);
+    await save('new', 2000);
+    const fresh = await capture('new', '<p>abcdefghij</p>', 2000);
+    const wanted = await wantedSnapshots(env, DID, 1000, 20);
+    expect(wanted.want.map((w) => w.rkey)).toEqual([fresh]);
+    expect(wanted.overCap).toBe(1);
+  });
+});

@@ -75,7 +75,8 @@ One `app.skyreader.archive.snapshot` record per capture of a save's text, in the
 `body` is a blob (`text/html`): the article as reader HTML, the text and its markup without the page
 around it. `save` is the record key of its `app.skyreader.feed.saved` record. The rest:
 `capturedAt`, `url` (the page it came from), `sha256` and `size` of the body, and `method` (how it
-was captured: `live-dom` from the browser extension, `server`, `feed`, `record` or `upload`).
+was captured: `live-dom` from the browser extension, `server`, `feed`, `record` or `upload`; `backfill` is text
+Skyreader already had for an older save, with `capturedAt` the day it was copied, not the day it was saved).
 
 Fetch a body with `com.atproto.space.getBlob?space=…&repo=<DID>&cid=<body.ref>`. Like every record
 in the space it's private: the public `com.atproto.sync.getBlob` won't serve it.
@@ -83,7 +84,8 @@ in the space it's private: the public `com.atproto.sync.getBlob` won't serve it.
 A save keeps two captures here at most: its first and its latest, often the same one. Skyreader
 writes these records and deletes them; it doesn't read changes back, so don't edit them. Not every
 capture is here: the space holds 100 MB of text at most, filled newest saves first and then left
-as it is (a full space keeps its records rather than evicting old ones for new), and none larger
+as it is (a full space keeps its records rather than evicting old ones for new, except `backfill`
+ones, which make way), and none larger
 than the reader's PDS takes as one blob.
 
 ### PDFs and EPUBs

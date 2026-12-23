@@ -13,6 +13,10 @@
 // never a body larger than the reader's PDS takes as one blob
 // (`describeServer`'s `blobUploadLimit`). What doesn't fit stays on Skyreader.
 //
+// Saves made before snapshots existed have none, so each hop first makes some
+// from the text Skyreader holds (archive/snapshots.ts backfillSnapshots). Those
+// give their room in a full space back to newer saves.
+//
 // A pass per reader, as a chain of queued `spaces.snapshots` hops (the chain
 // mechanics of spaces/highlights-sync.ts). Each hop works out the set the space
 // should hold, deletes the records Skyreader wrote that left it, and writes the
@@ -49,6 +53,7 @@ import {
 } from '../../config/scopes';
 import { storeFor, storedFileRef, type StoredFileColumns } from '../saved-file-store';
 import { enqueueJobs } from '../jobs';
+import { backfillSnapshots } from '../archive/snapshots';
 import { log, serializeError } from '../../utils/logger';
 import { SpacesClient } from './client';
 import { MAX_QUEUE_DELAY_SECONDS, hopChain, type Hop } from './hop-chain';
@@ -76,6 +81,8 @@ export const SNAPSHOT_POINTS_PER_HOUR = (35_000 * 0.125) / 24;
 export const SNAPSHOT_UPLOADS_PER_HOUR = 500 / 24;
 
 const HOP_UPLOADS = 20;
+/** Older saves given a snapshot a hop: a little more than it uploads. */
+const HOP_BACKFILLS = 25;
 const HOP_POINTS = 150;
 /** Bytes a hop may upload past its first: files are held whole while they're sent. */
 const HOP_BYTES = 64 * 1024 * 1024;
@@ -278,9 +285,10 @@ async function storedKeys(env: Env, did: string, collection: string): Promise<Se
  * never evicts it), then the rest goes in newest first until one doesn't fit:
  * the space is full, and it and everything older stay on Skyreader, so a
  * smaller, older item can't take a newer one's place. Room comes back only when
- * the reader deletes saves. `rows` come newest first, and so does `want`.
+ * the reader deletes saves. A backfilled capture is the exception: it's stored
+ * only while nothing newer needs its room. `rows` come newest first, and so does `want`.
  */
-function fitToCap<T extends { rkey: string; sha256: string; size: number }>(
+function fitToCap<T extends { rkey: string; sha256: string; size: number; method?: string | null }>(
   rows: T[],
   stored: Set<string>,
   blobLimit: number,
@@ -296,7 +304,7 @@ function fitToCap<T extends { rkey: string; sha256: string; size: number }>(
     counted.add(cid);
     keep.add(row);
   };
-  for (const row of rows) if (stored.has(row.rkey)) add(row);
+  for (const row of rows) if (stored.has(row.rkey) && row.method !== 'backfill') add(row);
   let tooLarge = 0;
   let overCap = 0;
   let full = false;
@@ -798,8 +806,10 @@ export async function runSnapshotSync(
     // delete them once the reader turned them off.
     if (deps.mayKeepFiles ?? true) collections.push(FILE_COLLECTION);
     if (seq === 0) await forgetMissing(env, deps, did, resolved.space, collections);
+    const backfilled = await backfillSnapshots(env, did, HOP_BACKFILLS);
     const outcome = await reconcileHop(env, deps, hop, resolved.space, now, collections);
-    if (outcome.done) {
+    // A full batch means there may be more older saves to go through.
+    if (outcome.done && backfilled < HOP_BACKFILLS) {
       await finish(env, hop, now, null);
       return;
     }

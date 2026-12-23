@@ -637,6 +637,9 @@
       {:else}
         {#if v.save.description}<p class="c-text" data-scrollable>{v.save.description}</p>{/if}
         {#if t?.state === 'loading'}<div class="muted textnote">Loading text…</div>{/if}
+        {#if t?.state === 'none' && f?.state !== 'loading'}
+          <div class="muted textnote">The full text isn’t in your private space, so Canvas can’t show it.</div>
+        {/if}
         {#if t?.state === 'error'}
           <div class="muted textnote">
             Couldn’t load the text ({t.message})

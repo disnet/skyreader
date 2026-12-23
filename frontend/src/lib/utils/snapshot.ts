@@ -25,7 +25,7 @@ export function withWaybackLink(html: string, url: string, at?: string | number 
   return `${html}\n<p><a href="${href}">Look for a copy on the Wayback Machine</a></p>`;
 }
 
-const METHOD_PHRASES: Record<NonNullable<SavedSnapshot['method']>, string> = {
+const METHOD_PHRASES: Record<Exclude<SavedSnapshot['method'], 'backfill' | null>, string> = {
   'live-dom': 'from the page in your browser',
   server: 'fetched by Skyreader',
   feed: 'from the feed',
@@ -39,6 +39,8 @@ export function captureLine(snapshot: SavedSnapshot): string {
     dateStyle: 'long',
     timeStyle: 'short',
   });
+  // Copied from the save's own text long after it was saved, not from the page.
+  if (snapshot.method === 'backfill') return `Kept on ${when}, from the text already saved.`;
   const how = snapshot.method ? METHOD_PHRASES[snapshot.method] : null;
   return `Captured on ${when}${how ? `, ${how}` : ''}.`;
 }
