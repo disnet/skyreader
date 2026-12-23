@@ -455,7 +455,10 @@ test.describe('highlight review', () => {
 
     // Nothing was deleted: all three are still in the list, one marked.
     await authedPage.goto('/highlights');
-    await expect(authedPage.getByText('3 highlights')).toBeVisible({ timeout: 15_000 });
+    await expect(authedPage.locator('.result-count')).toHaveText('3 highlights', {
+      timeout: 15_000,
+    });
+    await authedPage.getByRole('button', { name: 'Expand all' }).click();
     await expect(
       authedPage.locator('.highlight-row').filter({ hasText: 'Not in review' })
     ).toHaveCount(1);
@@ -530,6 +533,7 @@ test.describe('highlight review', () => {
 
     // And that's what reached D1, not a reset to the default pace.
     await authedPage.goto('/highlights');
+    await authedPage.getByRole('button', { name: 'Expand all' }).click({ timeout: 15_000 });
     await expect(authedPage.getByText('Soon', { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(authedPage.getByText('Not in review')).toHaveCount(0);
   });
@@ -576,6 +580,7 @@ test.describe('highlight review', () => {
 
     // The list reports it too.
     await authedPage.goto('/highlights');
+    await authedPage.getByRole('button', { name: 'Expand all' }).click({ timeout: 15_000 });
     await expect(authedPage.getByText('Someday', { exact: true })).toBeVisible({
       timeout: 15_000,
     });
@@ -601,7 +606,7 @@ test.describe('highlight review', () => {
     await authedPage.getByRole('button', { name: /^Not in review/ }).click();
     const row = authedPage.locator('.highlight-list .highlight-row');
     await expect(row).toHaveCount(1, { timeout: 15_000 });
-    await row.hover();
+    await row.locator('.quote-btn').click();
     await row.getByRole('button', { name: '⋯' }).click();
     const restored = authedPage.waitForResponse(
       (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'

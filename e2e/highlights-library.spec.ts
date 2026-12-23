@@ -85,13 +85,48 @@ test.describe('highlights library', () => {
     await expect(authedPage.getByText('No highlights match.')).toBeVisible();
   });
 
+  test('gathers highlights under their title, a line each until opened', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seed(testUser);
+    await authedPage.goto('/highlights');
+    const cards = authedPage.locator('.source-card');
+    await expect(cards).toHaveCount(2, { timeout: 15_000 });
+    const slow = cards.filter({
+      has: authedPage.getByRole('heading', { name: 'The Craft of Slow Reading' }),
+    });
+    await expect(slow.locator('.highlight-row')).toHaveCount(2);
+    await expect(slow).toContainText('2 highlights');
+
+    // Closed, a note is only hinted at; opening the line shows it.
+    const note = authedPage.getByText('Pairs with Adler');
+    const line = slow.getByRole('button', { name: /argue with/ });
+    await expect(note).toHaveCount(0);
+    await line.click();
+    await expect(line).toHaveAttribute('aria-expanded', 'true');
+    await expect(note).toBeVisible();
+
+    // Expand all opens the rest too; Collapse all closes every one.
+    const lines = authedPage.locator('.highlight-list .quote-btn');
+    await authedPage.getByRole('button', { name: 'Expand all' }).click();
+    for (const l of await lines.all()) await expect(l).toHaveAttribute('aria-expanded', 'true');
+    await authedPage.getByRole('button', { name: 'Collapse all' }).click();
+    for (const l of await lines.all()) await expect(l).toHaveAttribute('aria-expanded', 'false');
+
+    // The title opens the article.
+    await slow.getByRole('button', { name: 'The Craft of Slow Reading' }).click();
+    await expect(authedPage).toHaveURL(/read=/);
+  });
+
   test('a pin and a new tag survive a reload', async ({ authedPage, testUser }) => {
     await seed(testUser);
     await authedPage.goto('/highlights');
     const row = authedPage.locator('.highlight-row', { hasText: 'optimised for recency' });
     await expect(row).toBeVisible({ timeout: 15_000 });
+    await authedPage.getByRole('button', { name: 'Expand all' }).click();
 
-    // Pin and Publish show without hovering: they used to hide until hover,
+    // On an open highlight, Pin and Publish show without hovering: they used to hide until hover,
     // and readers couldn't find them.
     await expect(row.getByRole('button', { name: 'Pin to top' })).toBeVisible();
     await expect(row.getByRole('button', { name: 'Publish to Margin (public)' })).toBeVisible();
@@ -141,6 +176,7 @@ test.describe('highlights library', () => {
       await expectNoZoomingFields(authedPage, '/highlights');
 
       // No rail on a phone: the row's menu narrows to its source instead.
+      await row.getByRole('button', { name: /optimised for recency/ }).click();
       await row.getByRole('button', { name: '⋯' }).click();
       await authedPage.getByRole('menuitem', { name: 'Only this source' }).click();
       await expect(authedPage.locator('.highlight-list .highlight-row')).toHaveCount(1);

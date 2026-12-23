@@ -4,6 +4,7 @@ import {
   filterHighlights,
   highlightFacets,
   pinnedHighlights,
+  groupBySource,
   sortHighlights,
   type HighlightLibraryRow,
   type HighlightSourceInfo,
@@ -75,13 +76,47 @@ describe('filterHighlights', () => {
 });
 
 describe('sortHighlights', () => {
-  it('sorts by time either way', () => {
-    expect(ids(sortHighlights(rows, 'newest'))).toEqual(['3', '2', '1', '4']);
-    expect(ids(sortHighlights(rows, 'oldest'))).toEqual(['4', '1', '2', '3']);
+  // Source b holds both the newest highlight and the oldest, so it leads either way.
+  it('keeps a source together, oldest highlight first inside it', () => {
+    expect(ids(sortHighlights(rows, 'newest'))).toEqual(['4', '3', '1', '2']);
+    expect(ids(sortHighlights(rows, 'oldest'))).toEqual(['4', '3', '1', '2']);
   });
 
-  it('groups by source, newest source first, oldest highlight first inside it', () => {
-    expect(ids(sortHighlights(rows, 'source'))).toEqual(['4', '3', '1', '2']);
+  it('orders sources by their newest or oldest highlight', () => {
+    const some = rows.filter((r) => r.id !== '4');
+    expect(ids(sortHighlights(some, 'newest'))).toEqual(['3', '1', '2']);
+    expect(ids(sortHighlights(some, 'oldest'))).toEqual(['1', '2', '3']);
+  });
+
+  it('orders sources by title', () => {
+    const retitled = rows.map((r) => ({
+      ...r,
+      source: { ...r.source, title: r.source.itemKey === 'a' ? 'Alpha' : 'Beta' },
+    }));
+    expect(ids(sortHighlights(retitled, 'title'))).toEqual(['1', '2', '4', '3']);
+  });
+});
+
+describe('groupBySource', () => {
+  it('makes one group per source, in order', () => {
+    const groups = groupBySource(sortHighlights(rows, 'newest'));
+    expect(groups.map((g) => [g.source.itemKey, ids(g.rows)])).toEqual([
+      ['b', ['4', '3']],
+      ['a', ['1', '2']],
+    ]);
+  });
+
+  it('never splits two sources that share a title', () => {
+    const same = [1, 2, 3, 4].map((n) => ({
+      ...rows[0],
+      id: String(n),
+      createdAt: n,
+      source: { ...rows[0].source, itemKey: n % 2 ? 'x' : 'y', title: 'Untitled' },
+    }));
+    expect(groupBySource(sortHighlights(same, 'title')).map((g) => ids(g.rows))).toEqual([
+      ['1', '3'],
+      ['2', '4'],
+    ]);
   });
 });
 

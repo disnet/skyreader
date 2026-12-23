@@ -48,6 +48,7 @@
   import {
     EMPTY_FILTER,
     filterHighlights,
+    groupBySource,
     highlightFacets,
     pinnedHighlights,
     sortHighlights,
@@ -95,9 +96,8 @@
     )
   );
 
-  // Every highlight as one row, carrying its source. The page is a library to
-  // narrow down, not a feed to scroll, so rows stay flat; grouping by source is
-  // one of the sorts.
+  // Every highlight as one row, carrying its source. Rows stay flat for the
+  // filters; they're gathered onto one card per source when they're shown.
   let rows = $derived.by((): HighlightLibraryRow[] => {
     const sources = new Map<string, HighlightSourceInfo>();
     // Highlights are written under one canonical key, but a row can briefly land
@@ -178,7 +178,7 @@
   const SORTS: { id: HighlightSort; label: string }[] = [
     { id: 'newest', label: 'Newest' },
     { id: 'oldest', label: 'Oldest' },
-    { id: 'source', label: 'By source' },
+    { id: 'title', label: 'By title' },
   ];
 
   // A view with nothing in it is noise in the rail — except All, and whichever
@@ -244,7 +244,14 @@
   // starts the window over.
   const PAGE_SIZE = 40;
   let loadedCount = $state(PAGE_SIZE);
-  let displayed = $derived(listed.slice(0, loadedCount));
+  let groups = $derived(groupBySource(listed.slice(0, loadedCount)));
+  // Counted over the whole list: the window can end partway through a source.
+  let countBySource = $derived(
+    listed.reduce(
+      (counts, { source }) => counts.set(source.itemKey, (counts.get(source.itemKey) ?? 0) + 1),
+      new Map<string, number>()
+    )
+  );
   let hasMore = $derived(loadedCount < listed.length);
 
   $effect(() => {
@@ -255,6 +262,25 @@
     void sort;
     loadedCount = PAGE_SIZE;
   });
+
+  // Each highlight is one line until it's opened. `allOpen` is where they all
+  // stand and `flipped` the ones the reader has since opened or closed by hand,
+  // so rows that scroll in later follow the last Expand all too.
+  let allOpen = $state(false);
+  const flipped = new SvelteSet<string>();
+
+  function isOpen(row: HighlightLibraryRow): boolean {
+    return allOpen !== flipped.has(row.id);
+  }
+
+  function toggleRow(row: HighlightLibraryRow) {
+    if (!flipped.delete(row.id)) flipped.add(row.id);
+  }
+
+  function toggleAll() {
+    allOpen = !allOpen;
+    flipped.clear();
+  }
 
   function onSearchKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && filter.query) {
@@ -549,18 +575,8 @@
   </span>
 {/snippet}
 
-{#snippet rowMeta(row: HighlightLibraryRow, showSource: boolean)}
+{#snippet rowMeta(row: HighlightLibraryRow)}
   <span class="row-meta">
-    {#if showSource}
-      <button class="source-link" onclick={() => openSource(row.source)} title="Open article">
-        {row.source.title}
-      </button>
-      {#if row.source.domain}
-        <span class="dot">·</span>
-        <span class="domain">{row.source.domain}</span>
-      {/if}
-      <span class="dot">·</span>
-    {/if}
     <span class="time">{formatRelativeTime(row.createdAt)}</span>
     {#if row.reading}
       <span class="flag">{readingName(row.reading)}</span>
@@ -735,14 +751,21 @@
           {#if isFiltered}
             <button class="clear-btn" onclick={clearFilters}>Clear</button>
           {/if}
-          <label class="sort">
-            <span class="sr-only">Sort</span>
-            <select bind:value={sort}>
-              {#each SORTS as option (option.id)}
-                <option value={option.id}>{option.label}</option>
-              {/each}
-            </select>
-          </label>
+          <div class="list-controls">
+            {#if listed.length > 0}
+              <button class="expand-all" onclick={toggleAll}>
+                {allOpen ? 'Collapse all' : 'Expand all'}
+              </button>
+            {/if}
+            <label class="sort">
+              <span class="sr-only">Sort</span>
+              <select bind:value={sort}>
+                {#each SORTS as option (option.id)}
+                  <option value={option.id}>{option.label}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
         </div>
 
         {#if matches.length === 0}
@@ -782,37 +805,61 @@
           {/if}
         {/if}
 
-        <ul class="highlight-list">
-          {#each displayed as row, i (row.id)}
-            {@const startsSource =
-              sort === 'source' && displayed[i - 1]?.source.itemKey !== row.source.itemKey}
-            {#if startsSource}
-              <li class="source-heading">
-                <button class="source-heading-title" onclick={() => openSource(row.source)}>
-                  {row.source.title}
-                </button>
-                {#if row.source.domain}<span class="domain">{row.source.domain}</span>{/if}
-              </li>
-            {/if}
-            <li class="highlight-row" class:pinned-row={row.pinnedAt !== undefined}>
-              <div class="row-body">
-                <button class="quote-btn" onclick={() => openSource(row.source)}>
-                  <span class="quote">{row.text}</span>
-                </button>
-                {#if row.note}
-                  <p class="row-note">{row.note}</p>
-                {/if}
-                <div class="row-footer">
-                  {@render rowMeta(row, sort !== 'source')}
-                  {#if row.tags.length > 0}
-                    <span class="tags">{@render tagChips(row)}</span>
+        <div class="highlight-list">
+          {#each groups as { source, rows: sourceRows } (source.itemKey)}
+            {@const count = countBySource.get(source.itemKey)}
+            <article class="source-card">
+              <header class="source-header">
+                <h3 class="source-title">
+                  <button onclick={() => openSource(source)} title="Open article">
+                    {source.title}
+                  </button>
+                </h3>
+                <p class="source-info">
+                  {#if source.domain && source.domain !== source.title}
+                    <span class="domain">{source.domain}</span>
+                    <span class="dot">·</span>
                   {/if}
-                </div>
-              </div>
-              {@render rowActions(row)}
-            </li>
+                  <span class="source-count">
+                    {count}
+                    {count === 1 ? 'highlight' : 'highlights'}
+                  </span>
+                </p>
+              </header>
+              <ul class="source-rows">
+                {#each sourceRows as row (row.id)}
+                  {@const open = isOpen(row)}
+                  <li class="highlight-row" class:open>
+                    <button class="quote-btn" aria-expanded={open} onclick={() => toggleRow(row)}>
+                      <span class="quote">{row.text}</span>
+                      {#if row.note && !open}
+                        <span class="has-note" title="Has a note">
+                          <Icon name="message-circle" size={14} />
+                          <span class="sr-only">Has a note</span>
+                        </span>
+                      {/if}
+                      <span class="chevron"><Icon name="chevron-down" size={16} /></span>
+                    </button>
+                    {#if open}
+                      <div class="row-details">
+                        {#if row.note}
+                          <p class="row-note">{row.note}</p>
+                        {/if}
+                        <div class="row-footer">
+                          {@render rowMeta(row)}
+                          {#if row.tags.length > 0}
+                            <span class="tags">{@render tagChips(row)}</span>
+                          {/if}
+                          {@render rowActions(row)}
+                        </div>
+                      </div>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </article>
           {/each}
-        </ul>
+        </div>
 
         <InfiniteScrollSentinel
           {hasMore}
@@ -1147,7 +1194,25 @@
     color: var(--color-primary);
   }
 
-  .sort {
+  .expand-all {
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+
+  .expand-all:hover {
+    color: var(--color-primary);
+  }
+
+  .list-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
     margin-left: auto;
   }
 
@@ -1218,7 +1283,7 @@
     gap: 0.5rem;
     padding: 0.875rem 1rem 0.625rem;
     border: 1px solid var(--color-border);
-    border-radius: 0.75rem;
+    border-radius: 0.5rem;
     background: var(--color-bg);
   }
 
@@ -1280,41 +1345,91 @@
     margin-top: 0;
   }
 
-  /* --- The list: one row per highlight ------------------------------------------- */
+  /* --- The list: a card per source, a line per highlight ------------------------- */
 
   .highlight-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .source-card {
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
+    background: var(--color-bg);
+  }
+
+  /* Stays put while its highlights scroll, so a long card never loses its title. */
+  .source-header {
+    position: sticky;
+    /* The shell's scroller is padded; stick to its edge, not inside the padding. */
+    top: -0.5rem;
+    z-index: 1;
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: calc(0.5rem - 1px) calc(0.5rem - 1px) 0 0;
+    background: var(--color-bg-secondary);
+  }
+
+  .source-title {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+
+  .source-title button {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .source-title button:hover {
+    color: var(--color-primary);
+  }
+
+  .source-info {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0.125rem 0 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .source-count {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .source-rows {
     list-style: none;
     margin: 0;
     padding: 0;
   }
 
-  .highlight-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.875rem 0.5rem 0.75rem;
-    border-radius: 0.5rem;
-    transition: background-color 0.15s;
-  }
-
-  .highlight-row:hover {
-    background-color: var(--color-bg-hover, rgba(0, 0, 0, 0.025));
-  }
-
-  .row-body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
+  .highlight-row + .highlight-row {
+    border-top: 1px solid var(--color-border);
   }
 
   .quote-btn {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     width: 100%;
-    padding: 0 0 0 0.75rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem 0.5rem 1rem;
     border: none;
-    border-left: 3px solid color-mix(in srgb, #f5c518 70%, transparent);
     background: none;
     color: var(--color-text);
     font: inherit;
@@ -1322,23 +1437,56 @@
     cursor: pointer;
   }
 
+  .quote-btn:hover .chevron {
+    color: var(--color-text);
+  }
+
   .quote {
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    -webkit-box-orient: vertical;
+    flex: 1;
+    min-width: 0;
+    padding-left: 0.75rem;
+    border-left: 3px solid color-mix(in srgb, #f5c518 70%, transparent);
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-md);
     line-height: var(--leading-relaxed, 1.6);
   }
 
+  .highlight-row.open .quote-btn {
+    align-items: flex-start;
+    padding-top: 0.75rem;
+  }
+
+  .highlight-row.open .quote {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .has-note,
+  .chevron {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .highlight-row.open .chevron {
+    margin-top: 0.25rem;
+    transform: rotate(180deg);
+  }
+
+  /* Lined up with the passage, past its gold rule. */
+  .row-details {
+    padding: 0 0.75rem 0.5rem calc(1.75rem + 3px);
+  }
+
   .row-note {
-    margin: 0;
-    padding-left: 0.75rem;
+    margin: 0 0 0.25rem;
     font-size: var(--text-sm);
     line-height: var(--leading-relaxed, 1.6);
     color: var(--color-text-secondary);
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .row-footer {
@@ -1346,7 +1494,10 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.25rem 0.75rem;
-    padding-left: 0.75rem;
+  }
+
+  .row-footer .row-actions {
+    margin-left: auto;
   }
 
   .row-meta {
@@ -1422,37 +1573,8 @@
     color: var(--color-primary);
   }
 
-  .source-heading {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    padding: 1.25rem 0.5rem 0.25rem;
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-  }
-
-  .source-heading:first-child {
-    padding-top: 0;
-  }
-
-  .source-heading-title {
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .source-heading-title:hover {
-    color: var(--color-primary);
-  }
-
-  /* Actions sit at the row's right edge, always shown: hiding them until hover
-     made pinning and publishing hard to find. */
+  /* Always shown on an open highlight: hiding them until hover made pinning and
+     publishing hard to find. */
   .row-actions {
     display: flex;
     align-items: center;
@@ -1515,6 +1637,11 @@
       padding-bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
     }
 
+    /* The page itself scrolls here, up under the status bar. */
+    .source-header {
+      top: var(--safe-area-top);
+    }
+
     .library {
       display: block;
       padding: 0.25rem 1rem 2rem;
@@ -1566,50 +1693,9 @@
       color: var(--color-primary);
     }
 
-    .highlight-row {
-      padding: 0.875rem 0 0.75rem;
-      gap: 0.25rem;
-    }
-
-    .highlight-row:hover {
-      background: none;
-    }
-
-    /* Narrow: the passage and note take the full width, and the actions share
-       the last line with the source and tags instead of taking a line of their
-       own. */
-    .highlight-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-      row-gap: 0.375rem;
-    }
-
-    .highlight-row .row-body {
-      display: contents;
-    }
-
-    .highlight-row .quote-btn,
-    .highlight-row .row-note {
-      grid-column: 1 / -1;
-    }
-
-    .highlight-row .row-actions {
-      margin: 0 -0.375rem -0.375rem 0;
-    }
-
-    .row-meta .domain,
-    .row-meta .domain + .dot {
-      display: none;
-    }
-
     /* A plain stack: a horizontal scroller would clip each card's ⋯ menu. */
     .pinned-grid {
       grid-template-columns: minmax(0, 1fr);
-    }
-
-    .source-link {
-      max-width: 12rem;
     }
   }
 
@@ -1622,10 +1708,6 @@
   }
 
   @media (prefers-color-scheme: dark) {
-    .highlight-row:hover {
-      background-color: var(--color-bg-hover, rgba(255, 255, 255, 0.03));
-    }
-
     .action-btn:hover {
       background: rgba(255, 255, 255, 0.08);
     }

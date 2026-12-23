@@ -231,6 +231,7 @@ test.describe('Import Kindle highlights', () => {
     await expect(authedPage.getByText('A later passage, with a note on it.')).toBeVisible({
       timeout: 15_000,
     });
+    await authedPage.getByRole('button', { name: 'Expand all' }).click();
     await expect(authedPage.getByText('My note.')).toBeVisible();
     if (shots) await authedPage.screenshot({ path: `${shots}/kindle-highlights.png` });
   });
