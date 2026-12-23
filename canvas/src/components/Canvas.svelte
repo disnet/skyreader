@@ -50,7 +50,8 @@
   import { BEND_MAX, EDGE_NOTE_MAX, type CanvasEdge } from '../lib/canvas/model';
   import { align, landingFrame, SNAP_PX, type Guide } from '../lib/canvas/align';
   import { bendTo, endToward, inside, route } from '../lib/canvas/route';
-  import { resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge } from '../lib/canvas/share.svelte';
+  import { ensureProfiles, people } from '../lib/notes/people.svelte';
+  import { askToEdit, resumePendingShare, sembleEnds, shareEdge, shareState, syncEdge, unshareEdge, wordsLocked } from '../lib/canvas/share.svelte';
   import { auth } from '../lib/atproto/auth.svelte';
 
   /** Text being written. A note shown read-only is contenteditable="false", which doesn't count. */
@@ -961,6 +962,17 @@
     return Math.max(100, Math.min(y, view.height - 110));
   }
 
+  /** Write a connection's own label, unless what it says is someone else's (or yours, but not to be written from here yet). */
+  function editLabel(edge: CanvasEdge) {
+    if (!wordsLocked(edge)) editingEdge = edge.id;
+  }
+
+  // Whose connection the selected one is, by name.
+  $effect(() => {
+    const by = board.canvas?.edges.find((x) => x.id === selectedEdge)?.sembleBy;
+    if (by) ensureProfiles([by]);
+  });
+
   function setType(id: string, value: string | undefined) {
     updateEdge(id, { connectionType: value });
     syncEdge(id, 'type');
@@ -1119,7 +1131,7 @@
               onpointerdown={(e) => onEdgeDown(e, edge)}
               ondblclick={(e) => {
                 e.stopPropagation();
-                editingEdge = edge.id;
+                editLabel(edge);
               }}
             />
             <path class="line" d={path.d} marker-end={isDirected(edge) ? `url(#arrow${edgeColor(edge) ? `-${edge.connectionType}` : selectedEdge === edge.id ? '-selected' : ''})` : undefined} />
@@ -1156,7 +1168,7 @@
           onpointerdown={(e) => onEdgeDown(e, edge)}
           ondblclick={(e) => {
             e.stopPropagation();
-            editingEdge = edge.id;
+            editLabel(edge);
           }}
         >
           {#if text}<span class="tag-name" title={text}><span class="dot"></span><span class="tag-text">{text}</span></span>{/if}
@@ -1329,6 +1341,7 @@
     {#if edge && path}
       {@const ends = sembleEnds(edge)}
       {@const share = shareState.get(edge.id)}
+      {@const locked = wordsLocked(edge)}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
         class="edge-inline"
@@ -1355,7 +1368,7 @@
         ondblclick={(e) => {
           e.stopPropagation();
           // As on an unselected box: a double press on the type writes your own label.
-          if ((e.target as Element).closest('.trigger')) editingEdge = edge.id;
+          if ((e.target as Element).closest('.trigger')) editLabel(edge);
         }}
       >
         <div class="edge-box" style:--c={edgeColor(edge) ?? 'var(--edge)'}>
@@ -1365,13 +1378,16 @@
               label={edge.label}
               onpick={(v) => setType(edge.id, v)}
               onlabel={() => (editingEdge = edge.id)}
+              locked={!!locked}
             />
           {/key}
+          {#if !locked || edge.note}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="box-note"
+            class:locked={!!locked}
             onpointerdown={(e) => {
-              if (edgeNoteEditing || e.button !== 0 || (e.target as Element).closest('a[href], .mention')) return;
+              if (locked || edgeNoteEditing || e.button !== 0 || (e.target as Element).closest('a[href], .mention')) return;
               edgeNoteCaret = { x: e.clientX, y: e.clientY };
               edgeNoteEditing = true;
             }}
@@ -1379,7 +1395,7 @@
             {#key edge.id}
               <NoteEditor
                 text={edge.note ?? ''}
-                editing={edgeNoteEditing}
+                editing={edgeNoteEditing && !locked}
                 placeholder="Add a note"
                 label="Note: why are these connected?"
                 maxLength={EDGE_NOTE_MAX}
@@ -1405,7 +1421,19 @@
               />
             {/key}
           </div>
-          {#if edge.semble}
+          {/if}
+          {#if edge.sembleBy}
+            {@const by = people.profiles[edge.sembleBy]}
+            <span class="box-by">{locked === 'theirs' ? (by ? `By @${by.handle}` : 'By someone else') : 'Yours'} on Semble</span>
+          {/if}
+          {#if locked}
+            <span
+              class="corner vis public marker"
+              role="img"
+              title={locked === 'theirs' ? 'Public on Semble. Only its author can change it.' : 'Public on Semble'}
+              aria-label="Public on Semble"><Icon name="globe" size={13} /></span
+            >
+          {:else if edge.semble}
             <button
               class="corner vis public"
               disabled={share?.state === 'busy'}
@@ -1434,7 +1462,7 @@
               removeEdge(edge.id);
               selectedEdge = null;
             }}
-            title={edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'}
+            title={edge.sembleBy ? 'Remove from this canvas (it stays on Semble)' : edge.semble ? 'Remove connection (also from Semble)' : 'Remove connection'}
             aria-label="Remove connection"><Icon name="trash" size={13} /></button
           >
           {#if confirmVis?.id === edge.id}
@@ -1455,6 +1483,11 @@
             </div>
           {/if}
         </div>
+        {#if locked === 'grant'}
+          <button class="inline-status ask" title="Asks for permission to change your Semble connections, then brings you back here" onclick={() => askToEdit(edge.id)}>Allow editing…</button>
+        {:else if locked === 'missing'}
+          <span class="inline-status">Couldn’t find it in your Semble connections, so it can’t be edited here</span>
+        {/if}
         {#if share?.state === 'busy'}<span class="inline-status">Updating Semble…</span>{/if}
         {#if share?.state === 'error'}<span class="inline-status share-error" title={share.message}><Icon name="alert" size={13} /> Couldn't reach Semble</span>{/if}
       </div>
@@ -1972,6 +2005,17 @@
     color: var(--ink-soft);
     cursor: text;
   }
+  .box-note.locked {
+    cursor: default;
+  }
+  .box-by {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
   .box-note :global(.ProseMirror) {
     outline: none;
     min-height: 1.4em;
@@ -2006,6 +2050,12 @@
     color: var(--accent-ink);
     border-color: var(--accent);
     background: var(--accent-soft);
+  }
+  .corner.marker,
+  .corner.marker:hover {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    cursor: default;
   }
   .corner.trash {
     right: -9px;
@@ -2069,6 +2119,12 @@
     box-shadow: var(--shadow-sm);
     font-size: 11.5px;
     color: var(--muted);
+  }
+  .inline-status.ask {
+    border: 0;
+    font-family: inherit;
+    color: var(--accent-ink);
+    cursor: pointer;
   }
   .inline-status.share-error {
     color: var(--danger);

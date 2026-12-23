@@ -956,7 +956,7 @@ export function updateEdge(id: string, patch: Partial<Omit<CanvasEdge, 'id'>>) {
   const e = canvas().edges.find((x) => x.id === id);
   if (!e) return;
   Object.assign(e, patch);
-  for (const k of ['label', 'connectionType', 'note', 'semble', 'shape', 'bend', 'bendAlong'] as const) if (k in patch && !patch[k]) delete e[k];
+  for (const k of ['label', 'connectionType', 'note', 'semble', 'sembleBy', 'shape', 'bend', 'bendAlong'] as const) if (k in patch && !patch[k]) delete e[k];
   touch();
 }
 
@@ -968,6 +968,16 @@ export const edgeHooks: {
   removed: (edges: CanvasEdge[]) => void;
   changed: (id: string, what: 'type' | 'note') => void;
 } = { removed: () => {}, changed: () => {} };
+
+/** Semble records replaced (by the new one's address) or deleted (null) this session, so undo doesn't bring back an address that's gone. */
+export const movedRecords = new Map<string, string | null>();
+
+/** Where a Semble record is now, or null when it was deleted from here. */
+export function currentRecord(uri: string): string | null {
+  let at: string | null = uri;
+  while (at !== null && movedRecords.has(at)) at = movedRecords.get(at)!;
+  return at;
+}
 
 /** Put back an earlier state of the open canvas (undo and redo). */
 export function restoreCanvas(snap: { name: string; nodes: CanvasNode[]; edges: CanvasEdge[] }) {

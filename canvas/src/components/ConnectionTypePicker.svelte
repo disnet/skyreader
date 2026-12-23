@@ -12,6 +12,7 @@
     label,
     onpick,
     onlabel,
+    locked = false,
   }: {
     value: string | undefined;
     /** The connection's own words, shown on the pill instead of the type's name. */
@@ -19,6 +20,8 @@
     onpick: (value: string | undefined) => void;
     /** Offered under the types: write your own words instead of the type's name. */
     onlabel?: () => void;
+    /** Only shows it: the connection's words aren't yours to change. */
+    locked?: boolean;
   } = $props();
 
   const current = $derived(connectionType(value));
@@ -30,8 +33,8 @@
   let up = $state(false);
   let room = $state(420);
   let active = $state(0);
-  let root: HTMLDivElement;
-  let trigger: HTMLButtonElement;
+  let root = $state<HTMLDivElement>()!;
+  let trigger = $state<HTMLButtonElement>()!;
   let list = $state<HTMLDivElement>();
   let menu = $state<HTMLDivElement>();
   let labelBtn = $state<HTMLButtonElement>();
@@ -99,6 +102,12 @@
   });
 </script>
 
+{#if locked}
+  <div class="trigger locked" class:set={!!current} style:--c={current?.color}>
+    <span class="dot" class:empty={!current}></span>
+    <span class="name" class:placeholder={!current && !label?.trim()}>{label?.trim() || (current?.name ?? 'No type')}</span>
+  </div>
+{:else}
 <div class="picker" bind:this={root}>
   <button
     bind:this={trigger}
@@ -214,6 +223,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   .picker {
@@ -236,7 +246,11 @@
     font-size: 13px;
     cursor: pointer;
   }
-  .trigger:hover,
+  .trigger.locked {
+    padding-right: 8px;
+    cursor: default;
+  }
+  .trigger:not(.locked):hover,
   .trigger.open {
     background: color-mix(in srgb, var(--c, var(--ink)) 9%, white);
   }

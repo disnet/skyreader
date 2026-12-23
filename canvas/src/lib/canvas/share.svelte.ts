@@ -9,6 +9,10 @@
  * Semble's indexer applies note changes to a shared connection but not type
  * changes, so a new type replaces the record rather than editing it.
  *
+ * A connection added from Semble (`sembleBy` on the edge) is somebody's record
+ * already. Only its author can change its type or note, which rewrites that
+ * record and keeps the rest of it; taking it off the canvas leaves it on Semble.
+ *
  * Writes for one connection run one at a time, and each reads the connection
  * as it is when its turn comes, so quick edits can't race each other into
  * duplicate or stale records.
@@ -17,11 +21,12 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { auth, connectSemble, requireSession } from '../atproto/auth.svelte';
 import { parseAtUri } from '../atproto/uri';
-import { xrpcGet, xrpcPost } from '../atproto/xrpc';
+import { XrpcError, xrpcGet, xrpcPost } from '../atproto/xrpc';
 import { BSKY_POST, SEMBLE_CARD, SEMBLE_CONNECTION } from '../nsid';
 import { LINK, RECORD_REF, SPACE_RECORD_REF, type CanvasEdge, type CanvasNode, type CanvasRecord } from './model';
 import { resolved } from './resolve.svelte';
-import { board, edgeHooks, flushSave, updateEdge } from './store.svelte';
+import { urlKey, type PageConnection } from '../sources/sembleConnections';
+import { board, currentRecord, edgeHooks, flushSave, movedRecords, updateEdge } from './store.svelte';
 
 /** What Semble would call this card: a URL or a Semble card's at:// address. Null when it can't be shared (or hasn't loaded yet). */
 export function sembleEnd(n: CanvasNode | undefined): string | null {
@@ -161,7 +166,7 @@ const NO_GRANT = 'Epsilon needs permission to write to Semble again. Use Share t
 export async function shareEdge(edgeId: string) {
   const c = board.canvas;
   const edge = c?.edges.find((e) => e.id === edgeId);
-  if (!c || !edge || edge.semble || auth.current.status !== 'signedIn') return;
+  if (!c || !edge || edge.semble || edge.sembleBy || auth.current.status !== 'signedIn') return;
   if (needsGrant()) {
     try {
       await flushSave();
@@ -176,7 +181,7 @@ export async function shareEdge(edgeId: string) {
   }
   await enqueue(edgeId, async () => {
     const e = liveEdge(c, edgeId);
-    if (!e || e.semble) return;
+    if (!e || e.semble || e.sembleBy) return;
     const sent = { connectionType: e.connectionType, note: e.note };
     const uri = await create(e, c);
     const now = liveEdge(c, edgeId);
@@ -227,7 +232,8 @@ export async function unshareEdge(edgeId: string) {
     if (!e?.semble) return;
     if (needsGrant()) throw new Error(NO_GRANT);
     await remove(e.semble);
-    if (liveEdge(c, edgeId)) updateEdge(edgeId, { semble: undefined });
+    if (e.sembleBy) movedRecords.set(e.semble, null);
+    if (liveEdge(c, edgeId)) updateEdge(edgeId, { semble: undefined, sembleBy: undefined });
   });
 }
 
@@ -237,17 +243,23 @@ const noteTimers = new Map<string, ReturnType<typeof setTimeout>>();
 export function syncEdge(edgeId: string, what: 'type' | 'note') {
   const c = board.canvas;
   const edge = c?.edges.find((e) => e.id === edgeId);
-  if (!c || !edge?.semble || edge.by) return;
+  if (!c || !edge?.semble || (edge.sembleBy ? !isYours(edge) : edge.by)) return;
+  const notePending = noteTimers.has(edgeId);
   clearTimeout(noteTimers.get(edgeId));
+  noteTimers.delete(edgeId);
   if (what === 'note') {
     // Typing: write once it settles.
     noteTimers.set(
       edgeId,
       setTimeout(() => {
         noteTimers.delete(edgeId);
-        void enqueue(edgeId, () => putNote(c, edgeId));
+        void enqueue(edgeId, () => (edge.sembleBy ? rewriteOwn(c, edgeId, { note: true }) : putNote(c, edgeId)));
       }, 1500),
     );
+    return;
+  }
+  if (edge.sembleBy) {
+    void enqueue(edgeId, () => rewriteOwn(c, edgeId, { type: true, note: notePending }));
     return;
   }
   void enqueue(edgeId, async () => {
@@ -290,6 +302,111 @@ async function putNote(c: CanvasRecord, edgeId: string) {
   });
 }
 
+// --- connections added from Semble ----------------------------------------------
+
+const isYours = (e: CanvasEdge) => auth.current.status === 'signedIn' && e.sembleBy === auth.current.did;
+
+/**
+ * Why a connection's type, label and note can't be changed here, if they
+ * can't: it's someone else's on Semble, or yours but its record wasn't found,
+ * or yours and Canvas may not write to Semble yet.
+ */
+export function wordsLocked(e: CanvasEdge): 'theirs' | 'missing' | 'grant' | null {
+  if (!e.sembleBy) return null;
+  if (!isYours(e)) return 'theirs';
+  if (!e.semble) return 'missing';
+  return needsGrant() ? 'grant' : null;
+}
+
+/** Ask for permission to write Semble connections, coming back to this canvas. */
+export async function askToEdit(edgeId: string) {
+  try {
+    await flushSave();
+    if (board.status === 'error' || board.status === 'conflict') throw new Error('Save the canvas first');
+    await connectSemble();
+  } catch (err) {
+    shareState.set(edgeId, { state: 'error', message: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+interface ConnectionValue {
+  source?: string;
+  target?: string;
+  connectionType?: string;
+  note?: string;
+  createdAt?: string;
+}
+
+/** How many of your connections to look through for one, newest first. */
+const FIND_PAGES = 20;
+
+/**
+ * Your own connection's record, and what it says now. Semble's index doesn't
+ * give a record's address, so it's found in your repo by when it was made and
+ * the pages it joins. Null when it isn't there or can't be read.
+ */
+export async function findOwnConnection(c: PageConnection): Promise<{ uri: string; type?: string; note?: string } | null> {
+  const made = Date.parse(c.createdAt ?? '');
+  const known = parseAtUri(c.id)?.collection === SEMBLE_CONNECTION ? currentRecord(c.id) : undefined;
+  if (known === null) return null;
+  // An end can also be a Semble card's address, which says nothing about the page.
+  const fits = (end: string | undefined) => !/^https?:/i.test(end ?? '') || urlKey(end!) === urlKey(c.other.url);
+  try {
+    const { session, did } = requireSession();
+    let cursor: string | undefined;
+    for (let page = 0; page < FIND_PAGES; page++) {
+      const res = await xrpcGet<{ records: { uri: string; value: ConnectionValue }[]; cursor?: string }>(session, 'com.atproto.repo.listRecords', {
+        repo: did,
+        collection: SEMBLE_CONNECTION,
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      const hit = res.records.find((r) =>
+        known ? r.uri === known : Date.parse(r.value.createdAt ?? '') === made && fits(c.direction === 'out' ? r.value.target : r.value.source),
+      );
+      if (hit) return { uri: hit.uri, type: hit.value.connectionType, note: hit.value.note };
+      cursor = res.records.length ? res.cursor : undefined;
+      if (!cursor) break;
+    }
+  } catch (err) {
+    console.warn('could not look up your Semble connection', err);
+  }
+  return null;
+}
+
+/** Write what changed on your own connection onto its record, leaving the rest (its ends above all) as it was. */
+async function rewriteOwn(c: CanvasRecord, edgeId: string, what: { type?: boolean; note?: boolean }) {
+  const e = liveEdge(c, edgeId);
+  if (!e?.semble || !isYours(e)) return;
+  if (needsGrant()) throw new Error(NO_GRANT);
+  const { session, did } = requireSession();
+  const old = e.semble;
+  const at = { repo: did, collection: SEMBLE_CONNECTION, rkey: rkeyOf(old) };
+  const cur = await xrpcGet<{ cid: string; value: ConnectionValue }>(session, 'com.atproto.repo.getRecord', at).catch((err) => {
+    throw err instanceof XrpcError && err.error === 'RecordNotFound' ? new Error('This connection is no longer on Semble') : err;
+  });
+  const value: ConnectionValue & { updatedAt?: string } = { ...cur.value, updatedAt: new Date().toISOString() };
+  if (what.note) {
+    value.note = clipBytes(semblePlain(e.note ?? '').trim(), SEMBLE_NOTE_BYTES);
+    if (!value.note) delete value.note;
+  }
+  if (!what.type) {
+    await xrpcPost(session, 'com.atproto.repo.putRecord', { ...at, record: value, swapRecord: cur.cid });
+    return;
+  }
+  if (e.connectionType) value.connectionType = e.connectionType;
+  else delete value.connectionType;
+  const { uri } = await xrpcPost<{ uri: string }>(session, 'com.atproto.repo.createRecord', { repo: did, collection: SEMBLE_CONNECTION, record: value });
+  // Another canvas is open, so this one can't be told the new address: keep things as they were.
+  if (board.canvas !== c) return remove(uri);
+  movedRecords.set(old, uri);
+  if (liveEdge(c, edgeId)) {
+    updateEdge(edgeId, { semble: uri });
+    await flushSave();
+  }
+  await remove(old);
+}
+
 // A connection removed from the canvas goes from Semble too, after any write still under way for it.
 edgeHooks.removed = (edges) => {
   for (const e of edges) {
@@ -297,7 +414,8 @@ edgeHooks.removed = (edges) => {
     noteTimers.delete(e.id);
     const uri = e.semble;
     // Another member's connection is theirs to take off Semble.
-    if (!uri || e.by) continue;
+    // One added from Semble was there before the canvas, and stays.
+    if (!uri || e.by || e.sembleBy) continue;
     const prev = queues.get(e.id) ?? Promise.resolve();
     void prev
       .then(() => remove(uri))

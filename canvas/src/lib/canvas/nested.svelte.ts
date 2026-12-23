@@ -564,7 +564,8 @@ canvasHooks.cardsGone = (rkeys) => {
         const kept = Array.isArray(value.edges)
           ? value.edges.map((e) => {
               const { semble: _, ...rest } = e as Record<string, unknown>;
-              return rest;
+              // One added from Semble stayed there, so it comes back as it was.
+              return rest.sembleBy ? e : rest;
             })
           : value.edges;
         gone.push({ rkey: r, visibility: entry.visibility, value: { ...value, edges: kept } });
