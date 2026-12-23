@@ -64,8 +64,30 @@ describe('assertPublicUrl', () => {
     await expect(assertPublicUrl('http://[::1]/')).rejects.toBeInstanceOf(SsrfBlockedError);
   });
 
+  // URL parsing rewrites these (e.g. to `::ffff:7f00:1`), so they're checked as URLs.
+  it('rejects IPv6 literals outside the public range, however written', async () => {
+    for (const host of [
+      '::ffff:127.0.0.1',
+      '::ffff:a9fe:a9fe',
+      '0:0:0:0:0:ffff:10.0.0.1',
+      '::127.0.0.1',
+      '::ffff:0:127.0.0.1',
+      '64:ff9b::127.0.0.1',
+      '2002:7f00:1::',
+      '0:0:0:0:0:0:0:1',
+      'fe90::1',
+      'fdaa::3',
+      'ff02::1',
+    ]) {
+      await expect(assertPublicUrl(`http://[${host}]/`)).rejects.toBeInstanceOf(SsrfBlockedError);
+    }
+  });
+
   it('allows a literal public IP', async () => {
     await expect(assertPublicUrl('https://1.1.1.1/')).resolves.toBeUndefined();
+    for (const host of ['2606:4700:4700::1111', '2001:4860:4860::8888', '2a00:1450:4001::1']) {
+      await expect(assertPublicUrl(`https://[${host}]/`)).resolves.toBeUndefined();
+    }
   });
 
   it('rejects a hostname that resolves to a private address', async () => {
