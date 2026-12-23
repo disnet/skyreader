@@ -97,6 +97,15 @@ describe('assertPublicUrl', () => {
     );
   });
 
+  it('checks the IPv6 addresses a hostname resolves to', async () => {
+    __setDnsLookupForTests(async () => [{ address: '93.184.216.34' }, { address: 'fdaa::3' }]);
+    await expect(assertPublicUrl('https://mixed.example/')).rejects.toBeInstanceOf(
+      SsrfBlockedError
+    );
+    __setDnsLookupForTests(async () => [{ address: '2606:4700::1' }]);
+    await expect(assertPublicUrl('https://good.example/')).resolves.toBeUndefined();
+  });
+
   it('rejects when ANY resolved address is private (DNS rebinding-ish)', async () => {
     __setDnsLookupForTests(async () => [{ address: '93.184.216.34' }, { address: '127.0.0.1' }]);
     await expect(assertPublicUrl('https://mixed.example/')).rejects.toBeInstanceOf(

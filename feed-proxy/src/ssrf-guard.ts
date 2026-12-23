@@ -74,10 +74,11 @@ function isPrivateIPv4(ip: string): boolean {
   );
 }
 
-// Public IPv6 is allocated only from 2000::/3, so anything outside it is refused
-// (loopback, link-local, ULA incl. Fly 6PN fdaa::, multicast, and every form that
-// embeds an IPv4 address: mapped, compatible, NAT64), however it is spelled. 6to4
-// (2002::/16) is inside that range but embeds an IPv4 address too.
+// Public IPv6 is allocated only from 2000::/3, so anything outside it is refused:
+// loopback, link-local, ULA (incl. Fly 6PN fdaa::), multicast, and addresses that
+// embed an IPv4 one (mapped, compatible, NAT64), however they're spelled. 6to4
+// (2002::/16) is inside the range but embeds an IPv4 address too. An embedded
+// address is refused even when it's public: no real site needs one.
 function isPrivateIPv6(ip: string): boolean {
   const first = parseInt(ip.split(':')[0] || '0', 16);
   return (first & 0xe000) !== 0x2000 || first === 0x2002;
