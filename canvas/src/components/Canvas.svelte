@@ -7,6 +7,8 @@
   import { closedAt, enterPdf, exitPdf, pdfGrids, pdfSpace } from '../lib/pdf/pdf.svelte';
   import PresetPicker from './PresetPicker.svelte';
   import ColorPicker from './ColorPicker.svelte';
+  import KindMenu from './KindMenu.svelte';
+  import { kindMenu, toggleKindMenu } from '../lib/canvas/cardKinds.svelte';
   import { presetKind } from '../lib/canvas/presets.svelte';
   import Icon from './Icon.svelte';
   import ConnectionTypePicker from './ConnectionTypePicker.svelte';
@@ -121,6 +123,8 @@
         /** The node grabbed, or null when the selection box was. */
         clickedId: string | null;
         additive: boolean;
+        /** The press was on the card's kind label: a click opens its menu. */
+        onKind?: boolean;
         /** The press was on the text of the one selected note: a click (no drag) starts writing there. */
         textAt?: { x: number; y: number };
       }
@@ -264,6 +268,10 @@
       stopFlight();
       menu = null;
       insertAt = null;
+      if (kindMenu.current) {
+        kindMenu.current = null;
+        viewport.focus({ preventScroll: true });
+      }
       const r = viewport.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
         zoomAt(e.clientX - r.left, e.clientY - r.top, wheelZoomFactor(e));
@@ -409,7 +417,9 @@
       return;
     }
     if (e.button !== 0) return;
-    if (!whole && (e.target as HTMLElement).closest('a, button, textarea, input')) return;
+    // The kind label is a button the card can also be dragged by: a click on it opens its menu (onUp).
+    const onKind = !!(e.target as HTMLElement).closest('.kind-swap');
+    if (!whole && !onKind && (e.target as HTMLElement).closest('a, button, textarea, input')) return;
     e.stopPropagation();
     if (spaceDown || openSpace) {
       onBackgroundDown(e);
@@ -435,6 +445,7 @@
       moved: false,
       clickedId: n.id,
       additive,
+      onKind,
       textAt: onText ? { x: e.clientX, y: e.clientY } : undefined,
     };
     viewport.setPointerCapture(e.pointerId);
@@ -479,6 +490,8 @@
   let swallowClick = false;
   /** When click-to-connect last ended, so the double-click it may be part of doesn't add a note. */
   let connectEndedAt = 0;
+  /** When a card's kind label was last clicked: a double-click on it is just two of those. */
+  let kindClickedAt = 0;
 
   // Inside a PDF whose card goes (deleted, undone, another canvas opened): out, without flying anywhere.
   $effect(() => {
@@ -488,6 +501,13 @@
   // Connecting ends if its card goes: deleted, or another canvas opened.
   $effect(() => {
     if (gesture?.kind === 'connect' && !byId.has(gesture.from)) gesture = null;
+  });
+
+  // So does the menu of a card's kinds, handing the keys back.
+  $effect(() => {
+    if (!kindMenu.current || byId.has(kindMenu.current.id)) return;
+    kindMenu.current = null;
+    viewport?.focus({ preventScroll: true });
   });
 
   /**
@@ -663,6 +683,11 @@
     else if (g.kind === 'move' && g.moved) dropInto(g.ids, dropPoint(g.clickedId, { x: g.lastX, y: g.lastY }));
     else if (g.kind === 'move' && g.clickedId && g.additive === false) {
       board.selected = [g.clickedId];
+      if (g.onKind) {
+        kindClickedAt = performance.now();
+        if (e.type === 'pointerup') toggleKindMenu(g.clickedId);
+        return;
+      }
       // A click on a PDF's pages goes into it, as into a canvas card.
       if (pdfGrids.has(g.clickedId) && e.type === 'pointerup') void enterPdf(g.clickedId);
       if (g.textAt && e.type === 'pointerup') {
@@ -686,6 +711,7 @@
 
   function onDoubleClick(e: MouseEvent) {
     if (performance.now() - connectEndedAt < 500) return;
+    if (performance.now() - kindClickedAt < 500) return;
     // The second click of one on a card's name, which renames it instead.
     if (performance.now() - renamedAt < DOUBLE_PRESS_MS) return;
     const p = local(e);
@@ -1018,6 +1044,7 @@
     void board.rkey;
     linksFor = null;
     insertAt = null;
+    kindMenu.current = null;
   });
   // A canvas card's name sits above it, so its toolbar goes above that.
   const nameAbove = $derived(single?.content.$type === CANVAS_REF && !!canvasTitle(single.content.rkey));
@@ -1156,6 +1183,7 @@
       {@const frame = isFrame(n)}
       <div
         class="node color-{n.color ?? 'none'}"
+        data-id={n.id}
         class:frame
         class:note={n.content.$type === NOTE}
         class:selected={selected.has(n.id)}
@@ -1489,6 +1517,14 @@
     {/key}
   {/if}
 
+  {#if kindMenu.current && !(gesture?.kind === 'move' && gesture.moved)}
+    {@const at = kindMenu.current}
+    {@const n = byId.get(at.id)}
+    {#if n}
+      {#key at.id}<KindMenu node={n} {at} />{/key}
+    {/if}
+  {/if}
+
   {#if pdfSpace.current}
     {#key pdfSpace.current}<PdfSpace space={pdfSpace.current} />{/key}
   {/if}
@@ -1682,6 +1718,9 @@
     overflow: auto;
   }
   /* Until a card is the one selected, all of it is a handle: no text cursor, link pointer or text selection. */
+  .node:not(.live) .body :global(:is(.kind-swap, .kind-swap *)) {
+    cursor: pointer;
+  }
   .node:not(.live) .body :global(*:not(textarea, input)) {
     cursor: inherit;
     user-select: none;

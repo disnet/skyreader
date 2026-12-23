@@ -1,4 +1,6 @@
 <script lang="ts">
+  import KindSwap from './KindSwap.svelte';
+
   /** A card at its small preset: a picture, a title line, and maybe one line under it. */
   let {
     thumb,
@@ -36,10 +38,12 @@
     {/if}
     {#if sub}<div class="sub">{sub}</div>{/if}
   </div>
+  <KindSwap />
 </div>
 
 <style>
   .compact {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 9px;
