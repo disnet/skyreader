@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Starts an emulator on a CI runner and runs the instrumented tests on it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+image='system-images;android-35;google_apis;x86_64'
+sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+
+# The runner has KVM, but not for us until we say so.
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+  | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+sudo udevadm control --reload-rules
+sudo udevadm trigger --name-match=kvm
+
+yes | "$sdk/sdkmanager" --install "$image" emulator platform-tools >/dev/null || true
+echo no | "$sdk/avdmanager" create avd --force --name reader --package "$image" --device pixel_7
+
+"$ANDROID_HOME/emulator/emulator" -avd reader -no-window -no-audio -no-boot-anim \
+  -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
+emulator=$!
+trap 'kill $emulator 2>/dev/null || true' EXIT
+
+adb="$ANDROID_HOME/platform-tools/adb"
+timeout 300 "$adb" wait-for-device
+timeout 300 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 2; done"
+# Back is a swipe from the edge, as on a phone, rather than three buttons.
+"$adb" shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+"$adb" shell settings put secure show_ime_with_hard_keyboard 0
+
+"$adb" install -r app/build/outputs/apk/debug/app-debug.apk
+"$adb" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+status=0
+"$adb" shell am instrument -w app.skyreader.readertest.test/androidx.test.runner.AndroidJUnitRunner \
+  | tee instrument.log
+grep -q '^OK (' instrument.log || status=1
+"$adb" pull /sdcard/Android/data/app.skyreader.readertest/files/screenshots screenshots || true
+if [ $status != 0 ]; then "$adb" logcat -d | grep -E 'readertest|chromium|AndroidRuntime' | tail -100; fi
+exit $status

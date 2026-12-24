@@ -1,0 +1,126 @@
+package app.skyreader.readertest
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Point
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestName
+import org.junit.runner.RunWith
+
+/**
+ * The parts only the app can get wrong: real touches, the system's selection menu, and
+ * the swipe that goes back. The page itself is tested in mobile/tests.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReaderTest {
+    @get:Rule val name = TestName()
+
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Before
+    fun launch() {
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
+        find("Reader Test")
+    }
+
+    @After fun end() = snapshot("end")
+
+    private fun snapshot(label: String) {
+        val folder = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+        device.takeScreenshot(File(folder, "${name.methodName}-$label.png"))
+    }
+
+    private fun find(text: String): UiObject2 =
+        device.wait(Until.findObject(By.text(text)), 10_000).also { assertNotNull("\"$text\"", it) }
+
+    private fun part(tag: String): UiObject2 =
+        device.wait(Until.findObject(By.res(tag)), 10_000).also { assertNotNull("#$tag", it) }
+
+    private fun open(title: String) {
+        find(title).click()
+        waitForPage(1)
+    }
+
+    private fun waitForPage(number: Int) = assertTrue(
+        "page $number",
+        device.wait(Until.hasObject(By.textStartsWith("Page $number of ")), 15_000),
+    )
+
+    private fun at(x: Double, y: Double): Point {
+        val page = device.wait(Until.findObject(By.clazz("android.webkit.WebView")), 5_000).visibleBounds
+        return Point(page.left + (page.width() * x).toInt(), page.top + (page.height() * y).toInt())
+    }
+
+    private fun drag(from: Point, to: Point) = device.swipe(from.x, from.y, to.x, to.y, 15)
+
+    private fun longPress(point: Point) = device.swipe(point.x, point.y, point.x, point.y, 200)
+
+    @Test
+    fun highlightFromTheMenuAndWriteANote() {
+        open("Walking")
+        longPress(at(0.4, 0.45))
+        part("bar.highlight")
+        snapshot("selecting")
+        // Two say "Note": the bar's, and the one in the selection menu above it.
+        val notes = device.wait(Until.findObjects(By.text("Note")), 5_000)
+        val bar = part("bar.note").visibleBounds
+        val inMenu = notes.find { !bar.contains(it.visibleCenter.x, it.visibleCenter.y) }
+        assertNotNull("Note is in the selection menu", inMenu)
+        inMenu!!.click()
+
+        part("note").text = "A thought"
+        snapshot("note")
+        find("Save").click()
+        waitForPage(1)
+        find("Back").click()
+        find("A long article · 1 highlight")
+    }
+
+    @Test
+    fun highlightFromTheBar() {
+        open("Walking")
+        longPress(at(0.4, 0.45))
+        part("bar.highlight")
+        find("Sentence").click()
+        device.waitForIdle()
+        snapshot("sentence")
+        part("bar.highlight").click()
+        waitForPage(1)
+        // The passage under the finger is a highlight now.
+        at(0.4, 0.45).let { device.click(it.x, it.y) }
+        part("bar.editNote")
+    }
+
+    @Test
+    fun swipesTurnPagesAndTheEdgeGoesBack() {
+        open("Walden")
+        drag(at(0.8, 0.5), at(0.2, 0.5))
+        waitForPage(2)
+        drag(at(0.8, 0.5), at(0.2, 0.5))
+        waitForPage(3)
+        drag(at(0.2, 0.5), at(0.8, 0.5))
+        waitForPage(2)
+        drag(Point(0, at(0.5, 0.5).y), at(0.7, 0.5))
+        find("Reader Test")
+        // And it kept the place.
+        find("Walden").click()
+        waitForPage(2)
+    }
+}

@@ -1,0 +1,233 @@
+import { expect, test } from '@playwright/test';
+import { App, PAGES, SCROLL, WALDEN, WALKING } from './app';
+
+let app: App;
+test.beforeEach(async ({ page }) => {
+  app = await App.start(page);
+});
+test.afterEach(() => expect(app.errors).toEqual([]));
+
+for (const [name, settings] of [
+  ['scrolling', SCROLL],
+  ['pages', PAGES],
+] as const) {
+  test.describe(name, () => {
+    test('highlights a selection, and draws it again on reopening', async ({ page }) => {
+      await app.open(WALKING, settings);
+      const made = await app.highlight('absolute Freedom and Wildness');
+      expect(made.selector.exact).toBe('absolute Freedom and Wildness');
+      await expect(page.locator('mark')).toHaveText('absolute Freedom and Wildness');
+      expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
+      expect(app.last('selection')!.active).toBe(false);
+
+      await app.open(WALKING, settings, { highlights: [made] });
+      await expect(page.locator('mark')).toHaveText('absolute Freedom and Wildness');
+    });
+
+    test('a highlight is tapped, noted and removed', async ({ page }) => {
+      await app.open(WALKING, settings);
+      const made = await app.highlight('absolute Freedom and Wildness', true);
+      expect(app.last('highlightSaved')!.note).toBe(true);
+      await app.send({ type: 'setNote', id: made.id, note: 'The whole essay' });
+      await expect(page.locator('.note-marker')).toHaveCount(1);
+
+      await page.locator('mark').first().tap();
+      expect((await app.next('highlightTapped')).id).toBe(made.id);
+      await expect(page.locator('.handle.end')).toBeVisible();
+      // Tapping the text lets go of it.
+      await page.locator('#content h1').tap();
+      await expect.poll(() => app.last('highlightTapped')!.id).toBeNull();
+      await expect(page.locator('.handle.end')).toBeHidden();
+
+      const text = await page.locator('#content').textContent();
+      await app.send({ type: 'removeHighlight', id: made.id });
+      await expect(page.locator('mark, .note-marker')).toHaveCount(0);
+      expect(await page.locator('#content').textContent()).toBe(text);
+    });
+
+    test('dragging a handle moves the end of a highlight, to whole words', async ({ page }) => {
+      await app.open(WALKING, settings);
+      const made = await app.highlight('wish');
+      await page.locator('mark').tap();
+      const handle = (await page.locator('.handle.end').boundingBox())!;
+      await page.mouse.move(handle.x + 1, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + 60, handle.y + handle.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(() => app.all('highlightSaved').length).toBe(2);
+      const moved = app.last('highlightSaved')!.highlight;
+      expect(moved.id).toBe(made.id);
+      expect(moved.selector.exact).toMatch(/^wish to speak/);
+      await expect(page.locator('mark')).toHaveText(moved.selector.exact);
+
+      // Dragged off the side of the page, it stops at the end of its line.
+      const end = (await page.locator('.handle.end').boundingBox())!;
+      await page.mouse.move(end.x + 1, end.y + end.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(388, end.y + end.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(() => app.all('highlightSaved').length).toBe(3);
+      expect(app.last('highlightSaved')!.highlight.selector.exact.length).toBeLessThan(60);
+    });
+
+    test('a double tap highlights the paragraph, and another takes it off', async ({ page }) => {
+      await app.open(WALKING, settings);
+      const p = page.locator('#content p').first();
+      const doubleTap = async () => {
+        // Clear of the last pair, so its first tap can't complete one.
+        await page.waitForTimeout(350);
+        await p.tap({ position: { x: 60, y: 10 } });
+        await p.tap({ position: { x: 60, y: 10 } });
+      };
+      await doubleTap();
+      const saved = await app.next('highlightSaved');
+      expect(saved.highlight.selector.exact).toBe(await p.textContent());
+      await expect(page.locator('mark')).toHaveCount(1);
+      await doubleTap();
+      expect((await app.next('highlightRemoved')).id).toBe(saved.highlight.id);
+      await expect(page.locator('mark')).toHaveCount(0);
+    });
+
+    test('a selection grows to its sentence, and back from what was selected', async () => {
+      await app.open(WALKING, settings);
+      await app.select('Freedom');
+      await app.next('selection');
+      await app.send({ type: 'growSelection', unit: 'paragraph' });
+      await app.send({ type: 'growSelection', unit: 'sentence' });
+      const selected = await app.page.evaluate(() => getSelection()!.toString());
+      expect(selected).toMatch(/^I wish to speak a word/);
+      expect(selected).toMatch(/member of society\.$/);
+    });
+
+    test('keeps the place across type sizes and a reopening', async () => {
+      await app.open(WALKING, settings);
+      app.clear();
+      await app.send({ type: 'goTo', fraction: 0.5 });
+      const { place } = await app.next('place');
+      await expect.poll(() => app.last('place')!.place.paragraph).toBeGreaterThan(10);
+      await app.page.waitForTimeout(300);
+      const settled = app.last('place')!.place;
+      const words = await app.firstWords();
+      expect(place.total).toBe(settled.total);
+
+      await app.send({ type: 'settings', settings: { ...settings, fontSize: 26 } });
+      await app.page.waitForTimeout(300);
+      await app.send({ type: 'settings', settings });
+      await app.page.waitForTimeout(300);
+      expect(await app.firstWords()).toBe(words);
+
+      await app.open(WALKING, settings, { place: settled });
+      expect(await app.firstWords()).toBe(words);
+    });
+  });
+}
+
+test('a swipe turns the page; a short, vertical or interrupted one does not', async () => {
+  await app.open(WALKING, PAGES);
+  expect(app.last('place')!.page).toBe(1);
+  await app.swipe(-200);
+  await expect.poll(() => app.last('place')!.page).toBe(2);
+  await app.page.waitForTimeout(400);
+  const words = await app.firstWords();
+  await app.swipe(200, 0, 'touchcancel');
+  await app.swipe(20, 200);
+  await app.page.waitForTimeout(400);
+  expect(app.last('place')!.page).toBe(2);
+  expect(await app.firstWords()).toBe(words);
+  await app.swipe(200);
+  await expect.poll(() => app.last('place')!.page).toBe(1);
+});
+
+test('a selection carries on over a page turn', async ({ page }) => {
+  await app.open(WALKING, PAGES);
+  await app.select('absolute Freedom');
+  await app.next('selection');
+  // Drag the end to the page's right edge and leave it there.
+  await page.evaluate(() => {
+    // The lowest line that reaches the edge (the right side is ragged).
+    for (let y = innerHeight - 40; y > 0; y -= 10) {
+      const range = document.caretRangeFromPoint(innerWidth - 24, y)!;
+      if (range.getBoundingClientRect().right < innerWidth - 40) continue;
+      getSelection()!.extend(range.startContainer, range.startOffset);
+      return;
+    }
+  });
+  await expect.poll(() => app.last('place')!.page).toBe(2);
+  await page.waitForTimeout(400);
+  expect(app.last('place')!.page).toBe(2);
+  await app.send({ type: 'highlightSelection', note: false });
+  const { highlight } = await app.next('highlightSaved');
+  expect(highlight.selector.exact.length).toBeGreaterThan(200);
+});
+
+test('switching between scrolling and pages keeps the place', async () => {
+  await app.open(WALKING, SCROLL);
+  await app.send({ type: 'goTo', fraction: 0.4 });
+  await expect.poll(() => app.last('place')!.place.paragraph).toBeGreaterThan(10);
+  const before = app.last('place')!.place;
+  app.clear();
+  await app.send({ type: 'settings', settings: PAGES });
+  await expect.poll(() => app.last('place')?.pages).toBeGreaterThan(10);
+  await app.page.waitForTimeout(300);
+  const seen = await app.page.evaluate(() => {
+    const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2)!;
+    return Array.from(document.querySelectorAll('p,h1,h2')).indexOf(el.closest('p,h1,h2')!);
+  });
+  expect(Math.abs(seen - before.paragraph)).toBeLessThanOrEqual(3);
+});
+
+test('overlapping highlights all come back', async ({ page }) => {
+  await app.open(WALKING, SCROLL);
+  const outer = await app.highlight('a word for Nature, for absolute Freedom and Wildness');
+  const html = await page.locator('#content').textContent();
+  const inner = {
+    ...outer,
+    id: 'inner',
+    selector: { type: 'TextQuoteSelector' as const, exact: 'for absolute Freedom' },
+  };
+  await app.open(WALKING, SCROLL, { highlights: [outer, inner] });
+  await expect(page.locator('mark[data-highlight-id="inner"]')).toHaveText('for absolute Freedom');
+  expect(await page.locator('#content').textContent()).toBe(html);
+});
+
+test('nothing in an article runs or navigates the page', async ({ page }) => {
+  await app.open(
+    `<p>Some text to read <a href="https://example.com/x">out</a> and <a href="javascript:window.ran=1">js</a></p>
+     <img src="data:," onerror="window.ran = 1"><p style="position:fixed">styled</p>
+     <iframe src="https://example.com/frame"></iframe>`,
+    SCROLL
+  );
+  await page.locator('a').first().tap();
+  expect((await app.next('linkTapped')).url).toBe('https://example.com/x');
+  await page.locator('a').nth(1).tap();
+  await page.waitForTimeout(100);
+  expect(app.all('linkTapped')).toHaveLength(1);
+  expect(await page.evaluate(() => (window as any).ran)).toBeUndefined();
+  expect(page.url()).toBe('https://reader.test/');
+  await expect(page.locator('p').nth(1)).toHaveCSS('position', 'static');
+});
+
+test('a whole book opens at a place deep in it, and every page has its text', async () => {
+  await app.open(WALDEN, PAGES);
+  const { pages } = app.last('place')!;
+  expect(pages).toBeGreaterThan(400);
+  // Chrome once painted nothing past the first few thousand pixels of a long flow.
+  for (const fraction of [0.33, 0.66, 0.95]) {
+    await app.send({ type: 'goTo', fraction });
+    await expect.poll(() => app.last('place')!.fraction).toBeCloseTo(fraction, 1);
+    expect((await app.firstWords()).length).toBeGreaterThan(20);
+  }
+  const at = app.last('place')!;
+  const words = await app.firstWords();
+  await app.open(WALDEN, PAGES, { place: at.place });
+  expect(app.last('place')!.page).toBe(at.page);
+  expect(await app.firstWords()).toBe(words);
+});
+
+test('a contents entry goes to its chapter', async ({ page }) => {
+  await app.open(WALDEN, PAGES);
+  await page.evaluate(() => document.querySelector<HTMLElement>('a[href="#chap05"]')!.click());
+  await expect.poll(() => app.last('place')!.page).toBeGreaterThan(50);
+  await page.waitForTimeout(400);
+  await expect(page.locator('h2', { hasText: 'Sounds' })).toBeInViewport();
+});

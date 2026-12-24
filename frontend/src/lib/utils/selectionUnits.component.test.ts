@@ -157,6 +157,13 @@ describe('expandRange at the edges of a block', () => {
     expect(expandRange(rangeOf(el, 'see', 1, 1), 'word', el)!.toString()).toBe('see');
   });
 
+  it('reads a line break in the source as a space, not the end of a sentence', () => {
+    const el = article('<p>I wish to speak a word\nfor Nature. Then more.</p>');
+    expect(expandRange(rangeOf(el, 'speak'), 'sentence', el)!.toString()).toBe(
+      'I wish to speak a word\nfor Nature.'
+    );
+  });
+
   it('pulls ends parked between blocks onto paragraph text, not the article', () => {
     const el = article(
       '<p>Zero para.</p>\n<p>Alpha one. Alpha two.</p>\n<p>Beta one.</p>\n<p>Last.</p>'

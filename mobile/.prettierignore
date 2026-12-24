@@ -1,0 +1,6 @@
+dist/
+content/
+ios/
+android/
+test-results/
+playwright-report/
