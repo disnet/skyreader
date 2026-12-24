@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Structure
 
-This is a monorepo with 9 packages:
+This is a monorepo with 10 packages:
 
 - `backend/` - Cloudflare Workers API
 - `frontend/` - SvelteKit PWA
@@ -14,14 +14,17 @@ This is a monorepo with 9 packages:
 - `canvas/` - Skyreader Canvas, a visual canvas for thinking at `canvas.skyreader.app` (Svelte + Vite, Cloudflare Pages; a browser-only atproto client, no backend). Came over from its own repo, epsilon
 - `linkblog-site/` - Standalone SvelteKit app rendering public linkblogs at `linkblogs.skyreader.app` (Cloudflare Pages)
 - `extension/` - Chrome + Firefox extension for one-click saves with live-DOM article extraction (Manifest V3)
+- `mobile/` - The native phone apps' beginnings: a framework-free reader page and two bare apps (SwiftUI, Kotlin) that show it
 - `docs-site/` - User-facing docs at `docs.skyreader.app` (Astro Starlight; Cloudflare Pages)
 
 Each package has its own CLAUDE.md with detailed guidance.
 
 `shared/reader/` isn't a package: plain TypeScript (no framework, no dependencies) that the
-frontend and `canvas/` both import by relative path, so the two read alike: quote selectors
-(`textSelector.ts`, how a highlight finds its passage) and the reading fonts (`fonts.ts`). Each
-app's Vite config allows the folder, and the frontend and canvas workflows run on changes to it.
+frontend, `canvas/` and `mobile/` import by relative path, so they read alike: quote selectors
+(`textSelector.ts`, how a highlight finds its passage), the reading fonts (`fonts.ts`), and, for
+the frontend and `mobile/`, page turning (`paginator.ts`) and growing a selection
+(`selectionUnits.ts`). Each app's Vite config allows the folder, and the frontend, canvas and
+mobile workflows run on changes to it.
 
 The Obsidian plugin lives in its own repository, [disnet/skyreader-obsidian](https://github.com/disnet/skyreader-obsidian),
 since Obsidian installs plugins from a repository whose root holds `manifest.json`. It pulls

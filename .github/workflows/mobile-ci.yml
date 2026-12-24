@@ -1,0 +1,131 @@
+name: Mobile CI
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['mobile/**', 'shared/**', '.github/workflows/mobile-ci.yml']
+  merge_group:
+
+concurrency:
+  group: mobile-ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  page:
+    name: Reader page
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm test
+
+  ios:
+    name: iPhone app
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Generate the Xcode project
+        working-directory: mobile/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build, and drive the app on a simulator
+        working-directory: mobile/ios
+        run: |
+          # The newest Xcode here: iOS 26 has a swipe the app has to keep out of the way.
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+          device=$(xcrun simctl list devices available --json \
+            | jq -r '[.devices | to_entries | sort_by(.key | split("iOS-")[1] // "0" | split("-") | map(tonumber? // 0)) | reverse[] | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test \
+            -project SkyreaderReaderTest.xcodeproj \
+            -scheme ReaderTest \
+            -destination "id=$device" \
+            -derivedDataPath DerivedData \
+            -resultBundlePath Results.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Export screenshots
+        if: always()
+        working-directory: mobile/ios
+        run: xcrun xcresulttool export attachments --path Results.xcresult --output-path screenshots || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iphone-screenshots
+          path: mobile/ios/screenshots
+          if-no-files-found: ignore
+
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Build
+        working-directory: mobile/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
+
+      - name: Upload the app
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: reader-test-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Drive the app on an emulator
+        working-directory: mobile/android
+        run: scripts/test-on-emulator.sh
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-screenshots
+          path: mobile/android/screenshots
+          if-no-files-found: ignore

@@ -1,0 +1,19 @@
+{
+  "name": "skyreader-mobile",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc && prettier --check .",
+    "format": "prettier --write .",
+    "test": "npm run build && playwright test",
+    "ios": "npm run build && cd ios && xcodegen generate && open SkyreaderReaderTest.xcodeproj"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
+  }
+}

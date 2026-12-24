@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light or dark here is what the reader page's `prefers-color-scheme` follows. -->
+    <style name="Theme.ReaderTest" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

@@ -1,0 +1,4 @@
+CODE_SIGN_STYLE = Automatic
+// To run on a phone, either pick your team in Xcode (Signing & Capabilities), or keep it
+// across regenerating the project in Local.xcconfig: DEVELOPMENT_TEAM = ABCDE12345
+#include? "Local.xcconfig"
