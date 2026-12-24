@@ -810,6 +810,13 @@ describe('GET /api/channels/:uuid/items', () => {
     const page2 = (await second.json()) as ItemsBody;
     expect(page2.items.map((i) => [i.itemKey, i.read])).toEqual([[older, true]]);
     expect(page2.nextCursor).toBeNull();
+
+    // A read mark counts whichever type it's filed under.
+    await env.DB.prepare("UPDATE item_labels_cache SET item_type = 'document' WHERE user_did = ?")
+      .bind(user.did)
+      .run();
+    const refiled = await call(user, `/api/channels/${uuid}/items`);
+    expect(((await refiled.json()) as ItemsBody).unread).toBe(1);
   });
 
   it('is hidden while the switch is off and gated on the plan', async () => {

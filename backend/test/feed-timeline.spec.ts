@@ -122,6 +122,7 @@ async function timeline(params: Record<string, string> = {}) {
     readCursor: number;
     coldStart: boolean;
     feeds?: Record<string, { title?: string }>;
+    unreadCounts?: Record<string, number>;
     healthRev?: string;
     feedHealth?: Record<
       string,
@@ -838,8 +839,9 @@ describe('feed timeline (D1 ingest + serve)', () => {
         .bind(TEST_DID, uri)
         .run();
 
-      const body = await timeline();
+      const body = await timeline({ include_counts: '1' });
       expect(body.items.map((i) => [i.guid, i.read])).toEqual([[uri, true]]);
+      expect(body.unreadCounts?.[FEED_A]).toBe(0);
     });
 
     it('excludes parked, unsubscribed and atproto sources', async () => {

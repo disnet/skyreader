@@ -504,7 +504,7 @@ describe('MCP server', () => {
     const b1 = await feedItem(blog, `b1-${user.did}`, 1_000, {
       summary: `<p>${'Long summary words. '.repeat(40)}</p>`,
     });
-    await feedItem(blog, `b2-${user.did}`, 3_000, { content: '<p>Read already</p>' });
+    const b2 = await feedItem(blog, `b2-${user.did}`, 3_000, { content: '<p>Read already</p>' });
     await markRead(user, `b2-${user.did}`);
     const n1 = await feedItem(news, `n1-${user.did}`, 2_000, {
       content: `<p>${'word '.repeat(ARTICLE_TEXT_CHARS / 5 + 50)}</p>`,
@@ -575,6 +575,13 @@ describe('MCP server', () => {
     expect(summary.structuredContent.note).toContain('only the opening');
     // Reading doesn't mark it read.
     expect((await tool(accessToken, 'list_unread', {})).structuredContent.total).toBe(3);
+    // A read mark counts whichever type it's filed under.
+    await env.DB.prepare("UPDATE item_labels_cache SET item_type = 'document' WHERE user_did = ?")
+      .bind(user.did)
+      .run();
+    expect((await tool(accessToken, 'list_unread', {})).structuredContent.total).toBe(3);
+    const readItem = await tool(accessToken, 'get_feed_item', { itemId: b2 });
+    expect(readItem.structuredContent.read).toBe(true);
 
     // Another reader's feed is out of reach, by list or by id.
     const notYours = await tool(accessToken, 'get_feed_item', { itemId: secret });
