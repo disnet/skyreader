@@ -15,6 +15,7 @@ import { otherVersions, versionLabel } from '$lib/utils/paperVersions';
 import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
 import { urlKey } from '$lib/utils/urlKey';
 import { syncQueue, SAVED_DELETE_BATCH, type SavedPayload } from '$lib/services/sync-queue';
+import { auth } from './auth.svelte';
 import { syncStore } from './sync.svelte';
 import { extractArticle } from '$lib/services/extract';
 import { loadStoredBody } from '$lib/services/itemBody';
@@ -606,24 +607,42 @@ function createSavesStore() {
     savedSearchStore.invalidate();
   }
 
+  // SHA-256 of the sorted rkeys, as the server's digestRkeys computes it.
+  async function digestRkeys(rkeys: string[]): Promise<string> {
+    const bytes = new TextEncoder().encode([...rkeys].sort().join(','));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
   // Let go of saves deleted on another device: the list and its updates only
   // carry rows that exist, so nothing else tells this device. `cached` is what
   // it held when the load began. A row with no `uri` stays, since the server
   // hasn't confirmed it: still being saved (here or in another tab), or queued.
-  async function dropDeletedElsewhere(cached: SavedItem[]): Promise<void> {
-    const { rkeys } = await api.getSavedRkeys();
-    const onServer = new Set(rkeys);
-    const gone = new Map(
-      cached.filter((c) => c.uri !== '' && !onServer.has(c.rkey)).map((c) => [c.rkey, c])
+  async function dropDeletedElsewhere(cached: SavedItem[], serverDigest: string): Promise<void> {
+    const listed = articles.map((a) => a.rkey);
+    const onServer = new Set(
+      (await digestRkeys(listed)) === serverDigest ? listed : (await api.getSavedRkeys()).rkeys
     );
-    if (gone.size === 0) return;
-    articles = articles.filter((a) => !gone.has(a.rkey));
-    rebuildMaps();
-    for (const [rkey, item] of gone) {
-      contentCache.delete(rkey);
-      savedSearchStore.remove(rkey, item.itemGuid);
+    // A row the server turns out to have is confirmed, so a later delete can
+    // reach it (queued saves used to land without their uri being noted here).
+    const did = auth.user?.did;
+    for (const c of cached) {
+      if (c.uri === '' && did && onServer.has(c.rkey)) {
+        await safeUpdate(db.saved, c.rkey, {
+          uri: `at://${did}/app.skyreader.feed.saved/${c.rkey}`,
+        });
+      }
     }
-    await db.saved.bulkDelete([...gone.keys()]);
+    const gone = cached.filter((c) => c.uri !== '' && !onServer.has(c.rkey));
+    if (gone.length === 0) return;
+    const goneKeys = new Set(gone.map((c) => c.rkey));
+    articles = articles.filter((a) => !goneKeys.has(a.rkey));
+    rebuildMaps();
+    for (const { rkey, itemGuid } of gone) {
+      contentCache.delete(rkey);
+      savedSearchStore.remove(rkey, itemGuid);
+    }
+    await db.saved.bulkDelete([...goneKeys]);
   }
 
   // Read the IndexedDB cache into the list: what startup shows before the
@@ -878,9 +897,9 @@ function createSavesStore() {
       } catch (err) {
         console.warn('Failed to fetch saved updates:', err);
       }
-      if (!firstLoad && first.total != null && first.total !== articles.length) {
+      if (!firstLoad && first.rkeysDigest) {
         try {
-          await dropDeletedElsewhere(cached);
+          await dropDeletedElsewhere(cached, first.rkeysDigest);
         } catch (err) {
           console.warn('Failed to check for saves deleted elsewhere:', err);
         }

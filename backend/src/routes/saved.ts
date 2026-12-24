@@ -1355,17 +1355,14 @@ export async function handleGetSaved(
     const last = result.results[result.results.length - 1];
     const cursor = result.results.length === limit && last ? `${last.saved_at}.${last.id}` : null;
 
-    // How many saves there are, on the first page: a client holding a different
-    // number has one deleted elsewhere, and asks GET /api/saved/rkeys which.
-    // Never sent for a backed list, whose rows aren't its membership.
-    const total =
-      cursorSavedAt === null
-        ? await env.DB.prepare('SELECT COUNT(*) AS n FROM saved_articles WHERE user_did = ?')
-            .bind(session.did)
-            .first<number>('n')
-        : undefined;
+    // Which saves there are, as a digest on the first page: a client holding a
+    // different set has one deleted elsewhere, and asks GET /api/saved/rkeys
+    // which are left. Never sent for a backed list, whose rows aren't its
+    // membership.
+    const rkeysDigest =
+      cursorSavedAt === null ? await digestRkeys(await savedRkeys(env, session.did)) : undefined;
 
-    return new Response(JSON.stringify({ articles, cursor, full: false, total }), {
+    return new Response(JSON.stringify({ articles, cursor, full: false, rkeysDigest }), {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
@@ -1433,9 +1430,23 @@ export async function handleGetSavedDois(request: Request, env: Env): Promise<Re
   });
 }
 
+async function savedRkeys(env: Env, did: string): Promise<string[]> {
+  const { results } = await env.DB.prepare('SELECT rkey FROM saved_articles WHERE user_did = ?')
+    .bind(did)
+    .all<{ rkey: string }>();
+  return results.map((r) => r.rkey);
+}
+
+/** SHA-256 of the sorted rkeys. The frontend's saves store computes the same. */
+async function digestRkeys(rkeys: string[]): Promise<string> {
+  const bytes = new TextEncoder().encode([...rkeys].sort().join(','));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // GET /api/saved/rkeys — every save's rkey. The list and its updates only carry
 // rows that exist, so this is how a device finds which of its saves were deleted
-// elsewhere. Asked for only when the list's `total` doesn't match the device's.
+// elsewhere. Asked for only when the list's `rkeysDigest` isn't the device's.
 export async function handleGetSavedRkeys(
   request: Request,
   env: Env,
@@ -1444,10 +1455,7 @@ export async function handleGetSavedRkeys(
   if (request.method !== 'GET') {
     return Response.json({ error: 'Method not allowed' }, { status: 405 });
   }
-  const { results } = await env.DB.prepare('SELECT rkey FROM saved_articles WHERE user_did = ?')
-    .bind(session.did)
-    .all<{ rkey: string }>();
-  return Response.json({ rkeys: results.map((r) => r.rkey) });
+  return Response.json({ rkeys: await savedRkeys(env, session.did) });
 }
 
 /**

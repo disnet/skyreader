@@ -2869,9 +2869,9 @@ class ApiClient {
     // True when the response is a full snapshot that must replace the cache
     // wholesale (external-backed saves) rather than being merged incrementally.
     full: boolean;
-    // First page of a list that isn't external-backed: how many saves the server
-    // holds. A mismatch means some were deleted elsewhere (see getSavedRkeys).
-    total?: number;
+    // First page of a list that isn't external-backed: a digest of every save's
+    // rkey. A mismatch can mean some were deleted elsewhere (see getSavedRkeys).
+    rkeysDigest?: string;
     // External-backed only: digest of the snapshot's serialized articles. Echo
     // it back as `sinceDigest`; a matching snapshot answers `unchanged: true`
     // with no articles instead of re-shipping the whole (large) list.

@@ -7,6 +7,7 @@
 // load() asks GET /api/saved/updates for rows changed since its high-water mark
 // and re-hydrates the ones whose local updatedAt is out of date.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import type { SavedItem } from '$lib/types';
 
 const savedRows = new Map<string, SavedItem>();
@@ -78,7 +79,9 @@ vi.mock('$lib/services/extract', () => ({ extractArticle: vi.fn() }));
 vi.mock('./savedSearch.svelte', () => ({
   savedSearchStore: { invalidate: vi.fn(), upsert: vi.fn(), remove: vi.fn() },
 }));
-vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true } }));
+vi.mock('./auth.svelte', () => ({
+  auth: { isAuthenticated: true, user: { did: 'did:plc:me' } },
+}));
 vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: true } }));
 
 const { savesStore } = await import('./saves.svelte');
@@ -318,8 +321,17 @@ describe('saves deleted on another device', () => {
   const kept = save('kept', '2026-05-02T00:00:00Z');
   const deleted = save('deleted', '2026-05-01T00:00:00Z');
 
-  function serve(total: number | undefined, rkeys: string[]) {
-    api.getSaved.mockResolvedValue({ full: false, cursor: null, articles: [meta(kept)], total });
+  /** The server holds exactly `rkeys`. */
+  function serve(rkeys: string[]) {
+    const rkeysDigest = createHash('sha256')
+      .update([...rkeys].sort().join(','))
+      .digest('hex');
+    api.getSaved.mockResolvedValue({
+      full: false,
+      cursor: null,
+      articles: [meta(kept)],
+      rkeysDigest,
+    });
     api.getSavedRkeys.mockResolvedValue({ rkeys });
   }
 
@@ -335,17 +347,24 @@ describe('saves deleted on another device', () => {
   });
 
   it('drops them from the list and the cache', async () => {
-    serve(1, ['kept']);
+    serve(['kept']);
     await savesStore.load();
 
     expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept']);
     expect([...savedRows.keys()]).toEqual(['kept']);
   });
 
-  it('asks for no rkeys while the counts agree, or when the server sends no count', async () => {
-    serve(2, []);
+  it('drops one even when this device lacks another, so the counts match', async () => {
+    serve(['kept', 'never-listed-here']);
     await savesStore.load();
-    serve(undefined, []);
+
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept']);
+  });
+
+  it('asks for no rkeys while the lists agree, or when the server sends no digest', async () => {
+    serve(['kept', 'deleted']);
+    await savesStore.load();
+    api.getSaved.mockResolvedValue({ full: false, cursor: null, articles: [meta(kept)] });
     await savesStore.load();
 
     expect(api.getSavedRkeys).not.toHaveBeenCalled();
@@ -354,15 +373,26 @@ describe('saves deleted on another device', () => {
 
   it('keeps a save the server has not confirmed yet', async () => {
     savedRows.set('unsent', save('unsent', '2026-05-03T00:00:00Z', { uri: '' }));
-    serve(1, ['kept']);
+    serve(['kept']);
     await savesStore.load();
 
     expect(savesStore.articles.map((a) => a.rkey)).toEqual(['unsent', 'kept']);
     expect(savedRows.has('unsent')).toBe(true);
   });
 
+  it('drops a save that synced without its uri noted, once it is deleted', async () => {
+    savedRows.set('deleted', { ...deleted, uri: '' });
+    serve(['kept', 'deleted']);
+    await savesStore.load();
+    expect(savedRows.get('deleted')?.uri).toBe('at://did:plc:me/app.skyreader.feed.saved/deleted');
+
+    serve(['kept']);
+    await savesStore.load();
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept']);
+  });
+
   it('keeps everything when the rkeys cannot be fetched', async () => {
-    serve(1, []);
+    serve([]);
     api.getSavedRkeys.mockRejectedValue(new Error('offline'));
     await savesStore.load();
 
@@ -371,14 +401,14 @@ describe('saves deleted on another device', () => {
   });
 
   it('brings one back when it is restored', async () => {
-    serve(1, ['kept']);
+    serve(['kept']);
     await savesStore.load();
     api.getSavedUpdates.mockResolvedValue({
       articles: [meta({ ...deleted, updatedAt: EDITED_AT })],
       next: 2,
       more: false,
     });
-    serve(2, ['kept', 'deleted']);
+    serve(['kept', 'deleted']);
     await savesStore.load();
 
     expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'deleted']);

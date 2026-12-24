@@ -1,15 +1,18 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import worker from '../src/index';
 import { GRANULAR_SCOPES } from '../src/config/scopes';
 
-// How a device learns a save was deleted elsewhere: the list's `total` stops
-// matching what it holds, and GET /api/saved/rkeys says which are left.
+// How a device learns a save was deleted elsewhere: the list's `rkeysDigest`
+// stops matching what it holds, and GET /api/saved/rkeys says which are left.
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const DID = 'did:plc:savedrkeys';
 const OTHER = 'did:plc:savedrkeysother';
 const SESSION = 'sess-saved-rkeys';
+
+const digest = (...rkeys: string[]) => createHash('sha256').update(rkeys.join(',')).digest('hex');
 
 async function call(method: string, path: string, cookie = `session_id=${SESSION}`) {
   const ctx = createExecutionContext();
@@ -59,28 +62,28 @@ describe('finding saves deleted elsewhere', () => {
     await addSave(OTHER, 'ccccccccccccc', 3000);
   });
 
-  it('counts and lists only the reader’s own saves, and follows a delete', async () => {
-    expect((await call('GET', '/api/saved')).body.total).toBe(2);
+  it('covers only the reader’s own saves, and follows a delete', async () => {
+    expect((await call('GET', '/api/saved')).body.rkeysDigest).toBe(
+      digest('aaaaaaaaaaaaa', 'bbbbbbbbbbbbb')
+    );
     expect((await call('DELETE', '/api/saved/aaaaaaaaaaaaa')).status).toBe(200);
-    expect((await call('GET', '/api/saved')).body.total).toBe(1);
+    expect((await call('GET', '/api/saved')).body.rkeysDigest).toBe(digest('bbbbbbbbbbbbb'));
     expect((await call('GET', '/api/saved/rkeys')).body).toEqual({ rkeys: ['bbbbbbbbbbbbb'] });
   });
 
-  it('counts the whole list on the first page, and not on later ones', async () => {
+  it('covers the whole list on the first page, and not on later ones', async () => {
     const first = (await call('GET', '/api/saved?limit=1')).body;
-    expect(first.total).toBe(2);
+    expect(first.rkeysDigest).toBe(digest('aaaaaaaaaaaaa', 'bbbbbbbbbbbbb'));
     const next = (await call('GET', `/api/saved?limit=1&cursor=${first.cursor}`)).body;
     expect(next.articles).toHaveLength(1);
-    expect(next.total).toBeUndefined();
+    expect(next.rkeysDigest).toBeUndefined();
   });
 
-  it('sends no count for a backed list', async () => {
-    await env.DB.prepare(
-      `INSERT INTO user_settings (user_did, backing) VALUES (?, ?)`
-    )
+  it('sends no digest for a backed list', async () => {
+    await env.DB.prepare(`INSERT INTO user_settings (user_did, backing) VALUES (?, ?)`)
       .bind(DID, 'semble:at://did:plc:savedrkeys/network.cosmik.collection/abc')
       .run();
-    expect((await call('GET', '/api/saved')).body.total).toBeUndefined();
+    expect((await call('GET', '/api/saved')).body.rkeysDigest).toBeUndefined();
   });
 
   it('needs a session', async () => {

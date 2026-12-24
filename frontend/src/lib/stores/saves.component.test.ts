@@ -38,6 +38,7 @@ function whereEquals(rows: () => Record<string, unknown>[], field: string, val: 
   };
 }
 
+vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true, user: null } }));
 vi.mock('$lib/services/db', () => ({
   getMetadata: async () => null,
   setMetadata: async () => {},
