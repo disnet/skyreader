@@ -26,7 +26,7 @@
   /** Cards on this canvas with attached notes, and whether any of those are folded away. */
   const withNotes = $derived((board.canvas?.nodes ?? []).filter((n) => openNotes(n).length));
   const anyFolded = $derived(withNotes.some((n) => !n.notesOpen));
-  /** A profile picture that didn't load: fall back to the ε mark. */
+  /** A profile picture that didn't load: fall back to Canvas's icon. */
   let failedAvatar = $state<string | null>(null);
   const avatar = $derived(me?.avatar && me.avatar !== failedAvatar ? me.avatar : null);
   const onAvatarError = () => (failedAvatar = me?.avatar ?? null);
@@ -196,7 +196,7 @@
   <button class="logo" class:has-avatar={avatar} aria-label="Canvases" title="Canvases" onclick={() => toggle('canvases')} aria-expanded={open === 'canvases'}>
     {#if avatar}
       <img src={avatar} alt="" draggable="false" onerror={onAvatarError} />
-    {:else}ε{/if}
+    {:else}<img src="/icons/icon-512.svg" alt="" draggable="false" />{/if}
   </button>
   {#each board.trail as crumb, i (crumb.rkey)}
     <button class="crumb" title="Back to {crumb.name}" onclick={() => climb(i)}>{crumb.name}</button>
@@ -408,25 +408,19 @@
   .logo {
     width: 34px;
     height: 34px;
+    padding: 0;
     border: 0;
     border-radius: 8px;
-    background: var(--accent);
-    color: white;
-    font-size: 19px;
-    font-weight: 600;
+    background: none;
+    overflow: hidden;
     cursor: pointer;
     flex: none;
   }
-  .logo:hover {
-    background: var(--accent-ink);
-  }
   .logo.has-avatar {
-    padding: 0;
-    overflow: hidden;
     border-radius: 50%;
     background: var(--line, #ddd);
   }
-  .logo.has-avatar:hover {
+  .logo:hover {
     box-shadow: 0 0 0 2px var(--accent);
   }
   .logo img {

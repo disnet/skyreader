@@ -22,9 +22,14 @@
 
   let loadError = $state<string | null>(null);
 
+  function reconnect() {
+    if (auth.current.status === 'unreachable') void initAuth();
+  }
+
   onMount(() => {
     takeLinkFromAddress();
-    void initAuth();
+    if (navigator.onLine) void initAuth();
+    else auth.current = { status: 'unreachable' };
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (board.status === 'dirty' || board.status === 'saving') {
         void flushSave();
@@ -99,9 +104,21 @@
   let sharedError = $state<string | null>(null);
 </script>
 
-<svelte:window onkeydown={onShortcut} />
+<svelte:window onkeydown={onShortcut} ononline={reconnect} />
 
-{#if auth.current.status === 'loading'}
+{#if auth.current.status === 'unreachable'}
+  <div class="center">
+    <div class="offline" role="status">
+      <img src="/icons/icon-512.svg" alt="" width="56" height="56" />
+      <strong>No connection</strong>
+      <span class="muted">Canvas couldn’t reach your account. It tries again when you’re back online.</span>
+      <span>
+        <button class="icon-btn" onclick={reconnect}>Try again</button>
+        <button class="icon-btn" onclick={() => (auth.current = { status: 'signedOut' })}>Use another account</button>
+      </span>
+    </div>
+  </div>
+{:else if auth.current.status === 'loading'}
   <div class="center muted">Loading…</div>
 {:else if auth.current.status === 'signedOut'}
   <Login />
@@ -151,6 +168,13 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .offline {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 24px;
+    text-align: center;
   }
   .error {
     color: var(--danger);

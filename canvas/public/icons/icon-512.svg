@@ -1,51 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Skyreader's icon (frontend/static/icons/icon-512.svg) with its outer wave turned into a
+       connection between two cards. The PNGs beside this are drawn from it by scripts/icons.mjs. -->
   <defs>
-    <!-- Sky gradient background -->
-    <linearGradient id="skyGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#87CEEB"/>
-      <stop offset="50%" stop-color="#4A9FD4"/>
-      <stop offset="100%" stop-color="#1E6FA8"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#87CEEB"/>
+      <stop offset="0.5" stop-color="#4A9FD4"/>
+      <stop offset="1" stop-color="#1E6FA8"/>
     </linearGradient>
-
-    <!-- Lighter gradient for RSS waves -->
-    <linearGradient id="waveGradient" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#E8F4FC"/>
-      <stop offset="100%" stop-color="#FFFFFF"/>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="88" y1="424" x2="428" y2="84">
+      <stop offset="0" stop-color="#E8F4FC"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
     </linearGradient>
-
   </defs>
-
-  <!-- Background rounded square (for app icon) -->
-  <rect x="0" y="0" width="512" height="512" rx="80" fill="url(#skyGradient)"/>
-
-  <!-- RSS Symbol - scaled for 512px -->
-  <!-- RSS dot (origin point) -->
-  <circle cx="128" cy="384" r="40" fill="url(#waveGradient)"/>
-
-  <!-- First RSS arc (innermost) -->
-  <path
-    d="M 128 288 A 96 96 0 0 1 224 384"
-    fill="none"
-    stroke="url(#waveGradient)"
-    stroke-width="32"
-    stroke-linecap="round"
-  />
-
-  <!-- Second RSS arc (middle) -->
-  <path
-    d="M 128 192 A 192 192 0 0 1 320 384"
-    fill="none"
-    stroke="url(#waveGradient)"
-    stroke-width="32"
-    stroke-linecap="round"
-  />
-
-  <!-- Third RSS arc (outermost) - reaching toward the sky -->
-  <path
-    d="M 128 100 A 284 284 0 0 1 412 384"
-    fill="none"
-    stroke="url(#waveGradient)"
-    stroke-width="32"
-    stroke-linecap="round"
-  />
+  <rect id="ground" width="512" height="512" rx="80" fill="url(#sky)"/>
+  <g id="mark" fill="url(#wave)">
+    <circle cx="128" cy="384" r="40"/>
+    <path d="M 128 272 A 112 112 0 0 1 240 384" fill="none" stroke="url(#wave)" stroke-width="32" stroke-linecap="round"/>
+    <path d="M 269 170 A 256 256 0 0 1 352 260" fill="none" stroke="url(#wave)" stroke-width="32" stroke-linecap="round"/>
+    <rect x="88" y="76" width="140" height="108" rx="26"/>
+    <rect x="310" y="300" width="140" height="108" rx="26"/>
+  </g>
 </svg>

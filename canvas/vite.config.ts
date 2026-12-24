@@ -1,4 +1,5 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,10 +60,34 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+/** Emit sw/sw.js as /sw.js, naming this build and the scripts and styles it keeps for opening offline. */
+function serviceWorker(): Plugin {
+  return {
+    name: 'canvas-service-worker',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const assets = Object.keys(bundle)
+          .filter((f) => /^assets\/(?!pdf[.-]).*\.(js|css)$/.test(f))
+          .sort()
+          .map((f) => `/${f}`);
+        const html = bundle['index.html'];
+        if (html?.type !== 'asset') this.error('index.html is not in the bundle, so sw.js cannot name this build');
+        const build = createHash('sha256').update(assets.join()).update(html.source).digest('hex').slice(0, 12);
+        const source = readFileSync(fileURLToPath(new URL('./sw/sw.js', import.meta.url)), 'utf8')
+          .replace('__BUILD__', build)
+          .replace('self.__ASSETS__', JSON.stringify(assets));
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+      },
+    },
+  };
+}
+
 // The OAuth client metadata (/client-metadata.json) is served by a Pages
 // Function, functions/client-metadata.json.ts, from each request's origin.
 export default defineConfig({
-  plugins: [svelte(), pagesFunctionsInDev(), pdfjsAssets()],
+  plugins: [svelte(), pagesFunctionsInDev(), pdfjsAssets(), serviceWorker()],
   // prosemirror-markdown's serializer is used without its markdown-it parser (see the stub).
   resolve: { alias: { 'markdown-it': fileURLToPath(new URL('./src/lib/notes/noMarkdownIt.ts', import.meta.url)) } },
   // The loopback OAuth client must be served from 127.0.0.1, not localhost.

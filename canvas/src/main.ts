@@ -12,4 +12,9 @@ const app = mount(App, {
   target: document.getElementById('app')!,
 })
 
+// Lets the installed app open without a connection (sw/sw.js). Built only, so dev always serves what's on disk.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('service worker not registered', err))
+}
+
 export default app

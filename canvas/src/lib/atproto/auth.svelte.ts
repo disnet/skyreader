@@ -6,6 +6,7 @@
 import {
   BrowserOAuthClient,
   buildAtprotoLoopbackClientMetadata,
+  isExpectedSessionError,
   type OAuthSession,
 } from '@atproto/oauth-client-browser';
 import { clientMetadata } from './client-metadata';
@@ -37,6 +38,8 @@ export { forgetAccount, recentAccounts, type RecentAccount } from './recent';
 type AuthState =
   | { status: 'loading' }
   | { status: 'signedOut'; error?: string }
+  /** No connection, or none that reaches your account: whether you're signed in isn't known yet. */
+  | { status: 'unreachable' }
   | {
       status: 'signedIn';
       did: string;
@@ -154,16 +157,28 @@ const EXTRA_NAMES: Record<Extra, string> = {
   margin: 'making highlights public',
 };
 
+/** Where the client library remembers which account is signed in. */
+const SUB_KEY = '@@atproto/oauth-client-browser(sub)';
+
 export async function initAuth() {
+  auth.current = { status: 'loading' };
+  const sub = localStorage.getItem(SUB_KEY);
   const asking = sessionStorage.getItem(ASKING_KEY) as Extra | null;
   sessionStorage.removeItem(ASKING_KEY);
   try {
-    client = makeClient();
+    client ??= makeClient();
     const result = await client.init();
     if (result?.session) await adopt(result.session);
     else auth.current = { status: 'signedOut' };
   } catch (err) {
     console.error(err);
+    // The library forgets the account when restoring it fails for any reason, a dropped connection included. Unless
+    // the session itself is no good (a TypeError is how it says the stored one is broken), remember it and try later.
+    if (sub && !localStorage.getItem(SUB_KEY) && !isExpectedSessionError(err) && !(err instanceof TypeError)) {
+      localStorage.setItem(SUB_KEY, sub);
+      auth.current = { status: 'unreachable' };
+      return;
+    }
     if (isScopeRefusal(err) && asking && asking in EXTRA_NAMES) {
       auth.current = { status: 'signedOut', error: `Your PDS could not grant access to ${EXTRA_NAMES[asking]}. Sign in again to carry on without it.` };
       return;
@@ -187,7 +202,7 @@ export async function initAuth() {
 }
 
 export async function signIn(handle: string) {
-  if (!client) throw new Error('Auth is not ready yet');
+  client ??= makeClient();
   const id = handle.trim().replace(/^@/, '');
   // Refused before the redirect (at the pushed authorization request): retry without Skyreader, then without spaces.
   for (;;) {

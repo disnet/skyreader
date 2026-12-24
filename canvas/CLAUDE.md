@@ -39,6 +39,9 @@ It runs on the same port as the main frontend's dev server; run one at a time, o
   selectors, the reading fonts), imported by relative path. A highlight made here is an
   `at.margin.note` shaped like the backend's `highlightToNoteRecord`
   (`backend/src/services/spaces/highlight-records.ts`); a change to one is a change to both.
+- **The service worker (`sw/sw.js`) caches only the app's own files**, never anything read from a PDS,
+  and pages stay network-first. `vite.config.ts` fills in its build id and file list. The icons are
+  drawn from `public/icons/icon-512.svg` by `scripts/icons.mjs`.
 - No Prettier here yet (it's in the root `.prettierignore`): it came over from its own repo
   unformatted, and formatting it is a separate change.
 
