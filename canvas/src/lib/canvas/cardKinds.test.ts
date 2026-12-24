@@ -9,9 +9,11 @@ import { library } from '../library.svelte';
 import type { ArticleSummary } from '../sources/longform';
 import type { CardSummary, SembleLibrary } from '../sources/semble';
 import { cardKinds, lookUpKinds, swapCard } from './cardKinds.svelte';
+import { collectable } from './collections.svelte';
 import { undo } from './history.svelte';
 import { emptyCanvas, link, note, recordRef, spaceRecordRef, type NodeContent } from './model';
 import { seed, seedLink } from './resolve.svelte';
+import { sembleEnd } from './share.svelte';
 import { addEdge, addNode, attachNote, board, findNode, updateNode } from './store.svelte';
 
 const ME = 'did:plc:me';
@@ -59,6 +61,9 @@ describe('cardKinds', () => {
     expect(kinds(id)).toEqual(['save', 'card', 'bookmark', 'link']);
     swap(id, 'bookmark');
     expect(findNode(id)!.content).toMatchObject({ uri });
+    // It's still that page to Semble.
+    expect(sembleEnd(findNode(id))).toBe(`${page}/`);
+    expect(collectable(findNode(id))?.page?.url).toBe(`${page}/`);
     expect(kinds(id)).toEqual(['save', 'card', 'bookmark', 'link']);
   });
 

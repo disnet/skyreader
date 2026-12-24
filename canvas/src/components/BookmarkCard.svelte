@@ -1,7 +1,7 @@
 <script lang="ts">
   import KindTag from './KindTag.svelte';
   import CompactCard from './CompactCard.svelte';
-  import { linkPreview } from '../lib/canvas/resolve.svelte';
+  import { linkPreview, retryFailed } from '../lib/canvas/resolve.svelte';
   import { bookmarkTitle, tagLine, type BookmarkSummary } from '../lib/sources/bookmarks';
   import { relativeTime } from '../lib/time';
   import type { CardPreset } from '../lib/canvas/model';
@@ -33,7 +33,7 @@
   {/if}
   {#if b.site}<div class="c-meta">{b.site}</div>{/if}
   {#if b.tags.length}
-    <div class="tags">
+    <div class="tags" title={tagLine(b)}>
       {#each b.tags as t (t)}<span class="tag">#{t}</span>{/each}
     </div>
   {/if}
@@ -44,6 +44,11 @@
     </div>
   {:else if p?.state === 'loading'}
     <p class="c-meta">Reading the page…</p>
+  {:else if p?.state === 'error'}
+    <p class="c-meta" title={p.message}>
+      No preview from this site.
+      <button class="c-action" onclick={() => retryFailed()} onpointerdown={stop}>Retry</button>
+    </p>
   {/if}
 </article>
 {/if}
@@ -54,9 +59,13 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-top: 6px;
+    /* Two rows, so many tags leave room for the text. */
+    max-height: 40px;
+    overflow: hidden;
   }
   .tag {
     font-size: 11px;
+    line-height: 16px;
     padding: 1px 7px;
     border-radius: 999px;
     background: var(--hover);

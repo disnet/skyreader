@@ -131,8 +131,8 @@ export function cardForRecord(uri: string, except?: string): CanvasNode | undefi
 export function joinBacklink(cardId: string, otherId: string, b: Backlink) {
   if (joined(cardId, otherId)) return;
   const edge = addEdge(otherId, cardId);
-  // A collection just holds it, and your save is of the same page: neither references it.
-  if (edge && b.group !== 'collection' && b.group !== 'save') updateEdge(edge.id, { connectionType: 'REFERENCES' });
+  // A collection just holds it, and your save, or a bookmark, is of the same page: none references it.
+  if (edge && b.group !== 'collection' && b.group !== 'save' && b.group !== 'bookmark') updateEdge(edge.id, { connectionType: 'REFERENCES' });
 }
 
 /**

@@ -12,7 +12,7 @@
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
   import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, loadYourBookmarks, moreLikes, morePosts } from '../lib/library.svelte';
   import { collectionMembers, refreshCollection } from '../lib/canvas/collections.svelte';
-  import { peekResolved } from '../lib/canvas/resolve.svelte';
+  import { peekLink, peekResolved } from '../lib/canvas/resolve.svelte';
   import { stars } from '../lib/sources/popfeed';
   import type { TangledItem } from '../lib/sources/tangled';
   import { inboxCutoff, inboxItems, type InboxKind } from '../lib/inbox';
@@ -76,7 +76,7 @@
   let bookmarkTag = $state('');
   const bookmarkTags = $derived(tagCounts(library.bookmarks ?? []));
   const bookmarksShown = $derived(
-    (library.bookmarks ?? []).filter((b) => (!bookmarkTag || b.tags.some((t) => tagKey(t) === bookmarkTag)) && match(b.title, b.subject, b.description, b.note, tagLine(b))),
+    (library.bookmarks ?? []).filter((b) => (!bookmarkTag || b.tags.some((t) => tagKey(t) === bookmarkTag)) && match(b.title, b.url && peekLink(b.url)?.title, b.subject, b.description, b.note, tagLine(b))),
   );
 
   /** A Skyboard task that's been read, for its row. */
@@ -147,7 +147,7 @@
   const ranked = $derived(
     words.length
       ? all
-          .map((i) => ({ i, s: matchScore({ title: i.title, sub: i.sub }, words) }))
+          .map((i) => ({ i, s: matchScore({ title: i.title, sub: i.sub, terms: i.terms }, words) }))
           .filter((x) => x.s >= 0)
           .sort((a, b) => b.s - a.s)
           .map((x) => x.i)

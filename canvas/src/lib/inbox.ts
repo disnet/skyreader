@@ -26,6 +26,8 @@ export interface InboxItem {
   title: string;
   /** A short line under the title: where it's from, or your comment. */
   sub: string;
+  /** More words a search finds it by, not shown. */
+  terms?: string;
   uri: string;
   payload: Payload;
   /** The page it saves, for showing a page saved in several places once. */
@@ -142,6 +144,7 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all', h
       uri: b.uri,
       payload: { kind: 'record', uri: b.uri, cid: b.cid },
       url: b.url,
+      terms: [b.subject, b.description, b.note].filter(Boolean).join(' '),
     });
   }
   for (const a of src.articles ?? []) {
@@ -261,6 +264,8 @@ function mergeSamePage(items: InboxItem[]): InboxItem[] {
       ...kept,
       at: newest([kept.at, i.at]) || kept.at,
       sub: also && !kept.sub.includes(also) ? [kept.sub, also].filter(Boolean).join(' · ') : kept.sub,
+      // A folded bookmark is still found by its title, tags and note.
+      terms: i.kind === 'bookmark' ? [kept.terms, i.title, i.sub, i.terms].filter(Boolean).join(' ') : kept.terms,
       also: [...(kept.also ?? []), i.uri, ...(i.also ?? [])],
     };
     first.set(k, merged);

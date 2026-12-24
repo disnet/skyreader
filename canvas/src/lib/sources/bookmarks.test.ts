@@ -28,8 +28,14 @@ describe('summarizeBookmark', () => {
     expect(summarizeBookmark(rec({ subject: 3, tags: 'x' }))).toMatchObject({ subject: '', url: undefined, tags: [] });
   });
 
+  it('caps how many tags it takes, and how long', () => {
+    const tags = summarizeBookmark(rec({ subject: 'https://e.com', tags: ['x'.repeat(65), ...Array.from({ length: 900 }, (_, i) => `t${i}`)] })).tags;
+    expect(tags).toHaveLength(50);
+    expect(tags[0]).toBe('t0');
+  });
+
   it('gives no link for a subject that is not a web address', () => {
-    for (const subject of ['javascript:alert(1)', 'at://did:plc:x/app.bsky.feed.post/1', 'words']) {
+    for (const subject of ['javascript:alert(1)', 'https:evil.example/x', 'at://did:plc:x/app.bsky.feed.post/1', 'words']) {
       const b = summarizeBookmark(rec({ subject }));
       expect(b.url).toBeUndefined();
       expect(bookmarkTitle(b)).toBe(subject);
@@ -97,6 +103,8 @@ describe('a page kept in several places', () => {
     const both = show([save], semble);
     expect(both.map((i) => i.kind)).toEqual(['save', 'bookmark']);
     expect(both[0]).toMatchObject({ at: '2026-12-20T00:00:00Z', sub: 'also on Semble · also bookmarked', also: [cardUri, uri('b1'), uri('b2')] });
+    // A search still finds the save by the bookmark's tag.
+    expect(both[0].terms).toContain('#toread');
     expect(show([], semble).map((i) => [i.kind, i.sub])).toEqual([['card', 'also bookmarked'], ['bookmark', 'example.com']]);
     expect(show([], null).map((i) => i.uri)).toEqual([uri('b1'), uri('b3')]);
     // Asked for by name, they're all there but the copy.

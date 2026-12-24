@@ -49,6 +49,9 @@ export interface BookmarkSummary {
   createdAt?: string;
 }
 
+/** Anyone's bookmark can be shown, and the lexicon caps neither: kipclip's own limit on a tag's length, and plenty of tags. */
+const MAX_TAG_LENGTH = 64;
+const MAX_TAGS = 50;
 /** Bookmarks read at most, in pages of 100. The newest come first, so it's the oldest that are left out. */
 const MAX_PAGES = 50;
 
@@ -63,7 +66,8 @@ function tagsOf(v: unknown): string[] {
   for (const t of Array.isArray(v) ? v : []) {
     if (typeof t !== 'string') continue;
     const key = tagKey(t);
-    if (key && !out.has(key)) out.set(key, t.trim().replace(/^#+/, '').trim());
+    if (key && key.length <= MAX_TAG_LENGTH && !out.has(key)) out.set(key, t.trim().replace(/^#+/, '').trim());
+    if (out.size === MAX_TAGS) break;
   }
   return [...out.values()];
 }
@@ -74,7 +78,8 @@ export function summarizeBookmark(rec: PublicRecord<BookmarkValue>, about: Annot
   let site: string | undefined;
   try {
     const u = new URL(subject);
-    if (u.protocol === 'https:' || u.protocol === 'http:') {
+    // The slashes too: `https:page` parses, but as a link it's an address on this site.
+    if (/^https?:\/\//i.test(subject)) {
       url = subject;
       site = u.hostname.replace(/^www\./, '');
     }

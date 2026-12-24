@@ -8,7 +8,7 @@
 import { auth } from './atproto/auth.svelte';
 import { listPublicRecords } from './atproto/identity';
 import { MARGIN_QUOTES } from './nsid';
-import { seed } from './canvas/resolve.svelte';
+import { peekResolved, seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
@@ -389,7 +389,8 @@ export async function loadYourBookmarks() {
   try {
     const list = await loadBookmarks(me.did);
     if (signedIn()?.did !== me.did) return;
-    for (const b of list) seed(b.uri, { type: 'bookmark', bookmark: b });
+    // One a card has read already stays: this list has no titles or notes when kipclip's records couldn't be read.
+    for (const b of list) if (peekResolved(b.uri)?.state !== 'ok') seed(b.uri, { type: 'bookmark', bookmark: b });
     library.bookmarks = list;
   } catch (err) {
     library.bookmarksError = message(err);
