@@ -1,6 +1,12 @@
 import { test, expect } from './fixtures';
 import type { BrowserContext, Page } from '@playwright/test';
-import { seedSubscription, seedFeedItems, cleanupFeedItems, type TestUser } from './seed';
+import {
+  seedSubscription,
+  seedFeedItems,
+  seedSavedArticle,
+  cleanupFeedItems,
+  type TestUser,
+} from './seed';
 
 /**
  * Two devices, one account — the decisive test for the report behind this work:
@@ -248,5 +254,42 @@ test.describe('Cross-device sync convergence', () => {
     for (const guid of ['two-device-0010', 'two-device-0011', 'two-device-0012']) {
       expect(delivered.filter((g) => g === guid)).toHaveLength(1);
     }
+  });
+
+  test('a save deleted on one device leaves the other', async ({
+    authedPage,
+    testUser,
+    browser,
+  }) => {
+    const kept = 'Kept On Both Devices';
+    const deleted = 'Deleted On The Other Device';
+    await seedSavedArticle(testUser, { title: kept, url: 'https://example.com/kept' });
+    const rkey = await seedSavedArticle(testUser, {
+      title: deleted,
+      url: 'https://example.com/deleted',
+    });
+
+    // Both devices hold both saves.
+    const contextB = await browser.newContext();
+    const pageB = await openDevice(contextB, testUser);
+    for (const page of [authedPage, pageB]) {
+      await page.goto('/saved');
+      await expect(page.getByText(kept).first()).toBeVisible();
+      await expect(page.getByText(deleted).first()).toBeVisible();
+    }
+
+    const status = await authedPage.evaluate(
+      async (key) =>
+        (await fetch(`/api/saved/${key}`, { method: 'DELETE', credentials: 'include' })).status,
+      rkey
+    );
+    expect(status).toBe(200);
+
+    // The other device lets go of it on its next refresh, and keeps the rest.
+    await pageB.reload();
+    await expect(pageB.getByText(kept).first()).toBeVisible();
+    await expect(pageB.getByText(deleted)).toHaveCount(0, { timeout: 15_000 });
+
+    await contextB.close();
   });
 });

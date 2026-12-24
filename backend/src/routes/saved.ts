@@ -1355,7 +1355,14 @@ export async function handleGetSaved(
     const last = result.results[result.results.length - 1];
     const cursor = result.results.length === limit && last ? `${last.saved_at}.${last.id}` : null;
 
-    return new Response(JSON.stringify({ articles, cursor, full: false }), {
+    // Which saves there are, as a digest on the first page: a client holding a
+    // different set has one deleted elsewhere, and asks GET /api/saved/rkeys
+    // which are left. Never sent for a backed list, whose rows aren't its
+    // membership.
+    const rkeysDigest =
+      cursorSavedAt === null ? await digestRkeys(await savedRkeys(env, session.did)) : undefined;
+
+    return new Response(JSON.stringify({ articles, cursor, full: false, rkeysDigest }), {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
@@ -1421,6 +1428,34 @@ export async function handleGetSavedDois(request: Request, env: Env): Promise<Re
   return new Response(JSON.stringify({ dois: result.results }), {
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+async function savedRkeys(env: Env, did: string): Promise<string[]> {
+  const { results } = await env.DB.prepare('SELECT rkey FROM saved_articles WHERE user_did = ?')
+    .bind(did)
+    .all<{ rkey: string }>();
+  return results.map((r) => r.rkey);
+}
+
+/** SHA-256 of the sorted rkeys. The frontend's saves store computes the same. */
+async function digestRkeys(rkeys: string[]): Promise<string> {
+  const bytes = new TextEncoder().encode([...rkeys].sort().join(','));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// GET /api/saved/rkeys — every save's rkey. The list and its updates only carry
+// rows that exist, so this is how a device finds which of its saves were deleted
+// elsewhere. Asked for only when the list's `rkeysDigest` isn't the device's.
+export async function handleGetSavedRkeys(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return Response.json({ error: 'Method not allowed' }, { status: 405 });
+  }
+  return Response.json({ rkeys: await savedRkeys(env, session.did) });
 }
 
 /**
