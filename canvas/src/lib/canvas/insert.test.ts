@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyCanvas, GROUP, isFrame, RECORD_REF } from './model';
-import { collectionGroup, insertPayload } from './insert';
+import { collectionGroup, insertPayload, sizeFor } from './insert';
+import { seed, seedLink } from './resolve.svelte';
 import { board } from './store.svelte';
 
 beforeEach(() => {
@@ -34,5 +35,22 @@ describe('collection names', () => {
     expect(collectionGroup(family.repeat(70))).toEqual({ $type: GROUP, label: family.repeat(64) });
     expect(collectionGroup(5)).toEqual({ $type: GROUP });
     expect(collectionGroup(undefined)).toEqual({ $type: GROUP });
+  });
+});
+
+describe('a bookmark’s card', () => {
+  it('leaves room for a picture unless it is known to have none', () => {
+    const uri = (k: string) => `at://did:plc:me/community.lexicon.bookmarks.bookmark/${k}`;
+    const put = (k: string, more: object) => {
+      const bookmark = { uri: uri(k), cid: 'c', subject: `https://e.com/${k}`, url: `https://e.com/${k}`, tags: [], ...more };
+      seed(uri(k), { type: 'bookmark', bookmark });
+      return sizeFor(uri(k)).h;
+    };
+    expect(sizeFor(uri('unread')).h).toBe(250);
+    expect(put('bare', {})).toBe(250);
+    expect(put('titled', { title: 'T' })).toBe(170);
+    expect(put('pictured', { title: 'T', image: 'https://e.com/i.png' })).toBe(250);
+    seedLink('https://e.com/plain', { url: 'https://e.com/plain' });
+    expect(put('plain', {})).toBe(170);
   });
 });

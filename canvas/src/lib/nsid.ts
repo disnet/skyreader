@@ -50,6 +50,11 @@ export const SKYREADER_HIGHLIGHTS_SPACE = 'app.skyreader.space.highlights';
 export const SKYREADER_HIGHLIGHT_META = 'app.skyreader.highlight.meta';
 export const SKYREADER_SPACE_KEY = 'self';
 
+// Public bookmarks in the shared community format (kipclip, Margin and others), and
+// what kipclip keeps beside each one: its title, description, picture and your note
+export const BOOKMARK = 'community.lexicon.bookmarks.bookmark';
+export const KIPCLIP_ANNOTATION = 'com.kipclip.annotation';
+
 // Calendar events and RSVPs in the shared community format (Smoke Signal and others)
 export const CALENDAR_EVENT = 'community.lexicon.calendar.event';
 export const CALENDAR_RSVP = 'community.lexicon.calendar.rsvp';

@@ -19,6 +19,7 @@ const SIZES: Record<PresetKind, Record<CardPreset, Size>> = {
   post: { small: { w: 280, h: 60 }, medium: { w: 300, h: 120 }, large: { w: 300, h: 220 } },
   profile: { small: { w: 240, h: 60 }, medium: { w: 280, h: 130 }, large: { w: 300, h: 170 } },
   card: { small: { w: 260, h: 60 }, medium: { w: 280, h: 140 }, large: { w: 280, h: 250 } },
+  bookmark: { small: { w: 260, h: 60 }, medium: { w: 280, h: 140 }, large: { w: 280, h: 250 } },
   save: { small: { w: 280, h: 60 }, medium: { w: 300, h: 150 }, large: { w: 320, h: 340 } },
   article: { small: { w: 280, h: 60 }, medium: { w: 300, h: 170 }, large: { w: 320, h: 400 } },
   highlight: { small: { w: 260, h: 60 }, medium: { w: 280, h: 150 }, large: { w: 280, h: 200 } },

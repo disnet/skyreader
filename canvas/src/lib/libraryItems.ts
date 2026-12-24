@@ -8,6 +8,7 @@ import type { IconName } from '../components/Icon.svelte';
 import type { Payload } from './canvas/insert';
 import { ensureLoaded, library } from './library.svelte';
 import { bookLine } from './sources/bookhive';
+import { bookmarkTitle, tagLine } from './sources/bookmarks';
 import { highlightComment, highlightPassage } from './sources/skyreader';
 import { withoutCopies } from './sources/articleHighlights';
 import { eventWhen } from './sources/events';
@@ -23,7 +24,7 @@ export interface LibraryEntry {
   /** Extra text that matches but isn't shown. */
   terms?: string;
   payload: Payload;
-  /** Other records this entry stands for: later copies of a Semble card, or the cards of a page you also saved in Skyreader. */
+  /** Other records this entry stands for: later copies of a Semble card, or the cards and bookmarks of a page you also saved in Skyreader. */
   also?: string[];
 }
 
@@ -118,6 +119,7 @@ export function libraryEntries(): LibraryEntry[] {
     const k = card?.kind === 'url' ? urlKey(card.url) : undefined;
     if (k) cardsByPage.set(k, e);
   }
+  const savesByPage = new Map<string, LibraryEntry>();
   for (const sv of library.saves) {
     const k = urlKey(sv.value.url);
     const card = k ? cardsByPage.get(k) : undefined;
@@ -125,7 +127,7 @@ export function libraryEntries(): LibraryEntry[] {
       all.splice(all.indexOf(card), 1);
       cardsByPage.delete(k!);
     }
-    all.push({
+    const entry: LibraryEntry = {
       key: `sv:${sv.uri}`,
       uri: sv.uri,
       icon: 'skyreader',
@@ -134,7 +136,34 @@ export function libraryEntries(): LibraryEntry[] {
       terms: [sv.value.author, sv.value.url, card?.terms].filter(Boolean).join(' '),
       payload: { kind: 'space', uri: sv.uri },
       also: card ? [card.uri, ...(card.also ?? [])] : undefined,
-    });
+    };
+    all.push(entry);
+    if (k && !savesByPage.has(k)) savesByPage.set(k, entry);
+  }
+  // A bookmark of a page that's a save or a card already is listed as that; two of one page, as the newest.
+  const bookmarksByPage = new Map<string, LibraryEntry>();
+  for (const b of library.bookmarks ?? []) {
+    const k = urlKey(b.url);
+    const tags = tagLine(b);
+    const saved = k ? (savesByPage.get(k) ?? cardsByPage.get(k)) : undefined;
+    const held = saved ?? (k ? bookmarksByPage.get(k) : undefined);
+    if (held) {
+      held.also = [...(held.also ?? []), b.uri];
+      held.terms = [held.terms, b.title, tags, b.note].filter(Boolean).join(' ');
+      if (saved && !saved.sub?.includes('also bookmarked')) saved.sub = [saved.sub, 'also bookmarked'].filter(Boolean).join(' · ');
+      continue;
+    }
+    const entry: LibraryEntry = {
+      key: `bm:${b.uri}`,
+      uri: b.uri,
+      icon: 'bookmark',
+      title: bookmarkTitle(b),
+      sub: ['Bookmark', b.site, tags].filter(Boolean).join(' · '),
+      terms: [b.subject, b.description, b.note].filter(Boolean).join(' '),
+      payload: { kind: 'record', uri: b.uri, cid: b.cid },
+    };
+    all.push(entry);
+    if (k) bookmarksByPage.set(k, entry);
   }
   for (const h of library.highlights) {
     all.push({
@@ -197,7 +226,7 @@ export function libraryEntries(): LibraryEntry[] {
 
 /** Start loading the library sources that haven't loaded yet, so they can be searched. */
 export function ensureSearchable() {
-  for (const s of ['bluesky', 'semble', 'skyreader', 'margin', 'events', 'articles', 'books', 'popfeed', 'skyboard'] as const) ensureLoaded(s);
+  for (const s of ['bluesky', 'semble', 'skyreader', 'margin', 'events', 'articles', 'books', 'popfeed', 'skyboard', 'bookmarks'] as const) ensureLoaded(s);
 }
 
 /** How well an entry matches: every word must appear somewhere; earlier and title matches rank higher. -1: no match. */

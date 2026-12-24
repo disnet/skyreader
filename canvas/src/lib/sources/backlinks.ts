@@ -5,7 +5,7 @@
  * all (`/links/all`), then the newest records for each field we care about.
  *
  * Bluesky posts that quote, reply to, link or mention it; Semble cards and
- * notes of it, and the Semble collections a card is in; Margin highlights on
+ * notes of it, and the Semble collections a card is in; public bookmarks of it; Margin highlights on
  * the page; standard.site articles that link it; Tangled issues and pulls on a
  * repo; and Popfeed, Bookhive and calendar records when they point at it.
  * Semble connections are found apart (sembleConnections.ts), with their kind
@@ -15,6 +15,7 @@
 import { parseAtUri } from '../atproto/uri';
 import {
   BOOKHIVE_BOOK,
+  BOOKMARK,
   BSKY_POST,
   CALENDAR_EVENT,
   MARGIN_QUOTES,
@@ -58,6 +59,7 @@ export const GROUPS: BacklinkGroup[] = [
   { id: 'post', name: 'Bluesky posts', kind: 'bluesky' },
   { id: 'card', name: 'Semble cards', kind: 'semble' },
   { id: 'collection', name: 'Semble collections', kind: 'semble' },
+  { id: 'bookmark', name: 'Bookmarks', kind: 'bookmark' },
   { id: 'highlight', name: 'Highlights', kind: 'highlight' },
   { id: 'article', name: 'Articles', kind: 'article' },
   { id: 'tangled', name: 'Tangled', kind: 'tangled' },
@@ -85,6 +87,7 @@ export function classify(collection: string, path: string): { group: string; rel
     return null;
   }
   if (collection === SEMBLE_COLLECTION_LINK) return /^\.card\.uri$/.test(path) ? { group: 'collection', relation: 'collection' } : null;
+  if (collection === BOOKMARK) return path === '.subject' ? { group: 'bookmark', relation: 'card' } : null;
   if (MARGIN_QUOTES.includes(collection)) return { group: 'highlight', relation: 'highlight' };
   if (collection === STANDARD_DOCUMENT || collection === WHTWND_ENTRY) {
     // Links in the text, not the publication a post belongs to (`.site`) or its tags: a publication card would list every post in it.

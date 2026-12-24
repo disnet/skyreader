@@ -8,8 +8,9 @@
   import { highlightComment, highlightPassage } from '../lib/sources/skyreader';
   import { cardCopies } from '../lib/sources/semble';
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
+  import { tagCounts, tagKey, tagLine } from '../lib/sources/bookmarks';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
-  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, loadYourBookmarks, moreLikes, morePosts } from '../lib/library.svelte';
   import { collectionMembers, refreshCollection } from '../lib/canvas/collections.svelte';
   import { peekResolved } from '../lib/canvas/resolve.svelte';
   import { stars } from '../lib/sources/popfeed';
@@ -18,14 +19,14 @@
   import { inboxHidden, toggleInboxKind } from '../lib/inboxHidden.svelte';
   import { board, openCanvas } from '../lib/canvas/store.svelte';
   import { focusOn } from '../lib/canvas/view.svelte';
-  import { KIND_ICON, nodeLabel } from '../lib/canvas/label';
+  import { KIND_ICON, nodeLabel, refLabel } from '../lib/canvas/label';
   import type { CanvasNode } from '../lib/canvas/model';
   import { libraryEntries, matchScore } from '../lib/libraryItems';
   import { addLink, focusCanvas, setLibraryOpen, ui } from '../lib/ui.svelte';
   import { dayGroup, relativeTime } from '../lib/time';
   import { KIND_STYLE, type StyledKind } from '../lib/kinds';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'bookmarks' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -36,6 +37,7 @@
     semble: { label: 'Semble', icon: 'semble' },
     skyreader: { label: 'Skyreader', icon: 'skyreader' },
     margin: { label: 'Margin', icon: 'highlight' },
+    bookmarks: { label: 'Bookmarks', icon: 'bookmark' },
     books: { label: 'Bookhive', icon: 'book' },
     events: { label: 'Events', icon: 'calendar' },
     tangled: { label: 'Tangled', icon: 'tangled' },
@@ -70,6 +72,13 @@
     ),
   );
 
+  // Bookmarks: all of them, or the ones with one tag ('' for all).
+  let bookmarkTag = $state('');
+  const bookmarkTags = $derived(tagCounts(library.bookmarks ?? []));
+  const bookmarksShown = $derived(
+    (library.bookmarks ?? []).filter((b) => (!bookmarkTag || b.tags.some((t) => tagKey(t) === bookmarkTag)) && match(b.title, b.subject, b.description, b.note, tagLine(b))),
+  );
+
   /** A Skyboard task that's been read, for its row. */
   function skyboardTask(uri: string) {
     const r = peekResolved(uri);
@@ -92,7 +101,7 @@
 
   $effect(() => {
     if (!me) return;
-    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events', 'skyboard'] as const) ensureLoaded(s);
+    if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events', 'skyboard', 'bookmarks'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
   });
 
@@ -106,6 +115,7 @@
     highlight: { plural: 'Highlights', one: 'Highlight', style: 'highlight' },
     save: { plural: 'Saves', one: 'Save', style: 'save' },
     card: { plural: 'Semble cards', one: 'Semble', style: 'semble' },
+    bookmark: { plural: 'Bookmarks', one: 'Bookmark', style: 'bookmark' },
     article: { plural: 'Your articles', one: 'Your article', style: 'article' },
     popfeed: { plural: 'Reviews and lists', one: 'Popfeed', style: 'popfeed' },
     like: { plural: 'Likes', one: 'Liked', style: 'like' },
@@ -119,6 +129,7 @@
     margin: library.margin,
     saves,
     semble,
+    bookmarks: library.bookmarks,
     likes: library.likes,
     posts,
     articles: library.articles,
@@ -146,8 +157,8 @@
   // --- the picker: the inbox (all, or one kind of item) or one source --------
   type Choice = 'inbox' | `inbox:${InboxKind}` | Exclude<Tab, 'inbox'>;
   const choice = $derived<Choice>(tab !== 'inbox' ? tab : kind === 'all' ? 'inbox' : `inbox:${kind}`);
-  /** Kinds with something loaded; the rest stay out of the menu until they do. Your posts count even when each is listed as a like. */
-  const present = $derived(new Set<InboxKind>([...everything.map((i) => i.kind), ...(posts.length ? (['post'] as const) : [])]));
+  /** Kinds with something loaded; the rest stay out of the menu until they do. Your posts count even when each is listed as a like, and bookmarks when each is a page you also saved. */
+  const present = $derived(new Set<InboxKind>([...everything.map((i) => i.kind), ...(posts.length ? (['post'] as const) : []), ...(library.bookmarks?.length ? (['bookmark'] as const) : [])]));
   /** Kinds switched since the panel opened: they stay in the filter's menu, so one with nothing loaded doesn't vanish from it when switched back on. */
   let switched = $state<InboxKind[]>([]);
   /** Kinds to switch on and off in Everything: what's loaded, and what's hidden (so it can come back). */
@@ -183,7 +194,7 @@
   let shown = $state(100);
   // Back to the first hundred whenever the filters change.
   $effect(() => {
-    void [kind, hidePlaced, q, hidden];
+    void [tab, kind, hidePlaced, q, hidden, bookmarkTag];
     shown = 100;
   });
   /** Addresses on the open canvas, looked up once per change rather than per row. */
@@ -238,6 +249,7 @@
       library.marginLoading ||
       library.articlesLoading ||
       library.booksLoading ||
+      library.bookmarksLoading ||
       library.popfeedLoading ||
       library.eventsLoading,
   );
@@ -250,6 +262,7 @@
       library.marginError && `Margin: ${library.marginError}`,
       library.eventsError && `Events: ${library.eventsError}`,
       library.articlesError && `Articles: ${library.articlesError}`,
+      library.bookmarksError && `Bookmarks: ${library.bookmarksError}`,
       library.booksError && `Books: ${library.booksError}`,
       library.popfeedError && `Popfeed: ${library.popfeedError}`,
     ].filter(Boolean) as string[],
@@ -438,6 +451,16 @@
         groups={[{ label: 'Show in the inbox', options: switches.map((k) => ({ id: k, label: KINDS[k].plural, icon: KIND_STYLE[KINDS[k].style].icon, color: KIND_STYLE[KINDS[k].style].color })) }]}
         onpick={switchKind}
       />
+    {:else if tab === 'bookmarks' && bookmarkTags.length}
+      <SourcePicker
+        name="Tag"
+        icon="tag"
+        value={bookmarkTag}
+        label={bookmarkTags.find((t) => t.key === bookmarkTag)?.name ?? 'All tags'}
+        marked={!!bookmarkTag}
+        groups={[{ label: 'Tagged', options: [{ id: '', label: 'All tags', icon: 'tag' }, ...bookmarkTags.map((t) => ({ id: t.key, label: `${t.name} (${t.count})`, icon: 'tag' as const }))] }]}
+        onpick={(t) => (bookmarkTag = t)}
+      />
     {/if}
   </div>
 
@@ -516,6 +539,9 @@
       {#each inboxErrors as err}<p class="error">{err}</p>{/each}
       {#if library.sembleError && shows('card')}
         <button class="more" onclick={loadSemble}>Try Semble again</button>
+      {/if}
+      {#if library.bookmarksError && shows('bookmark')}
+        <button class="more" onclick={loadYourBookmarks}>Try bookmarks again</button>
       {/if}
       {#if library.articlesError && shows('article')}
         <button class="more" onclick={loadLongform}>Try articles again</button>
@@ -673,6 +699,31 @@
             <button class="add" class:placed={onCanvas(m.uri)} onclick={() => place(payload)}><Icon name={onCanvas(m.uri) ? 'check' : 'plus'} size={14} /></button>
           </div>
         {/each}
+      {/if}
+    {:else if tab === 'bookmarks'}
+      {#if library.bookmarksLoading && !library.bookmarks}
+        <p class="muted">Loading your bookmarks…</p>
+      {:else if library.bookmarksError}
+        <p class="error">{library.bookmarksError}</p>
+        <button class="more" onclick={loadYourBookmarks}>Try again</button>
+      {:else if library.bookmarks}
+        {#if library.bookmarks.length === 0}
+          <p class="muted">No public bookmarks in your repo. Ones you make in kipclip or Margin show here.</p>
+        {:else if bookmarksShown.length === 0}
+          <p class="muted">No bookmarks match.</p>
+        {/if}
+        {#each bookmarksShown.slice(0, shown) as b (b.uri)}
+          {@const payload: Payload = { kind: 'record', uri: b.uri, cid: b.cid }}
+          <div class="item" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)} {@attach previewOf(payloadContent(payload))}>
+            <div class="main">
+              <div class="snippet">{refLabel(b.uri).title}</div>
+              <div class="meta">{[b.site, relativeTime(b.createdAt)].filter(Boolean).join(' · ')}</div>
+              {#if b.tags.length}<div class="meta">{tagLine(b)}</div>{/if}
+            </div>
+            <button class="add" class:placed={onCanvas(b.uri)} title="Add to canvas" onclick={() => place(payload)}><Icon name={onCanvas(b.uri) ? 'check' : 'plus'} size={14} /></button>
+          </div>
+        {/each}
+        {#if bookmarksShown.length > shown}<button class="more" onclick={() => (shown += 100)}>Show more</button>{/if}
       {/if}
     {:else if tab === 'events'}
       {#if library.eventsLoading && !library.events.length}

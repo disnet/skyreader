@@ -276,6 +276,11 @@ export function collectable(n: CanvasNode | undefined): { cardUri?: string; page
   if (v.type === 'save' && v.save.url && /^https?:\/\//i.test(v.save.url)) {
     return { page: { url: v.save.url, title: v.save.title, description: v.save.description, siteName: v.save.domain, imageUrl: v.save.image } };
   }
+  if (v.type === 'bookmark' && v.bookmark.url) {
+    const { url, title, description, site, image } = v.bookmark;
+    const meta = peekLink(url);
+    return { page: { url, title: title ?? meta?.title, description: description ?? meta?.description, siteName: meta?.siteName ?? site, imageUrl: image ?? meta?.image } };
+  }
   if (v.type === 'article' && v.article.url) {
     return { page: { url: v.article.url, title: v.article.title, description: v.article.description, siteName: v.article.site, imageUrl: v.article.cover } };
   }

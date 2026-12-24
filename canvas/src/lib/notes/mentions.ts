@@ -205,6 +205,7 @@ export function mentionTitle(href: string): string {
 const COLLECTION_ICON: [test: (c: string) => boolean, icon: IconName][] = [
   [(c) => c === N.BSKY_POST || c === N.BSKY_PROFILE, 'bluesky'],
   [(c) => c.startsWith('network.cosmik.'), 'semble'],
+  [(c) => c === N.BOOKMARK, 'bookmark'],
   [(c) => c === N.BOOKHIVE_BOOK, 'book'],
   [(c) => c.startsWith('social.popfeed.'), 'popfeed'],
   [(c) => N.MARGIN_QUOTES.includes(c) || c.startsWith('app.skyreader.space.highlights') || c === N.SKYREADER_HIGHLIGHT_META, 'highlight'],
