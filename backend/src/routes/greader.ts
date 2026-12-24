@@ -286,10 +286,15 @@ function docCoveredSql(subs: string, d: string): string {
           AND (${subs}.scope = '' OR ${subs}.scope = ${d}.site_uri)`;
 }
 
+/**
+ * Read is matched on the key alone: there is one read row per key, and a post
+ * followed both as a publication and through an RSS feed that uses its record
+ * URI as the guid is one key listed as two kinds.
+ */
 function readSql(alias: string): string {
   return `EXISTS (SELECT 1 FROM item_labels_cache il
                    WHERE il.user_did = ?1 AND il.item_key = ${alias}.item_key
-                     AND il.item_type = ${alias}.kind AND il.label = 'read' AND il.deleted_at IS NULL)`;
+                     AND il.label = 'read' AND il.deleted_at IS NULL)`;
 }
 
 function starredSql(alias: string): string {

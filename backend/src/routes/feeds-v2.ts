@@ -445,7 +445,7 @@ export async function handleV2BatchFeedFetch(
         for (const item of result.items) allGuids.push(item.guid);
       }
     }
-    const readGuids = await getReadKeys(env, session.did, 'article', allGuids);
+    const readGuids = await getReadKeys(env, session.did, allGuids);
     for (const feed of validFeeds) {
       const result = responseFeeds[feed.url];
       if (result?.status === 'ready') {
@@ -690,8 +690,8 @@ export async function handleV2BatchDocumentFetch(
     authors.push(...sourceEntries);
 
     // Inline read annotation, identical to the feed path but keyed by recordUri
-    // and item_type='document' (decision 3: documents share the unified read
-    // store). Stamps `read` onto each document in the per-user response.
+    // (decision 3: documents share the unified read store). Stamps `read` onto
+    // each document in the per-user response.
     // Only `ready` entries carry documents (`unchanged` is bodyless, `error`
     // empty), so the read join sees a URI list to stamp only for changed scopes.
     const readCursor = Math.floor(Date.now() / 1000);
@@ -701,7 +701,7 @@ export async function handleV2BatchDocumentFetch(
         for (const doc of entry.documents) allUris.push(doc.recordUri);
       }
     }
-    const readUris = await getReadKeys(env, session.did, 'document', allUris);
+    const readUris = await getReadKeys(env, session.did, allUris);
     for (const entry of authors) {
       if (entry.status === 'ready' && entry.documents) {
         for (const doc of entry.documents) doc.read = readUris.has(doc.recordUri);
@@ -856,8 +856,7 @@ async function serveDocumentsFromD1(
  * for a curated Collection piece whose author the user doesn't subscribe to (so
  * it's in no batch response). D1 first (falling back to a live getRecord for an
  * author nobody subscribes to) once `documents_v2_enabled` is on, the proxy until
- * then, followed by the same per-user read annotation the batch path applies
- * (item_type 'document').
+ * then, followed by the same per-user read annotation the batch path applies.
  */
 export async function handleV2GetDocument(
   request: Request,
@@ -892,7 +891,7 @@ export async function handleV2GetDocument(
     }
 
     // Stamp per-user read state, mirroring the batch path's annotation.
-    const readUris = await getReadKeys(env, session.did, 'document', [document.recordUri]);
+    const readUris = await getReadKeys(env, session.did, [document.recordUri]);
     document.read = readUris.has(document.recordUri);
 
     return new Response(JSON.stringify({ document }), {

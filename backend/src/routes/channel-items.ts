@@ -83,10 +83,9 @@ const MATCH_SAVE_ID_SQL = `coalesce(
     (SELECT x.id FROM saved_articles x
       WHERE x.user_did = m.user_did AND x.url_normalized = m.dedup_key))`;
 
-// A match is read when its item carries the reader's read label, under the
-// item type the timeline and the document reader file it under. A save is read
-// once it's archived, under any of the keys its archive label can sit on (the
-// frontend's savedItemLabelKeys).
+// A match is read when its item carries the reader's read label, whatever type
+// it's filed under (see getReadKeys). A save is read once it's archived, under
+// any of the keys its archive label can sit on (the frontend's savedItemLabelKeys).
 const READ_SQL = `CASE WHEN m.source_kind = 'save' THEN EXISTS (
     SELECT 1 FROM saved_articles sa JOIN item_labels_cache il ON il.user_did = sa.user_did
      WHERE sa.id = ${MATCH_SAVE_ID_SQL}
@@ -95,7 +94,6 @@ const READ_SQL = `CASE WHEN m.source_kind = 'save' THEN EXISTS (
   ELSE EXISTS (
     SELECT 1 FROM item_labels_cache il
      WHERE il.user_did = m.user_did AND il.item_key = m.item_key
-       AND il.item_type = CASE m.source_kind WHEN 'document' THEN 'document' ELSE 'article' END
        AND il.label = 'read' AND il.deleted_at IS NULL) END`;
 
 // A save match whose save has since been removed isn't served or counted.

@@ -68,28 +68,25 @@ export const UNREAD_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO
 /**
  * Read-state join used by the feed/document annotation path (see feeds-v2.ts).
  * Returns the subset of `keys` the user has an active (non-tombstoned) `read`
- * label for, scoped to `itemType`. Chunked to stay under D1's SQL variable limit.
+ * label for, whatever `item_type` it's filed under: there is one read row per key,
+ * and an RSS feed can use a document's record URI as its guid, so the same post
+ * can be listed as both kinds. Chunked to stay under D1's SQL variable limit.
  * The server holds every GUID the proxy just returned, so this join rides along
  * for free and stamps read state onto the per-user response.
  */
-export async function getReadKeys(
-  env: Env,
-  userDid: string,
-  itemType: ReadItemType,
-  keys: string[]
-): Promise<Set<string>> {
+export async function getReadKeys(env: Env, userDid: string, keys: string[]): Promise<Set<string>> {
   const readKeys = new Set<string>();
   if (keys.length === 0) return readKeys;
 
-  const chunks = chunkArray(keys, MAX_SQL_PARAMS - 2); // -2 for user_did + item_type
+  const chunks = chunkArray(keys, MAX_SQL_PARAMS - 1); // -1 for user_did
   for (const chunk of chunks) {
     const placeholders = chunk.map(() => '?').join(',');
     const result = await env.DB.prepare(
       `SELECT item_key FROM item_labels_cache
-       WHERE user_did = ? AND label = 'read' AND item_type = ? AND deleted_at IS NULL
+       WHERE user_did = ? AND label = 'read' AND deleted_at IS NULL
        AND item_key IN (${placeholders})`
     )
-      .bind(userDid, itemType, ...chunk)
+      .bind(userDid, ...chunk)
       .all<{ item_key: string }>();
     for (const row of result.results) readKeys.add(row.item_key);
   }
