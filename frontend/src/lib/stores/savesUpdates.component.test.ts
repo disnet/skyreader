@@ -57,11 +57,15 @@ const api = {
   getSavedBodies: vi.fn(async () => ({ bodies: {} })),
   getSavedUpdates: vi.fn(),
   getSavedRkeys: vi.fn(),
+  saveFromUrl: vi.fn(),
   deleteSaved: vi.fn(async () => ({})),
   updateSaved: vi.fn(async () => ({ success: true })),
 };
 vi.mock('$lib/services/api', () => ({
   api,
+  ApiError: class extends Error {},
+  ExtractionBlockedError: class extends Error {},
+  PdfExtractionError: class extends Error {},
   RateLimitError: class extends Error {
     retryAfter = 0;
   },
@@ -85,6 +89,7 @@ vi.mock('./auth.svelte', () => ({
 vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: true } }));
 
 const { savesStore } = await import('./saves.svelte');
+const { extractArticle } = await import('$lib/services/extract');
 
 // The saves store is one instance for the whole file, and a failed text
 // request pauses its downloads for a while (bodyBatcher's backoff). Each test
@@ -432,19 +437,87 @@ describe('saves deleted on another device', () => {
       expect(api.getSaved).toHaveBeenCalledTimes(1);
     });
 
-    it('pages back for an older one, and stops once it is found', async () => {
-      serve(['kept', 'missed', 'deleted']);
+    /** The refresh gets `kept` alone; a walk from the top gets `pages` in turn. */
+    async function serveWalk(rkeys: string[], pages: Array<SavedItem[] | Error>) {
+      serve(rkeys);
       const first = await api.getSaved();
       api.getSaved.mockClear();
-      api.getSaved.mockImplementation(async (opts: { cursor?: string }) =>
-        opts.cursor
-          ? { full: false, cursor: 'c2', articles: [meta(missed)] }
-          : { ...first, cursor: 'c1' }
+      let n = 0;
+      api.getSaved.mockImplementation(async (opts: { limit: number }) => {
+        if (opts.limit === 50) return { ...first, cursor: 'refresh' };
+        const rows = pages[n++];
+        if (rows instanceof Error) throw rows;
+        return { full: false, cursor: n < pages.length ? `c${n}` : null, articles: rows.map(meta) };
+      });
+    }
+
+    it('pages from the top for one not in it, and stops once it is found', async () => {
+      await serveWalk(['kept', 'missed', 'deleted'], [[kept], [missed], [deleted]]);
+      await savesStore.load();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'missed', 'deleted']);
+      expect(api.getSaved).toHaveBeenCalledTimes(3);
+    });
+
+    it('finds one saved since the refresh began without paging the whole list', async () => {
+      const newer = save('newer', '2026-06-01T00:00:00Z');
+      await serveWalk(['kept', 'deleted', 'newer'], [[newer, kept], [deleted], [], []]);
+      await savesStore.load();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['newer', 'kept', 'deleted']);
+      expect(api.getSaved).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps what it found when a later page fails', async () => {
+      await serveWalk(
+        ['kept', 'missed', 'older', 'deleted'],
+        [[kept, missed], new Error('timed out')]
       );
       await savesStore.load();
 
       expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'missed', 'deleted']);
-      expect(api.getSaved).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves out one whose delete is sent while the rkeys are fetched', async () => {
+      let queued = new Set(['missed']);
+      pendingSavedRkeys.mockImplementation(async (op?: string) =>
+        op === 'delete' ? queued : new Set<string>()
+      );
+      await serveWalk(['kept', 'missed', 'deleted'], [[kept, missed, deleted]]);
+      api.getSavedRkeys.mockImplementation(async () => {
+        queued = new Set();
+        return { rkeys: ['kept', 'missed', 'deleted'] };
+      });
+      await savesStore.load();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'deleted']);
+    });
+
+    it('takes the place of a copy of the same feed item the server refused', async () => {
+      savedRows.set('copy', save('copy', '2026-05-03T00:00:00Z', { uri: '', itemGuid: 'g' }));
+      await serveWalk(['kept', 'missed', 'deleted'], [[kept, { ...missed, itemGuid: 'g' }]]);
+      await savesStore.load();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'missed', 'deleted']);
+      expect(savedRows.has('copy')).toBe(false);
+    });
+
+    it('lists a save once when a refresh sees it before its response arrives', async () => {
+      let answer: (v: unknown) => void = () => {};
+      api.saveFromUrl.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      vi.mocked(extractArticle).mockResolvedValue({
+        content: '<p>Some readable article text.</p>',
+        title: 'New',
+      } as never);
+      const saving = savesStore.saveFromUrl('https://example.com/new');
+      await vi.waitFor(() => expect(api.saveFromUrl).toHaveBeenCalled());
+      const rkey = api.saveFromUrl.mock.calls[0][1] as string;
+      await serveWalk([rkey, 'kept', 'deleted'], [[save(rkey, '2026-06-01T00:00:00Z'), kept]]);
+      await savesStore.load();
+      answer({ rkey, uri: `at://x/${rkey}`, savedAt: '2026-06-01T00:00:00Z' });
+      await saving;
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual([rkey, 'kept', 'deleted']);
     });
 
     it('leaves out one whose delete is still queued here', async () => {
