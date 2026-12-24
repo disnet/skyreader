@@ -10,6 +10,8 @@
 const BUILD = '__BUILD__';
 /** The build's scripts and styles, by path. PDF.js isn't among them: it's big, and a PDF needs the network anyway. */
 const ASSETS = self.__ASSETS__;
+/** The one picture the offline message and sign-in show. Its address has no hash, so it's only a fallback. */
+const ICON = '/icons/icon-512.svg';
 
 const PREFIX = 'canvas-shell-';
 const CACHE = PREFIX + BUILD;
@@ -26,7 +28,7 @@ async function load(path) {
 }
 
 async function install() {
-  const paths = ['/', ...ASSETS];
+  const paths = ['/', ICON, ...ASSETS];
   // All of it or none: a failure here leaves the previous worker and its shell in place.
   const files = await Promise.all(paths.map(load));
   // The page, mid-deploy, can still be another build's.
@@ -70,4 +72,5 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') event.respondWith(page(request));
   else if (url.pathname.startsWith('/assets/')) event.respondWith(asset(request));
+  else if (url.pathname === ICON) event.respondWith(fetch(request).catch(async () => (await caches.match(ICON)) ?? Response.error()));
 });

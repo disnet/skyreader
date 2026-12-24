@@ -7,6 +7,7 @@ const ORIGIN = 'https://canvas.test';
 type Files = Record<string, Response | (() => Promise<Response>)>;
 const page = (asset: string) => new Response(`<script src="${asset}"></script>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 const script = (text: string) => new Response(text, { headers: { 'content-type': 'text/javascript' } });
+const icon = () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } });
 
 /** Cache storage, shared by the workers of one test as a browser would. */
 let store: Map<string, Map<string, Response>>;
@@ -20,7 +21,7 @@ const caches = {
   },
   keys: async () => [...store.keys()],
   delete: async (name: string) => store.delete(name),
-  match: async (r: { url: string }) => [...store.values()].map((f) => f.get(path(r))).find(Boolean)?.clone(),
+  match: async (r: string | { url: string }) => [...store.values()].map((f) => f.get(path(r))).find(Boolean)?.clone(),
 };
 
 async function fetchStub(r: string | { url: string }): Promise<Response> {
@@ -62,7 +63,7 @@ const navigate = { mode: 'navigate' };
 
 beforeEach(() => {
   store = new Map();
-  network = { '/': page('/assets/a.js'), '/assets/a.js': script('a') };
+  network = { '/icons/icon-512.svg': icon(), '/': page('/assets/a.js'), '/assets/a.js': script('a') };
 });
 
 async function installed(build = 'one', asset = '/assets/a.js') {
@@ -78,6 +79,7 @@ describe('service worker', () => {
     network = {};
     expect(await text(sw.get('/shared/did:web:a.example/3k', navigate))).toContain('/assets/a.js');
     expect(await text(sw.get('/assets/a.js'))).toBe('a');
+    expect(await text(sw.get('/icons/icon-512.svg'))).toBe('<svg/>');
   });
 
   it('prefers the network for pages, so a deploy shows on the next open', async () => {
@@ -101,7 +103,7 @@ describe('service worker', () => {
   it('refuses to install half a build, or a page from another one', async () => {
     network['/assets/a.js'] = page('/assets/a.js');
     await expect(worker('one', ['/assets/a.js']).install()).rejects.toThrow('/assets/a.js');
-    network = { '/': page('/assets/old.js'), '/assets/a.js': script('a') };
+    network = { '/icons/icon-512.svg': icon(), '/': page('/assets/old.js'), '/assets/a.js': script('a') };
     await expect(worker('one', ['/assets/a.js']).install()).rejects.toThrow('another build');
     expect(store.size).toBe(0);
   });
@@ -109,7 +111,7 @@ describe('service worker', () => {
   it('keeps the previous build for windows still open on it, and no older', async () => {
     await installed();
     for (const x of ['b', 'c']) {
-      network = { '/': page(`/assets/${x}.js`), [`/assets/${x}.js`]: script(x) };
+      network = { '/icons/icon-512.svg': icon(), '/': page(`/assets/${x}.js`), [`/assets/${x}.js`]: script(x) };
       await installed(x, `/assets/${x}.js`);
     }
     expect([...store.keys()]).toEqual(['canvas-shell-b', 'canvas-shell-c']);
