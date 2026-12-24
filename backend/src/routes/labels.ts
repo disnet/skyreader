@@ -1,5 +1,11 @@
 import type { Env } from '../types';
 import { getSessionFromRequest } from '../services/oauth';
+import {
+  applyHighlightChanges,
+  applyHighlightList,
+  type HighlightChange,
+  type HighlightData,
+} from '../services/highlight-store';
 import { generateTid } from '../utils/tid';
 import {
   afterCursorParams,
@@ -217,16 +223,10 @@ const LABEL_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE 
        WHERE excluded.client_updated_at >= COALESCE(item_labels_cache.client_updated_at, 0)`;
 
 /**
- * Union-by-id upsert for the `highlights` label.
- *
- * `LABEL_UPSERT_CONFLICT` treats props as one authoritative value, which is
- * right for a single reader's own timeline: a stale queue must not undo newer
- * work, and rewriting the array without a highlight is how removing one
- * propagates. It is wrong for merging two DISJOINT bodies of work, which is
- * what signing in with a library left over from the retired guest mode does
- * (its queued highlight writes carry `mode: 'merge'`). Under replace semantics,
- * an article highlighted both as a guest and in the account loses one side's
- * highlights wholesale: the later `client_updated_at` wins the entire array.
+ * Union-by-id upsert for the `highlights` list, for code that adds highlights to
+ * it directly: the read-later import and the private space's sync. (What a device
+ * sends goes through services/highlight-store.ts, which takes these additions up
+ * the next time a highlight on the item changes.)
  *
  * A merge write is additive, so it carries neither hazard and needs neither
  * guard:
@@ -267,6 +267,80 @@ export const MERGE_HIGHLIGHTS_CONFLICT = `ON CONFLICT(user_did, item_key, label)
            COALESCE(item_labels_cache.client_updated_at, 0)
          ),
          deleted_at = NULL`;
+
+/** The highlights in a `highlights` label's props that can be told apart: those with an id. */
+function listOf(props: Record<string, unknown> | undefined): HighlightData[] {
+  const list = props?.highlights;
+  return Array.isArray(list) ? list.filter(isHighlight) : [];
+}
+
+function isHighlight(value: unknown): value is HighlightData {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const { id } = value as { id?: unknown };
+  return typeof id === 'string' && id !== '';
+}
+
+const MAX_HIGHLIGHT_CHANGES = 500;
+const MAX_ALIASES = 10;
+
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((v) => typeof v === 'string');
+
+/** One change as a device sent it, or null if it isn't one. `at` is the server's clock without one. */
+function parseHighlightChange(value: unknown, nowMs: number): HighlightChange | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const c = value as Record<string, unknown>;
+  if (typeof c.id !== 'string' || !c.id) return null;
+  if (typeof c.itemKey !== 'string' || !c.itemKey) return null;
+  if (typeof c.itemType !== 'string' || !c.itemType) return null;
+  if (c.highlight !== null && !(isHighlight(c.highlight) && c.highlight.id === c.id)) return null;
+  if (c.fields !== undefined && !isStrings(c.fields)) return null;
+  if (c.aliases !== undefined && !(isStrings(c.aliases) && c.aliases.length <= MAX_ALIASES)) {
+    return null;
+  }
+  return {
+    id: c.id,
+    itemKey: c.itemKey,
+    itemType: c.itemType,
+    highlight: c.highlight,
+    ...(c.fields ? { fields: c.fields } : {}),
+    ...(c.aliases ? { aliases: c.aliases } : {}),
+    at: clampClientUpdatedAt(c.at, nowMs),
+  };
+}
+
+// POST /api/highlights - Add, edit or remove highlights one by one. Every change can
+// be sent again safely, and they reach other devices in the label delta.
+export async function handleHighlightChanges(request: Request, env: Env): Promise<Response> {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const session = await getSessionFromRequest(request, env);
+  if (!session) return json({ error: 'Unauthorized' }, 401);
+
+  let sent: unknown;
+  try {
+    sent = ((await request.json()) as { changes?: unknown } | null)?.changes;
+  } catch {
+    return json({ error: 'Invalid JSON body' }, 400);
+  }
+  if (!Array.isArray(sent) || sent.length === 0) {
+    return json({ error: 'changes array is required' }, 400);
+  }
+  if (sent.length > MAX_HIGHLIGHT_CHANGES) {
+    return json({ error: `Too many changes (max ${MAX_HIGHLIGHT_CHANGES})` }, 400);
+  }
+  const nowMs = Date.now();
+  const changes = sent.map((change) => parseHighlightChange(change, nowMs));
+  if (changes.includes(null)) return json({ error: 'Invalid highlight change' }, 400);
+
+  try {
+    await applyHighlightChanges(env, session.did, changes as HighlightChange[], nowMs);
+    return json({ success: true });
+  } catch (error) {
+    console.error('Failed to change highlights:', error);
+    return json({ error: 'Failed to change highlights' }, 500);
+  }
+}
 
 // POST /api/labels - Add or update a label
 export async function handleAddLabel(request: Request, env: Env): Promise<Response> {
@@ -316,18 +390,8 @@ export async function handleAddLabel(request: Request, env: Env): Promise<Respon
     );
   }
   // The union is BY ID, so an element without one has no defined behaviour on
-  // either side of the merge — and an id-less element is exactly what would make
-  // the anti-join drop everything already stored. Refuse the write instead.
-  if (
-    merge &&
-    (mergeHighlights as unknown[]).some(
-      (highlight) =>
-        typeof highlight !== 'object' ||
-        highlight === null ||
-        typeof (highlight as { id?: unknown }).id !== 'string' ||
-        !(highlight as { id: string }).id
-    )
-  ) {
+  // either side of the merge. Refuse the write instead.
+  if (merge && !(mergeHighlights as unknown[]).every(isHighlight)) {
     return new Response(
       JSON.stringify({ error: "mode 'merge' requires every highlight to carry a string id" }),
       { status: 400, headers: { 'Content-Type': 'application/json' } }
@@ -340,10 +404,21 @@ export async function handleAddLabel(request: Request, env: Env): Promise<Respon
   const clientUpdatedAt = clampClientUpdatedAt(body.updatedAt, nowMs);
 
   try {
+    if (label === 'highlights') {
+      await applyHighlightList(
+        env,
+        session.did,
+        { itemKey, itemType, highlights: listOf(props), at: clientUpdatedAt, mode: body.mode },
+        nowMs
+      );
+      return new Response(JSON.stringify({ success: true, rkey }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     await env.DB.prepare(
       `INSERT INTO item_labels_cache (user_did, item_key, item_type, label, props, rkey, created_at, updated_at, client_updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ${merge ? MERGE_HIGHLIGHTS_CONFLICT : LABEL_UPSERT_CONFLICT}`
+       ${LABEL_UPSERT_CONFLICT}`
     )
       .bind(
         session.did,
@@ -418,6 +493,17 @@ export async function handleDeleteLabel(request: Request, env: Env): Promise<Res
     const nowMs = Date.now();
     const now = Math.floor(nowMs / 1000);
     const clientUpdatedAt = clampClientUpdatedAt(body.updatedAt, nowMs);
+    if (label === 'highlights') {
+      await applyHighlightList(
+        env,
+        session.did,
+        { itemKey, itemType: 'article', highlights: [], at: clientUpdatedAt },
+        nowMs
+      );
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     await env.DB.prepare(
       `UPDATE item_labels_cache SET deleted_at = ?, updated_at = ?, client_updated_at = ?
         WHERE user_did = ? AND item_key = ? AND label = ?
@@ -490,7 +576,21 @@ export async function handleBulkAddLabels(request: Request, env: Env): Promise<R
   const now = Math.floor(nowMs / 1000);
 
   try {
-    const statements = labels.map((item) => {
+    for (const item of labels.filter((l) => l.label === 'highlights')) {
+      await applyHighlightList(
+        env,
+        session.did,
+        {
+          itemKey: item.itemKey,
+          itemType: item.itemType,
+          highlights: listOf(item.props),
+          at: clampClientUpdatedAt(item.updatedAt ?? body.updatedAt, nowMs),
+        },
+        nowMs
+      );
+    }
+    const others = labels.filter((l) => l.label !== 'highlights');
+    const statements = others.map((item) => {
       const rkey = generateTid();
       const clientUpdatedAt = clampClientUpdatedAt(item.updatedAt ?? body.updatedAt, nowMs);
       return env.DB.prepare(
@@ -510,7 +610,7 @@ export async function handleBulkAddLabels(request: Request, env: Env): Promise<R
       );
     });
 
-    await env.DB.batch(statements);
+    if (statements.length > 0) await env.DB.batch(statements);
 
     return new Response(JSON.stringify({ success: true, count: labels.length }), {
       headers: { 'Content-Type': 'application/json' },

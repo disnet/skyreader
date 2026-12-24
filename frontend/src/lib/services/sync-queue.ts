@@ -3,7 +3,9 @@ import { api, ApiError, RateLimitError, ScopeUpgradeError } from './api';
 import { toUnifiedReadItem } from './readSync';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
 import { marginSyncStore } from '$lib/stores/marginSync.svelte';
+import { mergeHighlightChanges } from '$lib/utils/highlightChanges';
 import type {
+  HighlightChange,
   MagazineItemSnapshot,
   MagazineParams,
   MagazinePosition,
@@ -28,7 +30,14 @@ export function rateLimitRetryAt(error: unknown, now = Date.now()): number | nul
 
 export type SyncOperation = 'create' | 'update' | 'delete';
 export type SyncCollection =
-  'reading' | 'socialReading' | 'label' | 'saved' | 'integration' | 'magazine' | 'shareDraft';
+  | 'reading'
+  | 'socialReading'
+  | 'label'
+  | 'highlight'
+  | 'saved'
+  | 'integration'
+  | 'magazine'
+  | 'shareDraft';
 
 // Payload types for each collection
 export interface ReadingPayload {
@@ -128,11 +137,18 @@ type SyncPayload =
   | ReadingPayload
   | SocialReadingPayload
   | LabelPayload
+  | HighlightChange
   | SavedPayload
   | IntegrationPayload
   | MarginNotePayload
   | MagazinePayload
   | ShareDraftPayload;
+
+/** Highlight changes one request carries (the backend takes 500). */
+const HIGHLIGHT_CHANGE_BATCH = 100;
+// The app and its server deploy separately, so for a few minutes the server may not
+// know highlight changes yet (404). They wait, rather than run out of tries.
+const HIGHLIGHT_ROUTE_WAIT_MS = 5 * 60 * 1000;
 
 /** Saves one bulk delete request carries (the backend's MAX_BULK_DELETE). */
 export const SAVED_DELETE_BATCH = 500;
@@ -316,6 +332,16 @@ class SyncQueue {
   ): { operation: SyncOperation; payload: SyncPayload } | null {
     const existingOp = existing.operation;
 
+    // Changes to one highlight add up. A removal is always sent, even of one still
+    // waiting to be added: that add may have reached the server without us hearing.
+    if (existing.collection === 'highlight') {
+      const payload = mergeHighlightChanges(
+        JSON.parse(existing.payload) as HighlightChange,
+        newPayload as HighlightChange
+      );
+      return { operation: newOperation, payload };
+    }
+
     // Edits to a save's metadata accumulate: a second offline edit (of another
     // field) must not drop the first, and an edit of a save still waiting to be
     // created rides on that create.
@@ -379,6 +405,7 @@ class SyncQueue {
       const readingCreateBatch: SyncQueueEntry[] = [];
       const socialReadingCreateBatch: SyncQueueEntry[] = [];
       const savedDeleteBatch: SyncQueueEntry[] = [];
+      const highlightBatch: SyncQueueEntry[] = [];
       const individualItems: SyncQueueEntry[] = [];
 
       for (const item of pendingItems) {
@@ -388,6 +415,8 @@ class SyncQueue {
           socialReadingCreateBatch.push(item);
         } else if (isBulkSavedDelete(item)) {
           savedDeleteBatch.push(item);
+        } else if (item.collection === 'highlight') {
+          highlightBatch.push(item);
         } else {
           individualItems.push(item);
         }
@@ -413,6 +442,14 @@ class SyncQueue {
       // re-save of the same article), and it must land after the delete.
       if (savedDeleteBatch.length > 0) {
         const result = await this.processBatchSavedDeletes(savedDeleteBatch);
+        processed += result.processed;
+        failed += result.failed;
+      }
+
+      for (let i = 0; i < highlightBatch.length; i += HIGHLIGHT_CHANGE_BATCH) {
+        const result = await this.processHighlights(
+          highlightBatch.slice(i, i + HIGHLIGHT_CHANGE_BATCH)
+        );
         processed += result.processed;
         failed += result.failed;
       }
@@ -489,6 +526,57 @@ class SyncQueue {
       }
     }
     return { processed, failed };
+  }
+
+  /**
+   * Send queued highlight changes. Entries stay
+   * 'pending' in flight (see processBatchSavedDeletes): sending one twice is harmless.
+   */
+  private async processHighlights(
+    items: SyncQueueEntry[]
+  ): Promise<{ processed: number; failed: number }> {
+    try {
+      await api.changeHighlights(items.map((item) => JSON.parse(item.payload) as HighlightChange));
+    } catch (e) {
+      const error = e as Error;
+      console.error('Highlight sync failed:', error);
+      const missing = error instanceof ApiError && error.status === 404;
+      const retryAt = missing ? Date.now() + HIGHLIGHT_ROUTE_WAIT_MS : rateLimitRetryAt(error);
+      // One the server won't take mustn't hold up the rest.
+      if (items.length > 1 && error instanceof ApiError && error.status === 400) {
+        const total = { processed: 0, failed: 0 };
+        for (const item of items) {
+          const one = await this.processHighlights([item]);
+          total.processed += one.processed;
+          total.failed += one.failed;
+        }
+        return total;
+      }
+      let failed = 0;
+      for (const item of items) {
+        if ((await this.handleItemError(item, error, retryAt)) === 'failed') failed++;
+      }
+      return { processed: 0, failed };
+    }
+    await db.transaction('rw', db.syncQueue, async () => {
+      for (const item of items) {
+        // Changed again while this was in flight: that change still has to go.
+        const now = await db.syncQueue.get(item.id!);
+        if (now?.payload === item.payload) {
+          await db.syncQueue.delete(item.id!);
+        }
+      }
+    });
+    return { processed: items.length, failed: 0 };
+  }
+
+  /** Highlight changes this device made that the server hasn't confirmed, oldest first. */
+  async pendingHighlightChanges(): Promise<HighlightChange[]> {
+    const entries = await db.syncQueue.where('collection').equals('highlight').toArray();
+    return entries
+      .filter((entry) => entry.status !== 'held')
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map((entry) => JSON.parse(entry.payload) as HighlightChange);
   }
 
   /**

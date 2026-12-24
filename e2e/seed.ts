@@ -387,6 +387,7 @@ export async function cleanupTestData(user: TestUser) {
     `DELETE FROM saved_queries WHERE user_did = '${user.did}'`,
     `DELETE FROM channels WHERE user_did = '${user.did}'`,
     `DELETE FROM item_labels_cache WHERE user_did = '${user.did}'`,
+    `DELETE FROM highlights WHERE user_did = '${user.did}'`,
     `DELETE FROM semble_connection_seen WHERE user_did = '${user.did}'`,
     `DELETE FROM save_watches WHERE user_did = '${user.did}'`,
     `DELETE FROM saved_articles WHERE user_did = '${user.did}'`,

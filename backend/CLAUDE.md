@@ -271,6 +271,7 @@ returns a permission set expanded (`repo?collection=…`), so every check goes t
 | `src/services/local-only-sources.ts`      | The one "private, never crawled, never on the PDS" predicate  |
 | `src/services/backlog-skip.ts`            | A new feed starts with its newest 10 unread (skip on arrival) |
 | `src/services/saved-file-store.ts`        | `SavedFileStore`: every read/write/delete of a kept original  |
+| `src/services/highlight-store.ts`         | Highlights as rows, merged field by field between devices     |
 | `src/services/archive/records.ts`         | Saves/highlights/snapshots ↔ their future space records       |
 | `src/services/archive/snapshots.ts`       | Capture each body a save gets as an immutable R2 snapshot     |
 | `src/services/archive/snapshot-images.ts` | Keep the pictures each snapshot's body shows                  |
@@ -397,6 +398,11 @@ Key tables:
 - `documents` / `publications_cache` - orphaned from the pre-proxy era; still not read or written.
   They stay until the proxy document path is decommissioned
 - `item_labels_cache` - Unified labels (read/starred/archived/tags)
+- `highlights` - One row a highlight, with a time per field and its own deletion
+  (`services/highlight-store.ts`, `POST /api/highlights`), so devices offline at once merge. The
+  `highlights` label row is the list these rows make, rewritten in the same transaction; read that.
+  Code that writes the list directly (imports, the highlights space) is folded into the rows the next
+  time the item changes, which is also how an item's rows are first made: a missing row means nothing
 - `saved_articles` - Saved/bookmarked articles
 - `saved_trash` - Saves another app deleted from the reader's private space (the space pull's
   settle phase), each row whole as JSON with its collection places, kept 30 days for the reader to

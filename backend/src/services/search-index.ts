@@ -197,7 +197,11 @@ export function searchNudgeFor(
   pathname: string
 ): { reconcileSaved: boolean } | null {
   if (method === 'GET' || method === 'OPTIONS') return null;
-  if (pathname.startsWith('/api/reading/mark-') || pathname.startsWith('/api/labels')) {
+  if (
+    pathname.startsWith('/api/reading/mark-') ||
+    pathname.startsWith('/api/labels') ||
+    pathname === '/api/highlights'
+  ) {
     return { reconcileSaved: false };
   }
   if (pathname.startsWith('/api/saved')) {

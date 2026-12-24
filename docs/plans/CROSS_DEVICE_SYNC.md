@@ -135,9 +135,9 @@ is already authoritative (per-scope digest reconciliation), so §1–§3 are RSS
 maintainer's question on the thread: the persistent-divergence mechanism was the RSS window; the
 staleness and LWW defects affected both.
 
-**Deliberately out of scope**, listed so none reads as an oversight: per-highlight tombstones (union
-merge can still resurrect a single deleted highlight — the documented gap in `itemLabels.svelte.ts`),
-any push/real-time channel, and per-user timeline materialization.
+**Deliberately out of scope**, listed so none reads as an oversight: any push/real-time channel, and
+per-user timeline materialization. (Per-highlight deletion was on this list; highlights have since
+become rows of their own, see `backend/src/services/highlight-store.ts`.)
 
 ## Verification
 

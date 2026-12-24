@@ -272,8 +272,14 @@ is `utils/highlightLibrary.ts`; tags are per-highlight, separate from item `tag:
 even `never` only stops the highlight being dealt, it stays in the list and on Margin), and
 `sourceUrl`/`sourceTitle` (source metadata: stamped on every new highlight from its article, and set
 on highlights imported from Margin whose article isn't in any local cache — the search index's only
-title for an item that was just highlighted). Because the whole array is written to `item_labels_cache.props` as opaque JSON,
-any new per-highlight field reaches D1 and syncs across devices with no migration. `utils/highlightSource.ts` is the shared resolver both the list and the deck use so
+title for an item that was just highlighted).
+
+A change is sent as that highlight's change, never the array: `persistHighlightUnion` compares before
+and after (`utils/highlightChanges.ts`) and posts each highlight added, edited (naming the fields it
+set) or removed, with when, to `POST /api/highlights`; offline it waits in the sync queue's `highlight`
+collection, one entry a highlight. So two devices offline at once keep both changes. The array comes
+back in the label delta, and what's still to be sent is laid over it. Fields are opaque to the server,
+so any new per-highlight field reaches D1 and syncs across devices with no migration. `utils/highlightSource.ts` is the shared resolver both the list and the deck use so
 they degrade identically. See [`docs/plans/HIGHLIGHT_REVIEW.md`](../docs/plans/HIGHLIGHT_REVIEW.md).
 
 #### Saved PDFs: text and original
