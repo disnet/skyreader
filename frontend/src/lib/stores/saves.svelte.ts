@@ -594,6 +594,12 @@ function createSavesStore() {
     for (const set of loadRemovals) set.add(rkey);
   }
 
+  // The list with a new save on top, once: a refresh that ran while the server
+  // was answering may have listed it already.
+  function prependSaved(item: SavedItem): SavedItem[] {
+    return [toLightSaved(item), ...articles.filter((a) => a.rkey !== item.rkey)];
+  }
+
   // Add saves the list refresh never sent (see pullUpdates), into the list as
   // it stands now.
   async function addListed(rows: SavedItem[]) {
@@ -614,12 +620,21 @@ function createSavesStore() {
     return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  // Let go of saves deleted on another device: the list and its updates only
-  // carry rows that exist, so nothing else tells this device. `cached` is what
-  // it held when the load began. A row with no `uri` stays, since the server
-  // hasn't confirmed it: still being saved (here or in another tab), or queued.
-  async function dropDeletedElsewhere(cached: SavedItem[], serverDigest: string): Promise<void> {
+  // Bring the list to the set of saves the server holds, which the refresh alone
+  // can't: it only sees rows that exist, and stops at the first one it knows.
+  // Saves deleted on another device go. `cached` is what this device held when
+  // the load began, and a row in it with no `uri` stays, since the server hasn't
+  // confirmed it: still being saved (here or in another tab), or queued. Saves
+  // this device never heard of are added, and returned for their text.
+  async function matchServer(
+    cached: SavedItem[],
+    first: { articles: unknown[] },
+    serverDigest: string
+  ): Promise<SavedItem[]> {
     const listed = articles.map((a) => a.rkey);
+    // Read before the server's rkeys: a delete the queue sends in between is
+    // still in them, and must not bring the save back.
+    const unsaving = await syncQueue.pendingSavedRkeys('delete');
     const onServer = new Set(
       (await digestRkeys(listed)) === serverDigest ? listed : (await api.getSavedRkeys()).rkeys
     );
@@ -634,15 +649,60 @@ function createSavesStore() {
       }
     }
     const gone = cached.filter((c) => c.uri !== '' && !onServer.has(c.rkey));
-    if (gone.length === 0) return;
-    const goneKeys = new Set(gone.map((c) => c.rkey));
-    articles = articles.filter((a) => !goneKeys.has(a.rkey));
-    rebuildMaps();
-    for (const { rkey, itemGuid } of gone) {
-      contentCache.delete(rkey);
-      savedSearchStore.remove(rkey, itemGuid);
+    if (gone.length > 0) {
+      const goneKeys = new Set(gone.map((c) => c.rkey));
+      articles = articles.filter((a) => !goneKeys.has(a.rkey));
+      rebuildMaps();
+      for (const { rkey, itemGuid } of gone) {
+        contentCache.delete(rkey);
+        savedSearchStore.remove(rkey, itemGuid);
+      }
+      await db.saved.bulkDelete([...goneKeys]);
     }
-    await db.saved.bulkDelete([...goneKeys]);
+    return addUnlisted(
+      [...onServer].filter((rkey) => !unsaving.has(rkey)),
+      first.articles as SavedItem[]
+    );
+  }
+
+  // The saves in `onServer` this device doesn't list: another device made them
+  // before this one's newest, so the newest-first refresh stopped short of them.
+  // Usually they're in the page the refresh already has. Otherwise page from the
+  // top again (not on from that page: one may be newer than it) until they're
+  // all found.
+  async function addUnlisted(onServer: string[], firstPage: SavedItem[]): Promise<SavedItem[]> {
+    const listed = new Set(articles.map((a) => a.rkey));
+    const wanted = new Set(onServer.filter((r) => !listed.has(r) && !removedRkeys.has(r)));
+    const found: SavedItem[] = [];
+    const take = (rows: SavedItem[]) => {
+      for (const a of rows) if (wanted.delete(a.rkey)) found.push(a);
+    };
+    take(firstPage);
+    try {
+      let cursor: string | null = null;
+      while (wanted.size > 0) {
+        const page = await api.getSaved({ limit: FIRST_LOAD_PAGE_SIZE, cursor });
+        take(page.articles as SavedItem[]);
+        cursor = page.cursor;
+        if (!cursor) break;
+      }
+    } catch (err) {
+      // Keep what was found; the next refresh looks for the rest.
+      console.warn('Failed to page back for unlisted saves:', err);
+    }
+    if (found.length === 0) return [];
+    // The same feed item saved here too, before this device knew: the server
+    // refuses this copy, so the one it has takes its place.
+    const guids = new Set(found.flatMap((a) => (a.itemGuid ? [a.itemGuid] : [])));
+    const copies = articles.filter((a) => a.uri === '' && a.itemGuid && guids.has(a.itemGuid));
+    if (copies.length > 0) {
+      const copyKeys = new Set(copies.map((a) => a.rkey));
+      articles = articles.filter((a) => !copyKeys.has(a.rkey));
+      for (const { rkey } of copies) savedSearchStore.remove(rkey);
+      await db.saved.bulkDelete([...copyKeys]);
+    }
+    await addListed(found);
+    return found;
   }
 
   // Read the IndexedDB cache into the list: what startup shows before the
@@ -899,9 +959,9 @@ function createSavesStore() {
       }
       if (!firstLoad && first.rkeysDigest) {
         try {
-          await dropDeletedElsewhere(cached, first.rkeysDigest);
+          fresh.push(...(await matchServer(cached, first, first.rkeysDigest)));
         } catch (err) {
-          console.warn('Failed to check for saves deleted elsewhere:', err);
+          console.warn('Failed to match the saves the server holds:', err);
         }
       }
       try {
@@ -1110,7 +1170,7 @@ function createSavesStore() {
         // The reader may have cached the note.
         invalidateContent(noteSave.rkey);
       } else {
-        articles = [toLightSaved(savedItem), ...articles];
+        articles = prependSaved(savedItem);
         // A save whose page couldn't be fetched already says so; one toast.
         if (!fetchFailed) announceOtherVersion(savedItem, articles);
       }
@@ -1171,7 +1231,7 @@ function createSavesStore() {
         savedAt: result.savedAt,
         source: 'upload',
       };
-      articles = [toLightSaved(savedItem), ...articles];
+      articles = prependSaved(savedItem);
       rebuildMaps();
       await safePut(db.saved, savedItem);
       savedSearchStore.upsert(savedItem);

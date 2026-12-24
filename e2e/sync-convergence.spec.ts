@@ -292,4 +292,40 @@ test.describe('Cross-device sync convergence', () => {
 
     await contextB.close();
   });
+
+  test('a save made on one device reaches another that has saved since', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const first = 'Held By Both Devices';
+    const elsewhere = 'Saved On The Other Device';
+    const own = 'Saved Here Since';
+    const now = Date.now();
+    await seedSavedArticle(testUser, {
+      title: first,
+      url: 'https://example.com/first',
+      savedAt: now - 60_000,
+    });
+    await authedPage.goto('/saved');
+    await expect(authedPage.getByText(first).first()).toBeVisible();
+
+    // This device holds a save newer than the one another device made, which it
+    // hasn't heard of: a gap behind the newest save in its cache.
+    await seedSavedArticle(testUser, {
+      title: own,
+      url: 'https://example.com/own',
+      savedAt: now,
+    });
+    await authedPage.reload();
+    await expect(authedPage.getByText(own).first()).toBeVisible();
+    await seedSavedArticle(testUser, {
+      title: elsewhere,
+      url: 'https://example.com/elsewhere',
+      savedAt: now - 30_000,
+    });
+
+    await authedPage.reload();
+    await expect(authedPage.getByText(elsewhere).first()).toBeVisible({ timeout: 15_000 });
+    await expect(authedPage.getByText(first).first()).toBeVisible();
+  });
 });
