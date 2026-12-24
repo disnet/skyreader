@@ -35,6 +35,8 @@ async function install() {
   const page = await files[0].clone().text();
   const named = [...page.matchAll(/\/assets\/[^"']+\.(?:js|css)/g)].map((m) => m[0]);
   if (!named.length || !named.every((p) => ASSETS.includes(p))) throw new Error('/: from another build');
+  // Afresh, so a build that comes back (a rollback) counts as the newest: activate() goes by the order they were made.
+  await caches.delete(CACHE);
   const cache = await caches.open(CACHE);
   await Promise.all(paths.map((p, i) => cache.put(p, files[i])));
 }

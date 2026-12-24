@@ -117,6 +117,14 @@ describe('service worker', () => {
     expect([...store.keys()]).toEqual(['canvas-shell-b', 'canvas-shell-c']);
   });
 
+  it('counts a build that was rolled back to as the newest', async () => {
+    for (const x of ['a', 'b', 'a', 'c']) {
+      network = { '/icons/icon-512.svg': icon(), '/': page(`/assets/${x}.js`), [`/assets/${x}.js`]: script(x) };
+      await installed(x, `/assets/${x}.js`);
+    }
+    expect([...store.keys()]).toEqual(['canvas-shell-a', 'canvas-shell-c']);
+  });
+
   it('leaves everything else to the browser', async () => {
     const sw = await installed();
     expect(sw.get('/api/unfurl?url=x')).toBeUndefined();

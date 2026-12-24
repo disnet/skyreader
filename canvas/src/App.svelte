@@ -22,17 +22,14 @@
 
   let loadError = $state<string | null>(null);
 
-  /** Opened with no connection: signing in waits for one, so it isn't taken for being signed out. */
-  let offline = $state(!navigator.onLine);
-  function connect() {
-    if (!offline) return;
-    offline = false;
-    void initAuth();
+  function reconnect() {
+    if (auth.current.status === 'unreachable') void initAuth();
   }
 
   onMount(() => {
     takeLinkFromAddress();
-    if (!offline) void initAuth();
+    if (navigator.onLine) void initAuth();
+    else auth.current = { status: 'unreachable' };
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (board.status === 'dirty' || board.status === 'saving') {
         void flushSave();
@@ -107,16 +104,18 @@
   let sharedError = $state<string | null>(null);
 </script>
 
-<svelte:window onkeydown={onShortcut} ononline={connect} />
+<svelte:window onkeydown={onShortcut} ononline={reconnect} />
 
-{#if offline}
+{#if auth.current.status === 'unreachable'}
   <div class="center">
     <div class="offline" role="status">
       <img src="/icons/icon-512.svg" alt="" width="56" height="56" />
-      <strong>You’re offline</strong>
-      <span class="muted">Your canvases will open when you’re back online.</span>
-      <!-- Some systems say they're offline when they aren't. -->
-      <button class="icon-btn" onclick={connect}>Try anyway</button>
+      <strong>No connection</strong>
+      <span class="muted">Canvas couldn’t reach your account. It tries again when you’re back online.</span>
+      <span>
+        <button class="icon-btn" onclick={reconnect}>Try again</button>
+        <button class="icon-btn" onclick={() => (auth.current = { status: 'signedOut' })}>Use another account</button>
+      </span>
     </div>
   </div>
 {:else if auth.current.status === 'loading'}
