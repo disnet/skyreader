@@ -312,8 +312,10 @@
   }
 
   // Only for the signed-in, like the connect control it sits beside.
+  // `readerItem` first: this can run once more as the reader closes, when it's
+  // already null (see ConnectToPrevious).
   let connectSuggestion = $derived.by(() => {
-    if (!auth.user || !itemUrl) return undefined;
+    if (!readerItem || !auth.user || !itemUrl) return undefined;
     return connectToRecentReads({
       url: extractSembleMetadata(readerItem).url,
       title,
