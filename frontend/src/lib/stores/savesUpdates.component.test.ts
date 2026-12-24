@@ -414,4 +414,49 @@ describe('saves deleted on another device', () => {
     expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'deleted']);
     expect(savedRows.has('deleted')).toBe(true);
   });
+
+  describe('and saves made there that this device never listed', () => {
+    const missed = save('missed', '2026-05-01T12:00:00Z');
+
+    it('adds one from the page it already has, with its text', async () => {
+      serve(['kept', 'missed', 'deleted']);
+      const first = await api.getSaved();
+      api.getSaved.mockClear();
+      api.getSaved.mockResolvedValue({ ...first, articles: [meta(kept), meta(missed)] });
+      api.getSavedBodies.mockResolvedValue({ bodies: { missed: 'its text' } });
+      await savesStore.load();
+      await savesStore.textSettled();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'missed', 'deleted']);
+      expect(savedRows.get('missed')?.content).toBe('its text');
+      expect(api.getSaved).toHaveBeenCalledTimes(1);
+    });
+
+    it('pages back for an older one, and stops once it is found', async () => {
+      serve(['kept', 'missed', 'deleted']);
+      const first = await api.getSaved();
+      api.getSaved.mockClear();
+      api.getSaved.mockImplementation(async (opts: { cursor?: string }) =>
+        opts.cursor
+          ? { full: false, cursor: 'c2', articles: [meta(missed)] }
+          : { ...first, cursor: 'c1' }
+      );
+      await savesStore.load();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'missed', 'deleted']);
+      expect(api.getSaved).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves out one whose delete is still queued here', async () => {
+      pendingSavedRkeys.mockImplementation(async (op?: string) =>
+        op === 'delete' ? new Set(['missed']) : new Set<string>()
+      );
+      serve(['kept', 'missed', 'deleted']);
+      const first = await api.getSaved();
+      api.getSaved.mockResolvedValue({ ...first, articles: [meta(kept), meta(missed)] });
+      await savesStore.load();
+
+      expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'deleted']);
+    });
+  });
 });

@@ -614,11 +614,17 @@ function createSavesStore() {
     return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  // Let go of saves deleted on another device: the list and its updates only
-  // carry rows that exist, so nothing else tells this device. `cached` is what
-  // it held when the load began. A row with no `uri` stays, since the server
-  // hasn't confirmed it: still being saved (here or in another tab), or queued.
-  async function dropDeletedElsewhere(cached: SavedItem[], serverDigest: string): Promise<void> {
+  // Bring the list to the set of saves the server holds, which the refresh alone
+  // can't: it only sees rows that exist, and stops at the first one it knows.
+  // Saves deleted on another device go. `cached` is what this device held when
+  // the load began, and a row in it with no `uri` stays, since the server hasn't
+  // confirmed it: still being saved (here or in another tab), or queued. Saves
+  // this device never heard of are added, and returned for their text.
+  async function matchServer(
+    cached: SavedItem[],
+    first: Awaited<ReturnType<typeof api.getSaved>>,
+    serverDigest: string
+  ): Promise<SavedItem[]> {
     const listed = articles.map((a) => a.rkey);
     const onServer = new Set(
       (await digestRkeys(listed)) === serverDigest ? listed : (await api.getSavedRkeys()).rkeys
@@ -634,15 +640,43 @@ function createSavesStore() {
       }
     }
     const gone = cached.filter((c) => c.uri !== '' && !onServer.has(c.rkey));
-    if (gone.length === 0) return;
-    const goneKeys = new Set(gone.map((c) => c.rkey));
-    articles = articles.filter((a) => !goneKeys.has(a.rkey));
-    rebuildMaps();
-    for (const { rkey, itemGuid } of gone) {
-      contentCache.delete(rkey);
-      savedSearchStore.remove(rkey, itemGuid);
+    if (gone.length > 0) {
+      const goneKeys = new Set(gone.map((c) => c.rkey));
+      articles = articles.filter((a) => !goneKeys.has(a.rkey));
+      rebuildMaps();
+      for (const { rkey, itemGuid } of gone) {
+        contentCache.delete(rkey);
+        savedSearchStore.remove(rkey, itemGuid);
+      }
+      await db.saved.bulkDelete([...goneKeys]);
     }
-    await db.saved.bulkDelete([...goneKeys]);
+    return addUnlisted(onServer, first);
+  }
+
+  // The saves in `onServer` this device doesn't list: another device made them
+  // before this one's newest, so the newest-first refresh stopped short of them.
+  // Pages on from `first` until they're all found, which is usually at once.
+  async function addUnlisted(
+    onServer: Set<string>,
+    first: Awaited<ReturnType<typeof api.getSaved>>
+  ): Promise<SavedItem[]> {
+    const listed = new Set(articles.map((a) => a.rkey));
+    const unsaving = await syncQueue.pendingSavedRkeys('delete');
+    const wanted = new Set(
+      [...onServer].filter((r) => !listed.has(r) && !unsaving.has(r) && !removedRkeys.has(r))
+    );
+    const found: SavedItem[] = [];
+    let page = first;
+    while (wanted.size > 0) {
+      for (const a of page.articles as SavedItem[]) if (wanted.delete(a.rkey)) found.push(a);
+      if (wanted.size === 0 || !page.cursor) break;
+      page = await api.getSaved({ limit: FIRST_LOAD_PAGE_SIZE, cursor: page.cursor });
+    }
+    // A save being made right now may be on the server before it's in the list;
+    // adding it here too would list it twice. The next refresh gets the rest.
+    if (found.length === 0 || saving) return [];
+    await addListed(found);
+    return found;
   }
 
   // Read the IndexedDB cache into the list: what startup shows before the
@@ -899,9 +933,9 @@ function createSavesStore() {
       }
       if (!firstLoad && first.rkeysDigest) {
         try {
-          await dropDeletedElsewhere(cached, first.rkeysDigest);
+          fresh.push(...(await matchServer(cached, first, first.rkeysDigest)));
         } catch (err) {
-          console.warn('Failed to check for saves deleted elsewhere:', err);
+          console.warn('Failed to match the saves the server holds:', err);
         }
       }
       try {
