@@ -12,6 +12,11 @@
   let { suggestion }: { suggestion: ConnectSuggestion } = $props();
 
   const labelId = $props.id();
+
+  // `suggestion` can be undefined here, whatever its type says: when the article
+  // closes in the same flush that changed the list, Svelte re-reads the list
+  // once more before removing it (sveltejs/svelte#19371).
+  let reads = $derived(suggestion?.reads ?? []);
 </script>
 
 <section class="connect-previous" aria-labelledby={labelId}>
@@ -19,7 +24,7 @@
     <Icon name="semble" size={13} />
     Connect this to something you've read
   </h2>
-  <ReadCards items={suggestion.reads} labelledby={labelId} onpick={suggestion.onConnect} />
+  <ReadCards items={reads} labelledby={labelId} onpick={suggestion.onConnect} />
   <button
     type="button"
     class="connect-previous-other"
