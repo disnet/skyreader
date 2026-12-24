@@ -7,6 +7,7 @@
  * nothing out. In particular it never sees that one save can be labelled under several
  * names (a feed item's guid, a record uri, its address, its rkey); that's settled here,
  * by the rules the web app follows (frontend/src/lib/utils/savedPile.ts, shelf.svelte.ts).
+ * Tags differ on purpose: the web's Saved list shows those under one name, this all of them.
  *
  * With no cursor it sends the whole library, page by page, and then what changed since
  * it began. What changed comes from `library_changes`, which triggers keep (migration
@@ -140,9 +141,9 @@ export async function libraryPage(
     done += chunk.length;
   }
 
-  const more = done < steps.length || steps.length === PAGE;
+  const unfinished = done < steps.length || steps.length === PAGE;
   // The whole library ends with its collections, and what changed since it began is next.
-  const ended = whole && !more;
+  const ended = whole && !unfinished;
   const last = steps[done - 1]?.after ?? start;
   const found = ended
     ? await loadCollections(env, did, null)
@@ -155,7 +156,7 @@ export async function libraryPage(
     removedSaves: [...removedSaves],
     removedCollections: [...collections].filter((id) => !kept.has(id)),
     cursor: encode(ended ? { seq: start.seq } : last),
-    more,
+    more: unfinished || (ended && (await latestSeq(env, did)) > start.seq),
   };
 }
 
@@ -293,7 +294,8 @@ async function loadSaves(
         WHERE s.user_did = ? AND s.rkey IN (SELECT value FROM json_each(?))`
     ).bind(collectionUri, did, list),
     env.DB.prepare(
-      `SELECT i.saved_rkey, i.collection_id FROM shelf_collection_items i
+      `SELECT i.saved_rkey, i.collection_id
+         FROM shelf_collection_items i INDEXED BY idx_shelf_collection_items_rkey
          JOIN shelf_collections c ON c.user_did = i.user_did AND c.id = i.collection_id
         WHERE i.user_did = ? AND i.saved_rkey IN (SELECT value FROM json_each(?))
         ORDER BY c.position, c.created_at`

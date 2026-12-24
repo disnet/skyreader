@@ -41,6 +41,15 @@ BEGIN
   INSERT INTO library_changes (user_did, kind, key) VALUES (NEW.user_did, 'save', NEW.rkey);
 END;
 
+-- Saving again in a backed library can give the row the new save's rkey: the old one is gone.
+CREATE TRIGGER library_save_rekeyed AFTER UPDATE OF rkey ON saved_articles
+WHEN NEW.rkey IS NOT OLD.rkey
+BEGIN
+  DELETE FROM library_changes WHERE user_did = OLD.user_did AND kind = 'save' AND key IN (OLD.rkey, NEW.rkey);
+  INSERT INTO library_changes (user_did, kind, key)
+    VALUES (OLD.user_did, 'save', OLD.rkey), (NEW.user_did, 'save', NEW.rkey);
+END;
+
 CREATE TRIGGER library_save_removed AFTER DELETE ON saved_articles
 BEGIN
   DELETE FROM library_changes WHERE user_did = OLD.user_did AND kind = 'save' AND key = OLD.rkey;
@@ -56,9 +65,11 @@ BEGIN
   INSERT INTO library_changes (user_did, kind, key) VALUES (NEW.user_did, 'label', NEW.item_key);
 END;
 
-CREATE TRIGGER library_label_changed AFTER UPDATE OF props, deleted_at ON item_labels_cache
+-- The time counts too: of a save's labels under several names, the newest wins.
+CREATE TRIGGER library_label_changed AFTER UPDATE OF props, deleted_at, client_updated_at ON item_labels_cache
 WHEN NEW.label IN ('archived', 'kept', 'tagged', 'resurface', 'readings', 'readProgress', 'pdfPlace', 'highlights')
-  AND (NEW.props IS NOT OLD.props OR NEW.deleted_at IS NOT OLD.deleted_at)
+  AND (NEW.props IS NOT OLD.props OR NEW.deleted_at IS NOT OLD.deleted_at
+    OR NEW.client_updated_at IS NOT OLD.client_updated_at)
 BEGIN
   DELETE FROM library_changes WHERE user_did = NEW.user_did AND kind = 'label' AND key = NEW.item_key;
   INSERT INTO library_changes (user_did, kind, key) VALUES (NEW.user_did, 'label', NEW.item_key);
@@ -102,4 +113,35 @@ BEGIN
     AND ((kind = 'save' AND key = OLD.saved_rkey) OR (kind = 'collection' AND key = OLD.collection_id));
   INSERT INTO library_changes (user_did, kind, key)
     VALUES (OLD.user_did, 'save', OLD.saved_rkey), (OLD.user_did, 'collection', OLD.collection_id);
+END;
+
+-- A save kept in a Semble or Margin collection takes its uri, a name for its labels, and
+-- details it lacks from its card there.
+CREATE TRIGGER library_card_added AFTER INSERT ON backed_collection_members
+BEGIN
+  DELETE FROM library_changes WHERE user_did = NEW.user_did AND kind = 'save' AND key IN (
+    SELECT rkey FROM saved_articles WHERE user_did = NEW.user_did AND url_normalized = NEW.url_normalized);
+  INSERT INTO library_changes (user_did, kind, key)
+    SELECT user_did, 'save', rkey FROM saved_articles
+     WHERE user_did = NEW.user_did AND url_normalized = NEW.url_normalized;
+END;
+
+CREATE TRIGGER library_card_changed AFTER UPDATE OF url, external_item_uri, metadata ON backed_collection_members
+WHEN NEW.url IS NOT OLD.url OR NEW.external_item_uri IS NOT OLD.external_item_uri
+  OR NEW.metadata IS NOT OLD.metadata
+BEGIN
+  DELETE FROM library_changes WHERE user_did = NEW.user_did AND kind = 'save' AND key IN (
+    SELECT rkey FROM saved_articles WHERE user_did = NEW.user_did AND url_normalized = NEW.url_normalized);
+  INSERT INTO library_changes (user_did, kind, key)
+    SELECT user_did, 'save', rkey FROM saved_articles
+     WHERE user_did = NEW.user_did AND url_normalized = NEW.url_normalized;
+END;
+
+CREATE TRIGGER library_card_removed AFTER DELETE ON backed_collection_members
+BEGIN
+  DELETE FROM library_changes WHERE user_did = OLD.user_did AND kind = 'save' AND key IN (
+    SELECT rkey FROM saved_articles WHERE user_did = OLD.user_did AND url_normalized = OLD.url_normalized);
+  INSERT INTO library_changes (user_did, kind, key)
+    SELECT user_did, 'save', rkey FROM saved_articles
+     WHERE user_did = OLD.user_did AND url_normalized = OLD.url_normalized;
 END;

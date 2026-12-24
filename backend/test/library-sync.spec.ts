@@ -131,11 +131,11 @@ describe('the whole library', () => {
     for (let i = 0; i < 201; i++) await save(`r${i}`);
     const copy = new Copy();
     const first = await page();
+    await collection('late');
     copy.cursor = first.cursor;
     for (const s of first.saves) copy.saves.set(s.rkey, s);
     await run('DELETE FROM saved_articles WHERE user_did = ? AND rkey = ?', did, 'r0');
     await label(uriOf('r1'), 'archived', { archivedAt: 5 });
-    await copy.sync();
     await copy.sync();
     expect(copy.saves.has('r0')).toBe(false);
     expect(copy.saves.get('r1')!.archivedAt).toBe(5);
@@ -243,6 +243,25 @@ describe('what changed', () => {
     expect(copy.saves.get('a')!.title).toBe('again');
   });
 
+  it('has the old rkey removed when a save is given a new one', async () => {
+    await save('a');
+    const copy = await synced();
+    await run(`UPDATE saved_articles SET rkey = 'b' WHERE user_did = ?`, did);
+    await copy.sync();
+    expect([...copy.saves.keys()]).toEqual(['b']);
+  });
+
+  it('has a label written again with only a newer time', async () => {
+    await save('a', { item_guid: 'guid' });
+    await label('guid', 'kept', { kept: true }, 1);
+    await label(uriOf('a'), 'kept', { kept: false }, 2);
+    const copy = await synced();
+    expect(copy.saves.get('a')!.shelved).toBe(false);
+    await label('guid', 'kept', { kept: true }, 3);
+    await copy.sync();
+    expect(copy.saves.get('a')!.shelved).toBe(true);
+  });
+
   it('has a highlight changed one at a time', async () => {
     await save('a', { item_guid: 'guid' });
     await label('guid', 'tagged', { tags: ['t'] });
@@ -338,6 +357,21 @@ describe('one save under several names', () => {
     await label('at://them/doc/1', 'tagged', { tags: ['t'] });
     await copy.sync();
     expect(copy.saves.get('a')!.tags).toEqual(['t']);
+
+    const setCard = (metadata: unknown) =>
+      run(
+        'UPDATE backed_collection_members SET metadata = ? WHERE user_did = ?',
+        JSON.stringify(metadata),
+        did
+      );
+    await setCard({ title: 'New title' });
+    await copy.sync();
+    expect(copy.saves.get('a')!.title).toBe('New title');
+    await setCard({ title: 'New title' });
+    expect((await copy.sync())[0].saves).toEqual([]);
+    await run('DELETE FROM backed_collection_members WHERE user_did = ?', did);
+    await copy.sync();
+    expect(copy.saves.get('a')).toMatchObject({ uri: null, title: null, archivedAt: null });
   });
 });
 

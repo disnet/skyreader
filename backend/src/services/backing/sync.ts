@@ -138,6 +138,9 @@ export async function pollBackedMembership(
 
   const listed = new Set(snapshot.listed);
   const resolvedLinks = new Set(snapshot.members.map((m) => m.linkUri));
+  // Re-resolved to the URL it had: updated in place below, so that a card that
+  // didn't change isn't noted as one that did (migration 0144).
+  const inPlace = new Set(snapshot.members.map((m) => `${m.linkUri} ${m.urlNormalized}`));
   // A re-checked link that came back as "not an article / gone" leaves; one that
   // failed transiently stays as it was.
   const unresolvable = new Set(
@@ -164,10 +167,10 @@ export async function pollBackedMembership(
       gone ||
       tombstoned.has(r.url_normalized) ||
       unresolvable.has(link) ||
-      resolvedLinks.has(link)
+      (resolvedLinks.has(link) && !inPlace.has(`${link} ${r.url_normalized}`))
     ) {
       drop(link);
-    } else {
+    } else if (!resolvedLinks.has(link)) {
       kept.add(r.url_normalized);
     }
   }
