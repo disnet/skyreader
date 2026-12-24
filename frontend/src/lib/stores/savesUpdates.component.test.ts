@@ -55,6 +55,7 @@ const api = {
   getSaved: vi.fn(),
   getSavedBodies: vi.fn(async () => ({ bodies: {} })),
   getSavedUpdates: vi.fn(),
+  getSavedRkeys: vi.fn(),
   deleteSaved: vi.fn(async () => ({})),
   updateSaved: vi.fn(async () => ({ success: true })),
 };
@@ -310,5 +311,77 @@ describe('saves the list refresh never sent', () => {
     expect(reportClientError).toHaveBeenCalledWith('delta_page_cap', expect.any(Error));
     expect(savedRows.has('import25')).toBe(true);
     expect(api.getSavedBodies).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('saves deleted on another device', () => {
+  const kept = save('kept', '2026-05-02T00:00:00Z');
+  const deleted = save('deleted', '2026-05-01T00:00:00Z');
+
+  function serve(total: number | undefined, rkeys: string[]) {
+    api.getSaved.mockResolvedValue({ full: false, cursor: null, articles: [meta(kept)], total });
+    api.getSavedRkeys.mockResolvedValue({ rkeys });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    savedRows.clear();
+    metadataRows.clear();
+    pendingSavedRkeys.mockResolvedValue(new Set<string>());
+    savedRows.set('kept', kept);
+    savedRows.set('deleted', deleted);
+    api.getSavedUpdates.mockResolvedValue({ articles: [], next: 1, more: false });
+    api.getSavedBodies.mockResolvedValue({ bodies: {} });
+  });
+
+  it('drops them from the list and the cache', async () => {
+    serve(1, ['kept']);
+    await savesStore.load();
+
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept']);
+    expect([...savedRows.keys()]).toEqual(['kept']);
+  });
+
+  it('asks for no rkeys while the counts agree, or when the server sends no count', async () => {
+    serve(2, []);
+    await savesStore.load();
+    serve(undefined, []);
+    await savesStore.load();
+
+    expect(api.getSavedRkeys).not.toHaveBeenCalled();
+    expect(savesStore.articles).toHaveLength(2);
+  });
+
+  it('keeps a save the server has not confirmed yet', async () => {
+    savedRows.set('unsent', save('unsent', '2026-05-03T00:00:00Z', { uri: '' }));
+    serve(1, ['kept']);
+    await savesStore.load();
+
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual(['unsent', 'kept']);
+    expect(savedRows.has('unsent')).toBe(true);
+  });
+
+  it('keeps everything when the rkeys cannot be fetched', async () => {
+    serve(1, []);
+    api.getSavedRkeys.mockRejectedValue(new Error('offline'));
+    await savesStore.load();
+
+    expect(savesStore.articles).toHaveLength(2);
+    expect(savedRows.size).toBe(2);
+  });
+
+  it('brings one back when it is restored', async () => {
+    serve(1, ['kept']);
+    await savesStore.load();
+    api.getSavedUpdates.mockResolvedValue({
+      articles: [meta({ ...deleted, updatedAt: EDITED_AT })],
+      next: 2,
+      more: false,
+    });
+    serve(2, ['kept', 'deleted']);
+    await savesStore.load();
+
+    expect(savesStore.articles.map((a) => a.rkey)).toEqual(['kept', 'deleted']);
+    expect(savedRows.has('deleted')).toBe(true);
   });
 });

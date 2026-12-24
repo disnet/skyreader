@@ -6,6 +6,7 @@ import type { SyncQueueEntry } from './db';
 
 let rows: SyncQueueEntry[] = [];
 let nextId = 1;
+const savedUpdate = vi.fn(async () => 1);
 
 function collection(match: (entry: SyncQueueEntry) => boolean) {
   return {
@@ -19,6 +20,7 @@ function collection(match: (entry: SyncQueueEntry) => boolean) {
 
 vi.mock('./db', () => ({
   db: {
+    saved: { update: savedUpdate },
     transaction: async (_mode: string, _table: unknown, fn: () => Promise<void>) => fn(),
     syncQueue: {
       where: (index: string) => ({

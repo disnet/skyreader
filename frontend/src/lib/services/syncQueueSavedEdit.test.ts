@@ -6,6 +6,7 @@ import type { SyncQueueEntry } from './db';
 
 let rows: SyncQueueEntry[] = [];
 let nextId = 1;
+const savedUpdate = vi.fn(async () => 1);
 
 function collection(match: (entry: SyncQueueEntry) => boolean) {
   return {
@@ -19,6 +20,7 @@ function collection(match: (entry: SyncQueueEntry) => boolean) {
 
 vi.mock('./db', () => ({
   db: {
+    saved: { update: savedUpdate },
     syncQueue: {
       where: (index: string) => ({
         equals: (value: unknown) =>
@@ -101,6 +103,18 @@ describe('sync queue: saved metadata edits', () => {
       content: '<p>Body</p>',
       metadata: { title: 'Mine' },
     });
+  });
+
+  it('marks a queued save as confirmed once the server has it', async () => {
+    api.saveFromUrl.mockResolvedValue({ rkey: RKEY, uri: 'at://x/saved' });
+    await syncQueue.enqueue('create', 'saved', 'guid-1', {
+      rkey: RKEY,
+      url: 'https://example.com/a',
+    });
+
+    await syncQueue.processQueue();
+
+    expect(savedUpdate).toHaveBeenCalledWith(RKEY, { uri: 'at://x/saved' });
   });
 
   it('keeps an edit whose PATCH fails after its create landed, as an update', async () => {

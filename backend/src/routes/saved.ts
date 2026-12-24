@@ -1355,7 +1355,17 @@ export async function handleGetSaved(
     const last = result.results[result.results.length - 1];
     const cursor = result.results.length === limit && last ? `${last.saved_at}.${last.id}` : null;
 
-    return new Response(JSON.stringify({ articles, cursor, full: false }), {
+    // How many saves there are, on the first page: a client holding a different
+    // number has one deleted elsewhere, and asks GET /api/saved/rkeys which.
+    // Never sent for a backed list, whose rows aren't its membership.
+    const total =
+      cursorSavedAt === null
+        ? await env.DB.prepare('SELECT COUNT(*) AS n FROM saved_articles WHERE user_did = ?')
+            .bind(session.did)
+            .first<number>('n')
+        : undefined;
+
+    return new Response(JSON.stringify({ articles, cursor, full: false, total }), {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
@@ -1421,6 +1431,23 @@ export async function handleGetSavedDois(request: Request, env: Env): Promise<Re
   return new Response(JSON.stringify({ dois: result.results }), {
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+// GET /api/saved/rkeys — every save's rkey. The list and its updates only carry
+// rows that exist, so this is how a device finds which of its saves were deleted
+// elsewhere. Asked for only when the list's `total` doesn't match the device's.
+export async function handleGetSavedRkeys(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return Response.json({ error: 'Method not allowed' }, { status: 405 });
+  }
+  const { results } = await env.DB.prepare('SELECT rkey FROM saved_articles WHERE user_did = ?')
+    .bind(session.did)
+    .all<{ rkey: string }>();
+  return Response.json({ rkeys: results.map((r) => r.rkey) });
 }
 
 /**

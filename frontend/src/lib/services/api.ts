@@ -2869,6 +2869,9 @@ class ApiClient {
     // True when the response is a full snapshot that must replace the cache
     // wholesale (external-backed saves) rather than being merged incrementally.
     full: boolean;
+    // First page of a list that isn't external-backed: how many saves the server
+    // holds. A mismatch means some were deleted elsewhere (see getSavedRkeys).
+    total?: number;
     // External-backed only: digest of the snapshot's serialized articles. Echo
     // it back as `sinceDigest`; a matching snapshot answers `unchanged: true`
     // with no articles instead of re-shipping the whole (large) list.
@@ -2881,6 +2884,11 @@ class ApiClient {
     if (opts?.sinceDigest) params.set('since_digest', opts.sinceDigest);
     const qs = params.toString();
     return this.fetch(`/api/saved${qs ? `?${qs}` : ''}`);
+  }
+
+  /** Every save's rkey, to find the ones deleted on another device. */
+  async getSavedRkeys(): Promise<{ rkeys: string[] }> {
+    return this.fetch('/api/saved/rkeys');
   }
 
   // Saves edited in place after `since` (ms, server clock) — metadata only, oldest

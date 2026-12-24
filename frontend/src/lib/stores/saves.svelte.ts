@@ -606,6 +606,26 @@ function createSavesStore() {
     savedSearchStore.invalidate();
   }
 
+  // Let go of saves deleted on another device: the list and its updates only
+  // carry rows that exist, so nothing else tells this device. `cached` is what
+  // it held when the load began. A row with no `uri` stays, since the server
+  // hasn't confirmed it: still being saved (here or in another tab), or queued.
+  async function dropDeletedElsewhere(cached: SavedItem[]): Promise<void> {
+    const { rkeys } = await api.getSavedRkeys();
+    const onServer = new Set(rkeys);
+    const gone = new Map(
+      cached.filter((c) => c.uri !== '' && !onServer.has(c.rkey)).map((c) => [c.rkey, c])
+    );
+    if (gone.size === 0) return;
+    articles = articles.filter((a) => !gone.has(a.rkey));
+    rebuildMaps();
+    for (const [rkey, item] of gone) {
+      contentCache.delete(rkey);
+      savedSearchStore.remove(rkey, item.itemGuid);
+    }
+    await db.saved.bulkDelete([...gone.keys()]);
+  }
+
   // Read the IndexedDB cache into the list: what startup shows before the
   // network has answered. Sorted by savedAt, not by the rkey the index reads
   // in: rkey order is only a proxy for save time (rkeys minted on another
@@ -857,6 +877,13 @@ function createSavesStore() {
         await pullUpdates(localByRkey, applyUpdated, addListed);
       } catch (err) {
         console.warn('Failed to fetch saved updates:', err);
+      }
+      if (!firstLoad && first.total != null && first.total !== articles.length) {
+        try {
+          await dropDeletedElsewhere(cached);
+        } catch (err) {
+          console.warn('Failed to check for saves deleted elsewhere:', err);
+        }
       }
       try {
         await backfillDois();

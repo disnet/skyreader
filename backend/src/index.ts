@@ -92,6 +92,7 @@ import {
   handleGetSavedBodies,
   handleGetSavedUpdates,
   handleGetSavedDois,
+  handleGetSavedRkeys,
   handleUpdateSaved,
   handleDeleteSaved,
   handleDeleteSavedByGuid,
@@ -1017,6 +1018,10 @@ async function route(
     case url.pathname === '/api/saved/dois':
       if (!session) return unauthorizedResponse(headers);
       response = await handleGetSavedDois(request, env);
+      break;
+    case url.pathname === '/api/saved/rkeys':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleGetSavedRkeys(request, env, session);
       break;
     case url.pathname === '/api/saved/updates':
       if (!session) return unauthorizedResponse(headers);

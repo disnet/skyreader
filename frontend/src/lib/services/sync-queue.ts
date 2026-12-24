@@ -817,6 +817,9 @@ class SyncQueue {
           domain: payload.domain,
           doi: payload.doi,
         });
+        // The server has it now: without a uri the row reads as never sent, and
+        // would outlive a delete on another device (saves store's load()).
+        await db.saved.update(payload.rkey, { uri: created.uri }).catch(() => {});
         // The save landed, so this entry is done whatever the edit does: a
         // failed edit mustn't replay the create, so it waits as an update of
         // its own (keyed by rkey, apart from this create's entry). The server
