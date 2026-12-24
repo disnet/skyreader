@@ -682,7 +682,7 @@ function createItemLabelsStore() {
     const labels = [...MANAGED_LABELS];
     const isFull = !managedLabelsCursorHasValue;
     // Confirmed while this is in flight, a change may be missing from the answer.
-    const sentBefore = [...sendingHighlights];
+    const sentBefore = [...(await syncQueue.pendingHighlightChanges()), ...sendingHighlights];
     const { labels: fetched, nextSince } = await api.getAllLabels(
       isFull ? { labels } : { since: managedLabelsCursor, labels }
     );

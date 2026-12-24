@@ -38,7 +38,10 @@ vi.mock('$lib/stores/marginSync.svelte', () => ({
   marginSyncStore: { writable: null, setWritable: vi.fn() },
 }));
 
-const api = { changeHighlights: vi.fn(async (_changes: HighlightChange[]) => ({ success: true })) };
+const api = {
+  addLabel: vi.fn(async () => ({ success: true })),
+  changeHighlights: vi.fn(async (_changes: HighlightChange[]) => ({ success: true })),
+};
 class ApiError extends Error {
   constructor(
     message: string,
@@ -141,6 +144,25 @@ describe('queued highlight changes', () => {
       ['save', 'a'],
       ['https://page', null],
     ]);
+  });
+
+  it('go after a whole list the app left queued before it sent single changes', async () => {
+    const payload = { itemKey: 'guid', itemType: 'article', label: 'highlights', props: {} };
+    await syncQueue.enqueue('create', 'label', 'guid\0highlights', payload);
+    await syncQueue.changeHighlights([change('c')], true);
+    expect(api.addLabel).toHaveBeenCalledTimes(1);
+    expect(api.changeHighlights).toHaveBeenCalledTimes(1);
+    expect(api.addLabel.mock.invocationCallOrder[0]).toBeLessThan(
+      api.changeHighlights.mock.invocationCallOrder[0]
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('take in what waited under the item’s earlier key', async () => {
+    await enqueue(change('a', { itemKey: 'at://save' }));
+    await enqueue(change('a', { aliases: ['at://save'], highlight: null, at: 6 }));
+    expect(rows.map((r) => r.key)).toEqual(['guid\0a']);
+    expect((await syncQueue.pendingHighlightChanges())[0].highlight).toBeNull();
   });
 
   it('send the rest when the server keeps failing on one', async () => {

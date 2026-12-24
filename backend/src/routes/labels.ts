@@ -43,6 +43,9 @@ const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 10000;
 const PAGE_PROPS_BUDGET = 4 * 1024 * 1024;
 
+/** How long a label's time can still be shared by another write to it. */
+const UNSETTLED_SECONDS = 2;
+
 // GET /api/labels - Get all labels for the current user
 export async function handleGetLabels(request: Request, env: Env): Promise<Response> {
   const session = await getSessionFromRequest(request, env);
@@ -127,6 +130,7 @@ export async function handleGetLabels(request: Request, env: Env): Promise<Respo
     query += ' LIMIT ?';
     params.push(limit + 1);
 
+    const settledAt = Math.floor(Date.now() / 1000) - UNSETTLED_SECONDS;
     const result = await env.DB.prepare(query)
       .bind(...params)
       .all<LabelRow & { id: number }>();
@@ -172,11 +176,17 @@ export async function handleGetLabels(request: Request, env: Env): Promise<Respo
     // cursor when the page was empty. Never a clock reading — a cursor that
     // moved past rows the client didn't receive is exactly the silent loss this
     // endpoint is meant to be free of. Only meaningful in delta mode.
-    const nextSince = isDelta
-      ? last
-        ? encodeDeltaCursor(last.updated_at, last.id)
-        : encodeDeltaCursor(since.updatedAt, since.id)
-      : undefined;
+    //
+    // Times are whole seconds, so a row just delivered can change again without its
+    // time moving. The last page's cursor stays short of those, to deliver them again.
+    let nextSince: string | undefined;
+    if (since) {
+      let next = last ? { updatedAt: last.updated_at, id: last.id } : since;
+      if (!hasMore && next.updatedAt > settledAt) {
+        next = maxCursor(since, { updatedAt: settledAt, id: 0 })!;
+      }
+      nextSince = encodeDeltaCursor(next.updatedAt, next.id);
+    }
 
     return new Response(JSON.stringify({ labels, cursor: nextCursor, nextSince, hasMore }), {
       headers: { 'Content-Type': 'application/json' },
@@ -280,7 +290,9 @@ function isHighlight(value: unknown): value is HighlightData {
   return typeof id === 'string' && id !== '';
 }
 
-const MAX_HIGHLIGHT_CHANGES = 500;
+const MAX_HIGHLIGHT_CHANGES = 200;
+/** A device's clock this far from ours is wrong, not a request that took its time. */
+const CLOCK_OFF_MS = 60_000;
 const MAX_ALIASES = 10;
 
 const isStrings = (value: unknown): value is string[] =>
@@ -293,7 +305,12 @@ const isTimes = (value: unknown): value is Record<string, number> =>
   Object.values(value).every((v) => typeof v === 'number');
 
 /** One change as a device sent it, or null if it isn't one. No time is later than ours. */
-function parseHighlightChange(value: unknown, nowMs: number): HighlightChange | null {
+function parseHighlightChange(
+  value: unknown,
+  nowMs: number,
+  shift: number
+): HighlightChange | null {
+  const time = (at: number) => clampClientUpdatedAt(at + shift, nowMs);
   if (typeof value !== 'object' || value === null) return null;
   const { id, itemKey, itemType, highlight, aliases, at, fields } = value as Record<
     string,
@@ -316,14 +333,11 @@ function parseHighlightChange(value: unknown, nowMs: number): HighlightChange | 
     itemType,
     highlight,
     ...(aliases ? { aliases } : {}),
-    ...(at !== undefined ? { at: clampClientUpdatedAt(at, nowMs) } : {}),
+    ...(at !== undefined ? { at: time(at) } : {}),
     ...(fields
       ? {
           fields: Object.fromEntries(
-            Object.entries(fields).map(([field, when]) => [
-              field,
-              clampClientUpdatedAt(when, nowMs),
-            ])
+            Object.entries(fields).map(([field, when]) => [field, time(when)])
           ),
         }
       : {}),
@@ -338,12 +352,13 @@ export async function handleHighlightChanges(request: Request, env: Env): Promis
   const session = await getSessionFromRequest(request, env);
   if (!session) return json({ error: 'Unauthorized' }, 401);
 
-  let sent: unknown;
+  let body: { changes?: unknown; now?: unknown } | null;
   try {
-    sent = ((await request.json()) as { changes?: unknown } | null)?.changes;
+    body = await request.json();
   } catch {
     return json({ error: 'Invalid JSON body' }, 400);
   }
+  const sent = body?.changes;
   if (!Array.isArray(sent) || sent.length === 0) {
     return json({ error: 'changes array is required' }, 400);
   }
@@ -351,7 +366,10 @@ export async function handleHighlightChanges(request: Request, env: Env): Promis
     return json({ error: `Too many changes (max ${MAX_HIGHLIGHT_CHANGES})` }, 400);
   }
   const nowMs = Date.now();
-  const changes = sent.map((change) => parseHighlightChange(change, nowMs));
+  // The device's times are read by its own clock, so a wrong one doesn't lose its changes.
+  const off = typeof body?.now === 'number' ? nowMs - body.now : 0;
+  const shift = Math.abs(off) > CLOCK_OFF_MS ? off : 0;
+  const changes = sent.map((change) => parseHighlightChange(change, nowMs, shift));
   if (changes.includes(null)) return json({ error: 'Invalid highlight change' }, 400);
 
   try {

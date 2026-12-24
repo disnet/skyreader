@@ -144,7 +144,7 @@ type SyncPayload =
   | MagazinePayload
   | ShareDraftPayload;
 
-/** Highlight changes one request carries (the backend takes 500). */
+/** Highlight changes one request carries (the backend takes 200). */
 const HIGHLIGHT_CHANGE_BATCH = 100;
 // The app and its server deploy separately, so for a few minutes the server may not
 // know highlight changes yet (404). They wait, rather than run out of tries.
@@ -454,18 +454,6 @@ class SyncQueue {
         failed += result.failed;
       }
 
-      const together = highlightBatch.filter((item) => item.retryCount < HIGHLIGHT_ALONE_AFTER);
-      const alone = highlightBatch.filter((item) => item.retryCount >= HIGHLIGHT_ALONE_AFTER);
-      const highlightSends = alone.map((item) => [item]);
-      for (let i = 0; i < together.length; i += HIGHLIGHT_CHANGE_BATCH) {
-        highlightSends.push(together.slice(i, i + HIGHLIGHT_CHANGE_BATCH));
-      }
-      for (const items of highlightSends) {
-        const result = await this.processHighlights(items);
-        processed += result.processed;
-        failed += result.failed;
-      }
-
       // Process remaining items individually. Once a collection is refused for
       // a rate limit, its other entries wait out the same limit without asking
       // (a Margin or Semble write is the reader's one PDS budget).
@@ -500,6 +488,20 @@ class SyncQueue {
           if (result === 'failed') failed++;
           else if (retryAt !== null) limitedUntil.set(item.collection, retryAt);
         }
+      }
+
+      // After the labels: a whole list left by the app from before single changes is
+      // older than these, and let go if they got there first.
+      const together = highlightBatch.filter((item) => item.retryCount < HIGHLIGHT_ALONE_AFTER);
+      const alone = highlightBatch.filter((item) => item.retryCount >= HIGHLIGHT_ALONE_AFTER);
+      const highlightSends = alone.map((item) => [item]);
+      for (let i = 0; i < together.length; i += HIGHLIGHT_CHANGE_BATCH) {
+        highlightSends.push(together.slice(i, i + HIGHLIGHT_CHANGE_BATCH));
+      }
+      for (const items of highlightSends) {
+        const result = await this.processHighlights(items);
+        processed += result.processed;
+        failed += result.failed;
       }
     } finally {
       this.processing = false;
@@ -548,7 +550,15 @@ class SyncQueue {
   async changeHighlights(changes: HighlightChange[], online: boolean): Promise<void> {
     try {
       await db.transaction('rw', db.syncQueue, async () => {
-        for (const change of changes) {
+        for (let change of changes) {
+          // Waiting under a key the item went by before: one change now, under this one.
+          for (const alias of change.aliases ?? []) {
+            const key = highlightKey({ ...change, itemKey: alias });
+            const earlier = await this.liveEntry('highlight', key);
+            if (!earlier) continue;
+            change = mergeHighlightChanges(JSON.parse(earlier.payload), change);
+            await db.syncQueue.delete(earlier.id!);
+          }
           const operation = change.highlight ? 'update' : 'delete';
           await this.write(operation, 'highlight', highlightKey(change), change);
         }
@@ -563,6 +573,10 @@ class SyncQueue {
       return;
     }
     try {
+      if (online && (await this.hasQueuedLists(changes))) {
+        await this.processQueue();
+        return;
+      }
       for (let i = 0; online && i < changes.length; i += HIGHLIGHT_CHANGE_BATCH) {
         const entries: SyncQueueEntry[] = [];
         for (const change of changes.slice(i, i + HIGHLIGHT_CHANGE_BATCH)) {
@@ -575,6 +589,15 @@ class SyncQueue {
       console.error('Failed to sync highlights, they wait in the queue:', e);
     }
     await this.notifyPendingCount();
+  }
+
+  /** Whether a whole list from the app before single changes still waits for one of these items. */
+  private async hasQueuedLists(changes: HighlightChange[]): Promise<boolean> {
+    const keys = new Set(changes.flatMap((c) => [c.itemKey, ...(c.aliases ?? [])]));
+    for (const key of keys) {
+      if (await this.liveEntry('label', `${key}\0highlights`)) return true;
+    }
+    return false;
   }
 
   /** Send these entries, and drop each unless it changed again in the meantime. */

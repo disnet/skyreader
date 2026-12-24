@@ -255,6 +255,21 @@ describe('GET /api/labels', () => {
       expect(seen).toEqual(['same-1', 'same-2', 'same-3']);
     });
 
+    it('delivers a row again when it changes twice in one second', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      await insertLabel('busy', { updatedAt: now });
+      const { body } = await getLabels(`/api/labels?since=${now - 100}`);
+      expect(body.labels.map((l) => l.itemKey)).toEqual(['busy']);
+
+      await env.DB.prepare(
+        `UPDATE item_labels_cache SET props = '{"again":true}' WHERE item_key = 'busy'`
+      ).run();
+      const { body: second } = await getLabels(
+        `/api/labels?since=${encodeURIComponent(body.nextSince!)}`
+      );
+      expect(second.labels).toMatchObject([{ itemKey: 'busy', props: { again: true } }]);
+    });
+
     it('echoes the caller cursor back on an empty delta rather than a clock reading', async () => {
       const now = Math.floor(Date.now() / 1000);
       await insertLabel('existing', { updatedAt: now - 100 });

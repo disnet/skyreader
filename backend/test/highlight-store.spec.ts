@@ -192,6 +192,14 @@ describe('what the first review found', () => {
     expect(await ids()).toEqual(['b']);
   });
 
+  it('follows an item that settled on another key twice', async () => {
+    await apply(change(hl('a'), min(-30), { itemKey: 'x' }));
+    await apply(change(hl('b'), min(-25), { itemKey: 'y', aliases: ['x'] }));
+    await apply(change(hl('c'), min(-20), { aliases: ['y'] }));
+    await apply(change('a', min(-10), { itemKey: 'x' }));
+    expect(await ids()).toEqual(['b', 'c']);
+  });
+
   it('carries a removal over to the key the item settled on', async () => {
     await apply(change(hl('a'), min(-30), { itemKey: 'at://save' }));
     await apply(change('a', min(-20), { itemKey: 'at://save' }));
@@ -366,6 +374,15 @@ describe('POST /api/highlights', () => {
     expect(await ids()).toEqual([]);
   });
 
+  it('reads a device’s times by its own clock when that’s off', async () => {
+    const now = Date.now();
+    await post({ changes: [sent({ at: now - 30_000 })] });
+    // Three minutes slow, and removing it ten seconds after it was added.
+    const slow = now - 180_000;
+    await post({ now: slow, changes: [sent({ highlight: null, at: slow - 20_000 })] });
+    expect(await ids()).toEqual([]);
+  });
+
   it('needs a session', async () => {
     expect(await post({ changes: [sent()] }, false)).toBe(401);
   });
@@ -379,7 +396,7 @@ describe('POST /api/highlights', () => {
     ['fields without times', { changes: [sent({ fields: ['note'] })] }],
     ['no time at all', { changes: [sent({ at: undefined })] }],
     ['one bad change among good ones', { changes: [sent(), sent({ itemKey: 7 })] }],
-    ['too many', { changes: Array.from({ length: 501 }, () => sent()) }],
+    ['too many', { changes: Array.from({ length: 201 }, () => sent()) }],
   ])('refuses %s', async (_name, body) => {
     expect(await post(body)).toBe(400);
     expect(await label()).toBeNull();

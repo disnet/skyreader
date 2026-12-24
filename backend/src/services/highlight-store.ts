@@ -488,13 +488,13 @@ export async function applyHighlightChanges(
     const keys = [...new Set(batch.flatMap((c) => [c.itemKey, ...aliasesOf(c)]))];
     await updateItems(env, did, keys, (items) => {
       for (const change of batch) {
-        const item = items.get(change.itemKey)!;
+        let item = items.get(change.itemKey)!;
         for (const alias of aliasesOf(change)) {
           moveRows(items.get(alias)!, item, changedAt(change));
         }
         // A device that hasn't heard the item settled on another key still means this one.
-        const movedTo = item.rows.get(change.id)?.movedTo;
-        applyChange((movedTo && items.get(movedTo)) || item, change);
+        for (let to; (to = item.rows.get(change.id)?.movedTo);) item = items.get(to)!;
+        applyChange(item, change);
       }
     });
   }
