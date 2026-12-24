@@ -1140,6 +1140,35 @@ describe('standard.site documents', () => {
     expect((await itemIds(UNREAD)).ids).toEqual([other, doc]);
   });
 
+  it('keeps a post read that is also in a feed under its record URI', async () => {
+    // Standard Reader's and Offprint's RSS use the record URI as the guid, so
+    // both copies share one read row. Marking either must not unread the other.
+    await addDocSubscription(PUB);
+    const [doc] = await addDocuments(1);
+    await addSubscription(DID, FEED_A);
+    const [article] = await addItems(FEED_A, 1);
+    await env.DB.prepare('UPDATE feed_items SET guid = ? WHERE seq = ?')
+      .bind(`at://${AUTHOR}/site.standard.document/doc0`, article)
+      .run();
+    const mark = (id: number, op: 'a' | 'r') =>
+      call('reader/api/0/edit-tag', {
+        form: { i: String(id), [op]: 'user/-/state/com.google/read' },
+      });
+    expect((await itemIds(UNREAD)).ids.sort()).toEqual([article, doc].sort());
+
+    for (const id of [doc, article]) {
+      await mark(id, 'a');
+      expect((await itemIds(UNREAD)).ids).toEqual([]);
+    }
+    await mark(doc, 'r');
+    expect((await itemIds(UNREAD)).ids).toHaveLength(2);
+
+    await call('reader/api/0/mark-all-as-read', {
+      form: { s: 'user/-/state/com.google/reading-list' },
+    });
+    expect((await itemIds(UNREAD)).ids).toEqual([]);
+  });
+
   it('marks a documents stream read', async () => {
     await addDocSubscription('');
     await addDocuments(2);

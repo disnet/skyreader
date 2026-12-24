@@ -479,31 +479,21 @@ describe('getReadKeys (annotation join)', () => {
     await setupTestUser();
   });
 
-  it('returns only the keys with a live read label, scoped to item_type', async () => {
+  it('returns only the keys with a live read label, whatever type it was filed under', async () => {
     const now = Math.floor(Date.now() / 1000);
     await insertReadLabel('read-1', { updatedAt: now });
-    await insertReadLabel('read-2', { updatedAt: now });
-    // Different type / label / a key not queried — none should come back.
     await insertReadLabel('at://doc', { updatedAt: now, itemType: 'document' });
+    // Another label, and a key not queried: neither should come back.
     await insertReadLabel('starred-1', { updatedAt: now, label: 'starred' });
+    await insertReadLabel('not-asked', { updatedAt: now });
 
-    const keys = await getReadKeys(env, TEST_DID, 'article', [
+    const keys = await getReadKeys(env, TEST_DID, [
       'read-1',
-      'read-2',
       'at://doc',
       'starred-1',
       'never-read',
     ]);
-    expect([...keys].sort()).toEqual(['read-1', 'read-2']);
-  });
-
-  it('scopes documents separately from articles', async () => {
-    const now = Math.floor(Date.now() / 1000);
-    await insertReadLabel('at://doc-read', { updatedAt: now, itemType: 'document' });
-    await insertReadLabel('article-read', { updatedAt: now, itemType: 'article' });
-
-    const docKeys = await getReadKeys(env, TEST_DID, 'document', ['at://doc-read', 'article-read']);
-    expect([...docKeys]).toEqual(['at://doc-read']);
+    expect([...keys].sort()).toEqual(['at://doc', 'read-1']);
   });
 
   it('excludes tombstoned (un-read) rows so a re-fetched item is not re-annotated read', async () => {
@@ -511,7 +501,7 @@ describe('getReadKeys (annotation join)', () => {
     await insertReadLabel('live', { updatedAt: now });
     await insertReadLabel('tombstoned', { updatedAt: now, deletedAt: now });
 
-    const keys = await getReadKeys(env, TEST_DID, 'article', ['live', 'tombstoned']);
+    const keys = await getReadKeys(env, TEST_DID, ['live', 'tombstoned']);
     expect([...keys]).toEqual(['live']);
   });
 
@@ -527,12 +517,12 @@ describe('getReadKeys (annotation join)', () => {
       .bind(now, now)
       .run();
 
-    const keys = await getReadKeys(env, TEST_DID, 'article', ['shared-guid']);
+    const keys = await getReadKeys(env, TEST_DID, ['shared-guid']);
     expect(keys.size).toBe(0);
   });
 
   it('short-circuits on an empty key list without touching the DB', async () => {
-    const keys = await getReadKeys(env, TEST_DID, 'article', []);
+    const keys = await getReadKeys(env, TEST_DID, []);
     expect(keys.size).toBe(0);
   });
 });

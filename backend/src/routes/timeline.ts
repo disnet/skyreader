@@ -69,7 +69,7 @@ interface ItemRow {
 const READ_FLAG_SQL = `EXISTS (
         SELECT 1 FROM item_labels_cache il
          WHERE il.user_did = ?1 AND il.item_key = fi.guid
-           AND il.item_type = 'article' AND il.label = 'read' AND il.deleted_at IS NULL
+           AND il.label = 'read' AND il.deleted_at IS NULL
       ) AS read`;
 
 function toTimelineItems(rows: ItemRow[]): TimelineItem[] {
@@ -393,8 +393,7 @@ async function subscribedUnreadCounts(
           WHERE NOT EXISTS (
                   SELECT 1 FROM item_labels_cache il
                    WHERE il.user_did = ?1 AND il.item_key = w.guid
-                     AND il.item_type = 'article' AND il.label = 'read'
-                     AND il.deleted_at IS NULL)`
+                     AND il.label = 'read' AND il.deleted_at IS NULL)`
           ).bind(userDid, feedUrl, ARTICLE_WINDOW_PER_FEED)
         )
       )

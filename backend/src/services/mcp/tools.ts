@@ -835,8 +835,7 @@ async function unreadRefs(env: Env, did: string, feedUrls: string[]): Promise<Un
          WHERE NOT EXISTS (
                  SELECT 1 FROM item_labels_cache il
                   WHERE il.user_did = ?1 AND il.item_key = w.guid
-                    AND il.item_type = 'article' AND il.label = 'read'
-                    AND il.deleted_at IS NULL)`
+                    AND il.label = 'read' AND il.deleted_at IS NULL)`
     ).bind(did, feedUrl, ARTICLE_WINDOW_PER_FEED)
   );
   const results = await env.DB.batch<UnreadRef>(statements);
@@ -1037,7 +1036,7 @@ const getFeedItem: McpTool = {
               EXISTS (
                 SELECT 1 FROM item_labels_cache il
                  WHERE il.user_did = ?1 AND il.item_key = fi.guid
-                   AND il.item_type = 'article' AND il.label = 'read' AND il.deleted_at IS NULL
+                   AND il.label = 'read' AND il.deleted_at IS NULL
               ) AS read
          FROM feed_items fi
         WHERE ${byKey ? 'fi.feed_url = ?2 AND fi.guid = ?3' : 'fi.seq = ?2'}

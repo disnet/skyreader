@@ -825,6 +825,23 @@ describe('feed timeline (D1 ingest + serve)', () => {
       expect(body.feeds?.[FEED_A]?.title).toBe('Feed A');
     });
 
+    it('reads an item as read when its key was marked read as a document', async () => {
+      // A feed can use a post's record URI as its guid, and the reader can follow
+      // the publication too: one key, one read row, filed under either type.
+      const uri = 'at://did:plc:writer/site.standard.document/post';
+      await addSubscription(TEST_DID, FEED_A);
+      await ingest(FEED_A, [{ item: item(uri), contentHash: 'h1' }]);
+      await env.DB.prepare(
+        `INSERT INTO item_labels_cache (user_did, item_key, item_type, label, created_at, updated_at)
+         VALUES (?, ?, 'document', 'read', unixepoch(), unixepoch())`
+      )
+        .bind(TEST_DID, uri)
+        .run();
+
+      const body = await timeline();
+      expect(body.items.map((i) => [i.guid, i.read])).toEqual([[uri, true]]);
+    });
+
     it('excludes parked, unsubscribed and atproto sources', async () => {
       await addSubscription(TEST_DID, FEED_A, { active: 0 });
       await addSubscription(OTHER_DID, FEED_B);

@@ -191,7 +191,6 @@ async function linkReadKeys(
   const read = await getReadKeys(
     env,
     did,
-    'article',
     links.map((l) => l.urlNormalized)
   );
   return [...read];
