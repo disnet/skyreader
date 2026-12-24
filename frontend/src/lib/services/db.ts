@@ -29,6 +29,7 @@ export interface SyncQueueEntry {
     | 'socialReading'
     | 'follows'
     | 'label'
+    | 'highlight'
     | 'saved'
     | 'integration'
     | 'magazine'

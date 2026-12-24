@@ -80,6 +80,7 @@ import {
 import { handleLexicon, handleLexiconIndex } from './routes/lexicons';
 import {
   handleGetLabels,
+  handleHighlightChanges,
   handleAddLabel,
   handleDeleteLabel,
   handleBulkAddLabels,
@@ -523,7 +524,7 @@ async function route(
   // Read off a clone before the handler takes the body (see the nudge below).
   const highlightWrite =
     session && changesHighlights(request.method, url.pathname)
-      ? url.pathname === '/api/saved/import'
+      ? url.pathname === '/api/saved/import' || url.pathname === '/api/highlights'
         ? Promise.resolve(true) // decided by path: never tee a whole upload
         : requestTouchesHighlights(request.clone(), url.pathname)
       : null;
@@ -867,6 +868,12 @@ async function route(
     case url.pathname === '/api/labels/bulk':
       if (!session) return unauthorizedResponse(headers);
       response = await handleBulkAddLabels(request, env);
+      break;
+
+    // Highlights, one change at a time (services/highlight-store.ts)
+    case url.pathname === '/api/highlights' && request.method === 'POST':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleHighlightChanges(request, env);
       break;
 
     case url.pathname === '/api/page-titles':
@@ -1805,6 +1812,12 @@ async function runScheduled(
           .bind(tombstoneCutoff)
           .run();
         labelTombstonesDeleted = tombstoneResult.meta?.changes || 0;
+        // A removed highlight's own row, kept as long from when the removal got here.
+        await env.DB.prepare(
+          'DELETE FROM highlights WHERE deleted_at IS NOT NULL AND updated_at < ?'
+        )
+          .bind(tombstoneCutoff)
+          .run();
       } catch (error) {
         log.error('cron_phase_failed', {
           phase: 'label-tombstone-purge',

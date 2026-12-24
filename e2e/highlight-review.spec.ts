@@ -110,12 +110,11 @@ test.describe('highlight review', () => {
 
     await expect(authedPage.getByText(`1 of ${DECK_SIZE}`)).toBeVisible();
 
-    // Advancing writes the whole highlights array back through PATCH-equivalent
-    // POST /api/labels. Wait on the response so D1 has the stamp before reload.
+    // Advancing stamps the highlight through POST /api/highlights. Wait on the response so D1 has the stamp before reload.
     for (let card = 1; card <= DECK_SIZE; card++) {
       await expect(authedPage.getByText(`${card} of ${DECK_SIZE}`)).toBeVisible();
       const written = authedPage.waitForResponse(
-        (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+        (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
       );
       await authedPage
         .getByRole('button', { name: card === DECK_SIZE ? 'Finish' : 'Next' })
@@ -149,7 +148,7 @@ test.describe('highlight review', () => {
 
     for (const label of ['Next', 'Finish']) {
       const written = authedPage.waitForResponse(
-        (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+        (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
       );
       await authedPage.getByRole('button', { name: label }).click();
       await written;
@@ -223,7 +222,7 @@ test.describe('highlight review', () => {
       for (let card = 1; card <= size; card++) {
         dealt.push((await frontPassage()) ?? '');
         const written = authedPage.waitForResponse(
-          (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+          (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
         );
         await authedPage.getByRole('button', { name: card === size ? 'Finish' : 'Next' }).click();
         await written;
@@ -316,7 +315,7 @@ test.describe('highlight review', () => {
 
     for (let card = 1; card <= DECK_SIZE; card++) {
       const written = authedPage.waitForResponse(
-        (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+        (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
       );
       await authedPage
         .getByRole('button', { name: card === DECK_SIZE ? 'Finish' : 'Next' })
@@ -385,7 +384,7 @@ test.describe('highlight review', () => {
     // size waits for the next session instead of reshuffling mid-deck.
     await gear.click();
     const written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await authedPage.getByRole('button', { name: 'Next' }).click();
     await written;
@@ -443,7 +442,7 @@ test.describe('highlight review', () => {
     await expect(control).toContainText('Later');
 
     const written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await control.click();
     await authedPage.getByRole('button', { name: /^Never/ }).click();
@@ -478,7 +477,7 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText('1 of 1')).toBeVisible({ timeout: 15_000 });
 
     const written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await authedPage.getByRole('button', { name: /When should this come back/ }).click();
     await authedPage.getByRole('button', { name: /^Never/ }).click();
@@ -503,7 +502,7 @@ test.describe('highlight review', () => {
     // Set a pace first. The deck holds the highlight as it was dealt, so undo
     // has to read this back from the store rather than from its own card.
     let written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await control.click();
     await authedPage.getByRole('button', { name: /^Soon/ }).click();
@@ -512,7 +511,7 @@ test.describe('highlight review', () => {
 
     // Then retire it on the same card, without moving on.
     written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await control.click();
     await authedPage.getByRole('button', { name: /^Never/ }).click();
@@ -520,7 +519,7 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText('1 of 2')).toBeVisible();
 
     written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await authedPage.getByRole('button', { name: 'Undo' }).click();
     await written;
@@ -552,7 +551,7 @@ test.describe('highlight review', () => {
 
     const control = authedPage.getByRole('button', { name: /When should this come back/ });
     const written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await control.click();
     await authedPage.getByRole('button', { name: /^Someday/ }).click();
@@ -595,7 +594,7 @@ test.describe('highlight review', () => {
     await authedPage.goto('/highlights/review');
     await expect(authedPage.getByText('1 of 2')).toBeVisible({ timeout: 15_000 });
     const hidden = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await authedPage.getByRole('button', { name: /When should this come back/ }).click();
     await authedPage.getByRole('button', { name: /^Never/ }).click();
@@ -609,7 +608,7 @@ test.describe('highlight review', () => {
     await row.locator('.quote-btn').click();
     await row.getByRole('button', { name: '⋯' }).click();
     const restored = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await authedPage.getByRole('menuitem', { name: 'Put back in review' }).click();
     await restored;
@@ -658,7 +657,7 @@ test.describe('highlight review', () => {
     expect(await authedPage.locator('.deck-card .passage').first().textContent()).toBe(first);
 
     const written = authedPage.waitForResponse(
-      (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+      (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
     );
     await swipeCard(authedPage, { dy: -90 });
     await expect(authedPage.locator('.retire-cue')).toHaveClass(/armed/);

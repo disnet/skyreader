@@ -30,7 +30,15 @@ import {
   savedItemLabelType,
   unionHighlightSources,
 } from '$lib/utils/highlightAliases';
-import type { ItemLabel, ItemLabelType, SocialItemType, Highlight, ReviewIntent } from '$lib/types';
+import { applyHighlightChanges, highlightChanges } from '$lib/utils/highlightChanges';
+import type {
+  ItemLabel,
+  ItemLabelType,
+  SocialItemType,
+  Highlight,
+  HighlightChange,
+  ReviewIntent,
+} from '$lib/types';
 import {
   isPdfPlace,
   pdfPlaceProgress,
@@ -673,6 +681,8 @@ function createItemLabelsStore() {
     // enough batch could spill into extra pagination round-trips.
     const labels = [...MANAGED_LABELS];
     const isFull = !managedLabelsCursorHasValue;
+    // Confirmed while this is in flight, a change may be missing from the answer.
+    const sentBefore = [...(await syncQueue.pendingHighlightChanges()), ...sendingHighlights];
     const { labels: fetched, nextSince } = await api.getAllLabels(
       isFull ? { labels } : { since: managedLabelsCursor, labels }
     );
@@ -684,7 +694,8 @@ function createItemLabelsStore() {
     const byLabel = new Map<string, typeof fetched>();
     for (const raw of fetched) {
       if (!managed.has(raw.label)) continue;
-      if (raw.deletedAt != null) {
+      // An emptied highlights list goes on: this device may have one to add to it.
+      if (raw.deletedAt != null && raw.label !== 'highlights') {
         removeFromState(raw.itemKey, raw.label);
         removed.push([raw.itemKey, raw.label]);
         continue;
@@ -818,22 +829,25 @@ function createItemLabelsStore() {
       addToState(lbl);
       dbOps.push(lbl);
     }
-    // Highlights are a Highlight[] array, so we union with the local set by id
-    // instead of overwriting — a highlight added on another device must never
-    // clobber one added here. We use each highlight's own createdAt (epoch ms,
-    // vs the row's updatedAt in unix seconds) to tell "the server hasn't seen
-    // my new highlight yet" (keep it) from "this was deleted remotely after I
-    // cached it" (drop it). Note: removing a SINGLE highlight from a multi-
-    // highlight item may not propagate to a device that already cached it, since
-    // union re-adds it; full clears do propagate via the deletedAt tombstone
-    // above. Per-highlight tombstones would close that gap but are out of scope.
-    for (const raw of byLabel.get('highlights') || []) {
-      const serverHls = (raw.props?.highlights as Highlight[]) || [];
+    // Highlights are a Highlight[] array the server keeps (each highlight has its own
+    // row there), so its list is taken as it is, plus what this device changed and the
+    // server hasn't confirmed. A highlight here that's in neither was removed on
+    // another device, unless it's newer than the server's row (createdAt is epoch ms,
+    // updatedAt unix seconds): the server just hasn't seen it yet.
+    const highlightRows = byLabel.get('highlights') || [];
+    const pendingChanges =
+      highlightRows.length > 0
+        ? [...(await syncQueue.pendingHighlightChanges()), ...sentBefore, ...sendingHighlights]
+        : [];
+    for (const raw of highlightRows) {
+      const serverHls =
+        raw.deletedAt != null ? [] : (raw.props?.highlights as Highlight[] | undefined) || [];
       const serverCutoffMs = raw.updatedAt * 1000;
       const byId = new Map<string, Highlight>(serverHls.map((h) => [h.id, h]));
       for (const h of rawHighlights(raw.itemKey)) {
         if (!byId.has(h.id) && h.createdAt > serverCutoffMs) byId.set(h.id, h);
       }
+      applyHighlightChanges(byId, raw.itemKey, pendingChanges);
       const merged = [...byId.values()];
       if (merged.length === 0) {
         removeFromState(raw.itemKey, 'highlights');
@@ -2313,45 +2327,22 @@ function createItemLabelsStore() {
     return getHighlights(itemKey).length > 0;
   }
 
+  // Highlight changes on their way to the server.
+  const sendingHighlights = new Set<HighlightChange>();
+
   /**
-   * Push the current highlights array for an item to the backend so it syncs
-   * across devices. Mirrors syncTaggedLabel / syncArchiveToBackend: direct API
-   * call when online, fall back to the sync queue (collection 'label') on
-   * failure or when offline. An empty array deletes the label (tombstone).
+   * Send changed highlights to the backend, one change each, so what another device
+   * did to this item's other highlights (or to other parts of these) is kept.
    */
-  async function syncHighlightsToBackend(
-    itemKey: string,
-    itemType: ItemLabelType,
-    highlights: Highlight[]
-  ) {
-    const payload: LabelPayload = {
-      itemKey,
-      itemType,
-      label: 'highlights',
-      props: { highlights },
-    };
-    if (highlights.length === 0) {
-      if (canReachBackend()) {
-        try {
-          await api.deleteLabel(itemKey, 'highlights');
-        } catch (e) {
-          console.error('Failed to delete highlights label, queueing for retry:', e);
-          await syncQueue.enqueue('delete', 'label', `${itemKey}\0highlights`, payload);
-        }
-      } else {
-        await syncQueue.enqueue('delete', 'label', `${itemKey}\0highlights`, payload);
-      }
-    } else {
-      if (canReachBackend()) {
-        try {
-          await api.addLabel({ itemKey, itemType, label: 'highlights', props: { highlights } });
-        } catch (e) {
-          console.error('Failed to sync highlights label, queueing for retry:', e);
-          await syncQueue.enqueue('create', 'label', `${itemKey}\0highlights`, payload);
-        }
-      } else {
-        await syncQueue.enqueue('create', 'label', `${itemKey}\0highlights`, payload);
-      }
+  async function sendHighlightChanges(changes: HighlightChange[]) {
+    if (changes.length === 0) return;
+    for (const change of changes) sendingHighlights.add(change);
+    try {
+      await syncQueue.changeHighlights(changes, canReachBackend());
+    } catch (e) {
+      console.error('Failed to sync highlights:', e);
+    } finally {
+      for (const change of changes) sendingHighlights.delete(change);
     }
   }
 
@@ -2370,6 +2361,18 @@ function createItemLabelsStore() {
     );
     const resolvedType = canonicalExisting?.itemType || newestExisting?.itemType || itemType;
     const aliasKeys = context.keys.filter((key) => key !== context.canonicalKey);
+    void sendHighlightChanges(
+      highlightChanges(
+        context.highlights,
+        highlights,
+        {
+          itemKey: context.canonicalKey,
+          itemType: resolvedType,
+          ...(aliasKeys.length > 0 ? { aliases: aliasKeys } : {}),
+        },
+        Date.now()
+      )
+    );
 
     if (highlights.length > 0) {
       const now = Date.now();
@@ -2400,15 +2403,6 @@ function createItemLabelsStore() {
           console.error('Failed to delete migrated highlights alias from DB:', error);
         }
       }
-
-      // Preserve ordering remotely too: publish the union under the canonical
-      // key, then tombstone every alias via the normal API/queue path.
-      void (async () => {
-        await syncHighlightsToBackend(context.canonicalKey, resolvedType, highlights);
-        for (const aliasKey of aliasKeys) {
-          await syncHighlightsToBackend(aliasKey, resolvedType, []);
-        }
-      })();
       return;
     }
 
@@ -2421,9 +2415,6 @@ function createItemLabelsStore() {
         console.error('Failed to delete highlights label from DB:', error);
       }
     }
-    void (async () => {
-      for (const key of context.keys) await syncHighlightsToBackend(key, resolvedType, []);
-    })();
   }
 
   async function addHighlight(itemKey: string, itemType: ItemLabelType, highlight: Highlight) {

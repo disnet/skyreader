@@ -1,4 +1,5 @@
 import type {
+  HighlightChange,
   ScopeFeature,
   FeedItem,
   IntegrationMembershipEditResult,
@@ -1694,6 +1695,15 @@ class ApiClient {
     return this.fetch('/api/labels', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  }
+
+  /** Add, edit or remove highlights one by one. At most 200; sending them again is harmless. */
+  async changeHighlights(changes: HighlightChange[]): Promise<{ success: boolean }> {
+    return this.fetch('/api/highlights', {
+      method: 'POST',
+      // Our clock, so the server can tell if the times in the changes are off.
+      body: JSON.stringify({ changes, now: Date.now() }),
     });
   }
 

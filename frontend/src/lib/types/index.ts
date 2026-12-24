@@ -1936,3 +1936,20 @@ export interface Highlight {
   // finding it.
   passage?: string;
 }
+
+/** One highlight added, edited or removed (POST /api/highlights). */
+export interface HighlightChange {
+  id: string;
+  /** The key the item's highlights are kept under, and its other keys. */
+  itemKey: string;
+  aliases?: string[];
+  itemType: ItemLabelType;
+  /** The highlight as it is now; null: removed. */
+  highlight: Highlight | null;
+  // When the reader did each thing (epoch ms) is what decides between two devices,
+  // not which of them arrives last.
+  /** When it was added, put back or removed. Unset: it was only edited. */
+  at?: number;
+  /** The fields set or cleared since then, or by this edit, and when. */
+  fields?: Record<string, number>;
+}

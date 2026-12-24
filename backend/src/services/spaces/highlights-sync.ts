@@ -264,9 +264,13 @@ export async function maybePullHighlights(env: Env, session: Session): Promise<v
 /** Which writes can change highlights: label writes, and the imports that write labels. */
 export function changesHighlights(method: string, pathname: string): boolean {
   if (method === 'GET' || method === 'OPTIONS') return false;
-  // Label writes (highlights ride the `highlights` label), and a library imported
-  // from a read-later app, which writes its highlights as labels directly.
-  return pathname.startsWith('/api/labels') || pathname === '/api/saved/import';
+  // Highlight writes; label writes (an older app sends highlights as a label); and a
+  // library imported from a read-later app, which writes its highlights as labels directly.
+  return (
+    pathname === '/api/highlights' ||
+    pathname.startsWith('/api/labels') ||
+    pathname === '/api/saved/import'
+  );
 }
 
 /**
@@ -277,7 +281,7 @@ export async function requestTouchesHighlights(
   request: Request,
   pathname: string
 ): Promise<boolean> {
-  if (pathname === '/api/saved/import') return true;
+  if (pathname === '/api/saved/import' || pathname === '/api/highlights') return true;
   try {
     const body = (await request.json()) as {
       label?: unknown;

@@ -77,8 +77,8 @@ A pass per reader, as a chain of queued `spaces.highlights` jobs (the chain mech
    Writes are paced to `HIGHLIGHTS_POINTS_PER_HOUR` (a quarter of the 35,000-a-day space budget,
    spread over the day); a 429 ends the hop. The pass ends when a reconcile hop does nothing.
 
-**When a pass runs.** A label write that touches highlights (`POST/PUT/DELETE /api/labels*` whose
-body names the `highlights` label, and `/api/saved/import`) asks for one, debounced 2 minutes; a
+**When a pass runs.** A write that touches highlights (`POST /api/highlights`, a `/api/labels*` write
+whose body names the `highlights` label, and `/api/saved/import`) asks for one, debounced 2 minutes; a
 write during a pass marks it `dirty`, and it runs again when it ends. `GET /api/labels` asks for one
 at most every 30 minutes, which is how other apps' changes arrive. `GET /api/spaces/highlights`
 starts the first pass; `POST` asks for one now. The 15-minute cron restarts chains that stopped.

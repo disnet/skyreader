@@ -55,7 +55,7 @@ async function seed(user: TestUser) {
 
 const labelWrite = (page: import('@playwright/test').Page) =>
   page.waitForResponse(
-    (res) => res.url().includes('/api/labels') && res.request().method() === 'POST'
+    (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
   );
 
 test.describe('highlights library', () => {
@@ -230,6 +230,45 @@ test.describe('highlights library', () => {
     await rail.getByRole('button', { name: /memory/ }).click();
     await expect(authedPage.locator('.highlight-list .highlight-row')).toHaveCount(1);
     await expect(authedPage.locator('.highlight-list')).toContainText('argue with');
+  });
+
+  // Each device used to send the item's whole list, so the second to reconnect undid
+  // what the first had done.
+  test('two devices offline at once keep what each did to one article', async ({
+    authedPage: laptop,
+    testUser,
+    browser,
+  }) => {
+    await seed(testUser);
+    const phoneContext = await browser.newContext({
+      storageState: await laptop.context().storageState(),
+    });
+    const phone = await phoneContext.newPage();
+    const quote = (page: typeof laptop, text: string) =>
+      page.locator('.highlight-row', { hasText: text });
+    for (const page of [laptop, phone]) {
+      await page.goto('/highlights');
+      await expect(page.locator('.highlight-row')).toHaveCount(3, { timeout: 15_000 });
+      await page.getByRole('button', { name: 'Expand all' }).click();
+      await page.context().setOffline(true);
+    }
+
+    await quote(laptop, 'argue with').getByRole('button', { name: 'Pin to top' }).click();
+    await expect(laptop.locator('.pinned-card')).toHaveCount(1);
+    await quote(phone, 'Reading slowly').getByRole('button', { name: 'Pin to top' }).click();
+    await expect(phone.locator('.pinned-card')).toHaveCount(1);
+
+    for (const page of [laptop, phone]) {
+      const written = labelWrite(page);
+      await page.context().setOffline(false);
+      expect((await written).ok()).toBe(true);
+    }
+
+    await laptop.reload();
+    await expect(laptop.locator('.pinned-card')).toHaveCount(2, { timeout: 15_000 });
+    await expect(laptop.locator('.pinned-card', { hasText: 'argue with' })).toBeVisible();
+    await expect(laptop.locator('.pinned-card', { hasText: 'Reading slowly' })).toBeVisible();
+    await phoneContext.close();
   });
 
   test.describe('on a phone', () => {
