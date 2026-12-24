@@ -5,7 +5,7 @@ import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
 import { createPages } from './pages';
 import { createPlaces } from './place';
 
-const SCROLL_REST_MS = 200;
+const SCROLL_NOTE_MS = 200;
 
 const viewport = document.getElementById('viewport')!;
 const content = document.getElementById('content')!;
@@ -33,11 +33,10 @@ const paged = () => settings.layout === 'pages';
 function readPlace(): ReaderPlace | null {
   if (paged()) {
     const page = pages.settledWindow();
-    return places.at(page, (rect) => rect.right <= page.left);
+    return places.at((rect) => rect.right <= page.left);
   }
-  const screen = new DOMRect(0, 0, innerWidth, innerHeight);
   // A hair of the line above doesn't make it the line being read.
-  return places.at(screen, (rect) => rect.bottom <= 2);
+  return places.at((rect) => rect.bottom <= 2);
 }
 
 function sendPlace() {
@@ -55,10 +54,19 @@ function sendPlace() {
 
 /** The reader has moved: note where to, and hold them there through any reflow. */
 function notePlace() {
-  place = readPlace();
-  const target = place && places.target(place);
-  if (paged() && target) pages.pager.pin(target);
+  putAt = -1;
+  place = readPlace() ?? place;
+  if (paged()) pinPage();
   sendPlace();
+}
+
+/** Hold the page by its first text or, on one without any, its picture. */
+function pinPage() {
+  const { pager } = pages;
+  const text = place && places.target(place);
+  const candidates = [...(text ? [text] : []), ...content.querySelectorAll('img')];
+  const held = candidates.find((target) => pager.pageOfElement(target) === pager.currentPage);
+  if (held) pager.pin(held);
 }
 
 function goToPlace() {
@@ -79,6 +87,8 @@ function onPageChange() {
 // --- Commands ---
 
 function applySettings(next: ReaderSettings) {
+  // Still scrolling: the place is wherever it has got to.
+  if (scrollTimer) noteScroll();
   const wasPaged = paged();
   settings = next;
   root.dataset.layout = next.layout;
@@ -86,13 +96,13 @@ function applySettings(next: ReaderSettings) {
   root.style.setProperty('--font-size', `${clampFontSize(next.fontSize)}px`);
   if (paged()) {
     scrollTo(0, 0);
-    const target = place && places.target(place);
-    if (target) pages.pager.pin(target);
+    pages.pager.pin(place ? places.target(place) : content);
     if (wasPaged) pages.pager.recalc();
     pages.start();
   } else {
     pages.stop();
     goToPlace();
+    if (opening) reveal();
   }
 }
 
@@ -107,9 +117,10 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   places.index();
   highlights.setAll(command.highlights);
   place = command.place ?? null;
+  clearTimeout(scrollTimer);
+  scrollTimer = undefined;
+  // Shown once it's laid out: at once when scrolling, after a measure in pages.
   applySettings(command.settings);
-  // The paged layout has yet to be measured; it's revealed once it has.
-  if (!paged()) reveal();
 }
 
 function reveal() {
@@ -141,9 +152,11 @@ window.skyreaderReceive = (command) => {
     case 'deselect':
       return highlights.select(null);
     case 'goTo':
+      untouched = false;
       if (paged()) {
         const page = Math.round(command.fraction * (pages.pager.totalPages - 1));
         pages.pager.goToPage(page, { instant: true });
+        notePlace();
       } else {
         scrollTo(0, command.fraction * (root.scrollHeight - innerHeight));
       }
@@ -162,7 +175,13 @@ content.addEventListener('click', (e) => {
     if (/^(https?|mailto):/.test(link.href)) send({ type: 'linkTapped', url: link.href });
     return;
   }
-  const id = CSS.escape(decodeURIComponent(href.slice(1)));
+  let name = href.slice(1);
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // Not encoded after all ("#100%").
+  }
+  const id = CSS.escape(name);
   const target = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
   if (!target) return;
   if (paged()) {
@@ -173,16 +192,20 @@ content.addEventListener('click', (e) => {
 
 addEventListener('touchstart', () => (untouched = false), { passive: true });
 
+// Noted along the way, not only at rest: the app can close the page mid-scroll.
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+
+function noteScroll() {
+  clearTimeout(scrollTimer);
+  scrollTimer = undefined;
+  if (Math.abs(scrollY - putAt) < 1) sendPlace();
+  else notePlace();
+}
+
 addEventListener(
   'scroll',
   () => {
-    if (paged()) return;
-    clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(() => {
-      if (Math.abs(scrollY - putAt) < 1) sendPlace();
-      else notePlace();
-    }, SCROLL_REST_MS);
+    if (!paged()) scrollTimer ??= setTimeout(noteScroll, SCROLL_NOTE_MS);
   },
   { passive: true }
 );

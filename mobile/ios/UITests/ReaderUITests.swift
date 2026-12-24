@@ -77,7 +77,7 @@ final class ReaderUITests: XCTestCase {
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {
-    open("Walden")
+    open("Walking")
     at(0.8, 0.5).press(forDuration: 0.01, thenDragTo: at(0.2, 0.5))
     waitForPage(2)
     at(0.8, 0.5).press(forDuration: 0.01, thenDragTo: at(0.2, 0.5))
@@ -87,7 +87,7 @@ final class ReaderUITests: XCTestCase {
     at(0.0, 0.5).press(forDuration: 0.01, thenDragTo: at(0.9, 0.5))
     XCTAssertTrue(app.navigationBars["Reader Test"].waitForExistence(timeout: 5))
     // And it kept the place.
-    app.staticTexts["Walden"].tap()
+    app.staticTexts["Walking"].tap()
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
     waitForPage(2)
   }

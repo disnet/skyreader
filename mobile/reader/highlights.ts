@@ -180,6 +180,11 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
       ({ highlight: { selector: s } }) =>
         s.exact === selector.exact && s.prefix === selector.prefix && s.suffix === selector.suffix
     );
+    if (existing?.highlight.note) {
+      // Not worth losing a note to a stray double tap: offer it instead.
+      select(existing.highlight.id);
+      return true;
+    }
     if (existing) {
       remove(existing.highlight.id);
       send({ type: 'highlightRemoved', id: existing.highlight.id });

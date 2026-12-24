@@ -65,8 +65,10 @@ function indexText(root: Node): TextIndex {
     }
     nodes.push({ node: node as Text, start: text.length, end: text.length + value.length });
     // A line break in the source is only a space on the page, not the end of a
-    // sentence, unless the page shows it.
-    text += node.parentElement?.closest('pre') ? value : value.replace(/[\r\n]/g, ' ');
+    // sentence, unless the page shows it (code, and Offprint's callouts).
+    text += node.parentElement?.closest('pre, .op-callout__body')
+      ? value
+      : value.replace(/[\r\n]/g, ' ');
   }
   return { text, nodes };
 }

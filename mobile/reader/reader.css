@@ -62,6 +62,7 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  touch-action: pan-y;
 }
 
 [data-layout='pages'] #viewport {
@@ -71,7 +72,6 @@ body {
   /* Clip, not hidden: a selection dragged to the edge can't scroll it sideways. */
   overflow: clip;
   overflow-clip-margin: 0;
-  touch-action: pan-y;
 }
 
 [data-layout='pages'] #content {
@@ -80,7 +80,7 @@ body {
   touch-action: pan-y;
 }
 
-[data-layout='pages'] #content :is(img, svg, figure, pre, table, blockquote) {
+[data-layout='pages'] #content :is(img, svg, figure, blockquote) {
   break-inside: avoid;
 }
 
@@ -128,6 +128,20 @@ body {
   display: block;
   max-width: 100%;
   overflow-x: auto;
+}
+
+/* On a page there's nowhere to scroll to: long lines wrap, and a tall block runs on to
+   the next page, which a scrolling one can't. */
+[data-layout='pages'] #content :is(pre, table) {
+  overflow: visible;
+}
+
+[data-layout='pages'] #content pre {
+  white-space: pre-wrap;
+}
+
+[data-layout='pages'] #content :is(td, th) {
+  overflow-wrap: anywhere;
 }
 
 /* Highlights */

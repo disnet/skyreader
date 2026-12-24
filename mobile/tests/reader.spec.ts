@@ -147,7 +147,12 @@ test('a selection carries on over a page turn', async ({ page }) => {
     // The lowest line that reaches the edge (the right side is ragged).
     for (let y = innerHeight - 40; y > 0; y -= 10) {
       const range = document.caretRangeFromPoint(innerWidth - 24, y)!;
-      if (range.getBoundingClientRect().right < innerWidth - 40) continue;
+      const { startContainer: node, startOffset: end } = range;
+      if (!(node instanceof Text) || !end) continue;
+      const last = document.createRange();
+      last.setStart(node, end - 1);
+      last.setEnd(node, end);
+      if (last.getBoundingClientRect().right < innerWidth - 45) continue;
       getSelection()!.extend(range.startContainer, range.startOffset);
       return;
     }
@@ -158,6 +163,88 @@ test('a selection carries on over a page turn', async ({ page }) => {
   await app.send({ type: 'highlightSelection', note: false });
   const { highlight } = await app.next('highlightSaved');
   expect(highlight.selector.exact.length).toBeGreaterThan(200);
+});
+
+test('a word selected at the end of a line does not turn the page', async ({ page }) => {
+  await app.open(WALKING, PAGES);
+  await app.select('merely civil');
+  await app.next('selection');
+  await page.waitForTimeout(800);
+  expect(app.last('place')!.page).toBe(1);
+});
+
+test('a swipe from the edge of the screen turns the page', async () => {
+  await app.open(WALKING, PAGES);
+  await app.swipe(-200, 0, 'touchend', 0.98);
+  await expect.poll(() => app.last('place')!.page).toBe(2);
+});
+
+test('no page of a book moves when it is laid out again', async ({ page }) => {
+  await app.open(WALDEN, PAGES);
+  const { pages } = app.last('place')!;
+  // The front matter and the contents, which have no paragraphs, and a run of verse.
+  for (const number of [2, 3, 4, 5, 6, 50, 127, 128, 129, 130, 400, pages!]) {
+    await app.send({ type: 'goTo', fraction: (number - 1) / (pages! - 1) });
+    await expect.poll(() => app.last('place')!.page).toBe(number);
+    // Any change to the text is measured again.
+    await page.evaluate(async () => {
+      document.getElementById('content')!.append(document.createComment(''));
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    expect(app.last('place')!.page).toBe(number);
+    const { place } = app.last('place')!;
+    if (number > 6) continue;
+    await app.open(WALDEN, PAGES, { place });
+    expect(app.last('place')!.page).toBe(number);
+  }
+});
+
+test('a tall table runs over pages, none of it lost', async ({ page }) => {
+  const rows = Array.from({ length: 60 }, (_, i) => `<tr><td>Row ${i}</td></tr>`).join('');
+  await app.open(`<table>${rows}</table>`, PAGES);
+  expect(app.last('place')!.pages).toBeGreaterThan(2);
+  await app.send({ type: 'goTo', fraction: 1 });
+  await expect(page.getByText('Row 59')).toBeInViewport();
+});
+
+test('scrolling back to the top is noted, and so is a scroll cut short', async ({ page }) => {
+  await app.open(WALKING, SCROLL);
+  await page.evaluate(() => scrollTo(0, 8000));
+  await expect.poll(() => app.last('place')!.place.paragraph).toBeGreaterThan(5);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => app.last('place')!.place.paragraph).toBe(0);
+  await page.evaluate(async () => {
+    scrollTo(0, 8000);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await app.send({ type: 'settings', settings: PAGES });
+  await expect.poll(() => app.last('place')!.page).toBeGreaterThan(5);
+});
+
+test('changing to scrolling while a book is still opening shows it', async ({ page }) => {
+  await page.evaluate(
+    ([html, PAGES, SCROLL]) => {
+      window.skyreaderReceive!({ type: 'open', html, highlights: [], settings: PAGES });
+      window.skyreaderReceive!({ type: 'settings', settings: SCROLL });
+    },
+    [WALDEN, PAGES, SCROLL] as const
+  );
+  await app.next('opened');
+  await expect(page.locator('h1')).toBeVisible();
+});
+
+test('a double tap on a highlight with a note keeps it', async ({ page }) => {
+  await app.open(WALKING, SCROLL);
+  const p = page.locator('#content p').first();
+  await p.tap({ position: { x: 60, y: 10 } });
+  await p.tap({ position: { x: 60, y: 10 } });
+  const { highlight } = await app.next('highlightSaved');
+  await app.send({ type: 'setNote', id: highlight.id, note: 'Keep' });
+  await page.waitForTimeout(350);
+  await p.tap({ position: { x: 60, y: 10 } });
+  await p.tap({ position: { x: 60, y: 10 } });
+  expect((await app.next('highlightTapped')).id).toBe(highlight.id);
+  await expect(page.locator('mark')).not.toHaveCount(0);
 });
 
 test('switching between scrolling and pages keeps the place', async () => {

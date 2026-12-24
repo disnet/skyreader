@@ -13,6 +13,7 @@ struct ReaderTestApp: App {
 
 struct LibraryScreen: View {
   @State private var path: [ReaderText] = []
+  @State private var counts: [String: Int] = [:]
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -24,13 +25,16 @@ struct LibraryScreen: View {
           }
         }
       }
+      .onChange(of: path, initial: true) {
+        for text in ReaderText.all { counts[text.id] = Library.reading(text.id).highlights.count }
+      }
       .navigationTitle("Reader Test")
       .navigationDestination(for: ReaderText.self) { ReaderScreen(text: $0) }
     }
   }
 
   private func summary(of text: ReaderText) -> String {
-    let count = Library.reading(text.id).highlights.count
+    let count = counts[text.id] ?? 0
     return "\(text.kind) · \(count == 1 ? "1 highlight" : "\(count) highlights")"
   }
 }

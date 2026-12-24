@@ -4,6 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 image='system-images;android-35;google_apis;x86_64'
+# Where both the tool that makes a device and the emulator look for it.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 
 # The runner has KVM, but not for us until we say so.
@@ -18,7 +21,7 @@ echo no | "$sdk/avdmanager" create avd --force --name reader --package "$image" 
 "$ANDROID_HOME/emulator/emulator" -avd reader -no-window -no-audio -no-boot-anim \
   -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
 emulator=$!
-trap 'kill $emulator 2>/dev/null || true' EXIT
+trap 'kill $emulator 2>/dev/null || true; tail -30 emulator.log' EXIT
 
 adb="$ANDROID_HOME/platform-tools/adb"
 timeout 300 "$adb" wait-for-device

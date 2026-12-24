@@ -92,28 +92,19 @@ export class App {
   }
 
   /** A one-finger drag. `end` is how the touch finishes. */
-  async swipe(dx: number, dy = 0, end: 'touchend' | 'touchcancel' = 'touchend') {
+  async swipe(dx: number, dy = 0, end: 'touchend' | 'touchcancel' = 'touchend', from = 0.5) {
     await this.page.evaluate(
-      async ({ dx, dy, end }) => {
-        const x = innerWidth / 2;
+      async ({ dx, dy, end, from }) => {
+        const x = innerWidth * from;
         const y = innerHeight / 2;
         const target = document.elementFromPoint(x, y)!;
         const fire = (type: string, share: number) => {
-          const touch = new Touch({
-            identifier: 1,
-            target,
-            clientX: x + dx * share,
-            clientY: y + dy * share,
-          });
+          // WebKit won't construct real ones; the page reads only these.
+          const touch = { clientX: x + dx * share, clientY: y + dy * share };
           const lifted = type === 'touchend' || type === 'touchcancel';
-          target.dispatchEvent(
-            new TouchEvent(type, {
-              bubbles: true,
-              cancelable: true,
-              touches: lifted ? [] : [touch],
-              changedTouches: [touch],
-            })
-          );
+          const event = new Event(type, { bubbles: true, cancelable: true });
+          Object.assign(event, { touches: lifted ? [] : [touch], changedTouches: [touch] });
+          target.dispatchEvent(event);
         };
         fire('touchstart', 0);
         for (let i = 1; i <= 6; i++) {
@@ -122,7 +113,7 @@ export class App {
         }
         fire(end, 1);
       },
-      { dx, dy, end }
+      { dx, dy, end, from }
     );
   }
 

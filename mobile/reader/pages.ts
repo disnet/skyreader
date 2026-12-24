@@ -11,6 +11,8 @@ const AXIS_DECIDE_PX = 8;
 // A selection handle held this close to the page's edge, for this long, turns it.
 const EDGE_PX = 32;
 const DWELL_MS = 500;
+// ...on the page's last lines (or its first, to turn back), this many line boxes deep.
+const EDGE_LINES = 4;
 
 interface PagesParams {
   viewport: HTMLElement;
@@ -96,6 +98,7 @@ export function createPages({ viewport, content, onChange, onRest }: PagesParams
       focusNode = null;
       return;
     }
+    const starting = !focusNode;
     const moved = selection.focusNode !== focusNode || selection.focusOffset !== focusOffset;
     focusNode = selection.focusNode;
     focusOffset = selection.focusOffset;
@@ -110,7 +113,15 @@ export function createPages({ viewport, content, onChange, onRest }: PagesParams
     const rect = selectionFocusRect(selection);
     if (!rect) return;
     const page = settledWindow();
-    const edge = rect.right >= page.right - EDGE_PX ? 1 : rect.left <= page.left + EDGE_PX ? -1 : 0;
+    // A selection that has only just appeared there (a long press on the last word of a
+    // line) isn't being dragged off the page, nor is one that ends partway down it.
+    const depth = rect.height * EDGE_LINES;
+    let edge = 0;
+    if (!starting && rect.right >= page.right - EDGE_PX && rect.bottom > page.bottom - depth) {
+      edge = 1;
+    } else if (!starting && rect.left <= page.left + EDGE_PX && rect.top < page.top + depth) {
+      edge = -1;
+    }
     if (!edge) {
       clearDwell();
       edgeArmed = true;
@@ -148,6 +159,11 @@ export function createPages({ viewport, content, onChange, onRest }: PagesParams
   }
 
   function onTouchStart(e: TouchEvent) {
+    // A drag on a highlight's handle isn't a swipe.
+    if ((e.target as Element).closest('.handles')) {
+      decided = true;
+      return;
+    }
     // A second finger ends a turn in progress.
     if (e.touches.length !== 1) return release(0, 0);
     startX = lastX = e.touches[0].clientX;
@@ -194,10 +210,11 @@ export function createPages({ viewport, content, onChange, onRest }: PagesParams
 
   function start() {
     if (detach) return;
-    viewport.addEventListener('touchstart', onTouchStart, { passive: true });
-    viewport.addEventListener('touchmove', onTouchMove, { passive: false });
-    viewport.addEventListener('touchend', onTouchEnd);
-    viewport.addEventListener('touchcancel', onTouchCancel);
+    // The whole screen, not just the text: a thumb starts at the edge.
+    document.body.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.body.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.body.addEventListener('touchend', onTouchEnd);
+    document.body.addEventListener('touchcancel', onTouchCancel);
     document.addEventListener('selectionchange', onSelectionChange);
     detach = pager.attach();
   }
@@ -208,10 +225,10 @@ export function createPages({ viewport, content, onChange, onRest }: PagesParams
     detach = undefined;
     pager.destroy();
     clearDwell();
-    viewport.removeEventListener('touchstart', onTouchStart);
-    viewport.removeEventListener('touchmove', onTouchMove);
-    viewport.removeEventListener('touchend', onTouchEnd);
-    viewport.removeEventListener('touchcancel', onTouchCancel);
+    document.body.removeEventListener('touchstart', onTouchStart);
+    document.body.removeEventListener('touchmove', onTouchMove);
+    document.body.removeEventListener('touchend', onTouchEnd);
+    document.body.removeEventListener('touchcancel', onTouchCancel);
     document.removeEventListener('selectionchange', onSelectionChange);
     for (const name of ['width', 'height', 'column-gap', 'column-width', 'transform', 'opacity']) {
       content.style.removeProperty(name);

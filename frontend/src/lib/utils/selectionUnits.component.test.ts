@@ -164,6 +164,11 @@ describe('expandRange at the edges of a block', () => {
     );
   });
 
+  it('keeps the lines of a callout, which are shown, apart', () => {
+    const el = article('<div class="op-callout__body">North loop\n12 km\nStart here</div>');
+    expect(expandRange(rangeOf(el, '12'), 'sentence', el)!.toString()).toBe('12 km');
+  });
+
   it('pulls ends parked between blocks onto paragraph text, not the article', () => {
     const el = article(
       '<p>Zero para.</p>\n<p>Alpha one. Alpha two.</p>\n<p>Beta one.</p>\n<p>Last.</p>'
