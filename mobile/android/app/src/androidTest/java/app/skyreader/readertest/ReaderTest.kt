@@ -3,6 +3,7 @@ package app.skyreader.readertest
 import android.content.Context
 import android.content.Intent
 import android.graphics.Point
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -13,6 +14,7 @@ import java.io.File
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +70,32 @@ class ReaderTest {
         return Point(page.left + (page.width() * x).toInt(), page.top + (page.height() * y).toInt())
     }
 
+    /** The label can say which page before the page is painted, so look at the pixels. */
+    private fun waitForText() {
+        val page = device.wait(Until.findObject(By.clazz("android.webkit.WebView")), 5_000).visibleBounds
+        val until = SystemClock.uptimeMillis() + 10_000
+        do {
+            val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val x = page.left + page.width() / 4
+            val shades = (page.top + 20 until page.bottom - 20).map { screen.getPixel(x, it) }.toSet()
+            if (shades.size > 3) return
+            SystemClock.sleep(200)
+        } while (SystemClock.uptimeMillis() < until)
+        fail("the page is blank")
+    }
+
+    /** The sheet rides up on the keyboard: wait until it's still before tapping it. */
+    private fun findAtRest(text: String): UiObject2 {
+        var last = find(text).visibleBounds
+        repeat(20) {
+            SystemClock.sleep(500)
+            val now = find(text).visibleBounds
+            if (now == last) return find(text)
+            last = now
+        }
+        return find(text)
+    }
+
     private fun drag(from: Point, to: Point) = device.swipe(from.x, from.y, to.x, to.y, 15)
 
     private fun longPress(point: Point) = device.swipe(point.x, point.y, point.x, point.y, 200)
@@ -86,8 +114,9 @@ class ReaderTest {
         inMenu!!.click()
 
         part("note").text = "A thought"
+        val save = findAtRest("Save")
         snapshot("note")
-        find("Save").click()
+        save.click()
         waitForPage(1)
         find("Back").click()
         find("A long article · 1 highlight")
@@ -113,6 +142,8 @@ class ReaderTest {
         open("Walden")
         drag(at(0.8, 0.5), at(0.2, 0.5))
         waitForPage(2)
+        waitForText()
+        snapshot("turned")
         drag(at(0.8, 0.5), at(0.2, 0.5))
         waitForPage(3)
         drag(at(0.2, 0.5), at(0.8, 0.5))
@@ -122,5 +153,6 @@ class ReaderTest {
         // And it kept the place.
         find("Walden").click()
         waitForPage(2)
+        waitForText()
     }
 }
