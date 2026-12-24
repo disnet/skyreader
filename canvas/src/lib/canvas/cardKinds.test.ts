@@ -9,9 +9,11 @@ import { library } from '../library.svelte';
 import type { ArticleSummary } from '../sources/longform';
 import type { CardSummary, SembleLibrary } from '../sources/semble';
 import { cardKinds, lookUpKinds, swapCard } from './cardKinds.svelte';
+import { collectable } from './collections.svelte';
 import { undo } from './history.svelte';
 import { emptyCanvas, link, note, recordRef, spaceRecordRef, type NodeContent } from './model';
 import { seed, seedLink } from './resolve.svelte';
+import { sembleEnd } from './share.svelte';
 import { addEdge, addNode, attachNote, board, findNode, updateNode } from './store.svelte';
 
 const ME = 'did:plc:me';
@@ -36,6 +38,7 @@ beforeEach(() => {
   board.canvas = emptyCanvas('t');
   auth.current = { status: 'signedIn', did: ME, handle: 'me.test' } as typeof auth.current;
   const save = { url: page, title: 'T', savedAt: '2026-12-01T00:00:00Z' };
+  library.bookmarks = null;
   library.saves = [{ uri: SAVE, rkey: 's1', value: save }];
   seed(SAVE, { type: 'save', save });
   const card = semble(MINE, `${page}/?utm_source=x`);
@@ -47,6 +50,21 @@ beforeEach(() => {
 describe('cardKinds', () => {
   it('offers your save, your Semble card and the link of the same page, however its address is spelled', () => {
     for (const c of [spaceRecordRef(SAVE), recordRef(MINE), link(page)]) expect(kinds(put(c).id)).toEqual(['save', 'card', 'link']);
+  });
+
+  it('offers your bookmark of the page, which swaps both ways', () => {
+    const uri = `at://${ME}/community.lexicon.bookmarks.bookmark/b1`;
+    const bookmark = { uri, cid: 'cid-b1', subject: `${page}/`, url: `${page}/`, tags: [] };
+    library.bookmarks = [bookmark];
+    seed(uri, { type: 'bookmark', bookmark });
+    const { id } = put(recordRef(MINE));
+    expect(kinds(id)).toEqual(['save', 'card', 'bookmark', 'link']);
+    swap(id, 'bookmark');
+    expect(findNode(id)!.content).toMatchObject({ uri });
+    // It's still that page to Semble.
+    expect(sembleEnd(findNode(id))).toBe(`${page}/`);
+    expect(collectable(findNode(id))?.page?.url).toBe(`${page}/`);
+    expect(kinds(id)).toEqual(['save', 'card', 'bookmark', 'link']);
   });
 
   it('offers nothing for a note, or beyond itself for a link that is nothing else', () => {

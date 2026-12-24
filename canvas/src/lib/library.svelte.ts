@@ -8,12 +8,13 @@
 import { auth } from './atproto/auth.svelte';
 import { listPublicRecords } from './atproto/identity';
 import { MARGIN_QUOTES } from './nsid';
-import { seed } from './canvas/resolve.svelte';
+import { peekResolved, seed } from './canvas/resolve.svelte';
 import { listAuthorPosts, listLikes, type Like, type PostSummary } from './sources/bluesky';
 import { listBooks, type BookSummary } from './sources/bookhive';
 import { loadSembleLibrary, type SembleLibrary } from './sources/semble';
 import { loadEventLibrary, type EventItem } from './sources/events';
 import { loadTangledLibrary, seedRepoInfo, type TangledLibrary } from './sources/tangled';
+import { loadBookmarks, type BookmarkSummary } from './sources/bookmarks';
 import { loadSkyboardLibrary, type SkyboardBoard } from './sources/skyboard';
 import { loadArticles, type ArticleSummary } from './sources/longform';
 import { loadPopfeedLibrary, type PopfeedLibrary } from './sources/popfeed';
@@ -68,6 +69,10 @@ export const library = $state<{
   skyboard: SkyboardBoard[] | null;
   skyboardLoading: boolean;
   skyboardError: string | null;
+  /** Your public bookmarks (kipclip, Margin and others), newest first; null until loaded. */
+  bookmarks: BookmarkSummary[] | null;
+  bookmarksLoading: boolean;
+  bookmarksError: string | null;
   /** Your long-form posts: standard.site documents and WhiteWind entries. */
   articles: ArticleSummary[];
   articlesLoading: boolean;
@@ -110,6 +115,9 @@ export const library = $state<{
   skyboard: null,
   skyboardLoading: false,
   skyboardError: null,
+  bookmarks: null,
+  bookmarksLoading: false,
+  bookmarksError: null,
   articles: [],
   articlesLoading: false,
   articlesError: null,
@@ -128,6 +136,7 @@ let marginFor: string | null = null;
 let eventsFor: string | null = null;
 let tangledFor: string | null = null;
 let skyboardFor: string | null = null;
+let bookmarksFor: string | null = null;
 let articlesFor: string | null = null;
 let popfeedFor: string | null = null;
 
@@ -369,6 +378,27 @@ export async function loadSkyboard() {
   }
 }
 
+/** Your public bookmarks. */
+export async function loadYourBookmarks() {
+  const me = signedIn();
+  if (!me || library.bookmarksLoading) return;
+  if (bookmarksFor !== me.did) library.bookmarks = null;
+  bookmarksFor = me.did;
+  library.bookmarksLoading = true;
+  library.bookmarksError = null;
+  try {
+    const list = await loadBookmarks(me.did);
+    if (signedIn()?.did !== me.did) return;
+    // One a card has read already stays: this list has no titles or notes when kipclip's records couldn't be read.
+    for (const b of list) if (peekResolved(b.uri)?.state !== 'ok') seed(b.uri, { type: 'bookmark', bookmark: b });
+    library.bookmarks = list;
+  } catch (err) {
+    library.bookmarksError = message(err);
+  } finally {
+    library.bookmarksLoading = false;
+  }
+}
+
 /** Load your standard.site and WhiteWind posts. */
 export async function loadLongform() {
   const me = signedIn();
@@ -389,7 +419,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events' | 'bookmarks') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -413,6 +443,8 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void loadTangled();
   } else if (source === 'skyboard' && (skyboardFor !== me.did || (!library.skyboard && !library.skyboardError))) {
     void loadSkyboard();
+  } else if (source === 'bookmarks' && (bookmarksFor !== me.did || (!library.bookmarks && !library.bookmarksError))) {
+    void loadYourBookmarks();
   } else if (source === 'margin' && marginFor !== me.did) {
     marginFor = me.did;
     void loadMargin();

@@ -4,9 +4,9 @@
  */
 
 import { parseAtUri, parseSpaceRecordUri } from '../atproto/uri';
-import { BOOKHIVE_BOOK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_LIST, POPFEED_REVIEW, SEMBLE_COLLECTION, SKYBOARD_BOARD, SKYBOARD_TASK, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
+import { BOOKHIVE_BOOK, BOOKMARK, BSKY_POST, BSKY_PROFILE, CALENDAR_EVENT, MARGIN_QUOTES, POPFEED_LIST, POPFEED_REVIEW, SEMBLE_COLLECTION, SKYBOARD_BOARD, SKYBOARD_TASK, SKYREADER_SAVED, STANDARD_DOCUMENT, TANGLED_ISSUE, TANGLED_PULL, WHTWND_ENTRY } from '../nsid';
 import { group, GROUP, GROUP_LABEL_MAX, isFrame, link, LINK, recordRef, spaceRecordRef, type CanvasNode, type NodeContent, type Rect } from './model';
-import { peekLink } from './resolve.svelte';
+import { peekLink, peekResolved } from './resolve.svelte';
 import { addNodes, board } from './store.svelte';
 import { viewCenter } from './view.svelte';
 
@@ -40,6 +40,8 @@ export function sizeFor(uri: string): { w: number; h: number } {
     case WHTWND_ENTRY:
       // Room for the article text below the title; it scrolls inside the card.
       return { w: 320, h: 340 };
+    case BOOKMARK:
+      return bookmarkSize(uri);
     case CALENDAR_EVENT:
       return { w: 280, h: 200 };
     case BSKY_PROFILE:
@@ -58,6 +60,15 @@ export function sizeFor(uri: string): { w: number; h: number } {
 }
 
 export { isFrame };
+
+/** A bookmark's card: its title, description and tags, with room for the page's picture unless it's known to have none. */
+function bookmarkSize(uri: string): { w: number; h: number } {
+  const r = peekResolved(uri);
+  const b = r?.state === 'ok' && r.view.type === 'bookmark' ? r.view.bookmark : undefined;
+  // A bookmark with no title of its own shows what the page says (BookmarkCard).
+  const page: { image?: string } | undefined = b?.title ? {} : b?.url ? peekLink(b.url) : undefined;
+  return { w: 280, h: b && page && !b.image && !page.image ? 170 : 250 };
+}
 
 /** A link card: taller when the page has a picture to show. */
 export function linkSize(url: string, meta: { image?: string; description?: string } | undefined = peekLink(url)): { w: number; h: number } {

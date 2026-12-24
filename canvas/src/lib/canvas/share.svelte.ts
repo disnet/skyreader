@@ -41,6 +41,7 @@ export function sembleEnd(n: CanvasNode | undefined): string | null {
     // A card shared as another kind may be shown as the article now (cardKinds.svelte.ts): it's still that page.
     const r = resolved(c.uri);
     if (r.state === 'ok' && r.view.type === 'article' && r.view.article.url && /^https?:\/\//.test(r.view.article.url)) return r.view.article.url;
+    if (r.state === 'ok' && r.view.type === 'bookmark') return r.view.bookmark.url ?? null;
     return null;
   }
   if (c.$type === LINK) return /^https?:\/\//i.test(c.url) ? c.url : null;

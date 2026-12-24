@@ -43,6 +43,8 @@
     calendar: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
     tangled: 'M6 3v12 M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M18 9c0 5-6 4-12 7',
     skyboard: 'M4 4h4.5v16H4z M9.75 4h4.5v9h-4.5z M15.5 4H20v12.5h-4.5z',
+    bookmark: 'M6.5 4h11v16l-5.5-4.5L6.5 20z',
+    tag: 'M4 4h8l8.5 8.5l-8 8L4 12z M8 8h.01',
     curve: 'M4 19c0-9 16-5 16-14',
     connect: 'M6 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M9 12h10 M15.5 8.5L19 12l-3.5 3.5',
     straight: 'M4 19L20 5',

@@ -12,6 +12,7 @@
   import LinkCard from './LinkCard.svelte';
   import CompactCard from './CompactCard.svelte';
   import EventCard from './EventCard.svelte';
+  import BookmarkCard from './BookmarkCard.svelte';
   import SkyboardCard from './SkyboardCard.svelte';
   import TangledCard from './TangledCard.svelte';
   import PopfeedBody from './PopfeedBody.svelte';
@@ -570,6 +571,8 @@
       {/if}
       <CollectionChips {node} />
     </article>
+  {:else if v.type === 'bookmark'}
+    <BookmarkCard bookmark={v.bookmark} {preset} />
   {:else if v.type === 'collection'}
     <CollectionCard {node} name={v.name} description={v.description} />
   {:else if v.type === 'popfeed'}

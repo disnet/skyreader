@@ -1,6 +1,6 @@
 /**
  * The other kinds of card the same web page could be: your Skyreader save of
- * it, your Semble card, the record it is (an article or a post), or a plain
+ * it, your Semble card, your bookmark, the record it is (an article or a post), or a plain
  * link. A card can be swapped for any of them in place, keeping its spot,
  * colour, notes and connections.
  */
@@ -26,12 +26,13 @@ import { view } from './view.svelte';
 const NAMES = {
   save: 'Skyreader save',
   card: 'Semble card',
+  bookmark: 'Bookmark',
   article: 'Article',
   post: 'Bluesky post',
   link: 'Link',
 } satisfies Partial<Record<NodeKind, string>>;
 export type SwapKind = keyof typeof NAMES;
-const STYLE = { save: 'save', card: 'semble', article: 'article', post: 'bluesky', link: 'link' } satisfies Record<SwapKind, StyledKind>;
+const STYLE = { save: 'save', card: 'semble', bookmark: 'bookmark', article: 'article', post: 'bluesky', link: 'link' } satisfies Record<SwapKind, StyledKind>;
 export const styleOf = (kind: SwapKind): KindStyle => KIND_STYLE[STYLE[kind]];
 
 const ORDER = Object.keys(NAMES) as SwapKind[];
@@ -100,18 +101,28 @@ const cardsByPage = $derived.by(() => {
   return out;
 });
 
-/** Load your saves and Semble cards, which say what else a card's page could be. */
+const bookmarksByPage = $derived.by(() => {
+  const out = new Map<string, { uri: string; cid: string }>();
+  for (const b of library.bookmarks ?? []) {
+    const key = urlKey(b.url);
+    if (key && !out.has(key)) out.set(key, b);
+  }
+  return out;
+});
+
+/** Load your saves, Semble cards and bookmarks, which say what else a card's page could be. */
 export function loadKinds() {
   // One that failed waits for its Retry, rather than going out again with every selection.
   if (!library.skyError) ensureLoaded('skyreader');
   ensureLoaded('semble');
+  ensureLoaded('bookmarks');
 }
 
 /** Find out whether a card's page is a record of its own, unless the card is that record already. */
 export function lookUpKinds(n: CanvasNode) {
   const url = nodeUrl(n);
   const key = urlKey(url);
-  if (!url || !key || lookups.has(key) || !['save', 'card', 'link'].includes(nodeLabel(n).kind)) return;
+  if (!url || !key || lookups.has(key) || !['save', 'card', 'bookmark', 'link'].includes(nodeLabel(n).kind)) return;
   lookups.set(key, { state: 'loading' });
   payloadFromInput(url).then(
     (payload) => {
@@ -133,7 +144,7 @@ export function kindsLoading(n: CanvasNode): boolean {
   const key = urlKey(nodeUrl(n));
   const looked = key ? lookups.get(key) : undefined;
   const reading = looked?.state === 'done' && looked.payload.kind === 'record' && peekResolved(looked.payload.uri)?.state === 'loading';
-  return library.skyLoading || library.sembleLoading || looked?.state === 'loading' || reading;
+  return library.skyLoading || library.sembleLoading || library.bookmarksLoading || looked?.state === 'loading' || reading;
 }
 
 /**
@@ -166,6 +177,8 @@ export function cardKinds(n: CanvasNode): CardKind[] {
   if (save) add('save', spaceRecordRef(save));
   const card = cardsByPage.get(page);
   if (card) add('card', recordRef(card.uri, card.cid));
+  const bookmark = bookmarksByPage.get(page);
+  if (bookmark) add('bookmark', recordRef(bookmark.uri, bookmark.cid));
 
   const looked = lookups.get(page);
   if (looked?.state === 'done' && looked.payload.kind === 'record') {

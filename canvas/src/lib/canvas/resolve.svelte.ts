@@ -11,10 +11,12 @@ import { auth } from '../atproto/auth.svelte';
 import type { LinkMeta } from '../links/meta';
 import { fetchLinkMeta } from '../links/unfurl';
 import { summarizeEvent, type EventSummary, type EventValue } from '../sources/events';
+import { getBookmark, type BookmarkSummary } from '../sources/bookmarks';
 import { readTask, summarizeBoard, type SkyboardBoard, type SkyboardTask } from '../sources/skyboard';
 import { summarizeTangled, type TangledItem } from '../sources/tangled';
 import {
   BOOKHIVE_BOOK,
+  BOOKMARK,
   BSKY_POST,
   CALENDAR_EVENT,
   MARGIN_NOTE,
@@ -67,6 +69,7 @@ export type View =
   | { type: 'post'; post: PostSummary }
   | { type: 'profile'; profile: ProfileSummary }
   | { type: 'card'; card: CardSummary }
+  | { type: 'bookmark'; bookmark: BookmarkSummary }
   | { type: 'collection'; name: string; description?: string }
   | { type: 'save'; save: SavedValue }
   | { type: 'highlight'; note: MarginNoteValue }
@@ -309,6 +312,8 @@ async function load(uri: string): Promise<View> {
       const rec = await getPublicRecord<SembleCardValue>(uri);
       return { type: 'card', card: summarizeCard(rec) };
     }
+    case BOOKMARK:
+      return { type: 'bookmark', bookmark: await getBookmark(uri) };
     case SEMBLE_COLLECTION: {
       const rec = await getPublicRecord<SembleCollectionValue>(uri);
       return { type: 'collection', name: rec.value.name ?? 'Untitled collection', description: rec.value.description };

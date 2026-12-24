@@ -2,6 +2,7 @@
 
 import type { IconName } from '../../components/Icon.svelte';
 import { bookLine } from '../sources/bookhive';
+import { bookmarkTitle, tagLine } from '../sources/bookmarks';
 import { highlightComment, highlightPassage } from '../sources/skyreader';
 import { eventWhen } from '../sources/events';
 import { TANGLED_KIND } from '../sources/tangled';
@@ -9,9 +10,9 @@ import { CANVAS_REF, GROUP, LINK, NOTE, type CanvasNode } from './model';
 import { displayHost } from '../links/meta';
 import { recordGlance } from '../sources/generic';
 import { board } from './store.svelte';
-import { linkPreview, resolved } from './resolve.svelte';
+import { linkPreview, peekLink, resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'skyboard' | 'popfeed' | 'event' | 'link' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'bookmark' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'skyboard' | 'popfeed' | 'event' | 'link' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -20,6 +21,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   post: 'bluesky',
   profile: 'bluesky',
   card: 'semble',
+  bookmark: 'bookmark',
   collection: 'semble',
   save: 'skyreader',
   highlight: 'highlight',
@@ -67,6 +69,12 @@ export function refLabel(uri: string): { kind: NodeKind; title: string; sub: str
         title: (v.card.kind === 'note' ? v.card.text : v.card.title) ?? 'Card',
         sub: ['Semble', v.card.site].filter(Boolean).join(' · '),
       };
+    case 'bookmark': {
+      const b = v.bookmark;
+      // Most apps keep no title: the page's own, once a card has read it.
+      const title = b.title ?? (b.url && peekLink(b.url)?.title) ?? bookmarkTitle(b);
+      return { kind: 'bookmark', title, sub: ['Bookmark', b.site, tagLine(b)].filter(Boolean).join(' · ') };
+    }
     case 'collection':
       return { kind: 'collection', title: v.name, sub: 'Semble collection' };
     case 'save':

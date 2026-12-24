@@ -12,6 +12,7 @@ export const KIND_STYLE = {
   highlight: { icon: 'highlight', color: '#a86d12', tint: '#fdf1d3' },
   save: { icon: 'skyreader', color: '#4650c4', tint: '#e8eaff' },
   semble: { icon: 'semble', color: '#8a3fc4', tint: '#f4e7ff' },
+  bookmark: { icon: 'bookmark', color: '#1f6f8b', tint: '#def0f6' },
   article: { icon: 'article', color: '#357a4c', tint: '#e2f3e7' },
   popfeed: { icon: 'popfeed', color: '#a36500', tint: '#fff0d4' },
   like: { icon: 'heart', color: '#cc3d62', tint: '#ffe5ed' },

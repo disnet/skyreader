@@ -28,6 +28,8 @@ export function viewUrl(v: View): string | undefined {
     switch (v.type) {
       case 'card':
         return v.card.url;
+      case 'bookmark':
+        return v.bookmark.url;
       case 'save':
         return v.save.url;
       case 'article':

@@ -7,6 +7,7 @@
 import type { Payload } from './canvas/insert';
 import { withoutCopies, type HighlightSource } from './sources/articleHighlights';
 import { bookActivity, bookLine, type BookSummary } from './sources/bookhive';
+import { bookmarkTitle, tagLine, type BookmarkSummary } from './sources/bookmarks';
 import type { Like, PostSummary } from './sources/bluesky';
 import { cardCopies, isFirstCopy, type SembleLibrary } from './sources/semble';
 import { urlKey } from './sources/sameUrl';
@@ -15,7 +16,7 @@ import type { ArticleSummary } from './sources/longform';
 import { stars, type PopfeedLibrary } from './sources/popfeed';
 import { highlightComment, highlightPassage, type MarginNoteValue, type SavedValue, type SpaceItem } from './sources/skyreader';
 
-export type InboxKind = 'highlight' | 'save' | 'card' | 'article' | 'popfeed' | 'like' | 'post' | 'book' | 'event';
+export type InboxKind = 'highlight' | 'save' | 'card' | 'bookmark' | 'article' | 'popfeed' | 'like' | 'post' | 'book' | 'event';
 
 export interface InboxItem {
   key: string;
@@ -25,11 +26,13 @@ export interface InboxItem {
   title: string;
   /** A short line under the title: where it's from, or your comment. */
   sub: string;
+  /** More words a search finds it by, not shown. */
+  terms?: string;
   uri: string;
   payload: Payload;
   /** The page it saves, for showing a page saved in several places once. */
   url?: string;
-  /** Other records this item also stands for: copies of a Semble card, or a card of a page you also saved in Skyreader. */
+  /** Other records this item also stands for: copies of a Semble card, or a card or bookmark of a page you also saved in Skyreader. */
   also?: string[];
 }
 
@@ -39,6 +42,8 @@ export interface InboxSources {
   margin?: HighlightSource[];
   saves: SpaceItem<SavedValue>[];
   semble: SembleLibrary | null;
+  /** Your public bookmarks. */
+  bookmarks?: BookmarkSummary[] | null;
   /** Your Popfeed reviews and list items. */
   popfeed?: PopfeedLibrary | null;
   likes: Like[];
@@ -127,6 +132,19 @@ export function inboxItems(src: InboxSources, kind: InboxKind | 'all' = 'all', h
       payload: { kind: 'record', uri, cid: card.cid },
       url: card.url,
       also: copies.length > 1 ? copies.slice(1) : undefined,
+    });
+  }
+  for (const b of src.bookmarks ?? []) {
+    out.push({
+      key: `bm:${b.uri}`,
+      kind: 'bookmark',
+      at: b.createdAt ?? '',
+      title: bookmarkTitle(b),
+      sub: [b.site, tagLine(b)].filter(Boolean).join(' · '),
+      uri: b.uri,
+      payload: { kind: 'record', uri: b.uri, cid: b.cid },
+      url: b.url,
+      terms: [b.subject, b.description, b.note].filter(Boolean).join(' '),
     });
   }
   for (const a of src.articles ?? []) {
@@ -223,26 +241,31 @@ function newest(times: string[]): string {
 }
 
 /**
- * A page saved in Skyreader and also carded in Semble shows once, as the
- * save (it has the article's text), dated by whichever was newest.
+ * A page saved in Skyreader and also carded in Semble or bookmarked shows once,
+ * as the save (it has the article's text), or else the card, dated by whichever
+ * was newest.
  */
 function mergeSamePage(items: InboxItem[]): InboxItem[] {
   const first = new Map<string, InboxItem>();
   const out: InboxItem[] = [];
   for (const i of items) {
-    const k = i.kind === 'save' || i.kind === 'card' ? urlKey(i.url) : undefined;
+    const folds = i.kind === 'card' || i.kind === 'bookmark';
+    const k = i.kind === 'save' || folds ? urlKey(i.url) : undefined;
     const kept = k ? first.get(k) : undefined;
-    // Only a card folds in; two saves of a page stay two saves.
-    if (!k || !kept || i.kind !== 'card') {
+    // Only a card or bookmark folds in; two saves of a page stay two saves.
+    if (!k || !kept || !folds) {
       if (k && !kept) first.set(k, i);
       out.push(i);
       continue;
     }
-    // Saves come before cards, so the kept item is the save when there is one.
+    // Saves come before cards, and cards before bookmarks, so the kept item is the save when there is one.
+    const also = i.kind === kept.kind ? '' : i.kind === 'card' ? 'also on Semble' : 'also bookmarked';
     const merged: InboxItem = {
       ...kept,
       at: newest([kept.at, i.at]) || kept.at,
-      sub: kept.kind === 'save' && i.kind === 'card' && !kept.sub.includes('also on Semble') ? [kept.sub, 'also on Semble'].filter(Boolean).join(' · ') : kept.sub,
+      sub: also && !kept.sub.includes(also) ? [kept.sub, also].filter(Boolean).join(' · ') : kept.sub,
+      // A folded bookmark is still found by its title, tags and note.
+      terms: i.kind === 'bookmark' ? [kept.terms, i.title, i.sub, i.terms].filter(Boolean).join(' ') : kept.terms,
       also: [...(kept.also ?? []), i.uri, ...(i.also ?? [])],
     };
     first.set(k, merged);
