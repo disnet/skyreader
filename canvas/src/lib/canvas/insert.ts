@@ -66,7 +66,7 @@ function bookmarkSize(uri: string): { w: number; h: number } {
   const r = peekResolved(uri);
   const b = r?.state === 'ok' && r.view.type === 'bookmark' ? r.view.bookmark : undefined;
   // A bookmark with no title of its own shows what the page says (BookmarkCard).
-  const page = b?.title ? {} : b?.url ? peekLink(b.url) : undefined;
+  const page: { image?: string } | undefined = b?.title ? {} : b?.url ? peekLink(b.url) : undefined;
   return { w: 280, h: b && page && !b.image && !page.image ? 170 : 250 };
 }
 
