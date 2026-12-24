@@ -527,10 +527,9 @@ describe("POST /api/labels mode: 'merge' (highlights)", () => {
     await write('cua', [hl('guest-1')], now - 3 * 86400_000, 'merge');
     expect((await readHighlights('cua')).clientUpdatedAt).toBe(now);
 
-    // A genuinely stale list still removes nothing after the merge; it only adds
-    // the highlight nothing here has heard of.
+    // A genuinely stale replace is still refused after the merge.
     await write('cua', [hl('stale-only')], now - 86400_000);
-    expect((await readHighlights('cua')).ids).toEqual(['account-1', 'guest-1', 'stale-only']);
+    expect((await readHighlights('cua')).ids).toEqual(['account-1', 'guest-1']);
   });
 
   it('does not resurrect highlights the reader deleted', async () => {

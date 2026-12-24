@@ -8,18 +8,23 @@ const hl = (id: string, more: Partial<Highlight> = {}): Highlight => ({
   createdAt: 1,
   ...more,
 });
-const item = { itemKey: 'guid', itemType: 'article' as const, at: 10 };
-const whole = (h: Highlight): HighlightChange => ({ ...item, id: h.id, highlight: h });
-const edit = (h: Highlight, ...fields: string[]): HighlightChange => ({ ...whole(h), fields });
-const removed = (id: string): HighlightChange => ({ ...item, id, highlight: null });
+const item = { itemKey: 'guid', itemType: 'article' as const };
+const whole = (h: Highlight, at = 10): HighlightChange => ({ ...item, id: h.id, highlight: h, at });
+const edit = (h: Highlight, fields: Record<string, number>): HighlightChange => ({
+  ...item,
+  id: h.id,
+  highlight: h,
+  fields,
+});
+const removed = (id: string, at = 10): HighlightChange => ({ ...item, id, highlight: null, at });
 
 describe('highlightChanges', () => {
   it('names each highlight added, edited (by field) or removed, and no other', () => {
     const before = [hl('same'), hl('edited', { note: 'x', tags: ['t'] }), hl('gone')];
     const edited = hl('edited', { tags: ['t', 'u'] });
     const after = [hl('same'), edited, hl('new')];
-    expect(highlightChanges(before, after, item)).toEqual([
-      edit(edited, 'note', 'tags'),
+    expect(highlightChanges(before, after, item, 10)).toEqual([
+      edit(edited, { note: 10, tags: 10 }),
       whole(hl('new')),
       removed('gone'),
     ]);
@@ -30,13 +35,19 @@ describe('mergeHighlightChanges', () => {
   it('adds up the fields of two edits, with the highlight as it ended up', () => {
     const later = hl('a', { note: 'n', pinnedAt: 3 });
     expect(
-      mergeHighlightChanges(edit(hl('a', { note: 'n' }), 'note'), edit(later, 'pinnedAt'))
-    ).toEqual(edit(later, 'note', 'pinnedAt'));
+      mergeHighlightChanges(
+        edit(hl('a', { note: 'n' }), { note: 11 }),
+        edit(later, { pinnedAt: 12 })
+      )
+    ).toEqual(edit(later, { note: 11, pinnedAt: 12 }));
   });
 
-  it('stays whole when the highlight hasn’t been sent yet', () => {
-    const noted = hl('a', { note: 'n' });
-    expect(mergeHighlightChanges(whole(hl('a')), edit(noted, 'note'))).toEqual(whole(noted));
+  it('stays an add, saying when each field was set since', () => {
+    const added = whole(hl('a', { note: 'n' }));
+    expect(mergeHighlightChanges(added, edit(hl('a'), { note: 12 }))).toEqual({
+      ...whole(hl('a')),
+      fields: { note: 12 },
+    });
   });
 
   it('ends removed, or whole again when put back', () => {
@@ -45,7 +56,7 @@ describe('mergeHighlightChanges', () => {
   });
 
   it('keeps every other key the item was under', () => {
-    const a = { ...edit(hl('a'), 'note'), aliases: ['x'] };
+    const a = { ...edit(hl('a'), { note: 11 }), aliases: ['x'] };
     expect(mergeHighlightChanges(a, { ...a, aliases: ['y'] }).aliases).toEqual(['x', 'y']);
   });
 });
@@ -60,7 +71,7 @@ describe('applyHighlightChanges', () => {
   it('lays only what this device changed over the server’s copy', () => {
     const server = [hl('a', { pinnedAt: 7, tags: ['web'] }), hl('b')];
     expect(
-      over('guid', server, edit(hl('a', { note: 'n' }), 'note', 'tags'), removed('b'))
+      over('guid', server, edit(hl('a', { note: 'n' }), { note: 11, tags: 11 }), removed('b'))
     ).toEqual([hl('a', { pinnedAt: 7, note: 'n' })]);
   });
 
@@ -72,6 +83,10 @@ describe('applyHighlightChanges', () => {
   });
 
   it('doesn’t bring back one removed on another device by an edit here', () => {
-    expect(over('guid', [], edit(hl('a', { note: 'n' }), 'note'))).toEqual([]);
+    expect(over('guid', [], edit(hl('a', { note: 'n' }), { note: 11 }))).toEqual([]);
+  });
+
+  it('goes by when each was made, not the order they’re given in', () => {
+    expect(over('guid', [], removed('a', 20), whole(hl('a'), 10))).toEqual([]);
   });
 });

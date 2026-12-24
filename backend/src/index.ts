@@ -1812,11 +1812,11 @@ async function runScheduled(
           .bind(tombstoneCutoff)
           .run();
         labelTombstonesDeleted = tombstoneResult.meta?.changes || 0;
-        // A removed highlight's own row, kept as long (its deleted_at is unix ms).
+        // A removed highlight's own row, kept as long from when the removal got here.
         await env.DB.prepare(
-          'DELETE FROM highlights WHERE deleted_at IS NOT NULL AND deleted_at < ?'
+          'DELETE FROM highlights WHERE deleted_at IS NOT NULL AND updated_at < ?'
         )
-          .bind(tombstoneCutoff * 1000)
+          .bind(tombstoneCutoff)
           .run();
       } catch (error) {
         log.error('cron_phase_failed', {

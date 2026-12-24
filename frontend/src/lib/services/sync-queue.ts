@@ -149,6 +149,12 @@ const HIGHLIGHT_CHANGE_BATCH = 100;
 // The app and its server deploy separately, so for a few minutes the server may not
 // know highlight changes yet (404). They wait, rather than run out of tries.
 const HIGHLIGHT_ROUTE_WAIT_MS = 5 * 60 * 1000;
+// Failing this often in company, a highlight change is sent alone: one the server
+// can't store mustn't take the rest down with it.
+const HIGHLIGHT_ALONE_AFTER = 3;
+
+/** One entry per highlight and item: moving one to another item is two changes. */
+const highlightKey = (change: HighlightChange) => `${change.itemKey}\0${change.id}`;
 
 /** Saves one bulk delete request carries (the backend's MAX_BULK_DELETE). */
 export const SAVED_DELETE_BATCH = 500;
@@ -290,6 +296,8 @@ class SyncQueue {
           payload: JSON.stringify(resolved.payload),
           timestamp: Date.now(),
           ...(retryAt !== undefined ? { retryAt } : {}),
+          // A new change to a highlight gives one that had run out of tries more.
+          ...(collection === 'highlight' ? { status: 'pending' as const, retryCount: 0 } : {}),
         });
       }
     } else {
@@ -446,10 +454,14 @@ class SyncQueue {
         failed += result.failed;
       }
 
-      for (let i = 0; i < highlightBatch.length; i += HIGHLIGHT_CHANGE_BATCH) {
-        const result = await this.processHighlights(
-          highlightBatch.slice(i, i + HIGHLIGHT_CHANGE_BATCH)
-        );
+      const together = highlightBatch.filter((item) => item.retryCount < HIGHLIGHT_ALONE_AFTER);
+      const alone = highlightBatch.filter((item) => item.retryCount >= HIGHLIGHT_ALONE_AFTER);
+      const highlightSends = alone.map((item) => [item]);
+      for (let i = 0; i < together.length; i += HIGHLIGHT_CHANGE_BATCH) {
+        highlightSends.push(together.slice(i, i + HIGHLIGHT_CHANGE_BATCH));
+      }
+      for (const items of highlightSends) {
+        const result = await this.processHighlights(items);
         processed += result.processed;
         failed += result.failed;
       }
@@ -529,6 +541,54 @@ class SyncQueue {
   }
 
   /**
+   * Queue highlight changes, then send them if `online`. Queued first, so one cut
+   * short by a closed tab still goes, and adds to what's already waiting to be said
+   * about the same highlight. One that doesn't get through waits in the queue.
+   */
+  async changeHighlights(changes: HighlightChange[], online: boolean): Promise<void> {
+    try {
+      await db.transaction('rw', db.syncQueue, async () => {
+        for (const change of changes) {
+          const operation = change.highlight ? 'update' : 'delete';
+          await this.write(operation, 'highlight', highlightKey(change), change);
+        }
+      });
+    } catch (e) {
+      // No storage to queue in: they can still be sent.
+      console.error('Failed to queue highlight changes:', e);
+      if (!online) return;
+      for (let i = 0; i < changes.length; i += HIGHLIGHT_CHANGE_BATCH) {
+        await api.changeHighlights(changes.slice(i, i + HIGHLIGHT_CHANGE_BATCH));
+      }
+      return;
+    }
+    try {
+      for (let i = 0; online && i < changes.length; i += HIGHLIGHT_CHANGE_BATCH) {
+        const entries: SyncQueueEntry[] = [];
+        for (const change of changes.slice(i, i + HIGHLIGHT_CHANGE_BATCH)) {
+          const entry = await this.liveEntry('highlight', highlightKey(change));
+          if (entry) entries.push(entry);
+        }
+        if (entries.length > 0) await this.sendHighlights(entries);
+      }
+    } catch (e) {
+      console.error('Failed to sync highlights, they wait in the queue:', e);
+    }
+    await this.notifyPendingCount();
+  }
+
+  /** Send these entries, and drop each unless it changed again in the meantime. */
+  private async sendHighlights(items: SyncQueueEntry[]): Promise<void> {
+    await api.changeHighlights(items.map((item) => JSON.parse(item.payload) as HighlightChange));
+    await db.transaction('rw', db.syncQueue, async () => {
+      for (const item of items) {
+        const now = await db.syncQueue.get(item.id!);
+        if (now?.payload === item.payload) await db.syncQueue.delete(item.id!);
+      }
+    });
+  }
+
+  /**
    * Send queued highlight changes. Entries stay
    * 'pending' in flight (see processBatchSavedDeletes): sending one twice is harmless.
    */
@@ -536,7 +596,7 @@ class SyncQueue {
     items: SyncQueueEntry[]
   ): Promise<{ processed: number; failed: number }> {
     try {
-      await api.changeHighlights(items.map((item) => JSON.parse(item.payload) as HighlightChange));
+      await this.sendHighlights(items);
     } catch (e) {
       const error = e as Error;
       console.error('Highlight sync failed:', error);
@@ -558,15 +618,6 @@ class SyncQueue {
       }
       return { processed: 0, failed };
     }
-    await db.transaction('rw', db.syncQueue, async () => {
-      for (const item of items) {
-        // Changed again while this was in flight: that change still has to go.
-        const now = await db.syncQueue.get(item.id!);
-        if (now?.payload === item.payload) {
-          await db.syncQueue.delete(item.id!);
-        }
-      }
-    });
     return { processed: items.length, failed: 0 };
   }
 

@@ -61,8 +61,7 @@ const change = (id: string, more: Partial<HighlightChange> = {}): HighlightChang
   at: 5,
   ...more,
 });
-const enqueue = (c: HighlightChange) =>
-  syncQueue.enqueue(c.highlight ? 'update' : 'delete', 'highlight', c.id, c);
+const enqueue = (c: HighlightChange) => syncQueue.changeHighlights([c], false);
 
 describe('queued highlight changes', () => {
   beforeEach(() => {
@@ -111,7 +110,48 @@ describe('queued highlight changes', () => {
       return { success: true };
     });
     await syncQueue.processQueue();
-    expect(rows.map((r) => r.key)).toEqual(['bad']);
+    expect(rows.map((r) => r.key)).toEqual(['guid\0bad']);
+  });
+
+  it('are queued before they’re sent, and dropped once the server has them', async () => {
+    api.changeHighlights.mockImplementationOnce(async () => {
+      expect(rows).toHaveLength(2);
+      return { success: true };
+    });
+    await syncQueue.changeHighlights([change('a'), change('b')], true);
+    expect(api.changeHighlights).toHaveBeenCalledTimes(1);
+    expect(rows).toEqual([]);
+  });
+
+  it('take what was waiting for the same highlight with them', async () => {
+    api.changeHighlights.mockRejectedValueOnce(new ApiError('HTTP 500', 500));
+    await syncQueue.changeHighlights([change('a')], true);
+    expect(rows).toMatchObject([{ status: 'pending', retryCount: 0 }]);
+    await syncQueue.changeHighlights([change('a', { highlight: null, at: 6 })], true);
+    expect(rows).toEqual([]);
+  });
+
+  it('keep a move to another item as the add and the removal it is', async () => {
+    await enqueue(change('a', { itemKey: 'save', aliases: ['at://save'] }));
+    await enqueue(change('a', { itemKey: 'https://page', highlight: null, at: 6 }));
+    await syncQueue.processQueue();
+    expect(
+      api.changeHighlights.mock.calls[0][0].map((c) => [c.itemKey, c.highlight?.id ?? null])
+    ).toEqual([
+      ['save', 'a'],
+      ['https://page', null],
+    ]);
+  });
+
+  it('send the rest when the server keeps failing on one', async () => {
+    await enqueue(change('bad'));
+    await enqueue(change('good'));
+    api.changeHighlights.mockImplementation(async (changes) => {
+      if (changes.some((c) => c.id === 'bad')) throw new ApiError('HTTP 500', 500);
+      return { success: true };
+    });
+    for (let pass = 0; pass < 4; pass++) await syncQueue.processQueue();
+    expect(rows.map((r) => r.key)).toEqual(['guid\0bad']);
   });
 
   it('wait, using up no tries, for a server that doesn’t know them yet', async () => {

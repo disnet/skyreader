@@ -286,26 +286,47 @@ const MAX_ALIASES = 10;
 const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === 'string');
 
-/** One change as a device sent it, or null if it isn't one. `at` is the server's clock without one. */
+const isTimes = (value: unknown): value is Record<string, number> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((v) => typeof v === 'number');
+
+/** One change as a device sent it, or null if it isn't one. No time is later than ours. */
 function parseHighlightChange(value: unknown, nowMs: number): HighlightChange | null {
   if (typeof value !== 'object' || value === null) return null;
-  const c = value as Record<string, unknown>;
-  if (typeof c.id !== 'string' || !c.id) return null;
-  if (typeof c.itemKey !== 'string' || !c.itemKey) return null;
-  if (typeof c.itemType !== 'string' || !c.itemType) return null;
-  if (c.highlight !== null && !(isHighlight(c.highlight) && c.highlight.id === c.id)) return null;
-  if (c.fields !== undefined && !isStrings(c.fields)) return null;
-  if (c.aliases !== undefined && !(isStrings(c.aliases) && c.aliases.length <= MAX_ALIASES)) {
+  const { id, itemKey, itemType, highlight, aliases, at, fields } = value as Record<
+    string,
+    unknown
+  >;
+  if (typeof id !== 'string' || !id) return null;
+  if (typeof itemKey !== 'string' || !itemKey) return null;
+  if (typeof itemType !== 'string' || !itemType) return null;
+  if (highlight !== null && !(isHighlight(highlight) && highlight.id === id)) return null;
+  if (aliases !== undefined && !(isStrings(aliases) && aliases.length <= MAX_ALIASES)) return null;
+  if (at !== undefined && typeof at !== 'number') return null;
+  if (fields !== undefined && !isTimes(fields)) return null;
+  // Added or removed at some time, or edited in some field.
+  if (at === undefined && (highlight === null || !fields || Object.keys(fields).length === 0)) {
     return null;
   }
   return {
-    id: c.id,
-    itemKey: c.itemKey,
-    itemType: c.itemType,
-    highlight: c.highlight,
-    ...(c.fields ? { fields: c.fields } : {}),
-    ...(c.aliases ? { aliases: c.aliases } : {}),
-    at: clampClientUpdatedAt(c.at, nowMs),
+    id,
+    itemKey,
+    itemType,
+    highlight,
+    ...(aliases ? { aliases } : {}),
+    ...(at !== undefined ? { at: clampClientUpdatedAt(at, nowMs) } : {}),
+    ...(fields
+      ? {
+          fields: Object.fromEntries(
+            Object.entries(fields).map(([field, when]) => [
+              field,
+              clampClientUpdatedAt(when, nowMs),
+            ])
+          ),
+        }
+      : {}),
   };
 }
 
@@ -334,7 +355,7 @@ export async function handleHighlightChanges(request: Request, env: Env): Promis
   if (changes.includes(null)) return json({ error: 'Invalid highlight change' }, 400);
 
   try {
-    await applyHighlightChanges(env, session.did, changes as HighlightChange[], nowMs);
+    await applyHighlightChanges(env, session.did, changes as HighlightChange[]);
     return json({ success: true });
   } catch (error) {
     console.error('Failed to change highlights:', error);
@@ -405,12 +426,13 @@ export async function handleAddLabel(request: Request, env: Env): Promise<Respon
 
   try {
     if (label === 'highlights') {
-      await applyHighlightList(
-        env,
-        session.did,
-        { itemKey, itemType, highlights: listOf(props), at: clientUpdatedAt, mode: body.mode },
-        nowMs
-      );
+      await applyHighlightList(env, session.did, {
+        itemKey,
+        itemType,
+        highlights: listOf(props),
+        at: clientUpdatedAt,
+        mode: body.mode,
+      });
       return new Response(JSON.stringify({ success: true, rkey }), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -494,12 +516,12 @@ export async function handleDeleteLabel(request: Request, env: Env): Promise<Res
     const now = Math.floor(nowMs / 1000);
     const clientUpdatedAt = clampClientUpdatedAt(body.updatedAt, nowMs);
     if (label === 'highlights') {
-      await applyHighlightList(
-        env,
-        session.did,
-        { itemKey, itemType: 'article', highlights: [], at: clientUpdatedAt },
-        nowMs
-      );
+      await applyHighlightList(env, session.did, {
+        itemKey,
+        itemType: 'article',
+        highlights: [],
+        at: clientUpdatedAt,
+      });
       return new Response(JSON.stringify({ success: true }), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -577,17 +599,12 @@ export async function handleBulkAddLabels(request: Request, env: Env): Promise<R
 
   try {
     for (const item of labels.filter((l) => l.label === 'highlights')) {
-      await applyHighlightList(
-        env,
-        session.did,
-        {
-          itemKey: item.itemKey,
-          itemType: item.itemType,
-          highlights: listOf(item.props),
-          at: clampClientUpdatedAt(item.updatedAt ?? body.updatedAt, nowMs),
-        },
-        nowMs
-      );
+      await applyHighlightList(env, session.did, {
+        itemKey: item.itemKey,
+        itemType: item.itemType,
+        highlights: listOf(item.props),
+        at: clampClientUpdatedAt(item.updatedAt ?? body.updatedAt, nowMs),
+      });
     }
     const others = labels.filter((l) => l.label !== 'highlights');
     const statements = others.map((item) => {

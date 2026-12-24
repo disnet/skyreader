@@ -24,18 +24,18 @@ const hl = (id: string, more: Record<string, unknown> = {}): HighlightData => ({
 
 const change = (
   highlight: HighlightData | string,
-  at: number,
+  at: number | undefined,
   more: Partial<HighlightChange> = {}
 ): HighlightChange => ({
   id: typeof highlight === 'string' ? highlight : highlight.id,
   itemKey: ITEM,
   itemType: 'article',
   highlight: typeof highlight === 'string' ? null : highlight,
-  at,
+  ...(at !== undefined ? { at } : {}),
   ...more,
 });
 
-const apply = (...changes: HighlightChange[]) => applyHighlightChanges(env, DID, changes, min(60));
+const apply = (...changes: HighlightChange[]) => applyHighlightChanges(env, DID, changes);
 
 async function label(itemKey = ITEM) {
   const row = await env.DB.prepare(
@@ -104,28 +104,30 @@ describe('two devices, both offline', () => {
   it('keeps a note written on one and a pin made on the other', async () => {
     await apply(change(hl('a'), min(-30)));
     // The phone pinned it later, without having seen the note.
-    await apply(change(hl('a', { pinnedAt: 5 }), min(0), { fields: ['pinnedAt'] }));
-    await apply(change(hl('a', { note: 'mine' }), min(-10), { fields: ['note'] }));
+    await apply(change(hl('a', { pinnedAt: 5 }), undefined, { fields: { pinnedAt: min(0) } }));
+    await apply(change(hl('a', { note: 'mine' }), undefined, { fields: { note: min(-10) } }));
     expect(await list()).toEqual([hl('a', { pinnedAt: 5, note: 'mine' })]);
   });
 
   it('gives one field to whoever set it last, whatever order they arrive in', async () => {
     await apply(change(hl('a'), min(-30)));
-    await apply(change(hl('a', { note: 'later' }), min(0), { fields: ['note'] }));
-    await apply(change(hl('a', { note: 'earlier' }), min(-10), { fields: ['note'] }));
+    await apply(change(hl('a', { note: 'later' }), undefined, { fields: { note: min(0) } }));
+    await apply(change(hl('a', { note: 'earlier' }), undefined, { fields: { note: min(-10) } }));
     expect((await list())[0].note).toBe('later');
   });
 
   it('clears a field the change names and the highlight no longer has', async () => {
     await apply(change(hl('a', { note: 'x', tags: ['t'] }), min(-30)));
-    await apply(change(hl('a', { tags: ['t'] }), min(0), { fields: ['note'] }));
+    await apply(change(hl('a', { tags: ['t'] }), undefined, { fields: { note: min(0) } }));
     expect(await list()).toEqual([hl('a', { tags: ['t'] })]);
   });
 
   it('leaves a removed highlight removed when the other edits it', async () => {
     await apply(change(hl('a'), min(-30)), change(hl('b'), min(-30)));
     await apply(change('a', min(-10)));
-    await apply(change(hl('a', { lastReviewedAt: 9 }), min(0), { fields: ['lastReviewedAt'] }));
+    await apply(
+      change(hl('a', { lastReviewedAt: 9 }), undefined, { fields: { lastReviewedAt: min(0) } })
+    );
     expect(await ids()).toEqual(['b']);
   });
 });
@@ -146,19 +148,18 @@ describe('removing and putting back', () => {
     await apply(change('a', min(0)));
     await apply(change(hl('a'), min(-10)));
     expect(await ids()).toEqual([]);
-    expect(await label()).toBeNull();
   });
 
   it('is the same however many times it is sent', async () => {
     const changes = [
       change(hl('a', { note: 'n' }), min(-20)),
       change('b', min(-10)),
-      change(hl('a', { note: 'm' }), min(-5), { fields: ['note'] }),
+      change(hl('a', { note: 'm' }), undefined, { fields: { note: min(-5) } }),
     ];
     await apply(...changes);
-    const once = await label();
+    const once = await list();
     await apply(...changes);
-    expect(await label()).toEqual(once);
+    expect(await list()).toEqual(once);
   });
 });
 
@@ -179,10 +180,80 @@ describe('the item under several keys', () => {
   });
 });
 
+describe('what the first review found', () => {
+  it('sends an edit under a key the item has left to where it is now', async () => {
+    await apply(change(hl('a'), min(-30), { itemKey: 'rkey' }));
+    await apply(change(hl('b'), min(-20), { aliases: ['rkey'] }));
+    await apply(
+      change(hl('a', { note: 'n' }), undefined, { itemKey: 'rkey', fields: { note: min(-10) } })
+    );
+    expect(await list()).toEqual([hl('a', { note: 'n' }), hl('b')]);
+    await apply(change('a', min(0), { itemKey: 'rkey' }));
+    expect(await ids()).toEqual(['b']);
+  });
+
+  it('carries a removal over to the key the item settled on', async () => {
+    await apply(change(hl('a'), min(-30), { itemKey: 'at://save' }));
+    await apply(change('a', min(-20), { itemKey: 'at://save' }));
+    const edit = { aliases: ['at://save'], fields: { note: min(-10) } };
+    await apply(change(hl('a', { note: 'n' }), undefined, edit));
+    expect(await ids()).toEqual([]);
+  });
+
+  it('clears a note removed before an add was known to have arrived', async () => {
+    await apply(change(hl('a', { note: 'n' }), min(-30)));
+    await apply(change(hl('a'), min(-30), { fields: { note: min(-20) } }));
+    expect(await list()).toEqual([hl('a')]);
+  });
+
+  it('keeps a removal that meets the add it undoes', async () => {
+    for (let i = 0; i < 5; i++) {
+      const itemKey = `meet-${i}`;
+      await Promise.all([
+        apply(change(hl('a'), min(-10), { itemKey })),
+        apply(change('a', min(-9), { itemKey })),
+      ]);
+      expect(await ids(itemKey)).toEqual([]);
+    }
+  });
+
+  it('sends the list out again when a change lost to a later one', async () => {
+    await apply(change(hl('a', { note: 'kept' }), min(-10)));
+    await env.DB.prepare('UPDATE item_labels_cache SET updated_at = 1000').run();
+    await apply(change(hl('a', { note: 'late' }), undefined, { fields: { note: min(-20) } }));
+    expect((await list())[0].note).toBe('kept');
+    expect((await label())!.updated_at).toBeGreaterThan(1000);
+  });
+
+  it('never dates a list before the last time it was sent out', async () => {
+    await apply(change(hl('a'), min(-10)));
+    const ahead = Math.floor(Date.now() / 1000) + 30;
+    await env.DB.prepare('UPDATE item_labels_cache SET updated_at = ?').bind(ahead).run();
+    await apply(change(hl('b'), min(-5)));
+    expect((await label())!.updated_at).toBe(ahead);
+  });
+
+  it('dates each item by its own changes', async () => {
+    await apply(
+      change(hl('x'), min(-20), { itemKey: 'x' }),
+      change(hl('y'), min(0), { itemKey: 'y' })
+    );
+    expect((await label('x'))!.client_updated_at).toBe(min(-20));
+  });
+
+  it('leaves an emptied list what it held, for the notes-app sync to go by', async () => {
+    await apply(change(hl('a', { url: ITEM }), min(-10)), change('a', min(0)));
+    await apply(change(hl('a', { url: ITEM }), min(1)));
+    await apply(change('a', min(2)));
+    expect(await list()).toEqual([]);
+    expect((await label())!.highlights[0]).toMatchObject({ url: ITEM });
+  });
+});
+
 describe('a list written directly', () => {
   it('is where an item’s rows come from the first time', async () => {
     await writeListDirectly([hl('a', { note: 'n' }), hl('b')], min(-30));
-    await apply(change(hl('b', { pinnedAt: 1 }), min(0), { fields: ['pinnedAt'] }));
+    await apply(change(hl('b', { pinnedAt: 1 }), undefined, { fields: { pinnedAt: min(0) } }));
     expect(await list()).toEqual([hl('a', { note: 'n' }), hl('b', { pinnedAt: 1 })]);
   });
 
@@ -217,7 +288,7 @@ describe('a list written directly', () => {
 
 describe('an app that sends the whole list', () => {
   const send = (highlights: HighlightData[], at: number) =>
-    applyHighlightList(env, DID, { itemKey: ITEM, itemType: 'article', highlights, at }, min(60));
+    applyHighlightList(env, DID, { itemKey: ITEM, itemType: 'article', highlights, at });
 
   it('adds, edits, clears and removes by what the list says', async () => {
     await send([hl('a', { note: 'n' }), hl('b')], min(-30));
@@ -225,11 +296,11 @@ describe('an app that sends the whole list', () => {
     expect(await list()).toEqual([hl('a'), hl('c')]);
   });
 
-  it('only adds when it is older than what is here', async () => {
+  it('is let go when it is older than what is here: what it lacks or adds is a guess', async () => {
     await send([hl('a', { note: 'n' }), hl('gone')], min(-30));
     await send([hl('a', { note: 'n' })], min(0));
     await send([hl('a'), hl('gone'), hl('new')], min(-10));
-    expect(await list()).toEqual([hl('a', { note: 'n' }), hl('new')]);
+    expect(await list()).toEqual([hl('a', { note: 'n' })]);
   });
 });
 
@@ -281,10 +352,11 @@ describe('POST /api/highlights', () => {
     itemKey: ITEM,
     itemType: 'article',
     highlight: hl('a'),
+    at: Date.now(),
     ...more,
   });
 
-  it('applies changes at the time they were made, or now without one', async () => {
+  it('applies changes at the time they were made, never later than now', async () => {
     const before = Date.now();
     expect(await post({ changes: [sent()] })).toBe(200);
     expect(await ids()).toEqual(['a']);
@@ -304,7 +376,8 @@ describe('POST /api/highlights', () => {
     ['no id', { changes: [sent({ id: '' })] }],
     ['another highlight’s id', { changes: [sent({ highlight: hl('b') })] }],
     ['no highlight at all', { changes: [sent({ highlight: undefined })] }],
-    ['fields that are not names', { changes: [sent({ fields: [1] })] }],
+    ['fields without times', { changes: [sent({ fields: ['note'] })] }],
+    ['no time at all', { changes: [sent({ at: undefined })] }],
     ['one bad change among good ones', { changes: [sent(), sent({ itemKey: 7 })] }],
     ['too many', { changes: Array.from({ length: 501 }, () => sent()) }],
   ])('refuses %s', async (_name, body) => {

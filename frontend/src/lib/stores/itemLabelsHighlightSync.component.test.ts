@@ -3,14 +3,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Highlight, HighlightChange } from '$lib/types';
 
-const enqueue = vi.fn(async () => {});
+const changeHighlights = vi.fn(async (_changes: HighlightChange[], _online: boolean) => {});
 let queued: HighlightChange[] = [];
 vi.mock('$lib/services/sync-queue', () => ({
-  syncQueue: { enqueue, pendingHighlightChanges: async () => queued },
+  syncQueue: { changeHighlights, pendingHighlightChanges: async () => queued },
 }));
 
 const api = {
-  changeHighlights: vi.fn(async (_changes: HighlightChange[]) => ({ success: true })),
   getAllLabels: vi.fn(),
 };
 vi.mock('$lib/services/api', () => ({ api }));
@@ -56,7 +55,7 @@ function hl(id: string): Highlight {
   } as unknown as Highlight;
 }
 
-const sent = () => api.changeHighlights.mock.calls.flatMap(([changes]) => changes);
+const sent = () => changeHighlights.mock.calls.flatMap(([changes]) => changes);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,14 +73,13 @@ describe('highlight writes', () => {
     await itemLabelsStore.removeHighlight(ITEM, 'second');
 
     const at = expect.any(Number);
-    const item = { itemKey: ITEM, itemType: 'article', at };
+    const item = { itemKey: ITEM, itemType: 'article' };
     expect(sent()).toEqual([
-      { ...item, id: 'first', highlight: first },
-      { ...item, id: 'second', highlight: expect.objectContaining({ id: 'second' }) },
-      { ...item, id: 'first', highlight: { ...first, note: 'mine' }, fields: ['note'] },
-      { ...item, id: 'second', highlight: null },
+      { ...item, id: 'first', highlight: first, at },
+      { ...item, id: 'second', highlight: expect.objectContaining({ id: 'second' }), at },
+      { ...item, id: 'first', highlight: { ...first, note: 'mine' }, fields: { note: at } },
+      { ...item, id: 'second', highlight: null, at },
     ]);
-    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it('name the item’s other keys, so the server moves what it has under them', async () => {
@@ -97,21 +95,10 @@ describe('highlight writes', () => {
     expect(itemLabelsStore.getHighlights('guid-1').map((h) => h.id)).toEqual(['a', 'b']);
   });
 
-  it.each([
-    ['offline', () => void (sync.isOnline = false)],
-    ['refused', () => void api.changeHighlights.mockRejectedValueOnce(new Error('HTTP 500'))],
-  ])('wait in the queue, one entry a highlight, when %s', async (name, given) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    given();
-    const item = `https://example.com/${name}`;
-    await itemLabelsStore.addHighlights(item, 'article', [hl(`${name}-a`), hl(`${name}-b`)]);
-    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledTimes(2));
-    expect(enqueue).toHaveBeenCalledWith(
-      'update',
-      'highlight',
-      `${name}-a`,
-      expect.objectContaining({ id: `${name}-a`, itemKey: item })
-    );
+  it('only wait in the queue when offline', async () => {
+    sync.isOnline = false;
+    await itemLabelsStore.addHighlights('https://example.com/offline', 'article', [hl('x')]);
+    expect(changeHighlights).toHaveBeenCalledWith([expect.objectContaining({ id: 'x' })], false);
   });
 });
 
@@ -119,21 +106,21 @@ describe('removing several highlights at once', () => {
   it('takes out just those, in one request', async () => {
     const item = 'https://example.com/several';
     await itemLabelsStore.addHighlights(item, 'article', [hl('a'), hl('b'), hl('c')]);
-    api.changeHighlights.mockClear();
+    changeHighlights.mockClear();
 
     await itemLabelsStore.removeHighlights(item, ['a', 'c', 'missing']);
 
     expect(itemLabelsStore.getHighlights(item).map((h) => h.id)).toEqual(['b']);
-    expect(api.changeHighlights).toHaveBeenCalledTimes(1);
+    expect(changeHighlights).toHaveBeenCalledTimes(1);
   });
 
   it('writes nothing when none of them are there', async () => {
     const item = 'https://example.com/none';
     await itemLabelsStore.addHighlights(item, 'article', [hl('a')]);
-    api.changeHighlights.mockClear();
+    changeHighlights.mockClear();
 
     await itemLabelsStore.removeHighlights(item, ['x']);
 
-    expect(api.changeHighlights).not.toHaveBeenCalled();
+    expect(changeHighlights).not.toHaveBeenCalled();
   });
 });

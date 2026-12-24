@@ -2333,28 +2333,14 @@ function createItemLabelsStore() {
   /**
    * Send changed highlights to the backend, one change each, so what another device
    * did to this item's other highlights (or to other parts of these) is kept.
-   * Offline, or when it fails, they wait in the sync queue.
    */
   async function sendHighlightChanges(changes: HighlightChange[]) {
+    if (changes.length === 0) return;
     for (const change of changes) sendingHighlights.add(change);
     try {
-      for (let i = 0; i < changes.length; i += BULK_BATCH_SIZE) {
-        const batch = changes.slice(i, i + BULK_BATCH_SIZE);
-        if (canReachBackend()) {
-          try {
-            await api.changeHighlights(batch);
-            continue;
-          } catch (e) {
-            console.error('Failed to sync highlights, queueing for retry:', e);
-          }
-        }
-        for (const change of batch) {
-          const operation = change.highlight ? 'update' : 'delete';
-          await syncQueue.enqueue(operation, 'highlight', change.id, change);
-        }
-      }
+      await syncQueue.changeHighlights(changes, canReachBackend());
     } catch (e) {
-      console.error('Failed to queue highlight changes:', e);
+      console.error('Failed to sync highlights:', e);
     } finally {
       for (const change of changes) sendingHighlights.delete(change);
     }
@@ -2376,12 +2362,16 @@ function createItemLabelsStore() {
     const resolvedType = canonicalExisting?.itemType || newestExisting?.itemType || itemType;
     const aliasKeys = context.keys.filter((key) => key !== context.canonicalKey);
     void sendHighlightChanges(
-      highlightChanges(context.highlights, highlights, {
-        at: Date.now(),
-        itemKey: context.canonicalKey,
-        itemType: resolvedType,
-        ...(aliasKeys.length > 0 ? { aliases: aliasKeys } : {}),
-      })
+      highlightChanges(
+        context.highlights,
+        highlights,
+        {
+          itemKey: context.canonicalKey,
+          itemType: resolvedType,
+          ...(aliasKeys.length > 0 ? { aliases: aliasKeys } : {}),
+        },
+        Date.now()
+      )
     );
 
     if (highlights.length > 0) {

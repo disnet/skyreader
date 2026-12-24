@@ -16,9 +16,10 @@ CREATE TABLE IF NOT EXISTS highlights (
     clocks TEXT NOT NULL,         -- JSON: field -> when the reader last set it (unix ms); '*' for the rest
     put_at INTEGER NOT NULL,      -- when it was made, or put back (unix ms)
     deleted_at INTEGER,           -- when it was removed (unix ms); NULL while it's there
+    moved_to TEXT,                -- not removed: kept under this other key of the item now
     updated_at INTEGER NOT NULL,  -- when this row was written (unix seconds)
     UNIQUE(user_did, item_key, highlight_id),
     FOREIGN KEY (user_did) REFERENCES users(did) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_highlights_deleted ON highlights(deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_highlights_deleted ON highlights(updated_at) WHERE deleted_at IS NOT NULL;
