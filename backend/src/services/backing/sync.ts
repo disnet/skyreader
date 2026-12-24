@@ -543,7 +543,7 @@ export interface SavedArticleView {
   doi: string | null;
 }
 
-interface JoinedRow {
+export interface JoinedRow {
   m_url: string | null;
   m_metadata: string | null;
   external_item_uri: string | null;
@@ -569,7 +569,7 @@ interface JoinedRow {
   doi?: string | null;
 }
 
-function rowToView(row: JoinedRow): SavedArticleView {
+export function rowToView(row: JoinedRow): SavedArticleView {
   let meta: MemberMetadata = {};
   if (row.m_metadata) {
     try {

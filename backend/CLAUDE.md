@@ -110,42 +110,43 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 
 ### Routes
 
-| File                              | Purpose                                                    |
-| --------------------------------- | ---------------------------------------------------------- |
-| `src/routes/auth.ts`              | OAuth flow (login, upgrade, callback, logout, metadata)    |
-| `src/routes/timeline.ts`          | `GET /api/v2/timeline` — the whole refresh, one query      |
-| `src/routes/ingest.ts`            | Crawler endpoints: item ingest, crawl set, feed health     |
-| `src/routes/documents.ts`         | Document backfill + proxy-vs-D1 shadow compare (internal)  |
-| `src/routes/feeds-v2.ts`          | Single-feed read (D1 + pull-through), discover, docs       |
-| `src/routes/social.ts`            | Social feed, popular, grouped, detect-content              |
-| `src/routes/shares.ts`            | User shares CRUD (with PDS sync)                           |
-| `src/routes/subscriptions.ts`     | Subscription CRUD (with PDS sync)                          |
-| `src/routes/records.ts`           | PDS record listing                                         |
-| `src/routes/reading.ts`           | Article + document read positions (forward delta)          |
-| `src/routes/labels.ts`            | Unified item labels (read/starred/archived/tags)           |
-| `src/routes/saved.ts`             | Saved articles CRUD                                        |
-| `src/routes/saved-pdf.ts`         | PDFs + EPUBs (Supporter): upload, kept originals, cleanup  |
-| `src/routes/shelf.ts`             | Shelf collections: private, ordered groups of saves        |
-| `src/routes/saved-connections.ts` | Semble connections other people drew off saves (badges)    |
-| `src/routes/save-watches.ts`      | Watch for updates: mentions daily, citations weekly        |
-| `src/routes/paper-citations.ts`   | A paper's citing works (OpenAlex, cached a week per DOI)   |
-| `src/routes/export.ts`            | `GET /api/export` — saves + highlights as Markdown/BibTeX  |
-| `src/routes/recommends.ts`        | One-tap public recommends (+ standard.site copy)           |
-| `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                     |
-| `src/routes/settings.ts`          | User settings                                              |
-| `src/routes/sync.ts`              | PDS full sync, subscription sync, sync status              |
-| `src/routes/spaces-intro.ts`      | Private space permission ribbon; start all space moves     |
-| `src/routes/lexicons.ts`          | Serve lexicon schemas at /.well-known/lexicons             |
-| `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)       |
-| `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports      |
-| `src/routes/vitals.ts`            | `/api/telemetry/vitals` — field vitals → daily histograms  |
-| `src/routes/feedback.ts`          | `/api/v2/feedback` — userinput.app board read + post       |
-| `src/routes/newsletters.ts`       | `/api/newsletters/*` — newsletter address + blocked list   |
-| `src/routes/search.ts`            | `GET /api/search` — full-text search (Supporter)           |
-| `src/routes/bsky-sources.ts`      | `/api/v2/bluesky-sources` — Bluesky likes/bookmarks on/off |
-| `src/routes/push.ts`              | `POST /api/push` — post to a push feed (push app password) |
-| `src/routes/channel-items.ts`     | `GET /api/channels/:uuid/items` — saved-search matches     |
-| `src/routes/channels.ts`          | Channel sync; `PUT /api/channels/order` alone moves a row  |
+| File                              | Purpose                                                     |
+| --------------------------------- | ----------------------------------------------------------- |
+| `src/routes/auth.ts`              | OAuth flow (login, upgrade, callback, logout, metadata)     |
+| `src/routes/timeline.ts`          | `GET /api/v2/timeline` — the whole refresh, one query       |
+| `src/routes/ingest.ts`            | Crawler endpoints: item ingest, crawl set, feed health      |
+| `src/routes/documents.ts`         | Document backfill + proxy-vs-D1 shadow compare (internal)   |
+| `src/routes/feeds-v2.ts`          | Single-feed read (D1 + pull-through), discover, docs        |
+| `src/routes/social.ts`            | Social feed, popular, grouped, detect-content               |
+| `src/routes/shares.ts`            | User shares CRUD (with PDS sync)                            |
+| `src/routes/subscriptions.ts`     | Subscription CRUD (with PDS sync)                           |
+| `src/routes/records.ts`           | PDS record listing                                          |
+| `src/routes/reading.ts`           | Article + document read positions (forward delta)           |
+| `src/routes/labels.ts`            | Unified item labels (read/starred/archived/tags)            |
+| `src/routes/saved.ts`             | Saved articles CRUD                                         |
+| `src/routes/saved-pdf.ts`         | PDFs + EPUBs (Supporter): upload, kept originals, cleanup   |
+| `src/routes/shelf.ts`             | Shelf collections: private, ordered groups of saves         |
+| `src/routes/library.ts`           | `GET /api/library/sync`: the library and what changed in it |
+| `src/routes/saved-connections.ts` | Semble connections other people drew off saves (badges)     |
+| `src/routes/save-watches.ts`      | Watch for updates: mentions daily, citations weekly         |
+| `src/routes/paper-citations.ts`   | A paper's citing works (OpenAlex, cached a week per DOI)    |
+| `src/routes/export.ts`            | `GET /api/export` — saves + highlights as Markdown/BibTeX   |
+| `src/routes/recommends.ts`        | One-tap public recommends (+ standard.site copy)            |
+| `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                      |
+| `src/routes/settings.ts`          | User settings                                               |
+| `src/routes/sync.ts`              | PDS full sync, subscription sync, sync status               |
+| `src/routes/spaces-intro.ts`      | Private space permission ribbon; start all space moves      |
+| `src/routes/lexicons.ts`          | Serve lexicon schemas at /.well-known/lexicons              |
+| `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)        |
+| `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports       |
+| `src/routes/vitals.ts`            | `/api/telemetry/vitals` — field vitals → daily histograms   |
+| `src/routes/feedback.ts`          | `/api/v2/feedback` — userinput.app board read + post        |
+| `src/routes/newsletters.ts`       | `/api/newsletters/*` — newsletter address + blocked list    |
+| `src/routes/search.ts`            | `GET /api/search` — full-text search (Supporter)            |
+| `src/routes/bsky-sources.ts`      | `/api/v2/bluesky-sources` — Bluesky likes/bookmarks on/off  |
+| `src/routes/push.ts`              | `POST /api/push` — post to a push feed (push app password)  |
+| `src/routes/channel-items.ts`     | `GET /api/channels/:uuid/items` — saved-search matches      |
+| `src/routes/channels.ts`          | Channel sync; `PUT /api/channels/order` alone moves a row   |
 
 **Email newsletters** (Supporter) arrive through the Worker's `email()` handler, not HTTP:
 Cloudflare Email Routing hands it mail for `NEWSLETTER_EMAIL_DOMAIN`, and each message becomes a
@@ -272,6 +273,7 @@ returns a permission set expanded (`repo?collection=…`), so every check goes t
 | `src/services/backlog-skip.ts`            | A new feed starts with its newest 10 unread (skip on arrival) |
 | `src/services/saved-file-store.ts`        | `SavedFileStore`: every read/write/delete of a kept original  |
 | `src/services/highlight-store.ts`         | Highlights as rows, merged field by field between devices     |
+| `src/services/library-sync.ts`            | One save, whole, for apps that keep a copy; what changed      |
 | `src/services/archive/records.ts`         | Saves/highlights/snapshots ↔ their future space records       |
 | `src/services/archive/snapshots.ts`       | Capture each body a save gets as an immutable R2 snapshot     |
 | `src/services/archive/snapshot-images.ts` | Keep the pictures each snapshot's body shows                  |
@@ -404,6 +406,12 @@ Key tables:
   Code that writes the list directly (imports, the highlights space) is folded into the rows the next
   time the item changes, which is also how an item's rows are first made: a missing row means nothing
 - `saved_articles` - Saved/bookmarked articles
+- `library_changes` - What changed in each reader's library, one row per save, label key or
+  collection, moved to the end on each change. **Kept by triggers** (migration 0144, the only ones
+  here), so writers do nothing; read by `GET /api/library/sync`. A migration that rebuilds
+  `saved_articles`, `item_labels_cache` or a `shelf_collection*` table drops its triggers and must
+  make them again, and `meta.changes` on them counts the triggers' rows too. A label or column that a synced save starts to show goes in the triggers and in
+  `services/library-sync.ts`
 - `saved_trash` - Saves another app deleted from the reader's private space (the space pull's
   settle phase), each row whole as JSON with its collection places, kept 30 days for the reader to
   put back (`GET /api/saved/trash`, `POST /api/saved/trash/restore`); the hourly cron then deletes
