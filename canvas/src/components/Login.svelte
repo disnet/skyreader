@@ -126,7 +126,7 @@
 
 <main class="login">
   <div class="box">
-    <img class="mark" src="/logo.svg" alt="" width="72" height="72" />
+    <img class="mark" src="/icons/icon-512.svg" alt="" width="72" height="72" />
     <h1>Skyreader Canvas <span class="beta">Beta</span></h1>
     <p class="tagline">Log in with your Atmosphere account</p>
 

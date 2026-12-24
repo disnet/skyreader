@@ -22,9 +22,17 @@
 
   let loadError = $state<string | null>(null);
 
+  /** Opened with no connection: signing in waits for one, so it isn't taken for being signed out. */
+  let offline = $state(!navigator.onLine);
+  function connect() {
+    if (!offline) return;
+    offline = false;
+    void initAuth();
+  }
+
   onMount(() => {
     takeLinkFromAddress();
-    void initAuth();
+    if (!offline) void initAuth();
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (board.status === 'dirty' || board.status === 'saving') {
         void flushSave();
@@ -99,9 +107,19 @@
   let sharedError = $state<string | null>(null);
 </script>
 
-<svelte:window onkeydown={onShortcut} />
+<svelte:window onkeydown={onShortcut} ononline={connect} />
 
-{#if auth.current.status === 'loading'}
+{#if offline}
+  <div class="center">
+    <div class="offline" role="status">
+      <img src="/icons/icon-512.svg" alt="" width="56" height="56" />
+      <strong>You’re offline</strong>
+      <span class="muted">Your canvases will open when you’re back online.</span>
+      <!-- Some systems say they're offline when they aren't. -->
+      <button class="icon-btn" onclick={connect}>Try anyway</button>
+    </div>
+  </div>
+{:else if auth.current.status === 'loading'}
   <div class="center muted">Loading…</div>
 {:else if auth.current.status === 'signedOut'}
   <Login />
@@ -151,6 +169,13 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .offline {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 24px;
+    text-align: center;
   }
   .error {
     color: var(--danger);

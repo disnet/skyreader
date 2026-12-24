@@ -44,6 +44,14 @@ Deployed, the OAuth `client_id` is `<origin>/client-metadata.json`, served by a 
 - On a touch screen, two fingers zoom and pan wherever they land, inside a PDF too (`src/lib/pinch.ts`), and never change the canvas: what the first finger had begun is put back. One finger pans, from cards and connections as well, until a tap has selected one; the selected card then drags (and a second tap goes into a PDF). Press and hold a card (or tap its toolbar's …) for its menu, where **Select more** adds cards to the selection a tap at a time.
 - Every canvas has its own address, `/c/{rkey}` (a shared one: `/shared/{owner did}/{rkey}`), and with one card selected the address names it too (`?card={id}`): open either in another tab, bookmark it or send it, and it opens there with the card selected and in view. Opening another canvas is a step Back returns from; selecting cards isn't (`src/lib/canvas/address.ts`, `navigate.svelte.ts`). Opened signed out, the address is kept through sign-in. Cloudflare Pages serves the app for any path, since it has no `404.html`.
 
+### Installing it
+
+Canvas installs as an app of its own: **Install** in the address bar in Chrome and Edge, **Install app** or **Add to Home screen** in Chrome's menu on Android, **Share → Add to Home Screen** on an iPhone or iPad, **File → Add to Dock** in Safari on a Mac. It opens on your last canvas. On an iPhone, iPad or in the Dock it keeps its own storage, so you sign in once more there.
+
+It needs a connection to open a canvas, since canvases live on your PDS. Opened offline it says so, and carries on once you're back online. `sw/sw.js` is the service worker behind that: pages come from the network first, so a deploy shows on the next open, and the app's own files are kept only as the fallback. It never caches anything of yours. It runs in builds only (`npm run build && npm run preview`), not in `npm run dev`.
+
+The icon is `public/icons/icon-512.svg`; `node scripts/icons.mjs` draws the PNGs from it.
+
 ### Reading a save
 
 - A Skyreader save, at its large size, shows its article text, read from your private space; when the text isn't there (Skyreader is still copying it, the space is full, or Skyreader never got it), the card says so. **Aa** picks the reading font (Skyreader's four: Serif, Literata, Sans and Mono) and size for every save's text; it's kept in this browser, apart from what you chose in Skyreader. Cards show it scaled down to card size.
