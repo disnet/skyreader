@@ -8,13 +8,14 @@
   import { isRef } from '../lib/canvas/model';
   import { resolved, saveText } from '../lib/canvas/resolve.svelte';
   import { readerFragment } from '../lib/sources/readerHtml';
-  import { articleHighlights, locateHighlight, type ArticleHighlight } from '../lib/sources/articleHighlights';
+  import { articleHighlights, highlightAt, locateHighlights, type ArticleHighlight, type FoundHighlight } from '../lib/sources/articleHighlights';
   import { clearMarks, setMarks } from '../lib/canvas/popout';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { closeRead, readView } from '../lib/readView.svelte';
   import { reading } from '../lib/reading.svelte';
   import { getPlace, movedPlace, setPlace } from '../lib/places.svelte';
-  import { pageAt, pageCount, pageLayout, type PageLayout } from '../lib/paging';
+  import { createPaginator } from '../../../shared/reader/paginator';
+  import { firstVisibleTextPoint, settledViewportRect } from '../../../shared/reader/paginatedSelection';
 
   /**
    * A save's text over the whole window, a page at a time, in the reading font
@@ -35,12 +36,8 @@
   });
 
   let root: HTMLDivElement | undefined = $state();
-  let pager: HTMLDivElement | undefined = $state();
   let flow: HTMLDivElement | undefined = $state();
   let pageEl: HTMLDivElement | undefined = $state();
-  let width = $state(0);
-  let height = $state(0);
-  const layout = $derived<PageLayout>(pageLayout(width));
   let page = $state(0);
   let pages = $state(1);
   let settingsOpen = $state(false);
@@ -49,47 +46,61 @@
     root?.focus({ preventScroll: true });
   });
 
-  $effect(() => {
-    const el = pager;
-    if (!el) return;
-    // The content box: the pager's padding is the page's margin.
-    const ro = new ResizeObserver(([entry]) => {
-      width = entry.contentRect.width;
-      height = entry.contentRect.height;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  });
+  // Until you turn a page, the view stays where it opened: where you were in this save (this browser only).
+  let turned = false;
 
-  // Count the pages again whenever the text, the page size or the type changes, keeping your place.
+  const pager = createPaginator({
+    getViewportEl: () => pageEl,
+    getContentEl: () => flow,
+    onPageChange(p, n) {
+      page = p;
+      pages = n;
+      if (!turned && uri) pager.goToPage(Math.round((getPlace(uri)?.at ?? 0) * (n - 1)), { instant: true });
+    },
+  });
+  const go = (n: number) => {
+    // Still loading: nothing to turn, and your place is yet to be restored.
+    if (!pager.pageStride) return;
+    turned = true;
+    pager.goToPage(n);
+    holdPage();
+  };
+
   $effect(() => {
-    const el = flow;
-    const l = layout;
-    void height;
+    if (!pageEl || !flow) return;
+    const detach = pager.attach();
+    // A web font (Literata) arrives after the first count and reflows the text.
+    document.fonts?.addEventListener('loadingdone', pager.recalc);
+    return () => {
+      detach?.();
+      pager.destroy();
+      document.fonts?.removeEventListener('loadingdone', pager.recalc);
+    };
+  });
+  $effect(() => {
     void reading.font;
     void reading.size;
-    void t?.state;
-    if (!el) return;
-    const at = pages > 1 ? page / pages : 0;
-    const count = () => {
-      pages = pageCount(el.scrollWidth, l);
-      // The first count opens where you were in this save (this browser only).
-      if (!opened && uri) {
-        opened = true;
-        page = Math.round((getPlace(uri)?.at ?? 0) * (pages - 1));
-        return;
-      }
-      page = Math.min(pages - 1, Math.round(at * pages));
-    };
-    const frame = requestAnimationFrame(count);
-    // A web font (Literata) arrives after the first count and reflows the text.
-    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    fonts?.addEventListener('loadingdone', count);
-    return () => {
-      cancelAnimationFrame(frame);
-      fonts?.removeEventListener('loadingdone', count);
-    };
+    pager.recalc();
   });
+
+  /** Keep the page's first words on the page when the window or the type changes. */
+  function holdPage() {
+    if (!pageEl || !flow) return;
+    const shown = settledViewportRect(pageEl.getBoundingClientRect(), flow.getBoundingClientRect(), pager.currentPage, pager.pageStride);
+    const first = firstVisibleTextPoint(flow, shown);
+    if (!first) return;
+    const { node, offset } = first;
+    const letter = document.createRange();
+    letter.setStart(node, offset - 1);
+    letter.setEnd(node, offset);
+    const words = {
+      get isConnected() {
+        return node.isConnected;
+      },
+      getBoundingClientRect: () => letter.getBoundingClientRect(),
+    };
+    if (pager.pageOfElement(words) === pager.currentPage) pager.pin(words);
+  }
 
   function onPageScroll() {
     const el = pageEl;
@@ -98,18 +109,17 @@
     const focused = document.activeElement;
     const to =
       flow && focused && flow.contains(focused)
-        ? pageAt(focused.getBoundingClientRect().left - flow.getBoundingClientRect().left, layout)
-        : pageAt(page * layout.step + el.scrollLeft + layout.pageWidth / 2, layout);
+        ? pager.pageOfElement(focused)
+        : Math.floor((pager.currentPage * pager.pageStride + el.scrollLeft + el.clientWidth / 2) / pager.pageStride);
     el.scrollLeft = 0;
     go(to);
   }
 
-  let opened = false;
   // Keep your place as you turn, and hand it to the card when you close.
   $effect(() => {
     const p = page;
     const n = pages;
-    if (!opened || !uri) return;
+    if (!turned || !uri) return;
     setPlace(uri, { at: n > 1 ? p / (n - 1) : 0 });
   });
   $effect(() => {
@@ -119,10 +129,6 @@
     };
   });
 
-  const go = (n: number) => {
-    page = Math.max(0, Math.min(pages - 1, n));
-  };
-
   // Your Skyreader and Margin highlights on this save, drawn in the text.
   const marks = $derived(
     t?.state === 'ok' && save ? articleHighlights(save.url, library.highlights.map((h) => ({ uri: h.uri, note: h.value })), library.margin) : [],
@@ -131,7 +137,7 @@
     ensureLoaded('skyreader');
     ensureLoaded('margin');
   });
-  let found = $state.raw<{ h: ArticleHighlight; range: Range }[]>([]);
+  let found = $state.raw<FoundHighlight[]>([]);
   const MARK_KEY = 'read-view';
   $effect(() => {
     const el = flow;
@@ -142,10 +148,7 @@
       return;
     }
     const frame = requestAnimationFrame(() => {
-      found = list.flatMap((h) => {
-        const range = locateHighlight(el, h);
-        return range ? [{ h, range }] : [];
-      });
+      found = locateHighlights(el, list);
       setMarks(
         MARK_KEY,
         found.filter((f) => !f.h.comment).map((f) => f.range),
@@ -164,7 +167,7 @@
     if ((e.target as Element).closest?.('a')) return;
     const sel = getSelection();
     if (sel && !sel.isCollapsed) return;
-    const hit = found.find((f) => [...f.range.getClientRects()].some((b) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom));
+    const hit = highlightAt(found, e.clientX, e.clientY);
     shown = hit && (hit.h.comment || canEditNote(hit.h.uri)) ? { h: hit.h, left: Math.min(e.clientX, innerWidth - 300), top: e.clientY + 14 } : null;
   }
 
@@ -214,20 +217,45 @@
     wheelTurned = true;
   }
 
-  // A sideways swipe on a touch screen turns the page.
-  let swipe: { x: number; y: number } | null = null;
+  // On a touch screen the page follows a sideways finger, and turns or springs back when it lifts.
+  let swipe: { x: number; y: number; lastX: number; lastAt: number; speed: number; dragging: boolean } | null = null;
   function onPointerDown(e: PointerEvent) {
-    swipe = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
+    // A second finger ends a turn in progress.
+    endSwipe(0, 0);
+    if (e.pointerType !== 'touch' || !e.isPrimary || !pager.pageStride) return;
+    swipe = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastAt: e.timeStamp, speed: 0, dragging: false };
+  }
+  function onPointerMove(e: PointerEvent) {
+    if (!swipe || !e.isPrimary) return;
+    const dx = e.clientX - swipe.x;
+    if (!swipe.dragging) {
+      const dy = e.clientY - swipe.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      // Up or down, or with text selected: not a turn.
+      if (Math.abs(dx) <= Math.abs(dy) || getSelection()?.isCollapsed === false) {
+        swipe = null;
+        return;
+      }
+      swipe.dragging = true;
+      turned = true;
+      pager.startDrag();
+    }
+    pager.updateDrag(dx);
+    if (e.timeStamp > swipe.lastAt) swipe.speed = (e.clientX - swipe.lastX) / (e.timeStamp - swipe.lastAt);
+    swipe.lastX = e.clientX;
+    swipe.lastAt = e.timeStamp;
   }
   function onPointerUp(e: PointerEvent) {
-    const s = swipe;
+    if (!swipe || !e.isPrimary) return;
+    // A finger that stopped before it lifted wasn't flicking.
+    endSwipe(e.clientX - swipe.x, e.timeStamp - swipe.lastAt > 100 ? 0 : swipe.speed);
+  }
+  function endSwipe(dx: number, speed: number) {
+    const dragging = swipe?.dragging;
     swipe = null;
-    if (!s) return;
-    const dx = e.clientX - s.x;
-    const dy = e.clientY - s.y;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (getSelection()?.isCollapsed === false) return;
-    go(page + (dx < 0 ? 1 : -1));
+    if (!dragging) return;
+    pager.endDrag(dx, speed);
+    holdPage();
   }
 </script>
 
@@ -259,27 +287,19 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="pager"
-      bind:this={pager}
       onwheel={onWheel}
       onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
       onpointerup={onPointerUp}
-      onpointercancel={() => (swipe = null)}
+      onpointercancel={() => endSwipe(0, 0)}
       onclick={onTextClick}
       role="document"
     >
       {#if t?.state === 'ok'}
         <!-- Only this page shows: the flow's other pages run on past its edges. A browser that
              scrolls it to show a focused link or a find match turns to that page instead. -->
-        <div class="page" bind:this={pageEl} style:width={`${layout.pageWidth}px`} onscroll={onPageScroll}>
-        <div
-          class="flow"
-          bind:this={flow}
-          style:width={`${layout.pageWidth}px`}
-          style:height={`${height}px`}
-          style:column-width={`${layout.columnWidth}px`}
-          style:column-count={layout.columns}
-          style:transform={`translateX(${-page * layout.step}px)`}
-        >
+        <div class="page" bind:this={pageEl} onscroll={onPageScroll}>
+        <div class="flow" bind:this={flow}>
           <div class="head">
             <h1>{save?.title || 'Untitled'}</h1>
             {#if save?.author || save?.domain}<p class="byline">{[save.author, save.domain].filter(Boolean).join(' · ')}</p>{/if}
@@ -306,7 +326,7 @@
     </div>
   {/if}
 
-  <SelectionActions container={flow} url={save?.url} title={save?.title} ondone={() => root?.focus({ preventScroll: true })} />
+  <SelectionActions container={flow} view={pageEl} url={save?.url} title={save?.title} ondone={() => root?.focus({ preventScroll: true })} />
 </div>
 
 <style>
@@ -392,27 +412,28 @@
     justify-content: center;
     padding: 32px 0;
     min-width: 0;
+    container-type: inline-size;
     /* Sideways swipes are the page's to turn, not the browser's. */
     touch-action: pan-y;
   }
+  /* One comfortable column, or a spread of two where both fit. */
   .page {
-    flex: none;
+    width: 100%;
+    max-width: 640px;
     overflow: hidden;
   }
+  @container (min-width: 900px) {
+    .page {
+      max-width: 1336px;
+    }
+  }
+  /* The paginator sets the columns. No transition and no `will-change`: see shared/reader/paginator.ts. */
   .flow {
-    column-gap: 64px;
     column-fill: auto;
     font-family: var(--reading-font);
     font-size: var(--reading-size);
     line-height: 1.6;
-    transition: transform 0.22s ease;
-    will-change: transform;
     overflow-wrap: break-word;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .flow {
-      transition: none;
-    }
   }
   .head h1 {
     font-size: 1.6em;

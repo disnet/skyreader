@@ -8,7 +8,7 @@
   import { isRef } from '../lib/canvas/model';
   import { resolved } from '../lib/canvas/resolve.svelte';
   import { ensureLoaded, library } from '../lib/library.svelte';
-  import { articleHighlights, type ArticleHighlight } from '../lib/sources/articleHighlights';
+  import { articleHighlights, highlightAt, type ArticleHighlight } from '../lib/sources/articleHighlights';
   import { findPassage, textLayerSelector } from '../lib/sources/passage';
   import { clearMarks, highlightOnCanvas, popOut, setMarks } from '../lib/canvas/popout';
   import HighlightNote from './HighlightNote.svelte';
@@ -142,7 +142,7 @@
   function onPagesClick(e: MouseEvent) {
     const sel = getSelection();
     if (sel && !sel.isCollapsed) return;
-    const hit = found.find((f) => [...f.range.getClientRects()].some((b) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom));
+    const hit = highlightAt(found, e.clientX, e.clientY);
     const box = wrap?.getBoundingClientRect();
     pop = hit && box ? { ...hit, x: e.clientX - box.left, y: e.clientY - box.top } : null;
   }

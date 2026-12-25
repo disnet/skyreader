@@ -35,7 +35,7 @@
   import PdfPages from './PdfPages.svelte';
   import { pdfAsText, pdfCards, revealInPdf } from '../lib/pdf/pdf.svelte';
   import { relativeTime } from '../lib/time';
-  import { articleHighlights, locateHighlight, type ArticleHighlight } from '../lib/sources/articleHighlights';
+  import { articleHighlights, highlightAt, lineAt, locateHighlights, type ArticleHighlight, type FoundHighlight } from '../lib/sources/articleHighlights';
   import { ensureLoaded, library } from '../lib/library.svelte';
   import { clearMarks, commentFocus, commentsOpen, highlightOnCanvas, popOut, setMarks, textOrder } from '../lib/canvas/popout';
   import SelectionActions from './SelectionActions.svelte';
@@ -267,7 +267,7 @@
   });
 
   // Where each highlight sits in the text, for drawing it and for finding the one clicked.
-  let found = $state.raw<{ h: ArticleHighlight; range: Range }[]>([]);
+  let found = $state.raw<FoundHighlight[]>([]);
   $effect(() => {
     const el = fulltext;
     const list = marks;
@@ -280,11 +280,7 @@
     }
     // A frame after the text is put in, like the reveal below.
     const frame = requestAnimationFrame(() => {
-      found = list
-        .flatMap((h) => {
-          const range = locateHighlight(el, h);
-          return range ? [{ h, range }] : [];
-        })
+      found = locateHighlights(el, list)
         // In reading order, so the comments panel and "Pop out all" list them as they come.
         .sort((a, b) => a.range.compareBoundaryPoints(Range.START_TO_START, b.range));
       textOrder.set(key, found.map((f) => f.h.uri));
@@ -300,11 +296,6 @@
       textOrder.delete(key);
     };
   });
-
-  /** The highlight under a point on screen, if any. */
-  function markAt(x: number, y: number) {
-    return found.find((f) => [...f.range.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom));
-  }
 
   let overMark = $state(false);
   let pop = $state<{ h: ArticleHighlight; lineTop: number; lineBottom: number; x: number } | null>(null);
@@ -324,7 +315,7 @@
       pop = null;
       return;
     }
-    const hit = markAt(e.clientX, e.clientY);
+    const hit = highlightAt(found, e.clientX, e.clientY);
     const card = saveEl;
     if (!hit || !card) {
       pop = null;
@@ -336,9 +327,7 @@
       commentFocus.set(node.id, { uri: hit.h.uri, n: (commentFocus.get(node.id)?.n ?? 0) + 1 });
       return;
     }
-    const line = [...hit.range.getClientRects()].find(
-      (b) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom,
-    )!;
+    const line = lineAt(hit.range, e.clientX, e.clientY)!;
     const box = card.getBoundingClientRect();
     // The card is scaled with the canvas; work in its own pixels.
     const scale = box.height / card.offsetHeight || 1;
@@ -763,7 +752,7 @@
       class:over-mark={overMark}
       bind:this={fulltext}
       onclick={onTextClick}
-      onpointermove={(e) => (overMark = found.length > 0 && !!markAt(e.clientX, e.clientY))}
+      onpointermove={(e) => (overMark = found.length > 0 && !!highlightAt(found, e.clientX, e.clientY))}
       onscroll={() => {
         if (!noteOpen) pop = null;
         if (saveUri) keepPlace();

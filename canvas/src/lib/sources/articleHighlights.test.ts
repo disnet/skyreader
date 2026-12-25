@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { articleHighlights, locateHighlight, type ArticleHighlight } from './articleHighlights';
+import { articleHighlights, locateHighlights, type ArticleHighlight } from './articleHighlights';
 
 const note = (source: string, exact: string, comment?: string) => ({
   target: { source, selector: { type: 'TextQuoteSelector', exact } },
@@ -40,7 +40,7 @@ describe('articleHighlights', () => {
   });
 });
 
-describe('locateHighlight', () => {
+describe('locateHighlights', () => {
   const html = '<p>A phrase that repeats. Then more.</p><p>A phrase that repeats. The one we meant.</p>';
   const h = (selector: Record<string, string>) =>
     ({ uri: 'x', uris: ['x'], passage: selector.exact, comment: '', from: 'skyreader', note: { target: { source: 'https://e.com', selector } } }) as ArticleHighlight;
@@ -48,14 +48,21 @@ describe('locateHighlight', () => {
   it('uses the quote’s context to find the right one of a repeated phrase', () => {
     const root = document.createElement('div');
     root.innerHTML = html;
-    const range = locateHighlight(root, h({ type: 'TextQuoteSelector', exact: 'A phrase that repeats.', prefix: 'Then more.', suffix: ' The one' }));
+    const range = locateHighlights(root, [h({ type: 'TextQuoteSelector', exact: 'A phrase that repeats.', prefix: 'Then more.', suffix: ' The one' })])[0]?.range;
     expect(range?.startContainer.parentElement).toBe(root.querySelectorAll('p')[1]);
   });
 
   it('falls back to the passage alone when the quote isn’t there as stored', () => {
     const root = document.createElement('div');
     root.innerHTML = html;
-    const range = locateHighlight(root, h({ type: 'TextQuoteSelector', exact: 'a  PHRASE that repeats' }));
+    const range = locateHighlights(root, [h({ type: 'TextQuoteSelector', exact: 'a  PHRASE that repeats' })])[0]?.range;
     expect(range?.toString()).toBe('A phrase that repeats');
+  });
+  it('leaves out one that isn’t there, keeping the rest with their own places', () => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    const [gone, there] = [h({ type: 'TextQuoteSelector', exact: 'not in the text' }), h({ type: 'TextQuoteSelector', exact: 'The one we meant.' })];
+    const found = locateHighlights(root, [gone, there]);
+    expect(found.map((f) => [f.h, f.range.toString()])).toEqual([[there, 'The one we meant.']]);
   });
 });

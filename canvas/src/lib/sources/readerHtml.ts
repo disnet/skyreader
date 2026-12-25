@@ -3,7 +3,8 @@
  * else's page, so it is never handed to innerHTML. It's parsed inert with
  * DOMParser (no scripts run, nothing loads), then rebuilt from an allowlist:
  * text and simple structure only. Links keep an http(s) href and open in a new
- * tab; every other attribute, every image and every embed is dropped.
+ * tab; every other attribute, every image and every embed is dropped. A
+ * wrapper with text of its own, outside any block we keep, becomes a paragraph.
  */
 
 /** Kept as they are, children and all. */
@@ -21,6 +22,8 @@ const DROP = new Set([
   'img', 'picture', 'video', 'audio', 'source', 'track', 'svg', 'math', 'canvas',
   'form', 'input', 'button', 'select', 'textarea', 'head', 'title', 'meta', 'link', 'base',
 ]);
+
+const WRAPPERS = new Set(['div', 'section', 'article', 'main', 'aside', 'header', 'footer', 'address', 'center']);
 
 /** Elements past this are dropped, so one enormous capture can't stall the canvas. */
 const MAX_ELEMENTS = 5_000;
@@ -42,7 +45,14 @@ export function readerFragment(html: string, doc: Document = document): Document
       if (DROP.has(tag)) continue;
       budget--;
       if (!KEEP.has(tag)) {
-        // Unknown wrappers (div, section, span, article…) give way to their children.
+        const loose = into === out && WRAPPERS.has(tag) && [...child.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+        if (loose) {
+          const p = doc.createElement('p');
+          copy(child, p);
+          into.appendChild(p);
+          continue;
+        }
+        // Other wrappers (div, section, span, article…) give way to their children.
         copy(child, into);
         continue;
       }

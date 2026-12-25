@@ -4,7 +4,7 @@
  * the save by URL and folded together when they quote the same passage.
  */
 
-import { findTextInDOM } from '../../../../shared/reader/textSelector';
+import { findAllInDOM, type TextQuoteSelector } from '../../../../shared/reader/textSelector';
 import { articleKey, findPassage, sameArticle } from './passage';
 import { highlightComment, highlightPassage, type MarginNoteValue } from './skyreader';
 
@@ -68,16 +68,39 @@ export function withoutCopies(margin: HighlightSource[], skyreader: HighlightSou
   });
 }
 
+/** A highlight, and where it sits in the text. */
+export interface FoundHighlight {
+  h: ArticleHighlight;
+  range: Range;
+}
+
 /**
- * Where a highlight sits in a save's text under `root`: by its quote selector
- * first, as Skyreader finds it, so its context picks the right one of a phrase
- * that repeats; else by the passage alone, which forgives a page that changed.
+ * Where each highlight sits in a save's text under `root`, leaving out any that
+ * aren't there: by its quote selector first, as Skyreader finds it, so its
+ * context picks the right one of a phrase that repeats; else by the passage
+ * alone, which forgives a page that changed.
  */
-export function locateHighlight(root: HTMLElement, h: ArticleHighlight): Range | null {
-  const sel = h.note.target?.selector;
-  const quote = (Array.isArray(sel) ? sel : sel ? [sel] : []).find(
-    (s): s is { type: 'TextQuoteSelector'; exact: string; prefix?: string; suffix?: string } =>
-      s.type === 'TextQuoteSelector' && !!s.exact,
+export function locateHighlights(root: HTMLElement, list: ArticleHighlight[]): FoundHighlight[] {
+  const quotes = findAllInDOM(
+    list.map((h) => {
+      const sel = h.note.target?.selector;
+      const quote = (Array.isArray(sel) ? sel : sel ? [sel] : []).find((s) => s.type === 'TextQuoteSelector' && !!s.exact);
+      return (quote as TextQuoteSelector | undefined) ?? { type: 'TextQuoteSelector', exact: '' };
+    }),
+    root,
   );
-  return (quote && findTextInDOM(quote, root)) || findPassage(root, h.passage);
+  return list.flatMap((h, i) => {
+    const range = quotes[i] ?? findPassage(root, h.passage);
+    return range ? [{ h, range }] : [];
+  });
+}
+
+/** The highlight under a point on screen, if any. */
+export function highlightAt<T extends { range: Range }>(found: T[], x: number, y: number): T | undefined {
+  return found.find((f) => lineAt(f.range, x, y));
+}
+
+/** The line of `range` under a point on screen, if any. */
+export function lineAt(range: Range, x: number, y: number): DOMRect | undefined {
+  return [...range.getClientRects()].find((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom);
 }

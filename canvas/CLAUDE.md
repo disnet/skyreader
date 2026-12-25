@@ -36,7 +36,7 @@ It runs on the same port as the main frontend's dev server; run one at a time, o
   new scope goes there too.
 - The record model (`src/lib/canvas/model.ts`, `record.ts`) is pure and tested: change it with tests.
 - **Reading code shared with Skyreader's frontend** lives in the monorepo's `shared/reader/` (quote
-  selectors, the reading fonts), imported by relative path. A highlight made here is an
+  selectors, the reading fonts, page turning, growing a selection), imported by relative path. A highlight made here is an
   `at.margin.note` shaped like the backend's `highlightToNoteRecord`
   (`backend/src/services/spaces/highlight-records.ts`); a change to one is a change to both.
 - **The service worker (`sw/sw.js`) caches only the app's own files**, never anything read from a PDS,

@@ -21,10 +21,10 @@ Each package has its own CLAUDE.md with detailed guidance.
 
 `shared/reader/` isn't a package: plain TypeScript (no framework, no dependencies) that the
 frontend, `canvas/` and `mobile/` import by relative path, so they read alike: quote selectors
-(`textSelector.ts`, how a highlight finds its passage), the reading fonts (`fonts.ts`), and, for
-the frontend and `mobile/`, page turning (`paginator.ts`), drawing highlights
-(`highlightMarks.ts`), dragging a highlight's ends (`endDrag.ts`) and growing a selection
-(`selectionSteps.ts`, `selectionUnits.ts`). Each app's Vite config allows the folder, and the frontend, canvas and
+(`textSelector.ts`, how a highlight finds its passage), the reading fonts (`fonts.ts`), page
+turning (`paginator.ts`), growing a selection (`selectionSteps.ts`, `selectionUnits.ts`), and, for
+the frontend and `mobile/`, drawing highlights (`highlightMarks.ts`) and dragging a highlight's
+ends (`endDrag.ts`). Canvas draws highlights with the CSS Custom Highlight API instead. Each app's Vite config allows the folder, and the frontend, canvas and
 mobile workflows run on changes to it.
 
 `shared/library/cases/` isn't code either: JSON cases saying what each thing a reader does (archive,

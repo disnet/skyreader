@@ -18,7 +18,7 @@ export const BLOCK_SELECTORS = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, figu
 // A step's paragraph: those blocks, and the others prose turns up in (a table
 // cell, a caption, a definition, a bare div), so that text outside a <p> grows
 // to its own box rather than to the whole article.
-const STEP_BLOCKS = `${BLOCK_SELECTORS}, figcaption, td, th, dt, dd, div`;
+const STEP_BLOCKS = `${BLOCK_SELECTORS}, figcaption, caption, td, th, dt, dd, aside, div`;
 
 interface TextIndex {
   text: string;
@@ -35,7 +35,8 @@ const OBJECT = '\uFFFC';
 /**
  * The article text of `root` (marginalia left out), with where each text node
  * sits in it. A <br> reads as a line break, so the words either side of it stay
- * two words and a line of verse can end a sentence.
+ * two words and a line of verse can end a sentence. So does the edge of a block
+ * ("Fruit" and the list nested under it), whatever the source has between them.
  */
 function indexText(root: Node): TextIndex {
   const nodes: TextIndex['nodes'] = [];
@@ -47,6 +48,7 @@ function indexText(root: Node): TextIndex {
   });
   let text = '';
   let lastAside: Element | null = null;
+  let lastBlock: Element | null | undefined;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType !== Node.TEXT_NODE) {
       const tag = (node as Element).tagName;
@@ -56,6 +58,11 @@ function indexText(root: Node): TextIndex {
     }
     const value = node.textContent ?? '';
     if (!value) continue;
+    const block = node.parentElement?.closest(STEP_BLOCKS);
+    if (block !== lastBlock) {
+      if (text) text += '\n';
+      lastBlock = block;
+    }
     // A footnote marker or other raised text is not part of the word it sits
     // against ("scarce¹²" is "scarce", then "12").
     const aside = node.parentElement?.closest('sup, sub') ?? null;
@@ -158,15 +165,20 @@ function blockOf(container: Node, offset: number, root: HTMLElement): HTMLElemen
 
 const WORD_CHAR = /[\p{L}\p{N}\p{M}_'’]/u;
 const isWordChar = (ch: string | undefined) => !!ch && WORD_CHAR.test(ch);
+// Written without spaces between words, so there's no telling where one ends: a
+// selection in these is left as it is.
+const UNSPACED =
+  /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u;
+/** Whether two neighbouring characters are in the same word. */
+const isJoined = (a: string | undefined, b: string | undefined) =>
+  isWordChar(a) && isWordChar(b) && !UNSPACED.test(a!) && !UNSPACED.test(b!);
 const isSpace = (ch: string | undefined) => !!ch && /\s/.test(ch);
 
 /** Move a start back to the beginning of the word it cuts, and past any leading space. */
 function snapStart(text: string, start: number, end: number): number {
   let s = start;
   while (s < end && isSpace(text[s])) s++;
-  if (isWordChar(text[s]) && isWordChar(text[s - 1])) {
-    while (s > 0 && isWordChar(text[s - 1])) s--;
-  }
+  while (s > 0 && isJoined(text[s - 1], text[s])) s--;
   return s;
 }
 
@@ -174,9 +186,7 @@ function snapStart(text: string, start: number, end: number): number {
 function snapEnd(text: string, start: number, end: number): number {
   let e = end;
   while (e > start && isSpace(text[e - 1])) e--;
-  if (isWordChar(text[e - 1]) && isWordChar(text[e])) {
-    while (e < text.length && isWordChar(text[e])) e++;
-  }
+  while (e < text.length && isJoined(text[e - 1], text[e])) e++;
   return e;
 }
 

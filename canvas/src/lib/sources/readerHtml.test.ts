@@ -31,4 +31,11 @@ describe('readerFragment', () => {
   it('escapes text rather than parsing it twice', () => {
     expect(render('<p>&lt;img src=x onerror=alert(1)&gt;</p>')).toBe('<p>&lt;img src=x onerror=alert(1)&gt;</p>');
   });
+
+  it('makes a paragraph of a wrapper with text of its own, and unwraps the rest', () => {
+    expect(render('<div><div>Name</div><div>Title <b>here</b></div><section><p>Text</p></section></div>')).toBe(
+      '<p>Name</p><p>Title <b>here</b></p><p>Text</p>',
+    );
+    expect(render('<ul><li><div>a</div></li></ul>')).toBe('<ul><li>a</li></ul>');
+  });
 });

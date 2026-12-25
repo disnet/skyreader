@@ -1,26 +1,32 @@
 <script lang="ts">
   import { createSelector, exceedsSelectorLimit, type TextQuoteSelector } from '../../../shared/reader/textSelector';
+  import { createSelectionSteps } from '../../../shared/reader/selectionSteps';
+  import { expandRange, SELECTION_UNITS, type SelectionUnit } from '../../../shared/reader/selectionUnits';
   import { highlighting, makeHighlight } from '../lib/highlighting.svelte';
   import { isWebUrl } from '../lib/sources/highlightWrite';
 
   /**
    * Highlight, or Add note, for text selected in a save's text (`container`):
-   * a small bar under the selection. It lives on the page itself rather than in
+   * a small bar under the selection, which can also grow it to its sentence or
+   * paragraph. It lives on the page itself rather than in
    * the card, so it stays its own size however far the canvas is zoomed.
    */
   let {
     container,
+    view = container,
     url,
     title,
     ondone,
     selectorFor,
   }: {
     container: HTMLElement | undefined;
+    /** What the text shows through, when that isn't `container` (the Read view's page). */
+    view?: HTMLElement;
     url: string | undefined;
     title?: string;
     /** After the bar goes away from a press in it: where the keys go next. */
     ondone?: () => void;
-    /** How to quote the selection, when not as a page's text (a PDF's text layer). */
+    /** How to quote the selection, when not as a page's text (a PDF's text layer, which has no sentences or paragraphs to grow to). */
     selectorFor?: (range: Range, container: HTMLElement) => TextQuoteSelector | null;
   } = $props();
 
@@ -34,6 +40,10 @@
   let box: HTMLTextAreaElement | undefined = $state();
   let pos = $state<{ left: number; top: number } | null>(null);
 
+  const UNIT_LABELS: Record<SelectionUnit, string> = { word: 'Words', sentence: 'Sentence', paragraph: 'Paragraph' };
+  let unit = $state<SelectionUnit>('word');
+  const steps = createSelectionSteps((u) => (unit = u));
+
   const usable = $derived(isWebUrl(url));
 
   $effect(() => {
@@ -44,6 +54,8 @@
       const sel = getSelection();
       const r = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null;
       range = r && el.contains(r.commonAncestorContainer) && r.toString().trim() ? r.cloneRange() : null;
+      if (range) steps.follow(range);
+      else steps.clear();
       tooLong = false;
       highlighting.error = null;
     };
@@ -55,19 +67,27 @@
   $effect(() => {
     const r = range;
     const b = bar;
-    if (!r || !b) {
+    const v = view;
+    if (!r || !b || !v) {
       pos = null;
       return;
     }
     let frame = 0;
     let at = '';
     const place = () => {
-      const rects = [...r.getClientRects()].filter((x) => x.width || x.height);
+      // Only the lines in view: a paragraph can run on to the next page.
+      const clip = v.getBoundingClientRect();
+      const rects = [...r.getClientRects()].filter(
+        (x) => (x.width || x.height) && x.right > clip.left && x.left < clip.right && x.bottom > clip.top && x.top < clip.bottom,
+      );
       const first = rects[0];
       const last = rects.at(-1);
       if (!first || !last) {
-        if (at) pos = null;
-        at = '';
+        // A note being written stays where it is.
+        if (at && !noting) {
+          pos = null;
+          at = '';
+        }
       } else {
         const w = b.offsetWidth;
         const h = b.offsetHeight;
@@ -108,8 +128,10 @@
   }
 
   async function save(withNote: boolean) {
-    const r = range;
-    if (!r || !container || !url || highlighting.busy || (withNote && !note.trim())) return;
+    if (!range || !container || !url || highlighting.busy || (withNote && !note.trim())) return;
+    tooLong = false;
+    // A selection that ends partway through a word means the word.
+    const r = (!selectorFor && expandRange(range, 'word', container)) || range;
     const text = r.toString();
     if (exceedsSelectorLimit(text)) {
       tooLong = true;
@@ -119,6 +141,10 @@
     if (!selector) return;
     const ok = await makeHighlight({ url, title, selector, note: withNote ? note : undefined, createdAt: new Date() });
     if (ok) done();
+  }
+
+  function grow(to: SelectionUnit) {
+    if (container) tooLong = steps.grow(to, container) === 'too-long';
   }
 
   function onKey(e: KeyboardEvent) {
@@ -172,6 +198,13 @@
         </button>
       </div>
     {:else}
+      {#if !selectorFor}
+        <div class="row steps" role="group" aria-label="Select">
+          {#each SELECTION_UNITS as u (u)}
+            <button class="sel-btn step" aria-pressed={u === unit} onclick={() => grow(u)}>{UNIT_LABELS[u]}</button>
+          {/each}
+        </div>
+      {/if}
       <div class="row">
         <button class="sel-btn" disabled={highlighting.busy} onclick={() => save(false)}>Highlight</button>
         <button class="sel-btn" disabled={highlighting.busy} onclick={() => (noting = true)}>Add note</button>
@@ -211,6 +244,23 @@
     color: var(--ink);
     cursor: pointer;
     white-space: nowrap;
+  }
+  .steps {
+    justify-content: space-between;
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .steps + .row .sel-btn {
+    flex: 1;
+  }
+  .step {
+    padding: 0 10px;
+    color: var(--ink-soft);
+  }
+  .step[aria-pressed='true'] {
+    color: var(--accent);
+    font-weight: 600;
   }
   .sel-btn:hover:not(:disabled) {
     background: var(--hover);
