@@ -124,6 +124,30 @@ describe('a save given a new rkey', () => {
   });
 });
 
+describe('a save made again', () => {
+  const rekey = (to: string, savedAt: number) =>
+    env.DB.prepare('UPDATE saved_articles SET rkey = ?, saved_at = ? WHERE user_did = ?')
+      .bind(to, savedAt, app.did)
+      .run();
+
+  it('stays, in the Queue, when an older one was put away', async () => {
+    await save(app.did, A);
+    await rekey('3ksavecccccc1', 9000);
+    const { body } = await app.send([act('archive', { archived: true }), act('delete')]);
+    expect(body.results).toEqual([{ ok: true }, { ok: true }]);
+    expect(await only()).toMatchObject({ rkey: '3ksavecccccc1', archivedAt: null });
+  });
+
+  it('is itself, whatever its rkey once became', async () => {
+    await save(app.did, A);
+    await rekey('3ksavecccccc1', 1000);
+    await app.send([act('delete', { save: '3ksavecccccc1' })]);
+    await save(app.did, A);
+    await app.send([act('tag', { tag: 't', on: true })]);
+    expect(await only()).toMatchObject({ rkey: A, tags: ['t'] });
+  });
+});
+
 describe('when something goes wrong', () => {
   beforeEach(() => save(app.did, A));
   afterEach(() => vi.restoreAllMocks());
@@ -160,6 +184,24 @@ describe('when something goes wrong', () => {
       act('archive', { archived: true }),
     ]);
     expect(body.results.map((r: { ok: boolean }) => r.ok)).toEqual([false, true]);
+  });
+
+  it('takes a save out of more collections than a statement has parameters', async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => `3kshelf${String(i).padStart(6, '0')}`);
+    await env.DB.batch(
+      ids.flatMap((id) => [
+        env.DB.prepare(
+          `INSERT INTO shelf_collections (user_did, id, name, position, created_at, updated_at)
+           VALUES (?, ?, 'c', 0, 1, 1)`
+        ).bind(app.did, id),
+        env.DB.prepare(
+          `INSERT INTO shelf_collection_items (user_did, collection_id, saved_rkey, position, added_at)
+           VALUES (?, ?, ?, 0, 1)`
+        ).bind(app.did, id, A),
+      ])
+    );
+    expect((await app.send([act('shelve', { shelved: false })])).status).toBe(200);
+    expect((await only()).collections).toEqual([]);
   });
 
   it('reconciles a linked collection once for all that was filed in it', async () => {

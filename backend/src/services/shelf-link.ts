@@ -188,10 +188,10 @@ export async function markShelfLinkDirty(
   const res = await env.DB.prepare(
     `UPDATE shelf_collections SET link_dirty = 1
       WHERE user_did = ? AND link_uri IS NOT NULL
-        AND id IN (${collectionIds.map(() => '?').join(', ')})
+        AND id IN (SELECT value FROM json_each(?))
       RETURNING id`
   )
-    .bind(did, ...collectionIds)
+    .bind(did, JSON.stringify(collectionIds))
     .all<{ id: string }>();
   return res.results.map((r) => r.id);
 }

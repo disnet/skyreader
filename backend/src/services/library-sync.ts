@@ -251,8 +251,8 @@ export type SaveRow = JoinedRow & {
   original_url: string | null;
 };
 
-/** Labels also found by the save's address, as the web app does (utils/savedPile.ts). */
-const BY_ADDRESS = new Set(['archived', 'kept', 'resurface']);
+/** Labels also found by the save's address, as the web app does (utils/savedPile.ts, readProgressKeys.ts). */
+const BY_ADDRESS = new Set(['archived', 'kept', 'resurface', 'readProgress', 'pdfPlace']);
 
 /**
  * Every name a save may be labelled under. Its address names less than the rest: that can
@@ -392,6 +392,23 @@ export function parseProps(raw: string | null): Props {
 export const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
+/** When the readings a `readings` label holds began. */
+export const startsOf = ({ props }: { props: Props }): number[] =>
+  (Array.isArray(props.readings) ? props.readings : [])
+    .map((r) => (r as { startedAt?: unknown } | null)?.startedAt)
+    .filter(isNumber);
+
+/** Starts close together as the one reading they are, from the first of them. */
+export function mergeStarts(starts: number[]): number[] {
+  const readings: number[] = [];
+  for (const at of [...starts].sort((a, b) => a - b)) {
+    if (readings.length === 0 || at - readings[readings.length - 1] >= READING_GAP_MS) {
+      readings.push(at);
+    }
+  }
+  return readings;
+}
+
 /** One answer from the labels under all of a save's names. */
 function readState(labels: Label[]) {
   // Oldest first, so the newest is the last of its kind.
@@ -417,16 +434,7 @@ function readState(labels: Label[]) {
       if (typeof tag === 'string') tags.add(tag);
     }
   }
-  const readings: number[] = [];
-  for (const at of all('readings')
-    .flatMap(({ props }) => (Array.isArray(props.readings) ? props.readings : []))
-    .map((r) => (r as { startedAt?: unknown } | null)?.startedAt)
-    .filter(isNumber)
-    .sort((a, b) => a - b)) {
-    if (readings.length === 0 || at - readings[readings.length - 1] >= READING_GAP_MS) {
-      readings.push(at);
-    }
-  }
+  const readings = mergeStarts(all('readings').flatMap(startsOf));
   const highlights = new Map<string, Props>();
   for (const { props } of all('highlights')) {
     for (const h of Array.isArray(props.highlights) ? (props.highlights as unknown[]) : []) {

@@ -245,5 +245,83 @@
         }
       ]
     }
+  },
+  {
+    "name": "filed late does not undo taken off later",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      },
+      {
+        "type": "collect",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false,
+          "collections": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken out of a collection, then filed: the last to arrive wins",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "collect",
+        "at": 9000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": false
+      },
+      {
+        "type": "collect",
+        "at": 8000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
   }
 ]

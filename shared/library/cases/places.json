@@ -122,9 +122,7 @@
         }
       }
     ],
-    "refused": [
-      0
-    ],
+    "refused": [0],
     "after": {
       "saves": [
         {
@@ -139,9 +137,7 @@
     "saves": [
       {
         "rkey": "3ksaveaaaaaaa",
-        "readings": [
-          3456001000
-        ]
+        "readings": [3456001000]
       }
     ],
     "actions": [
@@ -162,11 +158,7 @@
       "saves": [
         {
           "rkey": "3ksaveaaaaaaa",
-          "readings": [
-            1000,
-            3456001000,
-            6912001000
-          ]
+          "readings": [1000, 3456001000, 6912001000]
         }
       ]
     }
@@ -176,9 +168,7 @@
     "saves": [
       {
         "rkey": "3ksaveaaaaaaa",
-        "readings": [
-          1000
-        ]
+        "readings": [1000]
       }
     ],
     "actions": [
@@ -193,9 +183,7 @@
       "saves": [
         {
           "rkey": "3ksaveaaaaaaa",
-          "readings": [
-            1000
-          ]
+          "readings": [1000]
         }
       ]
     }
@@ -254,9 +242,7 @@
     "saves": [
       {
         "rkey": "3ksaveaaaaaaa",
-        "readings": [
-          1000
-        ]
+        "readings": [1000]
       }
     ],
     "actions": [
@@ -271,10 +257,7 @@
       "saves": [
         {
           "rkey": "3ksaveaaaaaaa",
-          "readings": [
-            1000,
-            1209601000
-          ]
+          "readings": [1000, 1209601000]
         }
       ]
     }
@@ -284,9 +267,7 @@
     "saves": [
       {
         "rkey": "3ksaveaaaaaaa",
-        "readings": [
-          1728001000
-        ]
+        "readings": [1728001000]
       }
     ],
     "actions": [
@@ -301,9 +282,7 @@
       "saves": [
         {
           "rkey": "3ksaveaaaaaaa",
-          "readings": [
-            864001000
-          ]
+          "readings": [864001000]
         }
       ]
     }
@@ -341,8 +320,78 @@
         }
       ]
     },
-    "refused": [
-      0
-    ]
+    "refused": [0]
+  },
+  {
+    "name": "three starts, the middle one part of the first",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "reading",
+        "at": 3456000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 864001000
+      },
+      {
+        "type": "reading",
+        "at": 3456000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 1000
+      },
+      {
+        "type": "reading",
+        "at": 3456000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 1728001000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "readings": [1000, 1728001000]
+        }
+      ]
+    }
+  },
+  {
+    "name": "and in another order",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "reading",
+        "at": 3456000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 1000
+      },
+      {
+        "type": "reading",
+        "at": 3456000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 1728001000
+      },
+      {
+        "type": "reading",
+        "at": 3456000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 864001000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "readings": [1000, 1728001000]
+        }
+      ]
+    }
   }
 ]

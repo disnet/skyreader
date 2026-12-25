@@ -9,8 +9,8 @@
  * transaction as what the action did (or, where it goes through a route, right after it),
  * so sending it again is harmless. Between two devices the later time wins for the archive,
  * the Shelf, reminders, places and each field of a highlight; tags and readings add up.
- * Nothing keeps when a detail, one tag or an order was last changed, so there the last to
- * arrive wins, as between two web tabs.
+ * Nothing keeps when a detail, one tag or an order was last changed, or a save was taken out
+ * of a collection, so there the last to arrive wins, as between two web tabs.
  *
  * What each one does to a library is written down as cases in shared/library/cases, which
  * the apps run too.
@@ -29,12 +29,14 @@ import { rowToView } from './backing/sync';
 import { applyHighlightChanges, type HighlightChange } from './highlight-store';
 import {
   isNumber,
+  mergeStarts,
   namesOf,
   parseProps,
   READING_GAP_MS,
   SAVE_LABELS,
   selectSaves,
   SHELVED_KINDS,
+  startsOf,
   type Props,
   type SaveRow,
 } from './library-sync';
@@ -68,6 +70,7 @@ interface NamedSave {
   canonical: string;
   itemType: string;
   shelvedByKind: boolean;
+  savedAt: number;
 }
 
 function nameSave(row: SaveRow): NamedSave {
@@ -82,6 +85,7 @@ function nameSave(row: SaveRow): NamedSave {
     itemType:
       view.source === 'document' ? 'document' : view.source === 'feed' ? 'article' : 'saved',
     shelvedByKind: SHELVED_KINDS.has(view.contentType),
+    savedAt: Date.parse(view.savedAt),
   };
 }
 
@@ -255,11 +259,6 @@ const tagsOf = (row: Label): string[] =>
     ? row.props.tags.filter((t): t is string => typeof t === 'string')
     : [];
 
-const startsOf = (row: Label): number[] =>
-  (Array.isArray(row.props.readings) ? row.props.readings : [])
-    .map((r) => (r as { startedAt?: unknown } | null)?.startedAt)
-    .filter(isNumber);
-
 /** On under the save's first name and wherever it's on already, or off (null), unless changed since. */
 function setState(
   labels: Labels,
@@ -388,9 +387,9 @@ const LABEL_ACTIONS: Record<
     const startedAt = Math.min(byOurs(sent), at);
     const rows = labels.live(save, 'readings');
     // Part of one that began before. (One that began after becomes part of this.)
-    const known = rows
-      .flatMap(startsOf)
-      .some((t) => t <= startedAt && startedAt - t < READING_GAP_MS);
+    const known = mergeStarts(rows.flatMap(startsOf)).some(
+      (t) => t <= startedAt && startedAt - t < READING_GAP_MS
+    );
     if (known) return OK;
     const here = rows.find((row) => row.key === save.canonical);
     const starts = [...(here ? startsOf(here) : []), startedAt].sort((a, b) => a - b);
@@ -562,6 +561,16 @@ export async function applyLibraryActions(
       case 'collect': {
         if (typeof action.on !== 'boolean') return refuse('on must be true or false');
         if (action.on) {
+          // Taken off the Shelf since, so out of its collections.
+          const off = await env.DB.prepare(
+            `SELECT 1 FROM item_labels_cache
+              WHERE user_did = ? AND item_key IN (SELECT value FROM json_each(?))
+                AND label = 'kept' AND client_updated_at > ?
+                AND (deleted_at IS NOT NULL OR props ->> '$.kept' = 0)`
+          )
+            .bind(did, JSON.stringify(save.names.for('kept')), at)
+            .first();
+          if (off) return OK;
           const add = (r: Request) => addItem(r, env, session, null, id);
           const body = { rkey: save.rkey, addedAt: at };
           const result = await through(add, 'POST', `${collection}/items`, body);
@@ -613,7 +622,15 @@ export async function applyLibraryActions(
       }
       const at = clampClientUpdatedAt(isNumber(action.at) ? byOurs(action.at) : undefined, nowMs);
       const rkey = typeof action.save === 'string' ? action.save : '';
-      const known = saves.get(nameNow.get(rkey) ?? rkey);
+      const known = saves.get(rkey) ?? saves.get(nameNow.get(rkey) ?? '');
+      const { type } = action;
+      if (known && known.rkey !== rkey && at < known.savedAt) {
+        // Put away, then saved again elsewhere: saving it again was the last word.
+        if (type === 'delete' || type === 'archive') {
+          results[index] = OK;
+          continue;
+        }
+      }
       const save = known && !deleted.has(known.rkey) ? known : undefined;
       if (save && typeof action.type === 'string' && Object.hasOwn(LABEL_ACTIONS, action.type)) {
         waiting.push({ index, save, at });
@@ -684,7 +701,7 @@ async function look(
     (rekeyed.results as { old_rkey: string; rkey: string }[]).map((r) => [r.old_rkey, r.rkey])
   );
   const collectionUri = backing.provider === 'skyreader' ? null : backing.collectionUri;
-  const rkeys = [...new Set(sent.map((rkey) => now.get(rkey) ?? rkey))];
+  const rkeys = [...new Set(sent.flatMap((rkey) => [rkey, now.get(rkey) ?? rkey]))];
   const { results } = await selectSaves(env, did, collectionUri, rkeys).all<SaveRow>();
   return {
     done: new Set((doneRows.results as { id: string }[]).map((row) => row.id)),
