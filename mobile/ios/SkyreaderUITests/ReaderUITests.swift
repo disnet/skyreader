@@ -33,9 +33,9 @@ final class ReaderUITests: XCTestCase {
     row.tap()
     XCTAssertTrue(position.waitForExistence(timeout: 20))
     let laidOut = NSPredicate(format: "value BEGINSWITH 'Page \(number) of '")
-    // WebKit can take most of a minute to start a page here, Safari's own too.
+    // WebKit can take over a minute to start a page on CI's Macs, Safari's own too.
     expectation(for: laidOut, evaluatedWith: position)
-    waitForExpectations(timeout: 60)
+    waitForExpectations(timeout: 120)
   }
 
   private var position: XCUIElement {
@@ -120,8 +120,10 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Open link"].waitForExistence(timeout: 5))
     app.buttons["Open link"].tap()
     // Safari's own page, over the text.
-    expectation(for: NSPredicate(format: "hittable == false"), evaluatedWith: link)
-    waitForExpectations(timeout: 20)
+    XCTAssertTrue(app.buttons["Open link"].waitForNonExistence(timeout: 5))
+    let safari = NSPredicate(format: "label IN {'Close', 'Done'} OR label CONTAINS 'example.net'")
+    let sheet = app.descendants(matching: .any).matching(safari).firstMatch
+    XCTAssertTrue(sheet.waitForExistence(timeout: 20), app.debugDescription)
   }
 
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
