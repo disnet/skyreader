@@ -449,17 +449,18 @@ async function updateItems(
   env: Env,
   did: string,
   keys: string[],
-  change: (items: Map<string, Item>) => void
-): Promise<void> {
+  change: (items: Map<string, Item>) => void,
+  /** Written in the same transaction, first. */
+  alongside: D1PreparedStatement[] = []
+): Promise<D1Result[]> {
   for (let attempt = 1; ; attempt++) {
     const items = await loadItems(env, did, keys);
     for (const item of items.values()) foldList(item);
     change(items);
-    const statements = writeItems(env, did, items.values());
-    if (statements.length === 0) return;
+    const statements = [...alongside, ...writeItems(env, did, items.values())];
+    if (statements.length === 0) return [];
     try {
-      await env.DB.batch(statements);
-      return;
+      return await env.DB.batch(statements);
     } catch (error) {
       const moved = error instanceof Error && error.message.includes('malformed JSON');
       if (!moved || attempt >= MAX_ATTEMPTS) throw error;
@@ -500,18 +501,32 @@ export async function applyHighlightChanges(
   }
 }
 
-/** File what's kept under an item's old keys under the one it goes by now. */
+/**
+ * File what's kept under an item's old keys under the one it goes by now, in one
+ * transaction with the statements that rename it. Answers with those statements' results.
+ */
 export async function moveHighlights(
   env: Env,
   did: string,
   from: string[],
-  to: string
-): Promise<void> {
+  to: string,
+  renaming: D1PreparedStatement[]
+): Promise<D1Result[]> {
   const old = from.filter((key) => key !== to);
-  if (old.length === 0) return;
-  await updateItems(env, did, [to, ...old], (items) => {
-    for (const key of old) moveRows(items.get(key)!, items.get(to)!, Date.now());
-  });
+  return updateItems(
+    env,
+    did,
+    [to, ...old],
+    (items) => {
+      for (const key of old) {
+        const item = items.get(key)!;
+        // Not now: an older app's list sent late would look older than the move, and be let go.
+        const { list } = item;
+        if (list) moveRows(item, items.get(to)!, list.client_updated_at ?? list.updated_at * 1000);
+      }
+    },
+    renaming
+  );
 }
 
 /** An app that keeps highlights as one list per item (before these rows) sent the list. */

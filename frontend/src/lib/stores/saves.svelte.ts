@@ -1137,6 +1137,8 @@ function createSavesStore() {
         // The server stores a tracking link under the article it led to.
         url: result.url || saveUrl,
         ...(result.originalUrl ? { originalUrl: result.originalUrl } : {}),
+        // An earlier save of the page may have been a feed item, whose highlights go by it.
+        ...(result.itemGuid ? { itemGuid: result.itemGuid } : {}),
         // The server answers with what it stored, which keeps a field the
         // reader edited by hand over this extraction's.
         title:

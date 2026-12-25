@@ -4,6 +4,7 @@ import worker from '../src/index';
 import * as write from '../src/services/backing/write';
 import * as read from '../src/services/backing/read';
 import * as sync from '../src/services/backing/sync';
+import { applyHighlightList, type HighlightData } from '../src/services/highlight-store';
 import { GRANULAR_SCOPES, SAVED_SPACE_SCOPE, SEMBLE_SCOPES } from '../src/config/scopes';
 
 // Route-level coverage for /api/saved/backing (enable/disable/exportBatch) and the
@@ -541,16 +542,62 @@ describe('POST /api/saved — backed save routing', () => {
       expect(await labels()).toEqual(after);
     });
 
-    it('found through another feed, whose own item keeps its tags', async () => {
+    it('adds its readings up', async () => {
+      await saved(NATIVE_URI, null);
+      await label(NATIVE_URI, 'readings', { readings: [{ startedAt: 1 }] }, 1);
+      await label(FIRST, 'readings', { readings: [{ startedAt: 2 }] }, 2);
+      await label('guid', 'readings', { readings: [{ startedAt: 3 }] }, 3);
+      await again({ source: 'feed', fromFeed: true, itemGuid: 'guid' });
+      const { 'guid readings': readings, ...rest } = await labels();
+      expect(rest).toEqual({});
+      expect(readings.readings.map((r: { startedAt: number }) => r.startedAt).sort()).toEqual([
+        1, 2, 3,
+      ]);
+    });
+
+    it('leaves a removed tag removed', async () => {
+      await saved(NATIVE_URI, null);
+      await label(FIRST, 'tagged', { tags: ['t'] }, 1);
+      await label(NATIVE_URI, 'tagged', { tags: ['t'] }, 2);
+      await env.DB.prepare(
+        `UPDATE item_labels_cache SET deleted_at = 2 WHERE user_did = ? AND item_key = ?`
+      )
+        .bind(DID, NATIVE_URI)
+        .run();
+      await again();
+      expect(await labels()).toEqual({});
+    });
+
+    it('still takes highlights an older app sends late', async () => {
+      await saved(NATIVE_URI, 'guid');
+      await label(NATIVE_URI, 'highlights', { highlights: [highlight('a')] }, 1000);
+      await label('guid', 'highlights', { highlights: [highlight('b')] }, 1000);
+      await again();
+      await applyHighlightList(env, DID, {
+        itemKey: 'guid',
+        itemType: 'saved',
+        highlights: [highlight('a'), highlight('b'), highlight('c')] as HighlightData[],
+        at: 2000,
+      });
+      const { 'guid highlights': list } = await labels();
+      expect(list.highlights.map((h: { id: string }) => h.id).sort()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('leaves another feed its own item', async () => {
       await saved(null, 'g1');
       await label('g1', 'tagged', { tags: ['t'] });
       await label('g1', 'highlights', { highlights: [highlight('h')] });
+      const before = await labels();
       await again({ source: 'feed', fromFeed: true, itemGuid: 'g2' });
-      expect(await labels()).toEqual({
-        'g1 tagged': { tags: ['t'] },
-        [`${CARD} tagged`]: { tags: ['t'] },
-        'g2 highlights': { highlights: [highlight('h')] },
-      });
+      expect(await labels()).toEqual(before);
+    });
+
+    it('answers with the guid it kept', async () => {
+      await saved(null, 'g1');
+      const { body } = await call(
+        post('/api/saved', { url: 'https://a.test/p?utm_source=x', rkey: AGAIN, source: 'url' })
+      );
+      expect(body.itemGuid).toBe('g1');
     });
   });
 
