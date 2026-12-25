@@ -121,6 +121,7 @@ private struct QueuePage: View {
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .offset(x: menuInset)
         .accessibilityIdentifier("show")
       }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
@@ -232,6 +233,11 @@ private struct AccountMenu: View {
       Label("Account", systemImage: "person.crop.circle")
     }
   }
+}
+
+/// iOS 26 sets a menu in the bar this far in, so the title wouldn't line up with the rows.
+private var menuInset: CGFloat {
+  if #available(iOS 26.0, *) { -10 } else { 0 }
 }
 
 extension View {

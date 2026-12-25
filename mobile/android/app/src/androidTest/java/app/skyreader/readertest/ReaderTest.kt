@@ -109,8 +109,8 @@ class ReaderTest {
         longPress(at(0.4, 0.45))
         part("bar.highlight")
         // Two say "Note": the bar's, and the one in the selection menu above it. The web view
-        // holds the menu back until the system has said what kind of text it is, and the
-        // first time that's asked after starting up, the answer can take many seconds.
+        // asks the system what kind of text it is before showing the menu. It's usually up in
+        // under a second, but on a busy runner it has taken more than ten.
         val bar = part("bar.note").visibleBounds
         val asked = SystemClock.uptimeMillis()
         val until = asked + 60_000
