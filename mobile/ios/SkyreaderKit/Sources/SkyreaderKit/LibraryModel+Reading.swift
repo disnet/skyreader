@@ -59,8 +59,8 @@ extension LibraryModel {
       var failures = 0
       while true {
         // Afresh each time: the library may have changed.
-        let missing = (library.inbox + library.shelf).filter {
-          $0.wantsText && !asked.contains($0.rkey) && textVersions[$0.rkey] != $0.textVersion
+        let missing = toRead.filter {
+          !asked.contains($0.rkey) && textVersions[$0.rkey] != $0.textVersion
         }
         guard let first = missing.first else { return }
         func goesAlone(_ save: Save) -> Bool {

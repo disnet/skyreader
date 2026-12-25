@@ -44,18 +44,20 @@ function titleBlock({ title, byline }: Open): HTMLElement | null {
 function fromApp(content: DocumentFragment, pictures: string) {
   for (const img of content.querySelectorAll('img')) {
     const path = img.dataset.epubSrc;
-    const url = img.getAttribute('src') || largest(img.srcset);
+    const sources = img.closest('picture')?.querySelectorAll('source') ?? [];
+    // The first is what Skyreader keeps a copy of. A `src` can be a lazy page's placeholder.
+    const url = [img.getAttribute('src'), ...[img, ...sources].map((from) => first(from.srcset))]
+      .map((address) => address?.trim() ?? '')
+      .find((address) => /^https?:/i.test(address));
     if (path) img.src = `${pictures}?path=${encodeURIComponent(path)}`;
-    else if (/^https?:/i.test(url)) img.src = `${pictures}?url=${encodeURIComponent(url)}`;
+    else if (url) img.src = `${pictures}?url=${encodeURIComponent(url)}`;
     img.removeAttribute('srcset');
+    for (const source of sources) source.remove();
   }
-  for (const source of content.querySelectorAll('picture source')) source.remove();
 }
 
-/** The last of a `srcset`, which by custom is its largest. */
-function largest(srcset: string): string {
-  return /(\S+)(?:\s+[\d.]+[wx])?\s*$/.exec(srcset)?.[1] ?? '';
-}
+/** A `srcset`'s first address, which runs to its first space: it may hold commas itself. */
+const first = (srcset: string) => srcset.trim().split(/\s+/)[0].replace(/,$/, '');
 
 /** The article, cleaned as the web app cleans it, so its words and paragraphs are the same. */
 export function article(command: Open): DocumentFragment {

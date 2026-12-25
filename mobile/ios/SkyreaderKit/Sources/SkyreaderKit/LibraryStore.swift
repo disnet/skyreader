@@ -37,13 +37,14 @@ public final class LibraryStore: @unchecked Sendable {
   private let lock = NSLock()
   /// A file for each picture, named by its row. With no path it's the system's to clear.
   private let pictures: URL
+  private var keepsPictures = true
 
   /// At `path`, or in memory only.
   public init(path: String?) throws {
     pictures =
       path.map(Self.pictures)
       ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    // Here and nowhere else: a picture that comes after signing out must find no folder.
+    let hadPictures = FileManager.default.fileExists(atPath: pictures.path)
     try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
     #if canImport(Darwin)
       // They can all be fetched again, so a backup needn't carry them.
@@ -57,6 +58,7 @@ public final class LibraryStore: @unchecked Sendable {
       // Closed by deinit.
       throw failure()
     }
+    sqlite3_busy_timeout(database, 2000)
     try run("PRAGMA journal_mode = WAL")
     try run(
       """
@@ -73,6 +75,8 @@ public final class LibraryStore: @unchecked Sendable {
       CREATE TABLE IF NOT EXISTS pictured (rkey TEXT PRIMARY KEY, version TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT, whole INTEGER);
       """)
+    // From a backup, which has the database alone.
+    if !hadPictures { try run("DELETE FROM pictures; DELETE FROM pictured") }
     var version = 0
     try query("PRAGMA user_version") { version = Int(sqlite3_column_int($0, 0)) }
     if version != Self.version {
@@ -251,8 +255,12 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
+  /// The folder is going: one that comes late mustn't be left in it.
+  func closePictures() { lock.withLock { keepsPictures = false } }
+
   func keep(_ picture: Picture, _ address: String, in rkey: String) throws {
     try lock.withLock {
+      guard keepsPictures else { throw Failure(message: "closed") }
       try transaction {
         try run(
           """

@@ -12,6 +12,8 @@ private final class FakeWeb: HTTPTransport, @unchecked Sendable {
   private let lock = NSLock()
   var pictures: [String: String] = [:]
   var isOffline = false
+  /// What asking a host ends in.
+  var trouble: [String: URLError.Code] = [:]
   private(set) var asked: [String] = []
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -19,6 +21,7 @@ private final class FakeWeb: HTTPTransport, @unchecked Sendable {
       if isOffline { throw URLError(.notConnectedToInternet) }
       let address = request.url!.absoluteString
       asked.append(address)
+      if let code = trouble[request.url!.host!] { throw URLError(code) }
       let picture = pictures[address]
       let response = HTTPURLResponse(
         url: request.url!, statusCode: picture == nil ? 404 : 200, httpVersion: nil,
@@ -65,9 +68,9 @@ final class PictureTests: XCTestCase {
     server.texts = [
       "a": #"<p>x</p><IMG alt="" src="/one.png?a=1&amp;b=2"><img src='http://old.test/two.png'>"#
         + #"<img src="gone.png"><img src="data:image/png;base64,AA">"#,
-      "b": #"<img data-epub-src="im/cover.png">"#,
+      "b": #"<img data-epub-src="im/a+b.png">"#,
     ]
-    server.pictures = ["path=im/cover.png": "cover", "url=https://example.com/gone.png": "kept"]
+    server.pictures = ["path=im/a+b.png": "cover", "url=https://example.com/gone.png": "kept"]
     web.pictures = [
       "https://example.com/one.png?a=1&b=2": "one", "https://old.test/two.png": "two",
     ]
@@ -89,9 +92,9 @@ final class PictureTests: XCTestCase {
     XCTAssertEqual(two, "two")
     let gone = await shown("url=https%3A%2F%2Fexample.com%2Fgone.png", in: "a")
     XCTAssertEqual(gone, "kept", "Skyreader's copy")
-    let cover = await shown("path=im%2Fcover.png", in: "b")
+    let cover = await shown("path=im%2Fa%2Bb.png", in: "b")
     XCTAssertEqual(cover, "cover")
-    let elsewhere = await shown("path=im%2Fcover.png", in: "a")
+    let elsewhere = await shown("path=im%2Fa%2Bb.png", in: "a")
     XCTAssertNil(elsewhere)
 
     web.isOffline = false
@@ -135,14 +138,10 @@ final class PictureTests: XCTestCase {
     web.pictures = ["https://example.com/one.png": "one"]
     let model = try await open()
     await model.sync()
-    for file in try FileManager.default.contentsOfDirectory(
-      at: folder, includingPropertiesForKeys: nil)
-    { try FileManager.default.removeItem(at: file) }
+    model.close()
     let picture = await model.picture(.web(URL(string: "https://example.com/one.png")!), in: "a")
     XCTAssertNotNil(picture)
-    XCTAssertFalse(
-      FileManager.default.fileExists(
-        atPath: folder.appendingPathComponent("l.sqlite-pictures").path))
+    XCTAssertEqual(files(), 0)
   }
 
   func testAPageThatIsNotAPictureIsNotKept() async throws {
@@ -153,5 +152,55 @@ final class PictureTests: XCTestCase {
     let picture = await model.picture(.web(URL(string: "https://example.com/x.html")!), in: "a")
     XCTAssertNil(picture)
     XCTAssertEqual(files(), 0)
+  }
+
+  func testASiteInTroubleHoldsNothingUpButSkyreaderDoes() async throws {
+    server.set(.sample("a"), .sample("b"))
+    server.texts = [
+      "a": #"<img src="https://old.test/1.png">"#, "b": #"<img src="/one.png">"#,
+    ]
+    server.pictures = ["url=https://old.test/1.png": "kept"]
+    web.pictures = ["https://example.com/one.png": "one"]
+    for code in [URLError.Code.networkConnectionLost, .serverCertificateHasBadDate] {
+      web.trouble = ["old.test": code]
+      let model = try await open()
+      await model.sync()
+      // Wi-Fi that leads nowhere: nothing is given up on.
+      server.isOffline = true
+      await model.fetchPictures()
+      server.isOffline = false
+      await model.fetchForOffline()
+      XCTAssertEqual(files(), 2)
+      model.close()
+      try await tearDown()
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+  }
+
+  func testARestoredPhoneFetchesThemAgain() async throws {
+    server.set(.sample("a"))
+    server.texts = ["a": #"<img src="data:," srcset="/one.png 1x, /two.png 2x">"#]
+    web.pictures = ["https://example.com/one.png": "one"]
+    let model = try await open()
+    await model.sync()
+    await model.fetchForOffline()
+    XCTAssertEqual(files(), 1)
+    try FileManager.default.removeItem(at: folder.appendingPathComponent("l.sqlite-pictures"))
+    let again = try await open()
+    await again.fetchForOffline()
+    XCTAssertEqual(files(), 1)
+  }
+
+  func testAPictureIsKnownByItsBytesWhenItsTypeSaysNothing() {
+    func picture(_ bytes: [UInt8]) -> String? {
+      Picture(
+        Data(bytes),
+        HTTPURLResponse(
+          url: folder, statusCode: 200, httpVersion: nil,
+          headerFields: ["Content-Type": "application/octet-stream"])!)?.type
+    }
+    XCTAssertEqual(picture([0xFF, 0xD8, 0xFF, 0xE0]), "image/jpeg")
+    XCTAssertEqual(picture(Array("RIFF0000WEBPVP8 ".utf8)), "image/webp")
+    XCTAssertNil(picture(Array("<html>".utf8)))
   }
 }

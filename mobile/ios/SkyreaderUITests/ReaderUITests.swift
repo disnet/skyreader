@@ -108,14 +108,13 @@ final class ReaderUITests: XCTestCase {
     waitForPage(2)
   }
 
-  func testAPictureTheAppBringsIsShown() {
+  func testAPictureTheAppBringsIsShown() async throws {
     open("How bark heals")
     let picture = page.images["Rings"]
     XCTAssertTrue(picture.waitForExistence(timeout: 10))
     // One that didn't come is no taller than its words.
-    let shown = NSPredicate { _, _ in picture.frame.height > 100 }
-    expectation(for: shown, evaluatedWith: nil)
-    waitForExpectations(timeout: 10)
+    for _ in 0..<20 where picture.frame.height <= 100 { try await Task.sleep(for: .seconds(0.5)) }
+    XCTAssertGreaterThan(picture.frame.height, 100)
     snapshot("picture")
   }
 

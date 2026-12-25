@@ -87,6 +87,8 @@ public struct SkyreaderClient: Sendable {
       url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
     if !query.isEmpty {
       components.queryItems = query.sorted { $0.key < $1.key }.map(URLQueryItem.init)
+      // Left alone by URLComponents, and a space to the server.
+      components.percentEncodedQuery = components.percentEncodedQuery?.replacing("+", with: "%2B")
     }
     var request = URLRequest(url: components.url!)
     request.httpMethod = method

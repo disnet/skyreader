@@ -118,7 +118,8 @@ final class Session {
   private func open(_ client: SkyreaderClient, _ store: LibraryStore, did: String, handle: String) {
     let library = LibraryModel(client: client, store: store)
     let id = client.sessionID ?? did
-    library.onSignedOut = { [weak self] in
+    library.onSignedOut = { [weak self, weak library] in
+      library?.close()
       guard let self, isCurrent(id) else { return }
       // The library stays, with whatever wasn't sent, for when they sign in again.
       SavedSignIn.write(nil)
@@ -141,6 +142,7 @@ final class Session {
       if reader.library.unsentCount > 0 { return !isCurrent(reader.id) }
     }
     try? await reader.client.signOut()
+    reader.library.close()
     SavedSignIn.write(nil)
     for file in Self.files() { try? FileManager.default.removeItem(at: file) }
     hasEnded = false

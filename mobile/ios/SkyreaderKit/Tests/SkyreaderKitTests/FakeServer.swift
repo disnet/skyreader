@@ -73,7 +73,8 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         return (marginStatus, Data("{}".utf8))
       }
       if ["asset", "snapshot-image"].contains(request.url!.lastPathComponent) {
-        let picture = pictures[request.url!.query!.removingPercentEncoding!]
+        let picture = pictures[
+          request.url!.query!.replacing("+", with: " ").removingPercentEncoding!]
         return (picture == nil ? 404 : 200, Data((picture ?? "").utf8))
       }
       return (200, try answer(request))
