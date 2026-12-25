@@ -12,9 +12,12 @@ const sortedMigrations = Object.entries(migrationFiles).sort(([a], [b]) => a.loc
 
 // Run each migration sequentially
 for (const [, sql] of sortedMigrations) {
-  const statements = sql
-    .replace(/--.*$/gm, '') // Remove comments
-    .split(';')
+  const statements = (
+    sql
+      .replace(/--.*$/gm, '') // Remove comments
+      // A trigger goes to its END, whatever semicolons it holds; the rest to the next one.
+      .match(/\s*CREATE TRIGGER[\s\S]*?\bEND\b|[^;]+/gi) ?? []
+  )
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 

@@ -41,7 +41,7 @@ describe('Saved Articles - ON CONFLICT(user_did, rkey)', () => {
 
   it('inserts a new saved article', async () => {
     const result = await insertSavedArticle(TEST_DID, 'abc123', 'https://example.com/article');
-    expect(result.meta.changes).toBe(1);
+    expect(result.meta.changes).toBeGreaterThan(0);
 
     const row = await env.DB.prepare('SELECT * FROM saved_articles WHERE user_did = ?')
       .bind(TEST_DID)
@@ -74,7 +74,7 @@ describe('Saved Articles - ON CONFLICT(user_did, rkey)', () => {
     const otherDid = 'did:plc:otheruser456';
     await insertSavedArticle(TEST_DID, 'abc123', 'https://example.com/article');
     const result = await insertSavedArticle(otherDid, 'abc123', 'https://example.com/article');
-    expect(result.meta.changes).toBe(1);
+    expect(result.meta.changes).toBeGreaterThan(0);
 
     const count = await env.DB.prepare('SELECT COUNT(*) as cnt FROM saved_articles').first<{
       cnt: number;
@@ -86,7 +86,7 @@ describe('Saved Articles - ON CONFLICT(user_did, rkey)', () => {
     await insertSavedArticle(TEST_DID, 'rkey1', 'https://example.com/article');
     // Same URL, different rkey — should succeed (url is no longer unique)
     const result = await insertSavedArticle(TEST_DID, 'rkey2', 'https://example.com/article');
-    expect(result.meta.changes).toBe(1);
+    expect(result.meta.changes).toBeGreaterThan(0);
 
     const count = await env.DB.prepare(
       'SELECT COUNT(*) as cnt FROM saved_articles WHERE user_did = ?'

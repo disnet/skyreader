@@ -230,6 +230,7 @@ import {
 } from './services/rate-limit';
 import { sweepStagedOriginals } from './services/linked-originals';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
+import { handleLibrarySync } from './routes/library';
 import { maybePullSaves, restartStaleSpacesBackfills } from './services/spaces/backfill';
 import {
   changesHighlights,
@@ -876,6 +877,13 @@ async function route(
       response = await handleHighlightChanges(request, env);
       break;
 
+    // The whole library and what changed in it, for apps that keep a copy
+    // (services/library-sync.ts)
+    case url.pathname === '/api/library/sync' && request.method === 'GET':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleLibrarySync(request, env, session, ctx);
+      break;
+
     case url.pathname === '/api/page-titles':
       if (!session) return unauthorizedResponse(headers);
       response = await handlePageTitles(request, env);
@@ -1439,12 +1447,23 @@ async function route(
     const writer = session;
     ctx.waitUntil(touched.then((yes) => (yes ? nudgeHighlightsSync(env, writer) : undefined)));
   }
-  if (session && response.ok && request.method === 'GET' && url.pathname === '/api/labels') {
+  const librarySync = url.pathname === '/api/library/sync';
+  if (
+    session &&
+    response.ok &&
+    request.method === 'GET' &&
+    (url.pathname === '/api/labels' || librarySync)
+  ) {
     ctx.waitUntil(maybePullHighlights(env, session));
   }
   // Likewise a device loading its saves: what other apps changed in the saves
   // space comes in, and edits made here go out, in a pass at most every half hour.
-  if (session && response.ok && request.method === 'GET' && url.pathname === '/api/saved') {
+  if (
+    session &&
+    response.ok &&
+    request.method === 'GET' &&
+    (url.pathname === '/api/saved' || librarySync)
+  ) {
     ctx.waitUntil(maybePullSaves(env, session));
     // And the article text kept beside them: removals reach the space this way.
     ctx.waitUntil(maybeSyncSnapshots(env, session));

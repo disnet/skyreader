@@ -13,6 +13,7 @@ export async function getTableRowCounts(db: D1Database): Promise<TableCount[]> {
     'subscriptions_cache',
     'item_labels_cache',
     'highlights',
+    'library_changes',
     'feeds',
     'feed_items',
     'follows_cache',

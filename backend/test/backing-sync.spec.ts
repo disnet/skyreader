@@ -397,6 +397,22 @@ describe('pollBackedMembership — incremental', () => {
     expect(after?.n).toBe(0);
   });
 
+  it('notes a re-checked member as changed only when its card did', async () => {
+    const noted = () =>
+      env.DB.prepare('SELECT MAX(seq) AS seq FROM library_changes WHERE user_did = ?')
+        .bind(DID)
+        .first<number>('seq');
+    const card = member('https://a.test/x', 1);
+    mockSnapshot([card]);
+    await pollBackedMembership(env, DID, BACKING, { force: true });
+    const before = await noted();
+    await pollBackedMembership(env, DID, BACKING, { force: true });
+    expect(await noted()).toBe(before);
+    mockSnapshot([{ ...card, title: 'New title' }]);
+    await pollBackedMembership(env, DID, BACKING, { force: true });
+    expect(await noted()).toBeGreaterThan(before!);
+  });
+
   it('rewrites a re-checked member whose card now points somewhere else', async () => {
     const a = member('https://a.test/x', 1);
     mockSnapshot([a]);

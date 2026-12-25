@@ -400,13 +400,16 @@ async function addItem(
             + (SELECT COUNT(*) FROM json_each(?4) WHERE value NOT IN (
                  SELECT saved_rkey FROM shelf_collection_items
                   WHERE user_did = ?1 AND collection_id = ?2)) <= ?5
-       ON CONFLICT(user_did, collection_id, saved_rkey) DO NOTHING`
+       ON CONFLICT(user_did, collection_id, saved_rkey) DO NOTHING
+       RETURNING saved_rkey`
     ).bind(did, id, now, JSON.stringify(fresh), MAX_ITEMS_PER_COLLECTION),
     env.DB.prepare(
       'UPDATE shelf_collections SET updated_at = ? WHERE user_did = ? AND id = ?'
     ).bind(now, did, id),
   ]);
-  if ((inserted.meta.changes ?? 0) === 0) {
+  // Not meta.changes, which counts the rows its triggers write too (migration 0144).
+  const added = inserted.results.length;
+  if (added === 0) {
     // Nothing went in: either a concurrent add got there first with the same
     // saves (fine), or it filled the room these needed.
     const after = await env.DB.prepare(
@@ -423,8 +426,8 @@ async function addItem(
       );
     }
   }
-  if (inserted.meta.changes) await linkedChanged(env, session, ctx, [id]);
-  return json({ success: true, added: inserted.meta.changes ?? 0 });
+  if (added > 0) await linkedChanged(env, session, ctx, [id]);
+  return json({ success: true, added });
 }
 
 // DELETE /api/shelf/collections/:id/items {rkeys} — take several saves out at
