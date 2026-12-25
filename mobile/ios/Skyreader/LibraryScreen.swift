@@ -106,11 +106,22 @@ private struct QueuePage: View {
             description: Text("What you save in Skyreader lands here."))
         }
       }
-      .titleMenu(showsArchive ? "Archive" : "Queue") {
-        Picker("Show", selection: $showsArchive) {
-          Label("Inbox", systemImage: "tray").tag(false)
-          Label("Archive", systemImage: "archivebox").tag(true)
+      .leadingTitle(showsArchive ? "Archive" : "Queue") { title in
+        Menu {
+          Picker("Show", selection: $showsArchive) {
+            Label("Inbox", systemImage: "tray").tag(false)
+            Label("Archive", systemImage: "archivebox").tag(true)
+          }
+        } label: {
+          HStack(spacing: 6) {
+            title
+            Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
+              .foregroundStyle(.secondary)
+          }
+          .contentShape(.rect)
         }
+        .tint(.primary)
+        .accessibilityIdentifier("show")
       }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
       .opensSaves(of: model)
@@ -142,7 +153,7 @@ private struct ShelfPage: View {
           "Nothing here yet", systemImage: "books.vertical",
           description: Text("Swipe right on something to keep it on your Shelf."))
       }
-      .navigationTitle("Shelf")
+      .leadingTitle("Shelf") { $0 }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
       .opensSaves(of: model)
     }
@@ -199,7 +210,7 @@ private struct SearchPage: View {
           ContentUnavailableView.search(text: text)
         }
       }
-      .navigationTitle("Search")
+      .leadingTitle("Search") { $0 }
       .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
       .opensSaves(of: model)
     }
@@ -228,49 +239,39 @@ extension View {
     navigationDestination(for: String.self) { ReaderScreen(rkey: $0, library: model) }
   }
 
-  /// A large title that's a menu, from iOS 26. Before, the menu is a button beside it.
-  @ViewBuilder
-  fileprivate func titleMenu(_ title: String, @ViewBuilder _ choices: @escaping () -> some View)
-    -> some View
-  {
-    #if compiler(>=6.2)
-      if #available(iOS 26.0, *) {
-        navigationTitle(title)
-          .toolbarTitleMenu { choices() }
-          .toolbar {
-            ToolbarItem(placement: .largeTitle) {
-              Menu {
-                choices()
-              } label: {
-                HStack(spacing: 6) {
-                  Text(title).font(.largeTitle.bold())
-                  Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-              }
-              .tint(.primary)
-              .accessibilityIdentifier("show")
-            }
-          }
-      } else {
-        titleMenuButton(title, choices)
-      }
-    #else
-      titleMenuButton(title, choices)
-    #endif
+  /// A large title in the bar itself, beside the account, where it can be a menu.
+  fileprivate func leadingTitle(
+    _ title: String, @ViewBuilder _ shown: @escaping (LargeTitle) -> some View
+  ) -> some View {
+    navigationTitle(title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar(removing: .title)
+      .leadingItem { shown(LargeTitle(text: title)) }
   }
 
-  private func titleMenuButton(_ title: String, _ choices: @escaping () -> some View) -> some View {
-    navigationTitle(title)
-      .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Menu {
-            choices()
-          } label: {
-            Label("Show", systemImage: "line.3.horizontal.decrease.circle")
-          }
-          .accessibilityIdentifier("show")
+  @ViewBuilder
+  private func leadingItem(@ViewBuilder _ item: @escaping () -> some View) -> some View {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        toolbar {
+          // It's a title, so no glass under it.
+          ToolbarItem(placement: .topBarLeading) { item() }.sharedBackgroundVisibility(.hidden)
         }
+      } else {
+        toolbar { ToolbarItem(placement: .topBarLeading) { item() } }
       }
+    #else
+      toolbar { ToolbarItem(placement: .topBarLeading) { item() } }
+    #endif
+  }
+}
+
+private struct LargeTitle: View {
+  let text: String
+
+  var body: some View {
+    // One size: the bar has one height.
+    Text(text).font(.system(size: 32, weight: .bold)).lineLimit(1).fixedSize()
+      .accessibilityAddTraits(.isHeader)
   }
 }

@@ -73,10 +73,10 @@ final class LibraryUITests: XCTestCase {
       "--sample-library", "-UIPreferredContentSizeCategoryName",
       "UICTContentSizeCategoryAccessibilityL",
     ]
-    XCUIDevice.shared.appearance = .dark
     addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
     app.launch()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
+    XCUIDevice.shared.appearance = .dark
     snapshot("queue-large-dark")
     app.tabBars.buttons["Shelf"].tap()
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))

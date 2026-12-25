@@ -185,6 +185,11 @@ extension LibraryModel {
 
   /// A picture in a text: the phone's own, or fetched and kept.
   public func picture(_ source: PictureSource, in rkey: String) async -> Picture? {
+    try? await keptOrFetched(source, in: rkey)
+  }
+
+  /// Nil if it can't be had. Throws if that may only be for now.
+  func keptOrFetched(_ source: PictureSource, in rkey: String) async throws -> Picture? {
     let store = store
     let kept = await Task.detached { try? store.picture(source.address, in: rkey) }.value
     if let kept { return kept }
@@ -195,9 +200,7 @@ extension LibraryModel {
         return picture
       } catch SkyreaderError.http(status: 429, _) where attempt < 4 {
         // A book asks for all of its pictures at once, and some have to wait their turn.
-        guard (try? await client.wait(.seconds(20))) != nil else { return nil }
-      } catch {
-        return nil
+        try await client.wait(.seconds(20))
       }
     }
     return nil

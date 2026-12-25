@@ -36,6 +36,11 @@ body {
   background: var(--bg);
 }
 
+/* A short article's empty space is still the page, to a tap. */
+body {
+  min-height: 100vh;
+}
+
 .opening #content {
   visibility: hidden;
 }

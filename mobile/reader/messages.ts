@@ -72,7 +72,8 @@ export type ReaderEvent =
   /** The article is on screen, at its place, `ms` after `open` arrived. */
   | { type: 'opened'; ms: number }
   | { type: 'place'; place: ReaderPlace; fraction: number; page?: number; pages?: number }
-  | { type: 'selection'; active: boolean }
+  /** Text was selected or let go of, or a selection is another `unit` now. */
+  | { type: 'selection'; active: boolean; unit: SelectionUnit }
   /** A highlight was made or its bounds were moved. `note`: open the note editor. */
   | { type: 'highlightSaved'; highlight: ReaderHighlight; note: boolean }
   | { type: 'highlightRemoved'; id: string }

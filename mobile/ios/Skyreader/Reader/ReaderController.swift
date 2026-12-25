@@ -23,6 +23,10 @@ final class ReaderController: NSObject {
   private(set) var page: Int?
   private(set) var pages: Int?
   private(set) var isSelecting = false
+  /// What the selection was last grown to, unless it has been moved since.
+  private(set) var selectedUnit = SelectionUnit.word
+  /// The page has drawn the text. Starting it can take a moment.
+  private(set) var isDrawn = false
   private(set) var tappedID: String?
   /// A tap on the text asks for what's around it, and another puts it away.
   var showsControls = false
@@ -203,14 +207,15 @@ final class ReaderController: NSObject {
       isPageReady = true
       open()
     case .opened:
-      break
+      isDrawn = true
     case .place(let place, let fraction, let page, let pages):
       self.fraction = fraction
       self.page = page
       self.pages = pages
       moved(to: place)
-    case .selection(let active):
+    case .selection(let active, let unit):
       isSelecting = active
+      selectedUnit = unit
     case .highlightSaved(let highlight, let note):
       keep(highlight)
       if note { editing = highlight }
@@ -302,6 +307,7 @@ extension ReaderController: WKNavigationDelegate {
   // again, and the text opens where it was.
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     isPageReady = false
+    isDrawn = false
     isSelecting = false
     tappedID = nil
     webView.loadHTMLString(Self.readerPage, baseURL: nil)

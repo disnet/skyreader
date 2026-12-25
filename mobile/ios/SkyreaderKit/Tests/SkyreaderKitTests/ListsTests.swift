@@ -10,6 +10,8 @@ final class ListsTests: XCTestCase {
     XCTAssertNil(save.excerpt)
     save.description = "salt & Light."
     XCTAssertNil(save.excerpt)
+    save.description = "<p>5 < 6, <a href=\"/x\">she</a> said</p>"
+    XCTAssertEqual(save.excerpt, "5 < 6, she said")
     save.description = "On the &quot;sea&quot;,\n  and lamps"
     XCTAssertEqual(save.excerpt, "On the \"sea\", and lamps")
   }
@@ -38,6 +40,11 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(library.search("perez").map(\.rkey), ["one"])
     XCTAssertEqual(library.search("rails").map(\.rkey), ["two"])
     XCTAssertEqual(library.search("night boat").map(\.rkey), [])
+    one.title = "Don't look back"
+    two.title = "I don’t know"
+    library.saves = ["one": one, "two": two]
+    XCTAssertEqual(library.search("don’t").count, 2)
+    XCTAssertEqual(library.search("don't").count, 2)
     XCTAssertEqual(library.search("  ").map(\.rkey), [])
   }
 }

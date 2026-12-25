@@ -74,6 +74,7 @@ private struct Thumbnail<Otherwise: View>: View {
   let pixels: Int
   let load: () async -> Picture?
   @ViewBuilder let otherwise: Otherwise
+  @Environment(LibraryModel.self) private var model
   @State private var loaded: (key: String, image: UIImage)?
 
   var body: some View {
@@ -84,8 +85,12 @@ private struct Thumbnail<Otherwise: View>: View {
         otherwise
       }
     }
-    .task(id: key) {
-      guard Thumbnails.kept(key) == nil, let picture = await load(),
+    .task(id: "\(model.artRound) \(key)") {
+      if let image = Thumbnails.kept(key) {
+        loaded = (key, image)
+        return
+      }
+      guard loaded?.key != key, let picture = await load(),
         let image = await Thumbnails.make(from: picture.data, pixels: pixels)
       else { return }
       Thumbnails.keep(image, key)

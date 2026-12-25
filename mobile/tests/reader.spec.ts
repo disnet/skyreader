@@ -70,6 +70,32 @@ for (const [name, settings] of [
       await expect.poll(taps).toBe(1);
       await page.touchscreen.tap(4, 300);
       await expect.poll(taps).toBe(2);
+
+      // Selected, and let go of by a tap in the margin, which is all that one does.
+      await app.select('Freedom');
+      await expect.poll(() => app.last('selection')?.active).toBe(true);
+      await page.touchscreen.tap(4, 300);
+      await page.waitForTimeout(400);
+      expect(taps()).toBe(2);
+      await page.evaluate(() => getSelection()!.removeAllRanges());
+      await expect.poll(() => app.last('selection')?.active).toBe(false);
+      await page.touchscreen.tap(4, 300);
+      await expect.poll(taps).toBe(3);
+
+      await app.open('<p>Short.</p>', settings);
+      await page.touchscreen.tap(200, 500);
+      await expect.poll(taps).toBe(1);
+    });
+
+    test('a selection says what it has grown to, until it is moved', async ({ page }) => {
+      await app.open(WALKING, settings);
+      await app.select('Freedom');
+      await expect.poll(() => app.last('selection')?.unit).toBe('word');
+      await app.send({ type: 'growSelection', unit: 'sentence' });
+      await expect.poll(() => app.last('selection')?.unit).toBe('sentence');
+      await page.evaluate(() => getSelection()!.modify('extend', 'forward', 'word'));
+      await expect.poll(() => app.last('selection')?.unit).toBe('word');
+      expect(app.last('selection')!.active).toBe(true);
     });
 
     test('a drag says so once, and not while text is selected', async () => {

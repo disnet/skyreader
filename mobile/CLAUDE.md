@@ -68,6 +68,8 @@ The article is a web page inside the app; everything around it is native.
   file. They go when their text leaves the Inbox and Shelf.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
+- The lists' covers, and sites' icons (from the service the web app uses), are fetched as they're shown,
+  on any connection. Icons are kept for all saves at once, under `LibraryStore.icons`.
 - A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
   text. The phone's own is used until the library's says something else.
 - A public highlight's Margin note is deleted before the highlight is (`marginNote(removedBy:)`).

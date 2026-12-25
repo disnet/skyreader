@@ -191,7 +191,14 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
 
   let selected: Range | null = null;
   let lettingGo: ReturnType<typeof setTimeout> | undefined;
-  const steps = createSelectionSteps();
+  let unit: SelectionUnit = 'word';
+  const steps = createSelectionSteps((next) => {
+    if (next === unit) return;
+    unit = next;
+    if (selected) sendSelection(true);
+  });
+
+  const sendSelection = (active: boolean) => send({ type: 'selection', active, unit });
 
   function liveRange(): Range | null {
     const selection = window.getSelection();
@@ -207,7 +214,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     if (!selected) return;
     selected = null;
     steps.clear();
-    send({ type: 'selection', active: false });
+    unit = 'word';
+    sendSelection(false);
   }
 
   document.addEventListener('selectionchange', () => {
@@ -223,7 +231,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     selected = range.cloneRange();
     if (!starting) return;
     select(null);
-    send({ type: 'selection', active: true });
+    sendSelection(true);
   });
 
   function highlightSelection(note: boolean) {
@@ -255,7 +263,6 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     'touchstart',
     (e) => {
       moved = e.touches.length !== 1;
-      touchedSelection = !!selected;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
     },
@@ -291,7 +298,13 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     tapY = clientY;
   });
 
-  /** A tap on the article. True if it was for a highlight, or let go of something. */
+  // Anywhere, for a tap can be in the margins too.
+  document.addEventListener('touchstart', () => (touchedSelection = !!selected), {
+    passive: true,
+    capture: true,
+  });
+
+  /** A tap on the page. True if it was for a highlight, or let go of something. */
   function tap(e: MouseEvent): boolean {
     if (e.timeStamp - doubleTappedAt < EMULATED_MOUSE_MS) return true;
     const el = (e.target as Element).closest<HTMLElement>('mark.highlight, .note-marker');

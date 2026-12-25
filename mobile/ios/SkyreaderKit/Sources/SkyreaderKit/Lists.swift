@@ -27,7 +27,7 @@ extension Library {
     let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
     guard !words.isEmpty else { return [] }
     return newestFirst { save in
-      let details = [save.displayTitle, save.author, save.domain, save.excerpt]
+      let details = [save.displayTitle, save.author, save.domain, save.plainDescription]
         .compactMap { $0 }.joined(separator: "\n").foldedForSearch
       return words.allSatisfy(details.contains)
     }
@@ -61,11 +61,19 @@ extension Save {
     return names.compactMap { $0 }.first { !$0.isEmpty }
   }
 
+  /// Without the markup a feed may have left in it.
+  var plainDescription: String? {
+    guard var text = description else { return nil }
+    if text.contains("<") { text = text.replacing(/<\/?[a-zA-Z][^>]*>/, with: " ") }
+    let words = text.decodingEntities.split(whereSeparator: \.isWhitespace)
+    return words.isEmpty ? nil : words.joined(separator: " ")
+  }
+
   /// What it says of itself, unless that's only its title again.
   public var excerpt: String? {
-    let text = (description ?? "").decodingEntities.replacing(/\s+/, with: " ").trimmed
+    guard let text = plainDescription else { return nil }
     func letters(_ text: String) -> String { text.lowercased().filter(\.isAlphanumeric) }
-    return text.isEmpty || letters(text) == letters(displayTitle) ? nil : text
+    return letters(text) == letters(displayTitle) ? nil : text
   }
 
   /// At 200 words a minute.
@@ -98,7 +106,10 @@ extension Character {
 
 extension String {
   fileprivate var foldedForSearch: String {
-    folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    // The keyboard types curly quotes, and titles have either.
+    folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+      .replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
+      .replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
   }
 
   private static let entities = [

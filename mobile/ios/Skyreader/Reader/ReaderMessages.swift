@@ -44,7 +44,7 @@ struct ReaderSettings: Codable, Hashable {
   var fontSize = 18
 }
 
-enum SelectionUnit: String, Encodable { case word, sentence, paragraph }
+enum SelectionUnit: String, Codable { case word, sentence, paragraph }
 
 enum ReaderCommand: Encodable {
   case open(ReaderArticle, settings: ReaderSettings)
@@ -103,7 +103,7 @@ enum ReaderEvent: Decodable {
   case ready
   case opened(ms: Int)
   case place(Place, fraction: Double, page: Int?, pages: Int?)
-  case selection(active: Bool)
+  case selection(active: Bool, unit: SelectionUnit)
   case highlightSaved(ReaderHighlight, note: Bool)
   case highlightRemoved(id: String)
   case highlightTapped(id: String?)
@@ -112,7 +112,7 @@ enum ReaderEvent: Decodable {
   case linkTapped(URL)
 
   private enum Key: CodingKey {
-    case type, ms, place, fraction, page, pages, active, highlight, note, id, url, drag
+    case type, ms, place, fraction, page, pages, active, highlight, note, id, url, drag, unit
   }
 
   init(from decoder: any Decoder) throws {
@@ -126,7 +126,10 @@ enum ReaderEvent: Decodable {
         fraction: try message.decode(Double.self, forKey: .fraction),
         page: try message.decodeIfPresent(Int.self, forKey: .page),
         pages: try message.decodeIfPresent(Int.self, forKey: .pages))
-    case "selection": self = .selection(active: try message.decode(Bool.self, forKey: .active))
+    case "selection":
+      self = .selection(
+        active: try message.decode(Bool.self, forKey: .active),
+        unit: try message.decode(SelectionUnit.self, forKey: .unit))
     case "highlightSaved":
       self = .highlightSaved(
         try message.decode(ReaderHighlight.self, forKey: .highlight),

@@ -139,6 +139,25 @@ final class ReaderUITests: XCTestCase {
     open("Walking", at: 2)
   }
 
+  func testEdgeTrial1() { edge(1) }
+  func testEdgeTrial2() { edge(2) }
+
+  private func edge(_ which: Int) {
+    app.terminate()
+    app.launchArguments = ["--sample-library", "-edge", "\(which)"]
+    app.launch()
+    open("Walking")
+    snapshot("edge\(which)-reading")
+    tapThePage()
+    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    snapshot("edge\(which)-controls")
+    tapThePage()
+    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    at(0.0, 0.5).press(forDuration: 0.01, thenDragTo: at(0.9, 0.5))
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    snapshot("edge\(which)-back")
+  }
+
   func testAPictureTheAppBringsIsShown() async throws {
     open("How bark heals")
     let picture = page.images["Rings"]

@@ -13,8 +13,6 @@ struct ReaderScreen: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   /// The text is taking long enough to come that the reader may want to go back.
   @State private var isSlow = false
-  /// The unit "Sentence" or "Paragraph" last grew the selection to.
-  @State private var grownTo = SelectionUnit.word
 
   init(rkey: String, library: LibraryModel) {
     self.library = library
@@ -27,9 +25,12 @@ struct ReaderScreen: View {
       .background(Color(.page))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { toolbar }
-      .toolbar(showsNavigation ? .visible : .hidden, for: .navigationBar)
+      .toolbar(
+        showsNavigation || EdgeTrial.which == 2 ? .visible : .hidden, for: .navigationBar
+      )
+      .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsControls)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsNavigation)
       .task { await reader.load() }
       .task {
         try? await Task.sleep(for: .seconds(0.6))
@@ -38,7 +39,6 @@ struct ReaderScreen: View {
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
       .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
-      .onChange(of: reader.isSelecting) { grownTo = .word }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
@@ -47,13 +47,15 @@ struct ReaderScreen: View {
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
   }
 
-  /// Always there for a reader who can't tap the text to ask.
-  private var showsControls: Bool { reader.showsControls || isVoiceOverOn || isSwitchControlOn }
+  /// For a reader who can't tap the text to ask.
+  private var alwaysShowsControls: Bool { isVoiceOverOn || isSwitchControlOn }
+
+  private var showsControls: Bool { reader.showsControls || alwaysShowsControls }
 
   private var showsNavigation: Bool {
     switch reader.text {
     case .loading: isSlow
-    case .ready: showsControls
+    case .ready: showsControls || (isSlow && !reader.isDrawn)
     case .none, .unreachable: true
     }
   }
@@ -63,9 +65,14 @@ struct ReaderScreen: View {
     case .loading: ProgressView().opacity(isSlow ? 1 : 0)
     case .ready:
       // The page has the whole screen and is laid out once: the bars come and go over it.
-      ReaderPage(webView: reader.webView, isPaged: reader.settings.layout == .pages) {
-        bar.padding(.horizontal, 16)
+      ReaderPage(
+        webView: reader.webView, isPaged: reader.settings.layout == .pages,
+        isUnderNavigation: !alwaysShowsControls, showsNavigation: showsNavigation
+      ) {
+        // The strip has one height, so its words have a largest size.
+        bar.padding(.horizontal, 16).dynamicTypeSize(...DynamicTypeSize.xxLarge)
       }
+      .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
       .ignoresSafeArea()
     case .none:
       ContentUnavailableView {
@@ -183,11 +190,10 @@ struct ReaderScreen: View {
       Divider().frame(height: 24)
       Button {
         // Each is grown from what was first selected, so this goes back and forth.
-        let unit: SelectionUnit = grownTo == .sentence ? .paragraph : .sentence
+        let unit: SelectionUnit = reader.selectedUnit == .sentence ? .paragraph : .sentence
         reader.send(.growSelection(unit))
-        grownTo = unit
       } label: {
-        if grownTo == .sentence {
+        if reader.selectedUnit == .sentence {
           barLabel("Paragraph", "text.justifyleft")
         } else {
           barLabel("Sentence", "text.alignleft")
@@ -293,6 +299,18 @@ extension View {
   }
 }
 
+extension View {
+  /// Before iOS 26 the bar's clear unless it knows of something under it, and it doesn't of
+  /// a web view.
+  @ViewBuilder fileprivate func navigationBackground() -> some View {
+    if #available(iOS 26.0, *) {
+      self
+    } else {
+      toolbarBackground(.visible, for: .navigationBar)
+    }
+  }
+}
+
 extension UIColor {
   /// The reader page's own background (`--bg` in mobile/reader/reader.css).
   fileprivate static let page = UIColor {
@@ -336,31 +354,45 @@ private struct NoteEditor: View {
   }
 }
 
+enum EdgeTrial {
+  static let which = UserDefaults.standard.integer(forKey: "edge")
+}
+
 /// The web view and the bar under it, and which swipes on it are the system's.
 private struct ReaderPage<Bar: View>: View {
   let webView: WKWebView
   let isPaged: Bool
+  /// The navigation bar comes and goes over the page. If it's always there, the page is below.
+  let isUnderNavigation: Bool
+  let showsNavigation: Bool
   @ViewBuilder let bar: Bar
   /// What the screen's own shape takes at the bottom, whatever bars the app shows.
   @State private var bottom = 0.0
 
   var body: some View {
-    WebPageView(webView: webView, isPaged: isPaged, bottom: $bottom)
-      .overlay(alignment: .bottom) {
-        bar.frame(height: PageHost.barHeight).padding(.bottom, PageHost.margin(below: bottom))
-      }
+    WebPageView(
+      webView: webView, isPaged: isPaged, isUnderNavigation: isUnderNavigation,
+      showsNavigation: showsNavigation, bottom: $bottom
+    )
+    .overlay(alignment: .bottom) {
+      bar.frame(height: PageHost.barHeight).padding(.bottom, PageHost.margin(below: bottom))
+    }
   }
 }
 
 private struct WebPageView: UIViewControllerRepresentable {
   let webView: WKWebView
   let isPaged: Bool
+  let isUnderNavigation: Bool
+  let showsNavigation: Bool
   @Binding var bottom: Double
 
   func makeUIViewController(context: Context) -> PageHost { PageHost(webView: webView) }
 
   func updateUIViewController(_ host: PageHost, context: Context) {
     host.isPaged = isPaged
+    host.isUnderNavigation = isUnderNavigation
+    host.showsNavigation = showsNavigation
     host.onBottom = { bottom = $0 }
   }
 }
@@ -378,6 +410,8 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
   private var bottom: Double?
   var onBottom: ((Double) -> Void)?
   var isPaged = false { didSet { updateSwipes() } }
+  var isUnderNavigation = true { didSet { view.setNeedsLayout() } }
+  var showsNavigation = false { didSet { updateSwipes() } }
 
   init(webView: WKWebView) {
     self.webView = webView
@@ -399,6 +433,7 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    if EdgeTrial.which == 1 { updateSwipes() }
     // The window's, not the view's, which change as bars come and go: each change would lay
     // out the whole text again.
     guard var insets = view.window?.safeAreaInsets else { return }
@@ -408,6 +443,9 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
       Task { onBottom?(bottom) }
     }
     insets.bottom = Self.margin(below: insets.bottom) + Self.barHeight
+    if !isUnderNavigation, let navigation = navigationController?.navigationBar {
+      insets.top = max(insets.top, navigation.convert(navigation.bounds, to: view).maxY)
+    }
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
   }
@@ -436,6 +474,25 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
     #endif
     // The system turns that one off along with the navigation bar, unless someone else is
     // asked.
+    let pop = navigationController?.interactivePopGestureRecognizer
+    NSLog(
+      "EDGE %d on=%d shows=%d enabled=%d delegate=%@ count=%d", EdgeTrial.which,
+      isOnScreen ? 1 : 0, showsNavigation ? 1 : 0, pop?.isEnabled == true ? 1 : 0,
+      pop?.delegate.map { "\(type(of: $0))" } ?? "nil",
+      navigationController?.viewControllers.count ?? -1)
+    if EdgeTrial.which == 2 {
+      navigationController?.navigationBar.alpha = isOnScreen && !showsNavigation ? 0 : 1
+      return
+    }
+    if EdgeTrial.which == 1, isOnScreen {
+      if pop?.delegate !== self {
+        if edgeSwipe == nil { edgeSwipeDelegate = pop?.delegate }
+        edgeSwipe = pop
+        pop?.delegate = self
+      }
+      pop?.isEnabled = true
+      return
+    }
     if isOnScreen, edgeSwipe == nil {
       edgeSwipe = navigationController?.interactivePopGestureRecognizer
       edgeSwipeDelegate = edgeSwipe?.delegate
@@ -447,6 +504,7 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
   }
 
   func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-    (navigationController?.viewControllers.count ?? 0) > 1
+    NSLog("EDGE should begin")
+    return (navigationController?.viewControllers.count ?? 0) > 1
   }
 }

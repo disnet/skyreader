@@ -109,18 +109,20 @@ final class PictureTests: XCTestCase {
     let icon = "https://www.google.com/s2/favicons?domain=example.com&sz=64"
     let model = try await open()
     await model.sync()
+    web.isOffline = true
     let none = await model.icon(of: .sample("a"))
     XCTAssertNil(none)
-    _ = await model.icon(of: .sample("b"))
-    XCTAssertEqual(web.asked, [icon], "not asked for again")
-
-    web.pictures = [icon: "icon"]
+    XCTAssertEqual(model.artRound, 0)
     await model.sync()
+    XCTAssertEqual(model.artRound, 1, "the rows ask again")
+
+    web.isOffline = false
+    web.pictures = [icon: "icon"]
     async let one = model.icon(of: .sample("a"))
     async let other = model.icon(of: .sample("b"))
     let both = await [one, other]
     XCTAssertEqual(both.map { $0?.data }, [Data("icon".utf8), Data("icon".utf8)])
-    XCTAssertEqual(web.asked, [icon, icon])
+    XCTAssertEqual(web.asked, [icon])
 
     await model.sync()
     web.isOffline = true
@@ -130,6 +132,18 @@ final class PictureTests: XCTestCase {
     uploaded.url = "upload:abc"
     let upload = await model.icon(of: uploaded)
     XCTAssertNil(upload)
+  }
+
+  func testASiteWithNoIconIsAskedOnce() async throws {
+    server.set(.sample("a"), .sample("b"))
+    let model = try await open()
+    await model.sync()
+    _ = await model.icon(of: .sample("a"))
+    await model.sync()
+    let none = await model.icon(of: .sample("b"))
+    XCTAssertNil(none)
+    XCTAssertEqual(web.asked.count, 1)
+    XCTAssertEqual(model.artRound, 0)
   }
 
   func testACoverIsItsOwnPictureOrABooksFirst() async throws {

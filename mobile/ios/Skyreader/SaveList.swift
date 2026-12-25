@@ -28,6 +28,7 @@ struct SaveList<Row: View, Header: View, Nothing: View>: View {
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+        .listRowSeparator(save.id == saves.first?.id ? .hidden : .automatic, edges: .top)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
         .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
         .contextMenu {
