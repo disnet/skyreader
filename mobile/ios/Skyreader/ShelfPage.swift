@@ -9,7 +9,8 @@ struct ShelfPage: View {
 
   var body: some View {
     NavigationStack(path: $opened) {
-      Group {
+      // Not a Group: what follows would start over when the first collection comes.
+      ZStack {
         if model.library.collections.isEmpty {
           CollectionList(id: nil) { opened = [.save($0.rkey)] }
         } else {
@@ -90,6 +91,8 @@ private struct CollectionTile: View {
   let name: String
   let saves: [Save]
   @Environment(LibraryModel.self) private var model
+  /// Goes up when a picture turns out not to be there, for another to take its place.
+  @State private var missed = 0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -110,19 +113,15 @@ private struct CollectionTile: View {
   }
 
   @ViewBuilder private var art: some View {
+    let _ = missed
     let pictured = Array(saves.lazy.filter { model.coverID(of: $0) != nil }.prefix(3))
     if pictured.isEmpty {
       HStack(spacing: 10) {
-        ForEach(oneOfEachSite) { SiteIcon(save: $0).frame(width: 28, height: 28) }
+        ForEach(saves.firstOfEachSite(4)) { SiteIcon(save: $0).frame(width: 28, height: 28) }
       }
     } else {
-      HStack(spacing: 2) { ForEach(pictured) { Cover(save: $0, isPlain: true) } }
+      HStack(spacing: 2) { ForEach(pictured) { Cover(save: $0, isPlain: true) { missed += 1 } } }
     }
-  }
-
-  private var oneOfEachSite: [Save] {
-    var sites: Set<String> = []
-    return Array(saves.lazy.filter { sites.insert($0.domain ?? $0.rkey).inserted }.prefix(4))
   }
 }
 
@@ -137,6 +136,15 @@ struct CollectionScreen: View {
     CollectionList(id: id) { opened = [.collection(id), .save($0.rkey)] }
       .navigationTitle(id.map { model.library.collections[$0]?.name ?? "" } ?? "Everything")
       .navigationBarTitleDisplayMode(.inline)
+      .onChange(of: isGone) { leaveIfGone() }
+      .onAppear { leaveIfGone() }
+  }
+
+  private var isGone: Bool { id.map { model.library.collections[$0] == nil } ?? false }
+
+  /// Deleted on another device. Not out of a save that's being read, but on coming back.
+  private func leaveIfGone() {
+    if isGone, opened.last == .collection(id) { opened = [] }
   }
 }
 

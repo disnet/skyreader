@@ -45,6 +45,18 @@ extension Library {
   }
 }
 
+extension [Save] {
+  /// The first from each site, up to so many sites.
+  public func firstOfEachSite(_ limit: Int) -> [Save] {
+    var sites: Set<String> = []
+    var first: [Save] = []
+    for save in self where first.count < limit {
+      if sites.insert(save.domain ?? save.rkey).inserted { first.append(save) }
+    }
+    return first
+  }
+}
+
 extension Save {
   public enum Kind: Sendable { case article, pdf, book }
 

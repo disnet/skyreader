@@ -23,6 +23,17 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(library.shelfCollections.map(\.id), ["c", "a", "b"])
   }
 
+  func testTheFirstOfEachSite() {
+    let saves = ["x", "x", "y", nil, nil, "z", "w"].enumerated().map { place, domain in
+      var save = Save.sample("\(place)")
+      save.domain = domain
+      return save
+    }
+    XCTAssertEqual(saves.firstOfEachSite(4).map(\.rkey), ["0", "2", "3", "4"])
+    XCTAssertEqual(saves.firstOfEachSite(9).map(\.rkey), ["0", "2", "3", "4", "5", "6"])
+    XCTAssertEqual([].firstOfEachSite(4), [])
+  }
+
   func testMinutesLeft() {
     var save = Save.sample("a")
     XCTAssertNil(save.minutesLeft)
