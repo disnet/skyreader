@@ -193,18 +193,6 @@
   // the product is calm).
   const DELTA_POLL_INTERVAL_MS = 5 * 60 * 1000;
   let deltaPollTimer: ReturnType<typeof setInterval> | null = null;
-  // A pull has the backend check the private highlights space for what another
-  // app (Canvas) changed, but only after it has answered. What it finds is in a
-  // few queued steps later, so a second pull fetches it.
-  const DELTA_FOLLOW_UP_MS = 30 * 1000;
-  let deltaFollowUpTimer: ReturnType<typeof setTimeout> | null = null;
-
-  function scheduleDeltaFollowUp() {
-    if (deltaFollowUpTimer) clearTimeout(deltaFollowUpTimer);
-    deltaFollowUpTimer = setTimeout(() => {
-      if (document.visibilityState === 'visible') void itemLabelsStore.pullDelta();
-    }, DELTA_FOLLOW_UP_MS);
-  }
 
   // Reference to FeedListView or SavedListView component for accessing article elements
   let feedListView = $state<ReturnType<typeof FeedListView> | null>(null);
@@ -542,14 +530,12 @@
         console.log('Data is stale, refreshing...');
         await appManager.refreshFromBackend();
         feedViewStore.clearReadThisSession();
-        scheduleDeltaFollowUp();
       } else {
         // Not stale enough for a full refresh, but coming back to this tab is
         // exactly when someone expects their phone's reading to be here. A
         // delta-only pull is two indexed queries that usually return nothing,
         // so it gets a one-minute gate rather than the full refresh's thirty.
         void itemLabelsStore.pullDelta(DELTA_MIN_INTERVAL_MS);
-        scheduleDeltaFollowUp();
       }
     }
     lastVisibleTime = Date.now();
@@ -600,7 +586,6 @@
     if (auth.isAuthenticated) {
       // Use the new centralized app initialization.
       await appManager.initialize();
-      scheduleDeltaFollowUp();
     }
 
     scrollMarkAsRead.init();
@@ -615,7 +600,6 @@
       if (!auth.isAuthenticated) return;
       if (document.visibilityState !== 'visible') return;
       void itemLabelsStore.pullDelta(DELTA_MIN_INTERVAL_MS);
-      scheduleDeltaFollowUp();
     }, DELTA_POLL_INTERVAL_MS);
   });
 
@@ -718,7 +702,6 @@
     savedSearchStore.setSurfaceActive(false);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     if (deltaPollTimer) clearInterval(deltaPollTimer);
-    if (deltaFollowUpTimer) clearTimeout(deltaFollowUpTimer);
   });
 </script>
 

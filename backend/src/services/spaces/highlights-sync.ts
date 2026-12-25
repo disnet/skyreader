@@ -88,6 +88,8 @@ export const WRITE_DEBOUNCE_SECONDS = 120;
 export const PULL_INTERVAL_MS = 30 * 60_000;
 /** How often a device loading its labels may have the space checked for changes made elsewhere. */
 export const CHECK_INTERVAL_MS = 60_000;
+/** Listing pages (100 notes each) one check reads; a larger space waits for the half-hourly pass. */
+const CHECK_PAGES = 20;
 const CHECK_ENDPOINT = 'spaces-highlights-check';
 
 const STALE_RUN_MS = 15 * 60_000;
@@ -307,15 +309,6 @@ async function spaceChangedSinceLastPass(
   did: string,
   injected?: HighlightsSyncDeps
 ): Promise<boolean> {
-  const deps = injected ?? (await liveDeps(env, did));
-  const { space } = await resolveSpace({ did }, deps.client, HIGHLIGHTS_SPACE);
-  if (!space) return false;
-  const { records, truncated } = await deps.client.listAllRecords({
-    space,
-    repo: did,
-    collection: MARGIN_NOTE_COLLECTION,
-  });
-  if (truncated) return false; // more than a check reads: the half-hourly pass has it
   const seen = await env.DB.prepare(
     `SELECT rkey, seen_note_cid FROM spaces_highlight_state
       WHERE user_did = ? AND seen_note_cid IS NOT NULL`
@@ -323,7 +316,18 @@ async function spaceChangedSinceLastPass(
     .bind(did)
     .all<{ rkey: string; seen_note_cid: string }>();
   const known = new Map(seen.results.map((row) => [row.rkey, row.seen_note_cid]));
-  return records.length !== known.size || records.some((r) => known.get(r.rkey) !== r.cid);
+  if (known.size >= CHECK_PAGES * 100) return false;
+  const deps = injected ?? (await liveDeps(env, did));
+  const { space } = await resolveSpace({ did }, deps.client, HIGHLIGHTS_SPACE);
+  if (!space) return false;
+  const { records, truncated } = await deps.client.listAllRecords(
+    { space, repo: did, collection: MARGIN_NOTE_COLLECTION },
+    CHECK_PAGES
+  );
+  if (truncated) return false;
+  // By key: a listing whose pages overlap names a note twice.
+  const listed = new Map(records.map((r) => [r.rkey, r.cid]));
+  return listed.size !== known.size || [...listed].some(([rkey, cid]) => known.get(rkey) !== cid);
 }
 
 /** Which writes can change highlights: label writes, and the imports that write labels. */
@@ -509,7 +513,11 @@ export async function runHighlightsSync(
       await finish(env, hop, now, null);
       return;
     }
-    const pace = Math.ceil((outcome.points / HIGHLIGHTS_POINTS_PER_HOUR) * 3600);
+    // A hop that got through every key leaves only a look that all is in step, so
+    // there's nothing to pace, and no reason to hold the next pass up for it.
+    const pace = outcome.throughAll
+      ? 0
+      : Math.ceil((outcome.points / HIGHLIGHTS_POINTS_PER_HOUR) * 3600);
     const wait = Math.max(outcome.pauseSeconds ?? 0, pace, 1);
     await schedule(env, hop, now + wait * 1000, now, { succeeded: true });
   } catch (error) {
@@ -800,6 +808,8 @@ async function desiredRecords(
 interface HopOutcome {
   points: number;
   pauseSeconds?: number;
+  /** It got through every key within its budget. */
+  throughAll?: boolean;
   /** Nothing left to do: the pass ends. */
   done?: boolean;
 }
@@ -993,7 +1003,7 @@ async function reconcileHop(
     .bind(hop.did)
     .run();
   // A hop that did nothing found the two sides in step: the pass is over.
-  return { points, done: work === 0 };
+  return { points, throughAll: true, done: work === 0 };
 
   async function reconcileOwned(rkey: string, want: Desired, s: StateRow | undefined) {
     let note = want;

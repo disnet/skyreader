@@ -314,7 +314,30 @@ function createItemLabelsStore() {
    * without each caller keeping its own timestamp. Concurrent calls share the
    * in-flight promise rather than racing two drains against one cursor.
    */
-  async function pullDelta(minIntervalMs = 0): Promise<void> {
+  function pullDelta(minIntervalMs = 0): Promise<void> {
+    scheduleFollowUps();
+    return pullDeltaOnce(minIntervalMs);
+  }
+
+  // A pull has the backend check the reader's private highlights space for what
+  // another app (Canvas) changed, but only after it has answered, and what it
+  // finds comes in a few queued steps later. So every pull is followed by two
+  // more: one to fetch that, and a later one for when the first was itself what
+  // started the check (the pull was skipped as too soon) or the queue was slow.
+  const FOLLOW_UP_MS = [30_000, 90_000];
+  let followUps: ReturnType<typeof setTimeout>[] = [];
+
+  function scheduleFollowUps() {
+    if (typeof document === 'undefined') return;
+    for (const timer of followUps) clearTimeout(timer);
+    followUps = FOLLOW_UP_MS.map((ms) =>
+      setTimeout(() => {
+        if (document.visibilityState === 'visible' && canReachBackend()) void pullDeltaOnce();
+      }, ms)
+    );
+  }
+
+  async function pullDeltaOnce(minIntervalMs = 0): Promise<void> {
     if (!syncStore.isOnline) return;
     if (deltaPullInFlight) return deltaPullInFlight;
     if (minIntervalMs > 0 && Date.now() - lastDeltaPullAt < minIntervalMs) return;

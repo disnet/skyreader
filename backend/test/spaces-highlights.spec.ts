@@ -829,6 +829,34 @@ describe('what asks for a pass', () => {
       expect(space.calls.list).toBe(listed + 1);
     });
 
+    it('finishes a pass that imported highlights without waiting out their sidecars', async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      for (let i = 0; i < 9; i++) {
+        await space.write(NOTE, `3n5j7owzol2${'abcdefghi'[i]}i`, canvasNote(`passage ${i}`));
+      }
+      const end = await pass(deps, start);
+      expect(space.metas.size).toBe(9);
+      expect((await highlightsSyncStatus(env, DID))!.finishedAt).not.toBeNull();
+      expect(end - start).toBeLessThan(10_000);
+    });
+
+    it("leaves a space larger than a check reads to the half hour's pass", async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      await pass(deps, start);
+      const listed = space.calls.list;
+      await env.DB.prepare(
+        `INSERT INTO spaces_highlight_state (user_did, rkey, seen_note_cid)
+         SELECT ?, 'k' || value, 'c' FROM json_each(?)`
+      )
+        .bind(DID, JSON.stringify([...Array(2000).keys()]))
+        .run();
+      await maybePullHighlights(env, reader, start + CHECK_INTERVAL_MS, deps);
+      expect(space.calls.list).toBe(listed);
+      expect(sent).toHaveLength(0);
+    });
+
     it('still starts a pass every half hour, changed or not', async () => {
       const space = fakeSpace();
       const deps = { client: space.client, rateLimit: () => null };
