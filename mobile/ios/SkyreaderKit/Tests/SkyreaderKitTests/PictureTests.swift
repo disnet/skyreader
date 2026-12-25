@@ -163,12 +163,16 @@ final class PictureTests: XCTestCase {
     server.pictures = ["path=im/a&b.png": "cover"]
     let model = try await open()
     await model.sync()
+    XCTAssertFalse(model.mayHaveCover(.sample("d")))
+    XCTAssertTrue(model.mayHaveCover(article) && model.mayHaveCover(plain))
     let first = await model.cover(of: article)
     XCTAssertEqual(first?.data, Data("one".utf8))
     let second = await model.cover(of: book)
     XCTAssertEqual(second?.data, Data("cover".utf8))
     let third = await model.cover(of: plain)
     XCTAssertNil(third)
+    XCTAssertTrue(model.mayHaveCover(book))
+    XCTAssertFalse(model.mayHaveCover(plain), "it has none after all")
   }
 
   func testStoppedByTheConnectionItGoesOnLater() async throws {

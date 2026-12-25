@@ -25,6 +25,9 @@
       case ("/cover.png", _):
         answer = Self.picture(400, 600, .systemIndigo, .systemYellow)
         type = "image/png"
+      case ("/walk.png", _):
+        answer = Self.picture(1200, 630, .systemGreen, .systemMint)
+        type = "image/png"
       default: throw URLError(.notConnectedToInternet)
       }
       let response = HTTPURLResponse(
@@ -86,6 +89,7 @@
            "readings": [], "highlights": [], "collections": ["3kshelfaaaaaa"]},
           {"rkey": "3ksaveddddddd", "url": "https://example.org/notebook", "contentType": "article",
            "title": "A notebook fit for a walk", "domain": "example.org", "wordCount": 3600,
+           "image": "https://example.org/walk.png",
            "description": "I made one that opens to today and forgets nothing. It took a weekend, and I have carried it since.",
            "savedAt": "2026-11-30T10:00:00.000Z", "shelved": false, "archivedAt": null, "tags": [],
            "readings": [], "highlights": [], "collections": [],

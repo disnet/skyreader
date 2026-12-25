@@ -93,7 +93,7 @@ private struct QueuePage: View {
       SaveList(
         saves: showsArchive ? model.library.archive : model.library.inbox, opened: $opened
       ) {
-        SaveRow(save: $0)
+        SaveCard(save: $0, saysShelved: true)
       } header: {
       } nothing: {
         if showsArchive {
@@ -146,7 +146,7 @@ private struct ShelfPage: View {
       SaveList(
         saves: collection.map(model.library.saves(in:)) ?? model.library.shelf, opened: $opened
       ) {
-        ShelfRow(save: $0)
+        SaveCard(save: $0, saysArchived: true)
       } header: {
         if !model.library.collections.isEmpty { collections }
       } nothing: {
@@ -166,11 +166,11 @@ private struct ShelfPage: View {
         chip("Everything", nil)
         ForEach(model.library.orderedCollections) { chip($0.name, $0.id) }
       }
-      .padding(.horizontal, 20)
     }
     .scrollIndicators(.hidden)
-    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
-    .listRowSeparator(.hidden)
+    .scrollClipDisabled()
+    .listRowInsets(EdgeInsets())
+    .listRowBackground(Color.clear)
   }
 
   private func chip(_ name: String, _ id: String?) -> some View {
@@ -200,7 +200,7 @@ private struct SearchPage: View {
   var body: some View {
     NavigationStack(path: $opened) {
       SaveList(saves: model.library.search(text), opened: $opened) {
-        SaveRow(save: $0, showsWhere: true)
+        SaveCard(save: $0, saysArchived: true, saysShelved: true)
       } header: {
       } nothing: {
         if text.allSatisfy(\.isWhitespace) {

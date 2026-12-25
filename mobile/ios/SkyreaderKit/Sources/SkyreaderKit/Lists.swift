@@ -69,13 +69,6 @@ extension Save {
     return words.isEmpty ? nil : words.joined(separator: " ")
   }
 
-  /// What it says of itself, unless that's only its title again.
-  public var excerpt: String? {
-    guard let text = plainDescription else { return nil }
-    func letters(_ text: String) -> String { text.lowercased().filter(\.isAlphanumeric) }
-    return letters(text) == letters(displayTitle) ? nil : text
-  }
-
   /// At 200 words a minute.
   public var minutes: Int? {
     guard let wordCount, wordCount > 0 else { return nil }
@@ -98,10 +91,6 @@ extension Save {
   var lastReadAt: Milliseconds {
     max(progress?.lastReadAt ?? 0, pdfPlace?["lastReadAt"]?.number ?? 0)
   }
-}
-
-extension Character {
-  fileprivate var isAlphanumeric: Bool { isLetter || isNumber }
 }
 
 extension String {

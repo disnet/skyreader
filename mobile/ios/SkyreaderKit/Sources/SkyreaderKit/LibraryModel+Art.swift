@@ -22,17 +22,22 @@ extension LibraryModel {
     }
   }
 
+  /// Whether there's a cover to leave room for: one it names, or a book's own, until it turns
+  /// out that it can't be had.
+  public func mayHaveCover(_ save: Save) -> Bool {
+    coverKey(of: save).map { !missingArt.contains($0) } ?? false
+  }
+
+  private func coverKey(of save: Save) -> String? {
+    if let url = save.imageURL { return save.rkey + " " + url.absoluteString }
+    return save.kind == .book ? save.rkey : nil
+  }
+
   /// Its own picture, or a book's cover.
   public func cover(of save: Save) async -> Picture? {
-    if let image = save.image, let url = URL(string: image),
-      ["http", "https"].contains(url.scheme?.lowercased())
-    {
-      return await art(save.rkey + " " + image) {
-        try await self.keptOrFetched(.web(url), in: save.rkey)
-      }
-    }
-    guard save.kind == .book else { return nil }
-    return await art(save.rkey) { [store] in
+    guard let key = coverKey(of: save) else { return nil }
+    return await art(key) { [store] in
+      if let url = save.imageURL { return try await self.keptOrFetched(.web(url), in: save.rkey) }
       // On a new phone the list is there before the texts are.
       if self.textVersions[save.rkey] == nil, await self.text(of: save) == .unreachable {
         throw URLError(.notConnectedToInternet)
@@ -63,6 +68,14 @@ extension LibraryModel {
     let picture = await task.value
     fetchingArt[key] = nil
     return picture
+  }
+}
+
+extension Save {
+  fileprivate var imageURL: URL? {
+    image.flatMap(URL.init).flatMap {
+      ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil
+    }
   }
 }
 

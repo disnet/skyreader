@@ -3,17 +3,15 @@ import XCTest
 @testable import SkyreaderKit
 
 final class ListsTests: XCTestCase {
-  func testAnExcerptIsNotTheTitleAgain() {
-    var save = Save.sample("a", title: "Salt &amp; light")
-    XCTAssertNil(save.excerpt)
+  func testADescriptionIsSearchedWithoutItsMarkup() {
+    var save = Save.sample("a")
+    XCTAssertNil(save.plainDescription)
     save.description = " "
-    XCTAssertNil(save.excerpt)
-    save.description = "salt & Light."
-    XCTAssertNil(save.excerpt)
+    XCTAssertNil(save.plainDescription)
     save.description = "<p>5 < 6, <a href=\"/x\">she</a> said</p>"
-    XCTAssertEqual(save.excerpt, "5 < 6, she said")
+    XCTAssertEqual(save.plainDescription, "5 < 6, she said")
     save.description = "On the &quot;sea&quot;,\n  and lamps"
-    XCTAssertEqual(save.excerpt, "On the \"sea\", and lamps")
+    XCTAssertEqual(save.plainDescription, "On the \"sea\", and lamps")
   }
 
   func testMinutesLeft() {

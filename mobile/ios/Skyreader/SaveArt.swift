@@ -28,30 +28,30 @@ struct SiteIcon: View {
   }
 }
 
-/// A save on the Shelf: its own picture, or its title set as a plain cover.
+/// A save's picture, or a book's cover. Takes no room when there's none.
 struct Cover: View {
   let save: Save
   @Environment(LibraryModel.self) private var model
+  /// The one that turned out not to be there.
+  @State private var missing: String?
 
   var body: some View {
-    Thumbnail(key: "cover \(save.rkey) \(save.image ?? "")", pixels: 480) {
-      await model.cover(of: save)
-    } otherwise: {
-      Text(save.displayTitle)
-        .font(.system(size: 10.5, design: .serif)).foregroundStyle(.white)
-        .lineLimit(5).multilineTextAlignment(.leading)
-        .padding(6).padding(.leading, 2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .background(Color.cover(for: save.rkey))
-        .overlay(alignment: .leading) { Color.white.opacity(0.14).frame(width: 3) }
+    if missing != key, model.mayHaveCover(save) {
+      Thumbnail(key: key, pixels: 480) {
+        await model.cover(of: save)
+      } otherwise: {
+        Color(.tertiarySystemFill)
+      } onNothing: { isBroken in
+        // With no connection it may still come.
+        if isBroken || !model.mayHaveCover(save) { missing = key }
+      }
+      .frame(width: save.kind == .book ? 52 : 76, height: 76)
+      .clipShape(.rect(cornerRadius: save.kind == .book ? 6 : 14))
+      .accessibilityHidden(true)
     }
-    .frame(width: 62, height: 88)
-    .clipShape(.rect(cornerRadius: 5))
-    .overlay {
-      RoundedRectangle(cornerRadius: 5).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5)
-    }
-    .accessibilityHidden(true)
   }
+
+  private var key: String { "cover \(save.rkey) \(save.image ?? "")" }
 }
 
 extension Color {
@@ -74,6 +74,8 @@ private struct Thumbnail<Otherwise: View>: View {
   let pixels: Int
   let load: () async -> Picture?
   @ViewBuilder let otherwise: Otherwise
+  /// Told when none came, and whether that's because what came can't be drawn.
+  var onNothing: (_ isBroken: Bool) -> Void = { _ in }
   @Environment(LibraryModel.self) private var model
   @State private var loaded: (key: String, image: UIImage)?
 
@@ -90,9 +92,13 @@ private struct Thumbnail<Otherwise: View>: View {
         loaded = (key, image)
         return
       }
-      guard loaded?.key != key, let picture = await load(),
-        let image = await Thumbnails.make(from: picture.data, pixels: pixels)
-      else { return }
+      guard loaded?.key != key else { return }
+      let picture = await load()
+      guard let picture, let image = await Thumbnails.make(from: picture.data, pixels: pixels)
+      else {
+        if !Task.isCancelled { onNothing(picture != nil) }
+        return
+      }
       Thumbnails.keep(image, key)
       loaded = (key, image)
     }
