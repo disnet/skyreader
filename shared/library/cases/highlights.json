@@ -298,5 +298,47 @@
         }
       ]
     }
+  },
+  {
+    "name": "an edit to one that never got here adds it",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "a",
+          "selector": {
+            "exact": "a"
+          },
+          "createdAt": 1000,
+          "note": "n"
+        },
+        "fields": ["note"]
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": [
+            {
+              "id": "a",
+              "selector": {
+                "exact": "a"
+              },
+              "createdAt": 1000,
+              "note": "n"
+            }
+          ]
+        }
+      ]
+    }
   }
 ]

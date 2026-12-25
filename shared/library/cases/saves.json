@@ -138,5 +138,36 @@
     "after": {
       "gone": ["3ksaveaaaaaaa"]
     }
+  },
+  {
+    "name": "the last edit to arrive wins, whatever its time",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "title": "Old"
+      }
+    ],
+    "actions": [
+      {
+        "type": "edit",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "title": "Later"
+      },
+      {
+        "type": "edit",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "title": "Earlier"
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "title": "Earlier"
+        }
+      ]
+    }
   }
 ]

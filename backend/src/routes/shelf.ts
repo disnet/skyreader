@@ -201,15 +201,18 @@ function scheduleReconcile(env: Env, session: Session, ctx: ExecutionContext, id
   );
 }
 
-/** A local change to these collections: owe their links a reconcile, and start it. */
+/**
+ * A local change to these collections: owe their links a reconcile, and start it.
+ * Without `ctx` it's only owed: the caller has more to change, and does this at the end.
+ */
 export async function linkedChanged(
   env: Env,
   session: Session,
-  ctx: ExecutionContext,
+  ctx: ExecutionContext | null,
   ids: string[]
 ): Promise<void> {
   const linked = await markShelfLinkDirty(env, session.did, ids);
-  scheduleReconcile(env, session, ctx, linked);
+  if (ctx) scheduleReconcile(env, session, ctx, linked);
 }
 
 // POST /api/shelf/collections — create. Idempotent on the client-minted id, so
@@ -335,15 +338,15 @@ function parseRkeys(body: Record<string, unknown>): string[] | null {
   return [...new Set(raw as string[])];
 }
 
-// POST /api/shelf/collections/:id/items {rkey} | {rkeys} — add saves to the end,
+// POST /api/shelf/collections/:id/items {rkey} | {rkeys}, addedAt? (ms) — add saves to the end,
 // in the order given. Idempotent: a member that's already there keeps its place.
 // All or nothing at the cap: a bulk add that wouldn't fit adds none, so the
 // reader isn't left guessing which half of a selection landed.
-async function addItem(
+export async function addItem(
   request: Request,
   env: Env,
   session: Session,
-  ctx: ExecutionContext,
+  ctx: ExecutionContext | null,
   id: string
 ): Promise<Response> {
   const did = session.did;
@@ -380,6 +383,9 @@ async function addItem(
   }
 
   const now = Math.floor(Date.now() / 1000);
+  // When the reader did it, for an app that was offline then.
+  const addedAt =
+    typeof body.addedAt === 'number' ? Math.min(Math.floor(body.addedAt / 1000), now) : now;
   // One INSERT for the lot: D1 caps bound parameters at 100 per statement and
   // statements at 1,000 per invocation, so the rkeys ride as one JSON array and
   // json_each's index gives each its position. The cap and the next position
@@ -402,7 +408,7 @@ async function addItem(
                   WHERE user_did = ?1 AND collection_id = ?2)) <= ?5
        ON CONFLICT(user_did, collection_id, saved_rkey) DO NOTHING
        RETURNING saved_rkey`
-    ).bind(did, id, now, JSON.stringify(fresh), MAX_ITEMS_PER_COLLECTION),
+    ).bind(did, id, addedAt, JSON.stringify(fresh), MAX_ITEMS_PER_COLLECTION),
     env.DB.prepare(
       'UPDATE shelf_collections SET updated_at = ? WHERE user_did = ? AND id = ?'
     ).bind(now, did, id),

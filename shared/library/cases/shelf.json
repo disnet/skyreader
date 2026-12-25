@@ -137,5 +137,113 @@
         }
       ]
     }
+  },
+  {
+    "name": "put on late does not undo taken off later",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      },
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken off, then filed: it is there again",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      },
+      {
+        "type": "collect",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": true,
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken off late, it stays where it was filed since",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "collect",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      },
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": true,
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
   }
 ]

@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LibrarySave } from '../src/services/library-sync';
 import { setUp, seedLibrary, type Library } from './library-helpers';
@@ -31,17 +32,36 @@ for (const [path, cases] of Object.entries(files)) {
         await seedLibrary(app.did, { saves, collections });
         const sent = actions.map((action, i) => ({ id: `a${i}`, ...action }));
         const answer = actions.map((_, i) => !refused.includes(i));
-        // Twice over: the second time as if the first answer never got here.
-        for (let i = 0; i < 2; i++) {
+        // Again as if the first answer never got here, then as if none had been noted as done.
+        for (const round of ['sent', 'sent again', 'applied again']) {
+          if (round === 'applied again') {
+            await env.DB.prepare('DELETE FROM library_actions WHERE user_did = ?')
+              .bind(app.did)
+              .run();
+          }
           const { status, body } = await app.send(sent);
           expect(status).toBe(200);
           expect(body.results.map((r: { ok: boolean }) => r.ok)).toEqual(answer);
           const page = await app.library();
+          const matches = (actual: object | undefined, wanted: object) => {
+            expect(actual).toBeDefined();
+            for (const [field, value] of Object.entries(wanted)) {
+              expect((actual as Record<string, unknown>)[field], `${round}: ${field}`).toEqual(
+                value
+              );
+            }
+          };
           for (const save of after.saves ?? []) {
-            expect(page.saves.find((s) => s.rkey === save.rkey)).toMatchObject(save);
+            matches(
+              page.saves.find((s) => s.rkey === save.rkey),
+              save
+            );
           }
           for (const collection of after.collections ?? []) {
-            expect(page.collections.find((c) => c.id === collection.id)).toMatchObject(collection);
+            matches(
+              page.collections.find((c) => c.id === collection.id),
+              collection
+            );
           }
           const there = [...page.saves.map((s) => s.rkey), ...page.collections.map((c) => c.id)];
           for (const key of after.gone ?? []) expect(there).not.toContain(key);

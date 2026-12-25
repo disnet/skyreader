@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as jobs from '../src/services/jobs';
+import * as link from '../src/services/shelf-link';
 import { label, save, setUp } from './library-helpers';
 
 // What the shared cases can't say: which names a label goes under, ids and clocks.
@@ -74,6 +76,109 @@ describe('the names a save goes by', () => {
   });
 });
 
+describe('saves that share a name', () => {
+  // A link post: its guid is the page it was posted on, which is saved too.
+  const B = '3ksavebbbbbbb';
+  const PAGE = 'https://news.example/item?id=1';
+
+  it('keeps each one’s tags and highlights its own', async () => {
+    await save(app.did, A, { item_guid: PAGE });
+    await save(app.did, B, { url: PAGE, url_normalized: PAGE });
+    await label(app.did, PAGE, 'highlights', { highlights: [{ id: 'mine' }] });
+    await label(app.did, PAGE, 'tagged', { tags: ['mine'] });
+    await app.send([
+      act('highlight', { save: B, highlightId: 'new', highlight: { id: 'new' } }),
+      act('tag', { save: B, tag: 'mine', on: false }),
+    ]);
+    const { saves } = await app.library();
+    expect(saves.find((s) => s.rkey === A)).toMatchObject({
+      tags: ['mine'],
+      highlights: [{ id: 'mine' }],
+    });
+    expect(saves.find((s) => s.rkey === B)).toMatchObject({
+      tags: [],
+      highlights: [{ id: 'new' }],
+    });
+  });
+});
+
+describe('a save given a new rkey', () => {
+  it('still takes what was done to it under an older one', async () => {
+    const rekey = (from: string, to: string) =>
+      env.DB.prepare('UPDATE saved_articles SET rkey = ? WHERE user_did = ? AND rkey = ?')
+        .bind(to, app.did, from)
+        .run();
+    await save(app.did, A);
+    await rekey(A, '3ksavecccccc1');
+    await rekey('3ksavecccccc1', '3ksavecccccc2');
+    const { body } = await app.send([
+      act('tag', { tag: 't', on: true }),
+      act('highlight', { highlightId: 'h', highlight: { id: 'h' } }),
+    ]);
+    expect(body.results).toEqual([{ ok: true }, { ok: true }]);
+    expect(await only()).toMatchObject({
+      rkey: '3ksavecccccc2',
+      tags: ['t'],
+      highlights: [{ id: 'h' }],
+    });
+  });
+});
+
+describe('when something goes wrong', () => {
+  beforeEach(() => save(app.did, A));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('adds up tags sent at the same moment', async () => {
+    const tags = ['a', 'b', 'c', 'd'];
+    const answers = await Promise.all(tags.map((tag) => app.send([act('tag', { tag, on: true })])));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200]);
+    expect((await only()).tags.sort()).toEqual(tags);
+  });
+
+  it('doesn’t do again what it did before it failed', async () => {
+    const actions = [
+      act('edit', { title: 'Phone' }),
+      act('tag', { tag: 't', on: true }),
+      act('delete', { save: A }),
+    ];
+    const failing = vi.spyOn(jobs, 'enqueueJobs').mockRejectedValue(new Error('down'));
+    expect((await app.send(actions)).status).toBe(500);
+    failing.mockRestore();
+    await app.call('PATCH', `/api/saved/${A}`, { title: 'Web' });
+    await app.call('DELETE', '/api/labels', { itemKey: A, label: 'tagged' });
+    expect((await app.send(actions.slice(0, 2))).body.results).toEqual([
+      { ok: true },
+      { ok: true },
+    ]);
+    expect(await only()).toMatchObject({ title: 'Web', tags: [] });
+  });
+
+  it('turns down a highlight too big to keep', async () => {
+    const highlight = { id: 'h', selector: { exact: 'x'.repeat(100_000) } };
+    const { body } = await app.send([
+      act('highlight', { highlightId: 'h', highlight }),
+      act('archive', { archived: true }),
+    ]);
+    expect(body.results.map((r: { ok: boolean }) => r.ok)).toEqual([false, true]);
+  });
+
+  it('reconciles a linked collection once for all that was filed in it', async () => {
+    const spy = vi.spyOn(link, 'reconcileShelfLink').mockResolvedValue({} as never);
+    const C = '3kshelfaaaaaa';
+    await env.DB.prepare(
+      `INSERT INTO shelf_collections (user_did, id, name, position, created_at, updated_at, link_provider, link_uri)
+       VALUES (?, ?, 'c', 0, 1, 1, 'semble', 'at://did:plc:x/network.cosmik.collection/c')`
+    )
+      .bind(app.did, C)
+      .run();
+    const rkeys = ['3ksavebbbbbb1', '3ksavebbbbbb2', '3ksavebbbbbb3'];
+    for (const rkey of rkeys) await save(app.did, rkey);
+    await app.send(rkeys.map((rkey) => act('collect', { save: rkey, collection: C, on: true })));
+    expect((await app.library()).collections[0].saves).toEqual(rkeys);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('sending', () => {
   beforeEach(() => save(app.did, A));
 
@@ -89,8 +194,11 @@ describe('sending', () => {
     const now = Date.now();
     const fast = 3 * 3_600_000;
     await app.send([act('archive', { archived: true, at: now + fast - 60_000 })], now + fast);
-    const { archivedAt } = await only();
+    const startedAt = now + fast - 60_000;
+    await app.send([act('reading', { at: startedAt, startedAt })], now + fast);
+    const { archivedAt, readings } = await only();
     expect(Math.abs(archivedAt! - (now - 60_000))).toBeLessThan(5000);
+    expect(Math.abs(readings[0] - (now - 60_000))).toBeLessThan(5000);
   });
 
   it('turns down only what it can’t do', async () => {
@@ -120,6 +228,8 @@ describe('sending', () => {
       Array.from({ length: 50 }, () => act('archive', { archived: true }))
     );
     expect(body.results).toHaveLength(50);
+    const signedOut = await app.call('POST', '/api/library/actions', { actions: [] }, 'nobody');
+    expect(signedOut.status).toBe(401);
   });
 
   it('leaves another reader’s library alone', async () => {

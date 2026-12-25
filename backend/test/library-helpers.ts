@@ -32,11 +32,11 @@ export async function setUp() {
     did,
     Date.now() + 86_400_000
   );
-  const call = async (method: string, path: string, body?: unknown) => {
+  const call = async (method: string, path: string, body?: unknown, as = session) => {
     const ctx = createExecutionContext();
     const request = new Request<unknown, IncomingRequestCfProperties>(`https://api.test${path}`, {
       method,
-      headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${as}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const response = await worker.fetch(request, env, ctx);

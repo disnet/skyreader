@@ -139,5 +139,35 @@
         }
       ]
     }
+  },
+  {
+    "name": "an older one arriving late does not undo a later",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      },
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": null
+        }
+      ]
+    }
   }
 ]

@@ -415,6 +415,8 @@ Key tables:
   `services/library-sync.ts`
 - `library_actions` - Ids of the actions apps have sent that are done, so one sent again does
   nothing; kept 90 days
+- `saved_rekeys` - Old rkeys of saves given a new one, and what each goes by now. Kept by a trigger
+  (migration 0145), for actions an app queued under the old one
 - `saved_trash` - Saves another app deleted from the reader's private space (the space pull's
   settle phase), each row whole as JSON with its collection places, kept 30 days for the reader to
   put back (`GET /api/saved/trash`, `POST /api/saved/trash/restore`); the hourly cron then deletes

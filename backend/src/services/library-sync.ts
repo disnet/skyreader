@@ -251,18 +251,29 @@ export type SaveRow = JoinedRow & {
   original_url: string | null;
 };
 
-/** Every name a save may be labelled under. */
-export const namesOf = (row: SaveRow, view: SavedArticleView): string[] =>
-  [
+/** Labels also found by the save's address, as the web app does (utils/savedPile.ts). */
+const BY_ADDRESS = new Set(['archived', 'kept', 'resurface']);
+
+/**
+ * Every name a save may be labelled under. Its address names less than the rest: that can
+ * be another save's guid (a link post is known by its comments page), whose tags and
+ * highlights aren't this one's.
+ */
+export function namesOf(row: SaveRow, view: SavedArticleView) {
+  const real = (names: (string | null)[]) => [
+    ...new Set(names.filter((name): name is string => !!name)),
+  ];
+  const own = real([
     row.item_guid,
     row.record_uri,
-    row.url,
-    row.url_normalized,
     row.rkey,
     `saved:${row.rkey}`,
     row.external_item_uri,
     view.itemGuid,
-  ].filter((name): name is string => !!name);
+  ]);
+  const all = real([...own, row.url, row.url_normalized]);
+  return { all, for: (label: string) => (BY_ADDRESS.has(label) ? all : own) };
+}
 
 interface Label {
   item_key: string;
@@ -307,7 +318,7 @@ async function loadSaves(
   ]);
   const saves = (saveRows.results as SaveRow[]).map((row) => {
     const view = rowToView(row);
-    return { row, view, names: new Set(namesOf(row, view)) };
+    return { row, view, names: namesOf(row, view) };
   });
 
   const labels = new Map<string, Label[]>();
@@ -318,7 +329,7 @@ async function loadSaves(
   )
     .bind(
       did,
-      JSON.stringify([...new Set(saves.flatMap((s) => [...s.names]))]),
+      JSON.stringify([...new Set(saves.flatMap((s) => s.names.all))]),
       JSON.stringify(SAVE_LABELS)
     )
     .all<{
@@ -347,7 +358,9 @@ async function loadSaves(
   }
 
   return saves.map(({ row, view: { content: _content, ...details }, names }) => {
-    const mine = [...names].flatMap((name) => labels.get(name) ?? []);
+    const mine = names.all.flatMap((name) =>
+      (labels.get(name) ?? []).filter((l) => names.for(l.label).includes(name))
+    );
     const inCollections = collections.get(row.rkey) ?? [];
     const state = readState(mine);
     return {

@@ -175,5 +175,70 @@
         }
       ]
     }
+  },
+  {
+    "name": "64 characters at most, counted as UTF-16",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "on": true
+      },
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+        }
+      ]
+    },
+    "refused": [0]
+  },
+  {
+    "name": "the last to arrive wins for one tag, whatever its time",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "a",
+        "on": true
+      },
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "a",
+        "on": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": []
+        }
+      ]
+    }
   }
 ]

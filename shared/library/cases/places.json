@@ -122,7 +122,9 @@
         }
       }
     ],
-    "refused": [0],
+    "refused": [
+      0
+    ],
     "after": {
       "saves": [
         {
@@ -137,19 +139,21 @@
     "saves": [
       {
         "rkey": "3ksaveaaaaaaa",
-        "readings": [3456001000]
+        "readings": [
+          3456001000
+        ]
       }
     ],
     "actions": [
       {
         "type": "reading",
-        "at": 6912000000,
+        "at": 6998400000,
         "save": "3ksaveaaaaaaa",
         "startedAt": 6912001000
       },
       {
         "type": "reading",
-        "at": 6912000000,
+        "at": 6998400000,
         "save": "3ksaveaaaaaaa",
         "startedAt": 1000
       }
@@ -158,17 +162,23 @@
       "saves": [
         {
           "rkey": "3ksaveaaaaaaa",
-          "readings": [1000, 3456001000, 6912001000]
+          "readings": [
+            1000,
+            3456001000,
+            6912001000
+          ]
         }
       ]
     }
   },
   {
-    "name": "two weeks or less apart is one reading",
+    "name": "opened again within two weeks is the same reading",
     "saves": [
       {
         "rkey": "3ksaveaaaaaaa",
-        "readings": [1000]
+        "readings": [
+          1000
+        ]
       }
     ],
     "actions": [
@@ -183,7 +193,9 @@
       "saves": [
         {
           "rkey": "3ksaveaaaaaaa",
-          "readings": [1000]
+          "readings": [
+            1000
+          ]
         }
       ]
     }
@@ -236,5 +248,101 @@
         }
       ]
     }
+  },
+  {
+    "name": "exactly two weeks later is a new one",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "readings": [
+          1000
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "reading",
+        "at": 1209601000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 1209601000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "readings": [
+            1000,
+            1209601000
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "the earlier start of one reading is kept",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "readings": [
+          1728001000
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "reading",
+        "at": 2592000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 864001000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "readings": [
+            864001000
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "turns down a place before the start",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "progress": {
+          "paragraphIndex": 9,
+          "totalParagraphs": 20,
+          "lastReadAt": 4000
+        }
+      }
+    ],
+    "actions": [
+      {
+        "type": "progress",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "paragraphIndex": -1,
+        "totalParagraphs": 20
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "progress": {
+            "paragraphIndex": 9,
+            "totalParagraphs": 20,
+            "lastReadAt": 4000
+          }
+        }
+      ]
+    },
+    "refused": [
+      0
+    ]
   }
 ]
