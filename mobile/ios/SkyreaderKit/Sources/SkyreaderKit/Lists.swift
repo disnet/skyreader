@@ -106,6 +106,13 @@ extension Save {
     minutes.map { max(1, Int((Double($0) * (1 - (fractionRead ?? 0))).rounded())) }
   }
 
+  /// Such as "10m", "1h 30m" or "2h".
+  public static func duration(minutes: Int) -> String {
+    let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+    if hours == 0 { return "\(rest)m" }
+    return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
+  }
+
   var lastReadAt: Milliseconds {
     max(progress?.lastReadAt ?? 0, pdfPlace?["lastReadAt"]?.number ?? 0)
   }

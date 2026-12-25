@@ -132,12 +132,14 @@ struct SaveCard: View {
           SiteIcon(save: save).frame(width: iconSize, height: iconSize)
           if typeSize.isAccessibilitySize {
             Text([source, time].compactMap { $0 }.joined(separator: " · ")).lineLimit(2)
+              .accessibilityLabel([source, spokenTime].compactMap { $0 }.joined(separator: ", "))
           } else {
             // A long name is cut short before the time is.
             HStack(spacing: 0) {
               if let source { Text(source).lineLimit(1) }
               if let time {
                 Text(source == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
+                  .accessibilityLabel(spokenTime ?? time)
               }
             }
           }
@@ -162,10 +164,20 @@ struct SaveCard: View {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
-  private var time: String? {
+  private var time: String? { time(Save.duration) }
+
+  /// "10m" would be read out as metres.
+  private var spokenTime: String? {
+    time {
+      Duration.seconds($0 * 60)
+        .formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
+  }
+
+  private func time(_ words: (Int) -> String) -> String? {
     save.fractionUnderWay == nil
-      ? save.minutes.map { "\($0) min" }
-      : save.minutesLeft.map { "\($0) min left" } ?? save.percentRead
+      ? save.minutes.map(words)
+      : save.minutesLeft.map { words($0) + " left" } ?? save.percentRead
   }
 }
 

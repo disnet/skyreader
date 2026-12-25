@@ -45,6 +45,11 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(save.minutesLeft, 1)
   }
 
+  func testLongTimesAreInHours() {
+    XCTAssertEqual(
+      [1, 59, 60, 90, 198].map(Save.duration), ["1m", "59m", "1h", "1h 30m", "3h 18m"])
+  }
+
   func testSearchFindsEveryWordWhereverItIs() {
     var one = Save.sample("one", title: "The Café at Night", savedAt: "2026-01-02")
     one.author = "Ana Pérez"
