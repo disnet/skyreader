@@ -212,7 +212,7 @@ export async function runJobs(batch: MessageBatch<Job>, env: Env): Promise<void>
   );
   for (const message of batch.messages) {
     try {
-      await runJob(env, message.body, documents);
+      await runJob(env, message.body, documents, message.attempts >= MAX_ATTEMPTS);
       message.ack();
     } catch (error) {
       if (message.attempts >= MAX_ATTEMPTS) {
@@ -234,7 +234,8 @@ export async function runJobs(batch: MessageBatch<Job>, env: Env): Promise<void>
 export async function runJob(
   env: Env,
   job: Job,
-  documents: DocumentApplyContext = createDocumentApplyContext()
+  documents: DocumentApplyContext = createDocumentApplyContext(),
+  lastAttempt = false
 ): Promise<void> {
   switch (job.type) {
     case 'saved.cleanup':
@@ -252,7 +253,7 @@ export async function runJob(
     case 'spaces.snapshots':
       return runSnapshotSync(env, job);
     case 'atmosphere.graphScan':
-      return scanGraphFollows(env, job.did);
+      return scanGraphFollows(env, job.did, lastAttempt);
     case 'subscriptions.skipBacklog':
       return skipBacklogPage(env, job);
     case 'watch.check':
