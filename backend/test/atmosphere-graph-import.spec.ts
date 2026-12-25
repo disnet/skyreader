@@ -7,6 +7,7 @@ import {
   scanGraphFollows,
 } from '../src/services/atmosphere-graph-import';
 import { subscriptionRkey } from '../src/services/atmosphere-subscription';
+import { MAX_ATTEMPTS, runJobs, type Job } from '../src/services/jobs';
 import type { Env } from '../src/types';
 
 const READER = 'did:plc:graphreader';
@@ -232,28 +233,55 @@ describe('importing standard.site follows made elsewhere', () => {
     expect((await subs()).map((s) => s.feed_url)).toEqual([PUB2]);
   });
 
-  it.each([
-    ['answers with an error', () => new Response('', { status: 400 })],
-    [
-      'hangs until the timeout',
-      () => {
-        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-      },
-    ],
-    ['answers with something other than JSON', () => new Response('<html></html>')],
-  ])('tries a PDS that %s again in a day, not every half hour', async (_, answer) => {
+  /** Runs the reader's scan job as its nth delivery, with `listRecords` answered by `answer`. */
+  async function deliver(attempts: number, answer?: () => Response) {
     const network = vi.mocked(globalThis.fetch).getMockImplementation()!;
     vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
-      String(input).includes('listRecords') ? answer() : network(input, init)
+      answer && String(input).includes('listRecords') ? answer() : network(input, init)
     );
-    await scanGraphFollows(env, READER);
-    const scan = await env.DB.prepare(
-      'SELECT scanned_at, queued_at FROM atmosphere_graph_scans'
-    ).first<{ scanned_at: number; queued_at: number | null }>();
+    const message = {
+      body: { type: 'atmosphere.graphScan', did: READER } satisfies Job,
+      attempts,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    };
+    await runJobs({ messages: [message] } as unknown as MessageBatch<Job>, env);
+    vi.mocked(globalThis.fetch).mockImplementation(network);
+    return message;
+  }
+  const scanRow = () =>
+    env.DB.prepare('SELECT scanned_at, queued_at FROM atmosphere_graph_scans').first<{
+      scanned_at: number;
+      queued_at: number | null;
+    }>();
+  const timeOut = () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  };
+
+  it.each([
+    ['answers with an error', 1, () => new Response('', { status: 400 })],
+    ['hangs through every try', MAX_ATTEMPTS, timeOut],
+    ['never answers with a listing', MAX_ATTEMPTS, () => new Response('null')],
+  ])('tries a PDS that %s again in a day, not every half hour', async (_, attempts, answer) => {
+    const message = await deliver(attempts, answer);
+    expect(message.ack).toHaveBeenCalled();
+    const scan = await scanRow();
     const sixDaysAgo = Math.floor(Date.now() / 1000) - 6 * 24 * 60 * 60;
     expect(scan?.scanned_at).toBeLessThanOrEqual(sixDaysAgo);
     expect(scan?.scanned_at).toBeGreaterThan(sixDaysAgo - 2 * 24 * 60 * 60);
     expect(scan?.queued_at).toBeNull();
+  });
+
+  it('retries a PDS that timed out once within the queue, so a new follow is not held up', async () => {
+    graph = [{ rkey: 'new', publication: PUB }];
+    const first = await deliver(1, timeOut);
+    expect(first.retry).toHaveBeenCalled();
+    expect(first.ack).not.toHaveBeenCalled();
+    expect(await scanRow()).toBeNull();
+
+    const second = await deliver(2);
+    expect(second.ack).toHaveBeenCalled();
+    expect((await subs()).map((s) => s.feed_url)).toEqual([PUB]);
   });
 
   it('does not scan users who never signed up', async () => {
