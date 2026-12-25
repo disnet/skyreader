@@ -716,6 +716,33 @@ async function handleUrlSave(
 }
 
 /**
+ * A backed save lands on the row its URL already has and gives it the new save's
+ * rkey. Statements to run first, taking along what's kept by the old one: its
+ * snapshots and their pictures, kept file, watch, and places in Shelf collections.
+ */
+function moveToRkey(
+  env: Env,
+  did: string,
+  urlNormalized: string,
+  rkey: string
+): D1PreparedStatement[] {
+  const old = `(SELECT rkey FROM saved_articles
+                 WHERE user_did = ?1 AND url_normalized = ?2 AND rkey <> ?3)`;
+  return [
+    `UPDATE saved_snapshots SET save_rkey = ?3 WHERE user_did = ?1 AND save_rkey = ${old}`,
+    `UPDATE saved_snapshot_images SET save_rkey = ?3 WHERE user_did = ?1 AND save_rkey = ${old}`,
+    `UPDATE OR IGNORE saved_files SET rkey = ?3 WHERE user_did = ?1 AND rkey = ${old}`,
+    `UPDATE OR IGNORE save_watches SET rkey = ?3 WHERE user_did = ?1 AND rkey = ${old}`,
+    // Added and removed rather than updated, which library_changes' triggers see.
+    `INSERT OR IGNORE INTO shelf_collection_items
+       (user_did, collection_id, saved_rkey, position, added_at)
+     SELECT user_did, collection_id, ?3, position, added_at FROM shelf_collection_items
+      WHERE user_did = ?1 AND saved_rkey = ${old}`,
+    `DELETE FROM shelf_collection_items WHERE user_did = ?1 AND saved_rkey = ${old}`,
+  ].map((sql) => env.DB.prepare(sql).bind(did, urlNormalized, rkey));
+}
+
+/**
  * Backed save (Phase 3, "adopt"): project the save into the user's foreign
  * collection and record it in the two stores. No app.skyreader.feed.saved export —
  * membership in the collection IS the save. The enrichment row stays canonical for
@@ -802,19 +829,9 @@ async function handleBackedSave(
   // tombstone for this URL (a re-save of something just unsaved). record_uri is NULL:
   // a backed save has no app.skyreader.feed.saved export — including a native row
   // this re-save converts, whose old URI would name an rkey the row no longer has.
+  const moves = moveToRkey(env, session.did, urlNormalized, body.rkey);
   const batchResults = await env.DB.batch([
-    // The upsert moves an existing row to this save's rkey; its snapshots (and
-    // their pictures) move with it.
-    env.DB.prepare(
-      `UPDATE saved_snapshots SET save_rkey = ?
-       WHERE user_did = ? AND save_rkey IN (
-         SELECT rkey FROM saved_articles WHERE user_did = ? AND url_normalized = ?)`
-    ).bind(body.rkey, session.did, session.did, urlNormalized),
-    env.DB.prepare(
-      `UPDATE saved_snapshot_images SET save_rkey = ?
-       WHERE user_did = ? AND save_rkey IN (
-         SELECT rkey FROM saved_articles WHERE user_did = ? AND url_normalized = ?)`
-    ).bind(body.rkey, session.did, session.did, urlNormalized),
+    ...moves,
     env.DB.prepare(
       `INSERT INTO saved_articles
          (user_did, rkey, record_uri, url, url_normalized, url_key, title, author, description, content,
@@ -903,7 +920,7 @@ async function handleBackedSave(
   ]);
   // A re-save onto a row the reader edited keeps their fields; answer with those.
   const kept =
-    (batchResults[2]?.results?.[0] as
+    (batchResults[moves.length]?.results?.[0] as
       | (KeptMetadata & { saved_from_url: string | null; saved_from_title: string | null })
       | undefined) ?? null;
   // The upsert above sets the row's rkey to this save's, so the snapshot keys on it.

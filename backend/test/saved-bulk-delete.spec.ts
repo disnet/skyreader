@@ -269,6 +269,25 @@ describe('jobs', () => {
     expect(await env.SAVED_FILES.head(`files/${R2}`)).not.toBeNull();
   });
 
+  it('saved.cleanup leaves a file that moved to a new rkey with its save', async () => {
+    await env.SAVED_FILES.put('files/moved', 'bytes');
+    await env.DB.prepare(
+      `INSERT INTO saved_files (user_did, rkey, r2_key, mime_type, size, sha256, created_at)
+       VALUES (?, ?, 'files/moved', 'application/pdf', 5, 'h', 1)`
+    )
+      .bind(DID, R2)
+      .run();
+    await runJob(env, {
+      type: 'saved.cleanup',
+      did: DID,
+      rkeys: [R1],
+      files: [
+        { rkey: R1, ref: { storage: 'r2', r2Key: 'files/moved', blobCid: null, recordUri: null } },
+      ],
+    });
+    expect(await env.SAVED_FILES.head('files/moved')).not.toBeNull();
+  });
+
   it('backing.removeMembers retries while there is no session, keeping its tombstones fresh', async () => {
     await env.DB.prepare('DELETE FROM sessions').run();
     await env.DB.prepare('DELETE FROM backed_unsave_tombstones').run();

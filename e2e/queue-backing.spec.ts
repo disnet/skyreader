@@ -30,6 +30,10 @@ async function stubBacking(page: Page, backed: boolean) {
   );
 }
 
+// The app rereads its settings when it likes; a stub still fetching them as a test
+// ends would fail it.
+test.afterEach(({ authedPage: page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 test.describe('Queue backing line', () => {
   test('offers to link the saves, as a collection does', async ({ authedPage: page }) => {
     await stubBacking(page, false);
@@ -92,8 +96,6 @@ test.describe('Queue backing line', () => {
     await expect(line).toContainText('Copying 12 saves in.');
     await expect(line.getByRole('button', { name: 'Pause' })).toBeVisible();
     expect(actions.slice(0, 2)).toEqual(['enable', 'copyLibrary']);
-    // The saves reload after linking; don't let a fetch still in flight fail teardown.
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('says where it links, and when it synced', async ({ authedPage: page }) => {
