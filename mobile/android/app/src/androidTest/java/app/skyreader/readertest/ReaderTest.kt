@@ -48,8 +48,16 @@ class ReaderTest {
         device.takeScreenshot(File(folder, "${name.methodName}-$label.png"))
     }
 
-    private fun find(text: String): UiObject2 =
-        device.wait(Until.findObject(By.text(text)), 10_000).also { assertNotNull("\"$text\"", it) }
+    private fun find(text: String): UiObject2 {
+        val until = SystemClock.uptimeMillis() + 10_000
+        while (true) {
+            // A button whose words change in place can be remembered as it was.
+            InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            device.findObject(By.text(text))?.let { return it }
+            assertTrue("\"$text\"", SystemClock.uptimeMillis() < until)
+            SystemClock.sleep(200)
+        }
+    }
 
     private fun part(tag: String): UiObject2 =
         device.wait(Until.findObject(By.res(tag)), 10_000).also { assertNotNull("#$tag", it) }
