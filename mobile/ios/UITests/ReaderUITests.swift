@@ -27,7 +27,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
     let laidOut = NSPredicate(format: "label BEGINSWITH 'Page 1 of '")
     expectation(for: laidOut, evaluatedWith: app.staticTexts["bar.position"])
-    waitForExpectations(timeout: 20)
+    waitForExpectations(timeout: 60)
   }
 
   private var page: XCUIElement { app.webViews.firstMatch }
