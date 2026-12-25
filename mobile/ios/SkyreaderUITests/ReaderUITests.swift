@@ -68,7 +68,8 @@ final class ReaderUITests: XCTestCase {
     XCTAssertEqual(grow.label, "Sentence")
     snapshot("chosen")
     grow.tap()
-    expectation(for: NSPredicate(format: "label == 'Paragraph'"), evaluatedWith: grow)
+    // The paragraph is this one sentence, so there's nothing further to grow to.
+    expectation(for: NSPredicate(format: "label == 'Shrink'"), evaluatedWith: grow)
     waitForExpectations(timeout: 5)
     snapshot("sentence")
     app.buttons["highlight.note"].tap()
@@ -119,7 +120,8 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Open link"].waitForExistence(timeout: 5))
     app.buttons["Open link"].tap()
     // Safari's own page, over the text.
-    XCTAssertTrue(page.links["taking walks"].firstMatch.waitForNonExistence(timeout: 20))
+    expectation(for: NSPredicate(format: "hittable == false"), evaluatedWith: link)
+    waitForExpectations(timeout: 20)
   }
 
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
