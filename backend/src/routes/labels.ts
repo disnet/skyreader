@@ -284,7 +284,7 @@ function listOf(props: Record<string, unknown> | undefined): HighlightData[] {
   return Array.isArray(list) ? list.filter(isHighlight) : [];
 }
 
-function isHighlight(value: unknown): value is HighlightData {
+export function isHighlight(value: unknown): value is HighlightData {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const { id } = value as { id?: unknown };
   return typeof id === 'string' && id !== '';
@@ -294,6 +294,12 @@ const MAX_HIGHLIGHT_CHANGES = 200;
 /** A device's clock this far from ours is wrong, not a request that took its time. */
 const CLOCK_OFF_MS = 60_000;
 const MAX_ALIASES = 10;
+
+/** What to add to a device's times, read by its own clock, so a wrong one doesn't lose its changes. */
+export function clockShift(deviceNow: unknown, nowMs: number): number {
+  const off = typeof deviceNow === 'number' ? nowMs - deviceNow : 0;
+  return Math.abs(off) > CLOCK_OFF_MS ? off : 0;
+}
 
 const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === 'string');
@@ -366,9 +372,7 @@ export async function handleHighlightChanges(request: Request, env: Env): Promis
     return json({ error: `Too many changes (max ${MAX_HIGHLIGHT_CHANGES})` }, 400);
   }
   const nowMs = Date.now();
-  // The device's times are read by its own clock, so a wrong one doesn't lose its changes.
-  const off = typeof body?.now === 'number' ? nowMs - body.now : 0;
-  const shift = Math.abs(off) > CLOCK_OFF_MS ? off : 0;
+  const shift = clockShift(body?.now, nowMs);
   const changes = sent.map((change) => parseHighlightChange(change, nowMs, shift));
   if (changes.includes(null)) return json({ error: 'Invalid highlight change' }, 400);
 

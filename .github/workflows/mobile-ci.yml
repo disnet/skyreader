@@ -68,6 +68,10 @@ jobs:
           xcodebuild -version
           device=$(xcrun simctl list devices available --json \
             | jq -r '[.devices | to_entries | sort_by(.key | split("iOS-")[1] // "0" | split("-") | map(tonumber? // 0)) | reverse[] | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          # Booted, and WebKit started once, while the app builds. Left to the first test, both
+          # happen at once on a cold machine, and its page can take minutes to open.
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl launch "$device" com.apple.mobilesafari
           xcodebuild test \
             -project SkyreaderReaderTest.xcodeproj \
             -scheme ReaderTest \

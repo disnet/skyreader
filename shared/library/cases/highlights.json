@@ -1,0 +1,344 @@
+[
+  {
+    "name": "adds a highlight",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "highlights": [
+          {
+            "id": "a",
+            "selector": {
+              "exact": "a"
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "b",
+        "highlight": {
+          "id": "b",
+          "selector": {
+            "exact": "b"
+          },
+          "createdAt": 1000
+        }
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": [
+            {
+              "id": "a",
+              "selector": {
+                "exact": "a"
+              },
+              "createdAt": 1000
+            },
+            {
+              "id": "b",
+              "selector": {
+                "exact": "b"
+              },
+              "createdAt": 1000
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "removes one",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "highlights": [
+          {
+            "id": "a",
+            "selector": {
+              "exact": "a"
+            },
+            "createdAt": 1000
+          },
+          {
+            "id": "b",
+            "selector": {
+              "exact": "b"
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": null
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": [
+            {
+              "id": "b",
+              "selector": {
+                "exact": "b"
+              },
+              "createdAt": 1000
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "an edit changes only the fields it names",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "highlights": [
+          {
+            "id": "a",
+            "selector": {
+              "exact": "a"
+            },
+            "createdAt": 1000,
+            "tags": ["t"]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "a",
+          "selector": {
+            "exact": "a"
+          },
+          "createdAt": 1000,
+          "note": "n"
+        },
+        "fields": ["note"]
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": [
+            {
+              "id": "a",
+              "selector": {
+                "exact": "a"
+              },
+              "createdAt": 1000,
+              "tags": ["t"],
+              "note": "n"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a field goes to whoever set it last",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "highlights": [
+          {
+            "id": "a",
+            "selector": {
+              "exact": "a"
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "a",
+          "selector": {
+            "exact": "a"
+          },
+          "createdAt": 1000,
+          "note": "later"
+        },
+        "fields": ["note"]
+      },
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "a",
+          "selector": {
+            "exact": "a"
+          },
+          "createdAt": 1000,
+          "note": "earlier"
+        },
+        "fields": ["note"]
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": [
+            {
+              "id": "a",
+              "selector": {
+                "exact": "a"
+              },
+              "createdAt": 1000,
+              "note": "later"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "an edit does not bring back a removed one",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "highlights": [
+          {
+            "id": "a",
+            "selector": {
+              "exact": "a"
+            },
+            "createdAt": 1000
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": null
+      },
+      {
+        "type": "highlight",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "a",
+          "selector": {
+            "exact": "a"
+          },
+          "createdAt": 1000,
+          "note": "n"
+        },
+        "fields": ["note"]
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "turns down one that is not a highlight",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "b"
+        }
+      }
+    ],
+    "refused": [0],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "an edit to one that never got here adds it",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "highlight",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "highlightId": "a",
+        "highlight": {
+          "id": "a",
+          "selector": {
+            "exact": "a"
+          },
+          "createdAt": 1000,
+          "note": "n"
+        },
+        "fields": ["note"]
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "highlights": [
+            {
+              "id": "a",
+              "selector": {
+                "exact": "a"
+              },
+              "createdAt": 1000,
+              "note": "n"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

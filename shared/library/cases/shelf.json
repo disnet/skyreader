@@ -1,0 +1,327 @@
+[
+  {
+    "name": "puts a page on the Shelf",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "takes a page off",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "shelved": true
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "takes a PDF off",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "contentType": "pdf"
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "taking it off takes it out of its collections",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": ["3ksaveaaaaaaa"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false,
+          "collections": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "being in a collection puts it on the Shelf",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "collect",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "save": "3ksaveaaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": true,
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "put on late does not undo taken off later",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      },
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken off, then filed: it is there again",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      },
+      {
+        "type": "collect",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": true,
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken off late, it stays where it was filed since",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "collect",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      },
+      {
+        "type": "shelve",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": true,
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "filed late does not undo taken off later",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "shelve",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "shelved": false
+      },
+      {
+        "type": "collect",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "shelved": false,
+          "collections": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken out of a collection, then filed: the last to arrive wins",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "collect",
+        "at": 9000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": false
+      },
+      {
+        "type": "collect",
+        "at": 8000,
+        "save": "3ksaveaaaaaaa",
+        "collection": "3kshelfaaaaaa",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "collections": ["3kshelfaaaaaa"]
+        }
+      ]
+    }
+  }
+]

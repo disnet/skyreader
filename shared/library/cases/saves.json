@@ -1,0 +1,173 @@
+[
+  {
+    "name": "edits the details it names",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "title": "Old",
+        "author": "Someone"
+      }
+    ],
+    "actions": [
+      {
+        "type": "edit",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "title": "New"
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "title": "New",
+          "author": "Someone"
+        }
+      ]
+    }
+  },
+  {
+    "name": "clears one",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "title": "Old",
+        "author": "Someone"
+      }
+    ],
+    "actions": [
+      {
+        "type": "edit",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "author": null
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "title": "Old",
+          "author": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "a title cannot be empty",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "title": "Old"
+      }
+    ],
+    "actions": [
+      {
+        "type": "edit",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "title": " "
+      }
+    ],
+    "refused": [0],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "title": "Old"
+        }
+      ]
+    }
+  },
+  {
+    "name": "deletes a save, and takes it out of its collections",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": ["3ksaveaaaaaaa", "3ksavebbbbbbb"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "delete",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa"
+      }
+    ],
+    "after": {
+      "gone": ["3ksaveaaaaaaa"],
+      "collections": [
+        {
+          "id": "3kshelfaaaaaa",
+          "saves": ["3ksavebbbbbbb"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "deleting one that is gone is fine, anything else is turned down",
+    "saves": [
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "actions": [
+      {
+        "type": "delete",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa"
+      },
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "t",
+        "on": true
+      }
+    ],
+    "refused": [1],
+    "after": {
+      "gone": ["3ksaveaaaaaaa"]
+    }
+  },
+  {
+    "name": "the last edit to arrive wins, whatever its time",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "title": "Old"
+      }
+    ],
+    "actions": [
+      {
+        "type": "edit",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "title": "Later"
+      },
+      {
+        "type": "edit",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "title": "Earlier"
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "title": "Earlier"
+        }
+      ]
+    }
+  }
+]

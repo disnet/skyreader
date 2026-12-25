@@ -301,7 +301,12 @@ describe('one save under several names', () => {
         name
       ).toEqual(['a']);
     }
-    expect(copy.saves.get('a')!.tags).toEqual(names.map((_, i) => `t${i}`));
+    // Not by its address, which can be another save's guid…
+    expect(copy.saves.get('a')!.tags).toEqual(['t0', 't1', 't4', 't5']);
+    // …except for what the web app looks up that way.
+    await label('https://example.com/a', 'archived', { archivedAt: 5 });
+    await copy.sync();
+    expect(copy.saves.get('a')!.archivedAt).toBe(5);
   });
 
   it('takes the newest place, Shelf choice and highlight, and any archive', async () => {

@@ -27,7 +27,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
     let laidOut = NSPredicate(format: "label BEGINSWITH 'Page 1 of '")
     expectation(for: laidOut, evaluatedWith: app.staticTexts["bar.position"])
-    waitForExpectations(timeout: 20)
+    waitForExpectations(timeout: 60)
   }
 
   private var page: XCUIElement { app.webViews.firstMatch }
@@ -44,11 +44,14 @@ final class ReaderUITests: XCTestCase {
 
   func testHighlightFromTheMenuAndWriteANote() {
     open("Walking")
-    at(0.4, 0.45).press(forDuration: 1)
+    // Held long: on a slow simulator the finger can lift before the selection is there,
+    // and then iOS shows no menu until the selection is tapped.
+    at(0.4, 0.45).press(forDuration: 3)
     XCTAssertTrue(app.buttons["bar.highlight"].waitForExistence(timeout: 5))
-    snapshot("selecting")
     let inMenu = app.menuItems["Note"]
+    if !inMenu.waitForExistence(timeout: 5) { at(0.4, 0.45).tap() }
     XCTAssertTrue(inMenu.waitForExistence(timeout: 5), "Note is in the selection menu")
+    snapshot("selecting")
     inMenu.tap()
 
     let note = app.textViews["note"]

@@ -110,43 +110,43 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 
 ### Routes
 
-| File                              | Purpose                                                     |
-| --------------------------------- | ----------------------------------------------------------- |
-| `src/routes/auth.ts`              | OAuth flow (login, upgrade, callback, logout, metadata)     |
-| `src/routes/timeline.ts`          | `GET /api/v2/timeline` — the whole refresh, one query       |
-| `src/routes/ingest.ts`            | Crawler endpoints: item ingest, crawl set, feed health      |
-| `src/routes/documents.ts`         | Document backfill + proxy-vs-D1 shadow compare (internal)   |
-| `src/routes/feeds-v2.ts`          | Single-feed read (D1 + pull-through), discover, docs        |
-| `src/routes/social.ts`            | Social feed, popular, grouped, detect-content               |
-| `src/routes/shares.ts`            | User shares CRUD (with PDS sync)                            |
-| `src/routes/subscriptions.ts`     | Subscription CRUD (with PDS sync)                           |
-| `src/routes/records.ts`           | PDS record listing                                          |
-| `src/routes/reading.ts`           | Article + document read positions (forward delta)           |
-| `src/routes/labels.ts`            | Unified item labels (read/starred/archived/tags)            |
-| `src/routes/saved.ts`             | Saved articles CRUD                                         |
-| `src/routes/saved-pdf.ts`         | PDFs + EPUBs (Supporter): upload, kept originals, cleanup   |
-| `src/routes/shelf.ts`             | Shelf collections: private, ordered groups of saves         |
-| `src/routes/library.ts`           | `GET /api/library/sync`: the library and what changed in it |
-| `src/routes/saved-connections.ts` | Semble connections other people drew off saves (badges)     |
-| `src/routes/save-watches.ts`      | Watch for updates: mentions daily, citations weekly         |
-| `src/routes/paper-citations.ts`   | A paper's citing works (OpenAlex, cached a week per DOI)    |
-| `src/routes/export.ts`            | `GET /api/export` — saves + highlights as Markdown/BibTeX   |
-| `src/routes/recommends.ts`        | One-tap public recommends (+ standard.site copy)            |
-| `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                      |
-| `src/routes/settings.ts`          | User settings                                               |
-| `src/routes/sync.ts`              | PDS full sync, subscription sync, sync status               |
-| `src/routes/spaces-intro.ts`      | Private space permission ribbon; start all space moves      |
-| `src/routes/lexicons.ts`          | Serve lexicon schemas at /.well-known/lexicons              |
-| `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)        |
-| `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports       |
-| `src/routes/vitals.ts`            | `/api/telemetry/vitals` — field vitals → daily histograms   |
-| `src/routes/feedback.ts`          | `/api/v2/feedback` — userinput.app board read + post        |
-| `src/routes/newsletters.ts`       | `/api/newsletters/*` — newsletter address + blocked list    |
-| `src/routes/search.ts`            | `GET /api/search` — full-text search (Supporter)            |
-| `src/routes/bsky-sources.ts`      | `/api/v2/bluesky-sources` — Bluesky likes/bookmarks on/off  |
-| `src/routes/push.ts`              | `POST /api/push` — post to a push feed (push app password)  |
-| `src/routes/channel-items.ts`     | `GET /api/channels/:uuid/items` — saved-search matches      |
-| `src/routes/channels.ts`          | Channel sync; `PUT /api/channels/order` alone moves a row   |
+| File                              | Purpose                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `src/routes/auth.ts`              | OAuth flow (login, upgrade, callback, logout, metadata)                                                                 |
+| `src/routes/timeline.ts`          | `GET /api/v2/timeline` — the whole refresh, one query                                                                   |
+| `src/routes/ingest.ts`            | Crawler endpoints: item ingest, crawl set, feed health                                                                  |
+| `src/routes/documents.ts`         | Document backfill + proxy-vs-D1 shadow compare (internal)                                                               |
+| `src/routes/feeds-v2.ts`          | Single-feed read (D1 + pull-through), discover, docs                                                                    |
+| `src/routes/social.ts`            | Social feed, popular, grouped, detect-content                                                                           |
+| `src/routes/shares.ts`            | User shares CRUD (with PDS sync)                                                                                        |
+| `src/routes/subscriptions.ts`     | Subscription CRUD (with PDS sync)                                                                                       |
+| `src/routes/records.ts`           | PDS record listing                                                                                                      |
+| `src/routes/reading.ts`           | Article + document read positions (forward delta)                                                                       |
+| `src/routes/labels.ts`            | Unified item labels (read/starred/archived/tags)                                                                        |
+| `src/routes/saved.ts`             | Saved articles CRUD                                                                                                     |
+| `src/routes/saved-pdf.ts`         | PDFs + EPUBs (Supporter): upload, kept originals, cleanup                                                               |
+| `src/routes/shelf.ts`             | Shelf collections: private, ordered groups of saves                                                                     |
+| `src/routes/library.ts`           | `GET /api/library/sync`: the library and what changed in it; `POST /api/library/actions`: what the reader did in an app |
+| `src/routes/saved-connections.ts` | Semble connections other people drew off saves (badges)                                                                 |
+| `src/routes/save-watches.ts`      | Watch for updates: mentions daily, citations weekly                                                                     |
+| `src/routes/paper-citations.ts`   | A paper's citing works (OpenAlex, cached a week per DOI)                                                                |
+| `src/routes/export.ts`            | `GET /api/export` — saves + highlights as Markdown/BibTeX                                                               |
+| `src/routes/recommends.ts`        | One-tap public recommends (+ standard.site copy)                                                                        |
+| `src/routes/integrations.ts`      | Semble/Margin writes to the user's PDS                                                                                  |
+| `src/routes/settings.ts`          | User settings                                                                                                           |
+| `src/routes/sync.ts`              | PDS full sync, subscription sync, sync status                                                                           |
+| `src/routes/spaces-intro.ts`      | Private space permission ribbon; start all space moves                                                                  |
+| `src/routes/lexicons.ts`          | Serve lexicon schemas at /.well-known/lexicons                                                                          |
+| `src/routes/health.ts`            | `/api/health` (shallow) + `/api/health/deep` (gated)                                                                    |
+| `src/routes/telemetry.ts`         | `/api/telemetry/error` — sampled client error reports                                                                   |
+| `src/routes/vitals.ts`            | `/api/telemetry/vitals` — field vitals → daily histograms                                                               |
+| `src/routes/feedback.ts`          | `/api/v2/feedback` — userinput.app board read + post                                                                    |
+| `src/routes/newsletters.ts`       | `/api/newsletters/*` — newsletter address + blocked list                                                                |
+| `src/routes/search.ts`            | `GET /api/search` — full-text search (Supporter)                                                                        |
+| `src/routes/bsky-sources.ts`      | `/api/v2/bluesky-sources` — Bluesky likes/bookmarks on/off                                                              |
+| `src/routes/push.ts`              | `POST /api/push` — post to a push feed (push app password)                                                              |
+| `src/routes/channel-items.ts`     | `GET /api/channels/:uuid/items` — saved-search matches                                                                  |
+| `src/routes/channels.ts`          | Channel sync; `PUT /api/channels/order` alone moves a row                                                               |
 
 **Email newsletters** (Supporter) arrive through the Worker's `email()` handler, not HTTP:
 Cloudflare Email Routing hands it mail for `NEWSLETTER_EMAIL_DOMAIN`, and each message becomes a
@@ -248,36 +248,37 @@ returns a permission set expanded (`repo?collection=…`), so every check goes t
 
 ### Services
 
-| File                                      | Purpose                                                       |
-| ----------------------------------------- | ------------------------------------------------------------- |
-| `src/services/oauth.ts`                   | PKCE, DPoP, handle resolution, session management             |
-| `src/services/feed-parser.ts`             | RSS/Atom/RDF parsing                                          |
-| `src/services/feed-proxy-client.ts`       | Client for Fly.io feed proxy                                  |
-| `src/services/standard-site.ts`           | standard.site record mapping, digest, publication cache       |
-| `src/services/document-store.ts`          | The D1 document store: apply, backfill, reconcile, serve      |
-| `src/services/document-flags.ts`          | `documents_v2_enabled` / `documents_ingest_enabled` switches  |
-| `src/services/pds-client.ts`              | PDS API client                                                |
-| `src/services/client-auth.ts`             | Confidential client auth helpers                              |
-| `src/services/share-sync.ts`              | Push/delete shares to/from PDS                                |
-| `src/services/subscription-sync.ts`       | Sync subscriptions to/from PDS                                |
-| `src/services/rate-limit.ts`              | Per-endpoint limits (D1) + per-session request gate (binding) |
-| `src/services/user-tier.ts`               | Tier lookup (free/supporter)                                  |
-| `src/services/search-index.ts`            | Search index change feed + document builder (reads D1/R2)     |
-| `src/services/search-query.ts`            | Reader query → safe, quoted FTS5 terms                        |
-| `src/services/saved-search.ts`            | Saved queries from channels, their scopes, new-item streams   |
-| `src/services/newsletters.ts`             | Newsletter inboxes + the `email()` handler (inbound mail)     |
-| `src/services/newsletter-email.ts`        | Parse one newsletter email into a feed item                   |
-| `src/services/bsky-sources.ts`            | Bluesky likes/bookmarks as private sources (walk + ingest)    |
-| `src/services/push-feeds.ts`              | Push feeds: named private feeds an agent or script posts to   |
-| `src/services/local-only-sources.ts`      | The one "private, never crawled, never on the PDS" predicate  |
-| `src/services/backlog-skip.ts`            | A new feed starts with its newest 10 unread (skip on arrival) |
-| `src/services/saved-file-store.ts`        | `SavedFileStore`: every read/write/delete of a kept original  |
-| `src/services/highlight-store.ts`         | Highlights as rows, merged field by field between devices     |
-| `src/services/library-sync.ts`            | One save, whole, for apps that keep a copy; what changed      |
-| `src/services/archive/records.ts`         | Saves/highlights/snapshots ↔ their future space records       |
-| `src/services/archive/snapshots.ts`       | Capture each body a save gets as an immutable R2 snapshot     |
-| `src/services/archive/snapshot-images.ts` | Keep the pictures each snapshot's body shows                  |
-| `src/services/export/`                    | Export over those records; DOI/arXiv ids; Markdown, BibTeX    |
+| File                                      | Purpose                                                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `src/services/oauth.ts`                   | PKCE, DPoP, handle resolution, session management                                                                  |
+| `src/services/feed-parser.ts`             | RSS/Atom/RDF parsing                                                                                               |
+| `src/services/feed-proxy-client.ts`       | Client for Fly.io feed proxy                                                                                       |
+| `src/services/standard-site.ts`           | standard.site record mapping, digest, publication cache                                                            |
+| `src/services/document-store.ts`          | The D1 document store: apply, backfill, reconcile, serve                                                           |
+| `src/services/document-flags.ts`          | `documents_v2_enabled` / `documents_ingest_enabled` switches                                                       |
+| `src/services/pds-client.ts`              | PDS API client                                                                                                     |
+| `src/services/client-auth.ts`             | Confidential client auth helpers                                                                                   |
+| `src/services/share-sync.ts`              | Push/delete shares to/from PDS                                                                                     |
+| `src/services/subscription-sync.ts`       | Sync subscriptions to/from PDS                                                                                     |
+| `src/services/rate-limit.ts`              | Per-endpoint limits (D1) + per-session request gate (binding)                                                      |
+| `src/services/user-tier.ts`               | Tier lookup (free/supporter)                                                                                       |
+| `src/services/search-index.ts`            | Search index change feed + document builder (reads D1/R2)                                                          |
+| `src/services/search-query.ts`            | Reader query → safe, quoted FTS5 terms                                                                             |
+| `src/services/saved-search.ts`            | Saved queries from channels, their scopes, new-item streams                                                        |
+| `src/services/newsletters.ts`             | Newsletter inboxes + the `email()` handler (inbound mail)                                                          |
+| `src/services/newsletter-email.ts`        | Parse one newsletter email into a feed item                                                                        |
+| `src/services/bsky-sources.ts`            | Bluesky likes/bookmarks as private sources (walk + ingest)                                                         |
+| `src/services/push-feeds.ts`              | Push feeds: named private feeds an agent or script posts to                                                        |
+| `src/services/local-only-sources.ts`      | The one "private, never crawled, never on the PDS" predicate                                                       |
+| `src/services/backlog-skip.ts`            | A new feed starts with its newest 10 unread (skip on arrival)                                                      |
+| `src/services/saved-file-store.ts`        | `SavedFileStore`: every read/write/delete of a kept original                                                       |
+| `src/services/highlight-store.ts`         | Highlights as rows, merged field by field between devices                                                          |
+| `src/services/library-sync.ts`            | One save, whole, for apps that keep a copy; what changed                                                           |
+| `src/services/library-actions.ts`         | An app's queue of small actions, applied; a new kind, or a change to one, gets a case in `../shared/library/cases` |
+| `src/services/archive/records.ts`         | Saves/highlights/snapshots ↔ their future space records                                                            |
+| `src/services/archive/snapshots.ts`       | Capture each body a save gets as an immutable R2 snapshot                                                          |
+| `src/services/archive/snapshot-images.ts` | Keep the pictures each snapshot's body shows                                                                       |
+| `src/services/export/`                    | Export over those records; DOI/arXiv ids; Markdown, BibTeX                                                         |
 
 ### Observability
 
@@ -412,6 +413,10 @@ Key tables:
   `saved_articles`, `item_labels_cache`, `backed_collection_members` or a `shelf_collection*` table drops its triggers and must
   make them again, and `meta.changes` on them counts the triggers' rows too. A label or column that a synced save starts to show goes in the triggers and in
   `services/library-sync.ts`
+- `library_actions` - Ids of the actions apps have sent that are done, so one sent again does
+  nothing; kept 90 days
+- `saved_rekeys` - Old rkeys of saves given a new one, and what each goes by now. Kept by a trigger
+  (migration 0145), for actions an app queued under the old one
 - `saved_trash` - Saves another app deleted from the reader's private space (the space pull's
   settle phase), each row whole as JSON with its collection places, kept 30 days for the reader to
   put back (`GET /api/saved/trash`, `POST /api/saved/trash/restore`); the hourly cron then deletes

@@ -475,7 +475,9 @@ const aliasesOf = (change: HighlightChange) =>
 export async function applyHighlightChanges(
   env: Env,
   did: string,
-  changes: HighlightChange[]
+  changes: HighlightChange[],
+  /** Written with the last of them. */
+  alongside: D1PreparedStatement[] = []
 ): Promise<void> {
   const byItem = new Map<string, HighlightChange[]>();
   for (const change of changes) {
@@ -487,17 +489,23 @@ export async function applyHighlightChanges(
   for (let i = 0; i < groups.length; i += ITEMS_PER_BATCH) {
     const batch = groups.slice(i, i + ITEMS_PER_BATCH).flat();
     const keys = [...new Set(batch.flatMap((c) => [c.itemKey, ...aliasesOf(c)]))];
-    await updateItems(env, did, keys, (items) => {
-      for (const change of batch) {
-        let item = items.get(change.itemKey)!;
-        for (const alias of aliasesOf(change)) {
-          moveRows(items.get(alias)!, item, changedAt(change));
+    await updateItems(
+      env,
+      did,
+      keys,
+      (items) => {
+        for (const change of batch) {
+          let item = items.get(change.itemKey)!;
+          for (const alias of aliasesOf(change)) {
+            moveRows(items.get(alias)!, item, changedAt(change));
+          }
+          // A device that hasn't heard the item settled on another key still means this one.
+          for (let to; (to = item.rows.get(change.id)?.movedTo);) item = items.get(to)!;
+          applyChange(item, change);
         }
-        // A device that hasn't heard the item settled on another key still means this one.
-        for (let to; (to = item.rows.get(change.id)?.movedTo);) item = items.get(to)!;
-        applyChange(item, change);
-      }
-    });
+      },
+      i + ITEMS_PER_BATCH >= groups.length ? alongside : []
+    );
   }
 }
 

@@ -1,0 +1,275 @@
+[
+  {
+    "name": "makes one and fills it",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [],
+    "actions": [
+      {
+        "type": "createCollection",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "name": " Trees ",
+        "description": "Bark"
+      },
+      {
+        "type": "collect",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "save": "3ksaveaaaaaaa",
+        "on": true
+      },
+      {
+        "type": "collect",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "save": "3ksavebbbbbbb",
+        "on": true
+      }
+    ],
+    "after": {
+      "collections": [
+        {
+          "id": "3kshelfaaaaaa",
+          "name": "Trees",
+          "description": "Bark",
+          "position": 0,
+          "pinned": false,
+          "saves": ["3ksaveaaaaaaa", "3ksavebbbbbbb"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "renames, describes and pins",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": ["3ksaveaaaaaaa"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "editCollection",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "name": "Trees"
+      },
+      {
+        "type": "editCollection",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "description": "Bark",
+        "pinned": true
+      }
+    ],
+    "after": {
+      "collections": [
+        {
+          "id": "3kshelfaaaaaa",
+          "name": "Trees",
+          "description": "Bark",
+          "pinned": true,
+          "saves": ["3ksaveaaaaaaa"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "deletes one, not its saves",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": ["3ksaveaaaaaaa"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "deleteCollection",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa"
+      }
+    ],
+    "after": {
+      "gone": ["3kshelfaaaaaa"],
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "collections": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "takes a save out",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": ["3ksaveaaaaaaa", "3ksavebbbbbbb"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "collect",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "save": "3ksaveaaaaaaa",
+        "on": false
+      }
+    ],
+    "after": {
+      "collections": [
+        {
+          "id": "3kshelfaaaaaa",
+          "saves": ["3ksavebbbbbbb"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "orders its saves, those not named last",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": ["3ksaveaaaaaaa", "3ksavebbbbbbb"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "orderCollection",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "saves": ["3ksavebbbbbbb"]
+      }
+    ],
+    "after": {
+      "collections": [
+        {
+          "id": "3kshelfaaaaaa",
+          "saves": ["3ksavebbbbbbb", "3ksaveaaaaaaa"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "orders the collections",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [
+      {
+        "id": "3kshelfaaaaaa",
+        "name": "Reading",
+        "saves": []
+      },
+      {
+        "id": "3kshelfbbbbbb",
+        "name": "Reading",
+        "saves": []
+      }
+    ],
+    "actions": [
+      {
+        "type": "orderCollections",
+        "at": 5000,
+        "collections": ["3kshelfbbbbbb", "3kshelfaaaaaa"]
+      }
+    ],
+    "after": {
+      "collections": [
+        {
+          "id": "3kshelfaaaaaa",
+          "position": 1
+        },
+        {
+          "id": "3kshelfbbbbbb",
+          "position": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "turns down a nameless one, and filing into one that is not there",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      },
+      {
+        "rkey": "3ksavebbbbbbb"
+      }
+    ],
+    "collections": [],
+    "actions": [
+      {
+        "type": "createCollection",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "name": " "
+      },
+      {
+        "type": "collect",
+        "at": 5000,
+        "collection": "3kshelfaaaaaa",
+        "save": "3ksaveaaaaaaa",
+        "on": true
+      }
+    ],
+    "refused": [0, 1],
+    "after": {
+      "gone": ["3kshelfaaaaaa"],
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "collections": []
+        }
+      ]
+    }
+  }
+]

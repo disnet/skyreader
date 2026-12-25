@@ -230,7 +230,7 @@ import {
 } from './services/rate-limit';
 import { sweepStagedOriginals } from './services/linked-originals';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
-import { handleLibrarySync } from './routes/library';
+import { handleLibraryActions, handleLibrarySync } from './routes/library';
 import { maybePullSaves, restartStaleSpacesBackfills } from './services/spaces/backfill';
 import {
   changesHighlights,
@@ -882,6 +882,11 @@ async function route(
     case url.pathname === '/api/library/sync' && request.method === 'GET':
       if (!session) return unauthorizedResponse(headers);
       response = await handleLibrarySync(request, env, session, ctx);
+      break;
+    // …and what the reader did there (services/library-actions.ts)
+    case url.pathname === '/api/library/actions' && request.method === 'POST':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleLibraryActions(request, env, session, ctx);
       break;
 
     case url.pathname === '/api/page-titles':
@@ -1835,6 +1840,10 @@ async function runScheduled(
         await env.DB.prepare(
           'DELETE FROM highlights WHERE deleted_at IS NOT NULL AND updated_at < ?'
         )
+          .bind(tombstoneCutoff)
+          .run();
+        // An action older than this isn't sent again.
+        await env.DB.prepare('DELETE FROM library_actions WHERE done_at < ?')
           .bind(tombstoneCutoff)
           .run();
       } catch (error) {
