@@ -26,12 +26,13 @@ final class ReaderUITests: XCTestCase {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
   }
 
-  private func open(_ title: String) {
+  private func open(_ title: String, at number: Int = 1) {
     let row = row(title)
     XCTAssertTrue(row.waitForExistence(timeout: 20))
     row.tap()
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
-    let laidOut = NSPredicate(format: "label BEGINSWITH 'Page 1 of '")
+    let laidOut = NSPredicate(format: "label BEGINSWITH 'Page \(number) of '")
+    // WebKit can take most of a minute to start a page here, Safari's own too.
     expectation(for: laidOut, evaluatedWith: app.staticTexts["bar.position"])
     waitForExpectations(timeout: 60)
   }
@@ -103,9 +104,7 @@ final class ReaderUITests: XCTestCase {
     at(0.0, 0.5).press(forDuration: 0.01, thenDragTo: at(0.9, 0.5))
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     // And it kept the place.
-    row("Walking").tap()
-    XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
-    waitForPage(2)
+    open("Walking", at: 2)
   }
 
   func testAPictureTheAppBringsIsShown() async throws {
