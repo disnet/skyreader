@@ -17,13 +17,16 @@
           "bodies": ["3ksaveaaaaaaa": Self.walking, "3ksavebbbbbbb": Self.bark]
         ])
       case ("/api/saved/3ksavebbbbbbb/asset", _):
-        let size = CGSize(width: 600, height: 400)
-        answer = UIGraphicsImageRenderer(size: size).pngData { context in
-          UIColor.systemBrown.setFill()
-          context.fill(CGRect(origin: .zero, size: size))
-          UIColor.systemOrange.setFill()
-          context.cgContext.fillEllipse(in: CGRect(x: 150, y: 50, width: 300, height: 300))
-        }
+        answer = Self.picture(600, 400, .systemBrown, .systemOrange)
+        type = "image/png"
+      case ("/s2/favicons", "domain=example.org&sz=64"):
+        answer = Self.picture(64, 64, .systemTeal, .white)
+        type = "image/png"
+      case ("/cover.png", _):
+        answer = Self.picture(400, 600, .systemIndigo, .systemYellow)
+        type = "image/png"
+      case ("/walk.png", _):
+        answer = Self.picture(1200, 630, .systemGreen, .systemMint)
         type = "image/png"
       default: throw URLError(.notConnectedToInternet)
       }
@@ -31,6 +34,22 @@
         url: request.url!, statusCode: 200, httpVersion: nil,
         headerFields: ["Content-Type": type])!
       return (answer, response)
+    }
+
+    /// A dot on a ground.
+    private static func picture(
+      _ width: Double, _ height: Double, _ ground: UIColor, _ dot: UIColor
+    ) -> Data {
+      let size = CGSize(width: width, height: height)
+      return UIGraphicsImageRenderer(size: size).pngData { context in
+        ground.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+        dot.setFill()
+        let across = min(width, height) * 0.7
+        context.cgContext.fillEllipse(
+          in: CGRect(
+            x: (width - across) / 2, y: (height - across) / 2, width: across, height: across))
+      }
     }
 
     /// Long enough to have pages, and the same words on each.
@@ -57,7 +76,9 @@
         ],
         "saves": [
           {"rkey": "3ksaveaaaaaaa", "url": "https://example.com/walking", "title": "Walking",
-           "author": "Henry David Thoreau", "contentType": "article", "domain": "example.com",
+           "author": "Henry David Thoreau",
+           "description": "I wish to speak a word for Nature, for absolute Freedom and Wildness.",
+           "contentType": "article", "domain": "example.com",
            "wordCount": 12000, "savedAt": "2026-12-03T10:00:00.000Z", "shelved": false,
            "archivedAt": null, "tags": [], "readings": [], "highlights": [], "collections": [],
            "progress": null},
@@ -66,6 +87,19 @@
            "author": "A. Forester", "domain": "example.com", "wordCount": 6400,
            "savedAt": "2026-12-02T10:00:00.000Z", "shelved": true, "archivedAt": null, "tags": [],
            "readings": [], "highlights": [], "collections": ["3kshelfaaaaaa"]},
+          {"rkey": "3ksaveddddddd", "url": "https://example.org/notebook", "contentType": "article",
+           "title": "A notebook fit for a walk", "domain": "example.org", "wordCount": 3600,
+           "image": "https://example.org/walk.png",
+           "description": "I made one that opens to today and forgets nothing. It took a weekend, and I have carried it since.",
+           "savedAt": "2026-11-30T10:00:00.000Z", "shelved": false, "archivedAt": null, "tags": [],
+           "readings": [], "highlights": [], "collections": [],
+           "progress": {"paragraphIndex": 11, "totalParagraphs": 40, "lastReadAt": 1795000000000}},
+          {"rkey": "3ksaveeeeeeee", "url": "https://example.org/seeds", "contentType": "epub",
+           "title": "The dispersion of seeds", "author": "Henry David Thoreau",
+           "image": "https://example.org/cover.png", "wordCount": 60000,
+           "savedAt": "2026-11-29T10:00:00.000Z", "shelved": true, "archivedAt": 1796000000000,
+           "tags": [], "readings": [], "highlights": [], "collections": [],
+           "progress": {"paragraphIndex": 135, "totalParagraphs": 400, "lastReadAt": 1796000000000}},
           {"rkey": "3ksaveccccccc", "url": "https://example.com/salt", "contentType": "article",
            "title": "Salt &amp; light", "domain": "example.com", "wordCount": 900,
            "savedAt": "2026-12-01T10:00:00.000Z", "shelved": false, "archivedAt": 1796000000000,

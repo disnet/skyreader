@@ -19,8 +19,8 @@ import {
 import { createHandles } from './handles';
 import type { ReaderEvent, ReaderHighlight } from './messages';
 
-const TAP_SLOP_PX = 10;
-const DOUBLE_TAP_MS = 300;
+export const TAP_SLOP_PX = 10;
+export const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 // iOS replays a double tap as clicks, even once it's been handled.
 const EMULATED_MOUSE_MS = 700;
@@ -191,7 +191,14 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
 
   let selected: Range | null = null;
   let lettingGo: ReturnType<typeof setTimeout> | undefined;
-  const steps = createSelectionSteps();
+  let unit: SelectionUnit = 'word';
+  const steps = createSelectionSteps((next) => {
+    if (next === unit) return;
+    unit = next;
+    if (selected) sendSelection(true);
+  });
+
+  const sendSelection = (active: boolean) => send({ type: 'selection', active, unit });
 
   function liveRange(): Range | null {
     const selection = window.getSelection();
@@ -207,7 +214,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     if (!selected) return;
     selected = null;
     steps.clear();
-    send({ type: 'selection', active: false });
+    unit = 'word';
+    sendSelection(false);
   }
 
   document.addEventListener('selectionchange', () => {
@@ -223,7 +231,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     selected = range.cloneRange();
     if (!starting) return;
     select(null);
-    send({ type: 'selection', active: true });
+    sendSelection(true);
   });
 
   function highlightSelection(note: boolean) {
@@ -244,6 +252,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
   let startX = 0;
   let startY = 0;
   let moved = false;
+  // There was a selection, which this touch may be letting go of.
+  let touchedSelection = false;
   let tapAt = -Infinity;
   let tapX = 0;
   let tapY = 0;
@@ -288,15 +298,24 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     tapY = clientY;
   });
 
-  /** A tap on the article. True if it was for a highlight. */
+  // Anywhere, for a tap can be in the margins too.
+  document.addEventListener('touchstart', () => (touchedSelection = !!selected), {
+    passive: true,
+    capture: true,
+  });
+
+  /** A tap on the page. True if it was for a highlight, or let go of something. */
   function tap(e: MouseEvent): boolean {
     if (e.timeStamp - doubleTappedAt < EMULATED_MOUSE_MS) return true;
     const el = (e.target as Element).closest<HTMLElement>('mark.highlight, .note-marker');
     // A link inside a highlight is still a link.
     if ((e.target as Element).closest('a') && !el?.matches('.note-marker')) return false;
+    const lettingGo = !!selectedId || touchedSelection;
     select(el?.dataset.highlightId ?? null);
-    return !!el;
+    return !!el || lettingGo;
   }
 
-  return { setAll, setNote, remove, select, highlightSelection, growSelection, tap };
+  const isSelecting = () => !!selected;
+
+  return { isSelecting, setAll, setNote, remove, select, highlightSelection, growSelection, tap };
 }

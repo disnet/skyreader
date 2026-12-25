@@ -45,6 +45,69 @@ for (const [name, settings] of [
       expect(await page.locator('#content').textContent()).toBe(text);
     });
 
+    test('a tap on the text says so, unless it was for something', async ({ page }) => {
+      await app.open(WALKING, settings);
+      const made = await app.highlight('absolute Freedom and Wildness');
+      const taps = () => app.all('touched').filter((e) => !e.drag).length;
+      const title = page.locator('#content [role=heading], #content h1').first();
+
+      await page.locator('mark').first().tap();
+      expect((await app.next('highlightTapped')).id).toBe(made.id);
+      // Letting go of the highlight is all this one does.
+      await title.tap();
+      await expect.poll(() => app.last('highlightTapped')!.id).toBeNull();
+      await page.waitForTimeout(400);
+      // And a double tap highlights.
+      const p = page.locator('#content p').first();
+      await p.tap({ position: { x: 60, y: 10 } });
+      await p.tap({ position: { x: 60, y: 10 } });
+      await expect.poll(() => app.all('highlightSaved').length).toBe(2);
+      // Longer than a click iOS makes up after a double tap is ignored for.
+      await page.waitForTimeout(800);
+      expect(taps()).toBe(0);
+
+      await title.tap();
+      await expect.poll(taps).toBe(1);
+      await page.touchscreen.tap(4, 300);
+      await expect.poll(taps).toBe(2);
+
+      // Selected, and let go of by a tap in the margin, which is all that one does.
+      await app.select('Freedom');
+      await expect.poll(() => app.last('selection')?.active).toBe(true);
+      await page.touchscreen.tap(4, 300);
+      await page.waitForTimeout(400);
+      expect(taps()).toBe(2);
+      await page.evaluate(() => getSelection()!.removeAllRanges());
+      await expect.poll(() => app.last('selection')?.active).toBe(false);
+      await page.touchscreen.tap(4, 300);
+      await expect.poll(taps).toBe(3);
+
+      await app.open('<p>Short.</p>', settings);
+      await page.touchscreen.tap(200, 500);
+      await expect.poll(taps).toBe(1);
+    });
+
+    test('a selection says what it has grown to, until it is moved', async ({ page }) => {
+      await app.open(WALKING, settings);
+      await app.select('Freedom');
+      await expect.poll(() => app.last('selection')?.unit).toBe('word');
+      await app.send({ type: 'growSelection', unit: 'sentence' });
+      await expect.poll(() => app.last('selection')?.unit).toBe('sentence');
+      await page.evaluate(() => getSelection()!.modify('extend', 'forward', 'word'));
+      await expect.poll(() => app.last('selection')?.unit).toBe('word');
+      expect(app.last('selection')!.active).toBe(true);
+    });
+
+    test('a drag says so once, and not while text is selected', async () => {
+      await app.open(WALKING, settings);
+      await app.swipe(-160, 0);
+      expect(app.all('touched')).toEqual([{ type: 'touched', drag: true }]);
+      await app.select('Freedom');
+      await expect.poll(() => app.last('selection')?.active).toBe(true);
+      await app.swipe(-160, 0);
+      expect(app.all('touched')).toHaveLength(1);
+    });
+
     test('dragging a handle moves the end of a highlight, to whole words', async ({ page }) => {
       await app.open(WALKING, settings);
       const made = await app.highlight('wish');

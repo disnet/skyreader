@@ -2,7 +2,7 @@
  * What the reader page and the app around it say to each other. The page draws the
  * article and handles touches on it; the app keeps everything (articles, highlights,
  * the reader's place) and draws everything else. Mirrored by hand in
- * `ios/App/ReaderMessages.swift` and `android/.../ReaderMessages.kt`.
+ * `ios/Skyreader/Reader/ReaderMessages.swift` and `android/.../ReaderMessages.kt`.
  */
 import type { ArticleFont } from '../../shared/reader/fonts';
 import type { SelectionUnit } from '../../shared/reader/selectionUnits';
@@ -72,11 +72,14 @@ export type ReaderEvent =
   /** The article is on screen, at its place, `ms` after `open` arrived. */
   | { type: 'opened'; ms: number }
   | { type: 'place'; place: ReaderPlace; fraction: number; page?: number; pages?: number }
-  | { type: 'selection'; active: boolean }
+  /** Text was selected or let go of, or a selection is another `unit` now. */
+  | { type: 'selection'; active: boolean; unit: SelectionUnit }
   /** A highlight was made or its bounds were moved. `note`: open the note editor. */
   | { type: 'highlightSaved'; highlight: ReaderHighlight; note: boolean }
   | { type: 'highlightRemoved'; id: string }
   /** A highlight was tapped, or (null) let go of. */
   | { type: 'highlightTapped'; id: string | null }
+  /** The text was touched, and not for anything on it: a tap, or the start of a drag. */
+  | { type: 'touched'; drag: boolean }
   | { type: 'selectionTooLong' }
   | { type: 'linkTapped'; url: string };

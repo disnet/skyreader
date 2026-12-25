@@ -104,6 +104,114 @@ final class PictureTests: XCTestCase {
     XCTAssertEqual(web.asked.count, asked, "once is enough")
   }
 
+  func testASitesIconIsFetchedOnceAndKept() async throws {
+    server.set(.sample("a"), .sample("b"))
+    let icon = "https://www.google.com/s2/favicons?domain=example.com&sz=64"
+    let model = try await open()
+    await model.sync()
+    web.isOffline = true
+    let none = await model.icon(of: .sample("a"))
+    XCTAssertNil(none)
+    XCTAssertEqual(model.artRound, 0)
+    await model.sync()
+    XCTAssertEqual(model.artRound, 1, "the rows ask again")
+
+    web.isOffline = false
+    web.pictures = [icon: "icon"]
+    async let one = model.icon(of: .sample("a"))
+    async let other = model.icon(of: .sample("b"))
+    let both = await [one, other]
+    XCTAssertEqual(both.map { $0?.data }, [Data("icon".utf8), Data("icon".utf8)])
+    XCTAssertEqual(web.asked, [icon])
+
+    await model.sync()
+    web.isOffline = true
+    let kept = await (try open()).icon(of: .sample("a"))
+    XCTAssertNotNil(kept)
+    var uploaded = Save.sample("c")
+    uploaded.url = "upload:abc"
+    let upload = await model.icon(of: uploaded)
+    XCTAssertNil(upload)
+  }
+
+  func testASiteWithNoIconIsAskedOnce() async throws {
+    server.set(.sample("a"), .sample("b"))
+    let model = try await open()
+    await model.sync()
+    _ = await model.icon(of: .sample("a"))
+    await model.sync()
+    let none = await model.icon(of: .sample("b"))
+    XCTAssertNil(none)
+    XCTAssertEqual(web.asked.count, 1)
+    XCTAssertEqual(model.artRound, 0)
+  }
+
+  func testACoverIsItsOwnPictureOrABooksFirst() async throws {
+    var article = Save.sample("a")
+    article.image = "https://example.com/one.png"
+    var book = Save.sample("b")
+    book.contentType = "epub"
+    var plain = Save.sample("c")
+    plain.contentType = "epub"
+    server.set(article, book, plain)
+    let image = #"<img alt="" data-epub-src="im/a&amp;b.png">"#
+    server.texts = [
+      "b": "<section id=\"epub-c0\">\n<div>\(image)</div></section><p>Text</p>",
+      "c": "<section>\(image) Chapter one</section>",
+    ]
+    web.pictures = ["https://example.com/one.png": "one"]
+    server.pictures = ["path=im/a&b.png": "cover"]
+    let model = try await open()
+    await model.sync()
+    XCTAssertNil(model.coverID(of: .sample("d")))
+    XCTAssertNotNil(model.coverID(of: plain))
+    let first = await model.cover(of: article)
+    XCTAssertEqual(first?.data, Data("one".utf8))
+    let second = await model.cover(of: book)
+    XCTAssertEqual(second?.data, Data("cover".utf8))
+    let third = await model.cover(of: plain)
+    XCTAssertNil(third)
+    XCTAssertNotNil(model.coverID(of: book))
+    XCTAssertNil(model.coverID(of: plain), "it has none after all")
+  }
+
+  func testCoversAreFetchedAheadAndKeptInTheArchive() async throws {
+    var article = Save.sample("a")
+    article.image = "https://example.com/one.png"
+    server.set(article)
+    web.pictures = ["https://example.com/one.png": "one"]
+    let model = try await open()
+    await model.sync()
+    web.isOffline = true
+    let none = await model.cover(of: article)
+    XCTAssertNil(none)
+    XCTAssertNotNil(model.coverID(of: article), "it may still come")
+    web.isOffline = false
+    await model.fetchForOffline()
+    model.perform(.archive(save: "a", true))
+    await model.sync()
+
+    web.isOffline = true
+    let kept = await (try open()).cover(of: article)
+    XCTAssertEqual(kept?.data, Data("one".utf8))
+    server.remove("a")
+    await model.sync()
+    XCTAssertEqual(files(), 0)
+  }
+
+  func testAnArchivedBooksTextIsNotFetchedForItsCover() async throws {
+    var book = Save.sample("b")
+    book.contentType = "epub"
+    book.archivedAt = 1
+    server.set(book)
+    let model = try await open()
+    await model.sync()
+    XCTAssertNil(model.coverID(of: book))
+    let none = await model.cover(of: book)
+    XCTAssertNil(none)
+    XCTAssertEqual(server.textsAsked, [])
+  }
+
   func testStoppedByTheConnectionItGoesOnLater() async throws {
     server.set(.sample("a"))
     server.texts = ["a": #"<img src="/one.png">"#]

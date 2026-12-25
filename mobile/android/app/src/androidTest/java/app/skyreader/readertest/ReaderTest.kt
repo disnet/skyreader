@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -107,21 +108,26 @@ class ReaderTest {
         open("Walking")
         longPress(at(0.4, 0.45))
         part("bar.highlight")
-        // Two say "Note": the bar's, and the one in the selection menu above it, which can
-        // come up after the bar has.
+        // Two say "Note": the bar's, and the one in the selection menu above it. The web view
+        // asks the system what kind of text it is before showing the menu. It's usually up in
+        // under a second, but on a busy runner it has taken more than ten.
         val bar = part("bar.note").visibleBounds
-        val until = SystemClock.uptimeMillis() + 10_000
+        val asked = SystemClock.uptimeMillis()
+        val until = asked + 60_000
         var inMenu: UiObject2? = null
         while (inMenu == null && SystemClock.uptimeMillis() < until) {
             inMenu = device.findObjects(By.text("Note"))
                 .find { !bar.contains(it.visibleCenter.x, it.visibleCenter.y) }
             if (inMenu == null) SystemClock.sleep(200)
         }
+        Log.i("ReaderTest", "The selection menu took ${SystemClock.uptimeMillis() - asked} ms")
         assertNotNull("Note is in the selection menu", inMenu)
         snapshot("selecting")
         inMenu!!.click()
 
         part("note").text = "A thought"
+        // It can be a while coming, and the sheet is still until it does.
+        assertTrue("the keyboard", device.wait(Until.hasObject(By.pkg(KEYBOARD)), 30_000))
         val save = findAtRest("Save")
         snapshot("note")
         save.click()
@@ -162,5 +168,9 @@ class ReaderTest {
         find("Walden").click()
         waitForPage(2)
         waitForText()
+    }
+
+    private companion object {
+        const val KEYBOARD = "com.google.android.inputmethod.latin"
     }
 }

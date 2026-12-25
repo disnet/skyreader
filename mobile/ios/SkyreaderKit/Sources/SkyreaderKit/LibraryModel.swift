@@ -19,6 +19,8 @@ public final class LibraryModel {
   public var refusal: String?
   /// The last sync's trouble, unless it was only having no connection.
   public private(set) var problem: String?
+  /// Goes up when pictures a list couldn't fetch for want of a connection may now be had.
+  public private(set) var artRound = 0
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
@@ -30,6 +32,10 @@ public final class LibraryModel {
   @ObservationIgnored let web: any HTTPTransport
   @ObservationIgnored var fetchingPictures: Task<Void, Never>?
   @ObservationIgnored var nextPictureTurn = ContinuousClock.now
+  /// Pictures of saves being fetched for a list, and those that can't be had.
+  @ObservationIgnored var fetchingArt: [String: Task<Picture?, Never>] = [:]
+  @ObservationIgnored var missingArt: Set<String> = []
+  @ObservationIgnored var isArtWaiting = false
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
   @ObservationIgnored private var kept = LibraryStore.Contents()
@@ -102,6 +108,10 @@ public final class LibraryModel {
         do {
           try await syncOnce()
           problem = nil
+          if isArtWaiting {
+            isArtWaiting = false
+            artRound += 1
+          }
         } catch SkyreaderError.signedOut {
           onSignedOut?()
         } catch is URLError {

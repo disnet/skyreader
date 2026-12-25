@@ -188,16 +188,19 @@ extension LibraryModel {
     let store = store
     let kept = await Task.detached { try? store.picture(source.address, in: rkey) }.value
     if let kept { return kept }
+    guard let picture = try? await fetchWaiting(source, in: rkey) else { return nil }
+    _ = await keep(picture, source, in: rkey)
+    return picture
+  }
+
+  /// Nil if it can't be had. Throws if that may only be for now.
+  func fetchWaiting(_ source: PictureSource, in rkey: String) async throws -> Picture? {
     for attempt in 0..<5 {
       do {
-        guard let picture = try await fetch(source, in: rkey, isAhead: false) else { return nil }
-        _ = await keep(picture, source, in: rkey)
-        return picture
+        return try await fetch(source, in: rkey, isAhead: false)
       } catch SkyreaderError.http(status: 429, _) where attempt < 4 {
         // A book asks for all of its pictures at once, and some have to wait their turn.
-        guard (try? await client.wait(.seconds(20))) != nil else { return nil }
-      } catch {
-        return nil
+        try await client.wait(.seconds(20))
       }
     }
     return nil
@@ -222,6 +225,7 @@ extension LibraryModel {
     if let fetchingPictures { return await fetchingPictures.value }
     let task = Task {
       defer { fetchingPictures = nil }
+      guard await fetchCovers() else { return }
       let store = store
       guard var pictured = await Task.detached(operation: { try? store.picturedVersions() }).value
       else { return }
@@ -277,7 +281,7 @@ extension LibraryModel {
     return true
   }
 
-  private func keep(_ picture: Picture, _ source: PictureSource, in rkey: String) async -> Bool {
+  func keep(_ picture: Picture, _ source: PictureSource, in rkey: String) async -> Bool {
     let store = store
     return await Task.detached {
       do {
@@ -290,7 +294,7 @@ extension LibraryModel {
   }
 
   /// Nil if it can't be had, now or later.
-  private func fetch(
+  func fetch(
     _ source: PictureSource, in rkey: String, isAhead: Bool
   ) async throws -> Picture? {
     let path: String
@@ -320,7 +324,7 @@ extension LibraryModel {
   }
 
   /// Nil if its site doesn't give it, for whatever reason. Throws if there's no connection.
-  private func fetchLive(_ url: URL, isAhead: Bool) async throws -> Picture? {
+  func fetchLive(_ url: URL, isAhead: Bool) async throws -> Picture? {
     // Old articles name their pictures http.
     var address = URLComponents(url: url, resolvingAgainstBaseURL: true)
     address?.scheme = "https"

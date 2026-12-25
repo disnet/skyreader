@@ -32,14 +32,14 @@ The article is a web page inside the app; everything around it is native.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
 - `ios/Skyreader/Reader/`, `android/`: the page in an app. A controller (sends commands, keeps what
-  the page reports), a web view that adds Highlight and Note to the system's selection menu, and a
-  screen.
+  the page reports), a web view, and a screen.
 - `ios/SkyreaderKit/`: what the iPhone app does that isn't a screen, as a Swift package of
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
-  `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`,
+  `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
+  (sites' icons and covers, for the lists), `Lists` (what each list holds, and search),
   `Sharing` (saving a shared page).
-- `ios/Skyreader/`: its screens, the session in the keychain (`Session`), and in debug builds a
+- `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save), the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
 - `ios/SkyreaderShare/`: "Skyreader" in the share sheet, a process of its own. `ios/Shared/` is what
   it and the app both compile: the session in the keychain, and the outbox, both reached through an
@@ -68,6 +68,10 @@ The article is a web page inside the app; everything around it is native.
   file. They go when their text leaves the Inbox and Shelf.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
+- The lists' covers are kept small, for as long as the save is (`LibraryStore.cover`). Those of what's to
+  read are fetched ahead over Wi-Fi, and any other as it's shown, as are sites' icons (from the service
+  the web app uses), kept for all saves at once under `LibraryStore.icons`. An archived book's cover
+  waits for its text, which only comes when it's opened.
 - A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
   text. The phone's own is used until the library's says something else.
 - A public highlight's Margin note is deleted before the highlight is (`marginNote(removedBy:)`).
@@ -79,8 +83,12 @@ The article is a web page inside the app; everything around it is native.
 - **The page keeps nothing.** The app owns highlights, notes and the reader's place, and hands them
   over with `open`. A web view's process can be ended at any time; the page says `ready` again and
   is given the text where it was.
-- **The page must never change shape while someone reads.** Bars around it have one height, and the
-  keyboard doesn't resize it: a resize lays out a whole book again.
+- **The page must never change shape while someone reads.** A resize lays out a whole book again. On
+  the iPhone it's laid out for the whole screen (`PageHost`, by the window's insets) and the bars
+  come and go over it; a strip at the bottom is kept for the one bar that says the page, or offers
+  what a selection or a highlight can have. The keyboard doesn't resize it either.
+- **Reading shows the text and the page number.** A tap on the text (`touched`) shows the rest, and
+  a tap or a turned page puts it away. With VoiceOver or Switch Control on, it's always there.
 - **An article is data.** The page's content policy allows its own script and styles by hash and
   nothing else but pictures, and no link navigates it. `article.ts` cleans it with the web app's
   sanitizer (`shared/reader/sanitize.ts`), so its words and paragraphs are the same in both, then

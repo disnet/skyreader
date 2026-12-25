@@ -40,9 +40,10 @@ final class Session {
     #if DEBUG
       if CommandLine.arguments.contains("--signed-out") { return }
       if CommandLine.arguments.contains("--sample-library") {
-        let client = SkyreaderClient(baseURL: Server.local.url, transport: SampleServer())
+        let sample = SampleServer()
+        let client = SkyreaderClient(baseURL: Server.local.url, transport: sample)
         if let store = try? LibraryStore(path: nil) {
-          open(client, store, did: "did:plc:sample", handle: "sample.skyreader.app")
+          open(client, store, did: "did:plc:sample", handle: "sample.skyreader.app", web: sample)
         }
         return
       }
@@ -107,9 +108,10 @@ final class Session {
 
   private func open(
     _ client: SkyreaderClient, _ store: LibraryStore, did: String, handle: String,
-    outbox: Outbox? = nil
+    outbox: Outbox? = nil, web: (any HTTPTransport)? = nil
   ) {
-    let library = LibraryModel(client: client, store: store, shared: outbox.map { ($0, did) })
+    let library = LibraryModel(
+      client: client, store: store, shared: outbox.map { ($0, did) }, web: web)
     let id = client.sessionID ?? did
     library.onSignedOut = { [weak self, weak library] in
       library?.close()

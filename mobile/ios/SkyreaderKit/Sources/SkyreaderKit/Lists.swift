@@ -21,6 +21,18 @@ extension Library {
     collection.saves.compactMap { saves[$0] }
   }
 
+  /// Everything saved with each of the words in its title, author, site or description,
+  /// however they're cased or accented.
+  public func search(_ text: String) -> [Save] {
+    let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
+    guard !words.isEmpty else { return [] }
+    return newestFirst { save in
+      let details = [save.displayTitle, save.author, save.domain, save.plainDescription]
+        .compactMap { $0 }.joined(separator: "\n").foldedForSearch
+      return words.allSatisfy(details.contains)
+    }
+  }
+
   private func newestFirst(_ isIncluded: (Save) -> Bool) -> [Save] {
     // `savedAt` is ISO 8601 in UTC, always as long, so it sorts as text.
     saves.values.filter(isIncluded).sorted { ($0.savedAt, $0.rkey) > ($1.savedAt, $1.rkey) }
@@ -49,6 +61,14 @@ extension Save {
     return names.compactMap { $0 }.first { !$0.isEmpty }
   }
 
+  /// Without the markup a feed may have left in it.
+  var plainDescription: String? {
+    guard var text = description else { return nil }
+    if text.contains("<") { text = text.replacing(/<\/?[a-zA-Z][^>]*>/, with: " ") }
+    let words = text.decodingEntities.split(whereSeparator: \.isWhitespace)
+    return words.isEmpty ? nil : words.joined(separator: " ")
+  }
+
   /// At 200 words a minute.
   public var minutes: Int? {
     guard let wordCount, wordCount > 0 else { return nil }
@@ -63,12 +83,28 @@ extension Save {
     return min(1, Double(progress.paragraphIndex + 1) / Double(progress.totalParagraphs))
   }
 
+  /// What's still to read of it.
+  public var minutesLeft: Int? {
+    minutes.map { max(1, Int((Double($0) * (1 - (fractionRead ?? 0))).rounded())) }
+  }
+
   var lastReadAt: Milliseconds {
     max(progress?.lastReadAt ?? 0, pdfPlace?["lastReadAt"]?.number ?? 0)
   }
 }
 
 extension String {
+  fileprivate var foldedForSearch: String {
+    let folded = folding(
+      options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    // The keyboard types curly quotes, and titles have either.
+    guard folded.unicodeScalars.contains(where: { "’‘“”".unicodeScalars.contains($0) }) else {
+      return folded
+    }
+    return String(
+      folded.map { "’‘".contains($0) ? "'" : "“”".contains($0) ? "\"" : $0 })
+  }
+
   private static let entities = [
     "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "hellip": "…",
     "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",
@@ -78,15 +114,30 @@ extension String {
 
   /// Feeds sometimes send titles with entities in them (the web's `utils/entities.ts`).
   var decodingEntities: String {
-    guard contains("&") else { return self }
-    return replacing(
-      /&(?:#(?<decimal>[0-9]+)|#[xX](?<hex>[0-9a-fA-F]+)|(?<name>[a-zA-Z][a-zA-Z0-9]*));/
-    ) {
-      match in
-      if let name = match.name { return Self.entities[name.lowercased()] ?? String(match.0) }
-      let code = match.decimal.flatMap { UInt32($0) } ?? match.hex.flatMap { UInt32($0, radix: 16) }
-      guard let code, code > 0, let scalar = Unicode.Scalar(code) else { return String(match.0) }
-      return String(Character(scalar))
+    // By hand: a search decodes the whole library, and a regex takes seconds over that.
+    var decoded = ""
+    var rest = self[...]
+    while let start = rest.firstIndex(of: "&") {
+      decoded += rest[..<start]
+      rest = rest[start...].dropFirst()
+      if let end = rest.prefix(12).firstIndex(of: ";"), let entity = Self.entity(rest[..<end]) {
+        decoded += entity
+        rest = rest[end...].dropFirst()
+      } else {
+        decoded += "&"
+      }
     }
+    return decoded + rest
+  }
+
+  /// Nil if it isn't one.
+  private static func entity(_ name: Substring) -> String? {
+    guard name.first == "#" else { return entities[name.lowercased()] }
+    let isHex = name.dropFirst().first?.lowercased() == "x"
+    let digits = name.dropFirst(isHex ? 2 : 1)
+    guard digits.first?.isHexDigit == true, let code = UInt32(digits, radix: isHex ? 16 : 10),
+      code > 0
+    else { return nil }
+    return Unicode.Scalar(code).map { String(Character($0)) }
   }
 }

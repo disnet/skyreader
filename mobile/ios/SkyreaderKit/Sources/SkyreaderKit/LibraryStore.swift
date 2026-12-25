@@ -188,11 +188,12 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
-  /// Nil if it isn't here, or if there's none to have.
-  func text(of rkey: String) throws -> String? {
-    try lock.withLock {
+  /// Nil if it isn't here, or if there's none to have. The start of it, given a `limit` in bytes.
+  func text(of rkey: String, limit: Int? = nil) throws -> String? {
+    let column = limit.map { "substr(html, 1, \($0))" } ?? "html"
+    return try lock.withLock {
       var html: String?
-      try query("SELECT html FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
+      try query("SELECT \(column) FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
         html = data(row, 0).map { String(decoding: $0, as: UTF8.self) }
       }
       return html
@@ -304,11 +305,33 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
+  /// What sites' icons are kept under, in place of a save: they're every save's.
+  static let icons = "icons"
+
+  /// Saves' covers stay for as long as the save does, unlike the pictures in its text.
+  private static func covers(_ rkey: String) -> String { "cover:" + rkey }
+
+  func cover(_ id: String, of rkey: String) throws -> Picture? {
+    try picture(id, in: Self.covers(rkey))
+  }
+
+  func hasCover(_ id: String, of rkey: String) throws -> Bool {
+    try hasPicture(id, in: Self.covers(rkey))
+  }
+
+  func keepCover(_ picture: Picture, _ id: String, of rkey: String) throws {
+    try keep(picture, id, in: Self.covers(rkey))
+  }
+
   func dropPictures(notIn rkeys: Set<String>) throws {
     try lock.withLock {
       var gone: Set<String> = []
-      try query("SELECT rkey FROM pictures UNION SELECT rkey FROM pictured") { row in
-        if !rkeys.contains(text(row, 0)) { gone.insert(text(row, 0)) }
+      let sql = """
+        SELECT rkey FROM pictures UNION SELECT rkey FROM pictured
+        EXCEPT SELECT 'cover:' || rkey FROM saves
+        """
+      try query(sql) { row in
+        if text(row, 0) != Self.icons, !rkeys.contains(text(row, 0)) { gone.insert(text(row, 0)) }
       }
       for rkey in gone {
         try query("SELECT id FROM pictures WHERE rkey = ?", [.text(rkey)]) { row in
