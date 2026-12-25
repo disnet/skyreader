@@ -245,8 +245,18 @@ extension View {
   ) -> some View {
     navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar(removing: .title)
+      .withoutPlainTitle()
       .leadingItem { shown(LargeTitle(text: title)) }
+  }
+
+  @ViewBuilder private func withoutPlainTitle() -> some View {
+    if #available(iOS 18.0, *) {
+      toolbar(removing: .title)
+    } else {
+      toolbar {
+        ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
+      }
+    }
   }
 
   @ViewBuilder

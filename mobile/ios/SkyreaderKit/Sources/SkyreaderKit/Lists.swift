@@ -106,10 +106,14 @@ extension Character {
 
 extension String {
   fileprivate var foldedForSearch: String {
+    let folded = folding(
+      options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     // The keyboard types curly quotes, and titles have either.
-    folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-      .replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
-      .replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
+    guard folded.unicodeScalars.contains(where: { "’‘“”".unicodeScalars.contains($0) }) else {
+      return folded
+    }
+    return String(
+      folded.map { "’‘".contains($0) ? "'" : "“”".contains($0) ? "\"" : $0 })
   }
 
   private static let entities = [
@@ -121,15 +125,30 @@ extension String {
 
   /// Feeds sometimes send titles with entities in them (the web's `utils/entities.ts`).
   var decodingEntities: String {
-    guard contains("&") else { return self }
-    return replacing(
-      /&(?:#(?<decimal>[0-9]+)|#[xX](?<hex>[0-9a-fA-F]+)|(?<name>[a-zA-Z][a-zA-Z0-9]*));/
-    ) {
-      match in
-      if let name = match.name { return Self.entities[name.lowercased()] ?? String(match.0) }
-      let code = match.decimal.flatMap { UInt32($0) } ?? match.hex.flatMap { UInt32($0, radix: 16) }
-      guard let code, code > 0, let scalar = Unicode.Scalar(code) else { return String(match.0) }
-      return String(Character(scalar))
+    // By hand: a search decodes the whole library, and a regex takes seconds over that.
+    var decoded = ""
+    var rest = self[...]
+    while let start = rest.firstIndex(of: "&") {
+      decoded += rest[..<start]
+      rest = rest[start...].dropFirst()
+      if let end = rest.prefix(12).firstIndex(of: ";"), let entity = Self.entity(rest[..<end]) {
+        decoded += entity
+        rest = rest[end...].dropFirst()
+      } else {
+        decoded += "&"
+      }
     }
+    return decoded + rest
+  }
+
+  /// Nil if it isn't one.
+  private static func entity(_ name: Substring) -> String? {
+    guard name.first == "#" else { return entities[name.lowercased()] }
+    let isHex = name.dropFirst().first?.lowercased() == "x"
+    let digits = name.dropFirst(isHex ? 2 : 1)
+    guard digits.first?.isHexDigit == true, let code = UInt32(digits, radix: isHex ? 16 : 10),
+      code > 0
+    else { return nil }
+    return Unicode.Scalar(code).map { String(Character($0)) }
   }
 }
