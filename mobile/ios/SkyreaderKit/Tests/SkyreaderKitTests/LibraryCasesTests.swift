@@ -19,9 +19,40 @@ final class LibraryCasesTests: XCTestCase {
     var after: After
   }
 
+  private let shared = URL(fileURLWithPath: #filePath)
+    .appendingPathComponent("../../../../../../shared/library").standardized
+
+  func testReadsAPageAsTheServerSendsIt() throws {
+    let data = try Data(contentsOf: shared.appendingPathComponent("page.json"))
+    let page = try JSONDecoder().decode(LibraryPage.self, from: data)
+    let sent = try JSONDecoder().decode(JSONValue.self, from: data)
+    XCTAssertEqual(page.saves.count, 2)
+    let kept = try JSONValue(encoding: page)
+    for list in ["saves", "collections"] {
+      guard case .array(let sent) = sent[list], case .array(let kept) = kept[list] else {
+        return XCTFail(list)
+      }
+      for (sent, kept) in zip(sent, kept) {
+        guard case .object(let fields) = kept else { return XCTFail(list) }
+        for (field, value) in fields { XCTAssertEqual(value, sent[field], field) }
+      }
+    }
+  }
+
+  func testLeavesOutASaveItCannotRead() throws {
+    let page = try JSONDecoder().decode(
+      LibraryPage.self,
+      from: Data(
+        #"""
+        {"full": true, "saves": [{"rkey": 5}], "collections": [], "removedSaves": [],
+         "removedCollections": [], "cursor": "1.2", "more": false}
+        """#.utf8))
+    XCTAssertEqual(page.saves, [])
+    XCTAssertEqual(page.cursor, "1.2")
+  }
+
   func testEveryCase() throws {
-    let folder = URL(fileURLWithPath: #filePath)
-      .appendingPathComponent("../../../../../../shared/library/cases").standardized
+    let folder = shared.appendingPathComponent("cases")
     let files = try FileManager.default.contentsOfDirectory(
       at: folder, includingPropertiesForKeys: nil
     ).filter { $0.pathExtension == "json" }

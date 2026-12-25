@@ -103,6 +103,18 @@ extension Library {
     }
   }
 
+  /// When what this changes was last changed, as far as the phone knows.
+  func lastTime(of change: Change) -> Milliseconds {
+    switch change {
+    case .archive(let rkey, _):
+      max(saves[rkey]?.archivedAt ?? 0, clocks[.archive(rkey)] ?? 0)
+    case .shelve(let rkey, _): clocks[.shelve(rkey)] ?? 0
+    case .progress(let rkey, _, _): saves[rkey]?.progress?.lastReadAt ?? 0
+    case .pdfPlace(let rkey, _): saves[rkey]?.pdfPlace?["lastReadAt"]?.number ?? 0
+    default: 0
+    }
+  }
+
   private mutating func change(
     _ rkey: String, _ body: (inout Save, inout [Clock: Milliseconds]) -> Bool
   ) -> Bool {

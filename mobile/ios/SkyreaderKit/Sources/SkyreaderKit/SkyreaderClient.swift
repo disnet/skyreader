@@ -34,7 +34,7 @@ public struct SkyreaderClient: Sendable {
   private let wait: @Sendable (Duration) async throws -> Void
 
   public init(
-    baseURL: URL, sessionID: String? = nil, transport: any HTTPTransport = URLSession.shared,
+    baseURL: URL, sessionID: String? = nil, transport: any HTTPTransport = SkyreaderClient.uncached,
     wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) {
     self.baseURL = baseURL
@@ -42,6 +42,14 @@ public struct SkyreaderClient: Sendable {
     self.transport = transport
     self.wait = wait
   }
+
+  /// Leaves nothing behind on the disk: signing out has to take the library with it.
+  public static let uncached: URLSession = {
+    let configuration = URLSessionConfiguration.default
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    return URLSession(configuration: configuration)
+  }()
 
   func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
     try await decode(send("GET", path, query, body: nil))
@@ -70,7 +78,6 @@ public struct SkyreaderClient: Sendable {
     }
     var request = URLRequest(url: components.url!)
     request.httpMethod = method
-    request.cachePolicy = .reloadIgnoringLocalCacheData
     // The session is in the header; a cookie would only be a second one, out of date.
     request.httpShouldHandleCookies = false
     if let sessionID {

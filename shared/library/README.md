@@ -16,6 +16,9 @@ Each file in `cases/` is a list of cases:
 - `after`: the library then. Only the fields named are compared, each of them whole.
   `gone` names saves and collections that aren't there any more.
 
+`page.json` is one whole answer of `GET /api/library/sync`: the server's test checks that it sends
+exactly that, and each app's that it can read it.
+
 Every case must also hold when its actions are all sent twice, and when all are applied twice.
 
 Real ids are UUIDs: an id seen before is an action already done, whichever device sent it.

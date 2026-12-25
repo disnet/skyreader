@@ -61,6 +61,11 @@ final class Session {
         return
       }
     #endif
+    // The keychain outlives the app: deleting it signs the reader out.
+    if !UserDefaults.standard.bool(forKey: "hasLaunched") {
+      SavedSignIn.write(nil)
+      UserDefaults.standard.set(true, forKey: "hasLaunched")
+    }
     guard let saved = SavedSignIn.read() else { return }
     try? open(saved)
   }
@@ -104,34 +109,47 @@ final class Session {
   private func open(_ saved: SavedSignIn) throws {
     let folder = Self.folder
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let store = try LibraryStore(path: folder.appendingPathComponent(Self.file(for: saved)).path)
+    let store = try LibraryStore.open(
+      path: folder.appendingPathComponent(Self.file(for: saved)).path)
     let client = SkyreaderClient(baseURL: saved.server.url, sessionID: saved.sessionID)
     open(client, store, did: saved.did, handle: saved.handle)
   }
 
   private func open(_ client: SkyreaderClient, _ store: LibraryStore, did: String, handle: String) {
     let library = LibraryModel(client: client, store: store)
+    let id = client.sessionID ?? did
     library.onSignedOut = { [weak self] in
+      guard let self, isCurrent(id) else { return }
       // The library stays, with whatever wasn't sent, for when they sign in again.
       SavedSignIn.write(nil)
-      self?.hasEnded = true
-      self?.state = .signedOut
+      hasEnded = true
+      state = .signedOut
     }
     state = .signedIn(
-      Reader(id: client.sessionID ?? did, handle: handle, client: client, library: library))
+      Reader(id: id, handle: handle, client: client, library: library))
   }
 
   // MARK: Signing out
 
-  func signOut() async {
-    guard case .signedIn(let reader) = state else { return }
-    reader.library.onSignedOut = nil
-    await reader.library.sync()
+  /// False, and still signed in, if that would lose something the reader did.
+  @discardableResult
+  func signOut(losingChanges: Bool = false) async -> Bool {
+    guard case .signedIn(let reader) = state else { return true }
+    if !losingChanges {
+      await reader.library.sync()
+      // If the session turned out to be over, the sign-in page is showing, and says so.
+      if reader.library.unsentCount > 0 { return !isCurrent(reader.id) }
+    }
     try? await reader.client.signOut()
     SavedSignIn.write(nil)
     for file in Self.files() { try? FileManager.default.removeItem(at: file) }
     hasEnded = false
     state = .signedOut
+    return true
+  }
+
+  private func isCurrent(_ id: Reader.ID) -> Bool {
+    if case .signedIn(let reader) = state { reader.id == id } else { false }
   }
 
   // MARK: Libraries on the phone

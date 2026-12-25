@@ -8,11 +8,13 @@ struct SavedSignIn: Codable {
   var handle: String
   var server: Server
 
-  private static let query: [String: Any] = [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "app.skyreader.session",
-    kSecAttrAccount as String: "session",
-  ]
+  private static var query: [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "app.skyreader.session",
+      kSecAttrAccount as String: "session",
+    ]
+  }
 
   static func read() -> SavedSignIn? {
     var query = query

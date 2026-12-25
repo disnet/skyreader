@@ -68,6 +68,26 @@ public struct LibraryPage: Codable, Sendable {
   public var more: Bool
 }
 
+extension LibraryPage {
+  public init(from decoder: Decoder) throws {
+    let json = try decoder.container(keyedBy: CodingKeys.self)
+    full = try json.decode(Bool.self, forKey: .full)
+    // One the app can't read is left out, or it would hold up everything after it.
+    saves = try json.decode([Readable<Save>].self, forKey: .saves).compactMap(\.value)
+    collections = try json.decode([Readable<ShelfCollection>].self, forKey: .collections)
+      .compactMap(\.value)
+    removedSaves = try json.decode([String].self, forKey: .removedSaves)
+    removedCollections = try json.decode([String].self, forKey: .removedCollections)
+    cursor = try json.decode(String.self, forKey: .cursor)
+    more = try json.decode(Bool.self, forKey: .more)
+  }
+
+  private struct Readable<Value: Decodable>: Decodable {
+    var value: Value?
+    init(from decoder: Decoder) { value = try? Value(from: decoder) }
+  }
+}
+
 public struct Library: Sendable {
   public internal(set) var saves: [String: Save] = [:]
   public internal(set) var collections: [String: ShelfCollection] = [:]

@@ -25,7 +25,12 @@ export async function handleLibrarySync(
           .catch((error) => console.error('Backed poll after a library sync failed:', error))
       );
     }
-    return Response.json(page);
+    // A highlight's context is cut to a length, which can halve an emoji, and a phone's
+    // JSON parser turns down the whole page over that.
+    const json = JSON.stringify(page, (_, value) =>
+      typeof value === 'string' ? value.toWellFormed() : value
+    );
+    return new Response(json, { headers: { 'Content-Type': 'application/json' } });
   } catch (error) {
     console.error('Failed to sync the library:', error);
     return Response.json({ error: 'Failed to sync the library' }, { status: 500 });

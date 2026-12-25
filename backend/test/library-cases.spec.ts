@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LibrarySave } from '../src/services/library-sync';
+import page from '../../shared/library/page.json';
 import { setUp, seedLibrary, type Library } from './library-helpers';
 
 // The cases every app runs too (shared/library/README.md), against the real thing.
@@ -20,6 +21,34 @@ const files = import.meta.glob<Case[]>('../../shared/library/cases/*.json', {
 let app: Awaited<ReturnType<typeof setUp>>;
 beforeEach(async () => {
   app = await setUp();
+});
+
+it('sends a page as the apps are tested to read it', async () => {
+  await seedLibrary(app.did, {
+    saves: [
+      {
+        rkey: '3ksaveaaaaaaa',
+        title: 'Everything',
+        author: 'Someone',
+        contentType: 'pdf',
+        archivedAt: 5000,
+        tags: ['trees'],
+        resurfaceAt: 6000,
+        progress: { paragraphIndex: 4, totalParagraphs: 20, lastReadAt: 5000 },
+        pdfPlace: { page: 3, at: 0.5, pages: 9, lastReadAt: 5000 },
+        readings: [1000],
+        // Half an emoji, as a selector's context can be cut.
+        highlights: [
+          { id: 'a', selector: { exact: 'bark', prefix: '\ude00 the ' }, createdAt: 1000 },
+        ],
+      },
+      { rkey: '3ksavebbbbbbb' },
+    ],
+    collections: [{ id: '3kshelfaaaaaa', name: 'Trees', saves: ['3ksaveaaaaaaa'] }],
+  });
+  const { cursor, ...sent } = await app.library();
+  expect(cursor).toMatch(/^1\./);
+  expect({ ...sent, cursor: page.cursor }).toEqual(page);
 });
 
 it('finds the cases', () => expect(Object.keys(files).length).toBeGreaterThan(5));

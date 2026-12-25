@@ -18,6 +18,7 @@ struct LibraryScreen: View {
   @State private var opened: Page?
   @State private var deleting: Save?
   @State private var isSigningOut = false
+  @State private var isLosingChanges = false
   @State private var loadFailed = false
 
   private var model: LibraryModel { reader.library }
@@ -33,7 +34,6 @@ struct LibraryScreen: View {
   }
 
   var body: some View {
-    @Bindable var model = model
     NavigationStack {
       list
         .navigationTitle(title)
@@ -67,13 +67,19 @@ struct LibraryScreen: View {
       Text("“\(save.displayTitle)” will be gone from all your devices.")
     }
     .confirmationDialog("Sign out?", isPresented: $isSigningOut, titleVisibility: .visible) {
-      Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+      Button("Sign out", role: .destructive) {
+        Task { isLosingChanges = await !session.signOut() }
+      }
     } message: {
-      Text(
-        model.unsentCount == 0
-          ? "Your Library will be removed from this phone. It stays in your account."
-          : "Some of your latest changes haven’t reached Skyreader. If there’s no connection now, they’ll be lost."
-      )
+      Text("Your Library will be removed from this phone. It stays in your account.")
+    }
+    .alert("Sign out and lose changes?", isPresented: $isLosingChanges) {
+      Button("Sign out", role: .destructive) {
+        Task { await session.signOut(losingChanges: true) }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
     }
   }
 

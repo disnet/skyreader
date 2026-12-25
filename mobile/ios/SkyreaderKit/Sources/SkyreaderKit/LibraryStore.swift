@@ -11,6 +11,7 @@ import Foundation
 public final class LibraryStore: @unchecked Sendable {
   public struct Failure: Error, Equatable {
     public var message: String
+    public var code: Int32 = SQLITE_ERROR
   }
 
   struct Contents: Sendable {
@@ -19,6 +20,8 @@ public final class LibraryStore: @unchecked Sendable {
     /// Oldest first.
     var queue: [Queued] = []
     var cursor: String?
+    /// The whole library has come at least once.
+    var isWhole = false
   }
 
   struct Queued: Sendable {
@@ -37,9 +40,8 @@ public final class LibraryStore: @unchecked Sendable {
   public init(path: String?) throws {
     let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
     guard sqlite3_open_v2(path ?? ":memory:", &database, flags, nil) == SQLITE_OK else {
-      let failure = failure()
-      sqlite3_close_v2(database)
-      throw failure
+      // Closed by deinit.
+      throw failure()
     }
     try run("PRAGMA journal_mode = WAL")
     try run(
@@ -49,7 +51,7 @@ public final class LibraryStore: @unchecked Sendable {
       CREATE TABLE IF NOT EXISTS queue (
         n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, json BLOB NOT NULL,
         sent INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT);
+      CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT, whole INTEGER);
       """)
     var version = 0
     try query("PRAGMA user_version") { version = Int(sqlite3_column_int($0, 0)) }
@@ -63,23 +65,40 @@ public final class LibraryStore: @unchecked Sendable {
 
   deinit { sqlite3_close_v2(database) }
 
+  /// At `path`, and anew if the file there is damaged: the library is fetched again.
+  public static func open(path: String) throws -> LibraryStore {
+    do {
+      return try LibraryStore(path: path)
+    } catch let failure as Failure where [SQLITE_NOTADB, SQLITE_CORRUPT].contains(failure.code) {
+      for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + end) }
+      return try LibraryStore(path: path)
+    }
+  }
+
   func load() throws -> Contents {
     try lock.withLock {
       var contents = Contents()
-      try query("SELECT json FROM saves") { row in
-        let save: Save = try decode(row, 0)
-        contents.library.saves[save.rkey] = save
-      }
-      try query("SELECT json FROM collections") { row in
-        let collection: ShelfCollection = try decode(row, 0)
-        contents.library.collections[collection.id] = collection
+      do {
+        try query("SELECT json FROM saves") { row in
+          let save: Save = try decode(row, 0)
+          contents.library.saves[save.rkey] = save
+        }
+        try query("SELECT json FROM collections") { row in
+          let collection: ShelfCollection = try decode(row, 0)
+          contents.library.collections[collection.id] = collection
+        }
+        try query("SELECT cursor, whole FROM sync") { row in
+          contents.cursor = sqlite3_column_text(row, 0).map { String(cString: $0) }
+          contents.isWhole = sqlite3_column_int(row, 1) != 0
+        }
+      } catch is DecodingError {
+        // Nothing here that the server doesn't have.
+        try clearLibrary()
+        contents = Contents()
       }
       try query("SELECT json, sent FROM queue ORDER BY n") { row in
-        let action: Action = try decode(row, 0)
+        guard let action = try? decode(row, 0) as Action else { return }
         contents.queue.append(Queued(action: action, isSent: sqlite3_column_int(row, 1) != 0))
-      }
-      try query("SELECT cursor FROM sync") { row in
-        contents.cursor = sqlite3_column_text(row, 0).map { String(cString: $0) }
       }
       return contents
     }
@@ -105,7 +124,12 @@ public final class LibraryStore: @unchecked Sendable {
         for id in page.removedCollections {
           try run("DELETE FROM collections WHERE id = ?", .text(id))
         }
-        try run("INSERT OR REPLACE INTO sync (one, cursor) VALUES (1, ?)", .text(page.cursor))
+        // Up to date once is enough: from then on there's only what changed.
+        try run(
+          """
+          INSERT INTO sync (one, cursor, whole) VALUES (1, ?1, \(page.more ? 0 : 1))
+          ON CONFLICT DO UPDATE SET cursor = excluded.cursor, whole = max(whole, excluded.whole)
+          """, .text(page.cursor))
       }
     }
   }
@@ -126,6 +150,11 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
+  /// For tests: a save, and something done, that can't be read.
+  func damage() throws {
+    try run("UPDATE saves SET json = x'00'; INSERT INTO queue (id, json) VALUES ('x', x'00')")
+  }
+
   private func clearLibrary() throws {
     try run("DELETE FROM saves; DELETE FROM collections; DELETE FROM sync")
   }
@@ -138,7 +167,9 @@ public final class LibraryStore: @unchecked Sendable {
   }
 
   private func failure() -> Failure {
-    Failure(message: database.map { String(cString: sqlite3_errmsg($0)) } ?? "No database")
+    Failure(
+      message: database.map { String(cString: sqlite3_errmsg($0)) } ?? "No database",
+      code: database.map { sqlite3_errcode($0) } ?? SQLITE_ERROR)
   }
 
   private func transaction(_ body: () throws -> Void) throws {

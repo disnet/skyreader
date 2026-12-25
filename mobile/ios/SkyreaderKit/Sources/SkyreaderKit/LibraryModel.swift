@@ -42,13 +42,15 @@ public final class LibraryModel {
     let store = store
     kept = try await Task.detached { try store.load() }.value
     show()
-    hasSynced = kept.cursor != nil
+    hasSynced = kept.isWhole
     isLoaded = true
   }
 
   /// Does it on the phone now, and at the server when there's a connection.
-  public func perform(_ change: Change, at: Date = Date()) {
-    let action = Action(change, at: at)
+  public func perform(_ change: Change) {
+    // Never before what it changes, though another device's clock, or the server's, is ahead.
+    let time = max(Date().milliseconds, library.lastTime(of: change))
+    let action = Action(change, at: time)
     guard library.apply(action) else { return }
     do {
       try store.enqueue(action)
@@ -96,9 +98,21 @@ public final class LibraryModel {
   }
 
   private func syncOnce() async throws {
+    // Trouble with something the reader did mustn't keep what's new from them.
+    var trouble: SkyreaderError?
+    do {
+      try await sendWaiting()
+    } catch let error as SkyreaderError where error != .signedOut {
+      trouble = error
+    }
+    try await takeChanges()
+    if let trouble { throw trouble }
+  }
+
+  private func sendWaiting() async throws {
     while true {
       let batch = kept.queue.filter { !$0.isSent }.prefix(Self.batch).map(\.action)
-      if batch.isEmpty { break }
+      if batch.isEmpty { return }
       let results = try await client.send(batch, now: Date())
       let pairs = zip(batch, results)
       let accepted = Set(pairs.filter(\.1.ok).map(\.0.id))
@@ -113,7 +127,9 @@ public final class LibraryModel {
         refusal = pairs.first { !$1.ok }?.1.error ?? "Skyreader couldn’t keep that change."
       }
     }
+  }
 
+  private func takeChanges() async throws {
     // The server has these, so what it sends from here on says what became of them.
     let answered = Set(kept.queue.filter(\.isSent).map(\.action.id))
     var more = true

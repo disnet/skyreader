@@ -24,7 +24,7 @@ final class LibraryModelTests: XCTestCase {
     let client = SkyreaderClient(
       baseURL: URL(string: "https://api.test")!, sessionID: "s", transport: server,
       wait: { _ in })
-    let model = LibraryModel(client: client, store: try LibraryStore(path: path))
+    let model = LibraryModel(client: client, store: try LibraryStore.open(path: path))
     try await model.load()
     return model
   }
@@ -161,6 +161,75 @@ final class LibraryModelTests: XCTestCase {
     await model.sync()
     XCTAssertEqual(server.save("a")?.tags, ["late"])
     XCTAssertEqual(model.library.saves["a"]?.tags, ["late"])
+  }
+
+  func testTroubleSendingDoesNotHoldUpWhatIsNew() async throws {
+    server.set(.sample("a"))
+    let model = try await open()
+    await model.sync()
+    server.isOffline = true
+    model.perform(.archive(save: "a", true))
+    await model.sync()
+    server.isOffline = false
+    server.set(.sample("b"))
+    server.next = [(500, "{}")]
+    await model.sync()
+    XCTAssertNotNil(model.problem)
+    XCTAssertNotNil(model.library.saves["b"])
+    XCTAssertEqual(model.unsentCount, 1)
+    XCTAssertEqual(model.library.archive.map(\.rkey), ["a"])
+    await model.sync()
+    XCTAssertNil(model.problem)
+    XCTAssertEqual(server.save("a")?.isArchived, true)
+  }
+
+  func testHalfALibraryIsNotTheWhole() async throws {
+    server.set(.sample("a"), .sample("b"), .sample("c"))
+    let model = try await open()
+    server.afterAnswering = (
+      "/api/library/sync", { @Sendable [server] in server!.isOffline = true }
+    )
+    await model.sync()
+    XCTAssertEqual(model.library.saves.count, 2)
+    let again = try await open()
+    XCTAssertFalse(again.hasSynced)
+    server.isOffline = false
+    await again.sync()
+    XCTAssertTrue(again.hasSynced)
+    XCTAssertEqual(again.library.saves.count, 3)
+  }
+
+  func testUnarchivesWithAClockThatIsBehind() async throws {
+    var archived = Save.sample("a")
+    archived.archivedAt = Date().milliseconds + 300_000
+    server.set(archived)
+    let model = try await open()
+    await model.sync()
+    model.perform(.archive(save: "a", false))
+    XCTAssertEqual(model.library.saves["a"]?.isArchived, false)
+    await model.sync()
+    XCTAssertEqual(server.save("a")?.isArchived, false)
+  }
+
+  func testADamagedCopyIsFetchedAgain() async throws {
+    server.set(.sample("a"))
+    try Data("not a database, but long enough to be looked at as if it were one".utf8)
+      .write(to: URL(fileURLWithPath: path))
+    XCTAssertThrowsError(try LibraryStore(path: path))
+    let model = try await open()
+    await model.sync()
+    XCTAssertEqual(model.library.saves.count, 1)
+
+    server.isOffline = true
+    model.perform(.archive(save: "a", true))
+    await model.sync()
+    try LibraryStore(path: path).damage()
+    server.isOffline = false
+    let again = try await open()
+    XCTAssertFalse(again.hasSynced)
+    XCTAssertEqual(again.unsentCount, 1, "what the reader did is still there")
+    await again.sync()
+    XCTAssertEqual(again.library.archive.map(\.rkey), ["a"])
   }
 
   func testASessionThatIsOverSaysSoAndLosesNothing() async throws {

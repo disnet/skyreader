@@ -8,9 +8,9 @@ public struct Action: Hashable, Sendable {
   public var at: Milliseconds
   public var change: Change
 
-  public init(_ change: Change, id: String = UUID().uuidString.lowercased(), at: Date = Date()) {
+  public init(_ change: Change, id: String = UUID().uuidString.lowercased(), at: Milliseconds) {
     self.id = id
-    self.at = at.milliseconds
+    self.at = at
     self.change = change
   }
 }
