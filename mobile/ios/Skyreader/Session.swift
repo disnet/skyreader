@@ -52,7 +52,10 @@ final class Session {
       SavedSignIn.write(nil)
       UserDefaults.standard.set(true, forKey: "hasLaunched")
     }
+    Shared.hasLaunched = true
     guard let saved = SavedSignIn.read() else { return }
+    // One from before there was a share sheet is where only the app can read it.
+    SavedSignIn.write(saved)
     try? open(saved)
   }
 
@@ -122,13 +125,16 @@ final class Session {
 
   // MARK: Signing out
 
-  /// False, and still signed in, if that would lose something the reader did.
+  /// False, and still signed in, if that would lose something the reader did. Still signed in
+  /// too if there's something to tell them first.
   @discardableResult
   func signOut(losingChanges: Bool = false) async -> Bool {
     guard case .signedIn(let reader) = state else { return true }
     if !losingChanges {
       await reader.library.sync()
       // If the session turned out to be over, the sign-in page is showing, and says so.
+      // Something it was told of just now, which the library's screen is showing.
+      if reader.library.refusal != nil { return true }
       if reader.library.unsentCount > 0 { return !isCurrent(reader.id) }
     }
     try? await reader.client.signOut()

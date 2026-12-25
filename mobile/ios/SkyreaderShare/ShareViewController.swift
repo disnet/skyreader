@@ -37,17 +37,18 @@ final class Sharing {
   private(set) var title = ""
 
   func save(_ items: [NSExtensionItem]) async {
-    guard let signIn = SavedSignIn.read() else {
+    guard Shared.hasLaunched, let signIn = SavedSignIn.read() else {
       state = .failed("Open Skyreader and sign in first.")
       return
     }
-    guard let page = await page(in: items, did: signIn.did) else {
+    guard var page = await page(in: items, did: signIn.did) else {
       state = .failed("There’s no web page here to save.")
       return
     }
-    title = page.article.title ?? page.url.host() ?? ""
+    title = page.article.title ?? page.url
     let outbox = Shared.outbox
     // Kept first, so closing this at any moment loses nothing.
+    page.sending = .now
     let isKept = (try? outbox.add(page)) != nil
     let client = SkyreaderClient(baseURL: signIn.server.url, sessionID: signIn.sessionID)
     do {
@@ -58,6 +59,8 @@ final class Sharing {
       }
       outbox.remove(page)
     } catch {
+      page.sending = nil
+      try? outbox.add(page)
       state = isKept ? .kept : .failed("Skyreader couldn’t save this page.")
     }
   }
@@ -68,7 +71,7 @@ final class Sharing {
     let given = items.flatMap { $0.attachments ?? [] }
     for one in given where one.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) {
       let page: SharedPage? = await withCheckedContinuation { continuation in
-        one.loadItem(forTypeIdentifier: UTType.propertyList.identifier) { item, _ in
+        one.loadItem(forTypeIdentifier: UTType.propertyList.identifier) { @Sendable item, _ in
           let results = (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey]
           continuation.resume(
             returning: (results as? [String: Any]).flatMap { SharedPage(page: $0, did: did) })
@@ -78,9 +81,13 @@ final class Sharing {
     }
     for one in given where one.canLoadObject(ofClass: URL.self) {
       let url: URL? = await withCheckedContinuation { continuation in
-        _ = one.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+        _ = one.loadObject(ofClass: URL.self) { @Sendable url, _ in
+          continuation.resume(returning: url)
+        }
       }
-      if let page = url.flatMap({ SharedPage($0, title: title, did: did) }) { return page }
+      if let page = url.flatMap({ SharedPage($0.absoluteString, title: title, did: did) }) {
+        return page
+      }
     }
     return nil
   }

@@ -6,8 +6,14 @@ public struct SharedPage: Codable, Equatable, Sendable {
   public var rkey = newRkey()
   /// Whose library it's for.
   public var did: String
-  public var url: URL
+  /// As the browser spells it. A `URL` can spell it another way, and then it's another page.
+  public var url: String
   public var article: Article
+  /// Since when the share sheet has been sending it, so the app doesn't as well.
+  public var sending: Date?
+
+  /// A sheet that was closed, or that iOS ended, never says it's done.
+  var isBeingSent: Bool { sending.map { abs($0.timeIntervalSinceNow) < 60 } ?? false }
 
   /// What was read in the page, or by the server. As both POST /api/extract answers it and
   /// share/page.js gives it.
@@ -34,10 +40,8 @@ public struct SharedPage: Codable, Equatable, Sendable {
   }
 
   /// Nil for what isn't a web page.
-  public init?(_ url: URL, title: String? = nil, did: String) {
-    guard ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else {
-      return nil
-    }
+  public init?(_ url: String, title: String? = nil, did: String) {
+    guard url.contains(/^https?:\/\/[^\/\s]/.ignoresCase()) else { return nil }
     self.did = did
     self.url = url
     article = Article(title: title)
@@ -45,17 +49,18 @@ public struct SharedPage: Codable, Equatable, Sendable {
 
   /// From what share/page.js found in the page.
   public init?(page: [String: Any], did: String) {
-    guard let url = (page["url"] as? String).flatMap(URL.init(string:)),
+    guard let url = page["url"] as? String,
       let data = try? JSONSerialization.data(withJSONObject: page),
       let article = try? JSONDecoder().decode(Article.self, from: data)
     else { return nil }
     self.init(url, title: article.title, did: did)
-    // A Bluesky thread is more than its page shows: the server reads all of it.
-    let isPost =
-      ["bsky.app", "www.bsky.app"].contains(url.host())
-      && url.path().contains(/^\/profile\/[^\/]+\/post\//)
-    if article.isReadable, !isPost { self.article = article }
+    // One with its pictures written into it can be more than the server keeps. It then reads
+    // the page itself.
+    if article.isReadable, article.content!.utf8.count < 1_500_000 { self.article = article }
   }
+
+  /// A Bluesky thread is more than its page shows, and the server reads all of it.
+  var isPost: Bool { url.contains(/^https:\/\/(www\.)?bsky\.app\/profile\/[^\/]+\/post\//) }
 
   private static func newRkey() -> String {
     let alphabet = Array("234567abcdefghijklmnopqrstuvwxyz")
@@ -117,15 +122,17 @@ extension SkyreaderClient {
   /// Throws if it should be tried again later.
   public func save(_ page: SharedPage) async throws -> SharingResult {
     var article = page.article
-    let isFromPage = article.isReadable
-    if !isFromPage, let read = try await read(page.url) {
+    var isFromPage = article.isReadable
+    if !isFromPage || page.isPost, let read = try await read(page.url),
+      !isFromPage || read.isReadable
+    {
       article = read
       article.title = read.title ?? page.article.title
+      isFromPage = false
     }
-    // Its text goes into a save that's already there. A bare link has nothing to add.
     let isReadable = article.isReadable
     struct Body: Encodable {
-      var url: URL
+      var url: String
       var rkey: String
       var source = "url"
       var updateContent: Bool
@@ -134,7 +141,10 @@ extension SkyreaderClient {
       var doi, contentType, finalUrl, captureMethod: String?
     }
     let body = Body(
-      url: page.url, rkey: page.rkey, updateContent: isReadable, title: article.title,
+      url: page.url, rkey: page.rkey,
+      // What the reader had open goes into a save that's already there. The server's own
+      // reading could be the less of the two.
+      updateContent: page.article.isReadable && isReadable, title: article.title,
       author: article.author, description: article.description,
       content: isReadable ? article.content : nil, domain: article.domain, image: article.image,
       publishedAt: article.published, wordCount: isReadable ? article.wordCount : nil,
@@ -148,16 +158,23 @@ extension SkyreaderClient {
       return .wasThere
     } catch SkyreaderError.http(status: 403, message: "url_save_limit_reached") {
       return .refused("You’ve reached this month’s limit for saving links.")
+    } catch let error as SkyreaderError
+      where error == .http(status: 403, message: "scope_upgrade_required")
+    {
+      // Signing in again puts it right.
+      throw error
     } catch SkyreaderError.http(let status, _) where (400..<500).contains(status) && status != 429 {
       return .refused("Skyreader couldn’t save this page.")
     }
   }
 
   /// The page as Skyreader reads it. Nil if it can't: the link is saved all the same.
-  private func read(_ url: URL) async throws -> SharedPage.Article? {
+  private func read(_ url: String) async throws -> SharedPage.Article? {
     do {
       return try await post("/api/extract", ["url": url])
-    } catch let error as SkyreaderError where error != .signedOut {
+    } catch SkyreaderError.http(let status, _) where ![429, 503].contains(status) {
+      return nil
+    } catch SkyreaderError.unreadable {
       return nil
     } catch let error as URLError where error.code == .timedOut {
       return nil

@@ -134,14 +134,25 @@ public final class LibraryModel {
 
   /// Saves what the share sheet couldn't. True if anything was.
   private func saveShared() async throws -> Bool {
-    let pages = sharedPages
-    for page in pages {
-      if case .refused(let reason) = try await client.save(page) {
-        refusal = "“\(page.article.title ?? page.url.absoluteString)” wasn’t saved. \(reason)"
+    var hasSaved = false
+    var refused: [String] = []
+    var trouble: SkyreaderError?
+    for page in sharedPages where !page.isBeingSent {
+      do {
+        if case .refused(let reason) = try await client.save(page) {
+          refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
+        } else {
+          hasSaved = true
+        }
+        shared?.outbox.remove(page)
+      } catch let error as SkyreaderError where error != .signedOut {
+        // The others may do better.
+        trouble = error
       }
-      shared?.outbox.remove(page)
     }
-    return !pages.isEmpty
+    if !refused.isEmpty { refusal = refused.joined(separator: "\n\n") }
+    if let trouble, !hasSaved { throw trouble }
+    return hasSaved
   }
 
   private func sendWaiting() async throws {
