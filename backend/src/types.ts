@@ -56,6 +56,9 @@ export interface OAuthState {
   frameRelayHash?: string;
   // ...and the SHA-256 of the binding cookie set in the browser that started it.
   frameBindingHash?: string;
+  // Set by a sign-in from a phone app: the SHA-256 (base64url) of the secret the app
+  // keeps. The callback returns to the app (routes/native-auth.ts).
+  nativeChallenge?: string;
 }
 
 export interface FeedItem {
