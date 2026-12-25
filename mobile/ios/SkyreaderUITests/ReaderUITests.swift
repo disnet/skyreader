@@ -79,14 +79,16 @@ final class ReaderUITests: XCTestCase {
 
   func testHighlightFromTheBar() {
     open("Walking")
-    at(0.4, 0.45).press(forDuration: 1)
+    // On a line, not between two paragraphs, where a tap finds no highlight.
+    let passage = at(0.4, 0.53)
+    passage.press(forDuration: 1)
     XCTAssertTrue(app.buttons["bar.highlight"].waitForExistence(timeout: 5))
     app.buttons["Sentence"].tap()
     snapshot("sentence")
     app.buttons["bar.highlight"].tap()
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 5))
     // The passage under the finger is a highlight now.
-    at(0.4, 0.45).tap()
+    passage.tap()
     XCTAssertTrue(app.buttons["bar.editNote"].waitForExistence(timeout: 5))
   }
 
