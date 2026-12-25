@@ -24,12 +24,19 @@ targets:
     sources:
       - path: Skyreader
         excludes: [Resources]
+      - Shared
       # A folder, not a group: the reader page, as `npm run build` left it.
       - path: Skyreader/Resources/reader
         type: folder
         buildPhase: resources
     dependencies:
       - package: SkyreaderKit
+      - target: SkyreaderShare
+    # The library's outbox and the session, for the share sheet to reach.
+    entitlements:
+      path: Skyreader/Skyreader.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.skyreader.ios]
     info:
       path: Skyreader/Info.plist
       properties:
@@ -57,6 +64,42 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     scheme:
       testTargets: [SkyreaderUITests]
+  # "Skyreader" in the share sheet.
+  SkyreaderShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SkyreaderShare
+        excludes: [Resources]
+      - Shared
+      # What Safari runs in the page, as `npm run build` left it.
+      - path: SkyreaderShare/Resources/page.js
+        buildPhase: resources
+    dependencies:
+      - package: SkyreaderKit
+    entitlements:
+      path: SkyreaderShare/SkyreaderShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.skyreader.ios]
+    info:
+      path: SkyreaderShare/Info.plist
+      properties:
+        CFBundleDisplayName: Skyreader
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            NSExtensionJavaScriptPreprocessingFile: page
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ios.share
   SkyreaderUITests:
     type: bundle.ui-testing
     platform: iOS

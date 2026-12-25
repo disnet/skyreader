@@ -24,6 +24,8 @@ public final class LibraryModel {
 
   @ObservationIgnored let client: SkyreaderClient
   @ObservationIgnored let store: LibraryStore
+  /// What was shared to Skyreader on this phone, and who by.
+  @ObservationIgnored private let shared: (outbox: Outbox, did: String)?
   /// For what isn't Skyreader's: it never sees the session.
   @ObservationIgnored let web: any HTTPTransport
   @ObservationIgnored var fetchingPictures: Task<Void, Never>?
@@ -38,12 +40,13 @@ public final class LibraryModel {
   private static let batch = 50
 
   public init(
-    client: SkyreaderClient, store: LibraryStore,
+    client: SkyreaderClient, store: LibraryStore, shared: (outbox: Outbox, did: String)? = nil,
     web: (any HTTPTransport)? = nil
   ) {
     self.web = web ?? PictureSession.shared
     self.client = client
     self.store = store
+    self.shared = shared
   }
 
   /// Reads the phone's copy. Before anything else.
@@ -80,7 +83,9 @@ public final class LibraryModel {
   }
 
   /// Things done that the server hasn't been told.
-  public var unsentCount: Int { kept.queue.count { !$0.isSent } }
+  public var unsentCount: Int { kept.queue.count { !$0.isSent } + sharedPages.count }
+
+  private var sharedPages: [SharedPage] { shared.map { $0.outbox.pages(for: $0.did) } ?? [] }
 
   /// Sends what's waiting, then takes what changed. One at a time: asked for while one is
   /// running, it goes round again.
@@ -122,7 +127,32 @@ public final class LibraryModel {
       trouble = error
     }
     try await takeChanges()
+    // Last, since the server may have to read each page first.
+    if try await saveShared() { try await takeChanges() }
     if let trouble { throw trouble }
+  }
+
+  /// Saves what the share sheet couldn't. True if anything was.
+  private func saveShared() async throws -> Bool {
+    var hasSaved = false
+    var refused: [String] = []
+    var trouble: SkyreaderError?
+    for page in sharedPages where !page.isBeingSent {
+      do {
+        if case .refused(let reason) = try await client.save(page) {
+          refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
+        } else {
+          hasSaved = true
+        }
+        shared?.outbox.remove(page)
+      } catch let error as SkyreaderError where error != .signedOut {
+        // The others may do better.
+        trouble = error
+      }
+    }
+    if !refused.isEmpty { refusal = refused.joined(separator: "\n\n") }
+    if let trouble, !hasSaved { throw trouble }
+    return hasSaved
   }
 
   private func sendWaiting() async throws {

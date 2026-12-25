@@ -21,6 +21,9 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   /// it throws, the phone never does.
   var afterAnswering: (path: String, run: @Sendable () async throws -> Void)?
   var isOffline = false
+  /// What the server reads at an address; one without an entry it can't.
+  var articles: [String: String] = [:]
+  private(set) var posted: [[String: JSONValue]] = []
   /// Pictures Skyreader has, by the query that asks for them.
   var pictures: [String: String] = [:]
   /// Each save's text; one without an entry has none.
@@ -77,6 +80,10 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
           request.url!.query!.replacing("+", with: " ").removingPercentEncoding!]
         return (picture == nil ? 404 : 200, Data((picture ?? "").utf8))
       }
+      if request.url!.path == "/api/extract" {
+        let url = try JSONDecoder().decode([String: String].self, from: request.httpBody!)["url"]!
+        return articles[url].map { (200, Data($0.utf8)) } ?? (502, Data("{}".utf8))
+      }
       return (200, try answer(request))
     }
     if let after = afterAnswering, request.url!.path == after.path {
@@ -127,6 +134,14 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       if !badTexts.isDisjoint(with: rkeys) { return Data("{".utf8) }
       let bodies = rkeys.filter { library.saves[$0] != nil }.map { ($0, texts[$0]) }
       return try JSONEncoder().encode(["bodies": Dictionary(uniqueKeysWithValues: bodies)])
+    case "/api/saved":
+      let body = try JSONDecoder().decode([String: JSONValue].self, from: request.httpBody!)
+      posted.append(body)
+      let rkey = body["rkey"]!.string!
+      let isNew = library.saves[rkey] == nil
+      library.saves[rkey] = .sample(rkey, title: body["title"]?.string ?? "")
+      log.append(rkey)
+      return Data(#"{"updated":\#(!isNew)}"#.utf8)
     default: throw URLError(.badURL)
     }
   }

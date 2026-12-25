@@ -3,7 +3,7 @@
 Skyreader's native phone apps: the Library in your pocket. The iPhone app (`ios/Skyreader`) comes
 first, and Android follows one step behind. So far it signs in, keeps the Library on the phone,
 its texts and their pictures too, and is a place to read, highlight and write notes, with or
-without a connection.
+without a connection. Its share sheet saves a page from Safari, or a link from any app.
 
 `android/` is a bare app in Kotlin that shows a long article and a whole book, with no sign-in and
 no network. It was made, with one for iPhone, to find out whether reading and highlighting feel
@@ -37,9 +37,14 @@ The article is a web page inside the app; everything around it is native.
 - `ios/SkyreaderKit/`: what the iPhone app does that isn't a screen, as a Swift package of
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
-  `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`.
+  `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`,
+  `Sharing` (saving a shared page).
 - `ios/Skyreader/`: its screens, the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
+- `ios/SkyreaderShare/`: "Skyreader" in the share sheet, a process of its own. `ios/Shared/` is what
+  it and the app both compile: the session in the keychain, and the outbox, both reached through an
+  app group. `share/page.js` is what Safari runs in the page: the browser extension's reading of it
+  (`../extension/src/extract-entry.js`), so a page behind a login is saved as the reader sees it.
 - `content/`: Thoreau's _Walking_ and _Walden_, both in the public domain, from Project Gutenberg's
   text with its header, footer and styling taken out.
 
@@ -61,6 +66,8 @@ The article is a web page inside the app; everything around it is native.
   was fetched ahead is what it shows; past the limit or off Wi-Fi they come when a text is opened.
   A web picture comes from its site, or else from the copy Skyreader kept; a book's own from its
   file. They go when their text leaves the Inbox and Shelf.
+- A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
+  The share sheet sends it if it can, and otherwise the app's next sync does.
 - A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
   text. The phone's own is used until the library's says something else.
 - A public highlight's Margin note is deleted before the highlight is (`marginNote(removedBy:)`).
