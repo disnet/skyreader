@@ -59,6 +59,8 @@
     },
   });
   const go = (n: number) => {
+    // Still loading: nothing to turn, and your place is yet to be restored.
+    if (!pager.pageStride) return;
     turned = true;
     pager.goToPage(n);
     holdPage();
@@ -220,7 +222,7 @@
   function onPointerDown(e: PointerEvent) {
     // A second finger ends a turn in progress.
     endSwipe(0, 0);
-    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    if (e.pointerType !== 'touch' || !e.isPrimary || !pager.pageStride) return;
     swipe = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastAt: e.timeStamp, speed: 0, dragging: false };
   }
   function onPointerMove(e: PointerEvent) {

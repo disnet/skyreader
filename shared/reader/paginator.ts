@@ -478,13 +478,11 @@ export function createPaginator(params: PaginatorParams) {
     // Both rects carry the same translateX, so their difference is the element's
     // offset within the untranslated column flow (no page term to add back).
     const x = rect.left - contentRect.left;
-    // Every element in a multicol column shares that column's left edge, so x is
-    // ~an exact multiple of colStride. Snap to the nearest *column* (robust to
-    // sub-pixel), then floor to its containing page. Rounding straight to the
-    // nearest page would push an element in the right-hand column of a two-column
-    // page onto the next page — landing you a page past the article's start.
+    // The column x falls in, then the page that column is on. A block starts at its
+    // column's left edge; a link or a passage can start anywhere across it, so floor
+    // rather than round, with half the gap to spare for anything a little outside.
     const colStride = pageStride / cols;
-    const columnIndex = Math.max(0, Math.round(x / colStride));
+    const columnIndex = Math.max(0, Math.floor((x + gap / 2) / colStride));
     return Math.floor(columnIndex / cols);
   }
 

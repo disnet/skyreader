@@ -129,6 +129,7 @@
 
   async function save(withNote: boolean) {
     if (!range || !container || !url || highlighting.busy || (withNote && !note.trim())) return;
+    tooLong = false;
     // A selection that ends partway through a word means the word.
     const r = (!selectorFor && expandRange(range, 'word', container)) || range;
     const text = r.toString();

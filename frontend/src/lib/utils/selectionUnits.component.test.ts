@@ -183,6 +183,25 @@ describe('expandRange at the edges of a block', () => {
     expect(expandRange(range, 'paragraph', el)!.toString()).toBe('Alpha one. Alpha two.');
   });
 
+  it('keeps a word out of the block beside it, with nothing between them in the source', () => {
+    const el = article(
+      '<ul><li>Fruit<ul><li>Apple</li><li>Pear</li></ul></li></ul><table><caption>Prices</caption><tbody><tr><td>Cost</td><td>Total</td></tr></tbody></table>'
+    );
+    expect(expandRange(rangeOf(el, 'Fruit'), 'word', el)!.toString()).toBe('Fruit');
+    expect(expandRange(rangeOf(el, 'Fruit'), 'sentence', el)!.toString()).toBe('Fruit');
+    expect(expandRange(rangeOf(el, 'Prices', 1, 3), 'word', el)!.toString()).toBe('Prices');
+    expect(expandRange(rangeOf(el, 'Prices'), 'paragraph', el)!.toString()).toBe('Prices');
+  });
+
+  it('leaves a selection alone in writing without spaces between words', () => {
+    const el = article('<p>私は毎日図書館で日本語を勉強しています。ภาษาไทยง่าย</p>');
+    expect(expandRange(rangeOf(el, '日本語'), 'word', el)!.toString()).toBe('日本語');
+    expect(expandRange(rangeOf(el, 'ไทย'), 'word', el)!.toString()).toBe('ไทย');
+    expect(expandRange(rangeOf(el, '日本語'), 'sentence', el)!.toString()).toBe(
+      '私は毎日図書館で日本語を勉強しています。'
+    );
+  });
+
   it('grows text outside a <p> to its own box, not the whole article', () => {
     const el = article(
       '<p>Intro sentence.</p><table><tr><td>Cell one says this.</td><td>Cell two.</td></tr></table><div>Loose div text. More.</div><aside>An aside. Its end.</aside>'
