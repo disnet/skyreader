@@ -1,0 +1,179 @@
+[
+  {
+    "name": "adds a tag to the others",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "tags": ["a"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "b",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": ["a", "b"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "removes one",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "tags": ["a", "b"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "a",
+        "on": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": ["b"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "removes the last",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "tags": ["a"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "a",
+        "on": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "tags from two devices add up, whichever is first",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "b",
+        "on": true
+      },
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "a",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": ["b", "a"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "trims a tag, and has each once",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "tags": ["a"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": " a ",
+        "on": true
+      },
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": " b ",
+        "on": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": ["a", "b"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "ten at most",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "tags": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
+      }
+    ],
+    "actions": [
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "k",
+        "on": true
+      },
+      {
+        "type": "tag",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "tag": "a",
+        "on": true
+      }
+    ],
+    "refused": [0],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "tags": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
+        }
+      ]
+    }
+  }
+]

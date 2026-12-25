@@ -26,6 +26,10 @@ the frontend and `mobile/`, page turning (`paginator.ts`) and growing a selectio
 (`selectionUnits.ts`). Each app's Vite config allows the folder, and the frontend, canvas and
 mobile workflows run on changes to it.
 
+`shared/library/cases/` isn't code either: JSON cases saying what each thing a reader does (archive,
+tag, highlight, file in a collection) makes of their library. The backend runs them now, and the
+native apps will, so they all agree; see its README.
+
 The Obsidian plugin lives in its own repository, [disnet/skyreader-obsidian](https://github.com/disnet/skyreader-obsidian),
 since Obsidian installs plugins from a repository whose root holds `manifest.json`. It pulls
 `GET /api/highlights/sync` (`backend/src/routes/highlight-sync.ts`); its `SyncSource` type mirrors

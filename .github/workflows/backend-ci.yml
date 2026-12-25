@@ -8,7 +8,7 @@ on:
     branches: [main]
     # The workflow file is in the filter on purpose: a PR that only edits this
     # file still has to run it.
-    paths: ['backend/**', 'lexicons/**', '.github/workflows/backend-ci.yml']
+    paths: ['backend/**', 'lexicons/**', 'shared/library/**', '.github/workflows/backend-ci.yml']
   merge_group:
 
 concurrency:

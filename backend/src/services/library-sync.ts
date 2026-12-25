@@ -19,7 +19,7 @@ import type { SaveBacking } from '../routes/settings';
 import { rowToView, type JoinedRow, type SavedArticleView } from './backing/sync';
 
 /** The labels a save shows. Keep in step with the triggers in migration 0144. */
-const SAVE_LABELS = [
+export const SAVE_LABELS = [
   'archived',
   'kept',
   'tagged',
@@ -35,11 +35,11 @@ const CHUNK = 50;
 /** Characters of JSON after which a page ends early. */
 const PAGE_BUDGET = 2 * 1024 * 1024;
 /** Kinds of save that are on the Shelf unless taken off. */
-const SHELVED_KINDS = new Set(['pdf', 'epub', 'book']);
+export const SHELVED_KINDS = new Set(['pdf', 'epub', 'book']);
 /** Two starts closer than this are one return to a piece (frontend utils/readings.ts). */
-const READING_GAP_MS = 14 * 24 * 60 * 60 * 1000;
+export const READING_GAP_MS = 14 * 24 * 60 * 60 * 1000;
 
-type Props = Record<string, unknown>;
+export type Props = Record<string, unknown>;
 
 export interface LibrarySave extends Omit<SavedArticleView, 'content' | 'rkey'> {
   rkey: string;
@@ -245,14 +245,14 @@ async function savesNamed(
   return found;
 }
 
-type SaveRow = JoinedRow & {
+export type SaveRow = JoinedRow & {
   rkey: string;
   url_normalized: string | null;
   original_url: string | null;
 };
 
 /** Every name a save may be labelled under. */
-const namesOf = (row: SaveRow, view: SavedArticleView): string[] =>
+export const namesOf = (row: SaveRow, view: SavedArticleView): string[] =>
   [
     row.item_guid,
     row.record_uri,
@@ -272,17 +272,10 @@ interface Label {
   at: number;
 }
 
-async function loadSaves(
-  env: Env,
-  did: string,
-  collectionUri: string | null,
-  rkeys: string[]
-): Promise<LibrarySave[]> {
-  if (rkeys.length === 0) return [];
-  const list = JSON.stringify(rkeys);
-  const [saveRows, memberRows] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT m.url AS m_url, m.metadata AS m_metadata, m.external_item_uri,
+/** Saves without their text, each beside its card when the library is backed by a collection. */
+export const selectSaves = (env: Env, did: string, collectionUri: string | null, rkeys: string[]) =>
+  env.DB.prepare(
+    `SELECT m.url AS m_url, m.metadata AS m_metadata, m.external_item_uri,
               s.rkey, s.record_uri, s.url, s.url_normalized, s.original_url, s.title, s.author,
               s.description, NULL AS content, s.content_type, s.domain, s.image, s.word_count,
               s.published_at, s.saved_at, s.source, s.item_guid, s.updated_at, s.edited_fields,
@@ -292,7 +285,18 @@ async function loadSaves(
            ON m.user_did = s.user_did AND m.external_collection = ?
           AND m.url_normalized = s.url_normalized
         WHERE s.user_did = ? AND s.rkey IN (SELECT value FROM json_each(?))`
-    ).bind(collectionUri, did, list),
+  ).bind(collectionUri, did, JSON.stringify(rkeys));
+
+async function loadSaves(
+  env: Env,
+  did: string,
+  collectionUri: string | null,
+  rkeys: string[]
+): Promise<LibrarySave[]> {
+  if (rkeys.length === 0) return [];
+  const list = JSON.stringify(rkeys);
+  const [saveRows, memberRows] = await env.DB.batch([
+    selectSaves(env, did, collectionUri, rkeys),
     env.DB.prepare(
       `SELECT i.saved_rkey, i.collection_id
          FROM shelf_collection_items i INDEXED BY idx_shelf_collection_items_rkey
@@ -363,7 +367,7 @@ async function loadSaves(
   });
 }
 
-function parseProps(raw: string | null): Props {
+export function parseProps(raw: string | null): Props {
   try {
     const props: unknown = raw ? JSON.parse(raw) : null;
     return props && typeof props === 'object' && !Array.isArray(props) ? (props as Props) : {};
@@ -372,7 +376,7 @@ function parseProps(raw: string | null): Props {
   }
 }
 
-const isNumber = (value: unknown): value is number =>
+export const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
 /** One answer from the labels under all of a save's names. */

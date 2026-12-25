@@ -1,0 +1,240 @@
+[
+  {
+    "name": "keeps the place",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "progress",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "paragraphIndex": 4,
+        "totalParagraphs": 20
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "progress": {
+            "paragraphIndex": 4,
+            "totalParagraphs": 20,
+            "lastReadAt": 5000
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "the last place read wins, even one further back",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "progress": {
+          "paragraphIndex": 9,
+          "totalParagraphs": 20,
+          "lastReadAt": 4000
+        }
+      }
+    ],
+    "actions": [
+      {
+        "type": "progress",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "paragraphIndex": 3,
+        "totalParagraphs": 20
+      },
+      {
+        "type": "progress",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "paragraphIndex": 12,
+        "totalParagraphs": 20
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "progress": {
+            "paragraphIndex": 3,
+            "totalParagraphs": 20,
+            "lastReadAt": 6000
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "keeps the place in a PDF",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "contentType": "pdf"
+      }
+    ],
+    "actions": [
+      {
+        "type": "pdfPlace",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": {
+          "page": 3,
+          "at": 0.5,
+          "pages": 9
+        }
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "pdfPlace": {
+            "page": 3,
+            "at": 0.5,
+            "pages": 9,
+            "lastReadAt": 5000
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "turns down a page that cannot be",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "contentType": "pdf"
+      }
+    ],
+    "actions": [
+      {
+        "type": "pdfPlace",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "place": {
+          "page": 0,
+          "at": 0.5
+        }
+      }
+    ],
+    "refused": [0],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "pdfPlace": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "readings add up, in order",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "readings": [3456001000]
+      }
+    ],
+    "actions": [
+      {
+        "type": "reading",
+        "at": 6912000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 6912001000
+      },
+      {
+        "type": "reading",
+        "at": 6912000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 1000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "readings": [1000, 3456001000, 6912001000]
+        }
+      ]
+    }
+  },
+  {
+    "name": "two weeks or less apart is one reading",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "readings": [1000]
+      }
+    ],
+    "actions": [
+      {
+        "type": "reading",
+        "at": 432000000,
+        "save": "3ksaveaaaaaaa",
+        "startedAt": 432001000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "readings": [1000]
+        }
+      ]
+    }
+  },
+  {
+    "name": "asks for it to come back",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "resurface",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "resurfaceAt": 777600000
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "resurfaceAt": 777600000
+        }
+      ]
+    }
+  },
+  {
+    "name": "and not to",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "resurfaceAt": 777600000
+      }
+    ],
+    "actions": [
+      {
+        "type": "resurface",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "resurfaceAt": null
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "resurfaceAt": null
+        }
+      ]
+    }
+  }
+]

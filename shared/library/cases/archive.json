@@ -1,0 +1,143 @@
+[
+  {
+    "name": "archives a save",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 5000
+        }
+      ]
+    }
+  },
+  {
+    "name": "puts it back in the Queue",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "archivedAt": 4000
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "the later of two wins, whichever comes first",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 6000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      },
+      {
+        "type": "archive",
+        "at": 7000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      },
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 7000
+        }
+      ]
+    }
+  },
+  {
+    "name": "leaves it as another device has since",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa",
+        "archivedAt": 6000
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": false
+      }
+    ],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 6000
+        }
+      ]
+    }
+  },
+  {
+    "name": "turns down a save that is not there",
+    "saves": [
+      {
+        "rkey": "3ksaveaaaaaaa"
+      }
+    ],
+    "actions": [
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksavebbbbbbb",
+        "archived": true
+      },
+      {
+        "type": "archive",
+        "at": 5000,
+        "save": "3ksaveaaaaaaa",
+        "archived": true
+      }
+    ],
+    "refused": [0],
+    "after": {
+      "saves": [
+        {
+          "rkey": "3ksaveaaaaaaa",
+          "archivedAt": 5000
+        }
+      ]
+    }
+  }
+]
