@@ -28,7 +28,9 @@ struct SaveList<Card: View, Nothing: View>: View {
           ForEach(group.saves) { row($0) }
         } header: {
           if let age = group.id {
-            Text(age.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            // A heading is dimmed already, so `.secondary` would be too faint.
+            Text(age.title).font(.subheadline.weight(.semibold))
+              .foregroundStyle(Color(.secondaryLabel))
               .textCase(nil)
           }
         }
