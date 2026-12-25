@@ -10,7 +10,11 @@ public enum SaveAge: Hashable, Sendable {
 
   /// Counted in whole days where the reader is, so "1 day ago" is any time yesterday.
   init(_ saved: Date, now: Date, calendar: Calendar) {
-    let (from, to) = (calendar.startOfDay(for: saved), calendar.startOfDay(for: now))
+    // From noon to noon: where clocks go forward at midnight, one day a year starts at 1:00.
+    func noon(_ day: Date) -> Date {
+      calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
+    }
+    let (from, to) = (noon(saved), noon(now))
     let days = calendar.dateComponents([.day], from: from, to: to).day ?? 0
     let parts = calendar.dateComponents([.year, .month], from: from, to: to)
     if let years = parts.year, years > 0 {

@@ -34,6 +34,16 @@ final class SaveAgeTests: XCTestCase {
     XCTAssertEqual(groups.map(\.saves.count), [2, 1, 1, 2, 1, 2, 1, 2])
   }
 
+  func testADayWithoutAMidnightIsStillADay() throws {
+    var santiago = seattle
+    santiago.timeZone = TimeZone(identifier: "America/Santiago")!
+    let groups = [
+      Save.sample("a", savedAt: "2026-09-07T15:00:00.000Z"),
+      Save.sample("b", savedAt: "2026-09-06T15:00:00.000Z"),
+    ].groupedByAge(now: try Date("2026-09-07T16:00:00Z", strategy: .iso8601), calendar: santiago)
+    XCTAssertEqual(groups.map(\.id), [.today, .days(1)])
+  }
+
   func testWhatWasSavedAheadOfThePhonesClockIsFromToday() throws {
     let groups = try groups(["2026-12-27T20:00:00.000Z"], now: "2026-12-25T21:00:00Z")
     XCTAssertEqual(groups.map(\.id), [.today])
