@@ -126,6 +126,8 @@ class ReaderTest {
         inMenu!!.click()
 
         part("note").text = "A thought"
+        // It can be a while coming, and the sheet is still until it does.
+        assertTrue("the keyboard", device.wait(Until.hasObject(By.pkg(KEYBOARD)), 30_000))
         val save = findAtRest("Save")
         snapshot("note")
         save.click()
@@ -166,5 +168,9 @@ class ReaderTest {
         find("Walden").click()
         waitForPage(2)
         waitForText()
+    }
+
+    private companion object {
+        const val KEYBOARD = "com.google.android.inputmethod.latin"
     }
 }
