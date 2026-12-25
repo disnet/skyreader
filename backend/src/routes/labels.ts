@@ -225,7 +225,7 @@ interface AddLabelRequest {
  *
  * COALESCE covers a row an older Worker inserted mid-deploy with no value.
  */
-const LABEL_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE SET
+export const LABEL_UPSERT_CONFLICT = `ON CONFLICT(user_did, item_key, label) DO UPDATE SET
          props = excluded.props,
          updated_at = excluded.updated_at,
          client_updated_at = excluded.client_updated_at,

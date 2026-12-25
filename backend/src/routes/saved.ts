@@ -62,6 +62,8 @@ import {
   type EditableColumn,
 } from '../services/saved-metadata';
 import { extractImportedSaves, OPEN_EXTRACT_RATE_KEY } from './saved-import';
+import { LABEL_UPSERT_CONFLICT } from './labels';
+import { moveHighlights } from '../services/highlight-store';
 import { checkRateLimit } from '../services/rate-limit';
 import {
   enqueueJobs,
@@ -743,6 +745,61 @@ function moveToRkey(
 }
 
 /**
+ * Tags, places and the rest, from the names a save stops going by (`gone`) to the one
+ * the app looks for: its card's uri, or for its readings its guid first. The newest of
+ * each wins, a removal included, but readings add up. Highlights go separately
+ * (moveHighlights), being merged one by one. Not `archived`: saving a page again puts
+ * it back in the Queue.
+ */
+function moveLabels(
+  env: Env,
+  did: string,
+  gone: string[],
+  to: { uri: string; itemGuid: string | null }
+): D1PreparedStatement[] {
+  if (gone.length === 0) return [];
+  const names = JSON.stringify(gone);
+  const now = Math.floor(Date.now() / 1000);
+  const setAt = (row: string) => `COALESCE(${row}.client_updated_at, ${row}.updated_at * 1000)`;
+  const columns = `(user_did, item_key, item_type, label, props, rkey, created_at, updated_at, client_updated_at)`;
+  return [
+    env.DB.prepare(
+      `INSERT INTO item_labels_cache ${columns}
+       SELECT user_did, ?3, item_type, label, props, rkey, created_at, ?4, ${setAt('l')}
+         FROM item_labels_cache l
+        WHERE user_did = ?1 AND item_key IN (SELECT value FROM json_each(?2))
+          AND label NOT IN ('read', 'archived', 'highlights', 'readings') AND deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM item_labels_cache newer
+             WHERE newer.user_did = ?1 AND newer.item_key IN (SELECT value FROM json_each(?2))
+               AND newer.label = l.label AND ${setAt('newer')} > ${setAt('l')})
+       ${LABEL_UPSERT_CONFLICT}`
+    ).bind(did, names, to.uri, now),
+    env.DB.prepare(
+      `INSERT INTO item_labels_cache ${columns}
+       SELECT user_did, ?3, item_type, label,
+              (SELECT json_object('readings', json_group_array(json(r.value)))
+                 FROM item_labels_cache o, json_each(o.props, '$.readings') r
+                WHERE o.user_did = ?1 AND o.label = 'readings' AND o.deleted_at IS NULL
+                  AND (o.item_key = ?3 OR o.item_key IN (SELECT value FROM json_each(?2)))),
+              rkey, created_at, ?4, ${setAt('l')}
+         FROM item_labels_cache l
+        WHERE user_did = ?1 AND item_key IN (SELECT value FROM json_each(?2))
+          AND label = 'readings' AND deleted_at IS NULL
+        LIMIT 1
+       ON CONFLICT(user_did, item_key, label) DO UPDATE SET
+         props = excluded.props, updated_at = excluded.updated_at, deleted_at = NULL,
+         client_updated_at = MAX(excluded.client_updated_at, COALESCE(client_updated_at, 0))`
+    ).bind(did, names, to.itemGuid ?? to.uri, now),
+    env.DB.prepare(
+      `UPDATE item_labels_cache SET deleted_at = ?3, updated_at = ?3
+        WHERE user_did = ?1 AND item_key IN (SELECT value FROM json_each(?2))
+          AND label NOT IN ('read', 'archived', 'highlights') AND deleted_at IS NULL`
+    ).bind(did, names, now),
+  ];
+}
+
+/**
  * Backed save (Phase 3, "adopt"): project the save into the user's foreign
  * collection and record it in the two stores. No app.skyreader.feed.saved export —
  * membership in the collection IS the save. The enrichment row stays canonical for
@@ -815,22 +872,31 @@ async function handleBackedSave(
   // space under its own rkey. The upsert below turns the row into a backed save,
   // which is never mirrored, and may re-key it — so retract that record now or it
   // would be stranded in the space with no row left to delete it.
-  const priorNative = await env.DB.prepare(
-    `SELECT rkey FROM saved_articles
-     WHERE user_did = ? AND url_normalized = ? AND record_uri IS NOT NULL`
+  const prior = await env.DB.prepare(
+    `SELECT rkey, record_uri, item_guid FROM saved_articles
+     WHERE user_did = ? AND url_normalized = ?`
   )
     .bind(session.did, urlNormalized)
-    .first<{ rkey: string }>();
-  if (priorNative) {
-    ctx.waitUntil(mirrorDeleteFromSpace(env, session, priorNative.rkey));
+    .first<{ rkey: string; record_uri: string | null; item_guid: string | null }>();
+  if (prior?.record_uri) {
+    ctx.waitUntil(mirrorDeleteFromSpace(env, session, prior.rkey));
   }
+  const itemGuid = body.itemGuid || canonicalAtUri || prior?.item_guid || null;
+  // The names the row stops going by, which what the reader made of it may be filed under.
+  // (Not a guid it's saved over from another feed: that's still the first feed's item.)
+  const gone = prior
+    ? [
+        ...(prior.rkey === body.rkey ? [] : [prior.rkey, `saved:${prior.rkey}`]),
+        ...(prior.record_uri ? [prior.record_uri] : []),
+      ]
+    : [];
 
   // Upsert enrichment (merge onto any stub a poll left) + membership, and clear any
   // tombstone for this URL (a re-save of something just unsaved). record_uri is NULL:
   // a backed save has no app.skyreader.feed.saved export — including a native row
   // this re-save converts, whose old URI would name an rkey the row no longer has.
   const moves = moveToRkey(env, session.did, urlNormalized, body.rkey);
-  const batchResults = await env.DB.batch([
+  const statements = [
     ...moves,
     env.DB.prepare(
       `INSERT INTO saved_articles
@@ -888,7 +954,7 @@ async function handleBackedSave(
       now,
       now,
       source,
-      body.itemGuid || canonicalAtUri || null,
+      itemGuid,
       savedDoi(body),
       from?.url ?? null,
       from?.title ?? null,
@@ -917,7 +983,15 @@ async function handleBackedSave(
       `DELETE FROM backed_unsave_tombstones
        WHERE user_did = ? AND external_collection = ? AND url_normalized = ?`
     ).bind(session.did, backing.collectionUri, urlNormalized),
-  ]);
+    ...moveLabels(env, session.did, gone, { uri: handles.itemUri, itemGuid }),
+  ];
+  const batchResults = await moveHighlights(
+    env,
+    session.did,
+    gone,
+    itemGuid ?? handles.itemUri,
+    statements
+  );
   // A re-save onto a row the reader edited keeps their fields; answer with those.
   const kept =
     (batchResults[moves.length]?.results?.[0] as
@@ -950,7 +1024,7 @@ async function handleBackedSave(
       publishedAt,
       savedAt,
       source,
-      itemGuid: body.itemGuid || null,
+      itemGuid,
       originalUrl,
       // As stored: an earlier save's source wins over this one's.
       savedFromUrl: kept ? kept.saved_from_url : (from?.url ?? null),
