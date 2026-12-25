@@ -22,7 +22,7 @@ private let maxTagLength = 64
 private let maxCollections = 200
 private let maxSavesInCollection = 2000
 /// Starts closer than this are one return to a piece.
-private let readingGap: Milliseconds = 14 * 24 * 60 * 60 * 1000
+let readingGap: Milliseconds = 14 * 24 * 60 * 60 * 1000
 
 extension Library {
   /// False if the server would turn it down; then nothing changed.

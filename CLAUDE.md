@@ -14,7 +14,7 @@ This is a monorepo with 10 packages:
 - `canvas/` - Skyreader Canvas, a visual canvas for thinking at `canvas.skyreader.app` (Svelte + Vite, Cloudflare Pages; a browser-only atproto client, no backend). Came over from its own repo, epsilon
 - `linkblog-site/` - Standalone SvelteKit app rendering public linkblogs at `linkblogs.skyreader.app` (Cloudflare Pages)
 - `extension/` - Chrome + Firefox extension for one-click saves with live-DOM article extraction (Manifest V3)
-- `mobile/` - The native phone apps: the iPhone app (SwiftUI, in progress), a framework-free reader page, and two bare apps (SwiftUI, Kotlin) that show it
+- `mobile/` - The native phone apps: the iPhone app (SwiftUI, in progress), a framework-free reader page, and a bare Android app (Kotlin) that shows it
 - `docs-site/` - User-facing docs at `docs.skyreader.app` (Astro Starlight; Cloudflare Pages)
 
 Each package has its own CLAUDE.md with detailed guidance.
@@ -23,7 +23,7 @@ Each package has its own CLAUDE.md with detailed guidance.
 frontend, `canvas/` and `mobile/` import by relative path, so they read alike: quote selectors
 (`textSelector.ts`, how a highlight finds its passage), the reading fonts (`fonts.ts`), page
 turning (`paginator.ts`), growing a selection (`selectionSteps.ts`, `selectionUnits.ts`), and, for
-the frontend and `mobile/`, drawing highlights (`highlightMarks.ts`) and dragging a highlight's
+the frontend and `mobile/`, cleaning an article's HTML (`sanitize.ts`), drawing highlights (`highlightMarks.ts`) and dragging a highlight's
 ends (`endDrag.ts`). Canvas draws highlights with the CSS Custom Highlight API instead. Each app's Vite config allows the folder, and the frontend, canvas and
 mobile workflows run on changes to it.
 

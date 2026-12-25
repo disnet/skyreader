@@ -186,6 +186,32 @@ extension SkyreaderClient {
     try await get("/api/library/sync", cursor.map { ["cursor": $0] } ?? [:])
   }
 
+  /// The text of each save, as HTML; nil for one that has none. `extracting`, for one save the
+  /// reader is opening: its page is fetched now if it was imported without its text.
+  func texts(of rkeys: [String], extracting: Bool = false) async throws -> [String: String?] {
+    struct Body: Encodable {
+      var rkeys: [String]
+      var extract: Bool
+    }
+    struct Answer: Decodable { var bodies: [String: String?] }
+    let answer: Answer = try await post(
+      "/api/saved/bodies", Body(rkeys: rkeys, extract: extracting))
+    return answer.bodies
+  }
+
+  /// Takes a highlight's public copy off Margin. Fine if it's already gone.
+  func deleteMarginNote(_ rkey: String) async throws {
+    try await send("DELETE", "/api/integrations/margin/notes/\(rkey)", body: nil)
+  }
+
+  /// Gives a highlight's public copy on Margin its new note. Fine if the copy is gone.
+  func updateMarginNote(_ rkey: String, _ highlight: MarginNote) async throws {
+    do {
+      try await send(
+        "PUT", "/api/integrations/margin/notes/\(rkey)", body: JSONEncoder().encode(highlight))
+    } catch SkyreaderError.http(status: 404, _) {}
+  }
+
   /// One result for each. If this throws, none is settled: send them all again.
   func send(_ actions: [Action], now: Date) async throws -> [ActionResult] {
     struct Body: Encodable {
@@ -199,4 +225,15 @@ extension SkyreaderClient {
     guard answer.results.count == actions.count else { throw SkyreaderError.unreadable }
     return answer.results
   }
+}
+
+/// A highlight as the Margin routes take it (`MarginNoteBody` in
+/// `backend/src/routes/integrations.ts`).
+struct MarginNote: Encodable {
+  var source: String
+  var title: String?
+  var exact: String
+  var prefix: String?
+  var suffix: String?
+  var note: String?
 }

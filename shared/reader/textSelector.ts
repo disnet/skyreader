@@ -14,6 +14,17 @@ export interface TextQuoteSelector {
 }
 
 const MAX_CONTEXT_LENGTH = 150;
+
+/** The text around a passage. Never cut through an emoji: half of one isn't valid JSON to a phone. */
+function contextOf(text: string, start: number, end: number) {
+  return {
+    prefix: text
+      .slice(Math.max(0, start - MAX_CONTEXT_LENGTH), start)
+      .replace(/^[\udc00-\udfff]/, ''),
+    suffix: text.slice(end, end + MAX_CONTEXT_LENGTH).replace(/[\ud800-\udbff]$/, ''),
+  };
+}
+
 export const MAX_EXACT_LENGTH = 5000;
 
 /**
@@ -120,11 +131,7 @@ export function createSelector(range: Range, container: HTMLElement): TextQuoteS
   if (startOffset < 0) startOffset = 0;
 
   // Extract prefix and suffix from the full text
-  const prefix = text.slice(Math.max(0, startOffset - MAX_CONTEXT_LENGTH), startOffset);
-  const suffix = text.slice(
-    startOffset + exact.length,
-    startOffset + exact.length + MAX_CONTEXT_LENGTH
-  );
+  const { prefix, suffix } = contextOf(text, startOffset, startOffset + exact.length);
 
   return {
     type: 'TextQuoteSelector',
@@ -157,8 +164,7 @@ export function createSelectorForElement(
  */
 export function selectorFromText(text: string, start: number, end: number): TextQuoteSelector {
   const exact = text.slice(start, end);
-  const prefix = text.slice(Math.max(0, start - MAX_CONTEXT_LENGTH), start);
-  const suffix = text.slice(end, end + MAX_CONTEXT_LENGTH);
+  const { prefix, suffix } = contextOf(text, start, end);
 
   return {
     type: 'TextQuoteSelector',

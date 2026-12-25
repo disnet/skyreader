@@ -21,7 +21,13 @@ targets:
   Skyreader:
     type: application
     platform: iOS
-    sources: [Skyreader]
+    sources:
+      - path: Skyreader
+        excludes: [Resources]
+      # A folder, not a group: the reader page, as `npm run build` left it.
+      - path: Skyreader/Resources/reader
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: SkyreaderKit
     info:
@@ -35,11 +41,11 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: &orientations
+        UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UISupportedInterfaceOrientations~ipad: &ipadOrientations
+        UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
@@ -61,38 +67,3 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: 'YES'
         PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ios.UITests
-  # The bare reader, until its page is the app's own.
-  ReaderTest:
-    type: application
-    platform: iOS
-    sources:
-      - path: App
-        excludes: [Resources]
-      # A folder, not a group: the page and its texts, as `npm run build` left them.
-      - path: App/Resources/reader
-        type: folder
-        buildPhase: resources
-    info:
-      path: App/Info.plist
-      properties:
-        CFBundleDisplayName: Reader Test
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
-        UISupportedInterfaceOrientations: *orientations
-        UISupportedInterfaceOrientations~ipad: *ipadOrientations
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ReaderTest
-    scheme:
-      testTargets: [ReaderTestUITests]
-  ReaderTestUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [UITests]
-    dependencies:
-      - target: ReaderTest
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: 'YES'
-        PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ReaderTestUITests

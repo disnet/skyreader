@@ -13,6 +13,8 @@ import {
   createSelector,
   createSelectorForElement,
   exceedsSelectorLimit,
+  passageText,
+  type TextQuoteSelector,
 } from '../../shared/reader/textSelector';
 import { createHandles } from './handles';
 import type { ReaderEvent, ReaderHighlight } from './messages';
@@ -95,10 +97,17 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
 
   // --- Making, moving, removing ---
 
+  /** What a highlight says of its passage. The web app fills in the same (useHighlights). */
+  function quote(selector: TextQuoteSelector, range: Range) {
+    const passage = passageText(range);
+    const same = !passage || passage === selector.exact.replace(/\s+/g, ' ').trim();
+    return same ? { selector } : { selector, passage };
+  }
+
   function make(range: Range, note: boolean) {
     const highlight: ReaderHighlight = {
       id: newHighlightId(),
-      selector: createSelector(range, content),
+      ...quote(createSelector(range, content), range),
       createdAt: Date.now(),
     };
     drawFresh(highlight, range);
@@ -109,7 +118,11 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     const entry = selectedId ? drawn.get(selectedId) : undefined;
     if (!entry) return;
     if (exceedsSelectorLimit(range.toString())) return send({ type: 'selectionTooLong' });
-    const highlight = { ...entry.highlight, selector: createSelector(range, content) };
+    const { passage: _, ...rest } = entry.highlight;
+    const highlight = {
+      ...rest,
+      ...quote(createSelector(range, content), range),
+    };
     erase(highlight.id);
     markAll([highlight], content, keep);
     send({ type: 'highlightSaved', highlight, note: false });
@@ -166,7 +179,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     range.selectNodeContents(block);
     const highlight: ReaderHighlight = {
       id: newHighlightId(),
-      selector: createSelectorForElement(block, content),
+      ...quote(createSelectorForElement(block, content), range),
       createdAt: Date.now(),
     };
     drawFresh(highlight, range);

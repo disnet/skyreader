@@ -1,4 +1,5 @@
 import { ARTICLE_FONTS, clampFontSize } from '../../shared/reader/fonts';
+import { article } from './article';
 import { send } from './bridge';
 import { createHighlights } from './highlights';
 import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
@@ -74,7 +75,9 @@ function goToPlace() {
   if (paged()) {
     if (target) pages.pager.goToElement(target, { instant: true });
   } else {
-    scrollTo(0, target ? target.getBoundingClientRect().top + scrollY : 0);
+    // The start is the top, with the title and any picture above the first words.
+    const atStart = !place || (place.paragraph === 0 && place.offset <= 0);
+    scrollTo(0, target && !atStart ? target.getBoundingClientRect().top + scrollY : 0);
     putAt = scrollY;
   }
 }
@@ -101,6 +104,8 @@ function applySettings(next: ReaderSettings) {
     pages.start();
   } else {
     pages.stop();
+    // One that loaded only once it was near would push down the text being read.
+    for (const img of content.querySelectorAll('img')) img.loading = 'eager';
     goToPlace();
     if (opening) reveal();
   }
@@ -113,7 +118,7 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   root.classList.add('opening');
   root.lang = command.lang ?? '';
   pages.stop();
-  content.innerHTML = command.html;
+  content.replaceChildren(article(command));
   places.index();
   highlights.setAll(command.highlights);
   place = command.place ?? null;
@@ -170,20 +175,13 @@ content.addEventListener('click', (e) => {
   // Nothing in the page ever navigates it.
   if (link) e.preventDefault();
   if (highlights.tap(e) || !link) return;
-  const href = link.getAttribute('href')!;
-  if (!href.startsWith('#')) {
+  // A place in this article, as the sanitizer marks it (a footnote, an entry in the contents).
+  const id = CSS.escape(link.dataset.inPage ?? '');
+  const target = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
+  if (!target) {
     if (/^(https?|mailto):/.test(link.href)) send({ type: 'linkTapped', url: link.href });
     return;
   }
-  let name = href.slice(1);
-  try {
-    name = decodeURIComponent(name);
-  } catch {
-    // Not encoded after all ("#100%").
-  }
-  const id = CSS.escape(name);
-  const target = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
-  if (!target) return;
   if (paged()) {
     pages.pager.goToElement(target);
     notePlace();

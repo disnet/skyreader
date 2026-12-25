@@ -85,23 +85,19 @@ jobs:
           # happen at once on a cold machine, and its page can take minutes to open.
           xcrun simctl bootstatus "$device" -b
           xcrun simctl launch "$device" com.apple.mobilesafari
-          for scheme in Skyreader ReaderTest; do
-            xcodebuild test \
-              -project Skyreader.xcodeproj \
-              -scheme "$scheme" \
-              -destination "id=$device" \
-              -derivedDataPath DerivedData \
-              -resultBundlePath "$scheme.xcresult" \
-              CODE_SIGNING_ALLOWED=NO
-          done
+          xcodebuild test \
+            -project Skyreader.xcodeproj \
+            -scheme Skyreader \
+            -destination "id=$device" \
+            -derivedDataPath DerivedData \
+            -resultBundlePath Skyreader.xcresult \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Export screenshots
         if: always()
         working-directory: mobile/ios
         run: |
-          for result in *.xcresult; do
-            xcrun xcresulttool export attachments --path "$result" --output-path "screenshots/${result%.xcresult}" || true
-          done
+          xcrun xcresulttool export attachments --path Skyreader.xcresult --output-path screenshots
 
       - name: Upload screenshots
         if: always()

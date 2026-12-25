@@ -1,4 +1,5 @@
 import Foundation
+import SkyreaderKit
 
 // What the reader page and the app say to each other: mobile/reader/messages.ts, which
 // explains each message.
@@ -10,22 +11,31 @@ struct QuoteSelector: Codable, Hashable {
   var suffix: String?
 }
 
+/// The fields of a highlight the page needs. The rest stay in the library (`JSONValue`).
 struct ReaderHighlight: Codable, Hashable, Identifiable {
   var id: String
   var selector: QuoteSelector
   var createdAt: Double
   var note: String?
+  var passage: String?
 }
 
-struct ReaderPlace: Codable, Hashable {
-  var paragraph: Int
-  var offset: Int
-  var total: Int
+/// What `open` puts on the page.
+struct ReaderArticle {
+  var html: String
+  var url: String
+  var title: String
+  var byline: String?
+  var highlights: [ReaderHighlight]
+  var place: Place?
 }
 
 struct ReaderSettings: Codable, Hashable {
   enum Layout: String, Codable { case scroll, pages }
-  enum Font: String, Codable { case serif, sans = "sans-serif" }
+  enum Font: String, Codable {
+    case serif
+    case sans = "sans-serif"
+  }
   static let sizes = 14...40
 
   var layout = Layout.pages
@@ -36,7 +46,7 @@ struct ReaderSettings: Codable, Hashable {
 enum SelectionUnit: String, Encodable { case word, sentence, paragraph }
 
 enum ReaderCommand: Encodable {
-  case open(html: String, lang: String, reading: Reading, settings: ReaderSettings)
+  case open(ReaderArticle, settings: ReaderSettings)
   case settings(ReaderSettings)
   case highlightSelection(note: Bool)
   case growSelection(SelectionUnit)
@@ -46,18 +56,20 @@ enum ReaderCommand: Encodable {
   case goTo(fraction: Double)
 
   private enum Key: CodingKey {
-    case type, html, lang, highlights, place, settings, note, unit, id, fraction
+    case type, html, url, title, byline, highlights, place, settings, note, unit, id, fraction
   }
 
   func encode(to encoder: any Encoder) throws {
     var message = encoder.container(keyedBy: Key.self)
     switch self {
-    case .open(let html, let lang, let reading, let settings):
+    case .open(let article, let settings):
       try message.encode("open", forKey: .type)
-      try message.encode(html, forKey: .html)
-      try message.encode(lang, forKey: .lang)
-      try message.encode(reading.highlights, forKey: .highlights)
-      try message.encodeIfPresent(reading.place, forKey: .place)
+      try message.encode(article.html, forKey: .html)
+      try message.encode(article.url, forKey: .url)
+      try message.encode(article.title, forKey: .title)
+      try message.encodeIfPresent(article.byline, forKey: .byline)
+      try message.encode(article.highlights, forKey: .highlights)
+      try message.encodeIfPresent(article.place, forKey: .place)
       try message.encode(settings, forKey: .settings)
     case .settings(let settings):
       try message.encode("settings", forKey: .type)
@@ -87,7 +99,7 @@ enum ReaderCommand: Encodable {
 enum ReaderEvent: Decodable {
   case ready
   case opened(ms: Int)
-  case place(ReaderPlace, fraction: Double, page: Int?, pages: Int?)
+  case place(Place, fraction: Double, page: Int?, pages: Int?)
   case selection(active: Bool)
   case highlightSaved(ReaderHighlight, note: Bool)
   case highlightRemoved(id: String)
@@ -106,7 +118,7 @@ enum ReaderEvent: Decodable {
     case "opened": self = .opened(ms: try message.decode(Int.self, forKey: .ms))
     case "place":
       self = .place(
-        try message.decode(ReaderPlace.self, forKey: .place),
+        try message.decode(Place.self, forKey: .place),
         fraction: try message.decode(Double.self, forKey: .fraction),
         page: try message.decodeIfPresent(Int.self, forKey: .page),
         pages: try message.decodeIfPresent(Int.self, forKey: .pages))

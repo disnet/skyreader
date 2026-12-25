@@ -21,6 +21,15 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   /// it throws, the phone never does.
   var afterAnswering: (path: String, run: @Sendable () async throws -> Void)?
   var isOffline = false
+  /// Each save's text; one without an entry has none.
+  var texts: [String: String] = [:]
+  private(set) var textsAsked: [[String]] = []
+  /// Saves whose text can't be had.
+  var badTexts: Set<String> = []
+  private(set) var marginNotesDeleted: [String] = []
+  private(set) var marginNotes: [String: String] = [:]
+  /// What taking a note off Margin answers.
+  var marginStatus = 200
   var pageSize = 2
 
   func set(_ saves: Save...) {
@@ -48,6 +57,18 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       if !next.isEmpty {
         let (status, body) = next.removeFirst()
         return (status, Data(body.utf8))
+      }
+      if request.url!.path.hasPrefix("/api/integrations/margin/notes/") {
+        let rkey = request.url!.lastPathComponent
+        if marginStatus == 200 {
+          if let body = request.httpBody {
+            struct Body: Decodable { var note: String? }
+            marginNotes[rkey] = try JSONDecoder().decode(Body.self, from: body).note ?? ""
+          } else {
+            marginNotesDeleted.append(rkey)
+          }
+        }
+        return (marginStatus, Data("{}".utf8))
       }
       return (200, try answer(request))
     }
@@ -88,6 +109,13 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         return #"{"ok":true}"#
       }
       return Data(#"{"results":[\#(results.joined(separator: ","))]}"#.utf8)
+    case "/api/saved/bodies":
+      struct Body: Decodable { var rkeys: [String] }
+      let rkeys = try JSONDecoder().decode(Body.self, from: request.httpBody!).rkeys
+      textsAsked.append(rkeys)
+      if !badTexts.isDisjoint(with: rkeys) { return Data("{".utf8) }
+      let bodies = rkeys.filter { library.saves[$0] != nil }.map { ($0, texts[$0]) }
+      return try JSONEncoder().encode(["bodies": Dictionary(uniqueKeysWithValues: bodies)])
     default: throw URLError(.badURL)
     }
   }

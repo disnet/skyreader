@@ -42,6 +42,8 @@ public struct Save: Codable, Hashable, Identifiable, Sendable {
 
   public var id: String { rkey }
   public var isArchived: Bool { archivedAt != nil }
+
+  func highlight(_ id: String) -> JSONValue? { highlights.first { $0["id"]?.string == id } }
 }
 
 /// Mirrors `LibraryCollection` in the same file.

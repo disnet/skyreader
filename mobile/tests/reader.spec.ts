@@ -294,6 +294,113 @@ test('nothing in an article runs or navigates the page', async ({ page }) => {
   await expect(page.locator('p').nth(1)).toHaveCSS('position', 'static');
 });
 
+test('an article is cleaned: no styles or classes of its own, addresses made whole', async ({
+  page,
+}) => {
+  const pictures: string[] = [];
+  await page.route('**/*.png', (route) => {
+    pictures.push(route.request().url());
+    return route.abort();
+  });
+  await app.open(
+    `<style>#content { display: none }</style>
+     <p class="handles shown">Some text to read, <a href="/more">and more</a></p>
+     <img src="a.png"><img src="http://old.example/b.png"><img data-epub-src="c.png">
+     <iframe src="https://www.youtube.com/embed/abc123"></iframe>
+     <iframe src="https://example.com/frame"></iframe>
+     <video src="/film.mp4"></video>`,
+    SCROLL,
+    { url: 'https://example.com/a/post' }
+  );
+  await expect(page.locator('#content p')).toBeVisible();
+  expect(await page.locator('#content p').getAttribute('class')).toBeNull();
+  await expect
+    .poll(() => pictures.toSorted())
+    .toEqual(['https://example.com/a/a.png', 'https://old.example/b.png']);
+  const linkTo = async (n: number) => {
+    app.clear();
+    await page.locator('#content a').nth(n).tap();
+    return (await app.next('linkTapped')).url;
+  };
+  await expect(page.locator('#content a')).toHaveCount(3);
+  expect(await linkTo(0)).toBe('https://example.com/more');
+  expect(await linkTo(1)).toBe('https://youtu.be/abc123');
+  expect(await linkTo(2)).toBe('https://example.com/film.mp4');
+});
+
+for (const [name, settings] of [
+  ['scrolling', SCROLL],
+  ['pages', PAGES],
+] as const) {
+  test(`the title above an article is no part of its text, ${name}`, async ({ page }) => {
+    await app.open(WALKING, settings);
+    const { place } = app.last('place')!;
+    const { selector } = await app.highlight('absolute Freedom and Wildness');
+    const titled = { title: 'Walking & <b>more</b>', byline: 'Henry David Thoreau' };
+    await app.open(WALKING, settings, titled);
+    await expect(page.getByRole('heading', { name: 'Walking & <b>more</b>' })).toBeVisible();
+    expect(app.last('place')!.place).toEqual(place);
+    const made = await app.highlight('absolute Freedom and Wildness');
+    expect(made.selector).toEqual(selector);
+  });
+}
+
+test('a picture arriving late leaves an article at its top', async ({ page }) => {
+  let arrive!: () => void;
+  const waiting = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('**/lead.svg', async (route) => {
+    await waiting;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"/>',
+    });
+  });
+  await app.open(`<img src="https://example.com/lead.svg">${WALKING}`, SCROLL, {
+    title: 'Walking',
+  });
+  arrive();
+  await expect
+    .poll(() => page.locator('#content img').evaluate((img) => (img as HTMLImageElement).height))
+    .toBe(400);
+  await app.send({ type: 'settings', settings: { ...SCROLL, fontSize: 22 } });
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('a highlight’s context never holds half an emoji', async () => {
+  const face = '\u{1F600}';
+  await app.open(`<p>${face.repeat(80)}a passage.${face.repeat(80)}</p>`, SCROLL);
+  const { selector } = await app.highlight('a passage');
+  expect(selector.prefix! + selector.suffix!).not.toMatch(/\p{Surrogate}/u);
+});
+
+test('a footnote is followed in the article, by either kind of address', async ({ page }) => {
+  const filler = '<p>Enough text to be counted as a paragraph.</p>'.repeat(60);
+  for (const href of ['#fn1', 'https://example.com/post#fn1']) {
+    await app.open(
+      `<p>A claim made here<a href="${href}">1</a></p>${filler}<p id="fn1">The note itself, at the end.</p>`,
+      SCROLL,
+      { url: 'https://example.com/post' }
+    );
+    await page.locator('#content a').tap();
+    await expect(page.locator('#fn1')).toBeInViewport();
+    expect(app.all('linkTapped')).toHaveLength(0);
+  }
+});
+
+test('a highlight over several blocks keeps its lines', async ({ page }) => {
+  await app.open('<p>First of two.</p><ul><li>An item</li><li>Another</li></ul>', SCROLL);
+  await page.evaluate(() => {
+    const texts = document.querySelectorAll('#content p, #content li');
+    getSelection()!.setBaseAndExtent(texts[0].firstChild!, 0, texts[2].firstChild!, 7);
+  });
+  await expect.poll(() => app.last('selection')?.active).toBe(true);
+  await app.send({ type: 'highlightSelection', note: false });
+  expect((await app.next('highlightSaved')).highlight.passage).toBe(
+    'First of two.\n• An item\n• Another'
+  );
+});
+
 test('a whole book opens at a place deep in it, and every page has its text', async () => {
   await app.open(WALDEN, PAGES);
   const { pages } = app.last('place')!;

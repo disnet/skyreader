@@ -22,8 +22,10 @@ public final class LibraryModel {
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
-  @ObservationIgnored private let client: SkyreaderClient
-  @ObservationIgnored private let store: LibraryStore
+  @ObservationIgnored let client: SkyreaderClient
+  @ObservationIgnored let store: LibraryStore
+  @ObservationIgnored var textVersions: [String: String] = [:]
+  @ObservationIgnored var fetchingTexts: Task<Void, Never>?
   @ObservationIgnored private var kept = LibraryStore.Contents()
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isWantedAgain = false
@@ -40,7 +42,9 @@ public final class LibraryModel {
   public func load() async throws {
     guard !isLoaded else { return }
     let store = store
-    kept = try await Task.detached { try store.load() }.value
+    (kept, textVersions) = try await Task.detached {
+      (try store.load(), try store.textVersions())
+    }.value
     show()
     hasSynced = kept.isWhole
     isLoaded = true
@@ -100,6 +104,7 @@ public final class LibraryModel {
   private func syncOnce() async throws {
     // Trouble with something the reader did mustn't keep what's new from them.
     var trouble: SkyreaderError?
+    if changesHighlights { try await takeChanges() }
     do {
       try await sendWaiting()
     } catch let error as SkyreaderError where error != .signedOut {
@@ -110,22 +115,86 @@ public final class LibraryModel {
   }
 
   private func sendWaiting() async throws {
+    // Those that have to wait for another time, and why.
+    var held: Set<String> = []
+    var trouble: SkyreaderError?
     while true {
-      let batch = kept.queue.filter { !$0.isSent }.prefix(Self.batch).map(\.action)
-      if batch.isEmpty { return }
+      var batch = kept.queue.filter { !$0.isSent && !held.contains($0.action.id) }
+        .prefix(Self.batch).map(\.action)
+      if batch.isEmpty { break }
+      for action in batch {
+        do {
+          try await updateMargin(for: action)
+        } catch SkyreaderError.http(let status, _) where [403, 502].contains(status) {
+          // No permission, or refused for good. Changed here alone, the public copy would stay
+          // as it was, or bring the highlight straight back.
+          try drop([action.id])
+          refusal =
+            status == 403
+            ? "That highlight is public on Margin, and Skyreader needs your permission to change it there. You can do that on skyreader.app."
+            : "That highlight is public on Margin, which wouldn’t take the change."
+        } catch let error as SkyreaderError where error != .signedOut {
+          held.insert(action.id)
+          trouble = error
+        } catch {
+          throw error
+        }
+      }
+      let left = Set(kept.queue.map(\.action.id)).subtracting(held)
+      batch.removeAll { !left.contains($0.id) }
+      if batch.isEmpty { continue }
       let results = try await client.send(batch, now: Date())
       let pairs = zip(batch, results)
       let accepted = Set(pairs.filter(\.1.ok).map(\.0.id))
       let refused = Set(batch.map(\.id)).subtracting(accepted)
-      try store.settle(sent: Array(accepted), done: Array(refused))
-      kept.queue.removeAll { refused.contains($0.action.id) }
+      try store.settle(sent: Array(accepted), done: [])
       for index in kept.queue.indices where accepted.contains(kept.queue[index].action.id) {
         kept.queue[index].isSent = true
       }
       if !refused.isEmpty {
-        show()
+        try drop(refused)
         refusal = pairs.first { !$1.ok }?.1.error ?? "Skyreader couldn’t keep that change."
       }
+    }
+    if let trouble { throw trouble }
+  }
+
+  /// Things the server won't have.
+  private func drop(_ ids: Set<String>) throws {
+    try store.settle(sent: [], done: Array(ids))
+    kept.queue.removeAll { ids.contains($0.action.id) }
+    show()
+  }
+
+  /// A highlight can have a public copy on Margin. The server leaves that to the app: it's
+  /// taken down before the highlight is removed, and gets the note the highlight gets.
+  private func updateMargin(for action: Action) async throws {
+    guard case .highlight(let rkey, let id, let change, let fields) = action.change,
+      let note = kept.library.saves[rkey]?.highlight(id)?["marginRkey"]?.string
+    else { return }
+    if change == nil { return try await client.deleteMarginNote(note) }
+    // As it is by now, with anything done to it since.
+    guard fields?.contains("note") == true, let save = library.saves[rkey],
+      let highlight = save.highlight(id), let exact = highlight["selector"]?["exact"]?.string
+    else { return }
+    let source = highlight["sourceUrl"]?.string ?? save.url
+    guard !source.isEmpty else { return }
+    try await client.updateMarginNote(
+      note,
+      MarginNote(
+        source: source, title: highlight["sourceTitle"]?.string ?? save.title, exact: exact,
+        prefix: highlight["selector"]?["prefix"]?.string,
+        suffix: highlight["selector"]?["suffix"]?.string, note: highlight["note"]?.string))
+  }
+
+  /// Whether what's waiting depends on what the server knows of a highlight by now: it may
+  /// have been made public since the phone last heard.
+  private var changesHighlights: Bool {
+    kept.queue.contains {
+      guard !$0.isSent, case .highlight(_, _, let change, let fields) = $0.action.change else {
+        return false
+      }
+      return change == nil || fields?.contains("note") == true
     }
   }
 
@@ -142,6 +211,8 @@ public final class LibraryModel {
       show()
     }
     hasSynced = true
+    try store.dropOrphans()
+    textVersions = textVersions.filter { kept.library.saves[$0.key] != nil }
     if !answered.isEmpty {
       try store.settle(sent: [], done: Array(answered))
       kept.queue.removeAll { answered.contains($0.action.id) }

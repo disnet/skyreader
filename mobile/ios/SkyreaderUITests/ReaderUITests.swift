@@ -9,7 +9,7 @@ final class ReaderUITests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     app = XCUIApplication()
-    app.launchArguments = ["--reset"]
+    app.launchArguments = ["--sample-library"]
     app.launch()
   }
 
@@ -22,8 +22,14 @@ final class ReaderUITests: XCTestCase {
     add(shot)
   }
 
+  private func row(_ title: String) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+  }
+
   private func open(_ title: String) {
-    app.staticTexts[title].tap()
+    let row = row(title)
+    XCTAssertTrue(row.waitForExistence(timeout: 20))
+    row.tap()
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
     let laidOut = NSPredicate(format: "label BEGINSWITH 'Page 1 of '")
     expectation(for: laidOut, evaluatedWith: app.staticTexts["bar.position"])
@@ -62,20 +68,27 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["bar.position"].label.hasPrefix("Page 1 of "))
 
+    // It's in the library now: closed and opened again, the note is there.
     app.navigationBars.buttons.element(boundBy: 0).tap()
-    XCTAssertTrue(app.staticTexts["A long article · 1 highlight"].waitForExistence(timeout: 5))
+    open("Walking")
+    let marker = page.buttons["Note"].firstMatch
+    XCTAssertTrue(marker.waitForExistence(timeout: 5))
+    marker.tap()
+    XCTAssertTrue(app.buttons["A thought"].waitForExistence(timeout: 5))
   }
 
   func testHighlightFromTheBar() {
     open("Walking")
-    at(0.4, 0.45).press(forDuration: 1)
+    // On a line, not between two paragraphs, where a tap finds no highlight.
+    let passage = at(0.4, 0.53)
+    passage.press(forDuration: 1)
     XCTAssertTrue(app.buttons["bar.highlight"].waitForExistence(timeout: 5))
     app.buttons["Sentence"].tap()
     snapshot("sentence")
     app.buttons["bar.highlight"].tap()
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 5))
     // The passage under the finger is a highlight now.
-    at(0.4, 0.45).tap()
+    passage.tap()
     XCTAssertTrue(app.buttons["bar.editNote"].waitForExistence(timeout: 5))
   }
 
@@ -88,10 +101,25 @@ final class ReaderUITests: XCTestCase {
     at(0.2, 0.5).press(forDuration: 0.01, thenDragTo: at(0.8, 0.5))
     waitForPage(2)
     at(0.0, 0.5).press(forDuration: 0.01, thenDragTo: at(0.9, 0.5))
-    XCTAssertTrue(app.navigationBars["Reader Test"].waitForExistence(timeout: 5))
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     // And it kept the place.
-    app.staticTexts["Walking"].tap()
+    row("Walking").tap()
     XCTAssertTrue(app.staticTexts["bar.position"].waitForExistence(timeout: 20))
     waitForPage(2)
+  }
+
+  func testArchivingClosesTheTextAndOneNotHereSaysSo() {
+    open("Walking")
+    snapshot("reading")
+    app.buttons["Archive"].tap()
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    XCTAssertFalse(row("Walking").exists)
+
+    app.buttons["Show"].tap()
+    app.buttons["Archive"].tap()
+    XCTAssertTrue(row("Salt & light").waitForExistence(timeout: 5))
+    row("Salt & light").tap()
+    XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 5))
+    snapshot("not-here")
   }
 }

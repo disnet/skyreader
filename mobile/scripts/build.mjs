@@ -1,5 +1,5 @@
-// Bundles the reader page into one self-contained HTML file, and puts it, with the
-// test's texts, where each app picks up its assets.
+// Bundles the reader page into one self-contained HTML file, and puts it where each app
+// picks up its assets: for Android's bare app, with the test's texts.
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +31,8 @@ const csp = [
   'img-src https: data:',
   "base-uri 'none'",
   "form-action 'none'",
+  // Old articles name their pictures http.
+  'upgrade-insecure-requests',
 ].join('; ');
 
 const page = (await readFile(`${root}reader/index.html`, 'utf8'))
@@ -43,7 +45,11 @@ await mkdir(`${root}dist/reader`, { recursive: true });
 await writeFile(`${root}dist/reader/reader.html`, page);
 await cp(`${root}content`, `${root}dist/reader`, { recursive: true });
 
-for (const assets of ['ios/App/Resources/reader', 'android/app/src/main/assets/reader']) {
-  await rm(root + assets, { recursive: true, force: true });
-  await cp(`${root}dist/reader`, root + assets, { recursive: true });
-}
+const ios = `${root}ios/Skyreader/Resources/reader`;
+await rm(ios, { recursive: true, force: true });
+await mkdir(ios, { recursive: true });
+await writeFile(`${ios}/reader.html`, page);
+
+const android = `${root}android/app/src/main/assets/reader`;
+await rm(android, { recursive: true, force: true });
+await cp(`${root}dist/reader`, android, { recursive: true });

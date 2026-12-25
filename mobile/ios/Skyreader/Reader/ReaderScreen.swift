@@ -1,30 +1,98 @@
+import SkyreaderKit
 import SwiftUI
 import UIKit
 
 struct ReaderScreen: View {
+  let library: LibraryModel
   @State private var reader: ReaderController
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.scenePhase) private var scenePhase
 
-  init(text: ReaderText) {
-    _reader = State(initialValue: ReaderController(text: text))
+  init(rkey: String, library: LibraryModel) {
+    self.library = library
+    _reader = State(initialValue: ReaderController(rkey: rkey, library: library))
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      ReaderPage(webView: reader.webView, isPaged: reader.settings.layout == .pages)
-      Divider()
-      // One height whatever it shows, so the page above never changes shape.
-      bar.frame(height: 56).frame(maxWidth: .infinity)
+    content
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { toolbar }
+      .task { await reader.load() }
+      .onDisappear { reader.rest() }
+      .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
+      .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
+      .sheet(item: $reader.editing) { highlight in
+        NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
+      }
+      .sheet(item: $reader.link) { SafariView(url: $0.url).ignoresSafeArea() }
+      .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
+      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
+  }
+
+  @ViewBuilder private var content: some View {
+    switch reader.text {
+    case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .ready:
+      VStack(spacing: 0) {
+        ReaderPage(webView: reader.webView, isPaged: reader.settings.layout == .pages)
+        Divider()
+        // One height whatever it shows, so the page above never changes shape.
+        bar.frame(height: 56).frame(maxWidth: .infinity)
+      }
+      // The page mustn't reflow for the note editor's keyboard.
+      .ignoresSafeArea(.keyboard)
+    case .none:
+      ContentUnavailableView {
+        Label("No text here", systemImage: "doc.text")
+      } description: {
+        Text("Skyreader has the link, but not the text behind it.")
+      } actions: {
+        openPageButton
+      }
+    case .unreachable:
+      ContentUnavailableView {
+        Label("Not on this phone", systemImage: "wifi.slash")
+      } description: {
+        Text("The text arrives when you’re back online.")
+      } actions: {
+        Button("Try again") { Task { await reader.load() } }
+      }
     }
-    // The page mustn't reflow for the note editor's keyboard.
-    .ignoresSafeArea(.keyboard)
-    .navigationTitle(reader.text.title)
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar { settingsMenu }
-    .sheet(item: $reader.editing) { highlight in
-      NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
+  }
+
+  @ViewBuilder private var openPageButton: some View {
+    if let url = reader.save?.webURL {
+      Button("Open web page", systemImage: "safari") { reader.link = WebPage(url: url) }
     }
-    .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
-    .sensoryFeedback(.impact(weight: .light), trigger: reader.reading.highlights.count)
+  }
+
+  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    if reader.text == .ready { ToolbarItem { settingsMenu } }
+    if let save = reader.save {
+      ToolbarItem {
+        Button(
+          save.isArchived ? "Move to Inbox" : "Archive",
+          systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
+        ) {
+          library.perform(.archive(save: save.rkey, !save.isArchived))
+          if !save.isArchived { dismiss() }
+        }
+      }
+      ToolbarItem {
+        Menu {
+          Button(
+            save.shelved ? "Take off Shelf" : "Add to Shelf",
+            systemImage: save.shelved ? "books.vertical.fill" : "books.vertical"
+          ) {
+            library.perform(.shelve(save: save.rkey, !save.shelved))
+          }
+          openPageButton
+          if let url = save.webURL { ShareLink(item: url) }
+        } label: {
+          Label("More", systemImage: "ellipsis")
+        }
+      }
+    }
   }
 
   @ViewBuilder private var bar: some View {
@@ -46,12 +114,20 @@ struct ReaderScreen: View {
         Button {
           reader.editing = highlight
         } label: {
-          Text(highlight.note ?? "Add a note").lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+          Text(highlight.note ?? "Add a note").lineLimit(2).frame(
+            maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("bar.editNote")
         Button("Remove", role: .destructive) { reader.remove(highlight.id) }
       }
       .padding(.horizontal)
+    } else if let place = reader.earlierPlace {
+      let through = Double(place.paragraph) / Double(max(1, place.total))
+      Button(
+        "Back to where you were (\(through.formatted(.percent.precision(.fractionLength(0)))))"
+      ) {
+        reader.goToEarlierPlace()
+      }
     } else {
       ProgressBar(reader: reader)
     }
@@ -108,7 +184,9 @@ private struct ProgressBar: View {
 
   private var label: String {
     let fraction = dragged ?? reader.fraction
-    guard let pages = reader.pages else { return fraction.formatted(.percent.precision(.fractionLength(0))) }
+    guard let pages = reader.pages else {
+      return fraction.formatted(.percent.precision(.fractionLength(0)))
+    }
     let page = dragged.map { Int(($0 * Double(pages - 1)).rounded()) + 1 } ?? reader.page ?? 1
     return "Page \(page) of \(pages)"
   }
@@ -142,6 +220,7 @@ private struct NoteEditor: View {
       }
     }
     .presentationDetents([.medium, .large])
+    .interactiveDismissDisabled(note != highlight.note ?? "")
     .onAppear {
       note = highlight.note ?? ""
       isFocused = true
