@@ -105,12 +105,18 @@ class ReaderTest {
         open("Walking")
         longPress(at(0.4, 0.45))
         part("bar.highlight")
-        snapshot("selecting")
-        // Two say "Note": the bar's, and the one in the selection menu above it.
-        val notes = device.wait(Until.findObjects(By.text("Note")), 5_000)
+        // Two say "Note": the bar's, and the one in the selection menu above it, which can
+        // come up after the bar has.
         val bar = part("bar.note").visibleBounds
-        val inMenu = notes.find { !bar.contains(it.visibleCenter.x, it.visibleCenter.y) }
+        val until = SystemClock.uptimeMillis() + 10_000
+        var inMenu: UiObject2? = null
+        while (inMenu == null && SystemClock.uptimeMillis() < until) {
+            inMenu = device.findObjects(By.text("Note"))
+                .find { !bar.contains(it.visibleCenter.x, it.visibleCenter.y) }
+            if (inMenu == null) SystemClock.sleep(200)
+        }
         assertNotNull("Note is in the selection menu", inMenu)
+        snapshot("selecting")
         inMenu!!.click()
 
         part("note").text = "A thought"
