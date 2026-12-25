@@ -58,6 +58,8 @@ class ReaderTest {
     private fun open(title: String) {
         find(title).click()
         waitForPage(1)
+        // Touches on a page that hasn't been painted yet are dropped.
+        waitForText()
     }
 
     private fun waitForPage(number: Int) = assertTrue(
