@@ -14,6 +14,13 @@ import { generateRandomString } from '../services/oauth';
 //   3. The app trades code and verifier for the session at
 //      POST /api/auth/native/exchange. The code alone is worth nothing.
 //
+// That covers an app that catches someone else's code. It doesn't cover one that claims
+// the scheme and starts a sign-in of its own, which the reader would have to approve:
+// only returning to an https link the real app has claimed would.
+//
+// For an optional permission, an app signs in again with `features` and drops its old
+// session. POST /api/auth/upgrade is the web's: it answers with a cookie.
+//
 // A sign-in that fails returns as `skyreader://auth/callback?error=…`: a code such as
 // `access_denied` or `signin_restricted`, or else a sentence.
 
@@ -24,6 +31,20 @@ const CODE_TTL_MS = 2 * 60 * 1000;
 /** base64url of 32 bytes, unpadded. */
 export function isNativeChallenge(value: string): boolean {
   return /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
+/**
+ * Did this sign-in start in an app? Answers for one that ran out of time too (until the
+ * hourly cleanup), since the reader still has to get back to the app.
+ */
+export async function isNativeSignIn(env: Env, state: string): Promise<boolean> {
+  const row = await env.DB.prepare(
+    'SELECT 1 FROM oauth_state WHERE state = ? AND native_challenge IS NOT NULL'
+  )
+    .bind(state)
+    .first()
+    .catch(() => null);
+  return row !== null;
 }
 
 function redirectToApp(name: 'code' | 'error', value: string): Response {

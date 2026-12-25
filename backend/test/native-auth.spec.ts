@@ -210,9 +210,33 @@ describe('the callback of a sign-in from an app', () => {
       throw new Error('Network lost');
     };
     expect((await callback()).headers.get('Location')).toBe(
-      'skyreader://auth/callback?error=Network%20lost'
+      'skyreader://auth/callback?error=callback_failed'
     );
     expect(await sessionId()).toBeUndefined();
+  });
+
+  it('returns to the app when starting again fails', async () => {
+    await env.DB.prepare('DELETE FROM oauth_state').run();
+    await start(`atproto ${SAVED_SPACE_REQUEST_SCOPE}`);
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network lost'));
+    expect((await callback('error=invalid_scope')).headers.get('Location')).toBe(
+      'skyreader://auth/callback?error=invalid_scope'
+    );
+  });
+
+  it('returns to the app when it took too long, or came back without a code', async () => {
+    expect((await callback('')).headers.get('Location')).toBe(
+      'skyreader://auth/callback?error=callback_failed'
+    );
+    await env.DB.prepare('UPDATE oauth_state SET expires_at = ?')
+      .bind(Date.now() - 1)
+      .run();
+    expect((await callback()).headers.get('Location')).toBe(
+      'skyreader://auth/callback?error=expired'
+    );
+    expect((await callback('error=access_denied')).headers.get('Location')).toBe(
+      'skyreader://auth/callback?error=access_denied'
+    );
   });
 
   it('is still the app’s when it starts again without the private space', async () => {

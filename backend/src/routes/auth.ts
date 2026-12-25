@@ -67,7 +67,12 @@ import {
   newFrameBinding,
   parkFrameSignIn,
 } from './frame-sign-in';
-import { isNativeChallenge, nativeErrorRedirect, nativeSuccessRedirect } from './native-auth';
+import {
+  isNativeChallenge,
+  isNativeSignIn,
+  nativeErrorRedirect,
+  nativeSuccessRedirect,
+} from './native-auth';
 import {
   isSignInAllowed,
   isSignInRestricted,
@@ -911,7 +916,7 @@ export async function handleAuthCallback(
       if (oauthState?.did) {
         await invalidatePdsCache(oauthState.did, env);
       }
-      if (oauthState?.nativeChallenge) {
+      if (oauthState?.nativeChallenge || (await isNativeSignIn(env, state))) {
         return nativeErrorRedirect(error === 'access_denied' ? error : errorDescription);
       }
     }
@@ -921,20 +926,24 @@ export async function handleAuthCallback(
   }
 
   if (!code || !state) {
+    if (state && (await isNativeSignIn(env, state))) return nativeErrorRedirect('callback_failed');
     return Response.redirect(`${env.FRONTEND_URL}/auth/error?error=Missing+code+or+state`);
   }
 
   let oauthState: OAuthState | null = null;
   // Where a sign-in that can't go on ends: the app it came from, or the web's error page.
-  const fail = (reason: string, frontendUrl = oauthState?.frontendUrl) =>
+  const fail = (reason: string) =>
     oauthState?.nativeChallenge
       ? nativeErrorRedirect(reason)
-      : Response.redirect(`${frontendUrl}/auth/error?error=${encodeURIComponent(reason)}`);
+      : Response.redirect(
+          `${oauthState?.frontendUrl}/auth/error?error=${encodeURIComponent(reason)}`
+        );
 
   try {
     // Get stored state
     oauthState = await getOAuthState(env, state);
     if (!oauthState) {
+      if (await isNativeSignIn(env, state)) return nativeErrorRedirect('expired');
       return Response.redirect(`${env.FRONTEND_URL}/auth/error?error=Invalid+or+expired+state`);
     }
 
@@ -1363,7 +1372,10 @@ export async function handleAuthCallback(
     });
   } catch (error) {
     console.error('Callback error:', error);
-    return fail(error instanceof Error ? error.message : 'Authentication failed', env.FRONTEND_URL);
+    if (oauthState?.nativeChallenge) return nativeErrorRedirect('callback_failed');
+    return Response.redirect(
+      `${env.FRONTEND_URL}/auth/error?error=${encodeURIComponent(error instanceof Error ? error.message : 'Authentication failed')}`
+    );
   }
 }
 
