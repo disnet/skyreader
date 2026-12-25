@@ -18,8 +18,10 @@ sudo udevadm trigger --name-match=kvm
 yes | "$sdk/sdkmanager" --install "$image" emulator platform-tools >/dev/null || true
 echo no | "$sdk/avdmanager" create avd --force --name reader --package "$image" --device pixel_7
 
+# Not swiftshader_indirect: that renderer crashes the emulator partway through the tests
+# (https://github.com/expo/eas-cli/issues/4928).
 "$ANDROID_HOME/emulator/emulator" -avd reader -no-window -no-audio -no-boot-anim \
-  -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
+  -no-snapshot -gpu swangle_indirect >emulator.log 2>&1 &
 emulator=$!
 trap 'kill $emulator 2>/dev/null || true; tail -30 emulator.log' EXIT
 
@@ -39,5 +41,9 @@ status=0
   | tee instrument.log || status=1
 grep -q '^OK (' instrument.log || status=1
 "$adb" pull /sdcard/Android/data/app.skyreader.readertest/files/screenshots screenshots || true
-if [ $status != 0 ]; then grep -E 'readertest|chromium|AndroidRuntime|lowmemory|libc ' logcat.log | tail -100; fi
+grep ' ReaderTest: ' logcat.log || true
+if [ $status != 0 ]; then
+  grep -iE 'readertest|chromium|AndroidRuntime|lowmemory|textclassif' logcat.log \
+    | grep -vE 'AppsFilter|StrictMode|libc ' | tail -200 || true
+fi
 exit $status

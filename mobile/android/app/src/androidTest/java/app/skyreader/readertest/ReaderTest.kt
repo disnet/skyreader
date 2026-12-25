@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -107,16 +108,19 @@ class ReaderTest {
         open("Walking")
         longPress(at(0.4, 0.45))
         part("bar.highlight")
-        // Two say "Note": the bar's, and the one in the selection menu above it, which can
-        // come up after the bar has.
+        // Two say "Note": the bar's, and the one in the selection menu above it. The web view
+        // holds the menu back until the system has said what kind of text it is, and the
+        // first time that's asked after starting up, the answer can take many seconds.
         val bar = part("bar.note").visibleBounds
-        val until = SystemClock.uptimeMillis() + 10_000
+        val asked = SystemClock.uptimeMillis()
+        val until = asked + 60_000
         var inMenu: UiObject2? = null
         while (inMenu == null && SystemClock.uptimeMillis() < until) {
             inMenu = device.findObjects(By.text("Note"))
                 .find { !bar.contains(it.visibleCenter.x, it.visibleCenter.y) }
             if (inMenu == null) SystemClock.sleep(200)
         }
+        Log.i("ReaderTest", "The selection menu took ${SystemClock.uptimeMillis() - asked} ms")
         assertNotNull("Note is in the selection menu", inMenu)
         snapshot("selecting")
         inMenu!!.click()
