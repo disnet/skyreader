@@ -6,9 +6,12 @@ export function wrapTextRange(
   container: HTMLElement,
   createMark: () => HTMLElement
 ): HTMLElement[] {
-  const walker = articleTextWalker(container);
+  // Only the part of the article the range is in, which for most is one paragraph.
+  const within = range.commonAncestorContainer;
+  const walker = articleTextWalker(container.contains(within) ? within : container);
   const nodes: Text[] = [];
-  let node = walker.nextNode();
+  // A walker never visits its own root.
+  let node = within.nodeType === Node.TEXT_NODE ? within : walker.nextNode();
   while (node) {
     if (range.intersectsNode(node)) nodes.push(node as Text);
     node = walker.nextNode();

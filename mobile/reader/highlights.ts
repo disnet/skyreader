@@ -1,17 +1,19 @@
-import { notePlacedSelection } from '../../shared/reader/paginatedSelection';
 import {
-  BLOCK_SELECTORS,
-  expandRange,
-  type SelectionUnit,
-} from '../../shared/reader/selectionUnits';
+  highlightOfBlock,
+  markAll,
+  markRange,
+  newHighlightId,
+  NOTE_MARKER_SVG,
+  unmark,
+} from '../../shared/reader/highlightMarks';
+import { createSelectionSteps } from '../../shared/reader/selectionSteps';
+import { BLOCK_SELECTORS, type SelectionUnit } from '../../shared/reader/selectionUnits';
 import {
   articleText,
   createSelector,
   createSelectorForElement,
   exceedsSelectorLimit,
-  findAllInDOM,
 } from '../../shared/reader/textSelector';
-import { wrapTextRange } from '../../shared/reader/wrapTextRange';
 import { createHandles } from './handles';
 import type { ReaderEvent, ReaderHighlight } from './messages';
 
@@ -24,21 +26,10 @@ const EMULATED_MOUSE_MS = 700;
 // running. For this long after, the selection still counts as there.
 const LETTING_GO_MS = 400;
 
-// Lucide's message-circle, as the web app draws it.
-const NOTE_MARKER_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>';
-
 interface Drawn {
   highlight: ReaderHighlight;
   marks: HTMLElement[];
   marker?: HTMLElement;
-}
-
-function sameRange(a: Range, b: Range): boolean {
-  return (
-    a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
-    a.compareBoundaryPoints(Range.END_TO_END, b) === 0
-  );
 }
 
 interface HighlightsParams {
@@ -60,18 +51,16 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
 
   // --- Drawing ---
 
-  function draw(highlight: ReaderHighlight, range: Range | null, fresh = false) {
-    const marks = range
-      ? wrapTextRange(range, content, () => {
-          const mark = document.createElement('mark');
-          mark.className = fresh ? 'highlight fresh' : 'highlight';
-          mark.dataset.highlightId = highlight.id;
-          return mark;
-        })
-      : [];
+  function keep(highlight: ReaderHighlight, marks: HTMLElement[]) {
     const entry: Drawn = { highlight, marks };
     drawn.set(highlight.id, entry);
     drawMarker(entry);
+  }
+
+  function drawFresh(highlight: ReaderHighlight, range: Range) {
+    const marks = markRange(range, content, highlight.id);
+    for (const mark of marks) mark.classList.add('fresh');
+    keep(highlight, marks);
   }
 
   function drawMarker(entry: Drawn) {
@@ -94,45 +83,25 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     if (!entry) return;
     drawn.delete(id);
     entry.marker?.remove();
-    for (const mark of entry.marks) {
-      const parent = mark.parentNode;
-      mark.replaceWith(...mark.childNodes);
-      parent?.normalize();
-    }
+    unmark(entry.marks);
   }
 
   function setAll(highlights: ReaderHighlight[]) {
     handles.hide();
     selectedId = null;
     drawn.clear();
-    // All found in one pass over the text. Drawing one moves text nodes about, which
-    // the others' live ranges follow, unless they overlap it: those are found again.
-    const find = (list: ReaderHighlight[]) =>
-      findAllInDOM(
-        list.map((h) => h.selector),
-        content
-      );
-    const ranges = find(highlights);
-    const quotes = ranges.map((range) => range?.toString());
-    highlights.forEach((highlight, i) => {
-      const intact = ranges[i]?.toString() === quotes[i];
-      draw(highlight, intact ? ranges[i] : find([highlight])[0]);
-    });
+    markAll(highlights, content, keep);
   }
 
   // --- Making, moving, removing ---
 
-  function newId(): string {
-    return Date.now().toString(36) + Math.random().toString(36).substring(2, 8);
-  }
-
   function make(range: Range, note: boolean) {
     const highlight: ReaderHighlight = {
-      id: newId(),
+      id: newHighlightId(),
       selector: createSelector(range, content),
       createdAt: Date.now(),
     };
-    draw(highlight, range, true);
+    drawFresh(highlight, range);
     send({ type: 'highlightSaved', highlight, note });
   }
 
@@ -141,9 +110,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     if (!entry) return;
     if (exceedsSelectorLimit(range.toString())) return send({ type: 'selectionTooLong' });
     const highlight = { ...entry.highlight, selector: createSelector(range, content) };
-    // The range rides out the old marks going: it's found again by its quote.
     erase(highlight.id);
-    draw(highlight, findAllInDOM([highlight.selector], content)[0]);
+    markAll([highlight], content, keep);
     send({ type: 'highlightSaved', highlight, note: false });
   }
 
@@ -175,19 +143,19 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     if (!block || !content.contains(block)) return false;
     const text = articleText(block);
     if (!text.trim()) return false;
-    const selector = createSelectorForElement(block, content);
-    const existing = [...drawn.values()].find(
-      ({ highlight: { selector: s } }) =>
-        s.exact === selector.exact && s.prefix === selector.prefix && s.suffix === selector.suffix
+    const existing = highlightOfBlock(
+      block,
+      content,
+      [...drawn.values()].map((entry) => entry.highlight)
     );
-    if (existing?.highlight.note) {
+    if (existing?.note) {
       // Not worth losing a note to a stray double tap: offer it instead.
-      select(existing.highlight.id);
+      select(existing.id);
       return true;
     }
     if (existing) {
-      remove(existing.highlight.id);
-      send({ type: 'highlightRemoved', id: existing.highlight.id });
+      remove(existing.id);
+      send({ type: 'highlightRemoved', id: existing.id });
       return true;
     }
     if (exceedsSelectorLimit(text)) {
@@ -196,8 +164,12 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     }
     const range = document.createRange();
     range.selectNodeContents(block);
-    const highlight: ReaderHighlight = { id: newId(), selector, createdAt: Date.now() };
-    draw(highlight, range, true);
+    const highlight: ReaderHighlight = {
+      id: newHighlightId(),
+      selector: createSelectorForElement(block, content),
+      createdAt: Date.now(),
+    };
+    drawFresh(highlight, range);
     send({ type: 'highlightSaved', highlight, note: false });
     return true;
   }
@@ -206,10 +178,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
 
   let selected: Range | null = null;
   let lettingGo: ReturnType<typeof setTimeout> | undefined;
-  // What the reader selected, which every step (sentence, paragraph) grows from,
-  // and the last range a step put up.
-  let stepOrigin: Range | null = null;
-  let stepApplied: Range | null = null;
+  const steps = createSelectionSteps();
 
   function liveRange(): Range | null {
     const selection = window.getSelection();
@@ -223,7 +192,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     clearTimeout(lettingGo);
     lettingGo = undefined;
     if (!selected) return;
-    selected = stepOrigin = stepApplied = null;
+    selected = null;
+    steps.clear();
     send({ type: 'selection', active: false });
   }
 
@@ -235,10 +205,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     }
     clearTimeout(lettingGo);
     lettingGo = undefined;
-    if (!stepApplied || !sameRange(range, stepApplied)) {
-      stepOrigin = range.cloneRange();
-      stepApplied = null;
-    }
+    steps.follow(range);
     const starting = !selected;
     selected = range.cloneRange();
     if (!starting) return;
@@ -256,14 +223,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
   }
 
   function growSelection(unit: SelectionUnit) {
-    const range = stepOrigin && expandRange(stepOrigin, unit, content);
-    const selection = window.getSelection();
-    if (!range || !selection) return;
-    if (exceedsSelectorLimit(range.toString())) return send({ type: 'selectionTooLong' });
-    stepApplied = range.cloneRange();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    notePlacedSelection(selection);
+    if (steps.grow(unit, content) === 'too-long') send({ type: 'selectionTooLong' });
   }
 
   // --- Taps ---

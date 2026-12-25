@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { marginSyncStore } from './marginSync.svelte';
 
+const triggerSync = vi.hoisted(() => vi.fn());
+vi.mock('$lib/stores/sync.svelte', () => ({ syncStore: { triggerSync } }));
+
 describe('marginSyncStore', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -25,12 +28,14 @@ describe('marginSyncStore', () => {
     expect(marginSyncStore.truncated).toBe(true);
   });
 
-  it('says whether Margin writes can go through, unknown until told', () => {
+  it('says whether Margin writes can go through, unknown until told', async () => {
     expect(marginSyncStore.writable).toBeNull();
     marginSyncStore.setWritable(false);
     expect(marginSyncStore.writable).toBe(false);
     marginSyncStore.setWritable(true);
     expect(marginSyncStore.writable).toBe(true);
+    // The writes held till now go.
+    await vi.waitFor(() => expect(triggerSync).toHaveBeenCalledOnce());
   });
 
   it('remembers the grant across loads', async () => {
