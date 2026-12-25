@@ -1,9 +1,9 @@
 # CLAUDE.md
 
 Skyreader's native phone apps: the Library in your pocket. The iPhone app (`ios/Skyreader`) comes
-first, and Android follows one step behind. So far it signs in, keeps the Library and its texts on
-the phone, and is a place to read, highlight and write notes, with or without a connection.
-Pictures still need one, and a book's own aren't shown yet.
+first, and Android follows one step behind. So far it signs in, keeps the Library on the phone,
+its texts and their pictures too, and is a place to read, highlight and write notes, with or
+without a connection.
 
 `android/` is a bare app in Kotlin that shows a long article and a whole book, with no sign-in and
 no network. It was made, with one for iPhone, to find out whether reading and highlighting feel
@@ -37,7 +37,7 @@ The article is a web page inside the app; everything around it is native.
 - `ios/SkyreaderKit/`: what the iPhone app does that isn't a screen, as a Swift package of
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
-  `LibraryModel+Reading` (texts, places, readings).
+  `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`.
 - `ios/Skyreader/`: its screens, the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
 - `content/`: Thoreau's _Walking_ and _Walden_, both in the public domain, from Project Gutenberg's
@@ -56,6 +56,11 @@ The article is a web page inside the app; everything around it is native.
   removes it, and so does signing in as someone else.
 - The texts of what's still to read, and of the Shelf, are fetched after a sync and again when a
   save's `updatedAt` is new. The archive's come when opened, and stay.
+- Their pictures follow, over Wi-Fi only and up to a gigabyte, as files beside the database. The
+  page asks for each by one address (`skyreader-picture:`, answered by `PictureHandler`), so what
+  was fetched ahead is what it shows; past the limit or off Wi-Fi they come when a text is opened.
+  A web picture comes from its site, or else from the copy Skyreader kept; a book's own from its
+  file. They go when their text leaves the Inbox and Shelf.
 - A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
   text. The phone's own is used until the library's says something else.
 - A public highlight's Margin note is deleted before the highlight is (`marginNote(removedBy:)`).

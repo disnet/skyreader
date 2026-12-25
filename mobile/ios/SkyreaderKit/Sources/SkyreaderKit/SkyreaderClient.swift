@@ -31,7 +31,7 @@ public struct SkyreaderClient: Sendable {
   public var baseURL: URL
   public var sessionID: String?
   private let transport: any HTTPTransport
-  private let wait: @Sendable (Duration) async throws -> Void
+  let wait: @Sendable (Duration) async throws -> Void
 
   public init(
     baseURL: URL, sessionID: String? = nil, transport: any HTTPTransport = SkyreaderClient.uncached,
@@ -71,6 +71,18 @@ public struct SkyreaderClient: Sendable {
   func send(_ method: String, _ path: String, _ query: [String: String] = [:], body: Data?)
     async throws -> Data
   {
+    try await answer(method, path, query, body: body).0
+  }
+
+  /// `isAhead` of being read: then not over a connection the reader pays for.
+  func picture(_ path: String, _ query: [String: String], isAhead: Bool) async throws -> Picture? {
+    let (data, response) = try await answer("GET", path, query, body: nil, isAhead: isAhead)
+    return Picture(data, response)
+  }
+
+  private func answer(
+    _ method: String, _ path: String, _ query: [String: String], body: Data?, isAhead: Bool = false
+  ) async throws -> (Data, HTTPURLResponse) {
     var components = URLComponents(
       url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
     if !query.isEmpty {
@@ -78,6 +90,7 @@ public struct SkyreaderClient: Sendable {
     }
     var request = URLRequest(url: components.url!)
     request.httpMethod = method
+    if isAhead { request.waitForFreeConnection() }
     // The session is in the header; a cookie would only be a second one, out of date.
     request.httpShouldHandleCookies = false
     if let sessionID {
@@ -92,7 +105,7 @@ public struct SkyreaderClient: Sendable {
     for attempt in 0... {
       let (data, response) = try await transport.send(request)
       switch response.statusCode {
-      case 200..<300: return data
+      case 200..<300: return (data, response)
       case 401: throw SkyreaderError.signedOut
       // The server is refreshing the reader's tokens. They're still signed in.
       case 503 where attempt < 4:

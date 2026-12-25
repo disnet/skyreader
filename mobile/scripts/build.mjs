@@ -28,7 +28,8 @@ const csp = [
   "default-src 'none'",
   `script-src ${hash(script)}`,
   `style-src ${hash(style)}`,
-  'img-src https: data:',
+  // The last is the iPhone app's own, for the pictures it keeps.
+  'img-src https: data: skyreader-picture:',
   "base-uri 'none'",
   "form-action 'none'",
   // Old articles name their pictures http.

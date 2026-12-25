@@ -22,7 +22,7 @@ struct SkyreaderApp: App {
       case .active:
         Task {
           await reader.library.sync()
-          await reader.library.fetchTexts()
+          await reader.library.fetchForOffline()
         }
       // What was just done should be there for the next device picked up.
       case .background:

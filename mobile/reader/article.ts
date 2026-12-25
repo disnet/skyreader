@@ -40,6 +40,23 @@ function titleBlock({ title, byline }: Open): HTMLElement | null {
   return block;
 }
 
+/** Has the app bring each picture, by one address: it fetches them ahead by the same one. */
+function fromApp(content: DocumentFragment, pictures: string) {
+  for (const img of content.querySelectorAll('img')) {
+    const path = img.dataset.epubSrc;
+    const url = img.getAttribute('src') || largest(img.srcset);
+    if (path) img.src = `${pictures}?path=${encodeURIComponent(path)}`;
+    else if (/^https?:/i.test(url)) img.src = `${pictures}?url=${encodeURIComponent(url)}`;
+    img.removeAttribute('srcset');
+  }
+  for (const source of content.querySelectorAll('picture source')) source.remove();
+}
+
+/** The last of a `srcset`, which by custom is its largest. */
+function largest(srcset: string): string {
+  return /(\S+)(?:\s+[\d.]+[wx])?\s*$/.exec(srcset)?.[1] ?? '';
+}
+
 /** The article, cleaned as the web app cleans it, so its words and paragraphs are the same. */
 export function article(command: Open): DocumentFragment {
   const template = document.createElement('template');
@@ -54,6 +71,7 @@ export function article(command: Open): DocumentFragment {
     if (link) media.replaceWith(link);
     else media.remove();
   }
+  if (command.pictures) fromApp(content, command.pictures);
   const title = titleBlock(command);
   if (title) content.prepend(title);
   return content;

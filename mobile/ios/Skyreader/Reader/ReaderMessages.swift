@@ -24,6 +24,7 @@ struct ReaderHighlight: Codable, Hashable, Identifiable {
 struct ReaderArticle {
   var html: String
   var url: String
+  var pictures: String
   var title: String
   var byline: String?
   var highlights: [ReaderHighlight]
@@ -56,7 +57,8 @@ enum ReaderCommand: Encodable {
   case goTo(fraction: Double)
 
   private enum Key: CodingKey {
-    case type, html, url, title, byline, highlights, place, settings, note, unit, id, fraction
+    case type, html, url, pictures, title, byline, highlights, place, settings, note, unit, id,
+      fraction
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -66,6 +68,7 @@ enum ReaderCommand: Encodable {
       try message.encode("open", forKey: .type)
       try message.encode(article.html, forKey: .html)
       try message.encode(article.url, forKey: .url)
+      try message.encode(article.pictures, forKey: .pictures)
       try message.encode(article.title, forKey: .title)
       try message.encodeIfPresent(article.byline, forKey: .byline)
       try message.encode(article.highlights, forKey: .highlights)

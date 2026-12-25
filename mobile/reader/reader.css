@@ -140,7 +140,7 @@ body {
   content: attr(data-label);
 }
 
-/* A book's pictures are in its file, which the app doesn't have yet. */
+/* A book's pictures are in its file, and this app doesn't bring them. */
 #content img[data-epub-src]:not([src]) {
   display: none;
 }

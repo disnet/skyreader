@@ -24,6 +24,9 @@ public final class LibraryModel {
 
   @ObservationIgnored let client: SkyreaderClient
   @ObservationIgnored let store: LibraryStore
+  /// For what isn't Skyreader's: it never sees the session.
+  @ObservationIgnored let web: any HTTPTransport
+  @ObservationIgnored var fetchingPictures: Task<Void, Never>?
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
   @ObservationIgnored private var kept = LibraryStore.Contents()
@@ -33,7 +36,11 @@ public final class LibraryModel {
   /// Most actions the server takes at once.
   private static let batch = 50
 
-  public init(client: SkyreaderClient, store: LibraryStore) {
+  public init(
+    client: SkyreaderClient, store: LibraryStore,
+    web: any HTTPTransport = SkyreaderClient.uncached
+  ) {
+    self.web = web
     self.client = client
     self.store = store
   }

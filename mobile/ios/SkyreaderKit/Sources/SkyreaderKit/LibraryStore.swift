@@ -35,9 +35,23 @@ public final class LibraryStore: @unchecked Sendable {
 
   private var database: OpaquePointer?
   private let lock = NSLock()
+  /// A file for each picture, named by its row. With no path it's the system's to clear.
+  private let pictures: URL
 
   /// At `path`, or in memory only.
   public init(path: String?) throws {
+    pictures =
+      path.map(Self.pictures)
+      ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    // Here and nowhere else: a picture that comes after signing out must find no folder.
+    try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+    #if canImport(Darwin)
+      // They can all be fetched again, so a backup needn't carry them.
+      var folder = pictures
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? folder.setResourceValues(values)
+    #endif
     let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
     guard sqlite3_open_v2(path ?? ":memory:", &database, flags, nil) == SQLITE_OK else {
       // Closed by deinit.
@@ -53,6 +67,10 @@ public final class LibraryStore: @unchecked Sendable {
         sent INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS texts (rkey TEXT PRIMARY KEY, version TEXT NOT NULL, html BLOB);
       CREATE TABLE IF NOT EXISTS places (rkey TEXT PRIMARY KEY, json BLOB NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS pictures (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, rkey TEXT NOT NULL, address TEXT NOT NULL,
+        type TEXT NOT NULL, size INTEGER NOT NULL, UNIQUE (rkey, address));
+      CREATE TABLE IF NOT EXISTS pictured (rkey TEXT PRIMARY KEY, version TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT, whole INTEGER);
       """)
     var version = 0
@@ -73,6 +91,7 @@ public final class LibraryStore: @unchecked Sendable {
       return try LibraryStore(path: path)
     } catch let failure as Failure where [SQLITE_NOTADB, SQLITE_CORRUPT].contains(failure.code) {
       for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + end) }
+      try? FileManager.default.removeItem(at: pictures(path))
       return try LibraryStore(path: path)
     }
   }
@@ -199,6 +218,97 @@ public final class LibraryStore: @unchecked Sendable {
     try lock.withLock {
       try run(
         "INSERT OR REPLACE INTO places (rkey, json) VALUES (?, ?)", .text(rkey), .blob(json))
+    }
+  }
+
+  // MARK: Pictures
+
+  private static func pictures(_ path: String) -> URL { URL(fileURLWithPath: path + "-pictures") }
+
+  private func file(_ id: Int64) -> URL { pictures.appendingPathComponent(String(id)) }
+
+  func picture(_ address: String, in rkey: String) throws -> Picture? {
+    try lock.withLock {
+      var picture: Picture?
+      try query(
+        "SELECT id, type FROM pictures WHERE rkey = ? AND address = ?",
+        [.text(rkey), .text(address)]
+      ) { row in
+        guard let data = try? Data(contentsOf: file(sqlite3_column_int64(row, 0))) else { return }
+        picture = Picture(data: data, type: text(row, 1))
+      }
+      return picture
+    }
+  }
+
+  func hasPicture(_ address: String, in rkey: String) throws -> Bool {
+    try lock.withLock {
+      var found = false
+      try query(
+        "SELECT 1 FROM pictures WHERE rkey = ? AND address = ?", [.text(rkey), .text(address)]
+      ) { _ in found = true }
+      return found
+    }
+  }
+
+  func keep(_ picture: Picture, _ address: String, in rkey: String) throws {
+    try lock.withLock {
+      try transaction {
+        try run(
+          """
+          INSERT INTO pictures (rkey, address, type, size) VALUES (?, ?, ?, \(picture.data.count))
+          ON CONFLICT DO UPDATE SET type = excluded.type, size = excluded.size
+          """, .text(rkey), .text(address), .text(picture.type))
+        var id: Int64 = 0
+        try query(
+          "SELECT id FROM pictures WHERE rkey = ? AND address = ?", [.text(rkey), .text(address)]
+        ) { id = sqlite3_column_int64($0, 0) }
+        try picture.data.write(to: file(id), options: .atomic)
+      }
+    }
+  }
+
+  /// The version of each text whose pictures have all been asked for.
+  func picturedVersions() throws -> [String: String] {
+    try lock.withLock {
+      var versions: [String: String] = [:]
+      try query("SELECT rkey, version FROM pictured") { versions[text($0, 0)] = text($0, 1) }
+      return versions
+    }
+  }
+
+  func setPictured(_ rkey: String, version: String) throws {
+    try lock.withLock {
+      try run(
+        "INSERT OR REPLACE INTO pictured (rkey, version) VALUES (?, ?)",
+        .text(rkey), .text(version))
+    }
+  }
+
+  /// In bytes.
+  func picturesSize() throws -> Int64 {
+    try lock.withLock {
+      var size: Int64 = 0
+      try query("SELECT coalesce(sum(size), 0) FROM pictures") {
+        size = sqlite3_column_int64($0, 0)
+      }
+      return size
+    }
+  }
+
+  func dropPictures(notIn rkeys: Set<String>) throws {
+    try lock.withLock {
+      var gone: Set<String> = []
+      try query("SELECT rkey FROM pictures UNION SELECT rkey FROM pictured") { row in
+        if !rkeys.contains(text(row, 0)) { gone.insert(text(row, 0)) }
+      }
+      for rkey in gone {
+        try query("SELECT id FROM pictures WHERE rkey = ?", [.text(rkey)]) { row in
+          try? FileManager.default.removeItem(at: file(sqlite3_column_int64(row, 0)))
+        }
+        try run("DELETE FROM pictures WHERE rkey = ?", .text(rkey))
+        try run("DELETE FROM pictured WHERE rkey = ?", .text(rkey))
+      }
     }
   }
 
