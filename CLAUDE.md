@@ -14,7 +14,7 @@ This is a monorepo with 10 packages:
 - `canvas/` - Skyreader Canvas, a visual canvas for thinking at `canvas.skyreader.app` (Svelte + Vite, Cloudflare Pages; a browser-only atproto client, no backend). Came over from its own repo, epsilon
 - `linkblog-site/` - Standalone SvelteKit app rendering public linkblogs at `linkblogs.skyreader.app` (Cloudflare Pages)
 - `extension/` - Chrome + Firefox extension for one-click saves with live-DOM article extraction (Manifest V3)
-- `mobile/` - The native phone apps' beginnings: a framework-free reader page and two bare apps (SwiftUI, Kotlin) that show it
+- `mobile/` - The native phone apps: the iPhone app (SwiftUI, in progress), a framework-free reader page, and two bare apps (SwiftUI, Kotlin) that show it
 - `docs-site/` - User-facing docs at `docs.skyreader.app` (Astro Starlight; Cloudflare Pages)
 
 Each package has its own CLAUDE.md with detailed guidance.
@@ -28,8 +28,8 @@ ends (`endDrag.ts`). Canvas draws highlights with the CSS Custom Highlight API i
 mobile workflows run on changes to it.
 
 `shared/library/cases/` isn't code either: JSON cases saying what each thing a reader does (archive,
-tag, highlight, file in a collection) makes of their library. The backend runs them now, and the
-native apps will, so they all agree; see its README.
+tag, highlight, file in a collection) makes of their library. The backend and the iPhone app
+run them, and the Android app will, so they all agree; see its README.
 
 The Obsidian plugin lives in its own repository, [disnet/skyreader-obsidian](https://github.com/disnet/skyreader-obsidian),
 since Obsidian installs plugins from a repository whose root holds `manifest.json`. It pulls

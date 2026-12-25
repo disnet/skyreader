@@ -1,0 +1,158 @@
+import CryptoKit
+import Foundation
+import Observation
+import SkyreaderKit
+
+/// The backend. A debug build can choose; a release is always production.
+enum Server: String, CaseIterable, Codable {
+  case production, staging, local
+
+  var url: URL {
+    switch self {
+    case .production: URL(string: "https://api.skyreader.app")!
+    case .staging: URL(string: "https://api-staging.skyreader.app")!
+    // scripts/dev-local.sh, from the simulator.
+    case .local: URL(string: "http://127.0.0.1:8787")!
+    }
+  }
+}
+
+/// A signed-in reader and their library.
+struct Reader: Identifiable {
+  var id: String
+  var handle: String
+  var client: SkyreaderClient
+  var library: LibraryModel
+}
+
+@MainActor
+@Observable
+final class Session {
+  enum State {
+    case signedOut
+    case signedIn(Reader)
+  }
+
+  enum Failure: LocalizedError {
+    case refused(String)
+
+    var errorDescription: String? {
+      switch self {
+      case .refused("signin_restricted"): "This Skyreader server is limited to test accounts."
+      case .refused("user_cap_reached"): "Skyreader is full for now. Please try again later."
+      case .refused("expired"): "That took too long. Please sign in again."
+      case .refused: "Signing in didn’t work. Please try again."
+      }
+    }
+  }
+
+  private(set) var state = State.signedOut
+  /// The last session ended without the reader signing out.
+  private(set) var hasEnded = false
+
+  init() {
+    #if DEBUG
+      if CommandLine.arguments.contains("--signed-out") { return }
+      if CommandLine.arguments.contains("--sample-library") {
+        let client = SkyreaderClient(baseURL: Server.local.url, transport: SampleServer())
+        if let store = try? LibraryStore(path: nil) {
+          open(client, store, did: "did:plc:sample", handle: "sample.skyreader.app")
+        }
+        return
+      }
+    #endif
+    guard let saved = SavedSignIn.read() else { return }
+    try? open(saved)
+  }
+
+  // MARK: Signing in
+
+  /// `authenticate` shows a page and answers with the address it ended on.
+  func signIn(
+    handle: String, server: Server, authenticate: (URL) async throws -> URL
+  ) async throws {
+    let secret = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64URL
+    let challenge = Data(SHA256.hash(data: Data(secret.utf8))).base64URL
+    var client = SkyreaderClient(baseURL: server.url)
+    let page = try await client.signInURL(handle: Self.normalized(handle), challenge: challenge)
+    switch SignInCallback(try await authenticate(page)) {
+    case .failed("access_denied"): return
+    case .failed(let reason): throw Failure.refused(reason)
+    case nil: throw Failure.refused("")
+    case .code(let code): client.sessionID = try await client.session(for: code, verifier: secret)
+    }
+    let account = try await client.account()
+    let saved = SavedSignIn(
+      sessionID: client.sessionID!, did: account.did, handle: account.handle, server: server)
+    // Another reader's library has no business staying on the phone.
+    for file in Self.files() where !file.lastPathComponent.hasPrefix(Self.file(for: saved)) {
+      try? FileManager.default.removeItem(at: file)
+    }
+    try open(saved)
+    SavedSignIn.write(saved)
+    hasEnded = false
+  }
+
+  /// "@alice.bsky.social " is alice.bsky.social, and so is "alice".
+  static func normalized(_ raw: String) -> String {
+    var handle = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if handle.hasPrefix("@") { handle.removeFirst() }
+    if !handle.contains("."), !handle.hasPrefix("did:") { handle += ".bsky.social" }
+    return handle
+  }
+
+  private func open(_ saved: SavedSignIn) throws {
+    let folder = Self.folder
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let store = try LibraryStore(path: folder.appendingPathComponent(Self.file(for: saved)).path)
+    let client = SkyreaderClient(baseURL: saved.server.url, sessionID: saved.sessionID)
+    open(client, store, did: saved.did, handle: saved.handle)
+  }
+
+  private func open(_ client: SkyreaderClient, _ store: LibraryStore, did: String, handle: String) {
+    let library = LibraryModel(client: client, store: store)
+    library.onSignedOut = { [weak self] in
+      // The library stays, with whatever wasn't sent, for when they sign in again.
+      SavedSignIn.write(nil)
+      self?.hasEnded = true
+      self?.state = .signedOut
+    }
+    state = .signedIn(
+      Reader(id: client.sessionID ?? did, handle: handle, client: client, library: library))
+  }
+
+  // MARK: Signing out
+
+  func signOut() async {
+    guard case .signedIn(let reader) = state else { return }
+    reader.library.onSignedOut = nil
+    await reader.library.sync()
+    try? await reader.client.signOut()
+    SavedSignIn.write(nil)
+    for file in Self.files() { try? FileManager.default.removeItem(at: file) }
+    hasEnded = false
+    state = .signedOut
+  }
+
+  // MARK: Libraries on the phone
+
+  private static var folder: URL {
+    URL.applicationSupportDirectory.appending(path: "Library", directoryHint: .isDirectory)
+  }
+
+  private static func files() -> [URL] {
+    (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+      ?? []
+  }
+
+  private static func file(for signIn: SavedSignIn) -> String {
+    "\(signIn.server.rawValue)-\(signIn.did.replacing(/[^A-Za-z0-9.]/, with: "-")).sqlite"
+  }
+}
+
+extension Data {
+  fileprivate var base64URL: String {
+    base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing(
+      "=", with: "")
+  }
+}

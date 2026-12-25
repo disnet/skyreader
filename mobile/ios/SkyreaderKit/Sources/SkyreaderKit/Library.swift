@@ -1,0 +1,91 @@
+import Foundation
+
+/// Unix milliseconds, as the server counts.
+public typealias Milliseconds = Double
+
+extension Date {
+  public var milliseconds: Milliseconds { (timeIntervalSince1970 * 1000).rounded() }
+}
+
+/// A save as `GET /api/library/sync` sends it: its details, and what the reader did with it.
+/// Mirrors `LibrarySave` in `backend/src/services/library-sync.ts`.
+public struct Save: Codable, Hashable, Identifiable, Sendable {
+  public struct Progress: Codable, Hashable, Sendable {
+    public var paragraphIndex: Int
+    public var totalParagraphs: Int
+    public var lastReadAt: Milliseconds
+  }
+
+  public var rkey: String
+  public var url: String
+  public var title: String?
+  public var author: String?
+  public var description: String?
+  public var contentType: String
+  public var domain: String?
+  public var image: String?
+  public var wordCount: Int?
+  public var publishedAt: String?
+  public var savedAt: String
+  /// Changes when the text or the details do.
+  public var updatedAt: String?
+
+  public var archivedAt: Milliseconds?
+  public var shelved: Bool
+  public var tags: [String]
+  public var resurfaceAt: Milliseconds?
+  public var progress: Progress?
+  public var pdfPlace: JSONValue?
+  public var readings: [Milliseconds]
+  public var highlights: [JSONValue]
+  public var collections: [String]
+
+  public var id: String { rkey }
+  public var isArchived: Bool { archivedAt != nil }
+}
+
+/// Mirrors `LibraryCollection` in the same file.
+public struct ShelfCollection: Codable, Hashable, Identifiable, Sendable {
+  public var id: String
+  public var name: String
+  public var description: String?
+  public var position: Double
+  public var pinned: Bool
+  /// rkeys, in order.
+  public var saves: [String]
+}
+
+/// One answer of `GET /api/library/sync`.
+public struct LibraryPage: Codable, Sendable {
+  /// The start of the whole library: drop any copy before taking this in.
+  public var full: Bool
+  public var saves: [Save]
+  public var collections: [ShelfCollection]
+  public var removedSaves: [String]
+  public var removedCollections: [String]
+  public var cursor: String
+  /// Ask again now.
+  public var more: Bool
+}
+
+public struct Library: Sendable {
+  public internal(set) var saves: [String: Save] = [:]
+  public internal(set) var collections: [String: ShelfCollection] = [:]
+  /// When this phone last did each thing, for actions that come out of order.
+  var clocks: [Clock: Milliseconds] = [:]
+
+  public init() {}
+
+  mutating func take(_ page: LibraryPage) {
+    if page.full { self = Library() }
+    for save in page.saves { saves[save.rkey] = save }
+    for collection in page.collections { collections[collection.id] = collection }
+    for rkey in page.removedSaves { saves[rkey] = nil }
+    for id in page.removedCollections { collections[id] = nil }
+  }
+
+  /// In the reader's order.
+  public var orderedCollections: [ShelfCollection] {
+    collections.values.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
+  }
+}

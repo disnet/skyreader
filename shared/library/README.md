@@ -1,8 +1,8 @@
 # Library cases
 
 What each thing a reader can do does to their library, written once and run by everything that
-does it: the server (`backend/test/library-cases.spec.ts`) and, as they come, the iPhone and
-Android apps, which change their own copy at once and send the action after.
+does it: the server (`backend/test/library-cases.spec.ts`), the iPhone app
+(`mobile/ios/SkyreaderKit`) and, when it comes, the Android app, which change their own copy at once and send the action after.
 
 Each file in `cases/` is a list of cases:
 
