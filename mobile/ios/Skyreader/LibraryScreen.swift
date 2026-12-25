@@ -1,4 +1,3 @@
-import SafariServices
 import SkyreaderKit
 import SwiftUI
 
@@ -15,7 +14,8 @@ struct LibraryScreen: View {
   @State private var showsArchive = false
   /// One of the Shelf's collections, or all of it.
   @State private var collectionID: String?
-  @State private var opened: Page?
+  /// The save being read.
+  @State private var opened: [String] = []
   @State private var deleting: Save?
   @State private var isSigningOut = false
   @State private var isLosingChanges = false
@@ -34,22 +34,26 @@ struct LibraryScreen: View {
   }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $opened) {
       list
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .refreshable { await model.sync() }
+        .refreshable {
+          await model.sync()
+          Task { await model.fetchTexts() }
+        }
+        .navigationDestination(for: String.self) { ReaderScreen(rkey: $0, library: model) }
     }
     .task {
       do {
         try await model.load()
         await model.sync()
+        await model.fetchTexts()
       } catch {
         loadFailed = true
       }
     }
-    .sheet(item: $opened) { SafariView(url: $0.url).ignoresSafeArea() }
     .alert(
       "That didn’t work",
       isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
@@ -97,7 +101,7 @@ struct LibraryScreen: View {
         Text(problem).font(.subheadline).foregroundStyle(.secondary)
       }
       ForEach(saves) { save in
-        SaveRow(save: save, isOnShelfPage: place == .shelf) { open(save) }
+        SaveRow(save: save, isOnShelfPage: place == .shelf) { opened = [save.rkey] }
           .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
           .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
           .contextMenu {
@@ -202,11 +206,6 @@ struct LibraryScreen: View {
     }
     .tint(.gray)
   }
-
-  /// The page itself, until the app has its own reader.
-  private func open(_ save: Save) {
-    if let url = save.webURL { opened = Page(url: url) }
-  }
 }
 
 private struct SaveRow: View {
@@ -243,26 +242,4 @@ private struct SaveRow: View {
     }
     return parts.compactMap { $0 }.joined(separator: " · ")
   }
-}
-
-extension Save {
-  /// Its page, if it has one: an uploaded file doesn't.
-  fileprivate var webURL: URL? {
-    URL(string: url).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
-  }
-}
-
-private struct Page: Identifiable {
-  let url: URL
-  var id: URL { url }
-}
-
-private struct SafariView: UIViewControllerRepresentable {
-  let url: URL
-
-  func makeUIViewController(context: Context) -> SFSafariViewController {
-    SFSafariViewController(url: url)
-  }
-
-  func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }

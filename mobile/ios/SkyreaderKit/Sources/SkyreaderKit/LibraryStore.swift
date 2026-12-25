@@ -51,6 +51,8 @@ public final class LibraryStore: @unchecked Sendable {
       CREATE TABLE IF NOT EXISTS queue (
         n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, json BLOB NOT NULL,
         sent INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS texts (rkey TEXT PRIMARY KEY, version TEXT NOT NULL, html BLOB);
+      CREATE TABLE IF NOT EXISTS places (rkey TEXT PRIMARY KEY, json BLOB NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT, whole INTEGER);
       """)
     var version = 0
@@ -150,6 +152,67 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
+  // MARK: Texts, and places in them
+
+  /// The version of each text here (`Save.textVersion`).
+  func textVersions() throws -> [String: String] {
+    try lock.withLock {
+      var versions: [String: String] = [:]
+      try query("SELECT rkey, version FROM texts") { row in
+        versions[text(row, 0)] = text(row, 1)
+      }
+      return versions
+    }
+  }
+
+  /// Nil if it isn't here, or if there's none to have.
+  func text(of rkey: String) throws -> String? {
+    try lock.withLock {
+      var html: String?
+      try query("SELECT html FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
+        html = data(row, 0).map { String(decoding: $0, as: UTF8.self) }
+      }
+      return html
+    }
+  }
+
+  func keep(_ html: String?, version: String, of rkey: String) throws {
+    try lock.withLock {
+      try run(
+        "INSERT OR REPLACE INTO texts (rkey, version, html) VALUES (?, ?, ?)",
+        .text(rkey), .text(version), html.map { .blob(Data($0.utf8)) } ?? .null)
+    }
+  }
+
+  func place(in rkey: String) throws -> KeptPlace? {
+    try lock.withLock {
+      var place: KeptPlace?
+      try query("SELECT json FROM places WHERE rkey = ?", [.text(rkey)]) { row in
+        place = try? decode(row, 0)
+      }
+      return place
+    }
+  }
+
+  func keep(_ place: KeptPlace, in rkey: String) throws {
+    let json = try JSONEncoder().encode(place)
+    try lock.withLock {
+      try run(
+        "INSERT OR REPLACE INTO places (rkey, json) VALUES (?, ?)", .text(rkey), .blob(json))
+    }
+  }
+
+  /// Once the whole library is here: what's left of saves that are gone.
+  func dropOrphans() throws {
+    try lock.withLock {
+      try run(
+        """
+        DELETE FROM texts WHERE rkey NOT IN (SELECT rkey FROM saves);
+        DELETE FROM places WHERE rkey NOT IN (SELECT rkey FROM saves);
+        """)
+    }
+  }
+
   /// For tests: a save, and something done, that can't be read.
   func damage() throws {
     try run("UPDATE saves SET json = x'00'; INSERT INTO queue (id, json) VALUES ('x', x'00')")
@@ -164,6 +227,7 @@ public final class LibraryStore: @unchecked Sendable {
   private enum Value {
     case text(String)
     case blob(Data)
+    case null
   }
 
   private func failure() -> Failure {
@@ -206,6 +270,7 @@ public final class LibraryStore: @unchecked Sendable {
       let place = Int32(index + 1)
       let result =
         switch value {
+        case .null: sqlite3_bind_null(statement, place)
         case .text(let text): sqlite3_bind_text(statement, place, text, -1, copied)
         case .blob(let data):
           data.withUnsafeBytes {
@@ -224,10 +289,17 @@ public final class LibraryStore: @unchecked Sendable {
   }
 
   private func decode<T: Decodable>(_ row: OpaquePointer, _ column: Int32) throws -> T {
-    guard let bytes = sqlite3_column_blob(row, column) else {
-      throw Failure(message: "An empty row")
-    }
-    let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(row, column)))
+    guard let data = data(row, column) else { throw Failure(message: "An empty row") }
     return try JSONDecoder().decode(T.self, from: data)
+  }
+
+  private func data(_ row: OpaquePointer, _ column: Int32) -> Data? {
+    sqlite3_column_blob(row, column).map {
+      Data(bytes: $0, count: Int(sqlite3_column_bytes(row, column)))
+    }
+  }
+
+  private func text(_ row: OpaquePointer, _ column: Int32) -> String {
+    sqlite3_column_text(row, column).map { String(cString: $0) } ?? ""
   }
 }

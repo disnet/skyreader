@@ -95,12 +95,54 @@ body {
   break-after: avoid;
 }
 
+/* What the app puts above the article. */
+#content .title-block {
+  margin-bottom: 1.5rem;
+  break-after: avoid;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#content .title-block [role='heading'] {
+  font-size: 1.6em;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+#content .title-block .byline {
+  margin-top: 0.4rem;
+  color: var(--text-secondary);
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+
 #content p {
   margin: 1rem 0;
 }
 
-#content > :first-child {
+#content > :first-child,
+#content > .title-block + * {
   margin-top: 0;
+}
+
+/* A video or a recording, which plays on its own page. Its words are drawn, not text:
+   the article's text has to be what it is on the web. */
+#content .media {
+  display: block;
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+#content .media::before {
+  content: attr(data-label);
+}
+
+/* A book's pictures are in its file, which the app doesn't have yet. */
+#content img:not([src]) {
+  display: none;
 }
 
 #content a {

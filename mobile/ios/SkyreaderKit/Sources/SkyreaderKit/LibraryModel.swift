@@ -22,8 +22,10 @@ public final class LibraryModel {
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
-  @ObservationIgnored private let client: SkyreaderClient
-  @ObservationIgnored private let store: LibraryStore
+  @ObservationIgnored let client: SkyreaderClient
+  @ObservationIgnored let store: LibraryStore
+  @ObservationIgnored var textVersions: [String: String] = [:]
+  @ObservationIgnored var fetchingTexts: Task<Void, Never>?
   @ObservationIgnored private var kept = LibraryStore.Contents()
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isWantedAgain = false
@@ -40,7 +42,9 @@ public final class LibraryModel {
   public func load() async throws {
     guard !isLoaded else { return }
     let store = store
-    kept = try await Task.detached { try store.load() }.value
+    (kept, textVersions) = try await Task.detached {
+      (try store.load(), try store.textVersions())
+    }.value
     show()
     hasSynced = kept.isWhole
     isLoaded = true
@@ -110,23 +114,61 @@ public final class LibraryModel {
   }
 
   private func sendWaiting() async throws {
+    // Those that have to wait for another time, and why.
+    var held: Set<String> = []
+    var trouble: SkyreaderError?
     while true {
-      let batch = kept.queue.filter { !$0.isSent }.prefix(Self.batch).map(\.action)
-      if batch.isEmpty { return }
+      var batch = kept.queue.filter { !$0.isSent && !held.contains($0.action.id) }
+        .prefix(Self.batch).map(\.action)
+      if batch.isEmpty { break }
+      for action in batch {
+        guard let note = marginNote(removedBy: action) else { continue }
+        do {
+          try await client.deleteMarginNote(note)
+        } catch SkyreaderError.http(status: 403, _) {
+          // Removed here alone, Margin would bring it straight back.
+          try drop([action.id])
+          refusal =
+            "That highlight is public on Margin, and Skyreader needs your permission to remove it there. You can do that on skyreader.app."
+        } catch let error as SkyreaderError where error != .signedOut {
+          held.insert(action.id)
+          trouble = error
+        } catch {
+          throw error
+        }
+      }
+      let left = Set(kept.queue.map(\.action.id)).subtracting(held)
+      batch.removeAll { !left.contains($0.id) }
+      if batch.isEmpty { continue }
       let results = try await client.send(batch, now: Date())
       let pairs = zip(batch, results)
       let accepted = Set(pairs.filter(\.1.ok).map(\.0.id))
       let refused = Set(batch.map(\.id)).subtracting(accepted)
-      try store.settle(sent: Array(accepted), done: Array(refused))
-      kept.queue.removeAll { refused.contains($0.action.id) }
+      try store.settle(sent: Array(accepted), done: [])
       for index in kept.queue.indices where accepted.contains(kept.queue[index].action.id) {
         kept.queue[index].isSent = true
       }
       if !refused.isEmpty {
-        show()
+        try drop(refused)
         refusal = pairs.first { !$1.ok }?.1.error ?? "Skyreader couldn’t keep that change."
       }
     }
+    if let trouble { throw trouble }
+  }
+
+  /// Things the server won't have.
+  private func drop(_ ids: Set<String>) throws {
+    try store.settle(sent: [], done: Array(ids))
+    kept.queue.removeAll { ids.contains($0.action.id) }
+    show()
+  }
+
+  /// A highlight can have a public copy on Margin, which has to go before it does: the
+  /// server leaves that to the app.
+  private func marginNote(removedBy action: Action) -> String? {
+    guard case .highlight(let rkey, let id, nil, _) = action.change else { return nil }
+    return kept.library.saves[rkey]?.highlights.first { $0["id"]?.string == id }?["marginRkey"]?
+      .string
   }
 
   private func takeChanges() async throws {
@@ -142,6 +184,8 @@ public final class LibraryModel {
       show()
     }
     hasSynced = true
+    try store.dropOrphans()
+    textVersions = textVersions.filter { kept.library.saves[$0.key] != nil }
     if !answered.isEmpty {
       try store.settle(sent: [], done: Array(answered))
       kept.queue.removeAll { answered.contains($0.action.id) }

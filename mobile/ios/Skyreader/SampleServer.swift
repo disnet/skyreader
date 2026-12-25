@@ -5,14 +5,33 @@
   /// A small library with no server behind it, for the UI tests (`--sample-library`).
   struct SampleServer: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-      // The whole library once, and then there's no connection.
-      guard request.url!.path == "/api/library/sync", request.url!.query == nil else {
-        throw URLError(.notConnectedToInternet)
+      // The whole library and its texts once, and then there's no connection.
+      let answer: Data
+      switch (request.url!.path, request.url!.query) {
+      case ("/api/library/sync", nil): answer = Data(Self.library.utf8)
+      case ("/api/saved/bodies", _)
+      where !String(decoding: request.httpBody!, as: UTF8.self).contains("3ksaveccccccc"):
+        answer = try JSONEncoder().encode([
+          "bodies": ["3ksaveaaaaaaa": Self.walking, "3ksavebbbbbbb": Self.bark]
+        ])
+      default: throw URLError(.notConnectedToInternet)
       }
       let response = HTTPURLResponse(
         url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-      return (Data(Self.library.utf8), response)
+      return (answer, response)
     }
+
+    /// Long enough to have pages, and the same words on each.
+    private static let walking = String(
+      repeating: """
+        <p>I wish to speak a word for Nature, for absolute Freedom and Wildness, as contrasted \
+        with a Freedom and Culture merely civil, to regard man as an inhabitant, or a part and \
+        parcel of Nature, rather than a member of society.</p>
+        <p>I have met with but one or two persons in the course of my life who understood the art \
+        of Walking, that is, of taking walks, who had a genius, so to speak, for sauntering.</p>
+
+        """, count: 40)
+    private static let bark = "<p>Bark grows over a wound from its edges.</p>"
 
     private static let library = """
       {
@@ -27,7 +46,7 @@
            "author": "Henry David Thoreau", "contentType": "article", "domain": "example.com",
            "wordCount": 12000, "savedAt": "2026-12-03T10:00:00.000Z", "shelved": false,
            "archivedAt": null, "tags": [], "readings": [], "highlights": [], "collections": [],
-           "progress": {"paragraphIndex": 30, "totalParagraphs": 75, "lastReadAt": 1796000000000}},
+           "progress": null},
           {"rkey": "3ksavebbbbbbb", "url": "https://example.com/bark", "contentType": "pdf",
            "title": "How bark heals: wound response in temperate broadleaved trees, and what it tells us about age",
            "author": "A. Forester", "domain": "example.com", "wordCount": 6400,

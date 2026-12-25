@@ -1,4 +1,5 @@
 import { ARTICLE_FONTS, clampFontSize } from '../../shared/reader/fonts';
+import { article } from './article';
 import { send } from './bridge';
 import { createHighlights } from './highlights';
 import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
@@ -113,7 +114,7 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   root.classList.add('opening');
   root.lang = command.lang ?? '';
   pages.stop();
-  content.innerHTML = command.html;
+  content.replaceChildren(article(command));
   places.index();
   highlights.setAll(command.highlights);
   place = command.place ?? null;
@@ -170,20 +171,13 @@ content.addEventListener('click', (e) => {
   // Nothing in the page ever navigates it.
   if (link) e.preventDefault();
   if (highlights.tap(e) || !link) return;
-  const href = link.getAttribute('href')!;
-  if (!href.startsWith('#')) {
+  // A place in this article, as the sanitizer marks it (a footnote, an entry in the contents).
+  const id = CSS.escape(link.dataset.inPage ?? '');
+  const target = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
+  if (!target) {
     if (/^(https?|mailto):/.test(link.href)) send({ type: 'linkTapped', url: link.href });
     return;
   }
-  let name = href.slice(1);
-  try {
-    name = decodeURIComponent(name);
-  } catch {
-    // Not encoded after all ("#100%").
-  }
-  const id = CSS.escape(name);
-  const target = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
-  if (!target) return;
   if (paged()) {
     pages.pager.goToElement(target);
     notePlace();

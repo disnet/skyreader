@@ -1,12 +1,13 @@
 # CLAUDE.md
 
 Skyreader's native phone apps: the Library in your pocket. The iPhone app (`ios/Skyreader`) comes
-first, and Android follows one step behind. So far it signs in, keeps the Library on the phone, and
-archives, shelves and deletes; reading comes next.
+first, and Android follows one step behind. So far it signs in, keeps the Library and its texts on
+the phone, and is a place to read, highlight and write notes, with or without a connection.
+Pictures still need one, and a book's own aren't shown yet.
 
-Beside it are two bare apps, SwiftUI (`ios/App`) and Kotlin (`android/`), that show a long article
-and a whole book. They were made to find out whether reading and highlighting feel right on real
-phones, and have no sign-in and no network. Their reader moves into the real apps.
+`android/` is a bare app in Kotlin that shows a long article and a whole book, with no sign-in and
+no network. It was made, with one for iPhone, to find out whether reading and highlighting feel
+right on real phones. Its reader moves into the real app, as the iPhone's did.
 
 ```bash
 npm ci
@@ -30,11 +31,13 @@ The article is a web page inside the app; everything around it is native.
   self-contained HTML file.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
-- `ios/App`, `android/`: the bare apps. Each has a controller (sends commands, keeps what the page
-  reports), a web view that adds Highlight and Note to the system's selection menu, and a screen.
+- `ios/Skyreader/Reader/`, `android/`: the page in an app. A controller (sends commands, keeps what
+  the page reports), a web view that adds Highlight and Note to the system's selection menu, and a
+  screen.
 - `ios/SkyreaderKit/`: what the iPhone app does that isn't a screen, as a Swift package of
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
-  disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync).
+  disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
+  `LibraryModel+Reading` (texts, places, readings).
 - `ios/Skyreader/`: its screens, the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
 - `content/`: Thoreau's _Walking_ and _Walden_, both in the public domain, from Project Gutenberg's
@@ -51,6 +54,11 @@ The article is a web page inside the app; everything around it is native.
   `shared/library/cases`: a change to a rule starts with a case there.
 - A session that ends by itself leaves the library on the phone, with what wasn't sent. Signing out
   removes it, and so does signing in as someone else.
+- The texts of what's still to read, and of the Shelf, are fetched after a sync and again when a
+  save's `updatedAt` is new. The archive's come when opened, and stay.
+- A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
+  text. The phone's own is used until the library's says something else.
+- A public highlight's Margin note is deleted before the highlight is (`marginNote(removedBy:)`).
 - Raise `LibraryStore.version` when a `Save` or `ShelfCollection` gets a new field: the library is
   then fetched anew, and the queue kept.
 
@@ -62,7 +70,10 @@ The article is a web page inside the app; everything around it is native.
 - **The page must never change shape while someone reads.** Bars around it have one height, and the
   keyboard doesn't resize it: a resize lays out a whole book again.
 - **An article is data.** The page's content policy allows its own script and styles by hash and
-  nothing else but pictures, and no link navigates it. HTML given to `open` must already be
-  sanitized; the bundled texts are ours, so nothing sanitizes yet. No tokens go into the page.
+  nothing else but pictures, and no link navigates it. `article.ts` cleans it with the web app's
+  sanitizer (`shared/reader/sanitize.ts`), so its words and paragraphs are the same in both, then
+  takes its classes off and puts a link in place of a player. No tokens go into the page.
+- What the page adds to the article (its title, a video's label) is never text of the article:
+  `data-marginalia`, or drawn by CSS.
 - A place counts paragraphs as the web app's reading progress does (`useParagraphTracking`), plus a
   character offset.

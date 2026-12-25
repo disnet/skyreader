@@ -14,6 +14,8 @@ export interface ReaderHighlight {
   selector: TextQuoteSelector;
   createdAt: number;
   note?: string;
+  /** The passage a line per block, where `selector.exact` runs them together. */
+  passage?: string;
 }
 
 /**
@@ -37,11 +39,13 @@ export interface ReaderSettings {
 export type ReaderCommand =
   | {
       type: 'open';
-      /**
-       * The article's HTML. It must already be sanitized: the page's content policy
-       * stops anything in it from running, but not from drawing over the text.
-       */
+      /** The article's HTML as Skyreader sent it: the page cleans it. */
       html: string;
+      /** The article's address, which the links and pictures in it are relative to. */
+      url?: string;
+      /** Set above the article, and no part of its text. */
+      title?: string;
+      byline?: string;
       lang?: string;
       highlights: ReaderHighlight[];
       place?: ReaderPlace | null;
