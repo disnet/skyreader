@@ -600,23 +600,6 @@ function createSavesStore() {
     return [toLightSaved(item), ...articles.filter((a) => a.rkey !== item.rkey)];
   }
 
-  // A new save as the server answered it, in place of the row shown meanwhile. For
-  // a page already saved another way that's the save it had, whose own row goes.
-  async function settleSaved(shownRkey: string, saved: SavedItem) {
-    await safePut(db.saved, saved);
-    invalidateContent(shownRkey);
-    invalidateContent(saved.rkey);
-    articles = articles
-      .filter((a) => a.rkey === shownRkey || a.rkey !== saved.rkey)
-      .map((a) => (a.rkey === shownRkey ? toLightSaved(saved) : a));
-    rebuildMaps();
-    if (saved.rkey !== shownRkey) {
-      await db.saved.delete(shownRkey).catch(() => {});
-      savedSearchStore.remove(shownRkey);
-    }
-    savedSearchStore.upsert(saved);
-  }
-
   // Add saves the list refresh never sent (see pullUpdates), into the list as
   // it stands now.
   async function addListed(rows: SavedItem[]) {
@@ -1149,8 +1132,7 @@ function createSavesStore() {
         // An upgrade is the same save: keep what it had, like the server's
         // COALESCE does, where the extraction has nothing better.
         ...(noteSave ?? {}),
-        // A page saved before under another address answers with that save's rkey.
-        rkey: noteSave?.rkey ?? result.rkey ?? rkey,
+        rkey: noteSave?.rkey ?? rkey,
         uri: result.uri,
         // The server stores a tracking link under the article it led to.
         url: result.url || saveUrl,
@@ -1411,7 +1393,15 @@ function createSavesStore() {
           // for the rest of the session. Persist the kept body, then drop the
           // cache, before the maps change: a reader re-reading on that change
           // finds the new row.
-          await settleSaved(rkey, updated);
+          await safePut(db.saved, updated);
+          invalidateContent(rkey);
+          invalidateContent(updated.rkey);
+          articles = articles.map((a) => (a.rkey === rkey ? toLightSaved(updated) : a));
+          rebuildMaps();
+          // The backend can hand back a different rkey; drop the optimistic key
+          // so the corpus doesn't keep a stale copy of the same save.
+          if (updated.rkey !== rkey) savedSearchStore.remove(rkey);
+          savedSearchStore.upsert(updated);
           announceOtherVersion(updated, articles);
 
           return updated;
@@ -1540,7 +1530,11 @@ function createSavesStore() {
             uri: result.uri,
             rkey: result.rkey,
           };
-          await settleSaved(rkey, updated);
+          articles = articles.map((a) => (a.rkey === rkey ? updated : a));
+          rebuildMaps();
+          await safePut(db.saved, updated);
+          if (updated.rkey !== rkey) savedSearchStore.remove(rkey);
+          savedSearchStore.upsert(updated);
           return updated;
         } catch (err) {
           console.error('Failed to save document to backend, queueing:', err);

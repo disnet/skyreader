@@ -369,24 +369,85 @@ describe('POST /api/saved — backed save routing', () => {
     expect(row).toEqual({ saved_from_url: 'https://src.test/A', saved_from_title: 'A' });
   });
 
-  it('a page saved again keeps its rkey, which its collections and files are under', async () => {
+  it('saving a page again keeps its collections, watch and kept file', async () => {
     await setBackingRow(`semble:${COLLECTION}`);
     vi.spyOn(write, 'createMember').mockResolvedValue({
       itemUri: `at://${DID}/network.cosmik.card/c1`,
       linkUri: `at://${DID}/network.cosmik.collectionLink/l1`,
     });
-    const save = (rkey: string, url: string, extra = {}) =>
-      call(post('/api/saved', { url, rkey, source: 'url', ...extra }));
-    expect((await save('3kabcde123461', 'https://a.test/kept')).body.rkey).toBe('3kabcde123461');
-    const again = await save('3kabcde123462', 'https://a.test/kept?utm_source=x', {
-      content: '<p>Text</p>',
-    });
-    expect(again.status).toBe(200);
-    expect(again.body.rkey).toBe('3kabcde123461');
-    const rows = await env.DB.prepare('SELECT rkey, content FROM saved_articles WHERE user_did = ?')
-      .bind(DID)
-      .all();
-    expect(rows.results).toEqual([{ rkey: '3kabcde123461', content: '<p>Text</p>' }]);
+    const save = (rkey: string, url: string) =>
+      call(post('/api/saved', { url, rkey, source: 'url' }));
+    const first = '3kabcde123461';
+    const again = '3kabcde123462';
+    expect((await save(first, 'https://a.test/kept')).status).toBe(200);
+    expect((await save('3kabcde123463', 'https://a.test/other')).status).toBe(200);
+    const run = (sql: string, ...binds: unknown[]) =>
+      env.DB.prepare(sql)
+        .bind(DID, ...binds)
+        .run();
+    for (const table of [
+      'shelf_collection_items',
+      'shelf_collections',
+      'save_watches',
+      'saved_files',
+    ]) {
+      await run(`DELETE FROM ${table} WHERE user_did = ?`);
+    }
+    for (const id of ['c1', 'c2']) {
+      await run(
+        `INSERT INTO shelf_collections (user_did, id, name, created_at, updated_at) VALUES (?, ?, 'x', 1, 1)`,
+        id
+      );
+    }
+    const file = (id: string, rkey: string, position: number) =>
+      run(
+        `INSERT INTO shelf_collection_items (user_did, collection_id, saved_rkey, position, added_at) VALUES (?, ?, ?, ?, 7)`,
+        id,
+        rkey,
+        position
+      );
+    await file('c1', first, 0);
+    await file('c1', '3kabcde123463', 1);
+    // Filed under the new rkey already, by a device that didn't wait.
+    await file('c2', first, 0);
+    await file('c2', again, 1);
+    await run(
+      `INSERT INTO save_watches (user_did, rkey, url_key, created_at) VALUES (?, ?, 'u', 1)`,
+      first
+    );
+    await run(
+      `INSERT INTO saved_files (user_did, rkey, r2_key, mime_type, size, sha256, created_at)
+       VALUES (?, ?, 'k', 'application/pdf', 1, 'h', 1)`,
+      first
+    );
+
+    const kept = async () => {
+      const members = await env.DB.prepare(
+        `SELECT collection_id, saved_rkey FROM shelf_collection_items
+          WHERE user_did = ? ORDER BY collection_id, position`
+      )
+        .bind(DID)
+        .all<{ collection_id: string; saved_rkey: string }>();
+      const rkeys = await env.DB.prepare(
+        `SELECT rkey FROM save_watches WHERE user_did = ?1
+         UNION ALL SELECT rkey FROM saved_files WHERE user_did = ?1`
+      )
+        .bind(DID)
+        .all<{ rkey: string }>();
+      return {
+        members: members.results.map((m) => `${m.collection_id} ${m.saved_rkey}`),
+        rkeys: rkeys.results.map((r) => r.rkey),
+      };
+    };
+    const moved = {
+      members: [`c1 ${again}`, 'c1 3kabcde123463', `c2 ${again}`],
+      rkeys: [again, again],
+    };
+    expect((await save(again, 'https://a.test/kept?utm_source=x')).status).toBe(200);
+    expect(await kept()).toEqual(moved);
+    // The same save sent twice moves nothing.
+    expect((await save(again, 'https://a.test/kept?utm_source=y')).status).toBe(200);
+    expect(await kept()).toEqual(moved);
   });
 
   it('idempotency: a raw-different but normalize-equal save REUSES existing handles (no second card)', async () => {

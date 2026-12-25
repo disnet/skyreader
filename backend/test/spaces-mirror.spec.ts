@@ -443,10 +443,10 @@ describe('spaces mirror — backed saves stay out of the space', () => {
     )
       .bind(DID)
       .first<{ rkey: string; record_uri: string | null }>();
-    expect(row).toEqual({ rkey: NATIVE_RKEY, record_uri: null });
+    expect(row).toEqual({ rkey: FEED_SAVE.rkey, record_uri: null });
     expect(await mirror.readSavedRowsForSpace(env, DID)).toEqual([]);
 
-    // Its space record is retracted, and as a backed save it's never mirrored again.
+    // The old rkey's space record is retracted; the new backed rkey is never mirrored.
     expect(retract).toHaveBeenCalledTimes(1);
     expect(retract.mock.calls[0][2]).toBe(NATIVE_RKEY);
   });
