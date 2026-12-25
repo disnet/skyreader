@@ -26,6 +26,7 @@ struct SaveList<Card: View, Nothing: View>: View {
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+        .listRowBackground(CardGround(fraction: save.fractionUnderWay))
         .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
         .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
         .contextMenu {
@@ -91,6 +92,28 @@ extension View {
   }
 }
 
+/// What's under a card: along its bottom edge, how far through it the reader is.
+private struct CardGround: View {
+  let fraction: Double?
+  /// About as far as the card's corners reach in, so that a page or two read still shows.
+  private let corner = 24.0
+
+  var body: some View {
+    Color(.secondarySystemGroupedBackground)
+      .overlay(alignment: .bottomLeading) {
+        if let fraction {
+          GeometryReader { card in
+            Color.accentColor
+              .frame(width: corner + max(0, card.size.width - 2 * corner) * fraction)
+          }
+          .background(Color(.systemFill))
+          .frame(height: 4)
+        }
+      }
+      .accessibilityHidden(true)
+  }
+}
+
 /// A save in a list: its title, where it's from, how long it takes, and its picture if it has one.
 struct SaveCard: View {
   let save: Save
@@ -117,13 +140,6 @@ struct SaveCard: View {
                 Text(source == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
               }
             }
-          }
-          if let fraction = save.fractionUnderWay {
-            Capsule().fill(Color(.systemGray4)).frame(width: 36, height: 3)
-              .overlay(alignment: .leading) {
-                Capsule().fill(Color.accentColor).frame(width: max(3, 36 * fraction))
-              }
-              .accessibilityHidden(true)
           }
           if saysArchived, save.isArchived {
             Image(systemName: "archivebox").accessibilityLabel("Archived")
