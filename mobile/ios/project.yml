@@ -1,6 +1,6 @@
 # XcodeGen spec. The .xcodeproj is generated from this and gitignored: run
 # `npm run ios` in mobile/, which builds the reader page, generates and opens it.
-name: SkyreaderReaderTest
+name: Skyreader
 options:
   bundleIdPrefix: app.skyreader
   deploymentTarget:
@@ -14,7 +14,54 @@ settings:
     MARKETING_VERSION: '0.1.0'
     CURRENT_PROJECT_VERSION: '1'
     TARGETED_DEVICE_FAMILY: '1,2'
+packages:
+  SkyreaderKit:
+    path: SkyreaderKit
 targets:
+  Skyreader:
+    type: application
+    platform: iOS
+    sources: [Skyreader]
+    dependencies:
+      - package: SkyreaderKit
+    info:
+      path: Skyreader/Info.plist
+      properties:
+        CFBundleDisplayName: Skyreader
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        # A debug build can talk to scripts/dev-local.sh.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: &orientations
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad: &ipadOrientations
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    scheme:
+      testTargets: [SkyreaderUITests]
+  SkyreaderUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SkyreaderUITests]
+    dependencies:
+      - target: Skyreader
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: 'YES'
+        PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ios.UITests
+  # The bare reader, until its page is the app's own.
   ReaderTest:
     type: application
     platform: iOS
@@ -32,15 +79,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
-        UISupportedInterfaceOrientations~ipad:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationPortraitUpsideDown
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations: *orientations
+        UISupportedInterfaceOrientations~ipad: *ipadOrientations
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.skyreader.ReaderTest

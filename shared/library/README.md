@@ -1,8 +1,8 @@
 # Library cases
 
 What each thing a reader can do does to their library, written once and run by everything that
-does it: the server (`backend/test/library-cases.spec.ts`) and, as they come, the iPhone and
-Android apps, which change their own copy at once and send the action after.
+does it: the server (`backend/test/library-cases.spec.ts`), the iPhone app
+(`mobile/ios/SkyreaderKit`) and, when it comes, the Android app, which change their own copy at once and send the action after.
 
 Each file in `cases/` is a list of cases:
 
@@ -15,6 +15,9 @@ Each file in `cases/` is a list of cases:
 - `refused`: places in `actions` (from 0) of those the server turns down. An app turns them down too.
 - `after`: the library then. Only the fields named are compared, each of them whole.
   `gone` names saves and collections that aren't there any more.
+
+`page.json` is one whole answer of `GET /api/library/sync`: the server's test checks that it sends
+exactly that, and each app's that it can read it.
 
 Every case must also hold when its actions are all sent twice, and when all are applied twice.
 

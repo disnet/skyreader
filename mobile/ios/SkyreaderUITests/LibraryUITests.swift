@@ -1,0 +1,64 @@
+import XCTest
+
+@MainActor
+final class LibraryUITests: XCTestCase {
+  private var app: XCUIApplication!
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    app = XCUIApplication()
+  }
+
+  private func snapshot(_ name: String) {
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
+  private func row(_ title: String) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+  }
+
+  func testSignInWaitsForAHandle() {
+    app.launchArguments = ["--signed-out", "-handle", ""]
+    app.launch()
+    let button = app.buttons["Sign in"]
+    XCTAssertTrue(button.waitForExistence(timeout: 20))
+    XCTAssertFalse(button.isEnabled)
+    snapshot("sign-in")
+  }
+
+  func testArchiveAndShelveWithoutAConnection() {
+    app.launchArguments = ["--sample-library"]
+    app.launch()
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
+    XCTAssertTrue(row("How bark heals").exists)
+    XCTAssertFalse(row("Salt & light").exists, "archived")
+    snapshot("queue")
+
+    row("Walking").swipeRight()
+    let shelve = app.buttons["Add to Shelf"]
+    if shelve.waitForExistence(timeout: 2) { shelve.tap() }
+    row("Walking").swipeLeft()
+    let archive = app.buttons["Archive"]
+    if archive.waitForExistence(timeout: 2) { archive.tap() }
+    XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
+
+    app.buttons["Show"].tap()
+    app.buttons["Archive"].tap()
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
+    XCTAssertTrue(row("Salt & light").exists)
+    snapshot("archive")
+
+    app.buttons["Shelf"].tap()
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    XCTAssertTrue(row("Walking").exists)
+    snapshot("shelf")
+
+    app.buttons["Show"].tap()
+    app.buttons["Trees"].tap()
+    XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(row("How bark heals").exists)
+  }
+}

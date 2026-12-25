@@ -1,0 +1,97 @@
+{
+  "collections": [
+    {
+      "description": null,
+      "id": "3kshelfaaaaaa",
+      "name": "Trees",
+      "pinned": false,
+      "position": 0,
+      "saves": ["3ksaveaaaaaaa"]
+    }
+  ],
+  "cursor": "1.0",
+  "full": true,
+  "more": false,
+  "removedCollections": [],
+  "removedSaves": [],
+  "saves": [
+    {
+      "archivedAt": 5000,
+      "author": "Someone",
+      "collections": ["3kshelfaaaaaa"],
+      "contentType": "pdf",
+      "description": null,
+      "doi": null,
+      "domain": null,
+      "highlights": [
+        {
+          "createdAt": 1000,
+          "id": "a",
+          "selector": {
+            "exact": "bark",
+            "prefix": "� the "
+          }
+        }
+      ],
+      "image": null,
+      "itemGuid": null,
+      "originalUrl": null,
+      "pdfPlace": {
+        "at": 0.5,
+        "lastReadAt": 5000,
+        "page": 3,
+        "pages": 9
+      },
+      "progress": {
+        "lastReadAt": 5000,
+        "paragraphIndex": 4,
+        "totalParagraphs": 20
+      },
+      "publishedAt": null,
+      "readings": [1000],
+      "resurfaceAt": 6000,
+      "rkey": "3ksaveaaaaaaa",
+      "savedAt": "1970-01-01T00:00:01.000Z",
+      "savedFromTitle": null,
+      "savedFromUrl": null,
+      "shelved": true,
+      "source": "url",
+      "tags": ["trees"],
+      "title": "Everything",
+      "updatedAt": null,
+      "uri": null,
+      "url": "https://example.com/3ksaveaaaaaaa",
+      "wordCount": null
+    },
+    {
+      "archivedAt": null,
+      "author": null,
+      "collections": [],
+      "contentType": "webpage",
+      "description": null,
+      "doi": null,
+      "domain": null,
+      "highlights": [],
+      "image": null,
+      "itemGuid": null,
+      "originalUrl": null,
+      "pdfPlace": null,
+      "progress": null,
+      "publishedAt": null,
+      "readings": [],
+      "resurfaceAt": null,
+      "rkey": "3ksavebbbbbbb",
+      "savedAt": "1970-01-01T00:00:01.000Z",
+      "savedFromTitle": null,
+      "savedFromUrl": null,
+      "shelved": false,
+      "source": "url",
+      "tags": [],
+      "title": "3ksavebbbbbbb",
+      "updatedAt": null,
+      "uri": null,
+      "url": "https://example.com/3ksavebbbbbbb",
+      "wordCount": null
+    }
+  ]
+}

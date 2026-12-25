@@ -7,7 +7,7 @@
     "check": "tsc && prettier --check .",
     "format": "prettier --write .",
     "test": "npm run build && playwright test",
-    "ios": "npm run build && cd ios && xcodegen generate && open SkyreaderReaderTest.xcodeproj"
+    "ios": "npm run build && cd ios && xcodegen generate && open Skyreader.xcodeproj"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

@@ -37,6 +37,19 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm test
 
+  kit:
+    name: iPhone app’s library and sync
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - run: apt-get update && apt-get install -y libsqlite3-dev
+
+      - run: swift test
+        working-directory: mobile/ios/SkyreaderKit
+
   ios:
     name: iPhone app
     runs-on: macos-15
@@ -72,18 +85,23 @@ jobs:
           # happen at once on a cold machine, and its page can take minutes to open.
           xcrun simctl bootstatus "$device" -b
           xcrun simctl launch "$device" com.apple.mobilesafari
-          xcodebuild test \
-            -project SkyreaderReaderTest.xcodeproj \
-            -scheme ReaderTest \
-            -destination "id=$device" \
-            -derivedDataPath DerivedData \
-            -resultBundlePath Results.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+          for scheme in Skyreader ReaderTest; do
+            xcodebuild test \
+              -project Skyreader.xcodeproj \
+              -scheme "$scheme" \
+              -destination "id=$device" \
+              -derivedDataPath DerivedData \
+              -resultBundlePath "$scheme.xcresult" \
+              CODE_SIGNING_ALLOWED=NO
+          done
 
       - name: Export screenshots
         if: always()
         working-directory: mobile/ios
-        run: xcrun xcresulttool export attachments --path Results.xcresult --output-path screenshots || true
+        run: |
+          for result in *.xcresult; do
+            xcrun xcresulttool export attachments --path "$result" --output-path "screenshots/${result%.xcresult}" || true
+          done
 
       - name: Upload screenshots
         if: always()
