@@ -262,6 +262,7 @@ import {
 import { withTimeout } from './utils/with-timeout';
 import { d1Summary } from './utils/d1-timing';
 import { isCrossSiteWrite } from './utils/cross-site';
+import { cleanupNativeSignIns, handleNativeExchange } from './routes/native-auth';
 import { cleanupFrameSignIns, handleFrameSignInClaim } from './routes/frame-sign-in';
 import { classifyRoute, runWithRequestContext, setContextDid } from './utils/request-context';
 
@@ -326,7 +327,8 @@ function isPublicPath(pathname: string): boolean {
     pathname === '/api/auth/login' ||
     pathname === '/api/auth/callback' ||
     pathname === '/api/auth/logout' ||
-    pathname === '/api/auth/frame-claim'
+    pathname === '/api/auth/frame-claim' ||
+    pathname === '/api/auth/native/exchange'
   );
 }
 
@@ -571,6 +573,9 @@ async function route(
       break;
     case url.pathname === '/api/auth/frame-claim':
       response = await handleFrameSignInClaim(request, env);
+      break;
+    case url.pathname === '/api/auth/native/exchange':
+      response = await handleNativeExchange(request, env);
       break;
     case url.pathname === '/api/auth/upgrade':
       response = await handleAuthUpgrade(request, env);
@@ -1777,6 +1782,7 @@ async function runScheduled(
           .run();
         oauthDeleted = oauthResult.meta?.changes || 0;
         await cleanupFrameSignIns(env, now);
+        await cleanupNativeSignIns(env, now);
       } catch (error) {
         log.error('cron_phase_failed', { phase: 'oauth-state-cleanup', ...serializeError(error) });
         reportError(error, { tags: { source: 'cron', phase: 'oauth-state-cleanup' } });

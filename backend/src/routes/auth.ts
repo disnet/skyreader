@@ -1,7 +1,7 @@
 import { markSpacesIntroAnswered } from '../services/spaces/intro-state';
 import { MCP_AUTHORIZE_PATH } from '../config/mcp';
 import { isSavedSearchEnabled } from '../services/saved-search';
-import type { Env, Session } from '../types';
+import type { Env, OAuthState, Session } from '../types';
 import {
   generateRandomString,
   generatePKCE,
@@ -67,6 +67,7 @@ import {
   newFrameBinding,
   parkFrameSignIn,
 } from './frame-sign-in';
+import { isNativeChallenge, nativeErrorRedirect, nativeSuccessRedirect } from './native-auth';
 import {
   isSignInAllowed,
   isSignInRestricted,
@@ -318,6 +319,7 @@ interface AuthorizationParams {
   replaceSessionId?: string;
   frameRelayHash?: string;
   frameBindingHash?: string;
+  nativeChallenge?: string;
   // Leave out the space scopes: the auth server already refused it.
   omitSavedSpace?: boolean;
 }
@@ -399,6 +401,7 @@ async function buildAuthorizationUrl(
     replaceSessionId,
     frameRelayHash,
     frameBindingHash,
+    nativeChallenge,
     omitSavedSpace,
   } = params;
 
@@ -584,6 +587,7 @@ async function buildAuthorizationUrl(
     replaceSessionId,
     frameRelayHash,
     frameBindingHash,
+    nativeChallenge,
   });
 
   return authUrl;
@@ -628,6 +632,15 @@ export async function handleAuthLogin(request: Request, env: Env): Promise<Respo
   const frameRelayHash = frameRelayParam ?? undefined;
   if (frameRelayHash && (await isRelayHashInUse(env, frameRelayHash))) {
     return new Response(JSON.stringify({ error: 'Invalid frame sign-in' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Phone app mode: the hash of the secret the app keeps (native-auth.ts).
+  const nativeChallenge = url.searchParams.get('native_challenge') ?? undefined;
+  if (nativeChallenge !== undefined && !isNativeChallenge(nativeChallenge)) {
+    return new Response(JSON.stringify({ error: 'Invalid native_challenge' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -728,6 +741,7 @@ export async function handleAuthLogin(request: Request, env: Env): Promise<Respo
       cliPort,
       frameRelayHash,
       frameBindingHash: frameBinding?.bindingHash,
+      nativeChallenge,
     });
 
     return new Response(JSON.stringify({ authUrl }), {
@@ -885,6 +899,7 @@ export async function handleAuthCallback(
             replaceSessionId: oauthState.replaceSessionId,
             frameRelayHash: oauthState.frameRelayHash,
             frameBindingHash: oauthState.frameBindingHash,
+            nativeChallenge: oauthState.nativeChallenge,
             omitSavedSpace: true,
           });
           console.warn('Authorization refused the space scopes, asking without it');
@@ -896,6 +911,9 @@ export async function handleAuthCallback(
       if (oauthState?.did) {
         await invalidatePdsCache(oauthState.did, env);
       }
+      if (oauthState?.nativeChallenge) {
+        return nativeErrorRedirect(error === 'access_denied' ? error : errorDescription);
+      }
     }
     return Response.redirect(
       `${env.FRONTEND_URL}/auth/error?error=${encodeURIComponent(errorDescription)}`
@@ -906,9 +924,16 @@ export async function handleAuthCallback(
     return Response.redirect(`${env.FRONTEND_URL}/auth/error?error=Missing+code+or+state`);
   }
 
+  let oauthState: OAuthState | null = null;
+  // Where a sign-in that can't go on ends: the app it came from, or the web's error page.
+  const fail = (reason: string, frontendUrl = oauthState?.frontendUrl) =>
+    oauthState?.nativeChallenge
+      ? nativeErrorRedirect(reason)
+      : Response.redirect(`${frontendUrl}/auth/error?error=${encodeURIComponent(reason)}`);
+
   try {
     // Get stored state
-    const oauthState = await getOAuthState(env, state);
+    oauthState = await getOAuthState(env, state);
     if (!oauthState) {
       return Response.redirect(`${env.FRONTEND_URL}/auth/error?error=Invalid+or+expired+state`);
     }
@@ -1087,9 +1112,7 @@ export async function handleAuthCallback(
         // Token exchange against the cached PDS failed — could be a stale
         // cache after a PDS migration. Evict so the next attempt re-resolves.
         if (oauthState.did) await invalidatePdsCache(oauthState.did, env);
-        return Response.redirect(
-          `${oauthState.frontendUrl}/auth/error?error=Token+exchange+failed`
-        );
+        return fail('Token exchange failed');
       }
     }
 
@@ -1112,15 +1135,13 @@ export async function handleAuthCallback(
       pdsUrl = (await getPdsFromDid(did, env)).pdsUrl;
     } else if (tokenData.sub !== oauthState.did) {
       console.error('DID mismatch:', tokenData.sub, oauthState.did);
-      return Response.redirect(
-        `${oauthState.frontendUrl}/auth/error?error=DID+verification+failed`
-      );
+      return fail('DID verification failed');
     }
 
     // Staging turns away every account not on its allowlist (see signin-allowlist.ts).
     if (!(await isSignInAllowed(env, did))) {
       console.log(`Sign-in not on allowlist, rejecting: ${did}`);
-      return Response.redirect(`${oauthState.frontendUrl}/auth/error?error=signin_restricted`);
+      return fail('signin_restricted');
     }
 
     let displayName: string | undefined;
@@ -1199,7 +1220,7 @@ export async function handleAuthCallback(
 
       if ((userCountResult?.count || 0) >= MAX_USERS) {
         console.log(`User cap reached, rejecting new user: ${handle || did}`);
-        return Response.redirect(`${oauthState.frontendUrl}/auth/error?error=user_cap_reached`);
+        return fail('user_cap_reached');
       }
     }
 
@@ -1273,6 +1294,12 @@ export async function handleAuthCallback(
       )
     );
 
+    // Started in a phone app: back to it with a code for the session, and no cookie,
+    // since this browser isn't the app.
+    if (oauthState.nativeChallenge) {
+      return await nativeSuccessRedirect(env, oauthState.nativeChallenge, sessionId);
+    }
+
     // Started inside a workspace frame (binding checked above): park the session
     // for the frame to claim and set no session cookie here. This page is the
     // top-level popup, whose cookie the frame could never see. The popup then
@@ -1336,9 +1363,7 @@ export async function handleAuthCallback(
     });
   } catch (error) {
     console.error('Callback error:', error);
-    return Response.redirect(
-      `${env.FRONTEND_URL}/auth/error?error=${encodeURIComponent(error instanceof Error ? error.message : 'Authentication failed')}`
-    );
+    return fail(error instanceof Error ? error.message : 'Authentication failed', env.FRONTEND_URL);
   }
 }
 
