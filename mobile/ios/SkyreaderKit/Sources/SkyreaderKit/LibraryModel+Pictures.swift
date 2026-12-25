@@ -185,19 +185,19 @@ extension LibraryModel {
 
   /// A picture in a text: the phone's own, or fetched and kept.
   public func picture(_ source: PictureSource, in rkey: String) async -> Picture? {
-    try? await keptOrFetched(source, in: rkey)
-  }
-
-  /// Nil if it can't be had. Throws if that may only be for now.
-  func keptOrFetched(_ source: PictureSource, in rkey: String) async throws -> Picture? {
     let store = store
     let kept = await Task.detached { try? store.picture(source.address, in: rkey) }.value
     if let kept { return kept }
+    guard let picture = try? await fetchWaiting(source, in: rkey) else { return nil }
+    _ = await keep(picture, source, in: rkey)
+    return picture
+  }
+
+  /// Nil if it can't be had. Throws if that may only be for now.
+  func fetchWaiting(_ source: PictureSource, in rkey: String) async throws -> Picture? {
     for attempt in 0..<5 {
       do {
-        guard let picture = try await fetch(source, in: rkey, isAhead: false) else { return nil }
-        _ = await keep(picture, source, in: rkey)
-        return picture
+        return try await fetch(source, in: rkey, isAhead: false)
       } catch SkyreaderError.http(status: 429, _) where attempt < 4 {
         // A book asks for all of its pictures at once, and some have to wait their turn.
         try await client.wait(.seconds(20))
@@ -225,6 +225,7 @@ extension LibraryModel {
     if let fetchingPictures { return await fetchingPictures.value }
     let task = Task {
       defer { fetchingPictures = nil }
+      guard await fetchCovers() else { return }
       let store = store
       guard var pictured = await Task.detached(operation: { try? store.picturedVersions() }).value
       else { return }
@@ -293,7 +294,7 @@ extension LibraryModel {
   }
 
   /// Nil if it can't be had, now or later.
-  private func fetch(
+  func fetch(
     _ source: PictureSource, in rkey: String, isAhead: Bool
   ) async throws -> Picture? {
     let path: String

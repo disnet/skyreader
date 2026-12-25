@@ -1,5 +1,8 @@
 import Foundation
 
+#if canImport(ImageIO)
+  import ImageIO
+#endif
 #if canImport(FoundationNetworking)
   import FoundationNetworking
 #endif
@@ -22,30 +25,75 @@ extension LibraryModel {
     }
   }
 
-  /// Whether there's a cover to leave room for: one it names, or a book's own, until it turns
-  /// out that it can't be had.
-  public func mayHaveCover(_ save: Save) -> Bool {
-    coverKey(of: save).map { !missingArt.contains($0) } ?? false
-  }
-
-  private func coverKey(of save: Save) -> String? {
-    if let url = save.imageURL { return save.rkey + " " + url.absoluteString }
-    return save.kind == .book ? save.rkey : nil
-  }
-
-  /// Its own picture, or a book's cover.
-  public func cover(of save: Save) async -> Picture? {
-    guard let key = coverKey(of: save) else { return nil }
-    return await art(key) { [store] in
-      if let url = save.imageURL { return try await self.keptOrFetched(.web(url), in: save.rkey) }
-      // On a new phone the list is there before the texts are.
-      if self.textVersions[save.rkey] == nil, await self.text(of: save) == .unreachable {
-        throw URLError(.notConnectedToInternet)
-      }
-      let start = await Task.detached { try? store.text(of: save.rkey, limit: 4000) }.value
-      guard let path = start.flatMap(PictureSource.coverPath) else { return nil }
-      return try await self.keptOrFetched(.book(path), in: save.rkey)
+  /// What a save's cover is known by. Nil when there's none to leave room for: it names no
+  /// picture and isn't a book, or it turned out that it can't be had.
+  public func coverID(of save: Save) -> String? {
+    let id: String
+    if let url = save.imageURL {
+      id = save.rkey + " " + url.absoluteString
+    } else if save.kind == .book, save.wantsText || textVersions[save.rkey] != nil {
+      // An archived book's text only comes when it's opened, and its cover is in there.
+      id = save.rkey + " book " + save.textVersion
+    } else {
+      return nil
     }
+    return missingArt.contains(id) ? nil : id
+  }
+
+  /// Its own picture, or a book's cover, made small.
+  public func cover(of save: Save) async -> Picture? {
+    guard let id = coverID(of: save) else { return nil }
+    return await art(id) { [store] in
+      let kept = await Task.detached { try? store.cover(id, of: save.rkey) }.value
+      if let kept { return kept }
+      guard let source = try await self.coverSource(of: save),
+        let picture = try await self.fetchWaiting(source, in: save.rkey)
+      else { return nil }
+      return await self.keepCover(picture, id, of: save.rkey)
+    }
+  }
+
+  private func coverSource(of save: Save) async throws -> PictureSource? {
+    if let url = save.imageURL { return .web(url) }
+    // On a new phone the list is there before the texts are.
+    if textVersions[save.rkey] == nil, await text(of: save) == .unreachable {
+      throw URLError(.notConnectedToInternet)
+    }
+    let start = await Task.detached { [store] in try? store.text(of: save.rkey, limit: 4000) }.value
+    if let path = start.flatMap(PictureSource.coverPath) { return .book(path) }
+    // A newer text is on its way, and may have one.
+    if textVersions[save.rkey] != save.textVersion { throw URLError(.notConnectedToInternet) }
+    return nil
+  }
+
+  /// Nil if it can't be drawn.
+  private func keepCover(_ picture: Picture, _ id: String, of rkey: String) async -> Picture? {
+    await Task.detached { [store] in
+      guard let small = picture.small else { return nil }
+      try? store.keepCover(small, id, of: rkey)
+      return small
+    }.value
+  }
+
+  /// The covers of what's to read, over Wi-Fi only. False if it had to stop.
+  func fetchCovers() async -> Bool {
+    for save in toRead {
+      guard !Task.isCancelled else { return false }
+      guard let url = save.imageURL, let id = coverID(of: save), fetchingArt[id] == nil,
+        (try? store.hasCover(id, of: save.rkey)) == false
+      else { continue }
+      do {
+        guard let picture = try await fetch(.web(url), in: save.rkey, isAhead: true),
+          await keepCover(picture, id, of: save.rkey) != nil
+        else {
+          missingArt.insert(id)
+          continue
+        }
+      } catch {
+        return false
+      }
+    }
+    return true
   }
 
   /// Fetches each once, however many rows ask, and not again if it can't be had.
@@ -76,6 +124,32 @@ extension Save {
     image.flatMap(URL.init).flatMap {
       ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil
     }
+  }
+}
+
+extension Picture {
+  /// Enough for a list, in place of what may be many megabytes.
+  var small: Picture? {
+    #if canImport(ImageIO)
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 480,
+      ]
+      let made = NSMutableData()
+      guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+        let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+      else { return nil }
+      let isOpaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+      let type = isOpaque ? "public.jpeg" : "public.png"
+      guard let file = CGImageDestinationCreateWithData(made, type as CFString, 1, nil)
+      else { return nil }
+      CGImageDestinationAddImage(file, image, nil)
+      guard CGImageDestinationFinalize(file) else { return nil }
+      return Picture(data: made as Data, type: isOpaque ? "image/jpeg" : "image/png")
+    #else
+      return self
+    #endif
   }
 }
 

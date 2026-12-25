@@ -36,22 +36,20 @@ struct Cover: View {
   @State private var missing: String?
 
   var body: some View {
-    if missing != key, model.mayHaveCover(save) {
+    if let key = model.coverID(of: save), key != missing {
       Thumbnail(key: key, pixels: 480) {
         await model.cover(of: save)
       } otherwise: {
         Color(.tertiarySystemFill)
-      } onNothing: { isBroken in
+      } onNothing: {
         // With no connection it may still come.
-        if isBroken || !model.mayHaveCover(save) { missing = key }
+        if model.coverID(of: save) == nil { missing = key }
       }
       .frame(width: save.kind == .book ? 52 : 76, height: 76)
       .clipShape(.rect(cornerRadius: save.kind == .book ? 6 : 14))
       .accessibilityHidden(true)
     }
   }
-
-  private var key: String { "cover \(save.rkey) \(save.image ?? "")" }
 }
 
 extension Color {
@@ -74,8 +72,8 @@ private struct Thumbnail<Otherwise: View>: View {
   let pixels: Int
   let load: () async -> Picture?
   @ViewBuilder let otherwise: Otherwise
-  /// Told when none came, and whether that's because what came can't be drawn.
-  var onNothing: (_ isBroken: Bool) -> Void = { _ in }
+  /// Told when none came.
+  var onNothing: () -> Void = {}
   @Environment(LibraryModel.self) private var model
   @State private var loaded: (key: String, image: UIImage)?
 
@@ -96,7 +94,7 @@ private struct Thumbnail<Otherwise: View>: View {
       let picture = await load()
       guard let picture, let image = await Thumbnails.make(from: picture.data, pixels: pixels)
       else {
-        if !Task.isCancelled { onNothing(picture != nil) }
+        if !Task.isCancelled { onNothing() }
         return
       }
       Thumbnails.keep(image, key)

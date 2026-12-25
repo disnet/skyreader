@@ -163,16 +163,53 @@ final class PictureTests: XCTestCase {
     server.pictures = ["path=im/a&b.png": "cover"]
     let model = try await open()
     await model.sync()
-    XCTAssertFalse(model.mayHaveCover(.sample("d")))
-    XCTAssertTrue(model.mayHaveCover(article) && model.mayHaveCover(plain))
+    XCTAssertNil(model.coverID(of: .sample("d")))
+    XCTAssertNotNil(model.coverID(of: plain))
     let first = await model.cover(of: article)
     XCTAssertEqual(first?.data, Data("one".utf8))
     let second = await model.cover(of: book)
     XCTAssertEqual(second?.data, Data("cover".utf8))
     let third = await model.cover(of: plain)
     XCTAssertNil(third)
-    XCTAssertTrue(model.mayHaveCover(book))
-    XCTAssertFalse(model.mayHaveCover(plain), "it has none after all")
+    XCTAssertNotNil(model.coverID(of: book))
+    XCTAssertNil(model.coverID(of: plain), "it has none after all")
+  }
+
+  func testCoversAreFetchedAheadAndKeptInTheArchive() async throws {
+    var article = Save.sample("a")
+    article.image = "https://example.com/one.png"
+    server.set(article)
+    web.pictures = ["https://example.com/one.png": "one"]
+    let model = try await open()
+    await model.sync()
+    web.isOffline = true
+    let none = await model.cover(of: article)
+    XCTAssertNil(none)
+    XCTAssertNotNil(model.coverID(of: article), "it may still come")
+    web.isOffline = false
+    await model.fetchForOffline()
+    model.perform(.archive(save: "a", true))
+    await model.sync()
+
+    web.isOffline = true
+    let kept = await (try open()).cover(of: article)
+    XCTAssertEqual(kept?.data, Data("one".utf8))
+    server.remove("a")
+    await model.sync()
+    XCTAssertEqual(files(), 0)
+  }
+
+  func testAnArchivedBooksTextIsNotFetchedForItsCover() async throws {
+    var book = Save.sample("b")
+    book.contentType = "epub"
+    book.archivedAt = 1
+    server.set(book)
+    let model = try await open()
+    await model.sync()
+    XCTAssertNil(model.coverID(of: book))
+    let none = await model.cover(of: book)
+    XCTAssertNil(none)
+    XCTAssertEqual(server.textsAsked, [])
   }
 
   func testStoppedByTheConnectionItGoesOnLater() async throws {

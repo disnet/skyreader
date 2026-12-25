@@ -90,7 +90,7 @@ struct SaveList<Card: View, Header: View, Nothing: View>: View {
 /// A save in a list: its title, where it's from, how long it takes, and its picture if it has one.
 struct SaveCard: View {
   let save: Save
-  /// Said of it where the list itself doesn't: that it's in the Archive, or on the Shelf.
+  /// Shown where the list itself doesn't: that it's in the Archive, or on the Shelf.
   var saysArchived = false
   var saysShelved = false
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -103,8 +103,16 @@ struct SaveCard: View {
         Spacer(minLength: 0)
         HStack(spacing: 8) {
           SiteIcon(save: save).frame(width: iconSize, height: iconSize)
-          if !details.isEmpty {
-            Text(details).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+          if typeSize.isAccessibilitySize {
+            Text([source, time].compactMap { $0 }.joined(separator: " · ")).lineLimit(2)
+          } else {
+            // A long name is cut short before the time is.
+            HStack(spacing: 0) {
+              if let source { Text(source).lineLimit(1) }
+              if let time {
+                Text(source == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
+              }
+            }
           }
           if let fraction = save.fractionUnderWay {
             Capsule().fill(Color(.systemGray4)).frame(width: 36, height: 3)
@@ -113,25 +121,31 @@ struct SaveCard: View {
               }
               .accessibilityHidden(true)
           }
+          if saysArchived, save.isArchived {
+            Image(systemName: "archivebox").accessibilityLabel("Archived")
+          }
+          if saysShelved, save.shelved {
+            Image(systemName: "books.vertical").accessibilityLabel("On Shelf")
+          }
         }
         .font(.footnote).foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      Cover(save: save)
+      // Text that large needs the room.
+      if !typeSize.isAccessibilitySize { Cover(save: save) }
     }
     .fixedSize(horizontal: false, vertical: true)
   }
 
-  private var details: String {
-    var parts = [save.byline, save.kindName]
-    if save.fractionUnderWay != nil {
-      parts.append(save.minutesLeft.map { "\($0) min left" } ?? save.percentRead)
-    } else {
-      parts.append(save.minutes.map { "\($0) min" })
-    }
-    if saysArchived, save.isArchived { parts.append("Archived") }
-    if saysShelved, save.shelved { parts.append("On Shelf") }
-    return parts.compactMap { $0 }.joined(separator: " · ")
+  private var source: String? {
+    let parts = [save.byline, save.kindName].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  private var time: String? {
+    save.fractionUnderWay == nil
+      ? save.minutes.map { "\($0) min" }
+      : save.minutesLeft.map { "\($0) min left" } ?? save.percentRead
   }
 }
 
