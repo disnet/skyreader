@@ -14,6 +14,26 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(save.plainDescription, "On the \"sea\", and lamps")
   }
 
+  func testPinnedCollectionsComeFirst() {
+    var library = Library()
+    for (position, id) in ["a", "b", "c"].enumerated() {
+      library.collections[id] = ShelfCollection(
+        id: id, name: id, position: Double(position), pinned: id == "c", saves: [])
+    }
+    XCTAssertEqual(library.shelfCollections.map(\.id), ["c", "a", "b"])
+  }
+
+  func testTheFirstOfEachSite() {
+    let saves = ["x", "x", "y", nil, nil, "z", "w"].enumerated().map { place, domain in
+      var save = Save.sample("\(place)")
+      save.domain = domain
+      return save
+    }
+    XCTAssertEqual(saves.firstOfEachSite(4).map(\.rkey), ["0", "2", "3", "4"])
+    XCTAssertEqual(saves.firstOfEachSite(9).map(\.rkey), ["0", "2", "3", "4", "5", "6"])
+    XCTAssertEqual([].firstOfEachSite(4), [])
+  }
+
   func testMinutesLeft() {
     var save = Save.sample("a")
     XCTAssertNil(save.minutesLeft)
@@ -23,6 +43,11 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(save.minutesLeft, 3)
     save.progress?.paragraphIndex = 39
     XCTAssertEqual(save.minutesLeft, 1)
+  }
+
+  func testLongTimesAreInHours() {
+    XCTAssertEqual(
+      [1, 59, 60, 90, 198].map(Save.duration), ["1m", "59m", "1h", "1h 30m", "3h 18m"])
   }
 
   func testSearchFindsEveryWordWhereverItIs() {

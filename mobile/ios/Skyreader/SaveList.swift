@@ -2,51 +2,65 @@ import SkyreaderKit
 import SwiftUI
 
 /// A list of saves, each a card, and what can be done to it.
-struct SaveList<Card: View, Header: View, Nothing: View>: View {
+struct SaveList<Card: View, Nothing: View>: View {
   let saves: [Save]
-  /// The save being read.
-  @Binding var opened: [String]
+  /// Divided by when each was saved.
+  var showsAges = false
+  let open: (Save) -> Void
   @ViewBuilder let card: (Save) -> Card
-  @ViewBuilder let header: Header
   /// Shown when there are none, and that isn't because the library hasn't come.
   @ViewBuilder let nothing: Nothing
 
   @Environment(LibraryModel.self) private var model
   @Environment(LibraryPrompts.self) private var prompts
+  /// Read so that the ages are worked out again when the reader comes back another day.
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
+    let _ = scenePhase
     List {
-      header
       if let problem = model.problem {
         Text(problem).font(.subheadline).foregroundStyle(.secondary)
           .listRowBackground(Color.clear)
       }
-      ForEach(saves) { save in
-        Button {
-          opened = [save.rkey]
-        } label: {
-          card(save).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
-        .contextMenu {
-          archiveButton(save)
-          shelveButton(save)
-          if let url = save.webURL { ShareLink(item: url) }
-          Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
+      ForEach(showsAges ? saves.groupedByAge() : [SaveGroup(id: nil, saves: saves)]) { group in
+        Section {
+          ForEach(group.saves) { row($0) }
+        } header: {
+          if let age = group.id {
+            // A heading is dimmed already, so `.secondary` would be too faint.
+            Text(age.title).font(.subheadline.weight(.semibold))
+              .foregroundStyle(Color(.secondaryLabel))
+              .textCase(nil)
+          }
         }
       }
     }
     // With space between them, each row is a card of its own.
     .listStyle(.insetGrouped)
     .listRowSpacing(10)
+    .listSectionSpacing(.compact)
     .contentMargins(.top, 8, for: .scrollContent)
     .overlay { if saves.isEmpty { emptyState } }
-    .refreshable {
-      await model.sync()
-      Task { await model.fetchForOffline() }
+    .refreshes(model)
+  }
+
+  private func row(_ save: Save) -> some View {
+    Button {
+      open(save)
+    } label: {
+      card(save).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+    .listRowBackground(CardGround(fraction: save.fractionUnderWay))
+    .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
+    .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
+    .contextMenu {
+      archiveButton(save)
+      shelveButton(save)
+      if let url = save.webURL { ShareLink(item: url) }
+      Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
     }
   }
 
@@ -87,6 +101,38 @@ struct SaveList<Card: View, Header: View, Nothing: View>: View {
   }
 }
 
+extension View {
+  /// Pulled down, it asks for what's new.
+  func refreshes(_ model: LibraryModel) -> some View {
+    refreshable {
+      await model.sync()
+      Task { await model.fetchForOffline() }
+    }
+  }
+}
+
+/// What's under a card: along its bottom edge, how far through it the reader is.
+private struct CardGround: View {
+  let fraction: Double?
+  /// About as far as the card's corners reach in, so that a page or two read still shows.
+  private let corner = 24.0
+
+  var body: some View {
+    Color(.secondarySystemGroupedBackground)
+      .overlay(alignment: .bottomLeading) {
+        if let fraction {
+          GeometryReader { card in
+            Color.accentColor
+              .frame(width: corner + max(0, card.size.width - 2 * corner) * fraction)
+          }
+          .background(Color(.systemFill))
+          .frame(height: 4)
+        }
+      }
+      .accessibilityHidden(true)
+  }
+}
+
 /// A save in a list: its title, where it's from, how long it takes, and its picture if it has one.
 struct SaveCard: View {
   let save: Save
@@ -105,21 +151,16 @@ struct SaveCard: View {
           SiteIcon(save: save).frame(width: iconSize, height: iconSize)
           if typeSize.isAccessibilitySize {
             Text([source, time].compactMap { $0 }.joined(separator: " · ")).lineLimit(2)
+              .accessibilityLabel([source, spokenTime].compactMap { $0 }.joined(separator: ", "))
           } else {
             // A long name is cut short before the time is.
             HStack(spacing: 0) {
               if let source { Text(source).lineLimit(1) }
               if let time {
                 Text(source == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
+                  .accessibilityLabel(spokenTime ?? time)
               }
             }
-          }
-          if let fraction = save.fractionUnderWay {
-            Capsule().fill(Color(.systemGray4)).frame(width: 36, height: 3)
-              .overlay(alignment: .leading) {
-                Capsule().fill(Color.accentColor).frame(width: max(3, 36 * fraction))
-              }
-              .accessibilityHidden(true)
           }
           if saysArchived, save.isArchived {
             Image(systemName: "archivebox").accessibilityLabel("Archived")
@@ -142,10 +183,20 @@ struct SaveCard: View {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
-  private var time: String? {
+  private var time: String? { time(Save.duration) }
+
+  /// "10m" would be read out as metres.
+  private var spokenTime: String? {
+    time {
+      Duration.seconds($0 * 60)
+        .formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
+  }
+
+  private func time(_ words: (Int) -> String) -> String? {
     save.fractionUnderWay == nil
-      ? save.minutes.map { "\($0) min" }
-      : save.minutesLeft.map { "\($0) min left" } ?? save.percentRead
+      ? save.minutes.map(words)
+      : save.minutesLeft.map { words($0) + " left" } ?? save.percentRead
   }
 }
 

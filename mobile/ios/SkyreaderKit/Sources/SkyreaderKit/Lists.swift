@@ -16,6 +16,12 @@ extension Library {
     }.map(\.element)
   }
 
+  /// The pinned ones first, as on the web, and each lot in the reader's order.
+  public var shelfCollections: [ShelfCollection] {
+    let ordered = orderedCollections
+    return ordered.filter(\.pinned) + ordered.filter { !$0.pinned }
+  }
+
   /// A collection keeps the order the reader gave it.
   public func saves(in collection: ShelfCollection) -> [Save] {
     collection.saves.compactMap { saves[$0] }
@@ -36,6 +42,18 @@ extension Library {
   private func newestFirst(_ isIncluded: (Save) -> Bool) -> [Save] {
     // `savedAt` is ISO 8601 in UTC, always as long, so it sorts as text.
     saves.values.filter(isIncluded).sorted { ($0.savedAt, $0.rkey) > ($1.savedAt, $1.rkey) }
+  }
+}
+
+extension [Save] {
+  /// The first from each site, up to so many sites.
+  public func firstOfEachSite(_ limit: Int) -> [Save] {
+    var sites: Set<String> = []
+    var first: [Save] = []
+    for save in self where first.count < limit {
+      if sites.insert(save.domain ?? save.rkey).inserted { first.append(save) }
+    }
+    return first
   }
 }
 
@@ -86,6 +104,13 @@ extension Save {
   /// What's still to read of it.
   public var minutesLeft: Int? {
     minutes.map { max(1, Int((Double($0) * (1 - (fractionRead ?? 0))).rounded())) }
+  }
+
+  /// Such as "10m", "1h 30m" or "2h".
+  public static func duration(minutes: Int) -> String {
+    let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+    if hours == 0 { return "\(rest)m" }
+    return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
   }
 
   var lastReadAt: Milliseconds {

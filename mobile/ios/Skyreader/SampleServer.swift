@@ -66,43 +66,57 @@
       <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
       """
 
+    private static func daysAgo(_ days: Int) -> String {
+      Calendar.current.date(byAdding: .day, value: -days, to: .now)!
+        .formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+
     private static let library = """
       {
         "full": true, "cursor": "1.1", "more": false,
         "removedSaves": [], "removedCollections": [],
         "collections": [
           {"id": "3kshelfaaaaaa", "name": "Trees", "description": null, "position": 0,
-           "pinned": false, "saves": ["3ksavebbbbbbb"]}
+           "pinned": false, "saves": ["3ksavebbbbbbb"]},
+          {"id": "3kshelfbbbbbb", "name": "Articles I keep thinking about", "description": null,
+           "position": 1, "pinned": false,
+           "saves": ["3ksaveddddddd", "3ksaveeeeeeee", "3ksaveaaaaaaa"]},
+          {"id": "3kshelfcccccc", "name": "Seeds", "description": null, "position": 2,
+           "pinned": true, "saves": ["3ksaveeeeeeee"]},
+          {"id": "3kshelfdddddd", "name": "To read deeply", "description": null, "position": 3,
+           "pinned": false, "saves": ["3ksaveaaaaaaa", "3ksaveddddddd"]},
+          {"id": "3kshelfeeeeee", "name": "Empty", "description": null, "position": 4,
+           "pinned": false, "saves": []}
         ],
         "saves": [
           {"rkey": "3ksaveaaaaaaa", "url": "https://example.com/walking", "title": "Walking",
            "author": "Henry David Thoreau",
            "description": "I wish to speak a word for Nature, for absolute Freedom and Wildness.",
            "contentType": "article", "domain": "example.com",
-           "wordCount": 12000, "savedAt": "2026-12-03T10:00:00.000Z", "shelved": false,
+           "wordCount": 12000, "savedAt": "\(daysAgo(0))", "shelved": false,
            "archivedAt": null, "tags": [], "readings": [], "highlights": [], "collections": [],
            "progress": null},
           {"rkey": "3ksavebbbbbbb", "url": "https://example.com/bark", "contentType": "pdf",
            "title": "How bark heals: wound response in temperate broadleaved trees, and what it tells us about age",
            "author": "A. Forester", "domain": "example.com", "wordCount": 6400,
-           "savedAt": "2026-12-02T10:00:00.000Z", "shelved": true, "archivedAt": null, "tags": [],
+           "savedAt": "\(daysAgo(3))", "shelved": true, "archivedAt": null, "tags": [],
            "readings": [], "highlights": [], "collections": ["3kshelfaaaaaa"]},
           {"rkey": "3ksaveddddddd", "url": "https://example.org/notebook", "contentType": "article",
            "title": "A notebook fit for a walk", "domain": "example.org", "wordCount": 3600,
            "image": "https://example.org/walk.png",
            "description": "I made one that opens to today and forgets nothing. It took a weekend, and I have carried it since.",
-           "savedAt": "2026-11-30T10:00:00.000Z", "shelved": false, "archivedAt": null, "tags": [],
+           "savedAt": "\(daysAgo(40))", "shelved": false, "archivedAt": null, "tags": [],
            "readings": [], "highlights": [], "collections": [],
            "progress": {"paragraphIndex": 11, "totalParagraphs": 40, "lastReadAt": 1795000000000}},
           {"rkey": "3ksaveeeeeeee", "url": "https://example.org/seeds", "contentType": "epub",
            "title": "The dispersion of seeds", "author": "Henry David Thoreau",
            "image": "https://example.org/cover.png", "wordCount": 60000,
-           "savedAt": "2026-11-29T10:00:00.000Z", "shelved": true, "archivedAt": 1796000000000,
+           "savedAt": "\(daysAgo(50))", "shelved": true, "archivedAt": 1796000000000,
            "tags": [], "readings": [], "highlights": [], "collections": [],
            "progress": {"paragraphIndex": 135, "totalParagraphs": 400, "lastReadAt": 1796000000000}},
           {"rkey": "3ksaveccccccc", "url": "https://example.com/salt", "contentType": "article",
            "title": "Salt &amp; light", "domain": "example.com", "wordCount": 900,
-           "savedAt": "2026-12-01T10:00:00.000Z", "shelved": false, "archivedAt": 1796000000000,
+           "savedAt": "\(daysAgo(20))", "shelved": false, "archivedAt": 1796000000000,
            "tags": [], "readings": [], "highlights": [], "collections": []}
         ]
       }
