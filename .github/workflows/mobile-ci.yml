@@ -6,7 +6,7 @@ permissions:
 on:
   # Whatever the base: a PR stacked on another has to build too.
   pull_request:
-    paths: ['mobile/**', 'shared/**', '.github/workflows/mobile-ci.yml']
+    paths: ['mobile/**', 'shared/**', 'extension/src/**', '.github/workflows/mobile-ci.yml']
   merge_group:
 
 concurrency:

@@ -1,5 +1,6 @@
 // Bundles the reader page into one self-contained HTML file, and puts it where each app
-// picks up its assets: for Android's bare app, with the test's texts.
+// picks up its assets: for Android's bare app, with the test's texts. Then the script the
+// iPhone's share sheet runs in Safari's page.
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -54,3 +55,16 @@ await writeFile(`${ios}/reader.html`, page);
 const android = `${root}android/app/src/main/assets/reader`;
 await rm(android, { recursive: true, force: true });
 await cp(`${root}dist/reader`, android, { recursive: true });
+
+await build({
+  entryPoints: [`${root}share/page.js`],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  globalName: 'ExtensionPreprocessingJS',
+  target: 'safari17',
+  // The browser extension's reading of a page, with this package's Defuddle.
+  nodePaths: [`${root}node_modules`],
+  outfile: `${root}dist/share/page.js`,
+});
+await cp(`${root}dist/share/page.js`, `${root}ios/SkyreaderShare/Resources/page.js`);

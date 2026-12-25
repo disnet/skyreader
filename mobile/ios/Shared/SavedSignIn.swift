@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Who's signed in, kept where only this app can read it.
+/// Who's signed in, kept where only this app and its share sheet can read it.
 struct SavedSignIn: Codable {
   var sessionID: String
   var did: String
@@ -35,6 +35,12 @@ struct SavedSignIn: Codable {
     query[kSecValueData as String] = try? JSONEncoder().encode(signIn)
     // On this phone only: not in a backup restored to another.
     query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+    query[kSecAttrAccessGroup as String] = Shared.group
+    var status = SecItemAdd(query as CFDictionary, nil)
+    if status == errSecMissingEntitlement {
+      query[kSecAttrAccessGroup as String] = nil
+      status = SecItemAdd(query as CFDictionary, nil)
+    }
+    return status == errSecSuccess
   }
 }

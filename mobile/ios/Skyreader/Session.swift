@@ -3,20 +3,6 @@ import Foundation
 import Observation
 import SkyreaderKit
 
-/// The backend. A debug build can choose; a release is always production.
-enum Server: String, CaseIterable, Codable {
-  case production, staging, local
-
-  var url: URL {
-    switch self {
-    case .production: URL(string: "https://api.skyreader.app")!
-    case .staging: URL(string: "https://api-staging.skyreader.app")!
-    // scripts/dev-local.sh, from the simulator.
-    case .local: URL(string: "http://127.0.0.1:8787")!
-    }
-  }
-}
-
 /// A signed-in reader and their library.
 struct Reader: Identifiable {
   var id: String
@@ -93,6 +79,7 @@ final class Session {
     for file in Self.files() where !file.lastPathComponent.hasPrefix(Self.file(for: saved)) {
       try? FileManager.default.removeItem(at: file)
     }
+    Shared.outbox.clear(except: saved.did)
     try open(saved)
     SavedSignIn.write(saved)
     hasEnded = false
@@ -112,11 +99,14 @@ final class Session {
     let store = try LibraryStore.open(
       path: folder.appendingPathComponent(Self.file(for: saved)).path)
     let client = SkyreaderClient(baseURL: saved.server.url, sessionID: saved.sessionID)
-    open(client, store, did: saved.did, handle: saved.handle)
+    open(client, store, did: saved.did, handle: saved.handle, outbox: Shared.outbox)
   }
 
-  private func open(_ client: SkyreaderClient, _ store: LibraryStore, did: String, handle: String) {
-    let library = LibraryModel(client: client, store: store)
+  private func open(
+    _ client: SkyreaderClient, _ store: LibraryStore, did: String, handle: String,
+    outbox: Outbox? = nil
+  ) {
+    let library = LibraryModel(client: client, store: store, shared: outbox.map { ($0, did) })
     let id = client.sessionID ?? did
     library.onSignedOut = { [weak self, weak library] in
       library?.close()
@@ -145,6 +135,7 @@ final class Session {
     reader.library.close()
     SavedSignIn.write(nil)
     for file in Self.files() { try? FileManager.default.removeItem(at: file) }
+    Shared.outbox.clear()
     hasEnded = false
     state = .signedOut
     return true
