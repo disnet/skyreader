@@ -450,6 +450,110 @@ describe('POST /api/saved — backed save routing', () => {
     expect(await kept()).toEqual(moved);
   });
 
+  describe('saving a page again keeps its tags and highlights', () => {
+    const CARD = `at://${DID}/network.cosmik.card/c1`;
+    const FIRST = '3kabcde123471';
+    const AGAIN = '3kabcde123472';
+    const NATIVE_URI = `at://${DID}/app.skyreader.feed.saved/${FIRST}`;
+
+    beforeEach(async () => {
+      await setBackingRow(`semble:${COLLECTION}`);
+      vi.spyOn(write, 'createMember').mockResolvedValue({
+        itemUri: CARD,
+        linkUri: `at://${DID}/network.cosmik.collectionLink/l1`,
+      });
+      for (const table of ['item_labels_cache', 'highlights']) {
+        await env.DB.prepare(`DELETE FROM ${table} WHERE user_did = ?`).bind(DID).run();
+      }
+    });
+
+    const saved = (recordUri: string | null, guid: string | null) =>
+      env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, record_uri, url, url_normalized, item_guid, saved_at)
+         VALUES (?, ?, ?, 'https://a.test/p', 'https://a.test/p', ?, 1)`
+      )
+        .bind(DID, FIRST, recordUri, guid)
+        .run();
+    const label = (key: string, name: string, props: unknown, at = 1000) =>
+      env.DB.prepare(
+        `INSERT INTO item_labels_cache
+           (user_did, item_key, item_type, label, props, created_at, updated_at, client_updated_at)
+         VALUES (?, ?, 'saved', ?, ?, 1, 1, ?)`
+      )
+        .bind(DID, key, name, JSON.stringify(props), at)
+        .run();
+    const again = async (extra = {}) => {
+      const { status } = await call(
+        post('/api/saved', {
+          url: 'https://a.test/p?utm_source=x',
+          rkey: AGAIN,
+          source: 'url',
+          ...extra,
+        })
+      );
+      expect(status).toBe(200);
+    };
+    /** `key label` → props, of what's live. */
+    const labels = async () => {
+      const { results } = await env.DB.prepare(
+        `SELECT item_key, label, props FROM item_labels_cache
+          WHERE user_did = ? AND deleted_at IS NULL`
+      )
+        .bind(DID)
+        .all<{ item_key: string; label: string; props: string }>();
+      return Object.fromEntries(
+        results.map((r) => [`${r.item_key} ${r.label}`, JSON.parse(r.props)])
+      );
+    };
+    const highlight = (id: string) => ({ id, selector: { exact: id } });
+
+    it('made before the library was linked', async () => {
+      await saved(NATIVE_URI, null);
+      await label(NATIVE_URI, 'tagged', { tags: ['t'] });
+      await label(NATIVE_URI, 'readings', { readings: [{ startedAt: 1 }] });
+      await label(NATIVE_URI, 'archived', { archivedAt: 1 });
+      await label(NATIVE_URI, 'highlights', { highlights: [highlight('h')] });
+      await again({ source: 'feed', fromFeed: true, itemGuid: 'guid' });
+      expect(await labels()).toEqual({
+        [`${CARD} tagged`]: { tags: ['t'] },
+        'guid readings': { readings: [{ startedAt: 1 }] },
+        // Saved again, it's back in the Queue.
+        [`${NATIVE_URI} archived`]: { archivedAt: 1 },
+        'guid highlights': { highlights: [highlight('h')] },
+      });
+    });
+
+    it('filed under its rkey, unless the new name has newer', async () => {
+      await saved(null, null);
+      await label(FIRST, 'tagged', { tags: ['old'] }, 1);
+      await label(`saved:${FIRST}`, 'pdfPlace', { page: 4 }, 1);
+      await label(CARD, 'tagged', { tags: ['new'] }, 2);
+      await label(FIRST, 'highlights', { highlights: [highlight('a')] }, 1);
+      await label(CARD, 'highlights', { highlights: [highlight('b')] }, 2);
+      await again();
+      const after = {
+        [`${CARD} tagged`]: { tags: ['new'] },
+        [`${CARD} pdfPlace`]: { page: 4 },
+        [`${CARD} highlights`]: { highlights: [highlight('b'), highlight('a')] },
+      };
+      expect(await labels()).toEqual(after);
+      await again({ url: 'https://a.test/p?utm_source=y' });
+      expect(await labels()).toEqual(after);
+    });
+
+    it('found through another feed, whose own item keeps its tags', async () => {
+      await saved(null, 'g1');
+      await label('g1', 'tagged', { tags: ['t'] });
+      await label('g1', 'highlights', { highlights: [highlight('h')] });
+      await again({ source: 'feed', fromFeed: true, itemGuid: 'g2' });
+      expect(await labels()).toEqual({
+        'g1 tagged': { tags: ['t'] },
+        [`${CARD} tagged`]: { tags: ['t'] },
+        'g2 highlights': { highlights: [highlight('h')] },
+      });
+    });
+  });
+
   it('idempotency: a raw-different but normalize-equal save REUSES existing handles (no second card)', async () => {
     await setBackingRow(`semble:${COLLECTION}`);
     // Pre-seed a member keyed on the normalized url, as a prior save / poll would.

@@ -500,6 +500,20 @@ export async function applyHighlightChanges(
   }
 }
 
+/** File what's kept under an item's old keys under the one it goes by now. */
+export async function moveHighlights(
+  env: Env,
+  did: string,
+  from: string[],
+  to: string
+): Promise<void> {
+  const old = from.filter((key) => key !== to);
+  if (old.length === 0) return;
+  await updateItems(env, did, [to, ...old], (items) => {
+    for (const key of old) moveRows(items.get(key)!, items.get(to)!, Date.now());
+  });
+}
+
 /** An app that keeps highlights as one list per item (before these rows) sent the list. */
 export async function applyHighlightList(
   env: Env,
