@@ -4,8 +4,8 @@ permissions:
   contents: read
 
 on:
+  # Whatever the base: a PR stacked on another has to build too.
   pull_request:
-    branches: [main]
     paths: ['mobile/**', 'shared/**', '.github/workflows/mobile-ci.yml']
   merge_group:
 
@@ -98,6 +98,9 @@ jobs:
         working-directory: mobile/ios
         run: |
           xcrun xcresulttool export attachments --path Skyreader.xcresult --output-path screenshots
+          # When a page was slow to come, what WebKit was doing meanwhile.
+          xcrun simctl spawn booted log show --last 20m --style compact --predicate \
+            'subsystem == "com.apple.WebKit" OR process == "Skyreader"' | gzip > screenshots/webkit.log.gz
 
       - name: Upload screenshots
         if: always()

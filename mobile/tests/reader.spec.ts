@@ -328,6 +328,27 @@ test('an article is cleaned: no styles or classes of its own, addresses made who
   expect(await linkTo(2)).toBe('https://example.com/film.mp4');
 });
 
+test('an app that keeps pictures is asked for each by one address', async ({ page }) => {
+  await app.open(
+    `<p>Words</p><img src="a.png" srcset="b.png 2x"><img data-epub-src="im/c d.png"><img src="data:,">
+     <picture><source srcset="/e.webp"><img srcset="/f.png 1x, /g.png 2x"></picture>
+     <picture><source srcset="/h.webp"><img src="data:,"></picture>`,
+    SCROLL,
+    { url: 'https://example.com/a/post', pictures: 'https://pictures.test/x' }
+  );
+  const sources = await page
+    .locator('#content img')
+    .evaluateAll((all) => all.map((img) => img.getAttribute('src')));
+  expect(sources).toEqual([
+    `https://pictures.test/x?url=${encodeURIComponent('https://example.com/a/a.png')}`,
+    'https://pictures.test/x?path=im%2Fc%20d.png',
+    'data:,',
+    `https://pictures.test/x?url=${encodeURIComponent('https://example.com/f.png')}`,
+    `https://pictures.test/x?url=${encodeURIComponent('https://example.com/h.webp')}`,
+  ]);
+  await expect(page.locator('#content source, #content [srcset]')).toHaveCount(0);
+});
+
 for (const [name, settings] of [
   ['scrolling', SCROLL],
   ['pages', PAGES],

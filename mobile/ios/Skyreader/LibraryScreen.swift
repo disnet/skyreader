@@ -41,7 +41,7 @@ struct LibraryScreen: View {
         .toolbar { toolbar }
         .refreshable {
           await model.sync()
-          Task { await model.fetchTexts() }
+          Task { await model.fetchForOffline() }
         }
         .navigationDestination(for: String.self) { ReaderScreen(rkey: $0, library: model) }
     }
@@ -49,7 +49,7 @@ struct LibraryScreen: View {
       do {
         try await model.load()
         await model.sync()
-        await model.fetchTexts()
+        await model.fetchForOffline()
       } catch {
         loadFailed = true
       }

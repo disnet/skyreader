@@ -24,6 +24,10 @@ public final class LibraryModel {
 
   @ObservationIgnored let client: SkyreaderClient
   @ObservationIgnored let store: LibraryStore
+  /// For what isn't Skyreader's: it never sees the session.
+  @ObservationIgnored let web: any HTTPTransport
+  @ObservationIgnored var fetchingPictures: Task<Void, Never>?
+  @ObservationIgnored var nextPictureTurn = ContinuousClock.now
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
   @ObservationIgnored private var kept = LibraryStore.Contents()
@@ -33,7 +37,11 @@ public final class LibraryModel {
   /// Most actions the server takes at once.
   private static let batch = 50
 
-  public init(client: SkyreaderClient, store: LibraryStore) {
+  public init(
+    client: SkyreaderClient, store: LibraryStore,
+    web: (any HTTPTransport)? = nil
+  ) {
+    self.web = web ?? PictureSession.shared
     self.client = client
     self.store = store
   }
@@ -49,6 +57,9 @@ public final class LibraryModel {
     hasSynced = kept.isWhole
     isLoaded = true
   }
+
+  /// The saves whose texts, and pictures, are kept ready.
+  var toRead: [Save] { (library.inbox + library.shelf).filter(\.wantsText) }
 
   /// Does it on the phone now, and at the server when there's a connection.
   public func perform(_ change: Change) {
@@ -218,6 +229,8 @@ public final class LibraryModel {
       kept.queue.removeAll { answered.contains($0.action.id) }
       show()
     }
+    // Only here: a library that came in part would lose the rest's.
+    try store.dropPictures(notIn: Set(toRead.map(\.rkey)))
   }
 
   private func show() {

@@ -45,6 +45,11 @@ export type ReaderCommand =
       url?: string;
       /** Set above the article, and no part of its text. */
       title?: string;
+      /**
+       * Where the app serves pictures from, those it keeps and those it fetches: `?url=` (a
+       * web address) or `?path=` (in a book's file) follows. Without it they come from the web.
+       */
+      pictures?: string;
       byline?: string;
       lang?: string;
       highlights: ReaderHighlight[];

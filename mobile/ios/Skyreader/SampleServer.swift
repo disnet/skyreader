@@ -1,12 +1,14 @@
 #if DEBUG
   import Foundation
   import SkyreaderKit
+  import UIKit
 
   /// A small library with no server behind it, for the UI tests (`--sample-library`).
   struct SampleServer: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
       // The whole library and its texts once, and then there's no connection.
       let answer: Data
+      var type = "application/json"
       switch (request.url!.path, request.url!.query) {
       case ("/api/library/sync", nil): answer = Data(Self.library.utf8)
       case ("/api/saved/bodies", _)
@@ -14,10 +16,20 @@
         answer = try JSONEncoder().encode([
           "bodies": ["3ksaveaaaaaaa": Self.walking, "3ksavebbbbbbb": Self.bark]
         ])
+      case ("/api/saved/3ksavebbbbbbb/asset", _):
+        let size = CGSize(width: 600, height: 400)
+        answer = UIGraphicsImageRenderer(size: size).pngData { context in
+          UIColor.systemBrown.setFill()
+          context.fill(CGRect(origin: .zero, size: size))
+          UIColor.systemOrange.setFill()
+          context.cgContext.fillEllipse(in: CGRect(x: 150, y: 50, width: 300, height: 300))
+        }
+        type = "image/png"
       default: throw URLError(.notConnectedToInternet)
       }
       let response = HTTPURLResponse(
-        url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        url: request.url!, statusCode: 200, httpVersion: nil,
+        headerFields: ["Content-Type": type])!
       return (answer, response)
     }
 
@@ -31,7 +43,9 @@
         of Walking, that is, of taking walks, who had a genius, so to speak, for sauntering.</p>
 
         """, count: 40)
-    private static let bark = "<p>Bark grows over a wound from its edges.</p>"
+    private static let bark = """
+      <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
+      """
 
     private static let library = """
       {

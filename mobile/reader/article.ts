@@ -40,6 +40,25 @@ function titleBlock({ title, byline }: Open): HTMLElement | null {
   return block;
 }
 
+/** Has the app bring each picture, by one address: it fetches them ahead by the same one. */
+function fromApp(content: DocumentFragment, pictures: string) {
+  for (const img of content.querySelectorAll('img')) {
+    const path = img.dataset.epubSrc;
+    const sources = img.closest('picture')?.querySelectorAll('source') ?? [];
+    // The first is what Skyreader keeps a copy of. A `src` can be a lazy page's placeholder.
+    const url = [img.getAttribute('src'), ...[img, ...sources].map((from) => first(from.srcset))]
+      .map((address) => address?.trim() ?? '')
+      .find((address) => /^https?:/i.test(address));
+    if (path) img.src = `${pictures}?path=${encodeURIComponent(path)}`;
+    else if (url) img.src = `${pictures}?url=${encodeURIComponent(url)}`;
+    img.removeAttribute('srcset');
+    for (const source of sources) source.remove();
+  }
+}
+
+/** A `srcset`'s first address, which runs to its first space: it may hold commas itself. */
+const first = (srcset: string) => srcset.trim().split(/\s+/)[0].replace(/,$/, '');
+
 /** The article, cleaned as the web app cleans it, so its words and paragraphs are the same. */
 export function article(command: Open): DocumentFragment {
   const template = document.createElement('template');
@@ -54,6 +73,7 @@ export function article(command: Open): DocumentFragment {
     if (link) media.replaceWith(link);
     else media.remove();
   }
+  if (command.pictures) fromApp(content, command.pictures);
   const title = titleBlock(command);
   if (title) content.prepend(title);
   return content;

@@ -21,6 +21,8 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   /// it throws, the phone never does.
   var afterAnswering: (path: String, run: @Sendable () async throws -> Void)?
   var isOffline = false
+  /// Pictures Skyreader has, by the query that asks for them.
+  var pictures: [String: String] = [:]
   /// Each save's text; one without an entry has none.
   var texts: [String: String] = [:]
   private(set) var textsAsked: [[String]] = []
@@ -70,6 +72,11 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         }
         return (marginStatus, Data("{}".utf8))
       }
+      if ["asset", "snapshot-image"].contains(request.url!.lastPathComponent) {
+        let picture = pictures[
+          request.url!.query!.replacing("+", with: " ").removingPercentEncoding!]
+        return (picture == nil ? 404 : 200, Data((picture ?? "").utf8))
+      }
       return (200, try answer(request))
     }
     if let after = afterAnswering, request.url!.path == after.path {
@@ -77,7 +84,11 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       try await after.run()
     }
     let response = HTTPURLResponse(
-      url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+      url: request.url!, statusCode: status, httpVersion: nil,
+      headerFields: [
+        "Content-Type": request.url!.path.hasPrefix("/api/saved/")
+          ? "image/png" : "application/json"
+      ])!
     return (body, response)
   }
 

@@ -102,7 +102,8 @@ final class ReaderController: NSObject {
     send(
       .open(
         ReaderArticle(
-          html: html, url: save.kind == .book ? "" : save.url, title: save.displayTitle,
+          html: html, url: save.kind == .book ? "" : save.url,
+          pictures: "\(PictureHandler.scheme)://save/\(rkey)", title: save.displayTitle,
           byline: save.byline, highlights: highlights, place: place),
         settings: settings))
   }
@@ -130,6 +131,8 @@ final class ReaderController: NSObject {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(MessageRelay(to: self), name: "reader")
+    configuration.setURLSchemeHandler(
+      PictureHandler(rkey: rkey, library: library), forURLScheme: PictureHandler.scheme)
     let webView = ArticleWebView(frame: .zero, configuration: configuration)
     webView.navigationDelegate = self
     webView.allowsLinkPreview = false
