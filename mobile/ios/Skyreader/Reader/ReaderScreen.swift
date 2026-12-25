@@ -14,7 +14,7 @@ struct ReaderScreen: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   /// The text is taking long enough to come to say so.
   @State private var isSlow = false
-  @State private var isFiling = false
+  @State private var panelSize = ReaderPanel.Size.bar
   @State private var layout = PageLayout()
   /// What a link's menu leaves to be done once it has gone.
   @State private var afterMenu: (() -> Void)?
@@ -33,7 +33,8 @@ struct ReaderScreen: View {
       .toolbar { toolbar }
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsActions)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: showsPanel)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: blursTop)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
       .task { await reader.load() }
       .task {
@@ -46,7 +47,6 @@ struct ReaderScreen: View {
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
-      .sheet(isPresented: $isFiling) { CollectionPicker(rkey: reader.rkey, library: library) }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
@@ -58,34 +58,38 @@ struct ReaderScreen: View {
 
   private var showsControls: Bool { reader.showsControls || alwaysShowsControls }
 
-  private var showsActions: Bool { reader.showsActions || alwaysShowsControls }
+  /// Not over a highlight's own controls.
+  private var showsPanel: Bool {
+    (reader.showsActions || alwaysShowsControls || panelSize != .bar) && !reader.isSelecting
+      && reader.tappedID == nil && reader.save != nil
+  }
+
+  /// If the bar's always there, the text is below it.
+  private var blursTop: Bool { reader.showsControls && !alwaysShowsControls }
 
   @ViewBuilder private var content: some View {
     switch reader.text {
     case .loading: ProgressView().opacity(isSlow ? 1 : 0)
     case .ready:
-      // The page has the whole screen and is laid out once: the bars come and go over it.
-      ReaderPage(
-        webView: reader.webView, isPaged: reader.settings.layout == .pages,
-        isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
-      ) {
-        layout = $0
-        reader.top = $0.top
+      ZStack {
+        page
+        if panelSize != .bar {
+          Color.black.opacity(0.12).contentShape(.rect)
+            .onTapGesture { closePanel() }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .transition(.opacity)
+        }
+        // Clear of the keyboard, and of nothing else.
+        GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
+        VStack {
+          Spacer()
+          ProgressLine(reader: reader)
+        }
+        .padding(.horizontal, layout.origin.x + 20).padding(.bottom, layout.bottom - 6)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
       }
-      .overlay(alignment: .bottom) {
-        ProgressLine(reader: reader).padding(.horizontal, layout.origin.x + 20).padding(
-          .bottom, layout.bottom - 6)
-      }
-      .overlay(alignment: .bottom) {
-        buttons.padding(.horizontal, layout.origin.x + 16).padding(.bottom, layout.bottom + 12)
-      }
-      .overlay { highlightControls }
-      .popover(
-        item: $reader.tappedLink,
-        attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))
-      ) { linkMenu($0) }
-      .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
-      .ignoresSafeArea()
     case .none:
       ContentUnavailableView {
         Label("No text here", systemImage: "doc.text")
@@ -103,6 +107,35 @@ struct ReaderScreen: View {
         Button("Try again") { Task { await reader.load() } }
       }
     }
+  }
+
+  /// The page has the whole screen and is laid out once: the bars come and go over it.
+  private var page: some View {
+    ReaderPage(
+      webView: reader.webView, isPaged: reader.settings.layout == .pages,
+      isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
+    ) {
+      layout = $0
+      reader.top = $0.top
+    }
+    .overlay(alignment: .top) {
+      if blursTop {
+        EdgeBlur(edge: .top).frame(height: layout.top + 84).transition(.opacity)
+      }
+    }
+    .overlay(alignment: .bottom) {
+      if showsPanel, !alwaysShowsControls {
+        EdgeBlur(edge: .bottom).frame(height: layout.bottom + ReaderPanel.barHeight + 40)
+          .transition(.opacity)
+      }
+    }
+    .overlay { highlightControls }
+    .popover(
+      item: $reader.tappedLink,
+      attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))
+    ) { linkMenu($0) }
+    .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
+    .ignoresSafeArea()
   }
 
   @ViewBuilder private var openPageButton: some View {
@@ -138,37 +171,45 @@ struct ReaderScreen: View {
       save.isArchived ? "Move to Inbox" : "Archive",
       systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
     ) {
-      library.perform(.archive(save: save.rkey, !save.isArchived))
-      if !save.isArchived { dismiss() }
+      archive(save)
     }
   }
 
   /// Over the text's last lines: the way back to where the reader was, and what to do with
   /// the save.
-  private var buttons: some View {
-    HStack(spacing: 12) {
-      if reader.earlierPlace != nil {
+  private func panel(in screen: CGSize) -> some View {
+    VStack(spacing: 10) {
+      if reader.earlierPlace != nil, panelSize == .bar {
         Button("Back to where you were") { reader.goToEarlierPlace() }
           .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
           .padding(.horizontal, 18).frame(minHeight: 48)
           .contentShape(.capsule)
+          .buttonStyle(.plain)
           .floats(in: .capsule)
+          .padding(.bottom, showsPanel ? 0 : layout.bottom + 12)
       }
-      Spacer(minLength: 0)
-      if showsActions, !reader.isSelecting, reader.tappedID == nil, let save = reader.save {
-        HStack(spacing: 0) {
-          Button("Collections", systemImage: save.collections.isEmpty ? "folder" : "folder.fill") {
-            isFiling = true
-          }
-          .modifier(FloatingButton())
-          archiveButton(save).modifier(FloatingButton())
-        }
-        .padding(.horizontal, 4)
-        .floats(in: .capsule)
-        .transition(.opacity)
+      if showsPanel, let save = reader.save {
+        ReaderPanel(
+          save: save, library: library, size: $panelSize,
+          // Up to the navigation bar's buttons, which are over it all.
+          room: screen.height - layout.origin.y - (blursTop ? layout.top + 52 : layout.top + 8),
+          foot: layout.bottom, archive: { archive(save) }, putAway: reader.putControlsAway
+        )
+        .transition(
+          reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
     }
-    .buttonStyle(.plain)
+    .padding(.horizontal, layout.origin.x)
+    .frame(width: screen.width, height: screen.height, alignment: .bottom)
+  }
+
+  private func closePanel() {
+    withAnimation(reducesMotion ? nil : .snappy) { panelSize = .bar }
+  }
+
+  private func archive(_ save: Save) {
+    library.perform(.archive(save: save.rkey, !save.isArchived))
+    if !save.isArchived { dismiss() }
   }
 
   private func onScreen(_ box: CGRect) -> CGRect {
@@ -229,26 +270,25 @@ struct ReaderScreen: View {
   }
 }
 
-private struct FloatingButton: ViewModifier {
-  func body(content: Content) -> some View {
-    content.labelStyle(.iconOnly).font(.title3.weight(.medium))
-      .frame(width: 52, height: 48).contentShape(.rect)
-  }
-}
-
 /// How far through. It only says so: turning pages, or scrolling, is how to get anywhere.
 private struct ProgressLine: View {
   let reader: ReaderController
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
   var body: some View {
     GeometryReader { line in
       Capsule().fill(Color(.tertiarySystemFill))
       Capsule().fill(Color.accentColor)
         // A dot at the start, which is a place too.
-        .frame(width: max(line.size.height, line.size.width * reader.fraction))
+        .frame(width: max(line.size.height, line.size.width * reader.progress))
     }
     .frame(height: 3)
-    .allowsHitTesting(false)
+    // A page's turn, at its own pace (TURN_MS in shared/reader/paginator.ts). Scrolling moves
+    // it a frame at a time.
+    .animation(
+      reader.settings.layout == .pages && !reducesMotion
+        ? .timingCurve(0.22, 1, 0.36, 1, duration: 0.34) : nil, value: reader.progress
+    )
     .accessibilityElement()
     .accessibilityLabel("Position")
     .accessibilityValue(position)
@@ -406,9 +446,12 @@ private final class PageHost: UIViewController {
     } else if let navigation = navigationController?.navigationBar {
       insets.top = max(insets.top, navigation.convert(navigation.bounds, to: view).maxY)
     }
+    let bottom = insets.bottom
+    // What's always there isn't over the text.
+    if !isUnderNavigation { insets.bottom += ReaderPanel.barHeight }
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
-    let layout = PageLayout(origin: frame.origin, top: top, bottom: insets.bottom)
+    let layout = PageLayout(origin: frame.origin, top: top, bottom: bottom)
     guard layout != self.layout else { return }
     self.layout = layout
     Task { onLayout?(layout) }

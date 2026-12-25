@@ -151,19 +151,46 @@ final class ReaderUITests: XCTestCase {
     tapThePage()
     let collections = app.buttons["Collections"]
     XCTAssertTrue(collections.waitForExistence(timeout: 5))
-    collections.tap()
+    // Pulled up by the button itself, which isn't a tap on it.
+    collections.press(forDuration: 0.05, thenDragTo: page)
     let trees = app.buttons["Trees"]
     XCTAssertTrue(trees.waitForExistence(timeout: 5))
     trees.tap()
     XCTAssertTrue(trees.isSelected)
-    app.buttons["New collection"].tap()
-    let name = app.alerts.textFields.firstMatch
-    XCTAssertTrue(name.waitForExistence(timeout: 5))
-    name.typeText("Walks")
-    app.alerts.buttons["Create"].tap()
+    snapshot("collections")
+
+    let search = app.textFields["find-collection"]
+    search.tap()
+    search.typeText("Walks")
+    XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
+    snapshot("find-collection")
+    app.buttons["new-collection"].tap()
     XCTAssertTrue(app.buttons["Walks"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Walks"].isSelected)
-    snapshot("collections")
+    search.typeText("\n")
+
+    let deeply = app.buttons["To read deeply"]
+    XCTAssertTrue(deeply.waitForExistence(timeout: 5))
+    XCTAssertGreaterThan(deeply.frame.minY, trees.frame.minY)
+    deeply.press(forDuration: 1)
+    let pin = app.buttons["Pin to top"]
+    XCTAssertTrue(pin.waitForExistence(timeout: 5))
+    snapshot("pin")
+    pin.tap()
+    XCTAssertTrue(pin.waitForNonExistence(timeout: 5))
+    let isAbove = NSPredicate { [deeply, trees] _, _ in
+      MainActor.assumeIsolated { deeply.frame.minY < trees.frame.minY }
+    }
+    expectation(for: isAbove, evaluatedWith: nil)
+    waitForExpectations(timeout: 5)
+
+    // Pulled down, it's the bar again, and pulled further, it's gone.
+    collections.press(forDuration: 0.05, thenDragTo: position)
+    XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Archive"].exists)
+    snapshot("filed")
+    collections.press(forDuration: 0.05, thenDragTo: position)
+    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
   }
 
   func testScrollingGoesUnderTheClock() {
@@ -178,6 +205,9 @@ final class ReaderUITests: XCTestCase {
     page.swipeUp()
     XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
     snapshot("scrolling")
+    at(0.5, 0.4).press(forDuration: 0.01, thenDragTo: at(0.5, 0.6))
+    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    snapshot("scrolled-back")
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {

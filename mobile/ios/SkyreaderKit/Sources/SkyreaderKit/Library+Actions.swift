@@ -21,6 +21,10 @@ private let maxTags = 10
 private let maxTagLength = 64
 private let maxCollections = 200
 private let maxSavesInCollection = 2000
+
+extension ShelfCollection {
+  public var isFull: Bool { saves.count >= maxSavesInCollection }
+}
 /// Starts closer than this are one return to a piece.
 let readingGap: Milliseconds = 14 * 24 * 60 * 60 * 1000
 
@@ -166,7 +170,7 @@ extension Library {
     }
     guard let collection = collections[id], var save = saves[rkey] else { return false }
     if clocks[.unshelved(rkey)] ?? 0 > at || collection.saves.contains(rkey) { return true }
-    guard collection.saves.count < maxSavesInCollection else { return false }
+    guard !collection.isFull else { return false }
     collections[id]?.saves.append(rkey)
     let ids = Set(save.collections + [id])
     save.collections = orderedCollections.map(\.id).filter(ids.contains)

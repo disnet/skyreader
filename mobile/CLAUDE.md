@@ -89,8 +89,10 @@ The article is a web page inside the app; everything around it is native.
   come and go over it. It runs up under the clock, and is told how far (`top`): scrolling text goes
   through there, and pages keep clear of it. The keyboard doesn't resize it either.
 - **Reading shows the text and a line for how far through**, which only says so. A tap on the text
-  (`touched`) shows the rest, and a tap or a turned page puts it away. The end of the text brings
-  Archive and Collections by itself. With VoiceOver or Switch Control on, it's all always there.
+  (`touched`) shows the rest, and a tap or a turned page puts it away. On the iPhone, scrolling
+  back up a little shows it too, and on down hides it (`ReaderController.scrolled`). The end of the
+  text brings the bottom panel (`ReaderPanel`: Archive, and collections when pulled up) by itself.
+  With VoiceOver or Switch Control on, it's all always there, and the text is clear of it.
 - **Letting go makes the highlight.** Holding a word and dragging is the page's own doing
   (`press.ts`), with the system's selection turned off: no handles, no menu. The highlight comes up
   with its controls, which sit beside it (`highlightAt` says where, whenever it's still).

@@ -25,7 +25,10 @@ final class ReaderController: NSObject {
     }
   }
 
+  /// How far through, whenever the page comes to rest.
   private(set) var fraction = 0.0
+  /// The same for the line that shows it, which keeps up with the finger.
+  private(set) var progress = 0.0
   private var isAtEnd = false
   private(set) var page: Int?
   private(set) var pages: Int?
@@ -37,7 +40,8 @@ final class ReaderController: NSObject {
   private(set) var highlightBox: ReaderBox?
   /// What a highlight just made can become.
   private(set) var nextSize: SelectionUnit?
-  /// A tap on the text asks for what's around it, and another puts it away.
+  /// A tap on the text asks for what's around it, and another puts it away. So does
+  /// scrolling back up a little, and on down.
   private(set) var showsControls = false
   /// What to do with the save. With the rest, and at the end of the text.
   private(set) var showsActions = false
@@ -53,6 +57,9 @@ final class ReaderController: NSObject {
 
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
+  @ObservationIgnored private var scrolling: NSKeyValueObservation?
+  /// How far down the scrolling went before it turned back up, or how far up.
+  @ObservationIgnored private var turnedAt = 0.0
   @ObservationIgnored private var html = ""
   @ObservationIgnored private var isPageReady = false
   @ObservationIgnored private var place: Place?
@@ -173,6 +180,9 @@ final class ReaderController: NSObject {
     webView.isOpaque = false
     webView.backgroundColor = .clear
     webView.scrollView.contentInsetAdjustmentBehavior = .never
+    scrolling = webView.scrollView.observe(\.contentOffset) { [weak self] view, _ in
+      MainActor.assumeIsolated { self?.scrolled(view) }
+    }
     #if DEBUG
       webView.isInspectable = true
     #endif
@@ -196,6 +206,38 @@ final class ReaderController: NSObject {
       "skyreaderReceive(JSON.parse(command))",
       arguments: ["command": String(decoding: json, as: UTF8.self)],
       in: nil, in: .page)
+  }
+
+  // MARK: Scrolling
+
+  /// How much there is to scroll through. None in pages, or when it all fits.
+  private var room: Double {
+    guard settings.layout == .scroll else { return 0 }
+    return webView.scrollView.contentSize.height - webView.scrollView.bounds.height
+  }
+
+  private func scrolled(_ view: UIScrollView) {
+    guard isDrawn else { return }
+    let room = room
+    guard room > 1 else { return }
+    // Without the bounce past either end.
+    let y = min(max(Double(view.contentOffset.y), 0), room)
+    progress = y / room
+    guard view.isDragging || view.isDecelerating, !isSelecting, tappedID == nil else {
+      turnedAt = y
+      return
+    }
+    turnedAt = showsControls ? min(turnedAt, y) : max(turnedAt, y)
+    if showsControls ? y - turnedAt > 12 : turnedAt - y > 36 {
+      turnedAt = y
+      showsControls.toggle()
+      showsActions = showsControls || isAtEnd
+    }
+  }
+
+  func putControlsAway() {
+    showsControls = false
+    showsActions = false
   }
 
   // MARK: Highlights
@@ -238,6 +280,8 @@ final class ReaderController: NSObject {
       isDrawn = true
     case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
+      // Said a moment after scrolling, so it could be behind.
+      if room <= 1 { progress = fraction }
       if atEnd != isAtEnd {
         isAtEnd = atEnd
         showsActions = atEnd || showsControls
@@ -261,6 +305,8 @@ final class ReaderController: NSObject {
       highlightBox = box
       nextSize = grow
     case .touched(let drag):
+      // Which way the scrolling goes says it instead.
+      if drag, settings.layout == .scroll { return }
       showsControls = !drag && !showsControls
       showsActions = showsControls || (drag && isAtEnd)
     case .selectionTooLong:

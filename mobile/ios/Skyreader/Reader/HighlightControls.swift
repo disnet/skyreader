@@ -8,22 +8,23 @@ struct HighlightControls: View {
   @State private var hasCopied = false
 
   var body: some View {
-    VStack(spacing: 0) {
+    VStack(alignment: .leading, spacing: 0) {
       if let note = highlight.note {
         Button {
           reader.editing = highlight
         } label: {
           Text(note).font(.subheadline).lineLimit(3).multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 2)
             .contentShape(.rect)
         }
         .accessibilityHint("Edits the note")
       }
       HStack(spacing: 0) {
         switch reader.nextSize {
-        case .sentence: button("Sentence", "text.alignleft", id: "grow", grow)
-        case .paragraph: button("Paragraph", "text.justifyleft", id: "grow", grow)
+        case .sentence:
+          button("Sentence", "arrow.up.left.and.arrow.down.right", id: "grow", grow)
+        case .paragraph:
+          button("Paragraph", "arrow.up.left.and.arrow.down.right", id: "grow", grow)
         case .word:
           button("Shrink", "arrow.down.right.and.arrow.up.left", id: "grow", grow)
         case nil: EmptyView()
@@ -38,7 +39,7 @@ struct HighlightControls: View {
       .padding(.horizontal, 4)
     }
     .fixedSize(horizontal: highlight.note == nil, vertical: true)
-    .frame(maxWidth: 320)
+    .frame(maxWidth: highlight.note == nil ? nil : 280, alignment: .leading)
     .buttonStyle(.plain)
     // It has to fit beside the words, on the smallest phone.
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -50,14 +51,8 @@ struct HighlightControls: View {
     _ title: LocalizedStringKey, _ icon: String, id: String, _ action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
-      VStack(spacing: 4) {
-        Image(systemName: icon).font(.body.weight(.medium)).frame(height: 22)
-        Text(title).font(.caption2.weight(.medium)).lineLimit(1)
-      }
-      .fixedSize()
-      .padding(.horizontal, 8).frame(minWidth: 62, minHeight: 54)
-      .frame(maxWidth: .infinity)
-      .contentShape(.rect)
+      Image(systemName: icon).font(.body.weight(.medium)).frame(width: 44, height: 44)
+        .contentShape(.rect)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
