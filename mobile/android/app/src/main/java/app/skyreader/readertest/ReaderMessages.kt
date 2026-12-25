@@ -62,8 +62,7 @@ object ReaderCommand {
             .put("settings", settings.toJson())
 
     fun settings(settings: ReaderSettings): JSONObject = of("settings").put("settings", settings.toJson())
-    fun highlightSelection(note: Boolean): JSONObject = of("highlightSelection").put("note", note)
-    fun growSelection(unit: String): JSONObject = of("growSelection").put("unit", unit)
+    fun growHighlight(): JSONObject = of("growHighlight")
     fun setNote(id: String, note: String): JSONObject = of("setNote").put("id", id).put("note", note)
     fun removeHighlight(id: String): JSONObject = of("removeHighlight").put("id", id)
     fun goTo(fraction: Double): JSONObject = of("goTo").put("fraction", fraction)

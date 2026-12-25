@@ -44,27 +44,30 @@ struct ReaderSettings: Codable, Hashable {
   var fontSize = 18
 }
 
+/// A part of the page, as it's on the screen.
+struct ReaderBox: Codable, Equatable {
+  var x, y, width, height: Double
+  var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+}
+
 enum SelectionUnit: String, Codable { case word, sentence, paragraph }
 
 enum ReaderCommand: Encodable {
-  case open(ReaderArticle, settings: ReaderSettings)
-  case settings(ReaderSettings)
-  case highlightSelection(note: Bool)
-  case growSelection(SelectionUnit)
+  case open(ReaderArticle, settings: ReaderSettings, top: Double)
+  case settings(ReaderSettings, top: Double)
+  case growHighlight
   case setNote(id: String, note: String)
   case removeHighlight(id: String)
   case deselect
-  case goTo(fraction: Double)
 
   private enum Key: CodingKey {
-    case type, html, url, pictures, title, byline, highlights, place, settings, note, unit, id,
-      fraction
+    case type, html, url, pictures, title, byline, highlights, place, settings, top, note, id
   }
 
   func encode(to encoder: any Encoder) throws {
     var message = encoder.container(keyedBy: Key.self)
     switch self {
-    case .open(let article, let settings):
+    case .open(let article, let settings, let top):
       try message.encode("open", forKey: .type)
       try message.encode(article.html, forKey: .html)
       try message.encode(article.url, forKey: .url)
@@ -74,15 +77,13 @@ enum ReaderCommand: Encodable {
       try message.encode(article.highlights, forKey: .highlights)
       try message.encodeIfPresent(article.place, forKey: .place)
       try message.encode(settings, forKey: .settings)
-    case .settings(let settings):
+      try message.encode(top, forKey: .top)
+    case .settings(let settings, let top):
       try message.encode("settings", forKey: .type)
       try message.encode(settings, forKey: .settings)
-    case .highlightSelection(let note):
-      try message.encode("highlightSelection", forKey: .type)
-      try message.encode(note, forKey: .note)
-    case .growSelection(let unit):
-      try message.encode("growSelection", forKey: .type)
-      try message.encode(unit, forKey: .unit)
+      try message.encode(top, forKey: .top)
+    case .growHighlight:
+      try message.encode("growHighlight", forKey: .type)
     case .setNote(let id, let note):
       try message.encode("setNote", forKey: .type)
       try message.encode(id, forKey: .id)
@@ -92,9 +93,6 @@ enum ReaderCommand: Encodable {
       try message.encode(id, forKey: .id)
     case .deselect:
       try message.encode("deselect", forKey: .type)
-    case .goTo(let fraction):
-      try message.encode("goTo", forKey: .type)
-      try message.encode(fraction, forKey: .fraction)
     }
   }
 }
@@ -103,16 +101,17 @@ enum ReaderEvent: Decodable {
   case ready
   case opened(ms: Int)
   case place(Place, fraction: Double, page: Int?, pages: Int?)
-  case selection(active: Bool, unit: SelectionUnit)
-  case highlightSaved(ReaderHighlight, note: Bool)
+  case selecting(active: Bool)
+  case highlightSaved(ReaderHighlight)
   case highlightRemoved(id: String)
   case highlightTapped(id: String?)
+  case highlightAt(ReaderBox?, grow: SelectionUnit?)
   case touched(drag: Bool)
   case selectionTooLong
-  case linkTapped(URL)
+  case linkTapped(URL, text: String, ReaderBox)
 
   private enum Key: CodingKey {
-    case type, ms, place, fraction, page, pages, active, highlight, note, id, url, drag, unit
+    case type, ms, place, fraction, page, pages, active, highlight, id, box, grow, url, text, drag
   }
 
   init(from decoder: any Decoder) throws {
@@ -126,21 +125,24 @@ enum ReaderEvent: Decodable {
         fraction: try message.decode(Double.self, forKey: .fraction),
         page: try message.decodeIfPresent(Int.self, forKey: .page),
         pages: try message.decodeIfPresent(Int.self, forKey: .pages))
-    case "selection":
-      self = .selection(
-        active: try message.decode(Bool.self, forKey: .active),
-        unit: try message.decode(SelectionUnit.self, forKey: .unit))
+    case "selecting": self = .selecting(active: try message.decode(Bool.self, forKey: .active))
     case "highlightSaved":
-      self = .highlightSaved(
-        try message.decode(ReaderHighlight.self, forKey: .highlight),
-        note: try message.decode(Bool.self, forKey: .note))
+      self = .highlightSaved(try message.decode(ReaderHighlight.self, forKey: .highlight))
     case "highlightRemoved":
       self = .highlightRemoved(id: try message.decode(String.self, forKey: .id))
     case "highlightTapped":
       self = .highlightTapped(id: try message.decodeIfPresent(String.self, forKey: .id))
+    case "highlightAt":
+      self = .highlightAt(
+        try message.decodeIfPresent(ReaderBox.self, forKey: .box),
+        grow: try message.decodeIfPresent(SelectionUnit.self, forKey: .grow))
     case "touched": self = .touched(drag: try message.decode(Bool.self, forKey: .drag))
     case "selectionTooLong": self = .selectionTooLong
-    case "linkTapped": self = .linkTapped(try message.decode(URL.self, forKey: .url))
+    case "linkTapped":
+      self = .linkTapped(
+        try message.decode(URL.self, forKey: .url),
+        text: try message.decode(String.self, forKey: .text),
+        try message.decode(ReaderBox.self, forKey: .box))
     case let type:
       throw DecodingError.dataCorruptedError(
         forKey: .type, in: message, debugDescription: "Unknown message \(type)")

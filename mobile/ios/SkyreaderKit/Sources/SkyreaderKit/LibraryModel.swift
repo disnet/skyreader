@@ -27,7 +27,7 @@ public final class LibraryModel {
   @ObservationIgnored let client: SkyreaderClient
   @ObservationIgnored let store: LibraryStore
   /// What was shared to Skyreader on this phone, and who by.
-  @ObservationIgnored private let shared: (outbox: Outbox, did: String)?
+  @ObservationIgnored let shared: (outbox: Outbox, did: String)?
   /// For what isn't Skyreader's: it never sees the session.
   @ObservationIgnored let web: any HTTPTransport
   @ObservationIgnored var fetchingPictures: Task<Void, Never>?
@@ -86,6 +86,14 @@ public final class LibraryModel {
     }
     kept.queue.append(.init(action: action))
     Task { await sync() }
+  }
+
+  /// Files a save in a collection made for it.
+  public func collect(_ rkey: String, inNew name: String) {
+    let id = SharedPage.newRkey()
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    perform(.createCollection(id: id, name: name, description: nil))
+    perform(.collect(collection: id, save: rkey, on: true))
   }
 
   /// Things done that the server hasn't been told.

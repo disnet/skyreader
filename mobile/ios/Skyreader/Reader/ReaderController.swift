@@ -15,7 +15,13 @@ final class ReaderController: NSObject {
     didSet {
       guard settings != oldValue else { return }
       settings.save()
-      send(.settings(settings))
+      sendSettings()
+    }
+  }
+  /// How much of the top of the page is under the clock and the camera, once it's laid out.
+  var top: Double? {
+    didSet {
+      if oldValue == nil { open() } else if top != oldValue { sendSettings() }
     }
   }
 
@@ -23,20 +29,26 @@ final class ReaderController: NSObject {
   private(set) var page: Int?
   private(set) var pages: Int?
   private(set) var isSelecting = false
-  /// What the selection was last grown to, unless it has been moved since.
-  private(set) var selectedUnit = SelectionUnit.word
   /// The page has drawn the text. Starting it can take a moment.
   private(set) var isDrawn = false
   private(set) var tappedID: String?
+  /// Where the tapped highlight is on the page, while it's still.
+  private(set) var highlightBox: ReaderBox?
+  /// What a highlight just made can become.
+  private(set) var nextSize: SelectionUnit?
   /// A tap on the text asks for what's around it, and another puts it away.
-  var showsControls = false
+  private(set) var showsControls = false
+  /// What to do with the save. With the rest, and at the end of the text.
+  private(set) var showsActions = false
   /// Where the reading before this one stopped, until the reader moves.
   private(set) var earlierPlace: Place?
   /// The highlight whose note is being written.
   var editing: ReaderHighlight?
   var isSelectionTooLong = false
-  /// A page a link in the text goes to.
-  var link: WebPage?
+  /// A link in the text, tapped.
+  var tappedLink: TappedLink?
+  /// A page on the web, over the text.
+  var webPage: WebPage?
 
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
@@ -53,6 +65,8 @@ final class ReaderController: NSObject {
     self.library = library
     settings = .saved
   }
+
+  private var isAtEnd: Bool { fraction > 0.999 }
 
   var save: Save? { library.library.saves[rkey] }
 
@@ -103,7 +117,7 @@ final class ReaderController: NSObject {
   func redraw() { open() }
 
   private func open() {
-    guard isPageReady, text == .ready, let save else { return }
+    guard isPageReady, text == .ready, let save, let top else { return }
     openedAt = nil
     send(
       .open(
@@ -111,7 +125,11 @@ final class ReaderController: NSObject {
           html: html, url: save.kind == .book ? "" : save.url,
           pictures: "\(PictureHandler.scheme)://save/\(rkey)", title: save.displayTitle,
           byline: save.byline, highlights: highlights, place: place),
-        settings: settings))
+        settings: settings, top: top))
+  }
+
+  private func sendSettings() {
+    if let top { send(.settings(settings, top: top)) }
   }
 
   func goToEarlierPlace() {
@@ -136,6 +154,8 @@ final class ReaderController: NSObject {
   private func makeWebView() -> WKWebView {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
+    // The page has its own way of choosing a passage, without handles or a menu.
+    configuration.preferences.isTextInteractionEnabled = false
     configuration.userContentController.add(MessageRelay(to: self), name: "reader")
     configuration.setURLSchemeHandler(
       PictureHandler(rkey: rkey, library: library), forURLScheme: PictureHandler.scheme)
@@ -209,29 +229,33 @@ final class ReaderController: NSObject {
     case .opened:
       isDrawn = true
     case .place(let place, let fraction, let page, let pages):
+      let wasAtEnd = isAtEnd
       self.fraction = fraction
+      if isAtEnd != wasAtEnd { showsActions = isAtEnd || showsControls }
       self.page = page
       self.pages = pages
       moved(to: place)
-    case .selection(let active, let unit):
-      isSelecting = active
-      selectedUnit = unit
-    case .highlightSaved(let highlight, let note):
-      keep(highlight)
-      if note { editing = highlight }
+    case .selecting(let active): isSelecting = active
+    case .highlightSaved(let highlight): keep(highlight)
     case .highlightRemoved(let id):
       library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     case .highlightTapped(let id):
       tappedID = id
+      highlightBox = nil
+      nextSize = nil
+    case .highlightAt(let box, let grow):
+      highlightBox = box
+      nextSize = grow
     case .touched(let drag):
       showsControls = !drag && !showsControls
+      showsActions = showsControls || (drag && isAtEnd)
     case .selectionTooLong:
       isSelectionTooLong = true
-    case .linkTapped(let url):
+    case .linkTapped(let url, let text, let box):
       if url.scheme == "mailto" {
         UIApplication.shared.open(url)
       } else {
-        link = WebPage(url: url)
+        tappedLink = TappedLink(url: url, text: text, box: box.rect)
       }
     }
   }
@@ -310,6 +334,7 @@ extension ReaderController: WKNavigationDelegate {
     isDrawn = false
     isSelecting = false
     tappedID = nil
+    highlightBox = nil
     webView.loadHTMLString(Self.readerPage, baseURL: nil)
   }
 }

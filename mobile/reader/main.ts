@@ -13,11 +13,25 @@ const content = document.getElementById('content')!;
 const root = document.documentElement;
 
 const places = createPlaces(content);
-const highlights = createHighlights({ viewport, content, send });
-const pages = createPages({ viewport, content, onChange: onPageChange, onRest: notePlace });
+const highlights = createHighlights({
+  viewport,
+  content,
+  page: () => (paged() ? pages.settledWindow() : null),
+  turn: (direction) => void (direction > 0 ? pages.pager.next() : pages.pager.prev()),
+  send,
+});
+const pages = createPages({
+  viewport,
+  content,
+  isPressing: highlights.isPressing,
+  onChange: onPageChange,
+  onRest: notePlace,
+});
 
 let settings: ReaderSettings = { layout: 'scroll', font: 'serif', fontSize: 18 };
 let place: ReaderPlace | null = null;
+// How much of the top of the screen text only scrolls through.
+let top = 0;
 let openedAt = 0;
 let opening = false;
 // The reader hasn't touched the page since it was put where it is, so a picture
@@ -37,7 +51,7 @@ function readPlace(): ReaderPlace | null {
     return places.at((rect) => rect.right <= page.left);
   }
   // A hair of the line above doesn't make it the line being read.
-  return places.at((rect) => rect.bottom <= 2);
+  return places.at((rect) => rect.bottom <= top + 2);
 }
 
 function sendPlace() {
@@ -77,7 +91,7 @@ function goToPlace() {
   } else {
     // The start is the top, with the title and any picture above the first words.
     const atStart = !place || (place.paragraph === 0 && place.offset <= 0);
-    scrollTo(0, target && !atStart ? target.getBoundingClientRect().top + scrollY : 0);
+    scrollTo(0, target && !atStart ? target.getBoundingClientRect().top + scrollY - top : 0);
     putAt = scrollY;
   }
 }
@@ -89,11 +103,13 @@ function onPageChange() {
 
 // --- Commands ---
 
-function applySettings(next: ReaderSettings) {
+function applySettings(next: ReaderSettings, newTop = 0) {
   // Still scrolling: the place is wherever it has got to.
   if (scrollTimer) noteScroll();
   const wasPaged = paged();
   settings = next;
+  top = newTop;
+  root.style.setProperty('--top', `${top}px`);
   root.dataset.layout = next.layout;
   root.style.setProperty('--font', ARTICLE_FONTS.find((f) => f.id === next.font)!.stack);
   root.style.setProperty('--font-size', `${clampFontSize(next.fontSize)}px`);
@@ -125,7 +141,7 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   clearTimeout(scrollTimer);
   scrollTimer = undefined;
   // Shown once it's laid out: at once when scrolling, after a measure in pages.
-  applySettings(command.settings);
+  applySettings(command.settings, command.top);
 }
 
 function reveal() {
@@ -145,11 +161,9 @@ window.skyreaderReceive = (command) => {
     case 'open':
       return open(command);
     case 'settings':
-      return applySettings(command.settings);
-    case 'highlightSelection':
-      return highlights.highlightSelection(command.note);
-    case 'growSelection':
-      return highlights.growSelection(command.unit);
+      return applySettings(command.settings, command.top);
+    case 'growHighlight':
+      return highlights.growHighlight();
     case 'setNote':
       return highlights.setNote(command.id, command.note);
     case 'removeHighlight':
@@ -169,6 +183,21 @@ window.skyreaderReceive = (command) => {
 };
 
 // --- Touches and events ---
+
+/** A link the app has the menu for. */
+function offer(link: HTMLAnchorElement, { clientX: x, clientY: y }: MouseEvent) {
+  highlights.select(null);
+  const lines = Array.from(link.getClientRects());
+  // Over two lines, the one that was tapped.
+  const line = lines.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+  const box = line ?? link.getBoundingClientRect();
+  send({
+    type: 'linkTapped',
+    url: link.href,
+    text: (link.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300),
+    box: { x: box.x, y: box.y, width: box.width, height: box.height },
+  });
+}
 
 let tapped: ReturnType<typeof setTimeout> | undefined;
 
@@ -190,7 +219,7 @@ root.addEventListener('click', (e) => {
   const id = CSS.escape(link.dataset.inPage ?? '');
   const place = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
   if (!place) {
-    if (/^(https?|mailto):/.test(link.href)) send({ type: 'linkTapped', url: link.href });
+    if (/^(https?|mailto):/.test(link.href)) offer(link, e);
     return;
   }
   if (paged()) {
@@ -210,8 +239,8 @@ addEventListener(
     clearTimeout(tapped);
     touchX = e.touches[0].clientX;
     touchY = e.touches[0].clientY;
-    // A selection's handles, and a highlight's, are dragged for themselves.
-    dragging = highlights.isSelecting() || !!(e.target as Element).closest('.handles');
+    // A highlight's handles are dragged for themselves.
+    dragging = !!(e.target as Element).closest('.handles');
   },
   { passive: true }
 );
@@ -221,7 +250,7 @@ addEventListener(
     const { clientX, clientY } = e.touches[0];
     if (dragging || Math.hypot(clientX - touchX, clientY - touchY) <= TAP_SLOP_PX) return;
     dragging = true;
-    if (!highlights.isSelecting()) send({ type: 'touched', drag: true });
+    if (!highlights.isPressing()) send({ type: 'touched', drag: true });
   },
   { passive: true }
 );

@@ -17,8 +17,8 @@ for (const [name, settings] of [
       const made = await app.highlight('absolute Freedom and Wildness');
       expect(made.selector.exact).toBe('absolute Freedom and Wildness');
       await expect(page.locator('mark')).toHaveText('absolute Freedom and Wildness');
-      expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
-      expect(app.last('selection')!.active).toBe(false);
+      expect(app.last('selecting')!.active).toBe(false);
+      await expect(page.locator('.handle-preview')).toHaveCount(0);
 
       await app.open(WALKING, settings, { highlights: [made] });
       await expect(page.locator('mark')).toHaveText('absolute Freedom and Wildness');
@@ -26,8 +26,7 @@ for (const [name, settings] of [
 
     test('a highlight is tapped, noted and removed', async ({ page }) => {
       await app.open(WALKING, settings);
-      const made = await app.highlight('absolute Freedom and Wildness', true);
-      expect(app.last('highlightSaved')!.note).toBe(true);
+      const made = await app.highlight('absolute Freedom and Wildness');
       await app.send({ type: 'setNote', id: made.id, note: 'The whole essay' });
       await expect(page.locator('.note-marker')).toHaveCount(1);
 
@@ -71,41 +70,77 @@ for (const [name, settings] of [
       await page.touchscreen.tap(4, 300);
       await expect.poll(taps).toBe(2);
 
-      // Selected, and let go of by a tap in the margin, which is all that one does.
-      await app.select('Freedom');
-      await expect.poll(() => app.last('selection')?.active).toBe(true);
-      await page.touchscreen.tap(4, 300);
-      await page.waitForTimeout(400);
-      expect(taps()).toBe(2);
-      await page.evaluate(() => getSelection()!.removeAllRanges());
-      await expect.poll(() => app.last('selection')?.active).toBe(false);
-      await page.touchscreen.tap(4, 300);
-      await expect.poll(taps).toBe(3);
-
       await app.open('<p>Short.</p>', settings);
       await page.touchscreen.tap(200, 500);
       await expect.poll(taps).toBe(1);
     });
 
-    test('a selection says what it has grown to, until it is moved', async ({ page }) => {
+    test('a passage just chosen can grow, and come back to what it was', async ({ page }) => {
       await app.open(WALKING, settings);
-      await app.select('Freedom');
-      await expect.poll(() => app.last('selection')?.unit).toBe('word');
-      await app.send({ type: 'growSelection', unit: 'sentence' });
-      await expect.poll(() => app.last('selection')?.unit).toBe('sentence');
-      await page.evaluate(() => getSelection()!.modify('extend', 'forward', 'word'));
-      await expect.poll(() => app.last('selection')?.unit).toBe('word');
-      expect(app.last('selection')!.active).toBe(true);
+      await app.press('absolute Freedom');
+      const made = (await app.next('highlightSaved')).highlight;
+      expect(app.last('highlightTapped')!.id).toBe(made.id);
+      await expect(page.locator('.handle.end')).toBeVisible();
+      const said = () => app.last('highlightAt');
+      await expect.poll(() => said()?.box).toBeTruthy();
+      const { box } = said()!;
+      const mark = (await page.locator('mark').first().boundingBox())!;
+      expect(box!.y).toBeCloseTo(mark.y, 0);
+
+      const exact = () => app.last('highlightSaved')!.highlight.selector.exact;
+      expect(said()!.grow).toBe('sentence');
+      await app.send({ type: 'growHighlight' });
+      expect(exact()).toMatch(/^I wish to speak a word.*member of society\.$/s);
+      await expect.poll(() => said()!.grow).toBe('paragraph');
+      await app.send({ type: 'growHighlight' });
+      expect(exact()).toBe((await page.locator('#content p').first().textContent())!.trim());
+      await expect.poll(() => said()!.grow).toBe('word');
+      await app.send({ type: 'growHighlight' });
+      expect(exact()).toBe('absolute Freedom');
+      expect(new Set(app.all('highlightSaved').map((e) => e.highlight.id))).toEqual(
+        new Set([made.id])
+      );
+
+      // One made before is as it is.
+      await app.send({ type: 'deselect' });
+      app.clear();
+      await page.locator('mark').first().tap();
+      await expect.poll(() => said()?.box).toBeTruthy();
+      expect(said()!.grow).toBeNull();
     });
 
-    test('a drag says so once, and not while text is selected', async () => {
+    test('a touch that is cut short, or on no words, chooses nothing', async ({ page }) => {
+      await app.open(WALKING, settings);
+      await app.press('absolute Freedom', 'touchcancel');
+      expect(app.last('selecting')!.active).toBe(false);
+      await expect(page.locator('mark, .handle-preview')).toHaveCount(0);
+
+      await app.open('<p>Short.</p>', settings);
+      const { x, y } = (await page.locator('#content p').boundingBox())!;
+      await app.touch('touchstart', x + 200, y + 10);
+      await page.waitForTimeout(600);
+      await app.touch('touchend', x + 200, y + 10);
+      expect(app.all('selecting')).toHaveLength(0);
+    });
+
+    test('holding a highlight is a tap on it', async () => {
+      await app.open(WALKING, settings);
+      const made = await app.highlight('Freedom');
+      app.clear();
+      const mark = (await app.page.locator('mark').first().boundingBox())!;
+      await app.touch('touchstart', mark.x + 10, mark.y + 10);
+      expect((await app.next('highlightTapped')).id).toBe(made.id);
+      await app.touch('touchend', mark.x + 10, mark.y + 10);
+      expect(app.all('selecting')).toHaveLength(0);
+    });
+
+    test('a drag says so once, and not while choosing a passage', async () => {
       await app.open(WALKING, settings);
       await app.swipe(-160, 0);
       expect(app.all('touched')).toEqual([{ type: 'touched', drag: true }]);
-      await app.select('Freedom');
-      await expect.poll(() => app.last('selection')?.active).toBe(true);
-      await app.swipe(-160, 0);
-      expect(app.all('touched')).toHaveLength(1);
+      await app.open(WALKING, settings);
+      await app.press('Freedom and');
+      expect(app.all('touched')).toHaveLength(0);
     });
 
     test('dragging a handle moves the end of a highlight, to whole words', async ({ page }) => {
@@ -151,17 +186,6 @@ for (const [name, settings] of [
       await expect(page.locator('mark')).toHaveCount(0);
     });
 
-    test('a selection grows to its sentence, and back from what was selected', async () => {
-      await app.open(WALKING, settings);
-      await app.select('Freedom');
-      await app.next('selection');
-      await app.send({ type: 'growSelection', unit: 'paragraph' });
-      await app.send({ type: 'growSelection', unit: 'sentence' });
-      const selected = await app.page.evaluate(() => getSelection()!.toString());
-      expect(selected).toMatch(/^I wish to speak a word/);
-      expect(selected).toMatch(/member of society\.$/);
-    });
-
     test('keeps the place across type sizes and a reopening', async () => {
       await app.open(WALKING, settings);
       app.clear();
@@ -201,39 +225,65 @@ test('a swipe turns the page; a short, vertical or interrupted one does not', as
   await expect.poll(() => app.last('place')!.page).toBe(1);
 });
 
-test('a selection carries on over a page turn', async ({ page }) => {
+test('a passage carries on over a page turn', async ({ page }) => {
   await app.open(WALKING, PAGES);
-  await app.select('absolute Freedom');
-  await app.next('selection');
-  // Drag the end to the page's right edge and leave it there.
-  await page.evaluate(() => {
-    // The lowest line that reaches the edge (the right side is ragged).
-    for (let y = innerHeight - 40; y > 0; y -= 10) {
-      const range = document.caretRangeFromPoint(innerWidth - 24, y)!;
-      const { startContainer: node, startOffset: end } = range;
-      if (!(node instanceof Text) || !end) continue;
-      const last = document.createRange();
-      last.setStart(node, end - 1);
-      last.setEnd(node, end);
-      if (last.getBoundingClientRect().right < innerWidth - 45) continue;
-      getSelection()!.extend(range.startContainer, range.startOffset);
-      return;
-    }
-  });
+  await app.press('absolute Freedom', null);
+  // Drag to the page's last corner and leave it there.
+  const { width, height } = page.viewportSize()!;
+  await app.touch('touchmove', width - 24, height - 40);
   await expect.poll(() => app.last('place')!.page).toBe(2);
-  await page.waitForTimeout(400);
+  // Once, however long it stays.
+  await page.waitForTimeout(900);
   expect(app.last('place')!.page).toBe(2);
-  await app.send({ type: 'highlightSelection', note: false });
+  await app.touch('touchend', width - 24, height - 40);
   const { highlight } = await app.next('highlightSaved');
   expect(highlight.selector.exact.length).toBeGreaterThan(200);
+  // To the new page's first word, not down to the finger.
+  const first = await app.firstWords();
+  expect(first.startsWith(highlight.selector.exact.split(/\s+/).at(-1)!)).toBe(true);
 });
 
-test('a word selected at the end of a line does not turn the page', async ({ page }) => {
+test('a word held at the end of a line does not turn the page', async ({ page }) => {
   await app.open(WALKING, PAGES);
-  await app.select('merely civil');
-  await app.next('selection');
+  await app.press('civil', null);
   await page.waitForTimeout(800);
   expect(app.last('place')!.page).toBe(1);
+});
+
+test('a passage dragged to the bottom scrolls the text', async ({ page }) => {
+  await app.open(WALKING, SCROLL);
+  await app.press('absolute Freedom', null);
+  await app.touch('touchmove', 200, page.viewportSize()!.height - 10);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  await app.touch('touchend', 200, page.viewportSize()!.height - 10);
+  const { highlight } = await app.next('highlightSaved');
+  expect(highlight.selector.exact.length).toBeGreaterThan(400);
+});
+
+test('text scrolls through the top of the screen, but is read below it', async ({ page }) => {
+  const at = async () => (await page.locator('#content').boundingBox())!.y;
+  await app.open(WALKING, SCROLL, { top: 60 });
+  expect(await at()).toBe(76);
+  await page.evaluate(() => scrollTo(0, 8000));
+  await page.waitForTimeout(400);
+  const { place } = app.last('place')!;
+  await app.open(WALKING, SCROLL, { place, top: 60 });
+  expect(app.last('place')!.place).toEqual(place);
+  await app.open(WALKING, PAGES, { top: 60 });
+  expect(await at()).toBe(72);
+});
+
+test('a link says what it is and where', async ({ page }) => {
+  await app.open('<p>See <a href="https://example.com/a">the  other essay</a>.</p>', SCROLL);
+  await page.locator('#content a').tap();
+  const link = await app.next('linkTapped');
+  const box = (await page.locator('#content a').boundingBox())!;
+  expect(link).toEqual({
+    type: 'linkTapped',
+    url: 'https://example.com/a',
+    text: 'the other essay',
+    box: { x: box.x, y: box.y, width: box.width, height: box.height },
+  });
 });
 
 test('a swipe from the edge of the screen turns the page', async () => {
@@ -474,12 +524,10 @@ test('a footnote is followed in the article, by either kind of address', async (
 
 test('a highlight over several blocks keeps its lines', async ({ page }) => {
   await app.open('<p>First of two.</p><ul><li>An item</li><li>Another</li></ul>', SCROLL);
-  await page.evaluate(() => {
-    const texts = document.querySelectorAll('#content p, #content li');
-    getSelection()!.setBaseAndExtent(texts[0].firstChild!, 0, texts[2].firstChild!, 7);
-  });
-  await expect.poll(() => app.last('selection')?.active).toBe(true);
-  await app.send({ type: 'highlightSelection', note: false });
+  await app.press('First', null);
+  const last = (await page.getByText('Another').boundingBox())!;
+  await app.touch('touchmove', last.x + 10, last.y + 10);
+  await app.touch('touchend', last.x + 10, last.y + 10);
   expect((await app.next('highlightSaved')).highlight.passage).toBe(
     'First of two.\n• An item\n• Another'
   );

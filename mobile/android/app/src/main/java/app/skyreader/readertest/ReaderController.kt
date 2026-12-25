@@ -30,9 +30,11 @@ class ReaderController(private val context: Context, private val library: Librar
         private set
     var pages by mutableStateOf<Int?>(null)
         private set
-    var isSelecting by mutableStateOf(false)
-        private set
     var tappedHighlight by mutableStateOf<ReaderHighlight?>(null)
+        private set
+
+    /** What a highlight just made can become: its sentence, its paragraph, or as it was. */
+    var nextSize by mutableStateOf<String?>(null)
         private set
 
     /** The highlight whose note is being written. */
@@ -45,7 +47,7 @@ class ReaderController(private val context: Context, private val library: Librar
     // The page is ours, from the app's assets; its content policy keeps an article's own
     // scripts from running, so nothing else reaches the interface below.
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
-    private fun makeWebView(): ArticleWebView = ArticleWebView(context) { send(ReaderCommand.highlightSelection(it)) }.apply {
+    private fun makeWebView(): WebView = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
         settings.allowContentAccess = false
@@ -66,7 +68,6 @@ class ReaderController(private val context: Context, private val library: Librar
         // Android ends a web view's process when memory runs short, and the app with it
         // unless it's handled. A new page says it's ready, and the text opens where it was.
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            isSelecting = false
             tappedHighlight = null
             webView = makeWebView()
             view.post { view.destroy() }
@@ -125,7 +126,6 @@ class ReaderController(private val context: Context, private val library: Librar
                 pages = if (event.has("pages")) event.getInt("pages") else null
                 update(reading.copy(place = event.getJSONObject("place")))
             }
-            "selection" -> isSelecting = event.getBoolean("active")
             "highlightSaved" -> {
                 val highlight = ReaderHighlight(event.getJSONObject("highlight"))
                 val known = reading.highlights.any { it.id == highlight.id }
@@ -136,13 +136,15 @@ class ReaderController(private val context: Context, private val library: Librar
                     )
                 )
                 if (known) tappedHighlight = highlight
-                if (event.getBoolean("note")) editing = highlight
             }
             "highlightRemoved" -> forget(event.getString("id"))
             "highlightTapped" -> {
                 val id = if (event.isNull("id")) null else event.getString("id")
                 tappedHighlight = reading.highlights.find { it.id == id }
+                nextSize = null
             }
+            // The bar stays at the bottom here, so where the highlight is doesn't matter.
+            "highlightAt" -> nextSize = if (event.isNull("grow")) null else event.getString("grow")
             "selectionTooLong" -> isSelectionTooLong = true
             "linkTapped" -> runCatching {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(event.getString("url"))))

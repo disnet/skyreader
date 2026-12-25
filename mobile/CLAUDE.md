@@ -27,7 +27,7 @@ To run on an iPhone, pick your team in Xcode, or put `DEVELOPMENT_TEAM = …` in
 The article is a web page inside the app; everything around it is native.
 
 - `reader/`: the page. No framework; plain TypeScript over `../shared/reader/`, which the web app
-  uses too (quote selectors, the paginator, selection steps). `scripts/build.mjs` makes it one
+  uses too (quote selectors, the paginator, growing a passage). `scripts/build.mjs` makes it one
   self-contained HTML file.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
@@ -38,7 +38,7 @@ The article is a web page inside the app; everything around it is native.
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, and search), `SaveAge`,
-  `Sharing` (saving a shared page).
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to).
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
@@ -86,10 +86,14 @@ The article is a web page inside the app; everything around it is native.
   is given the text where it was.
 - **The page must never change shape while someone reads.** A resize lays out a whole book again. On
   the iPhone it's laid out for the whole screen (`PageHost`, by the window's insets) and the bars
-  come and go over it; a strip at the bottom is kept for the one bar that says the page, or offers
-  what a selection or a highlight can have. The keyboard doesn't resize it either.
-- **Reading shows the text and the page number.** A tap on the text (`touched`) shows the rest, and
-  a tap or a turned page puts it away. With VoiceOver or Switch Control on, it's always there.
+  come and go over it. It runs up under the clock, and is told how far (`top`): scrolling text goes
+  through there, and pages keep clear of it. The keyboard doesn't resize it either.
+- **Reading shows the text and a line for how far through**, which only says so. A tap on the text
+  (`touched`) shows the rest, and a tap or a turned page puts it away. The end of the text brings
+  Archive and Collections by itself. With VoiceOver or Switch Control on, it's all always there.
+- **Letting go makes the highlight.** Holding a word and dragging is the page's own doing
+  (`press.ts`), with the system's selection turned off: no handles, no menu. The highlight comes up
+  with its controls, which sit beside it (`highlightAt` says where, whenever it's still).
 - **An article is data.** The page's content policy allows its own script and styles by hash and
   nothing else but pictures, and no link navigates it. `article.ts` cleans it with the web app's
   sanitizer (`shared/reader/sanitize.ts`), so its words and paragraphs are the same in both, then

@@ -189,7 +189,8 @@ extension View {
   func opensSaves(of model: LibraryModel, _ opened: Binding<[Opened]>) -> some View {
     navigationDestination(for: Opened.self) {
       switch $0 {
-      case .save(let rkey): ReaderScreen(rkey: rkey, library: model)
+      case .save(let rkey):
+        ReaderScreen(rkey: rkey, library: model) { opened.wrappedValue.append(.save($0)) }
       case .collection(let id): CollectionScreen(id: id, opened: opened)
       }
     }

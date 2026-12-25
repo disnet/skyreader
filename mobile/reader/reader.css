@@ -10,6 +10,9 @@
   --gold: rgb(245 197 24 / 42%);
   --gold-ink: #9a7700;
   --side: 20px;
+  /* The app says: what the clock and the camera take. */
+  --top: 0px;
+  scroll-padding-top: var(--top);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -41,7 +44,8 @@ body {
 }
 
 #viewport {
-  padding: 16px var(--side) 48px;
+  /* At the end, room for the app's buttons under the last line. */
+  padding: calc(var(--top) + 16px) var(--side) 96px;
 }
 
 #content {
@@ -54,6 +58,7 @@ body {
   overflow-wrap: break-word;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 
 /* Pages. The paginator sets the measured values; `column-fill: auto` is what makes the
@@ -67,7 +72,7 @@ body {
 
 [data-layout='pages'] #viewport {
   position: absolute;
-  inset: 12px var(--side);
+  inset: calc(var(--top) + 12px) var(--side) 12px;
   padding: 0;
   /* Clip, not hidden: a selection dragged to the edge can't scroll it sideways. */
   overflow: clip;
@@ -235,10 +240,6 @@ body {
   width: 100%;
   height: 100%;
   margin: 0;
-}
-
-::selection {
-  background: color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
 /* Grab handles */

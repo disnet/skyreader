@@ -95,6 +95,30 @@ final class SharingTests: XCTestCase {
     XCTAssertEqual(model.unsentCount, 0)
   }
 
+  func testALinkInATextIsSavedOnceWithWhereItIsFrom() async throws {
+    let model = LibraryModel(
+      client: client, store: try LibraryStore(path: nil), shared: (outbox, "did:me"))
+    try await model.load()
+    let source = Save.sample("source", savedAt: "2026-12-01T00:00:00.000Z")
+    let link = URL(string: "https://Example.com/walks/?utm_source=a&p=1#notes")!
+    server.isOffline = true
+    XCTAssertTrue(model.save(link, called: "a history of walks", from: source))
+    XCTAssertTrue(model.save(link, called: "a history of walks", from: source))
+    XCTAssertEqual(outbox.pages(for: "did:me").count, 1)
+    XCTAssertFalse(model.save(URL(string: "mailto:a@b.c")!, called: "", from: source))
+    XCTAssertNil(model.save(of: link))
+
+    server.isOffline = false
+    await model.sync()
+    XCTAssertEqual(server.posted.count, 1)
+    let sent = server.posted[0]
+    XCTAssertEqual(sent["url"]?.string, link.absoluteString)
+    XCTAssertEqual(sent["title"]?.string, "a history of walks")
+    XCTAssertEqual(sent["savedFromUrl"]?.string, source.url)
+    XCTAssertNotNil(model.save(of: URL(string: "https://example.com/walks?p=1")!))
+    XCTAssertNil(model.save(of: URL(string: "https://example.com/walks?p=2")!))
+  }
+
   func testTheServerReadsABlueskyThreadIfItCan() async throws {
     let url = "https://bsky.app/profile/a.b/post/3k"
     let post = page(["url": url, "content": "<p>One</p>"])!

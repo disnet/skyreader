@@ -5,7 +5,7 @@ export type Side = 'start' | 'end';
 type Point = [node: Node, offset: number];
 
 /** The text position under a point. Older WebKit only has `caretRangeFromPoint`. */
-function caretAt(x: number, y: number): Point | null {
+export function caretAt(x: number, y: number): Point | null {
   if (document.caretPositionFromPoint) {
     const position = document.caretPositionFromPoint(x, y);
     return position && [position.offsetNode, position.offset];

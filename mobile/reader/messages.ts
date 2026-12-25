@@ -35,6 +35,14 @@ export interface ReaderSettings {
   fontSize: number;
 }
 
+/** A part of the screen, in the page's own pixels. */
+export interface ReaderBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** App to page. */
 export type ReaderCommand =
   | {
@@ -55,13 +63,18 @@ export type ReaderCommand =
       highlights: ReaderHighlight[];
       place?: ReaderPlace | null;
       settings: ReaderSettings;
+      /**
+       * How much of the top of the page is under something (the clock, the camera). Text
+       * scrolls through it, and nothing starts or stops there.
+       */
+      top?: number;
     }
-  | { type: 'settings'; settings: ReaderSettings }
-  /** Highlight what's selected; `note` when the reader wants to write one on it. */
-  | { type: 'highlightSelection'; note: boolean }
-  | { type: 'growSelection'; unit: SelectionUnit }
+  | { type: 'settings'; settings: ReaderSettings; top?: number }
+  /** Take the highlight just made to its next size, as `highlightAt` said it would be. */
+  | { type: 'growHighlight' }
   | { type: 'setNote'; id: string; note: string }
   | { type: 'removeHighlight'; id: string }
+  /** Let go of the tapped highlight. */
   | { type: 'deselect' }
   /** Jump to a share of the way through, from 0 to 1. */
   | { type: 'goTo'; fraction: number };
@@ -72,14 +85,20 @@ export type ReaderEvent =
   /** The article is on screen, at its place, `ms` after `open` arrived. */
   | { type: 'opened'; ms: number }
   | { type: 'place'; place: ReaderPlace; fraction: number; page?: number; pages?: number }
-  /** Text was selected or let go of, or a selection is another `unit` now. */
-  | { type: 'selection'; active: boolean; unit: SelectionUnit }
-  /** A highlight was made or its bounds were moved. `note`: open the note editor. */
-  | { type: 'highlightSaved'; highlight: ReaderHighlight; note: boolean }
+  /** A finger is choosing a passage, or has let go. What it chose is then a highlight. */
+  | { type: 'selecting'; active: boolean }
+  /** A highlight was made or its bounds were moved. */
+  | { type: 'highlightSaved'; highlight: ReaderHighlight }
   | { type: 'highlightRemoved'; id: string }
-  /** A highlight was tapped, or (null) let go of. */
+  /** A highlight was tapped, or has just been chosen, or (null) was let go of. */
   | { type: 'highlightTapped'; id: string | null }
+  /**
+   * Where the tapped highlight is, for its controls to go beside it. Null while it moves
+   * or is off the screen. `grow`: what a highlight just made can become next, `word` being
+   * what was first chosen.
+   */
+  | { type: 'highlightAt'; box: ReaderBox | null; grow: SelectionUnit | null }
   /** The text was touched, and not for anything on it: a tap, or the start of a drag. */
   | { type: 'touched'; drag: boolean }
   | { type: 'selectionTooLong' }
-  | { type: 'linkTapped'; url: string };
+  | { type: 'linkTapped'; url: string; text: string; box: ReaderBox };

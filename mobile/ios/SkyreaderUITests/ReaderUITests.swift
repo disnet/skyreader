@@ -9,7 +9,8 @@ final class ReaderUITests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     app = XCUIApplication()
-    app.launchArguments = ["--sample-library"]
+    // And the reader's settings as they come, whatever a test before left.
+    app.launchArguments = ["--sample-library", "-reader", "0"]
     app.launch()
   }
 
@@ -31,14 +32,14 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 20))
     row.tap()
     XCTAssertTrue(position.waitForExistence(timeout: 20))
-    let laidOut = NSPredicate(format: "label BEGINSWITH 'Page \(number) of '")
+    let laidOut = NSPredicate(format: "value BEGINSWITH 'Page \(number) of '")
     // WebKit can take most of a minute to start a page here, Safari's own too.
     expectation(for: laidOut, evaluatedWith: position)
     waitForExpectations(timeout: 60)
   }
 
   private var position: XCUIElement {
-    app.descendants(matching: .any).matching(identifier: "bar.position").firstMatch
+    app.descendants(matching: .any).matching(identifier: "position").firstMatch
   }
 
   /// A tap where there's no text, so no highlight either.
@@ -51,27 +52,37 @@ final class ReaderUITests: XCTestCase {
   }
 
   private func waitForPage(_ number: Int) {
-    let turned = NSPredicate(format: "label BEGINSWITH 'Page \(number) of '")
+    let turned = NSPredicate(format: "value BEGINSWITH 'Page \(number) of '")
     expectation(for: turned, evaluatedWith: position)
     waitForExpectations(timeout: 5)
   }
 
   func testHighlightAndWriteANote() {
     open("Walking")
-    at(0.4, 0.45).press(forDuration: 1)
-    XCTAssertTrue(app.buttons["bar.note"].waitForExistence(timeout: 5))
-    snapshot("selecting")
-    app.buttons["bar.note"].tap()
+    // On a line, not between two paragraphs.
+    let passage = at(0.4, 0.5)
+    passage.press(forDuration: 1, thenDragTo: at(0.7, 0.55))
+    // It's a highlight as soon as the finger lifts.
+    let grow = app.buttons["highlight.grow"]
+    XCTAssertTrue(grow.waitForExistence(timeout: 5))
+    XCTAssertEqual(grow.label, "Sentence")
+    snapshot("chosen")
+    grow.tap()
+    expectation(for: NSPredicate(format: "label == 'Paragraph'"), evaluatedWith: grow)
+    waitForExpectations(timeout: 5)
+    snapshot("sentence")
+    app.buttons["highlight.note"].tap()
 
     let note = app.textViews["note"]
     XCTAssertTrue(note.waitForExistence(timeout: 5))
     note.typeText("A thought")
     snapshot("note")
     app.buttons["Save"].tap()
-    XCTAssertTrue(position.waitForExistence(timeout: 5))
-    XCTAssertTrue(position.label.hasPrefix("Page 1 of "))
+    XCTAssertTrue(app.buttons["A thought"].waitForExistence(timeout: 5))
 
     // It's in the library now: closed and opened again, the note is there.
+    tapThePage()
+    XCTAssertTrue(app.buttons["A thought"].waitForNonExistence(timeout: 5))
     tapThePage()
     let back = app.navigationBars.buttons.element(boundBy: 0)
     XCTAssertTrue(back.waitForExistence(timeout: 5))
@@ -81,48 +92,88 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(marker.waitForExistence(timeout: 5))
     marker.tap()
     XCTAssertTrue(app.buttons["A thought"].waitForExistence(timeout: 5))
+    XCTAssertFalse(grow.exists, "only what was just chosen grows")
     snapshot("highlight")
+    app.buttons["highlight.copy"].tap()
+    XCTAssertTrue(app.buttons["A thought"].waitForNonExistence(timeout: 5))
+    marker.tap()
+    XCTAssertTrue(app.buttons["highlight.remove"].waitForExistence(timeout: 5))
+    app.buttons["highlight.remove"].tap()
+    XCTAssertTrue(marker.waitForNonExistence(timeout: 5))
   }
 
-  func testHighlightFromTheBar() {
+  func testALinkOffersToOpenCopyOrSave() {
     open("Walking")
-    // On a line, not between two paragraphs, where a tap finds no highlight.
-    let passage = at(0.4, 0.53)
-    passage.press(forDuration: 1)
-    XCTAssertTrue(app.buttons["bar.highlight"].waitForExistence(timeout: 5))
-    app.buttons["Sentence"].tap()
-    XCTAssertTrue(app.buttons["Paragraph"].waitForExistence(timeout: 5))
-    snapshot("sentence")
-    app.buttons["bar.highlight"].tap()
-    XCTAssertTrue(position.waitForExistence(timeout: 5))
-    // The passage under the finger is a highlight now.
-    passage.tap()
-    XCTAssertTrue(app.buttons["bar.editNote"].waitForExistence(timeout: 5))
+    let link = page.links["taking walks"].firstMatch
+    XCTAssertTrue(link.waitForExistence(timeout: 5))
+    link.tap()
+    let save = app.buttons["Save to Skyreader"]
+    XCTAssertTrue(save.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Copy link"].exists)
+    snapshot("link")
+    save.tap()
+    XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Copy link"].waitForNonExistence(timeout: 5))
+
+    link.tap()
+    XCTAssertTrue(app.buttons["Open link"].waitForExistence(timeout: 5))
+    app.buttons["Open link"].tap()
+    // Safari's own page, over the text.
+    XCTAssertTrue(page.links["taking walks"].firstMatch.waitForNonExistence(timeout: 20))
   }
 
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
     open("Walking")
     let archive = app.buttons["Archive"]
     XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
-    XCTAssertFalse(app.sliders["Position"].exists)
     let frame = page.frame
-    let pages = position.label
+    XCTAssertEqual(frame.minY, 0, "the text goes up past the clock")
 
     tapThePage()
     XCTAssertTrue(archive.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.sliders["Position"].isHittable)
     snapshot("controls")
     XCTAssertEqual(page.frame, frame, "the page is laid out once")
-    XCTAssertEqual(position.label, pages)
 
-    app.sliders["Position"].adjust(toNormalizedSliderPosition: 0.5)
-    XCTAssertTrue(archive.exists, "still choosing")
     at(0.8, 0.5).press(forDuration: 0.01, thenDragTo: at(0.2, 0.5))
     XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
     tapThePage()
     XCTAssertTrue(archive.waitForExistence(timeout: 5))
     tapThePage()
     XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
+  }
+
+  func testFilingInCollections() {
+    open("Walking")
+    tapThePage()
+    let collections = app.buttons["Collections"]
+    XCTAssertTrue(collections.waitForExistence(timeout: 5))
+    collections.tap()
+    let trees = app.buttons["Trees"]
+    XCTAssertTrue(trees.waitForExistence(timeout: 5))
+    trees.tap()
+    XCTAssertTrue(trees.isSelected)
+    app.buttons["New collection"].tap()
+    let name = app.alerts.textFields.firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    name.typeText("Walks")
+    app.alerts.buttons["Create"].tap()
+    XCTAssertTrue(app.buttons["Walks"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Walks"].isSelected)
+    snapshot("collections")
+  }
+
+  func testScrollingGoesUnderTheClock() {
+    open("Walking")
+    tapThePage()
+    app.buttons["Text"].tap()
+    let scrolling = app.buttons["Scrolling"]
+    XCTAssertTrue(scrolling.waitForExistence(timeout: 5))
+    scrolling.tap()
+    // The menu stays for more, and a tap outside it only closes it.
+    at(0.1, 0.8).tap()
+    page.swipeUp()
+    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    snapshot("scrolling")
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {
