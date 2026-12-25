@@ -4,6 +4,8 @@ import SwiftUI
 /// A list of saves, each a card, and what can be done to it.
 struct SaveList<Card: View, Nothing: View>: View {
   let saves: [Save]
+  /// Divided by when each was saved.
+  var showsAges = false
   let open: (Save) -> Void
   @ViewBuilder let card: (Save) -> Card
   /// Shown when there are none, and that isn't because the library hasn't come.
@@ -11,38 +13,53 @@ struct SaveList<Card: View, Nothing: View>: View {
 
   @Environment(LibraryModel.self) private var model
   @Environment(LibraryPrompts.self) private var prompts
+  /// Read so that the ages are worked out again when the reader comes back another day.
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
+    let _ = scenePhase
     List {
       if let problem = model.problem {
         Text(problem).font(.subheadline).foregroundStyle(.secondary)
           .listRowBackground(Color.clear)
       }
-      ForEach(saves) { save in
-        Button {
-          open(save)
-        } label: {
-          card(save).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-        .listRowBackground(CardGround(fraction: save.fractionUnderWay))
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
-        .contextMenu {
-          archiveButton(save)
-          shelveButton(save)
-          if let url = save.webURL { ShareLink(item: url) }
-          Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
+      ForEach(showsAges ? saves.groupedByAge() : [SaveGroup(id: nil, saves: saves)]) { group in
+        Section {
+          ForEach(group.saves) { row($0) }
+        } header: {
+          if let age = group.id {
+            Text(age.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+              .textCase(nil)
+          }
         }
       }
     }
     // With space between them, each row is a card of its own.
     .listStyle(.insetGrouped)
     .listRowSpacing(10)
+    .listSectionSpacing(.compact)
     .contentMargins(.top, 8, for: .scrollContent)
     .overlay { if saves.isEmpty { emptyState } }
     .refreshes(model)
+  }
+
+  private func row(_ save: Save) -> some View {
+    Button {
+      open(save)
+    } label: {
+      card(save).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+    .listRowBackground(CardGround(fraction: save.fractionUnderWay))
+    .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
+    .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
+    .contextMenu {
+      archiveButton(save)
+      shelveButton(save)
+      if let url = save.webURL { ShareLink(item: url) }
+      Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
+    }
   }
 
   @ViewBuilder private var emptyState: some View {

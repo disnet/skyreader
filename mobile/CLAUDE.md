@@ -37,7 +37,7 @@ The article is a web page inside the app; everything around it is native.
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
-  (sites' icons and covers, for the lists), `Lists` (what each list holds, and search),
+  (sites' icons and covers, for the lists), `Lists` (what each list holds, and search), `SaveAge`,
   `Sharing` (saving a shared page).
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a

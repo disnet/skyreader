@@ -35,6 +35,8 @@ final class LibraryUITests: XCTestCase {
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
     XCTAssertTrue(row("How bark heals").exists)
     XCTAssertFalse(row("Salt & light").exists, "archived")
+    XCTAssertTrue(app.staticTexts["Today"].exists)
+    XCTAssertTrue(app.staticTexts["1 month ago"].exists)
     snapshot("queue")
 
     row("Walking").swipeRight()

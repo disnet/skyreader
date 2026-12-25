@@ -99,6 +99,7 @@ private struct QueuePage: View {
     NavigationStack(path: $opened) {
       SaveList(
         saves: showsArchive ? model.library.archive : model.library.inbox,
+        showsAges: !showsArchive,
         open: { opened = [.save($0.rkey)] }
       ) {
         SaveCard(save: $0, saysShelved: true)
