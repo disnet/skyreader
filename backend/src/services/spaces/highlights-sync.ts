@@ -19,9 +19,11 @@
 // Highlights live in D1 as opaque arrays on `highlights` label rows, merged
 // across alias rows by id (newest row wins), so the pass reads the reader's
 // whole set each reconcile hop rather than keeping a cursor into it. A write
-// that changes highlights asks for a pass (requestHighlightsSync), debounced,
-// and a device loading its labels asks for one at most every half hour, which
-// is how changes made elsewhere arrive.
+// that changes highlights asks for a pass (requestHighlightsSync), debounced.
+// A device loading its labels has the space's listing compared with the last
+// scan, at most once a minute, and a pass started when they differ, which is how
+// changes made elsewhere (in Canvas, say) arrive; every half hour it gets a pass
+// regardless.
 //
 // D1 stays what the reader reads from. The space is never awaited by a request.
 
@@ -82,8 +84,11 @@ const LABEL_PAGE = 200;
 
 /** A pass asked for by a write waits this long, so a burst of edits makes one pass. */
 export const WRITE_DEBOUNCE_SECONDS = 120;
-/** How often a device loading its labels may start a pass, to bring in changes made elsewhere. */
+/** How often a device loading its labels starts a pass whether or not the space looks changed. */
 export const PULL_INTERVAL_MS = 30 * 60_000;
+/** How often a device loading its labels may have the space checked for changes made elsewhere. */
+export const CHECK_INTERVAL_MS = 60_000;
+const CHECK_ENDPOINT = 'spaces-highlights-check';
 
 const STALE_RUN_MS = 15 * 60_000;
 const HOP_LEASE_MS = 15 * 60_000;
@@ -251,14 +256,74 @@ export async function nudgeHighlightsSync(env: Env, session: Session): Promise<v
   }
 }
 
-/** A device loading its labels: bring in what changed elsewhere, at most every half hour. */
-export async function maybePullHighlights(env: Env, session: Session): Promise<void> {
+/**
+ * A device loading its labels: bring in what changed elsewhere. A pass rewrites
+ * a state row per record, so between the half-hourly ones the space is only
+ * listed, and a pass started when it isn't as the last one left it.
+ */
+export async function maybePullHighlights(
+  env: Env,
+  session: Pick<Session, 'did' | 'grantedScopes'>,
+  now = Date.now(),
+  injected?: HighlightsSyncDeps
+): Promise<void> {
   if (!sessionMayUseHighlightsSpace(session)) return;
+  const { did } = session;
   try {
-    await requestHighlightsSync(env, session.did, { ifOlderThanMs: PULL_INTERVAL_MS });
+    const { started } = await requestHighlightsSync(env, did, {
+      ifOlderThanMs: PULL_INTERVAL_MS,
+      now,
+    });
+    if (started || !(await claimCheck(env, did, now))) return;
+    if (await spaceChangedSinceLastPass(env, did, injected)) {
+      await requestHighlightsSync(env, did, { now });
+    }
   } catch (error) {
     log.warn('spaces_highlights_pull_failed', serializeError(error));
   }
+}
+
+/** Take this minute's check, if the last pass finished well and no other request has it. */
+async function claimCheck(env: Env, did: string, now: number): Promise<boolean> {
+  const claimed = await env.DB.prepare(
+    `INSERT INTO rate_limits (did, endpoint, window_start, count)
+     SELECT ?, ?, ?, 1 FROM spaces_highlight_runs
+      WHERE user_did = ? AND finished_at IS NOT NULL AND last_error IS NULL
+     ON CONFLICT(did, endpoint, window_start) DO NOTHING`
+  )
+    .bind(did, CHECK_ENDPOINT, Math.floor(now / CHECK_INTERVAL_MS) * CHECK_INTERVAL_MS, did)
+    .run();
+  return claimed.meta.changes > 0;
+}
+
+/**
+ * Whether the space's notes differ from what the last pass left there: one
+ * added, edited or deleted by another app. Sidecars aren't looked at: only
+ * Skyreader edits those, bar the Margin link Canvas adds, which can wait for the
+ * half-hourly pass.
+ */
+async function spaceChangedSinceLastPass(
+  env: Env,
+  did: string,
+  injected?: HighlightsSyncDeps
+): Promise<boolean> {
+  const deps = injected ?? (await liveDeps(env, did));
+  const { space } = await resolveSpace({ did }, deps.client, HIGHLIGHTS_SPACE);
+  if (!space) return false;
+  const { records, truncated } = await deps.client.listAllRecords({
+    space,
+    repo: did,
+    collection: MARGIN_NOTE_COLLECTION,
+  });
+  if (truncated) return false; // more than a check reads: the half-hourly pass has it
+  const seen = await env.DB.prepare(
+    `SELECT rkey, seen_note_cid FROM spaces_highlight_state
+      WHERE user_did = ? AND seen_note_cid IS NOT NULL`
+  )
+    .bind(did)
+    .all<{ rkey: string; seen_note_cid: string }>();
+  const known = new Map(seen.results.map((row) => [row.rkey, row.seen_note_cid]));
+  return records.length !== known.size || records.some((r) => known.get(r.rkey) !== r.cid);
 }
 
 /** Which writes can change highlights: label writes, and the imports that write labels. */
@@ -1088,8 +1153,8 @@ async function reconcileHop(
         item.itemType,
         JSON.stringify({ highlights: [highlight] }),
         generateTid(),
-        Math.floor(now / 1000),
-        Math.floor(now / 1000),
+        deltaTime(),
+        deltaTime(),
         now
       )
       .run();
@@ -1147,6 +1212,15 @@ function importTarget(url: string, saves: SaveRef[]): { itemKey: string; itemTyp
 }
 
 /**
+ * `updated_at` for a row written now, not when the hop began: a hop's fetches can
+ * take a while, and a device that pulled labels meanwhile has its cursor past
+ * the hop's start, so a row stamped with that would never reach it.
+ */
+function deltaTime(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+/**
  * Swap one highlight for its edited copy in every row that holds it. Each row is
  * rewritten only if it hasn't changed since this hop read it (a device's write in
  * between wins, and the next pass sees the edit again).
@@ -1187,7 +1261,7 @@ async function replaceHighlightInD1(
         WHERE user_did = ? AND item_key = ? AND label = 'highlights' AND deleted_at IS NULL
           AND props IS ?`
     )
-      .bind(nextProps, Math.floor(now / 1000), did, itemKey, row.props)
+      .bind(nextProps, deltaTime(), did, itemKey, row.props)
       .run();
     if (updated.meta.changes > 0) {
       changed = true;
