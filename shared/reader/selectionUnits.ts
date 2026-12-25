@@ -18,7 +18,7 @@ export const BLOCK_SELECTORS = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, figu
 // A step's paragraph: those blocks, and the others prose turns up in (a table
 // cell, a caption, a definition, a bare div), so that text outside a <p> grows
 // to its own box rather than to the whole article.
-const STEP_BLOCKS = `${BLOCK_SELECTORS}, figcaption, td, th, dt, dd, div`;
+const STEP_BLOCKS = `${BLOCK_SELECTORS}, figcaption, td, th, dt, dd, aside, div`;
 
 interface TextIndex {
   text: string;

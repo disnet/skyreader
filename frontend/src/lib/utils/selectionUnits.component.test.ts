@@ -185,13 +185,16 @@ describe('expandRange at the edges of a block', () => {
 
   it('grows text outside a <p> to its own box, not the whole article', () => {
     const el = article(
-      '<p>Intro sentence.</p><table><tr><td>Cell one says this.</td><td>Cell two.</td></tr></table><div>Loose div text. More.</div>'
+      '<p>Intro sentence.</p><table><tr><td>Cell one says this.</td><td>Cell two.</td></tr></table><div>Loose div text. More.</div><aside>An aside. Its end.</aside>'
     );
     expect(expandRange(rangeOf(el, 'one'), 'paragraph', el)!.toString()).toBe(
       'Cell one says this.'
     );
     expect(expandRange(rangeOf(el, 'Loose'), 'paragraph', el)!.toString()).toBe(
       'Loose div text. More.'
+    );
+    expect(expandRange(rangeOf(el, 'aside'), 'paragraph', el)!.toString()).toBe(
+      'An aside. Its end.'
     );
   });
 });
