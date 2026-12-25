@@ -333,8 +333,17 @@ async function cleanUpDeletedSaves(
   const kept = new Set((live.results ?? []).map((r) => r.rkey));
   const gone = job.rkeys.filter((r) => !kept.has(r));
 
+  // Nor from one saved again meanwhile, whose file moved with it to a new rkey.
+  const held = await env.DB.prepare(
+    `SELECT r2_key FROM saved_files
+      WHERE user_did = ? AND r2_key IN (SELECT value FROM json_each(?))`
+  )
+    .bind(job.did, JSON.stringify(job.files.map((f) => f.ref.r2Key)))
+    .all<{ r2_key: string }>();
+  const heldKeys = new Set((held.results ?? []).map((r) => r.r2_key));
+
   for (const { rkey, ref } of job.files) {
-    if (kept.has(rkey)) continue;
+    if (kept.has(rkey) || heldKeys.has(ref.r2Key)) continue;
     // Deleting an object that's already gone succeeds, so a retry is safe.
     const store = storeFor(env, ref);
     if (store) await store.delete(ref);

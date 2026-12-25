@@ -124,19 +124,19 @@ function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
 /**
  * Delete a file just kept for a save that then didn't go ahead, unless a
  * saved_files row owns it by now: a save's file always lands in the same place,
- * so a racing request for the same save may have written it there and won.
+ * so a racing request for the same save may have written it there and won. Asked by
+ * the file, not the save: saving a page again can give its row another rkey.
  */
 async function deleteUnlessOwned(
   env: Env,
   store: SavedFileStore,
   did: string,
-  rkey: string,
   file: StoredFileRef
 ): Promise<void> {
   const owned = await env.DB.prepare(
-    'SELECT 1 AS x FROM saved_files WHERE user_did = ? AND rkey = ?'
+    'SELECT 1 AS x FROM saved_files WHERE user_did = ? AND r2_key = ?'
   )
-    .bind(did, rkey)
+    .bind(did, file.r2Key)
     .first()
     .catch(() => null);
   if (!owned) await store.delete(file).catch(() => {});
@@ -342,7 +342,7 @@ async function handleUpload(
   // Refused after all: delete what was kept, unless a racing upload of the same
   // rkey has since saved, in which case the file is now its row's.
   const discard = async (response: Response) => {
-    await deleteUnlessOwned(env, store, session.did, rkey, file);
+    await deleteUnlessOwned(env, store, session.did, file);
     return response;
   };
 
@@ -406,7 +406,7 @@ async function handleUpload(
       parsed = await parseEpubUpload(rangedFile(store, file, size), size);
     }
   } catch (err) {
-    await deleteUnlessOwned(env, store, session.did, rkey, file);
+    await deleteUnlessOwned(env, store, session.did, file);
     throw err;
   }
   if (parsed instanceof Response) return discard(parsed);
@@ -648,7 +648,7 @@ async function storeLinkedOriginal(
   }
   const { size, sha256 } = await checked.done();
   if (stored + size > limits.maxPdfStorageBytes) {
-    await deleteUnlessOwned(env, store, did, save.rkey, file);
+    await deleteUnlessOwned(env, store, did, file);
     return 'storage_full';
   }
 
@@ -703,13 +703,15 @@ async function recordLinkedOriginal(
   if (!inserted.meta.changes) {
     // Deleted while we fetched: don't leave its file behind. (A lost race to
     // another keep leaves the file, which that row now owns.)
-    const owned = await env.DB.prepare(
-      'SELECT 1 AS x FROM saved_files WHERE user_did = ? AND rkey = ?'
+    const { results: rows } = await env.DB.prepare(
+      'SELECT r2_key FROM saved_files WHERE user_did = ? AND (rkey = ? OR r2_key = ?)'
     )
-      .bind(did, save.rkey)
-      .first();
-    if (!owned) await store.delete(file.ref).catch(() => {});
-    return owned ? 'stored' : 'unavailable';
+      .bind(did, save.rkey, file.ref.r2Key)
+      .all<{ r2_key: string }>();
+    if (!rows.some((row) => row.r2_key === file.ref.r2Key)) {
+      await store.delete(file.ref).catch(() => {});
+    }
+    return rows.length > 0 ? 'stored' : 'unavailable';
   }
   return 'stored';
 }

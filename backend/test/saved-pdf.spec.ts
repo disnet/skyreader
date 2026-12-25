@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { GRANULAR_SCOPES } from '../src/config/scopes';
 import { PDF_QUOTA_ENDPOINT, pdfQuotaDay } from '../src/services/pdf-quota';
-import { cleanFilename, savedFileKey, titleFromFilename } from '../src/routes/saved-pdf';
+import {
+  cleanFilename,
+  savedFileKey,
+  storeLinkedOriginalForUrl,
+  titleFromFilename,
+} from '../src/routes/saved-pdf';
 
 // Uploaded PDFs (routes/saved-pdf.ts): Supporter-only, parsed by the extractor
 // Worker (fetch is stubbed), kept in R2, deleted with their save.
@@ -493,6 +498,29 @@ describe('GET /api/saved/<rkey>/file for a PDF saved by link', () => {
     mock.mockClear();
     expect((await call(request(`/api/saved/${LINK_RKEY}/file`))).status).toBe(200);
     expect(mock).not.toHaveBeenCalled();
+  });
+
+  it('keeps a file whose save was given a new rkey while it was fetched again', async () => {
+    await saveLink();
+    const again = 'ddddddddddddd';
+    let fetches = 0;
+    globalThis.fetch = vi.fn(async () => {
+      // The second fetch finishes after the first was kept and its save re-keyed.
+      if (++fetches === 1) {
+        await storeLinkedOriginalForUrl(env, DID, PDF_URL);
+        for (const table of ['saved_articles', 'saved_files']) {
+          await env.DB.prepare(`UPDATE ${table} SET rkey = ? WHERE user_did = ?`)
+            .bind(again, DID)
+            .run();
+        }
+      }
+      return new Response(PDF);
+    }) as unknown as typeof fetch;
+    await storeLinkedOriginalForUrl(env, DID, PDF_URL);
+    expect(fetches).toBe(2);
+    const { status, res } = await call(request(`/api/saved/${again}/file`));
+    expect(status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(PDF);
   });
 
   it('streams it through without keeping it when storage is full', async () => {
