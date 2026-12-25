@@ -37,7 +37,7 @@ import { deleteSubscriptionFromPds } from './subscription-sync';
 import { JOB_DELAY_SECONDS, enqueueAuthorBackfills, enqueueJobs, type Job } from './jobs';
 import { getBackgroundSession } from './oauth';
 import { grantsScopes } from './scope-check';
-import { log } from '../utils/logger';
+import { log, serializeError } from '../utils/logger';
 
 const SUBSCRIPTION_NSID = 'app.skyreader.feed.subscription';
 
@@ -383,9 +383,20 @@ async function listGraph(did: string): Promise<GraphListing | null> {
  * complete, records we know of that are gone are unfollows; then the records we
  * haven't seen are imported. A scan that runs out of imports is marked not done,
  * so the cron picks it up again next minute and carries on from where it got to.
+ *
+ * A listing that throws (a PDS that hangs, or answers with nonsense) is left to
+ * the queue's retries, so a blip doesn't hold up a new follow. On the job's
+ * `lastAttempt` the PDS counts as unreachable instead.
  */
-export async function scanGraphFollows(env: Env, did: string): Promise<void> {
-  const listing = await listGraph(did);
+export async function scanGraphFollows(env: Env, did: string, lastAttempt = false): Promise<void> {
+  let listing: GraphListing | null = null;
+  let failure: unknown;
+  try {
+    listing = await listGraph(did);
+  } catch (error) {
+    if (!lastAttempt) throw error;
+    failure = error;
+  }
   const now = Math.floor(Date.now() / 1000);
   const markScanned = (scannedAt: number | null) =>
     env.DB.prepare(
@@ -398,7 +409,10 @@ export async function scanGraphFollows(env: Env, did: string): Promise<void> {
   if (!listing) {
     // An unreachable PDS or a gone account: tried again in a day, not every
     // half hour, so dead accounts can't crowd out the living.
-    log.warn('atmosphere_graph_scan_unreachable', { did });
+    log.warn('atmosphere_graph_scan_unreachable', {
+      did,
+      ...(failure ? serializeError(failure) : {}),
+    });
     await markScanned(now - GRAPH_RESCAN_INTERVAL_S + UNREACHABLE_RETRY_S);
     return;
   }
