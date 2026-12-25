@@ -22,6 +22,10 @@ private let maxTagLength = 64
 private let maxCollections = 200
 private let maxSavesInCollection = 2000
 
+extension Library {
+  public var hasRoomForCollections: Bool { collections.count < maxCollections }
+}
+
 extension ShelfCollection {
   public var isFull: Bool { saves.count >= maxSavesInCollection }
 }
@@ -188,7 +192,7 @@ extension Library {
     let description = description?.trimmed ?? ""
     guard description.utf16.count <= 1000 else { return false }
     if collections[id] != nil { return true }
-    guard collections.count < maxCollections else { return false }
+    guard hasRoomForCollections else { return false }
     collections[id] = ShelfCollection(
       id: id, name: name, description: description.isEmpty ? nil : description,
       position: (collections.values.map(\.position).max() ?? -1) + 1, pinned: false, saves: [])

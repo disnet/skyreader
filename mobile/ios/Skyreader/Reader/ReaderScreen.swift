@@ -73,7 +73,7 @@ struct ReaderScreen: View {
     case .ready:
       ZStack {
         page
-        if panelSize != .bar {
+        if showsPanel, panelSize != .bar {
           Color.black.opacity(0.12).contentShape(.rect)
             .onTapGesture { closePanel() }
             .ignoresSafeArea()
@@ -124,7 +124,8 @@ struct ReaderScreen: View {
       }
     }
     .overlay(alignment: .bottom) {
-      if showsPanel, !alwaysShowsControls {
+      // Not at the end of the text, where the last lines are left clear.
+      if showsPanel, blursTop {
         EdgeBlur(edge: .bottom).frame(height: layout.bottom + ReaderPanel.barHeight + 40)
           .transition(.opacity)
       }
@@ -179,7 +180,8 @@ struct ReaderScreen: View {
   /// the save.
   private func panel(in screen: CGSize) -> some View {
     VStack(spacing: 10) {
-      if reader.earlierPlace != nil, panelSize == .bar {
+      if reader.earlierPlace != nil, panelSize == .bar, !reader.isSelecting, reader.tappedID == nil
+      {
         Button("Back to where you were") { reader.goToEarlierPlace() }
           .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
           .padding(.horizontal, 18).frame(minHeight: 48)
@@ -193,7 +195,8 @@ struct ReaderScreen: View {
           save: save, library: library, size: $panelSize,
           // Up to the navigation bar's buttons, which are over it all.
           room: screen.height - layout.origin.y - (blursTop ? layout.top + 52 : layout.top + 8),
-          foot: layout.bottom, archive: { archive(save) }, putAway: reader.putControlsAway
+          foot: layout.bottom, isOverKeyboard: screen.height < layout.height - 60,
+          archive: { archive(save) }, putAway: reader.putControlsAway
         )
         .transition(
           reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -381,6 +384,8 @@ struct PageLayout: Equatable {
   var top = 0.0
   /// What's left clear beneath it.
   var bottom = 0.0
+  /// The whole screen's.
+  var height = 0.0
 }
 
 /// The web view, and which swipes on it are the system's.
@@ -451,7 +456,8 @@ private final class PageHost: UIViewController {
     if !isUnderNavigation { insets.bottom += ReaderPanel.barHeight }
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
-    let layout = PageLayout(origin: frame.origin, top: top, bottom: bottom)
+    let layout = PageLayout(
+      origin: frame.origin, top: top, bottom: bottom, height: view.bounds.height)
     guard layout != self.layout else { return }
     self.layout = layout
     Task { onLayout?(layout) }

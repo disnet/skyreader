@@ -7,6 +7,7 @@ struct CollectionPicker: View {
   let library: LibraryModel
   @FocusState.Binding var isSearching: Bool
   @State private var sought = ""
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
   @State private var isNaming = false
   @State private var name = ""
 
@@ -88,17 +89,16 @@ struct CollectionPicker: View {
       .contentShape(.rect)
     }
     .disabled(isFull)
-    .accessibilityElement(children: .ignore)
     .accessibilityLabel(collection.name)
     .accessibilityValue(isFull ? "Full" : collection.pinned ? "Pinned" : "")
-    .accessibilityAddTraits(isIn ? [.isButton, .isSelected] : .isButton)
+    .accessibilityAddTraits(isIn ? .isSelected : [])
     .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
     .contextMenu {
       Button(
         collection.pinned ? "Unpin" : "Pin to top",
         systemImage: collection.pinned ? "pin.slash" : "pin"
       ) {
-        withAnimation {
+        withAnimation(reducesMotion ? nil : .default) {
           library.perform(
             .editCollection(id: collection.id, ["pinned": .bool(!collection.pinned)]))
         }
@@ -110,7 +110,10 @@ struct CollectionPicker: View {
   @ViewBuilder private func newCollection(_ found: [ShelfCollection]) -> some View {
     let isThere = found.contains { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame }
     // A name can be no longer.
-    if !isThere, typed.utf16.count <= 100 {
+    if !library.library.hasRoomForCollections {
+      Text("You have as many collections as Skyreader can hold.")
+        .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
+    } else if !isThere, typed.utf16.count <= 100 {
       Button {
         if typed.isEmpty {
           name = ""

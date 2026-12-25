@@ -38,8 +38,7 @@ struct HighlightControls: View {
       }
       .padding(.horizontal, 4)
     }
-    .fixedSize(horizontal: highlight.note == nil, vertical: true)
-    .frame(maxWidth: highlight.note == nil ? nil : 280, alignment: .leading)
+    .fixedSize(horizontal: false, vertical: true)
     .buttonStyle(.plain)
     // It has to fit beside the words, on the smallest phone.
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)

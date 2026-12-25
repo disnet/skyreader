@@ -58,8 +58,7 @@ final class ReaderController: NSObject {
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
   @ObservationIgnored private var scrolling: NSKeyValueObservation?
-  /// How far down the scrolling went before it turned back up, or how far up.
-  @ObservationIgnored private var turnedAt = 0.0
+  @ObservationIgnored private var turns = ScrollTurns()
   @ObservationIgnored private var html = ""
   @ObservationIgnored private var isPageReady = false
   @ObservationIgnored private var place: Place?
@@ -220,19 +219,27 @@ final class ReaderController: NSObject {
     guard isDrawn else { return }
     let room = room
     guard room > 1 else { return }
-    // Without the bounce past either end.
-    let y = min(max(Double(view.contentOffset.y), 0), room)
-    progress = y / room
+    let y = settle(in: room)
     guard view.isDragging || view.isDecelerating, !isSelecting, tappedID == nil else {
-      turnedAt = y
-      return
+      return turns.rest(at: y)
     }
-    turnedAt = showsControls ? min(turnedAt, y) : max(turnedAt, y)
-    if showsControls ? y - turnedAt > 12 : turnedAt - y > 36 {
-      turnedAt = y
-      showsControls.toggle()
-      showsActions = showsControls || isAtEnd
+    guard let way = turns.move(to: y), way == .up || !isAtEnd else { return }
+    let shows = way == .up
+    if showsControls != shows { showsControls = shows }
+    if showsActions != shows { showsActions = shows }
+  }
+
+  /// Takes in where the scrolling is, and answers it, without the bounce past either end.
+  @discardableResult private func settle(in room: Double) -> Double {
+    let y = min(max(Double(webView.scrollView.contentOffset.y), 0), room)
+    progress = y / room
+    let isAtEnd = y >= room - 1
+    if isAtEnd != self.isAtEnd {
+      self.isAtEnd = isAtEnd
+      // They stay through the first of the way back up, which would bring them again.
+      if isAtEnd { showsActions = true }
     }
+    return y
   }
 
   func putControlsAway() {
@@ -280,11 +287,16 @@ final class ReaderController: NSObject {
       isDrawn = true
     case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
-      // Said a moment after scrolling, so it could be behind.
-      if room <= 1 { progress = fraction }
-      if atEnd != isAtEnd {
-        isAtEnd = atEnd
-        showsActions = atEnd || showsControls
+      let room = room
+      if room > 1 {
+        // The page says it a moment after scrolling, when it could have gone on.
+        turns.rest(at: settle(in: room))
+      } else {
+        progress = fraction
+        if atEnd != isAtEnd {
+          isAtEnd = atEnd
+          showsActions = atEnd || showsControls
+        }
       }
       self.page = page
       self.pages = pages

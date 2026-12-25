@@ -1,5 +1,6 @@
 import SkyreaderKit
 import SwiftUI
+import UIKit
 
 /// What to do with the save, at the bottom of the screen: archive it, or pull this up to file
 /// it in collections. The system's own sheet can't: nothing else opens over one that stays.
@@ -17,9 +18,12 @@ struct ReaderPanel: View {
   let room: Double
   /// What's kept clear at its foot, where the screen's edge and the progress line are.
   let foot: Double
+  let isOverKeyboard: Bool
   let archive: () -> Void
   let putAway: () -> Void
-  @GestureState(resetTransaction: Transaction(animation: .snappy)) private var pulled = 0.0
+  @GestureState(
+    resetTransaction: Transaction(
+      animation: UIAccessibility.isReduceMotionEnabled ? nil : .snappy)) private var pulled = 0.0
   @FocusState private var isSearching: Bool
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -27,10 +31,12 @@ struct ReaderPanel: View {
     let wanted = height(size) - pulled
     let height = min(max(wanted, bar), full)
     VStack(spacing: 0) {
-      header
+      // On a phone on its side, the keyboard leaves room for only so much.
+      if !isOverKeyboard || room > 260 { header } else { Spacer().frame(height: 12) }
       if height > bar + 1 {
         CollectionPicker(rkey: save.rkey, library: library, isSearching: $isSearching)
           .opacity(min(1, (height - bar) / 100))
+          .accessibilityAction(.escape) { go(to: .bar) }
       }
     }
     .padding(.bottom, clear)
@@ -43,13 +49,12 @@ struct ReaderPanel: View {
     .offset(y: max(0, bar - wanted))
     .onChange(of: isSearching) { if isSearching { go(to: .full) } }
     .accessibilityElement(children: .contain)
-    .accessibilityAction(.escape) { go(to: .bar) }
+    .accessibilityAddTraits(size == .bar ? [] : .isModal)
   }
 
   private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 34, style: .continuous) }
 
-  /// With the keyboard up, that's what is beneath it.
-  private var clear: Double { isSearching ? 0 : max(0, foot - Self.margin) }
+  private var clear: Double { isOverKeyboard ? 0 : max(0, foot - Self.margin) }
 
   private var bar: Double { Self.barHeight - Self.margin + clear }
   private var full: Double { max(bar, room - Self.margin) }
@@ -83,8 +88,6 @@ struct ReaderPanel: View {
           }
           .padding(.horizontal, 12).frame(height: 48).contentShape(.rect)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Collections")
         .accessibilityValue(filedIn)
         .accessibilityHint(size == .bar ? "Shows your collections" : "Closes the list")

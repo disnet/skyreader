@@ -153,7 +153,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(collections.waitForExistence(timeout: 5))
     // Pulled up by the button itself, which isn't a tap on it.
     collections.press(forDuration: 0.05, thenDragTo: page)
-    let trees = app.buttons["Trees"]
+    let trees = app.scrollViews.buttons["Trees"]
     XCTAssertTrue(trees.waitForExistence(timeout: 5))
     trees.tap()
     XCTAssertTrue(trees.isSelected)
@@ -165,11 +165,11 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
     snapshot("find-collection")
     app.buttons["new-collection"].tap()
-    XCTAssertTrue(app.buttons["Walks"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Walks"].isSelected)
+    XCTAssertTrue(app.scrollViews.buttons["Walks"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.scrollViews.buttons["Walks"].isSelected)
     search.typeText("\n")
 
-    let deeply = app.buttons["To read deeply"]
+    let deeply = app.scrollViews.buttons["To read deeply"]
     XCTAssertTrue(deeply.waitForExistence(timeout: 5))
     XCTAssertGreaterThan(deeply.frame.minY, trees.frame.minY)
     deeply.press(forDuration: 1)
@@ -184,12 +184,14 @@ final class ReaderUITests: XCTestCase {
     expectation(for: isAbove, evaluatedWith: nil)
     waitForExpectations(timeout: 5)
 
+    let grip = collections.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let foot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99))
     // Pulled down, it's the bar again, and pulled further, it's gone.
-    collections.press(forDuration: 0.05, thenDragTo: position)
+    grip.press(forDuration: 0.05, thenDragTo: foot)
     XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Archive"].exists)
     snapshot("filed")
-    collections.press(forDuration: 0.05, thenDragTo: position)
+    grip.press(forDuration: 0.05, thenDragTo: foot)
     XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
   }
 
