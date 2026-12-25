@@ -232,15 +232,28 @@ describe('importing standard.site follows made elsewhere', () => {
     expect((await subs()).map((s) => s.feed_url)).toEqual([PUB2]);
   });
 
-  it('tries an unreachable PDS again in a day, not every half hour', async () => {
-    vi.mocked(globalThis.fetch).mockImplementation(async () => new Response('', { status: 400 }));
+  it.each([
+    ['answers with an error', () => new Response('', { status: 400 })],
+    [
+      'hangs until the timeout',
+      () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      },
+    ],
+    ['answers with something other than JSON', () => new Response('<html></html>')],
+  ])('tries a PDS that %s again in a day, not every half hour', async (_, answer) => {
+    const network = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      String(input).includes('listRecords') ? answer() : network(input, init)
+    );
     await scanGraphFollows(env, READER);
-    const scan = await env.DB.prepare('SELECT scanned_at FROM atmosphere_graph_scans').first<{
-      scanned_at: number;
-    }>();
+    const scan = await env.DB.prepare(
+      'SELECT scanned_at, queued_at FROM atmosphere_graph_scans'
+    ).first<{ scanned_at: number; queued_at: number | null }>();
     const sixDaysAgo = Math.floor(Date.now() / 1000) - 6 * 24 * 60 * 60;
     expect(scan?.scanned_at).toBeLessThanOrEqual(sixDaysAgo);
     expect(scan?.scanned_at).toBeGreaterThan(sixDaysAgo - 2 * 24 * 60 * 60);
+    expect(scan?.queued_at).toBeNull();
   });
 
   it('does not scan users who never signed up', async () => {

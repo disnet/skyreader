@@ -346,7 +346,10 @@ interface GraphListing {
   exhaustive: boolean;
 }
 
-/** The reader's graph records, read from their PDS. Public, so no session needed. */
+/**
+ * The reader's graph records, read from their PDS, or null when it can't be read.
+ * Public, so no session needed.
+ */
 async function listGraph(did: string): Promise<GraphListing | null> {
   const pdsUrl = await resolvePdsUrl(did);
   if (!pdsUrl) return null;
@@ -359,14 +362,21 @@ async function listGraph(did: string): Promise<GraphListing | null> {
       limit: '100',
     });
     if (cursor) params.set('cursor', cursor);
-    const res = await fetch(`${pdsUrl}/xrpc/com.atproto.repo.listRecords?${params}`, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
+    let data: {
       records?: Array<{ uri?: unknown; value?: { publication?: unknown } }>;
       cursor?: string;
     };
+    try {
+      const res = await fetch(`${pdsUrl}/xrpc/com.atproto.repo.listRecords?${params}`, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return null;
+      data = await res.json();
+    } catch {
+      // A PDS that hangs, refuses the connection or answers with something other
+      // than JSON is as unreachable as one that answers with an error.
+      return null;
+    }
     const pageRecords = data.records ?? [];
     for (const rec of pageRecords) {
       const rkey = typeof rec.uri === 'string' ? rec.uri.split('/').pop() : undefined;
