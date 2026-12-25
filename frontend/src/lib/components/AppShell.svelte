@@ -156,6 +156,18 @@
     void shelfStore.load();
   });
 
+  // Labels and highlights changed elsewhere, on coming back to the tab. FeedPage
+  // does this too (with a full refresh when stale); here it's for the pages
+  // without one, Home and Highlights among them. The gate keeps the two to one pull.
+  $effect(() => {
+    if (!auth.isAuthenticated || appManager.phase !== 'ready') return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void itemLabelsStore.pullDelta(60_000);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  });
+
   // Margin highlight sync, app-wide: a highlight made, edited or deleted on Margin
   // should reach the reader as well, not only once /highlights is opened. Again
   // whenever the tab comes back. The service is interval-gated and shares one

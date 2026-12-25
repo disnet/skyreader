@@ -1,6 +1,9 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  CHECK_INTERVAL_MS,
+  PULL_INTERVAL_MS,
+  maybePullHighlights,
   requestHighlightsSync,
   resumeHighlightsSync,
   restartStaleHighlightsSyncs,
@@ -750,6 +753,119 @@ describe('what asks for a pass', () => {
     expect((await requestHighlightsSync(env, DID, { now: now + 60_000 })).started).toBe(true);
     expect((await highlightsSyncStatus(env, DID))!.lastError).toBeNull();
     expect(sent).toHaveLength(1);
+  });
+
+  describe('a device loading its labels', () => {
+    const reader = { did: DID, grantedScopes: HIGHLIGHTS_SPACE_SCOPE };
+    const canvasNote = (exact: string) => ({
+      $type: NOTE,
+      motivation: 'highlighting',
+      target: { source: 'https://a.test/page', selector: { type: 'TextQuoteSelector', exact } },
+      generator: { name: 'Skyreader Canvas', homepage: 'https://canvas.skyreader.app' },
+      createdAt: '2026-12-25T18:00:00.000Z',
+    });
+    /** On a minute boundary, so each step below is one check window. */
+    const start = 100 * CHECK_INTERVAL_MS;
+
+    beforeEach(async () => {
+      await env.DB.prepare('DELETE FROM rate_limits WHERE did = ?').bind(DID).run();
+    });
+
+    it("brings in another app's highlight without waiting out the half hour", async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      await pass(deps, start);
+      await space.write(NOTE, '3n5j7owzol22i', canvasNote('from canvas'));
+
+      const before = Math.floor(Date.now() / 1000);
+      await maybePullHighlights(env, reader, start + CHECK_INTERVAL_MS, deps);
+      expect(sent).toHaveLength(1);
+      await drain(deps, start + CHECK_INTERVAL_MS);
+
+      expect((await storedHighlights('https://a.test/page'))?.map((h) => h.id)).toEqual([
+        'space:3n5j7owzol22i',
+      ]);
+      // Stamped when written, so a device's label cursor can't already be past it.
+      const row = await env.DB.prepare(
+        `SELECT updated_at FROM item_labels_cache
+          WHERE user_did = ? AND item_key = 'https://a.test/page' AND label = 'highlights'`
+      )
+        .bind(DID)
+        .first<{ updated_at: number }>();
+      expect(row!.updated_at).toBeGreaterThanOrEqual(before);
+    });
+
+    it('starts a pass for a note edited or deleted elsewhere, and none for an unchanged space', async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      await space.write(NOTE, '3n5j7owzol22i', canvasNote('one'));
+      await space.write(NOTE, '3n5j76k3eoc2i', canvasNote('two'));
+      await pass(deps, start);
+
+      await maybePullHighlights(env, reader, start + CHECK_INTERVAL_MS, deps);
+      expect(sent).toHaveLength(0);
+
+      await space.write(NOTE, '3n5j7owzol22i', canvasNote('edited'));
+      await maybePullHighlights(env, reader, start + 2 * CHECK_INTERVAL_MS, deps);
+      expect(sent).toHaveLength(1);
+      await drain(deps, start + 2 * CHECK_INTERVAL_MS);
+
+      space.notes.delete('3n5j76k3eoc2i');
+      await maybePullHighlights(env, reader, start + 4 * CHECK_INTERVAL_MS, deps);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('checks at most once a minute, and not over a pass under way', async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      await pass(deps, start);
+      const listed = space.calls.list;
+      await maybePullHighlights(env, reader, start + CHECK_INTERVAL_MS, deps);
+      await maybePullHighlights(env, reader, start + CHECK_INTERVAL_MS + 1, deps);
+      expect(space.calls.list).toBe(listed + 1);
+
+      await requestHighlightsSync(env, DID, { now: start + 2 * CHECK_INTERVAL_MS });
+      await maybePullHighlights(env, reader, start + 3 * CHECK_INTERVAL_MS, deps);
+      expect(space.calls.list).toBe(listed + 1);
+    });
+
+    it('finishes a pass that imported highlights without waiting out their sidecars', async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      for (let i = 0; i < 9; i++) {
+        await space.write(NOTE, `3n5j7owzol2${'abcdefghi'[i]}i`, canvasNote(`passage ${i}`));
+      }
+      const end = await pass(deps, start);
+      expect(space.metas.size).toBe(9);
+      expect((await highlightsSyncStatus(env, DID))!.finishedAt).not.toBeNull();
+      expect(end - start).toBeLessThan(10_000);
+    });
+
+    it("leaves a space larger than a check reads to the half hour's pass", async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      await pass(deps, start);
+      const listed = space.calls.list;
+      await env.DB.prepare(
+        `INSERT INTO spaces_highlight_state (user_did, rkey, seen_note_cid)
+         SELECT ?, 'k' || value, 'c' FROM json_each(?)`
+      )
+        .bind(DID, JSON.stringify([...Array(2000).keys()]))
+        .run();
+      await maybePullHighlights(env, reader, start + CHECK_INTERVAL_MS, deps);
+      expect(space.calls.list).toBe(listed);
+      expect(sent).toHaveLength(0);
+    });
+
+    it('still starts a pass every half hour, changed or not', async () => {
+      const space = fakeSpace();
+      const deps = { client: space.client, rateLimit: () => null };
+      await pass(deps, start);
+      const listed = space.calls.list;
+      await maybePullHighlights(env, reader, start + PULL_INTERVAL_MS, deps);
+      expect(sent).toHaveLength(1);
+      expect(space.calls.list).toBe(listed);
+    });
   });
 
   it('reads the label off the body without consuming it', async () => {

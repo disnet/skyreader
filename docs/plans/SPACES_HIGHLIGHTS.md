@@ -79,8 +79,11 @@ A pass per reader, as a chain of queued `spaces.highlights` jobs (the chain mech
 
 **When a pass runs.** A write that touches highlights (`POST /api/highlights`, a `/api/labels*` write
 whose body names the `highlights` label, and `/api/saved/import`) asks for one, debounced 2 minutes; a
-write during a pass marks it `dirty`, and it runs again when it ends. `GET /api/labels` asks for one
-at most every 30 minutes, which is how other apps' changes arrive. `GET /api/spaces/highlights`
+write during a pass marks it `dirty`, and it runs again when it ends. `GET /api/labels` is how other
+apps' changes arrive: at most once a minute it has the space's notes listed and compared with what the
+last pass saw, and asks for a pass when they differ (up to 2,000 notes; a larger space waits for the
+next line). The web app pulls labels again 30 and 90 seconds after each pull, to fetch what came in. Every 30 minutes it asks for one regardless, which
+is what picks up a sidecar another app edited. `GET /api/spaces/highlights`
 starts the first pass; `POST` asks for one now. The 15-minute cron restarts chains that stopped.
 
 ## What stays out
