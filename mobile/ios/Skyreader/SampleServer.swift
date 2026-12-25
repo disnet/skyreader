@@ -72,7 +72,16 @@
         "removedSaves": [], "removedCollections": [],
         "collections": [
           {"id": "3kshelfaaaaaa", "name": "Trees", "description": null, "position": 0,
-           "pinned": false, "saves": ["3ksavebbbbbbb"]}
+           "pinned": false, "saves": ["3ksavebbbbbbb"]},
+          {"id": "3kshelfbbbbbb", "name": "Articles I keep thinking about", "description": null,
+           "position": 1, "pinned": false,
+           "saves": ["3ksaveddddddd", "3ksaveeeeeeee", "3ksaveaaaaaaa"]},
+          {"id": "3kshelfcccccc", "name": "Seeds", "description": null, "position": 2,
+           "pinned": true, "saves": ["3ksaveeeeeeee"]},
+          {"id": "3kshelfdddddd", "name": "To read deeply", "description": null, "position": 3,
+           "pinned": false, "saves": ["3ksaveaaaaaaa", "3ksaveddddddd"]},
+          {"id": "3kshelfeeeeee", "name": "Empty", "description": null, "position": 4,
+           "pinned": false, "saves": []}
         ],
         "saves": [
           {"rkey": "3ksaveaaaaaaa", "url": "https://example.com/walking", "title": "Walking",

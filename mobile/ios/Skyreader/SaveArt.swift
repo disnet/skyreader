@@ -31,6 +31,8 @@ struct SiteIcon: View {
 /// A save's picture, or a book's cover. Takes no room when there's none.
 struct Cover: View {
   let save: Save
+  /// Fills the room it's given, rather than having a size and corners of its own.
+  var isPlain = false
   @Environment(LibraryModel.self) private var model
   /// The one that turned out not to be there.
   @State private var missing: String?
@@ -45,8 +47,8 @@ struct Cover: View {
         // With no connection it may still come.
         if model.coverID(of: save) == nil { missing = key }
       }
-      .frame(width: save.kind == .book ? 52 : 76, height: 76)
-      .clipShape(.rect(cornerRadius: save.kind == .book ? 6 : 14))
+      .frame(width: isPlain ? nil : save.kind == .book ? 52 : 76, height: isPlain ? nil : 76)
+      .clipShape(.rect(cornerRadius: isPlain ? 0 : save.kind == .book ? 6 : 14))
       .accessibilityHidden(true)
     }
   }

@@ -16,6 +16,12 @@ extension Library {
     }.map(\.element)
   }
 
+  /// The pinned ones first, as on the web, and each lot in the reader's order.
+  public var shelfCollections: [ShelfCollection] {
+    let ordered = orderedCollections
+    return ordered.filter(\.pinned) + ordered.filter { !$0.pinned }
+  }
+
   /// A collection keeps the order the reader gave it.
   public func saves(in collection: ShelfCollection) -> [Save] {
     collection.saves.compactMap { saves[$0] }

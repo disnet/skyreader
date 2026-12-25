@@ -52,13 +52,27 @@ final class LibraryUITests: XCTestCase {
     snapshot("archive")
 
     app.tabBars.buttons["Shelf"].tap()
+    XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))
+    snapshot("shelf")
+    row("Everything").tap()
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     XCTAssertTrue(row("Walking").exists)
-    snapshot("shelf")
+    snapshot("everything")
+    app.navigationBars.buttons.firstMatch.tap()
 
-    app.buttons["Trees"].tap()
-    XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
-    XCTAssertTrue(row("How bark heals").exists)
+    XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))
+    row("Trees").tap()
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    XCTAssertFalse(row("Walking").exists)
+    row("How bark heals").tap()
+    let page = app.webViews.firstMatch
+    XCTAssertTrue(page.staticTexts.firstMatch.waitForExistence(timeout: 60))
+    page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+      forDuration: 0.01,
+      thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    XCTAssertTrue(
+      app.navigationBars["Trees"].waitForExistence(timeout: 5), "back in the collection")
+    snapshot("collection")
 
     app.tabBars.buttons["Search"].tap()
     app.searchFields.firstMatch.tap()
@@ -77,7 +91,7 @@ final class LibraryUITests: XCTestCase {
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
     snapshot("queue-large-dark")
     app.tabBars.buttons["Shelf"].tap()
-    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    XCTAssertTrue(row("Trees").waitForExistence(timeout: 5))
     snapshot("shelf-large-dark")
     app.tabBars.buttons["Queue"].tap()
     row("Walking").tap()

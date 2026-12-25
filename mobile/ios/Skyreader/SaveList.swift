@@ -2,12 +2,10 @@ import SkyreaderKit
 import SwiftUI
 
 /// A list of saves, each a card, and what can be done to it.
-struct SaveList<Card: View, Header: View, Nothing: View>: View {
+struct SaveList<Card: View, Nothing: View>: View {
   let saves: [Save]
-  /// The save being read.
-  @Binding var opened: [String]
+  let open: (Save) -> Void
   @ViewBuilder let card: (Save) -> Card
-  @ViewBuilder let header: Header
   /// Shown when there are none, and that isn't because the library hasn't come.
   @ViewBuilder let nothing: Nothing
 
@@ -16,14 +14,13 @@ struct SaveList<Card: View, Header: View, Nothing: View>: View {
 
   var body: some View {
     List {
-      header
       if let problem = model.problem {
         Text(problem).font(.subheadline).foregroundStyle(.secondary)
           .listRowBackground(Color.clear)
       }
       ForEach(saves) { save in
         Button {
-          opened = [save.rkey]
+          open(save)
         } label: {
           card(save).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
         }
@@ -44,10 +41,7 @@ struct SaveList<Card: View, Header: View, Nothing: View>: View {
     .listRowSpacing(10)
     .contentMargins(.top, 8, for: .scrollContent)
     .overlay { if saves.isEmpty { emptyState } }
-    .refreshable {
-      await model.sync()
-      Task { await model.fetchForOffline() }
-    }
+    .refreshes(model)
   }
 
   @ViewBuilder private var emptyState: some View {
@@ -84,6 +78,16 @@ struct SaveList<Card: View, Header: View, Nothing: View>: View {
       model.perform(.shelve(save: save.rkey, !save.shelved))
     }
     .tint(.gray)
+  }
+}
+
+extension View {
+  /// Pulled down, it asks for what's new.
+  func refreshes(_ model: LibraryModel) -> some View {
+    refreshable {
+      await model.sync()
+      Task { await model.fetchForOffline() }
+    }
   }
 }
 

@@ -82,19 +82,26 @@ final class LibraryPrompts {
   var loadFailed = false
 }
 
+/// What a tab has gone on to from its first screen.
+enum Opened: Hashable {
+  case save(String)
+  /// One of the Shelf's, or all that's on it.
+  case collection(String?)
+}
+
 private struct QueuePage: View {
   let handle: String
   @Environment(LibraryModel.self) private var model
-  @State private var opened: [String] = []
+  @State private var opened: [Opened] = []
   @State private var showsArchive = false
 
   var body: some View {
     NavigationStack(path: $opened) {
       SaveList(
-        saves: showsArchive ? model.library.archive : model.library.inbox, opened: $opened
+        saves: showsArchive ? model.library.archive : model.library.inbox,
+        open: { opened = [.save($0.rkey)] }
       ) {
         SaveCard(save: $0, saysShelved: true)
-      } header: {
       } nothing: {
         if showsArchive {
           ContentUnavailableView(
@@ -125,83 +132,20 @@ private struct QueuePage: View {
         .accessibilityIdentifier("show")
       }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
-      .opensSaves(of: model)
+      .opensSaves(of: model, $opened)
     }
-  }
-}
-
-private struct ShelfPage: View {
-  let handle: String
-  @Environment(LibraryModel.self) private var model
-  @State private var opened: [String] = []
-  /// One of the Shelf's collections, or all of it.
-  @State private var collectionID: String?
-
-  private var collection: ShelfCollection? {
-    collectionID.flatMap { model.library.collections[$0] }
-  }
-
-  var body: some View {
-    NavigationStack(path: $opened) {
-      SaveList(
-        saves: collection.map(model.library.saves(in:)) ?? model.library.shelf, opened: $opened
-      ) {
-        SaveCard(save: $0, saysArchived: true)
-      } header: {
-        if !model.library.collections.isEmpty { collections }
-      } nothing: {
-        ContentUnavailableView(
-          "Nothing here yet", systemImage: "books.vertical",
-          description: Text("Swipe right on something to keep it on your Shelf."))
-      }
-      .leadingTitle("Shelf") { $0 }
-      .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
-      .opensSaves(of: model)
-    }
-  }
-
-  private var collections: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) {
-        chip("Everything", nil)
-        ForEach(model.library.orderedCollections) { chip($0.name, $0.id) }
-      }
-    }
-    .scrollIndicators(.hidden)
-    .scrollClipDisabled()
-    .listRowInsets(EdgeInsets())
-    .listRowBackground(Color.clear)
-  }
-
-  private func chip(_ name: String, _ id: String?) -> some View {
-    let isChosen = collection?.id == id
-    return Button {
-      collectionID = id
-    } label: {
-      Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
-        .foregroundStyle(isChosen ? Color.accentColor : .primary)
-        .padding(.horizontal, 15).frame(minHeight: 36)
-        .background(
-          isChosen ? Color.accentColor.opacity(0.12) : Color(.tertiarySystemFill), in: .capsule
-        )
-        // As tall as a finger needs.
-        .padding(.vertical, 4).contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(isChosen ? .isSelected : [])
   }
 }
 
 private struct SearchPage: View {
   @Environment(LibraryModel.self) private var model
-  @State private var opened: [String] = []
+  @State private var opened: [Opened] = []
   @State private var text = ""
 
   var body: some View {
     NavigationStack(path: $opened) {
-      SaveList(saves: model.library.search(text), opened: $opened) {
+      SaveList(saves: model.library.search(text), open: { opened = [.save($0.rkey)] }) {
         SaveCard(save: $0, saysArchived: true, saysShelved: true)
-      } header: {
       } nothing: {
         if text.allSatisfy(\.isWhitespace) {
           ContentUnavailableView(
@@ -213,12 +157,12 @@ private struct SearchPage: View {
       }
       .leadingTitle("Search") { $0 }
       .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
-      .opensSaves(of: model)
+      .opensSaves(of: model, $opened)
     }
   }
 }
 
-private struct AccountMenu: View {
+struct AccountMenu: View {
   let handle: String
   @Environment(LibraryPrompts.self) private var prompts
 
@@ -241,12 +185,17 @@ private var menuInset: CGFloat {
 }
 
 extension View {
-  fileprivate func opensSaves(of model: LibraryModel) -> some View {
-    navigationDestination(for: String.self) { ReaderScreen(rkey: $0, library: model) }
+  func opensSaves(of model: LibraryModel, _ opened: Binding<[Opened]>) -> some View {
+    navigationDestination(for: Opened.self) {
+      switch $0 {
+      case .save(let rkey): ReaderScreen(rkey: rkey, library: model)
+      case .collection(let id): CollectionScreen(id: id, opened: opened)
+      }
+    }
   }
 
   /// A large title in the bar itself, beside the account, where it can be a menu.
-  fileprivate func leadingTitle(
+  func leadingTitle(
     _ title: String, @ViewBuilder _ shown: @escaping (LargeTitle) -> some View
   ) -> some View {
     navigationTitle(title)
@@ -282,7 +231,7 @@ extension View {
   }
 }
 
-private struct LargeTitle: View {
+struct LargeTitle: View {
   let text: String
 
   var body: some View {

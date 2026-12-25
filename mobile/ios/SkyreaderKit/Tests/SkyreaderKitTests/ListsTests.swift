@@ -14,6 +14,15 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(save.plainDescription, "On the \"sea\", and lamps")
   }
 
+  func testPinnedCollectionsComeFirst() {
+    var library = Library()
+    for (position, id) in ["a", "b", "c"].enumerated() {
+      library.collections[id] = ShelfCollection(
+        id: id, name: id, position: Double(position), pinned: id == "c", saves: [])
+    }
+    XCTAssertEqual(library.shelfCollections.map(\.id), ["c", "a", "b"])
+  }
+
   func testMinutesLeft() {
     var save = Save.sample("a")
     XCTAssertNil(save.minutesLeft)
