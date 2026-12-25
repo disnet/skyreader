@@ -726,6 +726,36 @@ describe('savesStore.saveArticle body choice', () => {
     );
   });
 
+  // A library kept in Semble or Margin files a page saved again under the save it had.
+  it.each(['link', 'feed', 'document'])(
+    'shows one save when the server answers a %s save with an earlier one',
+    async (kind) => {
+      const page = { title: 'P', content: words(900), wordCount: 900, domain: 'x.com' };
+      const saveDoc = (url: string, recordUri: string) =>
+        savesStore.saveDocument({ url, recordUri, content: '<p>x</p>' });
+      const first = await saveDoc(`https://news.example/${kind}`, `at://doc/${kind}/1`);
+      api.saveFromUrl.mockImplementationOnce(async (url: string) => ({
+        uri: 'at://card/1',
+        rkey: first.rkey,
+        url,
+      }));
+      extractArticle.mockResolvedValueOnce(page);
+      const url = `https://news.example/${kind}?utm_source=x`;
+      const again =
+        kind === 'link'
+          ? await savesStore.saveFromUrl(url)
+          : kind === 'feed'
+            ? await savesStore.saveArticle({ url, guid: 'again', subscriptionId: 7 })
+            : await saveDoc(url, 'at://doc/again/1');
+      expect(again.rkey).toBe(first.rkey);
+      const shown = savesStore.articles.filter((a) => a.url.includes(`news.example/${kind}`));
+      expect(shown.map((a) => a.rkey)).toEqual([first.rkey]);
+      expect(shown[0].uri).toBe('at://card/1');
+      expect([...savedRows.keys()]).toEqual([first.rkey]);
+      extractArticle.mockReset();
+    }
+  );
+
   it('still upgrades an excerpt to the extracted full text', async () => {
     articleRows.push({ guid: 'post-1', subscriptionId: 7, content: words(30) });
     const extracted = words(900);

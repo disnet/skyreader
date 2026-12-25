@@ -188,11 +188,13 @@ export async function handleXrpcSave(
   // AT-intent path we save immediately and fill the body in the background rather than
   // blocking the caller. Keyed by (did, rkey): the rkey we generated, the did from the
   // acting session (the response uri can be a foreign collection item on the backed
-  // path, so it isn't a reliable did source). Only on a successful save.
+  // path, so it isn't a reliable did source). Only on a successful save. A page the
+  // reader had already keeps its own rkey, which the answer then names.
   if (res.ok) {
+    const saved = (await res.clone().json()) as { rkey?: string };
     const session = await getSessionFromRequest(built.req, env);
     if (session) {
-      ctx.waitUntil(extractAndStoreSavedContent(env, session.did, rkey, subject));
+      ctx.waitUntil(extractAndStoreSavedContent(env, session.did, saved.rkey ?? rkey, subject));
     }
   }
 
