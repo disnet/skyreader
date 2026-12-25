@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
-  import { expandRange } from '$lib/utils/selectionUnits';
+  import { createEndDrag, type EndDrag, type Side } from '$lib/utils/endDrag';
 
   /**
    * Grab handles on the highlight the reader has tapped: a knob at each end of
@@ -31,7 +31,6 @@
 
   let { highlightId, contentEl, onAdjust }: Props = $props();
 
-  type Side = 'start' | 'end';
   /** A handle's vertical bar: the line box edge the boundary sits on. */
   interface Band {
     x: number;
@@ -52,9 +51,7 @@
   let previewBoxes = $state<Box[]>([]);
   let adjusting = $state<Side | null>(null);
 
-  // The end that stays put for the duration of the gesture.
-  let pivot: { node: Node; offset: number } | null = null;
-  let previewRange: Range | null = null;
+  let drag: EndDrag | null = null;
   // Where the finger sat relative to the boundary when it grabbed the knob, so
   // the boundary tracks the same spot under the finger instead of jumping to it.
   let grabDx = 0;
@@ -92,8 +89,8 @@
   /** Line boxes of what the handles currently bracket: the drag, or the marks. */
   function bracketedRects(): DOMRect[] {
     const rects: DOMRect[] = [];
-    const source = previewRange
-      ? previewRange.getClientRects()
+    const source = drag
+      ? drag.range.getClientRects()
       : marks().flatMap((mark) => Array.from(mark.getClientRects()));
     for (const rect of source) if (rect.width > 0 || rect.height > 0) rects.push(rect);
     return rects;
@@ -165,99 +162,6 @@
     frame = requestAnimationFrame(tick);
   }
 
-  // --- Text positions ---
-
-  function textNodes(root: HTMLElement): Text[] {
-    const nodes: Text[] = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) =>
-        node.textContent?.length ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
-    });
-    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-    return nodes;
-  }
-
-  /** The highlight's current bounds, read back off the marks on the page. */
-  function markRange(): Range | null {
-    const list = marks();
-    if (!list.length) return null;
-    const first = textNodes(list[0])[0];
-    const tail = textNodes(list[list.length - 1]);
-    const last = tail[tail.length - 1];
-    if (!first || !last) return null;
-    const range = document.createRange();
-    range.setStart(first, 0);
-    range.setEnd(last, last.length);
-    return range;
-  }
-
-  function pointFromClient(x: number, y: number): { node: Node; offset: number } | null {
-    const doc = document as Document & {
-      caretPositionFromPoint?: (
-        x: number,
-        y: number
-      ) => { offsetNode: Node; offset: number } | null;
-      caretRangeFromPoint?: (x: number, y: number) => Range | null;
-    };
-    const position = doc.caretPositionFromPoint?.(x, y);
-    if (position) return { node: position.offsetNode, offset: position.offset };
-    const range = doc.caretRangeFromPoint?.(x, y);
-    return range ? { node: range.startContainer, offset: range.startOffset } : null;
-  }
-
-  /** Move a boundary one character along the article's text. */
-  function stepPoint(
-    point: { node: Node; offset: number },
-    delta: number
-  ): { node: Node; offset: number } | null {
-    const container = contentEl();
-    if (!container || point.node.nodeType !== Node.TEXT_NODE) return null;
-    const nodes = textNodes(container);
-    let index = nodes.indexOf(point.node as Text);
-    if (index < 0) return null;
-    let offset = point.offset + delta;
-    while (offset < 0) {
-      index -= 1;
-      if (index < 0) return null;
-      offset += nodes[index].length;
-    }
-    while (offset > nodes[index].length) {
-      offset -= nodes[index].length;
-      index += 1;
-      if (index >= nodes.length) return null;
-    }
-    return { node: nodes[index], offset };
-  }
-
-  /**
-   * The range from the untouched end to `point`, or null when the point isn't a
-   * usable boundary — outside the article, or past the end it's pivoting on
-   * (dragging the start handle beyond the end would invert the highlight).
-   */
-  function rangeTo(side: Side, point: { node: Node; offset: number } | null): Range | null {
-    const container = contentEl();
-    if (!point || !pivot || !container) return null;
-    if (point.node.nodeType !== Node.TEXT_NODE || !container.contains(point.node)) return null;
-    const probe = document.createRange();
-    try {
-      probe.setStart(pivot.node, pivot.offset);
-      probe.collapse(true);
-      const relation = probe.comparePoint(point.node, point.offset);
-      if (side === 'start' ? relation !== -1 : relation !== 1) return null;
-    } catch {
-      return null;
-    }
-    const range = document.createRange();
-    if (side === 'start') {
-      range.setStart(point.node, point.offset);
-      range.setEnd(pivot.node, pivot.offset);
-    } else {
-      range.setStart(pivot.node, pivot.offset);
-      range.setEnd(point.node, point.offset);
-    }
-    return range.toString().trim().length ? range : null;
-  }
-
   // --- Adjusting ---
 
   function dimMarks() {
@@ -273,20 +177,16 @@
     dimmed = [];
   }
 
-  /** Begin an adjustment of `side`, pivoting on the opposite boundary. */
-  function begin(side: Side): Range | null {
-    const base = previewRange ?? markRange();
-    if (!base) return null;
-    if (!adjusting) {
-      pivot =
-        side === 'start'
-          ? { node: base.endContainer, offset: base.endOffset }
-          : { node: base.startContainer, offset: base.startOffset };
-      previewRange = base;
+  /** Take hold of one end, unless one is held already. */
+  function begin(side: Side): EndDrag | null {
+    const container = contentEl();
+    if (!drag && container) {
+      drag = createEndDrag(marks(), side, container);
+      if (!drag) return null;
       adjusting = side;
       dimMarks();
     }
-    return base;
+    return drag;
   }
 
   function handlePointerDown(e: PointerEvent, side: Side) {
@@ -313,42 +213,18 @@
   }
 
   function handlePointerMove(e: PointerEvent) {
-    if (!adjusting) return;
+    if (!drag) return;
     e.preventDefault();
-    const next = rangeTo(adjusting, pointFromClient(e.clientX - grabDx, e.clientY - grabDy));
-    if (next) previewRange = snapToWord(adjusting, next);
-  }
-
-  /**
-   * A dragged end lands on a word boundary, as a fresh selection's do: a
-   * fingertip can't hit between two letters, and a highlight that keeps half a
-   * word is never what was meant. Only the dragged end moves; the arrow keys
-   * still step a character at a time for the rare passage that needs it.
-   */
-  function snapToWord(side: Side, range: Range): Range {
-    const container = contentEl();
-    const snapped = container ? expandRange(range, 'word', container) : null;
-    if (!snapped) return range;
-    const point =
-      side === 'start'
-        ? { node: snapped.startContainer, offset: snapped.startOffset }
-        : { node: snapped.endContainer, offset: snapped.endOffset };
-    return rangeTo(side, point) ?? range;
+    drag.moveTo(e.clientX - grabDx, e.clientY - grabDy);
   }
 
   function handleKeydown(e: KeyboardEvent, side: Side) {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const base = begin(side);
-      if (!base) return;
+      const held = begin(side);
+      if (!held) return;
       e.preventDefault();
       e.stopPropagation();
-      const edge =
-        side === 'start'
-          ? { node: base.startContainer, offset: base.startOffset }
-          : { node: base.endContainer, offset: base.endOffset };
-      const stepped = stepPoint(edge, e.key === 'ArrowLeft' ? -1 : 1);
-      const next = rangeTo(side, stepped);
-      if (next) previewRange = next;
+      held.step(e.key === 'ArrowLeft' ? -1 : 1);
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -372,8 +248,7 @@
 
   function stop() {
     adjusting = null;
-    pivot = null;
-    previewRange = null;
+    drag = null;
     viaPointer = false;
     restoreMarks();
     previewBoxes = [];
@@ -384,12 +259,11 @@
   }
 
   function commit() {
-    const adjusted = previewRange;
-    const wasAdjusting = adjusting !== null;
+    const adjusted = drag?.range;
     stop();
     // Hand back the marks before the new bounds land, so the article is never
     // showing a dimmed highlight and a fresh one at the same time.
-    if (wasAdjusting && adjusted) onAdjust(adjusted);
+    if (adjusted) onAdjust(adjusted);
   }
 
   function cancel() {

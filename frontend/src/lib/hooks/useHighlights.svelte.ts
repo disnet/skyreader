@@ -24,10 +24,17 @@ import {
   updateHighlightNoteOnMargin,
 } from '$lib/services/marginHighlights';
 import type { ItemLabelType, Highlight, TextQuoteSelector } from '$lib/types';
-import { wrapTextRange } from '$lib/utils/wrapTextRange';
+import {
+  NOTE_MARKER_SVG,
+  highlightOfBlock,
+  markAll,
+  newHighlightId,
+  unmark,
+} from '$lib/utils/highlightMarks';
+import { createSelectionSteps, rangesEqual, showSelection } from '$lib/utils/selectionSteps';
 import { offerToWorkspace } from '$lib/workspace/bridge.svelte';
 import type { WorkspaceItem } from '$lib/workspace/protocol';
-import { notePlacedSelection, visibleClientRect } from '$lib/utils/paginatedSelection';
+import { visibleClientRect } from '$lib/utils/paginatedSelection';
 import { MARGINALIA_ATTR } from '$lib/utils/textSelector';
 import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
 import { GLOSS_MARKER_SVG, inkVariant } from '$lib/utils/marginaliaInk';
@@ -48,14 +55,6 @@ const TAP_SLOP_PX = 10;
 // far short of any interval a person could produce between letting go of the
 // screen and double-clicking a mouse.
 const EMULATED_MOUSE_MS = 700;
-
-// The inline note marker appended after a highlight that carries a note. A small
-// comment glyph (Lucide message-circle), tinted into the highlight gold so it
-// reads as part of the highlight rather than new chrome. Injected as raw DOM
-// (the marks themselves are too), so the icon is inlined rather than rendered
-// via the Icon component. Styled in SavedReader's `.highlight-note-marker`.
-const NOTE_MARKER_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>';
 
 /**
  * How a host lays out notes.
@@ -78,10 +77,6 @@ function canHover(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover)').matches;
 }
 
-function generateId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).substring(2, 8);
-}
-
 /**
  * A new highlight carries its article's title and URL: the label is all the
  * search index sees of an item that was only highlighted — never saved, from a
@@ -97,7 +92,7 @@ function makeHighlight(
   const url = source.url && /^https?:\/\//i.test(source.url) ? source.url : undefined;
   const title = source.title?.trim();
   return {
-    id: generateId(),
+    id: newHighlightId(),
     selector,
     createdAt: Date.now(),
     ...(trimmed ? { note: trimmed } : {}),
@@ -174,13 +169,8 @@ export function useHighlights(params: HighlightParams) {
   } | null>(null);
 
   // --- Selection steps ---
-  // The selection the reader made (snapped to whole words), which every step is
-  // taken from; the unit it is currently grown to; and the range we last put on
-  // the page, so `selectionchange` can tell our own step from the reader
-  // dragging a handle (which starts over from their new selection).
-  let stepOrigin: Range | null = null;
   let stepUnit = $state<SelectionUnit>('word');
-  let stepApplied: Range | null = null;
+  const steps = createSelectionSteps((unit) => (stepUnit = unit));
   // A touch selection in the article is live: the host shows the selection bar.
   let touchSelectionLive = $state(false);
   // A finger is down on the touch selection bar. A selection that collapses
@@ -298,28 +288,25 @@ export function useHighlights(params: HighlightParams) {
     const highlights = itemLabelsStore.getHighlights(params.itemKey());
     const earlier = params.earlier?.() ?? new Set<string>();
     const hideEarlier = params.hideEarlier?.() ?? false;
-    for (const highlight of highlights) {
+    markAll(highlights, el, (highlight, marks) => {
       const isEarlier = earlier.has(highlight.id);
       const hidden = isEarlier && hideEarlier;
-      const range = findTextInDOM(highlight.selector, el);
-      if (!range) continue;
-      const before = appliedMarks.length;
-      wrapRange(range, highlight.id);
+      appliedMarks.push(...marks);
       // Hidden still gets its marks, inkless (app.css), so a tap on the passage
       // finds this highlight rather than making a second one.
       if (isEarlier) {
-        for (const mark of appliedMarks.slice(before)) {
+        for (const mark of marks) {
           mark.dataset.reading = hidden ? 'hidden' : 'earlier';
         }
       }
-      if (mode !== 'legacy') inkMarks(appliedMarks.slice(before), highlight.id);
+      if (mode !== 'legacy') inkMarks(marks, highlight.id);
       // A note gets an inline marker after the highlight's final mark — except
       // in the margin layout, where the note itself is on the page.
       if (highlight.note && mode !== 'margin' && !hidden) {
-        const lastMark = appliedMarks[appliedMarks.length - 1];
-        if (lastMark && appliedMarks.length > before) insertNoteMarker(lastMark, highlight.id);
+        const lastMark = marks.at(-1);
+        if (lastMark) insertNoteMarker(lastMark, highlight.id);
       }
-    }
+    });
     freshId = null;
     paintActive();
     marksVersion++;
@@ -378,55 +365,12 @@ export function useHighlights(params: HighlightParams) {
     appliedNoteMarkers.push(marker);
   }
 
-  function wrapRange(range: Range, highlightId: string) {
-    // For ranges within a single text node, use surroundContents
-    if (
-      range.startContainer === range.endContainer &&
-      range.startContainer.nodeType === Node.TEXT_NODE
-    ) {
-      const mark = document.createElement('mark');
-      mark.className = 'highlight';
-      mark.dataset.highlightId = highlightId;
-      try {
-        range.surroundContents(mark);
-        appliedMarks.push(mark);
-      } catch {
-        // surroundContents can fail if range crosses element boundaries
-        wrapRangeMultiNode(range, highlightId);
-      }
-      return;
-    }
-
-    wrapRangeMultiNode(range, highlightId);
-  }
-
-  function wrapRangeMultiNode(range: Range, highlightId: string) {
-    const container = params.contentEl();
-    if (!container) return;
-    appliedMarks.push(
-      ...wrapTextRange(range, container, () => {
-        const mark = document.createElement('mark');
-        mark.className = 'highlight';
-        mark.dataset.highlightId = highlightId;
-        return mark;
-      })
-    );
-  }
-
   function clearMarks() {
     // Remove note markers first so the subsequent `normalize()` can merge the
     // text nodes the markers were sitting between.
     for (const marker of appliedNoteMarkers) marker.remove();
     appliedNoteMarkers = [];
-    for (const mark of appliedMarks) {
-      const parent = mark.parentNode;
-      if (!parent) continue;
-      while (mark.firstChild) {
-        parent.insertBefore(mark.firstChild, mark);
-      }
-      parent.removeChild(mark);
-      parent.normalize();
-    }
+    unmark(appliedMarks);
     appliedMarks = [];
   }
 
@@ -450,10 +394,16 @@ export function useHighlights(params: HighlightParams) {
     const container = params.contentEl();
     if (!container || !container.contains(blockEl)) return false;
 
-    // Check if this paragraph already has a highlight
-    const highlights = itemLabelsStore.getHighlights(params.itemKey());
-    const paragraphText = articleText(blockEl);
-    const existingHighlight = highlights.find((h) => h.selector.exact === paragraphText);
+    return toggleBlock(blockEl, container);
+  }
+
+  /** Highlight a whole paragraph, or take its highlight off. */
+  function toggleBlock(blockEl: HTMLElement, container: HTMLElement): 'toggled' | 'too-long' {
+    const existingHighlight = highlightOfBlock(
+      blockEl,
+      container,
+      itemLabelsStore.getHighlights(params.itemKey())
+    );
 
     if (existingHighlight) {
       // Toggle off: remove the highlight, and the toolbar and handles the
@@ -468,7 +418,7 @@ export function useHighlights(params: HighlightParams) {
     }
 
     // Create a highlight for the whole paragraph
-    if (exceedsSelectorLimit(paragraphText)) {
+    if (exceedsSelectorLimit(articleText(blockEl))) {
       reportTooLong();
       return 'too-long';
     }
@@ -591,8 +541,7 @@ export function useHighlights(params: HighlightParams) {
       // itself took, clicked with the mouse, is not a replacement.)
       if (touchSelectionLive) {
         const current = window.getSelection();
-        const ours =
-          !!stepApplied && !!current?.rangeCount && rangesEqual(current.getRangeAt(0), stepApplied);
+        const ours = !!current?.rangeCount && steps.isStep(current.getRangeAt(0));
         if (!ours) {
           touchSelectionLive = false;
           pendingTouchSelector = null;
@@ -609,11 +558,7 @@ export function useHighlights(params: HighlightParams) {
       if (container && container.contains(range.commonAncestorContainer)) {
         // The bar's steps start from what the reader selected; a selection we
         // put there ourselves (a step) keeps the origin it was taken from.
-        if (!stepApplied || !rangesEqual(range, stepApplied)) {
-          stepOrigin = range.cloneRange();
-          stepUnit = 'word';
-          stepApplied = null;
-        }
+        steps.follow(range);
         touchSelectionLive = true;
         const selectedText = range.toString().trim();
         if (selectedText.length >= 3) {
@@ -647,8 +592,7 @@ export function useHighlights(params: HighlightParams) {
       return;
     }
     touchSelectionLive = false;
-    stepOrigin = null;
-    stepApplied = null;
+    steps.clear();
 
     // Selection collapsed: realize the pending highlight, if any.
     if (!pendingTouchSelector) {
@@ -681,40 +625,18 @@ export function useHighlights(params: HighlightParams) {
     return !!container && container.contains(selection.getRangeAt(0).commonAncestorContainer);
   }
 
-  function rangesEqual(a: Range, b: Range): boolean {
-    return (
-      a.startContainer === b.startContainer &&
-      a.startOffset === b.startOffset &&
-      a.endContainer === b.endContainer &&
-      a.endOffset === b.endOffset
-    );
-  }
-
-  /** Put `range` on the page as the live selection. */
-  function showSelection(range: Range) {
-    const selection = window.getSelection();
-    if (!selection) return;
-    selection.removeAllRanges();
-    selection.addRange(range);
-    notePlacedSelection(selection);
-  }
-
   /**
    * Grow the live selection to `unit` around what the reader selected (or back
    * down to it): the toolbar's and the touch bar's Words · Sentence · Paragraph.
    */
   function setSelectionUnit(unit: SelectionUnit) {
     const container = params.contentEl();
-    if (!container || !stepOrigin) return;
-    const range = expandRange(stepOrigin, unit, container);
+    const range = container && steps.grow(unit, container);
     if (!range) return;
-    if (exceedsSelectorLimit(range.toString())) {
+    if (range === 'too-long') {
       reportTooLong();
       return;
     }
-    stepUnit = unit;
-    stepApplied = range.cloneRange();
-    showSelection(range);
     const selector = createSelector(range, container);
     if (popoverState?.mode === 'create' && popoverState.steppable) {
       const rect = selectionAnchorRect(range);
@@ -769,8 +691,7 @@ export function useHighlights(params: HighlightParams) {
     }
     pendingTouchSelector = null;
     touchSelectionLive = false;
-    stepOrigin = null;
-    stepApplied = null;
+    steps.clear();
     window.getSelection()?.removeAllRanges();
     if (!selector) {
       if (touchSelectionTooLong) {
@@ -885,8 +806,8 @@ export function useHighlights(params: HighlightParams) {
       const rect = selectionAnchorRect(snapped);
       if (!rect) return;
 
-      stepOrigin = snapped.cloneRange();
-      stepUnit = 'word';
+      steps.clear();
+      steps.follow(snapped);
       popoverState = {
         mode: 'create',
         anchorRect: rect,
@@ -1001,8 +922,7 @@ export function useHighlights(params: HighlightParams) {
     );
     itemLabelsStore.addHighlight(params.itemKey(), params.itemType(), highlight);
     pendingTouchSelector = null;
-    stepOrigin = null;
-    stepApplied = null;
+    steps.clear();
     window.getSelection()?.removeAllRanges();
     popoverState = null;
     freshId = highlight.id;
@@ -1583,25 +1503,7 @@ export function useHighlights(params: HighlightParams) {
 
     const paragraphs = Array.from(container.querySelectorAll(BLOCK_SELECTORS)) as HTMLElement[];
     const para = paragraphs.filter((el) => articleText(el).trim().length >= 20)[paragraphIndex];
-    if (!para) return;
-
-    const highlights = itemLabelsStore.getHighlights(params.itemKey());
-    const paragraphText = articleText(para);
-    const existingHighlight = highlights.find((h) => h.selector.exact === paragraphText);
-
-    if (existingHighlight) {
-      if (marginRemovalBlocked([existingHighlight])) return;
-      void removeFromMargin(existingHighlight);
-      itemLabelsStore.removeHighlight(params.itemKey(), existingHighlight.id);
-    } else {
-      const selector = createSelectorForElement(para, container);
-      itemLabelsStore.addHighlight(
-        params.itemKey(),
-        params.itemType(),
-        makeHighlight(selector, highlightSource(selector))
-      );
-    }
-    requestAnimationFrame(applyHighlights);
+    if (para) toggleBlock(para, container);
   }
 
   // --- Another view of the same text ---
@@ -1740,8 +1642,7 @@ export function useHighlights(params: HighlightParams) {
     pendingTouchSelector = null;
     touchSelectionTooLong = false;
     touchSelectionLive = false;
-    stepOrigin = null;
-    stepApplied = null;
+    steps.clear();
     barPressed = false;
     collapsedDuringPress = false;
     touchDragged = false;
