@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createEndDrag } from './endDrag';
 import { highlightOfBlock, markAll, unmark } from './highlightMarks';
 import { createSelectionSteps } from './selectionSteps';
-import { createSelectorForElement } from './textSelector';
+import { createSelectorForElement, selectorFromText } from './textSelector';
 
 let article: HTMLElement;
 
@@ -49,6 +49,32 @@ describe('drawing highlights', () => {
     }
   });
 
+  it('draws overlaps in the right place when the text repeats', () => {
+    const text = 'aaa .a. aaa';
+    render('<p>aaa .a<em>. </em>aaa</p>');
+    const spans = [
+      [6, 9],
+      [1, 10],
+      [2, 5],
+      [3, 10],
+      [10, 11],
+      [9, 11],
+    ];
+    const highlights = spans.map(([start, end]) => ({
+      id: `${start}-${end}`,
+      selector: selectorFromText(text, start, end),
+    }));
+    const places: string[] = [];
+    markAll(highlights, article, (_, marks) => {
+      const before = document.createRange();
+      before.setStart(article, 0);
+      before.setEndBefore(marks[0]);
+      const start = before.toString().length;
+      places.push(`${start}-${start + marks.map((m) => m.textContent).join('').length}`);
+    });
+    expect(places).toEqual(highlights.map((h) => h.id));
+  });
+
   it('reports a quote that is not there with no marks', () => {
     expect(draw([quote('gone', 'ten'), quote('here', 'nine')]).covered).toEqual({
       gone: '',
@@ -64,6 +90,13 @@ describe('the highlight of a paragraph', () => {
     const highlight = { id: 'a', selector: createSelectorForElement(second, article) };
     expect(highlightOfBlock(second, article, [highlight])).toBe(highlight);
     expect(highlightOfBlock(first, article, [highlight])).toBeUndefined();
+  });
+
+  it('can be taken off when the text around it repeats too', () => {
+    render('<p>So.</p>'.repeat(150));
+    const block = article.querySelectorAll('p')[70];
+    const highlight = { id: 'a', selector: createSelectorForElement(block, article) };
+    expect(highlightOfBlock(block, article, [highlight])).toBe(highlight);
   });
 
   it('is found once drawn, and is not one on part of it', () => {

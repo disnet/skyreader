@@ -1,4 +1,9 @@
-import { articleText, findAllInDOM, type TextQuoteSelector } from './textSelector';
+import {
+  articleText,
+  createSelectorForElement,
+  findAllInDOM,
+  type TextQuoteSelector,
+} from './textSelector';
 import { wrapTextRange } from './wrapTextRange';
 
 /** What drawing a highlight needs to know of it. Each app's own type holds more. */
@@ -25,6 +30,14 @@ export function markRange(range: Range, container: HTMLElement, id: string): HTM
   });
 }
 
+/** Whether two ranges overlap, or one ends where the other starts. */
+function touching(a: Range, b: Range): boolean {
+  return (
+    a.compareBoundaryPoints(Range.END_TO_START, b) <= 0 &&
+    a.compareBoundaryPoints(Range.START_TO_END, b) >= 0
+  );
+}
+
 /**
  * Draw every highlight whose quote is in the text. `drawn` is told each one's marks,
  * empty for a quote that isn't there, before the next is drawn.
@@ -40,12 +53,13 @@ export function markAll<T extends Drawable>(
       container
     );
   // All found in one pass over the text. Drawing one moves text nodes about, which
-  // the others' live ranges follow, unless they overlap it: those are found again.
+  // the others' live ranges follow, unless they meet it: those are found again.
   const ranges = find(highlights);
-  const quotes = ranges.map((range) => range?.toString());
+  const meets = ranges.map((range, i) =>
+    ranges.slice(0, i).some((earlier) => range && earlier && touching(range, earlier))
+  );
   highlights.forEach((highlight, i) => {
-    const intact = ranges[i]?.toString() === quotes[i];
-    const range = intact ? ranges[i] : find([highlight])[0];
+    const range = meets[i] ? find([highlight])[0] : ranges[i];
     drawn(highlight, range ? markRange(range, container, highlight.id) : []);
   });
 }
@@ -62,7 +76,8 @@ export function unmark(marks: readonly HTMLElement[]) {
 
 /**
  * The highlight that covers exactly this block, if one does. A paragraph can say the
- * same as another ("* * *"), so the quote has to be found here, not only match.
+ * same as another ("* * *"), so the quote has to be found here, not only match. When
+ * the text around them is the same too, nothing tells them apart, and either will do.
  */
 export function highlightOfBlock<T extends Drawable>(
   block: HTMLElement,
@@ -76,5 +91,8 @@ export function highlightOfBlock<T extends Drawable>(
     same.map((h) => h.selector),
     container
   );
-  return same.find((_, i) => ranges[i] && block.contains(ranges[i].startContainer));
+  const here = same.find((_, i) => ranges[i] && block.contains(ranges[i].startContainer));
+  if (here) return here;
+  const { prefix, suffix } = createSelectorForElement(block, container);
+  return same.find((h) => h.selector.prefix === prefix && h.selector.suffix === suffix);
 }

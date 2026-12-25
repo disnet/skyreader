@@ -393,6 +393,8 @@ export function useHighlights(params: HighlightParams) {
 
     const container = params.contentEl();
     if (!container || !container.contains(blockEl)) return false;
+    // A figure that is only its picture: nothing to quote.
+    if (!articleText(blockEl).trim()) return false;
 
     return toggleBlock(blockEl, container);
   }
