@@ -98,6 +98,15 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(try model.store.text(of: "a"), "text")
   }
 
+  func testOneTextThatCannotBeHadLeavesTheRest() async throws {
+    server.set(.sample("a"), .sample("b"), .sample("c"))
+    server.texts = ["a": "A", "b": "B", "c": "C"]
+    server.badTexts = ["c"]
+    let model = try await synced()
+    XCTAssertEqual(try model.store.text(of: "a"), "A")
+    XCTAssertEqual(try model.store.text(of: "b"), "B")
+  }
+
   // MARK: Places
 
   func testAPlaceIsKeptToTheLetterUntilReadOnElsewhere() async throws {
@@ -155,7 +164,12 @@ final class ReadingTests: XCTestCase {
 
   private func publicHighlight() -> Save {
     var save = Save.sample("a")
-    save.highlights = [.object(["id": .string("h"), "marginRkey": .string("3knote")])]
+    save.highlights = [
+      .object([
+        "id": .string("h"), "marginRkey": .string("3knote"),
+        "selector": .object(["exact": .string("A quote")]),
+      ])
+    ]
     return save
   }
 
@@ -166,6 +180,35 @@ final class ReadingTests: XCTestCase {
     await model.sync()
     XCTAssertEqual(server.marginNotesDeleted, ["3knote"])
     XCTAssertEqual(server.save("a")?.highlights, [])
+  }
+
+  func testOneMadePublicSinceThePhoneLastHeardDoesToo() async throws {
+    var save = Save.sample("a")
+    save.highlights = [.object(["id": .string("h")])]
+    server.set(save)
+    let model = try await synced()
+    server.isOffline = true
+    model.perform(.highlight(save: "a", id: "h", nil, fields: nil))
+    server.isOffline = false
+    server.set(publicHighlight())
+    await model.sync()
+    XCTAssertEqual(server.marginNotesDeleted, ["3knote"])
+  }
+
+  func testAPublicHighlightsNoteChangesOnMargin() async throws {
+    server.set(publicHighlight())
+    let model = try await synced()
+    func write(_ note: String?) async {
+      var highlight = ["id": JSONValue.string("h")]
+      highlight["note"] = note.map(JSONValue.string)
+      model.perform(.highlight(save: "a", id: "h", .object(highlight), fields: ["note"]))
+      await model.sync()
+    }
+    await write("New")
+    XCTAssertEqual(server.marginNotes, ["3knote": "New"])
+    await write(nil)
+    XCTAssertEqual(server.marginNotes, ["3knote": ""])
+    XCTAssertNil(server.save("a")?.highlights[0]["note"])
   }
 
   func testWithoutPermissionAPublicHighlightStays() async throws {
@@ -181,7 +224,7 @@ final class ReadingTests: XCTestCase {
 
   func testTroubleAtMarginHoldsUpOnlyThatHighlight() async throws {
     server.set(publicHighlight())
-    server.marginStatus = 502
+    server.marginStatus = 500
     let model = try await synced()
     model.perform(.highlight(save: "a", id: "h", nil, fields: nil))
     model.perform(.archive(save: "a", true))

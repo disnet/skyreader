@@ -24,7 +24,10 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   /// Each save's text; one without an entry has none.
   var texts: [String: String] = [:]
   private(set) var textsAsked: [[String]] = []
+  /// Saves whose text can't be had.
+  var badTexts: Set<String> = []
   private(set) var marginNotesDeleted: [String] = []
+  private(set) var marginNotes: [String: String] = [:]
   /// What taking a note off Margin answers.
   var marginStatus = 200
   var pageSize = 2
@@ -55,8 +58,16 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
         let (status, body) = next.removeFirst()
         return (status, Data(body.utf8))
       }
-      if request.httpMethod == "DELETE" {
-        if marginStatus == 200 { marginNotesDeleted.append(request.url!.lastPathComponent) }
+      if request.url!.path.hasPrefix("/api/integrations/margin/notes/") {
+        let rkey = request.url!.lastPathComponent
+        if marginStatus == 200 {
+          if let body = request.httpBody {
+            struct Body: Decodable { var note: String? }
+            marginNotes[rkey] = try JSONDecoder().decode(Body.self, from: body).note ?? ""
+          } else {
+            marginNotesDeleted.append(rkey)
+          }
+        }
         return (marginStatus, Data("{}".utf8))
       }
       return (200, try answer(request))
@@ -102,6 +113,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       struct Body: Decodable { var rkeys: [String] }
       let rkeys = try JSONDecoder().decode(Body.self, from: request.httpBody!).rkeys
       textsAsked.append(rkeys)
+      if !badTexts.isDisjoint(with: rkeys) { return Data("{".utf8) }
       let bodies = rkeys.filter { library.saves[$0] != nil }.map { ($0, texts[$0]) }
       return try JSONEncoder().encode(["bodies": Dictionary(uniqueKeysWithValues: bodies)])
     default: throw URLError(.badURL)

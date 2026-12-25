@@ -11,7 +11,10 @@ function mediaLink(media: Element): HTMLElement | null {
   if (!src || !/^https?:/.test(src)) return null;
   const link = document.createElement('a');
   link.className = 'media';
-  link.href = src.replace(/^https:\/\/[^/]*youtube[^/]*\/embed\/([\w-]+).*/, 'https://youtu.be/$1');
+  link.href = src.replace(
+    /^https:\/\/[^/]*youtube[^/]*\/embed\/(?!videoseries)([\w-]+).*/,
+    'https://youtu.be/$1'
+  );
   link.dataset.label = media.matches('audio') ? '▶ Listen' : '▶ Watch the video';
   link.setAttribute('aria-label', link.dataset.label.slice(2));
   return link;
@@ -44,6 +47,8 @@ export function article(command: Open): DocumentFragment {
   const { content } = template;
   // The page's own styles go by class, and none of them are the article's to use.
   for (const element of content.querySelectorAll('[class]')) element.removeAttribute('class');
+  for (const element of content.querySelectorAll('#viewport, #content'))
+    element.removeAttribute('id');
   for (const media of content.querySelectorAll('iframe, video, audio')) {
     const link = mediaLink(media);
     if (link) media.replaceWith(link);

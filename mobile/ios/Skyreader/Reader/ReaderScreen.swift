@@ -20,6 +20,7 @@ struct ReaderScreen: View {
       .task { await reader.load() }
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
+      .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
@@ -219,6 +220,7 @@ private struct NoteEditor: View {
       }
     }
     .presentationDetents([.medium, .large])
+    .interactiveDismissDisabled(note != highlight.note ?? "")
     .onAppear {
       note = highlight.note ?? ""
       isFocused = true

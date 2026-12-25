@@ -345,6 +345,35 @@ for (const [name, settings] of [
   });
 }
 
+test('a picture arriving late leaves an article at its top', async ({ page }) => {
+  let arrive!: () => void;
+  const waiting = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('**/lead.svg', async (route) => {
+    await waiting;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"/>',
+    });
+  });
+  await app.open(`<img src="https://example.com/lead.svg">${WALKING}`, SCROLL, {
+    title: 'Walking',
+  });
+  arrive();
+  await expect
+    .poll(() => page.locator('#content img').evaluate((img) => (img as HTMLImageElement).height))
+    .toBe(400);
+  await app.send({ type: 'settings', settings: { ...SCROLL, fontSize: 22 } });
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('a highlight’s context never holds half an emoji', async () => {
+  const face = '\u{1F600}';
+  await app.open(`<p>${face.repeat(80)}a passage.${face.repeat(80)}</p>`, SCROLL);
+  const { selector } = await app.highlight('a passage');
+  expect(selector.prefix! + selector.suffix!).not.toMatch(/\p{Surrogate}/u);
+});
+
 test('a footnote is followed in the article, by either kind of address', async ({ page }) => {
   const filler = '<p>Enough text to be counted as a paragraph.</p>'.repeat(60);
   for (const href of ['#fn1', 'https://example.com/post#fn1']) {

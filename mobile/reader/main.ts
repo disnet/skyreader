@@ -75,7 +75,9 @@ function goToPlace() {
   if (paged()) {
     if (target) pages.pager.goToElement(target, { instant: true });
   } else {
-    scrollTo(0, target ? target.getBoundingClientRect().top + scrollY : 0);
+    // The start is the top, with the title and any picture above the first words.
+    const atStart = !place || (place.paragraph === 0 && place.offset <= 0);
+    scrollTo(0, target && !atStart ? target.getBoundingClientRect().top + scrollY : 0);
     putAt = scrollY;
   }
 }
@@ -102,6 +104,8 @@ function applySettings(next: ReaderSettings) {
     pages.start();
   } else {
     pages.stop();
+    // One that loaded only once it was near would push down the text being read.
+    for (const img of content.querySelectorAll('img')) img.loading = 'eager';
     goToPlace();
     if (opening) reveal();
   }

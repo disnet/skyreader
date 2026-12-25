@@ -204,6 +204,14 @@ extension SkyreaderClient {
     try await send("DELETE", "/api/integrations/margin/notes/\(rkey)", body: nil)
   }
 
+  /// Gives a highlight's public copy on Margin its new note. Fine if the copy is gone.
+  func updateMarginNote(_ rkey: String, _ highlight: MarginNote) async throws {
+    do {
+      try await send(
+        "PUT", "/api/integrations/margin/notes/\(rkey)", body: JSONEncoder().encode(highlight))
+    } catch SkyreaderError.http(status: 404, _) {}
+  }
+
   /// One result for each. If this throws, none is settled: send them all again.
   func send(_ actions: [Action], now: Date) async throws -> [ActionResult] {
     struct Body: Encodable {
@@ -217,4 +225,15 @@ extension SkyreaderClient {
     guard answer.results.count == actions.count else { throw SkyreaderError.unreadable }
     return answer.results
   }
+}
+
+/// A highlight as the Margin routes take it (`MarginNoteBody` in
+/// `backend/src/routes/integrations.ts`).
+struct MarginNote: Encodable {
+  var source: String
+  var title: String?
+  var exact: String
+  var prefix: String?
+  var suffix: String?
+  var note: String?
 }

@@ -68,17 +68,33 @@ final class ReaderController: NSObject {
     case .html(let html):
       self.html = html
       place = library.place(in: rkey)
-      if library.beginReading(rkey), let place, place.paragraph > 0 {
-        // Read again from the top, as on the web.
-        earlierPlace = place
-        self.place = nil
-      }
+      if library.isNewReading(rkey) { readAgain() }
       text = .ready
       open()
     case .none: text = .none
     case .unreachable: text = .unreachable
     }
   }
+
+  /// Read again after a long time: from the top, as on the web.
+  private func readAgain() {
+    let openedAt = Date()
+    if let place, place.paragraph > 0 {
+      earlierPlace = place
+      self.place = nil
+    }
+    // Another device may have been in it since the phone last heard.
+    Task { [library, rkey, weak self] in
+      await library.sync()
+      if library.beginReading(rkey, at: openedAt) { return }
+      guard let self, earlierPlace != nil else { return }
+      earlierPlace = library.place(in: rkey)
+      goToEarlierPlace()
+    }
+  }
+
+  /// Draws it again as the library has it, after a change was refused.
+  func redraw() { open() }
 
   private func open() {
     guard isPageReady, text == .ready, let save else { return }
@@ -105,6 +121,9 @@ final class ReaderController: NSObject {
     keeping = nil
     guard hasMoved, let place else { return }
     library.share(place, isAtEnd: fraction >= 1, in: rkey)
+    // Said once: by the time they're back, they may have read on elsewhere.
+    openedAt = place
+    hasMoved = false
   }
 
   private func makeWebView() -> ArticleWebView {

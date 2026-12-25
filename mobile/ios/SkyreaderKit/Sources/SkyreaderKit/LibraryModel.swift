@@ -104,6 +104,7 @@ public final class LibraryModel {
   private func syncOnce() async throws {
     // Trouble with something the reader did mustn't keep what's new from them.
     var trouble: SkyreaderError?
+    if changesHighlights { try await takeChanges() }
     do {
       try await sendWaiting()
     } catch let error as SkyreaderError where error != .signedOut {
@@ -122,14 +123,16 @@ public final class LibraryModel {
         .prefix(Self.batch).map(\.action)
       if batch.isEmpty { break }
       for action in batch {
-        guard let note = marginNote(removedBy: action) else { continue }
         do {
-          try await client.deleteMarginNote(note)
-        } catch SkyreaderError.http(status: 403, _) {
-          // Removed here alone, Margin would bring it straight back.
+          try await updateMargin(for: action)
+        } catch SkyreaderError.http(let status, _) where [403, 502].contains(status) {
+          // No permission, or refused for good. Changed here alone, the public copy would stay
+          // as it was, or bring the highlight straight back.
           try drop([action.id])
           refusal =
-            "That highlight is public on Margin, and Skyreader needs your permission to remove it there. You can do that on skyreader.app."
+            status == 403
+            ? "That highlight is public on Margin, and Skyreader needs your permission to change it there. You can do that on skyreader.app."
+            : "That highlight is public on Margin, which wouldn’t take the change."
         } catch let error as SkyreaderError where error != .signedOut {
           held.insert(action.id)
           trouble = error
@@ -163,12 +166,36 @@ public final class LibraryModel {
     show()
   }
 
-  /// A highlight can have a public copy on Margin, which has to go before it does: the
-  /// server leaves that to the app.
-  private func marginNote(removedBy action: Action) -> String? {
-    guard case .highlight(let rkey, let id, nil, _) = action.change else { return nil }
-    return kept.library.saves[rkey]?.highlights.first { $0["id"]?.string == id }?["marginRkey"]?
-      .string
+  /// A highlight can have a public copy on Margin. The server leaves that to the app: it's
+  /// taken down before the highlight is removed, and gets the note the highlight gets.
+  private func updateMargin(for action: Action) async throws {
+    guard case .highlight(let rkey, let id, let change, let fields) = action.change,
+      let note = kept.library.saves[rkey]?.highlight(id)?["marginRkey"]?.string
+    else { return }
+    if change == nil { return try await client.deleteMarginNote(note) }
+    // As it is by now, with anything done to it since.
+    guard fields?.contains("note") == true, let save = library.saves[rkey],
+      let highlight = save.highlight(id), let exact = highlight["selector"]?["exact"]?.string
+    else { return }
+    let source = highlight["sourceUrl"]?.string ?? save.url
+    guard !source.isEmpty else { return }
+    try await client.updateMarginNote(
+      note,
+      MarginNote(
+        source: source, title: highlight["sourceTitle"]?.string ?? save.title, exact: exact,
+        prefix: highlight["selector"]?["prefix"]?.string,
+        suffix: highlight["selector"]?["suffix"]?.string, note: highlight["note"]?.string))
+  }
+
+  /// Whether what's waiting depends on what the server knows of a highlight by now: it may
+  /// have been made public since the phone last heard.
+  private var changesHighlights: Bool {
+    kept.queue.contains {
+      guard !$0.isSent, case .highlight(_, _, let change, let fields) = $0.action.change else {
+        return false
+      }
+      return change == nil || fields?.contains("note") == true
+    }
   }
 
   private func takeChanges() async throws {

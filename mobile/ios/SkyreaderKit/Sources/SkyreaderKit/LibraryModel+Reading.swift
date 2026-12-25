@@ -53,18 +53,37 @@ extension LibraryModel {
     let task = Task {
       defer { fetchingTexts = nil }
       var asked: Set<String> = []
+      // One that can't be had mustn't keep the rest away: what fails together is asked for
+      // one by one.
+      var alone: Set<String> = []
+      var failures = 0
       while true {
         // Afresh each time: the library may have changed.
         let missing = (library.inbox + library.shelf).filter {
           $0.wantsText && !asked.contains($0.rkey) && textVersions[$0.rkey] != $0.textVersion
         }
         guard let first = missing.first else { return }
+        func goesAlone(_ save: Save) -> Bool {
+          save.kind != .article || alone.contains(save.rkey)
+        }
         let batch =
-          first.kind == .article
-          ? Array(missing.lazy.filter { $0.kind == .article }.prefix(Self.textBatch)) : [first]
-        asked.formUnion(batch.map(\.rkey))
-        // No connection, or trouble at the server: the next sync asks again.
-        guard (try? await fetchText(of: batch)) != nil else { return }
+          goesAlone(first)
+          ? [first] : Array(missing.lazy.filter { !goesAlone($0) }.prefix(Self.textBatch))
+        do {
+          try await fetchText(of: batch)
+          asked.formUnion(batch.map(\.rkey))
+        } catch let error as SkyreaderError where error != .signedOut {
+          if batch.count > 1 {
+            alone.formUnion(batch.map(\.rkey))
+          } else {
+            asked.insert(first.rkey)
+            failures += 1
+          }
+          // Trouble at the server, by the look of it: the next sync asks again.
+          if failures == 3 { return }
+        } catch {
+          return
+        }
       }
     }
     fetchingTexts = task
@@ -73,7 +92,11 @@ extension LibraryModel {
 
   /// The text to read: the phone's own if it's there, whatever its age.
   public func text(of save: Save) async -> SaveText {
-    if let html = await keptText(of: save.rkey) { return html }
+    if let html = await keptText(of: save.rkey) {
+      // For the next time, if there's a newer one.
+      if textVersions[save.rkey] != save.textVersion { Task { try? await fetchText(of: [save]) } }
+      return html
+    }
     do {
       try await fetchText(of: [save], extracting: true)
       return await keptText(of: save.rkey) ?? .none
@@ -144,6 +167,11 @@ extension LibraryModel {
 // MARK: Readings
 
 extension LibraryModel {
+  /// Whether opening it now would, as far as the phone knows.
+  public func isNewReading(_ rkey: String, at now: Date = Date()) -> Bool {
+    library.saves[rkey]?.newReadings(openedAt: now.milliseconds).isEmpty == false
+  }
+
   /// Counts opening a save, as the web app does (`frontend/src/lib/utils/readings.ts`): after
   /// two weeks with nothing done in it, it's being read again. True if so.
   @discardableResult

@@ -141,7 +141,7 @@ body {
 }
 
 /* A book's pictures are in its file, which the app doesn't have yet. */
-#content img:not([src]) {
+#content img[data-epub-src]:not([src]) {
   display: none;
 }
 
