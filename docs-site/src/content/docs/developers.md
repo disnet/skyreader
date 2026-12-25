@@ -198,11 +198,11 @@ the same type, `skey` `self`, and exactly that policy.
 Spaces have no firehose, so Skyreader looks at a reader's spaces from time to time, when the reader
 opens Skyreader:
 
-| Space         | What your app can change in Skyreader   | When                                                    |
-| ------------- | --------------------------------------- | ------------------------------------------------------- |
-| The feed list | Adding, editing and removing feeds      | Within minutes of the reader next loading their feeds   |
-| Highlights    | Adding, editing and removing highlights | Within about half an hour of the reader next opening it |
-| Saves         | Adding, editing and removing saves      | Within about half an hour of the reader next opening it |
+| Space         | What your app can change in Skyreader   | When                                                     |
+| ------------- | --------------------------------------- | -------------------------------------------------------- |
+| The feed list | Adding, editing and removing feeds      | Within minutes of the reader next loading their feeds    |
+| Highlights    | Adding, editing and removing highlights | Within a couple of minutes of the reader next opening it |
+| Saves         | Adding, editing and removing saves      | Within about half an hour of the reader next opening it  |
 
 If the reader and your app both change the same thing before Skyreader looks: for a feed or a
 highlight, the reader's change in Skyreader wins; for a save, yours does.

@@ -98,4 +98,24 @@ describe('labels startup', () => {
     expect(api.getAllLabels).toHaveBeenCalledTimes(1);
     expect(itemLabelsStore.isLoading).toBe(false);
   });
+
+  it('asks twice more after a pull, for what the backend found once it had answered', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getAllLabels.mockResolvedValue({ labels: [] });
+      await itemLabelsStore.pullDelta();
+      // Skipped as too soon, but it starts the wait again.
+      await itemLabelsStore.pullDelta(60_000);
+      expect(api.getAllLabels).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(api.getAllLabels).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.getAllLabels).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(api.getAllLabels).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
