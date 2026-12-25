@@ -11,7 +11,7 @@ struct ReaderScreen: View {
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
-  /// The text is taking long enough to come that the reader may want to go back.
+  /// The text is taking long enough to come to say so.
   @State private var isSlow = false
 
   init(rkey: String, library: LibraryModel) {
@@ -25,12 +25,9 @@ struct ReaderScreen: View {
       .background(Color(.page))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { toolbar }
-      .toolbar(
-        showsNavigation || EdgeTrial.which == 2 ? .visible : .hidden, for: .navigationBar
-      )
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsNavigation)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsControls)
       .task { await reader.load() }
       .task {
         try? await Task.sleep(for: .seconds(0.6))
@@ -52,14 +49,6 @@ struct ReaderScreen: View {
 
   private var showsControls: Bool { reader.showsControls || alwaysShowsControls }
 
-  private var showsNavigation: Bool {
-    switch reader.text {
-    case .loading: isSlow
-    case .ready: showsControls || (isSlow && !reader.isDrawn)
-    case .none, .unreachable: true
-    }
-  }
-
   @ViewBuilder private var content: some View {
     switch reader.text {
     case .loading: ProgressView().opacity(isSlow ? 1 : 0)
@@ -67,7 +56,7 @@ struct ReaderScreen: View {
       // The page has the whole screen and is laid out once: the bars come and go over it.
       ReaderPage(
         webView: reader.webView, isPaged: reader.settings.layout == .pages,
-        isUnderNavigation: !alwaysShowsControls, showsNavigation: showsNavigation
+        isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
       ) {
         // The strip has one height, so its words have a largest size.
         bar.padding(.horizontal, 16).dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -354,10 +343,6 @@ private struct NoteEditor: View {
   }
 }
 
-enum EdgeTrial {
-  static let which = UserDefaults.standard.integer(forKey: "edge")
-}
-
 /// The web view and the bar under it, and which swipes on it are the system's.
 private struct ReaderPage<Bar: View>: View {
   let webView: WKWebView
@@ -397,7 +382,7 @@ private struct WebPageView: UIViewControllerRepresentable {
   }
 }
 
-private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
+private final class PageHost: UIViewController {
   static let barHeight = 48.0
 
   /// Under the bar: over the home indicator where there is one, as the system's tab bar is.
@@ -405,13 +390,11 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
 
   private let webView: WKWebView
   private var isOnScreen = false
-  private weak var edgeSwipe: UIGestureRecognizer?
-  private weak var edgeSwipeDelegate: (any UIGestureRecognizerDelegate)?
   private var bottom: Double?
   var onBottom: ((Double) -> Void)?
   var isPaged = false { didSet { updateSwipes() } }
   var isUnderNavigation = true { didSet { view.setNeedsLayout() } }
-  var showsNavigation = false { didSet { updateSwipes() } }
+  var showsNavigation = true { didSet { updateNavigation() } }
 
   init(webView: WKWebView) {
     self.webView = webView
@@ -433,7 +416,6 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    if EdgeTrial.which == 1 { updateSwipes() }
     // The window's, not the view's, which change as bars come and go: each change would lay
     // out the whole text again.
     guard var insets = view.window?.safeAreaInsets else { return }
@@ -454,12 +436,14 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
     super.viewDidAppear(animated)
     isOnScreen = true
     updateSwipes()
+    updateNavigation()
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     isOnScreen = false
     updateSwipes()
+    updateNavigation()
   }
 
   private func updateSwipes() {
@@ -472,39 +456,21 @@ private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
           !(isPaged && isOnScreen)
       }
     #endif
-    // The system turns that one off along with the navigation bar, unless someone else is
-    // asked.
-    let pop = navigationController?.interactivePopGestureRecognizer
-    NSLog(
-      "EDGE %d on=%d shows=%d enabled=%d delegate=%@ count=%d", EdgeTrial.which,
-      isOnScreen ? 1 : 0, showsNavigation ? 1 : 0, pop?.isEnabled == true ? 1 : 0,
-      pop?.delegate.map { "\(type(of: $0))" } ?? "nil",
-      navigationController?.viewControllers.count ?? -1)
-    if EdgeTrial.which == 2 {
-      navigationController?.navigationBar.alpha = isOnScreen && !showsNavigation ? 0 : 1
-      return
-    }
-    if EdgeTrial.which == 1, isOnScreen {
-      if pop?.delegate !== self {
-        if edgeSwipe == nil { edgeSwipeDelegate = pop?.delegate }
-        edgeSwipe = pop
-        pop?.delegate = self
-      }
-      pop?.isEnabled = true
-      return
-    }
-    if isOnScreen, edgeSwipe == nil {
-      edgeSwipe = navigationController?.interactivePopGestureRecognizer
-      edgeSwipeDelegate = edgeSwipe?.delegate
-      edgeSwipe?.delegate = self
-    } else if !isOnScreen, let edgeSwipe {
-      edgeSwipe.delegate = edgeSwipeDelegate
-      self.edgeSwipe = nil
-    }
   }
 
-  func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-    NSLog("EDGE should begin")
-    return (navigationController?.viewControllers.count ?? 0) > 1
+  /// Made clear rather than hidden: without a navigation bar the system has no swipe back
+  /// from the edge either.
+  private func updateNavigation() {
+    guard let bar = navigationController?.navigationBar else { return }
+    let alpha = isOnScreen && !showsNavigation ? 0.0 : 1
+    guard bar.alpha != alpha else { return }
+    let change = { bar.alpha = alpha }
+    if UIAccessibility.isReduceMotionEnabled {
+      change()
+    } else {
+      UIView.animate(
+        withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+        animations: change)
+    }
   }
 }

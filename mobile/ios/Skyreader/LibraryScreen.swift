@@ -120,7 +120,7 @@ private struct QueuePage: View {
           }
           .contentShape(.rect)
         }
-        .tint(.primary)
+        .buttonStyle(.plain)
         .accessibilityIdentifier("show")
       }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }

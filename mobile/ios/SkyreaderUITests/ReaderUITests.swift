@@ -103,7 +103,7 @@ final class ReaderUITests: XCTestCase {
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
     open("Walking")
     let archive = app.buttons["Archive"]
-    XCTAssertFalse(archive.exists)
+    XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
     XCTAssertFalse(app.sliders["Position"].exists)
     let frame = page.frame
     let pages = position.label
@@ -137,25 +137,6 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     // And it kept the place.
     open("Walking", at: 2)
-  }
-
-  func testEdgeTrial1() { edge(1) }
-  func testEdgeTrial2() { edge(2) }
-
-  private func edge(_ which: Int) {
-    app.terminate()
-    app.launchArguments = ["--sample-library", "-edge", "\(which)"]
-    app.launch()
-    open("Walking")
-    snapshot("edge\(which)-reading")
-    tapThePage()
-    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
-    snapshot("edge\(which)-controls")
-    tapThePage()
-    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
-    at(0.0, 0.5).press(forDuration: 0.01, thenDragTo: at(0.9, 0.5))
-    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
-    snapshot("edge\(which)-back")
   }
 
   func testAPictureTheAppBringsIsShown() async throws {

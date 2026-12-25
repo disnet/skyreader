@@ -70,16 +70,22 @@ final class LibraryUITests: XCTestCase {
 
   func testLargeTextInTheDark() {
     app.launchArguments = [
-      "--sample-library", "-UIPreferredContentSizeCategoryName",
+      "--sample-library", "--dark", "-UIPreferredContentSizeCategoryName",
       "UICTContentSizeCategoryAccessibilityL",
     ]
-    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
     app.launch()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
-    XCUIDevice.shared.appearance = .dark
     snapshot("queue-large-dark")
     app.tabBars.buttons["Shelf"].tap()
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     snapshot("shelf-large-dark")
+    app.tabBars.buttons["Queue"].tap()
+    row("Walking").tap()
+    XCTAssertTrue(app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: 60))
+    app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45))
+      .press(forDuration: 1)
+    XCTAssertTrue(app.buttons["bar.highlight"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["bar.grow"].isHittable)
+    snapshot("selecting-large-dark")
   }
 }

@@ -172,8 +172,8 @@ window.skyreaderReceive = (command) => {
 
 let tapped: ReturnType<typeof setTimeout> | undefined;
 
-// The whole page, its margins too.
-document.body.addEventListener('click', (e) => {
+// The whole page: its margins too, and what a short article leaves empty.
+root.addEventListener('click', (e) => {
   const target = e.target as Element;
   if (target.closest('.handles')) return;
   const link = target.closest<HTMLAnchorElement>('a[href]');

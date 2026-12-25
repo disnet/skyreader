@@ -15,6 +15,9 @@ struct SkyreaderApp: App {
         }
       }
       .environment(session)
+      #if DEBUG
+        .preferredColorScheme(CommandLine.arguments.contains("--dark") ? .dark : nil)
+      #endif
     }
     .onChange(of: scenePhase) {
       guard case .signedIn(let reader) = session.state else { return }

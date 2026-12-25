@@ -32,10 +32,12 @@ timeout 300 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -
 
 "$adb" install -r app/build/outputs/apk/debug/app-debug.apk
 "$adb" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# As it goes, for an emulator that dies takes its log with it.
+"$adb" logcat >logcat.log 2>/dev/null &
 status=0
 "$adb" shell am instrument -w app.skyreader.readertest.test/androidx.test.runner.AndroidJUnitRunner \
-  | tee instrument.log
+  | tee instrument.log || status=1
 grep -q '^OK (' instrument.log || status=1
 "$adb" pull /sdcard/Android/data/app.skyreader.readertest/files/screenshots screenshots || true
-if [ $status != 0 ]; then "$adb" logcat -d | grep -E 'readertest|chromium|AndroidRuntime' | tail -100; fi
+if [ $status != 0 ]; then grep -E 'readertest|chromium|AndroidRuntime|lowmemory|libc ' logcat.log | tail -100; fi
 exit $status
