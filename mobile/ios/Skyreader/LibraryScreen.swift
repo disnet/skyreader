@@ -1,57 +1,40 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Everything saved: the Queue to read next, and the Shelf to keep.
+/// Everything saved: the Queue to read next, the Shelf to keep, and a search through both.
 struct LibraryScreen: View {
-  private enum Place: String, CaseIterable {
+  private enum Place: String {
     case queue = "Queue"
     case shelf = "Shelf"
+    case search = "Search"
   }
 
   let reader: Reader
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.queue
-  @State private var showsArchive = false
-  /// One of the Shelf's collections, or all of it.
-  @State private var collectionID: String?
-  /// The save being read.
-  @State private var opened: [String] = []
-  @State private var deleting: Save?
-  @State private var isSigningOut = false
+  @State private var prompts = LibraryPrompts()
   @State private var isLosingChanges = false
-  @State private var loadFailed = false
 
   private var model: LibraryModel { reader.library }
-  private var collection: ShelfCollection? {
-    collectionID.flatMap { model.library.collections[$0] }
-  }
-
-  private var saves: [Save] {
-    switch place {
-    case .queue: showsArchive ? model.library.archive : model.library.inbox
-    case .shelf: collection.map(model.library.saves(in:)) ?? model.library.shelf
-    }
-  }
 
   var body: some View {
-    NavigationStack(path: $opened) {
-      list
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbar }
-        .refreshable {
-          await model.sync()
-          Task { await model.fetchForOffline() }
-        }
-        .navigationDestination(for: String.self) { ReaderScreen(rkey: $0, library: model) }
+    TabView(selection: $place) {
+      QueuePage(handle: reader.handle)
+        .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
+      ShelfPage(handle: reader.handle)
+        .tabItem { Label("Shelf", systemImage: "books.vertical") }.tag(Place.shelf)
+      SearchPage()
+        .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
     }
+    .environment(model)
+    .environment(prompts)
     .task {
       do {
         try await model.load()
         await model.sync()
         await model.fetchForOffline()
       } catch {
-        loadFailed = true
+        prompts.loadFailed = true
       }
     }
     .alert(
@@ -63,14 +46,17 @@ struct LibraryScreen: View {
     }
     .confirmationDialog(
       "Delete from your Library?",
-      isPresented: .init(get: { deleting != nil }, set: { _ in deleting = nil }),
-      titleVisibility: .visible, presenting: deleting
+      isPresented: .init(
+        get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
+      titleVisibility: .visible, presenting: prompts.deleting
     ) { save in
       Button("Delete", role: .destructive) { model.perform(.delete(save: save.rkey)) }
     } message: { save in
       Text("“\(save.displayTitle)” will be gone from all your devices.")
     }
-    .confirmationDialog("Sign out?", isPresented: $isSigningOut, titleVisibility: .visible) {
+    .confirmationDialog(
+      "Sign out?", isPresented: $prompts.isSigningOut, titleVisibility: .visible
+    ) {
       Button("Sign out", role: .destructive) {
         Task { isLosingChanges = await !session.signOut() }
       }
@@ -86,160 +72,205 @@ struct LibraryScreen: View {
       Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
     }
   }
+}
 
-  private var title: String {
-    switch place {
-    case .queue: showsArchive ? "Archive" : "Queue"
-    case .shelf: collection?.name ?? "Shelf"
+/// What the tabs ask for, and the screen around them shows.
+@MainActor @Observable
+final class LibraryPrompts {
+  var deleting: Save?
+  var isSigningOut = false
+  var loadFailed = false
+}
+
+private struct QueuePage: View {
+  let handle: String
+  @Environment(LibraryModel.self) private var model
+  @State private var opened: [String] = []
+  @State private var showsArchive = false
+
+  var body: some View {
+    NavigationStack(path: $opened) {
+      SaveList(
+        saves: showsArchive ? model.library.archive : model.library.inbox, opened: $opened
+      ) {
+        SaveRow(save: $0)
+      } header: {
+      } nothing: {
+        if showsArchive {
+          ContentUnavailableView(
+            "Nothing archived", systemImage: "archivebox",
+            description: Text("What you’ve finished with goes here."))
+        } else {
+          ContentUnavailableView(
+            "Nothing to read", systemImage: "tray",
+            description: Text("What you save in Skyreader lands here."))
+        }
+      }
+      .titleMenu(showsArchive ? "Archive" : "Queue") {
+        Picker("Show", selection: $showsArchive) {
+          Label("Inbox", systemImage: "tray").tag(false)
+          Label("Archive", systemImage: "archivebox").tag(true)
+        }
+      }
+      .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
+      .opensSaves(of: model)
     }
   }
+}
 
-  private var list: some View {
-    let saves = saves
-    return List {
-      if let problem = model.problem {
-        Text(problem).font(.subheadline).foregroundStyle(.secondary)
-      }
-      ForEach(saves) { save in
-        SaveRow(save: save, isOnShelfPage: place == .shelf) { opened = [save.rkey] }
-          .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
-          .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
-          .contextMenu {
-            archiveButton(save)
-            shelveButton(save)
-            if let url = save.webURL { ShareLink(item: url) }
-            Button("Delete", systemImage: "trash", role: .destructive) { deleting = save }
-          }
-      }
-    }
-    .listStyle(.plain)
-    .overlay { if saves.isEmpty { emptyState } }
+private struct ShelfPage: View {
+  let handle: String
+  @Environment(LibraryModel.self) private var model
+  @State private var opened: [String] = []
+  /// One of the Shelf's collections, or all of it.
+  @State private var collectionID: String?
+
+  private var collection: ShelfCollection? {
+    collectionID.flatMap { model.library.collections[$0] }
   }
 
-  @ViewBuilder private var emptyState: some View {
-    if loadFailed {
-      ContentUnavailableView(
-        "Couldn’t open your Library", systemImage: "exclamationmark.triangle",
-        description: Text("Your phone may be out of space."))
-    } else if !model.isLoaded || (model.isSyncing && !model.hasSynced) {
-      ProgressView("Getting your Library…")
-    } else if !model.hasSynced {
-      ContentUnavailableView(
-        "No connection", systemImage: "wifi.slash",
-        description: Text("Your Library arrives when you’re back online. Pull down to try again."))
-    } else {
-      switch place {
-      case .queue where showsArchive:
-        ContentUnavailableView(
-          "Nothing archived", systemImage: "archivebox",
-          description: Text("What you’ve finished with goes here."))
-      case .queue:
-        ContentUnavailableView(
-          "Nothing to read", systemImage: "tray",
-          description: Text("What you save in Skyreader lands here."))
-      case .shelf:
+  var body: some View {
+    NavigationStack(path: $opened) {
+      SaveList(
+        saves: collection.map(model.library.saves(in:)) ?? model.library.shelf, opened: $opened
+      ) {
+        ShelfRow(save: $0)
+      } header: {
+        if !model.library.collections.isEmpty { collections }
+      } nothing: {
         ContentUnavailableView(
           "Nothing here yet", systemImage: "books.vertical",
           description: Text("Swipe right on something to keep it on your Shelf."))
       }
+      .navigationTitle("Shelf")
+      .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
+      .opensSaves(of: model)
     }
   }
 
-  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-    ToolbarItem(placement: .principal) {
-      Picker("Library", selection: $place) {
-        ForEach(Place.allCases, id: \.self) { Text($0.rawValue) }
+  private var collections: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 8) {
+        chip("Everything", nil)
+        ForEach(model.library.orderedCollections) { chip($0.name, $0.id) }
       }
-      .pickerStyle(.segmented)
-      .fixedSize()
+      .padding(.horizontal, 20)
     }
-    ToolbarItem(placement: .topBarLeading) {
-      Menu {
-        switch place {
-        case .queue:
-          Picker("Show", selection: $showsArchive) {
-            Label("Inbox", systemImage: "tray").tag(false)
-            Label("Archive", systemImage: "archivebox").tag(true)
-          }
-        case .shelf:
-          Picker("Show", selection: $collectionID) {
-            Label("Everything", systemImage: "books.vertical").tag(String?.none)
-            ForEach(model.library.orderedCollections) { Text($0.name).tag(String?.some($0.id)) }
-          }
-        }
-      } label: {
-        Label("Show", systemImage: "line.3.horizontal.decrease")
-          .symbolVariant(isNarrowed ? .circle.fill : .circle)
-      }
-    }
-    ToolbarItem(placement: .topBarTrailing) {
-      Menu {
-        Section(reader.handle) {
-          Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
-            isSigningOut = true
-          }
-        }
-      } label: {
-        Label("Account", systemImage: "person.crop.circle")
-      }
-    }
+    .scrollIndicators(.hidden)
+    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+    .listRowSeparator(.hidden)
   }
 
-  private var isNarrowed: Bool { place == .queue ? showsArchive : collection != nil }
-
-  private func archiveButton(_ save: Save) -> some View {
-    Button(
-      save.isArchived ? "Move to Inbox" : "Archive",
-      systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
-    ) {
-      model.perform(.archive(save: save.rkey, !save.isArchived))
+  private func chip(_ name: String, _ id: String?) -> some View {
+    let isChosen = collection?.id == id
+    return Button {
+      collectionID = id
+    } label: {
+      Text(name).font(.subheadline.weight(.medium)).lineLimit(1)
+        .foregroundStyle(isChosen ? Color.accentColor : .primary)
+        .padding(.horizontal, 15).frame(minHeight: 36)
+        .background(
+          isChosen ? Color.accentColor.opacity(0.12) : Color(.tertiarySystemFill), in: .capsule
+        )
+        // As tall as a finger needs.
+        .padding(.vertical, 4).contentShape(.rect)
     }
-    .tint(.accentColor)
-  }
-
-  private func shelveButton(_ save: Save) -> some View {
-    Button(
-      save.shelved ? "Take off Shelf" : "Add to Shelf",
-      systemImage: save.shelved ? "books.vertical.fill" : "books.vertical"
-    ) {
-      model.perform(.shelve(save: save.rkey, !save.shelved))
-    }
-    .tint(.gray)
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isChosen ? .isSelected : [])
   }
 }
 
-private struct SaveRow: View {
-  let save: Save
-  let isOnShelfPage: Bool
-  let open: () -> Void
+private struct SearchPage: View {
+  @Environment(LibraryModel.self) private var model
+  @State private var opened: [String] = []
+  @State private var text = ""
 
   var body: some View {
-    Button(action: open) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(save.displayTitle).font(.headline).lineLimit(3)
-        Text(details).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+    NavigationStack(path: $opened) {
+      SaveList(saves: model.library.search(text), opened: $opened) {
+        SaveRow(save: $0, showsWhere: true)
+      } header: {
+      } nothing: {
+        if text.allSatisfy(\.isWhitespace) {
+          ContentUnavailableView(
+            "Search your Library", systemImage: "magnifyingglass",
+            description: Text("By title, author, site or description."))
+        } else {
+          ContentUnavailableView.search(text: text)
+        }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(.rect)
+      .navigationTitle("Search")
+      .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
+      .opensSaves(of: model)
     }
-    .buttonStyle(.plain)
-    .padding(.vertical, 4)
+  }
+}
+
+private struct AccountMenu: View {
+  let handle: String
+  @Environment(LibraryPrompts.self) private var prompts
+
+  var body: some View {
+    Menu {
+      Section(handle) {
+        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
+          prompts.isSigningOut = true
+        }
+      }
+    } label: {
+      Label("Account", systemImage: "person.crop.circle")
+    }
+  }
+}
+
+extension View {
+  fileprivate func opensSaves(of model: LibraryModel) -> some View {
+    navigationDestination(for: String.self) { ReaderScreen(rkey: $0, library: model) }
   }
 
-  private var details: String {
-    var parts = [save.byline]
-    if save.kind == .pdf { parts.append("PDF") }
-    if save.kind == .book { parts.append("Book") }
-    if let read = save.fractionRead, read < 0.97 {
-      parts.append("\(read.formatted(.percent.precision(.fractionLength(0)))) read")
-    } else if let minutes = save.minutes {
-      parts.append("\(minutes) min")
-    }
-    if isOnShelfPage {
-      if save.isArchived { parts.append("Archived") }
-    } else if save.shelved {
-      parts.append("On Shelf")
-    }
-    return parts.compactMap { $0 }.joined(separator: " · ")
+  /// A large title that's a menu, from iOS 26. Before, the menu is a button beside it.
+  @ViewBuilder
+  fileprivate func titleMenu(_ title: String, @ViewBuilder _ choices: @escaping () -> some View)
+    -> some View
+  {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        navigationTitle(title)
+          .toolbarTitleMenu { choices() }
+          .toolbar {
+            ToolbarItem(placement: .largeTitle) {
+              Menu {
+                choices()
+              } label: {
+                HStack(spacing: 6) {
+                  Text(title).font(.largeTitle.bold())
+                  Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+              }
+              .tint(.primary)
+              .accessibilityIdentifier("show")
+            }
+          }
+      } else {
+        titleMenuButton(title, choices)
+      }
+    #else
+      titleMenuButton(title, choices)
+    #endif
+  }
+
+  private func titleMenuButton(_ title: String, _ choices: @escaping () -> some View) -> some View {
+    navigationTitle(title)
+      .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Menu {
+            choices()
+          } label: {
+            Label("Show", systemImage: "line.3.horizontal.decrease.circle")
+          }
+          .accessibilityIdentifier("show")
+        }
+      }
   }
 }

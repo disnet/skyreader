@@ -188,11 +188,12 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
-  /// Nil if it isn't here, or if there's none to have.
-  func text(of rkey: String) throws -> String? {
-    try lock.withLock {
+  /// Nil if it isn't here, or if there's none to have. The start of it, given a `limit` in bytes.
+  func text(of rkey: String, limit: Int? = nil) throws -> String? {
+    let column = limit.map { "substr(html, 1, \($0))" } ?? "html"
+    return try lock.withLock {
       var html: String?
-      try query("SELECT html FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
+      try query("SELECT \(column) FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
         html = data(row, 0).map { String(decoding: $0, as: UTF8.self) }
       }
       return html
@@ -304,11 +305,14 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
+  /// What sites' icons are kept under, in place of a save: they're every save's.
+  static let icons = "icons"
+
   func dropPictures(notIn rkeys: Set<String>) throws {
     try lock.withLock {
       var gone: Set<String> = []
       try query("SELECT rkey FROM pictures UNION SELECT rkey FROM pictured") { row in
-        if !rkeys.contains(text(row, 0)) { gone.insert(text(row, 0)) }
+        if text(row, 0) != Self.icons, !rkeys.contains(text(row, 0)) { gone.insert(text(row, 0)) }
       }
       for rkey in gone {
         try query("SELECT id FROM pictures WHERE rkey = ?", [.text(rkey)]) { row in

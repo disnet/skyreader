@@ -1,7 +1,7 @@
 import { ARTICLE_FONTS, clampFontSize } from '../../shared/reader/fonts';
 import { article } from './article';
 import { send } from './bridge';
-import { createHighlights } from './highlights';
+import { createHighlights, DOUBLE_TAP_MS, TAP_SLOP_PX } from './highlights';
 import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
 import { createPages } from './pages';
 import { createPlaces } from './place';
@@ -170,25 +170,61 @@ window.skyreaderReceive = (command) => {
 
 // --- Touches and events ---
 
-content.addEventListener('click', (e) => {
-  const link = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
+let tapped: ReturnType<typeof setTimeout> | undefined;
+
+// The whole page, its margins too.
+document.body.addEventListener('click', (e) => {
+  const target = e.target as Element;
+  if (target.closest('.handles')) return;
+  const link = target.closest<HTMLAnchorElement>('a[href]');
   // Nothing in the page ever navigates it.
   if (link) e.preventDefault();
-  if (highlights.tap(e) || !link) return;
+  clearTimeout(tapped);
+  if (highlights.tap(e)) return;
+  if (!link) {
+    // Unless it's half of a double tap, which highlights.
+    tapped = setTimeout(() => send({ type: 'touched', drag: false }), DOUBLE_TAP_MS);
+    return;
+  }
   // A place in this article, as the sanitizer marks it (a footnote, an entry in the contents).
   const id = CSS.escape(link.dataset.inPage ?? '');
-  const target = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
-  if (!target) {
+  const place = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
+  if (!place) {
     if (/^(https?|mailto):/.test(link.href)) send({ type: 'linkTapped', url: link.href });
     return;
   }
   if (paged()) {
-    pages.pager.goToElement(target);
+    pages.pager.goToElement(place);
     notePlace();
-  } else target.scrollIntoView();
+  } else place.scrollIntoView();
 });
 
-addEventListener('touchstart', () => (untouched = false), { passive: true });
+let touchX = 0;
+let touchY = 0;
+let dragging = false;
+
+addEventListener(
+  'touchstart',
+  (e) => {
+    untouched = false;
+    clearTimeout(tapped);
+    touchX = e.touches[0].clientX;
+    touchY = e.touches[0].clientY;
+    // A selection's handles, and a highlight's, are dragged for themselves.
+    dragging = highlights.isSelecting() || !!(e.target as Element).closest('.handles');
+  },
+  { passive: true }
+);
+addEventListener(
+  'touchmove',
+  (e) => {
+    const { clientX, clientY } = e.touches[0];
+    if (dragging || Math.hypot(clientX - touchX, clientY - touchY) <= TAP_SLOP_PX) return;
+    dragging = true;
+    if (!highlights.isSelecting()) send({ type: 'touched', drag: true });
+  },
+  { passive: true }
+);
 
 // Noted along the way, not only at rest: the app can close the page mid-scroll.
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;

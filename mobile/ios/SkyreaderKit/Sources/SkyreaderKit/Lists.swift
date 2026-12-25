@@ -21,6 +21,18 @@ extension Library {
     collection.saves.compactMap { saves[$0] }
   }
 
+  /// Everything saved with each of the words in its title, author, site or description,
+  /// however they're cased or accented.
+  public func search(_ text: String) -> [Save] {
+    let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
+    guard !words.isEmpty else { return [] }
+    return newestFirst { save in
+      let details = [save.displayTitle, save.author, save.domain, save.excerpt]
+        .compactMap { $0 }.joined(separator: "\n").foldedForSearch
+      return words.allSatisfy(details.contains)
+    }
+  }
+
   private func newestFirst(_ isIncluded: (Save) -> Bool) -> [Save] {
     // `savedAt` is ISO 8601 in UTC, always as long, so it sorts as text.
     saves.values.filter(isIncluded).sorted { ($0.savedAt, $0.rkey) > ($1.savedAt, $1.rkey) }
@@ -49,6 +61,13 @@ extension Save {
     return names.compactMap { $0 }.first { !$0.isEmpty }
   }
 
+  /// What it says of itself, unless that's only its title again.
+  public var excerpt: String? {
+    let text = (description ?? "").decodingEntities.replacing(/\s+/, with: " ").trimmed
+    func letters(_ text: String) -> String { text.lowercased().filter(\.isAlphanumeric) }
+    return text.isEmpty || letters(text) == letters(displayTitle) ? nil : text
+  }
+
   /// At 200 words a minute.
   public var minutes: Int? {
     guard let wordCount, wordCount > 0 else { return nil }
@@ -63,12 +82,25 @@ extension Save {
     return min(1, Double(progress.paragraphIndex + 1) / Double(progress.totalParagraphs))
   }
 
+  /// What's still to read of it.
+  public var minutesLeft: Int? {
+    minutes.map { max(1, Int((Double($0) * (1 - (fractionRead ?? 0))).rounded())) }
+  }
+
   var lastReadAt: Milliseconds {
     max(progress?.lastReadAt ?? 0, pdfPlace?["lastReadAt"]?.number ?? 0)
   }
 }
 
+extension Character {
+  fileprivate var isAlphanumeric: Bool { isLetter || isNumber }
+}
+
 extension String {
+  fileprivate var foldedForSearch: String {
+    folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+  }
+
   private static let entities = [
     "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "hellip": "…",
     "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",

@@ -1,0 +1,43 @@
+import XCTest
+
+@testable import SkyreaderKit
+
+final class ListsTests: XCTestCase {
+  func testAnExcerptIsNotTheTitleAgain() {
+    var save = Save.sample("a", title: "Salt &amp; light")
+    XCTAssertNil(save.excerpt)
+    save.description = " "
+    XCTAssertNil(save.excerpt)
+    save.description = "salt & Light."
+    XCTAssertNil(save.excerpt)
+    save.description = "On the &quot;sea&quot;,\n  and lamps"
+    XCTAssertEqual(save.excerpt, "On the \"sea\", and lamps")
+  }
+
+  func testMinutesLeft() {
+    var save = Save.sample("a")
+    XCTAssertNil(save.minutesLeft)
+    save.wordCount = 2000
+    XCTAssertEqual(save.minutesLeft, 10)
+    save.progress = .init(paragraphIndex: 29, totalParagraphs: 40, lastReadAt: 1)
+    XCTAssertEqual(save.minutesLeft, 3)
+    save.progress?.paragraphIndex = 39
+    XCTAssertEqual(save.minutesLeft, 1)
+  }
+
+  func testSearchFindsEveryWordWhereverItIs() {
+    var one = Save.sample("one", title: "The Café at Night", savedAt: "2026-01-02")
+    one.author = "Ana Pérez"
+    var two = Save.sample("two", title: "Night trains", savedAt: "2026-01-03")
+    two.domain = "rails.example"
+    two.description = "A cafe on wheels"
+    two.archivedAt = 1
+    var library = Library()
+    library.saves = ["one": one, "two": two]
+    XCTAssertEqual(library.search("CAFE night").map(\.rkey), ["two", "one"])
+    XCTAssertEqual(library.search("perez").map(\.rkey), ["one"])
+    XCTAssertEqual(library.search("rails").map(\.rkey), ["two"])
+    XCTAssertEqual(library.search("night boat").map(\.rkey), [])
+    XCTAssertEqual(library.search("  ").map(\.rkey), [])
+  }
+}

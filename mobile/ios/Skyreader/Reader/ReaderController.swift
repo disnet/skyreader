@@ -24,6 +24,8 @@ final class ReaderController: NSObject {
   private(set) var pages: Int?
   private(set) var isSelecting = false
   private(set) var tappedID: String?
+  /// A tap on the text asks for what's around it, and another puts it away.
+  var showsControls = false
   /// Where the reading before this one stopped, until the reader moves.
   private(set) var earlierPlace: Place?
   /// The highlight whose note is being written.
@@ -127,19 +129,18 @@ final class ReaderController: NSObject {
     hasMoved = false
   }
 
-  private func makeWebView() -> ArticleWebView {
+  private func makeWebView() -> WKWebView {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(MessageRelay(to: self), name: "reader")
     configuration.setURLSchemeHandler(
       PictureHandler(rkey: rkey, library: library), forURLScheme: PictureHandler.scheme)
-    let webView = ArticleWebView(frame: .zero, configuration: configuration)
+    let webView = WKWebView(frame: .zero, configuration: configuration)
     webView.navigationDelegate = self
     webView.allowsLinkPreview = false
     webView.isOpaque = false
     webView.backgroundColor = .clear
     webView.scrollView.contentInsetAdjustmentBehavior = .never
-    webView.onHighlight = { [weak self] note in self?.send(.highlightSelection(note: note)) }
     #if DEBUG
       webView.isInspectable = true
     #endif
@@ -217,6 +218,8 @@ final class ReaderController: NSObject {
       library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     case .highlightTapped(let id):
       tappedID = id
+    case .touched(let drag):
+      showsControls = !drag && !showsControls
     case .selectionTooLong:
       isSelectionTooLong = true
     case .linkTapped(let url):
@@ -323,20 +326,5 @@ private final class MessageRelay: NSObject, WKScriptMessageHandler {
     } catch {
       assertionFailure("Unreadable message from the reader page: \(error)")
     }
-  }
-}
-
-/// A web view whose menu on selected text leads with Highlight and Note.
-final class ArticleWebView: WKWebView {
-  var onHighlight: ((_ note: Bool) -> Void)?
-
-  override func buildMenu(with builder: any UIMenuBuilder) {
-    super.buildMenu(with: builder)
-    guard builder.system == .context else { return }
-    let actions = [("Highlight", false), ("Note", true)].map { title, note in
-      UIAction(title: title) { [weak self] _ in self?.onHighlight?(note) }
-    }
-    builder.insertSibling(
-      UIMenu(title: "", options: .displayInline, children: actions), beforeMenu: .standardEdit)
   }
 }

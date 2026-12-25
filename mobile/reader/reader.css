@@ -189,8 +189,16 @@ body {
 /* Highlights */
 #content mark {
   color: inherit;
-  background: var(--gold);
-  border-radius: 2px;
+  /* A marker's stroke, a little askew and short of the line's full height. */
+  background: linear-gradient(
+      178.6deg,
+      transparent 14%,
+      var(--gold) 18%,
+      var(--gold) 90%,
+      transparent 94%
+    )
+    left / 100% 100% no-repeat;
+  border-radius: 7px 3px 8px 2px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   cursor: pointer;
@@ -206,7 +214,7 @@ body {
 
 @keyframes arrive {
   from {
-    background-color: transparent;
+    background-size: 0 100%;
   }
 }
 

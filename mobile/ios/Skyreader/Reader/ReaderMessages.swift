@@ -107,11 +107,12 @@ enum ReaderEvent: Decodable {
   case highlightSaved(ReaderHighlight, note: Bool)
   case highlightRemoved(id: String)
   case highlightTapped(id: String?)
+  case touched(drag: Bool)
   case selectionTooLong
   case linkTapped(URL)
 
   private enum Key: CodingKey {
-    case type, ms, place, fraction, page, pages, active, highlight, note, id, url
+    case type, ms, place, fraction, page, pages, active, highlight, note, id, url, drag
   }
 
   init(from decoder: any Decoder) throws {
@@ -134,6 +135,7 @@ enum ReaderEvent: Decodable {
       self = .highlightRemoved(id: try message.decode(String.self, forKey: .id))
     case "highlightTapped":
       self = .highlightTapped(id: try message.decodeIfPresent(String.self, forKey: .id))
+    case "touched": self = .touched(drag: try message.decode(Bool.self, forKey: .drag))
     case "selectionTooLong": self = .selectionTooLong
     case "linkTapped": self = .linkTapped(try message.decode(URL.self, forKey: .url))
     case let type:

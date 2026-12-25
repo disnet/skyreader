@@ -104,6 +104,59 @@ final class PictureTests: XCTestCase {
     XCTAssertEqual(web.asked.count, asked, "once is enough")
   }
 
+  func testASitesIconIsFetchedOnceAndKept() async throws {
+    server.set(.sample("a"), .sample("b"))
+    let icon = "https://www.google.com/s2/favicons?domain=example.com&sz=64"
+    let model = try await open()
+    await model.sync()
+    let none = await model.icon(of: .sample("a"))
+    XCTAssertNil(none)
+    _ = await model.icon(of: .sample("b"))
+    XCTAssertEqual(web.asked, [icon], "not asked for again")
+
+    web.pictures = [icon: "icon"]
+    await model.sync()
+    async let one = model.icon(of: .sample("a"))
+    async let other = model.icon(of: .sample("b"))
+    let both = await [one, other]
+    XCTAssertEqual(both.map { $0?.data }, [Data("icon".utf8), Data("icon".utf8)])
+    XCTAssertEqual(web.asked, [icon, icon])
+
+    await model.sync()
+    web.isOffline = true
+    let kept = await (try open()).icon(of: .sample("a"))
+    XCTAssertNotNil(kept)
+    var uploaded = Save.sample("c")
+    uploaded.url = "upload:abc"
+    let upload = await model.icon(of: uploaded)
+    XCTAssertNil(upload)
+  }
+
+  func testACoverIsItsOwnPictureOrABooksFirst() async throws {
+    var article = Save.sample("a")
+    article.image = "https://example.com/one.png"
+    var book = Save.sample("b")
+    book.contentType = "epub"
+    var plain = Save.sample("c")
+    plain.contentType = "epub"
+    server.set(article, book, plain)
+    let image = #"<img alt="" data-epub-src="im/a&amp;b.png">"#
+    server.texts = [
+      "b": "<section id=\"epub-c0\">\n<div>\(image)</div></section><p>Text</p>",
+      "c": "<section>\(image) Chapter one</section>",
+    ]
+    web.pictures = ["https://example.com/one.png": "one"]
+    server.pictures = ["path=im/a&b.png": "cover"]
+    let model = try await open()
+    await model.sync()
+    let first = await model.cover(of: article)
+    XCTAssertEqual(first?.data, Data("one".utf8))
+    let second = await model.cover(of: book)
+    XCTAssertEqual(second?.data, Data("cover".utf8))
+    let third = await model.cover(of: plain)
+    XCTAssertNil(third)
+  }
+
   func testStoppedByTheConnectionItGoesOnLater() async throws {
     server.set(.sample("a"))
     server.texts = ["a": #"<img src="/one.png">"#]

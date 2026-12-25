@@ -19,8 +19,8 @@ import {
 import { createHandles } from './handles';
 import type { ReaderEvent, ReaderHighlight } from './messages';
 
-const TAP_SLOP_PX = 10;
-const DOUBLE_TAP_MS = 300;
+export const TAP_SLOP_PX = 10;
+export const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 // iOS replays a double tap as clicks, even once it's been handled.
 const EMULATED_MOUSE_MS = 700;
@@ -244,6 +244,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
   let startX = 0;
   let startY = 0;
   let moved = false;
+  // There was a selection, which this touch may be letting go of.
+  let touchedSelection = false;
   let tapAt = -Infinity;
   let tapX = 0;
   let tapY = 0;
@@ -253,6 +255,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     'touchstart',
     (e) => {
       moved = e.touches.length !== 1;
+      touchedSelection = !!selected;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
     },
@@ -288,15 +291,18 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     tapY = clientY;
   });
 
-  /** A tap on the article. True if it was for a highlight. */
+  /** A tap on the article. True if it was for a highlight, or let go of something. */
   function tap(e: MouseEvent): boolean {
     if (e.timeStamp - doubleTappedAt < EMULATED_MOUSE_MS) return true;
     const el = (e.target as Element).closest<HTMLElement>('mark.highlight, .note-marker');
     // A link inside a highlight is still a link.
     if ((e.target as Element).closest('a') && !el?.matches('.note-marker')) return false;
+    const lettingGo = !!selectedId || touchedSelection;
     select(el?.dataset.highlightId ?? null);
-    return !!el;
+    return !!el || lettingGo;
   }
 
-  return { setAll, setNote, remove, select, highlightSelection, growSelection, tap };
+  const isSelecting = () => !!selected;
+
+  return { isSelecting, setAll, setNote, remove, select, highlightSelection, growSelection, tap };
 }

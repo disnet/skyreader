@@ -1,12 +1,20 @@
 import SkyreaderKit
 import SwiftUI
 import UIKit
+import WebKit
 
 struct ReaderScreen: View {
   let library: LibraryModel
   @State private var reader: ReaderController
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+  @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
+  /// The text is taking long enough to come that the reader may want to go back.
+  @State private var isSlow = false
+  /// The unit "Sentence" or "Paragraph" last grew the selection to.
+  @State private var grownTo = SelectionUnit.word
 
   init(rkey: String, library: LibraryModel) {
     self.library = library
@@ -15,12 +23,22 @@ struct ReaderScreen: View {
 
   var body: some View {
     content
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color(.page))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { toolbar }
+      .toolbar(showsNavigation ? .visible : .hidden, for: .navigationBar)
+      .toolbar(.hidden, for: .tabBar)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsControls)
       .task { await reader.load() }
+      .task {
+        try? await Task.sleep(for: .seconds(0.6))
+        isSlow = true
+      }
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
       .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
+      .onChange(of: reader.isSelecting) { grownTo = .word }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
@@ -29,18 +47,26 @@ struct ReaderScreen: View {
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
   }
 
+  /// Always there for a reader who can't tap the text to ask.
+  private var showsControls: Bool { reader.showsControls || isVoiceOverOn || isSwitchControlOn }
+
+  private var showsNavigation: Bool {
+    switch reader.text {
+    case .loading: isSlow
+    case .ready: showsControls
+    case .none, .unreachable: true
+    }
+  }
+
   @ViewBuilder private var content: some View {
     switch reader.text {
-    case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .loading: ProgressView().opacity(isSlow ? 1 : 0)
     case .ready:
-      VStack(spacing: 0) {
-        ReaderPage(webView: reader.webView, isPaged: reader.settings.layout == .pages)
-        Divider()
-        // One height whatever it shows, so the page above never changes shape.
-        bar.frame(height: 56).frame(maxWidth: .infinity)
+      // The page has the whole screen and is laid out once: the bars come and go over it.
+      ReaderPage(webView: reader.webView, isPaged: reader.settings.layout == .pages) {
+        bar.padding(.horizontal, 16)
       }
-      // The page mustn't reflow for the note editor's keyboard.
-      .ignoresSafeArea(.keyboard)
+      .ignoresSafeArea()
     case .none:
       ContentUnavailableView {
         Label("No text here", systemImage: "doc.text")
@@ -97,30 +123,26 @@ struct ReaderScreen: View {
 
   @ViewBuilder private var bar: some View {
     if reader.isSelecting {
-      HStack {
-        Button("Highlight") { reader.send(.highlightSelection(note: false)) }.bold()
-          .accessibilityIdentifier("bar.highlight")
-        Button("Note") { reader.send(.highlightSelection(note: true)) }
-          .accessibilityIdentifier("bar.note")
-        Spacer()
-        Button("Sentence") { reader.send(.growSelection(.sentence)) }
-        Button("Paragraph") { reader.send(.growSelection(.paragraph)) }
+      ViewThatFits(in: .horizontal) {
+        selectionBar.labelStyle(.titleAndIcon)
+        selectionBar.labelStyle(.titleOnly)
       }
-      .buttonStyle(.bordered)
-      .controlSize(.small)
-      .padding(.horizontal)
+      .floatingBar()
     } else if let highlight = reader.tappedHighlight {
-      HStack {
+      HStack(spacing: 0) {
         Button {
           reader.editing = highlight
         } label: {
-          Text(highlight.note ?? "Add a note").lineLimit(2).frame(
-            maxWidth: .infinity, alignment: .leading)
+          Label(highlight.note ?? "Add a note", systemImage: "square.and.pencil")
+            .lineLimit(1).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
+        .accessibilityLabel(highlight.note ?? "Add a note")
         .accessibilityIdentifier("bar.editNote")
         Button("Remove", role: .destructive) { reader.remove(highlight.id) }
+          .frame(minHeight: 44).padding(.leading, 12)
       }
-      .padding(.horizontal)
+      .padding(.horizontal, 18)
+      .floatingBar()
     } else if let place = reader.earlierPlace {
       let through = Double(place.paragraph) / Double(max(1, place.total))
       Button(
@@ -128,9 +150,60 @@ struct ReaderScreen: View {
       ) {
         reader.goToEarlierPlace()
       }
+      .padding(.horizontal, 20).frame(minHeight: 44)
+      .floatingBar()
+    } else if showsControls {
+      Scrubber(reader: reader).padding(.horizontal, 20).floatingBar()
     } else {
-      ProgressBar(reader: reader)
+      Button {
+        reader.showsControls = true
+      } label: {
+        PositionLabel(reader: reader).frame(minWidth: 88, minHeight: 44).contentShape(.rect)
+      }
+      .buttonStyle(.plain)
     }
+  }
+
+  private var selectionBar: some View {
+    HStack(spacing: 2) {
+      Button {
+        reader.send(.highlightSelection(note: false))
+      } label: {
+        barLabel("Highlight", "highlighter")
+          .foregroundStyle(Color(red: 0.17, green: 0.14, blue: 0))
+          .background(Color(red: 0.96, green: 0.77, blue: 0.09), in: .capsule)
+      }
+      .accessibilityIdentifier("bar.highlight")
+      Button {
+        reader.send(.highlightSelection(note: true))
+      } label: {
+        barLabel("Note", "text.bubble")
+      }
+      .accessibilityIdentifier("bar.note")
+      Divider().frame(height: 24)
+      Button {
+        // Each is grown from what was first selected, so this goes back and forth.
+        let unit: SelectionUnit = grownTo == .sentence ? .paragraph : .sentence
+        reader.send(.growSelection(unit))
+        grownTo = unit
+      } label: {
+        if grownTo == .sentence {
+          barLabel("Paragraph", "text.justifyleft")
+        } else {
+          barLabel("Sentence", "text.alignleft")
+        }
+      }
+      .accessibilityIdentifier("bar.grow")
+    }
+    .buttonStyle(.plain)
+    .padding(4)
+  }
+
+  private func barLabel(_ title: String, _ icon: String) -> some View {
+    Label(title, systemImage: icon)
+      .font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+      .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 40)
+      .contentShape(.capsule)
   }
 
   private var settingsMenu: some View {
@@ -161,12 +234,12 @@ struct ReaderScreen: View {
 }
 
 /// How far through, and a way to get anywhere else.
-private struct ProgressBar: View {
+private struct Scrubber: View {
   let reader: ReaderController
   @State private var dragged: Double?
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 14) {
       Slider(
         value: Binding(get: { dragged ?? reader.fraction }, set: { dragged = $0 }),
         onEditingChanged: { editing in
@@ -176,19 +249,54 @@ private struct ProgressBar: View {
         }
       )
       .accessibilityLabel("Position")
-      Text(label).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-        .accessibilityIdentifier("bar.position")
+      PositionLabel(reader: reader, dragged: dragged)
     }
-    .padding(.horizontal)
+    .frame(minHeight: 48)
   }
+}
 
-  private var label: String {
+private struct PositionLabel: View {
+  let reader: ReaderController
+  /// Where the reader is about to let go of the slider.
+  var dragged: Double?
+
+  var body: some View {
     let fraction = dragged ?? reader.fraction
-    guard let pages = reader.pages else {
-      return fraction.formatted(.percent.precision(.fractionLength(0)))
+    Group {
+      if let pages = reader.pages {
+        let page = dragged.map { Int(($0 * Double(pages - 1)).rounded()) + 1 } ?? reader.page ?? 1
+        Text("\(page) of \(pages)").accessibilityLabel("Page \(page) of \(pages)")
+      } else {
+        Text(fraction, format: .percent.precision(.fractionLength(0)))
+      }
     }
-    let page = dragged.map { Int(($0 * Double(pages - 1)).rounded()) + 1 } ?? reader.page ?? 1
-    return "Page \(page) of \(pages)"
+    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+    .accessibilityIdentifier("bar.position")
+  }
+}
+
+extension View {
+  /// Glass, over the page. Before iOS 26, the blur that came before it.
+  @ViewBuilder fileprivate func floatingBar() -> some View {
+    let bar = frame(maxWidth: 480)
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        bar.glassEffect(.regular, in: .capsule)
+      } else {
+        bar.background(.regularMaterial, in: .capsule).shadow(
+          color: .black.opacity(0.12), radius: 12, y: 4)
+      }
+    #else
+      bar.background(.regularMaterial, in: .capsule).shadow(
+        color: .black.opacity(0.12), radius: 12, y: 4)
+    #endif
+  }
+}
+
+extension UIColor {
+  /// The reader page's own background (`--bg` in mobile/reader/reader.css).
+  fileprivate static let page = UIColor {
+    $0.userInterfaceStyle == .dark ? UIColor(white: 26 / 255, alpha: 1) : .white
   }
 }
 
@@ -228,51 +336,117 @@ private struct NoteEditor: View {
   }
 }
 
-/// The web view, and which swipes on it are the system's.
-private struct ReaderPage: UIViewControllerRepresentable {
-  let webView: ArticleWebView
+/// The web view and the bar under it, and which swipes on it are the system's.
+private struct ReaderPage<Bar: View>: View {
+  let webView: WKWebView
   let isPaged: Bool
+  @ViewBuilder let bar: Bar
+  /// What the screen's own shape takes at the bottom, whatever bars the app shows.
+  @State private var bottom = 0.0
 
-  func makeUIViewController(context: Context) -> Host { Host(webView: webView) }
+  var body: some View {
+    WebPageView(webView: webView, isPaged: isPaged, bottom: $bottom)
+      .overlay(alignment: .bottom) {
+        bar.frame(height: PageHost.barHeight).padding(.bottom, PageHost.margin(below: bottom))
+      }
+  }
+}
 
-  func updateUIViewController(_ host: Host, context: Context) { host.isPaged = isPaged }
+private struct WebPageView: UIViewControllerRepresentable {
+  let webView: WKWebView
+  let isPaged: Bool
+  @Binding var bottom: Double
 
-  final class Host: UIViewController {
-    private let webView: ArticleWebView
-    private var isOnScreen = false
-    var isPaged = false { didSet { updateSwipes() } }
+  func makeUIViewController(context: Context) -> PageHost { PageHost(webView: webView) }
 
-    init(webView: ArticleWebView) {
-      self.webView = webView
-      super.init(nibName: nil, bundle: nil)
+  func updateUIViewController(_ host: PageHost, context: Context) {
+    host.isPaged = isPaged
+    host.onBottom = { bottom = $0 }
+  }
+}
+
+private final class PageHost: UIViewController, UIGestureRecognizerDelegate {
+  static let barHeight = 48.0
+
+  /// Under the bar: over the home indicator where there is one, as the system's tab bar is.
+  static func margin(below bottom: Double) -> Double { bottom > 0 ? 20 : 8 }
+
+  private let webView: WKWebView
+  private var isOnScreen = false
+  private weak var edgeSwipe: UIGestureRecognizer?
+  private weak var edgeSwipeDelegate: (any UIGestureRecognizerDelegate)?
+  private var bottom: Double?
+  var onBottom: ((Double) -> Void)?
+  var isPaged = false { didSet { updateSwipes() } }
+
+  init(webView: WKWebView) {
+    self.webView = webView
+    super.init(nibName: nil, bundle: nil)
+  }
+
+  required init?(coder: NSCoder) { fatalError("Not used") }
+
+  override func loadView() {
+    view = UIView()
+    view.backgroundColor = .page
+    view.addSubview(webView)
+  }
+
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    view.setNeedsLayout()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    // The window's, not the view's, which change as bars come and go: each change would lay
+    // out the whole text again.
+    guard var insets = view.window?.safeAreaInsets else { return }
+    if insets.bottom != bottom {
+      bottom = insets.bottom
+      let bottom = insets.bottom
+      Task { onBottom?(bottom) }
     }
+    insets.bottom = Self.margin(below: insets.bottom) + Self.barHeight
+    let frame = view.bounds.inset(by: insets)
+    if webView.frame != frame { webView.frame = frame }
+  }
 
-    required init?(coder: NSCoder) { fatalError("Not used") }
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    isOnScreen = true
+    updateSwipes()
+  }
 
-    override func loadView() { view = webView }
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    isOnScreen = false
+    updateSwipes()
+  }
 
-    override func viewDidAppear(_ animated: Bool) {
-      super.viewDidAppear(animated)
-      isOnScreen = true
-      updateSwipes()
+  private func updateSwipes() {
+    webView.scrollView.isScrollEnabled = !isPaged
+    // From iOS 26 a swipe anywhere on a screen goes back, which is the same swipe that
+    // turns to the previous page. The one from the screen's edge stays.
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        navigationController?.interactiveContentPopGestureRecognizer?.isEnabled =
+          !(isPaged && isOnScreen)
+      }
+    #endif
+    // The system turns that one off along with the navigation bar, unless someone else is
+    // asked.
+    if isOnScreen, edgeSwipe == nil {
+      edgeSwipe = navigationController?.interactivePopGestureRecognizer
+      edgeSwipeDelegate = edgeSwipe?.delegate
+      edgeSwipe?.delegate = self
+    } else if !isOnScreen, let edgeSwipe {
+      edgeSwipe.delegate = edgeSwipeDelegate
+      self.edgeSwipe = nil
     }
+  }
 
-    override func viewWillDisappear(_ animated: Bool) {
-      super.viewWillDisappear(animated)
-      isOnScreen = false
-      updateSwipes()
-    }
-
-    private func updateSwipes() {
-      webView.scrollView.isScrollEnabled = !isPaged
-      // From iOS 26 a swipe anywhere on a screen goes back, which is the same swipe that
-      // turns to the previous page. The one from the screen's edge stays.
-      #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-          navigationController?.interactiveContentPopGestureRecognizer?.isEnabled =
-            !(isPaged && isOnScreen)
-        }
-      #endif
-    }
+  func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+    (navigationController?.viewControllers.count ?? 0) > 1
   }
 }

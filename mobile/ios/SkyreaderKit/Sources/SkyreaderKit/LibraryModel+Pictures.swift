@@ -277,7 +277,7 @@ extension LibraryModel {
     return true
   }
 
-  private func keep(_ picture: Picture, _ source: PictureSource, in rkey: String) async -> Bool {
+  func keep(_ picture: Picture, _ source: PictureSource, in rkey: String) async -> Bool {
     let store = store
     return await Task.detached {
       do {
@@ -320,7 +320,7 @@ extension LibraryModel {
   }
 
   /// Nil if its site doesn't give it, for whatever reason. Throws if there's no connection.
-  private func fetchLive(_ url: URL, isAhead: Bool) async throws -> Picture? {
+  func fetchLive(_ url: URL, isAhead: Bool) async throws -> Picture? {
     // Old articles name their pictures http.
     var address = URLComponents(url: url, resolvingAgainstBaseURL: true)
     address?.scheme = "https"

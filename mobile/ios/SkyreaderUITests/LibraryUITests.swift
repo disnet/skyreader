@@ -45,20 +45,41 @@ final class LibraryUITests: XCTestCase {
     if archive.waitForExistence(timeout: 2) { archive.tap() }
     XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
 
-    app.buttons["Show"].tap()
+    app.buttons["show"].tap()
     app.buttons["Archive"].tap()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
     XCTAssertTrue(row("Salt & light").exists)
     snapshot("archive")
 
-    app.buttons["Shelf"].tap()
+    app.tabBars.buttons["Shelf"].tap()
     XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
     XCTAssertTrue(row("Walking").exists)
     snapshot("shelf")
 
-    app.buttons["Show"].tap()
     app.buttons["Trees"].tap()
     XCTAssertTrue(row("Walking").waitForNonExistence(timeout: 5))
     XCTAssertTrue(row("How bark heals").exists)
+
+    app.tabBars.buttons["Search"].tap()
+    app.searchFields.firstMatch.tap()
+    app.typeText("thoreau nature")
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
+    XCTAssertFalse(row("The dispersion of seeds").exists)
+    snapshot("search")
+  }
+
+  func testLargeTextInTheDark() {
+    app.launchArguments = [
+      "--sample-library", "-UIPreferredContentSizeCategoryName",
+      "UICTContentSizeCategoryAccessibilityL",
+    ]
+    XCUIDevice.shared.appearance = .dark
+    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+    app.launch()
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
+    snapshot("queue-large-dark")
+    app.tabBars.buttons["Shelf"].tap()
+    XCTAssertTrue(row("How bark heals").waitForExistence(timeout: 5))
+    snapshot("shelf-large-dark")
   }
 }
