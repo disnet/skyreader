@@ -26,6 +26,7 @@ final class ReaderController: NSObject {
   }
 
   private(set) var fraction = 0.0
+  private var isAtEnd = false
   private(set) var page: Int?
   private(set) var pages: Int?
   private(set) var isSelecting = false
@@ -65,8 +66,6 @@ final class ReaderController: NSObject {
     self.library = library
     settings = .saved
   }
-
-  private var isAtEnd: Bool { fraction > 0.999 }
 
   var save: Save? { library.library.saves[rkey] }
 
@@ -119,6 +118,7 @@ final class ReaderController: NSObject {
   private func open() {
     guard isPageReady, text == .ready, let save, let top else { return }
     openedAt = nil
+    letGo()
     send(
       .open(
         ReaderArticle(
@@ -126,6 +126,14 @@ final class ReaderController: NSObject {
           pictures: "\(PictureHandler.scheme)://save/\(rkey)", title: save.displayTitle,
           byline: save.byline, highlights: highlights, place: place),
         settings: settings, top: top))
+  }
+
+  /// The page has nothing tapped or being chosen any more.
+  private func letGo() {
+    isSelecting = false
+    tappedID = nil
+    highlightBox = nil
+    nextSize = nil
   }
 
   private func sendSettings() {
@@ -228,10 +236,12 @@ final class ReaderController: NSObject {
       open()
     case .opened:
       isDrawn = true
-    case .place(let place, let fraction, let page, let pages):
-      let wasAtEnd = isAtEnd
+    case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
-      if isAtEnd != wasAtEnd { showsActions = isAtEnd || showsControls }
+      if atEnd != isAtEnd {
+        isAtEnd = atEnd
+        showsActions = atEnd || showsControls
+      }
       self.page = page
       self.pages = pages
       moved(to: place)
@@ -240,9 +250,13 @@ final class ReaderController: NSObject {
     case .highlightRemoved(let id):
       library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     case .highlightTapped(let id):
+      letGo()
       tappedID = id
-      highlightBox = nil
-      nextSize = nil
+      // Its own controls take the place of the rest.
+      if id != nil {
+        showsControls = false
+        showsActions = isAtEnd
+      }
     case .highlightAt(let box, let grow):
       highlightBox = box
       nextSize = grow
@@ -252,10 +266,11 @@ final class ReaderController: NSObject {
     case .selectionTooLong:
       isSelectionTooLong = true
     case .linkTapped(let url, let text, let box):
-      if url.scheme == "mailto" {
-        UIApplication.shared.open(url)
+      guard let link = URL.ofLink(url) else { return }
+      if link.scheme == "mailto" {
+        UIApplication.shared.open(link)
       } else {
-        tappedLink = TappedLink(url: url, text: text, box: box.rect)
+        tappedLink = TappedLink(address: url, url: link, text: text, box: box.rect)
       }
     }
   }
@@ -332,9 +347,7 @@ extension ReaderController: WKNavigationDelegate {
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     isPageReady = false
     isDrawn = false
-    isSelecting = false
-    tappedID = nil
-    highlightBox = nil
+    letGo()
     webView.loadHTMLString(Self.readerPage, baseURL: nil)
   }
 }

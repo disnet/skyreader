@@ -43,7 +43,7 @@ interface HighlightsParams {
   content: HTMLElement;
   /** The page being read, or null when the text scrolls. */
   page: () => DOMRect | null;
-  turn: (direction: 1 | -1) => void;
+  turn: (direction: 1 | -1) => boolean;
   send: (event: ReaderEvent) => void;
 }
 
@@ -66,6 +66,7 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
         made = { chosen: drawn.get(selectedId)!.highlight.selector, size: 'word' };
       shown();
     },
+    onLeave: () => select(null),
     onPlace: (box) => send({ type: 'highlightAt', box, grow }),
   });
 
@@ -107,8 +108,8 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
   }
 
   function setAll(highlights: ReaderHighlight[]) {
-    handles.hide();
-    selectedId = made = null;
+    press.cancel();
+    select(null);
     drawn.clear();
     markAll(highlights, content, keep);
   }

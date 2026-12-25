@@ -100,23 +100,36 @@ final class SharingTests: XCTestCase {
       client: client, store: try LibraryStore(path: nil), shared: (outbox, "did:me"))
     try await model.load()
     let source = Save.sample("source", savedAt: "2026-12-01T00:00:00.000Z")
-    let link = URL(string: "https://Example.com/walks/?utm_source=a&p=1#notes")!
+    let link = "https://Example.com/walks/?utm_source=a&p=1#notes"
     server.isOffline = true
     XCTAssertTrue(model.save(link, called: "a history of walks", from: source))
     XCTAssertTrue(model.save(link, called: "a history of walks", from: source))
     XCTAssertEqual(outbox.pages(for: "did:me").count, 1)
-    XCTAssertFalse(model.save(URL(string: "mailto:a@b.c")!, called: "", from: source))
+    XCTAssertFalse(model.save("mailto:a@b.c", called: "", from: source))
     XCTAssertNil(model.save(of: link))
 
     server.isOffline = false
     await model.sync()
     XCTAssertEqual(server.posted.count, 1)
     let sent = server.posted[0]
-    XCTAssertEqual(sent["url"]?.string, link.absoluteString)
+    XCTAssertEqual(sent["url"]?.string, link)
     XCTAssertEqual(sent["title"]?.string, "a history of walks")
     XCTAssertEqual(sent["savedFromUrl"]?.string, source.url)
-    XCTAssertNotNil(model.save(of: URL(string: "https://example.com/walks?p=1")!))
-    XCTAssertNil(model.save(of: URL(string: "https://example.com/walks?p=2")!))
+    XCTAssertNotNil(model.save(of: "https://example.com/walks?p=1"))
+    XCTAssertNil(model.save(of: "https://example.com/walks?p=2"))
+  }
+
+  func testALinkKeepsItsSpelling() {
+    for (link, url) in [
+      ("https://a.b/x?q=x%2By|z", "https://a.b/x?q=x%2By%7Cz"),
+      ("https://a.b/%E2%9C%93?f[x]=a%20b#[1]", "https://a.b/%E2%9C%93?f%5Bx%5D=a%20b#%5B1%5D"),
+      ("https://[::1]:80/x", "https://[::1]:80/x"), ("mailto:a@b.c", "mailto:a@b.c"),
+    ] { XCTAssertEqual(URL.ofLink(link)?.absoluteString, url) }
+    XCTAssertEqual(
+      pageKey("https://x.substack.com/p/a?r=1&si=2"), pageKey("https://x.substack.com/p/a"))
+    XCTAssertNotEqual(pageKey("https://a.b/?q=c%2B%2B"), pageKey("https://a.b/?q=c++"))
+    XCTAssertEqual(pageKey("https://a.b/"), pageKey("https://a.b"))
+    XCTAssertNil(pageKey(""))
   }
 
   func testTheServerReadsABlueskyThreadIfItCan() async throws {

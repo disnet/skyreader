@@ -100,7 +100,7 @@ enum ReaderCommand: Encodable {
 enum ReaderEvent: Decodable {
   case ready
   case opened(ms: Int)
-  case place(Place, fraction: Double, page: Int?, pages: Int?)
+  case place(Place, fraction: Double, atEnd: Bool, page: Int?, pages: Int?)
   case selecting(active: Bool)
   case highlightSaved(ReaderHighlight)
   case highlightRemoved(id: String)
@@ -108,10 +108,11 @@ enum ReaderEvent: Decodable {
   case highlightAt(ReaderBox?, grow: SelectionUnit?)
   case touched(drag: Bool)
   case selectionTooLong
-  case linkTapped(URL, text: String, ReaderBox)
+  case linkTapped(String, text: String, ReaderBox)
 
   private enum Key: CodingKey {
-    case type, ms, place, fraction, page, pages, active, highlight, id, box, grow, url, text, drag
+    case type, ms, place, fraction, atEnd, page, pages, active, highlight, id, box, grow, url, text,
+      drag
   }
 
   init(from decoder: any Decoder) throws {
@@ -123,6 +124,7 @@ enum ReaderEvent: Decodable {
       self = .place(
         try message.decode(Place.self, forKey: .place),
         fraction: try message.decode(Double.self, forKey: .fraction),
+        atEnd: try message.decode(Bool.self, forKey: .atEnd),
         page: try message.decodeIfPresent(Int.self, forKey: .page),
         pages: try message.decodeIfPresent(Int.self, forKey: .pages))
     case "selecting": self = .selecting(active: try message.decode(Bool.self, forKey: .active))
@@ -140,7 +142,7 @@ enum ReaderEvent: Decodable {
     case "selectionTooLong": self = .selectionTooLong
     case "linkTapped":
       self = .linkTapped(
-        try message.decode(URL.self, forKey: .url),
+        try message.decode(String.self, forKey: .url),
         text: try message.decode(String.self, forKey: .text),
         try message.decode(ReaderBox.self, forKey: .box))
     case let type:

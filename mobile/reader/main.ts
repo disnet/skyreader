@@ -7,6 +7,8 @@ import { createPages } from './pages';
 import { createPlaces } from './place';
 
 const SCROLL_NOTE_MS = 200;
+// What the app's buttons take of the bottom of the page. (Scrolling text ends above them.)
+const BUTTONS_PX = 64;
 
 const viewport = document.getElementById('viewport')!;
 const content = document.getElementById('content')!;
@@ -17,7 +19,12 @@ const highlights = createHighlights({
   viewport,
   content,
   page: () => (paged() ? pages.settledWindow() : null),
-  turn: (direction) => void (direction > 0 ? pages.pager.next() : pages.pager.prev()),
+  turn: (direction) => {
+    const page = pages.pager.currentPage;
+    if (direction > 0) pages.pager.next();
+    else pages.pager.prev();
+    return pages.pager.currentPage !== page;
+  },
   send,
 });
 const pages = createPages({
@@ -54,16 +61,23 @@ function readPlace(): ReaderPlace | null {
   return places.at((rect) => rect.bottom <= top + 2);
 }
 
+/** Whether the last page has room for the app's buttons under its last line. */
+function hasRoomAtEnd(): boolean {
+  const last = Array.from(content.lastElementChild?.getClientRects() ?? []).at(-1);
+  return !last || last.bottom < viewport.getBoundingClientRect().bottom - BUTTONS_PX;
+}
+
 function sendPlace() {
   if (!place) return;
   if (paged()) {
     const { currentPage: page, totalPages } = pages.pager;
     const fraction = totalPages > 1 ? page / (totalPages - 1) : 1;
-    send({ type: 'place', place, fraction, page: page + 1, pages: totalPages });
+    const atEnd = page === totalPages - 1 && hasRoomAtEnd();
+    send({ type: 'place', place, fraction, atEnd, page: page + 1, pages: totalPages });
   } else {
     const room = root.scrollHeight - innerHeight;
     const fraction = room > 0 ? Math.max(0, Math.min(1, scrollY / room)) : 1;
-    send({ type: 'place', place, fraction });
+    send({ type: 'place', place, fraction, atEnd: fraction > 0.999 });
   }
 }
 

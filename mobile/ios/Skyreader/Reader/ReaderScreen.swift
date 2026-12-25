@@ -73,10 +73,11 @@ struct ReaderScreen: View {
         reader.top = $0.top
       }
       .overlay(alignment: .bottom) {
-        ProgressLine(reader: reader).padding(.horizontal, 20).padding(.bottom, layout.bottom - 6)
+        ProgressLine(reader: reader).padding(.horizontal, layout.origin.x + 20).padding(
+          .bottom, layout.bottom - 6)
       }
       .overlay(alignment: .bottom) {
-        buttons.padding(.horizontal, 16).padding(.bottom, layout.bottom + 12)
+        buttons.padding(.horizontal, layout.origin.x + 16).padding(.bottom, layout.bottom + 12)
       }
       .overlay { highlightControls }
       .popover(
@@ -177,7 +178,10 @@ struct ReaderScreen: View {
   @ViewBuilder private var highlightControls: some View {
     if let highlight = reader.tappedHighlight, let box = reader.highlightBox {
       Beside(
-        part: onScreen(box.rect), top: layout.origin.y + layout.top, bottom: layout.bottom
+        part: onScreen(box.rect),
+        insets: EdgeInsets(
+          top: layout.origin.y + layout.top, leading: layout.origin.x, bottom: layout.bottom,
+          trailing: layout.origin.x)
       ) {
         // Its "Copied" isn't the next one's.
         HighlightControls(reader: reader, highlight: highlight).id(highlight.id)
@@ -331,7 +335,7 @@ private struct NoteEditor: View {
 
 /// How the page sits on the screen.
 struct PageLayout: Equatable {
-  /// Where its top left corner is.
+  /// Where its top left corner is. On its side, a phone keeps as much clear on the right.
   var origin = CGPoint.zero
   /// How much of its top is under the clock and the camera.
   var top = 0.0
@@ -396,7 +400,7 @@ private final class PageHost: UIViewController {
     guard var insets = view.window?.safeAreaInsets else { return }
     // For the line that says how far through.
     insets.bottom = max(insets.bottom, 16)
-    var top = 0.0
+    var top: CGFloat = 0
     if isUnderNavigation {
       swap(&top, &insets.top)
     } else if let navigation = navigationController?.navigationBar {

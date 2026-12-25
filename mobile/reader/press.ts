@@ -30,7 +30,8 @@ interface PressParams {
    * scrolls.
    */
   page: () => DOMRect | null;
-  turn: (direction: 1 | -1) => void;
+  /** False if there's no page that way. */
+  turn: (direction: 1 | -1) => boolean;
   /** A word has been held, in `target`. False if it's not to be chosen from. */
   onHold: (target: Element) => boolean;
   /** What was chosen, once the finger lifts. */
@@ -67,11 +68,13 @@ export function createPress({ viewport, content, page, turn, onHold, onChosen }:
     if (node.parentElement?.closest(`[${MARGINALIA_ATTR}]`)) return null;
     const { data } = node as Text;
     // Past the middle of a word's last letter, the caret is after the word.
-    const at = /\S/.test(data[offset] ?? '') ? offset : offset - 1;
+    let at = /\S/.test(data[offset] ?? '') ? offset : offset - 1;
     if (!/\S/.test(data[at] ?? '')) return null;
+    // Never half an emoji.
+    if (/[\uDC00-\uDFFF]/.test(data[at]) && at > 0) at--;
     const range = document.createRange();
     range.setStart(node, at);
-    range.setEnd(node, at + 1);
+    range.setEnd(node, at + String.fromCodePoint(data.codePointAt(at)!).length);
     return expandRange(range, 'word', content);
   }
 
@@ -142,7 +145,7 @@ export function createPress({ viewport, content, page, turn, onHold, onChosen }:
     edgeSince ||= now;
     if (isEdgeSpent || now - edgeSince < DWELL_MS) return;
     isEdgeSpent = true;
-    turn(forward ? 1 : -1);
+    if (!turn(forward ? 1 : -1)) return;
     const next = page();
     const point = next && (forward ? firstVisibleTextPoint : lastVisibleTextPoint)(content, next);
     // Its offset is the one after the letter.
@@ -211,5 +214,6 @@ export function createPress({ viewport, content, page, turn, onHold, onChosen }:
   document.addEventListener('selectstart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  return { isPressing: () => !!word };
+  /** `cancel`: the text is about to be another. */
+  return { isPressing: () => !!word, cancel: () => finish(null) };
 }

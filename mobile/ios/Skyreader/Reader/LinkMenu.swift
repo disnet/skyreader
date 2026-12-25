@@ -5,6 +5,8 @@ import UIKit
 /// A link in the text that was tapped, and where it is on the page.
 struct TappedLink: Identifiable, Equatable {
   let id = UUID()
+  /// As it's in the text.
+  let address: String
   let url: URL
   let text: String
   let box: CGRect
@@ -26,7 +28,7 @@ struct LinkMenu: View {
   private enum Done { case copied, saved, failed }
 
   var body: some View {
-    let save = library.save(of: link.url)
+    let save = library.save(of: link.address)
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 2) {
         Text(link.url.host()?.replacing(/^www\./, with: "") ?? link.url.absoluteString)
@@ -57,7 +59,7 @@ struct LinkMenu: View {
         case .failed: row("Couldn’t save it", "exclamationmark.triangle") {}
         default:
           row("Save to Skyreader", "bookmark") {
-            finish(library.save(link.url, called: link.text, from: source) ? .saved : .failed)
+            finish(library.save(link.address, called: link.text, from: source) ? .saved : .failed)
           }
         }
       }

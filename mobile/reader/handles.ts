@@ -14,6 +14,8 @@ interface HandlesParams {
   onAdjust: (range: Range) => void;
   /** Where the highlight is on the screen once it's still, and null when it moves. */
   onPlace: (box: ReaderBox | null) => void;
+  /** It has gone off the screen: the reader has moved on. */
+  onLeave: () => void;
 }
 
 const onScreen = (rect: DOMRect) =>
@@ -47,7 +49,14 @@ function around(rects: DOMRect[]): ReaderBox | null {
  * `HighlightHandles.svelte`, for touch. The article isn't changed during a drag; the
  * marks are dimmed and the new bounds drawn over the page.
  */
-export function createHandles({ viewport, content, marks, onAdjust, onPlace }: HandlesParams) {
+export function createHandles({
+  viewport,
+  content,
+  marks,
+  onAdjust,
+  onPlace,
+  onLeave,
+}: HandlesParams) {
   const layer = document.createElement('div');
   layer.className = 'handles';
   const preview = document.createElement('div');
@@ -57,6 +66,7 @@ export function createHandles({ viewport, content, marks, onAdjust, onPlace }: H
 
   let frame = 0;
   let drag: EndDrag | null = null;
+  let before = '';
   let grabDx = 0;
   let grabDy = 0;
 
@@ -86,7 +96,8 @@ export function createHandles({ viewport, content, marks, onAdjust, onPlace }: H
     place(knobs.start, boxes[0], 'left');
     place(knobs.end, boxes.at(-1), 'right');
     drawBoxes(preview, drag ? boxes : []);
-    watch(drag ? null : around(boxes.filter(onScreen)));
+    if (drag) moving();
+    else watch(around(boxes.filter(onScreen)));
   }
 
   // What was last seen of it (undefined: nothing yet), since when, and whether it's been told.
@@ -94,19 +105,25 @@ export function createHandles({ viewport, content, marks, onAdjust, onPlace }: H
   let seenAt = 0;
   let isTold = false;
 
+  function moving() {
+    seen = '';
+    seenAt = performance.now();
+    if (isTold) onPlace(null);
+    isTold = false;
+  }
+
   function watch(box: ReaderBox | null) {
     const now = performance.now();
     const next = JSON.stringify(box);
     const isNew = seen === undefined;
     if (next !== seen) {
+      moving();
       seen = next;
-      seenAt = now;
-      if (isTold) onPlace(null);
-      isTold = false;
     }
     if (isTold || (!isNew && now - seenAt < REST_MS)) return;
     isTold = true;
     if (box) onPlace(box);
+    else onLeave();
   }
 
   function place(el: HTMLElement, rect: DOMRect | undefined, edge: 'left' | 'right') {
@@ -121,6 +138,7 @@ export function createHandles({ viewport, content, marks, onAdjust, onPlace }: H
     const box = side === 'start' ? rects()[0] : rects().at(-1);
     drag = box ? createEndDrag(marks(), side, content) : null;
     if (!drag || !box) return;
+    before = drag.range.toString();
     e.preventDefault();
     knobs[side].setPointerCapture(e.pointerId);
     // Where the finger is against the text's edge, so the edge doesn't jump to it.
@@ -140,7 +158,7 @@ export function createHandles({ viewport, content, marks, onAdjust, onPlace }: H
     drag = null;
     layer.classList.remove('dragging');
     for (const mark of marks()) mark.classList.remove('dimmed');
-    if (keep) onAdjust(adjusted);
+    if (keep && adjusted.toString() !== before) onAdjust(adjusted);
   }
 
   /** Again when the highlight is another, or was drawn anew: where it is is told at once. */

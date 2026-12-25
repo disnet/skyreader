@@ -123,6 +123,42 @@ for (const [name, settings] of [
       expect(app.all('selecting')).toHaveLength(0);
     });
 
+    test('moving on from a highlight lets go of it', async () => {
+      await app.open(WALKING, settings);
+      await app.press('absolute Freedom');
+      await expect.poll(() => app.last('highlightAt')?.box).toBeTruthy();
+      await app.send({ type: 'goTo', fraction: 0.5 });
+      await expect.poll(() => app.last('highlightTapped')?.id).toBeNull();
+    });
+
+    test('the text opened again drops what was being chosen', async ({ page }) => {
+      await app.open(WALKING, settings);
+      await app.press('absolute Freedom', null);
+      await app.open(WALKING, settings);
+      await app.touch('touchend', 100, 100);
+      await app.press('Freedom');
+      await app.next('highlightSaved');
+      expect(app.all('highlightSaved')).toHaveLength(1);
+      expect(app.last('highlightSaved')!.highlight.selector.exact).toBe('Freedom');
+      await app.open(WALKING, settings);
+      await expect(page.locator('.handle.end')).toBeHidden();
+      await page.locator('#content h1').tap();
+      await app.next('touched');
+    });
+
+    test('a handle touched and not moved changes nothing', async ({ page }) => {
+      await app.open(WALKING, settings);
+      await app.press('Freedom');
+      await app.next('highlightSaved');
+      await expect(page.locator('.handle.end')).toBeVisible();
+      const handle = (await page.locator('.handle.end').boundingBox())!;
+      await page.mouse.move(handle.x + 1, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect.poll(() => app.last('highlightAt')?.box).toBeTruthy();
+      expect(app.all('highlightSaved')).toHaveLength(1);
+    });
+
     test('holding a highlight is a tap on it', async () => {
       await app.open(WALKING, settings);
       const made = await app.highlight('Freedom');
@@ -241,6 +277,25 @@ test('a passage carries on over a page turn', async ({ page }) => {
   // To the new page's first word, not down to the finger.
   const first = await app.firstWords();
   expect(first.startsWith(highlight.selector.exact.split(/\s+/).at(-1)!)).toBe(true);
+});
+
+test('dragged to the corner of the last page, a passage stays as it is', async ({ page }) => {
+  await app.open('<p>Hold these words and go on.</p>', PAGES);
+  expect(app.last('place')!.atEnd).toBe(true);
+  await app.press('these', null);
+  const { width, height } = page.viewportSize()!;
+  await app.touch('touchmove', width - 24, height - 40);
+  await page.waitForTimeout(700);
+  await app.touch('touchend', width - 24, height - 40);
+  const { highlight } = await app.next('highlightSaved');
+  expect(highlight.selector.exact).toMatch(/^these words/);
+});
+
+test('a passage ends with a whole emoji', async () => {
+  await app.open('<p>Such fun \u{1F600} yes</p>', SCROLL);
+  await app.press('fun \u{1F600}');
+  const { highlight } = await app.next('highlightSaved');
+  expect(highlight.selector.exact).toBe('fun \u{1F600}');
 });
 
 test('a word held at the end of a line does not turn the page', async ({ page }) => {

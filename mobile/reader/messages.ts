@@ -84,7 +84,15 @@ export type ReaderEvent =
   | { type: 'ready' }
   /** The article is on screen, at its place, `ms` after `open` arrived. */
   | { type: 'opened'; ms: number }
-  | { type: 'place'; place: ReaderPlace; fraction: number; page?: number; pages?: number }
+  /** `atEnd`: it's the end of the text, and nothing is written where the app's buttons go. */
+  | {
+      type: 'place';
+      place: ReaderPlace;
+      fraction: number;
+      atEnd: boolean;
+      page?: number;
+      pages?: number;
+    }
   /** A finger is choosing a passage, or has let go. What it chose is then a highlight. */
   | { type: 'selecting'; active: boolean }
   /** A highlight was made or its bounds were moved. */
@@ -101,4 +109,5 @@ export type ReaderEvent =
   /** The text was touched, and not for anything on it: a tap, or the start of a drag. */
   | { type: 'touched'; drag: boolean }
   | { type: 'selectionTooLong' }
+  /** `url` as the browser spells it, which isn't always as a phone would. */
   | { type: 'linkTapped'; url: string; text: string; box: ReaderBox };
