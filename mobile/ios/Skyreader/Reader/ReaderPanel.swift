@@ -45,9 +45,11 @@ struct ReaderPanel: View {
     .frame(height: height, alignment: .top)
     .frame(maxWidth: 640)
     .clipShape(shape)
-    .overlay {
+    .overlay(alignment: .top) {
       let half = 1.5
       ProgressLine(reader: reader, track: TopEdge(cornerRadius: Self.cornerRadius - half))
+        // To VoiceOver it's only as tall as it looks, not all over the buttons.
+        .frame(height: 3)
         .padding([.top, .horizontal], half)
     }
     .background {

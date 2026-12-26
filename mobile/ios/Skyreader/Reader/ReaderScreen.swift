@@ -73,15 +73,6 @@ struct ReaderScreen: View {
     case .ready:
       ZStack {
         page
-        if showsPanel, panelSize != .bar {
-          Color.black.opacity(0.12).contentShape(.rect)
-            .onTapGesture { closePanel() }
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-            .transition(.opacity)
-        }
-        // Clear of the keyboard, and of nothing else.
-        GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
         // The panel has it along its own edge.
         if !showsPanel {
           VStack {
@@ -93,6 +84,15 @@ struct ReaderScreen: View {
           .allowsHitTesting(false)
           .transition(.opacity)
         }
+        if showsPanel, panelSize != .bar {
+          Color.black.opacity(0.12).contentShape(.rect)
+            .onTapGesture { closePanel() }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .transition(.opacity)
+        }
+        // Clear of the keyboard, and of nothing else.
+        GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
       }
     case .none:
       ContentUnavailableView {
