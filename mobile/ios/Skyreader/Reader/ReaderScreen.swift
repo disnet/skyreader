@@ -39,7 +39,6 @@ struct ReaderScreen: View {
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: blursTop)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
       .task(id: reader.rkey) { await reader.load() }
       .task(id: reader.rkey) {
@@ -84,11 +83,6 @@ struct ReaderScreen: View {
   }
 
   private var hasNoText: Bool { [.none, .unreachable].contains(reader.text) }
-
-  /// If the bar's always there, the text is below it.
-  private var blursTop: Bool {
-    reader.showsControls && !alwaysShowsControls && !step.isOut
-  }
 
   private var content: some View {
     ReaderStage(
@@ -137,11 +131,6 @@ struct ReaderScreen: View {
     ) {
       layout = $0
       reader.top = $0.top
-    }
-    .overlay(alignment: .top) {
-      if blursTop {
-        TopBlur().frame(height: layout.top + 84).transition(.opacity)
-      }
     }
     .overlay { highlightControls }
     .popover(
@@ -631,18 +620,4 @@ extension PageHost: UIGestureRecognizerDelegate {
     _ gesture: UIGestureRecognizer,
     shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
   ) -> Bool { true }
-}
-
-/// Softens the text under the navigation bar's buttons, which float over it.
-private struct TopBlur: View {
-  var body: some View {
-    Rectangle().fill(.regularMaterial)
-      .mask {
-        LinearGradient(
-          stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
-          startPoint: .top, endPoint: .bottom)
-      }
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
-  }
 }
