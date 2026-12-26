@@ -9,13 +9,13 @@ on:
     paths: ['mobile/**', 'shared/**', 'extension/src/**', '.github/workflows/mobile-ci.yml']
   merge_group:
   # The iPhone app's whole set of UI tests, which takes too long for every push: once a day
-  # on main if there's anything new, or when asked for.
+  # on main, or when asked for.
   schedule:
     - cron: '17 11 * * *'
   workflow_dispatch:
 
 concurrency:
-  group: mobile-ci-${{ github.head_ref || github.ref }}
+  group: mobile-ci-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -23,25 +23,6 @@ defaults:
     working-directory: mobile
 
 jobs:
-  changes:
-    name: Anything new today
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    outputs:
-      any: ${{ steps.look.outputs.any }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          fetch-depth: 0
-
-      # A little over a day, since GitHub can start this late.
-      - id: look
-        working-directory: .
-        run: |
-          new=$(git log --since='26 hours ago' --format=%h -- mobile shared extension/src .github/workflows/mobile-ci.yml)
-          echo "any=${new:+true}" >> "$GITHUB_OUTPUT"
-
   page:
     name: Reader page
     if: github.event_name != 'schedule'
@@ -78,9 +59,6 @@ jobs:
 
   ios:
     name: iPhone app
-    needs: changes
-    # `changes` only runs on a schedule; skipped, it doesn't hold this up.
-    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.changes.outputs.any) }}
     env:
       # The main trips, on every push: signing in, turning pages, a highlight and its note,
       # archiving, the Desk.
