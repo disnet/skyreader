@@ -693,8 +693,10 @@ test('a picture arriving late leaves a highlight where it was shown', async ({ p
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900"/>',
     });
   });
-  // As in WebKit on a phone, which doesn't hold the text itself.
-  await page.addStyleTag({ content: 'html { overflow-anchor: none }' }).catch(() => {});
+  // As in WebKit, which doesn't hold the text itself.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('overflow-anchor', 'none');
+  });
   const filler = '<p>Enough text to be counted as a paragraph.</p>'.repeat(40);
   await app.open(
     `<img src="https://example.com/late.svg">${filler}<p>The passage.</p>${filler}`,
