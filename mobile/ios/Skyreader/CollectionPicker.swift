@@ -24,7 +24,8 @@ struct CollectionPicker<Title: View, List: View>: View {
         .padding(.horizontal, sides)
       list(
         AnyView(
-          LazyVStack(alignment: .leading, spacing: 0) {
+          // Not lazy: that would keep a row as it was drawn when it moves to the other section.
+          VStack(alignment: .leading, spacing: 0) {
             newCollection(found)
             if !pinned.isEmpty { heading("Pinned") }
             ForEach(pinned) { row($0) }
