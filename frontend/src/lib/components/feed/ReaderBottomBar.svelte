@@ -11,7 +11,8 @@
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
 
-  // The mobile reader's chrome: one flat bar anchored to the bottom edge, with
+  // The daily magazine's chrome on a phone (the article reader has its own, the
+  // lifted page: ReaderLift): one flat bar anchored to the bottom edge, with
   // the reading rail as its top edge — the edge that faces the text. It is the
   // mirror of the desktop bar, whose rail is its bottom edge: the rail always
   // draws the boundary between the chrome and the words.
@@ -28,21 +29,12 @@
     visible = true,
     onBack,
     onContents,
-    onDesk,
-    deskCount = 0,
-    deskExpanded = false,
     onArchive,
     isArchived = false,
     onToggleSave,
-    onOpenSaveMenu,
     isSaved = false,
-    saveExpanded,
-    saveLabel,
-    saveButtonEl = $bindable(null),
     onShare,
     shareActive = false,
-    shareExpanded,
-    shareButtonEl = $bindable(null),
     onRecommend,
     recommendActive = false,
     onTag,
@@ -62,39 +54,14 @@
     visible?: boolean;
     onBack: () => void;
     onContents?: () => void;
-    /** Opens the Desk sheet: the pieces open in this sitting. */
-    onDesk?: () => void;
-    deskCount?: number;
-    deskExpanded?: boolean;
     onArchive?: () => void;
     isArchived?: boolean;
     onToggleSave?: () => void;
-    /**
-     * Splits Save in two: the bookmark toggles (onToggleSave), and an arrow
-     * beside it opens the reader's Library panel (this), shown while
-     * saveExpanded is defined.
-     */
-    onOpenSaveMenu?: () => void;
     isSaved?: boolean;
-    /**
-     * Set when Save opens a panel (the reader's Library control): whether that
-     * panel is open. Left out, Save toggles. With onOpenSaveMenu, it's the
-     * arrow's panel, and the bookmark toggles either way.
-     */
-    saveExpanded?: boolean;
-    /** With saveExpanded: the panel button's name (the arrow's, when split). */
-    saveLabel?: string;
-    saveButtonEl?: HTMLButtonElement | null;
-    /** Open the share composer (or edit the posted share), or the share menu. */
+    /** Open the share composer (or edit the posted share). */
     onShare?: () => void;
     /** The item is already shared to the linkblog. */
     shareActive?: boolean;
-    /**
-     * Set when Share opens a menu rather than the composer: whether that menu
-     * is open. Left out, Share opens the composer.
-     */
-    shareExpanded?: boolean;
-    shareButtonEl?: HTMLButtonElement | null;
     /** One-tap public recommend (toggles). */
     onRecommend?: () => void;
     /** The reader has recommended this article. */
@@ -111,15 +78,7 @@
     moreButtonEl?: HTMLButtonElement | null;
   } = $props();
 
-  // A toggle names what it does next; the reader's Library control is named by
-  // its host, since pressing it opens the panel rather than unsaving.
-  let saveTitle = $derived(
-    saveExpanded === undefined || onOpenSaveMenu
-      ? isSaved
-        ? 'Unsave'
-        : 'Save (s)'
-      : (saveLabel ?? 'Save')
-  );
+  let saveTitle = $derived(isSaved ? 'Unsave' : 'Save (s)');
 
   // Nothing else should double up on the refresh indicator while an article is
   // open: a refresh behind the text is not the reader's business. Claiming for
@@ -155,23 +114,6 @@
       </button>
     {/if}
 
-    {#if onDesk}
-      <button
-        class="bar-btn"
-        class:active={deskExpanded}
-        onclick={onDesk}
-        aria-haspopup="dialog"
-        aria-expanded={deskExpanded}
-        aria-label={deskCount > 0
-          ? `Desk, ${deskCount} ${deskCount === 1 ? 'piece' : 'pieces'}`
-          : 'Desk'}
-        title="Desk"
-      >
-        <Icon name="layers" size={20} />
-        {#if deskCount > 0}<span class="bar-btn-count">{deskCount}</span>{/if}
-      </button>
-    {/if}
-
     {#if onArchive}
       <button
         class="bar-btn"
@@ -183,79 +125,28 @@
       </button>
     {/if}
 
-    {#if onToggleSave && onOpenSaveMenu}
-      <!-- Split: the bookmark saves and unsaves; the arrow opens the panel above
-           the bar (the Shelf, collections), shown while there's a save to file. -->
-      <div class="bar-split">
-        <button
-          class="bar-btn save-toggle"
-          class:active={isSaved}
-          onclick={onToggleSave}
-          aria-pressed={isSaved}
-          aria-label="Save"
-          title={saveTitle}
-        >
-          <Icon name="bookmark" size={20} />
-        </button>
-        {#if saveExpanded !== undefined}
-          <button
-            class="bar-btn save-menu-btn"
-            class:active={isSaved}
-            onclick={onOpenSaveMenu}
-            aria-haspopup="dialog"
-            aria-expanded={saveExpanded}
-            aria-label={saveLabel ?? 'Shelf and collections'}
-            title={saveLabel ?? 'Shelf and collections'}
-            bind:this={saveButtonEl}
-          >
-            <Icon name="chevron-up" size={14} />
-          </button>
-        {/if}
-      </div>
-    {:else if onToggleSave}
+    {#if onToggleSave}
       <button
         class="bar-btn"
         class:active={isSaved}
         onclick={onToggleSave}
-        aria-pressed={saveExpanded === undefined ? isSaved : undefined}
-        aria-haspopup={saveExpanded === undefined ? undefined : 'dialog'}
-        aria-expanded={saveExpanded}
+        aria-pressed={isSaved}
         aria-label={saveTitle}
         title={saveTitle}
-        bind:this={saveButtonEl}
       >
         <Icon name="bookmark" size={20} />
-        {#if saveExpanded !== undefined}
-          <!-- It opens a panel above the bar, not just a toggle. -->
-          <span class="save-caret" aria-hidden="true"><Icon name="chevron-up" size={12} /></span>
-        {/if}
       </button>
     {/if}
 
     {#if onShare}
       <button
         class="bar-btn"
-        class:active={shareActive || shareExpanded}
+        class:active={shareActive}
         onclick={onShare}
-        aria-haspopup={shareExpanded === undefined ? undefined : 'menu'}
-        aria-expanded={shareExpanded}
-        aria-label={shareExpanded !== undefined
-          ? 'Share'
-          : shareActive
-            ? 'Shared — edit your note'
-            : 'Share to your linkblog'}
-        title={shareExpanded !== undefined
-          ? 'Share'
-          : shareActive
-            ? 'Shared — edit your note'
-            : 'Share to your linkblog'}
-        bind:this={shareButtonEl}
+        aria-label={shareActive ? 'Shared — edit your note' : 'Share to your linkblog'}
+        title={shareActive ? 'Shared — edit your note' : 'Share to your linkblog'}
       >
         <Icon name="share" size={20} />
-        {#if shareExpanded !== undefined}
-          <!-- It opens a menu above the bar, not the composer directly. -->
-          <span class="save-caret" aria-hidden="true"><Icon name="chevron-up" size={12} /></span>
-        {/if}
       </button>
     {/if}
 
@@ -380,44 +271,6 @@
     justify-content: space-between;
     padding: 0.25rem clamp(0.25rem, 2vw, 1rem);
     padding-bottom: calc(0.25rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  /* Beside the bookmark without pulling it off the button's centre. */
-  .save-caret {
-    position: absolute;
-    left: calc(50% + 11px);
-    top: 50%;
-    display: flex;
-    transform: translateY(-50%);
-    opacity: 0.7;
-  }
-
-  /* A split Save takes one share of the bar, like any control: the bookmark
-     fills it, and the arrow sits close beside, behind a hairline. */
-  .bar-split {
-    display: flex;
-    flex: 1 1 0;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .bar-split .save-toggle {
-    flex: 0 0 auto;
-  }
-
-  .bar-split .save-menu-btn {
-    flex: 0 0 auto;
-    min-width: 44px;
-  }
-
-  .bar-split .save-menu-btn::before {
-    content: '';
-    position: absolute;
-    top: 14px;
-    bottom: 14px;
-    left: 0;
-    width: 1px;
-    background: var(--reader-rail-track, var(--color-border, #e0e0e0));
   }
 
   .bar-btn {

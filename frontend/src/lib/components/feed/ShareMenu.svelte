@@ -16,7 +16,7 @@
   // The reader's Share button opens this: the places a piece can go from here
   // (your linkblog, Bluesky, its public discussion page). Non-modal, like the
   // Save panel: a click outside, a scroll gesture or Escape puts it away.
-  // Desktop hangs it under the button; on a phone it sits above the bottom bar.
+  // It hangs under the button. (On a phone the reader's own are on its ground.)
   import { onMount, tick } from 'svelte';
   import { outsideDismiss } from '$lib/utils/outsideDismiss';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
@@ -24,11 +24,10 @@
   interface Props {
     items: ShareMenuItem[];
     anchorEl: HTMLElement | null | undefined;
-    placement?: 'below' | 'above';
     onClose: () => void;
   }
 
-  let { items, anchorEl, placement = 'below', onClose }: Props = $props();
+  let { items, anchorEl, onClose }: Props = $props();
 
   let menuEl = $state<HTMLDivElement | null>(null);
   // A submenu opened from one of the items, shown in the menu's place.
@@ -54,13 +53,6 @@
       return;
     }
     const gap = 8;
-    if (placement === 'above') {
-      // Seated on the bottom bar's top edge, so the menu reads as the bar
-      // opening upward rather than a card floating over the text.
-      const bar = anchorEl.closest('.reader-bottom-bar') ?? anchorEl;
-      menuEl.style.bottom = `${window.innerHeight - bar.getBoundingClientRect().top}px`;
-      return;
-    }
     const width = menuEl.offsetWidth;
     const height = menuEl.offsetHeight;
     // Left edge under the button's, kept on screen.
@@ -142,7 +134,6 @@
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
   class="share-menu"
-  class:above={placement === 'above'}
   role="menu"
   aria-label="Share"
   bind:this={menuEl}
@@ -183,22 +174,6 @@
     border-radius: 10px;
     /* Floating over the page: the one place a shadow belongs. */
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  }
-
-  /* The phone: an extension of the bottom bar. Edge to edge in the bar's own
-     colour, square where it meets the bar's rail, with only a hairline and a
-     soft lift above it to set it off from the text. */
-  .share-menu.above {
-    left: 0;
-    right: 0;
-    width: auto;
-    max-width: none;
-    padding: 0.375rem 0.5rem;
-    background: var(--reader-chrome-bg, var(--color-bg));
-    border: none;
-    border-top: 1px solid var(--color-border);
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
   }
 
   .share-item {

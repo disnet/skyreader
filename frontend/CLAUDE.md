@@ -410,8 +410,8 @@ owner-only asset URL, so it never goes into `image` or a share.
 
 #### Contents (table of contents)
 
-`SavedReader` offers **Contents** (desktop: a panel under **Back**; mobile: `ReaderBottomBar`'s
-`onContents`, opening a sheet; `c` on either) whenever there are two or more entries. In the text
+`SavedReader` offers **Contents** (desktop: a panel under **Back**; mobile: a row on
+the ground, opening a sheet; `c` on either) whenever there are two or more entries. In the text
 view the list is read off the rendered body by `utils/readerToc.ts`: for a PDF or EPUB, the
 `data-toc-title` / `data-toc-level` marks the conversion put on the text (the PDF's outline,
 placed by `pdf-extractor`; the book's nav or NCX, by the backend's `services/epub.ts`), else the
@@ -458,6 +458,30 @@ op), so the id, note, review state and Margin linkage survive. Because a
 selection can run across pages, it can also outgrow the selector's
 5 000-character `exact` cap; over-long selections are refused with a toast
 (`exceedsSelectorLimit`) rather than saved silently short.
+
+#### The phone reader: the page and the ground under it
+
+Below the shell line `SavedReader` has no bar. Its page is a card in one of three places
+(`hooks/useReaderStage.svelte.ts`, geometry and thresholds in `utils/readerStage.ts`): reading,
+**stepped back** (small, with collections and actions under it), or in the **corner** (a list under
+it). Under it is `ReaderGround.svelte`, a sibling before the overlay; over it is `ReaderLift.svelte`,
+with the strip, Back and the small page's hit area. `SavedReader` hands the ground its actions as
+plain rows (`groundActions`, `groundRows`, `shareRows`, `publicRows`), so a new action is one more
+row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar`.
+
+- **The small lift must not touch the scroller.** Moving, resizing or clipping what's scrolling
+  under a finger can end the scroll on iOS, so the lift is only drawn: a ring whose shadow paints
+  the ground. The page is transformed only once it leaves for the ground (`stage.posed`), and the
+  transform comes off when it's back, because a transformed overlay also carries its fixed children.
+- **Measure the text only on the page.** Rects are scaled while it's posed, so anything that goes
+  somewhere in the text awaits `stage.close()` first.
+- A tap on the text toggles the lift after the double-tap delay (a double tap highlights). Taps on
+  anything interactive, or that put a menu or selection away, are left alone.
+- Pages turned sideways step back from a pull anywhere; pages turned up and down only from the
+  strip. Original PDFs keep the pinch for their own zoom.
+
+Harness: `/dev/reader-bar?actions=all&collections=1` at a phone's width (with no backend running, or
+its stubbed account is signed out). Tests: `e2e/reader-pull-up.spec.ts`.
 
 #### The `?read=` contract
 

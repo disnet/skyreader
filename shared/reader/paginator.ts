@@ -477,7 +477,10 @@ export function createPaginator(params: PaginatorParams) {
     const contentRect = content.getBoundingClientRect();
     // Both rects carry the same translateX, so their difference is the element's
     // offset within the untranslated column flow (no page term to add back).
-    const x = rect.left - contentRect.left;
+    // Rects are drawn sizes: undo a scale the host put on the whole reader (the
+    // phone's page, stepped back), so the result is in layout px like the stride.
+    const scale = contentRect.width / (content as HTMLElement).offsetWidth || 1;
+    const x = (rect.left - contentRect.left) / scale;
     // The column x falls in, then the page that column is on. A block starts at its
     // column's left edge; a link or a passage can start anywhere across it, so floor
     // rather than round, with half the gap to spare for anything a little outside.
