@@ -258,10 +258,11 @@ final class HomeReading {
   }
 
   private func visible(_ spot: Spot) -> CGRect? {
-    (spots[spot]?.frame).flatMap {
-      $0.width > 0 && $0.maxY > layout.top && $0.minY < layout.height - 90
-        && $0.midX > 0 && $0.midX < layout.width ? $0 : nil
-    }
+    guard let frame = spots[spot]?.frame, frame.width > 0 else { return nil }
+    // Between the clock and the tabs.
+    guard frame.maxY > layout.top, frame.minY < layout.height - 90 else { return nil }
+    guard frame.midX > 0, frame.midX < layout.width else { return nil }
+    return frame
   }
 }
 
