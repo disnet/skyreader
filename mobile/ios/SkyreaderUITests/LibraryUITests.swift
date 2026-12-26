@@ -20,6 +20,13 @@ final class LibraryUITests: XCTestCase {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
   }
 
+  /// Not where the app opens.
+  private func showQueue() {
+    let queue = app.tabBars.buttons["Queue"]
+    XCTAssertTrue(queue.waitForExistence(timeout: 20))
+    queue.tap()
+  }
+
   func testSignInWaitsForAHandle() {
     app.launchArguments = ["--signed-out", "-handle", ""]
     app.launch()
@@ -32,6 +39,7 @@ final class LibraryUITests: XCTestCase {
   func testArchiveAndShelveWithoutAConnection() {
     app.launchArguments = ["--sample-library"]
     app.launch()
+    showQueue()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
     XCTAssertTrue(row("How bark heals").exists)
     XCTAssertFalse(row("Salt & light").exists, "archived")
@@ -90,6 +98,7 @@ final class LibraryUITests: XCTestCase {
       "UICTContentSizeCategoryAccessibilityL",
     ]
     app.launch()
+    showQueue()
     XCTAssertTrue(row("Walking").waitForExistence(timeout: 20))
     snapshot("queue-large-dark")
     app.tabBars.buttons["Shelf"].tap()

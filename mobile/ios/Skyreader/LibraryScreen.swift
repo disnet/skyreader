@@ -1,9 +1,11 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Everything saved: the Queue to read next, the Shelf to keep, and a search through both.
+/// Everything saved: Home to pick up from, the Queue to read next, the Shelf to keep, and a search
+/// through it all.
 struct LibraryScreen: View {
   private enum Place: String {
+    case home = "Home"
     case queue = "Queue"
     case shelf = "Shelf"
     case search = "Search"
@@ -11,7 +13,8 @@ struct LibraryScreen: View {
 
   let reader: Reader
   @Environment(Session.self) private var session
-  @SceneStorage("place") private var place = Place.queue
+  @SceneStorage("place") private var place = Place.home
+  @State private var home = HomeReading()
   @State private var prompts = LibraryPrompts()
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
@@ -20,13 +23,12 @@ struct LibraryScreen: View {
 
   /// Above the tabs, for a few seconds.
   @ViewBuilder private var undo: some View {
-    if let save = prompts.archived {
+    if let done = prompts.done {
       HStack(spacing: 4) {
-        Text("Archived")
+        Text(done.text)
         Button("Undo") {
-          model.perform(.archive(save: save.rkey, false))
-          prompts.undone?()
-          prompts.archived = nil
+          done.undo()
+          prompts.done = nil
         }
         .fontWeight(.semibold).foregroundStyle(Color.accentColor)
         .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
@@ -37,16 +39,21 @@ struct LibraryScreen: View {
       .floats(in: .capsule)
       .padding(.bottom, 72)
       .transition(.opacity)
-      .task(id: save.rkey) {
-        AccessibilityNotification.Announcement("Archived").post()
+      .task(id: done.id) {
+        AccessibilityNotification.Announcement(done.text).post()
         try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : 5))
-        if !Task.isCancelled { prompts.archived = nil }
+        if !Task.isCancelled { prompts.done = nil }
       }
     }
   }
 
   var body: some View {
     TabView(selection: $place) {
+      HomePage(
+        handle: reader.handle, home: home, showQueue: { place = .queue },
+        showShelf: { place = .shelf }
+      )
+      .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
       QueuePage(handle: reader.handle)
         .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
       ShelfPage(handle: reader.handle)
@@ -54,8 +61,15 @@ struct LibraryScreen: View {
       SearchPage()
         .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
     }
+    // What was opened from Home is over the tabs too, which wait as they were.
+    .allowsHitTesting(home.piece == nil && !home.isPicking)
+    .accessibilityHidden(home.piece != nil || home.isPicking)
+    .background(Color(.systemGroupedBackground).ignoresSafeArea())
+    .background { PageStudio(home: home) }
+    .overlay { HomePicker(home: home) }
+    .overlay { OpenedPage(home: home) }
     .overlay(alignment: .bottom) { undo }
-    .animation(.easeOut(duration: 0.25), value: prompts.archived?.rkey)
+    .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
     .environment(model)
     .environment(prompts)
     .task {
@@ -113,12 +127,21 @@ final class LibraryPrompts {
   var deleting: Save?
   /// The last one that was, for its text to close.
   var deleted: String?
-  /// Just now, by closing its text.
-  var archived: Save? { didSet { undone = nil } }
-  /// What else undoing that does.
-  var undone: (() -> Void)?
+  /// Just now, and what undoes it.
+  var done: Done?
   var isSigningOut = false
   var loadFailed = false
+}
+
+struct Done: Identifiable {
+  let id = UUID()
+  let text: String
+  let undo: () -> Void
+
+  init(_ text: String, undo: @escaping () -> Void) {
+    self.text = text
+    self.undo = undo
+  }
 }
 
 /// What a tab has gone on to from its first screen.

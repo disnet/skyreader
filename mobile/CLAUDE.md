@@ -42,7 +42,7 @@ The article is a web page inside the app; everything around it is native.
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
-  `SaveDetails` (editing them, and when a save can come back),
+  `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
   `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to).
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
@@ -110,6 +110,13 @@ The article is a web page inside the app; everything around it is native.
   `ReaderController` of its own; the last few stay loaded. What's open but not on it is shown as if
   it were first, and joins when the reader goes on from it. Everything a swipe does along it can
   also be done with a tap or a VoiceOver action.
+- **Home is the Desk from a step further back** (`ios/Skyreader/Home/`). What's opened there isn't
+  pushed: `OpenedPage` is over the tabs, a `ReaderScreen` that grows out of its place (`HomeReading`
+  says from where and how far, `spot` where each place is) and goes back to it, under a finger or by
+  itself. It's only drawn smaller, never laid out again. Home's cards show pictures of the pages
+  (`PagePictures`): the one just closed leaves its own, and the rest are taken in `PageStudio`,
+  behind everything. A highlight opened from there is only looked at (`ReaderController.look`):
+  until the reader goes on from it, their place and the Desk stay as they were.
 - **Folded down, the page is the app's own view** (`FoldedPage`), over the text: its highlights with
   room for notes, or its headings. `outline.ts` says what's in it and where on the screen each is,
   so each can move between there and its place in the text, and `show` puts one at a height on the

@@ -12,6 +12,9 @@ final class ReaderUITests: XCTestCase {
     // And the reader's settings as they come, whatever a test before left.
     app.launchArguments = ["--sample-library", "-reader", "0"]
     app.launch()
+    let queue = app.tabBars.buttons["Queue"]
+    XCTAssertTrue(queue.waitForExistence(timeout: 20))
+    queue.tap()
   }
 
   override func tearDown() async throws { snapshot("end") }

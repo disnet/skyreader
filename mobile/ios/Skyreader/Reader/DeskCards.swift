@@ -91,21 +91,24 @@ struct DeskDots: View {
 /// In the empty place beside the page: what was saved lately, or looked for.
 struct DeskPicker: View {
   let library: LibraryModel
-  let desk: DeskAround
-  let backdrop: Backdrop
+  /// Those that needn't be found.
+  let there: [Save]
+  let layout: PageLayout
   let keyboard: Double
+  /// How much is left clear before it.
+  let leading: Double
+  let choose: (String) -> Void
   let close: () -> Void
   @State private var sought = ""
 
   private var found: [Save] {
-    let there = Set(desk.pieces.map(\.rkey))
+    let there = Set(there.map(\.rkey))
     let isSearch = !sought.allSatisfy(\.isWhitespace)
     let saves = isSearch ? library.library.search(sought) : library.library.inbox
     return Array(saves.lazy.filter { !there.contains($0.rkey) }.prefix(30))
   }
 
   var body: some View {
-    let layout = backdrop.layout
     VStack(alignment: .leading, spacing: 0) {
       FindField("Search your Library", text: $sought, id: "find-piece")
         .padding(.horizontal, 12).padding(.top, 12)
@@ -125,7 +128,7 @@ struct DeskPicker: View {
           }
           ForEach(found) { save in
             Button {
-              desk.choose(save.rkey)
+              choose(save.rkey)
             } label: {
               VStack(alignment: .leading, spacing: 3) {
                 Text(save.displayTitle).font(.headline).lineLimit(2)
@@ -165,12 +168,10 @@ struct DeskPicker: View {
     .accessibilityLabel("Find something to read")
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape, close)
-    // Up to the edge of the page, which moved over for it.
-    .padding(.leading, layout.origin.x + 46).padding(.trailing, layout.origin.x + 14)
+    .padding(.leading, layout.origin.x + leading).padding(.trailing, layout.origin.x + 14)
     .padding(.top, layout.origin.y + layout.top + 4)
     .padding(.bottom, max(keyboard, layout.bottom) + 10)
     .frame(maxWidth: 620)
-    .frame(width: backdrop.size.width, height: backdrop.size.height, alignment: .trailing)
   }
 }
 

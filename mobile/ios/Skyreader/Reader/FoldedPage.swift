@@ -407,7 +407,7 @@ private struct CreaseLines: View {
 }
 
 /// Kept when the reader is done with it, not letter by letter.
-private struct NoteField: View {
+struct NoteField: View {
   let highlight: ReaderHighlight
   let writing: FocusState<String?>.Binding
   let keep: (String) -> Void
