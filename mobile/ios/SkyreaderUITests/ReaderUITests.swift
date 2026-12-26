@@ -244,7 +244,7 @@ final class ReaderUITests: XCTestCase {
     XCTAssertLessThan(readOn.frame.width, 100, "the page is in the corner")
     snapshot("in-the-corner")
 
-    let shelf = row("Keep on your Shelf")
+    let shelf = app.switches["Keep on your Shelf"]
     XCTAssertEqual(shelf.value as? String, "Off")
     shelf.tap()
     XCTAssertEqual(shelf.value as? String, "On")
