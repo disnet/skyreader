@@ -380,6 +380,17 @@ test('a link says what it is and where', async ({ page }) => {
   });
 });
 
+test('the swipe that goes back never turns a page, wherever it ends', async () => {
+  await app.open(WALKING, PAGES);
+  await app.swipe(-200);
+  await expect.poll(() => app.last('place')!.page).toBe(2);
+  const before = app.last('place');
+  for (const dx of [200, -200]) {
+    await app.swipe(dx, 0, 'touchend', 0.01);
+    expect(app.last('place')).toEqual(before);
+  }
+});
+
 test('a swipe from the edge of the screen turns the page', async () => {
   await app.open(WALKING, PAGES);
   await app.swipe(-200, 0, 'touchend', 0.98);
