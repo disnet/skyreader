@@ -30,6 +30,7 @@
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { subscriptionsSpaceLine, type SubscriptionsSpace } from '$lib/utils/spaceBackup';
   import LinkblogTargetPicker from '$lib/components/settings/LinkblogTargetPicker.svelte';
+  import DeleteAccountModal from '$lib/components/settings/DeleteAccountModal.svelte';
   import DeleteLinkblogModal from '$lib/components/settings/DeleteLinkblogModal.svelte';
   import ImportSavesModal from '$lib/components/settings/ImportSavesModal.svelte';
   import Diagnostics from '$lib/components/settings/Diagnostics.svelte';
@@ -1177,6 +1178,8 @@
       goto('/');
     }
   }
+
+  let deleteAccountOpen = $state(false);
 </script>
 
 <StaticPageChrome title="Settings" />
@@ -1323,6 +1326,22 @@
               {/if}
             </div>
           </div>
+
+          <div class="panel">
+            <div class="row plan-footer">
+              <p class="row-desc">
+                Delete your Skyreader account and everything Skyreader keeps for you. Your
+                Atmosphere account stays.
+              </p>
+              <button class="btn btn-secondary" onclick={() => (deleteAccountOpen = true)}>
+                Delete account
+              </button>
+            </div>
+          </div>
+          <DeleteAccountModal
+            open={deleteAccountOpen}
+            onclose={() => (deleteAccountOpen = false)}
+          />
         </section>
       {/if}
     {/if}

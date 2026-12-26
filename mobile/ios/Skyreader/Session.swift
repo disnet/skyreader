@@ -26,6 +26,7 @@ final class Session {
       switch self {
       case .refused("signin_restricted"): "This Skyreader server is limited to test accounts."
       case .refused("user_cap_reached"): "Skyreader is full for now. Please try again later."
+      case .refused("account_deleting"): "Your Skyreader account is still being deleted. Try again in a few minutes."
       case .refused("expired"): "That took too long. Please sign in again."
       case .refused: "Signing in didn’t work. Please try again."
       }

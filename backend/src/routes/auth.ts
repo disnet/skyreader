@@ -73,6 +73,7 @@ import {
   nativeErrorRedirect,
   nativeSuccessRedirect,
 } from './native-auth';
+import { isAccountBeingDeleted } from '../services/account-deletion';
 import {
   isSignInAllowed,
   isSignInRestricted,
@@ -1153,6 +1154,10 @@ export async function handleAuthCallback(
       return fail('signin_restricted');
     }
 
+    // Still deleting what this account had: signing in now would have the rest of the
+    // deletion take the new account with it.
+    if (await isAccountBeingDeleted(env, did)) return fail('account_deleting');
+
     let displayName: string | undefined;
     let avatarUrl: string | undefined;
     let handle = oauthState.handle;
@@ -1424,6 +1429,135 @@ export async function handleAuthMe(request: Request, env: Env): Promise<Response
   );
 }
 
+/** Headers for a JSON response that also clears the session cookie. */
+export function signedOutHeaders(request: Request, env: Env): Headers {
+  const cookieDomain = getCookieDomain(env, request);
+  const clearCookieHeader = buildClearCookieHeader(SESSION_COOKIE_NAME, cookieDomain);
+  const responseHeaders = new Headers({
+    'Content-Type': 'application/json',
+    'Set-Cookie': clearCookieHeader,
+  });
+  // A framed sign-in's cookie is partitioned, and only a partitioned clear
+  // removes it (frame-sign-in.ts).
+  if (isFrameSignInEnabled(env) && isSecureContext(request)) {
+    responseHeaders.append(
+      'Set-Cookie',
+      buildClearCookieHeader(SESSION_COOKIE_NAME, cookieDomain, { partitioned: true })
+    );
+  }
+  return responseHeaders;
+}
+
+/** Revoke a session's tokens at its auth server. Best effort: never throws. */
+export async function revokeSessionTokens(
+  request: Request,
+  env: Env,
+  session: Session
+): Promise<void> {
+  try {
+    const authMeta = await fetchAuthServerMetadata(session.pdsUrl);
+    if (authMeta.revocation_endpoint) {
+      const privateKeyJwk = JSON.parse(session.dpopPrivateKey);
+      const privateKey = await importPrivateKey(privateKeyJwk);
+      const publicKeyJwk = { ...privateKeyJwk };
+      delete publicKeyJwk.d;
+
+      // Get client ID
+      const url = new URL(request.url);
+      const baseUrl = getBaseUrl(url);
+      const clientMode = getClientMode(env, url);
+      const isPublicClient = clientMode === 'public';
+      const redirectUri = `${baseUrl}/api/auth/callback`;
+
+      // For public client (localhost): use AT Protocol's localhost exception
+      // For confidential client (production): use metadata URL
+      // The localhost client_id embeds the metadata scope, same as at sign-in.
+      const clientId = isPublicClient
+        ? buildLocalhostClientId(redirectUri, clientMetadataScopes(env))
+        : `${baseUrl}/.well-known/client-metadata`;
+
+      let dpopProof = await createDPoPProof(
+        privateKey,
+        publicKeyJwk,
+        'POST',
+        authMeta.revocation_endpoint,
+        undefined,
+        session.accessToken
+      );
+
+      // Build revoke request body
+      const revokeBody = new URLSearchParams({
+        token: session.refreshToken,
+        client_id: clientId,
+      });
+
+      // Add client assertion for confidential clients (production)
+      if (!isPublicClient) {
+        const clientAssertion = await createClientAssertion(env, authMeta.issuer, clientId);
+        revokeBody.set(
+          'client_assertion_type',
+          'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+        );
+        revokeBody.set('client_assertion', clientAssertion);
+      }
+
+      let revokeResponse = await fetch(authMeta.revocation_endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          DPoP: dpopProof,
+        },
+        body: revokeBody,
+      });
+
+      // Handle DPoP nonce requirement
+      if (!revokeResponse.ok && revokeResponse.status === 401) {
+        const revokeErrorData = (await revokeResponse.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        const revokeDpopNonce = revokeResponse.headers.get('DPoP-Nonce');
+
+        if (revokeErrorData?.error === 'use_dpop_nonce' && revokeDpopNonce) {
+          dpopProof = await createDPoPProof(
+            privateKey,
+            publicKeyJwk,
+            'POST',
+            authMeta.revocation_endpoint,
+            revokeDpopNonce,
+            session.accessToken
+          );
+
+          const retryRevokeBody = new URLSearchParams({
+            token: session.refreshToken,
+            client_id: clientId,
+          });
+
+          // Add client assertion for confidential clients (production)
+          if (!isPublicClient) {
+            const newClientAssertion = await createClientAssertion(env, authMeta.issuer, clientId);
+            retryRevokeBody.set(
+              'client_assertion_type',
+              'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+            );
+            retryRevokeBody.set('client_assertion', newClientAssertion);
+          }
+
+          revokeResponse = await fetch(authMeta.revocation_endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              DPoP: dpopProof,
+            },
+            body: retryRevokeBody,
+          });
+        }
+      }
+    }
+  } catch (error) {
+    console.error('Token revocation error:', error);
+  }
+}
+
 export async function handleAuthLogout(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
@@ -1445,21 +1579,8 @@ export async function handleAuthLogout(request: Request, env: Env): Promise<Resp
     }
   }
 
-  // Build response headers (always clear cookie on logout)
-  const cookieDomain = getCookieDomain(env, request);
-  const clearCookieHeader = buildClearCookieHeader(SESSION_COOKIE_NAME, cookieDomain);
-  const responseHeaders = new Headers({
-    'Content-Type': 'application/json',
-    'Set-Cookie': clearCookieHeader,
-  });
-  // A framed sign-in's cookie is partitioned, and only a partitioned clear
-  // removes it (frame-sign-in.ts).
-  if (isFrameSignInEnabled(env) && isSecureContext(request)) {
-    responseHeaders.append(
-      'Set-Cookie',
-      buildClearCookieHeader(SESSION_COOKIE_NAME, cookieDomain, { partitioned: true })
-    );
-  }
+  // Always clear the cookie on logout.
+  const responseHeaders = signedOutHeaders(request, env);
 
   if (!sessionId) {
     return new Response(JSON.stringify({ success: true }), {
@@ -1470,114 +1591,7 @@ export async function handleAuthLogout(request: Request, env: Env): Promise<Resp
   const session = await getSession(env, sessionId);
 
   if (session) {
-    // Try to revoke tokens (best effort)
-    try {
-      const authMeta = await fetchAuthServerMetadata(session.pdsUrl);
-      if (authMeta.revocation_endpoint) {
-        const privateKeyJwk = JSON.parse(session.dpopPrivateKey);
-        const privateKey = await importPrivateKey(privateKeyJwk);
-        const publicKeyJwk = { ...privateKeyJwk };
-        delete publicKeyJwk.d;
-
-        // Get client ID
-        const url = new URL(request.url);
-        const baseUrl = getBaseUrl(url);
-        const clientMode = getClientMode(env, url);
-        const isPublicClient = clientMode === 'public';
-        const redirectUri = `${baseUrl}/api/auth/callback`;
-
-        // For public client (localhost): use AT Protocol's localhost exception
-        // For confidential client (production): use metadata URL
-        // The localhost client_id embeds the metadata scope, same as at sign-in.
-        const clientId = isPublicClient
-          ? buildLocalhostClientId(redirectUri, clientMetadataScopes(env))
-          : `${baseUrl}/.well-known/client-metadata`;
-
-        let dpopProof = await createDPoPProof(
-          privateKey,
-          publicKeyJwk,
-          'POST',
-          authMeta.revocation_endpoint,
-          undefined,
-          session.accessToken
-        );
-
-        // Build revoke request body
-        const revokeBody = new URLSearchParams({
-          token: session.refreshToken,
-          client_id: clientId,
-        });
-
-        // Add client assertion for confidential clients (production)
-        if (!isPublicClient) {
-          const clientAssertion = await createClientAssertion(env, authMeta.issuer, clientId);
-          revokeBody.set(
-            'client_assertion_type',
-            'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
-          );
-          revokeBody.set('client_assertion', clientAssertion);
-        }
-
-        let revokeResponse = await fetch(authMeta.revocation_endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            DPoP: dpopProof,
-          },
-          body: revokeBody,
-        });
-
-        // Handle DPoP nonce requirement
-        if (!revokeResponse.ok && revokeResponse.status === 401) {
-          const revokeErrorData = (await revokeResponse.json().catch(() => null)) as {
-            error?: string;
-          } | null;
-          const revokeDpopNonce = revokeResponse.headers.get('DPoP-Nonce');
-
-          if (revokeErrorData?.error === 'use_dpop_nonce' && revokeDpopNonce) {
-            dpopProof = await createDPoPProof(
-              privateKey,
-              publicKeyJwk,
-              'POST',
-              authMeta.revocation_endpoint,
-              revokeDpopNonce,
-              session.accessToken
-            );
-
-            const retryRevokeBody = new URLSearchParams({
-              token: session.refreshToken,
-              client_id: clientId,
-            });
-
-            // Add client assertion for confidential clients (production)
-            if (!isPublicClient) {
-              const newClientAssertion = await createClientAssertion(
-                env,
-                authMeta.issuer,
-                clientId
-              );
-              retryRevokeBody.set(
-                'client_assertion_type',
-                'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
-              );
-              retryRevokeBody.set('client_assertion', newClientAssertion);
-            }
-
-            revokeResponse = await fetch(authMeta.revocation_endpoint, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                DPoP: dpopProof,
-              },
-              body: retryRevokeBody,
-            });
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Token revocation error:', error);
-    }
-
+    await revokeSessionTokens(request, env, session);
     await deleteSession(env, sessionId);
   }
 

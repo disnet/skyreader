@@ -1064,7 +1064,11 @@ export function isSkyreaderShareRecord(
 }
 
 export interface LinkblogVisibility {
-  /** The linkblog was deleted (posts removed); restorable, but empty. */
+  /**
+   * The linkblog was deleted (posts removed); restorable, but empty. Or its author has no
+   * Skyreader account, having deleted it: the posts are still on their PDS, but the page
+   * here goes with the account, along with any choice to hide it.
+   */
   disabled: boolean;
   /**
    * The user asked us not to serve their public page at linkblogs.skyreader.app.
@@ -1081,12 +1085,14 @@ export interface LinkblogVisibility {
 export async function getLinkblogVisibility(env: Env, did: string): Promise<LinkblogVisibility> {
   try {
     const row = await env.DB.prepare(
-      'SELECT linkblog_disabled, linkblog_page_hidden FROM user_settings WHERE user_did = ?'
+      `SELECT s.linkblog_disabled, s.linkblog_page_hidden
+         FROM users u LEFT JOIN user_settings s ON s.user_did = u.did
+        WHERE u.did = ? AND u.registered_at IS NOT NULL`
     )
       .bind(did)
-      .first<{ linkblog_disabled: number; linkblog_page_hidden: number }>();
+      .first<{ linkblog_disabled: number | null; linkblog_page_hidden: number | null }>();
     return {
-      disabled: row?.linkblog_disabled === 1,
+      disabled: !row || row.linkblog_disabled === 1,
       pageHidden: row?.linkblog_page_hidden === 1,
     };
   } catch {
@@ -1130,46 +1136,38 @@ export async function setLinkblogPageHidden(env: Env, did: string, hidden: boole
 // resolves targets. A separate query keeps 0066's column out of that blast radius
 // — pre-migration this throws on its own and degrades to "nobody is hidden".
 export async function getPageHiddenAuthors(env: Env, dids: string[]): Promise<string[]> {
-  const candidates = [...new Set(dids)];
-  if (candidates.length === 0) return [];
-  try {
-    const hidden: string[] = [];
-    for (let i = 0; i < candidates.length; i += 100) {
-      const chunk = candidates.slice(i, i + 100);
-      const placeholders = chunk.map(() => '?').join(', ');
-      const rows = await env.DB.prepare(
-        `SELECT user_did FROM user_settings
-         WHERE linkblog_page_hidden = 1 AND user_did IN (${placeholders})`
-      )
-        .bind(...chunk)
-        .all<{ user_did: string }>();
-      hidden.push(...(rows.results ?? []).map((row) => row.user_did));
-    }
-    return hidden;
-  } catch {
-    return [];
-  }
+  return authorsWithout(env, dids, 'linkblog_page_hidden');
 }
 
 export async function getDisabledLinkblogAuthors(env: Env, dids: string[]): Promise<string[]> {
+  return authorsWithout(env, dids, 'linkblog_disabled');
+}
+
+/** The ones with `flag` set, or with no Skyreader account: as getLinkblogVisibility has it. */
+async function authorsWithout(
+  env: Env,
+  dids: string[],
+  flag: 'linkblog_page_hidden' | 'linkblog_disabled'
+): Promise<string[]> {
   const candidates = [...new Set(dids)];
   if (candidates.length === 0) return [];
   try {
-    const disabled: string[] = [];
+    const visible = new Set<string>();
     // Stay comfortably below SQLite/D1's bind-parameter ceiling while filtering
     // exactly the registry candidates; no global row cap can leak disabled blogs.
     for (let i = 0; i < candidates.length; i += 100) {
       const chunk = candidates.slice(i, i + 100);
       const placeholders = chunk.map(() => '?').join(', ');
       const rows = await env.DB.prepare(
-        `SELECT user_did FROM user_settings
-         WHERE linkblog_disabled = 1 AND user_did IN (${placeholders})`
+        `SELECT u.did FROM users u LEFT JOIN user_settings s ON s.user_did = u.did
+          WHERE u.did IN (${placeholders}) AND u.registered_at IS NOT NULL
+            AND COALESCE(s.${flag}, 0) = 0`
       )
         .bind(...chunk)
-        .all<{ user_did: string }>();
-      disabled.push(...(rows.results ?? []).map((row) => row.user_did));
+        .all<{ did: string }>();
+      for (const row of rows.results) visible.add(row.did);
     }
-    return disabled;
+    return candidates.filter((did) => !visible.has(did));
   } catch {
     return [];
   }

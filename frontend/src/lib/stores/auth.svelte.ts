@@ -101,6 +101,7 @@ function createAuthStore() {
   // Set by an explicit logout, so the route guard sends the reader home rather
   // than straight back to the sign-in screen they just left.
   let loggedOut = false;
+  let deleting = false;
 
   // Handle 401 - session expired/invalid on the backend
   function handleUnauthorized() {
@@ -108,6 +109,8 @@ function createAuthStore() {
     // tear down: clearing it here would throw away what the next sign-in is
     // about to carry over.
     if (hasGuestLibrary && !state.user) return;
+    // The account is being deleted, which ends its sessions before it answers.
+    if (deleting) return;
     console.log('Handling unauthorized - clearing session');
     // Do not leave the previous account's IndexedDB rows behind for whoever
     // uses this browser next.
@@ -252,6 +255,35 @@ function createAuthStore() {
     await clearLocalSession();
   }
 
+  // Delete the account, then clear this browser: what a logout clears, and the rest that
+  // a logout leaves for the reader's return. Throws, with nothing cleared, if the server
+  // refused.
+  async function deleteAccount() {
+    const handle = state.user?.handle;
+    deleting = true;
+    try {
+      await api.deleteAccount();
+      loggedOut = true;
+      if (handle) forgetRecentUser(handle);
+      // The account is gone whatever becomes of this, so it can't report a failure.
+      await clearLocalSession().catch((error) => console.error('Clearing data failed', error));
+      await forgetDevice().catch((error) => console.error('Clearing storage failed', error));
+    } finally {
+      deleting = false;
+    }
+  }
+
+  // Recent reads, last visits, dismissals, settings: everything kept here but the other
+  // accounts that have signed in on this browser. And the API answers the service worker keeps.
+  async function forgetDevice() {
+    if (!browser) return;
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key !== RECENT_USERS_KEY) localStorage.removeItem(key);
+    }
+    if (typeof caches !== 'undefined') await caches.delete('skyreader-api');
+  }
+
   // Verify session is still valid by calling the backend
   async function verifySession(): Promise<boolean> {
     try {
@@ -272,6 +304,7 @@ function createAuthStore() {
 
       // A leftover guest library is waiting for the next sign-in; keep it.
       if (hasGuestLibrary && !state.user) return false;
+      if (deleting) return false;
       await clearLocalSession({ hold: true });
       return false;
     }
@@ -365,6 +398,7 @@ function createAuthStore() {
     starterRkeys,
     verifySession,
     logout,
+    deleteAccount,
     setError,
     clearError,
   };
