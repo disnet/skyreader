@@ -76,8 +76,7 @@
   //
   // Non-modal: the page stays live behind it, and a click or scroll outside, or
   // Escape, puts it away. Each box applies at once, like the Library's picker.
-  // Desktop hangs it under the button; on a phone it sits above the bottom bar,
-  // the width of the screen.
+  // It hangs from the button. (On a phone the reader files from its ground.)
   import { onMount, tick } from 'svelte';
   import { outsideDismiss } from '$lib/utils/outsideDismiss';
   import Icon from '$lib/components/Icon.svelte';
@@ -91,8 +90,6 @@
     /** The save, or undefined for the moment between Save and its row landing. */
     save: SavedItem | undefined;
     anchorEl: HTMLElement | null | undefined;
-    /** Above the anchor, full width (the phone's bottom bar), or below it. */
-    placement?: 'below' | 'above';
     /** Take it out of the Library. Absent where the host has no unsave. */
     onUnsave?: () => void;
     onClose: () => void;
@@ -111,7 +108,6 @@
   let {
     save,
     anchorEl,
-    placement = 'below',
     onUnsave,
     onClose,
     inline = false,
@@ -322,16 +318,6 @@
     const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
     const fit = (room: number) =>
       `${Math.max(MIN_HEIGHT, Math.min(room, visibleHeight - 2 * gap))}px`;
-    if (placement === 'above') {
-      // Seated on the bottom bar's top edge, so the panel reads as the bar
-      // opening upward rather than a card floating over the text.
-      const barTop = (anchorEl.closest('.reader-bottom-bar') ?? anchorEl).getBoundingClientRect()
-        .top;
-      const seat = Math.min(barTop, visibleBottom);
-      panelEl.style.bottom = `${window.innerHeight - seat}px`;
-      panelEl.style.maxHeight = fit(seat - 2 * gap);
-      return;
-    }
     const width = panelEl.offsetWidth;
     // Hung toward the middle of the screen, kept on it: right edge under the
     // button's for a button on the right (the reader's bar), left edge under
@@ -397,7 +383,6 @@
 
 <div
   class="save-panel"
-  class:above={placement === 'above' && !inline}
   class:inline
   role="dialog"
   aria-label="Save to Library"
@@ -565,21 +550,6 @@
 
   .save-panel:focus {
     outline: none;
-  }
-
-  /* The phone: an extension of the bottom bar. Edge to edge in the bar's own
-     colour, square where it meets the bar's rail, with only a hairline and a
-     soft lift above it to set it off from the text. */
-  .save-panel.above {
-    left: 0;
-    right: 0;
-    width: auto;
-    max-width: none;
-    background: var(--reader-chrome-bg, var(--color-bg));
-    border: none;
-    border-top: 1px solid var(--color-border);
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
   }
 
   .head {

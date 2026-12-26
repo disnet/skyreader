@@ -107,6 +107,15 @@
      mode it sits *above* Surface, and the ground has to recede
      in both themes. Hence its own token pair. */
   --color-canvas: #f1f1f1;
+
+  /* The ground under the phone reader's page, seen when the page lifts off it
+     (ReaderLift, ReaderGround). Tinted, so the page's own paper stands apart. */
+  --ground: #d5e4ef;
+  --ground-card: #ffffff;
+  --ground-rule: #b9cddb;
+  --ground-dim: #47606f;
+  --ground-danger: #b3261e;
+  --ground-on-primary: #ffffff;
   --shell-gap: 0.5rem;
   --shell-radius: 12px;
   --shell-bar-height: 2.75rem;
@@ -218,6 +227,12 @@
     /* Darker than Surface, so the ground recedes and the card lifts —
        the same relationship as light mode, inverted. */
     --color-canvas: #111111;
+    --ground: #0c1a25;
+    --ground-card: #24313c;
+    --ground-rule: #223542;
+    --ground-dim: #9fb3c1;
+    --ground-danger: #ff8a80;
+    --ground-on-primary: #06243f;
     --ink-note: #e0c270;
     --ink-note-soft: #a58b3e;
     --ink-pencil: #a7b0bb;

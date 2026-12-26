@@ -78,19 +78,21 @@ async function takeClicks(page: Page): Promise<RecordedClick[]> {
   });
 }
 
+/** On a phone: step the page back, change its appearance, and return to it. */
+async function inAppearance(page: Page, change: (look: Locator) => Promise<void>) {
+  await page.getByRole('button', { name: /Actions for this piece/ }).click({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  await change(page.getByRole('group', { name: 'Appearance' }));
+  await page.getByRole('button', { name: 'Keep reading' }).click();
+  await expect(page.locator('.reader-overlay.posed')).toHaveCount(0);
+}
+
 /** Switch reading modes through the control exposed at the current viewport. */
 async function switchToPagedView(page: Page) {
-  const mobileStyleButton = page
-    .getByRole('button', { name: 'Style and actions' })
-    .locator('visible=true');
-
-  if (await mobileStyleButton.count()) {
-    await mobileStyleButton.click({ timeout: 15_000 });
-    const styleSheet = page.getByRole('dialog', { name: 'Style & Actions' });
-    await expect(styleSheet).toBeVisible();
-    await styleSheet.getByRole('button', { name: 'Pages', exact: true }).click();
-    await styleSheet.getByRole('button', { name: 'Drag to dismiss' }).press('Enter');
-    await expect(styleSheet).toBeHidden();
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    await inAppearance(page, async (look) => {
+      await look.getByRole('button', { name: 'Pages', exact: true }).click();
+    });
     return;
   }
 
@@ -543,18 +545,11 @@ test.describe('Paged reader interactions', () => {
     testUser,
   }) => {
     await openPagedReader(authedPage, testUser);
-    await authedPage
-      .getByRole('button', { name: 'Style and actions' })
-      .locator('visible=true')
-      .click();
-    const styleSheet = authedPage.getByRole('dialog', { name: 'Style & Actions' });
-    await styleSheet.getByRole('button', { name: 'Up & down' }).click();
-    await expect(styleSheet.getByRole('button', { name: 'Up & down' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    await styleSheet.getByRole('button', { name: 'Drag to dismiss' }).press('Enter');
-    await expect(styleSheet).toBeHidden();
+    await inAppearance(authedPage, async (look) => {
+      const upAndDown = look.getByRole('button', { name: 'Swipe up & down' });
+      await upAndDown.click();
+      await expect(upAndDown).toHaveAttribute('aria-pressed', 'true');
+    });
 
     const count = authedPage.locator('.paged-count');
     await expect(count).toHaveText(/^Page 1 of \d+$/);
@@ -724,14 +719,9 @@ test.describe('Page-turn motion', () => {
     testUser,
   }) => {
     await openPagedReader(authedPage, testUser);
-    await authedPage
-      .getByRole('button', { name: 'Style and actions' })
-      .locator('visible=true')
-      .click();
-    const styleSheet = authedPage.getByRole('dialog', { name: 'Style & Actions' });
-    await styleSheet.getByRole('button', { name: 'Up & down' }).click();
-    await styleSheet.getByRole('button', { name: 'Drag to dismiss' }).press('Enter');
-    await expect(styleSheet).toBeHidden();
+    await inAppearance(authedPage, (look) =>
+      look.getByRole('button', { name: 'Swipe up & down' }).click()
+    );
     const count = authedPage.locator('.paged-count');
 
     // Forward: the page rises off and the next rises in. The flow only ever sits
