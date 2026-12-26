@@ -33,9 +33,11 @@ struct ReaderArticle {
 
 struct ReaderSettings: Codable, Hashable {
   enum Layout: String, Codable { case scroll, pages }
-  enum Font: String, Codable {
-    case serif
+  /// As in shared/reader/fonts.ts.
+  enum Font: String, Codable, CaseIterable {
+    case serif, literata
     case sans = "sans-serif"
+    case mono
   }
   static let sizes = 14...40
 

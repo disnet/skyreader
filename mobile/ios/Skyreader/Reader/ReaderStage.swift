@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// The page as a card on a ground. Lifted a little, there's a strip under it for what to do
-/// with the save. Stepped right back, there's room for its collections, and it's thrown off
-/// the top to archive it.
+/// with the save. Stepped right back, there's room for more (`Ground`), and it's thrown off
+/// the top to archive it. In the corner, there's room for the rest.
 struct ReaderStage<Page: View>: View {
   let reader: ReaderController
   let step: StepBack
@@ -19,36 +19,53 @@ struct ReaderStage<Page: View>: View {
 
   @GestureState private var isHeld = false
   @GestureState private var isPinched = false
+  @State private var panel = GroundPanel.all
+  @State private var touch = GroundTouch()
+  /// How much of the screen the keyboard has.
+  @State private var keyboard = 0.0
 
   var body: some View {
     GeometryReader { screen in
       let size = screen.size
+      let backdrop = Backdrop(size: size, layout: layout)
       Stepped(back: step.amount, lift: isLifted ? 1 : 0) { back, lifted in
         // One movement: what it was lifted by goes as it steps back.
         let lift = lifted * (1 - min(1, max(0, back)))
+        let corner = max(0, back - 1)
         ZStack(alignment: .top) {
           Color(.ground)
           if step.isOut || back > 0, let save {
-            Surroundings(
-              reader: reader, save: save, library: library, layout: layout, size: size,
-              back: back
-            ) {
-              // Here again, it's to be read.
-              step.rest(back: false)
-              openSave($0)
+            Group {
+              Surroundings(
+                reader: reader, save: save, library: library, backdrop: backdrop,
+                back: min(1, back), corner: corner
+              ) {
+                // Here again, it's to be read.
+                step.rest(at: .reading)
+                openSave($0)
+              }
+              Ground(
+                reader: reader, step: step, save: save, library: library, panel: $panel,
+                touch: touch, backdrop: backdrop, corner: corner, keyboard: keyboard,
+                archive: archive
+              )
+              .frame(height: size.height - backdrop.groundTop(1))
+              .simultaneousGesture(groundPull)
+              .offset(y: backdrop.groundTop(corner))
+              .opacity(1.8 * back - 0.8)
             }
             .accessibilityElement(children: .contain)
-            .accessibilityAction(.escape) { step.rest(back: false) }
-            .allowsHitTesting(step.isBack && !step.isLeaving)
+            .accessibilityAction(.escape) { goBack() }
+            .allowsHitTesting(step.stop != .reading && !step.isLeaving)
           }
-          card(size, back: back, lift: lift)
+          card(backdrop, back: back, lift: lift)
           if isLifted, let save {
             strip(save)
               .opacity(lift * (1 - 5 * back))
               // The pull goes on once it has faded.
               .contentShape(.rect)
               .highPriorityGesture(pull)
-              .allowsHitTesting(!step.isBack)
+              .allowsHitTesting(step.stop == .reading)
               .accessibilityHidden(step.isOut)
               .frame(height: size.height, alignment: .bottom)
               .transition(.opacity)
@@ -60,15 +77,40 @@ struct ReaderStage<Page: View>: View {
     }
     .ignoresSafeArea()
     .onChange(of: step.isOut) { if step.isOut { reader.send(.marks) } }
+    .onChange(of: reader.settings) { if step.isOut { reader.send(.marks) } }
+    // Only Appearance has room beneath a page that isn't in the corner.
+    .onChange(of: step.stop) {
+      if step.stop == .reading || (step.stop == .back && panel != .appearance) { panel = .all }
+    }
     // One cut short doesn't say that it ended.
-    .onChange(of: isHeld || isPinched) { if !isHeld, !isPinched { step.rest(back: step.isBack) } }
-    .sensoryFeedback(.impact(weight: .light), trigger: step.isBack)
+    .onChange(of: isHeld || isPinched) {
+      guard !isHeld, !isPinched else { return }
+      step.rest(at: step.stop)
+      Task { touch.letGo() }
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
+    ) {
+      let frame = $0.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+      keyboard = max(0, layout.height - (frame?.minY ?? .infinity))
+    }
+    .sensoryFeedback(.impact(weight: .light), trigger: step.stop)
   }
 
-  private func card(_ size: CGSize, back: Double, lift: Double) -> some View {
+  private func goBack() {
+    if panel != .all {
+      panel = .all
+    } else {
+      step.rest(at: step.stop == .corner ? .back : .reading)
+    }
+  }
+
+  private func card(_ backdrop: Backdrop, back: Double, lift: Double) -> some View {
+    let size = backdrop.size
     let corner = layout.cornerRadius
+    let away = max(0, back - 1)
     let shape = RoundedRectangle(
-      cornerRadius: corner * min(1, max(0, 3 * back)), style: .continuous)
+      cornerRadius: corner * min(1, max(0, 3 * back)) + 40 * away, style: .continuous)
     // The small lift is only drawn, over the page: anything done to the page itself while a
     // finger scrolls it can end the scroll.
     return
@@ -85,7 +127,7 @@ struct ReaderStage<Page: View>: View {
             .allowsHitTesting(false).accessibilityHidden(true)
         }
         if step.isOut || back > 0 {
-          HighlightTicks(reader: reader).opacity(back)
+          HighlightTicks(reader: reader).opacity(min(1, back))
         }
         if step.isOut { lid(size) }
       }
@@ -95,8 +137,9 @@ struct ReaderStage<Page: View>: View {
         shape.fill(Color(.page))
           .shadow(color: .black.opacity(0.24 * max(0, 2 * back - 1)), radius: 24, y: 8)
       }
-      .scaleEffect(PageLayout.scale(back))
-      .offset(y: -0.01 * back * size.height - step.raised)
+      .scaleEffect(backdrop.scale(back: min(1, back), corner: away))
+      .offset(backdrop.offset(back: min(1, back), corner: away))
+      .offset(y: -step.raised)
   }
 
   /// Under the text while it's read, and along the card's edge once it's lifted.
@@ -121,7 +164,7 @@ struct ReaderStage<Page: View>: View {
   private func strip(_ save: Save) -> some View {
     HStack(spacing: 0) {
       Button {
-        step.rest(back: true)
+        step.rest(at: .back)
       } label: {
         let filedIn = filedIn(save)
         HStack(spacing: 10) {
@@ -136,7 +179,7 @@ struct ReaderStage<Page: View>: View {
         .lineLimit(1)
         .padding(.horizontal, 12).frame(height: 48).contentShape(.rect)
       }
-      .accessibilityLabel("Collections")
+      .accessibilityLabel("Collections and more")
       .accessibilityValue(filedIn(save))
       .accessibilityHint("Steps back from the page")
       Button(action: archive) {
@@ -165,13 +208,14 @@ struct ReaderStage<Page: View>: View {
       .onChanged {
         let up = -$0.translation.height
         if step.isOut || up > 0 {
-          step.move(to: up / step.reach)
+          step.pull(by: up)
         } else if up < -14 {
           putAway()
         }
       }
       .onEnded {
-        step.rest(back: -$0.predictedEndTranslation.height > 0.4 * step.reach)
+        step.letGo(
+          after: -$0.translation.height, towards: -$0.predictedEndTranslation.height)
       }
   }
 
@@ -180,14 +224,14 @@ struct ReaderStage<Page: View>: View {
   /// Over the page while it's small: a tap reads on, and a flick up archives.
   private func lid(_ size: CGSize) -> some View {
     Color.clear.contentShape(.rect)
-      .onTapGesture { step.rest(back: false) }
+      .onTapGesture { step.rest(at: .reading) }
       .gesture(flick)
       .simultaneousGesture(spread)
       .accessibilityElement()
       .accessibilityLabel("Read on")
       .accessibilityAddTraits(.isButton)
-      .accessibilityAction { step.rest(back: false) }
-      .accessibilityAction(.escape) { step.rest(back: false) }
+      .accessibilityAction { step.rest(at: .reading) }
+      .accessibilityAction(.escape) { goBack() }
       .accessibilityAction(named: isArchived ? "Move to Inbox" : "Archive", archive)
       .accessibilityIdentifier("read-on")
   }
@@ -200,7 +244,9 @@ struct ReaderStage<Page: View>: View {
       .onChanged {
         guard !isPinched else { return }
         let up = -$0.translation.height
-        if up > 0 {
+        if step.stop == .corner {
+          step.move(to: 2 + min(0, max(-1, up / step.reach)))
+        } else if up > 0 {
           // One that's archived has nowhere to be thrown.
           step.raise(by: isArchived ? up * 0.15 : up)
         } else {
@@ -212,10 +258,12 @@ struct ReaderStage<Page: View>: View {
         guard !isPinched else { return }
         let up = -$0.translation.height
         let end = -$0.predictedEndTranslation.height
-        if up > 30, end > 160, !isArchived, step.hasSettled {
+        if step.stop == .corner {
+          step.rest(at: end > -0.3 * step.reach ? .corner : .back)
+        } else if up > 30, end > 160, !isArchived, step.hasSettled {
           archive()
         } else {
-          step.rest(back: end > -0.3 * step.reach)
+          step.rest(at: end > -0.3 * step.reach ? .back : .reading)
         }
       }
   }
@@ -224,10 +272,44 @@ struct ReaderStage<Page: View>: View {
     MagnifyGesture()
       .updating($isPinched) { _, isPinched, _ in isPinched = true }
       .onChanged {
-        step.raise(by: 0)
-        step.move(to: 1 - ($0.magnification - 1) / 0.7)
+        let from = Double(step.stop.rawValue)
+        if step.stop == .back { step.raise(by: 0) }
+        step.move(to: min(from, from * (1 - ($0.magnification - 1) / 0.7)))
       }
-      .onEnded { _ in step.rest(back: step.amount > 0.7) }
+      .onEnded { _ in
+        step.rest(at: step.amount > 0.7 * Double(step.stop.rawValue) ? step.stop : .reading)
+      }
+  }
+
+  /// The ground, pulled up for more or down again. What it lists scrolls first.
+  private var groundPull: some Gesture {
+    DragGesture(minimumDistance: 8, coordinateSpace: .global)
+      .updating($isHeld) { _, isHeld, _ in isHeld = true }
+      .onChanged {
+        let way = $0.translation
+        if touch.pull == nil {
+          let isUpright = abs(way.height) > abs(way.width)
+          let hasRoom = step.stop == .back || (way.height > 0 && touch.isListAtTop)
+          touch.pull = isUpright && hasRoom
+        }
+        guard touch.pull == true else { return }
+        let from = Double(step.stop.rawValue)
+        let to = from - way.height / step.reach
+        step.move(to: step.stop == .corner ? max(1, to) : to)
+      }
+      .onEnded {
+        let wasPull = touch.pull == true
+        touch.letGo()
+        guard wasPull else { return }
+        let end = -$0.predictedEndTranslation.height / step.reach
+        if step.stop == .corner {
+          panel = end < -0.3 ? .all : panel
+          step.rest(at: end < -0.3 ? .back : .corner)
+        } else {
+          panel = end > 0.3 ? .all : panel
+          step.rest(at: end > 0.3 ? .corner : end < -0.3 ? .reading : .back)
+        }
+      }
   }
 }
 
@@ -243,8 +325,61 @@ extension PageLayout {
       top: 14 * lift, leading: 9 * lift, bottom: (Self.stripHeight + bottom) * lift,
       trailing: 9 * lift)
   }
+}
 
-  static func scale(_ back: Double) -> Double { 1 - 0.42 * back }
+/// Where the page goes as it steps back, and where that leaves the ground.
+struct Backdrop {
+  let size: CGSize
+  let layout: PageLayout
+  private static let cornerScale = 0.15
+
+  /// Under the clock, and the title over the page.
+  private var cardTop: Double {
+    max(0.125 * size.height, layout.origin.y + layout.top + 46)
+  }
+  private var cornerTop: Double { max(40, layout.origin.y + layout.top + 8) }
+  private var backScale: Double {
+    max(0.2, (groundTop(0) - 0.02 * size.height - cardTop) / size.height)
+  }
+
+  /// `corner` is from 0, stepped back, to 1.
+  func groundTop(_ corner: Double) -> Double {
+    // On its side, a phone has room for the collections and the buttons, and the page gets less.
+    let back = min(0.685 * size.height, size.height - layout.bottom - 160)
+    return back + corner * (cornerTop + Self.cornerScale * size.height + 16 - back)
+  }
+
+  func scale(back: Double, corner: Double) -> Double {
+    1 - (1 - backScale) * back - (backScale - Self.cornerScale) * corner
+  }
+
+  func offset(back: Double, corner: Double) -> CGSize {
+    let lying = cardTop + backScale * size.height / 2 - size.height / 2
+    let put = cornerTop + Self.cornerScale * size.height / 2 - size.height / 2
+    let aside = headingLeading - 16 - Self.cornerScale * size.width / 2 - size.width / 2
+    return CGSize(width: corner * aside, height: back * lying + corner * (put - lying))
+  }
+
+  /// To either side of the page.
+  func besideOffset(back: Double) -> CGSize {
+    CGSize(
+      width: size.width * (1.08 + (backScale + 0.05 - 1.08) * back),
+      height: offset(back: back, corner: 0).height)
+  }
+
+  /// Over the page once it's back, from the top of the screen.
+  var heading: (top: Double, height: Double) {
+    let top = layout.origin.y + layout.top
+    return (top, cardTop - top)
+  }
+
+  /// Beside the page once it's in the corner.
+  var headingLeading: Double { sides + Self.cornerScale * size.width + 16 }
+  var headingInCorner: (top: Double, height: Double) {
+    (cornerTop, Self.cornerScale * size.height)
+  }
+
+  var sides: Double { layout.origin.x + 20 }
 }
 
 /// Everything around a card.
@@ -308,37 +443,42 @@ private struct HighlightTicks: View {
 
 // MARK: - Around the page
 
-/// What the page uncovers as it steps back.
+/// What the page uncovers beside it and over it as it steps back.
 private struct Surroundings: View {
   let reader: ReaderController
   let save: Save
   let library: LibraryModel
-  let layout: PageLayout
-  let size: CGSize
+  let backdrop: Backdrop
   let back: Double
+  let corner: Double
   let openSave: (String) -> Void
   /// Those next to it in the Queue, if that's where it is.
   @State private var before: Save?
   @State private var after: Save?
 
   var body: some View {
-    // Where the page's edges come to rest.
-    let top = size.height * (0.49 - PageLayout.scale(1) / 2)
-    let bottom = size.height * (0.49 + PageLayout.scale(1) / 2)
-    ZStack(alignment: .top) {
-      if let before { neighbour(before, side: -1) }
-      if let after { neighbour(after, side: 1) }
+    ZStack(alignment: .topLeading) {
       Group {
-        heading
-          .padding(.top, layout.origin.y + layout.top).frame(height: top)
-        CollectionChips(save: save, library: library)
-          .padding(.top, 10).padding(.bottom, layout.bottom)
-          .frame(height: size.height - bottom)
-          .offset(y: bottom)
+        if let before { neighbour(before, side: -1) }
+        if let after { neighbour(after, side: 1) }
       }
-      .padding(.horizontal, layout.origin.x + 16)
-      .opacity(1.8 * back - 0.8)
+      .opacity(1 - 2 * corner)
+      .accessibilityHidden(corner > 0.5)
+      if corner < 0.5 {
+        heading
+          .frame(maxWidth: .infinity).frame(height: backdrop.heading.height)
+          .padding(.horizontal, backdrop.sides)
+          .offset(y: backdrop.heading.top)
+          .opacity((1.8 * back - 0.8) * (1 - 3 * corner))
+      } else {
+        cornerHeading
+          .frame(height: backdrop.headingInCorner.height)
+          .padding(.leading, backdrop.headingLeading).padding(.trailing, backdrop.sides)
+          .offset(y: backdrop.headingInCorner.top)
+          .opacity(2 * corner - 1)
+      }
     }
+    .frame(width: backdrop.size.width, height: backdrop.size.height, alignment: .topLeading)
     .onAppear {
       let queue = library.library.inbox
       guard let here = queue.firstIndex(where: { $0.rkey == save.rkey }) else { return }
@@ -364,8 +504,23 @@ private struct Surroundings: View {
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
   }
 
+  private var cornerHeading: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(save.displayTitle).font(.system(.title3, design: .serif, weight: .bold))
+        .lineLimit(2).accessibilityAddTraits(.isHeader)
+      Group {
+        if let byline = save.byline { Text(byline) }
+        TimeLeft(reader: reader, save: save)
+      }
+      .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+    }
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+  }
+
   private func neighbour(_ save: Save, side: Double) -> some View {
-    Button {
+    let size = backdrop.size
+    let place = backdrop.besideOffset(back: back)
+    return Button {
       openSave(save.rkey)
     } label: {
       VStack(alignment: .leading, spacing: 10) {
@@ -378,157 +533,16 @@ private struct Surroundings: View {
       .multilineTextAlignment(.leading)
       .padding(.horizontal, 28).padding(.top, 72)
       .frame(width: size.width, height: size.height, alignment: .topLeading)
-      .background(Color(.page), in: .rect(cornerRadius: layout.cornerRadius, style: .continuous))
+      .background(
+        Color(.page), in: .rect(cornerRadius: backdrop.layout.cornerRadius, style: .continuous)
+      )
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .opacity(0.8)
-    .scaleEffect(PageLayout.scale(back))
-    .offset(x: side * size.width * (1.08 - 0.46 * back), y: -0.01 * back * size.height)
+    .scaleEffect(backdrop.scale(back: back, corner: 0))
+    .offset(x: side * place.width, y: place.height)
     .accessibilityHint(side < 0 ? "Before this in the Queue" : "Next in the Queue")
-  }
-}
-
-/// The collections nearest to hand, as many as there's room for, and a way to the rest.
-private struct CollectionChips: View {
-  let save: Save
-  let library: LibraryModel
-  /// Fullest first. A phone on its side has no room for the hint.
-  private struct Fit: Hashable {
-    let count: Int
-    let hasHint: Bool
-    static let all =
-      (2...8).reversed().map { Fit(count: $0, hasHint: true) }
-      + (0...5).reversed().map { Fit(count: $0, hasHint: false) }
-  }
-  @State private var showsAll = false
-  /// Chosen once, so that none moves when it's tapped.
-  @State private var offered: [String] = []
-
-  var body: some View {
-    ViewThatFits(in: .vertical) {
-      ForEach(Fit.all, id: \.self) { fit in
-        VStack(spacing: 6) {
-          chips(fit.count)
-          if fit.hasHint {
-            Text(save.isArchived ? "Tap to read on" : "Flick up to archive, tap to read on")
-              .font(.footnote).foregroundStyle(.secondary)
-              .accessibilityHidden(true)
-          }
-        }
-      }
-    }
-    .frame(maxWidth: 560, maxHeight: .infinity)
-    .buttonStyle(.plain)
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .sensoryFeedback(.selection, trigger: save.collections)
-    .onAppear(perform: choose)
-    .sheet(isPresented: $showsAll, onDismiss: choose) {
-      CollectionPicker(rkey: save.rkey, library: library)
-        .padding(.top, 24)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-  }
-
-  /// Those it's in, then the pinned ones, then the rest.
-  private func choose() {
-    let all = library.library.shelfCollections
-    // As it is now: a sheet closing still has the save it was opened with.
-    let filed = library.library.saves[save.rkey]?.collections ?? []
-    offered =
-      (all.filter { filed.contains($0.id) }
-      + all.filter { !filed.contains($0.id) }).map(\.id)
-  }
-
-  private func chips(_ count: Int) -> some View {
-    CentredRows(spacing: 8) {
-      ForEach(offered.prefix(count), id: \.self) { id in
-        if let collection = library.library.collections[id] { chip(collection) }
-      }
-      Button {
-        showsAll = true
-      } label: {
-        Group {
-          if offered.isEmpty {
-            Label("Add to collection", systemImage: "folder.badge.plus")
-          } else {
-            Image(systemName: "ellipsis")
-          }
-        }
-        .chip(isOn: false)
-      }
-      .accessibilityLabel("All collections")
-    }
-  }
-
-  private func chip(_ collection: ShelfCollection) -> some View {
-    let isIn = save.collections.contains(collection.id)
-    return Button {
-      library.perform(.collect(collection: collection.id, save: save.rkey, on: !isIn))
-    } label: {
-      Text(collection.name).frame(maxWidth: 200).fixedSize().chip(isOn: isIn)
-    }
-    .disabled(!isIn && collection.isFull)
-    .accessibilityAddTraits(isIn ? .isSelected : [])
-  }
-}
-
-extension View {
-  fileprivate func chip(isOn: Bool) -> some View {
-    font(.subheadline.weight(isOn ? .semibold : .regular)).lineLimit(1)
-      .foregroundStyle(isOn ? Color(.onAccent) : .primary)
-      .padding(.horizontal, 14).frame(minHeight: 36)
-      .background(isOn ? Color.accentColor : Color(.chip), in: .capsule)
-      .frame(minHeight: 44).contentShape(.rect)
-  }
-}
-
-/// One after another, on as many rows as they need, each row in the middle.
-private struct CentredRows: Layout {
-  let spacing: Double
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let rows = rows(within: proposal.width ?? .infinity, subviews)
-    return CGSize(
-      width: proposal.width ?? rows.map(\.width).max() ?? 0, height: rows.map(\.height).reduce(0, +)
-    )
-  }
-
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    var y = bounds.minY
-    for row in rows(within: bounds.width, subviews) {
-      var x = bounds.midX - row.width / 2
-      for (index, size) in row.items {
-        subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-        x += size.width + spacing
-      }
-      y += row.height
-    }
-  }
-
-  private struct Row {
-    var items: [(index: Int, size: CGSize)] = []
-    var width = 0.0
-    var height = 0.0
-  }
-
-  private func rows(within width: Double, _ subviews: Subviews) -> [Row] {
-    var rows: [Row] = []
-    for (index, subview) in subviews.enumerated() {
-      let size = subview.sizeThatFits(.unspecified)
-      if rows.isEmpty || rows[rows.count - 1].width + spacing + size.width > width {
-        rows.append(Row())
-      }
-      var row = rows.removeLast()
-      row.width += (row.items.isEmpty ? 0 : spacing) + size.width
-      row.height = max(row.height, size.height)
-      row.items.append((index, size))
-      rows.append(row)
-    }
-    return rows
   }
 }
 
@@ -543,9 +557,10 @@ extension UIColor {
 
   /// The reader page's own background (`--bg` in mobile/reader/reader.css).
   static let page = UIColor(0xFFFFFF, dark: 0x1A1A1A)
-  /// What the page lies on.
-  fileprivate static let ground = UIColor(0xD5E4EF, dark: 0x0C1A25)
-  fileprivate static let chip = UIColor(0xFFFFFF, dark: 0x24313C)
-  fileprivate static let onAccent = UIColor(0xFFFFFF, dark: 0x06243F)
+  /// What the page lies on, and what's on that.
+  static let ground = UIColor(0xD5E4EF, dark: 0x0C1A25)
+  static let chip = UIColor(0xFFFFFF, dark: 0x24313C)
+  static let groundLine = UIColor(0xB9CDDB, dark: 0x223542)
+  static let onAccent = UIColor(0xFFFFFF, dark: 0x06243F)
   fileprivate static let tick = UIColor(0xE2B100, dark: 0xE3B94A)
 }

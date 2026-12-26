@@ -1,5 +1,17 @@
 import Foundation
 
+public struct Tag: Hashable, Identifiable, Sendable {
+  public let name: String
+  /// How many saves have it.
+  public let count: Int
+  public var id: String { name }
+
+  public init(name: String, count: Int) {
+    self.name = name
+    self.count = count
+  }
+}
+
 /// The lists the app shows, by the web app's rules (`frontend/src/lib/utils/savedPile.ts`
 /// and `shelf.ts`).
 extension Library {
@@ -29,6 +41,20 @@ extension Library {
       let name = collection.name.foldedForSearch
       return words.allSatisfy(name.contains)
     }
+  }
+
+  /// Every tag the reader has given a save, by name. Only those with each of these words, if
+  /// there are any.
+  public func tags(matching text: String = "") -> [Tag] {
+    let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
+    var counts: [String: Int] = [:]
+    for save in saves.values { for tag in save.tags { counts[tag, default: 0] += 1 } }
+    return counts.filter { tag, _ in
+      let name = tag.foldedForSearch
+      return words.allSatisfy(name.contains)
+    }
+    .map { Tag(name: $0.key, count: $0.value) }
+    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
   /// A collection keeps the order the reader gave it.
