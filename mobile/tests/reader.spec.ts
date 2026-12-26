@@ -44,6 +44,24 @@ for (const [name, settings] of [
       expect(await page.locator('#content').textContent()).toBe(text);
     });
 
+    test('says where in the whole text its highlights are', async () => {
+      await app.open(WALKING, settings);
+      await app.send({ type: 'marks' });
+      expect((await app.next('marks')).at).toEqual([]);
+      const made = await app.highlight('absolute Freedom and Wildness');
+      await app.open(WALKING, settings, { highlights: [made] });
+      await app.send({ type: 'marks' });
+      const [start] = (await app.next('marks')).at;
+      expect(start).toBeGreaterThan(0);
+      expect(start).toBeLessThan(0.02);
+      // From wherever the text has got to.
+      await app.send({ type: 'goTo', fraction: 0.5 });
+      await expect.poll(() => app.last('place')!.fraction).toBeGreaterThan(0.4);
+      app.clear();
+      await app.send({ type: 'marks' });
+      expect((await app.next('marks')).at[0]).toBeCloseTo(start, 2);
+    });
+
     test('a tap on the text says so, unless it was for something', async ({ page }) => {
       await app.open(WALKING, settings);
       const made = await app.highlight('absolute Freedom and Wildness');
@@ -252,10 +270,12 @@ test('a swipe turns the page; a short, vertical or interrupted one does not', as
   await expect.poll(() => app.last('place')!.page).toBe(2);
   await app.page.waitForTimeout(400);
   const words = await app.firstWords();
+  app.clear();
   await app.swipe(200, 0, 'touchcancel');
   await app.swipe(20, 200);
   await app.page.waitForTimeout(400);
-  expect(app.last('place')!.page).toBe(2);
+  // The reader hasn't moved, and what cut it short may be the page closing.
+  expect(app.all('place')).toEqual([]);
   expect(await app.firstWords()).toBe(words);
   await app.swipe(200);
   await expect.poll(() => app.last('place')!.page).toBe(1);

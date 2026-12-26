@@ -29,7 +29,9 @@ final class ReaderController: NSObject {
   private(set) var fraction = 0.0
   /// The same for the line that shows it, which keeps up with the finger.
   private(set) var progress = 0.0
-  private var isAtEnd = false
+  private(set) var isAtEnd = false
+  /// Where the highlights are, from 0 to 1 down the whole text, as last asked for.
+  private(set) var marks: [Double] = []
   private(set) var page: Int?
   private(set) var pages: Int?
   private(set) var isSelecting = false
@@ -59,6 +61,7 @@ final class ReaderController: NSObject {
   @ObservationIgnored private let library: LibraryModel
   @ObservationIgnored private var scrolling: NSKeyValueObservation?
   @ObservationIgnored private var turns = ScrollTurns()
+  @ObservationIgnored private var scrolledAt = ContinuousClock.now
   @ObservationIgnored private var html = ""
   @ObservationIgnored private var isPageReady = false
   @ObservationIgnored private var place: Place?
@@ -215,7 +218,29 @@ final class ReaderController: NSObject {
     return webView.scrollView.contentSize.height - webView.scrollView.bounds.height
   }
 
+  /// The part of the whole text that's on the screen.
+  var shownPart: ClosedRange<Double>? {
+    if let page, let pages {
+      return Double(page - 1) / Double(pages)...Double(page) / Double(pages)
+    }
+    let view = webView.scrollView
+    let whole = view.contentSize.height
+    guard whole > 0 else { return nil }
+    let start = min(max(view.contentOffset.y / whole, 0), 1)
+    return start...min(1, start + view.bounds.height / whole)
+  }
+
+  /// Whether pulling up on the text has nothing else to do. Pages don't go that way. Scrolling
+  /// text does until its end, and flicks that get there can come a few in a row.
+  var isDoneScrolling: Bool {
+    settings.layout == .pages || (isScrolledOut && ContinuousClock.now - scrolledAt > .seconds(0.6))
+  }
+
+  /// As it is now: nothing says so when the text grows, for larger type or a picture.
+  private var isScrolledOut: Bool { webView.scrollView.contentOffset.y >= room - 1 }
+
   private func scrolled(_ view: UIScrollView) {
+    scrolledAt = .now
     guard isDrawn else { return }
     let room = room
     guard room > 1 else { return }
@@ -258,6 +283,8 @@ final class ReaderController: NSObject {
       .highlight(save: rkey, id: id, highlight.json, fields: ["note"]))
     send(.setNote(id: id, note: note))
   }
+
+  func deselect() { if tappedID != nil { send(.deselect) } }
 
   func remove(_ id: String) {
     library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
@@ -321,6 +348,7 @@ final class ReaderController: NSObject {
       if drag, settings.layout == .scroll { return }
       showsControls = !drag && !showsControls
       showsActions = showsControls || (drag && isAtEnd)
+    case .marks(let places): marks = places
     case .selectionTooLong:
       isSelectionTooLong = true
     case .linkTapped(let url, let text, let box):

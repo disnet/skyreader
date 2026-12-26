@@ -5,7 +5,6 @@ import SwiftUI
 struct CollectionPicker: View {
   let rkey: String
   let library: LibraryModel
-  @FocusState.Binding var isSearching: Bool
   @State private var sought = ""
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   @State private var isNaming = false
@@ -46,7 +45,6 @@ struct CollectionPicker: View {
     HStack(spacing: 8) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
       TextField("Find or create a collection", text: $sought)
-        .focused($isSearching)
         .submitLabel(.done)
         .accessibilityIdentifier("find-collection")
       if !sought.isEmpty {

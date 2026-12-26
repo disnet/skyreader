@@ -32,7 +32,10 @@ const pages = createPages({
   content,
   isPressing: highlights.isPressing,
   onChange: onPageChange,
-  onRest: notePlace,
+  onTurn: notePlace,
+  // Still the same page, so the same place. Reading it afresh could go wrong: what cut the
+  // swipe short may be the app closing the page.
+  onReturn: pinPage,
 });
 
 let settings: ReaderSettings = { layout: 'scroll', font: 'serif', fontSize: 18 };
@@ -110,6 +113,14 @@ function goToPlace() {
   }
 }
 
+/** How far down the whole length an element starts, or how many pages in. */
+function shareAt(element: HTMLElement): number {
+  const { top } = element.getBoundingClientRect();
+  if (!paged()) return (top + scrollY) / root.scrollHeight;
+  const { pager } = pages;
+  return (pager.pageOfElement(element) + top / innerHeight) / pager.totalPages;
+}
+
 function onPageChange() {
   if (opening) reveal();
   sendPlace();
@@ -184,6 +195,8 @@ window.skyreaderReceive = (command) => {
       return highlights.remove(command.id);
     case 'deselect':
       return highlights.select(null);
+    case 'marks':
+      return send({ type: 'marks', at: highlights.starts().map(shareAt) });
     case 'goTo':
       untouched = false;
       if (paged()) {

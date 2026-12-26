@@ -90,9 +90,17 @@ The article is a web page inside the app; everything around it is native.
   through there, and pages keep clear of it. The keyboard doesn't resize it either.
 - **Reading shows the text and a line for how far through**, which only says so. A tap on the text
   (`touched`) shows the rest, and a tap or a turned page puts it away. On the iPhone, scrolling
-  back up a little shows it too, and on down hides it (`ReaderController.scrolled`). The end of the
-  text brings the bottom panel (`ReaderPanel`: Archive, and collections when pulled up) by itself.
-  With VoiceOver or Switch Control on, it's all always there, and the text is clear of it.
+  back up a little shows it too, and on down hides it (`ReaderController.scrolled`).
+- **On the iPhone the page is a card on a ground** (`ReaderStage`, moved by `StepBack`). What shows
+  the controls lifts it a little, and so does the end of the text: under it are its collections,
+  the time left and Archive. Pulled up from there, pinched, or pulled on at the end of the text, it
+  steps right back, among its neighbours in the Queue: tap to read on, flick up to archive. In
+  pages, which nothing scrolls, pulling up anywhere does it.
+- **The small lift never touches the page.** It's drawn over it (`Ring`): moving, resizing or
+  clipping the web view under a finger that's scrolling it can end the scroll. With VoiceOver or
+  Switch Control on, it's always lifted, and the text is laid out clear of it.
+- **A pull at the end counts once the text has been still for 0.6 s** (`isDoneScrolling`), or a few
+  quick flicks to get there would set it off.
 - **Letting go makes the highlight.** Holding a word and dragging is the page's own doing
   (`press.ts`), with the system's selection turned off: no handles, no menu. The highlight comes up
   with its controls, which sit beside it (`highlightAt` says where, whenever it's still).
