@@ -2,21 +2,23 @@ import SkyreaderKit
 import SwiftUI
 import UIKit
 
-/// What to do with the save, at the bottom of the screen: archive it, or pull this up to file
-/// it in collections. The system's own sheet can't: nothing else opens over one that stays.
+/// A sheet at the bottom of the screen for what to do with the save: archive it, or pull this
+/// up to file it in collections. How far through the text runs along its edge. The system's own
+/// sheet won't do: nothing else opens over one that stays.
 struct ReaderPanel: View {
   enum Size { case bar, half, full }
 
   /// How much of the screen the bar takes, over what's left clear beneath the page.
-  static let barHeight = 72.0
-  private static let margin = 8.0
+  static let barHeight = 66.0
+  private static let cornerRadius = 28.0
 
+  let reader: ReaderController
   let save: Save
   let library: LibraryModel
   @Binding var size: Size
   /// The tallest it can be, with its foot where it is.
   let room: Double
-  /// What's kept clear at its foot, where the screen's edge and the progress line are.
+  /// What's kept clear at its foot, where the screen's edge is.
   let foot: Double
   let isOverKeyboard: Bool
   let archive: () -> Void
@@ -32,7 +34,7 @@ struct ReaderPanel: View {
     let height = min(max(wanted, bar), full)
     VStack(spacing: 0) {
       // On a phone on its side, the keyboard leaves room for only so much.
-      if !isOverKeyboard || room > 260 { header } else { Spacer().frame(height: 12) }
+      if !isOverKeyboard || room > 260 { header } else { Spacer().frame(height: 14) }
       if height > bar + 1 {
         CollectionPicker(rkey: save.rkey, library: library, isSearching: $isSearching)
           .opacity(min(1, (height - bar) / 100))
@@ -41,10 +43,18 @@ struct ReaderPanel: View {
     }
     .padding(.bottom, clear)
     .frame(height: height, alignment: .top)
-    .frame(maxWidth: 560)
+    .frame(maxWidth: 640)
     .clipShape(shape)
-    .floats(in: shape)
-    .padding(.horizontal, Self.margin).padding(.bottom, Self.margin)
+    .overlay {
+      let half = 1.5
+      ProgressLine(reader: reader, track: TopEdge(cornerRadius: Self.cornerRadius - half))
+        .padding([.top, .horizontal], half)
+    }
+    .background {
+      // On past its foot, for the keyboard's round corners.
+      shape.fill(.thickMaterial).padding(.bottom, -60)
+        .shadow(color: .black.opacity(0.12), radius: 16)
+    }
     // Pulled down from the bar, it goes.
     .offset(y: max(0, bar - wanted))
     .onChange(of: isSearching) { if isSearching { go(to: .full) } }
@@ -52,12 +62,15 @@ struct ReaderPanel: View {
     .accessibilityAddTraits(size == .bar ? [] : .isModal)
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 34, style: .continuous) }
+  private var shape: UnevenRoundedRectangle {
+    UnevenRoundedRectangle(
+      topLeadingRadius: Self.cornerRadius, topTrailingRadius: Self.cornerRadius, style: .circular)
+  }
 
-  private var clear: Double { isOverKeyboard ? 0 : max(0, foot - Self.margin) }
+  private var clear: Double { isOverKeyboard ? 0 : foot }
 
-  private var bar: Double { Self.barHeight - Self.margin + clear }
-  private var full: Double { max(bar, room - Self.margin) }
+  private var bar: Double { Self.barHeight + clear }
+  private var full: Double { max(bar, room) }
 
   private func height(_ size: Size) -> Double {
     switch size {
@@ -74,7 +87,7 @@ struct ReaderPanel: View {
 
   private var header: some View {
     VStack(spacing: 0) {
-      Capsule().fill(.tertiary).frame(width: 36, height: 5).padding(.top, 6)
+      Capsule().fill(.tertiary).frame(width: 36, height: 5).padding(.top, 10)
       HStack(spacing: 0) {
         Button {
           go(to: size == .bar ? .half : .bar)
@@ -98,7 +111,7 @@ struct ReaderPanel: View {
         }
         .accessibilityLabel(save.isArchived ? "Move to Inbox" : "Archive")
       }
-      .padding(.horizontal, 8).padding(.bottom, 5)
+      .padding(.horizontal, 8).padding(.bottom, 3)
     }
     .buttonStyle(.plain)
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -125,16 +138,14 @@ struct ReaderPanel: View {
   }
 }
 
-/// Softens the text under what floats over the screen's edge.
-struct EdgeBlur: View {
-  let edge: VerticalEdge
-
+/// Softens the text under the navigation bar's buttons, which float over it.
+struct TopBlur: View {
   var body: some View {
     Rectangle().fill(.regularMaterial)
       .mask {
         LinearGradient(
           stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
-          startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+          startPoint: .top, endPoint: .bottom)
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)

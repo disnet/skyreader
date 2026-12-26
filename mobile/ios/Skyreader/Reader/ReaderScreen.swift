@@ -82,13 +82,17 @@ struct ReaderScreen: View {
         }
         // Clear of the keyboard, and of nothing else.
         GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
-        VStack {
-          Spacer()
-          ProgressLine(reader: reader)
+        // The panel has it along its own edge.
+        if !showsPanel {
+          VStack {
+            Spacer()
+            ProgressLine(reader: reader, track: Across()).frame(height: 3)
+          }
+          .padding(.horizontal, layout.origin.x + 20).padding(.bottom, layout.bottom - 6)
+          .ignoresSafeArea()
+          .allowsHitTesting(false)
+          .transition(.opacity)
         }
-        .padding(.horizontal, layout.origin.x + 20).padding(.bottom, layout.bottom - 6)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
       }
     case .none:
       ContentUnavailableView {
@@ -120,14 +124,7 @@ struct ReaderScreen: View {
     }
     .overlay(alignment: .top) {
       if blursTop {
-        EdgeBlur(edge: .top).frame(height: layout.top + 84).transition(.opacity)
-      }
-    }
-    .overlay(alignment: .bottom) {
-      // Not at the end of the text, where the last lines are left clear.
-      if showsPanel, blursTop {
-        EdgeBlur(edge: .bottom).frame(height: layout.bottom + ReaderPanel.barHeight + 40)
-          .transition(.opacity)
+        TopBlur().frame(height: layout.top + 84).transition(.opacity)
       }
     }
     .overlay { highlightControls }
@@ -192,7 +189,7 @@ struct ReaderScreen: View {
       }
       if showsPanel, let save = reader.save {
         ReaderPanel(
-          save: save, library: library, size: $panelSize,
+          reader: reader, save: save, library: library, size: $panelSize,
           // Up to the navigation bar's buttons, which are over it all.
           room: screen.height - layout.origin.y - (blursTop ? layout.top + 52 : layout.top + 8),
           foot: layout.bottom, isOverKeyboard: screen.height < layout.height - 60,
@@ -270,37 +267,6 @@ struct ReaderScreen: View {
     let size = reader.settings.fontSize + step
     return Button(title, systemImage: icon) { reader.settings.fontSize = size }
       .disabled(!ReaderSettings.sizes.contains(size))
-  }
-}
-
-/// How far through. It only says so: turning pages, or scrolling, is how to get anywhere.
-private struct ProgressLine: View {
-  let reader: ReaderController
-  @Environment(\.accessibilityReduceMotion) private var reducesMotion
-
-  var body: some View {
-    GeometryReader { line in
-      Capsule().fill(Color(.tertiarySystemFill))
-      Capsule().fill(Color.accentColor)
-        // A dot at the start, which is a place too.
-        .frame(width: max(line.size.height, line.size.width * reader.progress))
-    }
-    .frame(height: 3)
-    // A page's turn, at its own pace (TURN_MS in shared/reader/paginator.ts). Scrolling moves
-    // it a frame at a time.
-    .animation(
-      reader.settings.layout == .pages && !reducesMotion
-        ? .timingCurve(0.22, 1, 0.36, 1, duration: 0.34) : nil, value: reader.progress
-    )
-    .accessibilityElement()
-    .accessibilityLabel("Position")
-    .accessibilityValue(position)
-    .accessibilityIdentifier("position")
-  }
-
-  private var position: String {
-    if let page = reader.page, let pages = reader.pages { return "Page \(page) of \(pages)" }
-    return reader.fraction.formatted(.percent.precision(.fractionLength(0)))
   }
 }
 
