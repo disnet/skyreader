@@ -25,6 +25,7 @@ struct LibraryScreen: View {
         Text("Archived")
         Button("Undo") {
           model.perform(.archive(save: save.rkey, false))
+          prompts.undone?()
           prompts.archived = nil
         }
         .fontWeight(.semibold).foregroundStyle(Color.accentColor)
@@ -113,7 +114,9 @@ final class LibraryPrompts {
   /// The last one that was, for its text to close.
   var deleted: String?
   /// Just now, by closing its text.
-  var archived: Save?
+  var archived: Save? { didSet { undone = nil } }
+  /// What else undoing that does.
+  var undone: (() -> Void)?
   var isSigningOut = false
   var loadFailed = false
 }

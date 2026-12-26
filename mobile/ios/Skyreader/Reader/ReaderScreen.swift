@@ -7,6 +7,11 @@ struct ReaderScreen: View {
   let library: LibraryModel
   let openSave: (String) -> Void
   @State private var reader: ReaderController
+  /// Those open before it, which are ready to go back to.
+  @State private var others: [ReaderController] = []
+  /// Taken off the Desk while open, so going on from it doesn't put it there again.
+  @State private var takenOff: Set<String> = []
+  @State private var flying: Flying?
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
@@ -31,20 +36,25 @@ struct ReaderScreen: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Color(.page))
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar { toolbar }
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: blursTop)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
-      .task { await reader.load() }
-      .task {
+      .task(id: reader.rkey) { await reader.load() }
+      .task(id: reader.rkey) {
+        isSlow = false
         try? await Task.sleep(for: .seconds(0.6))
-        isSlow = true
+        if !Task.isCancelled { isSlow = true }
+      }
+      .overlay {
+        if let flying {
+          FlyingCard(title: flying.title, from: flying.from) { self.flying = nil }.id(flying.id)
+        }
       }
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
-      .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { dismiss() } }
+      .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { leave() } }
       .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
@@ -63,41 +73,46 @@ struct ReaderScreen: View {
   /// The page, a little, to show what's to do with the save. Not for a highlight, which has
   /// controls of its own.
   private var isLifted: Bool {
-    (reader.showsActions || alwaysShowsControls || reader.folded.isOpen) && !reader.isSelecting
+    (reader.showsActions || alwaysShowsControls || reader.folded.isOpen || hasNoText)
+      && !reader.isSelecting
       && reader.tappedID == nil
       && reader.save != nil
   }
+
+  private var hasNoText: Bool { [.none, .unreachable].contains(reader.text) }
 
   /// If the bar's always there, the text is below it.
   private var blursTop: Bool {
     reader.showsControls && !alwaysShowsControls && !step.isOut
   }
 
-  @ViewBuilder private var content: some View {
-    switch reader.text {
-    case .loading: ProgressView().opacity(isSlow ? 1 : 0)
-    case .ready:
-      ReaderStage(
-        reader: reader, step: step, save: reader.save, library: library, layout: layout,
-        isLifted: isLifted, archive: archive, putAway: reader.putControlsAway,
-        openSave: openSave, page: page
-      )
-      .overlay {
-        VStack {
-          Spacer()
-          wayBack
-        }
-        .ignoresSafeArea()
+  private var content: some View {
+    ReaderStage(
+      reader: reader, step: step, save: reader.save, library: library, layout: layout,
+      isLifted: isLifted, archive: archive, putAway: reader.putControlsAway,
+      desk: desk, page: page
+    )
+    .overlay {
+      VStack {
+        Spacer()
+        wayBack
       }
-    case .none:
+      .ignoresSafeArea()
+    }
+  }
+
+  @ViewBuilder private var noText: some View {
+    if reader.text == .none {
       ContentUnavailableView {
         Label("No text here", systemImage: "doc.text")
       } description: {
         Text("Skyreader has the link, but not the text behind it.")
       } actions: {
-        openPageButton
+        if let url = reader.save?.webURL {
+          Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
+        }
       }
-    case .unreachable:
+    } else {
       ContentUnavailableView {
         Label("Not on this phone", systemImage: "wifi.slash")
       } description: {
@@ -129,50 +144,20 @@ struct ReaderScreen: View {
       item: $reader.tappedLink,
       attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))
     ) { linkMenu($0) }
-    .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
-    .ignoresSafeArea()
-  }
-
-  @ViewBuilder private var openPageButton: some View {
-    if let url = reader.save?.webURL {
-      Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
-    }
-  }
-
-  /// Only where there's no text: with it, all this is under the page.
-  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-    if reader.text != .ready, let save = reader.save {
-      ToolbarItem { archiveButton(save) }
-      ToolbarItem {
-        Menu {
-          Button(
-            save.shelved ? "Take off Shelf" : "Add to Shelf",
-            systemImage: save.shelved ? "books.vertical.fill" : "books.vertical"
-          ) {
-            library.perform(.shelve(save: save.rkey, !save.shelved))
-          }
-          openPageButton
-          if let url = save.webURL { ShareLink(item: url) }
-          Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
-        } label: {
-          Label("More", systemImage: "ellipsis")
-        }
+    .overlay {
+      if hasNoText {
+        noText.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.page))
+      } else if isSlow, !reader.isDrawn {
+        ProgressView()
       }
     }
-  }
-
-  private func archiveButton(_ save: Save) -> some View {
-    Button(
-      save.isArchived ? "Move to Inbox" : "Archive",
-      systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
-    ) {
-      archive()
-    }
+    .ignoresSafeArea()
   }
 
   /// To where the reader was, over the text's last lines.
   @ViewBuilder private var wayBack: some View {
-    if reader.earlierPlace != nil, !step.isOut, !reader.folded.isOpen, !reader.isSelecting,
+    if reader.earlierPlace != nil, !step.isOut, step.along == 0, !reader.folded.isOpen,
+      !reader.isSelecting,
       reader.tappedID == nil
     {
       Button("Back to where you were") { reader.goToEarlierPlace() }
@@ -186,17 +171,118 @@ struct ReaderScreen: View {
     }
   }
 
-  /// Off it goes, and the list under it offers to undo that.
+  /// Off it goes, for the next on the Desk or the list under it, with a way to undo that.
   private func archive() {
     guard let save = reader.save else { return }
     if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
-    let finish = {
+    let (next, side) = nextOnDesk
+    let place = library.desk.pieces.firstIndex(of: save.rkey) ?? 0
+    step.leave(past: layout.height) {
       library.perform(.archive(save: save.rkey, true))
       prompts.archived = save
-      dismiss()
+      guard let next else { return dismiss() }
+      prompts.undone = {
+        library.changeDesk { $0.put(save.rkey, at: place) }
+        // Unless they've begun to read the next one.
+        guard step.stop == .back, !step.isMovingAlong, !step.isPicking else { return }
+        show(save.rkey)
+        step.comeIn(from: -side)
+      }
+      show(next)
+      step.comeIn(from: side)
     }
-    // With no text there's no page to send off.
-    if reader.text == .ready { step.leave(past: layout.height, then: finish) } else { finish() }
+  }
+
+  /// The open one is gone.
+  private func leave() {
+    guard let next = library.onDesk(around: reader.rkey).first?.rkey else { return dismiss() }
+    show(next)
+    step.rest(at: .back)
+    step.comeIn(from: 1)
+  }
+
+  // MARK: The Desk
+
+  private var desk: DeskAround {
+    let open = reader.rkey
+    let isOpenOnIt = library.desk.pieces.contains(open)
+    var withIt = library.desk
+    let hasRoom = isOpenOnIt || takenOff.contains(open) || withIt.put(open)
+    return DeskAround(
+      library: library, open: open, pieces: library.onDesk(around: open), isOpenOnIt: isOpenOnIt,
+      hasRoom: hasRoom && !withIt.isFull,
+      picture: { rkey in others.first { $0.rkey == rkey }?.picture },
+      show: { next in
+        keepOnDesk()
+        show(next)
+      },
+      choose: { next in
+        keepOnDesk()
+        library.changeDesk { $0.put(next, after: $0.pieces.contains(open) ? open : nil) }
+        takenOff.remove(next)
+        step.pick { show(next) }
+      },
+      toggle: {
+        if isOpenOnIt {
+          takenOff.insert(open)
+          library.changeDesk {
+            $0.take(open)
+            return true
+          }
+        } else if library.changeDesk({ $0.put(open, at: 0) }) {
+          takenOff.remove(open)
+        }
+      })
+  }
+
+  private var nextOnDesk: (rkey: String?, side: Int) {
+    let desk = desk
+    return desk.after.map { ($0.rkey, 1) } ?? desk.before.map { ($0.rkey, -1) } ?? (nil, 0)
+  }
+
+  /// Going on to another from it, it's to come back to.
+  private func keepOnDesk() {
+    let open = reader.rkey
+    if reader.save != nil, !takenOff.contains(open) { library.changeDesk { $0.put(open, at: 0) } }
+  }
+
+  private func show(_ rkey: String) {
+    guard rkey != reader.rkey else { return }
+    let last = reader
+    last.rest()
+    let next =
+      others.first { $0.rkey == rkey } ?? ReaderController(rkey: rkey, library: library)
+    // Each holds a whole page, so not many.
+    others = Array(([last] + others.filter { $0 !== next }).prefix(2))
+    next.takeOver(showsControls: isLifted)
+    reader = next
+    if let title = next.save?.displayTitle {
+      AccessibilityNotification.Announcement(title).post()
+    }
+  }
+
+  /// From a link: this page makes room, and the one it leads to comes in beside it.
+  private func open(_ rkey: String) {
+    let here = reader.rkey
+    guard rkey != here else { return }
+    let hasRoom = library.changeDesk {
+      (takenOff.contains(here) || $0.put(here, at: 0))
+        && $0.put(rkey, after: $0.pieces.contains(here) ? here : nil)
+    }
+    // As on the web, a full Desk doesn't keep anything from being read.
+    guard hasRoom else { return openSave(rkey) }
+    takenOff.remove(rkey)
+    reader.putControlsAway()
+    if reducesMotion || desk.after?.rkey != rkey { return show(rkey) }
+    reader.takePicture()
+    step.rest(at: .back)
+    Task {
+      try? await Task.sleep(for: .seconds(0.4))
+      step.slide(to: 1) {
+        show(rkey)
+        step.rest(at: .reading)
+      }
+    }
   }
 
   private func onScreen(_ box: CGRect) -> CGRect {
@@ -221,7 +307,14 @@ struct ReaderScreen: View {
   private func linkMenu(_ link: TappedLink) -> some View {
     LinkMenu(
       link: link, library: library, source: reader.save, then: { afterMenu = $0 },
-      openPage: { reader.webPage = WebPage(url: $0) }, openSave: openSave
+      openPage: { reader.webPage = WebPage(url: $0) }, openSave: open,
+      sentToDesk: {
+        let box = onScreen(link.box)
+        guard !reducesMotion else { return }
+        flying = Flying(
+          title: library.save(of: link.address)?.displayTitle ?? link.text,
+          from: CGPoint(x: box.midX, y: box.midY))
+      }
     )
     .presentationCompactAdaptation(.popover)
     .onDisappear {
@@ -296,6 +389,12 @@ private struct NoteEditor: View {
   }
 }
 
+private struct Flying: Identifiable {
+  let id = UUID()
+  let title: String
+  let from: CGPoint
+}
+
 /// How the page sits on the screen.
 struct PageLayout: Equatable {
   /// Where its top left corner is. On its side, a phone keeps as much clear on the right.
@@ -305,6 +404,7 @@ struct PageLayout: Equatable {
   /// What's left clear beneath it.
   var bottom = 0.0
   /// The whole screen's.
+  var width = 0.0
   var height = 0.0
 }
 
@@ -322,6 +422,7 @@ private struct ReaderPage: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> PageHost { PageHost(reader: reader, step: step) }
 
   func updateUIViewController(_ host: PageHost, context: Context) {
+    host.reader = reader
     host.isPaged = isPaged
     host.isOut = isOut
     host.isUnderNavigation = isUnderNavigation
@@ -331,9 +432,19 @@ private struct ReaderPage: UIViewControllerRepresentable {
 }
 
 private final class PageHost: UIViewController {
-  private let reader: ReaderController
+  /// Another's page takes its place in the same view: the bars belong to the screen.
+  var reader: ReaderController {
+    didSet {
+      guard reader !== oldValue else { return }
+      oldValue.webView.removeFromSuperview()
+      place(webView)
+      updateSwipes()
+      layout = nil
+      view.setNeedsLayout()
+    }
+  }
   private let step: StepBack
-  private let webView: WKWebView
+  private var webView: WKWebView { reader.webView }
   private var isOnScreen = false
   private var layout: PageLayout?
   var onLayout: ((PageLayout) -> Void)?
@@ -347,7 +458,6 @@ private final class PageHost: UIViewController {
   init(reader: ReaderController, step: StepBack) {
     self.reader = reader
     self.step = step
-    webView = reader.webView
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -356,16 +466,20 @@ private final class PageHost: UIViewController {
   override func loadView() {
     view = UIView()
     view.backgroundColor = .page
-    view.addSubview(webView)
-    #if compiler(>=6.2)
-      // The text goes right up the screen, with nothing drawn over its first lines.
-      if #available(iOS 26.0, *) { webView.scrollView.topEdgeEffect.isHidden = true }
-    #endif
+    place(webView)
     pull.maximumNumberOfTouches = 1
     for gesture in [pinch, pull] {
       gesture.delegate = self
       view.addGestureRecognizer(gesture)
     }
+  }
+
+  private func place(_ webView: WKWebView) {
+    view.insertSubview(webView, at: 0)
+    #if compiler(>=6.2)
+      // The text goes right up the screen, with nothing drawn over its first lines.
+      if #available(iOS 26.0, *) { webView.scrollView.topEdgeEffect.isHidden = true }
+    #endif
   }
 
   override func viewIsAppearing(_ animated: Bool) {
@@ -392,7 +506,8 @@ private final class PageHost: UIViewController {
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
     let layout = PageLayout(
-      origin: frame.origin, top: top, bottom: bottom, height: view.bounds.height)
+      origin: frame.origin, top: top, bottom: bottom, width: view.bounds.width,
+      height: view.bounds.height)
     guard layout != self.layout else { return }
     self.layout = layout
     Task { onLayout?(layout) }

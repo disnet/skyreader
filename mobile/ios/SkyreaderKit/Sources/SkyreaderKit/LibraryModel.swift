@@ -10,6 +10,7 @@ import Observation
 @Observable
 public final class LibraryModel {
   public private(set) var library = Library()
+  public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
   public private(set) var isSyncing = false
@@ -59,8 +60,8 @@ public final class LibraryModel {
   public func load() async throws {
     guard !isLoaded else { return }
     let store = store
-    (kept, textVersions) = try await Task.detached {
-      (try store.load(), try store.textVersions())
+    (kept, textVersions, desk) = try await Task.detached {
+      (try store.load(), try store.textVersions(), try store.desk())
     }.value
     show()
     hasSynced = kept.isWhole
@@ -85,6 +86,15 @@ public final class LibraryModel {
       return
     }
     kept.queue.append(.init(action: action))
+    // Finished with.
+    switch change {
+    case .archive(let rkey, true), .delete(let rkey):
+      changeDesk {
+        $0.take(rkey)
+        return true
+      }
+    default: break
+    }
     Task { await sync() }
   }
 
@@ -270,6 +280,7 @@ public final class LibraryModel {
       show()
     }
     hasSynced = true
+    settleDesk()
     try store.dropOrphans()
     textVersions = textVersions.filter { kept.library.saves[$0.key] != nil }
     if !answered.isEmpty {

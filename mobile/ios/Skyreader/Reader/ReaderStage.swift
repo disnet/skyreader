@@ -14,13 +14,16 @@ struct ReaderStage<Page: View>: View {
   let isLifted: Bool
   let archive: () -> Void
   let putAway: () -> Void
-  let openSave: (String) -> Void
+  let desk: DeskAround
   let page: Page
 
   @GestureState private var isHeld = false
   @GestureState private var isPinched = false
   @State private var panel = GroundPanel.all
   @State private var touch = GroundTouch()
+  /// Which way the finger on the strip or the small page set off.
+  @State private var way: Axis?
+  @Environment(\.colorScheme) private var colorScheme
   /// How much of the screen the keyboard has.
   @State private var keyboard = 0.0
 
@@ -28,27 +31,28 @@ struct ReaderStage<Page: View>: View {
     GeometryReader { screen in
       let size = screen.size
       let backdrop = Backdrop(size: size, layout: layout)
-      Stepped(back: step.amount, lift: isLifted ? 1 : 0) { back, lifted in
+      Stepped(back: step.amount, lift: isLifted ? 1 : 0, along: step.along) { back, lifted, along in
         // One movement: what it was lifted by goes as it steps back.
         let lift = lifted * (1 - min(1, max(0, back)))
         let corner = max(0, back - 1)
         ZStack(alignment: .top) {
           Color(.ground)
-          if step.isOut || back > 0, let save {
+          if step.isOut || back > 0 || along != 0, let save {
             Group {
-              Surroundings(
-                reader: reader, save: save, library: library, backdrop: backdrop,
-                back: min(1, back), corner: corner
-              ) {
-                // Here again, it's to be read.
-                step.rest(at: .reading)
-                openSave($0)
-              }
+              cardsBeside(backdrop, back: min(1, back), lift: lift, along: along)
+                .opacity(step.isComingIn ? 0 : 1 - 2 * corner)
+                .animation(.easeOut(duration: 0.2), value: step.isComingIn)
+                .accessibilityHidden(step.stop != .back || step.isPicking)
+              Heading(
+                reader: reader, save: save, backdrop: backdrop, back: min(1, back), corner: corner
+              )
+              .opacity(1 - 2 * abs(along))
               Ground(
                 reader: reader, step: step, save: save, library: library, panel: $panel,
                 touch: touch, backdrop: backdrop, corner: corner, keyboard: keyboard,
-                archive: archive
+                desk: desk, archive: archive
               )
+              .id(save.rkey)
               .frame(height: size.height - backdrop.groundTop(1))
               .simultaneousGesture(groundPull)
               .offset(y: backdrop.groundTop(corner))
@@ -56,9 +60,10 @@ struct ReaderStage<Page: View>: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityAction(.escape) { goBack() }
+            .accessibilityHidden(step.isPicking)
             .allowsHitTesting(step.stop != .reading && !step.isLeaving)
           }
-          card(backdrop, back: back, lift: lift)
+          card(backdrop, back: back, lift: lift, along: along)
           if isLifted, let save {
             Group {
               if reader.folded.isOpen { FoldedStrip(reader: reader) } else { strip(save) }
@@ -68,6 +73,9 @@ struct ReaderStage<Page: View>: View {
             .padding(.horizontal, layout.origin.x + 8)
             .frame(maxWidth: .infinity)
             .frame(height: PageLayout.stripHeight)
+            .overlay(alignment: .bottom) {
+              if desk.count > 1, !reader.folded.isOpen { DeskDots(desk: desk).offset(y: 5) }
+            }
             .padding(.bottom, layout.bottom)
             .opacity(lift * (1 - 5 * back))
             // The pull goes on once it has faded.
@@ -78,13 +86,28 @@ struct ReaderStage<Page: View>: View {
             .frame(height: size.height, alignment: .bottom)
             .transition(.opacity)
           }
+          if step.isPicking {
+            DeskPicker(library: library, desk: desk, backdrop: backdrop, keyboard: keyboard) {
+              step.slideBack()
+            }
+            .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))
+          }
         }
+        .animation(.easeOut(duration: 0.25), value: step.isPicking)
         .frame(width: size.width, height: size.height)
       }
       .onChange(of: size.height, initial: true) { step.reach = size.height * 0.4 }
     }
     .ignoresSafeArea()
     .onChange(of: step.isOut) { if step.isOut { reader.send(.marks) } }
+    .onChange(of: reader.rkey) { if step.isOut { reader.send(.marks) } }
+    .onChange(of: reader.isDrawn) { if step.isOut { reader.send(.marks) } }
+    // Once it's still. A swipe may take it off to the side next.
+    .task(id: [step.stop.rawValue, reader.isDrawn ? 1 : 0, reader.rkey.hashValue]) {
+      guard step.stop == .back else { return }
+      try? await Task.sleep(for: .seconds(0.6))
+      if !Task.isCancelled { reader.takePicture() }
+    }
     .onChange(of: reader.settings) { if step.isOut { reader.send(.marks) } }
     // Only Appearance has room beneath a page that isn't in the corner.
     .onChange(of: step.stop) {
@@ -93,7 +116,9 @@ struct ReaderStage<Page: View>: View {
     // One cut short doesn't say that it ended.
     .onChange(of: isHeld || isPinched) {
       guard !isHeld, !isPinched else { return }
+      way = nil
       step.rest(at: step.stop)
+      if step.isPicking { step.openPicker() } else { step.slideBack() }
       Task { touch.letGo() }
     }
     .onReceive(
@@ -106,14 +131,111 @@ struct ReaderStage<Page: View>: View {
   }
 
   private func goBack() {
-    if panel != .all {
+    if step.isPicking {
+      step.slideBack()
+    } else if panel != .all {
       panel = .all
     } else {
       step.rest(at: step.stop == .corner ? .back : .reading)
     }
   }
 
-  private func card(_ backdrop: Backdrop, back: Double, lift: Double) -> some View {
+  // MARK: The Desk
+
+  private func hasCard(_ side: Int) -> Bool { (side > 0 ? desk.after : desk.before) != nil }
+
+  /// To the card on that side, or to find one for the empty place there.
+  private func go(_ side: Int, toRead: Bool = false) {
+    if hasCard(side) {
+      step.slide(to: side) {
+        desk.go(side)
+        if toRead { step.rest(at: .reading) }
+      }
+    } else if side > 0, desk.hasRoom {
+      step.openPicker()
+    } else {
+      step.slideBack()
+    }
+  }
+
+  /// Along the Desk with a finger. `width` is from one card to the next.
+  private func slide(_ value: DragGesture.Value, by width: Double) {
+    if step.isPicking { return step.slide(by: 1 - max(0, value.translation.width) / width) }
+    let along = -value.translation.width / width
+    let side = along > 0 ? 1 : -1
+    let gives = hasCard(side) ? 1 : side > 0 && desk.hasRoom ? 0.6 : 0.2
+    step.slide(by: min(1, max(-1, along * gives)))
+  }
+
+  private func letGoAlong(_ value: DragGesture.Value, by width: Double) {
+    let along = -value.predictedEndTranslation.width / width
+    if step.isPicking {
+      if along < -0.3 { step.slideBack() } else { step.openPicker() }
+    } else if abs(along) > 0.45 {
+      go(along > 0 ? 1 : -1)
+    } else {
+      step.slideBack()
+    }
+  }
+
+  private func cardsBeside(
+    _ backdrop: Backdrop, back: Double, lift: Double, along: Double
+  ) -> some View {
+    let place = backdrop.besideOffset(back: back)
+    return ZStack {
+      ForEach([-1, 1], id: \.self) { side in
+        let save = side > 0 ? desk.after : desk.before
+        Button {
+          go(side, toRead: true)
+        } label: {
+          Group {
+            if let save {
+              PieceFace(save: save, picture: picture(of: save), layout: layout)
+                .overlay {
+                  if lift > 0 { ring(lift) }
+                }
+                .clipShape(
+                  .rect(
+                    cornerRadius: layout.cornerRadius * min(1, max(0, 3 * back)),
+                    style: .continuous))
+            } else if side > 0, desk.hasRoom {
+              EmptyPlace(cornerRadius: layout.cornerRadius).opacity(back)
+            }
+          }
+          .frame(width: backdrop.size.width, height: backdrop.size.height)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(save == nil && !(side > 0 && desk.hasRoom))
+        .accessibilityHidden(save == nil && !(side > 0 && desk.hasRoom))
+        .accessibilityLabel(save?.displayTitle ?? "Find something to read")
+        .accessibilityHint(save == nil ? "" : "On your Desk")
+        .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
+        .scaleEffect(backdrop.scale(back: back, corner: 0))
+        .offset(x: (Double(side) - along) * place.width, y: place.height)
+      }
+    }
+  }
+
+  private func picture(of save: Save) -> UIImage? {
+    guard let picture = desk.picture(save.rkey), picture.settings == reader.settings,
+      picture.isDark == (colorScheme == .dark)
+    else { return nil }
+    return picture.image
+  }
+
+  private func ring(_ lift: Double) -> some View {
+    Ring(card: layout.lifted(by: lift), cornerRadius: layout.cornerRadius * min(1, lift))
+      .fill(
+        Color(.ground).shadow(.inner(color: .black.opacity(0.22 * lift), radius: 12, y: 4)),
+        style: FillStyle(eoFill: true)
+      )
+      .allowsHitTesting(false).accessibilityHidden(true)
+  }
+
+  private func card(
+    _ backdrop: Backdrop, back: Double, lift: Double, along: Double
+  ) -> some View {
     let size = backdrop.size
     let corner = layout.cornerRadius
     let away = max(0, back - 1)
@@ -131,15 +253,14 @@ struct ReaderStage<Page: View>: View {
           )
           .accessibilityHidden(step.isOut)
         }
-        progress(back: back, lift: lift)
-        if lift > 0 {
-          Ring(card: layout.lifted(by: lift), cornerRadius: corner * min(1, lift))
-            .fill(
-              Color(.ground).shadow(.inner(color: .black.opacity(0.22 * lift), radius: 12, y: 4)),
-              style: FillStyle(eoFill: true)
-            )
+        if let save, reader.isCovered {
+          let isWaiting = !reader.isDrawn && [.loading, .ready].contains(reader.text)
+          PieceFace(save: save, picture: nil, layout: layout)
+            .opacity(isWaiting ? 1 : 0).animation(.easeOut(duration: 0.2), value: isWaiting)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
+        progress(back: back, lift: lift)
+        if lift > 0 { ring(lift) }
         if step.isOut || back > 0 {
           HighlightTicks(reader: reader).opacity(min(1, back))
         }
@@ -153,7 +274,8 @@ struct ReaderStage<Page: View>: View {
       }
       .scaleEffect(backdrop.scale(back: min(1, back), corner: away))
       .offset(backdrop.offset(back: min(1, back), corner: away))
-      .offset(y: -step.raised)
+      .offset(
+        x: -along * backdrop.besideOffset(back: min(1, back)).width * (1 - away), y: -step.raised)
   }
 
   /// Under the text while it's read, and along the card's edge once it's lifted.
@@ -196,6 +318,7 @@ struct ReaderStage<Page: View>: View {
       .accessibilityLabel("Collections and more")
       .accessibilityValue(filedIn(save))
       .accessibilityHint("Steps back from the page")
+      .accessibilityActions { deskActions }
       let count = reader.highlights.count
       if count > 0 {
         Button {
@@ -228,6 +351,11 @@ struct ReaderStage<Page: View>: View {
     DragGesture(minimumDistance: 8, coordinateSpace: .global)
       .updating($isHeld) { _, isHeld, _ in isHeld = true }
       .onChanged {
+        if way == nil {
+          way = setsOff($0)
+          if way == .horizontal { reader.takePicture() }
+        }
+        if way == .horizontal { return slide($0, by: 1.08 * layout.width) }
         let up = -$0.translation.height
         if step.isOut || up > 0 {
           step.pull(by: up)
@@ -236,9 +364,26 @@ struct ReaderStage<Page: View>: View {
         }
       }
       .onEnded {
+        if way == .horizontal { return letGoAlong($0, by: 1.08 * layout.width) }
         step.letGo(
           after: -$0.translation.height, towards: -$0.predictedEndTranslation.height)
       }
+  }
+
+  private func setsOff(_ value: DragGesture.Value) -> Axis {
+    abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+  }
+
+  /// Along the Desk without a swipe.
+  @ViewBuilder private var deskActions: some View {
+    if let after = desk.after {
+      Button("Next on your Desk, \(after.displayTitle)") { go(1) }
+    } else if desk.hasRoom {
+      Button("Find something to read") { go(1) }
+    }
+    if let before = desk.before {
+      Button("Before this on your Desk, \(before.displayTitle)") { go(-1) }
+    }
   }
 
   // MARK: Stepped back
@@ -246,25 +391,31 @@ struct ReaderStage<Page: View>: View {
   /// Over the page while it's small: a tap reads on, and a flick up archives.
   private func lid(_ size: CGSize) -> some View {
     Color.clear.contentShape(.rect)
-      .onTapGesture { step.rest(at: .reading) }
-      .gesture(flick)
+      .onTapGesture { readOn() }
+      .gesture(flick(by: 0.6 * size.width))
       .simultaneousGesture(spread)
       .accessibilityElement()
       .accessibilityLabel("Read on")
       .accessibilityAddTraits(.isButton)
-      .accessibilityAction { step.rest(at: .reading) }
+      .accessibilityAction { readOn() }
+      .accessibilityActions { deskActions }
       .accessibilityAction(.escape) { goBack() }
       .accessibilityAction(named: isArchived ? "Move to Inbox" : "Archive", archive)
       .accessibilityIdentifier("read-on")
   }
 
+  private func readOn() { if step.isPicking { step.slideBack() } else { step.rest(at: .reading) } }
+
   private var isArchived: Bool { save?.isArchived ?? true }
 
-  private var flick: some Gesture {
+  private func flick(by width: Double) -> some Gesture {
     DragGesture(minimumDistance: 8, coordinateSpace: .global)
       .updating($isHeld) { _, isHeld, _ in isHeld = true }
       .onChanged {
         guard !isPinched else { return }
+        if way == nil { way = step.stop == .back ? setsOff($0) : .vertical }
+        if way == .horizontal { return slide($0, by: width) }
+        if step.isPicking { return }
         let up = -$0.translation.height
         if step.stop == .corner {
           step.move(to: 2 + min(0, max(-1, up / step.reach)))
@@ -278,6 +429,8 @@ struct ReaderStage<Page: View>: View {
       }
       .onEnded {
         guard !isPinched else { return }
+        if way == .horizontal { return letGoAlong($0, by: width) }
+        if step.isPicking { return }
         let up = -$0.translation.height
         let end = -$0.predictedEndTranslation.height
         if step.stop == .corner {
@@ -465,27 +618,16 @@ private struct HighlightTicks: View {
 
 // MARK: - Around the page
 
-/// What the page uncovers beside it and over it as it steps back.
-private struct Surroundings: View {
+/// What it is, over the page once it has stepped back, or beside it in the corner.
+private struct Heading: View {
   let reader: ReaderController
   let save: Save
-  let library: LibraryModel
   let backdrop: Backdrop
   let back: Double
   let corner: Double
-  let openSave: (String) -> Void
-  /// Those next to it in the Queue, if that's where it is.
-  @State private var before: Save?
-  @State private var after: Save?
 
   var body: some View {
     ZStack(alignment: .topLeading) {
-      Group {
-        if let before { neighbour(before, side: -1) }
-        if let after { neighbour(after, side: 1) }
-      }
-      .opacity(1 - 2 * corner)
-      .accessibilityHidden(corner > 0.5)
       if corner < 0.5 {
         heading
           .frame(maxWidth: .infinity).frame(height: backdrop.heading.height)
@@ -501,12 +643,6 @@ private struct Surroundings: View {
       }
     }
     .frame(width: backdrop.size.width, height: backdrop.size.height, alignment: .topLeading)
-    .onAppear {
-      let queue = library.library.inbox
-      guard let here = queue.firstIndex(where: { $0.rkey == save.rkey }) else { return }
-      before = here > 0 ? queue[here - 1] : nil
-      after = here + 1 < queue.count ? queue[here + 1] : nil
-    }
   }
 
   private var heading: some View {
@@ -537,34 +673,6 @@ private struct Surroundings: View {
       .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
     }
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-  }
-
-  private func neighbour(_ save: Save, side: Double) -> some View {
-    let size = backdrop.size
-    let place = backdrop.besideOffset(back: back)
-    return Button {
-      openSave(save.rkey)
-    } label: {
-      VStack(alignment: .leading, spacing: 10) {
-        Text(save.displayTitle).font(.system(size: 28, weight: .bold, design: .serif))
-        if let byline = save.byline {
-          Text(byline).font(.system(size: 18)).foregroundStyle(.secondary)
-        }
-        Spacer(minLength: 0)
-      }
-      .multilineTextAlignment(.leading)
-      .padding(.horizontal, 28).padding(.top, 72)
-      .frame(width: size.width, height: size.height, alignment: .topLeading)
-      .background(
-        Color(.page), in: .rect(cornerRadius: backdrop.layout.cornerRadius, style: .continuous)
-      )
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .opacity(0.8)
-    .scaleEffect(backdrop.scale(back: back, corner: 0))
-    .offset(x: side * place.width, y: place.height)
-    .accessibilityHint(side < 0 ? "Before this in the Queue" : "Next in the Queue")
   }
 }
 

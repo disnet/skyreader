@@ -138,7 +138,7 @@ struct TagPicker<Title: View, List: View>: View {
   }
 }
 
-private struct FindField: View {
+struct FindField: View {
   let prompt: LocalizedStringKey
   @Binding var text: String
   let id: String
