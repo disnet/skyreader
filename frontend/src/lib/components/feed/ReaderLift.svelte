@@ -19,6 +19,7 @@
   // The lift is only drawn: a ring around the text whose shadow paints the
   // ground. The scroller itself is never moved, resized or clipped for it,
   // because doing that under a moving finger can end the scroll.
+  import type { Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { bottomRail } from '$lib/stores/bottomRail.svelte';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
@@ -40,6 +41,7 @@
     eased = false,
     ticks,
     here,
+    tools,
   }: {
     stage: ReaderStage;
     lifted: boolean;
@@ -62,6 +64,8 @@
     ticks: number[];
     /** The part on screen, 0–1 down the piece. */
     here: { top: number; height: number } | null;
+    /** The page is folded down: what's on the strip instead, and it can't be pulled. */
+    tools?: Snippet;
   } = $props();
 
   // How lifted the page looks; stepping back takes over from it.
@@ -115,49 +119,55 @@
   </button>
 </div>
 
-<div
-  class="strip"
-  class:shown={stripShown}
-  inert={stage.posed && !stage.dragging}
-  onfocusin={onLift}
-  use:stage.strip
-  bind:clientHeight={stripHeight}
->
-  <button
-    type="button"
-    class="strip-open"
-    aria-label={`${label}. Actions for this piece`}
-    bind:this={openEl}
-    onclick={() => stage.settle(1)}
+{#if tools}
+  <div class="strip" class:shown={stripShown} bind:clientHeight={stripHeight}>
+    {@render tools()}
+  </div>
+{:else}
+  <div
+    class="strip"
+    class:shown={stripShown}
+    inert={stage.posed && !stage.dragging}
+    onfocusin={onLift}
+    use:stage.strip
+    bind:clientHeight={stripHeight}
   >
-    <Icon name="chevron-up" size={18} />
-    <span class="strip-label">{label}</span>
-    {#if left}<span class="strip-left">{left}</span>{/if}
-  </button>
-  {#if highlights > 0}
     <button
       type="button"
-      class="strip-btn"
-      aria-label={`${highlights} ${highlights === 1 ? 'highlight' : 'highlights'}`}
-      onclick={onHighlights}
+      class="strip-open"
+      aria-label={`${label}. Actions for this piece`}
+      bind:this={openEl}
+      onclick={() => stage.settle(1)}
     >
-      <Icon name="highlighter" size={20} />
-      <span aria-hidden="true">{highlights}</span>
+      <Icon name="chevron-up" size={18} />
+      <span class="strip-label">{label}</span>
+      {#if left}<span class="strip-left">{left}</span>{/if}
     </button>
-  {/if}
-  {#if action}
-    <button
-      type="button"
-      class="strip-btn"
-      class:active={action.active}
-      disabled={action.disabled}
-      aria-label={action.label}
-      onclick={action.onclick}
-    >
-      <Icon name={action.icon} size={22} />
-    </button>
-  {/if}
-</div>
+    {#if highlights > 0}
+      <button
+        type="button"
+        class="strip-btn"
+        aria-label={`${highlights} ${highlights === 1 ? 'highlight' : 'highlights'}`}
+        onclick={onHighlights}
+      >
+        <Icon name="highlighter" size={20} />
+        <span aria-hidden="true">{highlights}</span>
+      </button>
+    {/if}
+    {#if action}
+      <button
+        type="button"
+        class="strip-btn"
+        class:active={action.active}
+        disabled={action.disabled}
+        aria-label={action.label}
+        onclick={action.onclick}
+      >
+        <Icon name={action.icon} size={22} />
+      </button>
+    {/if}
+  </div>
+{/if}
 
 {#if stage.posed}
   <button

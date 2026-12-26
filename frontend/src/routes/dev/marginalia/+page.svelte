@@ -22,9 +22,11 @@
   const content = `
 <p>The cost of attention is not paid in minutes. It is paid in what we stop noticing: the second reading, the footnote, the argument that only shows itself on the third page. A wealth of information creates a poverty of attention, and the poverty compounds.</p>
 <p>Herbert Simon made the point in 1971, in a lecture about organizations rather than people. Information, he wrote, consumes the attention of its recipients. The more of it there is, the more carefully the recipient has to choose what to <em>not</em> look at, and the more that choice becomes the real work.</p>
+<h2>A tool that isn’t a feed</h2>
 <p>Readers have always had a tool for this, and it is not a feed. It is the margin. A pencil line beside a paragraph says <em>come back here</em>. A bracket says <em>this, and only this</em>. A note says what the reader thought at the time, which is often more interesting than what the author said.</p>
 <p>Marginalia are a record of an argument with a book. Coleridge filled the margins of other people's books so thoroughly that his friends began lending him volumes on purpose, to get them back annotated. The note was the point; the book was the occasion.</p>
 <p>Software has mostly flattened this into a yellow rectangle and a comment bubble. The rectangle is precise and joyless. The bubble floats over the very sentence it is about, so that to read your own note you have to hide the thing you were noting.</p>
+<h2>Getting the margin back</h2>
 <p>What would it take to get the margin back? Space, first: a column that leaves room beside the text rather than a text that fills the screen. Then a hand: marks that look made rather than applied, so that a page you have read looks like a page you have read.</p>
 <p>And restraint. A margin crowded with apparatus is no better than a toolbar. The reader should be able to ignore every mark on the page and still read; the marks are there for when they want to remember, not to demand that they do.</p>
 <p>The best annotated books are not the ones with the most notes. They are the ones where the notes and the text have become a single object, so that you cannot quite remember which idea was the author's and which was yours.</p>
