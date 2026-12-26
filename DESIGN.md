@@ -595,6 +595,11 @@ bouncy motion. They are reliable and unobtrusive, and the UI never competes with
 - **BottomSheet** (`common/BottomSheet.svelte`): The mobile counterpart. Bottom-anchored, 16px top
   corners, Sheet shadow, a 36x4px Divider grab handle, `env(safe-area-inset-bottom)` padding, and a
   `translateY(100%)` to `0` entrance.
+- **The ground** (`feed/ReaderGround.svelte`, phones only): What's under the reader's page when it lifts
+  or steps back. A tinted layer (`--ground`, `#d5e4ef`, night `#0c1a25`) so the page's own paper stands
+  apart; controls on it are Surface-like fills (`--ground-card`), 40px chips and 54px round buttons, with
+  `--ground-rule` hairlines between list rows and `--ground-dim` for secondary text. Selection is a One
+  Blue fill. The page is the one thing here with a shadow, because it's the one thing lifted.
 - **PopoverMenu**: Surface background, 1px Divider border, 8px radius, Floating shadow, 140px
   minimum width. Items are `10px 14px` at Label size, hovering to Sunken; destructive items hover to
   a 10% Error tint.

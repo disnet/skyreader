@@ -55,6 +55,11 @@ export interface DeskState {
 
 export const EMPTY_DESK: DeskState = { entries: [], recent: [] };
 
+/** Whether two rows are the same piece: a feed article and its save have different keys. */
+export function samePiece(a: DeskEntry, b: DeskEntry): boolean {
+  return a.key === b.key || a.progressKeys.some((k) => b.progressKeys.includes(k));
+}
+
 /** Add `entry`, or refresh its title and source when it's already there. Null when full. */
 export function addToDesk(state: DeskState, entry: DeskEntry): DeskState | null {
   const at = state.entries.findIndex((e) => e.key === entry.key);
@@ -67,6 +72,15 @@ export function addToDesk(state: DeskState, entry: DeskEntry): DeskState | null 
   return { ...state, entries: [...state.entries, entry] };
 }
 
+/** Put `entry` at place `at`, moving it there when it's on already. Null when full. */
+export function placeOnDesk(state: DeskState, entry: DeskEntry, at: number): DeskState | null {
+  const was = state.entries.find((e) => e.key === entry.key);
+  if (!was && state.entries.length >= DESK_LIMIT) return null;
+  const entries = state.entries.filter((e) => e.key !== entry.key);
+  entries.splice(at, 0, { ...entry, stays: entry.stays || was?.stays });
+  return { ...state, entries };
+}
+
 export function removeFromDesk(state: DeskState, key: string): DeskState {
   if (!state.entries.some((e) => e.key === key)) return state;
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
@@ -74,14 +88,18 @@ export function removeFromDesk(state: DeskState, key: string): DeskState {
 
 /**
  * Note that `entry` is now open in the reader. It moves to the front of the
- * recent list, and a Desk entry for the same key picks up its fresher title.
+ * recent list, and its Desk entry picks up its fresher title, and its key where
+ * the piece has been saved since.
  */
 export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
   if (state.recent[0]?.key === entry.key && sameEntry(state.recent[0], entry)) return state;
-  const recent = [entry, ...state.recent.filter((e) => e.key !== entry.key)].slice(0, RECENT_LIMIT);
-  const at = state.entries.findIndex((e) => e.key === entry.key);
+  const recent = [entry, ...state.recent.filter((e) => !samePiece(e, entry))].slice(
+    0,
+    RECENT_LIMIT
+  );
+  const at = state.entries.findIndex((e) => samePiece(e, entry));
   if (at < 0) return { ...state, recent };
-  const entries = [...state.entries];
+  const entries = state.entries.filter((e, i) => i === at || !samePiece(e, entry));
   entries[at] = { ...entry, stays: state.entries[at].stays };
   return { entries, recent };
 }

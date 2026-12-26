@@ -57,6 +57,8 @@ export interface FootnoteNavOptions {
    * subsequent page turn. Inside a paged flow we turn the page instead.
    */
   pagedController?: () => FootnotePagedController | null | undefined;
+  /** Called before a jump: the content may have to be brought back first. */
+  beforeJump?: () => void;
 }
 
 /**
@@ -74,6 +76,7 @@ function flash(el: Element): void {
 
 function jumpTo(el: Element | null, options: FootnoteNavOptions): void {
   if (!el) return;
+  options.beforeJump?.();
 
   // Paged mode: never scroll (see `pagedController` above) — turn to the page the
   // target sits on. Without a paginator to ask, do nothing rather than scroll the

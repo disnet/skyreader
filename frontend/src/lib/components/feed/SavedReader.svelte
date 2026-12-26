@@ -1,7 +1,11 @@
 <script lang="ts">
   import { formatReadTime } from '$lib/utils/readTime';
   import { goto } from '$app/navigation';
-  import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import {
+    isSavedRowArchived,
+    setSavedRowArchived,
+    type FeedDisplayItem,
+  } from '$lib/stores/feedView.svelte';
   import {
     normalizeDisplayItem,
     getAuthorLabel,
@@ -47,6 +51,8 @@
   import PdfViewer from '$lib/components/feed/PdfViewer.svelte';
   import ReaderToc from '$lib/components/feed/ReaderToc.svelte';
   import ReaderHighlights from '$lib/components/feed/ReaderHighlights.svelte';
+  import ReaderFold from '$lib/components/feed/ReaderFold.svelte';
+  import FoldTools from '$lib/components/feed/FoldTools.svelte';
   import { highlightQuote } from '$lib/utils/highlightSource';
   import { highlightsMarkdown } from '$lib/utils/highlightsMarkdown';
   import { buildReaderToc, currentTocIndex, type TocEntry } from '$lib/utils/readerToc';
@@ -56,9 +62,20 @@
   import LinkContextMenu from '$lib/components/feed/LinkContextMenu.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import StyleMenu from '$lib/components/feed/StyleMenu.svelte';
-  import StyleOptions from '$lib/components/feed/StyleOptions.svelte';
-  import ReaderBottomBar, { READER_BAR_INSET } from '$lib/components/feed/ReaderBottomBar.svelte';
-  import ReadingModeToggle from '$lib/components/feed/ReadingModeToggle.svelte';
+  import DeskCards from '$lib/components/feed/DeskCards.svelte';
+  import ReaderLift, { type LiftAction } from '$lib/components/feed/ReaderLift.svelte';
+  import ReaderGround, {
+    type GroundAction,
+    type GroundRow,
+  } from '$lib/components/feed/ReaderGround.svelte';
+  import type { DeskEntry } from '$lib/utils/desk';
+  import { useReaderDesk } from '$lib/hooks/useReaderDesk.svelte';
+  import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
+  import { closeFootnotePreview } from '$lib/utils/footnotePreview';
+  import { passageText } from '$lib/utils/textSelector';
+  import type { Highlight } from '$lib/types';
+  import { useReaderFold, type FoldView } from '$lib/hooks/useReaderFold.svelte';
+  import { STAGE_TOP } from '$lib/utils/readerStage';
   import ReaderDiscussion from '$lib/components/feed/ReaderDiscussion.svelte';
   import SavedFromHere from '$lib/components/feed/SavedFromHere.svelte';
   import ComeBackLater from '$lib/components/feed/ComeBackLater.svelte';
@@ -108,7 +125,7 @@
   import { magazineThemeVars } from '$lib/utils/magazineTheme';
   import { preferences, type ReaderViewMode } from '$lib/stores/preferences.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
-  import { tick, onMount, onDestroy, untrack } from 'svelte';
+  import { tick, flushSync, onMount, onDestroy, untrack } from 'svelte';
   import { holdFocus, offerToWorkspace, workspace } from '$lib/workspace/bridge.svelte';
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
@@ -178,32 +195,24 @@
 
   let styleMenuOpen = $state(false);
   let styleBtnEl = $state<HTMLButtonElement | null>(null);
-  // The menu is desktop-only; crossing to the phone layout closes it rather
-  // than leaving it open, unseen, to pin the header and reopen on the way back.
+  // The bar's menus are desktop-only; crossing to the phone layout closes them
+  // rather than leaving one open, unseen, to take keys and reopen on the way back.
   $effect(() => {
-    if (mobileStore.isMobile) styleMenuOpen = false;
+    if (mobileStore.isMobile) styleMenuOpen = tagMenuOpen = shareMenuOpen = false;
   });
-  let styleSheetOpen = $state(false);
   let tagMenuOpen = $state(false);
   let overflowMenuOpen = $state(false);
   let overflowRef = $state<HTMLDivElement | null>(null);
-  let mobileMoreBtnRef = $state<HTMLButtonElement | null>(null);
+  // Desktop: the header is on screen. On a phone: the page is lifted off the
+  // ground, with its controls under it (ReaderLift).
   let controlsVisible = $state(true);
-  // Desktop header hides on scroll-down, but stays put while a header-anchored
-  // menu (Style/Tag/overflow ⋯) is open so its popover doesn't slide off-screen.
-  // Contents: a panel under the desktop header, a sheet on mobile.
+  // Contents and highlights fold the page itself (`fold`, below) where it
+  // scrolls. Where it doesn't (pages, an original PDF): a panel under the
+  // desktop header, a sheet on mobile.
   let tocOpen = $state(false);
   let tocSheetOpen = $state(false);
   let highlightsOpen = $state(false);
   let highlightsSheetOpen = $state(false);
-  let headerHidden = $derived(
-    !controlsVisible &&
-      !styleMenuOpen &&
-      !tagMenuOpen &&
-      !overflowMenuOpen &&
-      !tocOpen &&
-      !highlightsOpen
-  );
   let lastScrollY = $state(0);
   let suppressScrollHide = $state(false);
   let overlayEl: HTMLElement | undefined = $state();
@@ -249,14 +258,14 @@
   // reach ~100% at the end of the text. If the article fits on screen (or isn't
   // meaningfully scrollable), hide the bar rather than pinning it at 100%.
   function updateReadingProgress() {
-    if (!overlayEl || !readerBodyEl) return;
+    if (!overlayEl || !readerBodyEl || fold.view) return;
     const clientHeight = overlayEl.clientHeight;
     const scrollTop = overlayEl.scrollTop;
-    // Body bottom in the overlay's scroll coordinate space.
-    const bodyBottom =
-      readerBodyEl.getBoundingClientRect().bottom -
-      overlayEl.getBoundingClientRect().top +
-      scrollTop;
+    // Body bottom in the overlay's scroll coordinate space. Rects are drawn
+    // sizes, so undo the scale of a stepped back page.
+    const view = overlayEl.getBoundingClientRect();
+    const scale = view.height / overlayEl.offsetHeight || 1;
+    const bodyBottom = (readerBodyEl.getBoundingClientRect().bottom - view.top) / scale + scrollTop;
     const denom = bodyBottom - clientHeight;
     if (denom <= 8) {
       progressVisible = false;
@@ -286,11 +295,30 @@
     });
   }
 
+  // On a phone the page lifts when scrolling back up and at its end, and settles
+  // down when reading on. Travel is added up, so a slow scroll counts the same
+  // as a flick; `turn` is how far this way since the last change of direction.
+  let turn = 0;
+  function liftOnScroll(el: HTMLElement) {
+    if (stage.posed) return;
+    const end = el.scrollHeight - el.clientHeight;
+    // iOS bounces past both ends; coming back from a bounce isn't scrolling.
+    const currentY = Math.min(end, Math.max(0, el.scrollTop));
+    const delta = currentY - lastScrollY;
+    if (!delta) return;
+    lastScrollY = currentY;
+    turn = Math.sign(turn) === Math.sign(delta) ? turn + delta : delta;
+    if (turn < -24 || currentY >= end - 2) controlsVisible = true;
+    else if (turn > 10) controlsVisible = false;
+  }
+
   function handleScroll() {
     if (!overlayEl) return;
     scheduleProgressUpdate();
 
-    if (suppressScrollHide) return;
+    // Folded, the controls stay: they're how to get back.
+    if (suppressScrollHide || fold.view) return;
+    if (mobileStore.isMobile) return liftOnScroll(overlayEl);
     const currentY = overlayEl.scrollTop;
     const delta = currentY - lastScrollY;
     // Ignore tiny fluctuations (momentum settling on mobile)
@@ -732,14 +760,20 @@
   });
 
   function switchDesk(key: string) {
+    void stage.close();
     deskPanelOpen = false;
     deskSheetOpen = false;
     if (key === itemKey) return;
+    swapPiece(key, false);
+  }
+  /** Open another piece over this one, or in its place. */
+  function swapPiece(key: string, over: boolean) {
     // A place still waiting out its debounce belongs to this piece: write it now,
     // before the swap makes it look stale and drops it.
     flushPagedSave();
     paragraphTracking.flushPendingSave();
-    switchKeyInReader(key);
+    if (over) openKeyInReader(key);
+    else switchKeyInReader(key);
   }
 
   function switchToPrevious(): boolean {
@@ -873,13 +907,12 @@
     isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'
   );
   let saveBtnEl = $state<HTMLButtonElement | undefined>(undefined);
-  let mobileSaveBtnEl = $state<HTMLButtonElement | null>(null);
   const savePanel = useSavePanel({
     isSaved: () => isSaved,
     shelfSave: () => shelfSave,
     onToggleSave: () => onToggleSave,
     opensPanel: () => saveOpensPanel,
-    focusControl: () => (mobileStore.isMobile ? mobileSaveBtnEl : saveBtnEl)?.focus(),
+    focusControl: () => saveBtnEl?.focus(),
   });
 
   // A new article (the reader stack moves in place), or the bar switching
@@ -948,7 +981,6 @@
   // its public discussion page on the read site.
   let shareMenuOpen = $state(false);
   let shareBtnEl = $state<HTMLButtonElement | null>(null);
-  let mobileShareBtnEl = $state<HTMLButtonElement | null>(null);
 
   function postToBluesky() {
     if (!itemUrl) return;
@@ -1201,6 +1233,7 @@
       return;
     }
     if (!hasToc) return;
+    if (canFold) return void foldTo('contents');
     highlightsOpen = highlightsSheetOpen = false;
     deskPanelOpen = deskSheetOpen = false;
     tocCurrent = findTocCurrent();
@@ -1208,8 +1241,9 @@
     else tocOpen = true;
   }
 
-  function goToTocEntry(index: number) {
+  async function goToTocEntry(index: number) {
     tocOpen = tocSheetOpen = false;
+    if (stage.posed) await stage.close();
     if (showOriginalPdf) {
       const entry = pdfOutline[index];
       if (entry) pdfViewer?.goTo(entry);
@@ -1266,12 +1300,23 @@
     if (articleHighlights.length === 0) highlightsOpen = highlightsSheetOpen = false;
   });
 
+  /** Fold the page down to its highlights or contents; the same one again unfolds it. */
+  async function foldTo(view: FoldView) {
+    if (fold.view === view) return fold.unfold();
+    if (stage.posed) await stage.close();
+    if (!canFold) return;
+    deskPanelOpen = deskSheetOpen = false;
+    controlsVisible = true;
+    fold.fold(view);
+  }
+
   function toggleHighlights() {
     if (highlightsOpen || highlightsSheetOpen) {
       highlightsOpen = highlightsSheetOpen = false;
       return;
     }
     if (articleHighlights.length === 0) return;
+    if (canFold) return void foldTo('highlights');
     tocOpen = tocSheetOpen = false;
     deskPanelOpen = deskSheetOpen = false;
     if (mobileStore.isMobile) highlightsSheetOpen = true;
@@ -1279,10 +1324,11 @@
   }
 
   /** Take the reader to a highlight and put its own toolbar on it. */
-  function goToHighlight(id: string) {
+  async function goToHighlight(id: string) {
     const first = marksOf(id)[0];
     if (!first) return;
     highlightsOpen = highlightsSheetOpen = false;
+    if (stage.posed) await stage.close();
     if (paged && pagedController) pagedController.goToElement(first, { instant: true });
     else first.scrollIntoView({ block: 'center' });
     // Once the page has settled under it: the toolbar measures where the mark is.
@@ -1407,6 +1453,7 @@
       // the reader is coming back to it).
       untrack(() => {
         pagedRestoringKey = null;
+        pagedRestoredForKey = null;
         pagedRevealedForKey = null;
         pagedController?.goToPage(0);
       });
@@ -1594,12 +1641,12 @@
     // note box) so letters like t/e/s type normally rather than firing shortcuts.
     const target = e.target as HTMLElement | null;
     // A ticked row's checkbox in the Highlights panel still lets Escape and
-    // Shift+H put the panel away.
+    // Shift+H put the panel away, and one on the folded page every key.
     const panelCheckbox =
       target instanceof HTMLInputElement &&
       target.type === 'checkbox' &&
-      !!target.closest('.reader-highlights') &&
-      (e.key === 'Escape' || e.key === 'H');
+      (!!target.closest('.reader-fold') ||
+        (!!target.closest('.reader-highlights') && (e.key === 'Escape' || e.key === 'H')));
     if (
       target &&
       !panelCheckbox &&
@@ -1628,11 +1675,28 @@
       return;
     }
     // The Style rows' arrows move the font, not the paragraph.
-    if (target?.closest('.style-options')) return;
+    if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
-    if (e.key === 'Escape' && (tocOpen || tocSheetOpen)) {
+    if (e.key === 'Escape' && deskPanelOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      deskPanelOpen = false;
+    } else if (fold.view && (overflowMenuOpen || shareMenuOpen)) {
+      return;
+    } else if (noMod && fold.key(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (desk.moving) {
+      // On the way to another piece: neither is there to act on.
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (e.key === 'Escape' && desk.picking) {
+      e.preventDefault();
+      e.stopPropagation();
+      desk.closePicker();
+    } else if (e.key === 'Escape' && (tocOpen || tocSheetOpen)) {
       // Close the contents, not the reader.
       e.preventDefault();
       e.stopPropagation();
@@ -1645,6 +1709,15 @@
       e.preventDefault();
       e.stopPropagation();
       deskPanelOpen = deskSheetOpen = false;
+    } else if (
+      stage.level > 0 &&
+      (e.key === 'Escape' || /^(j|k|h|ArrowUp|ArrowDown)$/.test(e.key))
+    ) {
+      // Off the page: Escape goes back a step, and there's no text to move in.
+      e.stopPropagation();
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      stage.back();
     } else if ((e.key === '`' || e.code === 'Backquote') && noMod && canDesk) {
       // Back to the piece open before this one.
       e.preventDefault();
@@ -1673,7 +1746,8 @@
     } else if (e.key === 't' && noMod) {
       e.preventDefault();
       e.stopPropagation();
-      tagMenuOpen = !tagMenuOpen;
+      if (mobileStore.isMobile) stage.open('tags');
+      else tagMenuOpen = !tagMenuOpen;
     } else if ((e.key === 'j' || e.key === 'k') && noMod) {
       // Vim-style: step paragraphs, or turn pages when paged (where paragraph
       // tracking is off). Stopping them here also keeps the feed's own j/k from
@@ -1839,6 +1913,8 @@
     const place = resumePlace;
     if (!place || place.key !== itemKey) return;
     resumePlace = null;
+    // The page may be folded down: the place is in the text.
+    flushSync(() => fold.drop());
     if (paged && pagedController) {
       const paras = detectReaderParagraphs();
       const el = paras[Math.min(place.paragraphIndex, paras.length - 1)];
@@ -1889,6 +1965,7 @@
     progressKeys: () => progressKeys,
     // Scroll-driven — disabled in paged mode (paged position is tracked by page).
     enabled: () => !paged,
+    paused: () => Boolean(fold.view),
   });
 
   // Link interception for showing context menu on link clicks
@@ -1898,6 +1975,8 @@
     // Paged mode: a footnote jump turns to the target's page (scrolling would
     // slide the paged viewport sideways and desync every later page turn).
     pagedController: () => pagedController,
+    // From a crease of the folded page, the text comes back to jump in.
+    beforeJump: () => flushSync(() => fold.drop()),
     // The tour's Feedback link is the app's own board: go there, no menu.
     follow: (href) => {
       if (!isWelcome || href !== WELCOME_FEEDBACK_URL) return false;
@@ -2115,7 +2194,20 @@
     };
   });
 
+  // A place that arrived while the page was folded down, for when the text is back.
+  let restoreUnfolded: string | null = null;
+  $effect(() => {
+    if (fold.shown) return;
+    const key = restoreUnfolded;
+    restoreUnfolded = null;
+    if (key !== null && key === untrack(() => itemKey)) untrack(() => restoreScrollPosition(key));
+  });
+
   function restoreScrollPosition(key: string) {
+    if (untrack(() => fold.shown)) {
+      restoreUnfolded = key;
+      return;
+    }
     if (untrack(() => startsFresh(key))) {
       restoredForKey = key;
       return;
@@ -2169,6 +2261,477 @@
     return () => {
       current = false;
     };
+  });
+
+  // --- On a phone: the page as a card, and what's on the ground under it.
+
+  /** What the progress line along the bottom edge takes from pages. */
+  const PROGRESS_INSET = 6;
+  /** What the strip covers while the page is lifted (ReaderLift's `--strip`). */
+  const STRIP_INSET = 74;
+
+  const stage = useReaderStage({
+    page: () => overlayEl,
+    enabled: () => mobileStore.isMobile && !fold.view,
+    pullAnywhere: () => paged && preferences.pageTurnSwipe !== 'vertical',
+    pullAtEnd: () => !paged,
+    pinch: () => !showOriginalPdf,
+    busy: () =>
+      Boolean(
+        highlightsHook.popoverState ||
+        highlightsHook.selectedHighlightId ||
+        highlightsHook.touchSelectionLive ||
+        communityHighlightsHook.popoverState ||
+        linkInterception.menuState
+      ),
+    onTap: () => (controlsVisible = !controlsVisible),
+    onLower: () => (controlsVisible = false),
+    onLeave: () => {
+      highlightsHook.closePopover();
+      highlightsHook.deselectHighlight();
+      communityHighlightsHook.closePopover();
+      linkInterception.closeMenu();
+      measureMarks();
+    },
+    onArchive: () => (onArchive && !isArchived ? archiveFromStage : undefined),
+    along: () => desk.along,
+  });
+
+  // The other pieces on the Desk, on either side of it.
+  const desk = useReaderDesk({
+    stage,
+    enabled: () => mobileStore.isMobile && canDesk && !fold.view,
+    current: () => deskCurrent,
+    go: swapPiece,
+    stay: () => switchKeyInReader(itemKey),
+    ready: () =>
+      !savedBodyPending &&
+      (showOriginalPdf || (paged ? pagedRestoredForKey === itemKey : restoredForKey === itemKey)),
+    onScreen: () => {
+      if (!overlayEl || showOriginalPdf) return undefined;
+      const view = overlayEl.getBoundingClientRect();
+      const onPage = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right
+        );
+      };
+      const shown = detectReaderParagraphs().filter(onPage);
+      if (!shown.length) return undefined;
+      const scale = view.height / overlayEl.offsetHeight || 1;
+      return {
+        text: shown.map((p) => p.textContent?.trim() ?? ''),
+        top:
+          articleHeaderEl && onPage(articleHeaderEl)
+            ? undefined
+            : (shown[0].getBoundingClientRect().top - view.top) / scale,
+      };
+    },
+  });
+
+  // --- The page folded down to its highlights or its contents, where it scrolls.
+
+  let foldAwayEl = $state<HTMLElement>();
+  let canFold = $derived(!paged && !showOriginalPdf && !collection);
+  const fold = useReaderFold({
+    page: () => overlayEl,
+    text: () => foldAwayEl,
+    highlights: () => foldedHighlights,
+    marksOf,
+    headings: () => textToc.map((e) => e.el),
+    blocks: detectReaderParagraphs,
+    // On a phone, Back floats over the page's top.
+    covered: () => (mobileStore.isMobile ? 40 : headerHeight),
+    onLeave: () => {
+      highlightsHook.closePopover();
+      highlightsHook.deselectHighlight();
+      highlightsHook.closeNote();
+      communityHighlightsHook.closePopover();
+      linkInterception.closeMenu();
+    },
+    onJump: (target) => {
+      closeFootnotePreview();
+      // They went somewhere else themselves: a place still to restore is stale.
+      if (target && restoreUnfolded !== null) {
+        restoredForKey = restoreUnfolded;
+        restoreUnfolded = null;
+      }
+      if (overlayEl) lastScrollY = overlayEl.scrollTop;
+      scheduleProgressUpdate();
+    },
+  });
+  // Found in the text, in reading order.
+  let foldedHighlights = $derived(
+    articleHighlights.filter((h) => anchoredHighlightIds.has(h.id)).map((h) => h.id)
+  );
+  /** The passage as the marks in the text have it, without searching the text for each. */
+  function foldedQuote(h: Highlight): string {
+    if (h.passage) return h.passage;
+    const marks = marksOf(h.id);
+    if (!marks.length) return highlightQuote(h);
+    const range = document.createRange();
+    range.setStartBefore(marks[0]);
+    range.setEndAfter(marks[marks.length - 1]);
+    return passageText(range) || highlightQuote(h);
+  }
+  async function removeFolded(ids: string[]) {
+    highlightsHook.removeHighlightsWithUndo(ids);
+    await tick();
+    fold.refocus();
+  }
+  // Nothing left to fold to, or nothing that folds: the text comes back.
+  $effect(() => {
+    void itemKey;
+    void canFold;
+    untrack(() => fold.drop());
+  });
+  $effect(() => {
+    const empty = fold.view === 'highlights' ? !articleHighlights.length : !hasToc;
+    if (fold.view && empty) untrack(() => fold.unfold());
+  });
+
+  // Desktop header hides on scroll-down, but stays put while a header-anchored
+  // menu (Style/Tag/overflow ⋯) is open so its popover doesn't slide off-screen,
+  // and while the page is folded down.
+  let headerHidden = $derived(
+    !controlsVisible &&
+      !styleMenuOpen &&
+      !tagMenuOpen &&
+      !overflowMenuOpen &&
+      !tocOpen &&
+      !highlightsOpen &&
+      !fold.view
+  );
+
+  // Leaving (Back, another piece) while the page is still flying off: the
+  // reader chose to archive it, and the host is no longer there to.
+  let archiving: { item: FeedDisplayItem; place: DeskPlace } | null = null;
+  $effect(() => {
+    if (stage.archiving) {
+      untrack(() => (archiving ??= { item: readerItem, place: deskPlace(itemKey) }));
+    }
+  });
+  function finishArchive() {
+    if (!archiving) return;
+    const { item, place } = archiving;
+    archiving = null;
+    void setSavedRowArchived(item, true);
+    offerUndo(item, false, place);
+    deskStore.remove(item.key);
+  }
+  onDestroy(finishArchive);
+
+  // Another piece in the same reader starts on its page, lifted so Back shows.
+  $effect(() => {
+    void itemKey;
+    untrack(() => {
+      finishArchive();
+      if (!desk.moving) void stage.close();
+      controlsVisible = true;
+    });
+  });
+  // Turning a page is reading on.
+  let shownPage = 0;
+  $effect(() => {
+    const at = pagedPage;
+    if (at === shownPage) return;
+    shownPage = at;
+    if (mobileStore.isMobile && paged && untrack(() => pagedRestoredForKey === itemKey)) {
+      controlsVisible = false;
+    }
+  });
+
+  // Down the small page's edge: where the highlights are, and what was on screen.
+  let ticks = $state.raw<number[]>([]);
+  let here = $state.raw<{ top: number; height: number } | null>(null);
+  function measureMarks() {
+    const el = overlayEl;
+    ticks = [];
+    here = null;
+    if (!el || paged || el.scrollHeight < el.clientHeight * 1.5) return;
+    const { scrollTop, scrollHeight } = el;
+    const top = el.getBoundingClientRect().top;
+    here = { top: scrollTop / scrollHeight, height: el.clientHeight / scrollHeight };
+    ticks = articleHighlights.flatMap((h) => {
+      const mark = marksOf(h.id)[0];
+      return mark ? [(mark.getBoundingClientRect().top - top + scrollTop) / scrollHeight] : [];
+    });
+  }
+
+  /** Change the type without losing the reader's place: Safari doesn't hold it. */
+  async function keepPlace(apply: () => void) {
+    const el = overlayEl;
+    const top = el?.getBoundingClientRect().top ?? 0;
+    const anchor = paged
+      ? undefined
+      : detectReaderParagraphs().find((p) => p.getBoundingClientRect().bottom > top + 4);
+    if (!el || !anchor) return apply();
+    const offset = () => anchor.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    const before = offset();
+    apply();
+    await tick();
+    const scale = el.getBoundingClientRect().height / el.clientHeight || 1;
+    el.scrollTop += (offset() - before) / scale;
+  }
+
+  let minutesLeft = $derived.by(() => {
+    if (isFailedSaveBody(displayContent) || collection || showOriginalPdf) return '';
+    if (railVisible && railProgress > 0.99) return 'At the end';
+    return `${formatReadTime(readTimeMinutes * (1 - railProgress))} left`;
+  });
+
+  let liftLabel = $derived.by(() => {
+    const save = comeBackSave;
+    if (!save) return 'More';
+    const ids = shelfStore.collectionIdsFor(save);
+    const names = shelfStore.collections.filter((c) => ids.includes(c.id)).map((c) => c.name);
+    return names.join(', ') || 'Add to a collection';
+  });
+
+  /** Archive closes the reader, so the way back is on the list behind it. */
+  function archiveWithUndo() {
+    const item = readerItem;
+    const was = isSavedRowArchived(item);
+    const place = deskPlace(itemKey);
+    archiving = null;
+    onArchive?.();
+    offerUndo(item, was, place);
+  }
+  /** From the stepped back page, the next piece on the Desk takes its place. */
+  async function archiveFromStage() {
+    const { next } = desk;
+    if (next && (await desk.step(next))) return;
+    // Null once it's done: they left for another piece, or closed the reader, on the way.
+    if (!next || archiving) archiveWithUndo();
+  }
+  type DeskPlace = { entry: DeskEntry; at: number } | null;
+  function deskPlace(key: string): DeskPlace {
+    const at = deskStore.entries.findIndex((e) => e.key === key);
+    return at < 0 ? null : { entry: deskStore.entries[at], at };
+  }
+  function offerUndo(item: FeedDisplayItem, was: boolean, place: DeskPlace) {
+    toastStore.update(toastStore.add(''), 'success', was ? 'Moved to your inbox' : 'Archived', {
+      label: 'Undo',
+      run: () => {
+        void setSavedRowArchived(item, was);
+        if (place && !was && !deskStore.has(place.entry.key)) {
+          deskStore.place(place.entry, place.at);
+        }
+      },
+    });
+  }
+
+  // The one thing to do with a finished piece, at the strip's end and on the
+  // ground: Archive where the host has it, else Mark read, else Save.
+  let liftAction = $derived.by((): LiftAction | undefined => {
+    if (onArchive) {
+      return isArchived
+        ? { label: 'Move to inbox', icon: 'inbox', onclick: archiveWithUndo }
+        : { label: 'Archive', icon: 'archive', onclick: stage.archive };
+    }
+    if (onMarkRead || markedRead) {
+      return {
+        label: markedRead ? 'You read this' : 'Mark as read',
+        icon: 'check',
+        active: markedRead,
+        disabled: markedRead,
+        onclick: () => onMarkRead?.(),
+      };
+    }
+    if (onToggleSave) {
+      return {
+        label: isSaved ? 'Saved' : 'Save',
+        icon: 'bookmark',
+        active: isSaved,
+        onclick: savePanel.toggle,
+      };
+    }
+    return undefined;
+  });
+
+  let groundActions = $derived.by((): GroundAction[] => {
+    const items: GroundAction[] = [];
+    if (articleHighlights.length > 0) {
+      items.push({
+        label: 'Highlights',
+        icon: 'highlighter',
+        count: articleHighlights.length,
+        onclick: toggleHighlights,
+      });
+    }
+    items.push(
+      { label: 'Appearance', glyph: 'Aa', onclick: () => stage.open('look') },
+      { label: 'Share', icon: 'share-2', onclick: () => stage.open('share') }
+    );
+    if (liftAction) {
+      const short = {
+        'Mark as read': 'Mark read',
+        'You read this': 'Read',
+        'Move to inbox': 'Inbox',
+      };
+      const { label } = liftAction;
+      items.push({ ...liftAction, id: 'done', label: short[label as keyof typeof short] ?? label });
+    }
+    items.push({
+      id: 'more',
+      label: stage.level === 2 ? 'Less' : 'More',
+      icon: 'more-horizontal',
+      onclick: () => stage.settle(stage.level === 2 ? 1 : 2),
+    });
+    return items;
+  });
+
+  let groundRows = $derived.by((): GroundRow[] => {
+    const rows: GroundRow[] = [];
+    // Where the round button is something else, saving is a row.
+    if (onToggleSave && (onArchive || onMarkRead || markedRead)) {
+      rows.push({
+        label: 'In your Library',
+        icon: 'bookmark',
+        on: isSaved,
+        onclick: savePanel.toggle,
+      });
+    }
+    rows.push({
+      label: 'Tags',
+      hint: itemTags.join(', ') || undefined,
+      icon: 'tag',
+      onclick: () => stage.open('tags'),
+    });
+    const save = comeBackSave;
+    if (save) {
+      const on = shelfStore.isOnShelf(save);
+      rows.push({
+        label: 'On your Shelf',
+        hint: 'Kept for reference',
+        icon: 'shelf',
+        on,
+        onclick: () => void shelfStore.setOnShelf(save, !on),
+      });
+    }
+    if (canDesk) {
+      const on = deskStore.has(itemKey);
+      rows.push({
+        label: 'On your Desk',
+        hint: 'With what you’re reading now',
+        icon: 'layers',
+        on,
+        onclick: () => (on ? deskStore.remove(itemKey) : deskStore.add(deskCurrent)),
+      });
+      if (deskHasOthers) {
+        const others = deskStore.entries.filter((e) => e.key !== itemKey).length;
+        rows.push({
+          label: 'Switch to another piece',
+          hint: others > 0 ? `${others} more on your Desk` : 'The last one you had open',
+          icon: 'arrow-right',
+          onclick: () => (deskSheetOpen = true),
+        });
+      }
+    }
+    if (canComeBack) {
+      rows.push({
+        id: 'come-back',
+        label: resurfaceMenuLabel(comesBack, Date.now()),
+        icon: 'clock',
+        onclick: openComeBack,
+      });
+    }
+    if (canWatch) {
+      rows.push({
+        label: 'Watch for updates',
+        icon: 'bell',
+        on: watching,
+        disabled: watchSaving || !syncStore.isOnline,
+        onclick: () => void toggleWatch(),
+      });
+    }
+    if (hasToc) rows.push({ label: 'Contents', icon: 'list', onclick: toggleToc });
+    if (liveSave) {
+      const { rkey } = liveSave;
+      rows.push({
+        label: 'Edit details',
+        icon: 'edit',
+        onclick: () => savesStore.openEditor(rkey),
+      });
+    }
+    if (itemUrl) {
+      rows.push({ label: 'Open in browser', icon: 'external-link', onclick: handleOpenUrl });
+    }
+    if (workspaceItem) {
+      const item = workspaceItem;
+      rows.push({ label: 'Send to…', icon: 'send', onclick: () => offerToWorkspace(item) });
+    }
+    if (onRemove) {
+      rows.push({
+        id: 'delete',
+        label: deleteConfirming ? 'Confirm delete?' : 'Delete',
+        icon: 'trash',
+        danger: true,
+        onclick: handleDeleteClick,
+      });
+    }
+    return rows;
+  });
+
+  const canShareSheet = typeof navigator !== 'undefined' && Boolean(navigator.share);
+  async function openShareSheet() {
+    try {
+      await navigator.share({ title, url: itemUrl });
+    } catch {
+      // Put away without choosing, or refused by the browser: nothing to say.
+    }
+  }
+
+  function asRow(item: ShareMenuItem): GroundRow {
+    const { label, hint, icon, onclick, submenu } = item;
+    return { label, hint, icon, onclick, submenu: submenu?.map(asRow) };
+  }
+
+  let shareRows = $derived.by((): GroundRow[] => {
+    const rows: GroundRow[] = [];
+    if (canShareSheet && /^https?:\/\//i.test(itemUrl)) {
+      rows.push({ label: 'Share…', icon: 'share-2', onclick: () => void openShareSheet() });
+    }
+    rows.push({ label: 'Copy link', icon: 'link', onclick: handleCopyLink });
+    rows.push(...askAgentMenuItems(askSubject).map(asRow));
+    return rows;
+  });
+
+  let publicRows = $derived.by((): GroundRow[] => {
+    const rows: GroundRow[] = [];
+    if (canRecommend) {
+      rows.push({
+        label: 'Recommend',
+        icon: 'thumbs-up',
+        on: isRecommended,
+        onclick: toggleRecommend,
+      });
+    }
+    // Linkblog, Bluesky and the discussion page, as in the desktop Share menu.
+    const places = shareItems.filter((i) =>
+      ['share', 'bluesky', 'message-circle'].includes(i.icon)
+    );
+    rows.push(...places.map(asRow));
+    if (discussionPageUrl) {
+      rows.push({
+        label: 'Copy discussion link',
+        icon: 'link',
+        onclick: handleCopyDiscussionLink,
+      });
+    }
+    if (canSaveToIntegration) {
+      rows.push(
+        { label: 'Save to Semble', icon: 'semble', onclick: saveToSemble },
+        { label: 'Save to Margin', icon: 'margin', onclick: saveToMargin },
+        { label: 'Connect on Semble', icon: 'link', onclick: connectOnSemble }
+      );
+    }
+    return rows;
+  });
+
+  onMount(() => {
+    // For the collections on the ground and the strip.
+    if (mobileStore.isMobile) void shelfStore.load();
   });
 
   let deleteConfirming = $state(false);
@@ -2233,11 +2796,56 @@
   />
 {/snippet}
 
+{#snippet foldTools(strip: boolean)}
+  <FoldTools
+    {fold}
+    {strip}
+    highlights={articleHighlights}
+    sections={hasToc ? tocEntries.length : 0}
+    isPublic={highlightsHook.isOnMargin}
+    oncopy={copyHighlights}
+    onpost={highlightsHook.postPopoverHighlightToBluesky ? postHighlights : undefined}
+    onimage={highlightsHook.downloadHighlightImage}
+    onpublic={highlightsHook.makeHighlightsPublic}
+    onprivate={highlightsHook.makeHighlightsPrivate}
+    onremove={removeFolded}
+  />
+{/snippet}
+{#snippet foldBar()}{@render foldTools(false)}{/snippet}
+{#snippet foldStrip()}{@render foldTools(true)}{/snippet}
+
+{#if mobileStore.isMobile}
+  <ReaderGround
+    {stage}
+    {title}
+    source={sourceLabel}
+    left={minutesLeft}
+    save={comeBackSave}
+    onSave={!isSaved ? onToggleSave : undefined}
+    {itemKey}
+    itemType={labelItemType}
+    actions={groundActions}
+    rows={groundRows}
+    {shareRows}
+    {publicRows}
+    look={{ mode: viewMode, onmode: setViewMode, swipe: !showOriginalPdf, change: keepPlace }}
+    {desk}
+  />
+{/if}
+
 <div
   class="reader-overlay"
   class:magazine-mode={!!collection}
   class:paged
+  class:posed={stage.posed}
+  class:still={stage.dragging}
+  class:flying={stage.flying}
   style={collection ? `${magazineVars};background:var(--mag-bg);color:var(--mag-fg)` : ''}
+  style:--stage-top={stage.posed ? STAGE_TOP : undefined}
+  class:arriving={desk.loading}
+  style:transform={desk.loading ? undefined : stage.transform}
+  style:border-radius={stage.radius}
+  inert={stage.level > 0}
   bind:this={overlayEl}
   onscroll={handleScroll}
 >
@@ -2247,7 +2855,7 @@
        (clearing the notch), the bottom on mobile (clearing the home indicator). -->
   <div
     class="reading-progress"
-    class:visible={railVisible}
+    class:visible={railVisible && !fold.view}
     class:detached={headerHidden}
     class:bar-hidden={!controlsVisible}
     role="progressbar"
@@ -2277,8 +2885,9 @@
         {#if hasToc}
           <button
             class="action-btn"
-            class:active={tocOpen}
-            aria-expanded={tocOpen}
+            class:active={tocOpen || fold.view === 'contents'}
+            aria-expanded={canFold ? undefined : tocOpen}
+            aria-pressed={canFold ? fold.view === 'contents' : undefined}
             onclick={toggleToc}
             title="Contents (c)"
           >
@@ -2289,9 +2898,10 @@
         {#if articleHighlights.length > 0}
           <button
             class="action-btn"
-            class:active={highlightsOpen}
-            aria-haspopup="dialog"
-            aria-expanded={highlightsOpen}
+            class:active={highlightsOpen || fold.view === 'highlights'}
+            aria-haspopup={canFold ? undefined : 'dialog'}
+            aria-expanded={canFold ? undefined : highlightsOpen}
+            aria-pressed={canFold ? fold.view === 'highlights' : undefined}
             onclick={toggleHighlights}
             title="Highlights in this article (Shift+H)"
           >
@@ -2509,227 +3119,34 @@
          of the divider and the progress bar, so the bar reads as a definite
          edge instead of fading into the page. -->
     <div class="reader-rail" aria-hidden="true">
-      <div class="reader-rail-fill" style:transform={`scaleX(${railProgress})`}></div>
+      <div
+        class="reader-rail-fill"
+        class:off={fold.view}
+        style:transform={`scaleX(${railProgress})`}
+      ></div>
     </div>
   </header>
-
-  <!-- Mobile: one flat bar along the bottom edge, its top rail carrying reading
-       progress. Lives outside .reader-container so the paged column's flex
-       layout never has to account for it. -->
-  <ReaderBottomBar
-    progress={railProgress}
-    eased={paged}
-    visible={controlsVisible}
-    onBack={onClose}
-    onContents={hasToc ? toggleToc : undefined}
-    onDesk={canDesk && deskHasOthers ? () => (deskSheetOpen = true) : undefined}
-    deskCount={deskStore.entries.length}
-    deskExpanded={deskSheetOpen}
-    {onArchive}
-    {isArchived}
-    onToggleSave={saveSplit ? savePanel.toggle : shelfSave ? savePanel.press : undefined}
-    onOpenSaveMenu={saveSplit ? savePanel.press : undefined}
-    {isSaved}
-    saveExpanded={saveOpensPanel ? savePanel.open : undefined}
-    saveLabel={saveSplit ? saveMenuTitle : isSaved ? saveTitle : 'Save to your Library'}
-    bind:saveButtonEl={mobileSaveBtnEl}
-    onShare={showShareMenu ? () => (shareMenuOpen = !shareMenuOpen) : undefined}
-    shareActive={sharedNow}
-    shareExpanded={shareMenuOpen}
-    bind:shareButtonEl={mobileShareBtnEl}
-    onRecommend={canRecommend ? toggleRecommend : undefined}
-    recommendActive={isRecommended}
-    {onMarkRead}
-    {markedRead}
-    onMore={() => (styleSheetOpen = true)}
-    moreActive={styleSheetOpen}
-    bind:moreButtonEl={mobileMoreBtnRef}
-  />
 
   {#if styleMenuOpen && !mobileStore.isMobile}
     <StyleMenu anchorEl={styleBtnEl} onClose={() => (styleMenuOpen = false)} />
   {/if}
 
-  {#if shareMenuOpen && showShareMenu}
-    <ShareMenu
-      items={shareItems}
-      anchorEl={mobileStore.isMobile ? mobileShareBtnEl : shareBtnEl}
-      placement={mobileStore.isMobile ? 'above' : 'below'}
-      onClose={() => (shareMenuOpen = false)}
-    />
+  {#if shareMenuOpen && showShareMenu && !mobileStore.isMobile}
+    <ShareMenu items={shareItems} anchorEl={shareBtnEl} onClose={() => (shareMenuOpen = false)} />
   {/if}
 
-  {#if savePanel.open}
+  {#if savePanel.open && !mobileStore.isMobile}
     <SaveToLibraryPanel
       save={shelfSave}
       landingKey={itemKey || itemUrl}
-      anchorEl={mobileStore.isMobile ? mobileSaveBtnEl : saveBtnEl}
-      placement={mobileStore.isMobile ? 'above' : 'below'}
+      anchorEl={saveBtnEl}
       onUnsave={onToggleSave ? savePanel.unsave : undefined}
       onClose={savePanel.close}
     />
   {/if}
 
   <div class="reader-container" class:paged class:with-margin={!paged && !collection}>
-    <!-- Mobile: style & actions bottom sheet -->
     {#if mobileStore.isMobile}
-      <BottomSheet
-        open={styleSheetOpen}
-        onclose={() => (styleSheetOpen = false)}
-        title="Style & Actions"
-      >
-        <div class="style-sheet-content">
-          <div class="style-sheet-section">
-            <div class="style-sheet-label">Appearance</div>
-            <StyleOptions variant="sheet" />
-            <ReadingModeToggle mode={viewMode} onchange={setViewMode} swipe={!showOriginalPdf} />
-          </div>
-
-          <div class="style-sheet-section">
-            <div class="style-sheet-label">Actions</div>
-            <div class="style-sheet-actions">
-              {#if articleHighlights.length > 0}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    styleSheetOpen = false;
-                    highlightsSheetOpen = true;
-                  }}
-                >
-                  <Icon name="highlighter" size={18} />
-                  <span>Highlights ({articleHighlights.length})</span>
-                </button>
-              {/if}
-              {#if canDesk}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    styleSheetOpen = false;
-                    deskSheetOpen = true;
-                  }}
-                >
-                  <Icon name="layers" size={18} />
-                  <span
-                    >Desk{deskStore.entries.length > 0
-                      ? ` (${deskStore.entries.length})`
-                      : ''}</span
-                  >
-                </button>
-              {/if}
-              <button
-                class="sheet-action-btn"
-                onclick={() => {
-                  styleSheetOpen = false;
-                  tagMenuOpen = true;
-                }}
-              >
-                <Icon name="tag" size={18} />
-                <span>Tag{itemTags.length > 0 ? ` (${itemTags.length})` : ''}</span>
-              </button>
-              {#if canSaveToIntegration}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    saveToSemble();
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="semble" size={18} />
-                  <span>Save to Semble</span>
-                </button>
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    saveToMargin();
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="margin" size={18} />
-                  <span>Save to Margin</span>
-                </button>
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    connectOnSemble();
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="link" size={18} />
-                  <span>Connect on Semble</span>
-                </button>
-              {/if}
-              {#if canComeBack}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    openComeBack();
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="clock" size={18} />
-                  <span>{resurfaceMenuLabel(comesBack, Date.now())}</span>
-                </button>
-              {/if}
-              {#if liveSave}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    savesStore.openEditor(liveSave!.rkey);
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="edit" size={18} />
-                  <span>Edit details</span>
-                </button>
-              {/if}
-              {#if itemUrl}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    handleOpenUrl();
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="external-link" size={18} />
-                  <span>Open in browser</span>
-                </button>
-              {/if}
-              {#if discussionPageUrl}
-                <button
-                  class="sheet-action-btn"
-                  onclick={() => {
-                    openDiscussionPage();
-                    styleSheetOpen = false;
-                  }}
-                >
-                  <Icon name="message-circle" size={18} />
-                  <span>Open discussion page</span>
-                </button>
-              {/if}
-              {#if onRemove}
-                <button
-                  class="sheet-action-btn danger"
-                  onclick={() => {
-                    if (deleteConfirming) {
-                      clearTimeout(deleteTimer);
-                      deleteConfirming = false;
-                      onRemove!();
-                      styleSheetOpen = false;
-                    } else {
-                      deleteConfirming = true;
-                      deleteTimer = setTimeout(() => (deleteConfirming = false), 3000);
-                    }
-                  }}
-                >
-                  <Icon name="trash" size={18} />
-                  <span>{deleteConfirming ? 'Confirm delete?' : 'Delete'}</span>
-                </button>
-              {/if}
-            </div>
-          </div>
-        </div>
-      </BottomSheet>
-
       {#if canDesk}
         <BottomSheet open={deskSheetOpen} onclose={() => (deskSheetOpen = false)} title="Desk">
           <ReaderDesk current={deskCurrent} showTitle={false} onswitch={switchDesk} />
@@ -2745,17 +3162,6 @@
       <BottomSheet open={tocSheetOpen} onclose={() => (tocSheetOpen = false)} title="Contents">
         <ReaderToc entries={tocEntries} current={tocCurrent} onselect={goToTocEntry} />
       </BottomSheet>
-
-      {#if tagMenuOpen}
-        <!-- Tag is reached through the Style & Actions sheet now, so the menu
-             anchors to the sheet's own button in the bar. -->
-        <TagMenu
-          {itemKey}
-          itemType={labelItemType}
-          anchorEl={mobileMoreBtnRef}
-          onClose={() => (tagMenuOpen = false)}
-        />
-      {/if}
     {/if}
 
     {#if linkInterception.menuState}
@@ -2766,6 +3172,8 @@
           anchorRect={linkInterception.menuState.anchorRect}
           connectFrom={sembleSource()}
           savedFrom={sembleSource()}
+          onOpenBeside={desk.enabled && !page.state.searchOpen ? desk.openLink : undefined}
+          onAddToDesk={desk.fly}
           onClose={linkInterception.closeMenu}
         />
       {/key}
@@ -2843,7 +3251,7 @@
         {/if}
       </div>
 
-      <div class="reader-body-wrapper">
+      <div class="reader-body-wrapper" class:folded={fold.view} bind:this={foldAwayEl}>
         {#if collection}
           <!-- Rendered outside .reader-body so its prose globals (p/ol/li/
                blockquote margins) don't bleed into the edition's own card
@@ -2864,7 +3272,7 @@
             style:--video-pin-top={headerHidden ? '0px' : `${headerHeight}px`}
             use:bskyEmbed
             use:mathRender
-            use:videoTranscript={{ pin: !paged, follow: !paged }}
+            use:videoTranscript={{ pin: !paged, follow: !paged && !fold.view }}
             use:imageLightbox
             use:noteMarkers
           >
@@ -2875,6 +3283,28 @@
           {/if}
         {/if}
       </div>
+      {#if fold.shown}
+        <ReaderFold
+          {fold}
+          text={readerBodyEl}
+          version={highlightsHook.marksVersion}
+          highlights={articleHighlights}
+          found={anchoredHighlightIds}
+          {marksOf}
+          toc={textToc}
+          quoteOf={foldedQuote}
+          isPublic={highlightsHook.isOnMargin}
+          datedFor={earlierWhen}
+          beside={!mobileStore.isMobile}
+          tools={mobileStore.isMobile ? undefined : foldBar}
+          toolsTop={headerHeight}
+          onSaveNote={highlightsHook.saveNote}
+          onRemove={(id) => removeFolded([id])}
+          onPublish={highlightsHook.publishToMargin}
+          onUnpublish={highlightsHook.unpublishFromMargin}
+          onTextClick={linkInterception.click}
+        />
+      {/if}
 
       {#if latestCapture && !isFailedSaveBody(displayContent)}
         <p class="reader-capture">
@@ -2993,7 +3423,7 @@
             onoutline={(entries) => (pdfOutline = entries)}
             src={originalPdfSrc}
             fallbackHref={originalPdfHref ?? undefined}
-            bottomInset={mobileStore.isMobile ? READER_BAR_INSET : 0}
+            bottomInset={!mobileStore.isMobile ? 0 : controlsVisible ? STRIP_INSET : PROGRESS_INSET}
             highlights={itemLabelsStore.getHighlights(itemKey)}
             onselect={highlightsHook.offerSelection}
             oncommit={highlightsHook.addHighlight}
@@ -3015,7 +3445,8 @@
         overlay={collection ? undefined : marginalia}
         bind:sideRoom={pagedSideRoom}
         concealed={pagedRestorePending}
-        bottomInset={mobileStore.isMobile ? READER_BAR_INSET : 0}
+        bottomInset={mobileStore.isMobile ? PROGRESS_INSET : 0}
+        navLift={mobileStore.isMobile && controlsVisible ? STRIP_INSET - PROGRESS_INSET : 0}
         deps={() => [sanitizedContent, preferences.articleFont, preferences.articleFontSize]}
         bind:currentPage={pagedPage}
         bind:totalPages={pagedTotal}
@@ -3025,12 +3456,34 @@
         {@render articleContent()}
       </PagedView>
     {:else}
-      <article class="reader-article">
+      <article class="reader-article" class:folded={fold.view}>
         {@render articleContent()}
       </article>
     {/if}
   </div>
 </div>
+
+{#if mobileStore.isMobile}
+  <ReaderLift
+    {stage}
+    lifted={(controlsVisible || Boolean(fold.view)) && !linkInterception.menuState}
+    tools={fold.view ? foldStrip : undefined}
+    label={liftLabel}
+    left={minutesLeft}
+    highlights={articleHighlights.length}
+    onHighlights={toggleHighlights}
+    action={liftAction}
+    onBack={() => (fold.view ? fold.unfold() : onClose())}
+    onLift={() => (controlsVisible = true)}
+    progress={railProgress}
+    progressVisible={railVisible && !fold.view}
+    eased={paged}
+    {ticks}
+    {here}
+    {desk}
+  />
+  <DeskCards {stage} {desk} />
+{/if}
 
 <!-- On the original PDF's pages there's no margin or gloss to write a note in,
      so without `onNote` the popover opens its own note editor. -->
@@ -3103,6 +3556,42 @@
     background: var(--color-bg, #ffffff);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  /* Off its place on a phone (useReaderStage). Styled only while it is: the
+     page mustn't change under a finger that's scrolling it. */
+  .reader-overlay.posed {
+    transition:
+      transform 0.4s cubic-bezier(0.2, 0.8, 0.3, 1),
+      border-radius 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.24);
+    will-change: transform;
+  }
+
+  .reader-overlay.posed.flying {
+    transition: transform 0.31s ease-in;
+  }
+
+  /* Another piece on the Desk, under its own card until it's at its place: in
+     full size, so that finding the place measures it as it's read. */
+  .reader-overlay.arriving {
+    opacity: 0;
+  }
+
+  .reader-overlay.arriving.posed,
+  .reader-overlay.posed.still {
+    transition: none;
+  }
+
+  .reader-overlay.posed .reading-progress {
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-overlay.posed,
+    .reader-overlay.posed.flying {
+      transition: none;
+    }
   }
 
   /* Paged mode: the overlay no longer scrolls — it's a flex column (header on top,
@@ -3300,6 +3789,11 @@
     /* No transition in scroll mode — scroll drives it frame-by-frame. Paged mode
        jumps a whole page at a time, so it gets an eased settle below. */
     will-change: transform;
+  }
+
+  /* The page is folded down: how far through the text says nothing here. */
+  .reader-rail-fill.off {
+    opacity: 0;
   }
 
   .reader-overlay.paged .reader-rail-fill {
@@ -3672,6 +4166,45 @@
     position: relative;
   }
 
+  /* Folded away (useReaderFold), the text stays laid out, so its marks can be
+     measured and unfolding finds it as it was. */
+  .reader-body-wrapper.folded {
+    height: 0;
+    overflow: hidden;
+    overflow: clip;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .reader-article {
+    position: relative;
+  }
+
+  .reader-article.folded > :global(.reader-fold ~ *) {
+    display: none;
+  }
+
+  /* On its way out, it fades from where it was, over the folded page. What's
+     travelling is drawn there, so it's left out here, both ways. */
+  .reader-body-wrapper:global([data-folding^='out']) {
+    overflow: visible;
+    visibility: visible;
+  }
+
+  .reader-body-wrapper:global([data-folding$='highlights']) :global(mark.highlight) {
+    background-image: none;
+    color: transparent;
+  }
+
+  .reader-body-wrapper:global([data-folding$='highlights']) :global([data-note]) {
+    visibility: hidden;
+  }
+
+  .reader-body-wrapper:global([data-folding$='contents'])
+    :global(:is(h1, h2, h3, h4, h5, h6, [data-toc-title])) {
+    color: transparent;
+  }
+
   /* Host for a curated edition. Deliberately bare — CollectionReader owns its own
      typography, and keeping it out of .reader-body avoids the prose globals. */
   .reader-collection-host {
@@ -3833,73 +4366,6 @@
     }
   }
 
-  /* Style bottom sheet content */
-  .style-sheet-content {
-    padding: 0.5rem 1.25rem 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
-  .style-sheet-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-  }
-
-  .style-sheet-label {
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-semibold);
-    color: var(--color-text-secondary);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-wider);
-    padding-left: 0.25rem;
-  }
-
-  .style-sheet-actions {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--color-border);
-    border-radius: 10px;
-    overflow: hidden;
-  }
-
-  .sheet-action-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    background: none;
-    border: none;
-    border-bottom: 1px solid var(--color-border);
-    color: var(--color-text);
-    font-size: var(--text-lg);
-    text-align: left;
-    width: 100%;
-    transition: background 0.1s;
-  }
-
-  .sheet-action-btn:last-child {
-    border-bottom: none;
-  }
-
-  .sheet-action-btn:active {
-    background: var(--color-bg-secondary, #f5f5f5);
-  }
-
-  .sheet-action-btn :global(.icon) {
-    color: var(--color-text-secondary);
-    flex-shrink: 0;
-  }
-
-  .sheet-action-btn.danger {
-    color: var(--color-error, #dc2626);
-  }
-
-  .sheet-action-btn.danger :global(.icon) {
-    color: var(--color-error, #dc2626);
-  }
-
   .reader-capture {
     margin: 2rem 0 0;
     padding-top: 0.75rem;
@@ -3929,23 +4395,24 @@
 
   @media (--shell-mobile) {
     .reader-container {
-      padding: 1rem 1rem calc(5rem + env(safe-area-inset-bottom, 0px));
+      padding: 1rem 1rem calc(7rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Room for Back, which floats over the lifted page's top corner. */
+    .reader-article-header {
+      padding-top: calc(3.75rem + env(safe-area-inset-top, 0px));
+    }
+
+    /* Pinching steps the page back, so the browser's own zoom stands aside.
+       An original PDF zooms itself, and keeps two fingers. */
+    .reader-overlay {
+      touch-action: pan-x pan-y;
     }
   }
 
   @media (max-width: 640px) {
-    .reader-container {
-      padding: 1rem 1rem calc(5rem + env(safe-area-inset-bottom, 0px));
-    }
-
     .reader-title {
       font-size: 1.375rem;
-    }
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .sheet-action-btn:active {
-      background: rgba(255, 255, 255, 0.1);
     }
   }
 </style>

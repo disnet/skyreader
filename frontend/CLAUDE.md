@@ -410,8 +410,9 @@ owner-only asset URL, so it never goes into `image` or a share.
 
 #### Contents (table of contents)
 
-`SavedReader` offers **Contents** (desktop: a panel under **Back**; mobile: `ReaderBottomBar`'s
-`onContents`, opening a sheet; `c` on either) whenever there are two or more entries. In the text
+`SavedReader` offers **Contents** (desktop: beside **Back**; mobile: a row on the ground; `c` on
+either) whenever there are two or more entries. It folds the page (below), or in pages and Original
+opens a list: a panel on the desktop, a sheet on mobile. In the text
 view the list is read off the rendered body by `utils/readerToc.ts`: for a PDF or EPUB, the
 `data-toc-title` / `data-toc-level` marks the conversion put on the text (the PDF's outline,
 placed by `pdf-extractor`; the book's nav or NCX, by the backend's `services/epub.ts`), else the
@@ -422,6 +423,17 @@ page's own `data-toc-*` means nothing here. In Original, the list is the PDF's o
 not ids: a jump is `scrollIntoView` (cleared of the bar by `scroll-margin-top`) or the pager's
 `goToElement`. The current entry is worked out when the list opens, not tracked while reading.
 Harness: `/dev/book?toc=1`.
+
+#### The page folded down to its highlights or contents
+
+Where the reader scrolls text, **Highlights** (`Shift+H`) and **Contents** fold the page itself
+instead of opening a list: `hooks/useReaderFold.svelte.ts` folds, unfolds and holds the selection,
+`feed/ReaderFold.svelte` draws the folded page (notes beside it on the desktop, under each highlight
+on a phone) and `feed/FoldTools.svelte` its actions (a row above it, or the phone's strip). The
+article stays laid out behind it with no height, so its marks can still be measured and unfolding
+finds the exact place; never `display: none` it. Anything that listens to the reader's scrolling must
+ignore it while `fold.view` is set. Paged mode, a PDF's original pages and editions don't fold:
+`canFold`, and `ReaderHighlights` / `ReaderToc` stay for those. Harness: `/dev/marginalia`.
 
 #### Selecting and re-bounding in paged mode
 
@@ -458,6 +470,30 @@ op), so the id, note, review state and Margin linkage survive. Because a
 selection can run across pages, it can also outgrow the selector's
 5 000-character `exact` cap; over-long selections are refused with a toast
 (`exceedsSelectorLimit`) rather than saved silently short.
+
+#### The phone reader: the page and the ground under it
+
+Below the shell line `SavedReader` has no bar. Its page is a card in one of three places
+(`hooks/useReaderStage.svelte.ts`, geometry and thresholds in `utils/readerStage.ts`): reading,
+**stepped back** (small, with collections and actions under it), or in the **corner** (a list under
+it). Under it is `ReaderGround.svelte`, a sibling before the overlay; over it is `ReaderLift.svelte`,
+with the strip, Back and the small page's hit area. `SavedReader` hands the ground its actions as
+plain rows (`groundActions`, `groundRows`, `shareRows`, `publicRows`), so a new action is one more
+row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar`.
+
+- **The small lift must not touch the scroller.** Moving, resizing or clipping what's scrolling
+  under a finger can end the scroll on iOS, so the lift is only drawn: a ring whose shadow paints
+  the ground. The page is transformed only once it leaves for the ground (`stage.posed`), and the
+  transform comes off when it's back, because a transformed overlay also carries its fixed children.
+- **Measure the text only on the page.** Rects are scaled while it's posed, so anything that goes
+  somewhere in the text awaits `stage.close()` first.
+- A tap on the text toggles the lift after the double-tap delay (a double tap highlights). Taps on
+  anything interactive, or that put a menu or selection away, are left alone.
+- Pages turned sideways step back from a pull anywhere; pages turned up and down only from the
+  strip. Original PDFs keep the pinch for their own zoom.
+
+Harness: `/dev/reader-bar?actions=all&collections=1` at a phone's width (with no backend running, or
+its stubbed account is signed out). Tests: `e2e/reader-pull-up.spec.ts`.
 
 #### The `?read=` contract
 
@@ -507,6 +543,15 @@ while `searchOpen`, else the page's) swaps its top level to match (`useReaderSta
 reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
 new piece's own place; a page turn still in its debounce is flushed before a switch. Pieces read
 through or archived leave the Desk the next time the reader opens something (`tidy`).
+
+On a phone the Desk is on either side of the page (`hooks/useReaderDesk.svelte.ts`, drawn by
+`feed/DeskCards.svelte` and `feed/DeskPicker.svelte`). There's one reader, so only the middle is a
+real page and the rest are cards. A move brings a card to the middle, swaps the reader's piece
+underneath, and lifts the card off once the text is at its place; until then the overlay is
+`arriving` (unseen, and not scaled, so restoring a place measures it as it's read). The open piece
+counts as first while it isn't on the Desk, and joins when the reader moves on from it, unless it's
+finished. A link's piece is pushed (Back returns), a neighbour swapped; both go through `swapPiece`.
+In Pages only the strip moves along, since the text's own sideways swipe turns the page.
 
 ## Common Tasks
 

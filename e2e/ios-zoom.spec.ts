@@ -137,10 +137,27 @@ test('the channel editor is at least 16px, rules included', async ({ authedPage:
 
 test("a save's details editor is at least 16px", async ({ authedPage: page, testUser }) => {
   await openArticle(page, testUser);
-  await page.getByRole('button', { name: 'Style and actions' }).tap();
+  await page.getByRole('button', { name: /Actions for this piece/ }).tap();
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
   await page.getByRole('button', { name: 'Edit details' }).tap();
   await expect(page.getByRole('dialog').locator('textarea')).toBeVisible();
   await expectNoZoomingFields(page, 'the details editor');
+});
+
+test("the reader's tag and collection fields are at least 16px", async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await openArticle(page, testUser);
+  await page.getByRole('button', { name: /Actions for this piece/ }).tap();
+  await page.getByRole('button', { name: 'Add to a collection', exact: true }).tap();
+  await expect(page.getByLabel('Find or create a collection')).toBeVisible();
+  await expectNoZoomingFields(page, "the reader's collections");
+  await page.getByRole('button', { name: 'Back to all actions' }).tap();
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await page.getByRole('button', { name: 'Tags' }).tap();
+  await expect(page.getByLabel('Find or create a tag')).toBeVisible();
+  await expectNoZoomingFields(page, "the reader's tags");
 });
 
 test("the Shelf's collection list is at least 16px, search and new collection included", async ({

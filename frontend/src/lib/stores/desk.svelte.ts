@@ -1,6 +1,8 @@
 import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import { getItemTitle } from '$lib/utils/displayItem';
+import { savedItemDisplayKey, savedItemLabelKeys } from '$lib/utils/dailyMagazine';
 import { readProgressKeys } from '$lib/utils/readProgressKeys';
+import type { SavedItem } from '$lib/types';
 import { FINISHED_FRACTION, progressFraction } from '$lib/utils/shelf';
 import {
   DESK_FULL_LINE,
@@ -9,6 +11,7 @@ import {
   deskStorageKey,
   noteOpened,
   parseDesk,
+  placeOnDesk,
   previousPiece,
   removeFromDesk,
   type DeskEntry,
@@ -61,6 +64,14 @@ export function deskEntryFor(item: FeedDisplayItem, source: string): DeskEntry {
   };
 }
 
+/** The Desk row for a save. */
+export function deskEntryForSave(save: SavedItem, source = ''): DeskEntry {
+  return deskEntryFor(
+    { type: 'saved', item: save, key: savedItemDisplayKey(save) },
+    save.domain?.replace(/^www\./, '') || source
+  );
+}
+
 /** How far through an entry is, 0–1, or null when it hasn't been started. */
 export function deskProgress(entry: DeskEntry): number | null {
   const activity = itemLabelsStore.getReadActivity(entry.progressKeys);
@@ -72,7 +83,7 @@ function isDone(entry: DeskEntry): boolean {
   return isFinishedOrArchived(entry);
 }
 
-function isFinishedOrArchived(entry: DeskEntry): boolean {
+export function isFinishedOrArchived(entry: DeskEntry): boolean {
   const fraction = deskProgress(entry);
   if (fraction !== null && fraction >= FINISHED_FRACTION) return true;
   return entry.progressKeys.some((k) => itemLabelsStore.isArchived(k));
@@ -119,6 +130,24 @@ function createDeskStore() {
       }
       commit(next);
       return true;
+    },
+    /** Put a piece at a given place, or move it there. False when it's full. */
+    place(entry: DeskEntry, at: number): boolean {
+      const done = isFinishedOrArchived(entry);
+      const next = placeOnDesk(desk, done ? { ...entry, stays: true } : entry, at);
+      if (next) commit(next);
+      return next !== null;
+    },
+    /**
+     * The row already holding this save's page, under any of its keys: the
+     * reader puts a piece on under the key it opened it by (a feed article's
+     * guid, say), not always the save's.
+     */
+    entryForSave(save: SavedItem): DeskEntry | undefined {
+      const aliases = new Set(savedItemLabelKeys(save));
+      return desk.entries.find(
+        (e) => aliases.has(e.key) || e.progressKeys.some((k) => aliases.has(k))
+      );
     },
     remove(key: string) {
       commit(removeFromDesk(desk, key));

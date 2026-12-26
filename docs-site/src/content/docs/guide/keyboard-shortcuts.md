@@ -50,8 +50,8 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 
 | Key       | Does                                                             |
 | --------- | ---------------------------------------------------------------- |
-| `c`       | show the article's **Contents**                                  |
-| `Shift H` | list the article's **Highlights**                                |
+| `c`       | fold the article down to its **Contents**, or back               |
+| `Shift H` | fold the article down to its **Highlights**, or back             |
 | `` ` ``   | flip to the piece you had open before this one (see **Desk**)    |
 | `e`       | with text selected, grow it to the sentence, then the paragraph  |
 | `Shift E` | with text selected, shrink it back a step                        |
@@ -62,6 +62,16 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `Shift -` | smaller text, or zoom out (signed in)                            |
 | `Shift 0` | reset the text size, or fit a PDF to the width (signed in)       |
 | `Esc`     | close the reader                                                 |
+
+While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
+
+| Key       | Does                                                               |
+| --------- | ------------------------------------------------------------------ |
+| `j` / `k` | next or previous highlight (`↓` / `↑` too)                         |
+| `Enter`   | show the highlight in the article                                  |
+| `n`       | write a note on it                                                 |
+| `x`       | select it                                                          |
+| `Esc`     | clear the selection, then go back to where you were in the article |
 
 ## Elsewhere
 
