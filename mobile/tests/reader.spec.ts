@@ -99,7 +99,8 @@ for (const [name, settings] of [
       await app.send({ type: 'show', highlight: 'An end', y: 300 });
       const shown = await app.next('shown');
       expect(shown.highlights).toHaveLength(3);
-      if (settings === SCROLL) expect(shown.highlights[2]).toBeCloseTo(300, 0);
+      // A page scrolls by whole pixels in WebKit.
+      if (settings === SCROLL) expect(Math.abs(shown.highlights[2] - 300)).toBeLessThan(1);
       else expect(shown.highlights[2]).toBeLessThan(height);
       expect(shown.headings[0]).toBeLessThan(0);
       await expect(page.locator('mark', { hasText: 'An end' })).toBeInViewport();
