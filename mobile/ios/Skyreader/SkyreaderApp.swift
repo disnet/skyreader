@@ -5,6 +5,7 @@ import UIKit
 struct SkyreaderApp: App {
   @State private var session = Session()
   @Environment(\.scenePhase) private var scenePhase
+  @AppStorage(AppColors.key) private var colors = AppColors.automatic
 
   var body: some Scene {
     WindowGroup {
@@ -15,9 +16,7 @@ struct SkyreaderApp: App {
         }
       }
       .environment(session)
-      #if DEBUG
-        .preferredColorScheme(CommandLine.arguments.contains("--dark") ? .dark : nil)
-      #endif
+      .preferredColorScheme(scheme)
     }
     .onChange(of: scenePhase) {
       guard case .signedIn(let reader) = session.state else { return }
@@ -36,6 +35,27 @@ struct SkyreaderApp: App {
         }
       default: break
       }
+    }
+  }
+
+  private var scheme: ColorScheme? {
+    #if DEBUG
+      if CommandLine.arguments.contains("--dark") { return .dark }
+    #endif
+    return colors.scheme
+  }
+}
+
+/// Light or dark, for the whole app, if the reader would rather it didn't follow the phone.
+enum AppColors: String, CaseIterable {
+  case automatic, light, dark
+  static let key = "colors"
+
+  var scheme: ColorScheme? {
+    switch self {
+    case .automatic: nil
+    case .light: .light
+    case .dark: .dark
     }
   }
 }

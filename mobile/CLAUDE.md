@@ -28,7 +28,7 @@ The article is a web page inside the app; everything around it is native.
 
 - `reader/`: the page. No framework; plain TypeScript over `../shared/reader/`, which the web app
   uses too (quote selectors, the paginator, growing a passage). `scripts/build.mjs` makes it one
-  self-contained HTML file.
+  self-contained HTML file. Literata, which no phone has, goes in it from the web app's files.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
 - `ios/Skyreader/Reader/`, `android/`: the page in an app. A controller (sends commands, keeps what
@@ -37,7 +37,8 @@ The article is a web page inside the app; everything around it is native.
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
-  (sites' icons and covers, for the lists), `Lists` (what each list holds, and search), `SaveAge`,
+  (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
+  `SaveDetails` (editing them, and when a save can come back),
   `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to).
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
@@ -94,8 +95,12 @@ The article is a web page inside the app; everything around it is native.
 - **On the iPhone the page is a card on a ground** (`ReaderStage`, moved by `StepBack`). What shows
   the controls lifts it a little, and so does the end of the text: under it are its collections,
   the time left and Archive. Pulled up from there, pinched, or pulled on at the end of the text, it
-  steps right back, among its neighbours in the Queue: tap to read on, flick up to archive. In
-  pages, which nothing scrolls, pulling up anywhere does it.
+  steps right back: tap to read on, flick up to archive. In pages, which nothing scrolls, pulling up
+  anywhere does it. Pulled further, it goes into the corner. The top bar has only Back.
+- **What can be done with a save is on that ground** (`Ground`): the collections and buttons wanted
+  most once the page is back, and the rest once it's in the corner. Appearance opens while the page
+  is still large enough to show each change; the lists open in the corner. Dragging a button moves
+  the ground (`GroundTouch`), so its buttons ignore a finger that did.
 - **The small lift never touches the page.** It's drawn over it (`Ring`): moving, resizing or
   clipping the web view under a finger that's scrolling it can end the scroll. With VoiceOver or
   Switch Control on, it's always lifted, and the text is laid out clear of it.

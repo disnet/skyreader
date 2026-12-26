@@ -260,6 +260,19 @@ for (const [name, settings] of [
       await app.open(WALKING, settings, { place: settled });
       expect(await app.firstWords()).toBe(words);
     });
+
+    test('keeps the place as a font of its own arrives', async ({ page }) => {
+      await app.open(WALKING, settings, { place: { paragraph: 20, offset: 0, total: 0 } });
+      const words = await app.firstWords();
+      await app.send({ type: 'settings', settings: { ...settings, font: 'literata' } });
+      await expect
+        .poll(() => page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')))
+        .toBe(true);
+      await page.waitForTimeout(300);
+      await app.send({ type: 'settings', settings });
+      await page.waitForTimeout(300);
+      expect(await app.firstWords()).toBe(words);
+    });
   });
 }
 

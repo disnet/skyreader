@@ -148,6 +148,10 @@ function applySettings(next: ReaderSettings, newTop = 0) {
     // One that loaded only once it was near would push down the text being read.
     for (const img of content.querySelectorAll('img')) img.loading = 'eager';
     goToPlace();
+    // A font of our own takes a moment to be read, and then moves every line.
+    document.fonts.ready.then(() => {
+      if (!paged() && !scrollTimer) goToPlace();
+    });
     if (opening) reveal();
   }
 }
