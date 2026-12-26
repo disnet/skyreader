@@ -512,7 +512,7 @@ final class ReaderController: NSObject {
   }
 
   private func land(_ tops: [Double]) {
-    lookedFrom = (webView.scrollView.contentOffset.y, page)
+    lookedFrom = (Double(webView.scrollView.contentOffset.y), page)
     let index = folded.outline.highlights.firstIndex { $0.id == look?.id }
     landedAt = index.flatMap { tops.indices.contains($0) ? tops[$0] : nil }
   }
