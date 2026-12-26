@@ -1064,7 +1064,11 @@ export function isSkyreaderShareRecord(
 }
 
 export interface LinkblogVisibility {
-  /** The linkblog was deleted (posts removed); restorable, but empty. */
+  /**
+   * The linkblog was deleted (posts removed); restorable, but empty. Or its author has no
+   * Skyreader account, having deleted it: the posts are still on their PDS, but the page
+   * here goes with the account, along with any choice to hide it.
+   */
   disabled: boolean;
   /**
    * The user asked us not to serve their public page at linkblogs.skyreader.app.
@@ -1081,12 +1085,14 @@ export interface LinkblogVisibility {
 export async function getLinkblogVisibility(env: Env, did: string): Promise<LinkblogVisibility> {
   try {
     const row = await env.DB.prepare(
-      'SELECT linkblog_disabled, linkblog_page_hidden FROM user_settings WHERE user_did = ?'
+      `SELECT s.linkblog_disabled, s.linkblog_page_hidden
+         FROM users u LEFT JOIN user_settings s ON s.user_did = u.did
+        WHERE u.did = ? AND u.registered_at IS NOT NULL`
     )
       .bind(did)
-      .first<{ linkblog_disabled: number; linkblog_page_hidden: number }>();
+      .first<{ linkblog_disabled: number | null; linkblog_page_hidden: number | null }>();
     return {
-      disabled: row?.linkblog_disabled === 1,
+      disabled: !row || row.linkblog_disabled === 1,
       pageHidden: row?.linkblog_page_hidden === 1,
     };
   } catch {

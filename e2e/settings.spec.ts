@@ -19,6 +19,22 @@ test.describe('Settings', () => {
     await expect(authedPage.getByText('Feed subscriptions')).toBeVisible();
   });
 
+  test('deletes the account after a typed confirmation', async ({ authedPage }) => {
+    await authedPage.goto('/settings/account');
+    await authedPage.getByRole('button', { name: 'Delete account' }).click();
+    const dialog = authedPage.getByRole('dialog', { name: 'Delete your account?' });
+    const confirm = dialog.getByRole('button', { name: 'Delete account' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('textbox').fill('DELETE');
+    await confirm.click();
+
+    // Signed out, home, and the session is gone on the server too.
+    await expect(authedPage).toHaveURL('/', { timeout: 10_000 });
+    await expect(authedPage.getByText('is being deleted')).toBeVisible();
+    expect((await authedPage.request.get('/api/auth/me')).status()).toBe(401);
+    expect(await authedPage.evaluate(() => localStorage.getItem('skyreader-auth'))).toBeNull();
+  });
+
   test('font option buttons work', async ({ authedPage }) => {
     await authedPage.goto('/settings/reading');
     await expect(authedPage.locator('.font-option').first()).toBeVisible({

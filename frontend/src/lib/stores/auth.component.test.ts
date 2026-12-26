@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = {
   logout: vi.fn(async () => {}),
+  deleteAccount: vi.fn(async () => {}),
   getMe: vi.fn(),
   setOnUnauthorized: vi.fn(),
   setOnScopeUpgradeRequired: vi.fn(),
@@ -25,7 +26,7 @@ const unregisterPeriodicSync = vi.fn(async () => {});
 vi.mock('$lib/services/db', () => ({ clearAllData, releaseHeldSyncQueue }));
 vi.mock('$lib/services/backgroundRefresh', () => ({ unregisterPeriodicSync }));
 
-const { auth } = await import('./auth.svelte');
+const { auth, getRecentUsers } = await import('./auth.svelte');
 
 const user = {
   did: 'did:plc:account',
@@ -94,6 +95,22 @@ describe('auth local-data ownership', () => {
 
     auth.setUser(user as Parameters<typeof auth.setUser>[0]);
     expect(auth.loggedOut).toBe(false);
+  });
+
+  it('clears this browser once the account is deleted, and forgets its face', async () => {
+    expect(getRecentUsers()).toHaveLength(1);
+    await auth.deleteAccount();
+    expect(auth.user).toBeNull();
+    expect(auth.loggedOut).toBe(true);
+    expect(clearAllData).toHaveBeenCalledWith(undefined);
+    expect(getRecentUsers()).toEqual([]);
+  });
+
+  it('keeps everything when the server refuses to delete the account', async () => {
+    api.deleteAccount.mockRejectedValueOnce(new Error('billing_failed'));
+    await expect(auth.deleteAccount()).rejects.toThrow();
+    expect(auth.user).not.toBeNull();
+    expect(clearAllData).not.toHaveBeenCalled();
   });
 
   it('releases held writes when the same account signs back in', async () => {

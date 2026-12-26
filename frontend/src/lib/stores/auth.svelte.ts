@@ -252,6 +252,16 @@ function createAuthStore() {
     await clearLocalSession();
   }
 
+  // Delete the account, then clear this browser as a logout does, and forget the face the
+  // sign-in screen would offer. Throws, with nothing cleared, if the server refused.
+  async function deleteAccount() {
+    const handle = state.user?.handle;
+    await api.deleteAccount();
+    loggedOut = true;
+    if (handle) forgetRecentUser(handle);
+    await clearLocalSession();
+  }
+
   // Verify session is still valid by calling the backend
   async function verifySession(): Promise<boolean> {
     try {
@@ -365,6 +375,7 @@ function createAuthStore() {
     starterRkeys,
     verifySession,
     logout,
+    deleteAccount,
     setError,
     clearError,
   };

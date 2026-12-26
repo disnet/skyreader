@@ -110,6 +110,7 @@ import { handleSaveWatches } from './routes/save-watches';
 import { handlePaperCitations } from './routes/paper-citations';
 import { prunePaperCitations } from './services/paper-citations';
 import { handleNotificationSeen } from './routes/notifications';
+import { handleDeleteAccount } from './routes/account';
 import { handleAppPasswords } from './routes/app-passwords';
 import { greaderSubpath, handleGReader } from './routes/greader';
 import { handleMcp, isMcpPath } from './routes/mcp';
@@ -229,6 +230,7 @@ import {
   REQUEST_GATE_PERIOD_SECONDS,
 } from './services/rate-limit';
 import { sweepStagedOriginals } from './services/linked-originals';
+import { restartStaleAccountDeletions } from './services/account-deletion';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
 import { handleLibraryActions, handleLibrarySync } from './routes/library';
 import { maybePullSaves, restartStaleSpacesBackfills } from './services/spaces/backfill';
@@ -570,6 +572,10 @@ async function route(
       break;
     case url.pathname === '/api/auth/me':
       response = await handleAuthMe(request, env);
+      break;
+    case url.pathname === '/api/account/delete':
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleDeleteAccount(request, env, session, ctx);
       break;
     case url.pathname === '/api/auth/frame-claim':
       response = await handleFrameSignInClaim(request, env);
@@ -1718,6 +1724,17 @@ async function runScheduled(
       } catch (error) {
         log.error('cron_phase_failed', { phase: 'backing-copy-restart', ...serializeError(error) });
         reportError(error, { tags: { source: 'cron', phase: 'backing-copy-restart' } });
+      }
+    }
+
+    // The same for an account deletion that stopped partway (services/account-deletion.ts).
+    if (minute % 15 === 0) {
+      try {
+        const deletions = await restartStaleAccountDeletions(env);
+        if (deletions > 0) log.warn('account_deletion_restarted', { restarted: deletions });
+      } catch (error) {
+        log.error('cron_phase_failed', { phase: 'account-deletion', ...serializeError(error) });
+        reportError(error, { tags: { source: 'cron', phase: 'account-deletion' } });
       }
     }
 
