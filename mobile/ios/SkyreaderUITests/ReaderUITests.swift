@@ -181,7 +181,7 @@ final class ReaderUITests: XCTestCase {
 
   /// The Desk: a link opens beside the page, and what's open is gone between by the strip, the
   /// cards beside the page, and the place for one more.
-  func testTheDesk() {
+  func testTheDesk() throws {
     open("Walking")
     let link = page.links["sauntering"].firstMatch
     XCTAssertTrue(link.waitForExistence(timeout: 5))
@@ -212,7 +212,9 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
     sleep(1)
     snapshot("desk")
-    app.buttons["Archive"].firstMatch.tap()
+    // The strip's own is still there to be found, faded out.
+    let archives = app.buttons.matching(identifier: "Archive").allElementsBoundByIndex
+    try XCTUnwrap(archives.first(where: \.isHittable)).tap()
 
     // The next one takes its place, still small.
     let undo = app.buttons["Undo"]
