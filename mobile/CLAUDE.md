@@ -19,6 +19,10 @@ cd ios/SkyreaderKit && swift test   # on Linux too, with libsqlite3-dev
 cd android && ./gradlew installDebug   # after `npm run build`; needs the Android SDK
 ```
 
+The iPhone app's UI tests are slow, so a push runs only its main trips (`MAIN_TRIPS` in
+`.github/workflows/mobile-ci.yml`). All of them run once a day on main when there's something new,
+or by starting that workflow by hand on a branch: do that after changing what the others cover.
+
 To run on an iPhone, pick your team in Xcode, or put `DEVELOPMENT_TEAM = …` in
 `ios/Local.xcconfig` (gitignored) so it survives regenerating the project.
 
