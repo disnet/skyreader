@@ -883,7 +883,9 @@
       latest = null;
     };
     const onScroll = () => {
-      if (frame !== null) return;
+      // On a phone the page can be stepped back and drawn small, with lists of
+      // its own scrolling under it: nothing here is being read then.
+      if (frame !== null || containerEl?.closest('[inert]')) return;
       frame = requestAnimationFrame(() => {
         frame = null;
         if (!containerEl || placedTop === null) return;
