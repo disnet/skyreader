@@ -79,7 +79,10 @@ struct LibraryScreen: View {
         get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
       titleVisibility: .visible, presenting: prompts.deleting
     ) { save in
-      Button("Delete", role: .destructive) { model.perform(.delete(save: save.rkey)) }
+      Button("Delete", role: .destructive) {
+        model.perform(.delete(save: save.rkey))
+        prompts.deleted = save.rkey
+      }
     } message: { save in
       Text("“\(save.displayTitle)” will be gone from all your devices.")
     }
@@ -107,6 +110,8 @@ struct LibraryScreen: View {
 @MainActor @Observable
 final class LibraryPrompts {
   var deleting: Save?
+  /// The last one that was, for its text to close.
+  var deleted: String?
   /// Just now, by closing its text.
   var archived: Save?
   var isSigningOut = false

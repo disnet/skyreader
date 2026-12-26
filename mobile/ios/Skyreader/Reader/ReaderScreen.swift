@@ -44,6 +44,7 @@ struct ReaderScreen: View {
       }
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
+      .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { dismiss() } }
       .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
@@ -110,7 +111,7 @@ struct ReaderScreen: View {
   private var page: some View {
     ReaderPage(
       reader: reader, step: step, isPaged: reader.settings.layout == .pages,
-      isUnderNavigation: !alwaysShowsControls,
+      isOut: step.isOut, isUnderNavigation: !alwaysShowsControls,
       showsNavigation: (showsControls || !reader.isDrawn) && !step.isOut
     ) {
       layout = $0
@@ -136,11 +137,10 @@ struct ReaderScreen: View {
     }
   }
 
+  /// Only where there's no text: with it, all this is under the page.
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-    if reader.text == .ready { ToolbarItem { settingsMenu } }
-    if let save = reader.save {
-      // Those over the text come with the text.
-      if reader.text != .ready { ToolbarItem { archiveButton(save) } }
+    if reader.text != .ready, let save = reader.save {
+      ToolbarItem { archiveButton(save) }
       ToolbarItem {
         Menu {
           Button(
@@ -151,6 +151,7 @@ struct ReaderScreen: View {
           }
           openPageButton
           if let url = save.webURL { ShareLink(item: url) }
+          Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
         } label: {
           Label("More", systemImage: "ellipsis")
         }
@@ -223,32 +224,6 @@ struct ReaderScreen: View {
       afterMenu?()
       afterMenu = nil
     }
-  }
-
-  private var settingsMenu: some View {
-    Menu {
-      Picker("Layout", selection: $reader.settings.layout) {
-        Text("Pages").tag(ReaderSettings.Layout.pages)
-        Text("Scrolling").tag(ReaderSettings.Layout.scroll)
-      }
-      Picker("Font", selection: $reader.settings.font) {
-        Text("Serif").tag(ReaderSettings.Font.serif)
-        Text("Sans").tag(ReaderSettings.Font.sans)
-      }
-      ControlGroup {
-        sizeButton("Smaller text", "textformat.size.smaller", by: -2)
-        sizeButton("Larger text", "textformat.size.larger", by: 2)
-      }
-    } label: {
-      Label("Text", systemImage: "textformat.size")
-    }
-    .menuActionDismissBehavior(.disabled)
-  }
-
-  private func sizeButton(_ title: String, _ icon: String, by step: Int) -> some View {
-    let size = reader.settings.fontSize + step
-    return Button(title, systemImage: icon) { reader.settings.fontSize = size }
-      .disabled(!ReaderSettings.sizes.contains(size))
   }
 }
 
@@ -334,6 +309,7 @@ private struct ReaderPage: UIViewControllerRepresentable {
   let reader: ReaderController
   let step: StepBack
   let isPaged: Bool
+  let isOut: Bool
   /// The navigation bar comes and goes over the page. If it's always there, the page is below.
   let isUnderNavigation: Bool
   let showsNavigation: Bool
@@ -343,6 +319,7 @@ private struct ReaderPage: UIViewControllerRepresentable {
 
   func updateUIViewController(_ host: PageHost, context: Context) {
     host.isPaged = isPaged
+    host.isOut = isOut
     host.isUnderNavigation = isUnderNavigation
     host.showsNavigation = showsNavigation
     host.onLayout = onLayout
@@ -357,6 +334,7 @@ private final class PageHost: UIViewController {
   private var layout: PageLayout?
   var onLayout: ((PageLayout) -> Void)?
   var isPaged = false { didSet { if isPaged != oldValue { updateSwipes() } } }
+  var isOut = false { didSet { if isOut != oldValue { updateSwipes() } } }
   var isUnderNavigation = true {
     didSet { if isUnderNavigation != oldValue { view.setNeedsLayout() } }
   }
@@ -438,9 +416,9 @@ private final class PageHost: UIViewController {
   @objc private func pinched() {
     switch pinch.state {
     case .began: takeOver()
-    case .changed: step.move(to: (1 - pinch.scale) / 0.45)
-    case .ended: step.rest(back: step.amount > 0.35)
-    case .cancelled, .failed: step.rest(back: false)
+    case .changed: step.move(to: min(1, (1 - pinch.scale) / 0.45))
+    case .ended: step.rest(at: step.amount > 0.35 ? .back : .reading)
+    case .cancelled, .failed: step.rest(at: .reading)
     default: break
     }
   }
@@ -449,11 +427,9 @@ private final class PageHost: UIViewController {
     let up = -pull.translation(in: view.window).y
     switch pull.state {
     case .began: takeOver()
-    case .changed: step.move(to: up / step.reach)
-    case .ended:
-      let end = up - 0.2 * pull.velocity(in: view.window).y
-      step.rest(back: end > 0.4 * step.reach)
-    case .cancelled, .failed: step.rest(back: false)
+    case .changed: step.pull(by: up)
+    case .ended: step.letGo(after: up, towards: up - 0.2 * pull.velocity(in: view.window).y)
+    case .cancelled, .failed: step.rest(at: .reading)
     default: break
     }
   }
@@ -471,11 +447,12 @@ private final class PageHost: UIViewController {
   private func updateSwipes() {
     webView.scrollView.isScrollEnabled = !isPaged
     // From iOS 26 a swipe anywhere on a screen goes back, which is the same swipe that
-    // turns to the previous page. The one from the screen's edge stays.
+    // turns to the previous page, or goes along the collections. The one from the screen's
+    // edge stays.
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
         navigationController?.interactiveContentPopGestureRecognizer?.isEnabled =
-          !(isPaged && isOnScreen)
+          !((isPaged || isOut) && isOnScreen)
       }
     #endif
   }

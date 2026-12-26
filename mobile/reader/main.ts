@@ -50,6 +50,8 @@ let untouched = true;
 // Where the page last scrolled itself to: coming to rest there isn't the reader moving,
 // and reading the place afresh each time would let it drift.
 let putAt = -1;
+// Asked for once, so kept right.
+let areMarksShown = false;
 
 const paged = () => settings.layout === 'pages';
 
@@ -152,6 +154,20 @@ function applySettings(next: ReaderSettings, newTop = 0) {
   }
 }
 
+// A font of our own takes a moment to be read, and then moves every line.
+document.fonts.addEventListener('loadingdone', () => {
+  if (paged()) pages.pager.recalc();
+  // Unless a finger is scrolling it. Going to the place is a scroll too, but not that.
+  else if (!scrollTimer || Math.abs(scrollY - putAt) < 1) goToPlace();
+  if (areMarksShown) sendMarks();
+});
+
+/** Once anything changed has been measured, which is on the next frame. */
+function sendMarks() {
+  areMarksShown = true;
+  requestAnimationFrame(() => send({ type: 'marks', at: highlights.starts().map(shareAt) }));
+}
+
 function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   openedAt = performance.now();
   opening = true;
@@ -196,7 +212,7 @@ window.skyreaderReceive = (command) => {
     case 'deselect':
       return highlights.select(null);
     case 'marks':
-      return send({ type: 'marks', at: highlights.starts().map(shareAt) });
+      return sendMarks();
     case 'goTo':
       untouched = false;
       if (paged()) {

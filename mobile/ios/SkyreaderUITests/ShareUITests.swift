@@ -25,7 +25,11 @@ final class ShareUITests: XCTestCase {
     // Safari says once where its share button went.
     let tip = safari.buttons["xmark.circle.fill"]
     if tip.waitForExistence(timeout: 5) { tip.tap() }
-    safari.buttons["More"].tap()
+    // Which covers the button until it has gone.
+    let more = safari.buttons["More"]
+    expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: more)
+    waitForExpectations(timeout: 20)
+    more.tap()
     let share = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
     XCTAssertTrue(share.waitForExistence(timeout: 20))
     share.tap()

@@ -260,6 +260,25 @@ for (const [name, settings] of [
       await app.open(WALKING, settings, { place: settled });
       expect(await app.firstWords()).toBe(words);
     });
+
+    test('keeps the place as a font of its own arrives', async ({ page }) => {
+      await app.open(WALKING, settings, { place: { paragraph: 20, offset: 0, total: 0 } });
+      const words = await app.firstWords();
+      await app.send({ type: 'settings', settings: { ...settings, font: 'literata' } });
+      await expect
+        .poll(() => page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')))
+        .toBe(true);
+      await page.waitForTimeout(300);
+      const asItCame = app.last('place')!;
+      await app.send({ type: 'settings', settings });
+      await page.waitForTimeout(300);
+      expect(await app.firstWords()).toBe(words);
+      // Measured again in it, not left as the font that stood in for it had it.
+      app.clear();
+      await app.send({ type: 'settings', settings: { ...settings, font: 'literata' } });
+      await page.waitForTimeout(300);
+      expect(app.last('place')?.pages).toBe(asItCame.pages);
+    });
   });
 }
 
@@ -359,6 +378,17 @@ test('a link says what it is and where', async ({ page }) => {
     text: 'the other essay',
     box: { x: box.x, y: box.y, width: box.width, height: box.height },
   });
+});
+
+test('the swipe that goes back never turns a page, wherever it ends', async () => {
+  await app.open(WALKING, PAGES);
+  await app.swipe(-200);
+  await expect.poll(() => app.last('place')!.page).toBe(2);
+  const before = app.last('place');
+  for (const dx of [200, -200]) {
+    await app.swipe(dx, 0, 'touchend', 0.01);
+    expect(app.last('place')).toEqual(before);
+  }
 });
 
 test('a swipe from the edge of the screen turns the page', async () => {

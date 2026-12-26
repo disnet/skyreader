@@ -2,13 +2,14 @@ import SkyreaderKit
 import SwiftUI
 
 /// Which of the reader's collections a save is in: each tap files it or takes it out at once.
-struct CollectionPicker: View {
+struct CollectionPicker<Title: View, List: View>: View {
   let rkey: String
   let library: LibraryModel
+  let sides: Double
+  @ViewBuilder let title: Title
+  @ViewBuilder let list: (AnyView) -> List
   @State private var sought = ""
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
-  @State private var isNaming = false
-  @State private var name = ""
 
   private var filed: [String] { library.library.saves[rkey]?.collections ?? [] }
   private var typed: String { sought.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -18,43 +19,21 @@ struct CollectionPicker: View {
     let pinned = found.filter(\.pinned)
     let others = found.filter { !$0.pinned }
     VStack(spacing: 0) {
-      searchField
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          if !pinned.isEmpty { heading("Pinned") }
-          ForEach(pinned) { row($0) }
-          if !pinned.isEmpty, !others.isEmpty { heading("Other collections") }
-          ForEach(others) { row($0) }
-          newCollection(found)
-        }
-        .padding(.horizontal, 20).padding(.bottom, 12)
-      }
-      .scrollDismissesKeyboard(.interactively)
+      title
+      FindField("Find or create a collection", text: $sought, id: "find-collection")
+        .padding(.horizontal, sides)
+      list(
+        AnyView(
+          // Not lazy: that would keep a row as it was drawn when it moves to the other section.
+          VStack(alignment: .leading, spacing: 0) {
+            newCollection(found)
+            if !pinned.isEmpty { heading("Pinned") }
+            ForEach(pinned) { row($0) }
+            if !pinned.isEmpty, !others.isEmpty { heading("Others") }
+            ForEach(others) { row($0) }
+          }
+          .padding(.horizontal, sides)))
     }
-    .buttonStyle(.plain)
-    .sensoryFeedback(.selection, trigger: filed)
-    .alert("New collection", isPresented: $isNaming) {
-      TextField("Name", text: $name)
-      Button("Create") { library.collect(rkey, inNew: name) }
-        .disabled(name.allSatisfy(\.isWhitespace))
-      Button("Cancel", role: .cancel) {}
-    }
-  }
-
-  private var searchField: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-      TextField("Find or create a collection", text: $sought)
-        .submitLabel(.done)
-        .accessibilityIdentifier("find-collection")
-      if !sought.isEmpty {
-        Button("Clear", systemImage: "xmark.circle.fill") { sought = "" }
-          .labelStyle(.iconOnly).foregroundStyle(.secondary)
-      }
-    }
-    .padding(.horizontal, 12).frame(minHeight: 40)
-    .background(Color(.tertiarySystemFill), in: .capsule)
-    .padding(.horizontal, 16).padding(.bottom, 4)
   }
 
   private func heading(_ title: LocalizedStringKey) -> some View {
@@ -65,42 +44,25 @@ struct CollectionPicker: View {
 
   private func row(_ collection: ShelfCollection) -> some View {
     let isIn = filed.contains(collection.id)
-    let isFull = !isIn && collection.isFull
-    return Button {
-      library.perform(.collect(collection: collection.id, save: rkey, on: !isIn))
-    } label: {
-      HStack(spacing: 12) {
-        Image(systemName: isIn ? "checkmark.circle.fill" : "circle").font(.title3)
-          .foregroundStyle(isIn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
-        Text(collection.name).lineLimit(2).multilineTextAlignment(.leading)
-        Spacer(minLength: 0)
-        if collection.pinned {
-          Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary)
-        }
-        if isFull {
-          Text("Full").foregroundStyle(.secondary)
-        } else {
-          Text(collection.saves.count, format: .number).foregroundStyle(.secondary)
-        }
-      }
-      .padding(.vertical, 6).frame(minHeight: 46)
-      .contentShape(.rect)
-    }
-    .disabled(isFull)
-    .accessibilityLabel(collection.name)
-    .accessibilityValue(isFull ? "Full" : collection.pinned ? "Pinned" : "")
-    .accessibilityAddTraits(isIn ? .isSelected : [])
-    .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
-    .contextMenu {
-      Button(
-        collection.pinned ? "Unpin" : "Pin to top",
-        systemImage: collection.pinned ? "pin.slash" : "pin"
+    return HStack(spacing: 0) {
+      PickRow(
+        name: collection.name, count: collection.saves.count, isIn: isIn,
+        isFull: !isIn && collection.isFull
       ) {
+        library.perform(.collect(collection: collection.id, save: rkey, on: !isIn))
+      }
+      Button {
         withAnimation(reducesMotion ? nil : .default) {
           library.perform(
             .editCollection(id: collection.id, ["pinned": .bool(!collection.pinned)]))
         }
+      } label: {
+        Image(systemName: collection.pinned ? "pin.fill" : "pin").font(.subheadline)
+          .foregroundStyle(collection.pinned ? Color.accentColor : .secondary)
+          .frame(width: 44, height: 44).contentShape(.rect)
       }
+      .accessibilityLabel(collection.pinned ? "Unpin \(collection.name)" : "Pin \(collection.name)")
+      .padding(.trailing, -12)
     }
   }
 
@@ -111,26 +73,152 @@ struct CollectionPicker: View {
     if !library.library.hasRoomForCollections {
       Text("You have as many collections as Skyreader can hold.")
         .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
-    } else if !isThere, typed.utf16.count <= 100 {
-      Button {
-        if typed.isEmpty {
-          name = ""
-          isNaming = true
-        } else {
-          library.collect(rkey, inNew: typed)
-          sought = ""
-        }
-      } label: {
-        HStack(spacing: 12) {
-          Image(systemName: "plus.circle").font(.title3)
-          Text(typed.isEmpty ? "New collection" : "Create “\(typed)”").lineLimit(2)
-            .multilineTextAlignment(.leading)
-          Spacer(minLength: 0)
-        }
-        .foregroundStyle(Color.accentColor)
-        .padding(.vertical, 6).frame(minHeight: 46).contentShape(.rect)
+    } else if !typed.isEmpty, !isThere, typed.utf16.count <= 100 {
+      CreateRow("Create “\(typed)”", id: "new-collection") {
+        library.collect(rkey, inNew: typed)
+        sought = ""
       }
-      .accessibilityIdentifier("new-collection")
+    } else if typed.isEmpty, found.isEmpty {
+      Text("No collections yet. Type a name to make one.")
+        .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 12)
     }
+  }
+}
+
+/// A save's tags, among all those the reader has used.
+struct TagPicker<Title: View, List: View>: View {
+  let save: Save
+  let library: LibraryModel
+  let sides: Double
+  @ViewBuilder let title: Title
+  @ViewBuilder let list: (AnyView) -> List
+  @State private var sought = ""
+  /// Those it had when this was opened come first, and stay there when they're taken off.
+  @State private var first: [String] = []
+
+  private var typed: String { sought.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  var body: some View {
+    let found = library.library.tags(matching: sought)
+    let isThere = found.contains { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame }
+    let kept = first.map { name in found.first { $0.name == name } ?? Tag(name: name, count: 0) }
+    VStack(spacing: 0) {
+      title
+      FindField("Find or create a tag", text: $sought, id: "find-tag")
+        .textInputAutocapitalization(.never)
+        .padding(.horizontal, sides)
+      list(
+        AnyView(
+          LazyVStack(alignment: .leading, spacing: 0) {
+            if !save.hasRoomForTags {
+              Text("A save can’t have more tags than this.")
+                .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
+            } else if !isThere, Save.isTag(typed) {
+              CreateRow("Create “\(typed)”", id: "new-tag") {
+                library.perform(.tag(save: save.rkey, typed, on: true))
+                sought = ""
+              }
+            } else if typed.isEmpty, found.isEmpty, first.isEmpty {
+              Text("No tags yet. Type one to add it.")
+                .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 12)
+            }
+            if typed.isEmpty { ForEach(kept) { row($0) } }
+            ForEach(typed.isEmpty ? found.filter { !first.contains($0.name) } : found) { row($0) }
+          }
+          .padding(.horizontal, sides)))
+    }
+    .onAppear { first = save.tags }
+  }
+
+  private func row(_ tag: Tag) -> some View {
+    let isOn = save.tags.contains(tag.name)
+    return PickRow(name: tag.name, count: tag.count, isIn: isOn) {
+      library.perform(.tag(save: save.rkey, tag.name, on: !isOn))
+    }
+    .disabled(!isOn && !save.hasRoomForTags)
+  }
+}
+
+private struct FindField: View {
+  let prompt: LocalizedStringKey
+  @Binding var text: String
+  let id: String
+
+  init(_ prompt: LocalizedStringKey, text: Binding<String>, id: String) {
+    self.prompt = prompt
+    _text = text
+    self.id = id
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+      TextField(prompt, text: $text)
+        .submitLabel(.done)
+        .accessibilityIdentifier(id)
+      if !text.isEmpty {
+        Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
+          .labelStyle(.iconOnly).foregroundStyle(.secondary)
+      }
+    }
+    .padding(.horizontal, 14).frame(minHeight: 44)
+    .background(Color(.chip), in: .capsule)
+    .padding(.bottom, 4)
+  }
+}
+
+private struct CreateRow: View {
+  let title: String
+  let id: String
+  let create: () -> Void
+
+  init(_ title: String, id: String, create: @escaping () -> Void) {
+    self.title = title
+    self.id = id
+    self.create = create
+  }
+
+  var body: some View {
+    Button(action: create) {
+      HStack(spacing: 12) {
+        Image(systemName: "plus.circle").font(.title3)
+        Text(title).lineLimit(2).multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(Color.accentColor)
+      .padding(.vertical, 6).frame(minHeight: 46).contentShape(.rect)
+    }
+    .accessibilityIdentifier(id)
+  }
+}
+
+/// A collection or a tag, and whether it has the save.
+private struct PickRow: View {
+  let name: String
+  let count: Int
+  let isIn: Bool
+  var isFull = false
+  let toggle: () -> Void
+
+  var body: some View {
+    Button(action: toggle) {
+      HStack(spacing: 12) {
+        Image(systemName: isIn ? "checkmark.circle.fill" : "circle").font(.title3)
+          .foregroundStyle(isIn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+        Text(name).lineLimit(2).multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+        if isFull {
+          Text("Full").foregroundStyle(.secondary)
+        } else {
+          Text(count, format: .number).foregroundStyle(.secondary)
+        }
+      }
+      .padding(.vertical, 6).frame(minHeight: 46)
+      .contentShape(.rect)
+    }
+    .disabled(isFull)
+    .accessibilityLabel(name)
+    .accessibilityValue(isFull ? "Full" : "")
+    .accessibilityAddTraits(isIn ? .isSelected : [])
   }
 }
