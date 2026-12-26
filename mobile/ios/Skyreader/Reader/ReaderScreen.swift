@@ -45,13 +45,15 @@ struct ReaderScreen: View {
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
       .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { dismiss() } }
+      // Deleted elsewhere: there's nothing left to fold.
+      .onChange(of: reader.save == nil) { if reader.save == nil { reader.unfold() } }
       .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
-      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
+      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlightCount)
       .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
   }
 

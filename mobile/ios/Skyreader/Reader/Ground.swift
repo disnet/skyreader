@@ -173,7 +173,7 @@ struct Ground: View {
 
   private var actions: some View {
     HStack(alignment: .top, spacing: 4) {
-      let count = reader.highlights.count
+      let count = reader.highlightCount
       Button {
         fold(to: .highlights)
       } label: {

@@ -16,6 +16,8 @@ final class FoldedText {
   var picked: Set<String>?
   /// Just now, which can be undone.
   var removed: [JSONValue] = []
+  /// How many words each crease folds away: before each highlight, and after the last.
+  private(set) var folds: [Int] = []
   @ObservationIgnored private let send: (ReaderCommand) -> Void
   @ObservationIgnored private var opening: Kind?
   @ObservationIgnored private var landing: Task<Void, Never>?
@@ -35,13 +37,16 @@ final class FoldedText {
     }
   }
 
-  /// The highlights have changed.
-  func refresh() { if isOpen { send(.outline) } }
+  /// The highlights have changed, or the page was drawn again.
+  func refresh() { if isOpen || opening != nil { send(.outline) } }
 
   func take(_ outline: ReaderOutline) {
     self.outline = outline
+    folds = (outline.highlights.map(\.before) + [outline.after]).map(Self.words)
     guard let opening else { return }
     self.opening = nil
+    picked = nil
+    removed = []
     spread = 1
     isClosing = false
     withAnimation(.easeOut(duration: 0.2)) { kind = opening }
@@ -72,6 +77,20 @@ final class FoldedText {
       outline.headings[index].y = y
     }
     unfold()
+  }
+
+  private static func words(in lines: [String]) -> Int {
+    lines.reduce(0) { count, line in
+      // Chinese, Japanese and Thai have no spaces between words.
+      guard line.contains(/[\u{0E00}-\u{0EFF}\u{3040}-\u{30FF}\u{3400}-\u{9FFF}]/) else {
+        return count + line.split(separator: " ").count
+      }
+      var words = 0
+      line.enumerateSubstrings(
+        in: line.startIndex..., options: [.byWords, .substringNotRequired]
+      ) { _, _, _, _ in words += 1 }
+      return count + words
+    }
   }
 
   private func unfold() {
@@ -118,6 +137,7 @@ struct FoldedPage: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           Text(save.displayTitle).font(.system(.title2, design: .serif, weight: .bold))
+            .accessibilityAddTraits(.isHeader)
             .padding(.bottom, 10)
           kinds.padding(.bottom, 10)
           if folded.kind == .contents { contents } else { highlights }
@@ -142,10 +162,13 @@ struct FoldedPage: View {
         }
         folded.gather()
       }
+      .onChange(of: save.highlights.count) { reader.catchUp() }
       .onChange(of: keyboard) {
         guard keyboard > 0, let writing else { return }
         withAnimation {
-          scroll.scrollTo(FoldedItem.highlight(writing), anchor: UnitPoint(x: 0, y: 0.35))
+          // Just over the keyboard and its bar.
+          scroll.scrollTo(
+            writing, anchor: UnitPoint(x: 0, y: max(0.2, (height - keyboard - 24) / height)))
         }
       }
       .toolbar {
@@ -185,7 +208,7 @@ struct FoldedPage: View {
 
   private var highlightsTitle: String {
     if let picked = folded.picked { return "\(picked.count) selected" }
-    let count = reader.highlights.count
+    let count = reader.highlightCount
     return count == 0 ? "Highlights" : count == 1 ? "1 highlight" : "\(count) highlights"
   }
 
@@ -208,7 +231,8 @@ struct FoldedPage: View {
   // MARK: Highlights
 
   @ViewBuilder private var highlights: some View {
-    let all = Dictionary(reader.highlights.map { ($0.id, $0) }) { first, _ in first }
+    let kept = reader.highlights
+    let all = Dictionary(kept.map { ($0.id, $0) }) { first, _ in first }
     let found = folded.outline.highlights
     let open = Set(
       save.highlights.filter { $0["marginRkey"]?.string != nil }.compactMap { $0["id"]?.string })
@@ -216,14 +240,14 @@ struct FoldedPage: View {
       Text("Nothing marked yet. Press and hold the text to highlight it.")
         .foregroundStyle(.secondary).padding(.vertical, 20)
     }
-    ForEach(found) { place in
+    ForEach(Array(found.enumerated()), id: \.element.id) { index, place in
       if let highlight = all[place.id] {
-        crease(place.before, before: place.id)
+        crease(place.before, words: folded.folds[index], before: place.id)
         row(highlight, y: place.y, isPublic: open.contains(place.id))
       }
     }
-    if !all.isEmpty { crease(folded.outline.after, before: last) }
-    let lost = reader.highlights.filter { highlight in !found.contains { $0.id == highlight.id } }
+    if !all.isEmpty { crease(folded.outline.after, words: folded.folds.last ?? 0, before: last) }
+    let lost = kept.filter { highlight in !found.contains { $0.id == highlight.id } }
     if !lost.isEmpty {
       Text("No longer in the text").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         .padding(.top, 20)
@@ -231,7 +255,7 @@ struct FoldedPage: View {
     }
   }
 
-  @ViewBuilder private func crease(_ text: [String], before id: String) -> some View {
+  @ViewBuilder private func crease(_ text: [String], words: Int, before id: String) -> some View {
     if !text.isEmpty {
       let isOpen = opened.contains(id)
       Button {
@@ -241,7 +265,6 @@ struct FoldedPage: View {
       } label: {
         HStack(spacing: 10) {
           CreaseLines()
-          let words = text.reduce(0) { $0 + $1.split(separator: " ").count }
           Text(isOpen ? "Fold away" : words == 1 ? "1 word" : "\(words) words")
             .font(.footnote).foregroundStyle(.secondary).fixedSize()
           CreaseLines()
@@ -284,6 +307,9 @@ struct FoldedPage: View {
             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
+        // One that's no longer in the text has nowhere to go to.
+        .allowsHitTesting(folded.picked != nil || y != nil)
+        .accessibilityRemoveTraits(folded.picked == nil && y == nil ? .isButton : [])
         .accessibilityHint(
           folded.picked != nil || y == nil ? "" : "Goes to it in the text"
         )
@@ -293,6 +319,7 @@ struct FoldedPage: View {
           NoteField(highlight: highlight, writing: $writing) {
             reader.setNote($0, on: highlight.id)
           }
+          .id(highlight.id)
           .opacity(1 - folded.spread)
         } else if let note = highlight.note {
           Text(note).font(.callout).foregroundStyle(Color(.note)).padding(.vertical, 7)
@@ -385,6 +412,8 @@ private struct NoteField: View {
   let writing: FocusState<String?>.Binding
   let keep: (String) -> Void
   @State private var note = ""
+  /// As the library last had it. If it isn't what's here, the reader is changing it.
+  @State private var known = ""
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
@@ -394,13 +423,21 @@ private struct NoteField: View {
       .focused(writing, equals: highlight.id)
       .accessibilityLabel("Note")
       .accessibilityIdentifier("folded-note")
-      .onChange(of: highlight.note, initial: true) { note = highlight.note ?? "" }
+      .onChange(of: highlight.note, initial: true) {
+        if note == known { note = highlight.note ?? "" }
+        known = highlight.note ?? ""
+      }
       .onChange(of: writing.wrappedValue) { old, _ in if old == highlight.id { finish() } }
       .onChange(of: scenePhase) { if scenePhase != .active { finish() } }
       .onDisappear(perform: finish)
   }
 
-  private func finish() { keep(note.trimmingCharacters(in: .whitespacesAndNewlines)) }
+  private func finish() {
+    guard note != known else { return }
+    note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+    known = note
+    keep(note)
+  }
 }
 
 /// Under the folded page: the way back, and what to do with several highlights.
@@ -423,14 +460,20 @@ struct FoldedStrip: View {
         tool("Done", "checkmark.circle") { folded.picked = nil }
       } else if !folded.removed.isEmpty {
         let count = folded.removed.count
-        Text(count == 1 ? "Removed 1 highlight" : "Removed \(count) highlights")
-          .padding(.leading, 12)
+        let wasPublic = folded.removed.contains { $0["marginRkey"]?.string != nil }
+        Text(
+          wasPublic
+            ? "Removed, on Margin too"
+            : count == 1 ? "Removed 1 highlight" : "Removed \(count) highlights"
+        )
+        .padding(.leading, 12)
         Spacer(minLength: 0)
-        word("Undo") { reader.putBackRemoved() }.foregroundStyle(Color.accentColor)
+        word(wasPublic ? "Bring back, private" : "Undo") { reader.putBackRemoved() }
+          .foregroundStyle(Color.accentColor)
       } else {
         word("Back to the text") { reader.unfold() }
         Spacer(minLength: 0)
-        if folded.kind == .highlights, !reader.highlights.isEmpty {
+        if folded.kind == .highlights, reader.highlightCount > 0 {
           word(hasCopied ? "Copied" : "Copy all") { copy(nil) }
           word("Select") { folded.picked = [] }
         }
@@ -441,9 +484,12 @@ struct FoldedStrip: View {
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .sensoryFeedback(.success, trigger: hasCopied) { $1 }
     .sensoryFeedback(.selection, trigger: folded.picked)
+    .allowsHitTesting(!folded.isClosing)
     .task(id: folded.removed) {
       guard !folded.removed.isEmpty else { return }
-      try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 5))
+      AccessibilityNotification.Announcement("Removed").post()
+      let isSlow = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+      try? await Task.sleep(for: .seconds(isSlow ? 20 : 5))
       if !Task.isCancelled { folded.removed = [] }
     }
     .task(id: hasCopied) {

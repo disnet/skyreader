@@ -196,7 +196,7 @@ struct ReaderStage<Page: View>: View {
       .accessibilityLabel("Collections and more")
       .accessibilityValue(filedIn(save))
       .accessibilityHint("Steps back from the page")
-      let count = reader.highlights.count
+      let count = reader.highlightCount
       if count > 0 {
         Button {
           reader.fold(to: .highlights)
@@ -514,7 +514,7 @@ private struct Surroundings: View {
       Text(save.displayTitle).font(.headline).accessibilityAddTraits(.isHeader)
       HStack(spacing: 0) {
         TimeLeft(reader: reader, save: save)
-        let count = reader.highlights.count
+        let count = reader.highlightCount
         if count > 0 {
           if save.minutes != nil || reader.progress > 0.999 { Text(verbatim: " · ") }
           Text(count == 1 ? "1 highlight" : "\(count) highlights")

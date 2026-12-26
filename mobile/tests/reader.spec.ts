@@ -111,6 +111,34 @@ for (const [name, settings] of [
       expect((await app.next('shown')).headings[0]).toBeGreaterThan(-1);
     });
 
+    test('folds away only what no highlight has', async () => {
+      const quote = (exact: string) => ({
+        id: exact,
+        createdAt: 1,
+        selector: { type: 'TextQuoteSelector' as const, exact },
+      });
+      const html =
+        '<p>one two three four five six seven</p><ol><li>First</li><li>Second thing.</li><li>Third</li></ol>';
+      for (const order of [
+        ['three four five six', 'two three four'],
+        ['two three four', 'three four five six'],
+      ]) {
+        app.clear();
+        const highlights = [...order, 'Second thing'].map(quote);
+        await app.open(html, settings, { highlights, title: 'Title' });
+        await app.send({ type: 'outline' });
+        const outline = await app.next('outline');
+        expect(outline.highlights.map((h) => h.id)).toEqual([
+          'two three four',
+          'three four five six',
+          'Second thing',
+        ]);
+        expect(outline.highlights[1].before).toEqual([]);
+        expect(outline.highlights[2].before[0]).toBe('seven');
+        expect(outline.after, 'nor what’s left of its own list item').toEqual(['3. Third']);
+      }
+    });
+
     test('a tap on the text says so, unless it was for something', async ({ page }) => {
       await app.open(WALKING, settings);
       const made = await app.highlight('absolute Freedom and Wildness');
