@@ -140,6 +140,7 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       let rkey = body["rkey"]!.string!
       let isNew = library.saves[rkey] == nil
       library.saves[rkey] = .sample(rkey, title: body["title"]?.string ?? "")
+      library.saves[rkey]!.url = body["url"]!.string!
       log.append(rkey)
       return Data(#"{"updated":\#(!isNew)}"#.utf8)
     default: throw URLError(.badURL)

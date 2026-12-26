@@ -43,7 +43,12 @@ final class Session {
         let sample = SampleServer()
         let client = SkyreaderClient(baseURL: Server.local.url, transport: sample)
         if let store = try? LibraryStore(path: nil) {
-          open(client, store, did: "did:plc:sample", handle: "sample.skyreader.app", web: sample)
+          let outbox = Outbox(
+            folder: URL.temporaryDirectory.appending(path: "Sample", directoryHint: .isDirectory))
+          outbox.clear()
+          open(
+            client, store, did: "did:plc:sample", handle: "sample.skyreader.app", outbox: outbox,
+            web: sample)
         }
         return
       }

@@ -100,8 +100,8 @@ final class LibraryUITests: XCTestCase {
     XCTAssertTrue(app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: 60))
     app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45))
       .press(forDuration: 1)
-    XCTAssertTrue(app.buttons["bar.highlight"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["bar.grow"].isHittable)
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["highlight.remove"].isHittable)
     snapshot("selecting-large-dark")
   }
 }

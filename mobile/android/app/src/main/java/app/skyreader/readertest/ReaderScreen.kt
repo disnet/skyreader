@@ -79,7 +79,6 @@ fun ReaderScreen(reader: ReaderController, back: () -> Unit) {
             Box(Modifier.height(56.dp).fillMaxWidth().padding(horizontal = 12.dp), Alignment.Center) {
                 val highlight = reader.tappedHighlight
                 when {
-                    reader.isSelecting -> SelectionBar(reader)
                     highlight != null -> HighlightBar(reader, highlight)
                     else -> ProgressBar(reader)
                 }
@@ -100,26 +99,16 @@ fun ReaderScreen(reader: ReaderController, back: () -> Unit) {
 }
 
 @Composable
-private fun SelectionBar(reader: ReaderController) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        TextButton({ reader.send(ReaderCommand.highlightSelection(false)) }, Modifier.testTag("bar.highlight")) {
-            Text("Highlight")
-        }
-        TextButton({ reader.send(ReaderCommand.highlightSelection(true)) }, Modifier.testTag("bar.note")) {
-            Text("Note")
-        }
-        TextButton({ reader.send(ReaderCommand.growSelection("sentence")) }) { Text("Sentence") }
-        TextButton({ reader.send(ReaderCommand.growSelection("paragraph")) }) { Text("Paragraph") }
-    }
-}
-
-@Composable
 private fun HighlightBar(reader: ReaderController, highlight: ReaderHighlight) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton({ reader.editing = highlight }, Modifier.weight(1f, fill = false).testTag("bar.editNote")) {
             Text(highlight.note ?: "Add a note", maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.weight(0.01f))
+        reader.nextSize?.let { size ->
+            val name = mapOf("sentence" to "Sentence", "paragraph" to "Paragraph")[size] ?: "Shrink"
+            TextButton({ reader.send(ReaderCommand.growHighlight()) }, Modifier.testTag("bar.grow")) { Text(name) }
+        }
         TextButton({ reader.remove(highlight.id) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
     }
 }

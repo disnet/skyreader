@@ -6,27 +6,31 @@ import {
   NOTE_MARKER_SVG,
   unmark,
 } from '../../shared/reader/highlightMarks';
-import { createSelectionSteps } from '../../shared/reader/selectionSteps';
-import { BLOCK_SELECTORS, type SelectionUnit } from '../../shared/reader/selectionUnits';
+import {
+  BLOCK_SELECTORS,
+  expandRange,
+  type SelectionUnit,
+} from '../../shared/reader/selectionUnits';
 import {
   articleText,
   createSelector,
   createSelectorForElement,
   exceedsSelectorLimit,
+  findTextInDOM,
   passageText,
   type TextQuoteSelector,
 } from '../../shared/reader/textSelector';
 import { createHandles } from './handles';
 import type { ReaderEvent, ReaderHighlight } from './messages';
+import { createPress } from './press';
 
 export const TAP_SLOP_PX = 10;
 export const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 // iOS replays a double tap as clicks, even once it's been handled.
 const EMULATED_MOUSE_MS = 700;
-// Pressing one of the app's own buttons can let go of the selection on its way to
-// running. For this long after, the selection still counts as there.
-const LETTING_GO_MS = 400;
+// The last is the first again: back to what was chosen.
+const SIZES: SelectionUnit[] = ['word', 'sentence', 'paragraph'];
 
 interface Drawn {
   highlight: ReaderHighlight;
@@ -37,18 +41,33 @@ interface Drawn {
 interface HighlightsParams {
   viewport: HTMLElement;
   content: HTMLElement;
+  /** The page being read, or null when the text scrolls. */
+  page: () => DOMRect | null;
+  turn: (direction: 1 | -1) => boolean;
   send: (event: ReaderEvent) => void;
 }
 
-export function createHighlights({ viewport, content, send }: HighlightsParams) {
+export function createHighlights({ viewport, content, page, turn, send }: HighlightsParams) {
   const drawn = new Map<string, Drawn>();
   let selectedId: string | null = null;
+  // The highlight just made, until it's let go of: what the finger chose, and what it has
+  // been taken to since.
+  let made: { chosen: TextQuoteSelector; size: SelectionUnit } | null = null;
+  let grow: SelectionUnit | null = null;
 
   const handles = createHandles({
     viewport,
     content,
     marks: () => (selectedId ? (drawn.get(selectedId)?.marks ?? []) : []),
-    onAdjust: adjust,
+    onAdjust: (range) => {
+      adjust(range);
+      // The passage is the reader's own now, and grows from there.
+      if (made && selectedId)
+        made = { chosen: drawn.get(selectedId)!.highlight.selector, size: 'word' };
+      shown();
+    },
+    onLeave: () => select(null),
+    onPlace: (box) => send({ type: 'highlightAt', box, grow }),
   });
 
   // --- Drawing ---
@@ -89,8 +108,8 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
   }
 
   function setAll(highlights: ReaderHighlight[]) {
-    handles.hide();
-    selectedId = null;
+    press.cancel();
+    select(null);
     drawn.clear();
     markAll(highlights, content, keep);
   }
@@ -104,14 +123,44 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     return same ? { selector } : { selector, passage };
   }
 
-  function make(range: Range, note: boolean) {
+  function make(range: Range) {
     const highlight: ReaderHighlight = {
       id: newHighlightId(),
       ...quote(createSelector(range, content), range),
       createdAt: Date.now(),
     };
     drawFresh(highlight, range);
-    send({ type: 'highlightSaved', highlight, note });
+    send({ type: 'highlightSaved', highlight });
+    select(highlight.id, { chosen: highlight.selector, size: 'word' });
+  }
+
+  /** What the highlight just made becomes at its next size, or null when all are the same. */
+  function nextSize(): { size: SelectionUnit; range: Range } | null {
+    const entry = selectedId ? drawn.get(selectedId) : undefined;
+    const chosen = entry && made && findTextInDOM(made.chosen, content);
+    if (!entry || !made || !chosen) return null;
+    const at = SIZES.indexOf(made.size);
+    for (const size of [...SIZES.slice(at + 1), ...SIZES.slice(0, at)]) {
+      const range = size === 'word' ? chosen : expandRange(chosen, size, content);
+      const text = range?.toString();
+      if (!range || !text || exceedsSelectorLimit(text)) continue;
+      if (text !== entry.highlight.selector.exact) return { size, range };
+    }
+    return null;
+  }
+
+  function growHighlight() {
+    const next = nextSize();
+    if (!next) return;
+    adjust(next.range);
+    made!.size = next.size;
+    shown();
+  }
+
+  /** The tapped highlight is on the page as it now is. */
+  function shown() {
+    grow = nextSize()?.size ?? null;
+    handles.show();
   }
 
   function adjust(range: Range) {
@@ -125,7 +174,7 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     };
     erase(highlight.id);
     markAll([highlight], content, keep);
-    send({ type: 'highlightSaved', highlight, note: false });
+    send({ type: 'highlightSaved', highlight });
   }
 
   function setNote(id: string, note: string) {
@@ -141,12 +190,13 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     erase(id);
   }
 
-  function select(id: string | null) {
+  function select(id: string | null, fresh: typeof made = null) {
     if (selectedId === id) return;
     selectedId = id;
-    if (id) handles.show();
-    else handles.hide();
+    made = fresh;
     send({ type: 'highlightTapped', id });
+    if (id) shown();
+    else handles.hide();
   }
 
   /** Double tap: the whole paragraph, on or off. */
@@ -183,77 +233,36 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
       createdAt: Date.now(),
     };
     drawFresh(highlight, range);
-    send({ type: 'highlightSaved', highlight, note: false });
+    send({ type: 'highlightSaved', highlight });
     return true;
   }
 
-  // --- The live selection ---
-
-  let selected: Range | null = null;
-  let lettingGo: ReturnType<typeof setTimeout> | undefined;
-  let unit: SelectionUnit = 'word';
-  const steps = createSelectionSteps((next) => {
-    if (next === unit) return;
-    unit = next;
-    if (selected) sendSelection(true);
+  const press = createPress({
+    viewport,
+    content,
+    page,
+    turn,
+    onHold: (target) => {
+      // Held on a highlight, it's that one the reader means.
+      const mark = target.closest<HTMLElement>('mark.highlight');
+      select(mark?.dataset.highlightId ?? null);
+      if (mark) return false;
+      send({ type: 'selecting', active: true });
+      return true;
+    },
+    onChosen: (range) => {
+      send({ type: 'selecting', active: false });
+      if (!range) return;
+      if (exceedsSelectorLimit(range.toString())) send({ type: 'selectionTooLong' });
+      else make(range);
+    },
   });
-
-  const sendSelection = (active: boolean) => send({ type: 'selection', active, unit });
-
-  function liveRange(): Range | null {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
-    const range = selection.getRangeAt(0);
-    if (!content.contains(range.commonAncestorContainer)) return null;
-    return range.toString().trim() ? range : null;
-  }
-
-  function letGo() {
-    clearTimeout(lettingGo);
-    lettingGo = undefined;
-    if (!selected) return;
-    selected = null;
-    steps.clear();
-    unit = 'word';
-    sendSelection(false);
-  }
-
-  document.addEventListener('selectionchange', () => {
-    const range = liveRange();
-    if (!range) {
-      if (selected) lettingGo ??= setTimeout(letGo, LETTING_GO_MS);
-      return;
-    }
-    clearTimeout(lettingGo);
-    lettingGo = undefined;
-    steps.follow(range);
-    const starting = !selected;
-    selected = range.cloneRange();
-    if (!starting) return;
-    select(null);
-    sendSelection(true);
-  });
-
-  function highlightSelection(note: boolean) {
-    const range = selected;
-    if (!range) return;
-    window.getSelection()?.removeAllRanges();
-    letGo();
-    if (exceedsSelectorLimit(range.toString())) send({ type: 'selectionTooLong' });
-    else make(range, note);
-  }
-
-  function growSelection(unit: SelectionUnit) {
-    if (steps.grow(unit, content) === 'too-long') send({ type: 'selectionTooLong' });
-  }
 
   // --- Taps ---
 
   let startX = 0;
   let startY = 0;
   let moved = false;
-  // There was a selection, which this touch may be letting go of.
-  let touchedSelection = false;
   let tapAt = -Infinity;
   let tapX = 0;
   let tapY = 0;
@@ -289,7 +298,6 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
       if (toggleParagraph(e.target as Element)) {
         e.preventDefault();
         doubleTappedAt = e.timeStamp;
-        window.getSelection()?.removeAllRanges();
       }
       return;
     }
@@ -298,24 +306,16 @@ export function createHighlights({ viewport, content, send }: HighlightsParams) 
     tapY = clientY;
   });
 
-  // Anywhere, for a tap can be in the margins too.
-  document.addEventListener('touchstart', () => (touchedSelection = !!selected), {
-    passive: true,
-    capture: true,
-  });
-
   /** A tap on the page. True if it was for a highlight, or let go of something. */
   function tap(e: MouseEvent): boolean {
     if (e.timeStamp - doubleTappedAt < EMULATED_MOUSE_MS) return true;
     const el = (e.target as Element).closest<HTMLElement>('mark.highlight, .note-marker');
     // A link inside a highlight is still a link.
     if ((e.target as Element).closest('a') && !el?.matches('.note-marker')) return false;
-    const lettingGo = !!selectedId || touchedSelection;
+    const lettingGo = !!selectedId;
     select(el?.dataset.highlightId ?? null);
     return !!el || lettingGo;
   }
 
-  const isSelecting = () => !!selected;
-
-  return { isSelecting, setAll, setNote, remove, select, highlightSelection, growSelection, tap };
+  return { isPressing: press.isPressing, setAll, setNote, remove, select, growHighlight, tap };
 }

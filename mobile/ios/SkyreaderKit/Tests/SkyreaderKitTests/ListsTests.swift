@@ -23,6 +23,19 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(library.shelfCollections.map(\.id), ["c", "a", "b"])
   }
 
+  func testCollectionsAreFoundByTheWordsInTheirNames() {
+    var library = Library()
+    for (position, name) in ["Trees", "Café notes", "Notes on trees"].enumerated() {
+      library.collections[name] = ShelfCollection(
+        id: name, name: name, position: Double(position), pinned: position == 2, saves: [])
+    }
+    XCTAssertEqual(
+      library.shelfCollections(matching: "tree").map(\.id), ["Notes on trees", "Trees"])
+    XCTAssertEqual(library.shelfCollections(matching: " NOTES cafe").map(\.id), ["Café notes"])
+    XCTAssertEqual(library.shelfCollections(matching: " ").count, 3)
+    XCTAssertEqual(library.shelfCollections(matching: "seeds"), [])
+  }
+
   func testTheFirstOfEachSite() {
     let saves = ["x", "x", "y", nil, nil, "z", "w"].enumerated().map { place, domain in
       var save = Save.sample("\(place)")

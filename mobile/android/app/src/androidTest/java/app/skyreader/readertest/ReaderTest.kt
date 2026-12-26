@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.os.SystemClock
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -23,8 +22,7 @@ import org.junit.rules.TestName
 import org.junit.runner.RunWith
 
 /**
- * The parts only the app can get wrong: real touches, the system's selection menu, and
- * the swipe that goes back. The page itself is tested in mobile/tests.
+ * The parts only the app can get wrong: real touches, and the swipe that goes back. The page itself is tested in mobile/tests.
  */
 @RunWith(AndroidJUnit4::class)
 class ReaderTest {
@@ -50,8 +48,16 @@ class ReaderTest {
         device.takeScreenshot(File(folder, "${name.methodName}-$label.png"))
     }
 
-    private fun find(text: String): UiObject2 =
-        device.wait(Until.findObject(By.text(text)), 10_000).also { assertNotNull("\"$text\"", it) }
+    private fun find(text: String): UiObject2 {
+        val until = SystemClock.uptimeMillis() + 10_000
+        while (true) {
+            // A button whose words change in place can be remembered as it was.
+            InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            device.findObject(By.text(text))?.let { return it }
+            assertTrue("\"$text\"", SystemClock.uptimeMillis() < until)
+            SystemClock.sleep(200)
+        }
+    }
 
     private fun part(tag: String): UiObject2 =
         device.wait(Until.findObject(By.res(tag)), 10_000).also { assertNotNull("#$tag", it) }
@@ -104,26 +110,16 @@ class ReaderTest {
     private fun longPress(point: Point) = device.swipe(point.x, point.y, point.x, point.y, 200)
 
     @Test
-    fun highlightFromTheMenuAndWriteANote() {
+    fun highlightAndWriteANote() {
         open("Walking")
+        // It's a highlight as soon as the finger lifts.
         longPress(at(0.4, 0.45))
-        part("bar.highlight")
-        // Two say "Note": the bar's, and the one in the selection menu above it. The web view
-        // asks the system what kind of text it is before showing the menu. It's usually up in
-        // under a second, but on a busy runner it has taken more than ten.
-        val bar = part("bar.note").visibleBounds
-        val asked = SystemClock.uptimeMillis()
-        val until = asked + 60_000
-        var inMenu: UiObject2? = null
-        while (inMenu == null && SystemClock.uptimeMillis() < until) {
-            inMenu = device.findObjects(By.text("Note"))
-                .find { !bar.contains(it.visibleCenter.x, it.visibleCenter.y) }
-            if (inMenu == null) SystemClock.sleep(200)
-        }
-        Log.i("ReaderTest", "The selection menu took ${SystemClock.uptimeMillis() - asked} ms")
-        assertNotNull("Note is in the selection menu", inMenu)
-        snapshot("selecting")
-        inMenu!!.click()
+        part("bar.editNote")
+        snapshot("chosen")
+        find("Sentence").click()
+        find("Paragraph")
+        snapshot("sentence")
+        part("bar.editNote").click()
 
         part("note").text = "A thought"
         // It can be a while coming, and the sheet is still until it does.
@@ -131,24 +127,14 @@ class ReaderTest {
         val save = findAtRest("Save")
         snapshot("note")
         save.click()
+        find("A thought")
+        // A tap in the margin lets go of it, and one on the passage takes it up again.
+        at(0.01, 0.45).let { device.click(it.x, it.y) }
         waitForPage(1)
+        at(0.4, 0.45).let { device.click(it.x, it.y) }
+        find("A thought")
         find("Back").click()
         find("A long article · 1 highlight")
-    }
-
-    @Test
-    fun highlightFromTheBar() {
-        open("Walking")
-        longPress(at(0.4, 0.45))
-        part("bar.highlight")
-        find("Sentence").click()
-        device.waitForIdle()
-        snapshot("sentence")
-        part("bar.highlight").click()
-        waitForPage(1)
-        // The passage under the finger is a highlight now.
-        at(0.4, 0.45).let { device.click(it.x, it.y) }
-        part("bar.editNote")
     }
 
     @Test

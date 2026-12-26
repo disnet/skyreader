@@ -9,11 +9,18 @@ public struct SharedPage: Codable, Equatable, Sendable {
   /// As the browser spells it. A `URL` can spell it another way, and then it's another page.
   public var url: String
   public var article: Article
+  /// The save whose text has the link to it, if that's where it's from.
+  public var from: Source?
   /// Since when the share sheet has been sending it, so the app doesn't as well.
   public var sending: Date?
 
   /// A sheet that was closed, or that iOS ended, never says it's done.
   var isBeingSent: Bool { sending.map { abs($0.timeIntervalSinceNow) < 60 } ?? false }
+
+  public struct Source: Codable, Equatable, Sendable {
+    public var url: String
+    public var title: String
+  }
 
   /// What was read in the page, or by the server. As both POST /api/extract answers it and
   /// share/page.js gives it.
@@ -62,7 +69,7 @@ public struct SharedPage: Codable, Equatable, Sendable {
   /// A Bluesky thread is more than its page shows, and the server reads all of it.
   var isPost: Bool { url.contains(/^https:\/\/(www\.)?bsky\.app\/profile\/[^\/]+\/post\//) }
 
-  private static func newRkey() -> String {
+  static func newRkey() -> String {
     let alphabet = Array("234567abcdefghijklmnopqrstuvwxyz")
     let microseconds = UInt64(Date().timeIntervalSince1970 * 1_000_000)
     // A TID, as frontend/src/lib/utils/tid.ts makes them.
@@ -139,6 +146,7 @@ extension SkyreaderClient {
       var title, author, description, content, domain, image, publishedAt: String?
       var wordCount: Int?
       var doi, contentType, finalUrl, captureMethod: String?
+      var savedFromUrl, savedFromTitle: String?
     }
     let body = Body(
       url: page.url, rkey: page.rkey,
@@ -149,7 +157,8 @@ extension SkyreaderClient {
       content: isReadable ? article.content : nil, domain: article.domain, image: article.image,
       publishedAt: article.published, wordCount: isReadable ? article.wordCount : nil,
       doi: article.doi, contentType: article.contentType, finalUrl: article.finalUrl,
-      captureMethod: isReadable ? (isFromPage ? "live-dom" : "server") : nil)
+      captureMethod: isReadable ? (isFromPage ? "live-dom" : "server") : nil,
+      savedFromUrl: page.from?.url, savedFromTitle: page.from?.title)
     struct Answer: Decodable { var updated: Bool? }
     do {
       let answer: Answer = try await post("/api/saved", body)

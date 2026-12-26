@@ -59,7 +59,7 @@
         with a Freedom and Culture merely civil, to regard man as an inhabitant, or a part and \
         parcel of Nature, rather than a member of society.</p>
         <p>I have met with but one or two persons in the course of my life who understood the art \
-        of Walking, that is, of taking walks, who had a genius, so to speak, for sauntering.</p>
+        of Walking, that is, of <a href="https://example.net/walks">taking walks</a>, who had a genius, so to speak, for sauntering.</p>
 
         """, count: 40)
     private static let bark = """

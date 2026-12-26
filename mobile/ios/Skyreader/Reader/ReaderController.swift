@@ -15,31 +15,50 @@ final class ReaderController: NSObject {
     didSet {
       guard settings != oldValue else { return }
       settings.save()
-      send(.settings(settings))
+      sendSettings()
+    }
+  }
+  /// How much of the top of the page is under the clock and the camera, once it's laid out.
+  var top: Double? {
+    didSet {
+      if oldValue == nil { open() } else if top != oldValue { sendSettings() }
     }
   }
 
+  /// How far through, whenever the page comes to rest.
   private(set) var fraction = 0.0
+  /// The same for the line that shows it, which keeps up with the finger.
+  private(set) var progress = 0.0
+  private var isAtEnd = false
   private(set) var page: Int?
   private(set) var pages: Int?
   private(set) var isSelecting = false
-  /// What the selection was last grown to, unless it has been moved since.
-  private(set) var selectedUnit = SelectionUnit.word
   /// The page has drawn the text. Starting it can take a moment.
   private(set) var isDrawn = false
   private(set) var tappedID: String?
-  /// A tap on the text asks for what's around it, and another puts it away.
-  var showsControls = false
+  /// Where the tapped highlight is on the page, while it's still.
+  private(set) var highlightBox: ReaderBox?
+  /// What a highlight just made can become.
+  private(set) var nextSize: SelectionUnit?
+  /// A tap on the text asks for what's around it, and another puts it away. So does
+  /// scrolling back up a little, and on down.
+  private(set) var showsControls = false
+  /// What to do with the save. With the rest, and at the end of the text.
+  private(set) var showsActions = false
   /// Where the reading before this one stopped, until the reader moves.
   private(set) var earlierPlace: Place?
   /// The highlight whose note is being written.
   var editing: ReaderHighlight?
   var isSelectionTooLong = false
-  /// A page a link in the text goes to.
-  var link: WebPage?
+  /// A link in the text, tapped.
+  var tappedLink: TappedLink?
+  /// A page on the web, over the text.
+  var webPage: WebPage?
 
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
+  @ObservationIgnored private var scrolling: NSKeyValueObservation?
+  @ObservationIgnored private var turns = ScrollTurns()
   @ObservationIgnored private var html = ""
   @ObservationIgnored private var isPageReady = false
   @ObservationIgnored private var place: Place?
@@ -103,15 +122,28 @@ final class ReaderController: NSObject {
   func redraw() { open() }
 
   private func open() {
-    guard isPageReady, text == .ready, let save else { return }
+    guard isPageReady, text == .ready, let save, let top else { return }
     openedAt = nil
+    letGo()
     send(
       .open(
         ReaderArticle(
           html: html, url: save.kind == .book ? "" : save.url,
           pictures: "\(PictureHandler.scheme)://save/\(rkey)", title: save.displayTitle,
           byline: save.byline, highlights: highlights, place: place),
-        settings: settings))
+        settings: settings, top: top))
+  }
+
+  /// The page has nothing tapped or being chosen any more.
+  private func letGo() {
+    isSelecting = false
+    tappedID = nil
+    highlightBox = nil
+    nextSize = nil
+  }
+
+  private func sendSettings() {
+    if let top { send(.settings(settings, top: top)) }
   }
 
   func goToEarlierPlace() {
@@ -136,6 +168,8 @@ final class ReaderController: NSObject {
   private func makeWebView() -> WKWebView {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
+    // The page has its own way of choosing a passage, without handles or a menu.
+    configuration.preferences.isTextInteractionEnabled = false
     configuration.userContentController.add(MessageRelay(to: self), name: "reader")
     configuration.setURLSchemeHandler(
       PictureHandler(rkey: rkey, library: library), forURLScheme: PictureHandler.scheme)
@@ -145,6 +179,9 @@ final class ReaderController: NSObject {
     webView.isOpaque = false
     webView.backgroundColor = .clear
     webView.scrollView.contentInsetAdjustmentBehavior = .never
+    scrolling = webView.scrollView.observe(\.contentOffset) { [weak self] view, _ in
+      MainActor.assumeIsolated { self?.scrolled(view) }
+    }
     #if DEBUG
       webView.isInspectable = true
     #endif
@@ -168,6 +205,46 @@ final class ReaderController: NSObject {
       "skyreaderReceive(JSON.parse(command))",
       arguments: ["command": String(decoding: json, as: UTF8.self)],
       in: nil, in: .page)
+  }
+
+  // MARK: Scrolling
+
+  /// How much there is to scroll through. None in pages, or when it all fits.
+  private var room: Double {
+    guard settings.layout == .scroll else { return 0 }
+    return webView.scrollView.contentSize.height - webView.scrollView.bounds.height
+  }
+
+  private func scrolled(_ view: UIScrollView) {
+    guard isDrawn else { return }
+    let room = room
+    guard room > 1 else { return }
+    let y = settle(in: room)
+    guard view.isDragging || view.isDecelerating, !isSelecting, tappedID == nil else {
+      return turns.rest(at: y)
+    }
+    guard let way = turns.move(to: y), way == .up || !isAtEnd else { return }
+    let shows = way == .up
+    if showsControls != shows { showsControls = shows }
+    if showsActions != shows { showsActions = shows }
+  }
+
+  /// Takes in where the scrolling is, and answers it, without the bounce past either end.
+  @discardableResult private func settle(in room: Double) -> Double {
+    let y = min(max(Double(webView.scrollView.contentOffset.y), 0), room)
+    progress = y / room
+    let isAtEnd = y >= room - 1
+    if isAtEnd != self.isAtEnd {
+      self.isAtEnd = isAtEnd
+      // They stay through the first of the way back up, which would bring them again.
+      if isAtEnd { showsActions = true }
+    }
+    return y
+  }
+
+  func putControlsAway() {
+    showsControls = false
+    showsActions = false
   }
 
   // MARK: Highlights
@@ -208,30 +285,50 @@ final class ReaderController: NSObject {
       open()
     case .opened:
       isDrawn = true
-    case .place(let place, let fraction, let page, let pages):
+    case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
+      let room = room
+      if room > 1 {
+        // The page says it a moment after scrolling, when it could have gone on.
+        turns.rest(at: settle(in: room))
+      } else {
+        progress = fraction
+        if atEnd != isAtEnd {
+          isAtEnd = atEnd
+          showsActions = atEnd || showsControls
+        }
+      }
       self.page = page
       self.pages = pages
       moved(to: place)
-    case .selection(let active, let unit):
-      isSelecting = active
-      selectedUnit = unit
-    case .highlightSaved(let highlight, let note):
-      keep(highlight)
-      if note { editing = highlight }
+    case .selecting(let active): isSelecting = active
+    case .highlightSaved(let highlight): keep(highlight)
     case .highlightRemoved(let id):
       library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     case .highlightTapped(let id):
+      letGo()
       tappedID = id
+      // Its own controls take the place of the rest.
+      if id != nil {
+        showsControls = false
+        showsActions = isAtEnd
+      }
+    case .highlightAt(let box, let grow):
+      highlightBox = box
+      nextSize = grow
     case .touched(let drag):
+      // Which way the scrolling goes says it instead.
+      if drag, settings.layout == .scroll { return }
       showsControls = !drag && !showsControls
+      showsActions = showsControls || (drag && isAtEnd)
     case .selectionTooLong:
       isSelectionTooLong = true
-    case .linkTapped(let url):
-      if url.scheme == "mailto" {
-        UIApplication.shared.open(url)
+    case .linkTapped(let url, let text, let box):
+      guard let link = URL.ofLink(url) else { return }
+      if link.scheme == "mailto" {
+        UIApplication.shared.open(link)
       } else {
-        link = WebPage(url: url)
+        tappedLink = TappedLink(address: url, url: link, text: text, box: box.rect)
       }
     }
   }
@@ -308,8 +405,7 @@ extension ReaderController: WKNavigationDelegate {
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     isPageReady = false
     isDrawn = false
-    isSelecting = false
-    tappedID = nil
+    letGo()
     webView.loadHTMLString(Self.readerPage, baseURL: nil)
   }
 }

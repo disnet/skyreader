@@ -5,6 +5,7 @@ import WebKit
 
 struct ReaderScreen: View {
   let library: LibraryModel
+  let openSave: (String) -> Void
   @State private var reader: ReaderController
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
@@ -13,9 +14,14 @@ struct ReaderScreen: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   /// The text is taking long enough to come to say so.
   @State private var isSlow = false
+  @State private var panelSize = ReaderPanel.Size.bar
+  @State private var layout = PageLayout()
+  /// What a link's menu leaves to be done once it has gone.
+  @State private var afterMenu: (() -> Void)?
 
-  init(rkey: String, library: LibraryModel) {
+  init(rkey: String, library: LibraryModel, openSave: @escaping (String) -> Void) {
     self.library = library
+    self.openSave = openSave
     _reader = State(initialValue: ReaderController(rkey: rkey, library: library))
   }
 
@@ -27,7 +33,9 @@ struct ReaderScreen: View {
       .toolbar { toolbar }
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsControls)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: showsPanel)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: blursTop)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
       .task { await reader.load() }
       .task {
         try? await Task.sleep(for: .seconds(0.6))
@@ -39,9 +47,10 @@ struct ReaderScreen: View {
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
-      .sheet(item: $reader.link) { SafariView(url: $0.url).ignoresSafeArea() }
+      .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
+      .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
   }
 
   /// For a reader who can't tap the text to ask.
@@ -49,20 +58,42 @@ struct ReaderScreen: View {
 
   private var showsControls: Bool { reader.showsControls || alwaysShowsControls }
 
+  /// Not over a highlight's own controls.
+  private var showsPanel: Bool {
+    (reader.showsActions || alwaysShowsControls || panelSize != .bar) && !reader.isSelecting
+      && reader.tappedID == nil && reader.save != nil
+  }
+
+  /// If the bar's always there, the text is below it.
+  private var blursTop: Bool { reader.showsControls && !alwaysShowsControls }
+
   @ViewBuilder private var content: some View {
     switch reader.text {
     case .loading: ProgressView().opacity(isSlow ? 1 : 0)
     case .ready:
-      // The page has the whole screen and is laid out once: the bars come and go over it.
-      ReaderPage(
-        webView: reader.webView, isPaged: reader.settings.layout == .pages,
-        isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
-      ) {
-        // The strip has one height, so its words have a largest size.
-        bar.padding(.horizontal, 16).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      ZStack {
+        page
+        // The panel has it along its own edge.
+        if !showsPanel {
+          VStack {
+            Spacer()
+            ProgressLine(reader: reader, track: Across()).frame(height: 3)
+          }
+          .padding(.horizontal, layout.origin.x + 20).padding(.bottom, layout.bottom - 6)
+          .ignoresSafeArea()
+          .allowsHitTesting(false)
+          .transition(.opacity)
+        }
+        if showsPanel, panelSize != .bar {
+          Color.black.opacity(0.12).contentShape(.rect)
+            .onTapGesture { closePanel() }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .transition(.opacity)
+        }
+        // Clear of the keyboard, and of nothing else.
+        GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
       }
-      .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
-      .ignoresSafeArea()
     case .none:
       ContentUnavailableView {
         Label("No text here", systemImage: "doc.text")
@@ -82,24 +113,40 @@ struct ReaderScreen: View {
     }
   }
 
+  /// The page has the whole screen and is laid out once: the bars come and go over it.
+  private var page: some View {
+    ReaderPage(
+      webView: reader.webView, isPaged: reader.settings.layout == .pages,
+      isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
+    ) {
+      layout = $0
+      reader.top = $0.top
+    }
+    .overlay(alignment: .top) {
+      if blursTop {
+        TopBlur().frame(height: layout.top + 84).transition(.opacity)
+      }
+    }
+    .overlay { highlightControls }
+    .popover(
+      item: $reader.tappedLink,
+      attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))
+    ) { linkMenu($0) }
+    .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
+    .ignoresSafeArea()
+  }
+
   @ViewBuilder private var openPageButton: some View {
     if let url = reader.save?.webURL {
-      Button("Open web page", systemImage: "safari") { reader.link = WebPage(url: url) }
+      Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
     }
   }
 
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if reader.text == .ready { ToolbarItem { settingsMenu } }
     if let save = reader.save {
-      ToolbarItem {
-        Button(
-          save.isArchived ? "Move to Inbox" : "Archive",
-          systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
-        ) {
-          library.perform(.archive(save: save.rkey, !save.isArchived))
-          if !save.isArchived { dismiss() }
-        }
-      }
+      // Those over the text come with the text.
+      if reader.text != .ready { ToolbarItem { archiveButton(save) } }
       ToolbarItem {
         Menu {
           Button(
@@ -117,88 +164,83 @@ struct ReaderScreen: View {
     }
   }
 
-  @ViewBuilder private var bar: some View {
-    if reader.isSelecting {
-      ViewThatFits(in: .horizontal) {
-        selectionBar.labelStyle(.titleAndIcon)
-        selectionBar.labelStyle(.titleOnly)
+  private func archiveButton(_ save: Save) -> some View {
+    Button(
+      save.isArchived ? "Move to Inbox" : "Archive",
+      systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
+    ) {
+      archive(save)
+    }
+  }
+
+  /// Over the text's last lines: the way back to where the reader was, and what to do with
+  /// the save.
+  private func panel(in screen: CGSize) -> some View {
+    VStack(spacing: 10) {
+      if reader.earlierPlace != nil, panelSize == .bar, !reader.isSelecting, reader.tappedID == nil
+      {
+        Button("Back to where you were") { reader.goToEarlierPlace() }
+          .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+          .padding(.horizontal, 18).frame(minHeight: 48)
+          .contentShape(.capsule)
+          .buttonStyle(.plain)
+          .floats(in: .capsule)
+          .padding(.bottom, showsPanel ? 0 : layout.bottom + 12)
       }
-      .floatingBar()
-    } else if let highlight = reader.tappedHighlight {
-      HStack(spacing: 0) {
-        Button {
-          reader.editing = highlight
-        } label: {
-          Label(highlight.note ?? "Add a note", systemImage: "square.and.pencil")
-            .lineLimit(1).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }
-        .accessibilityLabel(highlight.note ?? "Add a note")
-        .accessibilityIdentifier("bar.editNote")
-        Button("Remove", role: .destructive) { reader.remove(highlight.id) }
-          .frame(minHeight: 44).padding(.leading, 12)
+      if showsPanel, let save = reader.save {
+        ReaderPanel(
+          reader: reader, save: save, library: library, size: $panelSize,
+          // Up to the navigation bar's buttons, which are over it all.
+          room: screen.height - layout.origin.y - (blursTop ? layout.top + 52 : layout.top + 8),
+          foot: layout.bottom, isOverKeyboard: screen.height < layout.height - 60,
+          archive: { archive(save) }, putAway: reader.putControlsAway
+        )
+        .transition(
+          reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
-      .padding(.horizontal, 18)
-      .floatingBar()
-    } else if let place = reader.earlierPlace {
-      let through = Double(place.paragraph) / Double(max(1, place.total))
-      Button(
-        "Back to where you were (\(through.formatted(.percent.precision(.fractionLength(0)))))"
+    }
+    .padding(.horizontal, layout.origin.x)
+    .frame(width: screen.width, height: screen.height, alignment: .bottom)
+  }
+
+  private func closePanel() {
+    withAnimation(reducesMotion ? nil : .snappy) { panelSize = .bar }
+  }
+
+  private func archive(_ save: Save) {
+    library.perform(.archive(save: save.rkey, !save.isArchived))
+    if !save.isArchived { dismiss() }
+  }
+
+  private func onScreen(_ box: CGRect) -> CGRect {
+    box.offsetBy(dx: layout.origin.x, dy: layout.origin.y)
+  }
+
+  @ViewBuilder private var highlightControls: some View {
+    if let highlight = reader.tappedHighlight, let box = reader.highlightBox {
+      Beside(
+        part: onScreen(box.rect),
+        insets: EdgeInsets(
+          top: layout.origin.y + layout.top, leading: layout.origin.x, bottom: layout.bottom,
+          trailing: layout.origin.x)
       ) {
-        reader.goToEarlierPlace()
+        // Its "Copied" isn't the next one's.
+        HighlightControls(reader: reader, highlight: highlight).id(highlight.id)
       }
-      .padding(.horizontal, 20).frame(minHeight: 44)
-      .floatingBar()
-    } else if showsControls {
-      Scrubber(reader: reader).padding(.horizontal, 20).floatingBar()
-    } else {
-      Button {
-        reader.showsControls = true
-      } label: {
-        PositionLabel(reader: reader).frame(minWidth: 88, minHeight: 44).contentShape(.rect)
-      }
-      .buttonStyle(.plain)
+      .transition(.opacity)
     }
   }
 
-  private var selectionBar: some View {
-    HStack(spacing: 2) {
-      Button {
-        reader.send(.highlightSelection(note: false))
-      } label: {
-        barLabel("Highlight", "highlighter")
-          .foregroundStyle(Color(red: 0.17, green: 0.14, blue: 0))
-          .background(Color(red: 0.96, green: 0.77, blue: 0.09), in: .capsule)
-      }
-      .accessibilityIdentifier("bar.highlight")
-      Button {
-        reader.send(.highlightSelection(note: true))
-      } label: {
-        barLabel("Note", "text.bubble")
-      }
-      .accessibilityIdentifier("bar.note")
-      Divider().frame(height: 24)
-      Button {
-        // Each is grown from what was first selected, so this goes back and forth.
-        let unit: SelectionUnit = reader.selectedUnit == .sentence ? .paragraph : .sentence
-        reader.send(.growSelection(unit))
-      } label: {
-        if reader.selectedUnit == .sentence {
-          barLabel("Paragraph", "text.justifyleft")
-        } else {
-          barLabel("Sentence", "text.alignleft")
-        }
-      }
-      .accessibilityIdentifier("bar.grow")
+  private func linkMenu(_ link: TappedLink) -> some View {
+    LinkMenu(
+      link: link, library: library, source: reader.save, then: { afterMenu = $0 },
+      openPage: { reader.webPage = WebPage(url: $0) }, openSave: openSave
+    )
+    .presentationCompactAdaptation(.popover)
+    .onDisappear {
+      afterMenu?()
+      afterMenu = nil
     }
-    .buttonStyle(.plain)
-    .padding(4)
-  }
-
-  private func barLabel(_ title: String, _ icon: String) -> some View {
-    Label(title, systemImage: icon)
-      .font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
-      .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 40)
-      .contentShape(.capsule)
   }
 
   private var settingsMenu: some View {
@@ -228,62 +270,19 @@ struct ReaderScreen: View {
   }
 }
 
-/// How far through, and a way to get anywhere else.
-private struct Scrubber: View {
-  let reader: ReaderController
-  @State private var dragged: Double?
-
-  var body: some View {
-    HStack(spacing: 14) {
-      Slider(
-        value: Binding(get: { dragged ?? reader.fraction }, set: { dragged = $0 }),
-        onEditingChanged: { editing in
-          guard !editing, let target = dragged else { return }
-          reader.send(.goTo(fraction: target))
-          dragged = nil
-        }
-      )
-      .accessibilityLabel("Position")
-      PositionLabel(reader: reader, dragged: dragged)
-    }
-    .frame(minHeight: 48)
-  }
-}
-
-private struct PositionLabel: View {
-  let reader: ReaderController
-  /// Where the reader is about to let go of the slider.
-  var dragged: Double?
-
-  var body: some View {
-    let fraction = dragged ?? reader.fraction
-    Group {
-      if let pages = reader.pages {
-        let page = dragged.map { Int(($0 * Double(pages - 1)).rounded()) + 1 } ?? reader.page ?? 1
-        Text("\(page) of \(pages)").accessibilityLabel("Page \(page) of \(pages)")
-      } else {
-        Text(fraction, format: .percent.precision(.fractionLength(0)))
-      }
-    }
-    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-    .accessibilityIdentifier("bar.position")
-  }
-}
-
 extension View {
   /// Glass, over the page. Before iOS 26, the blur that came before it.
-  @ViewBuilder fileprivate func floatingBar() -> some View {
-    let bar = frame(maxWidth: 480)
+  @ViewBuilder func floats(in shape: some Shape) -> some View {
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
-        bar.glassEffect(.regular, in: .capsule)
+        glassEffect(.regular, in: shape)
       } else {
-        bar.background(.regularMaterial, in: .capsule).shadow(
-          color: .black.opacity(0.12), radius: 12, y: 4)
+        background(.regularMaterial, in: shape)
+          .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
       }
     #else
-      bar.background(.regularMaterial, in: .capsule).shadow(
-        color: .black.opacity(0.12), radius: 12, y: 4)
+      background(.regularMaterial, in: shape)
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
     #endif
   }
 }
@@ -343,34 +342,26 @@ private struct NoteEditor: View {
   }
 }
 
-/// The web view and the bar under it, and which swipes on it are the system's.
-private struct ReaderPage<Bar: View>: View {
+/// How the page sits on the screen.
+struct PageLayout: Equatable {
+  /// Where its top left corner is. On its side, a phone keeps as much clear on the right.
+  var origin = CGPoint.zero
+  /// How much of its top is under the clock and the camera.
+  var top = 0.0
+  /// What's left clear beneath it.
+  var bottom = 0.0
+  /// The whole screen's.
+  var height = 0.0
+}
+
+/// The web view, and which swipes on it are the system's.
+private struct ReaderPage: UIViewControllerRepresentable {
   let webView: WKWebView
   let isPaged: Bool
   /// The navigation bar comes and goes over the page. If it's always there, the page is below.
   let isUnderNavigation: Bool
   let showsNavigation: Bool
-  @ViewBuilder let bar: Bar
-  /// What the screen's own shape takes at the bottom, whatever bars the app shows.
-  @State private var bottom = 0.0
-
-  var body: some View {
-    WebPageView(
-      webView: webView, isPaged: isPaged, isUnderNavigation: isUnderNavigation,
-      showsNavigation: showsNavigation, bottom: $bottom
-    )
-    .overlay(alignment: .bottom) {
-      bar.frame(height: PageHost.barHeight).padding(.bottom, PageHost.margin(below: bottom))
-    }
-  }
-}
-
-private struct WebPageView: UIViewControllerRepresentable {
-  let webView: WKWebView
-  let isPaged: Bool
-  let isUnderNavigation: Bool
-  let showsNavigation: Bool
-  @Binding var bottom: Double
+  let onLayout: (PageLayout) -> Void
 
   func makeUIViewController(context: Context) -> PageHost { PageHost(webView: webView) }
 
@@ -378,20 +369,15 @@ private struct WebPageView: UIViewControllerRepresentable {
     host.isPaged = isPaged
     host.isUnderNavigation = isUnderNavigation
     host.showsNavigation = showsNavigation
-    host.onBottom = { bottom = $0 }
+    host.onLayout = onLayout
   }
 }
 
 private final class PageHost: UIViewController {
-  static let barHeight = 48.0
-
-  /// Under the bar: over the home indicator where there is one, as the system's tab bar is.
-  static func margin(below bottom: Double) -> Double { bottom > 0 ? 20 : 8 }
-
   private let webView: WKWebView
   private var isOnScreen = false
-  private var bottom: Double?
-  var onBottom: ((Double) -> Void)?
+  private var layout: PageLayout?
+  var onLayout: ((PageLayout) -> Void)?
   var isPaged = false { didSet { updateSwipes() } }
   var isUnderNavigation = true { didSet { view.setNeedsLayout() } }
   var showsNavigation = true { didSet { updateNavigation() } }
@@ -407,6 +393,10 @@ private final class PageHost: UIViewController {
     view = UIView()
     view.backgroundColor = .page
     view.addSubview(webView)
+    #if compiler(>=6.2)
+      // The text goes right up the screen, with nothing drawn over its first lines.
+      if #available(iOS 26.0, *) { webView.scrollView.topEdgeEffect.isHidden = true }
+    #endif
   }
 
   override func viewIsAppearing(_ animated: Bool) {
@@ -419,17 +409,24 @@ private final class PageHost: UIViewController {
     // The window's, not the view's, which change as bars come and go: each change would lay
     // out the whole text again.
     guard var insets = view.window?.safeAreaInsets else { return }
-    if insets.bottom != bottom {
-      bottom = insets.bottom
-      let bottom = insets.bottom
-      Task { onBottom?(bottom) }
-    }
-    insets.bottom = Self.margin(below: insets.bottom) + Self.barHeight
-    if !isUnderNavigation, let navigation = navigationController?.navigationBar {
+    // For the line that says how far through.
+    insets.bottom = max(insets.bottom, 16)
+    var top: CGFloat = 0
+    if isUnderNavigation {
+      swap(&top, &insets.top)
+    } else if let navigation = navigationController?.navigationBar {
       insets.top = max(insets.top, navigation.convert(navigation.bounds, to: view).maxY)
     }
+    let bottom = insets.bottom
+    // What's always there isn't over the text.
+    if !isUnderNavigation { insets.bottom += ReaderPanel.barHeight }
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
+    let layout = PageLayout(
+      origin: frame.origin, top: top, bottom: bottom, height: view.bounds.height)
+    guard layout != self.layout else { return }
+    self.layout = layout
+    Task { onLayout?(layout) }
   }
 
   override func viewDidAppear(_ animated: Bool) {

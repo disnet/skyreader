@@ -65,9 +65,9 @@ export class App {
     await this.next('place');
   }
 
-  /** Select the first `text` on the page, as a long press and a drag would leave it. */
-  async select(text: string) {
-    await this.page.evaluate((text) => {
+  /** Hold the first word of `text` where it first is, and drag to its last. */
+  async press(text: string, end: 'touchend' | 'touchcancel' | null = 'touchend') {
+    const [from, to] = await this.page.evaluate((text) => {
       const walker = document.createTreeWalker(
         document.getElementById('content')!,
         NodeFilter.SHOW_TEXT
@@ -75,19 +75,45 @@ export class App {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const at = (node as Text).data.indexOf(text);
         if (at < 0) continue;
-        getSelection()!.setBaseAndExtent(node, at, node, at + text.length);
-        return;
+        return [at + 1, at + text.length - 1].map((offset) => {
+          const range = document.createRange();
+          range.setStart(node, offset - 1);
+          range.setEnd(node, offset);
+          const box = range.getBoundingClientRect();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        });
       }
       throw new Error(`No "${text}"`);
     }, text);
+    await this.touch('touchstart', from.x, from.y);
+    await expect.poll(() => this.last('selecting')?.active).toBe(true);
+    await this.touch('touchmove', to.x, to.y);
+    if (end) await this.touch(end, to.x, to.y);
   }
 
-  async highlight(text: string, note = false) {
-    await this.select(text);
-    await expect.poll(() => this.last('selection')?.active).toBe(true);
+  async touch(type: string, x: number, y: number) {
+    await this.page.evaluate(
+      ({ type, x, y }) => {
+        // A touch goes to where it began, all the way.
+        const at = window as { touched?: Element };
+        if (type === 'touchstart') at.touched = document.elementFromPoint(x, y)!;
+        // WebKit won't construct real ones; the page reads only these.
+        const touch = { clientX: x, clientY: y };
+        const lifted = type === 'touchend' || type === 'touchcancel';
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(event, { touches: lifted ? [] : [touch], changedTouches: [touch] });
+        at.touched!.dispatchEvent(event);
+      },
+      { type, x, y }
+    );
+  }
+
+  /** Highlight `text`, and let go of the highlight. */
+  async highlight(text: string) {
     const before = this.all('highlightSaved').length;
-    await this.send({ type: 'highlightSelection', note });
+    await this.press(text);
     await expect.poll(() => this.all('highlightSaved').length).toBe(before + 1);
+    await this.send({ type: 'deselect' });
     return this.last('highlightSaved')!.highlight;
   }
 

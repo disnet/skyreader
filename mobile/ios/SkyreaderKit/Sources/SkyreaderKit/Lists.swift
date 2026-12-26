@@ -22,6 +22,15 @@ extension Library {
     return ordered.filter(\.pinned) + ordered.filter { !$0.pinned }
   }
 
+  /// Those with each of the words in their name. All of them, for no words.
+  public func shelfCollections(matching text: String) -> [ShelfCollection] {
+    let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
+    return shelfCollections.filter { collection in
+      let name = collection.name.foldedForSearch
+      return words.allSatisfy(name.contains)
+    }
+  }
+
   /// A collection keeps the order the reader gave it.
   public func saves(in collection: ShelfCollection) -> [Save] {
     collection.saves.compactMap { saves[$0] }
