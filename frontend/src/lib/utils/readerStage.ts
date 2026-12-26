@@ -54,13 +54,24 @@ export function landFromLevel(from: 1 | 2, v: number, speed: number): StageLevel
 }
 
 /**
- * The page's own place. Percentages are of the page itself, which fills the
- * screen; `y` is extra travel in px (the flick that archives it).
+ * The page's own place, or a card's `at` places along the Desk from it.
+ * Percentages are of the page itself, which fills the screen; `y` is extra
+ * travel in px (the flick that archives it).
  */
-export function pageTransform(p: number, q: number, y = 0): string {
-  const x = `calc(${round(-42.5 * q)}% + ${round(20 * q)}px)`;
+export function pageTransform(p: number, q: number, y = 0, at = 0): string {
+  const x = `calc(${round(-42.5 * q + at * 100 * (deskStep(p) + 0.3 * q))}% + ${round(20 * q)}px)`;
   const top = `calc(${round(-10.5 * p - 32 * q)}% + var(--stage-top) * ${round(q)} + ${round(y)}px)`;
   return `translate(${x}, ${top}) scale(${round(1 - 0.46 * p - 0.39 * q)})`;
+}
+
+/** From one piece on the Desk to the next, as a share of the screen's width. */
+export function deskStep(p: number): number {
+  return 1.08 - 0.49 * p;
+}
+
+/** Whether a swipe `at` of the way to the next piece, let go at `speed` px/ms, goes on to it. */
+export function landAlong(at: number, speed: number): boolean {
+  return Math.abs(at) > 0.4 || (Math.abs(at) > 0.04 && speed * Math.sign(at) > 0.35);
 }
 
 /** Its corner radius, before the scale above shrinks it. */

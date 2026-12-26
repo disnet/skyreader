@@ -37,12 +37,11 @@
   import { api, UrlSaveLimitError } from '$lib/services/api';
   import { saveLimitLine } from '$lib/utils/limitCopy';
   import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
-  import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
-  import { DESK_FULL_LINE, DESK_LIMIT, type DeskEntry } from '$lib/utils/desk';
-  import { savedItemDisplayKey, savedItemLabelKeys } from '$lib/utils/dailyMagazine';
+  import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
+  import { DESK_FULL_LINE, DESK_LIMIT } from '$lib/utils/desk';
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { openKeyInReader } from '$lib/utils/openInReader';
   import { readerUrl } from '$lib/utils/readerLink';
-  import type { SavedItem } from '$lib/types';
 
   interface Props {
     url: string;
@@ -57,6 +56,11 @@
     savedFrom?: { url: string; title?: string };
     /** The menu item's wording; "Connect on Semble…" by default. */
     connectLabel?: string;
+    /** Open a save beside the page the link is in (the phone reader's Desk).
+     *  An unsaved link is then offered "Save and open" too. */
+    onOpenBeside?: (save: Saved) => void;
+    /** It's going on the Desk, from this place on screen. */
+    onAddToDesk?: (title: string, from: DOMRect) => void;
     onClose: () => void;
   }
 
@@ -67,6 +71,8 @@
     connectFrom,
     savedFrom,
     connectLabel = 'Connect on Semble…',
+    onOpenBeside,
+    onAddToDesk,
     onClose,
   }: Props = $props();
 
@@ -173,27 +179,12 @@
   // The Desk (stores/desk.svelte.ts) names a piece by its reader key, and only
   // a save resolves from a key after a reload, so a link goes on the Desk as a
   // save: saved first when it isn't yet, then put on.
-  // The Desk row already holding this page, under any of its save's keys: the
-  // reader puts a piece on under the key it opened it by (a feed article's guid,
-  // say), not always the save's.
   let deskKey = $derived.by(() => {
     const save = canSave ? savesStore.find(url) : undefined;
-    if (!save) return null;
-    const aliases = new Set(savedItemLabelKeys(save));
-    const entry = deskStore.entries.find(
-      (e) => aliases.has(e.key) || e.progressKeys.some((k) => aliases.has(k))
-    );
-    return entry?.key ?? null;
+    return (save && deskStore.entryForSave(save)?.key) ?? null;
   });
   let onDesk = $derived(deskKey !== null);
   let deskFull = $derived(!onDesk && deskStore.entries.length >= DESK_LIMIT);
-
-  function deskEntryForSave(save: SavedItem, source: string): DeskEntry {
-    return deskEntryFor(
-      { type: 'saved', item: save, key: savedItemDisplayKey(save) },
-      save.domain?.replace(/^www\./, '') || source
-    );
-  }
 
   // A connection is written from the reader's account, as every other way into
   // the dialog requires; between two web pages (a document can fall back to a
@@ -237,9 +228,38 @@
     if (copyState === 'copied') return;
     const save = savesStore.find(url);
     if (!save) return;
+    if (onOpenBeside) {
+      const open = onOpenBeside;
+      closePanel();
+      open(save);
+      return;
+    }
     const key = savedItemDisplayKey(save);
     closePanel();
     if (!openKeyInReader(key)) void goto(readerUrl(new URL('/saved', location.origin), key));
+  }
+
+  // Save the link, then open it. The menu stays up, waiting, until the page is
+  // here; put away before then, it's still saved but doesn't open.
+  let opening = $state(false);
+  async function handleSaveAndOpen() {
+    const open = onOpenBeside;
+    if (!open || opening || copyState === 'copied') return;
+    const saveUrl = url;
+    opening = true;
+    if (!saving) save();
+    try {
+      const saved = await pendingSaves.get(saveUrl);
+      // With only the link kept, there's nothing to read: the toast says why.
+      if (destroyed || !saved || saved.fetchFailed) return;
+      const row = savesStore.find(saveUrl) ?? saved;
+      closePanel();
+      open(row);
+    } catch {
+      // The toast says so.
+    } finally {
+      if (!destroyed) opening = false;
+    }
   }
 
   // Back to the link's actions; a save made on the way stays made.
@@ -303,6 +323,7 @@
     const saveUrl = url;
     const source = host;
     const existing = savesStore.find(saveUrl);
+    onAddToDesk?.(label || host, anchorRect);
     if (existing) {
       const added = deskStore.add(deskEntryForSave(existing, source));
       closePanel();
@@ -604,6 +625,11 @@
           <button class="menu-item" role="menuitem" onclick={handleOpenInReader}>
             <Icon name="book-open" size={16} />
             <span>Open in Skyreader</span>
+          </button>
+        {:else if onOpenBeside && !alreadySaved}
+          <button class="menu-item" role="menuitem" disabled={opening} onclick={handleSaveAndOpen}>
+            <Icon name="book-open" size={16} />
+            <span>{opening ? 'Saving, then opening…' : 'Save and open'}</span>
           </button>
         {/if}
         <button class="menu-item" role="menuitem" onclick={handleSave}>

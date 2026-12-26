@@ -67,6 +67,15 @@ export function addToDesk(state: DeskState, entry: DeskEntry): DeskState | null 
   return { ...state, entries: [...state.entries, entry] };
 }
 
+/** Put `entry` at place `at`, moving it there when it's on already. Null when full. */
+export function placeOnDesk(state: DeskState, entry: DeskEntry, at: number): DeskState | null {
+  const was = state.entries.find((e) => e.key === entry.key);
+  if (!was && state.entries.length >= DESK_LIMIT) return null;
+  const entries = state.entries.filter((e) => e.key !== entry.key);
+  entries.splice(at, 0, { ...entry, stays: entry.stays || was?.stays });
+  return { ...state, entries };
+}
+
 export function removeFromDesk(state: DeskState, key: string): DeskState {
   if (!state.entries.some((e) => e.key === key)) return state;
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };

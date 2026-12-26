@@ -117,13 +117,26 @@ If you haven't saved the article, you'll see **Save** instead, and the collectio
 
 Sometimes one article sends you to another, or you're reading two pieces side by side in your head. The **Desk** holds the few things you're reading right now, so you can flip between them without going back to a list. Each one opens where you left off.
 
-- **Put something on the Desk**: in the reader, choose **Desk** beside **Back**, then **Put this on the Desk**. On a phone, turn on **On your Desk** [under **More**](#on-a-phone). It holds up to six.
+- **Put something on the Desk**: in the reader, choose **Desk** beside **Back**, then **Put this on the Desk**. On a phone, moving on from an article puts it there for you (see [below](#the-desk-on-a-phone)), or turn on **On your Desk** [under **More**](#on-a-phone). It holds up to six.
 - **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to. If you haven't saved it yet, it's saved to your Queue first.
-- **Switch**: open **Desk** and choose another piece. On a phone, once there's something to switch to, **Switch to another piece** appears under **More**.
+- **Switch**: open **Desk** and choose another piece. On a phone, [swipe](#the-desk-on-a-phone).
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Back** still closes the reader, however many times you've switched.
 
 A piece leaves the Desk when you finish it or archive it, or when you take it off with its **×**. The Desk is for one sitting, not for keeping: your [Queue and Shelf](/guide/your-library/) are where things stay, and **Continue reading** on Home lists everything you've started. The Desk is private, and it stays on the device you made it on.
+
+#### The Desk on a phone
+
+On a phone, the Desk sits to either side of the article you're reading. Tap the strip to make the page small, and you'll see the edges of what's beside it.
+
+- **Move along**: swipe the small page left or right, or tap the one beside it to open it. You can also swipe the strip at the bottom without making the page small first. Dots on the strip show how many pieces there are and which one you're on.
+- **Find something else to read**: the dashed outline at the end is an empty place. Tap it or swipe to it to see what you saved lately, or search your Library. Choosing something opens it beside what you were reading.
+- **Follow a link**: tap a link and choose **Open in Skyreader**, or **Save and open** if you haven't saved it. The linked article opens beside the one you're reading, and both are on your Desk.
+- **Archive as you go**: when you archive a piece that's on your Desk, the next one takes its place. **Undo** puts it back.
+
+If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk.
+
+When the Desk is full, there's no empty place, and a link opens over the article instead. **Back** returns to it.
 
 ## Discussion
 

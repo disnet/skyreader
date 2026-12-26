@@ -34,6 +34,12 @@ const DRAG_SLOP = 7;
 const TAP_TARGETS =
   'a, button, input, textarea, select, label, summary, video, audio, iframe, img, svg, mark, [role="button"], [tabindex]';
 
+/** A swipe along the Desk: how far the finger has gone, right positive. */
+export interface Along {
+  drag: (dx: number) => void;
+  drop: (dx: number, speed: number) => void;
+}
+
 export interface ReaderStageOptions {
   page: () => HTMLElement | undefined;
   enabled: () => boolean;
@@ -51,6 +57,8 @@ export interface ReaderStageOptions {
   /** Pulling the strip down puts the lift away. */
   onLower: () => void;
   onArchive: () => (() => void) | undefined;
+  /** Sideways on the strip or the small page, where there's a Desk to move along. */
+  along: () => Along | undefined;
 }
 
 export function useReaderStage(options: ReaderStageOptions) {
@@ -61,6 +69,10 @@ export function useReaderStage(options: ReaderStageOptions) {
   let p = $state(0);
   let q = $state(0);
   let y = $state(0);
+  // Along the Desk, in places: -1 has the next piece in the middle.
+  let x = $state(0);
+  // Moving along at full size, still lifted.
+  let sliding = $state(false);
   let flying = $state(false);
   // Where a view was opened from, so its Back goes there.
   let openedFrom: StageLevel = 1;
@@ -77,7 +89,7 @@ export function useReaderStage(options: ReaderStageOptions) {
     if (posed) return;
     options.onLeave();
     posed = true;
-    p = q = y = 0;
+    p = q = y = x = 0;
   }
 
   /** Follow the finger. */
@@ -96,6 +108,7 @@ export function useReaderStage(options: ReaderStageOptions) {
       void options.page()?.offsetHeight;
     }
     dragging = false;
+    if (next > 0) sliding = false;
     level = next;
     ({ p, q } = stretches(next));
     // Appearance belongs beside the small page, so it lasts through a pull;
@@ -111,8 +124,38 @@ export function useReaderStage(options: ReaderStageOptions) {
     clearTimeout(flyTimer);
     level = 0;
     view = 'all';
-    posed = dragging = flying = false;
-    p = q = y = 0;
+    posed = dragging = flying = sliding = false;
+    p = q = y = x = 0;
+  }
+
+  /** Move along the Desk; `held` while a finger has it. */
+  function slide(to: number, held = false) {
+    clearTimeout(restTimer);
+    clearTimeout(flyTimer);
+    if (!posed) {
+      pose();
+      if (!held) {
+        flushSync();
+        void options.page()?.offsetHeight;
+      }
+    }
+    if (level === 0) sliding = true;
+    dragging = held;
+    x = to;
+    if (!held && to === 0 && level === 0) restTimer = setTimeout(rest, calm() ? 0 : SETTLE_MS);
+  }
+
+  /** The piece slid to is the open one now: the same picture, from its own place. */
+  async function arrive() {
+    clearTimeout(restTimer);
+    clearTimeout(flyTimer);
+    x = y = 0;
+    flying = false;
+    dragging = true;
+    // Drawn once without moving, before anything else may.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    dragging = false;
+    if (level === 0) rest();
   }
 
   function open(next: StageView) {
@@ -295,15 +338,21 @@ export function useReaderStage(options: ReaderStageOptions) {
     if (!options.enabled()) rest();
   });
 
+  function dropAlong(along: Along, from: { x: number; at: number }, e: PointerEvent) {
+    if (e.type === 'pointercancel') return along.drop(0, 0);
+    const dx = e.clientX - from.x;
+    along.drop(dx, dx / Math.max(1, e.timeStamp - from.at));
+  }
+
   /** The strip under the lifted page: pull it up to step back, down to put it away. */
   function strip(node: HTMLElement) {
-    let g: { x: number; y: number; at: number; live: boolean } | null = null;
+    let g: { x: number; y: number; at: number; live: boolean; along?: Along } | null = null;
     const off = listen(node, {
       touchstart: stop,
       touchmove: stop,
       touchend: stop,
       pointerdown: (e: PointerEvent) => {
-        if (e.isPrimary && e.button === 0 && !flying)
+        if (e.isPrimary && e.button === 0 && !flying && level === 0)
           g = { x: e.clientX, y: e.clientY, at: e.timeStamp, live: false };
       },
       pointermove: (e: PointerEvent) => {
@@ -312,8 +361,10 @@ export function useReaderStage(options: ReaderStageOptions) {
         if (!g.live) {
           const across = Math.abs(e.clientX - g.x);
           if (Math.abs(up) < DRAG_SLOP && across < DRAG_SLOP) return;
-          if (across > Math.abs(up)) return;
-          if (up < 0) {
+          if (across > Math.abs(up)) {
+            g.along = options.along();
+            if (!g.along) return void (g = null);
+          } else if (up < 0) {
             if (up > -14) return;
             g = null;
             noClicks(400);
@@ -323,6 +374,7 @@ export function useReaderStage(options: ReaderStageOptions) {
           g.live = true;
           node.setPointerCapture(e.pointerId);
         }
+        if (g.along) return g.along.drag(e.clientX - g.x);
         live(pullFromReading(up, height()));
       },
       pointerup: end,
@@ -333,6 +385,7 @@ export function useReaderStage(options: ReaderStageOptions) {
       g = null;
       if (!was?.live) return;
       noClicks();
+      if (was.along) return dropAlong(was.along, was, e);
       if (e.type === 'pointercancel') return settle(0);
       settle(landFromReading(p + q, (was.y - e.clientY) / Math.max(1, e.timeStamp - was.at)));
     }
@@ -426,23 +479,39 @@ export function useReaderStage(options: ReaderStageOptions) {
     };
   }
 
-  /** The small page: a tap or a pull down reads on, a flick up archives it. */
-  function card(node: HTMLElement) {
-    let g: { y: number; at: number; from: 1 | 2; live: boolean } | null = null;
+  /**
+   * The small page: a tap or a pull down reads on, a flick up archives it, and
+   * sideways goes along the Desk. A card `beside` it only does the last.
+   */
+  function card(node: HTMLElement, beside = false) {
+    let g: {
+      x: number;
+      y: number;
+      at: number;
+      from: 1 | 2;
+      live: boolean;
+      along?: Along;
+    } | null = null;
     const off = listen(node, {
       touchstart: stop,
       touchmove: stop,
       touchend: stop,
       pointerdown: (e: PointerEvent) => {
         if (!e.isPrimary || e.button !== 0 || level === 0 || flying) return;
-        g = { y: e.clientY, at: e.timeStamp, from: level, live: false };
+        g = { x: e.clientX, y: e.clientY, at: e.timeStamp, from: level, live: false };
         node.setPointerCapture(e.pointerId);
       },
       pointermove: (e: PointerEvent) => {
         if (!g || !e.isPrimary) return;
         const up = g.y - e.clientY;
-        if (!g.live && Math.abs(up) < DRAG_SLOP) return;
-        g.live = true;
+        const dx = e.clientX - g.x;
+        if (!g.live) {
+          if (Math.abs(up) < DRAG_SLOP && Math.abs(dx) < DRAG_SLOP) return;
+          if (g.from === 1 && Math.abs(dx) > Math.abs(up)) g.along = options.along();
+          if (beside && !g.along) return void (g = null);
+          g.live = true;
+        }
+        if (g.along) return g.along.drag(dx);
         if (g.from === 2) return live(Math.max(1, pullFromLevel(2, up, height())));
         live(up > 0 ? 1 : pullFromLevel(1, up, height()));
         // With nothing to archive, it only gives a little.
@@ -456,6 +525,7 @@ export function useReaderStage(options: ReaderStageOptions) {
       g = null;
       if (!was?.live) return;
       noClicks();
+      if (was.along) return dropAlong(was.along, was, e);
       if (e.type === 'pointercancel') {
         y = 0;
         return settle(was.from);
@@ -513,11 +583,19 @@ export function useReaderStage(options: ReaderStageOptions) {
     },
     /** The page's transform and corners; undefined while it's in its own place. */
     get transform() {
-      return posed ? pageTransform(p, q, y) : undefined;
+      return posed ? pageTransform(p, q, y, x) : undefined;
     },
     get radius() {
       return posed ? pageRadius(p, q) : undefined;
     },
+    get x() {
+      return x;
+    },
+    get sliding() {
+      return sliding;
+    },
+    slide,
+    arrive,
     settle,
     open,
     back,

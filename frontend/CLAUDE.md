@@ -544,6 +544,15 @@ reader. `SavedReader` resets scroll and the pager's page when its item changes, 
 new piece's own place; a page turn still in its debounce is flushed before a switch. Pieces read
 through or archived leave the Desk the next time the reader opens something (`tidy`).
 
+On a phone the Desk is on either side of the page (`hooks/useReaderDesk.svelte.ts`, drawn by
+`feed/DeskCards.svelte` and `feed/DeskPicker.svelte`). There's one reader, so only the middle is a
+real page and the rest are cards. A move brings a card to the middle, swaps the reader's piece
+underneath, and lifts the card off once the text is at its place; until then the overlay is
+`arriving` (unseen, and not scaled, so restoring a place measures it as it's read). The open piece
+counts as first while it isn't on the Desk, and joins when the reader moves on from it, unless it's
+finished. A link's piece is pushed (Back returns), a neighbour swapped; both go through `swapPiece`.
+In Pages only the strip moves along, since the text's own sideways swipe turns the page.
+
 ## Common Tasks
 
 ### Adding a New Lexicon Field

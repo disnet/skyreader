@@ -5,6 +5,7 @@ import {
   addToDesk,
   noteOpened,
   parseDesk,
+  placeOnDesk,
   previousPiece,
   removeFromDesk,
   type DeskEntry,
@@ -30,6 +31,20 @@ describe('the Desk', () => {
     expect(addToDesk(desk, entry('one-too-many'))).toBeNull();
     // Re-adding one that's there still works when full.
     expect(addToDesk(desk, entry('a'))).not.toBeNull();
+  });
+
+  it('places an entry where it is asked to, moving one already there', () => {
+    let desk = placeOnDesk(EMPTY_DESK, entry('b'), 0)!;
+    desk = placeOnDesk(desk, entry('a'), 0)!;
+    desk = placeOnDesk(desk, { ...entry('c'), stays: true }, 1)!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['a', 'c', 'b']);
+    desk = placeOnDesk(desk, entry('c'), 2)!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['a', 'b', 'c']);
+    expect(desk.entries[2].stays).toBe(true);
+
+    for (let i = 3; i < DESK_LIMIT; i++) desk = placeOnDesk(desk, entry(`x${i}`), i)!;
+    expect(placeOnDesk(desk, entry('one-too-many'), 0)).toBeNull();
+    expect(placeOnDesk(desk, entry('a'), 1)?.entries[1].key).toBe('a');
   });
 
   it('removes, and leaves the state alone when the key is not there', () => {

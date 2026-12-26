@@ -14,7 +14,8 @@ const scopeStatus = vi.fn(() => Promise.resolve({ scopeStatus: { semble: true, m
 // Reactive, as the store's rows are: the panel picks the save up when it lands.
 const savedRows = new SvelteMap<string, { rkey: string; url: string; uri?: string }>();
 // The Desk's rows, by key: reactive, as the store's are.
-const deskRows = new SvelteMap<string, { key: string; source: string }>();
+type DeskRow = { key: string; source: string; progressKeys?: string[] };
+const deskRows = new SvelteMap<string, DeskRow>();
 const deskAdd = vi.fn((entry: { key: string; source: string }) => {
   deskRows.set(entry.key, entry);
   return true;
@@ -71,12 +72,18 @@ vi.mock('$lib/stores/desk.svelte', () => ({
     has: (key: string) => deskRows.has(key),
     add: (entry: { key: string; source: string }) => deskAdd(entry),
     remove: (key: string) => deskRemove(key),
+    entryForSave: (save: { rkey: string; url: string; uri?: string; itemGuid?: string }) =>
+      [...deskRows.values()].find((e) =>
+        [save.uri, save.itemGuid, save.url, save.rkey].some(
+          (k) => k && (e.progressKeys ?? [e.key]).includes(k)
+        )
+      ),
   },
-  deskEntryFor: (item: { key: string }, source: string) => ({
-    key: item.key,
+  deskEntryForSave: (save: { uri?: string; url: string; domain?: string }, source: string) => ({
+    key: save.uri ?? save.url,
     title: 'title',
-    source,
-    progressKeys: [item.key],
+    source: save.domain?.replace(/^www\./, '') || source,
+    progressKeys: [save.uri ?? save.url],
   }),
 }));
 
@@ -141,6 +148,7 @@ describe('LinkContextMenu', () => {
       connectFrom?: { url: string; title?: string };
       savedFrom?: { url: string; title?: string };
       connectLabel?: string;
+      onOpenBeside?: (save: unknown) => void;
     } = {}
   ) {
     const onClose = vi.fn();
@@ -296,6 +304,48 @@ describe('LinkContextMenu', () => {
     expect(goto).toHaveBeenCalledWith(
       '/saved?read=' + encodeURIComponent('at://did:plc:reader/saved/r1')
     );
+  });
+
+  it('hands a saved link to a host that opens it beside the page', () => {
+    const url = 'https://example.com/post/1';
+    savedUrls.add(url);
+    savedRows.set(url, { rkey: 'r1', url });
+    const onOpenBeside = vi.fn();
+    open(url, 'A long enough link title', { onOpenBeside });
+    expect(item('Save and open')).toBeUndefined();
+    item('Open in Skyreader')!.click();
+    expect(onOpenBeside).toHaveBeenCalledWith(savedRows.get(url));
+    expect(openKeyInReader).not.toHaveBeenCalled();
+  });
+
+  it('saves an unsaved link and opens it once it is here', async () => {
+    const url = 'https://example.com/save-and-open';
+    let land!: (save: unknown) => void;
+    vi.mocked(savesStore.saveFromUrl).mockImplementation(
+      () => new Promise((done) => (land = done)) as never
+    );
+    const onOpenBeside = vi.fn();
+    const onClose = open(url, 'A long enough link title', { onOpenBeside });
+    item('Save and open')!.click();
+    flushSync();
+    expect(item('Saving, then opening')?.disabled).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    const save = { rkey: 'r9', url };
+    land(save);
+    await vi.waitFor(() => expect(onOpenBeside).toHaveBeenCalledWith(save));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open a link whose page could not be fetched', async () => {
+    const url = 'https://example.com/blocked';
+    vi.mocked(savesStore.saveFromUrl).mockImplementation(
+      () => Promise.resolve({ rkey: 'r9', url, fetchFailed: 'blocked' }) as never
+    );
+    const onOpenBeside = vi.fn();
+    open(url, 'A long enough link title', { onOpenBeside });
+    item('Save and open')!.click();
+    await vi.waitFor(() => expect(item('Save and open')?.disabled).toBe(false));
+    expect(onOpenBeside).not.toHaveBeenCalled();
   });
 
   it('does not offer to open the article the link sits in', () => {
