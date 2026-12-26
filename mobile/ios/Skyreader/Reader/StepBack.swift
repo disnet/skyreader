@@ -40,7 +40,8 @@ final class StepBack {
 
   /// Let go of after `distance`, on its way to `end`.
   func letGo(after distance: Double, towards end: Double) {
-    if distance > 1.4 * reach {
+    // Pushed back down again, it was thought better of.
+    if distance > 1.4 * reach, end > reach {
       rest(at: .corner)
     } else {
       rest(at: end > 0.4 * reach ? .back : .reading)

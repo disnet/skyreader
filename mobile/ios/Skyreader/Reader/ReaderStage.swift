@@ -86,7 +86,10 @@ struct ReaderStage<Page: View>: View {
     .ignoresSafeArea()
     .onChange(of: step.isOut) { if step.isOut { reader.send(.marks) } }
     .onChange(of: reader.settings) { if step.isOut { reader.send(.marks) } }
-    .onChange(of: step.stop) { if step.stop == .reading { panel = .all } }
+    // Only Appearance has room beneath a page that isn't in the corner.
+    .onChange(of: step.stop) {
+      if step.stop == .reading || (step.stop == .back && panel != .appearance) { panel = .all }
+    }
     // One cut short doesn't say that it ended.
     .onChange(of: isHeld || isPinched) {
       guard !isHeld, !isPinched else { return }

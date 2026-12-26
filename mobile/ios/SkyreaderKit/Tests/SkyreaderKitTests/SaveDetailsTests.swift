@@ -15,8 +15,32 @@ final class SaveDetailsTests: XCTestCase {
     new.title = " Salt and light "
     new.author = " "
     XCTAssertEqual(new.changes(from: old), ["title": .string("Salt and light"), "author": .null])
+    XCTAssertTrue(new.isValid(from: old))
     new.title = " "
-    XCTAssertFalse(new.isComplete)
+    XCTAssertFalse(new.isValid(from: old))
+  }
+
+  func testWhatCameTooLongStaysUntilChanged() {
+    var save = Save.sample("a")
+    save.title = nil
+    save.author = String(repeating: "Ana; ", count: 150)
+    let old = SaveDetails(save)
+    var new = old
+    new.description = "Many hands"
+    XCTAssertTrue(new.isValid(from: old))
+    XCTAssertEqual(new.changes(from: old), ["description": .string("Many hands")])
+    // Counted as the server does.
+    new.author = String(repeating: "🌲", count: 251)
+    XCTAssertFalse(new.isValid(from: old))
+  }
+
+  func testTodayIsTheReadersOwn() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+    // 6 in the evening of March 4, already the 5th in UTC.
+    let evening = Date(timeIntervalSince1970: 1_772_676_000)
+    XCTAssertEqual(
+      SaveDetails.today(evening, calendar: calendar), Date(timeIntervalSince1970: 1_772_625_600))
   }
 
   func testADayIsTheSameOneEverywhere() {

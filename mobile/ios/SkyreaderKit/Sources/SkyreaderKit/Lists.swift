@@ -5,6 +5,11 @@ public struct Tag: Hashable, Identifiable, Sendable {
   /// How many saves have it.
   public let count: Int
   public var id: String { name }
+
+  public init(name: String, count: Int) {
+    self.name = name
+    self.count = count
+  }
 }
 
 /// The lists the app shows, by the web app's rules (`frontend/src/lib/utils/savedPile.ts`
