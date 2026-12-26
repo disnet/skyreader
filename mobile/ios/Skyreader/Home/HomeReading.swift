@@ -334,24 +334,31 @@ private struct Grown: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let left = 1 - min(1, max(0, amount))
-    let start = max(0.05, from.width / max(1, screen.width))
-    let scale = 1 - (1 - start) * left
-    let height = screen.height - max(0, screen.height - from.height / start) * left
+    let left: Double = 1 - min(1, max(0, amount))
+    let across: Double = from.width / max(1, screen.width)
+    let start: Double = max(0.05, across)
+    let scale: Double = 1 - (1 - start) * left
+    let hidden: Double = max(0, screen.height - from.height / start)
+    let height: Double = screen.height - hidden * left
     // As round as its card there, and as the screen on the way.
-    let corner =
-      (isSoft ? 22 : HomeDesk.cornerRadius) / start * left + 40 * min(1, 8 * left) * (1 - left)
-    let shape = TopPart(height: height, cornerRadius: corner)
+    let card: Double = (isSoft ? 22 : HomeDesk.cornerRadius) / start
+    let round: Double = 40 * min(1, 8 * left)
+    let shape = TopPart(height: height, cornerRadius: card * left + round * (1 - left))
+    let shade: Double = left > 0 ? 0.17 : 0
+    let shown: Double = isSoft ? min(1, 3.5 * (1 - left)) : 1
+    let x: Double = from.minX * left + aside
+    let y: Double = from.minY * left
     // Always the same views, or the page would start over.
-    content
+    return
+      content
       .clipShape(shape)
       .background {
-        shape.fill(Color(.page)).shadow(
-          color: .black.opacity(left > 0 ? 0.17 : 0), radius: 14 / scale, y: 6 / scale)
+        shape.fill(Color(.page))
+          .shadow(color: .black.opacity(shade), radius: 14 / scale, y: 6 / scale)
       }
       .scaleEffect(scale, anchor: .topLeading)
-      .offset(x: from.minX * left + aside, y: from.minY * left)
-      .opacity(isSoft ? min(1, 3.5 * (1 - left)) : 1)
+      .offset(x: x, y: y)
+      .opacity(shown)
   }
 }
 
