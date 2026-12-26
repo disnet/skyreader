@@ -45,19 +45,20 @@ struct Across: Shape {
   }
 }
 
-/// Over the top of a sheet, round its corners.
+/// Over the top of a sheet, from halfway round one corner to halfway round the other: further
+/// down the sides, its ends would be lost at the screen's edges.
 struct TopEdge: Shape {
   let cornerRadius: Double
 
   func path(in rect: CGRect) -> Path {
-    Path {
-      $0.move(to: CGPoint(x: rect.minX, y: rect.minY + cornerRadius))
+    let y = rect.minY + cornerRadius
+    return Path {
       $0.addArc(
-        tangent1End: CGPoint(x: rect.minX, y: rect.minY),
-        tangent2End: CGPoint(x: rect.midX, y: rect.minY), radius: cornerRadius)
+        center: CGPoint(x: rect.minX + cornerRadius, y: y), radius: cornerRadius,
+        startAngle: .degrees(225), endAngle: .degrees(270), clockwise: false)
       $0.addArc(
-        tangent1End: CGPoint(x: rect.maxX, y: rect.minY),
-        tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: cornerRadius)
+        center: CGPoint(x: rect.maxX - cornerRadius, y: y), radius: cornerRadius,
+        startAngle: .degrees(270), endAngle: .degrees(315), clockwise: false)
     }
   }
 }
