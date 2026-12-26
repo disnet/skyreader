@@ -2,6 +2,8 @@ import { settledViewportRect } from '../../shared/reader/paginatedSelection';
 import { createPaginator } from '../../shared/reader/paginator';
 
 const AXIS_DECIDE_PX = 8;
+// Where the system's own swipe begins, the one that goes back.
+const BACK_EDGE_PX = 16;
 
 interface PagesParams {
   viewport: HTMLElement;
@@ -64,8 +66,9 @@ export function createPages({
   }
 
   function onTouchStart(e: TouchEvent) {
-    // A drag on a highlight's handle isn't a swipe.
-    if ((e.target as Element).closest('.handles')) {
+    // A drag on a highlight's handle isn't a swipe. Nor is one that goes back: it takes the
+    // whole page along, so where it ends means nothing here, and could turn a page on the way.
+    if ((e.target as Element).closest('.handles') || e.touches[0].clientX < BACK_EDGE_PX) {
       decided = true;
       return;
     }
