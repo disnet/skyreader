@@ -15,6 +15,8 @@ struct HomePage: View {
   @AppStorage("home") private var kept = Data()
   @State private var opened: [Opened] = []
   @State private var isArranging = false
+  /// Something has gone up under the clock.
+  @State private var isUnderClock = false
   /// From further down, until they're shuffled.
   @State private var sample: [String] = []
   /// Two across on a phone, and one when the text is very large.
@@ -32,6 +34,11 @@ struct HomePage: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           header.padding(.horizontal, 20)
+            .onGeometryChange(for: Double.self) {
+              $0.frame(in: .global).minY
+            } action: {
+              isUnderClock = $0 < home.layout.top - 2
+            }
           if let problem = model.problem {
             Text(problem).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
               .padding(.horizontal, 20).padding(.top, 10)
@@ -58,6 +65,19 @@ struct HomePage: View {
         .background(alignment: .top) { ground }
       }
       .background(Color(.systemGroupedBackground))
+      .overlay(alignment: .top) {
+        // There's no bar to keep the clock readable.
+        Rectangle().fill(.ultraThinMaterial)
+          .mask(
+            LinearGradient(
+              stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+              startPoint: .top, endPoint: .bottom)
+          )
+          .frame(height: home.layout.top + 8)
+          .opacity(isUnderClock ? 1 : 0).animation(.easeOut(duration: 0.15), value: isUnderClock)
+          .ignoresSafeArea(edges: .top)
+          .allowsHitTesting(false)
+      }
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
       .toolbar(.hidden, for: .navigationBar)

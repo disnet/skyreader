@@ -256,12 +256,26 @@ final class HomeReading {
 extension View {
   /// Says where on the screen this is.
   func spot(_ spot: HomeReading.Spot, in home: HomeReading) -> some View {
-    onGeometryChange(for: CGRect.self) {
-      $0.frame(in: .global)
-    } action: {
-      home.spots[spot] = $0
-    }
-    .onDisappear { home.spots[spot] = nil }
+    modifier(SpotKeeper(spot: spot, home: home))
+  }
+}
+
+private struct SpotKeeper: ViewModifier {
+  let spot: HomeReading.Spot
+  let home: HomeReading
+  /// Not said again when it comes back to the screen in the same place, as with another tab.
+  @State private var place: CGRect?
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .global)
+      } action: {
+        place = $0
+        home.spots[spot] = $0
+      }
+      .onAppear { if let place { home.spots[spot] = place } }
+      .onDisappear { home.spots[spot] = nil }
   }
 }
 

@@ -70,7 +70,7 @@ final class HomeUITests: XCTestCase {
     piece("Walking").tap()
     waitForPage()
     let page = position.value as? String
-    XCTAssertFalse(app.tabBars.buttons["Queue"].exists)
+    XCTAssertFalse(app.tabBars.buttons["Queue"].isHittable, "it’s over the tabs too")
     snapshot("home-opened")
 
     // Not far enough, and it stays open.
@@ -106,6 +106,12 @@ final class HomeUITests: XCTestCase {
     snapshot("home-looked-at")
     swipeBack()
     XCTAssertTrue(app.descendants(matching: .any)["Left half read"].firstMatch.exists)
+
+    // Home still knows where everything is after another tab.
+    app.tabBars.buttons["Queue"].tap()
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
+    app.tabBars.buttons["Home"].tap()
+    XCTAssertTrue(highlight.waitForExistence(timeout: 5))
 
     highlight.tap()
     waitForPage()
@@ -153,9 +159,10 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(archive.waitForExistence(timeout: 5))
     snapshot("home-held")
     archive.tap()
-    XCTAssertTrue(piece("How bark heals").waitForNonExistence(timeout: 5))
+    // Only there for a few seconds.
     let undo = app.buttons["Undo"]
     XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertFalse(piece("How bark heals").exists)
     undo.tap()
     XCTAssertTrue(piece("How bark heals").waitForExistence(timeout: 5))
   }
@@ -165,11 +172,12 @@ final class HomeUITests: XCTestCase {
     let arrange = app.buttons["Arrange Home"]
     for _ in 0..<4 { app.swipeUp() }
     XCTAssertTrue(arrange.waitForExistence(timeout: 5))
-    let pinned = app.staticTexts["Pinned collections"]
-    XCTAssertTrue(pinned.exists)
+    let recent = app.staticTexts["Recently saved"]
+    XCTAssertTrue(recent.exists)
+    XCTAssertTrue(app.staticTexts["Pinned collections"].exists)
     snapshot("home-below")
     arrange.tap()
-    let hide = app.switches["home-pinned"]
+    let hide = app.switches["home-recentlySaved"]
     XCTAssertTrue(hide.waitForExistence(timeout: 5))
     // The switch itself, at the end of its row.
     hide.switches.firstMatch.tap()
@@ -177,7 +185,7 @@ final class HomeUITests: XCTestCase {
     snapshot("home-arrange")
     app.navigationBars.buttons["Done"].tap()
     XCTAssertTrue(hide.waitForNonExistence(timeout: 5))
-    XCTAssertFalse(pinned.exists)
+    XCTAssertFalse(recent.exists)
     XCTAssertTrue(app.staticTexts["From further down"].exists)
     XCTAssertTrue(app.buttons["Shuffle"].exists)
     snapshot("home-arranged")

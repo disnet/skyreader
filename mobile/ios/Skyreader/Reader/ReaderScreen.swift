@@ -277,7 +277,7 @@ struct ReaderScreen: View {
     guard rkey != reader.rkey else { return }
     let last = reader
     last.rest()
-    library.cameBack(last.rkey)
+    if last.look == nil { library.cameBack(last.rkey) }
     let next =
       others.first { $0.rkey == rkey }
       ?? ReaderController(
@@ -570,7 +570,9 @@ final class PageHost: UIViewController {
     if isUnderNavigation {
       swap(&top, &insets.top)
     } else if let navigation = navigationController?.navigationBar {
-      insets.top = max(insets.top, navigation.convert(navigation.bounds, to: nil).maxY)
+      // On the screen it belongs to, which may still be growing out of its place on Home.
+      let bar = navigation.convert(navigation.bounds, to: navigationController?.view)
+      insets.top = max(insets.top, bar.maxY)
     }
     let bottom = insets.bottom
     // What's always there isn't over the text.

@@ -100,8 +100,10 @@ final class ReaderController: NSObject {
   @ObservationIgnored private var hasMoved = false
   /// Where the reader was when they went to a highlight or a heading.
   @ObservationIgnored private var cameFrom: Place?
-  /// How far down the text, and on which page, it was when it had come to its highlight.
-  @ObservationIgnored private var lookedFrom: (y: Double, page: Int?)?
+  /// Where it was when it had come to its highlight, and how far through that is, which changes
+  /// by itself when a picture above it arrives.
+  @ObservationIgnored private var lookedFrom: (place: Place, fraction: Double)?
+  @ObservationIgnored private let lookedAt = Date()
   /// Those the page has been given. A sync can bring more.
   @ObservationIgnored private var drawn: Set<String> = []
   @ObservationIgnored private var keeping: Task<Void, Never>?
@@ -390,7 +392,8 @@ final class ReaderController: NSObject {
 
   func unfold(at item: FoldedItem? = nil, y: Double = 0) {
     putControlsAway()
-    if item != nil { cameFrom = place }
+    // Only looked into, they came from where they were before.
+    if item != nil, look == nil { cameFrom = place }
     folded.close(at: item, y: y)
   }
 
@@ -512,30 +515,32 @@ final class ReaderController: NSObject {
   }
 
   private func land(_ tops: [Double]) {
-    lookedFrom = (Double(webView.scrollView.contentOffset.y), page)
+    lookedFrom = place.map { ($0, fraction) }
     let index = folded.outline.highlights.firstIndex { $0.id == look?.id }
     landedAt = index.flatMap { tops.indices.contains($0) ? tops[$0] : nil }
   }
 
   /// To another page, or most of the way to the next screen.
-  private var hasReadOn: Bool {
-    guard let lookedFrom else { return false }
-    let view = webView.scrollView
+  private func hasReadOn(to place: Place) -> Bool {
+    guard let from = lookedFrom else { return false }
+    if place == from.place {
+      lookedFrom = (place, fraction)
+      return false
+    }
     return settings.layout == .pages
-      ? page != lookedFrom.page
-      : abs(view.contentOffset.y - lookedFrom.y) > 0.4 * view.bounds.height
+      || abs(fraction - from.fraction) * room > 0.4 * webView.scrollView.bounds.height
   }
 
   private func moved(to place: Place) {
     if isSitting { return }
     self.place = place
     if look != nil {
-      guard hasReadOn else {
+      guard hasReadOn(to: place) else {
         openedAt = place
         return
       }
       look = nil
-      library.beginReading(rkey)
+      library.beginReading(rkey, at: lookedAt)
     }
     guard let openedAt else {
       openedAt = place
