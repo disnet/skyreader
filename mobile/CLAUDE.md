@@ -101,6 +101,10 @@ The article is a web page inside the app; everything around it is native.
   most once the page is back, and the rest once it's in the corner. Appearance opens while the page
   is still large enough to show each change; the lists open in the corner. Dragging a button moves
   the ground (`GroundTouch`), so its buttons ignore a finger that did.
+- **Folded down, the page is the app's own view** (`FoldedPage`), over the text: its highlights with
+  room for notes, or its headings. `outline.ts` says what's in it and where on the screen each is,
+  so each can move between there and its place in the text, and `show` puts one at a height on the
+  screen for the way back. It opens from the marker under the page, or the ground.
 - **The small lift never touches the page.** It's drawn over it (`Ring`): moving, resizing or
   clipping the web view under a finger that's scrolling it can end the scroll. With VoiceOver or
   Switch Control on, it's always lifted, and the text is laid out clear of it.

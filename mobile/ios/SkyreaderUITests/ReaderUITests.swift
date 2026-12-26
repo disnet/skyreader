@@ -108,6 +108,54 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(marker.waitForNonExistence(timeout: 5))
   }
 
+  /// The page folded down: a note there, several removed and put back, and the way to the text.
+  func testFoldedDownToItsHighlights() {
+    open("Walking")
+    at(0.4, 0.5).press(forDuration: 1, thenDragTo: at(0.7, 0.55))
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForExistence(timeout: 5))
+    tapThePage()
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForNonExistence(timeout: 5))
+    tapThePage()
+    let marker = app.buttons["highlights"]
+    XCTAssertTrue(marker.waitForExistence(timeout: 5))
+    XCTAssertEqual(marker.label, "1 highlight")
+    snapshot("marker")
+    marker.tap()
+
+    let back = app.buttons["Back to the text"]
+    XCTAssertTrue(back.waitForExistence(timeout: 5))
+    let note = app.descendants(matching: .any).matching(identifier: "folded-note").firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 5))
+    note.tap()
+    note.typeText("A thought")
+    snapshot("folded-note")
+    app.buttons["Done"].firstMatch.tap()
+    snapshot("folded")
+    let crease = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' words'")).firstMatch
+    crease.tap()
+    XCTAssertTrue(app.buttons["Fold away"].waitForExistence(timeout: 5))
+    snapshot("folded-open")
+    app.buttons["Fold away"].firstMatch.tap()
+
+    app.buttons["Select"].tap()
+    XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 5))
+    let chosen = app.buttons["passage"].firstMatch
+    chosen.tap()
+    XCTAssertTrue(chosen.isSelected)
+    snapshot("folded-select")
+    app.buttons["Remove"].tap()
+    XCTAssertTrue(chosen.waitForNonExistence(timeout: 5))
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(chosen.waitForExistence(timeout: 5))
+    XCTAssertEqual(note.value as? String, "A thought")
+
+    // It opens again where it is, with what was written.
+    chosen.tap()
+    XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(page.buttons["Note"].firstMatch.waitForExistence(timeout: 5))
+    snapshot("unfolded")
+  }
+
   func testALinkOffersToOpenCopyOrSave() {
     open("Walking")
     let link = page.links["taking walks"].firstMatch

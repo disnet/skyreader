@@ -139,6 +139,11 @@ struct Ground: View {
     step.rest(at: stop)
   }
 
+  private func fold(to kind: FoldedText.Kind) {
+    reader.fold(to: kind)
+    step.rest(at: .reading)
+  }
+
   // MARK: What's there first
 
   private var everything: some View {
@@ -163,6 +168,22 @@ struct Ground: View {
 
   private var actions: some View {
     HStack(alignment: .top, spacing: 4) {
+      let count = reader.highlights.count
+      Button {
+        fold(to: .highlights)
+      } label: {
+        GroundAction("Highlights", icon: "highlighter")
+          .overlay(alignment: .top) {
+            if count > 0 {
+              Text(count, format: .number).font(.caption2.weight(.semibold)).monospacedDigit()
+                .padding(.horizontal, 6).frame(minWidth: 21, minHeight: 21)
+                .background(Color(.passage), in: .capsule)
+                .offset(x: 22, y: -3)
+            }
+          }
+      }
+      .accessibilityLabel("Highlights")
+      .accessibilityValue(Text(count, format: .number))
       Button {
         // On its side, a phone has no room for it there.
         let hasRoom = backdrop.size.height - backdrop.groundTop(0) > 190
@@ -207,6 +228,9 @@ struct Ground: View {
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(save.shelved ? "On" : "Off")
       ComeBackRow(save: save, library: library) { sheet = .day }
+      if reader.headingCount > 0 {
+        GroundRow("Contents", icon: "list.bullet") { fold(to: .contents) }
+      }
       GroundRow("Edit details", icon: "pencil") { sheet = .details }
       if let url = save.webURL {
         GroundRow("Open web page", icon: "globe") { reader.webPage = WebPage(url: url) }

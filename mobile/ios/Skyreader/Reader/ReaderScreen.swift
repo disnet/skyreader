@@ -63,7 +63,8 @@ struct ReaderScreen: View {
   /// The page, a little, to show what's to do with the save. Not for a highlight, which has
   /// controls of its own.
   private var isLifted: Bool {
-    (reader.showsActions || alwaysShowsControls) && !reader.isSelecting && reader.tappedID == nil
+    (reader.showsActions || alwaysShowsControls || reader.folded.isOpen) && !reader.isSelecting
+      && reader.tappedID == nil
       && reader.save != nil
   }
 
@@ -113,6 +114,7 @@ struct ReaderScreen: View {
       reader: reader, step: step, isPaged: reader.settings.layout == .pages,
       isOut: step.isOut, isUnderNavigation: !alwaysShowsControls,
       showsNavigation: (showsControls || !reader.isDrawn) && !step.isOut
+        && !reader.folded.isOpen
     ) {
       layout = $0
       reader.top = $0.top
@@ -170,7 +172,9 @@ struct ReaderScreen: View {
 
   /// To where the reader was, over the text's last lines.
   @ViewBuilder private var wayBack: some View {
-    if reader.earlierPlace != nil, !step.isOut, !reader.isSelecting, reader.tappedID == nil {
+    if reader.earlierPlace != nil, !step.isOut, !reader.folded.isOpen, !reader.isSelecting,
+      reader.tappedID == nil
+    {
       Button("Back to where you were") { reader.goToEarlierPlace() }
         .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
         .padding(.horizontal, 18).frame(minHeight: 48)
