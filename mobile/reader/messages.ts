@@ -78,6 +78,13 @@ export type ReaderCommand =
   | { type: 'deselect' }
   /** Asks where the highlights are, for `marks` to say. */
   | { type: 'marks' }
+  /** Asks for the text's highlights and headings, for `outline` to say. */
+  | { type: 'outline' }
+  /**
+   * Bring a highlight, or a heading by its number, to `y` on the screen, or as near as the
+   * text goes. `shown` answers.
+   */
+  | { type: 'show'; highlight?: string; heading?: number; y: number }
   /** Jump to a share of the way through, from 0 to 1. */
   | { type: 'goTo'; fraction: number };
 
@@ -111,7 +118,20 @@ export type ReaderEvent =
   /** The text was touched, and not for anything on it: a tap, or the start of a drag. */
   | { type: 'touched'; drag: boolean }
   | { type: 'selectionTooLong' }
-  /** Where each highlight begins, as a share of the whole length, from 0 to 1. */
-  | { type: 'marks'; at: number[] }
+  /** How many headings there are, and where each highlight begins, as a share of the whole length, from 0 to 1. */
+  | { type: 'marks'; at: number[]; headings: number }
+  /**
+   * The highlights in the order of the text, and its headings. `y`: where each is on the
+   * screen; one on another page is a screen away. `before`, `after`: the text between them, a
+   * line per block. `isHere`: the one being read.
+   */
+  | {
+      type: 'outline';
+      highlights: { id: string; y: number; before: string[] }[];
+      after: string[];
+      headings: { text: string; y: number; highlights: number; isHere: boolean }[];
+    }
+  /** Where the highlights and headings are now, in the same order. */
+  | { type: 'shown'; highlights: number[]; headings: number[] }
   /** `url` as the browser spells it, which isn't always as a phone would. */
   | { type: 'linkTapped'; url: string; text: string; box: ReaderBox };

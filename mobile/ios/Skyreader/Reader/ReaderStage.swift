@@ -60,15 +60,23 @@ struct ReaderStage<Page: View>: View {
           }
           card(backdrop, back: back, lift: lift)
           if isLifted, let save {
-            strip(save)
-              .opacity(lift * (1 - 5 * back))
-              // The pull goes on once it has faded.
-              .contentShape(.rect)
-              .highPriorityGesture(pull)
-              .allowsHitTesting(step.stop == .reading)
-              .accessibilityHidden(step.isOut)
-              .frame(height: size.height, alignment: .bottom)
-              .transition(.opacity)
+            Group {
+              if reader.folded.isOpen { FoldedStrip(reader: reader) } else { strip(save) }
+            }
+            .buttonStyle(.plain)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.horizontal, layout.origin.x + 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: PageLayout.stripHeight)
+            .padding(.bottom, layout.bottom)
+            .opacity(lift * (1 - 5 * back))
+            // The pull goes on once it has faded.
+            .contentShape(.rect)
+            .highPriorityGesture(pull, including: reader.folded.isOpen ? .subviews : .all)
+            .allowsHitTesting(step.stop == .reading)
+            .accessibilityHidden(step.isOut)
+            .frame(height: size.height, alignment: .bottom)
+            .transition(.opacity)
           }
         }
         .frame(width: size.width, height: size.height)
@@ -115,8 +123,14 @@ struct ReaderStage<Page: View>: View {
     // finger scrolls it can end the scroll.
     return
       page
-      .accessibilityHidden(step.isOut)
+      .accessibilityHidden(step.isOut || reader.folded.isOpen)
       .overlay {
+        if reader.folded.isOpen, let save {
+          FoldedPage(
+            reader: reader, save: save, layout: layout, height: size.height, keyboard: keyboard
+          )
+          .accessibilityHidden(step.isOut)
+        }
         progress(back: back, lift: lift)
         if lift > 0 {
           Ring(card: layout.lifted(by: lift), cornerRadius: corner * min(1, lift))
@@ -182,6 +196,20 @@ struct ReaderStage<Page: View>: View {
       .accessibilityLabel("Collections and more")
       .accessibilityValue(filedIn(save))
       .accessibilityHint("Steps back from the page")
+      let count = reader.highlightCount
+      if count > 0 {
+        Button {
+          reader.fold(to: .highlights)
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "highlighter").font(.body.weight(.medium))
+            Text(count, format: .number).font(.subheadline.weight(.semibold))
+          }
+          .padding(.horizontal, 10).frame(height: 48).contentShape(.rect)
+        }
+        .accessibilityLabel(count == 1 ? "1 highlight" : "\(count) highlights")
+        .accessibilityIdentifier("highlights")
+      }
       Button(action: archive) {
         Image(systemName: save.isArchived ? "tray.and.arrow.up" : "archivebox")
           .font(.title3.weight(.medium))
@@ -189,12 +217,6 @@ struct ReaderStage<Page: View>: View {
       }
       .accessibilityLabel(save.isArchived ? "Move to Inbox" : "Archive")
     }
-    .buttonStyle(.plain)
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    .padding(.horizontal, layout.origin.x + 8)
-    .frame(maxWidth: .infinity)
-    .frame(height: PageLayout.stripHeight)
-    .padding(.bottom, layout.bottom)
   }
 
   private func filedIn(_ save: Save) -> String {
@@ -492,7 +514,7 @@ private struct Surroundings: View {
       Text(save.displayTitle).font(.headline).accessibilityAddTraits(.isHeader)
       HStack(spacing: 0) {
         TimeLeft(reader: reader, save: save)
-        let count = reader.highlights.count
+        let count = reader.highlightCount
         if count > 0 {
           if save.minutes != nil || reader.progress > 0.999 { Text(verbatim: " · ") }
           Text(count == 1 ? "1 highlight" : "\(count) highlights")
@@ -561,6 +583,9 @@ extension UIColor {
   static let ground = UIColor(0xD5E4EF, dark: 0x0C1A25)
   static let chip = UIColor(0xFFFFFF, dark: 0x24313C)
   static let groundLine = UIColor(0xB9CDDB, dark: 0x223542)
+  /// A highlighted passage (`--gold` in reader.css, on the page), and a note on one.
+  static let passage = UIColor(0xFBE7A0, dark: 0x5F5019)
+  static let note = UIColor(0x735A14, dark: 0xE0C270)
   static let onAccent = UIColor(0xFFFFFF, dark: 0x06243F)
   fileprivate static let tick = UIColor(0xE2B100, dark: 0xE3B94A)
 }

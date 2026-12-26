@@ -194,6 +194,10 @@ public final class LibraryModel {
             : "That highlight is public on Margin, which wouldn’t take the change."
         } catch let error as SkyreaderError where error != .signedOut {
           held.insert(action.id)
+          // Nor what was done to it since, such as undoing this.
+          for later in kept.queue where later.action.change.highlight == action.change.highlight {
+            held.insert(later.action.id)
+          }
           trouble = error
         } catch {
           throw error
@@ -285,5 +289,12 @@ public final class LibraryModel {
     var library = kept.library
     for queued in kept.queue { library.apply(queued.action) }
     self.library = library
+  }
+}
+
+extension Change {
+  /// The highlight it's to.
+  fileprivate var highlight: [String]? {
+    if case .highlight(let save, let id, _, _) = self { [save, id] } else { nil }
   }
 }

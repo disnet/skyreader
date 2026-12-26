@@ -62,6 +62,83 @@ for (const [name, settings] of [
       expect((await app.next('marks')).at[0]).toBeCloseTo(start, 2);
     });
 
+    test('folds down to its highlights and headings, and goes to one', async ({ page }) => {
+      const filler = '<p>Enough text to be counted, and to take some room.</p>'.repeat(30);
+      const html = `<h2>One</h2><p>Start here, and carry on.</p>${filler}<h2>Two</h2><p>An end.</p>${filler}`;
+      const quote = (exact: string, id = exact) => ({
+        id,
+        createdAt: 1,
+        selector: { type: 'TextQuoteSelector' as const, exact },
+      });
+      // Kept in the order they were made.
+      const highlights = [quote('An end'), quote('Start here, and'), quote('here', 'inner')];
+      await app.open(html, settings, { highlights, title: 'Title' });
+      app.clear();
+      await app.send({ type: 'outline' });
+      const outline = await app.next('outline');
+      expect(outline.highlights.map((h) => h.id)).toEqual(['Start here, and', 'inner', 'An end']);
+      const [start, inner, end] = outline.highlights;
+      expect(start.before).toEqual(['One']);
+      expect(inner.before).toEqual([]);
+      expect(end.before[0]).toBe('carry on.');
+      expect(end.before).toHaveLength(32);
+      expect(end.before.at(-1)).toBe('Two');
+      expect(outline.after, 'not the full stop').toHaveLength(30);
+      expect(
+        outline.headings.map(({ text, highlights, isHere }) => [text, highlights, isHere])
+      ).toEqual([
+        ['One', 2, true],
+        ['Two', 1, false],
+      ]);
+      const height = await page.evaluate(() => innerHeight);
+      expect(start.y).toBeGreaterThan(0);
+      expect(start.y).toBeLessThan(height / 2);
+      expect(end.y).toBeGreaterThanOrEqual(height);
+
+      app.clear();
+      await app.send({ type: 'show', highlight: 'An end', y: 300 });
+      const shown = await app.next('shown');
+      expect(shown.highlights).toHaveLength(3);
+      // A page scrolls by whole pixels in WebKit.
+      if (settings === SCROLL) expect(Math.abs(shown.highlights[2] - 300)).toBeLessThan(1);
+      else expect(shown.highlights[2]).toBeLessThan(height);
+      expect(shown.headings[0]).toBeLessThan(0);
+      await expect(page.locator('mark', { hasText: 'An end' })).toBeInViewport();
+      await expect.poll(() => app.last('place')?.place.paragraph).toBeGreaterThan(20);
+
+      app.clear();
+      await app.send({ type: 'show', heading: 0, y: 0 });
+      expect((await app.next('shown')).headings[0]).toBeGreaterThan(-1);
+    });
+
+    test('folds away only what no highlight has', async () => {
+      const quote = (exact: string) => ({
+        id: exact,
+        createdAt: 1,
+        selector: { type: 'TextQuoteSelector' as const, exact },
+      });
+      const html =
+        '<p>one two three four five six seven</p><ol><li>First</li><li>Second thing.</li><li>Third</li></ol>';
+      for (const order of [
+        ['three four five six', 'two three four'],
+        ['two three four', 'three four five six'],
+      ]) {
+        app.clear();
+        const highlights = [...order, 'Second thing'].map(quote);
+        await app.open(html, settings, { highlights, title: 'Title' });
+        await app.send({ type: 'outline' });
+        const outline = await app.next('outline');
+        expect(outline.highlights.map((h) => h.id)).toEqual([
+          'two three four',
+          'three four five six',
+          'Second thing',
+        ]);
+        expect(outline.highlights[1].before).toEqual([]);
+        expect(outline.highlights[2].before[0]).toBe('seven');
+        expect(outline.after, 'nor what’s left of its own list item').toEqual(['3. Third']);
+      }
+    });
+
     test('a tap on the text says so, unless it was for something', async ({ page }) => {
       await app.open(WALKING, settings);
       const made = await app.highlight('absolute Freedom and Wildness');

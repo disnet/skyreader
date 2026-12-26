@@ -32,6 +32,7 @@ final class ReaderController: NSObject {
   private(set) var isAtEnd = false
   /// Where the highlights are, from 0 to 1 down the whole text, as last asked for.
   private(set) var marks: [Double] = []
+  private(set) var headingCount = 0
   private(set) var page: Int?
   private(set) var pages: Int?
   private(set) var isSelecting = false
@@ -57,6 +58,9 @@ final class ReaderController: NSObject {
   /// A page on the web, over the text.
   var webPage: WebPage?
 
+  /// The page folded down to its highlights or its headings.
+  @ObservationIgnored private(set) lazy var folded = FoldedText { [weak self] in self?.send($0) }
+
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
   @ObservationIgnored private var scrolling: NSKeyValueObservation?
@@ -68,6 +72,10 @@ final class ReaderController: NSObject {
   /// The place the page opened at: being there isn't reading.
   @ObservationIgnored private var openedAt: Place?
   @ObservationIgnored private var hasMoved = false
+  /// Where the reader was when they went to a highlight or a heading.
+  @ObservationIgnored private var cameFrom: Place?
+  /// Those the page has been given. A sync can bring more.
+  @ObservationIgnored private var drawn: Set<String> = []
   @ObservationIgnored private var keeping: Task<Void, Never>?
 
   init(rkey: String, library: LibraryModel) {
@@ -77,6 +85,9 @@ final class ReaderController: NSObject {
   }
 
   var save: Save? { library.library.saves[rkey] }
+
+  /// Reading them takes a while, when there are many.
+  var highlightCount: Int { save?.highlights.count ?? 0 }
 
   var highlights: [ReaderHighlight] {
     (save?.highlights ?? []).compactMap(ReaderHighlight.init)
@@ -128,6 +139,7 @@ final class ReaderController: NSObject {
     guard isPageReady, text == .ready, let save, let top else { return }
     openedAt = nil
     letGo()
+    drawn = highlightIDs
     send(
       .open(
         ReaderArticle(
@@ -289,7 +301,62 @@ final class ReaderController: NSObject {
   func remove(_ id: String) {
     library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     if tappedID == id { tappedID = nil }
+    drawn.remove(id)
     send(.removeHighlight(id: id))
+  }
+
+  // MARK: Folded down
+
+  func fold(to kind: FoldedText.Kind) {
+    deselect()
+    folded.open(kind)
+    catchUp()
+  }
+
+  private var highlightIDs: Set<String> {
+    Set((save?.highlights ?? []).compactMap { $0["id"]?.string })
+  }
+
+  /// Draws what a sync brought, or took away, since the page was drawn.
+  func catchUp() { if drawn != highlightIDs { redraw() } }
+
+  func unfold(at item: FoldedItem? = nil, y: Double = 0) {
+    putControlsAway()
+    if item != nil { cameFrom = place }
+    folded.close(at: item, y: y)
+  }
+
+  /// Several at once, which can be undone for a few seconds.
+  func remove(_ ids: Set<String>) {
+    folded.removed = (save?.highlights ?? []).filter { ids.contains($0["id"]?.string ?? "") }
+    for id in ids { remove(id) }
+    folded.picked = nil
+    folded.refresh()
+  }
+
+  func putBackRemoved() {
+    for case .object(var highlight) in folded.removed {
+      guard let id = highlight["id"]?.string else { continue }
+      // What was public is gone from there for good.
+      for field in highlight.keys where field.hasPrefix("margin") { highlight[field] = nil }
+      library.perform(.highlight(save: rkey, id: id, .object(highlight), fields: nil))
+    }
+    folded.removed = []
+    redraw()
+  }
+
+  /// The passages as quotes, each with its note, under where they're from.
+  func copy(_ ids: Set<String>? = nil) {
+    let order = folded.outline.highlights.map(\.id)
+    let chosen = highlights.filter { ids?.contains($0.id) ?? true }.sorted {
+      (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max)
+    }
+    let source = [save?.displayTitle, save?.byline].compactMap { $0 }.joined(separator: ", ")
+    let quotes = chosen.map { highlight in
+      let quote = highlight.words.split(separator: "\n").map { "> " + $0 }.joined(separator: "\n")
+      return [quote, highlight.note].compactMap { $0 }.joined(separator: "\n\n")
+    }
+    UIPasteboard.general.string = ([source] + quotes).joined(separator: "\n\n")
   }
 
   private func keep(_ highlight: ReaderHighlight) {
@@ -312,6 +379,7 @@ final class ReaderController: NSObject {
       open()
     case .opened:
       isDrawn = true
+      folded.refresh()
     case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
       let room = room
@@ -329,8 +397,11 @@ final class ReaderController: NSObject {
       self.pages = pages
       moved(to: place)
     case .selecting(let active): isSelecting = active
-    case .highlightSaved(let highlight): keep(highlight)
+    case .highlightSaved(let highlight):
+      keep(highlight)
+      drawn.insert(highlight.id)
     case .highlightRemoved(let id):
+      drawn.remove(id)
       library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     case .highlightTapped(let id):
       letGo()
@@ -348,7 +419,11 @@ final class ReaderController: NSObject {
       if drag, settings.layout == .scroll { return }
       showsControls = !drag && !showsControls
       showsActions = showsControls || (drag && isAtEnd)
-    case .marks(let places): marks = places
+    case .marks(let places, let headings):
+      marks = places
+      headingCount = headings
+    case .outline(let outline): folded.take(outline)
+    case .shown(let highlights, let headings): folded.land(highlights, headings)
     case .selectionTooLong:
       isSelectionTooLong = true
     case .linkTapped(let url, let text, let box):
@@ -370,6 +445,8 @@ final class ReaderController: NSObject {
     if !hasMoved, place == openedAt { return }
     hasMoved = true
     earlierPlace = nil
+    if let cameFrom, abs(cameFrom.paragraph - place.paragraph) > 2 { earlierPlace = cameFrom }
+    cameFrom = nil
     // Kept soon, not each time: scrolling reports several a second.
     keeping =
       keeping
@@ -401,6 +478,11 @@ extension ReaderHighlight {
       let highlight = try? JSONDecoder().decode(ReaderHighlight.self, from: data)
     else { return nil }
     self = highlight
+  }
+
+  /// The passage as it's read: a line per block, and no spaces but between words.
+  var words: String {
+    passage ?? selector.exact.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 
   var json: JSONValue {

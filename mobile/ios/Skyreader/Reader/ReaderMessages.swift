@@ -54,6 +54,32 @@ struct ReaderBox: Codable, Equatable {
 
 enum SelectionUnit: String, Codable { case word, sentence, paragraph }
 
+/// The article folded down to its highlights and headings.
+struct ReaderOutline: Decodable {
+  struct Highlight: Decodable, Identifiable {
+    var id: String
+    /// Where it is on the page's screen.
+    var y: Double
+    /// The text folded away before it, a line per block.
+    var before: [String]
+  }
+  struct Heading: Decodable {
+    var text: String
+    var y: Double
+    var highlights: Int
+    /// The part being read.
+    var isHere: Bool
+  }
+  var highlights: [Highlight] = []
+  var after: [String] = []
+  var headings: [Heading] = []
+}
+
+enum FoldedItem: Hashable, Sendable {
+  case highlight(String)
+  case heading(Int)
+}
+
 enum ReaderCommand: Encodable {
   case open(ReaderArticle, settings: ReaderSettings, top: Double)
   case settings(ReaderSettings, top: Double)
@@ -62,9 +88,12 @@ enum ReaderCommand: Encodable {
   case removeHighlight(id: String)
   case deselect
   case marks
+  case outline
+  case show(FoldedItem, y: Double)
 
   private enum Key: CodingKey {
     case type, html, url, pictures, title, byline, highlights, place, settings, top, note, id
+    case highlight, heading, y
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -98,6 +127,15 @@ enum ReaderCommand: Encodable {
       try message.encode("deselect", forKey: .type)
     case .marks:
       try message.encode("marks", forKey: .type)
+    case .outline:
+      try message.encode("outline", forKey: .type)
+    case .show(let item, let y):
+      try message.encode("show", forKey: .type)
+      switch item {
+      case .highlight(let id): try message.encode(id, forKey: .highlight)
+      case .heading(let number): try message.encode(number, forKey: .heading)
+      }
+      try message.encode(y, forKey: .y)
     }
   }
 }
@@ -113,12 +151,14 @@ enum ReaderEvent: Decodable {
   case highlightAt(ReaderBox?, grow: SelectionUnit?)
   case touched(drag: Bool)
   case selectionTooLong
-  case marks(at: [Double])
+  case marks(at: [Double], headings: Int)
+  case outline(ReaderOutline)
+  case shown(highlights: [Double], headings: [Double])
   case linkTapped(String, text: String, ReaderBox)
 
   private enum Key: CodingKey {
     case type, ms, place, fraction, atEnd, page, pages, active, highlight, id, box, grow, url, text,
-      drag, at
+      drag, at, highlights, headings
   }
 
   init(from decoder: any Decoder) throws {
@@ -146,7 +186,15 @@ enum ReaderEvent: Decodable {
         grow: try message.decodeIfPresent(SelectionUnit.self, forKey: .grow))
     case "touched": self = .touched(drag: try message.decode(Bool.self, forKey: .drag))
     case "selectionTooLong": self = .selectionTooLong
-    case "marks": self = .marks(at: try message.decode([Double].self, forKey: .at))
+    case "marks":
+      self = .marks(
+        at: try message.decode([Double].self, forKey: .at),
+        headings: try message.decode(Int.self, forKey: .headings))
+    case "outline": self = .outline(try ReaderOutline(from: decoder))
+    case "shown":
+      self = .shown(
+        highlights: try message.decode([Double].self, forKey: .highlights),
+        headings: try message.decode([Double].self, forKey: .headings))
     case "linkTapped":
       self = .linkTapped(
         try message.decode(String.self, forKey: .url),

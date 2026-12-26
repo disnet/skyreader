@@ -3,6 +3,7 @@ import { article } from './article';
 import { send } from './bridge';
 import { createHighlights, DOUBLE_TAP_MS, TAP_SLOP_PX } from './highlights';
 import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
+import { createOutline } from './outline';
 import { createPages } from './pages';
 import { createPlaces } from './place';
 
@@ -36,6 +37,13 @@ const pages = createPages({
   // Still the same page, so the same place. Reading it afresh could go wrong: what cut the
   // swipe short may be the app closing the page.
   onReturn: pinPage,
+});
+
+const outline = createOutline({
+  content,
+  highlights: highlights.all,
+  screenTop,
+  readingLine: () => (paged() ? innerHeight - 1 : top + innerHeight / 4),
 });
 
 let settings: ReaderSettings = { layout: 'scroll', font: 'serif', fontSize: 18 };
@@ -123,6 +131,29 @@ function shareAt(element: HTMLElement): number {
   return (pager.pageOfElement(element) + top / innerHeight) / pager.totalPages;
 }
 
+/** Where an element starts on the screen. On another page, it's a screen up or down. */
+function screenTop(element: Element): number {
+  // The first line of it, not the box around them all, which can span pages.
+  const { top } = element.getClientRects()[0] ?? element.getBoundingClientRect();
+  if (!paged()) return top;
+  const away = pages.pager.pageOfElement(element) - pages.pager.currentPage;
+  return away ? Math.sign(away) * innerHeight : top;
+}
+
+function show({ highlight, heading, y }: Extract<ReaderCommand, { type: 'show' }>) {
+  const element = highlight ? outline.highlight(highlight) : outline.headings()[heading ?? -1];
+  if (element) {
+    untouched = false;
+    if (paged()) {
+      pages.pager.goToElement(element, { instant: true });
+    } else {
+      scrollBy(0, screenTop(element) - y);
+    }
+    notePlace();
+  }
+  send({ type: 'shown', ...outline.tops() });
+}
+
 function onPageChange() {
   if (opening) reveal();
   sendPlace();
@@ -165,7 +196,13 @@ document.fonts.addEventListener('loadingdone', () => {
 /** Once anything changed has been measured, which is on the next frame. */
 function sendMarks() {
   areMarksShown = true;
-  requestAnimationFrame(() => send({ type: 'marks', at: highlights.starts().map(shareAt) }));
+  requestAnimationFrame(() =>
+    send({
+      type: 'marks',
+      at: highlights.starts().map(shareAt),
+      headings: outline.headings().length,
+    })
+  );
 }
 
 function open(command: Extract<ReaderCommand, { type: 'open' }>) {
@@ -213,6 +250,10 @@ window.skyreaderReceive = (command) => {
       return highlights.select(null);
     case 'marks':
       return sendMarks();
+    case 'outline':
+      return send(outline.read());
+    case 'show':
+      return show(command);
     case 'goTo':
       untouched = false;
       if (paged()) {
