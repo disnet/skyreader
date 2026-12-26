@@ -29,7 +29,8 @@
     noun: string;
     ontoggle: (id: string) => void;
     onpin?: (id: string, pinned: boolean) => void;
-    oncreate: (name: string) => Promise<unknown>;
+    /** Makes one and puts the piece in it; false when it couldn't. */
+    oncreate: (name: string) => Promise<boolean>;
     onescape: () => void;
     disabled?: boolean;
     /** Said in place of the list's own empty line (offline, say). */
@@ -51,8 +52,7 @@
     if (!q || exact || creating || disabled) return;
     creating = true;
     try {
-      await oncreate(q);
-      query = '';
+      if (await oncreate(q)) query = '';
     } finally {
       creating = false;
     }

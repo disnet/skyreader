@@ -186,10 +186,10 @@
 
   let styleMenuOpen = $state(false);
   let styleBtnEl = $state<HTMLButtonElement | null>(null);
-  // The menu is desktop-only; crossing to the phone layout closes it rather
-  // than leaving it open, unseen, to pin the header and reopen on the way back.
+  // The bar's menus are desktop-only; crossing to the phone layout closes them
+  // rather than leaving one open, unseen, to take keys and reopen on the way back.
   $effect(() => {
-    if (mobileStore.isMobile) styleMenuOpen = false;
+    if (mobileStore.isMobile) styleMenuOpen = tagMenuOpen = shareMenuOpen = false;
   });
   let tagMenuOpen = $state(false);
   let overflowMenuOpen = $state(false);
@@ -260,11 +260,11 @@
     if (!overlayEl || !readerBodyEl) return;
     const clientHeight = overlayEl.clientHeight;
     const scrollTop = overlayEl.scrollTop;
-    // Body bottom in the overlay's scroll coordinate space.
-    const bodyBottom =
-      readerBodyEl.getBoundingClientRect().bottom -
-      overlayEl.getBoundingClientRect().top +
-      scrollTop;
+    // Body bottom in the overlay's scroll coordinate space. Rects are drawn
+    // sizes, so undo the scale of a stepped back page.
+    const view = overlayEl.getBoundingClientRect();
+    const scale = view.height / overlayEl.offsetHeight || 1;
+    const bodyBottom = (readerBodyEl.getBoundingClientRect().bottom - view.top) / scale + scrollTop;
     const denom = bodyBottom - clientHeight;
     if (denom <= 8) {
       progressVisible = false;
@@ -1655,7 +1655,7 @@
       return;
     }
     // The Style rows' arrows move the font, not the paragraph.
-    if (target?.closest('.style-options')) return;
+    if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
@@ -2212,6 +2212,8 @@
 
   /** What the progress line along the bottom edge takes from pages. */
   const PROGRESS_INSET = 6;
+  /** What the strip covers while the page is lifted (ReaderLift's `--strip`). */
+  const STRIP_INSET = 74;
 
   const stage = useReaderStage({
     page: () => overlayEl,
@@ -2236,13 +2238,29 @@
       linkInterception.closeMenu();
       measureMarks();
     },
-    onArchive: () => (onArchive ? archiveWithUndo : undefined),
+    onArchive: () => (onArchive && !isArchived ? archiveWithUndo : undefined),
   });
+
+  // Leaving (Back, another piece) while the page is still flying off: the
+  // reader chose to archive it, and the host is no longer there to.
+  let archiving: FeedDisplayItem | null = null;
+  $effect(() => {
+    if (stage.archiving) untrack(() => (archiving ??= readerItem));
+  });
+  function finishArchive() {
+    const item = archiving;
+    archiving = null;
+    if (!item) return;
+    void setSavedRowArchived(item, true);
+    offerUndo(item, false);
+  }
+  onDestroy(finishArchive);
 
   // Another piece in the same reader starts on its page, lifted so Back shows.
   $effect(() => {
     void itemKey;
     untrack(() => {
+      finishArchive();
       void stage.close();
       controlsVisible = true;
     });
@@ -2309,7 +2327,11 @@
   function archiveWithUndo() {
     const item = readerItem;
     const was = isSavedRowArchived(item);
+    archiving = null;
     onArchive?.();
+    offerUndo(item, was);
+  }
+  function offerUndo(item: FeedDisplayItem, was: boolean) {
     toastStore.update(toastStore.add(''), 'success', was ? 'Moved to your inbox' : 'Archived', {
       label: 'Undo',
       run: () => void setSavedRowArchived(item, was),
@@ -2365,9 +2387,10 @@
         'Move to inbox': 'Inbox',
       };
       const { label } = liftAction;
-      items.push({ ...liftAction, label: short[label as keyof typeof short] ?? label });
+      items.push({ ...liftAction, id: 'done', label: short[label as keyof typeof short] ?? label });
     }
     items.push({
+      id: 'more',
       label: stage.level === 2 ? 'Less' : 'More',
       icon: 'more-horizontal',
       onclick: () => stage.settle(stage.level === 2 ? 1 : 2),
@@ -2424,6 +2447,7 @@
     }
     if (canComeBack) {
       rows.push({
+        id: 'come-back',
         label: resurfaceMenuLabel(comesBack, Date.now()),
         icon: 'clock',
         onclick: openComeBack,
@@ -2456,6 +2480,7 @@
     }
     if (onRemove) {
       rows.push({
+        id: 'delete',
         label: deleteConfirming ? 'Confirm delete?' : 'Delete',
         icon: 'trash',
         danger: true,
@@ -3165,7 +3190,7 @@
             onoutline={(entries) => (pdfOutline = entries)}
             src={originalPdfSrc}
             fallbackHref={originalPdfHref ?? undefined}
-            bottomInset={mobileStore.isMobile ? PROGRESS_INSET : 0}
+            bottomInset={!mobileStore.isMobile ? 0 : controlsVisible ? STRIP_INSET : PROGRESS_INSET}
             highlights={itemLabelsStore.getHighlights(itemKey)}
             onselect={highlightsHook.offerSelection}
             oncommit={highlightsHook.addHighlight}
@@ -3188,6 +3213,7 @@
         bind:sideRoom={pagedSideRoom}
         concealed={pagedRestorePending}
         bottomInset={mobileStore.isMobile ? PROGRESS_INSET : 0}
+        navLift={mobileStore.isMobile && controlsVisible ? STRIP_INSET - PROGRESS_INSET : 0}
         deps={() => [sanitizedContent, preferences.articleFont, preferences.articleFontSize]}
         bind:currentPage={pagedPage}
         bind:totalPages={pagedTotal}
@@ -3207,13 +3233,14 @@
 {#if mobileStore.isMobile}
   <ReaderLift
     {stage}
-    lifted={controlsVisible}
+    lifted={controlsVisible && !linkInterception.menuState}
     label={liftLabel}
     left={minutesLeft}
     highlights={articleHighlights.length}
     onHighlights={toggleHighlights}
     action={liftAction}
     onBack={onClose}
+    onLift={() => (controlsVisible = true)}
     progress={railProgress}
     progressVisible={railVisible}
     eased={paged}

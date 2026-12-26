@@ -3,6 +3,8 @@
 
   /** A round button under the page. */
   export interface GroundAction {
+    /** Set where the label changes, so the button (and focus on it) stays. */
+    id?: string;
     label: string;
     icon?: IconName;
     /** Drawn in place of an icon ("Aa"). */
@@ -15,6 +17,8 @@
 
   /** A row in one of the ground's lists. */
   export interface GroundRow {
+    /** As GroundAction's. */
+    id?: string;
     label: string;
     hint?: string;
     icon: IconName;
@@ -101,27 +105,28 @@
     )
   );
 
-  // Changes in flight, so a second tap doesn't race the first.
-  let working = $state(false);
   let canFile = $derived(Boolean(save) && shelfStore.canWrite);
 
-  async function toggleCollection(id: string) {
-    if (!save || !canFile || working) return;
-    working = true;
-    try {
-      if (memberOf.includes(id)) await shelfStore.removeItem(id, save.rkey);
-      else await shelfStore.addItems(id, [save]);
-    } finally {
-      working = false;
-    }
+  // One change at a time: the store undoes a refused one by putting back the
+  // lists as they were before it, which would take a later one with it.
+  let queue: Promise<unknown> = Promise.resolve();
+  function toggleCollection(id: string) {
+    const target = save;
+    if (!target || !canFile) return;
+    queue = queue.then(() =>
+      shelfStore.collectionIdsFor(target).includes(id)
+        ? shelfStore.removeItem(id, target.rkey)
+        : shelfStore.addItems(id, [target])
+    );
   }
 
-  async function createCollection(name: string) {
-    // Not while they load: the fresh list would replace the new one.
-    if (!save || shelfStore.loading) return;
+  async function createCollection(name: string): Promise<boolean> {
     const target = save;
+    if (!target) return false;
+    await queue;
     const id = await shelfStore.create(name);
     if (id) await shelfStore.addItems(id, [target]);
+    return Boolean(id);
   }
 
   let itemTags = $derived(itemLabelsStore.getTagsForItem(itemKey));
@@ -149,7 +154,7 @@
 </script>
 
 {#snippet list(items: GroundRow[])}
-  {#each items as row (row.label)}
+  {#each items as row (row.id ?? row.label)}
     <button
       type="button"
       class="row"
@@ -242,7 +247,7 @@
       {/if}
 
       <div class="actions">
-        {#each actions as action (action.label)}
+        {#each actions as action (action.id ?? action.label)}
           <button
             type="button"
             class:active={action.active}
@@ -251,7 +256,9 @@
             onclick={action.onclick}
           >
             <span class="round" class:glyph={action.glyph}>
-              {#if action.icon}<Icon name={action.icon} size={22} />{:else}{action.glyph}{/if}
+              {#if action.icon}<Icon name={action.icon} size={22} />{:else}<span aria-hidden="true"
+                  >{action.glyph}</span
+                >{/if}
               {#if action.count}<em>{action.count}</em>{/if}
             </span>
             {action.label}
@@ -294,8 +301,12 @@
             checked: memberOf.includes(c.id),
             pinned: Boolean(c.pinned),
           }))}
-          disabled={!canFile || working}
-          note={canFile ? undefined : 'Filing needs an account and a connection.'}
+          disabled={!canFile || shelfStore.loading}
+          note={!canFile
+            ? 'Filing needs an account and a connection.'
+            : shelfStore.loading
+              ? 'Loading your collections…'
+              : undefined}
           ontoggle={toggleCollection}
           onpin={(id, pinned) => void shelfStore.setPinned(id, pinned)}
           oncreate={createCollection}
@@ -313,7 +324,7 @@
             checked: itemTags.includes(tag),
           }))}
           ontoggle={(tag) => void itemLabelsStore.toggleTag(itemKey, itemType, tag)}
-          oncreate={(tag) => itemLabelsStore.addTag(itemKey, itemType, tag)}
+          oncreate={(tag) => itemLabelsStore.addTag(itemKey, itemType, tag).then(() => true)}
           onescape={() => stage.back()}
         />
       </div>
@@ -434,6 +445,8 @@
   .view.at {
     visibility: inherit;
     opacity: 1;
+    /* Visible at once: a view still counted as hidden can't take focus. */
+    transition: opacity 0.2s;
   }
 
   .up .view {

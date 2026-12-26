@@ -89,6 +89,17 @@ async function inAppearance(page: Page, change: (look: Locator) => Promise<void>
 
 /** Switch reading modes through the control exposed at the current viewport. */
 async function switchToPagedView(page: Page) {
+  // The daily magazine keeps its bar and sheet.
+  const sheetButton = page.getByRole('button', { name: 'Style and actions' });
+  if (await sheetButton.locator('visible=true').count()) {
+    await sheetButton.click({ timeout: 15_000 });
+    const styleSheet = page.getByRole('dialog', { name: 'Style & Actions' });
+    await expect(styleSheet).toBeVisible();
+    await styleSheet.getByRole('button', { name: 'Pages', exact: true }).click();
+    await styleSheet.getByRole('button', { name: 'Drag to dismiss' }).press('Enter');
+    await expect(styleSheet).toBeHidden();
+    return;
+  }
   if ((page.viewportSize()?.width ?? 1280) < 768) {
     await inAppearance(page, async (look) => {
       await look.getByRole('button', { name: 'Pages', exact: true }).click();

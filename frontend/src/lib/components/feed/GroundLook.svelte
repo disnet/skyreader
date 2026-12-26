@@ -2,7 +2,7 @@
   // Appearance on the ground: compact enough to sit under the small page, which
   // shows each change as it's made. The same settings as the desktop Style menu
   // and the reading mode toggle.
-  import Icon from '$lib/components/Icon.svelte';
+  import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import { FONT_OPTIONS } from '$lib/components/feed/StyleOptions.svelte';
   import {
     preferences,
@@ -37,9 +37,9 @@
     { value: 'scroll', label: 'Scroll' },
     { value: 'paged', label: 'Pages' },
   ];
-  const SWIPES: { value: PageTurnSwipe; label: string }[] = [
-    { value: 'horizontal', label: 'Swipe sideways' },
-    { value: 'vertical', label: 'Swipe up & down' },
+  const SWIPES: { value: PageTurnSwipe; label: string; icon: IconName }[] = [
+    { value: 'horizontal', label: 'Swipe sideways', icon: 'move-horizontal' },
+    { value: 'vertical', label: 'Swipe up & down', icon: 'move-vertical' },
   ];
 
   // A radio group: arrows move the choice, and focus with it.
@@ -56,7 +56,7 @@
 
 {#snippet choice<T extends string>(
   name: string,
-  options: readonly { value: T; label: string }[],
+  options: readonly { value: T; label: string; icon?: IconName }[],
   value: T,
   onpick: (value: T) => void
 )}
@@ -65,8 +65,11 @@
       <button
         type="button"
         aria-pressed={value === option.value}
-        onclick={() => onpick(option.value)}>{option.label}</button
+        aria-label={option.icon ? option.label : undefined}
+        onclick={() => onpick(option.value)}
       >
+        {#if option.icon}<Icon name={option.icon} size={18} />{:else}{option.label}{/if}
+      </button>
     {/each}
   </div>
 {/snippet}
@@ -108,20 +111,24 @@
     </div>
     {@render choice('Reading mode', MODES, mode, onmode)}
   </div>
-  {@render choice(
-    'Light and dark',
-    COLOR_SCHEME_OPTIONS,
-    preferences.colorScheme,
-    preferences.setColorScheme
-  )}
-  {#if swipe && mode === 'paged'}
-    {@render choice(
-      'Swipe to turn',
-      SWIPES,
-      preferences.pageTurnSwipe,
-      preferences.setPageTurnSwipe
-    )}
-  {/if}
+  <div class="two">
+    <div class="scheme">
+      {@render choice(
+        'Light and dark',
+        COLOR_SCHEME_OPTIONS,
+        preferences.colorScheme,
+        preferences.setColorScheme
+      )}
+    </div>
+    {#if swipe && mode === 'paged'}
+      {@render choice(
+        'Swipe to turn',
+        SWIPES,
+        preferences.pageTurnSwipe,
+        preferences.setPageTurnSwipe
+      )}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -133,6 +140,11 @@
 
   .look {
     flex-direction: column;
+  }
+
+  .scheme {
+    display: flex;
+    flex: 2;
   }
 
   .seg {

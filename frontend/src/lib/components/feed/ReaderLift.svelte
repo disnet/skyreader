@@ -34,6 +34,7 @@
     onHighlights,
     action,
     onBack,
+    onLift,
     progress,
     progressVisible,
     eased = false,
@@ -50,6 +51,8 @@
     onHighlights: () => void;
     action?: LiftAction;
     onBack: () => void;
+    /** The keyboard, or a screen reader, reached a control that's put away. */
+    onLift: () => void;
     /** 0–1 through the piece, along the lifted page's bottom edge. */
     progress: number;
     progressVisible: boolean;
@@ -77,7 +80,7 @@
   // Back from the ground by keyboard: focus was on something that's gone.
   let wasPosed = false;
   $effect(() => {
-    if (wasPosed && !stage.posed && document.activeElement === document.body) {
+    if (wasPosed && !stage.posed && lifted && document.activeElement === document.body) {
       openEl?.focus({ preventScroll: true });
     }
     wasPosed = stage.posed;
@@ -97,7 +100,15 @@
   {/if}
 </div>
 
-<div class="lift-top" class:shown={stripShown} inert={!stripShown}>
+<!-- Its touches are its own: under them is the list's pull to refresh. -->
+<div
+  class="lift-top"
+  class:shown={stripShown}
+  inert={stage.posed}
+  onfocusin={onLift}
+  ontouchstart={(e) => e.stopPropagation()}
+  ontouchmove={(e) => e.stopPropagation()}
+>
   <button type="button" class="lift-back" onclick={onBack} aria-label="Back">
     <Icon name="chevron-left" size={20} />
     <span aria-hidden="true">Back</span>
@@ -107,7 +118,8 @@
 <div
   class="strip"
   class:shown={stripShown}
-  inert={!stripShown && !stage.dragging}
+  inert={stage.posed && !stage.dragging}
+  onfocusin={onLift}
   use:stage.strip
   bind:clientHeight={stripHeight}
 >
@@ -219,11 +231,13 @@
   .lift-top,
   .strip {
     opacity: 0;
+    pointer-events: none;
     transition: opacity 0.2s ease;
   }
 
   .shown {
     opacity: 1;
+    pointer-events: auto;
   }
 
   .lift-top {

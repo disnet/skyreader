@@ -187,6 +187,12 @@ export function useReaderStage(options: ReaderStageOptions) {
 
     function touchstart(e: TouchEvent) {
       if (level > 0) return;
+      if (g?.live) {
+        // Another finger joined a pull or a pinch: it's neither any more.
+        g = null;
+        noClicks();
+        return settle(0);
+      }
       if (e.touches.length === 2 && options.pinch()) {
         g = { kind: 'pinch', gap: gapOf(e), live: false };
         moved = true;
@@ -491,8 +497,13 @@ export function useReaderStage(options: ReaderStageOptions) {
     get dragging() {
       return dragging;
     },
+    /** On its way off, moving. */
     get flying() {
       return flying && y !== 0;
+    },
+    /** From the choice to archive until the host has been told. */
+    get archiving() {
+      return flying;
     },
     get p() {
       return p;

@@ -54,12 +54,12 @@ test('the lift never touches the scroller, and one drag keeps scrolling through 
   await expect(actions(page)).toBeVisible();
   // Reading on puts the lift away.
   await drag(page, [200, 650], [200, 150]);
-  await expect(page.locator('.strip')).toHaveAttribute('inert', '');
+  await expect(page.locator('.strip')).not.toHaveClass(/shown/);
   const before = await scrollTop(page);
   expect(before).toBeGreaterThan(300);
 
   await drag(page, [200, 200], [200, 480]);
-  await expect(page.locator('.strip')).not.toHaveAttribute('inert');
+  await expect(page.locator('.strip')).toHaveClass(/shown/);
   // All of the drag scrolled, not only the part before the lift.
   expect(before - (await scrollTop(page))).toBeGreaterThan(220);
   const style = await overlay(page).evaluate((el) => ({
@@ -125,6 +125,65 @@ test('a flick up archives, with a way back', async ({ authedPage: page, testUser
   await expect(row).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(row).toBeVisible();
+});
+
+test('leaving while the page flies off still archives it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser);
+  await page.locator('.strip').getByRole('button', { name: 'Archive' }).tap();
+  await page.waitForTimeout(150);
+  await page.goBack();
+  await expect(overlay(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(page.locator('.bookmark-title', { hasText: TITLE })).toHaveCount(0);
+});
+
+test('a second finger during a pull puts the page back', async ({ authedPage: page, testUser }) => {
+  await open(page, testUser);
+  await overlay(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(900);
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+    });
+  await send('touchStart', [[200, 640]]);
+  for (let y = 630; y >= 560; y -= 10) await send('touchMove', [[200, y]]);
+  await expect(page.locator('.reader-overlay.posed')).toHaveCount(1);
+  await send('touchStart', [
+    [200, 560],
+    [300, 400],
+  ]);
+  await send('touchEnd', []);
+  await expect(page.locator('.reader-overlay.posed')).toHaveCount(0);
+});
+
+test('with a keyboard in Pages, focus and keys stay with what is on the ground', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser);
+  await actions(page).press('Enter');
+  await expect(page.getByRole('group', { name: 'This piece' })).toBeFocused();
+  await page.getByRole('button', { name: 'Appearance' }).press('Enter');
+  await expect(page.getByRole('group', { name: 'Appearance' })).toBeFocused();
+  await page.getByRole('button', { name: 'Pages', exact: true }).click();
+  await expect(page.locator('.paged-count')).toHaveText(/^Page 1 of/);
+  const size = page.getByRole('group', { name: 'Size' });
+  const before = Number(await size.locator('span').innerText());
+  await page.getByRole('button', { name: 'Larger text' }).press('Space');
+  await expect(size.locator('span')).not.toHaveText(String(before));
+  await expect(page.locator('.paged-count')).toHaveText(/^Page 1 of/);
+
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.reader-overlay.posed')).toHaveCount(0);
+  // The page buttons keep clear of the strip.
+  await page.getByRole('button', { name: 'Next page' }).tap();
+  await expect(page.locator('.paged-count')).toHaveText(/^Page 2 of/);
 });
 
 test('the page scrolled to its end lifts, and pulling on steps it back', async ({
