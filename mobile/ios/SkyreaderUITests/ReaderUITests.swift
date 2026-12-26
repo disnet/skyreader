@@ -185,7 +185,8 @@ final class ReaderUITests: XCTestCase {
 
     // The row goes sideways, which isn't a pull.
     let all = app.buttons["All collections"]
-    seeds.press(forDuration: 0.05, thenDragTo: onScreen(0, 0.72))
+    seeds.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: onScreen(0, 0.72))
     XCTAssertTrue(readOn.exists)
     all.tap()
     let trees = app.buttons["Trees"]
