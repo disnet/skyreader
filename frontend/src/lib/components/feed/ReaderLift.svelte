@@ -120,7 +120,13 @@
 </div>
 
 {#if tools}
-  <div class="strip" class:shown={stripShown} bind:clientHeight={stripHeight}>
+  <div
+    class="strip"
+    class:shown={stripShown}
+    bind:clientHeight={stripHeight}
+    ontouchstart={(e) => e.stopPropagation()}
+    ontouchmove={(e) => e.stopPropagation()}
+  >
     {@render tools()}
   </div>
 {:else}

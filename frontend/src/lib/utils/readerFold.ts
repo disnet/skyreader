@@ -10,6 +10,7 @@ export interface FoldCrease {
   words: number;
   /** The last heading inside it: the section the text after it is in. */
   heading: string;
+  pictures: number;
 }
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
@@ -43,7 +44,7 @@ export function rangeBetween(root: HTMLElement, after: Node | null, before: Node
 }
 
 export function readCrease(root: HTMLElement, range: Range): FoldCrease {
-  if (range.collapsed) return { words: 0, heading: '' };
+  if (range.collapsed) return { words: 0, heading: '', pictures: 0 };
   let heading = '';
   for (const el of root.querySelectorAll<HTMLElement>(HEADINGS)) {
     // Wholly inside: a highlighted heading is on the page already.
@@ -51,7 +52,8 @@ export function readCrease(root: HTMLElement, range: Range): FoldCrease {
     if (range.comparePoint(el, el.childNodes.length) > 0) break;
     heading = el.textContent?.replace(/\s+/g, ' ').trim() || heading;
   }
-  return { words: countWords(range.toString()), heading };
+  const pictures = [...root.querySelectorAll('img')].filter((el) => range.intersectsNode(el));
+  return { words: countWords(range.toString()), heading, pictures: pictures.length };
 }
 
 /** A copy of the text in a crease, to open in place. */
@@ -73,6 +75,7 @@ export function creaseContent(range: Range): DocumentFragment {
 export function laterEnd<T extends Node>(a: T | null, b: T): T {
   if (!a) return b;
   if (a.contains(b)) return a;
+  if (b.contains(a)) return b;
   return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a;
 }
 

@@ -65,13 +65,13 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 
-| Key       | Does                                                                |
-| --------- | ------------------------------------------------------------------- |
-| `j` / `k` | next or previous highlight (`↓` / `↑` too)                          |
-| `Enter`   | show the highlight in the article                                   |
-| `n`       | write a note on it                                                  |
-| `x`       | select it                                                           |
-| `Esc`     | clear the selection, then go back to where you were in the article  |
+| Key       | Does                                                               |
+| --------- | ------------------------------------------------------------------ |
+| `j` / `k` | next or previous highlight (`↓` / `↑` too)                         |
+| `Enter`   | show the highlight in the article                                  |
+| `n`       | write a note on it                                                 |
+| `x`       | select it                                                          |
+| `Esc`     | clear the selection, then go back to where you were in the article |
 
 ## Elsewhere
 

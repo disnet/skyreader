@@ -38,8 +38,8 @@ export interface ReaderFoldOptions {
   covered: () => number;
   /** The text is about to go: put away what floats over it. */
   onLeave: () => void;
-  /** The page was scrolled by a fold or an unfold, not by the reader. */
-  onJump: () => void;
+  /** The page was scrolled by a fold or an unfold, not by the reader; to `target`, if to one. */
+  onJump: (target?: FoldTarget) => void;
 }
 
 export type ReaderFold = ReturnType<typeof useReaderFold>;
@@ -178,6 +178,7 @@ export function useReaderFold(options: ReaderFoldOptions) {
     }
     clearSelection();
     editing = null;
+    last = null;
     const textWas = topOf(text);
     flushSync(() => (view = to));
     if (!foldEl) return;
@@ -266,7 +267,7 @@ export function useReaderFold(options: ReaderFoldOptions) {
       const lowest = kind === 'contents' ? h * 0.3 : h * 0.86;
       page.scrollTop += land - Math.max(top, Math.min(lowest, was.get(key) ?? top));
     } else returnToPlace(page, text);
-    options.onJump();
+    options.onJump(target);
     if (el?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
 
     if (!el || !animated()) {
@@ -327,13 +328,45 @@ export function useReaderFold(options: ReaderFoldOptions) {
   const itemFor = (key: string | null) =>
     items().find((el) => el.dataset.item === key) ?? items()[0] ?? null;
 
+  // Where the keys go from: the row last in use, or the gap (a half) it left when
+  // it was removed, or that an opened crease is in.
+  let last: { el: HTMLElement; at: number } | null = null;
+  function onFocusIn(e: FocusEvent) {
+    const target = e.target as HTMLElement;
+    const all = items();
+    const at = all.findIndex((el) => el.contains(target));
+    if (at >= 0) last = { el: all[at], at };
+    else if (target.closest('.crease')) {
+      const after = all.filter(
+        (el) => el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      last = { el: target, at: after.length - 0.5 };
+    }
+  }
+  function lastAt(all: HTMLElement[]): number {
+    if (last) return last.el.isConnected ? last.at : last.at - 0.5;
+    // Nothing used yet: from the top of what's on screen.
+    const top = options.covered() + 64;
+    const seen = all.findIndex((el) => el.getBoundingClientRect().top >= top);
+    return (seen < 0 ? all.length : seen) - 0.5;
+  }
+
+  /** After the row with focus is gone, the one now in its place has it. */
+  function refocus() {
+    if (!view || document.activeElement !== document.body) return;
+    const all = items();
+    all[Math.min(all.length - 1, Math.max(0, Math.ceil(lastAt(all))))]?.focus({
+      preventScroll: true,
+    });
+  }
+
   function step(by: 1 | -1) {
     const page = options.page();
     const all = items();
     if (!page || !all.length) return;
-    const at = all.findIndex((el) => el.contains(document.activeElement));
-    const next =
-      all[at < 0 ? (by > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, at + by))];
+    const from = lastAt(all);
+    const to = by > 0 ? Math.floor(from + 1) : Math.ceil(from - 1);
+    const next = all[Math.max(0, Math.min(all.length - 1, to))];
     next.focus({ preventScroll: true });
     const rect = next.getBoundingClientRect();
     if (rect.top < options.covered() + 64 || rect.bottom > window.innerHeight - 40) {
@@ -430,11 +463,14 @@ export function useReaderFold(options: ReaderFoldOptions) {
     fold,
     unfold,
     drop,
+    refocus,
     key,
     page(node: HTMLElement) {
       foldEl = node;
+      node.addEventListener('focusin', onFocusIn);
       return {
         destroy() {
+          node.removeEventListener('focusin', onFocusIn);
           if (foldEl === node) foldEl = null;
         },
       };

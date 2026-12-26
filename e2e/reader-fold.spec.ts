@@ -7,17 +7,17 @@ import { seedSavedArticle, type TestUser } from './seed';
 const TITLE = 'A Page That Folds';
 const LINES = 60;
 
-async function open(page: Page, user: TestUser) {
+async function open(page: Page, user: TestUser, start = '') {
   await seedSavedArticle(user, {
     url: 'https://example.com/fold',
     title: TITLE,
     domain: 'example.com',
     contentType: 'article',
-    content: Array.from(
+    content: `${start}${Array.from(
       { length: LINES },
       (_, i) =>
         `${i % 20 === 10 ? `<h2>Section ${i}</h2>` : ''}<p>Paragraph ${i} is long enough to be marked and scrolled past.</p>`
-    ).join(''),
+    ).join('')}${start ? '<ol><li id="fn1">What the note says.</li></ol>' : ''}`,
     wordCount: 700,
   });
   await page.goto('/saved');
@@ -26,7 +26,8 @@ async function open(page: Page, user: TestUser) {
 }
 
 const overlay = (page: Page) => page.locator('.reader-overlay');
-const paragraph = (page: Page, i: number) => page.locator('.reader-body p').nth(i);
+const paragraph = (page: Page, i: number) =>
+  page.locator('.reader-body p', { hasText: new RegExp(`^Paragraph ${i} `) });
 const fold = (page: Page) => page.locator('.reader-fold:not(.leaving)');
 const rows = (page: Page) => fold(page).locator('.row');
 const scrollTop = (page: Page) => overlay(page).evaluate((el) => el.scrollTop);
@@ -64,6 +65,9 @@ test.describe('on the desktop', () => {
     await expect(creases.nth(2)).toContainText('You are here');
 
     await creases.nth(1).click();
+    // From an opened crease, on to the highlight after it.
+    await page.keyboard.press('j');
+    await expect(rows(page).nth(1)).toBeFocused();
     await expect(fold(page).getByText('Paragraph 12 is long enough')).toBeVisible();
 
     // Scrolling the folded page isn't reading, and doesn't move the place.
@@ -119,8 +123,12 @@ test.describe('on the desktop', () => {
       .getByRole('checkbox')
       .click({ modifiers: ['Shift'] });
     await expect(tools).toContainText('2 selected');
+    await expect(rows(page).nth(0).getByRole('checkbox')).toBeChecked();
+    await expect(rows(page).nth(1).getByRole('checkbox')).toBeChecked();
     await tools.getByRole('button', { name: 'Remove' }).click();
     await expect(rows(page)).toHaveCount(1);
+    // Focus goes to what's left, so the keys carry on from there.
+    await expect(rows(page).nth(0)).toBeFocused();
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(rows(page)).toHaveCount(3);
 
@@ -130,6 +138,16 @@ test.describe('on the desktop', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.reader-fold')).toHaveCount(0);
     await expect(overlay(page)).toBeVisible();
+  });
+
+  test('a footnote in an opened crease shows its note', async ({ authedPage: page, testUser }) => {
+    await open(page, testUser, '<p>With a note<sup><a href="#fn1">1</a></sup> on it.</p>');
+    await mark(page, 5);
+    await page.keyboard.press('Shift+H');
+    await fold(page).locator('.crease-line').first().click();
+    await fold(page).locator('.crease-text a').click();
+    await expect(page.getByText('What the note says.').first()).toBeVisible();
+    await expect(page.locator('.link-menu')).toHaveCount(0);
   });
 
   test('folds to the contents, and a section opens the text there', async ({

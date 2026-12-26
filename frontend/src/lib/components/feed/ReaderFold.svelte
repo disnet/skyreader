@@ -51,7 +51,8 @@
     onRemove: (id: string) => void;
     onPublish?: (id: string) => void;
     onUnpublish?: (id: string) => void;
-    onLink: (link: HTMLAnchorElement) => void;
+    /** A click in a crease's copy of the text, which its links act on as there. */
+    onTextClick: (e: MouseEvent) => void;
   }
 
   let {
@@ -72,7 +73,7 @@
     onRemove,
     onPublish,
     onUnpublish,
-    onLink,
+    onTextClick,
   }: Props = $props();
 
   interface Gap extends FoldCrease {
@@ -94,7 +95,8 @@
     const add = (next: string, from: HTMLElement | null, before: HTMLElement | null) => {
       const range = () => rangeBetween(root, from, before);
       const crease = readCrease(root, range());
-      if (crease.words) byNext.set(next, { ...crease, key: `${previous}>${next}`, range });
+      if (crease.words || crease.pictures)
+        byNext.set(next, { ...crease, key: `${previous}>${next}`, range });
     };
     for (const h of inText) {
       const marks = marksOf(h.id);
@@ -145,18 +147,10 @@
     }
   }
 
-  function onGapClick(e: MouseEvent) {
-    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
-    if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onLink(link);
-  }
-
   function onCheck(e: MouseEvent, id: string) {
-    // Its tick follows `selected`, which a range changes too.
-    e.preventDefault();
     fold.pick(id, e.shiftKey);
+    // The click ticked it, or not, on its own.
+    (e.currentTarget as HTMLInputElement).checked = fold.selected.has(id);
   }
 
   function closeNote(id: string) {
@@ -200,7 +194,9 @@
         onclick={() => toggleGap(gap.key)}
       >
         <span class="crease-what"
-          >{many(gap.words, 'word')}{gap.heading ? ` · ${gap.heading}` : ''}</span
+          >{gap.words ? many(gap.words, 'word') : many(gap.pictures, 'picture')}{gap.heading
+            ? ` · ${gap.heading}`
+            : ''}</span
         >
         {#if here}<span class="here">You are here</span>{/if}
       </button>
@@ -210,7 +206,7 @@
           class="crease-text"
           transition:slide={{ duration: calm() ? 0 : 240 }}
           use:fill={gap.range}
-          onclick={onGapClick}
+          onclick={onTextClick}
         ></div>
       {/if}
     </div>

@@ -34,10 +34,14 @@ describe('countWords', () => {
 describe('creases', () => {
   it('counts the words between two highlights and names the last whole heading', () => {
     const { root, at } = article();
-    expect(readCrease(root, rangeBetween(root, null, at('a')))).toEqual({ words: 3, heading: '' });
+    expect(readCrease(root, rangeBetween(root, null, at('a')))).toMatchObject({
+      words: 3,
+      heading: '',
+    });
     expect(readCrease(root, rangeBetween(root, at('a'), at('b')))).toEqual({
       words: 8,
       heading: 'Later on',
+      pictures: 0,
     });
   });
 
@@ -62,6 +66,7 @@ it('laterEnd keeps the outer of two nested marks', () => {
   const { at } = article();
   expect(laterEnd(at('a'), at('b')).id).toBe('b');
   expect(laterEnd(at('c'), at('d')).id).toBe('c');
+  expect(laterEnd(at('d'), at('c')).id).toBe('c');
 });
 
 it('countWithin counts a section’s highlights, its heading’s own included', () => {

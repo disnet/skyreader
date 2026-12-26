@@ -85,6 +85,8 @@
     <div class="acts">
       {#if ids.length}
         {@render tool('Copy', 'copy', () => oncopy(ids), { title: 'Copy as Markdown' })}
+        <!-- A phone's strip shows about three; the rest slide in. -->
+        {#if strip}{@render tool('Remove', 'trash', remove, { danger: true })}{/if}
         {#if onpost}
           {@const tooMany = ids.length > BLUESKY_MAX_IMAGES}
           {@render tool('Post', 'bluesky', () => onpost(ids), {
@@ -105,7 +107,7 @@
         {#if onimage && ids.length === 1}
           {@render tool('Image', 'download', () => onimage(ids[0]), { title: 'Save as image' })}
         {/if}
-        {@render tool('Remove', 'trash', remove, { danger: true })}
+        {#if !strip}{@render tool('Remove', 'trash', remove, { danger: true })}{/if}
       {/if}
       {#if ids.length < all.length}
         {@render tool(strip ? 'All' : 'Select all', 'check', () =>

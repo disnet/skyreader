@@ -68,6 +68,9 @@
     type GroundRow,
   } from '$lib/components/feed/ReaderGround.svelte';
   import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
+  import { closeFootnotePreview } from '$lib/utils/footnotePreview';
+  import { passageText } from '$lib/utils/textSelector';
+  import type { Highlight } from '$lib/types';
   import { useReaderFold, type FoldView } from '$lib/hooks/useReaderFold.svelte';
   import { STAGE_TOP } from '$lib/utils/readerStage';
   import ReaderDiscussion from '$lib/components/feed/ReaderDiscussion.svelte';
@@ -119,7 +122,7 @@
   import { magazineThemeVars } from '$lib/utils/magazineTheme';
   import { preferences, type ReaderViewMode } from '$lib/stores/preferences.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
-  import { tick, onMount, onDestroy, untrack } from 'svelte';
+  import { tick, flushSync, onMount, onDestroy, untrack } from 'svelte';
   import { holdFocus, offerToWorkspace, workspace } from '$lib/workspace/bridge.svelte';
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
@@ -1671,6 +1674,8 @@
       e.preventDefault();
       e.stopPropagation();
       deskPanelOpen = false;
+    } else if (fold.view && (overflowMenuOpen || shareMenuOpen)) {
+      return;
     } else if (noMod && fold.key(e)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1891,6 +1896,8 @@
     const place = resumePlace;
     if (!place || place.key !== itemKey) return;
     resumePlace = null;
+    // The page may be folded down: the place is in the text.
+    flushSync(() => fold.drop());
     if (paged && pagedController) {
       const paras = detectReaderParagraphs();
       const el = paras[Math.min(place.paragraphIndex, paras.length - 1)];
@@ -1951,6 +1958,8 @@
     // Paged mode: a footnote jump turns to the target's page (scrolling would
     // slide the paged viewport sideways and desync every later page turn).
     pagedController: () => pagedController,
+    // From a crease of the folded page, the text comes back to jump in.
+    beforeJump: () => flushSync(() => fold.drop()),
     // The tour's Feedback link is the app's own board: go there, no menu.
     follow: (href) => {
       if (!isWelcome || href !== WELCOME_FEEDBACK_URL) return false;
@@ -2168,7 +2177,20 @@
     };
   });
 
+  // A place that arrived while the page was folded down, for when the text is back.
+  let restoreUnfolded: string | null = null;
+  $effect(() => {
+    if (fold.shown) return;
+    const key = restoreUnfolded;
+    restoreUnfolded = null;
+    if (key !== null && key === untrack(() => itemKey)) untrack(() => restoreScrollPosition(key));
+  });
+
   function restoreScrollPosition(key: string) {
+    if (untrack(() => fold.shown)) {
+      restoreUnfolded = key;
+      return;
+    }
     if (untrack(() => startsFresh(key))) {
       restoredForKey = key;
       return;
@@ -2277,7 +2299,13 @@
       communityHighlightsHook.closePopover();
       linkInterception.closeMenu();
     },
-    onJump: () => {
+    onJump: (target) => {
+      closeFootnotePreview();
+      // They went somewhere else themselves: a place still to restore is stale.
+      if (target && restoreUnfolded !== null) {
+        restoredForKey = restoreUnfolded;
+        restoreUnfolded = null;
+      }
       if (overlayEl) lastScrollY = overlayEl.scrollTop;
       scheduleProgressUpdate();
     },
@@ -2286,6 +2314,21 @@
   let foldedHighlights = $derived(
     articleHighlights.filter((h) => anchoredHighlightIds.has(h.id)).map((h) => h.id)
   );
+  /** The passage as the marks in the text have it, without searching the text for each. */
+  function foldedQuote(h: Highlight): string {
+    if (h.passage) return h.passage;
+    const marks = marksOf(h.id);
+    if (!marks.length) return highlightQuote(h);
+    const range = document.createRange();
+    range.setStartBefore(marks[0]);
+    range.setEndAfter(marks[marks.length - 1]);
+    return passageText(range) || highlightQuote(h);
+  }
+  async function removeFolded(ids: string[]) {
+    highlightsHook.removeHighlightsWithUndo(ids);
+    await tick();
+    fold.refocus();
+  }
   // Nothing left to fold to, or nothing that folds: the text comes back.
   $effect(() => {
     void itemKey;
@@ -2694,7 +2737,7 @@
     onimage={highlightsHook.downloadHighlightImage}
     onpublic={highlightsHook.makeHighlightsPublic}
     onprivate={highlightsHook.makeHighlightsPrivate}
-    onremove={highlightsHook.removeHighlightsWithUndo}
+    onremove={removeFolded}
   />
 {/snippet}
 {#snippet foldBar()}{@render foldTools(false)}{/snippet}
@@ -3154,7 +3197,7 @@
             style:--video-pin-top={headerHidden ? '0px' : `${headerHeight}px`}
             use:bskyEmbed
             use:mathRender
-            use:videoTranscript={{ pin: !paged, follow: !paged }}
+            use:videoTranscript={{ pin: !paged, follow: !paged && !fold.view }}
             use:imageLightbox
             use:noteMarkers
           >
@@ -3174,22 +3217,17 @@
           found={anchoredHighlightIds}
           {marksOf}
           toc={textToc}
-          quoteOf={(h) => highlightsHook.quoteFor(h.id) ?? highlightQuote(h)}
+          quoteOf={foldedQuote}
           isPublic={highlightsHook.isOnMargin}
           datedFor={earlierWhen}
           beside={!mobileStore.isMobile}
           tools={mobileStore.isMobile ? undefined : foldBar}
           toolsTop={headerHeight}
           onSaveNote={highlightsHook.saveNote}
-          onRemove={highlightsHook.removeHighlightWithUndo}
+          onRemove={(id) => removeFolded([id])}
           onPublish={highlightsHook.publishToMargin}
           onUnpublish={highlightsHook.unpublishFromMargin}
-          onLink={(link) =>
-            linkInterception.openMenu({
-              url: link.getAttribute('href') ?? link.href,
-              linkText: link.textContent?.trim() || '',
-              anchorRect: link.getBoundingClientRect(),
-            })}
+          onTextClick={linkInterception.click}
         />
       {/if}
 
