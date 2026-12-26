@@ -277,7 +277,7 @@ final class ReaderUITests: XCTestCase {
     // The one after it in the Queue.
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A notebook'")).firstMatch
       .coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-    XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Open web page"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.element(boundBy: 0).tap()
     XCTAssertTrue(app.buttons["Collections"].waitForExistence(timeout: 5))
     XCTAssertFalse(readOn.exists, "back at the text, it's there to read")

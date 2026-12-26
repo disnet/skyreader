@@ -32,7 +32,10 @@ const pages = createPages({
   content,
   isPressing: highlights.isPressing,
   onChange: onPageChange,
-  onRest: notePlace,
+  onTurn: notePlace,
+  // Still the same page, so the same place. Reading it afresh could go wrong: what cut the
+  // swipe short may be the app closing the page.
+  onReturn: pinPage,
 });
 
 let settings: ReaderSettings = { layout: 'scroll', font: 'serif', fontSize: 18 };

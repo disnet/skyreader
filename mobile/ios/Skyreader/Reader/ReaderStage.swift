@@ -434,9 +434,11 @@ private struct CollectionChips: View {
   /// Those it's in, then the pinned ones, then the rest.
   private func choose() {
     let all = library.library.shelfCollections
+    // As it is now: a sheet closing still has the save it was opened with.
+    let filed = library.library.saves[save.rkey]?.collections ?? []
     offered =
-      (all.filter { save.collections.contains($0.id) }
-      + all.filter { !save.collections.contains($0.id) }).map(\.id)
+      (all.filter { filed.contains($0.id) }
+      + all.filter { !filed.contains($0.id) }).map(\.id)
   }
 
   private func chips(_ count: Int) -> some View {

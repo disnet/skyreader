@@ -270,10 +270,12 @@ test('a swipe turns the page; a short, vertical or interrupted one does not', as
   await expect.poll(() => app.last('place')!.page).toBe(2);
   await app.page.waitForTimeout(400);
   const words = await app.firstWords();
+  app.clear();
   await app.swipe(200, 0, 'touchcancel');
   await app.swipe(20, 200);
   await app.page.waitForTimeout(400);
-  expect(app.last('place')!.page).toBe(2);
+  // The reader hasn't moved, and what cut it short may be the page closing.
+  expect(app.all('place')).toEqual([]);
   expect(await app.firstWords()).toBe(words);
   await app.swipe(200);
   await expect.poll(() => app.last('place')!.page).toBe(1);

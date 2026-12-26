@@ -9,20 +9,28 @@ interface PagesParams {
   /** The page or the page count may have changed. */
   onChange: () => void;
   isPressing: () => boolean;
-  /** The reader let go: a page was turned, or a swipe fell short of turning it. */
-  onRest: () => void;
+  onTurn: () => void;
+  /** A swipe fell short of turning the page, or was cut short. */
+  onReturn: () => void;
 }
 
 /**
  * The paged layout: the shared paginator, driven by swipes. The web app's
  * `PagedView.svelte` does the same (and more: wheel, keys, up-and-down turns).
  */
-export function createPages({ viewport, content, isPressing, onChange, onRest }: PagesParams) {
+export function createPages({
+  viewport,
+  content,
+  isPressing,
+  onChange,
+  onTurn,
+  onReturn,
+}: PagesParams) {
   const pager = createPaginator({
     getViewportEl: () => viewport,
     getContentEl: () => content,
     onPageChange: onChange,
-    onTurn: onRest,
+    onTurn,
   });
   let detach: (() => void) | undefined;
 
@@ -52,7 +60,7 @@ export function createPages({ viewport, content, isPressing, onChange, onRest }:
     dragging = false;
     const page = pager.currentPage;
     pager.endDrag(dx, speed);
-    if (pager.currentPage === page) onRest();
+    if (pager.currentPage === page) onReturn();
   }
 
   function onTouchStart(e: TouchEvent) {

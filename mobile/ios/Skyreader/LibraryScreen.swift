@@ -30,7 +30,7 @@ struct LibraryScreen: View {
         .fontWeight(.semibold).foregroundStyle(Color.accentColor)
         .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
       }
-      .font(.subheadline)
+      .font(.subheadline).lineLimit(1).fixedSize()
       .padding(.leading, 20)
       .buttonStyle(.plain)
       .floats(in: .capsule)
