@@ -93,6 +93,8 @@ final class ReaderController: NSObject {
     self.rkey = rkey
     self.library = library
     settings = .saved
+    // Until the page says, and for good when there's no text.
+    progress = library.library.saves[rkey]?.fractionRead ?? 0
   }
 
   var save: Save? { library.library.saves[rkey] }
