@@ -12,7 +12,7 @@ struct TappedLink: Identifiable, Equatable {
   let box: CGRect
 }
 
-/// What the web app's menu on a link offers most: open it, copy it, or save it.
+/// What the web app's menu on a link offers most: open it, save it, or copy it.
 struct LinkMenu: View {
   let link: TappedLink
   let library: LibraryModel
@@ -21,11 +21,15 @@ struct LinkMenu: View {
   /// To be done once the menu has gone.
   let then: (@escaping () -> Void) -> Void
   let openPage: (URL) -> Void
+  /// To read now, beside the save it's in.
   let openSave: (String) -> Void
+  /// Once it's on the Desk.
+  let sentToDesk: () -> Void
   @State private var done: Done?
+  @State private var isShown = true
   @Environment(\.dismiss) private var dismiss
 
-  private enum Done { case copied, saved, failed }
+  private enum Done { case copied, saved, failed, saving, away, onDesk, deskFull }
 
   var body: some View {
     let save = library.save(of: link.address)
@@ -40,34 +44,81 @@ struct LinkMenu: View {
       .padding(.horizontal, 16).padding(.vertical, 12)
       .accessibilityElement(children: .combine)
       Divider()
-      row("Open link", "safari") {
-        then { openPage(link.url) }
-        dismiss()
-      }
-      row(done == .copied ? "Copied" : "Copy link", done == .copied ? "checkmark" : "doc.on.doc") {
-        UIPasteboard.general.url = link.url
-        finish(.copied)
-      }
-      if let save, save.rkey != source?.rkey {
-        row("Open in Skyreader", "book") {
-          then { openSave(save.rkey) }
-          dismiss()
-        }
-      } else if save == nil, let source {
-        switch done {
-        case .saved: row("Saving to your Queue", "checkmark") {}
-        case .failed: row("Couldn’t save it", "exclamationmark.triangle") {}
-        default:
+      switch done {
+      case .saving: row("Saving…", "hourglass") {}
+      case .away: row("Saved, for when you’re online", "wifi.slash") {}
+      case .onDesk: row("On your Desk", "checkmark") {}
+      case .deskFull: row("\(DeskAround.full)", "exclamationmark.triangle") {}
+      case .saved: row("Saving to your Queue", "checkmark") {}
+      case .failed: row("Couldn’t save it", "exclamationmark.triangle") {}
+      default:
+        if let save, save.rkey != source?.rkey {
+          row("Open in Skyreader", "book") { read(save) }
+          if !library.desk.pieces.contains(save.rkey) {
+            row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(save) }
+          }
+        } else if save == nil, let source {
+          row("Save and open", "book") { saveAndOpen(from: source) }
+          if !library.desk.awaited.contains(link.address) {
+            row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(nil) }
+          }
           row("Save to Skyreader", "bookmark") {
             finish(library.save(link.address, called: link.text, from: source) ? .saved : .failed)
           }
         }
       }
+      row(done == .copied ? "Copied" : "Copy link", done == .copied ? "checkmark" : "doc.on.doc") {
+        UIPasteboard.general.url = link.url
+        finish(.copied)
+      }
+      row("Open link", "safari") {
+        then { openPage(link.url) }
+        dismiss()
+      }
     }
     .padding(.vertical, 4)
     .frame(width: 270)
     .buttonStyle(.plain)
-    .sensoryFeedback(.success, trigger: done) { $1 == .copied || $1 == .saved }
+    .onDisappear { isShown = false }
+    .sensoryFeedback(.success, trigger: done) { [.copied, .saved, .onDesk].contains($1) }
+  }
+
+  private func read(_ save: Save) {
+    then { openSave(save.rkey) }
+    dismiss()
+  }
+
+  /// The server reads the page first, which takes a moment.
+  private func saveAndOpen(from source: Save) {
+    guard library.save(link.address, called: link.text, from: source) else {
+      return finish(.failed)
+    }
+    done = .saving
+    Task {
+      await library.sync()
+      // Put away meanwhile, it's only saved.
+      guard isShown else { return }
+      if let save = library.save(of: link.address) {
+        read(save)
+      } else {
+        finish(library.isWaiting(link.address) ? .away : .failed)
+      }
+    }
+  }
+
+  private func sendToDesk(_ save: Save?) {
+    guard let source else { return }
+    let after = library.desk.pieces.contains(source.rkey) ? source.rkey : nil
+    let hasRoom =
+      if let save {
+        library.changeDesk { $0.put(save.rkey, after: after) }
+      } else {
+        !library.desk.isFull
+          && library.putOnDesk(link.address, called: link.text, from: source)
+      }
+    guard hasRoom else { return finish(library.desk.isFull ? .deskFull : .failed) }
+    then(sentToDesk)
+    finish(.onDesk)
   }
 
   private func row(
@@ -86,7 +137,7 @@ struct LinkMenu: View {
   private func finish(_ result: Done) {
     done = result
     Task {
-      try? await Task.sleep(for: .seconds(0.9))
+      try? await Task.sleep(for: .seconds([.away, .deskFull].contains(result) ? 2.5 : 0.9))
       dismiss()
     }
   }

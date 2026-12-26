@@ -22,6 +22,8 @@ public enum SkyreaderError: Error, Equatable, Sendable {
   case signedOut
   /// `message` is the server's own.
   case http(status: Int, message: String?)
+  /// The page was, as this save.
+  case alreadySaved(rkey: String)
   /// An answer the app can't read.
   case unreadable
 }
@@ -114,7 +116,9 @@ public struct SkyreaderClient: Sendable {
         try await wait(delay)
         delay *= 2
       case let status:
-        let message = try? JSONDecoder().decode(ErrorBody.self, from: data).error
+        let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+        if status == 409, let rkey = body?.rkey { throw SkyreaderError.alreadySaved(rkey: rkey) }
+        let message = body?.error
         throw SkyreaderError.http(status: status, message: message)
       }
     }
@@ -122,7 +126,7 @@ public struct SkyreaderClient: Sendable {
   }
 }
 
-private struct ErrorBody: Decodable { var error: String? }
+private struct ErrorBody: Decodable { var error, rkey: String? }
 
 // MARK: Signing in (backend/src/routes/native-auth.ts)
 

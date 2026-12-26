@@ -16,6 +16,14 @@ final class StepBack {
   private(set) var isOut = false
   /// How far up it has been moved from where it lies.
   private(set) var raised = 0.0
+  /// How far it has gone towards the card after it, at 1, or the one before, at -1.
+  private(set) var along = 0.0
+  /// On its way to one of them.
+  private(set) var isMovingAlong = false
+  /// Coming in where another left, with nothing beside it yet.
+  private(set) var isComingIn = false
+  /// Moved over for the reader to find another piece.
+  private(set) var isPicking = false
   /// Sent off, and not coming back.
   private(set) var isLeaving = false
   @ObservationIgnored private var restedAt = ContinuousClock.now
@@ -80,6 +88,68 @@ final class StepBack {
     }
   }
 
+  // MARK: To either side
+
+  func slide(by along: Double) {
+    guard !isLeaving, !isMovingAlong else { return }
+    self.along = along
+  }
+
+  func slideBack() {
+    guard !isMovingAlong, along != 0 || isPicking else { return }
+    isPicking = false
+    animate(.spring(duration: 0.4, bounce: 0.1)) { along = 0 }
+  }
+
+  /// To the card beside it, which `show` then puts in the middle.
+  func slide(to side: Int, then show: @escaping () -> Void) {
+    guard !isMovingAlong, !isLeaving else { return }
+    isMovingAlong = true
+    let isStill = UIAccessibility.isReduceMotionEnabled
+    if !isStill { animate(.spring(duration: 0.38, bounce: 0)) { along = Double(side) } }
+    Task {
+      if !isStill { try? await Task.sleep(for: .seconds(0.4)) }
+      show()
+      along = 0
+      isPicking = false
+      isMovingAlong = false
+    }
+  }
+
+  func openPicker() {
+    guard !isMovingAlong, !isLeaving else { return }
+    if stop != .back { rest(at: .back) }
+    isPicking = true
+    animate(.spring(duration: 0.4, bounce: 0)) { along = 1 }
+  }
+
+  /// What was picked takes the picker's place.
+  func pick(_ show: () -> Void) {
+    guard isPicking, !isMovingAlong else { return }
+    show()
+    along = 0
+    isPicking = false
+    rest(at: .reading)
+  }
+
+  /// Another in the middle, from the side it was on, after one has left.
+  func comeIn(from side: Int) {
+    isLeaving = false
+    raised = 0
+    // The flick that sent the last one off may be the first of a few.
+    restedAt = .now
+    if UIAccessibility.isReduceMotionEnabled { return }
+    isComingIn = true
+    along = -Double(side)
+    Task {
+      // Drawn there first.
+      try? await Task.sleep(for: .seconds(0.03))
+      animate(.spring(duration: 0.45, bounce: 0.1)) { along = 0 }
+      try? await Task.sleep(for: .seconds(0.45))
+      isComingIn = false
+    }
+  }
+
   private func animate(_ animation: Animation, _ change: () -> Void) {
     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : animation, change)
   }
@@ -90,12 +160,13 @@ final class StepBack {
 struct Stepped<Content: View>: View, Animatable {
   var back: Double
   var lift: Double
-  @ViewBuilder let content: (_ back: Double, _ lift: Double) -> Content
+  var along: Double
+  @ViewBuilder let content: (_ back: Double, _ lift: Double, _ along: Double) -> Content
 
-  nonisolated var animatableData: AnimatablePair<Double, Double> {
-    get { AnimatablePair(back, lift) }
-    set { (back, lift) = (newValue.first, newValue.second) }
+  nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
+    get { AnimatablePair(AnimatablePair(back, lift), along) }
+    set { (back, lift, along) = (newValue.first.first, newValue.first.second, newValue.second) }
   }
 
-  var body: some View { content(back, lift) }
+  var body: some View { content(back, lift, along) }
 }

@@ -3,6 +3,12 @@ import SkyreaderKit
 import UIKit
 import WebKit
 
+struct PagePicture {
+  let image: UIImage
+  let settings: ReaderSettings
+  let isDark: Bool
+}
+
 /// One save open in the reader page: sends it commands, and hands what it reports to the
 /// library.
 @MainActor @Observable
@@ -58,6 +64,11 @@ final class ReaderController: NSObject {
   /// A page on the web, over the text.
   var webPage: WebPage?
 
+  /// How the page looked when it was last left or stepped back from, for its card on the Desk.
+  private(set) var picture: PagePicture?
+  /// It takes the place of its own card, which stays until the text is there.
+  private(set) var isCovered = false
+
   /// The page folded down to its highlights or its headings.
   @ObservationIgnored private(set) lazy var folded = FoldedText { [weak self] in self?.send($0) }
 
@@ -82,6 +93,8 @@ final class ReaderController: NSObject {
     self.rkey = rkey
     self.library = library
     settings = .saved
+    // Until the page says, and for good when there's no text.
+    progress = library.library.saves[rkey]?.fractionRead ?? 0
   }
 
   var save: Save? { library.library.saves[rkey] }
@@ -303,6 +316,26 @@ final class ReaderController: NSObject {
     if tappedID == id { tappedID = nil }
     drawn.remove(id)
     send(.removeHighlight(id: id))
+  }
+
+  // MARK: On the Desk
+
+  /// In the place of another, which had its controls shown or not.
+  func takeOver(showsControls: Bool) {
+    settings = .saved
+    isCovered = !isDrawn
+    if isDrawn { catchUp() }
+    self.showsControls = showsControls
+    showsActions = showsControls
+  }
+
+  func takePicture() {
+    guard isDrawn else { return }
+    let settings = settings
+    let isDark = webView.traitCollection.userInterfaceStyle == .dark
+    webView.takeSnapshot(with: nil) { [weak self] image, _ in
+      self?.picture = image.map { PagePicture(image: $0, settings: settings, isDark: isDark) }
+    }
   }
 
   // MARK: Folded down

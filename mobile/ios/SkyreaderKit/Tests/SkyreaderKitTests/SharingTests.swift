@@ -119,6 +119,43 @@ final class SharingTests: XCTestCase {
     XCTAssertNil(model.save(of: "https://example.com/walks?p=2"))
   }
 
+  func testALinkGoesOnTheDeskOnceItIsSaved() async throws {
+    let model = LibraryModel(
+      client: client, store: try LibraryStore(path: nil), shared: (outbox, "did:me"))
+    try await model.load()
+    let source = Save.sample("source", savedAt: "2026-12-01T00:00:00.000Z")
+    server.set(source)
+    await model.sync()
+    XCTAssertTrue(model.changeDesk { $0.put("source") })
+    server.isOffline = true
+    XCTAssertTrue(model.putOnDesk("https://example.com/walks", called: "", from: source))
+    await model.sync()
+    XCTAssertEqual(model.desk.pieces, ["source"])
+    XCTAssertEqual(model.desk.awaited.count, 1)
+
+    server.isOffline = false
+    await model.sync()
+    XCTAssertEqual(model.desk.awaited, [])
+    let walks = try XCTUnwrap(model.save(of: "https://example.com/walks"))
+    XCTAssertEqual(model.onDesk(around: "source").map(\.rkey), ["source", walks.rkey])
+
+    // A shortened link, to a page that was there under its own address.
+    var there = Save.sample("there")
+    there.url = "https://example.com/there"
+    server.set(there)
+    await model.sync()
+    server.afterAnswering = (
+      "/api/library/sync",
+      { [server] in
+        server.next = [(502, "{}"), (409, #"{"error":"Article already saved","rkey":"there"}"#)]
+      }
+    )
+    XCTAssertTrue(model.putOnDesk("https://sho.rt/x", called: "", from: source))
+    await model.sync()
+    XCTAssertEqual(model.save(of: "https://sho.rt/x")?.rkey, "there")
+    XCTAssertEqual(model.desk.pieces, ["source", walks.rkey, "there"])
+  }
+
   func testALinkKeepsItsSpelling() {
     for (link, url) in [
       ("https://a.b/x?q=x%2By|z", "https://a.b/x?q=x%2By%7Cz"),

@@ -34,6 +34,7 @@ struct Ground: View {
   /// How far the page is into the corner, 0 to 1.
   let corner: Double
   let keyboard: Double
+  let desk: DeskAround
   let archive: () -> Void
   /// Where the page was when a panel was opened, to go back there.
   @State private var openedFrom = StepBack.Stop.back
@@ -161,11 +162,15 @@ struct Ground: View {
         .accessibilityHidden(!isUp)
         .overlay(alignment: .top) {
           if !save.isArchived, backdrop.size.height - backdrop.groundTop(0) > 220 {
-            Text("Flick the page up to archive it, tap it to read on")
-              .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-              .padding(.horizontal, backdrop.sides)
-              .opacity(1 - 4 * corner)
-              .accessibilityHidden(true)
+            Text(
+              desk.count > 1
+                ? "Swipe across your Desk, flick up to archive"
+                : "Flick the page up to archive it, tap it to read on"
+            )
+            .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, backdrop.sides)
+            .opacity(1 - 4 * corner)
+            .accessibilityHidden(true)
           }
         }
     }
@@ -217,6 +222,14 @@ struct Ground: View {
 
   // MARK: The rest
 
+  private var deskDetail: String {
+    if !desk.isOpenOnIt, library.desk.isFull { return DeskAround.full }
+    let count = library.desk.pieces.count
+    return count == 0
+      ? "To keep it beside what you read next"
+      : count == 1 ? "1 piece there" : "\(count) pieces there"
+  }
+
   private var rest: some View {
     VStack(spacing: 0) {
       GroundRow(
@@ -236,6 +249,11 @@ struct Ground: View {
       }
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(save.shelved ? "On" : "Off")
+      GroundRow(
+        desk.isOpenOnIt ? "Take off your Desk" : "Put on your Desk", icon: "rectangle.stack",
+        detail: deskDetail, desk.toggle
+      )
+      .accessibilityIdentifier("desk")
       ComeBackRow(save: save, library: library) { sheet = .day }
       if reader.headingCount > 0 {
         GroundRow("Contents", icon: "list.bullet") { fold(to: .contents) }

@@ -5,17 +5,15 @@ extension LibraryModel {
   /// The save of a page, if there is one.
   public func save(of address: String) -> Save? {
     guard let key = pageKey(address) else { return nil }
-    return library.saves.values.first { $0.url == address || pageKey($0.url) == key }
+    return savedAs[key].flatMap { library.saves[$0] }
+      ?? library.saves.values.first { $0.url == address || pageKey($0.url) == key }
   }
 
   /// Saves the page a link in `source` goes to, now or when there's a connection. False if
   /// the phone couldn't keep it until then.
   public func save(_ address: String, called text: String, from source: Save) -> Bool {
     guard let shared, var page = SharedPage(address, did: shared.did) else { return false }
-    let isWaiting = shared.outbox.pages(for: shared.did).contains {
-      pageKey($0.url) == pageKey(address)
-    }
-    if !isWaiting {
+    if !isWaiting(address) {
       // For a page that can't be read. As the web app has it: not "here", nor an address.
       if text.count >= 12, !text.contains(/^(https?:\/\/|www\.)/.ignoresCase()) {
         page.article.title = text
@@ -25,6 +23,12 @@ extension LibraryModel {
     }
     Task { await sync() }
     return true
+  }
+
+  /// Whether it's to be saved, and hasn't been yet.
+  public func isWaiting(_ address: String) -> Bool {
+    guard let shared, let key = pageKey(address) else { return false }
+    return shared.outbox.pages(for: shared.did).contains { pageKey($0.url) == key }
   }
 }
 

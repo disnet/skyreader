@@ -73,6 +73,7 @@ public final class LibraryStore: @unchecked Sendable {
         id INTEGER PRIMARY KEY AUTOINCREMENT, rkey TEXT NOT NULL, address TEXT NOT NULL,
         type TEXT NOT NULL, size INTEGER NOT NULL, UNIQUE (rkey, address));
       CREATE TABLE IF NOT EXISTS pictured (rkey TEXT PRIMARY KEY, version TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS desk (one INTEGER PRIMARY KEY CHECK (one = 1), json BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT, whole INTEGER);
       """)
     // From a backup, which has the database alone.
@@ -172,6 +173,21 @@ public final class LibraryStore: @unchecked Sendable {
         for id in sent { try run("UPDATE queue SET sent = 1 WHERE id = ?", .text(id)) }
         for id in done { try run("DELETE FROM queue WHERE id = ?", .text(id)) }
       }
+    }
+  }
+
+  func desk() throws -> Desk {
+    try lock.withLock {
+      var desk = Desk()
+      try query("SELECT json FROM desk") { desk = (try? decode($0, 0)) ?? desk }
+      return desk
+    }
+  }
+
+  func keep(_ desk: Desk) throws {
+    let json = try JSONEncoder().encode(desk)
+    try lock.withLock {
+      try run("INSERT OR REPLACE INTO desk (one, json) VALUES (1, ?)", .blob(json))
     }
   }
 

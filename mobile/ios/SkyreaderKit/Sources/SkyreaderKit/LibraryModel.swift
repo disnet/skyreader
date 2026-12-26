@@ -10,6 +10,7 @@ import Observation
 @Observable
 public final class LibraryModel {
   public private(set) var library = Library()
+  public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
   public private(set) var isSyncing = false
@@ -38,6 +39,9 @@ public final class LibraryModel {
   @ObservationIgnored var isArtWaiting = false
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
+  /// The saves of links saved lately, by the page each goes to. Skyreader keeps a page under
+  /// its own address, which a shortened link isn't.
+  @ObservationIgnored var savedAs: [String: String] = [:]
   @ObservationIgnored private var kept = LibraryStore.Contents()
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isWantedAgain = false
@@ -59,8 +63,8 @@ public final class LibraryModel {
   public func load() async throws {
     guard !isLoaded else { return }
     let store = store
-    (kept, textVersions) = try await Task.detached {
-      (try store.load(), try store.textVersions())
+    (kept, textVersions, desk) = try await Task.detached {
+      (try store.load(), try store.textVersions(), try store.desk())
     }.value
     show()
     hasSynced = kept.isWhole
@@ -85,6 +89,15 @@ public final class LibraryModel {
       return
     }
     kept.queue.append(.init(action: action))
+    // Finished with.
+    switch change {
+    case .archive(let rkey, true), .delete(let rkey):
+      changeDesk {
+        $0.take(rkey)
+        return true
+      }
+    default: break
+    }
     Task { await sync() }
   }
 
@@ -157,10 +170,12 @@ public final class LibraryModel {
     var trouble: SkyreaderError?
     for page in sharedPages where !page.isBeingSent {
       do {
-        if case .refused(let reason) = try await client.save(page) {
+        let (result, rkey) = try await client.deliver(page)
+        if case .refused(let reason) = result {
           refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
         } else {
           hasSaved = true
+          if let key = pageKey(page.url) { savedAs[key] = rkey }
         }
         shared?.outbox.remove(page)
       } catch let error as SkyreaderError where error != .signedOut {
@@ -274,6 +289,7 @@ public final class LibraryModel {
       show()
     }
     hasSynced = true
+    settleDesk()
     try store.dropOrphans()
     textVersions = textVersions.filter { kept.library.saves[$0.key] != nil }
     if !answered.isEmpty {

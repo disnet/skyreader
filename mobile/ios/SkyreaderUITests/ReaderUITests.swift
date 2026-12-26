@@ -179,6 +179,80 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(sheet.waitForExistence(timeout: 20), app.debugDescription)
   }
 
+  /// The Desk: a link opens beside the page, and what's open is gone between by the strip, the
+  /// cards beside the page, and the place for one more.
+  func testTheDesk() throws {
+    open("Walking")
+    let link = page.links["sauntering"].firstMatch
+    XCTAssertTrue(link.waitForExistence(timeout: 5))
+    link.tap()
+    let open = app.buttons["Open in Skyreader"]
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    snapshot("desk-link")
+    open.tap()
+    let rings = page.images["Rings"].firstMatch
+    XCTAssertTrue(rings.waitForExistence(timeout: 60))
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    snapshot("desk-opened")
+
+    // Back along the strip, at full size.
+    tapThePage()
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    let left = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+    snapshot("desk-strip")
+    left.press(forDuration: 0.05, thenDragTo: left.withOffset(CGVector(dx: 240, dy: 0)))
+    XCTAssertTrue(link.waitForExistence(timeout: 10))
+    XCTAssertTrue(strip.exists, "still lifted")
+    snapshot("desk-back")
+
+    strip.tap()
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    let after = app.buttons["desk-after"]
+    XCTAssertTrue(after.waitForExistence(timeout: 5))
+    XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
+    sleep(1)
+    snapshot("desk")
+    // The strip's own is still there to be found, faded out.
+    let archives = app.buttons.matching(identifier: "Archive").allElementsBoundByIndex
+    try XCTUnwrap(archives.first(where: \.isHittable)).tap()
+
+    // The next one takes its place, still small.
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertTrue(readOn.exists)
+    snapshot("desk-archived")
+    undo.tap()
+    XCTAssertTrue(after.waitForExistence(timeout: 5))
+    XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
+
+    // Over to the last, and past it.
+    sleep(1)
+    readOn.swipeLeft()
+    XCTAssertTrue(app.buttons["Find something to read"].firstMatch.waitForExistence(timeout: 5))
+    sleep(1)
+    readOn.swipeLeft()
+    let pick = app.buttons.matching(identifier: "pick").firstMatch
+    XCTAssertTrue(pick.waitForExistence(timeout: 5))
+    XCTAssertTrue(pick.label.hasPrefix("A notebook"), pick.label)
+    snapshot("desk-picker")
+    pick.tap()
+    // This one has no text, and it's on the Desk all the same.
+    XCTAssertTrue(app.buttons["Open web page"].waitForExistence(timeout: 10))
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    snapshot("desk-no-text")
+    strip.tap()
+    XCTAssertTrue(app.buttons["desk-before"].waitForExistence(timeout: 5))
+    app.buttons["More"].firstMatch.tap()
+    let row = app.buttons["desk"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.label.contains("Take off your Desk"), row.label)
+    snapshot("desk-row")
+    row.tap()
+    expectation(
+      for: NSPredicate(format: "label CONTAINS 'Put on your Desk'"), evaluatedWith: row)
+    waitForExpectations(timeout: 5)
+  }
+
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
     open("Walking")
     let archive = app.buttons["Archive"]
@@ -422,13 +496,14 @@ final class ReaderUITests: XCTestCase {
     at(0.5, 0.7).press(forDuration: 0.01, thenDragTo: at(0.5, 0.2))
     XCTAssertTrue(readOn.waitForExistence(timeout: 5))
     snapshot("end-of-text")
-    // The one after it in the Queue.
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A notebook'")).firstMatch
-      .coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-    XCTAssertTrue(app.buttons["Open web page"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.element(boundBy: 0).tap()
-    XCTAssertTrue(strip.waitForExistence(timeout: 5))
-    XCTAssertFalse(readOn.exists, "back at the text, it's there to read")
+    // The empty place beside it, and out of it again.
+    app.buttons["desk-after"].coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+    let find = app.textFields["find-piece"]
+    XCTAssertTrue(find.waitForExistence(timeout: 5))
+    onScreen(0.03, 0.4).tap()
+    XCTAssertTrue(find.waitForNonExistence(timeout: 5))
+    readOn.tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {
