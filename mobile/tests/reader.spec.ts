@@ -44,6 +44,24 @@ for (const [name, settings] of [
       expect(await page.locator('#content').textContent()).toBe(text);
     });
 
+    test('says where in the whole text its highlights are', async () => {
+      await app.open(WALKING, settings);
+      await app.send({ type: 'marks' });
+      expect((await app.next('marks')).at).toEqual([]);
+      const made = await app.highlight('absolute Freedom and Wildness');
+      await app.open(WALKING, settings, { highlights: [made] });
+      await app.send({ type: 'marks' });
+      const [start] = (await app.next('marks')).at;
+      expect(start).toBeGreaterThan(0);
+      expect(start).toBeLessThan(0.02);
+      // From wherever the text has got to.
+      await app.send({ type: 'goTo', fraction: 0.5 });
+      await expect.poll(() => app.last('place')!.fraction).toBeGreaterThan(0.4);
+      app.clear();
+      await app.send({ type: 'marks' });
+      expect((await app.next('marks')).at[0]).toBeCloseTo(start, 2);
+    });
+
     test('a tap on the text says so, unless it was for something', async ({ page }) => {
       await app.open(WALKING, settings);
       const made = await app.highlight('absolute Freedom and Wildness');

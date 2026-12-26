@@ -185,13 +185,7 @@ struct SaveCard: View {
 
   private var time: String? { time(Save.duration) }
 
-  /// "10m" would be read out as metres.
-  private var spokenTime: String? {
-    time {
-      Duration.seconds($0 * 60)
-        .formatted(.units(allowed: [.hours, .minutes], width: .wide))
-    }
-  }
+  private var spokenTime: String? { time(Save.spokenDuration) }
 
   private func time(_ words: (Int) -> String) -> String? {
     save.fractionUnderWay == nil
@@ -201,6 +195,11 @@ struct SaveCard: View {
 }
 
 extension Save {
+  /// "10m" would be read out as metres.
+  static func spokenDuration(minutes: Int) -> String {
+    Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+  }
+
   /// How far through, once begun and until it's as good as finished.
   fileprivate var fractionUnderWay: Double? { fractionRead.flatMap { $0 < 0.97 ? $0 : nil } }
 

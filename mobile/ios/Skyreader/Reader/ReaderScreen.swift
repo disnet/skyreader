@@ -7,6 +7,7 @@ struct ReaderScreen: View {
   let library: LibraryModel
   let openSave: (String) -> Void
   @State private var reader: ReaderController
+  @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -14,7 +15,7 @@ struct ReaderScreen: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   /// The text is taking long enough to come to say so.
   @State private var isSlow = false
-  @State private var panelSize = ReaderPanel.Size.bar
+  @State private var step = StepBack()
   @State private var layout = PageLayout()
   /// What a link's menu leaves to be done once it has gone.
   @State private var afterMenu: (() -> Void)?
@@ -33,7 +34,7 @@ struct ReaderScreen: View {
       .toolbar { toolbar }
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: showsPanel)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: blursTop)
       .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
       .task { await reader.load() }
@@ -58,41 +59,33 @@ struct ReaderScreen: View {
 
   private var showsControls: Bool { reader.showsControls || alwaysShowsControls }
 
-  /// Not over a highlight's own controls.
-  private var showsPanel: Bool {
-    (reader.showsActions || alwaysShowsControls || panelSize != .bar) && !reader.isSelecting
-      && reader.tappedID == nil && reader.save != nil
+  /// The page, a little, to show what's to do with the save. Not for a highlight, which has
+  /// controls of its own.
+  private var isLifted: Bool {
+    (reader.showsActions || alwaysShowsControls) && !reader.isSelecting && reader.tappedID == nil
+      && reader.save != nil
   }
 
   /// If the bar's always there, the text is below it.
-  private var blursTop: Bool { reader.showsControls && !alwaysShowsControls }
+  private var blursTop: Bool {
+    reader.showsControls && !alwaysShowsControls && !step.isOut
+  }
 
   @ViewBuilder private var content: some View {
     switch reader.text {
     case .loading: ProgressView().opacity(isSlow ? 1 : 0)
     case .ready:
-      ZStack {
-        page
-        // The panel has it along its own edge.
-        if !showsPanel {
-          VStack {
-            Spacer()
-            ProgressLine(reader: reader, track: Across()).frame(height: 3)
-          }
-          .padding(.horizontal, layout.origin.x + 20).padding(.bottom, layout.bottom - 6)
-          .ignoresSafeArea()
-          .allowsHitTesting(false)
-          .transition(.opacity)
+      ReaderStage(
+        reader: reader, step: step, save: reader.save, library: library, layout: layout,
+        isLifted: isLifted, archive: archive, putAway: reader.putControlsAway,
+        openSave: openSave, page: page
+      )
+      .overlay {
+        VStack {
+          Spacer()
+          wayBack
         }
-        if showsPanel, panelSize != .bar {
-          Color.black.opacity(0.12).contentShape(.rect)
-            .onTapGesture { closePanel() }
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-            .transition(.opacity)
-        }
-        // Clear of the keyboard, and of nothing else.
-        GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
+        .ignoresSafeArea()
       }
     case .none:
       ContentUnavailableView {
@@ -116,8 +109,9 @@ struct ReaderScreen: View {
   /// The page has the whole screen and is laid out once: the bars come and go over it.
   private var page: some View {
     ReaderPage(
-      webView: reader.webView, isPaged: reader.settings.layout == .pages,
-      isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
+      reader: reader, step: step, isPaged: reader.settings.layout == .pages,
+      isUnderNavigation: !alwaysShowsControls,
+      showsNavigation: (showsControls || !reader.isDrawn) && !step.isOut
     ) {
       layout = $0
       reader.top = $0.top
@@ -169,47 +163,33 @@ struct ReaderScreen: View {
       save.isArchived ? "Move to Inbox" : "Archive",
       systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
     ) {
-      archive(save)
+      archive()
     }
   }
 
-  /// Over the text's last lines: the way back to where the reader was, and what to do with
-  /// the save.
-  private func panel(in screen: CGSize) -> some View {
-    VStack(spacing: 10) {
-      if reader.earlierPlace != nil, panelSize == .bar, !reader.isSelecting, reader.tappedID == nil
-      {
-        Button("Back to where you were") { reader.goToEarlierPlace() }
-          .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-          .padding(.horizontal, 18).frame(minHeight: 48)
-          .contentShape(.capsule)
-          .buttonStyle(.plain)
-          .floats(in: .capsule)
-          .padding(.bottom, showsPanel ? 0 : layout.bottom + 12)
-      }
-      if showsPanel, let save = reader.save {
-        ReaderPanel(
-          reader: reader, save: save, library: library, size: $panelSize,
-          // Up to the navigation bar's buttons, which are over it all.
-          room: screen.height - layout.origin.y - (blursTop ? layout.top + 52 : layout.top + 8),
-          foot: layout.bottom, isOverKeyboard: screen.height < layout.height - 60,
-          archive: { archive(save) }, putAway: reader.putControlsAway
-        )
-        .transition(
-          reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-      }
+  /// To where the reader was, over the text's last lines.
+  @ViewBuilder private var wayBack: some View {
+    if reader.earlierPlace != nil, !step.isOut, !reader.isSelecting, reader.tappedID == nil {
+      Button("Back to where you were") { reader.goToEarlierPlace() }
+        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        .padding(.horizontal, 18).frame(minHeight: 48)
+        .contentShape(.capsule)
+        .buttonStyle(.plain)
+        .floats(in: .capsule)
+        .padding(.horizontal, layout.origin.x)
+        .padding(.bottom, layout.bottom + 12 + (isLifted ? PageLayout.stripHeight : 0))
     }
-    .padding(.horizontal, layout.origin.x)
-    .frame(width: screen.width, height: screen.height, alignment: .bottom)
   }
 
-  private func closePanel() {
-    withAnimation(reducesMotion ? nil : .snappy) { panelSize = .bar }
-  }
-
-  private func archive(_ save: Save) {
-    library.perform(.archive(save: save.rkey, !save.isArchived))
-    if !save.isArchived { dismiss() }
+  /// Off it goes, and the list under it offers to undo that.
+  private func archive() {
+    guard let save = reader.save else { return }
+    if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
+    step.leave(past: layout.height) {
+      library.perform(.archive(save: save.rkey, true))
+      prompts.archived = save
+      dismiss()
+    }
   }
 
   private func onScreen(_ box: CGRect) -> CGRect {
@@ -299,13 +279,6 @@ extension View {
   }
 }
 
-extension UIColor {
-  /// The reader page's own background (`--bg` in mobile/reader/reader.css).
-  fileprivate static let page = UIColor {
-    $0.userInterfaceStyle == .dark ? UIColor(white: 26 / 255, alpha: 1) : .white
-  }
-}
-
 private struct NoteEditor: View {
   let highlight: ReaderHighlight
   let save: (String) -> Void
@@ -356,14 +329,15 @@ struct PageLayout: Equatable {
 
 /// The web view, and which swipes on it are the system's.
 private struct ReaderPage: UIViewControllerRepresentable {
-  let webView: WKWebView
+  let reader: ReaderController
+  let step: StepBack
   let isPaged: Bool
   /// The navigation bar comes and goes over the page. If it's always there, the page is below.
   let isUnderNavigation: Bool
   let showsNavigation: Bool
   let onLayout: (PageLayout) -> Void
 
-  func makeUIViewController(context: Context) -> PageHost { PageHost(webView: webView) }
+  func makeUIViewController(context: Context) -> PageHost { PageHost(reader: reader, step: step) }
 
   func updateUIViewController(_ host: PageHost, context: Context) {
     host.isPaged = isPaged
@@ -374,16 +348,22 @@ private struct ReaderPage: UIViewControllerRepresentable {
 }
 
 private final class PageHost: UIViewController {
+  private let reader: ReaderController
+  private let step: StepBack
   private let webView: WKWebView
   private var isOnScreen = false
   private var layout: PageLayout?
   var onLayout: ((PageLayout) -> Void)?
-  var isPaged = false { didSet { updateSwipes() } }
-  var isUnderNavigation = true { didSet { view.setNeedsLayout() } }
+  var isPaged = false { didSet { if isPaged != oldValue { updateSwipes() } } }
+  var isUnderNavigation = true {
+    didSet { if isUnderNavigation != oldValue { view.setNeedsLayout() } }
+  }
   var showsNavigation = true { didSet { updateNavigation() } }
 
-  init(webView: WKWebView) {
-    self.webView = webView
+  init(reader: ReaderController, step: StepBack) {
+    self.reader = reader
+    self.step = step
+    webView = reader.webView
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -397,6 +377,11 @@ private final class PageHost: UIViewController {
       // The text goes right up the screen, with nothing drawn over its first lines.
       if #available(iOS 26.0, *) { webView.scrollView.topEdgeEffect.isHidden = true }
     #endif
+    pull.maximumNumberOfTouches = 1
+    for gesture in [pinch, pull] {
+      gesture.delegate = self
+      view.addGestureRecognizer(gesture)
+    }
   }
 
   override func viewIsAppearing(_ animated: Bool) {
@@ -406,8 +391,8 @@ private final class PageHost: UIViewController {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    // The window's, not the view's, which change as bars come and go: each change would lay
-    // out the whole text again.
+    // The window's, not the view's, which change as bars come and go, and as the page steps
+    // back: each change would lay out the whole text again.
     guard var insets = view.window?.safeAreaInsets else { return }
     // For the line that says how far through.
     insets.bottom = max(insets.bottom, 16)
@@ -415,11 +400,11 @@ private final class PageHost: UIViewController {
     if isUnderNavigation {
       swap(&top, &insets.top)
     } else if let navigation = navigationController?.navigationBar {
-      insets.top = max(insets.top, navigation.convert(navigation.bounds, to: view).maxY)
+      insets.top = max(insets.top, navigation.convert(navigation.bounds, to: nil).maxY)
     }
     let bottom = insets.bottom
     // What's always there isn't over the text.
-    if !isUnderNavigation { insets.bottom += ReaderPanel.barHeight }
+    if !isUnderNavigation { insets.bottom += PageLayout.stripHeight }
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
     let layout = PageLayout(
@@ -441,6 +426,42 @@ private final class PageHost: UIViewController {
     isOnScreen = false
     updateSwipes()
     updateNavigation()
+  }
+
+  // MARK: Stepping back
+
+  private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+  private lazy var pull = UIPanGestureRecognizer(target: self, action: #selector(pulled))
+
+  @objc private func pinched() {
+    switch pinch.state {
+    case .began: takeOver()
+    case .changed: step.move(to: (1 - pinch.scale) / 0.45)
+    case .ended: step.rest(back: step.amount > 0.35)
+    case .cancelled, .failed: step.rest(back: false)
+    default: break
+    }
+  }
+
+  @objc private func pulled() {
+    let up = -pull.translation(in: view.window).y
+    switch pull.state {
+    case .began: takeOver()
+    case .changed: step.move(to: up / step.reach)
+    case .ended:
+      let end = up - 0.2 * pull.velocity(in: view.window).y
+      step.rest(back: end > 0.4 * step.reach)
+    case .cancelled, .failed: step.rest(back: false)
+    default: break
+    }
+  }
+
+  /// The page has already lost these fingers to the gesture. So does its scrolling.
+  private func takeOver() {
+    webView.scrollView.panGestureRecognizer.isEnabled = false
+    webView.scrollView.panGestureRecognizer.isEnabled = true
+    reader.deselect()
+    step.move(to: 0)
   }
 
   private func updateSwipes() {
@@ -469,5 +490,42 @@ private final class PageHost: UIViewController {
         withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
         animations: change)
     }
+  }
+}
+
+extension PageHost: UIGestureRecognizerDelegate {
+  /// Decided as the finger lands: by the time it has moved, so has the text.
+  func gestureRecognizer(
+    _ gesture: UIGestureRecognizer, shouldReceive touch: UITouch
+  ) -> Bool {
+    gesture == pinch || reader.isDoneScrolling
+  }
+
+  func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+    guard reader.save != nil, !reader.isSelecting else { return false }
+    if gesture == pinch { return pinch.scale < 1 }
+    // Not one of a highlight's handles.
+    guard reader.tappedID == nil else { return false }
+    let velocity = pull.velocity(in: view.window)
+    return -velocity.y > 2 * abs(velocity.x)
+  }
+
+  func gestureRecognizer(
+    _ gesture: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool { true }
+}
+
+/// Softens the text under the navigation bar's buttons, which float over it.
+private struct TopBlur: View {
+  var body: some View {
+    Rectangle().fill(.regularMaterial)
+      .mask {
+        LinearGradient(
+          stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+          startPoint: .top, endPoint: .bottom)
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }

@@ -59,6 +59,7 @@ enum ReaderCommand: Encodable {
   case setNote(id: String, note: String)
   case removeHighlight(id: String)
   case deselect
+  case marks
 
   private enum Key: CodingKey {
     case type, html, url, pictures, title, byline, highlights, place, settings, top, note, id
@@ -93,6 +94,8 @@ enum ReaderCommand: Encodable {
       try message.encode(id, forKey: .id)
     case .deselect:
       try message.encode("deselect", forKey: .type)
+    case .marks:
+      try message.encode("marks", forKey: .type)
     }
   }
 }
@@ -108,11 +111,12 @@ enum ReaderEvent: Decodable {
   case highlightAt(ReaderBox?, grow: SelectionUnit?)
   case touched(drag: Bool)
   case selectionTooLong
+  case marks(at: [Double])
   case linkTapped(String, text: String, ReaderBox)
 
   private enum Key: CodingKey {
     case type, ms, place, fraction, atEnd, page, pages, active, highlight, id, box, grow, url, text,
-      drag
+      drag, at
   }
 
   init(from decoder: any Decoder) throws {
@@ -140,6 +144,7 @@ enum ReaderEvent: Decodable {
         grow: try message.decodeIfPresent(SelectionUnit.self, forKey: .grow))
     case "touched": self = .touched(drag: try message.decode(Bool.self, forKey: .drag))
     case "selectionTooLong": self = .selectionTooLong
+    case "marks": self = .marks(at: try message.decode([Double].self, forKey: .at))
     case "linkTapped":
       self = .linkTapped(
         try message.decode(String.self, forKey: .url),

@@ -17,6 +17,31 @@ struct LibraryScreen: View {
 
   private var model: LibraryModel { reader.library }
 
+  /// Above the tabs, for a few seconds.
+  @ViewBuilder private var undo: some View {
+    if let save = prompts.archived {
+      HStack(spacing: 4) {
+        Text("Archived")
+        Button("Undo") {
+          model.perform(.archive(save: save.rkey, false))
+          prompts.archived = nil
+        }
+        .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+        .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+      }
+      .font(.subheadline)
+      .padding(.leading, 20)
+      .buttonStyle(.plain)
+      .floats(in: .capsule)
+      .padding(.bottom, 72)
+      .transition(.opacity)
+      .task(id: save.rkey) {
+        try? await Task.sleep(for: .seconds(5))
+        if !Task.isCancelled { prompts.archived = nil }
+      }
+    }
+  }
+
   var body: some View {
     TabView(selection: $place) {
       QueuePage(handle: reader.handle)
@@ -26,6 +51,8 @@ struct LibraryScreen: View {
       SearchPage()
         .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
     }
+    .overlay(alignment: .bottom) { undo }
+    .animation(.easeOut(duration: 0.25), value: prompts.archived?.rkey)
     .environment(model)
     .environment(prompts)
     .task {
@@ -78,6 +105,8 @@ struct LibraryScreen: View {
 @MainActor @Observable
 final class LibraryPrompts {
   var deleting: Save?
+  /// Just now, by closing its text.
+  var archived: Save?
   var isSigningOut = false
   var loadFailed = false
 }

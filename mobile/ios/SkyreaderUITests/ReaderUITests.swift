@@ -146,13 +146,30 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
   }
 
+  /// The page while it's small.
+  private var readOn: XCUIElement { app.buttons["read-on"] }
+
   func testFilingInCollections() {
     open("Walking")
     tapThePage()
     let collections = app.buttons["Collections"]
     XCTAssertTrue(collections.waitForExistence(timeout: 5))
-    // Pulled up by the button itself, which isn't a tap on it.
-    collections.press(forDuration: 0.05, thenDragTo: page)
+    // Pulled up by the button itself, which isn't a tap on it. Not far enough, it's as it was.
+    let grip = collections.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    grip.press(
+      forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -60)),
+      withVelocity: .slow, thenHoldForDuration: 0.3)
+    XCTAssertTrue(collections.waitForExistence(timeout: 5))
+    XCTAssertFalse(readOn.exists)
+    grip.press(forDuration: 0.05, thenDragTo: at(0.5, 0.4))
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    let seeds = app.buttons["Seeds"]
+    XCTAssertTrue(seeds.waitForExistence(timeout: 5))
+    seeds.tap()
+    XCTAssertTrue(seeds.isSelected)
+    snapshot("stepped-back")
+
+    app.buttons["All collections"].tap()
     let trees = app.scrollViews.buttons["Trees"]
     XCTAssertTrue(trees.waitForExistence(timeout: 5))
     trees.tap()
@@ -184,19 +201,22 @@ final class ReaderUITests: XCTestCase {
     expectation(for: isAbove, evaluatedWith: nil)
     waitForExpectations(timeout: 5)
 
-    let grip = collections.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    let foot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99))
-    // Pulled down, it's the bar again, and pulled further, it's gone.
-    grip.press(forDuration: 0.05, thenDragTo: foot)
-    XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Archive"].exists)
+    let top = search.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.4))
+    top.press(
+      forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)))
+    XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Walks"].isSelected)
     snapshot("filed")
-    grip.press(forDuration: 0.05, thenDragTo: foot)
-    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    // It goes back to where it was lifted, and a pull down from there puts it away.
+    readOn.tap()
+    XCTAssertTrue(collections.waitForExistence(timeout: 5))
+    XCTAssertEqual(collections.value as? String, "Seeds, Trees, Walks")
+    grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 60)))
+    XCTAssertTrue(collections.waitForNonExistence(timeout: 5))
+    XCTAssertFalse(readOn.exists)
   }
 
-  func testScrollingGoesUnderTheClock() {
-    open("Walking")
+  private func scrollInsteadOfPages() {
     tapThePage()
     app.buttons["Text"].tap()
     let scrolling = app.buttons["Scrolling"]
@@ -204,12 +224,60 @@ final class ReaderUITests: XCTestCase {
     scrolling.tap()
     // The menu stays for more, and a tap outside it only closes it.
     at(0.1, 0.8).tap()
-    page.swipeUp()
+  }
+
+  private var percentRead: Int {
+    Int((position.value as? String ?? "").filter(\.isNumber)) ?? -1
+  }
+
+  func testScrollingGoesUnderTheClockAndCarriesOnThroughTheLift() {
+    open("Walking")
+    scrollInsteadOfPages()
+    for _ in 0..<3 { page.swipeUp() }
     XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    XCTAssertFalse(readOn.exists, "in the middle of the text, a pull up scrolls")
     snapshot("scrolling")
-    at(0.5, 0.4).press(forDuration: 0.01, thenDragTo: at(0.5, 0.6))
+    let frame = page.frame
+    let before = percentRead
+    // One long pull back: the page lifts early in it.
+    at(0.5, 0.25).press(
+      forDuration: 0.01, thenDragTo: at(0.5, 0.85), withVelocity: .slow, thenHoldForDuration: 0.3)
     XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    XCTAssertEqual(page.frame, frame, "the lift is only drawn")
     snapshot("scrolled-back")
+    XCTAssertLessThanOrEqual(percentRead, before - 2, "it scrolled on")
+  }
+
+  func testAPinchStepsBackAndAFlickArchives() {
+    open("Walking")
+    page.pinch(withScale: 0.4, velocity: -1)
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    readOn.pinch(withScale: 2.5, velocity: 1)
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    waitForPage(1)
+
+    page.pinch(withScale: 0.4, velocity: -1)
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    readOn.swipeUp()
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertFalse(row("Walking").exists)
+    snapshot("archived")
+    undo.tap()
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
+  }
+
+  func testPullingOnAtTheEndStepsBack() {
+    open("How bark heals")
+    scrollInsteadOfPages()
+    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    at(0.5, 0.7).press(forDuration: 0.01, thenDragTo: at(0.5, 0.2))
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    snapshot("end-of-text")
+    // The one after it in the Queue.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A notebook'")).firstMatch
+      .coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {

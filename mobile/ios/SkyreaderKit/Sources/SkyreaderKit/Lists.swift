@@ -111,8 +111,11 @@ extension Save {
   }
 
   /// What's still to read of it.
-  public var minutesLeft: Int? {
-    minutes.map { max(1, Int((Double($0) * (1 - (fractionRead ?? 0))).rounded())) }
+  public var minutesLeft: Int? { minutesLeft(from: fractionRead ?? 0) }
+
+  /// From so far through, 0 to 1.
+  public func minutesLeft(from fraction: Double) -> Int? {
+    minutes.map { max(1, Int((Double($0) * (1 - fraction)).rounded())) }
   }
 
   /// Such as "10m", "1h 30m" or "2h".

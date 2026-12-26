@@ -56,6 +56,7 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(save.minutesLeft, 3)
     save.progress?.paragraphIndex = 39
     XCTAssertEqual(save.minutesLeft, 1)
+    XCTAssertEqual(save.minutesLeft(from: 0.25), 8, "wherever it was left")
   }
 
   func testLongTimesAreInHours() {

@@ -76,6 +76,8 @@ export type ReaderCommand =
   | { type: 'removeHighlight'; id: string }
   /** Let go of the tapped highlight. */
   | { type: 'deselect' }
+  /** Asks where the highlights are, for `marks` to say. */
+  | { type: 'marks' }
   /** Jump to a share of the way through, from 0 to 1. */
   | { type: 'goTo'; fraction: number };
 
@@ -109,5 +111,7 @@ export type ReaderEvent =
   /** The text was touched, and not for anything on it: a tap, or the start of a drag. */
   | { type: 'touched'; drag: boolean }
   | { type: 'selectionTooLong' }
+  /** Where each highlight begins, as a share of the whole length, from 0 to 1. */
+  | { type: 'marks'; at: number[] }
   /** `url` as the browser spells it, which isn't always as a phone would. */
   | { type: 'linkTapped'; url: string; text: string; box: ReaderBox };
