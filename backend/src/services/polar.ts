@@ -36,6 +36,9 @@ export function getPolarClient(env: Env): Polar {
 /** Subscription statuses that can't charge again, so there is nothing to end. */
 const ENDED_SUBSCRIPTION = new Set(['canceled', 'incomplete_expired']);
 
+/** A subscription Polar lists as live couldn't be ended. */
+export class LiveSubscriptionError extends Error {}
+
 /**
  * End every Polar subscription a reader has, now rather than at the period's end
  * (account deletion). Throws unless each is known to have ended: the caller must not go on
@@ -64,12 +67,14 @@ export async function endSubscriptions(env: Env, did: string): Promise<number> {
   let ended = 0;
   for (const { id, status } of items) {
     if (ENDED_SUBSCRIPTION.has(status)) continue;
-    const revoked = await call(encodeURIComponent(id), 'DELETE');
+    const revoked = await call(encodeURIComponent(id), 'DELETE').catch((error) => {
+      throw new LiveSubscriptionError(`Polar subscription revoke failed (${error})`);
+    });
     if (!revoked.ok) {
       // A 403 is also what a token without the scope gets, so go by the error's name.
       const body = (await revoked.json().catch(() => null)) as { error?: string } | null;
       if (body?.error !== 'AlreadyCanceledSubscription') {
-        throw new Error(`Polar subscription revoke failed (${revoked.status})`);
+        throw new LiveSubscriptionError(`Polar subscription revoke failed (${revoked.status})`);
       }
     }
     ended++;

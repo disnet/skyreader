@@ -105,7 +105,9 @@ export type Job =
    * One hop of deleting an account (services/account-deletion.ts), from `step` on.
    * It stops if the deletion has finished.
    */
-  | { type: 'account.delete'; did: string; step: number };
+  | { type: 'account.delete'; did: string; step: number }
+  /** Delete a deleted reader's private feeds again, `sweeps` more times (same module). */
+  | { type: 'feeds.forget'; feedUrls: string[]; sweeps: number };
 
 /** How many saves (or records) one job covers: a few subrequests each. */
 export const JOB_CHUNK = 25;
@@ -267,6 +269,10 @@ export async function runJob(
       // Loaded here: it reaches back through the routes to this module.
       const { runAccountDeletion } = await import('./account-deletion');
       return runAccountDeletion(env, job);
+    }
+    case 'feeds.forget': {
+      const { forgetFeeds } = await import('./account-deletion');
+      return forgetFeeds(env, job);
     }
     default:
       // One sent by a newer deploy than this, mid-rollout: a retry lands on it.

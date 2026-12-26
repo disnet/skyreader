@@ -106,6 +106,32 @@ describe('auth local-data ownership', () => {
     expect(getRecentUsers()).toEqual([]);
   });
 
+  it('leaves nothing of a deleted account in this browser, whatever fails locally', async () => {
+    localStorage.setItem(
+      'skyreader-recent-users',
+      JSON.stringify([{ handle: user.handle }, { handle: 'b.example' }])
+    );
+    localStorage.setItem('skyreader-recent-reads:did:plc:account', '[]');
+    const deleteCache = vi.fn(async () => true);
+    vi.stubGlobal('caches', { delete: deleteCache });
+    clearAllData.mockRejectedValueOnce(new Error('blocked'));
+    await auth.deleteAccount();
+    expect(localStorage.getItem('skyreader-recent-reads:did:plc:account')).toBeNull();
+    expect(getRecentUsers().map((u) => u.handle)).toEqual(['b.example']);
+    expect(deleteCache).toHaveBeenCalledWith('skyreader-api');
+    vi.unstubAllGlobals();
+  });
+
+  it("doesn't take the 401s of a deletion under way for an expired session", async () => {
+    api.deleteAccount.mockImplementationOnce(async () => {
+      api.getMe.mockRejectedValueOnce(new SessionExpiredError('expired'));
+      await auth.verifySession();
+      expect(clearAllData).not.toHaveBeenCalled();
+    });
+    await auth.deleteAccount();
+    expect(clearAllData).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
   it('keeps everything when the server refuses to delete the account', async () => {
     api.deleteAccount.mockRejectedValueOnce(new Error('billing_failed'));
     await expect(auth.deleteAccount()).rejects.toThrow();

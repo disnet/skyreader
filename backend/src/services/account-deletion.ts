@@ -14,9 +14,11 @@
 import type { Env } from '../types';
 import { itemBodyKey } from '../routes/item-bodies';
 import { mcpOAuthApi, mcpUserId } from '../routes/mcp';
+import { clearFollowersPageLink } from '../routes/linkblog';
 import { log } from '../utils/logger';
 import { followLinksPollerStub } from './follow-links-store';
-import { enqueueJobs } from './jobs';
+import { enqueueJobs, type Job } from './jobs';
+import { privateFeedSignal } from './private-feed';
 import { searchIndexStub } from './search-index';
 
 /** Tables of private-space bookkeeping, emptied when the reader asks (see above). */
@@ -102,6 +104,15 @@ const FILE_PREFIXES = ['pdf/', 'epub/', 'images/', 'snapshots/', 'staged/epub/']
 
 const ROWS_PER_DELETE = 1000;
 const ITEMS_PER_DELETE = 200;
+const FEEDS_PER_JOB = 50;
+
+/**
+ * The feed proxy goes on crawling a feed for up to a day after its last reader leaves
+ * (WARM_ACTIVE_WINDOW_SECONDS), so private ones are deleted again every 12 hours (the most
+ * a queue can delay) until that has safely passed.
+ */
+const FORGET_INTERVAL_SECONDS = 12 * 60 * 60;
+const FORGET_SWEEPS = 4;
 
 /**
  * Subrequests one hop spends before handing on. Jobs share an invocation's ceiling,
@@ -123,7 +134,7 @@ export async function isAccountBeingDeleted(env: Env, did: string): Promise<bool
 
 /**
  * Record the deletion, and cut off everything that acts for the reader: sessions, app
- * passwords, private-space passes and the newsletter address. One transaction, so an
+ * passwords, Zotero, private-space passes and the newsletter address. One transaction, so an
  * account is never signed out without being on its way to deleted. The rest is the job's.
  */
 export async function beginAccountDeletion(env: Env, did: string, now = Date.now()): Promise<void> {
@@ -137,6 +148,8 @@ export async function beginAccountDeletion(env: Env, did: string, now = Date.now
     ),
     env.DB.prepare('DELETE FROM sessions WHERE did = ?').bind(did),
     env.DB.prepare('DELETE FROM app_passwords WHERE user_did = ?').bind(did),
+    // Before `zotero_items`: a sync without that memory would add everything again.
+    env.DB.prepare('DELETE FROM zotero_connections WHERE user_did = ?').bind(did),
     // Mail bounces from here on. The row stays until the job has used its inbox id to
     // find the newsletters.
     env.DB.prepare(
@@ -184,6 +197,7 @@ const STEPS: readonly Step[] = [
         deleteFiles(env, `${prefix}${did}/`, budget)
   ),
   forgetInDurableObjects,
+  unlinkFollowers,
   ...READER_TABLES.map(
     ([table, column]): Step =>
       (env, did, budget) =>
@@ -249,49 +263,108 @@ async function revokeAiApps(env: Env, did: string, budget: Budget): Promise<bool
   // Grants are keyed by reader alone; the origin only names the server.
   const oauth = mcpOAuthApi(env, new URL(env.FRONTEND_URL).origin);
   const userId = mcpUserId(did);
-  const grants = await oauth.listUserGrants(userId, { limit: 10 });
-  budget.left -= 1 + grants.items.length;
-  for (const grant of grants.items) {
-    await oauth.revokeGrant(grant.id, userId);
-    budget.left -= 3; // its tokens, and itself
-  }
-  return grants.items.length === 0;
+  // By cursor: a KV listing can still name grants just revoked, so a page may come back
+  // empty with more behind it.
+  let cursor: string | undefined;
+  do {
+    const grants = await oauth.listUserGrants(userId, { limit: 10, cursor });
+    budget.left -= 1 + grants.items.length;
+    for (const grant of grants.items) {
+      await oauth.revokeGrant(grant.id, userId);
+      budget.left -= 3; // its tokens, and itself
+    }
+    cursor = grants.cursor;
+  } while (cursor && budget.left > 0);
+  return !cursor;
 }
 
 /**
  * Feeds only this reader had: newsletters, Bluesky likes and bookmarks, push feeds, and
- * feeds they kept private (whose address may carry a personal key) that nobody else
- * follows. Every other feed is the shared archive.
+ * feeds nobody else follows that they kept private or whose address looks like it carries
+ * a personal key. Every other feed is the shared archive.
  */
 async function deletePrivateFeeds(env: Env, did: string, budget: Budget): Promise<boolean> {
-  budget.left--;
-  const inbox = await env.DB.prepare('SELECT inbox_id FROM newsletter_inboxes WHERE user_did = ?')
-    .bind(did)
-    .first<{ inbox_id: string }>();
+  budget.left -= 2;
+  const [inbox, followed] = await Promise.all([
+    env.DB.prepare('SELECT inbox_id FROM newsletter_inboxes WHERE user_did = ?')
+      .bind(did)
+      .first<{ inbox_id: string }>(),
+    env.DB.prepare(
+      `SELECT feed_url, keep_private FROM subscriptions_cache mine
+        WHERE user_did = ?1 AND feed_url IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM subscriptions_cache other
+                           WHERE other.feed_url = mine.feed_url AND other.user_did <> ?1)`
+    )
+      .bind(did)
+      .all<{ feed_url: string; keep_private: number }>(),
+  ]);
+  const secret = followed.results
+    .filter((sub) => sub.keep_private === 1 || privateFeedSignal(sub.feed_url))
+    .map((sub) => sub.feed_url);
   const prefixes = [`push:${did}/`, ...(inbox ? [`newsletter:${inbox.inbox_id}/`] : [])];
   // A prefix as a range, which the feed_url indexes can serve: '0' follows '/'.
   const own = prefixes.map((_, i) => `(feed_url >= ?${i * 2 + 2} AND feed_url < ?${i * 2 + 3})`);
-  const ranges = prefixes.flatMap((prefix) => [prefix, `${prefix.slice(0, -1)}0`]);
-  const where = `(feed_url IN (
-      'bsky-likes:' || ?1, 'bsky-bookmarks:' || ?1)
-    OR ${own.join(' OR ')}
-    OR feed_url IN (
-      SELECT mine.feed_url FROM subscriptions_cache mine
-       WHERE mine.user_did = ?1 AND mine.keep_private = 1 AND mine.feed_url IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM subscriptions_cache other
-                          WHERE other.feed_url = mine.feed_url AND other.user_did <> ?1)))`;
+  const where = `(feed_url IN (SELECT value FROM json_each(?1)) OR ${own.join(' OR ')})`;
+  const binds = [
+    JSON.stringify([`bsky-likes:${did}`, `bsky-bookmarks:${did}`, ...secret]),
+    ...prefixes.flatMap((prefix) => [prefix, `${prefix.slice(0, -1)}0`]),
+  ];
+  if (!(await deleteFeeds(env, where, binds, budget))) return false;
 
+  // The crawler hasn't heard yet, and its next push would bring these back.
+  const jobs: Job[] = [];
+  for (let i = 0; i < secret.length; i += FEEDS_PER_JOB) {
+    const feedUrls = secret.slice(i, i + FEEDS_PER_JOB);
+    jobs.push({ type: 'feeds.forget', feedUrls, sweeps: FORGET_SWEEPS });
+  }
+  budget.left--;
+  await enqueueJobs(env, jobs, { delaySeconds: FORGET_INTERVAL_SECONDS });
+  return true;
+}
+
+/**
+ * Delete a gone reader's private feeds again, wherever nobody follows them now (the
+ * `feeds.forget` job). It repeats until the crawler has let go of them.
+ */
+export async function forgetFeeds(
+  env: Env,
+  job: { feedUrls: string[]; sweeps: number }
+): Promise<void> {
+  const { feedUrls, sweeps } = job;
+  const done = await deleteFeeds(
+    env,
+    `feed_url IN (SELECT value FROM json_each(?1)
+                   WHERE value NOT IN (SELECT feed_url FROM subscriptions_cache
+                                        WHERE feed_url IN (SELECT value FROM json_each(?1))))`,
+    [JSON.stringify(feedUrls)],
+    { left: SUBREQUESTS_PER_HOP }
+  );
+  if (!done) await enqueueJobs(env, [{ type: 'feeds.forget', feedUrls, sweeps }]);
+  else if (sweeps > 1) {
+    await enqueueJobs(env, [{ type: 'feeds.forget', feedUrls, sweeps: sweeps - 1 }], {
+      delaySeconds: FORGET_INTERVAL_SECONDS,
+    });
+  }
+}
+
+/** The feeds `where` picks out, with their items and stored bodies. True once all are gone. */
+async function deleteFeeds(
+  env: Env,
+  where: string,
+  binds: string[],
+  budget: Budget
+): Promise<boolean> {
   while (budget.left > 0) {
     budget.left--;
     const items = await env.DB.prepare(
       `SELECT seq, feed_url, guid FROM feed_items WHERE ${where} LIMIT ${ITEMS_PER_DELETE}`
     )
-      .bind(did, ...ranges)
+      .bind(...binds)
       .all<{ seq: number; feed_url: string; guid: string }>();
     if (items.results.length === 0) {
       budget.left--;
       await env.DB.prepare(`DELETE FROM feeds WHERE ${where}`)
-        .bind(did, ...ranges)
+        .bind(...binds)
         .run();
       return true;
     }
@@ -305,6 +378,13 @@ async function deletePrivateFeeds(env: Env, did: string, budget: Budget): Promis
       .run();
   }
   return false;
+}
+
+/** Followers of this reader's linkblog: its page goes, so their link to it does too. */
+async function unlinkFollowers(env: Env, did: string, budget: Budget): Promise<boolean> {
+  budget.left--;
+  await clearFollowersPageLink(env, did);
+  return true;
 }
 
 async function deleteFiles(env: Env, prefix: string, budget: Budget): Promise<boolean> {

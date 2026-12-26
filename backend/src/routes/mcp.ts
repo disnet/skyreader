@@ -10,6 +10,7 @@ import {
 import type { Env } from '../types';
 import { MCP_AUTHORIZE_PATH } from '../config/mcp';
 import { getSessionFromRequest } from '../services/oauth';
+import { isAccountBeingDeleted } from '../services/account-deletion';
 import { getUserTier } from '../services/user-tier';
 import { getLimitsForTier } from '../config/tier-limits';
 import { checkRateLimit } from '../services/rate-limit';
@@ -203,6 +204,10 @@ async function handleMcpApi(request: Request, env: Env, ctx: ExecutionContext): 
     return Response.json({ error: 'insufficient_scope' }, { status: 403 });
   }
   setContextDid(props.did);
+  // The grant itself goes a minute later, with the job.
+  if (await isAccountBeingDeleted(env, props.did)) {
+    return Response.json({ error: 'invalid_token' }, { status: 401 });
+  }
   const reader: McpReader = {
     did: props.did,
     handle: props.handle,

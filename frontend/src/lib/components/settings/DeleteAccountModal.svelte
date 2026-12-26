@@ -41,10 +41,13 @@
       );
       await goto('/');
     } catch (e) {
+      const code = e instanceof ApiError ? e.message : '';
       error =
-        e instanceof ApiError && e.message === 'billing_failed'
-          ? 'Your Supporter plan couldn’t be ended, so nothing was deleted. Cancel it from the Supporter page, or try again in a few minutes.'
-          : 'Your account couldn’t be deleted. Check your connection and try again.';
+        code === 'billing_failed'
+          ? 'Your Supporter plan couldn’t be ended, so your account wasn’t deleted. Cancel it from the Supporter page, or try again in a few minutes.'
+          : code === 'plan_ended'
+            ? 'Your Supporter plan has ended, but your account couldn’t be deleted yet. Try again in a few minutes.'
+            : 'Your account couldn’t be deleted. Check your connection and try again.';
     } finally {
       busy = false;
     }

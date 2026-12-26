@@ -1335,7 +1335,11 @@ tries.
 their account in Settings; that ends their Polar plan, signs them out everywhere and writes a
 row to `account_deletions`, and the job deletes the rest in hops, removing the row last. While
 the row is there they can't sign in (`account_deleting`). A deletion with no progress for 30
-minutes is queued again by the cron.
+minutes is queued again by the cron. Feeds that looked private (`feeds.forget`) are deleted again
+every 12 hours for two days, since the feed proxy crawls a feed for a day after its last reader leaves.
+
+Sentry's "Polar payment for an account that no longer exists" means someone paid through a
+checkout left open across a deletion: end the subscription in Polar and refund it.
 
 | Event                                            | Level | Meaning                                                                                                                                                                                           |
 | ------------------------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

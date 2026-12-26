@@ -124,12 +124,14 @@ The Atmosphere is inspectable. **Settings → Library & privacy** links to a vie
 
 You have two accounts in play: your Skyreader account, and the Atmosphere account you sign in with (for many people, their Bluesky account). Deleting your Skyreader account never deletes the other one.
 
-**What's deleted:** everything on Skyreader's servers. That's your subscriptions, saves, PDFs and EPUBs, highlights, notes, collections, newsletters, saved searches, settings and reading history. You're signed out on every device, and apps you connected with an app password or as an AI app stop working. A paid Supporter plan ends straight away and isn't charged again; the rest of the period isn't refunded automatically. It usually takes a few minutes, and it can't be undone.
+**What's deleted:** everything Skyreader's servers keep for you. That's your subscriptions, saves, PDFs and EPUBs, highlights, notes, collections, newsletters, saved searches, settings and reading history. You're signed out on every device, and apps you connected with an app password or as an AI app stop working. A paid Supporter plan ends straight away and isn't charged again; the rest of the period isn't refunded automatically. It usually takes a few minutes, and it can't be undone.
 
 **What stays, in your Atmosphere account:**
 
 - Anything you made public: the links you shared, your recommends, the rooms you joined, and your feed list if you published it. Other apps can still show these. Your page at linkblogs.skyreader.app closes, but the posts behind it stay on your PDS. To remove them too, use **Settings → Linkblog → Delete linkblog** before you delete your account.
 - Your [private space](#your-private-space), if you have one: its copy of your saves, feed list and highlights. It's still private to you and the apps you allow.
 - Anything in Semble or Margin, which stays with that app.
+
+Skyreader keeps copies of public posts from across the Atmosphere so the people who follow them can read them. That includes posts you made public, until you delete them from your PDS.
 
 You can sign in again later and start a new Skyreader account. If you still have a private space and allow Skyreader to use it, what's in it comes back into your library.

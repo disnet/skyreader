@@ -1,17 +1,25 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleDeleteAccount } from '../src/routes/account';
+import { ingestBatch } from '../src/routes/ingest';
 import { itemBodyKey } from '../src/routes/item-bodies';
 import { mcpOAuthApi, mcpUserId } from '../src/routes/mcp';
 import {
   READER_TABLES,
   beginAccountDeletion,
+  forgetFeeds,
   isAccountBeingDeleted,
   restartStaleAccountDeletions,
   runAccountDeletion,
 } from '../src/services/account-deletion';
+import { scanGraphFollows } from '../src/services/atmosphere-graph-import';
 import type { Job } from '../src/services/jobs';
-import { getLinkblogVisibility } from '../src/services/linkblog-sync';
+import {
+  getDisabledLinkblogAuthors,
+  getLinkblogVisibility,
+  getPageHiddenAuthors,
+  linkblogBaseUrl,
+} from '../src/services/linkblog-sync';
 import { searchIndexStub } from '../src/services/search-index';
 import type { Env, Session } from '../src/types';
 
@@ -49,8 +57,9 @@ const ctx = {
 async function runQueued(): Promise<number> {
   let hops = 0;
   for (let job = queued.shift(); job; job = queued.shift()) {
-    if (job.type !== 'account.delete') throw new Error(`unexpected job ${job.type}`);
-    await runAccountDeletion(testEnv, job);
+    if (job.type === 'feeds.forget') await forgetFeeds(testEnv, job);
+    else if (job.type === 'account.delete') await runAccountDeletion(testEnv, job);
+    else throw new Error(`unexpected job ${job.type}`);
     if (++hops > 100) throw new Error('the deletion never finishes');
   }
   return hops;
@@ -175,7 +184,8 @@ describe('what a deletion covers', () => {
       newsletter: 'newsletter:inbox-1/a@b.test',
       likes: `bsky-likes:${DID}`,
       push: `push:${DID}/abc`,
-      keptPrivate: 'https://feeds.test/?key=mine',
+      keptPrivate: 'https://feeds.test/mine',
+      signed: 'https://feeds.test/?token=mine',
     };
     const kept = [
       'newsletter:inbox-10/a@b.test',
@@ -208,6 +218,7 @@ describe('what a deletion covers', () => {
         keepPrivate
       );
     await subscribe(DID, feeds.keptPrivate, 1);
+    await subscribe(DID, feeds.signed, 0);
     await subscribe(DID, 'https://feeds.test/shared-private', 1);
     await subscribe(OTHER, 'https://feeds.test/shared-private', 0);
     await subscribe(DID, 'https://feeds.test/public', 0);
@@ -229,6 +240,38 @@ describe('what a deletion covers', () => {
     expect(await env.ITEM_BODIES!.head(await itemBodyKey(kept[0], 'g'))).not.toBeNull();
   });
 
+  it('deletes private feeds again when the crawler brings them back', async () => {
+    const feedUrl = 'https://feeds.test/?token=mine';
+    const subscribe = (did: string) =>
+      run(
+        `INSERT INTO subscriptions_cache (user_did, record_uri, feed_url, created_at)
+         VALUES (?, ?, ?, 1)`,
+        did,
+        `at://${did}/sub`,
+        feedUrl
+      );
+    const left = async () =>
+      (await env.DB.prepare('SELECT count(*) AS n FROM feeds').first<{ n: number }>())!.n;
+    await subscribe(DID);
+    await beginAccountDeletion(testEnv, DID);
+    await runAccountDeletion(testEnv, queued.shift() as Extract<Job, { type: 'account.delete' }>);
+    while (queued[0]?.type === 'account.delete')
+      await runAccountDeletion(testEnv, queued.shift() as never);
+    const later = queued.find((job) => job.type === 'feeds.forget')!;
+    expect(later).toMatchObject({ feedUrls: [feedUrl] });
+
+    await ingestBatch(testEnv, [{ feedUrl }], []);
+    expect(await left()).toBe(1);
+    await forgetFeeds(testEnv, later as Extract<Job, { type: 'feeds.forget' }>);
+    expect(await left()).toBe(0);
+
+    // Someone follows it now, so it's theirs.
+    await subscribe(OTHER);
+    await ingestBatch(testEnv, [{ feedUrl }], []);
+    await forgetFeeds(testEnv, later as Extract<Job, { type: 'feeds.forget' }>);
+    expect(await left()).toBe(1);
+  });
+
   it('deletes kept files, connected apps and the search index', async () => {
     const files = env.SAVED_FILES!;
     const keys = (did: string) => [
@@ -239,7 +282,7 @@ describe('what a deletion covers', () => {
       `staged/epub/${did}/a.epub`,
     ];
     for (const key of [...keys(DID), ...keys(OTHER)]) await files.put(key, 'x');
-    for (const id of ['g1', 'g2']) {
+    for (const id of Array.from({ length: 12 }, (_, i) => `g${i}`)) {
       const userId = mcpUserId(DID);
       const grant = { id, clientId: 'c', userId, scope: [], metadata: {}, createdAt: 1 };
       await env.OAUTH_KV.put(`grant:${userId}:${id}`, JSON.stringify(grant));
@@ -293,6 +336,13 @@ describe('a deletion in progress', () => {
     await runAccountDeletion(testEnv, late);
     expect(await count('saved_articles', 'user_did', DID)).toBe(1);
     expect(await count('users', 'did', DID)).toBe(1);
+  });
+
+  it("isn't undone by a follow scan that was already queued", async () => {
+    await beginAccountDeletion(testEnv, DID);
+    await runQueued();
+    await scanGraphFollows(testEnv, DID, true);
+    expect(await count('atmosphere_graph_scans', 'user_did', DID)).toBe(0);
   });
 
   it('is started again by the cron once it goes quiet', async () => {
@@ -358,6 +408,12 @@ describe('POST /api/account/delete', () => {
     expect((await handleDeleteAccount(request(), testEnv, session, ctx)).status).toBe(200);
   });
 
+  it('deletes nothing when a live plan can’t be ended, even one its webhook hasn’t told us of', async () => {
+    polar([{ id: 'sub', status: 'active' }], new Response('{}', { status: 500 }));
+    expect((await handleDeleteAccount(request(), testEnv, session, ctx)).status).toBe(502);
+    expect(await isAccountBeingDeleted(env, DID)).toBe(false);
+  });
+
   it("doesn't hold up someone who never paid when Polar is down", async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('down'));
     expect((await handleDeleteAccount(request(), testEnv, session, ctx)).status).toBe(200);
@@ -370,5 +426,23 @@ describe('the public linkblog page', () => {
     await beginAccountDeletion(testEnv, DID);
     await runQueued();
     expect((await getLinkblogVisibility(env, DID)).disabled).toBe(true);
+    expect(await getDisabledLinkblogAuthors(env, [DID, OTHER])).toEqual([DID]);
+    expect(await getPageHiddenAuthors(env, [DID, OTHER])).toEqual([DID]);
+  });
+
+  it("takes its address off its followers' subscriptions", async () => {
+    await run(
+      `INSERT INTO subscriptions_cache (user_did, record_uri, source_type, feed_url, subject_did, site_url, created_at)
+       VALUES (?, 'at://follow', 'atproto.documents', 'at://pub', ?, ?, 1)`,
+      OTHER,
+      DID,
+      linkblogBaseUrl(env, DID)
+    );
+    await beginAccountDeletion(testEnv, DID);
+    await runQueued();
+    const row = await env.DB.prepare(
+      "SELECT site_url FROM subscriptions_cache WHERE record_uri = 'at://follow'"
+    ).first<{ site_url: string | null }>();
+    expect(row).toEqual({ site_url: null });
   });
 });
