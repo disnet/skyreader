@@ -683,6 +683,44 @@ test('a picture arriving late leaves an article at its top', async ({ page }) =>
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
+test('a picture arriving late leaves a highlight where it was shown', async ({ page }) => {
+  let arrive!: () => void;
+  const waiting = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('**/late.svg', async (route) => {
+    await waiting;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900"/>',
+    });
+  });
+  // As in WebKit on a phone, which doesn't hold the text itself.
+  await page.addStyleTag({ content: 'html { overflow-anchor: none }' }).catch(() => {});
+  const filler = '<p>Enough text to be counted as a paragraph.</p>'.repeat(40);
+  await app.open(
+    `<img src="https://example.com/late.svg">${filler}<p>The passage.</p>${filler}`,
+    SCROLL,
+    {
+      highlights: [
+        {
+          id: 'one',
+          createdAt: 1,
+          selector: { type: 'TextQuoteSelector', exact: 'The passage.' },
+        },
+      ],
+    }
+  );
+  await app.send({ type: 'outline' });
+  await app.send({ type: 'show', highlight: 'one', y: 300 });
+  const top = () =>
+    page.locator('mark').evaluate((mark) => Math.abs(mark.getClientRects()[0].top - 300));
+  expect(await top()).toBeLessThan(1);
+  arrive();
+  await expect
+    .poll(() => page.locator('#content img').evaluate((img) => (img as HTMLImageElement).height))
+    .toBeGreaterThan(400);
+  await expect.poll(top).toBeLessThan(1);
+});
+
 test('a highlight’s context never holds half an emoji', async () => {
   const face = '\u{1F600}';
   await app.open(`<p>${face.repeat(80)}a passage.${face.repeat(80)}</p>`, SCROLL);

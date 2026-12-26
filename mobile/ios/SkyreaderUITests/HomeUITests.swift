@@ -135,6 +135,10 @@ final class HomeUITests: XCTestCase {
       for: NSPredicate(format: "label BEGINSWITH 'I wish to speak'"), evaluatedWith: highlight)
     waitForExpectations(timeout: 5)
     XCTAssertEqual(note.value as? String, "How it begins")
+    sleep(1)
+    highlight.tap()
+    waitForPage()
+    swipeBack()
   }
 
   func testFindingAPieceAndPuttingOneAway() {
@@ -165,6 +169,15 @@ final class HomeUITests: XCTestCase {
     XCTAssertFalse(piece("How bark heals").exists)
     undo.tap()
     XCTAssertTrue(piece("How bark heals").waitForExistence(timeout: 5))
+
+    // One that's due is due again.
+    row("A notebook").press(forDuration: 1)
+    XCTAssertTrue(archive.waitForExistence(timeout: 5))
+    archive.tap()
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["Back again"].exists)
+    undo.tap()
+    XCTAssertTrue(app.staticTexts["Back again"].waitForExistence(timeout: 5))
   }
 
   func testArranging() {

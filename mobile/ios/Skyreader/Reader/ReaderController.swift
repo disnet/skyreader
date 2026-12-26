@@ -100,10 +100,12 @@ final class ReaderController: NSObject {
   @ObservationIgnored private var hasMoved = false
   /// Where the reader was when they went to a highlight or a heading.
   @ObservationIgnored private var cameFrom: Place?
-  /// Where it was when it had come to its highlight, and how far through that is, which changes
-  /// by itself when a picture above it arrives.
+  /// Where it was before the reader moved it, and how far through that is, which both change by
+  /// themselves when a picture above arrives.
   @ObservationIgnored private var lookedFrom: (place: Place, fraction: Double)?
   @ObservationIgnored private let lookedAt = Date()
+  /// A finger has moved the page. VoiceOver moves it without one.
+  @ObservationIgnored private var isMovedByHand = UIAccessibility.isVoiceOverRunning
   /// Those the page has been given. A sync can bring more.
   @ObservationIgnored private var drawn: Set<String> = []
   @ObservationIgnored private var keeping: Task<Void, Never>?
@@ -454,7 +456,7 @@ final class ReaderController: NSObject {
       if let look {
         // Which of them it is, and then where it is.
         send(.outline)
-        send(.show(.highlight(look.id), y: look.y))
+        send(.show(.highlight(look.id), y: look.y - Double(webView.frame.minY)))
       }
     case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
@@ -491,6 +493,7 @@ final class ReaderController: NSObject {
       highlightBox = box
       nextSize = grow
     case .touched(let drag):
+      if drag { isMovedByHand = true }
       // Which way the scrolling goes says it instead.
       if drag, settings.layout == .scroll { return }
       showsControls = !drag && !showsControls
@@ -501,7 +504,7 @@ final class ReaderController: NSObject {
     case .outline(let outline): folded.take(outline)
     case .shown(let highlights, let headings):
       folded.land(highlights, headings)
-      if look != nil, lookedFrom == nil { land(highlights) }
+      if look != nil, landedAt == nil { land(highlights) }
     case .selectionTooLong:
       isSelectionTooLong = true
     case .linkTapped(let url, let text, let box):
@@ -515,15 +518,13 @@ final class ReaderController: NSObject {
   }
 
   private func land(_ tops: [Double]) {
-    lookedFrom = place.map { ($0, fraction) }
     let index = folded.outline.highlights.firstIndex { $0.id == look?.id }
-    landedAt = index.flatMap { tops.indices.contains($0) ? tops[$0] : nil }
+    landedAt = index.flatMap { tops.indices.contains($0) ? tops[$0] + Double(webView.frame.minY) : nil }
   }
 
   /// To another page, or most of the way to the next screen.
   private func hasReadOn(to place: Place) -> Bool {
-    guard let from = lookedFrom else { return false }
-    if place == from.place {
+    guard let from = lookedFrom, isMovedByHand, place != from.place else {
       lookedFrom = (place, fraction)
       return false
     }

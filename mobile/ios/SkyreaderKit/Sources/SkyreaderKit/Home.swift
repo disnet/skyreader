@@ -133,9 +133,11 @@ extension Save {
 }
 
 extension JSONValue {
-  /// A highlight the reader hasn't asked not to see again, with words to show.
+  /// A highlight the reader hasn't asked not to see again, with words to show and find.
   public var canBeRevisited: Bool {
-    self["reviewIntent"]?.string != "never" && self["selector"]?["exact"]?.string?.isEmpty == false
+    self["reviewIntent"]?.string != "never" && self["createdAt"]?.number != nil
+      && self["selector"]?["type"]?.string != nil
+      && self["selector"]?["exact"]?.string?.trimmed.isEmpty == false
   }
 
   /// How much sooner or later than its turn the reader wants it.

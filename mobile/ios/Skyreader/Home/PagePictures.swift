@@ -28,6 +28,8 @@ final class PagePictures {
   /// The one having its picture taken.
   private(set) var sitter: ReaderController?
   @ObservationIgnored var layout = PageLayout()
+  /// Those with no text to show, so that it isn't asked for each time.
+  @ObservationIgnored private var blank: [String: Pose] = [:]
 
   func pose(of save: Save, in library: LibraryModel, isDark: Bool) -> Pose {
     Pose(
@@ -42,11 +44,12 @@ final class PagePictures {
     kept = kept.filter { poses[$0.key] != nil }
     for rkey in order {
       guard !Task.isCancelled else { return }
-      guard let pose = poses[rkey], kept[rkey]?.pose != pose else { continue }
+      guard let pose = poses[rkey], kept[rkey]?.pose != pose, blank[rkey] != pose else { continue }
       let reader = ReaderController(rkey: rkey, library: library, isSitting: true)
       sitter = reader
       defer { if sitter === reader { sitter = nil } }
       await reader.load()
+      if reader.text == .none { blank[rkey] = pose }
       guard reader.text == .ready else { continue }
       for _ in 0..<600 where !reader.isDrawn && !Task.isCancelled {
         try? await Task.sleep(for: .seconds(0.05))

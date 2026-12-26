@@ -55,6 +55,9 @@ let opening = false;
 // The reader hasn't touched the page since it was put where it is, so a picture
 // arriving above may put it back there.
 let untouched = true;
+// Shown last, and how far down the screen. Until the reader touches the page it stays there,
+// whatever arrives above it.
+let held: { element: Element; y: number } | null = null;
 // Where the page last scrolled itself to: coming to rest there isn't the reader moving,
 // and reading the place afresh each time would let it drift.
 let putAt = -1;
@@ -140,15 +143,17 @@ function screenTop(element: Element): number {
   return away ? Math.sign(away) * innerHeight : top;
 }
 
+function scrollToHeld() {
+  if (held) scrollBy(0, screenTop(held.element) - held.y);
+}
+
 function show({ highlight, heading, y }: Extract<ReaderCommand, { type: 'show' }>) {
   const element = highlight ? outline.highlight(highlight) : outline.headings()[heading ?? -1];
   if (element) {
     untouched = false;
-    if (paged()) {
-      pages.pager.goToElement(element, { instant: true });
-    } else {
-      scrollBy(0, screenTop(element) - y);
-    }
+    held = { element, y };
+    if (paged()) pages.pager.goToElement(element, { instant: true });
+    else scrollToHeld();
     notePlace();
   }
   send({ type: 'shown', ...outline.tops() });
@@ -209,6 +214,7 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   openedAt = performance.now();
   opening = true;
   untouched = true;
+  held = null;
   root.classList.add('opening');
   root.lang = command.lang ?? '';
   pages.stop();
@@ -256,6 +262,7 @@ window.skyreaderReceive = (command) => {
       return show(command);
     case 'goTo':
       untouched = false;
+      held = null;
       if (paged()) {
         const page = Math.round(command.fraction * (pages.pager.totalPages - 1));
         pages.pager.goToPage(page, { instant: true });
@@ -320,6 +327,7 @@ addEventListener(
   'touchstart',
   (e) => {
     untouched = false;
+    held = null;
     clearTimeout(tapped);
     touchX = e.touches[0].clientX;
     touchY = e.touches[0].clientY;
@@ -370,7 +378,13 @@ addEventListener('resize', () => {
 content.addEventListener(
   'load',
   () => {
-    if (!paged() && untouched) goToPlace();
+    if (paged()) return;
+    if (held) {
+      scrollToHeld();
+      notePlace();
+    } else if (untouched) {
+      goToPlace();
+    }
   },
   true
 );

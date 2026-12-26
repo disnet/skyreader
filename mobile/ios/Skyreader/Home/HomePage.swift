@@ -15,8 +15,6 @@ struct HomePage: View {
   @AppStorage("home") private var kept = Data()
   @State private var opened: [Opened] = []
   @State private var isArranging = false
-  /// Something has gone up under the clock.
-  @State private var isUnderClock = false
   /// From further down, until they're shuffled.
   @State private var sample: [String] = []
   /// Two across on a phone, and one when the text is very large.
@@ -37,7 +35,8 @@ struct HomePage: View {
             .onGeometryChange(for: Double.self) {
               $0.frame(in: .global).minY
             } action: {
-              isUnderClock = $0 < home.layout.top - 2
+              let isUnder = $0 < home.layout.top - 2
+              if home.isUnderClock != isUnder { home.isUnderClock = isUnder }
             }
           if let problem = model.problem {
             Text(problem).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
@@ -65,19 +64,7 @@ struct HomePage: View {
         .background(alignment: .top) { ground }
       }
       .background(Color(.systemGroupedBackground))
-      .overlay(alignment: .top) {
-        // There's no bar to keep the clock readable.
-        Rectangle().fill(.ultraThinMaterial)
-          .mask(
-            LinearGradient(
-              stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
-              startPoint: .top, endPoint: .bottom)
-          )
-          .frame(height: home.layout.top + 8)
-          .opacity(isUnderClock ? 1 : 0).animation(.easeOut(duration: 0.15), value: isUnderClock)
-          .ignoresSafeArea(edges: .top)
-          .allowsHitTesting(false)
-      }
+      .overlay(alignment: .top) { ClockShade(home: home) }
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
       .toolbar(.hidden, for: .navigationBar)
@@ -250,6 +237,26 @@ struct HomePage: View {
         .buttonStyle(.plain)
       }
     }
+  }
+}
+
+/// There's no bar to keep the clock readable. Apart from the page, whose lists needn't be worked
+/// out again in the middle of a scroll.
+private struct ClockShade: View {
+  let home: HomeReading
+
+  var body: some View {
+    Rectangle().fill(.ultraThinMaterial)
+      .mask(
+        LinearGradient(
+          stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+          startPoint: .top, endPoint: .bottom)
+      )
+      .frame(height: home.layout.top + 8)
+      .opacity(home.isUnderClock ? 1 : 0)
+      .animation(.easeOut(duration: 0.15), value: home.isUnderClock)
+      .ignoresSafeArea(edges: .top)
+      .allowsHitTesting(false)
   }
 }
 

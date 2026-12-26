@@ -54,9 +54,11 @@ final class HomeReading {
   var centered: String?
   /// Finding a piece for the Desk's empty place.
   var isPicking = false
+  /// Something on Home has gone up under the clock.
+  var isUnderClock = false
 
   /// Where each is on the screen.
-  @ObservationIgnored var spots: [Spot: CGRect] = [:]
+  @ObservationIgnored private var spots: [Spot: (keeper: UUID, frame: CGRect)] = [:]
   private var aimed: Spot?
   @ObservationIgnored private var isUnfolding = false
   /// Goes up with each movement, for what's left of the one before to be let go.
@@ -85,22 +87,23 @@ final class HomeReading {
 
   /// Opens a text at a highlight. It's shown once it has got there, around the words.
   func look(at highlight: HighlightID, words: String) {
-    guard piece == nil, let from = spots[.words] else { return }
+    guard piece == nil, let from = spots[.words]?.frame else { return }
     aimed = .highlight
     locate()
     amount = 1
     opacity = 0
     flight = isStill ? nil : Flight(words: words, from: from, y: from.minY)
     current = highlight.save
-    piece = Piece(
+    let piece = Piece(
       rkey: highlight.save, spot: .highlight, look: Look(id: highlight.id, y: from.minY))
+    self.piece = piece
     isMoving = true
     isUnfolding = true
     movement += 1
     Task {
       // Starting the page can take a while, and it may not be in the text any more.
       try? await Task.sleep(for: .seconds(1.5))
-      unfold(at: nil)
+      if self.piece?.id == piece.id { unfold(at: nil) }
     }
   }
 
@@ -221,6 +224,15 @@ final class HomeReading {
 
   // MARK: Places
 
+  fileprivate func keep(_ frame: CGRect, of spot: Spot, by keeper: UUID) {
+    spots[spot] = (keeper, frame)
+  }
+
+  /// Unless another has taken its place, as the next highlight does before the last has faded.
+  fileprivate func forget(_ spot: Spot, by keeper: UUID) {
+    if spots[spot]?.keeper == keeper { spots[spot] = nil }
+  }
+
   /// Back to where it was opened from. If that's gone, or another piece is open by now, to its
   /// page on the Desk.
   private func aim() {
@@ -246,7 +258,7 @@ final class HomeReading {
   }
 
   private func visible(_ spot: Spot) -> CGRect? {
-    spots[spot].flatMap {
+    (spots[spot]?.frame).flatMap {
       $0.width > 0 && $0.maxY > layout.top && $0.minY < layout.height - 90
         && $0.midX > 0 && $0.midX < layout.width ? $0 : nil
     }
@@ -265,6 +277,7 @@ private struct SpotKeeper: ViewModifier {
   let home: HomeReading
   /// Not said again when it comes back to the screen in the same place, as with another tab.
   @State private var place: CGRect?
+  @State private var id = UUID()
 
   func body(content: Content) -> some View {
     content
@@ -272,10 +285,10 @@ private struct SpotKeeper: ViewModifier {
         $0.frame(in: .global)
       } action: {
         place = $0
-        home.spots[spot] = $0
+        home.keep($0, of: spot, by: id)
       }
-      .onAppear { if let place { home.spots[spot] = place } }
-      .onDisappear { home.spots[spot] = nil }
+      .onAppear { if let place { home.keep(place, of: spot, by: id) } }
+      .onDisappear { home.forget(spot, by: id) }
   }
 }
 

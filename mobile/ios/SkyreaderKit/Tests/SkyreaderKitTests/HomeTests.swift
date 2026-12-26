@@ -20,7 +20,7 @@ final class HomeTests: XCTestCase {
 
   private func highlight(_ id: String, _ fields: [String: JSONValue] = [:]) -> JSONValue {
     .object(
-      ["id": .string(id), "selector": .object(["exact": .string(id)]),
+      ["id": .string(id), "selector": .object(["type": .string("T"), "exact": .string(id)]),
         "createdAt": .number(daysAgo(30))].merging(fields) { $1 })
   }
 
@@ -86,7 +86,8 @@ final class HomeTests: XCTestCase {
         highlight(
           "someday", ["lastReviewedAt": .number(daysAgo(90)), "reviewIntent": .string("someday")]),
         highlight("never", ["reviewIntent": .string("never")]),
-        highlight("wordless", ["selector": .object(["exact": .string("")])]),
+        highlight("wordless", ["selector": .object(["type": .string("T"), "exact": .string(" ")])]),
+        highlight("odd", ["selector": .object(["exact": .string("Words")])]),
         highlight("unseen", ["reviewIntent": .string("someday")])),
       ["unseen", "soon", "lately", "someday", "new", "today"])
   }
