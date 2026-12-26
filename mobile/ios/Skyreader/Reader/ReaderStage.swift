@@ -31,8 +31,14 @@ struct ReaderStage<Page: View>: View {
           if step.isOut || back > 0, let save {
             Surroundings(
               reader: reader, save: save, library: library, layout: layout, size: size,
-              back: back, openSave: openSave
-            )
+              back: back
+            ) {
+              // Here again, it's to be read.
+              step.rest(back: false)
+              openSave($0)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { step.rest(back: false) }
             .allowsHitTesting(step.isBack && !step.isLeaving)
           }
           card(size, back: back, lift: lift)
@@ -165,7 +171,7 @@ struct ReaderStage<Page: View>: View {
         }
       }
       .onEnded {
-        step.rest(back: step.isOut && -$0.predictedEndTranslation.height > 0.4 * step.reach)
+        step.rest(back: -$0.predictedEndTranslation.height > 0.4 * step.reach)
       }
   }
 
@@ -206,7 +212,7 @@ struct ReaderStage<Page: View>: View {
         guard !isPinched else { return }
         let up = -$0.translation.height
         let end = -$0.predictedEndTranslation.height
-        if up > 30, end > 160, !isArchived {
+        if up > 30, end > 160, !isArchived, step.hasSettled {
           archive()
         } else {
           step.rest(back: end > -0.3 * step.reach)
@@ -387,22 +393,30 @@ private struct Surroundings: View {
 private struct CollectionChips: View {
   let save: Save
   let library: LibraryModel
+  /// Fullest first. A phone on its side has no room for the hint.
+  private struct Fit: Hashable {
+    let count: Int
+    let hasHint: Bool
+    static let all =
+      (2...8).reversed().map { Fit(count: $0, hasHint: true) }
+      + (0...5).reversed().map { Fit(count: $0, hasHint: false) }
+  }
   @State private var showsAll = false
   /// Chosen once, so that none moves when it's tapped.
   @State private var offered: [String] = []
 
   var body: some View {
     ViewThatFits(in: .vertical) {
-      ForEach([8, 7, 6, 5, 4, 3, 2], id: \.self) { count in
+      ForEach(Fit.all, id: \.self) { fit in
         VStack(spacing: 6) {
-          chips(count)
-          Text(save.isArchived ? "Tap to read on" : "Flick up to archive, tap to read on")
-            .font(.footnote).foregroundStyle(.secondary)
-            .accessibilityHidden(true)
+          chips(fit.count)
+          if fit.hasHint {
+            Text(save.isArchived ? "Tap to read on" : "Flick up to archive, tap to read on")
+              .font(.footnote).foregroundStyle(.secondary)
+              .accessibilityHidden(true)
+          }
         }
       }
-      // A phone on its side.
-      ForEach([5, 4, 3, 2, 1, 0], id: \.self) { chips($0) }
     }
     .frame(maxWidth: 560, maxHeight: .infinity)
     .buttonStyle(.plain)

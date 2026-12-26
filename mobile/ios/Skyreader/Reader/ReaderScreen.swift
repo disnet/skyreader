@@ -185,11 +185,13 @@ struct ReaderScreen: View {
   private func archive() {
     guard let save = reader.save else { return }
     if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
-    step.leave(past: layout.height) {
+    let finish = {
       library.perform(.archive(save: save.rkey, true))
       prompts.archived = save
       dismiss()
     }
+    // With no text there's no page to send off.
+    if reader.text == .ready { step.leave(past: layout.height, then: finish) } else { finish() }
   }
 
   private func onScreen(_ box: CGRect) -> CGRect {
@@ -456,10 +458,12 @@ private final class PageHost: UIViewController {
     }
   }
 
-  /// The page has already lost these fingers to the gesture. So does its scrolling.
+  /// The fingers are no longer scrolling the text. In pages they weren't, and mustn't start.
   private func takeOver() {
-    webView.scrollView.panGestureRecognizer.isEnabled = false
-    webView.scrollView.panGestureRecognizer.isEnabled = true
+    if webView.scrollView.isScrollEnabled {
+      webView.scrollView.isScrollEnabled = false
+      webView.scrollView.isScrollEnabled = true
+    }
     reader.deselect()
     step.move(to: 0)
   }

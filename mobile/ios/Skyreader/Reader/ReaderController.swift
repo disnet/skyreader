@@ -233,8 +233,11 @@ final class ReaderController: NSObject {
   /// Whether pulling up on the text has nothing else to do. Pages don't go that way. Scrolling
   /// text does until its end, and flicks that get there can come a few in a row.
   var isDoneScrolling: Bool {
-    settings.layout == .pages || (isAtEnd && ContinuousClock.now - scrolledAt > .seconds(0.6))
+    settings.layout == .pages || (isScrolledOut && ContinuousClock.now - scrolledAt > .seconds(0.6))
   }
+
+  /// As it is now: nothing says so when the text grows, for larger type or a picture.
+  private var isScrolledOut: Bool { webView.scrollView.contentOffset.y >= room - 1 }
 
   private func scrolled(_ view: UIScrollView) {
     scrolledAt = .now

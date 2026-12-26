@@ -13,6 +13,7 @@ struct LibraryScreen: View {
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.queue
   @State private var prompts = LibraryPrompts()
+  @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
 
   private var model: LibraryModel { reader.library }
@@ -36,7 +37,8 @@ struct LibraryScreen: View {
       .padding(.bottom, 72)
       .transition(.opacity)
       .task(id: save.rkey) {
-        try? await Task.sleep(for: .seconds(5))
+        AccessibilityNotification.Announcement("Archived").post()
+        try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : 5))
         if !Task.isCancelled { prompts.archived = nil }
       }
     }

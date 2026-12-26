@@ -15,6 +15,10 @@ final class StepBack {
   private(set) var raised = 0.0
   /// Sent off, and not coming back.
   private(set) var isLeaving = false
+  @ObservationIgnored private var restedAt = ContinuousClock.now
+  /// Long enough where it is for a flick to be meant for it: one that sent it back may have
+  /// been the first of a few.
+  var hasSettled: Bool { isBack && ContinuousClock.now - restedAt > .seconds(0.8) }
   /// How far a finger goes to take it all the way.
   @ObservationIgnored var reach = 340.0
 
@@ -33,6 +37,7 @@ final class StepBack {
 
   func rest(back: Bool) {
     guard !isLeaving else { return }
+    if back != isBack { restedAt = .now }
     isBack = back
     isOut = back
     animate(.spring(duration: 0.45, bounce: 0.12)) {
