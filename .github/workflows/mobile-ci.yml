@@ -8,9 +8,14 @@ on:
   pull_request:
     paths: ['mobile/**', 'shared/**', 'extension/src/**', '.github/workflows/mobile-ci.yml']
   merge_group:
+  # The iPhone app's whole set of UI tests, which takes too long for every push: once a day
+  # on main, or when asked for.
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
 
 concurrency:
-  group: mobile-ci-${{ github.head_ref || github.ref }}
+  group: mobile-ci-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -20,6 +25,7 @@ defaults:
 jobs:
   page:
     name: Reader page
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,6 +45,7 @@ jobs:
 
   kit:
     name: iPhone app’s library and sync
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     steps:
@@ -52,6 +59,15 @@ jobs:
 
   ios:
     name: iPhone app
+    env:
+      # The main trips, on every push: signing in, turning pages, a highlight and its note,
+      # archiving, the Desk.
+      MAIN_TRIPS: >-
+        LibraryUITests/testSignInWaitsForAHandle
+        ReaderUITests/testSwipesTurnPagesAndTheEdgeGoesBack
+        ReaderUITests/testHighlightAndWriteANote
+        ReaderUITests/testAPinchStepsBackAndAFlickArchives
+        ReaderUITests/testTheDesk
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -85,7 +101,11 @@ jobs:
           # happen at once on a cold machine, and its page can take minutes to open.
           xcrun simctl bootstatus "$device" -b
           xcrun simctl launch "$device" com.apple.mobilesafari
-          xcodebuild test \
+          only=()
+          if [[ $GITHUB_EVENT_NAME == pull_request || $GITHUB_EVENT_NAME == merge_group ]]; then
+            for test in $MAIN_TRIPS; do only+=("-only-testing:SkyreaderUITests/$test"); done
+          fi
+          xcodebuild test ${only[@]+"${only[@]}"} \
             -project Skyreader.xcodeproj \
             -scheme Skyreader \
             -destination "id=$device" \
@@ -112,6 +132,7 @@ jobs:
 
   android:
     name: Android app
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
