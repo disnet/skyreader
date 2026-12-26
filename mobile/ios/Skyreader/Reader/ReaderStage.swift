@@ -105,7 +105,7 @@ struct ReaderStage<Page: View>: View {
     func between(_ flat: Double, _ lifted: Double) -> Double { flat + (lifted - flat) * lift }
     return VStack {
       Spacer()
-      ProgressLine(reader: reader, hem: 24 * lift)
+      ProgressLine(reader: reader, hem: 0.8 * layout.cornerRadius * lift)
         .frame(height: between(3, 4))
         .clipShape(.rect(cornerRadius: between(1.5, 0)))
     }
