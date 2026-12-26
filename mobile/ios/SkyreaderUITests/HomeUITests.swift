@@ -180,6 +180,14 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Back again"].waitForExistence(timeout: 5))
   }
 
+  /// By the switch itself, at the end of its row.
+  private func turn(_ row: XCUIElement, to value: String) {
+    let control = row.switches.firstMatch
+    control.tap()
+    expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: control)
+    waitForExpectations(timeout: 10)
+  }
+
   func testArranging() {
     launch()
     let arrange = app.buttons["Arrange Home"]
@@ -192,9 +200,10 @@ final class HomeUITests: XCTestCase {
     arrange.tap()
     let hide = app.switches["home-recentlySaved"]
     XCTAssertTrue(hide.waitForExistence(timeout: 5))
-    // The switch itself, at the end of its row.
-    hide.switches.firstMatch.tap()
-    app.switches["home-furtherDown"].switches.firstMatch.tap()
+    // All the way up, clear of the bottom of the screen.
+    app.navigationBars["Arrange Home"].swipeUp()
+    turn(hide, to: "0")
+    turn(app.switches["home-furtherDown"], to: "1")
     snapshot("home-arrange")
     app.navigationBars.buttons["Done"].tap()
     XCTAssertTrue(hide.waitForNonExistence(timeout: 5))
