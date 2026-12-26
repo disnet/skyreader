@@ -115,7 +115,8 @@
   let saving = $derived(canSave && !alreadySaved && pendingSaves.has(url));
   // Not for a link back to the article it sits in (a footer permalink): that's
   // already open.
-  let canOpenSave = $derived(alreadySaved && !(savedFrom?.url && sameArticle(url, savedFrom.url)));
+  let openHere = $derived(Boolean(savedFrom?.url && sameArticle(url, savedFrom.url)));
+  let canOpenSave = $derived(alreadySaved && !openHere);
 
   // Edit save… turns the menu into the reader's Save panel (Shelf,
   // collections, Remove), the one the feed card's and the reader's Save buttons
@@ -626,7 +627,7 @@
             <Icon name="book-open" size={16} />
             <span>Open in Skyreader</span>
           </button>
-        {:else if onOpenBeside && !alreadySaved}
+        {:else if onOpenBeside && !alreadySaved && !openHere}
           <button class="menu-item" role="menuitem" disabled={opening} onclick={handleSaveAndOpen}>
             <Icon name="book-open" size={16} />
             <span>{opening ? 'Saving, then opening…' : 'Save and open'}</span>

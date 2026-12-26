@@ -3,7 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { deskEntryForSave, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
-import { DESK_FULL_LINE, DESK_LIMIT, type DeskEntry } from '$lib/utils/desk';
+import { DESK_FULL_LINE, DESK_LIMIT, samePiece, type DeskEntry } from '$lib/utils/desk';
 import { READ_PARAM } from '$lib/utils/readerLink';
 import { deskStep, landAlong } from '$lib/utils/readerStage';
 import type { Along, ReaderStage } from './useReaderStage.svelte';
@@ -31,7 +31,6 @@ export interface Leaf {
   text: string[];
   /** Where the first of it starts, px from the page's top; unset under the title. */
   top?: number;
-  scroll: number;
 }
 
 export interface ReaderDeskOptions {
@@ -41,11 +40,11 @@ export interface ReaderDeskOptions {
   current: () => DeskEntry;
   /** Have the reader open another: over the open one, or in its place. */
   go: (key: string, over: boolean) => void;
+  /** It never came: stop waiting for it, and stay on the open one. */
+  stay: () => void;
   /** The open piece's text is there, at the reader's place in it. */
   ready: () => boolean;
   onScreen: () => Leaf | undefined;
-  /** Put the open piece exactly as it was left, rather than at the paragraph it was left on. */
-  backTo: (leaf: Leaf) => void;
 }
 
 export function useReaderDesk(options: ReaderDeskOptions) {
@@ -53,19 +52,16 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   let picking = $state(false);
   let moving = $state(false);
   // The piece whose card stands over the page, and whether its text is still coming.
-  let over = $state<string | null>(null);
+  let over = $state.raw<DeskEntry | null>(null);
   let loading = $state(false);
   let ghost = $state.raw<{ title: string; from: DOMRect } | null>(null);
   const leaves = new SvelteMap<string, Leaf>();
-  let expecting: string | null = null;
+  let expecting: DeskEntry | null = null;
   let arrived: Promise<void> | undefined;
   let closed = false;
 
-  const isOpen = (entry: DeskEntry, open: DeskEntry) =>
-    entry.key === open.key || entry.progressKeys.some((k) => open.progressKeys.includes(k));
-
   // The open piece comes first while it isn't on the Desk itself.
-  let onDesk = $derived(deskStore.entries.findIndex((e) => isOpen(e, options.current())));
+  let onDesk = $derived(deskStore.entries.findIndex((e) => samePiece(e, options.current())));
   let row = $derived(onDesk < 0 ? [options.current(), ...deskStore.entries] : deskStore.entries);
   let index = $derived(Math.max(0, onDesk));
   let free = $derived(row.length < DESK_LIMIT);
@@ -94,58 +90,66 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   // Before the page is drawn as the new piece: its card is in the middle now, so
   // the page takes that place without anything seeming to move.
   $effect.pre(() => {
-    const { key } = options.current();
+    const open = options.current();
     untrack(() => {
-      if (key !== expecting) return;
+      if (!expecting || !samePiece(open, expecting)) return;
       expecting = null;
       loading = true;
       arrived = stage.arrive();
     });
   });
 
-  async function swapped(key: string): Promise<boolean> {
+  async function swapped(entry: DeskEntry): Promise<boolean> {
     const until = performance.now() + SWAP_MS;
     let refusedAt = 0;
-    while (expecting === key) {
-      if (closed || performance.now() > until) return false;
+    while (expecting === entry) {
+      if (closed) return false;
+      if (performance.now() > until) {
+        options.stay();
+        toastStore.update(toastStore.add(''), 'error', 'Article unavailable');
+        return false;
+      }
       // The reader puts the address back when it can't find the piece. It also
       // does so for a moment on its way back to one it was opened over.
-      if (new URL(location.href).searchParams.get(READ_PARAM) === key) refusedAt = 0;
+      if (new URL(location.href).searchParams.get(READ_PARAM) === entry.key) refusedAt = 0;
       else if (!refusedAt) refusedAt = performance.now();
       else if (performance.now() - refusedAt > 600) return false;
       await frame();
     }
-    return !closed && options.current().key === key;
+    return !closed && samePiece(options.current(), entry);
   }
 
   /** `entry`'s card is in the middle: make it the open piece. */
   async function arriveAt(entry: DeskEntry, asLink = false): Promise<boolean> {
     if (closed) return false;
-    over = expecting = entry.key;
+    over = expecting = entry;
     options.go(entry.key, asLink);
-    if (!(await swapped(entry.key))) {
+    if (!(await swapped(entry))) {
       expecting = over = null;
+      loading = false;
       if (!closed) stage.slide(0);
       return false;
     }
     await arrived;
-    void uncover(entry.key);
+    void uncover(entry);
     return true;
   }
 
-  async function uncover(key: string) {
+  async function uncover(entry: DeskEntry) {
     const until = performance.now() + COVER_MS;
     while (!options.ready() && performance.now() < until) {
-      if (closed || over !== key) return;
+      if (closed || over !== entry) return;
       await frame();
     }
-    if (closed || over !== key) return;
-    const leaf = leaves.get(key);
-    if (leaf && options.ready()) options.backTo(leaf);
+    if (closed || over !== entry) return;
     loading = false;
     await frame();
     await frame();
-    if (over === key) over = null;
+    if (over === entry) over = null;
+    // Once the card has faded: from here on the page moves away from what it showed.
+    const leaf = leaves.get(entry.key);
+    await wait(200);
+    if (leaf && leaves.get(entry.key) === leaf) leaves.delete(entry.key);
   }
 
   /** Run one move, with everything else held still. */
@@ -153,8 +157,10 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     if (moving) return false;
     moving = true;
     const from = options.current().key;
-    const leaf = options.onScreen();
+    // Still under its card: what's there isn't at its place yet.
+    const leaf = loading ? undefined : options.onScreen();
     if (leaf) leaves.set(from, leaf);
+    else if (!loading) leaves.delete(from);
     const done = await steps();
     moving = false;
     // Something else opened meanwhile (Back, a notification): start over on it.
@@ -200,7 +206,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
         toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
         return false;
       }
-      over = entry.key;
+      over = entry;
       picking = false;
       await wait(PICKER_MS);
       if (!(await arriveAt(entry))) return false;
@@ -248,6 +254,9 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   }
 
   const along: Along = {
+    get only() {
+      return picking;
+    },
     drag: (dx) => stage.slide(reach(dx), true),
     drop: (dx, speed) => {
       if (picking) {
@@ -263,6 +272,16 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     },
   };
 
+  // Another piece is open, however it came to be: the picker was the last one's,
+  // and what a card remembers of this one is about to be out of date.
+  $effect(() => {
+    const { key } = options.current();
+    untrack(() => {
+      if (moving) return;
+      picking = false;
+      leaves.delete(key);
+    });
+  });
   // Off the phone layout, or folded down: there's no Desk around the page.
   $effect(() => {
     if (!options.enabled()) untrack(reset);
@@ -296,6 +315,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     get over() {
       return over;
     },
+    isOver: (entry: DeskEntry) => over !== null && samePiece(entry, over),
     /** The page is the new piece's, still being put at its place under the card. */
     get loading() {
       return loading;

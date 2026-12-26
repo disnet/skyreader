@@ -68,6 +68,7 @@
     type GroundAction,
     type GroundRow,
   } from '$lib/components/feed/ReaderGround.svelte';
+  import type { DeskEntry } from '$lib/utils/desk';
   import { useReaderDesk } from '$lib/hooks/useReaderDesk.svelte';
   import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
   import { closeFootnotePreview } from '$lib/utils/footnotePreview';
@@ -771,7 +772,8 @@
     // before the swap makes it look stale and drops it.
     flushPagedSave();
     paragraphTracking.flushPendingSave();
-    if (!over || !openKeyInReader(key)) switchKeyInReader(key);
+    if (over) openKeyInReader(key);
+    else switchKeyInReader(key);
   }
 
   function switchToPrevious(): boolean {
@@ -1451,6 +1453,7 @@
       // the reader is coming back to it).
       untrack(() => {
         pagedRestoringKey = null;
+        pagedRestoredForKey = null;
         pagedRevealedForKey = null;
         pagedController?.goToPage(0);
       });
@@ -2300,6 +2303,7 @@
     enabled: () => mobileStore.isMobile && canDesk && !fold.view,
     current: () => deskCurrent,
     go: swapPiece,
+    stay: () => switchKeyInReader(itemKey),
     ready: () =>
       !savedBodyPending &&
       (showOriginalPdf || (paged ? pagedRestoredForKey === itemKey : restoredForKey === itemKey)),
@@ -2321,11 +2325,7 @@
           articleHeaderEl && onPage(articleHeaderEl)
             ? undefined
             : (shown[0].getBoundingClientRect().top - view.top) / scale,
-        scroll: overlayEl.scrollTop,
       };
-    },
-    backTo: ({ scroll }) => {
-      if (overlayEl && !paged && !showOriginalPdf) overlayEl.scrollTop = scroll;
     },
   });
 
@@ -2405,16 +2405,18 @@
 
   // Leaving (Back, another piece) while the page is still flying off: the
   // reader chose to archive it, and the host is no longer there to.
-  let archiving: FeedDisplayItem | null = null;
+  let archiving: { item: FeedDisplayItem; place: DeskPlace } | null = null;
   $effect(() => {
-    if (stage.archiving) untrack(() => (archiving ??= readerItem));
+    if (stage.archiving) {
+      untrack(() => (archiving ??= { item: readerItem, place: deskPlace(itemKey) }));
+    }
   });
   function finishArchive() {
-    const item = archiving;
+    if (!archiving) return;
+    const { item, place } = archiving;
     archiving = null;
-    if (!item) return;
     void setSavedRowArchived(item, true);
-    offerUndo(item, false);
+    offerUndo(item, false, place);
     deskStore.remove(item.key);
   }
   onDestroy(finishArchive);
@@ -2490,23 +2492,31 @@
   function archiveWithUndo() {
     const item = readerItem;
     const was = isSavedRowArchived(item);
+    const place = deskPlace(itemKey);
     archiving = null;
     onArchive?.();
-    offerUndo(item, was);
+    offerUndo(item, was, place);
   }
   /** From the stepped back page, the next piece on the Desk takes its place. */
   async function archiveFromStage() {
     const { next } = desk;
-    if (!next || !(await desk.step(next))) archiveWithUndo();
+    if (next && (await desk.step(next))) return;
+    // Null once it's done: they left for another piece, or closed the reader, on the way.
+    if (!next || archiving) archiveWithUndo();
   }
-  function offerUndo(item: FeedDisplayItem, was: boolean) {
-    const at = deskStore.entries.findIndex((e) => e.key === item.key);
-    const entry = deskStore.entries[at];
+  type DeskPlace = { entry: DeskEntry; at: number } | null;
+  function deskPlace(key: string): DeskPlace {
+    const at = deskStore.entries.findIndex((e) => e.key === key);
+    return at < 0 ? null : { entry: deskStore.entries[at], at };
+  }
+  function offerUndo(item: FeedDisplayItem, was: boolean, place: DeskPlace) {
     toastStore.update(toastStore.add(''), 'success', was ? 'Moved to your inbox' : 'Archived', {
       label: 'Undo',
       run: () => {
         void setSavedRowArchived(item, was);
-        if (entry && !was && !deskStore.has(entry.key)) deskStore.place(entry, at);
+        if (place && !was && !deskStore.has(place.entry.key)) {
+          deskStore.place(place.entry, place.at);
+        }
       },
     });
   }
@@ -3162,7 +3172,7 @@
           anchorRect={linkInterception.menuState.anchorRect}
           connectFrom={sembleSource()}
           savedFrom={sembleSource()}
-          onOpenBeside={mobileStore.isMobile && canDesk ? desk.openLink : undefined}
+          onOpenBeside={desk.enabled && !page.state.searchOpen ? desk.openLink : undefined}
           onAddToDesk={desk.fly}
           onClose={linkInterception.closeMenu}
         />

@@ -113,6 +113,16 @@ test('the empty place opens a picker; choosing puts both on the Desk, and each k
   await expect(picker(page).getByRole('button', { name: /The First Piece/ })).toHaveCount(0);
   await page.waitForTimeout(450);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/2-picker.png` });
+  // The page beside it only goes sideways, and Escape in the field closes it too.
+  await drag(page, [20, 300], [22, 600]);
+  await page.waitForTimeout(450);
+  await expect(picker(page)).toBeVisible();
+  await picker(page).getByRole('searchbox').press('Escape');
+  await expect(picker(page)).toHaveCount(0);
+  await page.waitForTimeout(450);
+  await drag(page, [195, 400], [40, 405]);
+  await expect(picker(page)).toBeVisible();
+  await page.waitForTimeout(450);
   await drag(page, [150, 500], [330, 505]);
   await expect(picker(page)).toHaveCount(0);
   await expect(title(page)).toHaveText(NAMES[0]);
@@ -202,8 +212,105 @@ test('a link opens beside its page, and Back returns to it', async ({
   await drag(page, [100, 805], [350, 805]);
   await expect(title(page)).toHaveText(NAMES[0]);
   await settled(page);
+
+  // Opened again, Back goes to it as well.
+  await page.locator('.reader-body a').first().click();
+  await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click();
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await page.goBack();
+  await expect(title(page)).toHaveText(NAMES[0]);
   await page.goBack();
   await expect(overlay(page)).toHaveCount(0);
+});
+
+test('Back while a linked piece is being archived archives only that one', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await page.locator('.reader-body a').first().click();
+  await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click();
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await stepBack(page);
+  await drag(page, [195, 400], [195, 200]);
+  await page.waitForTimeout(400);
+  await page.goBack();
+  await page.waitForTimeout(1200);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await reading(page);
+  await page.goBack();
+  await expect(page.locator('.bookmark-title', { hasText: NAMES[0] })).toBeVisible();
+  await expect(page.locator('.bookmark-title', { hasText: NAMES[1] })).toHaveCount(0);
+});
+
+test('a piece left another way opens at its newest place, not where a swipe left it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await choose(page, NAMES[1]);
+  await drag(page, [100, 805], [350, 805]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  await overlay(page).evaluate((el) => (el.scrollTop = 1500));
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('Backquote');
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.strip')).toHaveClass(/shown/);
+  await drag(page, [100, 805], [350, 805]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  expect(await overlay(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(900);
+});
+
+test('a neighbour kept under an older key opens, and one that is gone is given up', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await seedSavedArticle(testUser, {
+    url: 'https://feed.example/post',
+    title: 'Saved From A Feed',
+    domain: 'feed.example',
+    contentType: 'article',
+    content: '<p>From a feed.</p>'.repeat(30),
+    itemGuid: 'feed-guid-1',
+    savedAt: Date.now() - 600_000,
+  });
+  const row = (key: string, title: string) => ({ key, title, source: '', progressKeys: [key] });
+  const rows = [row('feed-guid-1', 'Saved From A Feed'), row('gone-guid', 'A Gone Piece')];
+  await page.addInitScript(
+    ([key, desk]) => localStorage.getItem(key) ?? localStorage.setItem(key, desk),
+    [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries: rows, recent: [] })] as const
+  );
+  await open(page, NAMES[0]);
+  await expect(dots(page)).toHaveCount(3);
+
+  await drag(page, [330, 805], [60, 805]);
+  await expect(title(page)).toHaveText('Saved From A Feed');
+  await expect(page.locator('.reader-overlay.arriving')).toHaveCount(0, { timeout: 3000 });
+  await settled(page);
+  await reading(page);
+
+  await drag(page, [330, 805], [60, 805]);
+  await expect(page.getByText('Article unavailable')).toBeVisible();
+  await page.waitForTimeout(1200);
+  await expect(title(page)).toHaveText('Saved From A Feed');
+  await reading(page);
+  await expect(page.locator('.reader-overlay.arriving')).toHaveCount(0);
+
+  // Archived with only that one after it, the reader closes as it would without a Desk.
+  await stepBack(page);
+  await drag(page, [195, 400], [195, 200]);
+  await expect(overlay(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(page.locator('.bookmark-title', { hasText: 'Saved From A Feed' })).toHaveCount(0);
+  await expect(page.locator('.bookmark-title', { hasText: NAMES[0] })).toBeVisible();
 });
 
 test('archiving brings the next one in, still small, with a way back', async ({

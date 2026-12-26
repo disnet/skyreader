@@ -136,7 +136,7 @@ On a phone, the Desk sits to either side of the article you're reading. Tap the 
 
 If you'd rather not swipe, **Switch to another piece** under **More** lists everything on your Desk.
 
-When the Desk is full, there's no empty place, and a link opens over the article instead. **Back** returns to it.
+When the Desk is full, nothing more is added until you take something off. There's no empty place, and a link opens over the article instead. **Back** returns to it.
 
 ## Discussion
 

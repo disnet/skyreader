@@ -38,6 +38,8 @@ const TAP_TARGETS =
 export interface Along {
   drag: (dx: number) => void;
   drop: (dx: number, speed: number) => void;
+  /** The page is out of the way beside the picker: up and down do nothing. */
+  only: boolean;
 }
 
 export interface ReaderStageOptions {
@@ -56,7 +58,7 @@ export interface ReaderStageOptions {
   onLeave: () => void;
   /** Pulling the strip down puts the lift away. */
   onLower: () => void;
-  onArchive: () => (() => void) | undefined;
+  onArchive: () => (() => void | Promise<void>) | undefined;
   /** Sideways on the strip or the small page, where there's a Desk to move along. */
   along: () => Along | undefined;
 }
@@ -182,10 +184,11 @@ export function useReaderStage(options: ReaderStageOptions) {
     const off = () => {
       y = -height();
       flyTimer = setTimeout(
-        () => {
-          act();
-          // The host closes the reader; if it kept it open, the page comes back.
-          flyTimer = setTimeout(rest, 700);
+        async () => {
+          await act();
+          // The host closes the reader, or has the next piece in this one's
+          // place; if it did neither, the page comes back.
+          if (flying) flyTimer = setTimeout(rest, 700);
         },
         calm() ? 0 : FLY_MS
       );
@@ -508,7 +511,7 @@ export function useReaderStage(options: ReaderStageOptions) {
         if (!g.live) {
           if (Math.abs(up) < DRAG_SLOP && Math.abs(dx) < DRAG_SLOP) return;
           if (g.from === 1 && Math.abs(dx) > Math.abs(up)) g.along = options.along();
-          if (beside && !g.along) return void (g = null);
+          if (!g.along && (beside || options.along()?.only)) return void (g = null);
           g.live = true;
         }
         if (g.along) return g.along.drag(dx);

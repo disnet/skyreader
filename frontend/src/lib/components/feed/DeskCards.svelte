@@ -18,7 +18,7 @@
   let near = $derived(
     desk.row
       .map((entry, i) => ({ entry, at: i - desk.index }))
-      .filter(({ entry, at }) => Math.abs(at) <= 2 && (at !== 0 || desk.over === entry.key))
+      .filter(({ entry, at }) => Math.abs(at) <= 2 && (at !== 0 || desk.isOver(entry)))
   );
   let shown = $derived(stage.posed || desk.over !== null);
   let slotAt = $derived(desk.row.length - desk.index);

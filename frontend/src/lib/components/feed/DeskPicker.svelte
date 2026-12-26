@@ -125,9 +125,10 @@
       enterkeyhint="search"
       onkeydown={(e) => {
         if (e.key === 'Enter') input?.blur();
-        if (e.key !== 'Escape' || !query) return;
+        if (e.key !== 'Escape') return;
         e.stopPropagation();
-        query = '';
+        if (query) query = '';
+        else desk.closePicker();
       }}
     />
     <button type="button" aria-label="Close" onclick={desk.closePicker}>

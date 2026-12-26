@@ -64,6 +64,17 @@ describe('the Desk', () => {
     expect(desk.recent.map((e) => e.key)).toEqual(['c', 'a']);
   });
 
+  it('keeps one row for a piece saved since, under the key it opens by now', () => {
+    let desk = addToDesk(EMPTY_DESK, entry('guid'))!;
+    desk = addToDesk(desk, entry('b'))!;
+    desk = noteOpened(desk, entry('guid'));
+    const saved = { ...entry('at://save'), progressKeys: ['at://save', 'guid'] };
+    desk = addToDesk(desk, saved)!;
+    desk = noteOpened(desk, saved);
+    expect(desk.entries.map((e) => e.key)).toEqual(['at://save', 'b']);
+    expect(desk.recent.map((e) => e.key)).toEqual(['at://save']);
+  });
+
   it('noting the open piece again is a no-op, and refreshes its Desk row when it changed', () => {
     let desk = addToDesk(EMPTY_DESK, entry('a', 'Loading'))!;
     desk = noteOpened(desk, entry('a', 'Loading'));
