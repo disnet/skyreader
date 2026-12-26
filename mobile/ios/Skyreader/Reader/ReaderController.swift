@@ -83,6 +83,10 @@ final class ReaderController: NSObject {
   /// The place the page opened at: being there isn't reading.
   @ObservationIgnored private var openedAt: Place?
   @ObservationIgnored private var hasMoved = false
+  /// Where the reader was when they went to a highlight or a heading.
+  @ObservationIgnored private var cameFrom: Place?
+  /// Those the page has been given. A sync can bring more.
+  @ObservationIgnored private var drawn: Set<String> = []
   @ObservationIgnored private var keeping: Task<Void, Never>?
 
   init(rkey: String, library: LibraryModel) {
@@ -92,6 +96,9 @@ final class ReaderController: NSObject {
   }
 
   var save: Save? { library.library.saves[rkey] }
+
+  /// Reading them takes a while, when there are many.
+  var highlightCount: Int { save?.highlights.count ?? 0 }
 
   var highlights: [ReaderHighlight] {
     (save?.highlights ?? []).compactMap(ReaderHighlight.init)
@@ -143,6 +150,7 @@ final class ReaderController: NSObject {
     guard isPageReady, text == .ready, let save, let top else { return }
     openedAt = nil
     letGo()
+    drawn = highlightIDs
     send(
       .open(
         ReaderArticle(
@@ -304,6 +312,7 @@ final class ReaderController: NSObject {
   func remove(_ id: String) {
     library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     if tappedID == id { tappedID = nil }
+    drawn.remove(id)
     send(.removeHighlight(id: id))
   }
 
@@ -313,6 +322,7 @@ final class ReaderController: NSObject {
   func takeOver(showsControls: Bool) {
     settings = .saved
     isCovered = !isDrawn
+    if isDrawn { catchUp() }
     self.showsControls = showsControls
     showsActions = showsControls
   }
@@ -331,10 +341,19 @@ final class ReaderController: NSObject {
   func fold(to kind: FoldedText.Kind) {
     deselect()
     folded.open(kind)
+    catchUp()
   }
+
+  private var highlightIDs: Set<String> {
+    Set((save?.highlights ?? []).compactMap { $0["id"]?.string })
+  }
+
+  /// Draws what a sync brought, or took away, since the page was drawn.
+  func catchUp() { if drawn != highlightIDs { redraw() } }
 
   func unfold(at item: FoldedItem? = nil, y: Double = 0) {
     putControlsAway()
+    if item != nil { cameFrom = place }
     folded.close(at: item, y: y)
   }
 
@@ -409,8 +428,11 @@ final class ReaderController: NSObject {
       self.pages = pages
       moved(to: place)
     case .selecting(let active): isSelecting = active
-    case .highlightSaved(let highlight): keep(highlight)
+    case .highlightSaved(let highlight):
+      keep(highlight)
+      drawn.insert(highlight.id)
     case .highlightRemoved(let id):
+      drawn.remove(id)
       library.perform(.highlight(save: rkey, id: id, nil, fields: nil))
     case .highlightTapped(let id):
       letGo()
@@ -454,6 +476,8 @@ final class ReaderController: NSObject {
     if !hasMoved, place == openedAt { return }
     hasMoved = true
     earlierPlace = nil
+    if let cameFrom, abs(cameFrom.paragraph - place.paragraph) > 2 { earlierPlace = cameFrom }
+    cameFrom = nil
     // Kept soon, not each time: scrolling reports several a second.
     keeping =
       keeping

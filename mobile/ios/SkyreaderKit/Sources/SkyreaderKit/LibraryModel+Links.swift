@@ -5,7 +5,8 @@ extension LibraryModel {
   /// The save of a page, if there is one.
   public func save(of address: String) -> Save? {
     guard let key = pageKey(address) else { return nil }
-    return library.saves.values.first { $0.url == address || pageKey($0.url) == key }
+    return savedAs[key].flatMap { library.saves[$0] }
+      ?? library.saves.values.first { $0.url == address || pageKey($0.url) == key }
   }
 
   /// Saves the page a link in `source` goes to, now or when there's a connection. False if
@@ -25,7 +26,7 @@ extension LibraryModel {
   }
 
   /// Whether it's to be saved, and hasn't been yet.
-  func isWaiting(_ address: String) -> Bool {
+  public func isWaiting(_ address: String) -> Bool {
     guard let shared, let key = pageKey(address) else { return false }
     return shared.outbox.pages(for: shared.did).contains { pageKey($0.url) == key }
   }

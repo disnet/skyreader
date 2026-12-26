@@ -128,6 +128,11 @@ public enum SharingResult: Equatable, Sendable {
 extension SkyreaderClient {
   /// Throws if it should be tried again later.
   public func save(_ page: SharedPage) async throws -> SharingResult {
+    try await deliver(page).result
+  }
+
+  /// And which save it is. One that was there has an rkey of its own.
+  func deliver(_ page: SharedPage) async throws -> (result: SharingResult, rkey: String) {
     var article = page.article
     var isFromPage = article.isReadable
     if !isFromPage || page.isPost, let read = try await read(page.url),
@@ -159,21 +164,23 @@ extension SkyreaderClient {
       doi: article.doi, contentType: article.contentType, finalUrl: article.finalUrl,
       captureMethod: isReadable ? (isFromPage ? "live-dom" : "server") : nil,
       savedFromUrl: page.from?.url, savedFromTitle: page.from?.title)
-    struct Answer: Decodable { var updated: Bool? }
+    struct Answer: Decodable { var updated: Bool?, rkey: String? }
     do {
       let answer: Answer = try await post("/api/saved", body)
-      return answer.updated == true ? .wasThere : .saved
+      return (answer.updated == true ? .wasThere : .saved, answer.rkey ?? page.rkey)
+    } catch SkyreaderError.alreadySaved(let rkey) {
+      return (.wasThere, rkey)
     } catch SkyreaderError.http(status: 409, _) {
-      return .wasThere
+      return (.wasThere, page.rkey)
     } catch SkyreaderError.http(status: 403, message: "url_save_limit_reached") {
-      return .refused("You’ve reached this month’s limit for saving links.")
+      return (.refused("You’ve reached this month’s limit for saving links."), page.rkey)
     } catch let error as SkyreaderError
       where error == .http(status: 403, message: "scope_upgrade_required")
     {
       // Signing in again puts it right.
       throw error
     } catch SkyreaderError.http(let status, _) where (400..<500).contains(status) && status != 429 {
-      return .refused("Skyreader couldn’t save this page.")
+      return (.refused("Skyreader couldn’t save this page."), page.rkey)
     }
   }
 

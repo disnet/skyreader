@@ -5,12 +5,13 @@ import WebKit
 
 struct ReaderScreen: View {
   let library: LibraryModel
-  let openSave: (String) -> Void
   @State private var reader: ReaderController
   /// Those open before it, which are ready to go back to.
   @State private var others: [ReaderController] = []
   /// Taken off the Desk while open, so going on from it doesn't put it there again.
   @State private var takenOff: Set<String> = []
+  /// Open in this sitting too, with no room for them on the Desk.
+  @State private var guests: [String] = []
   @State private var flying: Flying?
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.dismiss) private var dismiss
@@ -25,9 +26,8 @@ struct ReaderScreen: View {
   /// What a link's menu leaves to be done once it has gone.
   @State private var afterMenu: (() -> Void)?
 
-  init(rkey: String, library: LibraryModel, openSave: @escaping (String) -> Void) {
+  init(rkey: String, library: LibraryModel) {
     self.library = library
-    self.openSave = openSave
     _reader = State(initialValue: ReaderController(rkey: rkey, library: library))
   }
 
@@ -55,13 +55,17 @@ struct ReaderScreen: View {
       .onDisappear { reader.rest() }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
       .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { leave() } }
-      .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
+      // Deleted elsewhere: there's nothing left to fold.
+      .onChange(of: reader.save == nil) { if reader.save == nil { reader.unfold() } }
+      .onChange(of: library.refusal) {
+        if library.refusal != nil { for reader in [reader] + others { reader.redraw() } }
+      }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
-      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
+      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlightCount)
       .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
   }
 
@@ -127,7 +131,7 @@ struct ReaderScreen: View {
   private var page: some View {
     ReaderPage(
       reader: reader, step: step, isPaged: reader.settings.layout == .pages,
-      isOut: step.isOut, isUnderNavigation: !alwaysShowsControls,
+      isOut: step.isOut || isLifted, isUnderNavigation: !alwaysShowsControls,
       showsNavigation: (showsControls || !reader.isDrawn) && !step.isOut
         && !reader.folded.isOpen
     ) {
@@ -176,18 +180,19 @@ struct ReaderScreen: View {
     guard let save = reader.save else { return }
     if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
     let (next, side) = nextOnDesk
-    let place = library.desk.pieces.firstIndex(of: save.rkey) ?? 0
+    let place = library.desk.pieces.firstIndex(of: save.rkey)
     step.leave(past: layout.height) {
       library.perform(.archive(save: save.rkey, true))
+      guests.removeAll { $0 == save.rkey }
       prompts.archived = save
-      guard let next else { return dismiss() }
       prompts.undone = {
-        library.changeDesk { $0.put(save.rkey, at: place) }
-        // Unless they've begun to read the next one.
-        guard step.stop == .back, !step.isMovingAlong, !step.isPicking else { return }
+        if let place { library.changeDesk { $0.put(save.rkey, at: place) } }
+        // Unless they've begun to read the next one, or gone back to the list.
+        guard next != nil, step.stop == .back, !step.isMovingAlong, !step.isPicking else { return }
         show(save.rkey)
         step.comeIn(from: -side)
       }
+      guard let next else { return dismiss() }
       show(next)
       step.comeIn(from: side)
     }
@@ -195,7 +200,9 @@ struct ReaderScreen: View {
 
   /// The open one is gone.
   private func leave() {
-    guard let next = library.onDesk(around: reader.rkey).first?.rkey else { return dismiss() }
+    guard let next = library.onDesk(around: reader.rkey, and: guests).first?.rkey else {
+      return dismiss()
+    }
     show(next)
     step.rest(at: .back)
     step.comeIn(from: 1)
@@ -209,7 +216,8 @@ struct ReaderScreen: View {
     var withIt = library.desk
     let hasRoom = isOpenOnIt || takenOff.contains(open) || withIt.put(open)
     return DeskAround(
-      library: library, open: open, pieces: library.onDesk(around: open), isOpenOnIt: isOpenOnIt,
+      library: library, open: open, pieces: library.onDesk(around: open, and: guests),
+      isOpenOnIt: isOpenOnIt,
       hasRoom: hasRoom && !withIt.isFull,
       picture: { rkey in others.first { $0.rkey == rkey }?.picture },
       show: { next in
@@ -243,7 +251,10 @@ struct ReaderScreen: View {
   /// Going on to another from it, it's to come back to.
   private func keepOnDesk() {
     let open = reader.rkey
-    if reader.save != nil, !takenOff.contains(open) { library.changeDesk { $0.put(open, at: 0) } }
+    guard reader.save != nil, !takenOff.contains(open) else { return }
+    if !library.changeDesk({ $0.put(open, at: 0) }), !guests.contains(open) {
+      guests.insert(open, at: 0)
+    }
   }
 
   private func show(_ rkey: String) {
@@ -270,7 +281,13 @@ struct ReaderScreen: View {
         && $0.put(rkey, after: $0.pieces.contains(here) ? here : nil)
     }
     // As on the web, a full Desk doesn't keep anything from being read.
-    guard hasRoom else { return openSave(rkey) }
+    if !hasRoom {
+      keepOnDesk()
+      let place = guests.firstIndex(of: here).map { $0 + 1 } ?? 0
+      if !guests.contains(rkey), !library.desk.pieces.contains(rkey) {
+        guests.insert(rkey, at: place)
+      }
+    }
     takenOff.remove(rkey)
     reader.putControlsAway()
     if reducesMotion || desk.after?.rkey != rkey { return show(rkey) }

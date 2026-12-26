@@ -229,15 +229,7 @@ extension View {
     navigationDestination(for: Opened.self) {
       switch $0 {
       case .save(let rkey):
-        ReaderScreen(rkey: rkey, library: model) {
-          // Back to it, if it's one of those under this.
-          let there = opened.wrappedValue.firstIndex(of: .save($0))
-          if let there {
-            opened.wrappedValue.removeSubrange((there + 1)...)
-          } else {
-            opened.wrappedValue.append(.save($0))
-          }
-        }
+        ReaderScreen(rkey: rkey, library: model)
       case .collection(let id): CollectionScreen(id: id, opened: opened)
       }
     }

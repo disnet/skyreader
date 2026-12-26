@@ -138,6 +138,22 @@ final class SharingTests: XCTestCase {
     XCTAssertEqual(model.desk.awaited, [])
     let walks = try XCTUnwrap(model.save(of: "https://example.com/walks"))
     XCTAssertEqual(model.onDesk(around: "source").map(\.rkey), ["source", walks.rkey])
+
+    // A shortened link, to a page that was there under its own address.
+    var there = Save.sample("there")
+    there.url = "https://example.com/there"
+    server.set(there)
+    await model.sync()
+    server.afterAnswering = (
+      "/api/library/sync",
+      { [server] in
+        server.next = [(502, "{}"), (409, #"{"error":"Article already saved","rkey":"there"}"#)]
+      }
+    )
+    XCTAssertTrue(model.putOnDesk("https://sho.rt/x", called: "", from: source))
+    await model.sync()
+    XCTAssertEqual(model.save(of: "https://sho.rt/x")?.rkey, "there")
+    XCTAssertEqual(model.desk.pieces, ["source", walks.rkey, "there"])
   }
 
   func testALinkKeepsItsSpelling() {

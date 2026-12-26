@@ -8,16 +8,19 @@ public struct Desk: Codable, Equatable, Sendable {
 
   /// Their rkeys, from left to right.
   public private(set) var pieces: [String] = []
+  /// Those that were in the Archive already, so being there doesn't take them off.
+  private var staying: Set<String> = []
   /// Links to go on it once their pages have been saved, as they're in the text.
   public private(set) var awaited: [String] = []
 
   public init() {}
 
-  public var isFull: Bool { pieces.count + awaited.count >= Self.limit }
+  public var isFull: Bool { pieces.count >= Self.limit }
 
-  /// The open save among them: before the first, if it isn't one of them.
-  public func around(_ open: String) -> [String] {
-    pieces.contains(open) ? pieces : [open] + pieces
+  /// The open save among them, and any others there's no room for: they come first.
+  public func around(_ open: String, and others: [String] = []) -> [String] {
+    let all = others.filter { !pieces.contains($0) } + pieces
+    return all.contains(open) ? all : [open] + all
   }
 
   /// Puts one on it, or moves it: next to `other`, or else at the end. False if it's full.
@@ -42,19 +45,27 @@ public struct Desk: Codable, Equatable, Sendable {
 
   public mutating func take(_ rkey: String) { pieces.removeAll { $0 == rkey } }
 
+  /// What was put on it from the Archive stays.
+  mutating func keepArchived(_ isNew: (String) -> Bool) {
+    staying = staying.intersection(pieces).union(pieces.filter(isNew))
+  }
+
   /// False if it's full.
   mutating func await(_ link: String) -> Bool {
     if awaited.contains(link) { return true }
-    guard !isFull else { return false }
+    guard pieces.count + awaited.count < Self.limit else { return false }
     awaited.append(link)
     return true
   }
 
   /// Takes in what became of the saves on it, and the pages to come.
   mutating func settle(
-    has: (String) -> Bool, saved: (String) -> String?, isComing: (String) -> Bool
+    isArchived: (String) -> Bool?, saved: (String) -> String?, isComing: (String) -> Bool
   ) {
-    pieces.removeAll { !has($0) }
+    pieces.removeAll { rkey in
+      guard let isArchived = isArchived(rkey) else { return true }
+      return isArchived && !staying.contains(rkey)
+    }
     for link in awaited {
       if let rkey = saved(link) {
         awaited.removeAll { $0 == link }
@@ -68,8 +79,8 @@ public struct Desk: Codable, Equatable, Sendable {
 
 extension LibraryModel {
   /// The saves to go between with one of them open, from left to right.
-  public func onDesk(around open: String) -> [Save] {
-    desk.around(open).compactMap { library.saves[$0] }
+  public func onDesk(around open: String, and others: [String] = []) -> [Save] {
+    desk.around(open, and: others).compactMap { library.saves[$0] }
   }
 
   /// Changes it, or leaves it as it is if `change` answers that there's no room.
@@ -77,6 +88,7 @@ extension LibraryModel {
   public func changeDesk(_ change: (inout Desk) -> Bool) -> Bool {
     var desk = desk
     guard change(&desk) else { return false }
+    desk.keepArchived { library.saves[$0]?.isArchived == true && !self.desk.pieces.contains($0) }
     keep(desk)
     return true
   }
@@ -93,7 +105,8 @@ extension LibraryModel {
   func settleDesk() {
     var desk = desk
     desk.settle(
-      has: { library.saves[$0] != nil }, saved: { save(of: $0)?.rkey }, isComing: isWaiting)
+      isArchived: { library.saves[$0]?.isArchived }, saved: { save(of: $0)?.rkey },
+      isComing: isWaiting)
     keep(desk)
   }
 

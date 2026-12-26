@@ -238,4 +238,24 @@ final class ReadingTests: XCTestCase {
     XCTAssertEqual(server.save("a")?.highlights, [])
     XCTAssertEqual(model.unsentCount, 0)
   }
+
+  func testOnePutBackWaitsForItsRemoval() async throws {
+    server.set(publicHighlight())
+    server.marginStatus = 500
+    let model = try await synced()
+    model.perform(.highlight(save: "a", id: "h", nil, fields: nil))
+    // Undone at the very same moment, it would stay removed.
+    try await Task.sleep(for: .milliseconds(5))
+    let again = JSONValue.object([
+      "id": .string("h"), "selector": .object(["exact": .string("A quote")]),
+    ])
+    model.perform(.highlight(save: "a", id: "h", again, fields: nil))
+    await model.sync()
+    XCTAssertEqual(model.unsentCount, 2)
+    server.marginStatus = 200
+    await model.sync()
+    XCTAssertEqual(server.marginNotesDeleted, ["3knote"])
+    XCTAssertEqual(server.save("a")?.highlights.count, 1)
+    XCTAssertNil(server.save("a")?.highlights[0]["marginRkey"])
+  }
 }

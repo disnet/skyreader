@@ -219,7 +219,9 @@ struct ReaderStage<Page: View>: View {
 
   private func picture(of save: Save) -> UIImage? {
     guard let picture = desk.picture(save.rkey), picture.settings == reader.settings,
-      picture.isDark == (colorScheme == .dark)
+      picture.isDark == (colorScheme == .dark),
+      // Not from before the phone was turned.
+      abs(picture.image.size.width - (layout.width - 2 * layout.origin.x)) < 1
     else { return nil }
     return picture.image
   }
@@ -319,7 +321,7 @@ struct ReaderStage<Page: View>: View {
       .accessibilityValue(filedIn(save))
       .accessibilityHint("Steps back from the page")
       .accessibilityActions { deskActions }
-      let count = reader.highlights.count
+      let count = reader.highlightCount
       if count > 0 {
         Button {
           reader.fold(to: .highlights)
@@ -650,7 +652,7 @@ private struct Heading: View {
       Text(save.displayTitle).font(.headline).accessibilityAddTraits(.isHeader)
       HStack(spacing: 0) {
         TimeLeft(reader: reader, save: save)
-        let count = reader.highlights.count
+        let count = reader.highlightCount
         if count > 0 {
           if save.minutes != nil || reader.progress > 0.999 { Text(verbatim: " · ") }
           Text(count == 1 ? "1 highlight" : "\(count) highlights")

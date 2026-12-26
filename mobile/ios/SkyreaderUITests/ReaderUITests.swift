@@ -234,8 +234,8 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(pick.label.hasPrefix("A notebook"), pick.label)
     snapshot("desk-picker")
     pick.tap()
-    // This one's text never came, and it's on the Desk all the same.
-    XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 10))
+    // This one has no text, and it's on the Desk all the same.
+    XCTAssertTrue(app.buttons["Open web page"].waitForExistence(timeout: 10))
     XCTAssertTrue(strip.waitForExistence(timeout: 5))
     snapshot("desk-no-text")
     strip.tap()
@@ -305,7 +305,8 @@ final class ReaderUITests: XCTestCase {
 
     // The row goes sideways, which isn't a pull.
     let all = app.buttons["All collections"]
-    seeds.press(forDuration: 0.05, thenDragTo: onScreen(0, 0.72))
+    seeds.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: onScreen(0, 0.72))
     XCTAssertTrue(readOn.exists)
     all.tap()
     let trees = app.buttons["Trees"]
@@ -493,13 +494,14 @@ final class ReaderUITests: XCTestCase {
     at(0.5, 0.7).press(forDuration: 0.01, thenDragTo: at(0.5, 0.2))
     XCTAssertTrue(readOn.waitForExistence(timeout: 5))
     snapshot("end-of-text")
-    // The one after it in the Queue.
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A notebook'")).firstMatch
-      .coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-    XCTAssertTrue(app.buttons["Open web page"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.element(boundBy: 0).tap()
-    XCTAssertTrue(strip.waitForExistence(timeout: 5))
-    XCTAssertFalse(readOn.exists, "back at the text, it's there to read")
+    // The empty place beside it, and out of it again.
+    app.buttons["desk-after"].coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+    let find = app.textFields["find-piece"]
+    XCTAssertTrue(find.waitForExistence(timeout: 5))
+    onScreen(0.03, 0.4).tap()
+    XCTAssertTrue(find.waitForNonExistence(timeout: 5))
+    readOn.tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {

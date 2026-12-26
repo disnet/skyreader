@@ -20,6 +20,14 @@ export function createOutline({ content, highlights, screenTop, readingLine }: O
     !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   const endsBefore = (a: Node, b: Node) => isBefore(a, b) && !a.contains(b);
 
+  /** Marks of overlapping highlights lie one in the other, either way round. */
+  const endsLater = (a: Node, b: Node) => {
+    const [end, other] = [document.createRange(), document.createRange()];
+    end.setStartAfter(a);
+    other.setStartAfter(b);
+    return end.compareBoundaryPoints(Range.START_TO_START, other) > 0;
+  };
+
   const inOrder = () =>
     highlights()
       .filter(({ marks }) => marks.length)
@@ -42,6 +50,8 @@ export function createOutline({ content, highlights, screenTop, readingLine }: O
     }
     // The full stop after a highlight isn't text left out.
     const lines = passageText(range).split('\n');
+    // The list item was begun before the highlight.
+    if (from?.closest('li')) lines[0] = lines[0].replace(/^\s*(•|\d+\.)\s*/, '');
     return lines
       .map((line, i) => (i === 0 && from ? line.replace(/^[\s.,:;!?)\]”’"']+/, '') : line).trim())
       .filter((line) => /[\p{L}\p{N}]/u.test(line));
@@ -54,7 +64,7 @@ export function createOutline({ content, highlights, screenTop, readingLine }: O
     const outlined = marked.map(({ id, marks }) => {
       const before = between(last, marks[0]);
       const end = marks.at(-1)!;
-      if (!last || endsBefore(last, end)) last = end;
+      if (!last || endsLater(end, last)) last = end;
       return { id, y: screenTop(marks[0]), before };
     });
     const titles = headings();

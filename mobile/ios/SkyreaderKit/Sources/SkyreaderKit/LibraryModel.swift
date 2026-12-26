@@ -39,6 +39,9 @@ public final class LibraryModel {
   @ObservationIgnored var isArtWaiting = false
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
+  /// The saves of links saved lately, by the page each goes to. Skyreader keeps a page under
+  /// its own address, which a shortened link isn't.
+  @ObservationIgnored var savedAs: [String: String] = [:]
   @ObservationIgnored private var kept = LibraryStore.Contents()
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isWantedAgain = false
@@ -167,10 +170,12 @@ public final class LibraryModel {
     var trouble: SkyreaderError?
     for page in sharedPages where !page.isBeingSent {
       do {
-        if case .refused(let reason) = try await client.save(page) {
+        let (result, rkey) = try await client.deliver(page)
+        if case .refused(let reason) = result {
           refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
         } else {
           hasSaved = true
+          if let key = pageKey(page.url) { savedAs[key] = rkey }
         }
         shared?.outbox.remove(page)
       } catch let error as SkyreaderError where error != .signedOut {
@@ -204,6 +209,10 @@ public final class LibraryModel {
             : "That highlight is public on Margin, which wouldn’t take the change."
         } catch let error as SkyreaderError where error != .signedOut {
           held.insert(action.id)
+          // Nor what was done to it since, such as undoing this.
+          for later in kept.queue where later.action.change.highlight == action.change.highlight {
+            held.insert(later.action.id)
+          }
           trouble = error
         } catch {
           throw error
@@ -296,5 +305,12 @@ public final class LibraryModel {
     var library = kept.library
     for queued in kept.queue { library.apply(queued.action) }
     self.library = library
+  }
+}
+
+extension Change {
+  /// The highlight it's to.
+  fileprivate var highlight: [String]? {
+    if case .highlight(let save, let id, _, _) = self { [save, id] } else { nil }
   }
 }

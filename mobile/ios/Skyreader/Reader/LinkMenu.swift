@@ -46,7 +46,7 @@ struct LinkMenu: View {
       Divider()
       switch done {
       case .saving: row("Saving…", "hourglass") {}
-      case .away: row("Saved. It opens once you’re online", "wifi.slash") {}
+      case .away: row("Saved, for when you’re online", "wifi.slash") {}
       case .onDesk: row("On your Desk", "checkmark") {}
       case .deskFull: row("\(DeskAround.full)", "exclamationmark.triangle") {}
       case .saved: row("Saving to your Queue", "checkmark") {}
@@ -98,7 +98,11 @@ struct LinkMenu: View {
       await library.sync()
       // Put away meanwhile, it's only saved.
       guard isShown else { return }
-      if let save = library.save(of: link.address) { read(save) } else { finish(.away) }
+      if let save = library.save(of: link.address) {
+        read(save)
+      } else {
+        finish(library.isWaiting(link.address) ? .away : .failed)
+      }
     }
   }
 

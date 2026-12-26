@@ -136,6 +136,8 @@ final class StepBack {
   func comeIn(from side: Int) {
     isLeaving = false
     raised = 0
+    // The flick that sent the last one off may be the first of a few.
+    restedAt = .now
     if UIAccessibility.isReduceMotionEnabled { return }
     isComingIn = true
     along = -Double(side)
