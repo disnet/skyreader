@@ -16,7 +16,12 @@ public struct SaveDetails: Equatable, Sendable {
     description = save.description?.decodingEntities ?? ""
   }
 
-  public var isComplete: Bool { !title.trimmed.isEmpty && title.trimmed.utf16.count <= 500 }
+  /// Whether the server would take what's been changed. What came with the save can be longer.
+  public func isValid(from old: SaveDetails) -> Bool {
+    let (title, author) = (title.trimmed, author.trimmed)
+    return (title == old.title.trimmed || (!title.isEmpty && title.utf16.count <= 500))
+      && (author == old.author.trimmed || author.utf16.count <= 500)
+  }
 
   /// Only what's no longer as it was. The server keeps that when it reads the page again.
   public func changes(from old: SaveDetails) -> [String: JSONValue] {
@@ -26,13 +31,18 @@ public struct SaveDetails: Equatable, Sendable {
       if new != old.trimmed { changes[field] = new.isEmpty ? .null : .string(new) }
     }
     note("title", title, old.title)
-    note("author", String(author.prefix(500)), old.author)
+    note("author", author, old.author)
     note("description", description, old.description)
     if published != old.published {
       changes["publishedAt"] =
         published.map { .string(Self.midday(of: $0).formatted(Self.iso)) } ?? .null
     }
     return changes
+  }
+
+  /// Today where the reader is, kept as any other day.
+  public static func today(_ now: Date = .now, calendar: Calendar = .current) -> Date {
+    midday(of: now.addingTimeInterval(Double(calendar.timeZone.secondsFromGMT(for: now))))
   }
 
   private static let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)

@@ -6,13 +6,14 @@ struct DetailsEditor: View {
   let save: Save
   let finish: ([String: JSONValue]) -> Void
   @State private var details: SaveDetails
-  private let old: SaveDetails
+  /// As it was when this opened, whatever a sync brings meanwhile.
+  @State private var old: SaveDetails
   @Environment(\.dismiss) private var dismiss
 
   init(save: Save, finish: @escaping ([String: JSONValue]) -> Void) {
     self.save = save
     self.finish = finish
-    old = SaveDetails(save)
+    _old = State(initialValue: SaveDetails(save))
     _details = State(initialValue: SaveDetails(save))
   }
 
@@ -35,7 +36,7 @@ struct DetailsEditor: View {
             "Published",
             isOn: .init(
               get: { details.published != nil },
-              set: { details.published = $0 ? old.published ?? .now : nil }))
+              set: { details.published = $0 ? old.published ?? SaveDetails.today() : nil }))
           if let published = details.published {
             DatePicker(
               "Day", selection: .init(get: { published }, set: { details.published = $0 }),
@@ -59,7 +60,7 @@ struct DetailsEditor: View {
             if !changes.isEmpty { finish(changes) }
             dismiss()
           }
-          .disabled(!details.isComplete)
+          .disabled(!details.isValid(from: old))
         }
       }
     }

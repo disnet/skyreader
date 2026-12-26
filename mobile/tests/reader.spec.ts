@@ -269,9 +269,15 @@ for (const [name, settings] of [
         .poll(() => page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')))
         .toBe(true);
       await page.waitForTimeout(300);
+      const asItCame = app.last('place')!;
       await app.send({ type: 'settings', settings });
       await page.waitForTimeout(300);
       expect(await app.firstWords()).toBe(words);
+      // Measured again in it, not left as the font that stood in for it had it.
+      app.clear();
+      await app.send({ type: 'settings', settings: { ...settings, font: 'literata' } });
+      await page.waitForTimeout(300);
+      expect(app.last('place')?.pages).toBe(asItCame.pages);
     });
   });
 }

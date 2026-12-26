@@ -98,22 +98,27 @@ struct Ground: View {
 
   private func list(@ViewBuilder _ rows: () -> some View) -> some View {
     let rows = rows()
-    return ScrollView {
-      rows.frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
-        .padding(.bottom, max(backdrop.layout.bottom, keyboard) + 16)
-        .background {
-          GeometryReader { rows in
-            Color.clear.onChange(of: rows.frame(in: .named("ground")).minY >= -1, initial: true) {
-              touch.isListAtTop = $1
+    return ScrollViewReader { scroll in
+      ScrollView {
+        rows.frame(maxWidth: .infinity, alignment: .leading)
+          .id("rows")
+          .padding(.top, 4)
+          .padding(.bottom, max(backdrop.layout.bottom, keyboard) + 16)
+          .background {
+            GeometryReader { rows in
+              Color.clear.onChange(of: rows.frame(in: .named("ground")).minY >= -1, initial: true) {
+                touch.isListAtTop = $1
+              }
             }
           }
-        }
+      }
+      .coordinateSpace(.named("ground"))
+      .scrollIndicators(.hidden)
+      .scrollDisabled(!isUp || touch.pull == true)
+      .scrollDismissesKeyboard(.interactively)
+      // What's wanted most is at the top, and it can't be scrolled there.
+      .onChange(of: isUp) { if !isUp { scroll.scrollTo("rows", anchor: .top) } }
     }
-    .coordinateSpace(.named("ground"))
-    .scrollIndicators(.hidden)
-    .scrollDisabled(!isUp || touch.pull == true)
-    .scrollDismissesKeyboard(.interactively)
   }
 
   private func title(_ title: LocalizedStringKey) -> some View {
@@ -197,7 +202,11 @@ struct Ground: View {
         "Tags", icon: "tag",
         detail: save.tags.isEmpty ? nil : save.tags.joined(separator: ", ")
       ) { open(.tags) }
-      GroundRow("Keep on your Shelf", icon: "books.vertical") {
+      GroundRow(
+        "Keep on your Shelf", icon: "books.vertical",
+        detail: save.shelved && !save.collections.isEmpty
+          ? "Off takes it out of its collections too" : nil
+      ) {
         library.perform(.shelve(save: save.rkey, !save.shelved))
       } trailing: {
         // Its look only: the whole row is the switch.
