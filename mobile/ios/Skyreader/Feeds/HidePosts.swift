@@ -13,8 +13,7 @@ struct HidePosts: View {
   @State private var length = 0
 
   private var rules: [SiteRule] {
-    let words = String(words.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
-    return (words.isEmpty ? [] : [.title(words)]) + (length == 0 ? [] : [.under(length)])
+    [SiteRule.title(typed: words), length == 0 ? nil : .under(length)].compactMap { $0 }
   }
 
   var body: some View {

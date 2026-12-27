@@ -8,7 +8,7 @@ final class FeedsUITests: XCTestCase {
     continueAfterFailure = false
     app = XCUIApplication()
     // As they come, whatever a test before left.
-    app.launchArguments = ["--sample-library", "-reader", "0", "-feeds.longList", "0"]
+    app.launchArguments = ["--sample-library", "-reader", "0"]
     app.launch()
     app.tabBars.buttons["Feeds"].tap()
     XCTAssertTrue(post("What the owls were saying").waitForExistence(timeout: 30))
@@ -102,6 +102,13 @@ final class FeedsUITests: XCTestCase {
     app.buttons["Stop hiding: \(rule)"].tap()
     XCTAssertTrue(app.staticTexts["Showing them again"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Hide some posts…"].exists)
+    let unfollow = app.buttons["Unfollow"]
+    for _ in 0..<4 where !(unfollow.exists && unfollow.isHittable) { app.swipeUp() }
+    unfollow.tap()
+    XCTAssertTrue(app.staticTexts["Unfollowed Harbor"].waitForExistence(timeout: 5))
+    XCTAssertTrue(boats.waitForNonExistence(timeout: 5))
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(post("The harbor light").waitForExistence(timeout: 5))
   }
 
   func testTheFoldedListTheLongOneAndFindingASite() {

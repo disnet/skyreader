@@ -118,7 +118,7 @@ public struct SkyreaderClient: Sendable {
       case let status:
         let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
         if status == 409, let rkey = body?.rkey { throw SkyreaderError.alreadySaved(rkey: rkey) }
-        let message = body?.message ?? body?.error
+        let message = body?.error
         throw SkyreaderError.http(status: status, message: message)
       }
     }
@@ -126,8 +126,7 @@ public struct SkyreaderClient: Sendable {
   }
 }
 
-/// `message` is a sentence, where `error` is only its name.
-private struct ErrorBody: Decodable { var error, message, rkey: String? }
+private struct ErrorBody: Decodable { var error, rkey: String? }
 
 // MARK: Signing in (backend/src/routes/native-auth.ts)
 

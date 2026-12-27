@@ -63,7 +63,7 @@ enum AppColors: String, CaseIterable {
 /// A little longer to run once the app has left the screen, given back when it's done or
 /// the system wants it.
 @MainActor
-private final class BackgroundTime {
+final class BackgroundTime {
   private var id = UIBackgroundTaskIdentifier.invalid
 
   init() {

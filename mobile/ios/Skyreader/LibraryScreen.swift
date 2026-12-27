@@ -20,6 +20,7 @@ struct LibraryScreen: View {
   @State private var prompts = LibraryPrompts()
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
+  @Environment(\.scenePhase) private var scenePhase
 
   init(reader: Reader) {
     self.reader = reader
@@ -97,6 +98,20 @@ struct LibraryScreen: View {
         await model.fetchForOffline()
       } catch {
         prompts.loadFailed = true
+      }
+    }
+    .task {
+      await feeds.load()
+      await feeds.send()
+    }
+    .onChange(of: scenePhase) {
+      guard scenePhase == .background else { return }
+      // It may not be back for days, so what could still be undone is sent as well.
+      prompts.done = nil
+      let time = BackgroundTime()
+      Task {
+        await feeds.send()
+        time.end()
       }
     }
     .alert(

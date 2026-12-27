@@ -42,8 +42,15 @@ public enum SiteRule: Codable, Hashable, Sendable {
   case under(Int)
 
   /// What the server takes: letters in a title, and rules for a site.
-  public static let longestTitle = 100
+  private static let longestTitle = 100
   public static let most = 20
+
+  /// For what the reader typed. The server counts as JavaScript does.
+  public static func title(typed: String) -> SiteRule? {
+    var words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    while words.utf16.count > longestTitle { words.removeLast() }
+    return words.isEmpty ? nil : .title(words)
+  }
 
   private enum Key: String, CodingKey { case title, under }
 
@@ -143,13 +150,15 @@ public struct Site: Codable, Hashable, Identifiable, Sendable {
 
   public func hides(_ post: SitePost) -> Bool { reason(toHide: post) != nil }
 
-  /// How its title starts, if others of its site's do too: "Open thread:".
+  /// How its title starts, if others of its site's do too, and none has that further on: "Open
+  /// thread:".
   public func opening(sharedBy post: SitePost) -> String? {
     guard rules.count < SiteRule.most, let colon = post.title.firstIndex(of: ":") else {
       return nil
     }
     let opening = post.title[...colon]
-    let isShared = posts.contains { $0.id != post.id && $0.title.hasPrefix(opening) }
+    let alike = posts.filter { $0.id != post.id && SiteRule.title(String(opening)).hides($0) }
+    let isShared = !alike.isEmpty && alike.allSatisfy { $0.title.hasPrefix(opening) }
     return (5...31).contains(opening.count) && isShared ? String(opening) : nil
   }
 
@@ -392,8 +401,10 @@ struct FeedChange: Codable, Equatable, Sendable {
   /// it can't be undone any more.
   static let undoable: Milliseconds = 30 * 1000
 
+  var isUnfollow: Bool { if case .unfollow = what { true } else { false } }
+
   func isHeld(at now: Date) -> Bool {
-    guard case .unfollow = what else { return false }
+    guard isUnfollow else { return false }
     // The clock may have been set back since.
     return (0..<Self.undoable).contains(now.milliseconds - time)
   }

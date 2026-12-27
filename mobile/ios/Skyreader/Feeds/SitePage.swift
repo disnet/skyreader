@@ -95,7 +95,7 @@ struct SitePage: View {
       ProgressView().frame(maxWidth: .infinity)
     } else if isStuck {
       Button("Couldn’t get the rest. Try again") {
-        Task { await load(more: feeds.isOpened(site)) }
+        Task { await load(more: true) }
       }
     } else if feeds.hasMorePosts(of: site) {
       Button("Older posts") { Task { await load(more: true) } }
@@ -106,7 +106,8 @@ struct SitePage: View {
     guard !isLoading else { return }
     isLoading = true
     isStuck = false
-    isStuck = await !feeds.loadPosts(of: opened, more: more)
+    let isThere = await feeds.loadPosts(of: opened, more: more)
+    if !Task.isCancelled { isStuck = !isThere }
     isLoading = false
   }
 

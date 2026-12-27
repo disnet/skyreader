@@ -129,7 +129,7 @@ The article is a web page inside the app; everything around it is native.
   posts, also the hidden ones, with the reason. Room "None" takes a site off the page; the folded list
   (`SiteNames`) is where it still is. The one long list (`LongList`) is the same sites by time.
 - **An unfollow is held for 30 seconds** (`FeedChange.isHeld`): only the server has a site's folder and
-  name, so Undo is never sending it, not following again. Signing out sends it.
+  name, so Undo is never sending it, not following again. Leaving the app or signing out sends it.
 - **Folded down, the page is the app's own view** (`FoldedPage`), over the text: its highlights with
   room for notes, or its headings. `outline.ts` says what's in it and where on the screen each is,
   so each can move between there and its place in the text, and `show` puts one at a height on the

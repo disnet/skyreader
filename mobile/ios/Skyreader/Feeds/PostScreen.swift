@@ -89,10 +89,9 @@ struct PostScreen: View {
     .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
     .accessibilityAction(.escape) { home.goBack() }
     .task(id: post.id) { await reader.load() }
-    // An older one, from the long list.
-    .task {
-      let posts = feeds.posts(of: opened.site)
-      if !posts.contains(where: { $0.id == post.id }) { _ = await feeds.loadPosts(of: opened.site) }
+    // The rest of the site's, or those around one from the long list.
+    .task(id: post.id) {
+      if beside.older == nil { _ = await feeds.loadPosts(of: opened.site, more: true) }
     }
     .task(id: post.id) {
       isSlow = false

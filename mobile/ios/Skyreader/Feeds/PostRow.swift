@@ -53,7 +53,7 @@ struct RoomControl: View {
       }
       .foregroundStyle(isChosen ? Color.accentColor : Color(.secondaryLabel))
       .frame(maxWidth: isLarge ? .infinity : nil)
-      .frame(width: isLarge ? nil : 36, height: isLarge ? 58 : 40)
+      .frame(width: isLarge ? nil : 36, height: isLarge ? 58 : 44)
       .background {
         if isChosen {
           RoundedRectangle(cornerRadius: isLarge ? 12 : 9)

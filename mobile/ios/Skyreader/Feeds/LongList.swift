@@ -31,14 +31,12 @@ struct LongList: View {
     .listStyle(.insetGrouped)
     .contentMargins(.top, 8, for: .scrollContent)
     .task(id: onPage) { await load() }
-    .refreshable {
-      await feeds.refresh()
-      await load()
-    }
+    // Which has it load again too.
+    .refreshable { await feeds.refresh() }
   }
 
-  private func rows(_ posts: ArraySlice<(post: SitePost, site: Site)>) -> some View {
-    ForEach(posts, id: \.post.id) { row in
+  private func rows(_ posts: ArraySlice<FeedsModel.ListedPost>) -> some View {
+    ForEach(posts) { row in
       PostRow(post: row.post, site: row.site, home: home, look: .listed)
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
@@ -57,9 +55,10 @@ struct LongList: View {
     }
   }
 
-  /// It starts over when a site comes onto the page.
+  /// It's asked for again with the sites, and when one comes onto the page.
   private var onPage: [String] {
-    [folder ?? ""] + feeds.sites.filter { $0.room != .none }.map(\.rkey).sorted()
+    [folder ?? "", feeds.fetchedAt?.description ?? ""]
+      + feeds.sites.filter { $0.room != .none }.map(\.rkey).sorted()
   }
 
   private var hasMore: Bool { feeds.longList?.next != nil }

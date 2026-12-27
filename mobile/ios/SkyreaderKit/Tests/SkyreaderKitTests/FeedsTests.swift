@@ -473,6 +473,118 @@ final class FeedsTests: XCTestCase {
     XCTAssertFalse(change.isHeld(at: now - 60), "the clock was set back")
   }
 
+  func testAnUnfollowThatFailsHoldsUpNothingElse() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a")])
+    server.failing = ["/api/subscriptions/one"]
+    _ = feeds.unfollow(one)
+    feeds.open(one.posts[0], in: one)
+    await feeds.send()
+    XCTAssertEqual(server.changes, ["POST a read"])
+    server.failing = []
+    await feeds.send()
+    XCTAssertEqual(server.changes, ["POST a read", "DELETE one"])
+  }
+
+  func testFollowedAgainWhileItsBeingUnfollowed() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a")])
+    let found = FoundSite(kind: .feed, source: "https://a.b/f", title: "A", rkey: "one", posts: [])
+    _ = feeds.unfollow(one)
+    let following = Holder()
+    server.before = (
+      "/api/subscriptions/one",
+      {
+        await MainActor.run { following.task = Task { try await feeds.follow(found) } }
+        try? await Task.sleep(for: .milliseconds(50))
+      }
+    )
+    await feeds.send()
+    try await following.task?.value
+    XCTAssertEqual(server.changes, ["DELETE one"])
+    XCTAssertEqual(server.followed.count, 1)
+  }
+
+  func testTheLongListOfflineAndWithASiteThatCameOntoThePage() async throws {
+    let server = FeedServer()
+    server.sites = [site("one", (0..<2).map { post("p\($0)", hoursAgo: -Double($0)) })]
+    // It's of the last month by the clock.
+    for post in server.sites[0].posts.indices {
+      server.sites[0].posts[post].publishedAt = Date.now.milliseconds - Double(post) * 1000
+    }
+    let store = try LibraryStore(path: nil)
+    let before = try await model(server, store: store)
+    await before.refresh()
+    server.isOffline = true
+    let library = LibraryModel(client: before.library.client, store: store)
+    try await library.load()
+    let feeds = FeedsModel(library: library)
+    // Asked for before the phone's copy was read.
+    var isThere = await feeds.loadLongList(in: nil)
+    XCTAssertFalse(isThere)
+    await feeds.load()
+    isThere = await feeds.loadLongList(in: nil)
+    XCTAssertEqual(feeds.longListPosts.map(\.post.id), ["p0", "p1"])
+
+    server.isOffline = false
+    server.archive = (0..<5).map { post("q\($0)", hoursAgo: Double($0)) }
+    isThere = await feeds.loadLongList(in: nil)
+    isThere = await feeds.loadLongList(in: nil, more: true)
+    XCTAssertNil(feeds.longList?.next)
+    server.sites.append(site("two", []))
+    await feeds.refresh()
+    isThere = await feeds.loadLongList(in: nil)
+    XCTAssertEqual(feeds.longList?.next, "3", "it has to be asked for the rest again")
+    // Two feeds can number their posts alike, and one can send a post twice.
+    server.archive[1] = server.archive[0]
+    isThere = await feeds.loadLongList(in: nil)
+    XCTAssertEqual(feeds.longListPosts.map(\.post.id).filter { $0 == "q0" }.count, 1)
+  }
+
+  func testWhatIsDoneWhileAListIsOnItsWayStays() async throws {
+    let server = FeedServer()
+    let all = [post("a"), post("b", hoursAgo: 2)]
+    let (feeds, one) = try await feeds(server, all)
+    server.archive = all
+    server.after = (
+      "/api/sites/one/posts",
+      {
+        await MainActor.run { feeds.hide(all[0], in: one) }
+        await feeds.refresh()
+      }
+    )
+    let isThere = await feeds.loadPosts(of: one)
+    XCTAssertTrue(isThere)
+    XCTAssertEqual(server.changes, ["POST a hidden"])
+    XCTAssertEqual(feeds.posts(of: one).map(\.hidden), [true, false])
+  }
+
+  func testAListThatNoLongerJoinsUpIsLetGo() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a", hoursAgo: 9)])
+    server.archive = [post("a", hoursAgo: 9), post("older", hoursAgo: 10)]
+    _ = await feeds.loadPosts(of: one)
+    XCTAssertEqual(feeds.posts(of: one).count, 2)
+    server.sites = [site("one", [post("new")])]
+    await feeds.refresh()
+    XCTAssertEqual(feeds.posts(of: one).map(\.id), ["new"])
+    XCTAssertTrue(feeds.hasMorePosts(of: one))
+    server.archive.insert(post("new"), at: 0)
+    _ = await feeds.loadPosts(of: one, more: true)
+    XCTAssertEqual(feeds.posts(of: one).map(\.id), ["new", "a", "older"])
+  }
+
+  func testWhatARuleCanBe() async {
+    XCTAssertNil(SiteRule.title(typed: "  "))
+    guard case .title(let words)? = SiteRule.title(typed: String(repeating: "👩‍👩‍👧‍👦", count: 40)) else {
+      return XCTFail()
+    }
+    XCTAssertLessThanOrEqual(words.utf16.count, 100)
+    var posts = [post("a"), post("b"), post("c")]
+    (posts[0].title, posts[1].title, posts[2].title) = ("News: May", "News: June", "Good news: x")
+    XCTAssertNil(site("one", posts).opening(sharedBy: posts[0]), "it would hide the last too")
+  }
+
   func testFindingASiteAndFollowingIt() async throws {
     let server = FeedServer()
     let (feeds, one) = try await feeds(server, [post("a")])
@@ -566,6 +678,8 @@ final class FeedsTests: XCTestCase {
   }
 }
 
+@MainActor private final class Holder { var task: Task<Void, any Error>? }
+
 private final class FeedServer: HTTPTransport, @unchecked Sendable {
   private let lock = NSLock()
   var sites: [Site] = []
@@ -580,6 +694,8 @@ private final class FeedServer: HTTPTransport, @unchecked Sendable {
   var refusing = false
   /// Runs once, before the next request to this path is answered.
   var before: (path: String, run: @Sendable () async -> Void)?
+  /// The same, once it has been.
+  var after: (path: String, run: @Sendable () async -> Void)?
   private let saves = FakeServer()
   private var rkeys: Set<String> = []
   var library: [Save] { rkeys.sorted().compactMap(saves.save) }
@@ -606,6 +722,10 @@ private final class FeedServer: HTTPTransport, @unchecked Sendable {
       return try await saves.send(request)
     }
     let (status, body) = try lock.withLock { try answer(request) }
+    if let after, after.path == request.url!.path {
+      self.after = nil
+      await after.run()
+    }
     let response = HTTPURLResponse(
       url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
     return (body, response)
