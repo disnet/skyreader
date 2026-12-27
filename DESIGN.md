@@ -436,9 +436,11 @@ it, which is why the reader's chrome frames the viewport instead of tracking the
 (`frontend/src/lib/stores/newDesign.svelte.ts`) the framed shell has no full sidebar: the reader's
 places are a pill at the top (`PlacesBar`), centred on a tinted ground (`--ground`, the phone
 reader's own), and only Feeds keeps a rail, for its sources and channels. On the ground, quiet text
-is `--ground-dim`, surfaces are `--ground-card`, the open rail row is one of those rather than a blue wash, and what
-lies on it (the pill, the Desk's pages, Home's tiles) may cast `--shadow-ground`. Below the shell line nothing changes. The plan and what's left are in
-`docs/plans/NEW_DESKTOP_DESIGN.md`; until it's the default, a desktop change has to work in both.
+is `--ground-dim`, surfaces are `--ground-card`, the open rail row is one of those rather than a
+blue wash, and what lies on it (the pill, the Desk's pages, Home's tiles, a site in Feeds) may cast
+`--shadow-ground`. A long list is a page of its own, on the shell's card. Below the shell line
+nothing changes. The plan and what's left are in `docs/plans/NEW_DESKTOP_DESIGN.md`; until it's the
+default, a desktop change has to work in both.
 
 **One structural breakpoint.** The shell line is `1000px`, or `850px` with a mouse
 (`frontend/src/lib/utils/shellMedia.js`; CSS writes `@media (--shell-framed)` /

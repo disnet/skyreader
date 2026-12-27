@@ -58,6 +58,13 @@
     border-radius: 10px;
   }
 
+  :global(html.new-design) .site {
+    border-color: transparent;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
   .site.line {
     display: flex;
     gap: 0.625rem;

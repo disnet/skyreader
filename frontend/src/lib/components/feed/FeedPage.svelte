@@ -790,7 +790,7 @@
       />
     {/if}
 
-    <div class="feed-page-body" class:library={isSavedView}>
+    <div class="feed-page-body" class:by-site={showSites} class:library={isSavedView}>
       {#if mode === 'linkblog'}
         <LinkblogIntro />
       {/if}
@@ -1083,6 +1083,11 @@
   .feed-page-body {
     max-width: 800px;
     margin: 0 auto;
+  }
+
+  /* Sites on the ground stand beside each other. */
+  :global(html.new-design) .feed-page-body.by-site {
+    max-width: 1440px;
   }
 
   /* The Queue shares the Shelf's wider column (ShelfPage's .shelf-body), so the
