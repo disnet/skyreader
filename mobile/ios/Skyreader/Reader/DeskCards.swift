@@ -19,9 +19,12 @@ struct DeskAround {
   let show: (String) -> Void
   let choose: (String) -> Void
   let toggle: () -> Void
+  /// They're a site's posts instead, which have a page and a ground but no Desk.
+  var isOfPosts = false
 
   var count: Int { pieces.count }
   var index: Int? { pieces.firstIndex { $0.rkey == open } }
+  var opened: Save? { beside(0) }
   var before: Save? { beside(-1) }
   var after: Save? { beside(1) }
 

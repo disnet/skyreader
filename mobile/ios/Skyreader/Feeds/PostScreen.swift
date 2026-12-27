@@ -16,22 +16,17 @@ struct OpenedPost {
   }
 }
 
-/// A post in the same page as a save. Lifted, there's a strip under it with the site, which goes
-/// along that site's posts when it's swiped, and Save.
+/// A post in the same page as a save, on the same ground. Under it there's the site, and to
+/// either side that site's other posts, where a save has the Desk's.
 struct PostScreen: View {
   let home: HomeReading
   private let feeds: FeedsModel
   @State private var reader: ReaderController
-  /// Never stepped back: there's nothing on the ground for a post.
   @State private var step = StepBack()
   @State private var layout = PageLayout()
   @State private var isSlow = false
-  /// How far the page is to the side, on its way to another.
-  @State private var along = 0.0
-  @State private var isMovingAlong = false
   /// Swiped to, with something in it the reader asked to be warned of.
   @State private var isCovered = false
-  @GestureState private var isSwiping = false
   @State private var afterMenu: (() -> Void)?
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -61,23 +56,17 @@ struct PostScreen: View {
   private var alwaysShowsControls: Bool { isVoiceOverOn || isSwitchControlOn }
   private var hasNoText: Bool { [.none, .unreachable].contains(reader.text) }
   private var isLifted: Bool {
-    (reader.showsActions || alwaysShowsControls || hasNoText || isMovingAlong || isCovered)
+    (reader.showsActions || alwaysShowsControls || hasNoText || step.isMovingAlong || isCovered)
       && !reader.isSelecting
   }
 
   var body: some View {
-    ZStack(alignment: .bottom) {
-      Color(.ground)
-      page.offset(x: along)
-      strip
-        .frame(height: PageLayout.stripHeight)
-        .padding(.horizontal, layout.origin.x + 8)
-        .padding(.bottom, layout.bottom)
-        .opacity(isLifted ? 1 : 0)
-        .allowsHitTesting(isLifted)
-        .accessibilityHidden(!isLifted)
-      next
-    }
+    ReaderStage(
+      reader: reader, step: step, save: feeds.library.asSave(post, from: opened.site),
+      library: feeds.library, layout: layout, isLifted: isLifted, archive: nil,
+      putAway: reader.putControlsAway, desk: others, page: page
+    )
+    .overlay(alignment: .bottom) { next }
     .ignoresSafeArea()
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .navigationBarTitleDisplayMode(.inline)
@@ -116,9 +105,9 @@ struct PostScreen: View {
   private var page: some View {
     ReaderPage(
       reader: reader, step: step, home: home, isPaged: reader.settings.layout == .pages,
-      isOut: isLifted, isUnderNavigation: !alwaysShowsControls,
+      isOut: step.isOut || isLifted, isUnderNavigation: !alwaysShowsControls,
       showsNavigation: (reader.showsControls || alwaysShowsControls || !reader.isDrawn)
-        && !home.isMoving
+        && !step.isOut && !home.isMoving
     ) {
       layout = $0
       reader.top = $0.top
@@ -142,24 +131,6 @@ struct PostScreen: View {
       } else if isSlow, !reader.isDrawn {
         ProgressView()
       }
-    }
-    .overlay(alignment: .bottom) {
-      ProgressLine(reader: reader, hem: 0)
-        .frame(height: 3).clipShape(.rect(cornerRadius: 1.5))
-        .padding(.horizontal, layout.origin.x + 20)
-        .padding(.bottom, layout.bottom - 6)
-        .opacity(isLifted ? 0 : 1)
-        .allowsHitTesting(false)
-    }
-    .overlay {
-      // Drawn over the page, which mustn't change while it's scrolled.
-      Ring(card: layout.lifted(by: 1), cornerRadius: layout.cornerRadius)
-        .fill(
-          Color(.ground).shadow(.inner(color: .black.opacity(0.22), radius: 12, y: 4)),
-          style: FillStyle(eoFill: true)
-        )
-        .opacity(isLifted ? 1 : 0)
-        .allowsHitTesting(false).accessibilityHidden(true)
     }
     .background(Color(.page))
   }
@@ -202,63 +173,36 @@ struct PostScreen: View {
     }
   }
 
-  // MARK: Under it
+  // MARK: The others
 
-  private var strip: some View {
-    let isInQueue = feeds.isInQueue(post)
-    return HStack(spacing: 0) {
-      HStack(spacing: 10) {
-        FollowedIcon(site: opened.site).frame(width: 20, height: 20)
-        Text(opened.site.title).font(.subheadline.weight(.medium))
-        Text(post.published.age).font(.subheadline).foregroundStyle(.secondary).layoutPriority(1)
-        Spacer(minLength: 0)
-      }
-      .lineLimit(1)
-      .padding(.horizontal, 12).frame(height: 48).contentShape(.rect)
-      .accessibilityElement(children: .combine)
-      .accessibilityActions {
-        if let older = beside.older { Button("Next, \(older.title)") { go(1) } }
-        if let newer = beside.newer { Button("Before this, \(newer.title)") { go(-1) } }
-      }
-      .accessibilityIdentifier("post-strip")
-      if let url = post.webURL {
-        Menu {
-          Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
-          ShareLink(item: url)
-        } label: {
-          Image(systemName: "ellipsis").font(.title3.weight(.medium))
-            .frame(width: 48, height: 48).contentShape(.rect)
+  /// The one that's open, between the one after it and the one before.
+  private var others: DeskAround {
+    let beside = beside
+    let pieces = [beside.newer, post, beside.older].compactMap { $0 }.map { post in
+      var piece = feeds.library.asSave(post, from: opened.site)
+      piece.rkey = post.id
+      // Its card says what its page will.
+      piece.domain = OpenedPost(post: post, site: opened.site, feeds: feeds).byline
+      return piece
+    }
+    return DeskAround(
+      library: feeds.library, open: post.id, pieces: pieces, isOpenOnIt: false, hasRoom: false,
+      picture: { _ in nil },
+      show: { id in
+        if let next = [beside.newer, beside.older].compactMap({ $0 }).first(where: { $0.id == id })
+        {
+          show(next)
         }
-        .accessibilityLabel("More")
-      }
-      Button {
-        feeds.toggleQueue(post, from: opened.site, prompts)
-      } label: {
-        Label(
-          isInQueue ? "Saved" : "Save",
-          systemImage: isInQueue ? "tray.full.fill" : "tray.and.arrow.down"
-        )
-        .font(.subheadline.weight(.semibold))
-        .padding(.horizontal, 12).frame(height: 48).contentShape(.rect)
-      }
-      .accessibilityLabel(isInQueue ? "Take out of Queue" : "Save to Queue")
-      .accessibilityIdentifier("save-post")
-    }
-    .buttonStyle(.plain)
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    .contentShape(.rect)
-    .highPriorityGesture(swipe)
-    // One cut short doesn't say that it ended.
-    .onChange(of: isSwiping) {
-      if !isSwiping, !isMovingAlong, along != 0 { withAnimation(.snappy) { along = 0 } }
-    }
+      }, choose: { _ in }, toggle: {}, isOfPosts: true)
   }
 
   /// At the end of the text, on to the site's next.
   @ViewBuilder private var next: some View {
-    if reader.isAtEnd, isLifted, !isMovingAlong, !home.isMoving, let older = beside.older {
+    if reader.isAtEnd, isLifted, !step.isOut, step.along == 0, !home.isMoving,
+      let older = beside.older
+    {
       Button {
-        go(1)
+        step.slide(to: 1) { show(older) }
       } label: {
         HStack(spacing: 8) {
           VStack(alignment: .leading, spacing: 1) {
@@ -280,60 +224,55 @@ struct PostScreen: View {
     }
   }
 
-  private var swipe: some Gesture {
-    DragGesture(minimumDistance: 10, coordinateSpace: .global)
-      .updating($isSwiping) { _, isSwiping, _ in isSwiping = true }
-      .onChanged {
-        guard !isMovingAlong else { return }
-        let way = $0.translation.width
-        // It gives a little where there's no other.
-        let hasOne = (way < 0 ? beside.older : beside.newer) != nil
-        along = hasOne ? way : way * 0.2
-      }
-      .onEnded {
-        guard !isMovingAlong else { return }
-        let end = $0.predictedEndTranslation.width
-        if abs(end) > 0.35 * layout.width, abs($0.translation.width) > 20 {
-          go(end < 0 ? 1 : -1)
-        } else {
-          withAnimation(.snappy) { along = 0 }
-        }
-      }
-  }
-
-  /// To the one after it, or before.
-  private func go(_ side: Int) {
-    guard !isMovingAlong, let post = side > 0 ? beside.older : beside.newer else {
-      return withAnimation(.snappy) { along = 0 }
-    }
+  private func show(_ post: SitePost) {
     let next = OpenedPost(post: post, site: opened.site, feeds: feeds)
-    if reducesMotion {
-      show(next)
-      along = 0
-      return
-    }
-    isMovingAlong = true
-    let width = layout.width * Double(side)
-    withAnimation(.easeIn(duration: 0.18)) {
-      along = -width
-    } completion: {
-      show(next)
-      along = width
-      withAnimation(.spring(duration: 0.34, bounce: 0)) {
-        along = 0
-      } completion: {
-        isMovingAlong = false
-      }
-    }
-  }
-
-  private func show(_ next: OpenedPost) {
     let reader = ReaderController(next)
-    reader.takeOver(showsControls: true)
+    // A warning takes the card's place.
+    reader.takeOver(showsControls: true, isCovered: post.warning == nil)
     self.reader = reader
-    isCovered = next.post.warning != nil
-    home.current = next.post.id
-    feeds.open(next.post, in: next.site)
-    AccessibilityNotification.Announcement(next.post.title).post()
+    isCovered = post.warning != nil
+    home.current = post.id
+    feeds.open(post, in: next.site)
+    AccessibilityNotification.Announcement(post.title).post()
+  }
+}
+
+/// Under a lifted post: the site it's from, for the rest there is to do with it, and Save.
+struct PostStrip: View {
+  let opened: OpenedPost
+  let stepBack: () -> Void
+  @Environment(LibraryPrompts.self) private var prompts
+
+  var body: some View {
+    let isInQueue = opened.feeds.isInQueue(opened.post)
+    HStack(spacing: 0) {
+      Button(action: stepBack) {
+        HStack(spacing: 10) {
+          FollowedIcon(site: opened.site).frame(width: 20, height: 20)
+          Text(opened.site.title).font(.subheadline.weight(.medium))
+          Text(opened.post.published.age).font(.subheadline).foregroundStyle(.secondary)
+            .layoutPriority(1)
+          Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 12).frame(height: 48).contentShape(.rect)
+      }
+      .accessibilityLabel("Collections and more")
+      .accessibilityValue(opened.site.title)
+      .accessibilityHint("Steps back from the page")
+      .accessibilityIdentifier("post-strip")
+      Button {
+        opened.feeds.toggleQueue(opened.post, from: opened.site, prompts)
+      } label: {
+        Label(
+          isInQueue ? "Saved" : "Save",
+          systemImage: isInQueue ? "tray.full.fill" : "tray.and.arrow.down"
+        )
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 12).frame(height: 48).contentShape(.rect)
+      }
+      .accessibilityLabel(isInQueue ? "Take out of Queue" : "Save to Queue")
+      .accessibilityIdentifier("save-post")
+    }
   }
 }

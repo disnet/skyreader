@@ -123,9 +123,10 @@ The article is a web page inside the app; everything around it is native.
   few, however often it posts, and as much room as the reader gives it: by pinching the card, or from
   its menu. No counts, and nothing to clear. The page is what `GET /api/sites` last sent, kept on the
   phone, with what the reader did since on top (`FeedsModel`), and a site's rules are applied here.
-  A post opens as a save on Home does (`OpenedPage`), in `PostScreen`: the same page, with only a
-  strip under it, which goes along the site's posts. It has no place, highlights or Desk until it's
-  saved. Its text comes when it's opened, and isn't kept. A site's own page (`SitePage`) has all its
+  A post opens as a save on Home does (`OpenedPage`), in `PostScreen`: the same page and ground
+  (`ReaderStage`), with the site's other posts beside it where a save has the Desk's. It has no place,
+  highlights or Desk until it's saved. Filing or tagging one saves it: what's done to it is kept with
+  the page to be saved (`SharedPage.then`), and done to the save once the library has it. Its text comes when it's opened, and isn't kept. A site's own page (`SitePage`) has all its
   posts, also the hidden ones, with the reason. Room "None" takes a site off the page; the folded list
   (`SiteNames`) is where it still is. The one long list (`LongList`) is the same sites by time.
 - **An unfollow is held for 30 seconds** (`FeedChange.isHeld`): only the server has a site's folder and

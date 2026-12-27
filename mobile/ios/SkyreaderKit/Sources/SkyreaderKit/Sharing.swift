@@ -13,6 +13,10 @@ public struct SharedPage: Codable, Equatable, Sendable {
   public var from: Source?
   /// The post it is, if it's from a site the reader follows.
   var post: Post?
+  /// What the reader has done to the post already, to be done to its save.
+  var then: [Action]?
+  /// The server has it, and the library didn't yet.
+  var wasSent: Bool?
   /// Since when the share sheet has been sending it, so the app doesn't as well.
   public var sending: Date?
 

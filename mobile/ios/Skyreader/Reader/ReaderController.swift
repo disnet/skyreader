@@ -389,9 +389,9 @@ final class ReaderController: NSObject {
   // MARK: On the Desk
 
   /// In the place of another, which had its controls shown or not.
-  func takeOver(showsControls: Bool) {
+  func takeOver(showsControls: Bool, isCovered: Bool = true) {
     settings = .saved
-    isCovered = !isDrawn
+    self.isCovered = isCovered && !isDrawn
     if isDrawn { catchUp() }
     self.showsControls = showsControls
     showsActions = showsControls

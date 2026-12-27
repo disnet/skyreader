@@ -12,7 +12,8 @@ struct ReaderStage<Page: View>: View {
   let library: LibraryModel
   let layout: PageLayout
   let isLifted: Bool
-  let archive: () -> Void
+  /// Nil for a post, which has nowhere to be thrown.
+  let archive: (() -> Void)?
   let putAway: () -> Void
   let desk: DeskAround
   let page: Page
@@ -52,7 +53,7 @@ struct ReaderStage<Page: View>: View {
                 touch: touch, backdrop: backdrop, corner: corner, keyboard: keyboard,
                 desk: desk, archive: archive
               )
-              .id(save.rkey)
+              .id(desk.open)
               .frame(height: size.height - backdrop.groundTop(1))
               .simultaneousGesture(groundPull)
               .offset(y: backdrop.groundTop(corner))
@@ -65,26 +66,26 @@ struct ReaderStage<Page: View>: View {
           }
           card(backdrop, back: back, lift: lift, along: along)
           if isLifted, let save {
-            Group {
-              if reader.folded.isOpen { FoldedStrip(reader: reader) } else { strip(save) }
-            }
-            .buttonStyle(.plain)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(.horizontal, layout.origin.x + 8)
-            .frame(maxWidth: .infinity)
-            .frame(height: PageLayout.stripHeight)
-            .overlay(alignment: .bottom) {
-              if desk.count > 1, !reader.folded.isOpen { DeskDots(desk: desk).offset(y: 5) }
-            }
-            .padding(.bottom, layout.bottom)
-            .opacity(lift * (1 - 5 * back))
-            // The pull goes on once it has faded.
-            .contentShape(.rect)
-            .highPriorityGesture(pull, including: reader.folded.isOpen ? .subviews : .all)
-            .allowsHitTesting(step.stop == .reading)
-            .accessibilityHidden(step.isOut)
-            .frame(height: size.height, alignment: .bottom)
-            .transition(.opacity)
+            underIt(save)
+              .buttonStyle(.plain)
+              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+              .padding(.horizontal, layout.origin.x + 8)
+              .frame(maxWidth: .infinity)
+              .frame(height: PageLayout.stripHeight)
+              .overlay(alignment: .bottom) {
+                if desk.count > 1, !desk.isOfPosts, !reader.folded.isOpen {
+                  DeskDots(desk: desk).offset(y: 5)
+                }
+              }
+              .padding(.bottom, layout.bottom)
+              .opacity(lift * (1 - 5 * back))
+              // The pull goes on once it has faded.
+              .contentShape(.rect)
+              .highPriorityGesture(pull, including: reader.folded.isOpen ? .subviews : .all)
+              .allowsHitTesting(step.stop == .reading)
+              .accessibilityHidden(step.isOut)
+              .frame(height: size.height, alignment: .bottom)
+              .transition(.opacity)
           }
           if step.isPicking {
             // Up to the edge of the page, which moved over for it.
@@ -214,7 +215,7 @@ struct ReaderStage<Page: View>: View {
         .disabled(save == nil && !(side > 0 && desk.hasRoom))
         .accessibilityHidden(save == nil && !(side > 0 && desk.hasRoom))
         .accessibilityLabel(save?.displayTitle ?? "Find something to read")
-        .accessibilityHint(save == nil ? "" : "On your Desk")
+        .accessibilityHint(save == nil || desk.isOfPosts ? "" : "On your Desk")
         .accessibilityIdentifier(side > 0 ? "desk-after" : "desk-before")
         .scaleEffect(backdrop.scale(back: back, corner: 0))
         .offset(x: (Double(side) - along) * place.width, y: place.height)
@@ -267,11 +268,17 @@ struct ReaderStage<Page: View>: View {
         }
         if let save, reader.isCovered {
           let isWaiting = !reader.isDrawn && [.loading, .ready].contains(reader.text)
-          PieceFace(save: save, picture: reader.cover.flatMap(shown), layout: layout)
-            .opacity(isWaiting ? 1 : 0).animation(.easeOut(duration: 0.2), value: isWaiting)
-            .allowsHitTesting(false).accessibilityHidden(true)
+          PieceFace(
+            save: desk.opened ?? save, picture: reader.cover.flatMap(shown), layout: layout
+          )
+          // A post's text comes from the server.
+          .overlay { if reader.post != nil, isWaiting { LateSpinner() } }
+          .opacity(isWaiting ? 1 : 0).animation(.easeOut(duration: 0.2), value: isWaiting)
+          .allowsHitTesting(false).accessibilityHidden(true)
         }
         progress(back: back, lift: lift)
+          // The next one's starts where that is, rather than running back from the last's.
+          .id(ObjectIdentifier(reader))
         if lift > 0 { ring(lift) }
         if step.isOut || back > 0 {
           HighlightTicks(reader: reader).opacity(min(1, back))
@@ -309,6 +316,16 @@ struct ReaderStage<Page: View>: View {
 
   // MARK: Lifted
 
+  @ViewBuilder private func underIt(_ save: Save) -> some View {
+    if reader.folded.isOpen {
+      FoldedStrip(reader: reader)
+    } else if let post = reader.post {
+      PostStrip(opened: post) { step.rest(at: .back) }.accessibilityActions { deskActions }
+    } else {
+      strip(save)
+    }
+  }
+
   private func strip(_ save: Save) -> some View {
     HStack(spacing: 0) {
       Button {
@@ -345,7 +362,7 @@ struct ReaderStage<Page: View>: View {
         .accessibilityLabel(count == 1 ? "1 highlight" : "\(count) highlights")
         .accessibilityIdentifier("highlights")
       }
-      Button(action: archive) {
+      Button(action: { archive?() }) {
         Image(systemName: save.isArchived ? "tray.and.arrow.up" : "archivebox")
           .font(.title3.weight(.medium))
           .frame(width: 56, height: 48).contentShape(.rect)
@@ -388,12 +405,17 @@ struct ReaderStage<Page: View>: View {
 
   /// Along the Desk without a swipe.
   @ViewBuilder private var deskActions: some View {
-    if let after = desk.after {
+    if desk.isOfPosts {
+      if let after = desk.after { Button("Next, \(after.displayTitle)") { go(1) } }
+      if let before = desk.before {
+        Button("Before this, \(before.displayTitle)") { go(-1) }
+      }
+    } else if let after = desk.after {
       Button("Next on your Desk, \(after.displayTitle)") { go(1) }
     } else if desk.hasRoom {
       Button("Find something to read") { go(1) }
     }
-    if let before = desk.before {
+    if !desk.isOfPosts, let before = desk.before {
       Button("Before this on your Desk, \(before.displayTitle)") { go(-1) }
     }
   }
@@ -410,9 +432,11 @@ struct ReaderStage<Page: View>: View {
       .accessibilityLabel("Read on")
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { readOn() }
-      .accessibilityActions { deskActions }
+      .accessibilityActions {
+        deskActions
+        if let archive { Button(isArchived ? "Move to Inbox" : "Archive", action: archive) }
+      }
       .accessibilityAction(.escape) { goBack() }
-      .accessibilityAction(named: isArchived ? "Move to Inbox" : "Archive", archive)
       .accessibilityIdentifier("read-on")
   }
 
@@ -433,7 +457,7 @@ struct ReaderStage<Page: View>: View {
           step.move(to: 2 + min(0, max(-1, up / step.reach)))
         } else if up > 0 {
           // One that's archived has nowhere to be thrown.
-          step.raise(by: isArchived ? up * 0.15 : up)
+          step.raise(by: isArchived || archive == nil ? up * 0.15 : up)
         } else {
           step.raise(by: 0)
           step.move(to: 1 + up / step.reach)
@@ -447,7 +471,7 @@ struct ReaderStage<Page: View>: View {
         let end = -$0.predictedEndTranslation.height
         if step.stop == .corner {
           step.rest(at: end > -0.3 * step.reach ? .corner : .back)
-        } else if up > 30, end > 160, !isArchived, step.hasSettled {
+        } else if up > 30, end > 160, !isArchived, step.hasSettled, let archive {
           archive()
         } else {
           step.rest(at: end > -0.3 * step.reach ? .back : .reading)
@@ -587,6 +611,19 @@ struct Ring: Shape {
   }
 }
 
+/// Only for what takes long enough to say so.
+private struct LateSpinner: View {
+  @State private var isLate = false
+
+  var body: some View {
+    ZStack { if isLate { ProgressView() } }
+      .task {
+        try? await Task.sleep(for: .seconds(0.6))
+        isLate = true
+      }
+  }
+}
+
 private struct TimeLeft: View {
   let reader: ReaderController
   let save: Save
@@ -661,8 +698,12 @@ private struct Heading: View {
     VStack(spacing: 2) {
       Text(save.displayTitle).font(.headline).accessibilityAddTraits(.isHeader)
       HStack(spacing: 0) {
-        TimeLeft(reader: reader, save: save)
-        let count = reader.highlightCount
+        if let post = reader.post {
+          Text(post.byline)
+        } else {
+          TimeLeft(reader: reader, save: save)
+        }
+        let count = reader.post == nil ? reader.highlightCount : 0
         if count > 0 {
           if save.minutes != nil || reader.progress > 0.999 { Text(verbatim: " · ") }
           Text(count == 1 ? "1 highlight" : "\(count) highlights")

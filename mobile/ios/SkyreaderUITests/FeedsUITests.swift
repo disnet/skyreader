@@ -162,6 +162,27 @@ final class FeedsUITests: XCTestCase {
     let strip = app.descendants(matching: .any).matching(identifier: "post-strip").firstMatch
     XCTAssertTrue(strip.waitForExistence(timeout: 5))
     snapshot("post-lifted")
+
+    // Pulled up, there's what there is for a save. Filing a post saves it.
+    strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: at(0.5, 0.5))
+    let readOn = app.buttons["read-on"]
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    let seeds = app.buttons["Seeds"]
+    XCTAssertTrue(seeds.waitForExistence(timeout: 5))
+    seeds.tap()
+    XCTAssertTrue(seeds.isSelected)
+    XCTAssertTrue(app.buttons["Take out of Queue"].exists)
+    snapshot("post-ground")
+    app.buttons["More"].tap()
+    XCTAssertTrue(app.buttons["Tags"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Edit details"].exists)
+    snapshot("post-ground-up")
+    app.buttons["Less"].tap()
+    readOn.tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+
     at(0.6, strip.frame.midY / app.frame.height).press(
       forDuration: 0.01, thenDragTo: at(0.1, strip.frame.midY / app.frame.height))
     XCTAssertTrue(

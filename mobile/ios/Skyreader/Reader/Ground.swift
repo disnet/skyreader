@@ -21,7 +21,7 @@ final class GroundTouch {
   var isPress: Bool { pull != true && ContinuousClock.now - letGoAt > .seconds(0.1) }
 }
 
-/// Everything there is to do with a save, on the ground its page has uncovered: what's
+/// Everything there is to do with a save, or with a post, which most of it saves first, on the ground its page has uncovered: what's
 /// wanted most once the page has stepped back, and the rest once it's in the corner.
 struct Ground: View {
   let reader: ReaderController
@@ -35,7 +35,8 @@ struct Ground: View {
   let corner: Double
   let keyboard: Double
   let desk: DeskAround
-  let archive: () -> Void
+  /// Nil for a post.
+  let archive: (() -> Void)?
   /// Where the page was when a panel was opened, to go back there.
   @State private var openedFrom = StepBack.Stop.back
   @State private var sheet: Sheet?
@@ -49,6 +50,14 @@ struct Ground: View {
 
   private var isUp: Bool { step.stop == .corner }
 
+  private func perform(_ change: Change) {
+    if let post = reader.post {
+      library.perform(change, to: post.post, from: post.site)
+    } else {
+      library.perform(change)
+    }
+  }
+
   var body: some View {
     ZStack(alignment: .top) {
       switch panel {
@@ -60,14 +69,16 @@ struct Ground: View {
         }
         .transition(.opacity)
       case .collections:
-        CollectionPicker(rkey: save.rkey, library: library, sides: backdrop.sides) {
+        CollectionPicker(
+          save: save, library: library, sides: backdrop.sides, perform: perform
+        ) {
           title("Collections")
         } list: { rows in
           list { rows }
         }
         .transition(.opacity)
       case .tags:
-        TagPicker(save: save, library: library, sides: backdrop.sides) {
+        TagPicker(save: save, library: library, sides: backdrop.sides, perform: perform) {
           title("Tags")
         } list: { rows in
           list { rows }
@@ -92,7 +103,7 @@ struct Ground: View {
           reader.redraw()
         }
       case .day:
-        DayPicker { library.perform(.resurface(save: save.rkey, at: $0.milliseconds)) }
+        DayPicker { perform(.resurface(save: save.rkey, at: $0.milliseconds)) }
       }
     }
   }
@@ -154,46 +165,70 @@ struct Ground: View {
 
   private var everything: some View {
     VStack(spacing: 12) {
-      CollectionChips(save: save, library: library, sides: backdrop.sides) { open(.collections) }
+      CollectionChips(save: save, library: library, sides: backdrop.sides, perform: perform) {
+        open(.collections)
+      }
       actions.padding(.horizontal, backdrop.sides - 6)
       rest.padding(.horizontal, backdrop.sides)
         .opacity(1.6 * corner - 0.6)
         .allowsHitTesting(isUp)
         .accessibilityHidden(!isUp)
         .overlay(alignment: .top) {
-          if !save.isArchived, backdrop.size.height - backdrop.groundTop(0) > 220 {
-            Text(
-              desk.count > 1
-                ? "Swipe across your Desk, flick up to archive"
-                : "Flick the page up to archive it, tap it to read on"
-            )
-            .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, backdrop.sides)
-            .opacity(1 - 4 * corner)
-            .accessibilityHidden(true)
+          if let hint, backdrop.size.height - backdrop.groundTop(0) > 220 {
+            Text(hint)
+              .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+              .padding(.horizontal, backdrop.sides)
+              .opacity(1 - 4 * corner)
+              .accessibilityHidden(true)
           }
         }
     }
   }
 
+  private var hint: LocalizedStringKey? {
+    if desk.isOfPosts {
+      return desk.count > 1
+        ? "Swipe for the site’s others, tap to read on" : "Tap the page to read on"
+    }
+    if save.isArchived { return nil }
+    return desk.count > 1
+      ? "Swipe across your Desk, flick up to archive"
+      : "Flick the page up to archive it, tap it to read on"
+  }
+
+  private var highlights: some View {
+    let count = reader.highlightCount
+    return Button {
+      fold(to: .highlights)
+    } label: {
+      GroundAction("Highlights", icon: "highlighter")
+        .overlay(alignment: .top) {
+          if count > 0 {
+            Text(count, format: .number).font(.caption2.weight(.semibold)).monospacedDigit()
+              .padding(.horizontal, 6).frame(minWidth: 21, minHeight: 21)
+              .background(Color(.passage), in: .capsule)
+              .offset(x: 22, y: -3)
+          }
+        }
+    }
+    .accessibilityLabel("Highlights")
+    .accessibilityValue(Text(count, format: .number))
+  }
+
+  private func queue(_ post: OpenedPost) -> some View {
+    let isInQueue = post.feeds.isInQueue(post.post)
+    return Button {
+      post.feeds.toggleQueue(post.post, from: post.site, prompts)
+    } label: {
+      GroundAction(
+        isInQueue ? "Saved" : "Save", icon: isInQueue ? "tray.full.fill" : "tray.and.arrow.down")
+    }
+    .accessibilityLabel(isInQueue ? "Take out of Queue" : "Save to Queue")
+  }
+
   private var actions: some View {
     HStack(alignment: .top, spacing: 4) {
-      let count = reader.highlightCount
-      Button {
-        fold(to: .highlights)
-      } label: {
-        GroundAction("Highlights", icon: "highlighter")
-          .overlay(alignment: .top) {
-            if count > 0 {
-              Text(count, format: .number).font(.caption2.weight(.semibold)).monospacedDigit()
-                .padding(.horizontal, 6).frame(minWidth: 21, minHeight: 21)
-                .background(Color(.passage), in: .capsule)
-                .offset(x: 22, y: -3)
-            }
-          }
-      }
-      .accessibilityLabel("Highlights")
-      .accessibilityValue(Text(count, format: .number))
+      if let post = reader.post { queue(post) } else { highlights }
       Button {
         // On its side, a phone has no room for it there.
         let hasRoom = backdrop.size.height - backdrop.groundTop(0) > 190
@@ -206,10 +241,12 @@ struct Ground: View {
       if let url = save.webURL {
         ShareLink(item: url) { GroundAction("Share", icon: "square.and.arrow.up") }
       }
-      Button(action: archive) {
-        GroundAction(
-          save.isArchived ? "Move to Inbox" : "Archive",
-          icon: save.isArchived ? "tray.and.arrow.up" : "archivebox")
+      if let archive {
+        Button(action: archive) {
+          GroundAction(
+            save.isArchived ? "Move to Inbox" : "Archive",
+            icon: save.isArchived ? "tray.and.arrow.up" : "archivebox")
+        }
       }
       Button {
         step.rest(at: isUp ? .back : .corner)
@@ -241,7 +278,7 @@ struct Ground: View {
         detail: save.shelved && !save.collections.isEmpty
           ? "Off takes it out of its collections too" : nil
       ) {
-        library.perform(.shelve(save: save.rkey, !save.shelved))
+        perform(.shelve(save: save.rkey, !save.shelved))
       } trailing: {
         // Its look only: the whole row is the switch.
         Toggle("", isOn: .constant(save.shelved)).labelsHidden().allowsHitTesting(false)
@@ -249,20 +286,26 @@ struct Ground: View {
       }
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(save.shelved ? "On" : "Off")
-      GroundRow(
-        desk.isOpenOnIt ? "Take off your Desk" : "Put on your Desk", icon: "rectangle.stack",
-        detail: deskDetail, desk.toggle
-      )
-      .accessibilityIdentifier("desk")
-      ComeBackRow(save: save, library: library) { sheet = .day }
-      if reader.headingCount > 0 {
-        GroundRow("Contents", icon: "list.bullet") { fold(to: .contents) }
+      if !desk.isOfPosts {
+        GroundRow(
+          desk.isOpenOnIt ? "Take off your Desk" : "Put on your Desk", icon: "rectangle.stack",
+          detail: deskDetail, desk.toggle
+        )
+        .accessibilityIdentifier("desk")
       }
-      GroundRow("Edit details", icon: "pencil") { sheet = .details }
+      ComeBackRow(save: save, perform: perform) { sheet = .day }
+      if !desk.isOfPosts {
+        if reader.headingCount > 0 {
+          GroundRow("Contents", icon: "list.bullet") { fold(to: .contents) }
+        }
+        GroundRow("Edit details", icon: "pencil") { sheet = .details }
+      }
       if let url = save.webURL {
         GroundRow("Open web page", icon: "globe") { reader.webPage = WebPage(url: url) }
       }
-      GroundRow("Delete", icon: "trash") { prompts.deleting = save }.foregroundStyle(.red)
+      if !desk.isOfPosts {
+        GroundRow("Delete", icon: "trash") { prompts.deleting = save }.foregroundStyle(.red)
+      }
     }
   }
 }
@@ -348,7 +391,7 @@ private struct GroundRow<Trailing: View>: View {
 /// "Come back to this": the save is brought up again on a day the reader picks.
 private struct ComeBackRow: View {
   let save: Save
-  let library: LibraryModel
+  let perform: (Change) -> Void
   let pickDay: () -> Void
   @State private var isOpen = false
 
@@ -364,7 +407,7 @@ private struct ComeBackRow: View {
           Button(action: pickDay) { Text("Pick a day").chip(isOn: false) }
           if save.resurfaceAt != nil {
             Button {
-              library.perform(.resurface(save: save.rkey, at: nil))
+              perform(.resurface(save: save.rkey, at: nil))
             } label: {
               Text("Don’t bring it back").chip(isOn: false)
             }
@@ -386,7 +429,7 @@ private struct ComeBackRow: View {
   private func chip(_ title: LocalizedStringKey, _ choice: ComeBack) -> some View {
     let time = choice.date().milliseconds
     return Button {
-      library.perform(.resurface(save: save.rkey, at: time))
+      perform(.resurface(save: save.rkey, at: time))
     } label: {
       Text(title).chip(isOn: save.resurfaceAt == time)
     }
@@ -401,6 +444,7 @@ private struct CollectionChips: View {
   let save: Save
   let library: LibraryModel
   let sides: Double
+  let perform: (Change) -> Void
   let openAll: () -> Void
   /// Chosen once, so that none moves when it's tapped.
   @State private var offered: [String] = []
@@ -438,7 +482,7 @@ private struct CollectionChips: View {
   private func chip(_ collection: ShelfCollection) -> some View {
     let isIn = save.collections.contains(collection.id)
     return Button {
-      library.perform(.collect(collection: collection.id, save: save.rkey, on: !isIn))
+      perform(.collect(collection: collection.id, save: save.rkey, on: !isIn))
     } label: {
       Text(collection.name).frame(maxWidth: 200).fixedSize().chip(isOn: isIn)
     }
