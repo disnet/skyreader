@@ -115,9 +115,18 @@ Click or tap a highlight for everything else: a note, publishing it, posting it 
 
 ### All of an article's highlights
 
-Once an article has highlights, **Highlights** at the top of the reader lists them in the order they appear (on a phone, tap the highlighter in the strip under the page; on a computer, `Shift H` opens it too). Choose one to go to it, with its own options ready. Tick a few to act on them together: **Post** them to Bluesky (up to four in one post), **Copy** them as Markdown quotes with your notes and the article's link, save one as an **Image**, **Make public** or **Make private** on Margin, or **Remove** them. Removing shows an **Undo** for the lot.
+Once an article has highlights, you can fold it down to just those. Choose **Highlights** at the top of the reader (or press `Shift H`); on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
 
-Each highlight in the list has a switch for who can see it. While it's off, showing a lock, the highlight is yours alone. Turn it on, showing a globe, to publish that highlight (and its note) to [Margin](https://margin.at), an Atmospheric app for highlights and notes on web pages, where anyone can see it. A Margin note points at the article's web address, so the switch stays off for something without one, like an uploaded PDF. The top of the list counts how many are public, and there's an **Undo** if you change your mind. You need to be signed in to change this.
+- **To see what's around a highlight**, choose the line between two highlights. It says how many words are folded there, and opens them in place. **You are here** marks where you were reading.
+- **To go to a highlight in the article**, click or tap it.
+- **To go back to where you were reading**, press `Esc` or choose **Unfold**. On a phone, choose **Back to the text**.
+- **To add or change a note**, click it, or choose **Add a note**.
+
+**Copy all** copies every highlight as Markdown quotes, with your notes and the article's link. To act on only some, tick the box beside each one (hold **Shift** to tick everything in between; on a phone, tap **Select** first). Then you can **Copy** them, **Post** them to Bluesky (up to four in one post), save one as an **Image**, or **Remove** them. If you remove some by mistake, choose **Undo**.
+
+Highlights are yours alone until you publish them. Tick the ones you want and choose **Publish to Margin** (**Publish** on a phone) to put them, with their notes, on [Margin](https://margin.at), an Atmospheric app for highlights and notes on web pages. **Anyone can see them there.** **Make private** takes them back. You need to be signed in, and the article needs a web address, so highlights in an uploaded PDF or EPUB can't be published.
+
+When you read in pages, or look at a PDF's original pages, **Highlights** opens a list instead. It has the same actions, and a switch on each highlight for publishing it.
 
 ### Notes in the margin
 

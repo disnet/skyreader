@@ -942,6 +942,15 @@ function createItemLabelsStore() {
     return hasLabel(itemKey, 'read');
   }
 
+  /**
+   * Read on this device. A label from the server says only that it's read, which a
+   * newly followed feed's older posts are without having been opened (backend
+   * services/backlog-skip.ts).
+   */
+  function isReadHere(itemKey: string): boolean {
+    return 'itemUrl' in (getLabel(itemKey, 'read')?.props ?? {});
+  }
+
   function isSaved(itemKey: string): boolean {
     return savesStore.isSaved(itemKey);
   }
@@ -1078,9 +1087,11 @@ function createItemLabelsStore() {
     _subscriptionAtUri: string,
     articleGuid: string,
     articleUrl: string,
-    articleTitle?: string
+    articleTitle?: string,
+    /** Opened now, though it already counts as read: see `isReadHere`. */
+    again = false
   ) {
-    if (isRead(articleGuid)) return;
+    if (again ? isReadHere(articleGuid) : isRead(articleGuid)) return;
     if (pendingMarkRead.some((item) => item.articleGuid === articleGuid)) return;
 
     const now = Date.now();
@@ -1824,9 +1835,10 @@ function createItemLabelsStore() {
     itemUri: string,
     authorDid: string,
     itemUrl: string,
-    itemTitle?: string
+    itemTitle?: string,
+    again = false
   ) {
-    if (isSocialRead(itemUri)) return;
+    if (again ? isReadHere(itemUri) : isSocialRead(itemUri)) return;
 
     const rkey = generateTid();
     const now = Date.now();
@@ -2173,9 +2185,15 @@ function createItemLabelsStore() {
         if (at > lastActivityAt) lastActivityAt = at;
         const paragraphIndex = rp.props.paragraphIndex as number;
         const totalParagraphs = rp.props.totalParagraphs as number;
-        if (typeof paragraphIndex === 'number' && typeof totalParagraphs === 'number') {
+        // The newest across the aliases, whatever order they came in: it's the one
+        // the reader opens at (utils/readProgressKeys.ts).
+        if (
+          at >= progressAt &&
+          typeof paragraphIndex === 'number' &&
+          typeof totalParagraphs === 'number'
+        ) {
           progress = { paragraphIndex, totalParagraphs };
-          progressAt = Math.max(progressAt, at);
+          progressAt = at;
         }
       }
 
@@ -2766,6 +2784,7 @@ function createItemLabelsStore() {
     getLabel,
     // Article read
     isRead,
+    isReadHere,
     markAsRead,
     markAllAsRead,
     markAsUnread,
