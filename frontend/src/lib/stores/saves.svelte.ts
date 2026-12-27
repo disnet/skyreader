@@ -714,11 +714,12 @@ function createSavesStore() {
   // The rows loadCached() read are handed to the load() that follows it, once,
   // so startup reads the table (bodies and all) once rather than twice.
   let primedCache: SavedItem[] | null = null;
+  const readRows = () => db.saved.orderBy('rkey').reverse().toArray();
   async function readCache(removed: Set<string>): Promise<SavedItem[]> {
     // A primed read may predate a removal since; a fresh read can't.
     const primed = primedCache;
     primedCache = null;
-    const rows = primed ?? (await db.saved.orderBy('rkey').reverse().toArray());
+    const rows = primed ?? (await readRows());
     const cached = rows
       .filter((c) => !removed.has(c.rkey) && !(primed && removedRkeys.has(c.rkey)))
       .sort(compareSavedNewestFirst);
@@ -780,6 +781,41 @@ function createSavesStore() {
       return load();
     });
     return loadQueued;
+  }
+
+  // A reader back after deleting their account has saves in their private space
+  // and none here: this load is what starts the backend bringing them in, over
+  // the next several seconds. So a load that found none looks again a few
+  // times, starting the waits over whenever more came in.
+  const RESTORE_CHECK_MS = [10_000, 20_000, 40_000, 80_000];
+  let restoreTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function checkForRestored(step = 0) {
+    if (restoreTimer) clearTimeout(restoreTimer);
+    restoreTimer = null;
+    if (step >= RESTORE_CHECK_MS.length) return;
+    const did = auth.user?.did;
+    restoreTimer = setTimeout(async () => {
+      if (!auth.isAuthenticated || auth.user?.did !== did) return;
+      let added = 0;
+      if (canReachBackend() && !loadInFlight) {
+        // Held as a load, so one arriving meanwhile waits rather than running beside it.
+        loadInFlight = readRows()
+          .then((rows) =>
+            pullUpdates(new Map(rows.map((r) => [r.rkey, r])), applyUpdated, async (found) => {
+              const before = articles.length;
+              await addListed(found);
+              added += articles.length - before;
+            })
+          )
+          .catch((err) => console.warn('Failed to look for restored saves:', err))
+          .finally(() => {
+            loadInFlight = null;
+          });
+        await loadInFlight;
+      }
+      checkForRestored(added > 0 ? 0 : step + 1);
+    }, RESTORE_CHECK_MS[step]);
   }
 
   async function runLoad() {
@@ -969,6 +1005,7 @@ function createSavesStore() {
       } catch (err) {
         console.warn('Failed to fill in saved DOIs:', err);
       }
+      if (first.articles.length === 0) checkForRestored();
       // The list is complete: what waits on it (Margin import, highlights)
       // can go. The text follows in the background.
       loading = false;

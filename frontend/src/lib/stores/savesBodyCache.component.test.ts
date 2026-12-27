@@ -449,3 +449,60 @@ describe('background text indicator', () => {
     }
   });
 });
+
+describe('saves coming back from the private space after a load that found none', () => {
+  const none = { full: false, cursor: null, articles: [] };
+  const restored = (...rkeys: string[]) => ({
+    articles: rkeys.map((r) => save(r, '2026-01-01T00:00:00Z', { updatedAt: r })),
+    next: 2,
+    more: false,
+  });
+  const listed = () => savesStore.articles.map((a) => a.rkey).sort();
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: clock });
+    api.getSaved.mockResolvedValue(none);
+    await savesStore.load();
+    expect(savesStore.articles).toEqual([]);
+    api.getSavedUpdates.mockClear();
+  });
+
+  it('shows them without another load', async () => {
+    api.getSavedUpdates.mockResolvedValue(restored('back1', 'back2'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listed()).toEqual(['back1', 'back2']);
+    expect(savedRows.has('back1')).toBe(true);
+    expect(savesStore.loading).toBe(false);
+  });
+
+  it('keeps looking while more arrive, then stops', async () => {
+    api.getSavedUpdates.mockResolvedValueOnce(noUpdates).mockResolvedValueOnce(restored('more1'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(listed()).toEqual(['more1']);
+    api.getSavedUpdates.mockResolvedValueOnce(restored('more1', 'more2'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listed()).toEqual(['more1', 'more2']);
+    // The same rows again (the route re-sends recent ones) count as nothing new.
+    api.getSavedUpdates.mockClear();
+    api.getSavedUpdates.mockResolvedValue(restored('more1', 'more2'));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(api.getSavedUpdates).toHaveBeenCalledTimes(4);
+  });
+
+  it('looks again after a failed look', async () => {
+    api.getSavedUpdates
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(restored('late1'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(listed()).toEqual(['late1']);
+  });
+
+  it('leaves a load that found saves alone', async () => {
+    api.getSaved.mockResolvedValue({ ...none, articles: [save('here1', '2026-01-02T00:00:00Z')] });
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    await savesStore.load();
+    api.getSavedUpdates.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(api.getSavedUpdates).not.toHaveBeenCalled();
+  });
+});
