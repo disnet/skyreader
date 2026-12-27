@@ -116,6 +116,8 @@
   --ground-dim: #47606f;
   --ground-danger: #b3261e;
   --ground-on-primary: #ffffff;
+  /* What lies on the ground casts this, to stand off a tint close to its own tone. */
+  --shadow-ground: 0 1px 2px rgba(15, 31, 46, 0.1), 0 6px 20px rgba(15, 31, 46, 0.1);
   --shell-gap: 0.5rem;
   --shell-radius: 12px;
   --shell-bar-height: 2.75rem;
@@ -305,6 +307,12 @@ html {
     overscroll-behavior: none;
     background: var(--color-canvas);
   }
+}
+
+/* The new desktop design (AppShell sets the class) lays the frame on the
+   reader's own tinted ground. */
+html.new-design {
+  --color-canvas: var(--ground);
 }
 
 /* Mid-drag on the rail's resize handle. The cursor has to hold for the whole
