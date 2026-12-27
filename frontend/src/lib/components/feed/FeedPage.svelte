@@ -11,6 +11,7 @@
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
   import { myLinkblogStore } from '$lib/stores/myLinkblog.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
@@ -795,13 +796,18 @@
         <LinkblogIntro />
       {/if}
       {#if isSavedView && !readerOpen}
-        <div class="library-intro-row">
-          <LibraryIntro mode="queue" />
+        <div class="library-intro-row" class:lies-on-ground={newDesign.active}>
+          {#if newDesign.active}
+            <!-- The bar at the top says Queue or Shelf already. -->
+            {#if !feedViewStore.isSavedChannel}<QueueBacking />{/if}
+          {:else}
+            <LibraryIntro mode="queue" />
+          {/if}
           <QueueControls />
         </div>
         <!-- A saved channel is a slice of the Queue; where the Queue lives is
              said once, on the Queue itself. -->
-        {#if !feedViewStore.isSavedChannel}
+        {#if !feedViewStore.isSavedChannel && !newDesign.active}
           <div class="library-backing-row"><QueueBacking /></div>
         {/if}
         <SavedFromBanner />
@@ -1094,6 +1100,10 @@
      Queue | Shelf switch stays put when you flip between them. */
   .feed-page-body.library {
     max-width: 1040px;
+  }
+
+  :global(html.new-design) .feed-page-body.library {
+    max-width: 1240px;
   }
 
   /* The Library switch and the Queue's controls share one row, inset like the

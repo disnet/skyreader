@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { appScrollBy, appViewportRect } from '$lib/utils/appScroll';
   import SavedCard from './SavedCard.svelte';
   import SavedReader from './SavedReader.svelte';
@@ -216,14 +217,21 @@
   />
 {/if}
 
-<div class="bookmark-list" class:hidden-behind-reader={readerItem !== null} class:selecting>
+<div
+  class="bookmark-list"
+  class:tiles={newDesign.active}
+  class:lies-on-ground={newDesign.active}
+  class:hidden-behind-reader={readerItem !== null}
+  class:selecting
+>
   {#each feedViewStore.savedItems as displayItem, index (displayItem.key)}
-    {#if ages[index] && ages[index] !== ages[index - 1]}
-      <h2 class="age">{ages[index]}</h2>
-    {/if}
-    <div bind:this={articleElements[index]}>
+    {@const age = ages[index] !== ages[index - 1] ? ages[index] : null}
+    {#if age && !newDesign.active}<h2 class="age">{age}</h2>{/if}
+    <div class="slot" bind:this={articleElements[index]}>
+      {#if age && newDesign.active}<h2 class="age">{age}</h2>{/if}
       <SavedCard
         {displayItem}
+        tile={newDesign.active}
         selected={feedViewStore.selectedKey === displayItem.key}
         onOpen={() => openReader(displayItem)}
         onHover={() => handleSelect(index)}
@@ -289,6 +297,32 @@
   .bookmark-list {
     display: flex;
     flex-direction: column;
+  }
+
+  /* The new desktop design: cards on the ground, each age named over its first,
+     in the space above the row. */
+  .bookmark-list.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 2.25rem 1rem;
+    padding: 1.75rem 1rem 1.5rem;
+  }
+
+  .tiles > :global(:not(.slot)) {
+    grid-column: 1 / -1;
+  }
+
+  .tiles .slot {
+    position: relative;
+    min-width: 0;
+  }
+
+  .tiles .age {
+    position: absolute;
+    bottom: 100%;
+    margin: 0 0 0.375rem;
+    padding: 0;
+    white-space: nowrap;
   }
 
   .age {
