@@ -23,7 +23,8 @@
   import Icon from '$lib/components/Icon.svelte';
   import { bottomRail } from '$lib/stores/bottomRail.svelte';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
-  import { STAGE_TOP } from '$lib/utils/readerStage';
+  import { STAGE_TOP, deskStep } from '$lib/utils/readerStage';
+  import type { ReaderDeskHook } from '$lib/hooks/useReaderDesk.svelte';
   import type { ReaderStage } from '$lib/hooks/useReaderStage.svelte';
 
   let {
@@ -42,6 +43,7 @@
     ticks,
     here,
     tools,
+    desk,
   }: {
     stage: ReaderStage;
     lifted: boolean;
@@ -66,11 +68,13 @@
     here: { top: number; height: number } | null;
     /** The page is folded down: what's on the strip instead, and it can't be pulled. */
     tools?: Snippet;
+    /** The other pieces on either side of the page. */
+    desk: ReaderDeskHook;
   } = $props();
 
   // How lifted the page looks; stepping back takes over from it.
   let k = $derived(lifted ? 1 - Math.min(1, Math.max(0, stage.p)) : 0);
-  let stripShown = $derived(lifted && !stage.posed);
+  let stripShown = $derived(lifted && (!stage.posed || stage.sliding));
 
   // Nothing else should show the refresh indicator while an article is open.
   $effect(() => bottomRail.claim());
@@ -95,6 +99,7 @@
   class="ring"
   class:still={stage.dragging}
   style:--k={k}
+  style:transform={stage.x ? `translateX(${stage.x * 100 * deskStep(stage.p)}%)` : undefined}
   style:visibility={lifted || stage.posed ? undefined : 'hidden'}
 >
   {#if progressVisible}
@@ -108,7 +113,7 @@
 <div
   class="lift-top"
   class:shown={stripShown}
-  inert={stage.posed}
+  inert={stage.posed || desk.moving}
   onfocusin={onLift}
   ontouchstart={(e) => e.stopPropagation()}
   ontouchmove={(e) => e.stopPropagation()}
@@ -133,7 +138,7 @@
   <div
     class="strip"
     class:shown={stripShown}
-    inert={stage.posed && !stage.dragging}
+    inert={(stage.posed && !stage.dragging) || desk.moving}
     onfocusin={onLift}
     use:stage.strip
     bind:clientHeight={stripHeight}
@@ -172,6 +177,11 @@
         <Icon name={action.icon} size={22} />
       </button>
     {/if}
+    {#if desk.enabled && desk.row.length > 1}
+      <span class="dots" aria-hidden="true">
+        {#each desk.row as entry, i (entry.key)}<i class:at={i === desk.index}></i>{/each}
+      </span>
+    {/if}
   </div>
 {/if}
 
@@ -181,12 +191,12 @@
     class="card"
     class:still={stage.dragging}
     class:flying={stage.flying}
-    aria-label="Keep reading"
-    inert={stage.level === 0}
+    aria-label={desk.picking ? 'Back to this piece' : 'Keep reading'}
+    inert={stage.level === 0 || desk.moving}
     style:--stage-top={STAGE_TOP}
     style:transform={stage.transform}
     use:stage.card
-    onclick={() => stage.settle(0)}
+    onclick={() => (desk.picking ? desk.closePicker() : stage.settle(0))}
   >
     <!-- Drawn at the page's own size, so they shrink with it. -->
     <span class="marks" style:opacity={stage.p} aria-hidden="true">
@@ -221,6 +231,7 @@
       inset 0.34s var(--ease),
       border-radius 0.34s var(--ease),
       box-shadow 0.34s var(--ease),
+      transform 0.4s var(--ease),
       visibility 0.34s;
   }
 
@@ -341,6 +352,29 @@
   .strip-btn > span {
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
+  }
+
+  .dots {
+    position: absolute;
+    right: 0;
+    bottom: max(4px, env(safe-area-inset-bottom, 0px) - 6px);
+    left: 0;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--ground-dim);
+    opacity: 0.4;
+  }
+
+  .dots .at {
+    opacity: 1;
   }
 
   .card {

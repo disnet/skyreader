@@ -62,11 +62,14 @@
   import LinkContextMenu from '$lib/components/feed/LinkContextMenu.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import StyleMenu from '$lib/components/feed/StyleMenu.svelte';
+  import DeskCards from '$lib/components/feed/DeskCards.svelte';
   import ReaderLift, { type LiftAction } from '$lib/components/feed/ReaderLift.svelte';
   import ReaderGround, {
     type GroundAction,
     type GroundRow,
   } from '$lib/components/feed/ReaderGround.svelte';
+  import type { DeskEntry } from '$lib/utils/desk';
+  import { useReaderDesk } from '$lib/hooks/useReaderDesk.svelte';
   import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
   import { closeFootnotePreview } from '$lib/utils/footnotePreview';
   import { passageText } from '$lib/utils/textSelector';
@@ -761,11 +764,16 @@
     deskPanelOpen = false;
     deskSheetOpen = false;
     if (key === itemKey) return;
+    swapPiece(key, false);
+  }
+  /** Open another piece over this one, or in its place. */
+  function swapPiece(key: string, over: boolean) {
     // A place still waiting out its debounce belongs to this piece: write it now,
     // before the swap makes it look stale and drops it.
     flushPagedSave();
     paragraphTracking.flushPendingSave();
-    switchKeyInReader(key);
+    if (over) openKeyInReader(key);
+    else switchKeyInReader(key);
   }
 
   function switchToPrevious(): boolean {
@@ -1445,6 +1453,7 @@
       // the reader is coming back to it).
       untrack(() => {
         pagedRestoringKey = null;
+        pagedRestoredForKey = null;
         pagedRevealedForKey = null;
         pagedController?.goToPage(0);
       });
@@ -1679,6 +1688,14 @@
     } else if (noMod && fold.key(e)) {
       e.preventDefault();
       e.stopPropagation();
+    } else if (desk.moving) {
+      // On the way to another piece: neither is there to act on.
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (e.key === 'Escape' && desk.picking) {
+      e.preventDefault();
+      e.stopPropagation();
+      desk.closePicker();
     } else if (e.key === 'Escape' && (tocOpen || tocSheetOpen)) {
       // Close the contents, not the reader.
       e.preventDefault();
@@ -2276,7 +2293,40 @@
       linkInterception.closeMenu();
       measureMarks();
     },
-    onArchive: () => (onArchive && !isArchived ? archiveWithUndo : undefined),
+    onArchive: () => (onArchive && !isArchived ? archiveFromStage : undefined),
+    along: () => desk.along,
+  });
+
+  // The other pieces on the Desk, on either side of it.
+  const desk = useReaderDesk({
+    stage,
+    enabled: () => mobileStore.isMobile && canDesk && !fold.view,
+    current: () => deskCurrent,
+    go: swapPiece,
+    stay: () => switchKeyInReader(itemKey),
+    ready: () =>
+      !savedBodyPending &&
+      (showOriginalPdf || (paged ? pagedRestoredForKey === itemKey : restoredForKey === itemKey)),
+    onScreen: () => {
+      if (!overlayEl || showOriginalPdf) return undefined;
+      const view = overlayEl.getBoundingClientRect();
+      const onPage = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right
+        );
+      };
+      const shown = detectReaderParagraphs().filter(onPage);
+      if (!shown.length) return undefined;
+      const scale = view.height / overlayEl.offsetHeight || 1;
+      return {
+        text: shown.map((p) => p.textContent?.trim() ?? ''),
+        top:
+          articleHeaderEl && onPage(articleHeaderEl)
+            ? undefined
+            : (shown[0].getBoundingClientRect().top - view.top) / scale,
+      };
+    },
   });
 
   // --- The page folded down to its highlights or its contents, where it scrolls.
@@ -2355,16 +2405,19 @@
 
   // Leaving (Back, another piece) while the page is still flying off: the
   // reader chose to archive it, and the host is no longer there to.
-  let archiving: FeedDisplayItem | null = null;
+  let archiving: { item: FeedDisplayItem; place: DeskPlace } | null = null;
   $effect(() => {
-    if (stage.archiving) untrack(() => (archiving ??= readerItem));
+    if (stage.archiving) {
+      untrack(() => (archiving ??= { item: readerItem, place: deskPlace(itemKey) }));
+    }
   });
   function finishArchive() {
-    const item = archiving;
+    if (!archiving) return;
+    const { item, place } = archiving;
     archiving = null;
-    if (!item) return;
     void setSavedRowArchived(item, true);
-    offerUndo(item, false);
+    offerUndo(item, false, place);
+    deskStore.remove(item.key);
   }
   onDestroy(finishArchive);
 
@@ -2373,7 +2426,7 @@
     void itemKey;
     untrack(() => {
       finishArchive();
-      void stage.close();
+      if (!desk.moving) void stage.close();
       controlsVisible = true;
     });
   });
@@ -2439,14 +2492,32 @@
   function archiveWithUndo() {
     const item = readerItem;
     const was = isSavedRowArchived(item);
+    const place = deskPlace(itemKey);
     archiving = null;
     onArchive?.();
-    offerUndo(item, was);
+    offerUndo(item, was, place);
   }
-  function offerUndo(item: FeedDisplayItem, was: boolean) {
+  /** From the stepped back page, the next piece on the Desk takes its place. */
+  async function archiveFromStage() {
+    const { next } = desk;
+    if (next && (await desk.step(next))) return;
+    // Null once it's done: they left for another piece, or closed the reader, on the way.
+    if (!next || archiving) archiveWithUndo();
+  }
+  type DeskPlace = { entry: DeskEntry; at: number } | null;
+  function deskPlace(key: string): DeskPlace {
+    const at = deskStore.entries.findIndex((e) => e.key === key);
+    return at < 0 ? null : { entry: deskStore.entries[at], at };
+  }
+  function offerUndo(item: FeedDisplayItem, was: boolean, place: DeskPlace) {
     toastStore.update(toastStore.add(''), 'success', was ? 'Moved to your inbox' : 'Archived', {
       label: 'Undo',
-      run: () => void setSavedRowArchived(item, was),
+      run: () => {
+        void setSavedRowArchived(item, was);
+        if (place && !was && !deskStore.has(place.entry.key)) {
+          deskStore.place(place.entry, place.at);
+        }
+      },
     });
   }
 
@@ -2758,6 +2829,7 @@
     {shareRows}
     {publicRows}
     look={{ mode: viewMode, onmode: setViewMode, swipe: !showOriginalPdf, change: keepPlace }}
+    {desk}
   />
 {/if}
 
@@ -2770,7 +2842,8 @@
   class:flying={stage.flying}
   style={collection ? `${magazineVars};background:var(--mag-bg);color:var(--mag-fg)` : ''}
   style:--stage-top={stage.posed ? STAGE_TOP : undefined}
-  style:transform={stage.transform}
+  class:arriving={desk.loading}
+  style:transform={desk.loading ? undefined : stage.transform}
   style:border-radius={stage.radius}
   inert={stage.level > 0}
   bind:this={overlayEl}
@@ -3099,6 +3172,8 @@
           anchorRect={linkInterception.menuState.anchorRect}
           connectFrom={sembleSource()}
           savedFrom={sembleSource()}
+          onOpenBeside={desk.enabled && !page.state.searchOpen ? desk.openLink : undefined}
+          onAddToDesk={desk.fly}
           onClose={linkInterception.closeMenu}
         />
       {/key}
@@ -3405,7 +3480,9 @@
     eased={paged}
     {ticks}
     {here}
+    {desk}
   />
+  <DeskCards {stage} {desk} />
 {/if}
 
 <!-- On the original PDF's pages there's no margin or gloss to write a note in,
@@ -3495,6 +3572,13 @@
     transition: transform 0.31s ease-in;
   }
 
+  /* Another piece on the Desk, under its own card until it's at its place: in
+     full size, so that finding the place measures it as it's read. */
+  .reader-overlay.arriving {
+    opacity: 0;
+  }
+
+  .reader-overlay.arriving.posed,
   .reader-overlay.posed.still {
     transition: none;
   }
