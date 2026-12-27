@@ -14,7 +14,11 @@ extension LibraryModel {
     guard let url = URL(string: save.url), ["http", "https"].contains(url.scheme?.lowercased()),
       let host = url.host?.lowercased()
     else { return nil }
-    return await art("icon:" + host) { [store] in
+    return await icon(ofHost: host)
+  }
+
+  func icon(ofHost host: String) async -> Picture? {
+    await art("icon:" + host) { [store] in
       let kept = await Task.detached { try? store.picture(host, in: LibraryStore.icons) }.value
       if let kept { return kept }
       var icon = URLComponents(string: "https://www.google.com/s2/favicons")!
@@ -97,7 +101,7 @@ extension LibraryModel {
   }
 
   /// Fetches each once, however many rows ask, and not again if it can't be had.
-  private func art(
+  func art(
     _ key: String, _ fetch: @escaping () async throws -> Picture?
   ) async -> Picture? {
     if missingArt.contains(key) { return nil }
@@ -129,12 +133,14 @@ extension Save {
 
 extension Picture {
   /// Enough for a list, in place of what may be many megabytes.
-  var small: Picture? {
+  var small: Picture? { small(480) }
+
+  func small(_ pixels: Int) -> Picture? {
     #if canImport(ImageIO)
       let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
-        kCGImageSourceThumbnailMaxPixelSize: 480,
+        kCGImageSourceThumbnailMaxPixelSize: pixels,
       ]
       let made = NSMutableData()
       guard let source = CGImageSourceCreateWithData(data as CFData, nil),

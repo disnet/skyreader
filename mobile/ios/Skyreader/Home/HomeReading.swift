@@ -14,12 +14,16 @@ final class HomeReading {
     case lane(String, String)
     /// The highlight's card, and the words on it.
     case highlight, words
+    /// On the Feeds page, by its site and itself.
+    case post(String, String)
   }
 
   struct Piece: Identifiable {
     let id = UUID()
     let rkey: String
     let spot: Spot
+    /// If it's from the Feeds page. Then `rkey` isn't one.
+    var post: OpenedPost?
     var look: Look?
     var cover: PagePicture?
   }
@@ -72,13 +76,21 @@ final class HomeReading {
   // MARK: Opening
 
   func open(_ rkey: String, at spot: Spot) {
-    guard piece == nil else { return }
-    aimed = spot
+    open(Piece(rkey: rkey, spot: spot, cover: pictures.kept[rkey]?.picture))
+  }
+
+  func open(_ post: OpenedPost) {
+    open(Piece(rkey: post.post.id, spot: post.spot, post: post))
+  }
+
+  private func open(_ piece: Piece) {
+    guard self.piece == nil else { return }
+    aimed = piece.spot
     locate()
     amount = isStill ? 1 : 0
     opacity = isStill ? 0 : 1
-    current = rkey
-    piece = Piece(rkey: rkey, spot: spot, cover: pictures.kept[rkey]?.picture)
+    current = piece.rkey
+    self.piece = piece
     move(for: 0.46) {
       withAnimation(.spring(duration: 0.46, bounce: 0)) { self.amount = 1 }
       withAnimation(.easeOut(duration: 0.2)) { self.opacity = 1 }
@@ -237,6 +249,11 @@ final class HomeReading {
   /// page on the Desk.
   private func aim() {
     guard let piece else { return }
+    // Another of the site's by now, maybe. One with no place there goes off the bottom.
+    if case .post(let site, _) = piece.spot {
+      aimed = .post(site, current)
+      return
+    }
     if case .desk = piece.spot {
     } else if current == piece.rkey, visible(piece.spot) != nil {
       aimed = piece.spot
@@ -308,7 +325,13 @@ struct OpenedPage: View {
           // For its bar, and the way back in that.
           Growing(
             home: home, screen: screen.size,
-            page: NavigationStack { ReaderScreen(piece, library: model, home: home) }
+            page: NavigationStack {
+              if let post = piece.post {
+                PostScreen(post, home: home)
+              } else {
+                ReaderScreen(piece, library: model, home: home)
+              }
+            }
           )
           .accessibilityAddTraits(.isModal)
           .id(piece.id)

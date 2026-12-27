@@ -27,6 +27,8 @@ public struct Save: Codable, Hashable, Identifiable, Sendable {
   public var wordCount: Int?
   public var publishedAt: String?
   public var savedAt: String
+  /// The post it's of, if it was saved from a site the reader follows (`SitePost.id`).
+  public var itemGuid: String?
   /// Changes when the text or the details do.
   public var updatedAt: String?
 

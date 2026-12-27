@@ -18,6 +18,8 @@ struct LinkMenu: View {
   let library: LibraryModel
   /// The save it's in.
   let source: Save?
+  /// Or the post, which isn't on the Desk either.
+  var post: SitePost?
   /// To be done once the menu has gone.
   let then: (@escaping () -> Void) -> Void
   let openPage: (URL) -> Void
@@ -52,7 +54,13 @@ struct LinkMenu: View {
       case .saved: row("Saving to your Queue", "checkmark") {}
       case .failed: row("Couldn’t save it", "exclamationmark.triangle") {}
       default:
-        if let save, save.rkey != source?.rkey {
+        if let post {
+          if save == nil {
+            row("Save to Skyreader", "bookmark") {
+              finish(library.save(link.address, called: link.text, from: post) ? .saved : .failed)
+            }
+          }
+        } else if let save, save.rkey != source?.rkey {
           row("Open in Skyreader", "book") { read(save) }
           if !library.desk.pieces.contains(save.rkey) {
             row("Add to Desk", "rectangle.stack.badge.plus") { sendToDesk(save) }

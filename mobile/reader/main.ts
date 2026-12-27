@@ -190,11 +190,14 @@ function applySettings(next: ReaderSettings, newTop = 0) {
   }
 }
 
-// A font of our own takes a moment to be read, and then moves every line.
+// A font of our own takes a moment to be read, and then moves every line. The browser
+// would scroll to make up for that itself, which looks like the reader moving.
+document.fonts.addEventListener('loading', () => (root.style.overflowAnchor = 'none'));
 document.fonts.addEventListener('loadingdone', () => {
   if (paged()) pages.pager.recalc();
   // Unless a finger is scrolling it. Going to the place is a scroll too, but not that.
   else if (!scrollTimer || Math.abs(scrollY - putAt) < 1) goToPlace();
+  root.style.overflowAnchor = '';
   if (areMarksShown) sendMarks();
 });
 

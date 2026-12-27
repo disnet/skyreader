@@ -31,7 +31,7 @@ public final class LibraryStore: @unchecked Sendable {
   }
 
   /// Raised when a kept save no longer holds all it should: the library is then fetched anew.
-  private static let version = 1
+  private static let version = 2
 
   private var database: OpaquePointer?
   private let lock = NSLock()
@@ -74,6 +74,7 @@ public final class LibraryStore: @unchecked Sendable {
         type TEXT NOT NULL, size INTEGER NOT NULL, UNIQUE (rkey, address));
       CREATE TABLE IF NOT EXISTS pictured (rkey TEXT PRIMARY KEY, version TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS desk (one INTEGER PRIMARY KEY CHECK (one = 1), json BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, json BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS sync (one INTEGER PRIMARY KEY CHECK (one = 1), cursor TEXT, whole INTEGER);
       """)
     // From a backup, which has the database alone.
@@ -188,6 +189,24 @@ public final class LibraryStore: @unchecked Sendable {
     let json = try JSONEncoder().encode(desk)
     try lock.withLock {
       try run("INSERT OR REPLACE INTO desk (one, json) VALUES (1, ?)", .blob(json))
+    }
+  }
+
+  // MARK: Feeds
+
+  /// Something of the Feeds page's (`FeedsModel`), by its name.
+  func kept<Value: Decodable>(_ name: String, as type: Value.Type) throws -> Value? {
+    try lock.withLock {
+      var value: Value?
+      try query("SELECT json FROM kept WHERE name = ?", [.text(name)]) { value = try decode($0, 0) }
+      return value
+    }
+  }
+
+  func keep(_ value: some Encodable, as name: String) throws {
+    let json = try JSONEncoder().encode(value)
+    try lock.withLock {
+      try run("INSERT OR REPLACE INTO kept (name, json) VALUES (?, ?)", .text(name), .blob(json))
     }
   }
 

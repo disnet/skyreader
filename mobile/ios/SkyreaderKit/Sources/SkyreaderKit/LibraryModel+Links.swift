@@ -12,13 +12,24 @@ extension LibraryModel {
   /// Saves the page a link in `source` goes to, now or when there's a connection. False if
   /// the phone couldn't keep it until then.
   public func save(_ address: String, called text: String, from source: Save) -> Bool {
+    save(address, called: text, from: (source.url, source.displayTitle))
+  }
+
+  /// From a text that isn't saved itself.
+  public func save(_ address: String, called text: String, from post: SitePost) -> Bool {
+    save(address, called: text, from: (post.url ?? "", post.title))
+  }
+
+  private func save(
+    _ address: String, called text: String, from source: (url: String, title: String)
+  ) -> Bool {
     guard let shared, var page = SharedPage(address, did: shared.did) else { return false }
     if !isWaiting(address) {
       // For a page that can't be read. As the web app has it: not "here", nor an address.
       if text.count >= 12, !text.contains(/^(https?:\/\/|www\.)/.ignoresCase()) {
         page.article.title = text
       }
-      if !source.url.isEmpty { page.from = .init(url: source.url, title: source.displayTitle) }
+      if !source.url.isEmpty { page.from = .init(url: source.url, title: source.title) }
       do { try shared.outbox.add(page) } catch { return false }
     }
     Task { await sync() }

@@ -16,7 +16,7 @@ struct Look {
 }
 
 /// One save open in the reader page: sends it commands, and hands what it reports to the
-/// library.
+/// library. Or a post from the Feeds page, of which nothing is kept but that it was opened.
 @MainActor @Observable
 final class ReaderController: NSObject {
   enum Text { case loading, ready, none, unreachable }
@@ -83,6 +83,9 @@ final class ReaderController: NSObject {
   private(set) var landedAt: Double?
   /// Only here to have its picture taken.
   private let isSitting: Bool
+  let post: OpenedPost?
+  /// Something was highlighted that can't be until it's saved.
+  var isAskingToSave = false
 
   /// The page folded down to its highlights or its headings.
   @ObservationIgnored private(set) lazy var folded = FoldedText { [weak self] in self?.send($0) }
@@ -119,13 +122,25 @@ final class ReaderController: NSObject {
     self.cover = cover
     self.look = look
     self.isSitting = isSitting
+    post = nil
     isCovered = cover != nil
     settings = .saved
     // Until the page says, and for good when there's no text.
     progress = library.library.saves[rkey]?.fractionRead ?? 0
   }
 
-  var save: Save? { library.library.saves[rkey] }
+  init(_ post: OpenedPost) {
+    // Its pictures go with the next sync, as those of a save that's gone do.
+    rkey = "post"
+    library = post.feeds.library
+    self.post = post
+    cover = nil
+    isSitting = false
+    isCovered = false
+    settings = .saved
+  }
+
+  var save: Save? { post == nil ? library.library.saves[rkey] : nil }
 
   /// Reading them takes a while, when there are many.
   var highlightCount: Int { save?.highlights.count ?? 0 }
@@ -142,7 +157,20 @@ final class ReaderController: NSObject {
 
   /// Again after `unreachable`, too.
   func load() async {
-    guard text != .ready, let save else { return }
+    guard text != .ready else { return }
+    if let post {
+      text = .loading
+      switch await post.feeds.text(of: post.post, in: post.site) {
+      case .html(let html):
+        self.html = html
+        text = .ready
+        open()
+      case .none: text = .none
+      case .unreachable: text = .unreachable
+      }
+      return
+    }
+    guard let save else { return }
     text = .loading
     switch await library.text(of: save) {
     case .html(let html):
@@ -181,18 +209,25 @@ final class ReaderController: NSObject {
   func redraw() { open() }
 
   private func open() {
-    guard isPageReady, text == .ready, let save, let top else { return }
+    guard isPageReady, text == .ready, let top else { return }
     openedAt = nil
     lookedFrom = nil
     letGo()
     drawn = highlightIDs
-    send(
-      .open(
-        ReaderArticle(
-          html: html, url: save.kind == .book ? "" : save.url,
-          pictures: "\(PictureHandler.scheme)://save/\(rkey)", title: save.displayTitle,
-          byline: save.byline, highlights: highlights, place: place),
-        settings: settings, top: top))
+    let pictures = "\(PictureHandler.scheme)://save/\(rkey)"
+    let article: ReaderArticle
+    if let post {
+      article = ReaderArticle(
+        html: html, url: post.post.url ?? "", pictures: pictures, title: post.post.title,
+        byline: post.byline, highlights: [], place: place)
+    } else if let save {
+      article = ReaderArticle(
+        html: html, url: save.kind == .book ? "" : save.url, pictures: pictures,
+        title: save.displayTitle, byline: save.byline, highlights: highlights, place: place)
+    } else {
+      return
+    }
+    send(.open(article, settings: settings, top: top))
   }
 
   /// The page has nothing tapped or being chosen any more.
@@ -475,6 +510,10 @@ final class ReaderController: NSObject {
       self.pages = pages
       moved(to: place)
     case .selecting(let active): isSelecting = active
+    case .highlightSaved(let highlight) where post != nil:
+      send(.removeHighlight(id: highlight.id))
+      letGo()
+      isAskingToSave = true
     case .highlightSaved(let highlight):
       keep(highlight)
       drawn.insert(highlight.id)
@@ -535,6 +574,7 @@ final class ReaderController: NSObject {
   private func moved(to place: Place) {
     if isSitting { return }
     self.place = place
+    if post != nil { return }
     if look != nil {
       guard hasReadOn(to: place) else {
         openedAt = place

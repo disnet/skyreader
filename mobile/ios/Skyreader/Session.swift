@@ -26,7 +26,8 @@ final class Session {
       switch self {
       case .refused("signin_restricted"): "This Skyreader server is limited to test accounts."
       case .refused("user_cap_reached"): "Skyreader is full for now. Please try again later."
-      case .refused("account_deleting"): "Your Skyreader account is still being deleted. Try again in a few minutes."
+      case .refused("account_deleting"):
+        "Your Skyreader account is still being deleted. Try again in a few minutes."
       case .refused("expired"): "That took too long. Please sign in again."
       case .refused: "Signing in didn’t work. Please try again."
       }
@@ -141,6 +142,9 @@ final class Session {
     guard case .signedIn(let reader) = state else { return true }
     if !losingChanges {
       await reader.library.sync()
+      let feeds = FeedsModel(library: reader.library)
+      await feeds.load()
+      await feeds.send()
       // If the session turned out to be over, the sign-in page is showing, and says so.
       // Something it was told of just now, which the library's screen is showing.
       if reader.library.refusal != nil { return true }
