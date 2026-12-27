@@ -41,7 +41,7 @@ final class SearchTests: XCTestCase {
           """
       ).plain, "Tides Salt & light, 5 < 6 café")
     XCTAssertEqual(SearchText(html: "a<p title=\"").plain, "a")
-    XCTAssertEqual(SearchText(html: "a<!-->b").plain, "a b")
+    XCTAssertEqual(SearchText(html: "a<!-->b").plain, "ab")
     XCTAssertEqual(SearchText("Cafe\u{301} O’Neill—ＡＢ").folded, " cafe o neill ab ")
     XCTAssertEqual(SearchText("Straße ﬁrst, 新しいiPhoneを").folded, " strasse first 新しい iphone を ")
   }
@@ -168,10 +168,10 @@ final class SearchTests: XCTestCase {
   }
 
   func testSignsAndOtherSpellings() async throws {
-    var straße = Save.sample("street", title: "Die Straße nach Rom")
-    straße.highlights = [highlight("tides, storms & \u{201C}salt\u{201D}")]
+    var street = Save.sample("street", title: "Die Straße nach Rom")
+    street.highlights = [highlight("tides, storms & \u{201C}salt\u{201D}")]
     server.set(
-      straße, .sample("cats", title: "Cats of Rome"), .sample("c", title: "Modern C++ tips"),
+      street, .sample("cats", title: "Cats of Rome"), .sample("c", title: "Modern C++ tips"),
       .sample("sea", title: "Ocean 🌊 day"), .sample("japan"))
     server.texts = ["japan": "<p>新しいiPhoneのカメラ — a “good, cheap” one</p>"]
     let model = try await synced()

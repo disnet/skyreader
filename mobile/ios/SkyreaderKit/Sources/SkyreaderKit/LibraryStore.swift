@@ -325,7 +325,7 @@ public final class LibraryStore: @unchecked Sendable {
   {
     let from = max(1, place - 300)
     var part = ""
-    var isWhole = false
+    var isEnd = false
     try lock.withLock {
       try query(
         """
@@ -334,10 +334,11 @@ public final class LibraryStore: @unchecked Sendable {
         """, [.text(rkey)]
       ) { row in
         part = text(row, 0)
-        isWhole = from == 1 && part.unicodeScalars.count == Int(sqlite3_column_int64(row, 1))
+        isEnd = from - 1 + part.unicodeScalars.count >= Int(sqlite3_column_int64(row, 1))
       }
     }
-    if let found = SearchPassage(SearchText(plain: part), search, source: .text, isPart: !isWhole) {
+    let cut = (start: from > 1, end: !isEnd)
+    if let found = SearchPassage(SearchText(plain: part), search, source: .text, cut: cut) {
       return found
     }
     try lock.withLock {
