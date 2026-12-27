@@ -47,7 +47,7 @@
         let lastSeen = Self.hoursAgo(12)
         answer = Data(#"{"feedsVisit": {"marker": null, "lastSeen": \#(lastSeen)}}"#.utf8)
       case ("/api/labels", _), ("/api/sites/3kfeedaaaaaa", _), ("/api/sites/3kfeedbbbbbb", _),
-        ("/api/sites/3kfeeddddddd", _):
+        ("/api/sites/3kfeeddddddd", _), ("/api/account/delete", _):
         answer = Data("{}".utf8)
       default: throw URLError(.notConnectedToInternet)
       }

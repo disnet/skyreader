@@ -110,6 +110,19 @@ Room and rules are the account's (`PATCH /api/sites/:rkey`); hiding one post is 
 **Only this page honors them**: List, Expand and channels show everything. A post opens from the
 stores when they have it, else as a stub whose text the reader fetches (`sitesStore.itemFor`).
 
+### The new desktop design
+
+Behind a switch in Settings › Reading (`preferences.newDesign`, device-local), offered everywhere
+but production (`utils/newDesign.ts`). Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
+is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
+across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), shown on Feeds and
+channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs. `placeFor(url)` says which place a page belongs to. Home has no card: it lies on the
+ground (`.on-ground` on the shell, `.lies-on-ground` in `app.css` re-pointing the surface tokens),
+under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its saved
+place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Every desktop
+change has to work with the switch on and off until the old shell goes. See
+[the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
+
 ### Home's first paint
 
 A cold start paints Home's lanes as they were last time, not skeletons. `HomePage` writes what it
@@ -509,6 +522,14 @@ row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar
   under a finger can end the scroll on iOS, so the lift is only drawn: a ring whose shadow paints
   the ground. The page is transformed only once it leaves for the ground (`stage.posed`), and the
   transform comes off when it's back, because a transformed overlay also carries its fixed children.
+- **A piece opens on the plain page**, not lifted; moving along the Desk keeps the lift as it was.
+  In e2e, `liftPage` (`e2e/phone-reader.ts`) brings the controls.
+- **`.screen-edge` tells iOS Safari what's at the bottom edge.** Safari paints behind its address bar
+  in the colour of the fixed element there, looking past `pointer-events`, and keeps its last colour
+  for one that fills the screen. Keep that element on top of anything the reader puts there.
+- **A Desk card and its page must match when the card lifts off.** The card is drawn from what was on
+  screen when the piece was left (`Leaf`), so the page goes to that exact scroll (`matchCard`), and
+  takes the card's place with no transition.
 - **Measure the text only on the page.** Rects are scaled while it's posed, so anything that goes
   somewhere in the text awaits `stage.close()` first.
 - A tap on the text toggles the lift after the double-tap delay (a double tap highlights). Taps on

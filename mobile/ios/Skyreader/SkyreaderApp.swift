@@ -23,6 +23,7 @@ struct SkyreaderApp: App {
       switch scenePhase {
       case .active:
         Task {
+          await session.settleDeletion()
           await reader.library.sync()
           await reader.library.fetchForOffline()
         }

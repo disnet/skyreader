@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { liftPage } from './phone-reader';
 import { seedSavedArticle, type TestUser } from './seed';
 import { addToHome } from './home';
 
@@ -80,6 +81,7 @@ async function takeClicks(page: Page): Promise<RecordedClick[]> {
 
 /** On a phone: step the page back, change its appearance, and return to it. */
 async function inAppearance(page: Page, change: (look: Locator) => Promise<void>) {
+  if (!(await page.locator('.reader-overlay.paged').count())) await liftPage(page);
   await page.getByRole('button', { name: /Actions for this piece/ }).click({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Appearance' }).click();
   await change(page.getByRole('group', { name: 'Appearance' }));
