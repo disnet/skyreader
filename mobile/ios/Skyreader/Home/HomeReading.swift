@@ -290,7 +290,10 @@ final class HomeReading {
     guard frame.maxY > layout.top, frame.minY < layout.height - 90 else { return nil }
     // One at the end of a lane is often half off the screen. On the Desk that's the next one.
     var reach: Double = 0
-    if case .lane = spot { reach = frame.width / 2 }
+    switch spot {
+    case .lane, .listed(_, .pins): reach = frame.width / 2
+    default: break
+    }
     guard frame.midX + reach > 0, frame.midX - reach < layout.width else { return nil }
     return frame
   }

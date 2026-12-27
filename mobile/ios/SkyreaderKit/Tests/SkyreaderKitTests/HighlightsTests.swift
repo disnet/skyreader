@@ -88,6 +88,9 @@ final class HighlightsTests: XCTestCase {
     XCTAssertEqual(ids(library.highlighted(only: .published)), [["open"]])
     XCTAssertEqual(
       Set(ids(library.highlighted(only: .tag("TREES"))).joined()), ["tagged", "other"])
+    XCTAssertEqual(ids(library.highlighted(matching: "bark", only: .tag("trees"))), [["tagged"]])
+    XCTAssertTrue(HighlightFilter.tag("Trees").isSame(as: .tag("trees")))
+    XCTAssertFalse(HighlightFilter.tag("noted").isSame(as: .noted))
     XCTAssertEqual(library.highlighted().tags.map(\.count), [2, 1])
     XCTAssertEqual(library.highlighted().tags.last?.name, "Ants")
   }

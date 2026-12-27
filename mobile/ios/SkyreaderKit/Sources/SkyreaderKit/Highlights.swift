@@ -53,6 +53,12 @@ public enum HighlightFilter: Hashable, Sendable {
   case noted, published
   case tag(String)
 
+  /// A tag is the same one however it's cased.
+  public func isSame(as other: HighlightFilter) -> Bool {
+    if case (.tag(let a), .tag(let b)) = (self, other) { return a.lowercased() == b.lowercased() }
+    return self == other
+  }
+
   func has(_ highlight: KeptHighlight) -> Bool {
     switch self {
     case .noted: highlight.note != nil

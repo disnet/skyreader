@@ -1,8 +1,8 @@
 import SkyreaderKit
 import SwiftUI
 
-/// A few highlights the reader hasn't seen in a while, a card at a time. The same ones the web
-/// app's review would bring up.
+/// Up to five highlights the reader hasn't seen in a while, a card at a time, by the rules of the
+/// web app's review. How many that deals is set there, and the phone doesn't know it.
 struct LookBack: View {
   private enum Stop: Hashable {
     case card(HighlightID)
@@ -14,6 +14,8 @@ struct LookBack: View {
   /// Dealt once: seeing one doesn't bring another in its place.
   @State private var dealt: [HighlightID] = []
   @State private var stop: Stop?
+  /// Where it last came to rest. Under a finger, `stop` can still go back.
+  @State private var rested: Stop?
 
   private var stops: [Stop] {
     dealt.filter { model.library.highlight($0) != nil }.map(Stop.card) + [.end]
@@ -56,8 +58,13 @@ struct LookBack: View {
       guard dealt.isEmpty else { return }
       dealt = model.library.highlightsToLookBackOn()
       stop = dealt.first.map(Stop.card)
+      rested = stop
     }
-    .onChange(of: stop) { old, new in passed(from: old, to: new) }
+    .task(id: stop) {
+      try? await Task.sleep(for: .seconds(0.5))
+      if !Task.isCancelled { rest() }
+    }
+    .onDisappear(perform: rest)
   }
 
   @ViewBuilder private func face(_ stop: Stop) -> some View {
@@ -83,9 +90,11 @@ struct LookBack: View {
   }
 
   /// Those gone on from have been seen, on every device.
-  private func passed(from old: Stop?, to new: Stop?) {
+  private func rest() {
     let stops = stops
-    guard let old, let new, let first = stops.firstIndex(of: old),
+    let old = rested
+    rested = stop
+    guard let old, let new = stop, let first = stops.firstIndex(of: old),
       let last = stops.firstIndex(of: new), first < last
     else { return }
     for case .card(let id) in stops[first..<last] { model.revisited(id) }

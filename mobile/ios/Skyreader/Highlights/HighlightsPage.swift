@@ -5,12 +5,33 @@ import UIKit
 /// All the reader has highlighted, by what it's in. A passage opens the text around it.
 struct HighlightsPage: View {
   @Binding var opened: [Opened]
+  @State private var text = ""
+  /// What's typed, once the reader pauses: with thousands of them, a search takes a moment.
+  @State private var sought = ""
+
+  var body: some View {
+    HighlightList(opened: $opened, text: sought)
+      .navigationTitle("Highlights")
+      .navigationBarTitleDisplayMode(.large)
+      .searchable(
+        text: $text, placement: .navigationBarDrawer(displayMode: .always),
+        prompt: "Search highlights and notes"
+      )
+      .task(id: text) {
+        if !text.isEmpty { try? await Task.sleep(for: .seconds(0.15)) }
+        if !Task.isCancelled { sought = text }
+      }
+  }
+}
+
+private struct HighlightList: View {
+  @Binding var opened: [Opened]
+  let text: String
   @Environment(LibraryModel.self) private var model
   @Environment(HomeReading.self) private var home
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   @AppStorage("highlights-sort") private var sort = HighlightSort.newest
-  @State private var text = ""
   @State private var chosen: HighlightFilter?
   /// The saves with all of theirs shown.
   @State private var unfolded: Set<String> = []
@@ -28,7 +49,7 @@ struct HighlightsPage: View {
     let tags = all.tags
     let filters = filters(all, tags)
     // One with nothing left in it is gone from the row too.
-    let filter = chosen.flatMap { filters.contains($0) ? $0 : nil }
+    let filter = chosen.flatMap { chosen in filters.first { $0.isSame(as: chosen) } }
     let isSearching = !text.allSatisfy(\.isWhitespace)
     let isAll = filter == nil && !isSearching
     let found = isAll ? all : model.library.highlighted(matching: text, only: filter, sort: sort)
@@ -60,12 +81,6 @@ struct HighlightsPage: View {
         ContentUnavailableView.search(text: text)
       }
     }
-    .navigationTitle("Highlights")
-    .navigationBarTitleDisplayMode(.large)
-    .searchable(
-      text: $text, placement: .navigationBarDrawer(displayMode: .always),
-      prompt: "Search highlights and notes"
-    )
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) { sortMenu }
       ToolbarItemGroup(placement: .keyboard) {
@@ -75,7 +90,12 @@ struct HighlightsPage: View {
         }
       }
     }
-    .onChange(of: writing) { if writing == nil { noting = nil } }
+    .onChange(of: writing) { old, new in
+      // Unless it's another's turn already.
+      if new == nil, noting?.id == old { noting = nil }
+    }
+    // Or it would be back by itself, once something has it again.
+    .onChange(of: filter == nil) { if filter == nil { chosen = nil } }
     .sheet(item: $tagging) { HighlightTags(id: $0) }
     .confirmationDialog(
       "Remove this highlight?",
@@ -344,8 +364,12 @@ struct HighlightsPage: View {
       removing = highlight.id
       return
     }
-    let undo = model.remove(highlight.id)
-    prompts.done = Done("Highlight removed", undo: undo)
+    writing = nil
+    // What was being written goes with it first.
+    Task {
+      let undo = model.remove(highlight.id)
+      prompts.done = Done("Highlight removed", undo: undo)
+    }
   }
 }
 

@@ -179,8 +179,13 @@ struct HomePage: View {
 
   /// Their part of Home isn't there: it's switched off, or has none to show.
   private var hasOnlyThisWayToHighlights: Bool {
-    (!layout.shows(.highlight) || model.library.highlightToRevisit() == nil)
-      && model.library.saves.values.contains { !$0.highlights.isEmpty }
+    let saves = model.library.saves.values
+    if layout.shows(.highlight),
+      saves.contains(where: { $0.highlights.contains(where: \.canBeRevisited) })
+    {
+      return false
+    }
+    return saves.contains { !$0.highlights.isEmpty }
   }
 
   private func shuffle(besides others: Set<String>) {
