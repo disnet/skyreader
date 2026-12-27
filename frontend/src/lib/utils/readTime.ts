@@ -1,3 +1,8 @@
+/** What's left of a read, as "5 min left", from its whole length and how far in it is. */
+export function formatTimeLeft(minutes: number, fraction: number): string {
+  return `${formatReadTime(minutes * (1 - fraction))} left`;
+}
+
 /**
  * Format an estimated reading time for display: "8 min", "1 hr 20 min",
  * "14 hr". A book-length EPUB at "843 min" reads as noise, so past an hour the

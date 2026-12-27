@@ -34,6 +34,7 @@ import { appManager } from '$lib/stores/app.svelte';
 import { articlesStore } from '$lib/stores/articles.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { searchChannelsStore } from '$lib/stores/searchChannels.svelte';
+import { sitesStore } from '$lib/stores/sites.svelte';
 import { socialStore } from '$lib/stores/social.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
@@ -189,6 +190,7 @@ export function useReaderStack(
         documents: socialStore.documents,
       }) ??
       feedViewStore.searchRowFor(key) ??
+      sitesStore.itemFor(key) ??
       null
     );
   }

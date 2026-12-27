@@ -7,6 +7,8 @@
   import Icon from '$lib/components/Icon.svelte';
   import type { IconName } from '$lib/components/Icon.svelte';
   import HomeLaneCard from './HomeLaneCard.svelte';
+  import LaneSortMenu from './LaneSortMenu.svelte';
+  import type { LaneSort } from '$lib/utils/laneSort';
   import { preferences } from '$lib/stores/preferences.svelte';
   import type { LaneCardVM } from './homeLane';
 
@@ -19,6 +21,8 @@
     icon: IconName;
     items: LaneCardVM[];
     action?: Action;
+    /** The orders this lane can be put in, for one that can. */
+    sort?: { options: readonly LaneSort[]; value: LaneSort; onChange: (sort: LaneSort) => void };
     loading?: boolean;
     onOpen: (vm: LaneCardVM) => void;
     onHover?: (vm: LaneCardVM) => void;
@@ -35,6 +39,7 @@
     icon,
     items,
     action,
+    sort,
     loading = false,
     onOpen,
     onHover,
@@ -93,6 +98,7 @@
       <span class="lane-icon"><Icon name={icon} size={16} /></span>
       {title}
     </h2>
+    {#if sort}<LaneSortMenu lane={title} {...sort} />{/if}
     {#if action}
       {#if action.kind === 'link'}
         <a class="lane-action" href={action.href}>
@@ -143,6 +149,7 @@
               metaLabel={vm.metaLabel}
               progress={vm.progress}
               read={vm.read ?? false}
+              opening={vm.opening}
               onOpen={() => onOpen(vm)}
               onHover={() => onHover?.(vm)}
             />
@@ -214,7 +221,9 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    min-width: 0;
     margin: 0;
+    overflow-wrap: anywhere;
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);

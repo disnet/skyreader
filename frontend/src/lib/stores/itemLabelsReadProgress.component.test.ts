@@ -108,4 +108,19 @@ describe('read progress', () => {
     expect(written.sort()).toEqual(['item-a', 'item-b']);
     expect(itemLabelsStore.getReadProgress('item-a')?.paragraphIndex).toBe(7);
   });
+
+  it('is the newest across the keys for a list too, whatever their order', async () => {
+    const now = Date.now();
+    api.getAllLabels.mockResolvedValueOnce({
+      labels: [remote('alias-old', 1, now - 60_000), remote('alias-new', 30, now)],
+      nextSince: 'activity',
+    });
+    await itemLabelsStore.pullDelta();
+    for (const keys of [
+      ['alias-old', 'alias-new'],
+      ['alias-new', 'alias-old'],
+    ]) {
+      expect(itemLabelsStore.getReadActivity(keys)?.progress?.paragraphIndex).toBe(30);
+    }
+  });
 });

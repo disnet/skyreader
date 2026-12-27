@@ -29,10 +29,10 @@
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
-  import type { LaneCardVM } from '$lib/components/feed/homeLane';
+  import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savedCoverUrl } from '$lib/services/api';
   import { getFaviconUrl } from '$lib/utils/favicon';
-  import { formatReadTime } from '$lib/utils/readTime';
+  import { formatTimeLeft } from '$lib/utils/readTime';
   import { shelfStore, uploadsStay } from '$lib/stores/shelf.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
@@ -170,9 +170,10 @@
         image: savedCoverUrl(save),
         faviconUrl: isArticle && save.url ? getFaviconUrl(save.url) : '',
         metaLabel: totalMin
-          ? `${formatReadTime(Math.max(1, Math.round(totalMin * (1 - fraction))))} left`
+          ? formatTimeLeft(totalMin, fraction)
           : `${Math.round(fraction * 100)}% read`,
         progress: fraction,
+        opening: laneOpening(save.description, shelfTitle(save)),
       };
     })
   );

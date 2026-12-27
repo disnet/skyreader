@@ -22,8 +22,9 @@
 // Known gaps: a feed with no dates counts its items by when the crawler first saw
 // them, so one first crawled after the subscribe isn't skipped. Only the feed's
 // newest-100 window is skipped; "Show older" past it is as before. And opening a
-// skipped item doesn't send a new mark-read (it already reads as read), so it
-// reaches search only once it's highlighted, saved, or marked unread and read.
+// skipped item doesn't send a new mark-read (it already reads as read) except from
+// the web's Feeds by site, so it reaches search only once it's opened there,
+// highlighted, saved, or marked unread and read.
 //
 // A skipped item is a `read` row, so unread counts, the timeline and every device
 // agree through the ordinary read path; there is no second read-state authority.
