@@ -51,6 +51,8 @@
   import PdfViewer from '$lib/components/feed/PdfViewer.svelte';
   import ReaderToc from '$lib/components/feed/ReaderToc.svelte';
   import ReaderHighlights from '$lib/components/feed/ReaderHighlights.svelte';
+  import ReaderFold from '$lib/components/feed/ReaderFold.svelte';
+  import FoldTools from '$lib/components/feed/FoldTools.svelte';
   import { highlightQuote } from '$lib/utils/highlightSource';
   import { highlightsMarkdown } from '$lib/utils/highlightsMarkdown';
   import { buildReaderToc, currentTocIndex, type TocEntry } from '$lib/utils/readerToc';
@@ -66,6 +68,10 @@
     type GroundRow,
   } from '$lib/components/feed/ReaderGround.svelte';
   import { useReaderStage } from '$lib/hooks/useReaderStage.svelte';
+  import { closeFootnotePreview } from '$lib/utils/footnotePreview';
+  import { passageText } from '$lib/utils/textSelector';
+  import type { Highlight } from '$lib/types';
+  import { useReaderFold, type FoldView } from '$lib/hooks/useReaderFold.svelte';
   import { STAGE_TOP } from '$lib/utils/readerStage';
   import ReaderDiscussion from '$lib/components/feed/ReaderDiscussion.svelte';
   import SavedFromHere from '$lib/components/feed/SavedFromHere.svelte';
@@ -116,7 +122,7 @@
   import { magazineThemeVars } from '$lib/utils/magazineTheme';
   import { preferences, type ReaderViewMode } from '$lib/stores/preferences.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
-  import { tick, onMount, onDestroy, untrack } from 'svelte';
+  import { tick, flushSync, onMount, onDestroy, untrack } from 'svelte';
   import { holdFocus, offerToWorkspace, workspace } from '$lib/workspace/bridge.svelte';
   import { itemForReader } from '$lib/workspace/items';
   import ThenAndNow from './ThenAndNow.svelte';
@@ -197,21 +203,13 @@
   // Desktop: the header is on screen. On a phone: the page is lifted off the
   // ground, with its controls under it (ReaderLift).
   let controlsVisible = $state(true);
-  // Desktop header hides on scroll-down, but stays put while a header-anchored
-  // menu (Style/Tag/overflow ⋯) is open so its popover doesn't slide off-screen.
-  // Contents: a panel under the desktop header, a sheet on mobile.
+  // Contents and highlights fold the page itself (`fold`, below) where it
+  // scrolls. Where it doesn't (pages, an original PDF): a panel under the
+  // desktop header, a sheet on mobile.
   let tocOpen = $state(false);
   let tocSheetOpen = $state(false);
   let highlightsOpen = $state(false);
   let highlightsSheetOpen = $state(false);
-  let headerHidden = $derived(
-    !controlsVisible &&
-      !styleMenuOpen &&
-      !tagMenuOpen &&
-      !overflowMenuOpen &&
-      !tocOpen &&
-      !highlightsOpen
-  );
   let lastScrollY = $state(0);
   let suppressScrollHide = $state(false);
   let overlayEl: HTMLElement | undefined = $state();
@@ -257,7 +255,7 @@
   // reach ~100% at the end of the text. If the article fits on screen (or isn't
   // meaningfully scrollable), hide the bar rather than pinning it at 100%.
   function updateReadingProgress() {
-    if (!overlayEl || !readerBodyEl) return;
+    if (!overlayEl || !readerBodyEl || fold.view) return;
     const clientHeight = overlayEl.clientHeight;
     const scrollTop = overlayEl.scrollTop;
     // Body bottom in the overlay's scroll coordinate space. Rects are drawn
@@ -315,7 +313,8 @@
     if (!overlayEl) return;
     scheduleProgressUpdate();
 
-    if (suppressScrollHide) return;
+    // Folded, the controls stay: they're how to get back.
+    if (suppressScrollHide || fold.view) return;
     if (mobileStore.isMobile) return liftOnScroll(overlayEl);
     const currentY = overlayEl.scrollTop;
     const delta = currentY - lastScrollY;
@@ -1226,6 +1225,7 @@
       return;
     }
     if (!hasToc) return;
+    if (canFold) return void foldTo('contents');
     highlightsOpen = highlightsSheetOpen = false;
     deskPanelOpen = deskSheetOpen = false;
     tocCurrent = findTocCurrent();
@@ -1292,12 +1292,23 @@
     if (articleHighlights.length === 0) highlightsOpen = highlightsSheetOpen = false;
   });
 
+  /** Fold the page down to its highlights or contents; the same one again unfolds it. */
+  async function foldTo(view: FoldView) {
+    if (fold.view === view) return fold.unfold();
+    if (stage.posed) await stage.close();
+    if (!canFold) return;
+    deskPanelOpen = deskSheetOpen = false;
+    controlsVisible = true;
+    fold.fold(view);
+  }
+
   function toggleHighlights() {
     if (highlightsOpen || highlightsSheetOpen) {
       highlightsOpen = highlightsSheetOpen = false;
       return;
     }
     if (articleHighlights.length === 0) return;
+    if (canFold) return void foldTo('highlights');
     tocOpen = tocSheetOpen = false;
     deskPanelOpen = deskSheetOpen = false;
     if (mobileStore.isMobile) highlightsSheetOpen = true;
@@ -1621,12 +1632,12 @@
     // note box) so letters like t/e/s type normally rather than firing shortcuts.
     const target = e.target as HTMLElement | null;
     // A ticked row's checkbox in the Highlights panel still lets Escape and
-    // Shift+H put the panel away.
+    // Shift+H put the panel away, and one on the folded page every key.
     const panelCheckbox =
       target instanceof HTMLInputElement &&
       target.type === 'checkbox' &&
-      !!target.closest('.reader-highlights') &&
-      (e.key === 'Escape' || e.key === 'H');
+      (!!target.closest('.reader-fold') ||
+        (!!target.closest('.reader-highlights') && (e.key === 'Escape' || e.key === 'H')));
     if (
       target &&
       !panelCheckbox &&
@@ -1659,7 +1670,16 @@
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
-    if (e.key === 'Escape' && (tocOpen || tocSheetOpen)) {
+    if (e.key === 'Escape' && deskPanelOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      deskPanelOpen = false;
+    } else if (fold.view && (overflowMenuOpen || shareMenuOpen)) {
+      return;
+    } else if (noMod && fold.key(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (e.key === 'Escape' && (tocOpen || tocSheetOpen)) {
       // Close the contents, not the reader.
       e.preventDefault();
       e.stopPropagation();
@@ -1876,6 +1896,8 @@
     const place = resumePlace;
     if (!place || place.key !== itemKey) return;
     resumePlace = null;
+    // The page may be folded down: the place is in the text.
+    flushSync(() => fold.drop());
     if (paged && pagedController) {
       const paras = detectReaderParagraphs();
       const el = paras[Math.min(place.paragraphIndex, paras.length - 1)];
@@ -1926,6 +1948,7 @@
     progressKeys: () => progressKeys,
     // Scroll-driven — disabled in paged mode (paged position is tracked by page).
     enabled: () => !paged,
+    paused: () => Boolean(fold.view),
   });
 
   // Link interception for showing context menu on link clicks
@@ -1935,6 +1958,8 @@
     // Paged mode: a footnote jump turns to the target's page (scrolling would
     // slide the paged viewport sideways and desync every later page turn).
     pagedController: () => pagedController,
+    // From a crease of the folded page, the text comes back to jump in.
+    beforeJump: () => flushSync(() => fold.drop()),
     // The tour's Feedback link is the app's own board: go there, no menu.
     follow: (href) => {
       if (!isWelcome || href !== WELCOME_FEEDBACK_URL) return false;
@@ -2152,7 +2177,20 @@
     };
   });
 
+  // A place that arrived while the page was folded down, for when the text is back.
+  let restoreUnfolded: string | null = null;
+  $effect(() => {
+    if (fold.shown) return;
+    const key = restoreUnfolded;
+    restoreUnfolded = null;
+    if (key !== null && key === untrack(() => itemKey)) untrack(() => restoreScrollPosition(key));
+  });
+
   function restoreScrollPosition(key: string) {
+    if (untrack(() => fold.shown)) {
+      restoreUnfolded = key;
+      return;
+    }
     if (untrack(() => startsFresh(key))) {
       restoredForKey = key;
       return;
@@ -2217,7 +2255,7 @@
 
   const stage = useReaderStage({
     page: () => overlayEl,
-    enabled: () => mobileStore.isMobile,
+    enabled: () => mobileStore.isMobile && !fold.view,
     pullAnywhere: () => paged && preferences.pageTurnSwipe !== 'vertical',
     pullAtEnd: () => !paged,
     pinch: () => !showOriginalPdf,
@@ -2240,6 +2278,80 @@
     },
     onArchive: () => (onArchive && !isArchived ? archiveWithUndo : undefined),
   });
+
+  // --- The page folded down to its highlights or its contents, where it scrolls.
+
+  let foldAwayEl = $state<HTMLElement>();
+  let canFold = $derived(!paged && !showOriginalPdf && !collection);
+  const fold = useReaderFold({
+    page: () => overlayEl,
+    text: () => foldAwayEl,
+    highlights: () => foldedHighlights,
+    marksOf,
+    headings: () => textToc.map((e) => e.el),
+    blocks: detectReaderParagraphs,
+    // On a phone, Back floats over the page's top.
+    covered: () => (mobileStore.isMobile ? 40 : headerHeight),
+    onLeave: () => {
+      highlightsHook.closePopover();
+      highlightsHook.deselectHighlight();
+      highlightsHook.closeNote();
+      communityHighlightsHook.closePopover();
+      linkInterception.closeMenu();
+    },
+    onJump: (target) => {
+      closeFootnotePreview();
+      // They went somewhere else themselves: a place still to restore is stale.
+      if (target && restoreUnfolded !== null) {
+        restoredForKey = restoreUnfolded;
+        restoreUnfolded = null;
+      }
+      if (overlayEl) lastScrollY = overlayEl.scrollTop;
+      scheduleProgressUpdate();
+    },
+  });
+  // Found in the text, in reading order.
+  let foldedHighlights = $derived(
+    articleHighlights.filter((h) => anchoredHighlightIds.has(h.id)).map((h) => h.id)
+  );
+  /** The passage as the marks in the text have it, without searching the text for each. */
+  function foldedQuote(h: Highlight): string {
+    if (h.passage) return h.passage;
+    const marks = marksOf(h.id);
+    if (!marks.length) return highlightQuote(h);
+    const range = document.createRange();
+    range.setStartBefore(marks[0]);
+    range.setEndAfter(marks[marks.length - 1]);
+    return passageText(range) || highlightQuote(h);
+  }
+  async function removeFolded(ids: string[]) {
+    highlightsHook.removeHighlightsWithUndo(ids);
+    await tick();
+    fold.refocus();
+  }
+  // Nothing left to fold to, or nothing that folds: the text comes back.
+  $effect(() => {
+    void itemKey;
+    void canFold;
+    untrack(() => fold.drop());
+  });
+  $effect(() => {
+    const empty = fold.view === 'highlights' ? !articleHighlights.length : !hasToc;
+    if (fold.view && empty) untrack(() => fold.unfold());
+  });
+
+  // Desktop header hides on scroll-down, but stays put while a header-anchored
+  // menu (Style/Tag/overflow ⋯) is open so its popover doesn't slide off-screen,
+  // and while the page is folded down.
+  let headerHidden = $derived(
+    !controlsVisible &&
+      !styleMenuOpen &&
+      !tagMenuOpen &&
+      !overflowMenuOpen &&
+      !tocOpen &&
+      !highlightsOpen &&
+      !fold.view
+  );
 
   // Leaving (Back, another piece) while the page is still flying off: the
   // reader chose to archive it, and the host is no longer there to.
@@ -2613,6 +2725,24 @@
   />
 {/snippet}
 
+{#snippet foldTools(strip: boolean)}
+  <FoldTools
+    {fold}
+    {strip}
+    highlights={articleHighlights}
+    sections={hasToc ? tocEntries.length : 0}
+    isPublic={highlightsHook.isOnMargin}
+    oncopy={copyHighlights}
+    onpost={highlightsHook.postPopoverHighlightToBluesky ? postHighlights : undefined}
+    onimage={highlightsHook.downloadHighlightImage}
+    onpublic={highlightsHook.makeHighlightsPublic}
+    onprivate={highlightsHook.makeHighlightsPrivate}
+    onremove={removeFolded}
+  />
+{/snippet}
+{#snippet foldBar()}{@render foldTools(false)}{/snippet}
+{#snippet foldStrip()}{@render foldTools(true)}{/snippet}
+
 {#if mobileStore.isMobile}
   <ReaderGround
     {stage}
@@ -2652,7 +2782,7 @@
        (clearing the notch), the bottom on mobile (clearing the home indicator). -->
   <div
     class="reading-progress"
-    class:visible={railVisible}
+    class:visible={railVisible && !fold.view}
     class:detached={headerHidden}
     class:bar-hidden={!controlsVisible}
     role="progressbar"
@@ -2682,8 +2812,9 @@
         {#if hasToc}
           <button
             class="action-btn"
-            class:active={tocOpen}
-            aria-expanded={tocOpen}
+            class:active={tocOpen || fold.view === 'contents'}
+            aria-expanded={canFold ? undefined : tocOpen}
+            aria-pressed={canFold ? fold.view === 'contents' : undefined}
             onclick={toggleToc}
             title="Contents (c)"
           >
@@ -2694,9 +2825,10 @@
         {#if articleHighlights.length > 0}
           <button
             class="action-btn"
-            class:active={highlightsOpen}
-            aria-haspopup="dialog"
-            aria-expanded={highlightsOpen}
+            class:active={highlightsOpen || fold.view === 'highlights'}
+            aria-haspopup={canFold ? undefined : 'dialog'}
+            aria-expanded={canFold ? undefined : highlightsOpen}
+            aria-pressed={canFold ? fold.view === 'highlights' : undefined}
             onclick={toggleHighlights}
             title="Highlights in this article (Shift+H)"
           >
@@ -2914,7 +3046,11 @@
          of the divider and the progress bar, so the bar reads as a definite
          edge instead of fading into the page. -->
     <div class="reader-rail" aria-hidden="true">
-      <div class="reader-rail-fill" style:transform={`scaleX(${railProgress})`}></div>
+      <div
+        class="reader-rail-fill"
+        class:off={fold.view}
+        style:transform={`scaleX(${railProgress})`}
+      ></div>
     </div>
   </header>
 
@@ -3040,7 +3176,7 @@
         {/if}
       </div>
 
-      <div class="reader-body-wrapper">
+      <div class="reader-body-wrapper" class:folded={fold.view} bind:this={foldAwayEl}>
         {#if collection}
           <!-- Rendered outside .reader-body so its prose globals (p/ol/li/
                blockquote margins) don't bleed into the edition's own card
@@ -3061,7 +3197,7 @@
             style:--video-pin-top={headerHidden ? '0px' : `${headerHeight}px`}
             use:bskyEmbed
             use:mathRender
-            use:videoTranscript={{ pin: !paged, follow: !paged }}
+            use:videoTranscript={{ pin: !paged, follow: !paged && !fold.view }}
             use:imageLightbox
             use:noteMarkers
           >
@@ -3072,6 +3208,28 @@
           {/if}
         {/if}
       </div>
+      {#if fold.shown}
+        <ReaderFold
+          {fold}
+          text={readerBodyEl}
+          version={highlightsHook.marksVersion}
+          highlights={articleHighlights}
+          found={anchoredHighlightIds}
+          {marksOf}
+          toc={textToc}
+          quoteOf={foldedQuote}
+          isPublic={highlightsHook.isOnMargin}
+          datedFor={earlierWhen}
+          beside={!mobileStore.isMobile}
+          tools={mobileStore.isMobile ? undefined : foldBar}
+          toolsTop={headerHeight}
+          onSaveNote={highlightsHook.saveNote}
+          onRemove={(id) => removeFolded([id])}
+          onPublish={highlightsHook.publishToMargin}
+          onUnpublish={highlightsHook.unpublishFromMargin}
+          onTextClick={linkInterception.click}
+        />
+      {/if}
 
       {#if latestCapture && !isFailedSaveBody(displayContent)}
         <p class="reader-capture">
@@ -3223,7 +3381,7 @@
         {@render articleContent()}
       </PagedView>
     {:else}
-      <article class="reader-article">
+      <article class="reader-article" class:folded={fold.view}>
         {@render articleContent()}
       </article>
     {/if}
@@ -3233,16 +3391,17 @@
 {#if mobileStore.isMobile}
   <ReaderLift
     {stage}
-    lifted={controlsVisible && !linkInterception.menuState}
+    lifted={(controlsVisible || Boolean(fold.view)) && !linkInterception.menuState}
+    tools={fold.view ? foldStrip : undefined}
     label={liftLabel}
     left={minutesLeft}
     highlights={articleHighlights.length}
     onHighlights={toggleHighlights}
     action={liftAction}
-    onBack={onClose}
+    onBack={() => (fold.view ? fold.unfold() : onClose())}
     onLift={() => (controlsVisible = true)}
     progress={railProgress}
-    progressVisible={railVisible}
+    progressVisible={railVisible && !fold.view}
     eased={paged}
     {ticks}
     {here}
@@ -3546,6 +3705,11 @@
     /* No transition in scroll mode — scroll drives it frame-by-frame. Paged mode
        jumps a whole page at a time, so it gets an eased settle below. */
     will-change: transform;
+  }
+
+  /* The page is folded down: how far through the text says nothing here. */
+  .reader-rail-fill.off {
+    opacity: 0;
   }
 
   .reader-overlay.paged .reader-rail-fill {
@@ -3916,6 +4080,45 @@
 
   .reader-body-wrapper {
     position: relative;
+  }
+
+  /* Folded away (useReaderFold), the text stays laid out, so its marks can be
+     measured and unfolding finds it as it was. */
+  .reader-body-wrapper.folded {
+    height: 0;
+    overflow: hidden;
+    overflow: clip;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .reader-article {
+    position: relative;
+  }
+
+  .reader-article.folded > :global(.reader-fold ~ *) {
+    display: none;
+  }
+
+  /* On its way out, it fades from where it was, over the folded page. What's
+     travelling is drawn there, so it's left out here, both ways. */
+  .reader-body-wrapper:global([data-folding^='out']) {
+    overflow: visible;
+    visibility: visible;
+  }
+
+  .reader-body-wrapper:global([data-folding$='highlights']) :global(mark.highlight) {
+    background-image: none;
+    color: transparent;
+  }
+
+  .reader-body-wrapper:global([data-folding$='highlights']) :global([data-note]) {
+    visibility: hidden;
+  }
+
+  .reader-body-wrapper:global([data-folding$='contents'])
+    :global(:is(h1, h2, h3, h4, h5, h6, [data-toc-title])) {
+    color: transparent;
   }
 
   /* Host for a curated edition. Deliberately bare — CollectionReader owns its own
