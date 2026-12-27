@@ -170,6 +170,44 @@ final class PublicSharingTests: XCTestCase {
     XCTAssertFalse(model.sharing.isOnLinkblog(Save.sample("a").url))
   }
 
+  func testAShareWhoseAnswerWasLostIsLookedForFirst() async throws {
+    let model = try await synced()
+    server.answers["POST /api/linkblog/share"] = (502, "{}")
+    try? await model.shareToLinkblog(.sample("a"), note: "", rkey: "3kfirst")
+    server.answers["POST /api/linkblog/share"] = (200, "{}")
+    listPost("3kfirst")
+    do {
+      try await model.shareToLinkblog(.sample("a"), note: "", rkey: "3ksecond")
+      XCTFail("It went through")
+    } catch { XCTAssertEqual(error as? AlreadyOnLinkblog, AlreadyOnLinkblog()) }
+    // The same one goes to the same place.
+    try await model.shareToLinkblog(.sample("a"), note: "Again", rkey: "3kfirst")
+  }
+
+  func testOneTakenOffHereAndSharedAgainElsewhereIsThere() async throws {
+    listPost("3kold")
+    server.answers["DELETE /api/linkblog/share/3kold"] = (200, "{}")
+    let model = try await synced()
+    await model.loadPublicSharing()
+    try await model.takeOffLinkblog(.sample("a"))
+    await model.loadPublicSharing()
+    XCTAssertFalse(model.sharing.isOnLinkblog(Save.sample("a").url))
+    listPost("3knew")
+    await model.loadPublicSharing()
+    XCTAssertTrue(model.sharing.isOnLinkblog(Save.sample("a").url))
+  }
+
+  private func listPost(_ rkey: String) {
+    server.answers["GET /api/linkblog/documents/did:plc:me"] = (
+      200,
+      #"""
+      {"documents":[{"recordUri":"at://did:plc:me/site.standard.document/\#(rkey)",
+        "skyreaderLinkblog":"https://skyreader.app/linkblog",
+        "links":[{"uri":"https://example.com/a"}]}]}
+      """#
+    )
+  }
+
   // MARK: Bluesky
 
   func testPostingQuotesAsImages() async throws {
@@ -298,6 +336,38 @@ final class PublicSharingTests: XCTestCase {
     try await model.makeHighlights(["h"], in: "a", public: true)
     await model.sync()
     XCTAssertEqual(server.marginNotes, ["3knote": "Newer"])
+  }
+
+  func testWhatAnotherDeviceDidOnMarginCountsFirst() async throws {
+    let model = try await synced(highlighted())
+    allowMargin()
+    server.set(highlighted(["marginRkey": .string("3kweb")]))
+    try await model.makeHighlights(["h"], in: "a", public: true)
+    XCTAssertEqual(bodies("POST", "/api/integrations/margin/notes"), [])
+    server.set(highlighted(["marginRkey": .string("3knewer")]))
+    try await model.makeHighlights(["h"], in: "a", public: false)
+    XCTAssertEqual(server.marginNotesDeleted, ["3knewer"])
+  }
+
+  func testNothingChangesOnMarginWithoutAConnection() async throws {
+    let model = try await synced(highlighted())
+    server.isOffline = true
+    do {
+      try await model.makeHighlights(["h"], in: "a", public: true)
+      XCTFail("It went through")
+    } catch { XCTAssertTrue(error is URLError) }
+  }
+
+  func testAPublicCopyIsTakenDownIfItCantBeKeptTrackOf() async throws {
+    let model = try await synced(highlighted())
+    allowMargin()
+    server.answers["POST /api/library/actions"] = (
+      200, #"{"results":[{"ok":false,"error":"Too many"}]}"#
+    )
+    try await model.makeHighlights(["h"], in: "a", public: true)
+    await model.sync()
+    XCTAssertEqual(server.marginNotesDeleted, ["3knote"])
+    XCTAssertNotNil(model.refusal)
   }
 
   func testOneThatCantBeTakenDownStaysPublic() async throws {

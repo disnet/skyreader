@@ -31,8 +31,10 @@ public struct PublicSharing: Sendable {
   var changes = 0
   /// The links on the linkblog: the rkey of each, by the page it's to. Nil until it's known.
   var posts: [String: String]?
-  /// Those made or taken down since the app started, which the server's list is behind on.
-  var laterPosts: [String: String?] = [:]
+  /// Those made since the app started, and the rkeys of those taken down: the server's list is
+  /// behind on both.
+  var newPosts: [String: String] = [:]
+  var removedPosts: Set<String> = []
 
   public func isRecommended(_ address: String) -> Bool {
     pageKey(address).map(recommended.contains) ?? false
@@ -42,7 +44,7 @@ public struct PublicSharing: Sendable {
 
   func post(of address: String) -> String? {
     guard let key = pageKey(address) else { return nil }
-    return laterPosts[key] ?? posts?[key]
+    return newPosts[key] ?? posts?[key].flatMap { removedPosts.contains($0) ? nil : $0 }
   }
 }
 
@@ -110,17 +112,24 @@ extension LibraryModel {
     guard let key = pageKey(save.url) else { return }
     // The server doesn't look whether it's there already.
     if sharing.posts == nil { try await loadLinkblogPosts() }
-    if sharing.post(of: save.url) != nil { throw AlreadyOnLinkblog() }
-    try await asking(for: .linkblog) {
-      try await client.shareToLinkblog(save, note: note.trimmed, rkey: rkey)
+    if let there = sharing.post(of: save.url), there != rkey { throw AlreadyOnLinkblog() }
+    do {
+      try await asking(for: .linkblog) {
+        try await client.shareToLinkblog(save, note: note.trimmed, rkey: rkey)
+      }
+    } catch {
+      // It may be there all the same, so the next try has to look.
+      sharing.posts = nil
+      throw error
     }
-    sharing.laterPosts[key] = .some(rkey)
+    sharing.newPosts[key] = rkey
   }
 
   public func takeOffLinkblog(_ save: Save) async throws {
     guard let key = pageKey(save.url), let rkey = sharing.post(of: save.url) else { return }
     try await asking(for: .linkblog) { try await client.takeOffLinkblog(rkey) }
-    sharing.laterPosts[key] = .some(nil)
+    sharing.newPosts[key] = nil
+    sharing.removedPosts.insert(rkey)
   }
 
   private func loadLinkblogPosts() async throws {
@@ -177,6 +186,9 @@ extension LibraryModel {
 
   /// Gives each a public copy on Margin, or takes it down.
   public func makeHighlights(_ ids: [String], in rkey: String, public isPublic: Bool) async throws {
+    // Another device may have done it already, and then there would be a second copy, or the
+    // wrong one would be taken down.
+    try await refresh()
     try await asking(for: .margin) {
       for id in ids {
         if isPublic { try await publish(id, in: rkey) } else { try await unpublish(id, in: rkey) }

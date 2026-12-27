@@ -14,6 +14,13 @@
       var status = 200
       switch (request.url!.path, request.url!.query) {
       case ("/api/library/sync", nil): answer = Data(Self.library.utf8)
+      // Nothing new. What was done is never taken, so it stays as the reader left it.
+      case ("/api/library/sync", _):
+        answer = Data(
+          #"""
+          {"full": false, "cursor": "1.1", "more": false, "saves": [], "collections": [],
+           "removedSaves": [], "removedCollections": []}
+          """#.utf8)
       case ("/api/saved/bodies", _)
       where !String(decoding: request.httpBody!, as: UTF8.self).contains("3ksaveccccccc"):
         answer = try JSONEncoder().encode([

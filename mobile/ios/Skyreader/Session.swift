@@ -104,15 +104,11 @@ final class Session {
     _ features: [String], authenticate: (URL) async throws -> URL
   ) async throws -> Bool {
     guard case .signedIn(let reader) = state, var saved = SavedSignIn.read() else { return false }
-    let new: (SkyreaderClient, Account)?
-    do {
-      new = try await newSession(
-        handle: reader.handle, features: features, server: saved.server.url,
+    guard
+      let (client, account) = try await newSession(
+        handle: reader.handle, features: features, isAgain: true, server: saved.server.url,
         authenticate: authenticate)
-    } catch SkyreaderError.http {
-      throw Failure.notStarted(handle: reader.handle)
-    }
-    guard let (client, account) = new else { return false }
+    else { return false }
     guard account.did == saved.did, isCurrent(reader.id) else {
       try? await client.signOut()
       throw Failure.anotherAccount
@@ -127,21 +123,31 @@ final class Session {
 
   /// Nil if the reader wouldn't.
   private func newSession(
-    handle: String, features: [String] = [], server: URL,
+    handle: String, features: [String] = [], isAgain: Bool = false, server: URL,
     authenticate: (URL) async throws -> URL
   ) async throws -> (SkyreaderClient, Account)? {
     let secret = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64URL
     let challenge = Data(SHA256.hash(data: Data(secret.utf8))).base64URL
     let client = SkyreaderClient(baseURL: server)
-    let page = try await client.signInURL(
-      handle: handle, challenge: challenge, features: features)
+    let page: URL
+    do {
+      page = try await client.signInURL(
+        handle: handle, challenge: challenge, features: features)
+    } catch SkyreaderError.http where isAgain {
+      throw Failure.notStarted(handle: handle)
+    }
     switch SignInCallback(try await authenticate(page)) {
     case .failed("access_denied"): return nil
     case .failed(let reason): throw Failure.refused(reason)
     case nil: throw Failure.refused("")
     case .code(let code): client.sessionID = try await client.session(for: code, verifier: secret)
     }
-    return (client, try await client.account())
+    do {
+      return (client, try await client.account())
+    } catch {
+      try? await client.signOut()
+      throw error
+    }
   }
 
   /// "@alice.bsky.social " is alice.bsky.social, and so is "alice".

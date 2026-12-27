@@ -165,6 +165,19 @@ public final class LibraryModel {
     await task.value
   }
 
+  /// Only takes what changed, and throws if it can't: for what depends on how things stand at
+  /// the server.
+  func refresh() async throws {
+    while let running { await running.value }
+    let taking = Task { try await takeChanges() }
+    running = Task {
+      _ = try? await taking.value
+      running = nil
+      if isWantedAgain { await sync() }
+    }
+    try await taking.value
+  }
+
   private func syncOnce() async throws {
     // Trouble with something the reader did mustn't keep what's new from them.
     var trouble: SkyreaderError?
@@ -287,6 +300,12 @@ public final class LibraryModel {
       }
       if !refused.isEmpty {
         try drop(refused)
+        // A public copy that the highlight now doesn't know of couldn't be taken down later.
+        for case .highlight(_, _, let change?, let fields?) in batch.filter({
+          refused.contains($0.id)
+        }).map(\.change) where fields.contains("marginRkey") {
+          if let note = change["marginRkey"]?.string { try? await client.deleteMarginNote(note) }
+        }
         refusal = pairs.first { !$1.ok }?.1.error ?? "Skyreader couldn’t keep that change."
       }
     }
