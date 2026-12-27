@@ -106,7 +106,11 @@
         let words = [NSAttributedString.Key.font: UIFont.systemFont(ofSize: 24)]
         for page in 1...4 {
           context.beginPage()
-          if page == 1 { context.cgContext.addDestination("start" as CFString, at: .zero) }
+          // Links are placed on the page itself, which isn't upside down as UIKit's drawing is.
+          let upright = context.cgContext.ctm
+          if page == 1 {
+            context.cgContext.addDestination("start" as CFString, at: CGPoint.zero.applying(upright))
+          }
           ("Figure \(page)" as NSString).draw(at: CGPoint(x: 72, y: 72), withAttributes: words)
           UIColor.systemBrown.setStroke()
           for ring in 1...6 {
@@ -118,7 +122,8 @@
           ("Bark grows over a wound\nfrom its edges." as NSString).draw(
             at: CGPoint(x: 72, y: 110), withAttributes: words)
           context.cgContext.setDestination(
-            "start" as CFString, for: CGRect(x: 72, y: 140, width: 160, height: 28))
+            "start" as CFString,
+            for: CGRect(x: 72, y: 140, width: 160, height: 28).applying(upright))
         }
       }
     }
