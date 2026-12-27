@@ -1,3 +1,4 @@
+import CoreImage
 import ImageIO
 import SkyreaderKit
 import SwiftUI
@@ -212,8 +213,11 @@ private enum Thumbnails {
     image(data, pixels: pixels).map { UIImage(cgImage: $0) }
   }
 
-  /// The middle of it in this shape, turned upside down and down to a few colours, which run
-  /// into each other when it's drawn large.
+  /// Costly to make, and safe to use from anywhere.
+  nonisolated(unsafe) private static let blurring = CIContext()
+
+  /// The middle of it in this shape, turned upside down and small, its colours run into each
+  /// other.
   nonisolated static func colors(of data: Data, shape: Double) -> UIImage? {
     guard let whole = image(data, pixels: 96) else { return nil }
     let (width, height) = (Double(whole.width), Double(whole.height))
@@ -222,21 +226,16 @@ private enum Thumbnails {
     let middle = CGRect(
       x: (width - across) / 2, y: (height - down) / 2, width: across, height: down)
     guard let part = whole.cropping(to: middle.integral),
-      var soft = redrawn(part, width: 5, height: 4, isFlipped: true)
+      let small = flipped(part, width: 60, height: Int((60 * shape).rounded()))
     else { return nil }
-    // Twice as large each time: in one go, the few would show as squares.
-    for _ in 0..<4 {
-      guard
-        let larger = redrawn(
-          soft, width: 2 * soft.width, height: 2 * soft.height, isFlipped: false)
-      else { return nil }
-      soft = larger
-    }
-    return UIImage(cgImage: soft)
+    let colors = CIImage(cgImage: small)
+    // Its edges go on for ever, or they would let the ground in.
+    let soft = colors.clampedToExtent().applyingGaussianBlur(sigma: 9)
+    return blurring.createCGImage(soft, from: colors.extent).map { UIImage(cgImage: $0) }
   }
 
-  nonisolated private static func redrawn(
-    _ image: CGImage, width: Int, height: Int, isFlipped: Bool
+  nonisolated private static func flipped(
+    _ image: CGImage, width: Int, height: Int
   ) -> CGImage? {
     guard
       let context = CGContext(
@@ -245,10 +244,8 @@ private enum Thumbnails {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     else { return nil }
     context.interpolationQuality = .high
-    if isFlipped {
-      context.translateBy(x: 0, y: CGFloat(height))
-      context.scaleBy(x: 1, y: -1)
-    }
+    context.translateBy(x: 0, y: CGFloat(height))
+    context.scaleBy(x: 1, y: -1)
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     return context.makeImage()
   }
