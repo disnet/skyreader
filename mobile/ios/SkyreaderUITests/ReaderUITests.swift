@@ -533,6 +533,53 @@ final class ReaderUITests: XCTestCase {
     snapshot("picture")
   }
 
+  /// What a text brings with it: a footnote, a picture, and a video over its transcript.
+  func testAFootnoteAPictureAndAVideo() async throws {
+    app.terminate()
+    app.launchArguments += ["--media"]
+    app.launch()
+    app.tabBars.buttons["Queue"].tap()
+    open("How bark heals")
+    let marker = page.buttons["Footnote 1"]
+    XCTAssertTrue(marker.waitForExistence(timeout: 10))
+    marker.tap()
+    let note = page.staticTexts["It walls it off, and grows new wood around it."].firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 5))
+    snapshot("footnote")
+    tapThePage()
+    XCTAssertTrue(note.waitForNonExistence(timeout: 5))
+
+    let picture = page.images["Rings"]
+    for _ in 0..<20 where picture.frame.height <= 100 { try await Task.sleep(for: .seconds(0.5)) }
+    picture.tap()
+    let enlarged = app.descendants(matching: .any).matching(identifier: "enlarged").firstMatch
+    XCTAssertTrue(enlarged.waitForExistence(timeout: 5))
+    try await Task.sleep(for: .seconds(1))
+    snapshot("enlarged")
+    enlarged.doubleTap()
+    try await Task.sleep(for: .seconds(1))
+    snapshot("enlarged-zoomed")
+    enlarged.doubleTap()
+    try await Task.sleep(for: .seconds(1))
+    onScreen(0.5, 0.4).press(forDuration: 0.05, thenDragTo: onScreen(0.5, 0.8))
+    XCTAssertTrue(enlarged.waitForNonExistence(timeout: 5))
+
+    page.buttons["Watch the video"].tap()
+    let player = app.descendants(matching: .any).matching(identifier: "player").firstMatch
+    XCTAssertTrue(player.waitForExistence(timeout: 10), app.debugDescription)
+    // YouTube itself may not answer here, so this only shows whether it did.
+    try await Task.sleep(for: .seconds(12))
+    snapshot("video")
+    tapThePage()
+    let close = app.buttons["Close video"]
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    try await Task.sleep(for: .seconds(1))
+    XCTAssertGreaterThanOrEqual(player.frame.minY, close.frame.maxY - 8)
+    snapshot("video-controls")
+    close.tap()
+    XCTAssertTrue(player.waitForNonExistence(timeout: 5))
+  }
+
   func testArchivingClosesTheTextAndOneNotHereSaysSo() {
     open("Walking")
     snapshot("reading")

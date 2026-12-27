@@ -74,6 +74,7 @@ struct PostScreen: View {
       ToolbarItem(placement: .topBarLeading) {
         Button("Back", systemImage: "chevron.backward") { home.goBack() }
       }
+      CloseVideo(reader: reader)
     }
     .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
     .accessibilityAction(.escape) { home.goBack() }
@@ -103,15 +104,19 @@ struct PostScreen: View {
   // MARK: The page
 
   private var page: some View {
-    ReaderPage(
+    let showsNavigation =
+      (reader.showsControls || alwaysShowsControls || !reader.isDrawn) && !step.isOut
+      && !home.isMoving
+    return ReaderPage(
       reader: reader, step: step, home: home, isPaged: reader.settings.layout == .pages,
       isOut: step.isOut || isLifted, isUnderNavigation: !alwaysShowsControls,
-      showsNavigation: (reader.showsControls || alwaysShowsControls || !reader.isDrawn)
-        && !step.isOut && !home.isMoving
+      showsNavigation: showsNavigation
     ) {
       layout = $0
+      reader.videoHeight = $0.videoHeight
       reader.top = $0.top
     }
+    .modifier(MediaOverPage(reader: reader, layout: layout, showsNavigation: showsNavigation))
     .popover(
       item: $reader.tappedLink,
       attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))

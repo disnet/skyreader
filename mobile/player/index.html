@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>Player</title>
+    <style>
+      %STYLE%
+    </style>
+  </head>
+  <body>
+    <p hidden>Couldn’t reach YouTube.</p>
+    <iframe
+      title="YouTube video"
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      allowfullscreen
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
+    <script>
+      %SCRIPT%
+    </script>
+  </body>
+</html>

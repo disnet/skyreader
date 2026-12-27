@@ -145,6 +145,110 @@ body {
   content: attr(data-label);
 }
 
+/* A transcript's times, which play the video from there, and a footnote's marker, which opens
+   it: small buttons, as on the web (app.css). Inline, so no line moves. */
+#content .time,
+a[data-note-marker] {
+  position: relative;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+#content .time {
+  padding: 0.15em 0.55em;
+  font-size: 0.8em;
+}
+
+#content .spoken .time {
+  background: var(--primary);
+  color: var(--bg);
+}
+
+a[data-note-marker] {
+  margin: 0 0.1em;
+  padding: 0.1em 0.45em;
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+sup a[data-note-marker] {
+  font-size: 0.9em;
+  vertical-align: baseline;
+}
+
+a[data-note-marker][aria-expanded='true'] {
+  background: color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+/* What takes the tap, larger than what's drawn, but not so large that it takes the next word's. */
+#content .time::after,
+a[data-note-marker]::after {
+  content: '';
+  position: absolute;
+  inset: -0.6rem -0.25rem;
+}
+
+/* A footnote, beside its marker. */
+.footnote {
+  position: fixed;
+  z-index: 2;
+  width: min(28rem, calc(100vw - 32px));
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: calc(var(--font-size) * 0.875);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.footnote :is(p, ul, ol, blockquote) {
+  margin: 0.5em 0;
+}
+
+.footnote > :first-child,
+.footnote > :first-child > :first-child {
+  margin-top: 0;
+}
+
+.footnote > :nth-last-child(2),
+.footnote > :nth-last-child(2) > :last-child {
+  margin-bottom: 0;
+}
+
+.footnote a {
+  color: var(--primary);
+}
+
+.footnote img {
+  max-width: 100%;
+  height: auto;
+}
+
+.footnote .close {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+}
+
 /* A book's pictures are in its file, and this app doesn't bring them. */
 #content img[data-epub-src]:not([src]) {
   display: none;

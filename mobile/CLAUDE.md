@@ -34,6 +34,8 @@ The article is a web page inside the app; everything around it is native.
 - `reader/`: the page. No framework; plain TypeScript over `../shared/reader/`, which the web app
   uses too (quote selectors, the paginator, growing a passage). `scripts/build.mjs` makes it one
   self-contained HTML file. Literata, which no phone has, goes in it from the web app's files.
+- `player/`: a page of its own for a YouTube video, over the text on the iPhone (`VideoPlayer`). It
+  says where the video is, for the transcript to keep up. Built as the reader is.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
 - `ios/Skyreader/Reader/`, `android/`: the page in an app. A controller (sends commands, keeps what
@@ -147,6 +149,11 @@ The article is a web page inside the app; everything around it is native.
   nothing else but pictures, and no link navigates it. `article.ts` cleans it with the web app's
   sanitizer (`shared/reader/sanitize.ts`), so its words and paragraphs are the same in both, then
   takes its classes off and puts a link in place of a player. No tokens go into the page.
+- **A footnote opens beside its marker**, in the page (`footnotes.ts`), by the web app's rules for what
+  is one (`shared/reader/footnotes.ts`). A link to anywhere else in the text goes there, and the app
+  offers the way back (`leapt`).
+- **Nothing may be over a YouTube player**, or it smaller than 200 points: YouTube's terms. So it
+  moves down for the bar, and is closed from there. The text is laid out again below it (`top`).
 - What the page adds to the article (its title, a video's label) is never text of the article:
   `data-marginalia`, or drawn by CSS.
 - A place counts paragraphs as the web app's reading progress does (`useParagraphTracking`), plus a
