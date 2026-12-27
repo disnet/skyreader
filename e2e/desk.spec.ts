@@ -214,22 +214,27 @@ test('` back to the piece underneath goes back to it, not over it', async ({
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('the Desk opens as a sheet from the bottom bar', async ({ authedPage: page, testUser }) => {
+  test('the Desk opens from under the page', async ({ authedPage: page, testUser }) => {
     await seedPieces(testUser);
     await page.goto('/saved');
-    const bar = page.locator('.reader-bottom-bar');
+    const pullUp = async () => {
+      await page.getByRole('button', { name: /Actions for this piece/ }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+    };
+    const switcher = page.getByRole('button', { name: 'Switch to another piece' });
 
-    // A first piece goes on the Desk from Style & Actions.
+    // A first piece goes on the Desk from the actions under the page.
     await openFromQueue(page, PIECES[0].title);
-    await expect(bar.getByRole('button', { name: /^Desk/ })).toHaveCount(0);
-    await bar.getByRole('button', { name: 'Style and actions' }).click();
-    await page.getByRole('button', { name: /^Desk/ }).click();
-    await page.getByRole('button', { name: 'Put this on the Desk' }).click();
-    await page.keyboard.press('Escape');
+    await pullUp();
+    await expect(switcher).toHaveCount(0);
+    const onDesk = page.getByRole('switch', { name: /On your Desk/ });
+    await onDesk.click();
+    await expect(onDesk).toBeChecked();
     await page.goBack();
 
     await openFromQueue(page, PIECES[2].title);
-    await bar.getByRole('button', { name: 'Desk, 1 piece' }).click();
+    await pullUp();
+    await switcher.click();
     const row = page.locator('.desk-item', { hasText: PIECES[0].title });
     await expect(row).toBeVisible();
     if (SHOTS) {

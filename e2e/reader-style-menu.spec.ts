@@ -80,7 +80,7 @@ test.describe('Reader Style menu', () => {
     await expect(menu).toHaveCount(0);
   });
 
-  test('the phone sheet lays out the same rows, and its arrows move the font', async ({
+  test('on a phone Appearance is under the page, and its arrows move the font', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -96,12 +96,13 @@ test.describe('Reader Style menu', () => {
     await page.goto('/?saved=true');
     await page.getByText(TITLE).first().click({ timeout: 15_000 });
 
-    await page.getByRole('button', { name: 'Style and actions' }).click();
+    await page.getByRole('button', { name: /Actions for this piece/ }).click();
+    await page.getByRole('button', { name: 'Appearance' }).click();
     const fonts = page.getByRole('radiogroup', { name: 'Font' });
     await expect(fonts).toBeVisible();
     await fonts.getByRole('radio', { checked: true }).focus();
     await fonts.getByRole('radio', { name: /Serif/ }).click();
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
     await expect(fonts.getByRole('radio', { name: /Literata/ })).toHaveAttribute(
       'aria-checked',
       'true'

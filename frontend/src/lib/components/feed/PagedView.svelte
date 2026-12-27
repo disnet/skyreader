@@ -39,6 +39,9 @@
     // Extra bottom padding (px) so the paged column + nav clear any fixed chrome
     // the host floats over the bottom (e.g. the mobile reader bar).
     bottomInset = 0,
+    // Raise the page buttons by this much (px) without reflowing the text, while
+    // the host has something over the bottom edge for the moment.
+    navLift = 0,
     // Read reactively by the paginator so it re-flows when the content changes.
     deps,
     currentPage = $bindable(0),
@@ -63,6 +66,7 @@
      */
     concealed?: boolean;
     bottomInset?: number;
+    navLift?: number;
     deps?: () => unknown;
     currentPage?: number;
     totalPages?: number;
@@ -356,6 +360,8 @@
     ) {
       return;
     }
+    // The page is set aside (a phone's, stepped back): these are for what's up.
+    if (contentEl?.closest('[inert]')) return;
     let handled = true;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') pagination.next();
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') pagination.prev();
@@ -428,7 +434,7 @@
     {/if}
   </div>
 
-  <div class="paged-nav">
+  <div class="paged-nav" style:transform={navLift ? `translateY(${-navLift}px)` : undefined}>
     <button
       class="page-btn"
       onclick={() => pagination.prev()}
@@ -568,6 +574,8 @@
     justify-content: center;
     gap: 0.5rem;
     padding: 0.5rem 0 calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    /* Over the last lines while it's raised. */
+    background: var(--reader-chrome-bg, var(--color-bg));
   }
 
   .page-btn {
