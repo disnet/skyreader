@@ -5,6 +5,7 @@ import {
   addToDesk,
   noteOpened,
   parseDesk,
+  placeOnDesk,
   previousPiece,
   removeFromDesk,
   type DeskEntry,
@@ -32,6 +33,20 @@ describe('the Desk', () => {
     expect(addToDesk(desk, entry('a'))).not.toBeNull();
   });
 
+  it('places an entry where it is asked to, moving one already there', () => {
+    let desk = placeOnDesk(EMPTY_DESK, entry('b'), 0)!;
+    desk = placeOnDesk(desk, entry('a'), 0)!;
+    desk = placeOnDesk(desk, { ...entry('c'), stays: true }, 1)!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['a', 'c', 'b']);
+    desk = placeOnDesk(desk, entry('c'), 2)!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['a', 'b', 'c']);
+    expect(desk.entries[2].stays).toBe(true);
+
+    for (let i = 3; i < DESK_LIMIT; i++) desk = placeOnDesk(desk, entry(`x${i}`), i)!;
+    expect(placeOnDesk(desk, entry('one-too-many'), 0)).toBeNull();
+    expect(placeOnDesk(desk, entry('a'), 1)?.entries[1].key).toBe('a');
+  });
+
   it('removes, and leaves the state alone when the key is not there', () => {
     const desk = addToDesk(EMPTY_DESK, entry('a'))!;
     expect(removeFromDesk(desk, 'a').entries).toEqual([]);
@@ -47,6 +62,17 @@ describe('the Desk', () => {
     expect(previousPiece(desk, 'a')?.key).toBe('b');
     desk = noteOpened(desk, entry('c'));
     expect(desk.recent.map((e) => e.key)).toEqual(['c', 'a']);
+  });
+
+  it('keeps one row for a piece saved since, under the key it opens by now', () => {
+    let desk = addToDesk(EMPTY_DESK, entry('guid'))!;
+    desk = addToDesk(desk, entry('b'))!;
+    desk = noteOpened(desk, entry('guid'));
+    const saved = { ...entry('at://save'), progressKeys: ['at://save', 'guid'] };
+    desk = addToDesk(desk, saved)!;
+    desk = noteOpened(desk, saved);
+    expect(desk.entries.map((e) => e.key)).toEqual(['at://save', 'b']);
+    expect(desk.recent.map((e) => e.key)).toEqual(['at://save']);
   });
 
   it('noting the open piece again is a no-op, and refreshes its Desk row when it changed', () => {
