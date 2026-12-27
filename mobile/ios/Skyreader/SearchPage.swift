@@ -131,7 +131,10 @@ private struct FoundPassage: View {
         part.font = .subheadline.weight(.semibold)
         part.foregroundColor = .primary
       }
-      if passage.source == .highlight { part.backgroundColor = Color(.passage) }
+      if passage.source == .highlight {
+        part.backgroundColor = Color(.passage)
+        part.foregroundColor = .primary
+      }
       words += part
     }
   }
