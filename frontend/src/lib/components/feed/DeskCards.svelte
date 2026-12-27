@@ -12,7 +12,16 @@
   import type { DeskEntry } from '$lib/utils/desk';
   import { STAGE_TOP, pageTransform } from '$lib/utils/readerStage';
 
-  let { stage, desk }: { stage: ReaderStage; desk: ReaderDeskHook } = $props();
+  let {
+    stage,
+    desk,
+    lifted,
+  }: {
+    stage: ReaderStage;
+    desk: ReaderDeskHook;
+    /** The page is lifted when it isn't small, so the cards are drawn that way too. */
+    lifted: boolean;
+  } = $props();
 
   // Off to the side there's no telling two from three; the page itself is in the middle.
   let near = $derived(
@@ -58,7 +67,8 @@
   <div
     class="desk-cards"
     class:still={stage.dragging}
-    style:--k={Math.max(0, 1 - stage.p)}
+    style:--k={lifted ? Math.max(0, 1 - stage.p) : 0}
+    style:--round={lifted ? 1 : Math.min(1, stage.p)}
     style:--stage-top={STAGE_TOP}
   >
     {#each near as { entry, at } (entry.key)}
@@ -154,10 +164,12 @@
     --pad: calc(4.75rem + env(safe-area-inset-top, 0px));
     /* The text's own margins, wherever the lifted page's edge is. */
     padding: calc(var(--pad) - var(--k) * 14px) calc(1rem - var(--k) * 9px) 0;
-    border-radius: 28px;
+    border-radius: calc(var(--round) * 28px);
     background: var(--color-bg);
     box-shadow: 0 6px 26px rgba(0, 0, 0, 0.22);
-    transition: inset 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+    transition:
+      inset 0.4s cubic-bezier(0.2, 0.8, 0.3, 1),
+      border-radius 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
   }
 
   b {

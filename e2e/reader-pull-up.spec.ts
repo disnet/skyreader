@@ -238,3 +238,13 @@ test('the bottom edge says what is there: the page while reading, the ground onc
   await expect(page.locator('.strip')).not.toHaveClass(/shown/);
   expect(await edge()).toBe(paper);
 });
+
+test('widened to the desktop layout from the plain page, the header shows', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser);
+  await expect(page.locator('.strip')).not.toHaveClass(/shown/);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('.reader-header').getByTitle('Back (Escape)')).toBeInViewport();
+});

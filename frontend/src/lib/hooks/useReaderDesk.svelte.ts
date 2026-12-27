@@ -36,7 +36,7 @@ export interface Leaf {
   /** Which paragraph the first of it is. */
   first: number;
   /** The reader's saved place then, to tell whether it has moved since. */
-  place?: number;
+  place: number;
 }
 
 export interface ReaderDeskOptions {
@@ -284,9 +284,10 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   // Another piece is open, however it came to be: the picker was the last one's,
   // and what a card remembers of this one is about to be out of date.
   $effect(() => {
-    const { key } = options.current();
+    const open = options.current();
+    const { key } = open;
     untrack(() => {
-      if (moving) return;
+      if (moving || (over && samePiece(open, over))) return;
       picking = false;
       leaves.delete(key);
     });

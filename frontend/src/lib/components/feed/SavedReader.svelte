@@ -197,8 +197,10 @@
   let styleBtnEl = $state<HTMLButtonElement | null>(null);
   // The bar's menus are desktop-only; crossing to the phone layout closes them
   // rather than leaving one open, unseen, to take keys and reopen on the way back.
+  // Crossing the other way, the header shows, whether or not the page was lifted.
   $effect(() => {
     if (mobileStore.isMobile) styleMenuOpen = tagMenuOpen = shareMenuOpen = false;
+    else controlsVisible = true;
   });
   let tagMenuOpen = $state(false);
   let overflowMenuOpen = $state(false);
@@ -1448,6 +1450,7 @@
     if (!overlayEl) return;
     if (scrolledForKey !== null && scrolledForKey !== key) {
       overlayEl.scrollTop = 0;
+      lastScrollY = turn = 0;
       // Paged, the pager keeps its page across a new body: back to the first,
       // and the restore starts over (it may have run for this key before, if
       // the reader is coming back to it).
@@ -2166,6 +2169,7 @@
   let restoredForKey: string | null = null;
   $effect(() => {
     void sanitizedContent; // re-run when the lazily-loaded body settles
+    const bodyPending = savedBodyPending;
     const key = itemKey;
     if (readerBodyEl && overlayEl) {
       tick().then(() => {
@@ -2180,6 +2184,8 @@
         // the bar reflects the current scroll position immediately.
         updateReadingProgress();
         if (restoredForKey === key) return;
+        // Under its card on the Desk, the page waits for the text the card shows.
+        if (bodyPending && desk.loading) return;
         setTimeout(() => {
           if (restoredForKey === key) return;
           restoreScrollPosition(key);
@@ -2206,13 +2212,14 @@
   // A saved place is a paragraph, lined up near the top. Back on a piece left a
   // moment ago on the Desk, the page goes just where its card shows it instead,
   // unless its place has moved since (on another device).
-  function matchCard() {
+  function matchCard(): boolean {
     const leaf = desk.loading ? desk.leafOf(deskCurrent.key) : undefined;
-    if (!leaf || !overlayEl || leaf.place !== savedProgress()?.paragraphIndex) return;
+    if (!leaf || !overlayEl || leaf.place !== (savedProgress()?.paragraphIndex ?? 0)) return false;
     const first = detectReaderParagraphs()[leaf.first];
-    if (!first) return;
+    if (!first) return false;
     const top = first.getBoundingClientRect().top - overlayEl.getBoundingClientRect().top;
-    overlayEl.scrollTop += top - leaf.top;
+    paragraphTracking.jumpTo(overlayEl.scrollTop + top - leaf.top);
+    return true;
   }
 
   function restoreScrollPosition(key: string) {
@@ -2229,8 +2236,8 @@
     // 'exact'/'none' are terminal; 'partial' means retry on the next
     // content settle (the full body hasn't arrived yet).
     restoredForKey = result !== 'partial' ? key : null;
-    if (result !== 'partial') matchCard();
-    if (result !== 'none') {
+    const matched = result !== 'partial' && matchCard();
+    if (result !== 'none' || matched) {
       // Let the jump's scroll events pass before re-enabling header hide
       setTimeout(() => {
         if (overlayEl) lastScrollY = overlayEl.scrollTop;
@@ -2341,7 +2348,7 @@
         top: topOf(shown[0]),
         title: heading && onPage(heading) ? topOf(heading) : undefined,
         first: paragraphs.indexOf(shown[0]),
-        place: savedProgress()?.paragraphIndex,
+        place: savedProgress()?.paragraphIndex ?? 0,
       };
     },
   });
@@ -3503,7 +3510,7 @@
     {here}
     {desk}
   />
-  <DeskCards {stage} {desk} />
+  <DeskCards {stage} {desk} {lifted} />
   <div
     class="screen-edge"
     class:ground={lifted || stage.posed}

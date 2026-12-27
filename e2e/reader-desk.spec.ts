@@ -264,7 +264,9 @@ test('a piece left another way opens at its newest place, not where a swipe left
   await page.keyboard.press('Backquote');
   await expect(title(page)).toHaveText(NAMES[1]);
   await page.waitForTimeout(500);
-  await expect(page.locator('.strip')).toHaveClass(/shown/);
+  // Opened from partway down the last one, it's still the plain page.
+  await expect(page.locator('.strip')).not.toHaveClass(/shown/);
+  await liftPage(page);
   await drag(page, [100, 805], [350, 805]);
   await expect(title(page)).toHaveText(NAMES[0]);
   await settled(page);
@@ -383,6 +385,28 @@ test('in Pages, the strip moves along and the text still turns', async ({
   await page.waitForTimeout(500);
   await expect(title(page)).not.toBeInViewport();
   await expect(title(page)).toHaveText(NAMES[0]);
+});
+
+test('left near its top at full size, a piece comes back there and stays lifted', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await choose(page, NAMES[1]);
+  await overlay(page).evaluate((el) => (el.scrollTop = 160));
+  await page.waitForTimeout(300);
+  await overlay(page).evaluate((el) => (el.scrollTop = 120));
+  await expect(page.locator('.strip')).toHaveClass(/shown/);
+  await drag(page, [100, 805], [350, 805]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  await drag(page, [330, 805], [60, 805]);
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+  await page.waitForTimeout(700);
+  expect(await overlay(page).evaluate((el) => el.scrollTop)).toBeCloseTo(120, -1);
+  await expect(page.locator('.strip')).toHaveClass(/shown/);
 });
 
 test('moving back to a piece finds the page just as its card showed it', async ({
