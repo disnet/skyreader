@@ -117,7 +117,7 @@ extension [Save] {
 }
 
 /// A highlight, by the save it's in.
-public struct HighlightID: Hashable, Sendable {
+public struct HighlightID: Hashable, Identifiable, Sendable {
   public let save: String
   public let id: String
 
@@ -164,26 +164,36 @@ extension Library {
   public func highlightToRevisit(
     after last: HighlightID? = nil, now: Date = .now, calendar: Calendar = .current
   ) -> HighlightID? {
+    var next: (turn: Turn, id: HighlightID)?
+    for var found in turns(now: now, calendar: calendar) {
+      if found.id == last { found.turn.held = Self.seenToday + 1 }
+      if next.map({ found.turn < $0.turn }) ?? true { next = found }
+    }
+    return next?.id
+  }
+
+  /// How far from its turn, then the longest unseen.
+  typealias Turn = (held: Int, seen: Double, score: UInt32, id: String)
+  /// `held` for one seen today. One made in the last day has 1.
+  static let seenToday = 2
+
+  /// Every highlight that can come up, with when it does.
+  func turns(now: Date, calendar: Calendar) -> [(turn: Turn, id: HighlightID)] {
     let today = calendar.startOfDay(for: now).milliseconds
     let day = calendar.dateComponents([.year, .month, .day], from: now)
     let key = String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
-    // How far from its turn, then the longest unseen.
-    typealias Turn = (held: Int, seen: Double, score: UInt32, id: String)
-    var next: (turn: Turn, id: HighlightID)?
-    for save in saves.values {
-      for highlight in save.highlights where highlight.canBeRevisited {
-        guard let id = highlight["id"]?.string else { continue }
-        let found = HighlightID(save: save.rkey, id: id)
+    return saves.values.flatMap { save in
+      save.highlights.compactMap { highlight in
+        guard highlight.canBeRevisited, let id = highlight["id"]?.string else { return nil }
         let seen = highlight["lastReviewedAt"]?.number
         let isNew = now.milliseconds - (highlight["createdAt"]?.number ?? 0) < 24 * 60 * 60 * 1000
-        let held = found == last ? 3 : (seen ?? 0) >= today ? 2 : isNew ? 1 : 0
+        let held = (seen ?? 0) >= today ? Self.seenToday : isNew ? 1 : 0
         let turn: Turn = (
           held, (seen ?? Self.neverSeen) + highlight.reviewShift, Self.score(key, id), id
         )
-        if next.map({ turn < $0.turn }) ?? true { next = (turn, found) }
+        return (turn, HighlightID(save: save.rkey, id: id))
       }
     }
-    return next?.id
   }
 
   /// So long ago that no shift takes it past one that has been seen.
@@ -205,7 +215,12 @@ extension Save {
 extension JSONValue {
   /// A highlight the reader hasn't asked not to see again, with words to show and find.
   public var canBeRevisited: Bool {
-    self["reviewIntent"]?.string != "never" && self["createdAt"]?.number != nil
+    self["reviewIntent"]?.string != "never" && hasWords
+  }
+
+  /// One with words to show and find.
+  var hasWords: Bool {
+    self["createdAt"]?.number != nil
       && self["selector"]?["type"]?.string != nil
       && self["selector"]?["exact"]?.string?.trimmed.isEmpty == false
   }
@@ -239,7 +254,7 @@ extension LibraryModel {
     edit(highlight, "note", note.isEmpty ? nil : .string(note))
   }
 
-  private func edit(_ id: HighlightID, _ field: String, _ value: JSONValue?) {
+  func edit(_ id: HighlightID, _ field: String, _ value: JSONValue?) {
     guard case .object(var highlight) = library.saves[id.save]?.highlight(id.id),
       highlight[field] != value
     else { return }

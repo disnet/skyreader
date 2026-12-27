@@ -14,9 +14,16 @@ final class HomeReading {
     case lane(HomeSection, String)
     /// The highlight's card, and the words on it.
     case highlight, words
+    /// The same, for one of several.
+    case listed(HighlightID, Listing), listedWords(HighlightID, Listing)
+    /// A save on the page of highlights.
+    case highlighted(String)
     /// On the Feeds page, by its site and itself.
     case post(String, String)
   }
+
+  /// Where highlights are listed. One can be in two of them at once.
+  enum Listing: Hashable { case pins, list, lookBack }
 
   struct Piece: Identifiable {
     let id = UUID()
@@ -30,7 +37,7 @@ final class HomeReading {
 
   /// A highlight's words, on their way to where they are in the text.
   struct Flight {
-    let words: String
+    let passage: Passage
     let from: CGRect
     var y: Double
   }
@@ -98,16 +105,19 @@ final class HomeReading {
   }
 
   /// Opens a text at a highlight. It's shown once it has got there, around the words.
-  func look(at highlight: HighlightID, words: String) {
-    guard piece == nil, let from = spots[.words]?.frame else { return }
-    aimed = .highlight
+  func look(at highlight: HighlightID, passage: Passage, in listing: Listing? = nil) {
+    let spot = listing.map { Spot.listed(highlight, $0) } ?? .highlight
+    let words = listing.map { Spot.listedWords(highlight, $0) } ?? .words
+    guard piece == nil, let from = spots[words]?.frame else { return }
+    aimed = spot
     locate()
     amount = 1
     opacity = 0
-    flight = isStill ? nil : Flight(words: words, from: from, y: from.minY)
+    flight = isStill ? nil : Flight(passage: passage, from: from, y: from.minY)
     current = highlight.save
-    let piece = Piece(
-      rkey: highlight.save, spot: .highlight, look: Look(id: highlight.id, y: from.minY))
+    // One that began further up is shown from its start.
+    let y = max(from.minY, layout.top + 60)
+    let piece = Piece(rkey: highlight.save, spot: spot, look: Look(id: highlight.id, y: y))
     self.piece = piece
     isMoving = true
     isUnfolding = true
@@ -366,7 +376,7 @@ private struct Flying: View {
 
   var body: some View {
     if let flight = home.flight {
-      Passage(words: flight.words).frame(width: flight.from.width)
+      flight.passage.frame(width: flight.from.width)
         .offset(x: flight.from.minX, y: flight.y)
         .allowsHitTesting(false).accessibilityHidden(true)
         .transition(.opacity)
