@@ -445,6 +445,7 @@ struct FoldedStrip: View {
   let reader: ReaderController
   @State private var hasCopied = false
   @State private var isPublishing = false
+  @Environment(PublicActs.self) private var acts
 
   private var folded: FoldedText { reader.folded }
 
@@ -460,19 +461,19 @@ struct FoldedStrip: View {
               reader.composer = .bluesky(reader.highlightsInOrder(picked).map(\.id))
             }
             if reader.isPublic(picked) {
-              tool("Make private", "lock") { reader.make(picked, public: false) }
+              tool("Make private", "lock") { reader.make(picked, public: false, acts) }
             } else {
               tool("Publish", "globe") { isPublishing = true }
             }
           }
           tool("Remove", "trash") { reader.remove(picked) }.foregroundStyle(.red)
         }
-        .disabled(picked.isEmpty || reader.acts.isBusy)
+        .disabled(picked.isEmpty || acts.isBusy)
         .confirmationDialog(
           picked.count == 1 ? "Publish this highlight?" : "Publish these highlights?",
           isPresented: $isPublishing, titleVisibility: .visible
         ) {
-          Button("Publish on Margin") { reader.make(picked, public: true) }
+          Button("Publish on Margin") { reader.make(picked, public: true, acts) }
         } message: {
           Text("Anyone can see what you publish on Margin, with your notes. You can make it private again.")
         }

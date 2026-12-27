@@ -21,6 +21,8 @@ final class Session {
 
   enum Failure: LocalizedError {
     case refused(String)
+    /// Signing in again couldn't begin. The handle is the one they had when they signed in.
+    case notStarted(handle: String)
     /// They signed in to another account than the one that's open.
     case anotherAccount
 
@@ -32,6 +34,8 @@ final class Session {
         "Your Skyreader account is still being deleted. Try again in a few minutes."
       case .refused("expired"): "That took too long. Please sign in again."
       case .refused: "Signing in didn’t work. Please try again."
+      case .notStarted(let handle):
+        "Couldn’t start signing in as @\(handle). If your handle has changed, sign out and in again."
       case .anotherAccount: "That was another account. Nothing has changed."
       }
     }
@@ -99,11 +103,16 @@ final class Session {
   func allow(
     _ features: [String], authenticate: (URL) async throws -> URL
   ) async throws -> Bool {
-    guard case .signedIn(let reader) = state, var saved = SavedSignIn.read(),
-      let (client, account) = try await newSession(
+    guard case .signedIn(let reader) = state, var saved = SavedSignIn.read() else { return false }
+    let new: (SkyreaderClient, Account)?
+    do {
+      new = try await newSession(
         handle: reader.handle, features: features, server: saved.server.url,
         authenticate: authenticate)
-    else { return false }
+    } catch SkyreaderError.http {
+      throw Failure.notStarted(handle: reader.handle)
+    }
+    guard let (client, account) = new else { return false }
     guard account.did == saved.did, isCurrent(reader.id) else {
       try? await client.signOut()
       throw Failure.anotherAccount

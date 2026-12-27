@@ -92,7 +92,6 @@ final class ReaderController: NSObject {
 
   /// What the reader is writing to be public.
   var composer: PublicComposer?
-  @ObservationIgnored private(set) lazy var acts = PublicActs(library: library)
 
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
@@ -470,7 +469,7 @@ final class ReaderController: NSObject {
     return !there.isEmpty && there.allSatisfy { $0["marginRkey"]?.string != nil }
   }
 
-  func make(_ ids: Set<String>, public isPublic: Bool) {
+  func make(_ ids: Set<String>, public isPublic: Bool, _ acts: PublicActs) {
     let ids = highlightsInOrder(ids).map(\.id)
     acts.perform(.margin) { [library, rkey, folded] in
       try await library.makeHighlights(ids, in: rkey, public: isPublic)

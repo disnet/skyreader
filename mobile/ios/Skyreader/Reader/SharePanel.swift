@@ -9,6 +9,7 @@ struct SharePanel: View {
   let library: LibraryModel
   @State private var hasCopied = false
   @State private var isRemoving = false
+  @Environment(PublicActs.self) private var acts
 
   private var sharing: PublicSharing { library.sharing }
 
@@ -33,7 +34,7 @@ struct SharePanel: View {
       linkblog
       GroundRow("Post to Bluesky", icon: "bubble") { reader.composer = .bluesky([]) }
     }
-    .disabled(reader.acts.isBusy)
+    .disabled(acts.isBusy)
     .sensoryFeedback(.success, trigger: hasCopied) { $1 }
     .task(id: save.url) { await library.loadPublicSharing() }
     .task(id: hasCopied) {
@@ -46,7 +47,7 @@ struct SharePanel: View {
   private var recommend: some View {
     let isOn = sharing.isRecommended(save.url)
     return GroundRow("Recommend it", icon: "hand.thumbsup") {
-      reader.acts.perform(.recommend) { try await library.recommend(save, !isOn) }
+      acts.perform(.recommend) { try await library.recommend(save, !isOn) }
     } trailing: {
       // Its look only: the whole row is the switch.
       Toggle("", isOn: .constant(isOn)).labelsHidden().allowsHitTesting(false)
@@ -65,7 +66,7 @@ struct SharePanel: View {
         "Remove it from your linkblog?", isPresented: $isRemoving, titleVisibility: .visible
       ) {
         Button("Remove", role: .destructive) {
-          reader.acts.perform(.linkblog) { try await library.takeOffLinkblog(save) }
+          acts.perform(.linkblog) { try await library.takeOffLinkblog(save) }
         }
       } message: {
         Text("What you wrote with it goes too.")

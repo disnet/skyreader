@@ -9,6 +9,9 @@ public struct PermissionNeeded: Error, Equatable {
   public var features: [String]
 }
 
+/// It was shared from somewhere else, and the phone hadn't heard. What was written isn't there.
+public struct AlreadyOnLinkblog: Error, Equatable {}
+
 /// `PublicationMeta` in `backend/src/services/linkblog-sync.ts`.
 public struct Linkblog: Decodable, Equatable, Sendable {
   public var name: String
@@ -107,7 +110,7 @@ extension LibraryModel {
     guard let key = pageKey(save.url) else { return }
     // The server doesn't look whether it's there already.
     if sharing.posts == nil { try await loadLinkblogPosts() }
-    if sharing.post(of: save.url) != nil { return }
+    if sharing.post(of: save.url) != nil { throw AlreadyOnLinkblog() }
     try await asking(for: .linkblog) {
       try await client.shareToLinkblog(save, note: note.trimmed, rkey: rkey)
     }
@@ -221,6 +224,9 @@ extension LibraryModel {
     do {
       return try await ask()
     } catch SkyreaderError.http(status: 403, message: "scope_upgrade_required") {
+      if act == .linkblog, sharing.linkblog == nil {
+        sharing.linkblog = try? await client.linkblog()
+      }
       // One kept with another app takes that app's permission, which asks for the linkblog's too.
       let others: Set = ["pckt", "offprint"]
       let format = sharing.linkblog.map(\.format).flatMap { others.contains($0) ? $0 : nil }
@@ -313,7 +319,7 @@ extension SkyreaderClient {
     try await get("/api/linkblog/publication")
   }
 
-  /// None from one whose page the reader has hidden.
+  /// The latest hundred. None from one whose page the reader has hidden.
   fileprivate func linkblogPosts(of did: String) async throws -> [LinkblogPost] {
     struct Answer: Decodable { var documents: [LinkblogPost] }
     do {

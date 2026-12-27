@@ -149,7 +149,10 @@ final class PublicSharingTests: XCTestCase {
     )
     let model = try await synced()
     server.answers["DELETE /api/linkblog/share/3ka"] = (200, "{}")
-    try await model.shareToLinkblog(.sample("a"), note: "", rkey: "3knew")
+    do {
+      try await model.shareToLinkblog(.sample("a"), note: "", rkey: "3knew")
+      XCTFail("It went through")
+    } catch { XCTAssertEqual(error as? AlreadyOnLinkblog, AlreadyOnLinkblog()) }
     XCTAssertEqual(bodies("POST", "/api/linkblog/share"), [])
     XCTAssertFalse(model.sharing.isOnLinkblog("https://example.com/b"), "another app's")
     try await model.takeOffLinkblog(.sample("a"))
@@ -159,8 +162,8 @@ final class PublicSharingTests: XCTestCase {
   func testALinkblogOfAnotherAppNeedsItsPermission() async throws {
     server.answers["GET /api/linkblog/publication"] = (200, linkblog("pckt"))
     server.answers["POST /api/linkblog/share"] = refused
+    // Though the phone hasn't asked yet where it is.
     let model = try await synced()
-    await model.loadPublicSharing()
     await needs(.linkblog, ["pckt"]) {
       try await model.shareToLinkblog(.sample("a"), note: "", rkey: "3knew")
     }
@@ -215,7 +218,7 @@ final class PublicSharingTests: XCTestCase {
   // MARK: Margin
 
   private func highlighted(_ fields: [String: JSONValue] = [:]) -> Save {
-    var save = Save.sample("a")
+    var save = Save.sample("a", title: "Salt &amp; light")
     let quote = JSONValue.object(["exact": .string("A quote"), "prefix": .string("Before ")])
     let highlight = ["id": .string("h"), "note": .string("Mine"), "selector": quote]
     save.highlights = [.object(highlight.merging(fields) { $1 })]
@@ -237,7 +240,7 @@ final class PublicSharingTests: XCTestCase {
       bodies("POST", "/api/integrations/margin/notes"),
       [
         [
-          "source": .string("https://example.com/a"), "title": .string("A title"),
+          "source": .string("https://example.com/a"), "title": .string("Salt & light"),
           "exact": .string("A quote"), "prefix": .string("Before "), "note": .string("Mine"),
         ]
       ])

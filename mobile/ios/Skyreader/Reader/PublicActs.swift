@@ -62,18 +62,26 @@ final class PublicActs {
     case is PermissionNeeded: return "Skyreader still doesn’t have permission for that."
     case SkyreaderError.http(status: 409, message: "linkblog_deleted"):
       return "You deleted your linkblog. You can bring it back on skyreader.app."
-    case let error as URLError:
-      let isSent = [.timedOut, .networkConnectionLost].contains(error.code)
-      return isSent && act == .bluesky
-        ? "The connection was lost, so it may have been posted. Look on Bluesky before you try again."
-        : "Couldn’t reach Skyreader. Check your connection."
+    case is AlreadyOnLinkblog:
+      return "It’s on your linkblog already, so this wasn’t posted. Remove that one first."
+    case let error as URLError where ![.timedOut, .networkConnectionLost].contains(error.code):
+      return "Couldn’t reach Skyreader. Check your connection."
+    case SkyreaderError.http(let status, _) where status < 500: break
     default:
-      return switch act {
-      case .recommend: "Couldn’t change your recommendation. Please try again."
-      case .linkblog: "Couldn’t change your linkblog. Please try again."
-      case .bluesky: "Couldn’t post to Bluesky. Please try again."
-      case .margin: "Couldn’t change that on Margin. Please try again."
+      // The answer was lost, or Skyreader had none from the reader's account.
+      switch act {
+      case .bluesky:
+        return "Skyreader can’t tell if it was posted. Look on Bluesky before you try again."
+      case .margin:
+        return "Skyreader can’t tell if that was changed. Look on Margin before you try again."
+      case .recommend, .linkblog: break
       }
+    }
+    return switch act {
+    case .recommend: "Couldn’t change your recommendation. Please try again."
+    case .linkblog: "Couldn’t change your linkblog. Please try again."
+    case .bluesky: "Couldn’t post to Bluesky. Please try again."
+    case .margin: "Couldn’t change that on Margin. Please try again."
     }
   }
 }

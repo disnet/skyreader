@@ -297,7 +297,7 @@ struct MarginNote: Encodable {
     source = highlight["sourceUrl"]?.string ?? save.url
     guard !source.isEmpty, let exact = highlight["selector"]?["exact"]?.string else { return nil }
     self.exact = exact
-    title = highlight["sourceTitle"]?.string ?? save.title
+    title = (highlight["sourceTitle"]?.string ?? save.title)?.decodingEntities
     prefix = highlight["selector"]?["prefix"]?.string
     suffix = highlight["selector"]?["suffix"]?.string
     note = highlight["note"]?.string

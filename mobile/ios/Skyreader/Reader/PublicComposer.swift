@@ -10,7 +10,6 @@ enum PublicComposer: Identifiable {
   var id: Bool { if case .linkblog = self { true } else { false } }
 }
 
-/// What a reader opens for something to be public, and is told.
 struct PublicSheets: ViewModifier {
   @Bindable var reader: ReaderController
   let save: Save?
@@ -18,7 +17,6 @@ struct PublicSheets: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .publicActs(reader.acts)
       .sheet(item: $reader.composer) {
         if let save {
           let highlights = reader.highlightsInOrder()
