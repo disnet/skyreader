@@ -60,12 +60,14 @@ final class FeedsUITests: XCTestCase {
     // Hidden, the next takes its place, until it's undone.
     let owls = post("What the owls were saying")
     XCTAssertTrue(owls.waitForExistence(timeout: 5))
-    owls.swipeLeft(velocity: .fast)
+    owls.swipeLeft()
+    app.buttons["Hide"].tap()
     XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
     XCTAssertTrue(owls.waitForNonExistence(timeout: 5))
     app.buttons["Undo"].tap()
     XCTAssertTrue(owls.waitForExistence(timeout: 5))
-    owls.swipeRight(velocity: .fast)
+    owls.swipeRight()
+    app.buttons["Save to Queue"].tap()
     XCTAssertTrue(app.staticTexts["In your Queue"].waitForExistence(timeout: 5))
     snapshot("feeds-saved")
   }
@@ -74,8 +76,8 @@ final class FeedsUITests: XCTestCase {
     post("What the owls were saying").tap()
     waitForPage()
     snapshot("post")
-    // The controls, and along the site's posts.
-    at(0.5, 0.5).tap()
+    // The controls, with a tap clear of the links, and along the site's posts.
+    at(0.5, 0.3).tap()
     let strip = app.descendants(matching: .any).matching(identifier: "post-strip").firstMatch
     XCTAssertTrue(strip.waitForExistence(timeout: 5))
     snapshot("post-lifted")

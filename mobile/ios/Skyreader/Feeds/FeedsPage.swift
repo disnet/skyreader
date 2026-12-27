@@ -183,7 +183,7 @@ private struct SiteCard: View {
         Menu {
           RoomPicker(site: site)
         } label: {
-          Image(systemName: "ellipsis").foregroundStyle(.secondary)
+          Image(systemName: "ellipsis").foregroundStyle(Color(.secondaryLabel))
             .frame(width: 44, height: 40).contentShape(.rect)
         }
         .accessibilityLabel("Room for \(site.title)")
