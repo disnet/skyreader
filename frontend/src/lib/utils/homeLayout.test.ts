@@ -185,7 +185,12 @@ describe('lane order', () => {
   });
 
   it('survives storage, dropping what it does not know', () => {
-    const stored = { order: [], hidden: [], shown: [], sorts: { recent: 'shortest', b: 'x', c: 1 } };
+    const stored = {
+      order: [],
+      hidden: [],
+      shown: [],
+      sorts: { recent: 'shortest', b: 'x', c: 1 },
+    };
     expect(coerceHomeLayout(stored).sorts).toEqual({ recent: 'shortest' });
     expect(coerceHomeLayout({ ...stored, sorts: { c: 'toString' } }).sorts).toBeUndefined();
   });
