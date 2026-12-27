@@ -8,7 +8,7 @@ import type {
   SocialContextResult,
   ArticleMentionsResult,
 } from '../services/feed-proxy-client';
-import { resolveStandardSite } from '../utils/canonical-url';
+import { resolveStandardSite, type ResolvedStandardSite } from '../utils/canonical-url';
 import { readDocumentFlags } from '../services/document-flags';
 import {
   MAX_COLLECTION_RESOLVES_PER_REQUEST,
@@ -1236,6 +1236,34 @@ export async function warmFeedsIntoArchive(
   return results;
 }
 
+/** The feeds a page names, and the publication it belongs to if that checks out. */
+export async function discoverSite(
+  env: Env,
+  siteUrl: string
+): Promise<{ feeds: string[]; standardSite: ResolvedStandardSite | null }> {
+  const { feeds, standardSites } = await new FeedProxyClient(env).discoverFeeds(siteUrl);
+
+  // Resolve + verify an advertised standard.site into a subscribable
+  // publication (the HTML <link> is only a hint; resolveStandardSite confirms it
+  // via the domain's .well-known endpoint). Preferred over RSS/Atom in the UI.
+  //
+  // Try the hints in the order the page listed them and keep the first that
+  // resolves, rather than giving up after one: an article page commonly
+  // advertises its document *and* its publication, and either alone may fail to
+  // resolve (an unpublished document record, a publication whose binding is
+  // broken). Bounded so a page full of at:// links can't fan out — each attempt
+  // is a DID resolve plus two fetches.
+  for (const uri of standardSites.slice(0, MAX_STANDARD_SITE_ATTEMPTS)) {
+    try {
+      const standardSite = await resolveStandardSite(uri, env);
+      if (standardSite) return { feeds, standardSite };
+    } catch (error) {
+      console.error('Standard.site resolution error:', error);
+    }
+  }
+  return { feeds, standardSite: null };
+}
+
 /**
  * GET /api/v2/feeds/discover
  *
@@ -1266,28 +1294,7 @@ export async function handleV2FeedDiscover(request: Request, env: Env): Promise<
   }
 
   try {
-    const client = new FeedProxyClient(env);
-    const { feeds, standardSites } = await client.discoverFeeds(siteUrl);
-
-    // Resolve + verify an advertised standard.site into a subscribable
-    // publication (the HTML <link> is only a hint; resolveStandardSite confirms it
-    // via the domain's .well-known endpoint). Preferred over RSS/Atom in the UI.
-    //
-    // Try the hints in the order the page listed them and keep the first that
-    // resolves, rather than giving up after one: an article page commonly
-    // advertises its document *and* its publication, and either alone may fail to
-    // resolve (an unpublished document record, a publication whose binding is
-    // broken). Bounded so a page full of at:// links can't fan out — each attempt
-    // is a DID resolve plus two fetches.
-    let standardSite = null;
-    for (const uri of standardSites.slice(0, MAX_STANDARD_SITE_ATTEMPTS)) {
-      try {
-        standardSite = await resolveStandardSite(uri, env);
-        if (standardSite) break;
-      } catch (error) {
-        console.error('Standard.site resolution error:', error);
-      }
-    }
+    const { feeds, standardSite } = await discoverSite(env, siteUrl);
 
     return new Response(JSON.stringify({ feeds, standardSite }), {
       headers: { 'Content-Type': 'application/json' },

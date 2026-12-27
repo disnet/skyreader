@@ -38,11 +38,12 @@ GET /feed?url=https://example.com/feed.xml&since_guids=abc,def&limit=50
 
 **Query Parameters:**
 
-| Parameter     | Required | Description                                           |
-| ------------- | -------- | ----------------------------------------------------- |
-| `url`         | Yes      | Feed URL to fetch                                     |
-| `since_guids` | No       | Comma-separated GUIDs the client already has          |
-| `limit`       | No       | Max items when no GUID match (default: 100, max: 500) |
+| Parameter     | Required | Description                                                                               |
+| ------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `url`         | Yes      | Feed URL to fetch                                                                         |
+| `since_guids` | No       | Comma-separated GUIDs the client already has                                              |
+| `limit`       | No       | Max items when no GUID match (default: 100, max: 500)                                     |
+| `preview`     | No       | `1` for a look before following: the newest posts, with nothing cached, crawled or pushed |
 
 **Response Headers:**
 
