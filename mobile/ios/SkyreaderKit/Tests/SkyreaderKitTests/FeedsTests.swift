@@ -420,6 +420,141 @@ final class FeedsTests: XCTestCase {
     }
   }
 
+  func testPostsThatStartAlikeCanAllBeHidden() async throws {
+    let server = FeedServer()
+    func post(_ id: String, _ title: String) -> SitePost {
+      var post = self.post(id)
+      post.title = title
+      return post
+    }
+    let (feeds, one) = try await feeds(
+      server, [post("a", "Open thread: moss"), post("b", "Open thread: rain"), post("c", "Re: x")])
+    XCTAssertNil(one.opening(sharedBy: one.posts[2]))
+    XCTAssertEqual(one.opening(sharedBy: one.posts[0]), "Open thread:")
+    feeds.hide(one.posts[0], in: one)
+    let undo = feeds.hideAll(like: one.posts[0], "Open thread:", in: one)
+    var now = feeds.sites[0]
+    XCTAssertEqual(now.visiblePosts.map(\.id), ["c"])
+    XCTAssertEqual(now.reason(toHide: now.posts[0]), .rule(.title("Open thread:")))
+    await feeds.refresh()
+    XCTAssertEqual(server.changes.last, #"PATCH one {"rules":[{"title":"Open thread:"}]}"#)
+    undo()
+    now = feeds.sites[0]
+    XCTAssertEqual(now.visiblePosts.count, 3)
+    // Twice is once, and there's an end to them.
+    let undoTwice = feeds.add([.under(100), .under(100)], to: now)
+    feeds.add([.under(100)], to: now)()
+    XCTAssertEqual(feeds.sites[0].rules, [.under(100)], "undoing nothing changes nothing")
+    undoTwice()
+    _ = feeds.add((0..<30).map { .title("\($0)") }, to: now)
+    XCTAssertEqual(feeds.sites[0].rules.count, SiteRule.most)
+    feeds.remove(.title("3"), from: now)()
+    XCTAssertEqual(feeds.sites[0].rules.last, .title("3"))
+  }
+
+  func testAnUnfollowIsOnlySentOnceItCantBeUndone() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a")])
+    let undo = feeds.unfollow(one)
+    XCTAssertEqual(feeds.sites, [])
+    await feeds.refresh()
+    XCTAssertEqual(feeds.sites, [])
+    XCTAssertEqual(server.changes, [])
+    undo()
+    XCTAssertEqual(feeds.sites.map(\.rkey), ["one"])
+    // Signing out, there's no later.
+    _ = feeds.unfollow(feeds.sites[0])
+    feeds.open(one.posts[0], in: one)
+    await feeds.send()
+    XCTAssertEqual(server.changes, ["DELETE one", "POST a read"])
+    let change = FeedChange(what: .unfollow(site: "a"), time: now.milliseconds)
+    XCTAssertTrue(change.isHeld(at: now + 29))
+    XCTAssertFalse(change.isHeld(at: now + 31))
+    XCTAssertFalse(change.isHeld(at: now - 60), "the clock was set back")
+  }
+
+  func testFindingASiteAndFollowingIt() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a")])
+    server.found = #"""
+      {"found": [{"kind": "document", "source": "at://did:plc:a/p/1", "author": "did:plc:a",
+        "title": "Tide", "siteUrl": "https://tide.example", "icon": null, "rkey": "one",
+        "posts": [{"title": "Low", "publishedAt": null}]}],
+       "named": [{"title": "Ebb", "siteUrl": "https://ebb.example/", "icon": null}]}
+      """#
+    let answer = try await feeds.find("tide.example")
+    XCTAssertEqual(answer.named.map(\.title), ["Ebb"])
+    let tide = answer.found[0]
+    XCTAssertEqual(feeds.followed(tide)?.rkey, "one")
+    // One just unfollowed is only kept.
+    _ = feeds.unfollow(one)
+    XCTAssertNil(feeds.followed(tide))
+    try await feeds.follow(tide)
+    XCTAssertEqual(feeds.followed(tide)?.rkey, "one")
+    XCTAssertEqual(server.followed, [])
+    var new = tide
+    (new.source, new.rkey) = ("at://did:plc:a/p/2", nil)
+    server.sites.append(site("new", [post("n")]))
+    try await feeds.follow(new)
+    XCTAssertEqual(feeds.followed(new)?.rkey, "new")
+    XCTAssertEqual(server.followed.first?["sourceType"], .string("atproto.documents"))
+    XCTAssertEqual(server.followed.first?["subjectDid"], .string("did:plc:a"))
+    server.found = nil
+    do {
+      _ = try await feeds.find("gone.example")
+      XCTFail()
+    } catch { XCTAssertEqual(error as? FeedsTrouble, .init(message: "It isn’t there")) }
+  }
+
+  func testASitesOwnListAndTheLongOneHaveWhatTheReaderDid() async throws {
+    let server = FeedServer()
+    let all = (0..<5).map { post("p\($0)", hoursAgo: Double($0 + 1)) }
+    let (feeds, one) = try await feeds(server, Array(all.prefix(2)))
+    server.archive = all
+    XCTAssertEqual(feeds.posts(of: one).map(\.id), ["p0", "p1"])
+    // Not sent yet.
+    server.failing = ["/api/labels"]
+    feeds.hide(all[1], in: one)
+    var isThere = await feeds.loadPosts(of: one)
+    XCTAssertTrue(isThere)
+    XCTAssertEqual(feeds.posts(of: one).map(\.hidden), [false, true, false])
+    XCTAssertTrue(feeds.hasMorePosts(of: one))
+    // Another came meanwhile, which moves the rest along.
+    server.archive.insert(post("new", hoursAgo: 0.5), at: 0)
+    isThere = await feeds.loadPosts(of: one, more: true)
+    XCTAssertTrue(isThere)
+    XCTAssertEqual(feeds.posts(of: one).map(\.id), ["p0", "p1", "p2", "p3", "p4"])
+    XCTAssertFalse(feeds.hasMorePosts(of: one))
+    feeds.open(all[4], in: one)
+    XCTAssertEqual(feeds.posts(of: one).last?.read, true)
+
+    isThere = await feeds.loadLongList(in: nil)
+    XCTAssertTrue(isThere)
+    XCTAssertEqual(feeds.longListPosts.map(\.post.id), ["new", "p0"])
+    isThere = await feeds.loadLongList(in: nil, more: true)
+    XCTAssertEqual(feeds.longListPosts.count, 5)
+    // From the top again, it stays as long.
+    isThere = await feeds.loadLongList(in: nil)
+    XCTAssertEqual(feeds.longListPosts.count, 5)
+    XCTAssertNil(feeds.longList?.next)
+    isThere = await feeds.loadPosts(of: one)
+    XCTAssertEqual(feeds.posts(of: one).map(\.id), ["new", "p0", "p1", "p2", "p3", "p4"])
+    feeds.give(one, .none)
+    XCTAssertEqual(feeds.longListPosts.count, 0)
+  }
+
+  func testSitesByName() async {
+    var sites = ["The Moss", "ant", "Theory", "Bark 10", "Bark 9"].map { site($0, []) }
+    XCTAssertEqual(sites.byName.map(\.title), ["ant", "Bark 9", "Bark 10", "The Moss", "Theory"])
+    sites[0].posts = [post("a", hoursAgo: 2), post("old", hoursAgo: 24 * 40)]
+    sites[1].posts = [post("b"), post("a", hoursAgo: 2)]
+    XCTAssertEqual(sites.longList(now: now).map(\.id), ["b", "a"])
+    XCTAssertEqual(sites.longList(now: now)[0].site, "ant")
+    let visit = FeedsVisit(marker: now.milliseconds - 3 * 24 * 3_600_000)
+    XCTAssertEqual(visit.line(now: now, calendar: calendar)?.hasPrefix("You were here on "), true)
+    XCTAssertNil(FeedsVisit().line())
+  }
+
   func testOneSiteThatCantBeReadIsLeftOut() async throws {
     let json = #"""
       {"sites": [{"rkey": "a", "kind": "newer"},
@@ -449,6 +584,11 @@ private final class FeedServer: HTTPTransport, @unchecked Sendable {
   private var rkeys: Set<String> = []
   var library: [Save] { rkeys.sorted().compactMap(saves.save) }
   private(set) var changes: [String] = []
+  /// What finding a site answers; without it, that it can't be read.
+  var found: String?
+  private(set) var followed: [[String: JSONValue]] = []
+  /// All of the first site's posts, three to a page.
+  var archive: [SitePost] = []
   private(set) var saved: [[String: JSONValue]] = []
 
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -496,6 +636,27 @@ private final class FeedServer: HTTPTransport, @unchecked Sendable {
       let rkey = url.lastPathComponent
       if missing.contains(rkey) { return (404, Data("{}".utf8)) }
       changes.append("PATCH \(rkey) " + String(decoding: request.httpBody!, as: UTF8.self))
+    case ("DELETE", _): changes.append("DELETE \(url.lastPathComponent)")
+    case ("GET", "/api/sites/find"):
+      guard let found else { return (502, Data(#"{"error": "It isn’t there"}"#.utf8)) }
+      return (200, Data(found.utf8))
+    case ("POST", "/api/subscriptions"):
+      followed.append(try body())
+      return (200, Data(#"{"rkey": "new"}"#.utf8))
+    case ("GET", "/api/sites/one/posts"), ("GET", "/api/sites/posts"):
+      let isLong = url.lastPathComponent == "posts" && url.path == "/api/sites/posts"
+      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems
+      let from = items?.first { ["after", "cursor"].contains($0.name) }?.value.flatMap(Int.init)
+      let page = archive.dropFirst(from ?? 0).prefix(3).map { post in
+        var post = post
+        if isLong { post.site = "one" }
+        return post
+      }
+      let next = (from ?? 0) + 3
+      let isLast = next >= archive.count
+      let posts = String(decoding: try JSONEncoder().encode(page), as: UTF8.self)
+      let cursor = isLast ? "null" : isLong ? "\"\(next)\"" : "\(next)"
+      return (200, Data(#"{"posts": \#(posts), "next": \#(cursor)}"#.utf8))
     case ("GET", "/api/sites/one/text"):
       let id = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems![0].value!
       let (html, whole) = texts[id]!

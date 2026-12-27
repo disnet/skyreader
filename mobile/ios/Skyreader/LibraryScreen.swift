@@ -31,24 +31,35 @@ struct LibraryScreen: View {
   /// Above the tabs, for a few seconds.
   @ViewBuilder private var undo: some View {
     if let done = prompts.done {
-      HStack(spacing: 4) {
-        Text(done.text)
-        Button("Undo") {
-          done.undo()
-          prompts.done = nil
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 4) {
+          Text(done.text)
+          Button("Undo") {
+            done.undo()
+            prompts.done = nil
+          }
+          .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+          .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+          .layoutPriority(1)
         }
-        .fontWeight(.semibold).foregroundStyle(Color.accentColor)
-        .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+        if let more = done.more {
+          Button(more.title) {
+            prompts.done = nil
+            more.act()
+          }
+          .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+          .padding(.trailing, 20).frame(minHeight: 44).contentShape(.rect)
+        }
       }
-      .font(.subheadline).lineLimit(1).fixedSize()
+      .font(.subheadline).lineLimit(1)
       .padding(.leading, 20)
       .buttonStyle(.plain)
-      .floats(in: .capsule)
-      .padding(.bottom, 72)
+      .floats(in: .rect(cornerRadius: 24))
+      .padding(.horizontal, 16).padding(.bottom, 72)
       .transition(.opacity)
       .task(id: done.id) {
         AccessibilityNotification.Announcement(done.text).post()
-        try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : 5))
+        try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : done.more == nil ? 5 : 8))
         if !Task.isCancelled { prompts.done = nil }
       }
     }
@@ -57,7 +68,7 @@ struct LibraryScreen: View {
   var body: some View {
     TabView(selection: $place) {
       HomePage(handle: reader.handle, home: home) { place = .queue }
-      .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
+        .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
       FeedsPage(handle: reader.handle, home: home, isShown: place == .feeds)
         .tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
       QueuePage(handle: reader.handle)
@@ -144,6 +155,13 @@ struct Done: Identifiable {
   let id = UUID()
   let text: String
   let undo: () -> Void
+  /// Something else it may have been about.
+  var more: More?
+
+  struct More {
+    let title: String
+    let act: () -> Void
+  }
 
   init(_ text: String, undo: @escaping () -> Void) {
     self.text = text

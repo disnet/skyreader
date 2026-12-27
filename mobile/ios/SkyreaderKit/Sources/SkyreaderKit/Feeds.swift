@@ -21,6 +21,8 @@ public struct SitePost: Codable, Hashable, Identifiable, Sendable {
   public var hidden: Bool
   /// What's in it that the reader asked to be warned of.
   public var warning: String?
+  /// The rkey of the one it's from, in the one long list.
+  public var site: String?
 
   public var published: Date { Date(timeIntervalSince1970: publishedAt / 1000) }
 
@@ -38,6 +40,10 @@ public struct SitePost: Codable, Hashable, Identifiable, Sendable {
 public enum SiteRule: Codable, Hashable, Sendable {
   case title(String)
   case under(Int)
+
+  /// What the server takes: letters in a title, and rules for a site.
+  public static let longestTitle = 100
+  public static let most = 20
 
   private enum Key: String, CodingKey { case title, under }
 
@@ -103,8 +109,48 @@ public struct Site: Codable, Hashable, Identifiable, Sendable {
 
   public var id: String { rkey }
 
-  public func hides(_ post: SitePost) -> Bool {
-    post.hidden || rules.contains { $0.hides(post) }
+  init(
+    rkey: String, kind: Kind, title: String, siteUrl: String? = nil, icon: String? = nil,
+    folder: String? = nil, room: Room, rules: [SiteRule], posts: [SitePost]
+  ) {
+    self.rkey = rkey
+    self.kind = kind
+    self.title = title
+    self.siteUrl = siteUrl
+    self.icon = icon
+    self.folder = folder
+    self.room = room
+    self.rules = rules
+    self.posts = posts
+  }
+
+  /// One that isn't followed, for its icon.
+  public init(title: String, siteUrl: String?, icon: String?) {
+    self.init(
+      rkey: "", kind: .feed, title: title, siteUrl: siteUrl, icon: icon, room: .none, rules: [],
+      posts: [])
+  }
+
+  public enum Reason: Hashable, Sendable {
+    case byHand
+    case rule(SiteRule)
+  }
+
+  /// Why a post isn't on the page.
+  public func reason(toHide post: SitePost) -> Reason? {
+    post.hidden ? .byHand : rules.first { $0.hides(post) }.map(Reason.rule)
+  }
+
+  public func hides(_ post: SitePost) -> Bool { reason(toHide: post) != nil }
+
+  /// How its title starts, if others of its site's do too: "Open thread:".
+  public func opening(sharedBy post: SitePost) -> String? {
+    guard rules.count < SiteRule.most, let colon = post.title.firstIndex(of: ":") else {
+      return nil
+    }
+    let opening = post.title[...colon]
+    let isShared = posts.contains { $0.id != post.id && $0.title.hasPrefix(opening) }
+    return (5...31).contains(opening.count) && isShared ? String(opening) : nil
   }
 
   public var visiblePosts: [SitePost] { posts.filter { !hides($0) } }
@@ -173,7 +219,12 @@ extension [Site] {
     }
     let new = marker ?? .infinity
     add(
-      marker.map { since($0, now: now, calendar: calendar) } ?? "",
+      marker.map {
+        switch time(of: $0, now: now, calendar: calendar) {
+        case .some(let time): "Since " + time
+        case nil: "Since you were last here"
+        }
+      } ?? "",
       shown.filter { $0.latest > new }.map(\.site))
     let rest = shown.filter { $0.latest <= new }
     add(
@@ -184,6 +235,29 @@ extension [Site] {
     return groups
   }
 
+  /// By name, as on a shelf: "The" doesn't count.
+  public var byName: [Site] {
+    func name(_ site: Site) -> String {
+      site.title.replacing(/^the\s+/.ignoresCase(), with: "")
+    }
+    return sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+  }
+
+  /// Their latest posts in one list, for when there's no connection to ask for it.
+  func longList(now: Date) -> [SitePost] {
+    let month = now.milliseconds - 30 * 24 * 60 * 60 * 1000
+    var seen: Set<String> = []
+    return flatMap { site in
+      site.posts.map { post in
+        var post = post
+        post.site = site.rkey
+        return post
+      }
+    }
+    .filter { $0.publishedAt > month && seen.insert($0.id).inserted }
+    .sorted { $0.publishedAt > $1.publishedAt }
+  }
+
   /// The folders the reader has put them in.
   public var folders: [String] {
     Set(compactMap(\.folder)).sorted {
@@ -192,8 +266,19 @@ extension [Site] {
   }
 }
 
-/// How one would say when the last visit was.
-private func since(_ marker: Milliseconds, now: Date, calendar: Calendar) -> String {
+extension FeedsVisit {
+  /// For the place in the long list where the visit before this one ended.
+  public func line(now: Date = .now, calendar: Calendar = .current) -> String? {
+    guard let marker else { return nil }
+    guard let time = time(of: marker, now: now, calendar: calendar) else {
+      return "You were last here before these"
+    }
+    return "You were here " + (time.first?.isUppercase == true ? "on " + time : time)
+  }
+}
+
+/// How one would say when the last visit was. Nil if that's over a week ago.
+private func time(of marker: Milliseconds, now: Date, calendar: Calendar) -> String? {
   let last = Date(timeIntervalSince1970: marker / 1000)
   let days =
     calendar.dateComponents(
@@ -201,12 +286,12 @@ private func since(_ marker: Milliseconds, now: Date, calendar: Calendar) -> Str
     ).day ?? 0
   let hour = calendar.component(.hour, from: last)
   switch days {
-  case ...0: return hour < 4 ? "Since last night" : "Since earlier today"
-  case 1: return hour >= 18 ? "Since last night" : "Since yesterday"
+  case ...0: return hour < 4 ? "last night" : "earlier today"
+  case 1: return hour >= 18 ? "last night" : "yesterday"
   case 2..<7:
     let day = calendar.weekdaySymbols[calendar.component(.weekday, from: last) - 1]
-    return "Since " + day
-  default: return "Since you were last here"
+    return day
+  default: return nil
   }
 }
 
@@ -226,6 +311,31 @@ extension SkyreaderClient {
     }
     let answer: Answer = try await get("/api/sites/\(site)/text", ["id": id])
     return (answer.html, answer.whole)
+  }
+
+  /// All a site has posted, a page at a time, and how many come before the next one.
+  func posts(of site: String, after: Int) async throws -> (posts: [SitePost], next: Int?) {
+    struct Page: Decodable {
+      var posts: [SitePost]
+      var next: Int?
+    }
+    let page: Page = try await get("/api/sites/\(site)/posts", ["after": String(after)])
+    return (page.posts, page.next)
+  }
+
+  /// The last month's posts of every site with room on the page, a page at a time.
+  func longList(
+    in folder: String?, after cursor: String?
+  ) async throws -> (posts: [SitePost], next: String?) {
+    struct Page: Decodable {
+      var posts: [SitePost]
+      var next: String?
+    }
+    var query: [String: String] = [:]
+    query["folder"] = folder
+    query["cursor"] = cursor
+    let page: Page = try await get("/api/sites/posts", query)
+    return (page.posts, page.next)
   }
 
   func feedsVisit() async throws -> FeedsVisit {
@@ -257,6 +367,10 @@ extension SkyreaderClient {
     case .hide(let id, let kind, let isHidden): try await mark(id, kind, "hidden", isHidden)
     case .room(let site, let room):
       try await send("PATCH", "/api/sites/\(site)", body: JSONEncoder().encode(["room": room]))
+    case .rules(let site, let rules):
+      try await send("PATCH", "/api/sites/\(site)", body: JSONEncoder().encode(["rules": rules]))
+    case .unfollow(let site):
+      try await send("DELETE", "/api/subscriptions/\(site)", body: nil)
     }
   }
 }
@@ -267,25 +381,43 @@ struct FeedChange: Codable, Equatable, Sendable {
     case open(post: String, Site.Kind)
     case hide(post: String, Site.Kind, Bool)
     case room(site: String, Room)
+    case rules(site: String, [SiteRule])
+    case unfollow(site: String)
   }
 
   var what: What
   var time: Milliseconds
 
+  /// Unfollowing loses what only the server has of a site, such as its folder, so it's sent once
+  /// it can't be undone any more.
+  static let undoable: Milliseconds = 30 * 1000
+
+  func isHeld(at now: Date) -> Bool {
+    guard case .unfollow = what else { return false }
+    // The clock may have been set back since.
+    return (0..<Self.undoable).contains(now.milliseconds - time)
+  }
+
   func apply(to sites: inout [Site]) {
-    func change(_ id: String, _ change: (inout SitePost) -> Void) {
-      // Followed twice, as a writer and as their publication, it's under both.
-      for site in sites.indices {
-        for post in sites[site].posts.indices where sites[site].posts[post].id == id {
-          change(&sites[site].posts[post])
-        }
-      }
-    }
+    // Followed twice, as a writer and as their publication, a post is under both.
+    for site in sites.indices { apply(to: &sites[site].posts) }
     switch what {
-    case .open(let id, _): change(id) { $0.read = true }
-    case .hide(let id, _, let isHidden): change(id) { $0.hidden = isHidden }
+    case .open, .hide: break
     case .room(let rkey, let room):
       for site in sites.indices where sites[site].rkey == rkey { sites[site].room = room }
+    case .rules(let rkey, let rules):
+      for site in sites.indices where sites[site].rkey == rkey { sites[site].rules = rules }
+    case .unfollow(let rkey): sites.removeAll { $0.rkey == rkey }
+    }
+  }
+
+  func apply(to posts: inout [SitePost]) {
+    switch what {
+    case .open(let id, _):
+      for post in posts.indices where posts[post].id == id { posts[post].read = true }
+    case .hide(let id, _, let isHidden):
+      for post in posts.indices where posts[post].id == id { posts[post].hidden = isHidden }
+    case .room, .rules, .unfollow: break
     }
   }
 }

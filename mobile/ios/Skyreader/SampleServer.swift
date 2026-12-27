@@ -1,6 +1,7 @@
 #if DEBUG
   import Foundation
   import SkyreaderKit
+  import os
   import UIKit
 
   /// A small library with no server behind it, for the UI tests (`--sample-library`). With
@@ -29,14 +30,24 @@
       case ("/walk.png", _):
         answer = Self.picture(1200, 630, .systemGreen, .systemMint)
         type = "image/png"
-      case ("/api/sites", nil): answer = Data(Self.sites.utf8)
+      // Once, or what the reader changed would be undone.
+      case ("/api/sites", nil) where Self.isFirst.withLock({ isFirst in
+        defer { isFirst = false }
+        return isFirst
+      }):
+        answer = Data(Self.sites.utf8)
       case ("/api/sites/3kfeedaaaaaa/text", _), ("/api/sites/3kfeedbbbbbb/text", _):
         answer = try JSONEncoder().encode(
           ["html": JSONValue.string(Self.pages(4)), "whole": .bool(true)])
+      case ("/api/sites/posts", nil): answer = Data(Self.longList.utf8)
+      case ("/api/sites/3kfeeddddddd/posts", _): answer = Data(Self.harbor.utf8)
+      case ("/api/sites/find", _): answer = Data(Self.found(request.url!.query!).utf8)
+      case ("/api/subscriptions", _): answer = Data(#"{"rkey": "3kfeedeeeeee"}"#.utf8)
       case ("/api/settings", _):
         let lastSeen = Self.hoursAgo(12)
         answer = Data(#"{"feedsVisit": {"marker": null, "lastSeen": \#(lastSeen)}}"#.utf8)
-      case ("/api/labels", _), ("/api/sites/3kfeedaaaaaa", _), ("/api/sites/3kfeedbbbbbb", _):
+      case ("/api/labels", _), ("/api/sites/3kfeedaaaaaa", _), ("/api/sites/3kfeedbbbbbb", _),
+        ("/api/sites/3kfeeddddddd", _):
         answer = Data("{}".utf8)
       default: throw URLError(.notConnectedToInternet)
       }
@@ -90,15 +101,17 @@
     }
 
     private static func post(
-      _ id: String, _ title: String, _ hours: Double, _ more: String = ""
+      _ id: String, _ title: String, _ hours: Double, _ more: String = "", words: Int = 800
     ) -> String {
       """
       {"id": "\(id)", "url": "https://example.org/\(id)", "title": "\(title)", "author": null,
        "excerpt": "The first few lines of it, for a site that has lots of room.", "image": null,
-       "publishedAt": \(hoursAgo(hours)), "words": 800, "read": false, "hidden": false,
+       "publishedAt": \(hoursAgo(hours)), "words": \(words), "read": false, "hidden": false,
        "warning": null\(more)}
       """
     }
+
+    private static let isFirst = OSAllocatedUnfairLock(initialState: true)
 
     private static let sites = """
       {"sites": [
@@ -112,11 +125,43 @@
          "siteUrl": "https://example.net", "icon": null, "folder": null, "room": 1, "rules": [],
          "posts": [\(post("bridge", "The bridge that moved", 60)),
                    \(post("ferry", "Waiting for the ferry", 100))]},
+        {"rkey": "3kfeeddddddd", "kind": "feed", "title": "Harbor",
+         "siteUrl": "https://harbor.example", "icon": null, "folder": null, "room": 2,
+         "rules": [], "posts": [\(harborPosts.prefix(4).joined(separator: ", "))]},
         {"rkey": "3kfeedcccccc", "kind": "feed", "title": "Seldom",
          "siteUrl": "https://example.com", "icon": null, "folder": null, "room": 2, "rules": [],
          "posts": [\(post("quiet", "On being quiet", 9000))]}
       ]}
       """
+
+    private static let harborPosts = [
+      post("boats", "Open thread: boats", 70), post("nets", "Open thread: nets", 80, words: 60),
+      post("light", "The harbor light", 95), post("tides", "Reading the tides", 120),
+      post("ropes", "Open thread: ropes", 300),
+    ]
+
+    private static let harbor = #"{"posts": [\#(harborPosts.joined(separator: ", "))], "next": null}"#
+
+    private static let longList = """
+      {"posts": [\(post("owls", "What the owls were saying", 2, #", "site": "3kfeedaaaaaa""#)),
+                 \(post("bridge", "The bridge that moved", 60, #", "site": "3kfeedbbbbbb""#)),
+                 \(post("light", "The harbor light", 95, #", "site": "3kfeeddddddd""#))],
+       "next": null}
+      """
+
+    private static func found(_ query: String) -> String {
+      query.contains("tide.example")
+        ? #"""
+        {"named": [], "found": [
+          {"kind": "feed", "source": "https://tide.example/feed", "author": null, "title": "Tide",
+           "siteUrl": "https://tide.example/", "icon": null, "rkey": null,
+           "posts": [{"title": "Low water", "publishedAt": 1790000000000}]}]}
+        """#
+        : #"""
+        {"found": [], "named": [
+          {"title": "Tide", "siteUrl": "https://tide.example/", "icon": null}]}
+        """#
+    }
 
     /// Read just now.
     private static let underWay = """

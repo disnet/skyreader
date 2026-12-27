@@ -4,12 +4,18 @@ import SwiftUI
 /// The sites the reader follows, each a card with its latest few posts, however often it has
 /// any. There's nothing to clear: a post opened only turns grey.
 struct FeedsPage: View {
+  private enum Arrangement: Hashable { case bySite, longList }
+
   let handle: String
   let home: HomeReading
   let isShown: Bool
   @Environment(FeedsModel.self) private var feeds
   @Environment(\.scenePhase) private var scenePhase
   @State private var folder: String?
+  @AppStorage("feeds.longList") private var isLong = false
+  /// Down to the names of the sites.
+  @State private var isFolded = false
+  @State private var place = FeedsPlace()
   @State private var pinch: Pinch?
   @State private var places = CardPlaces()
   @GestureState private var isPinching = false
@@ -30,13 +36,11 @@ struct FeedsPage: View {
 
   var body: some View {
     let folders = feeds.sites.folders
-    NavigationStack {
-      list
-        .leadingTitle(folder ?? "Feeds") { title in
-          if folders.isEmpty {
-            title
-          } else {
-            TitleMenu(title: title) {
+    NavigationStack(path: $place.path) {
+      shown
+        .leadingTitle(title) { title in
+          TitleMenu(title: title) {
+            if !folders.isEmpty {
               Picker("Show", selection: $folder) {
                 Label("Feeds", systemImage: "newspaper").tag(String?.none)
                 ForEach(folders, id: \.self) {
@@ -44,10 +48,29 @@ struct FeedsPage: View {
                 }
               }
             }
+            Picker("Arrange", selection: arrangement) {
+              Label("By site", systemImage: "rectangle.grid.1x2").tag(Arrangement.bySite)
+              Label("One long list", systemImage: "list.bullet").tag(Arrangement.longList)
+            }
           }
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
+        .toolbar {
+          ToolbarItemGroup(placement: .topBarTrailing) {
+            Button(
+              isFolded ? "Unfold" : "Fold down to sites",
+              systemImage: isFolded ? "rectangle.expand.vertical" : "rectangle.compress.vertical"
+            ) {
+              withAnimation(.snappy) { isFolded.toggle() }
+            }
+            Button("Find a site", systemImage: "plus") { place.isFinding = true }
+            AccountMenu(handle: handle)
+          }
+        }
+        .navigationDestination(for: Site.self) { SitePage(opened: $0, home: home) }
     }
+    .sheet(item: $place.hiding) { HidePosts(site: $0) }
+    .sheet(isPresented: $place.isFinding) { FindSite() }
+    .environment(place)
     // The folder went, with the last site in it.
     .onChange(of: folders) { if let folder, !folders.contains(folder) { self.folder = nil } }
     .task(id: isLookedAt) {
@@ -62,6 +85,31 @@ struct FeedsPage: View {
         try? await Task.sleep(for: .seconds(300))
         if !Task.isCancelled { feeds.look() }
       }
+    }
+  }
+
+  /// The bar has no room for a long one beside its buttons.
+  private var title: String {
+    guard let folder else { return "Feeds" }
+    return folder.count > 12 ? folder.prefix(11).trimmingCharacters(in: .whitespaces) + "…" : folder
+  }
+
+  private var arrangement: Binding<Arrangement> {
+    .init(
+      get: { isLong ? .longList : .bySite },
+      set: {
+        isLong = $0 == .longList
+        isFolded = false
+      })
+  }
+
+  @ViewBuilder private var shown: some View {
+    if isFolded {
+      SiteNames(sites: sites)
+    } else if isLong {
+      LongList(folder: folder, home: home)
+    } else {
+      list
     }
   }
 
@@ -86,9 +134,17 @@ struct FeedsPage: View {
         }
       }
       if !groups.isEmpty {
-        Text("That’s all of it.").font(.footnote).foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity)
-          .listRowBackground(Color.clear)
+        VStack(spacing: 4) {
+          Text("That’s all of it.").foregroundStyle(.secondary)
+          if let away {
+            Button(away) { withAnimation(.snappy) { isFolded = true } }
+              .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+              .frame(minHeight: 44).multilineTextAlignment(.center)
+          }
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
       }
     }
     .listStyle(.insetGrouped)
@@ -107,6 +163,17 @@ struct FeedsPage: View {
     // One cut short doesn't say that it ended. The rows under the fingers hear of them lifting too.
     .onChange(of: isPinching) { if !isPinching { Task { pinch = nil } } }
     .sensoryFeedback(.impact(weight: .light), trigger: pinch?.from) { $0 != nil && $1 != nil }
+  }
+
+  /// The sites that are followed and not on the page.
+  private var away: String? {
+    let away = sites.byName.filter { $0.room == .none }.map(\.title)
+    switch away.count {
+    case 0: return nil
+    case 1: return "\(away[0]) has no room here"
+    case 2...3: return "\(away.formatted(.list(type: .and))) have no room here"
+    default: return "\(away.count) sites have no room here"
+    }
   }
 
   /// More room for the card under the fingers, or less, a step at a time.
@@ -130,9 +197,17 @@ struct FeedsPage: View {
 
   @ViewBuilder private var nothing: some View {
     if feeds.hasSites {
-      ContentUnavailableView(
-        "Nothing here yet", systemImage: "newspaper",
-        description: Text("The latest from each site you follow on Skyreader stands here."))
+      ContentUnavailableView {
+        Label("Nothing here yet", systemImage: "newspaper")
+      } description: {
+        Text(away.map { $0 + "." } ?? "The latest from each site you follow stands here.")
+      } actions: {
+        if away != nil {
+          Button("Show your sites") { withAnimation(.snappy) { isFolded = true } }
+        } else {
+          Button("Find a site") { place.isFinding = true }
+        }
+      }
     } else if !feeds.isLoaded || feeds.isFetching {
       ProgressView("Getting your feeds…")
     } else if feeds.problem == nil {
@@ -141,6 +216,18 @@ struct FeedsPage: View {
         description: Text("Your feeds arrive when you’re back online. Pull down to try again."))
     }
   }
+}
+
+/// Where the reader has gone from the page, and what they asked for there.
+@MainActor @Observable
+final class FeedsPlace {
+  /// The site whose own page is open.
+  var path: [Site] = []
+  /// The one that some posts are to be hidden of.
+  var hiding: Site?
+  var isFinding = false
+
+  func open(_ site: Site) { if path.last?.rkey != site.rkey { path.append(site) } }
 }
 
 /// Where each card's rows are on the screen, to tell which one is pinched.
@@ -167,22 +254,32 @@ private struct SiteCard: View {
   let isPinched: Bool
   let places: CardPlaces
   @ScaledMetric(relativeTo: .footnote) private var iconSize = 20.0
+  @Environment(FeedsPlace.self) private var place
 
   var body: some View {
     let posts = Array(site.visiblePosts.prefix(site.room.posts))
     if site.room != .line {
       HStack(spacing: 9) {
-        FollowedIcon(site: site).frame(width: iconSize, height: iconSize)
-        Text(site.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-          .accessibilityAddTraits(.isHeader)
-        Spacer(minLength: 0)
+        Button {
+          if !isPinched { place.open(site) }
+        } label: {
+          HStack(spacing: 9) {
+            FollowedIcon(site: site).frame(width: iconSize, height: iconSize)
+            Text(site.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 0)
+          }
+          .frame(minHeight: 40).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("site")
         Menu {
-          RoomPicker(site: site)
+          SiteMenu(site: site)
         } label: {
           Image(systemName: "ellipsis").foregroundStyle(Color(.secondaryLabel))
             .frame(width: 44, height: 40).contentShape(.rect)
         }
-        .accessibilityLabel("Room for \(site.title)")
+        .accessibilityLabel("More for \(site.title)")
       }
       .frame(minHeight: 40)
       .modifier(CardRow(row: "\(site.rkey) name", site: site.rkey, places: places))
@@ -190,8 +287,10 @@ private struct SiteCard: View {
     }
     ForEach(posts) { post in
       PostRow(
-        post: post, site: site, home: home, isLarge: site.room == .lots && post == posts.first,
-        isPinched: isPinched, iconSize: iconSize
+        post: post, site: site, home: home,
+        look: site.room == .line
+          ? .line : site.room == .lots && post == posts.first ? .large : .plain,
+        isPinched: isPinched
       )
       .modifier(CardRow(row: "\(site.rkey) \(post.id)", site: site.rkey, places: places))
     }
@@ -217,162 +316,5 @@ private struct CardRow: ViewModifier {
       .onDisappear { places.forget(row) }
       .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
       .listRowSeparator(.hidden)
-  }
-}
-
-/// How much room a site has, for one who'd rather not pinch.
-struct RoomPicker: View {
-  let site: Site
-  @Environment(FeedsModel.self) private var feeds
-
-  var body: some View {
-    Picker(
-      "Room on the page",
-      selection: .init(
-        get: { site.room }, set: { room in withAnimation(.snappy) { feeds.give(site, room) } })
-    ) {
-      Label("A line", systemImage: "minus").tag(Room.line)
-      Label("Some", systemImage: "line.3.horizontal").tag(Room.some)
-      Label("Lots", systemImage: "text.below.photo").tag(Room.lots)
-    }
-  }
-}
-
-private struct PostRow: View {
-  let post: SitePost
-  let site: Site
-  let home: HomeReading
-  /// With its picture and first lines.
-  let isLarge: Bool
-  let isPinched: Bool
-  let iconSize: Double
-  @Environment(FeedsModel.self) private var feeds
-  @Environment(LibraryPrompts.self) private var prompts
-
-  private var isLine: Bool { site.room == .line }
-
-  var body: some View {
-    let isInQueue = feeds.isInQueue(post)
-    Button {
-      guard !isPinched else { return }
-      let opened = OpenedPost(post: post, site: site, feeds: feeds)
-      home.open(opened)
-      feeds.open(post, in: site)
-    } label: {
-      label(isInQueue)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .spot(.post(site.rkey, post.id), in: home)
-    .swipeActions(edge: .leading, allowsFullSwipe: true) { queueButton(isInQueue) }
-    .swipeActions(edge: .trailing, allowsFullSwipe: true) { hideButton }
-    .contextMenu {
-      queueButton(isInQueue)
-      hideButton
-      if let url = post.webURL { ShareLink(item: url) }
-      Menu("Room for \(site.title)", systemImage: "arrow.up.and.down") { RoomPicker(site: site) }
-    } preview: {
-      Peek(post: post, site: site)
-    }
-    .accessibilityValue(feeds.isNew(post) ? "New" : post.read ? "Opened" : "")
-    .accessibilityIdentifier("post")
-  }
-
-  private func label(_ isInQueue: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if isLarge, post.warning == nil, let url = post.image.flatMap(URL.init) {
-        PostPicture(url: url)
-      }
-      HStack(alignment: .firstTextBaseline, spacing: 9) {
-        if isLine {
-          FollowedIcon(site: site).frame(width: iconSize, height: iconSize)
-            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
-        }
-        Text(post.title)
-          .accessibilityLabel(isLine ? "\(site.title), \(post.title)" : post.title)
-          .font(isLarge ? .headline : .body)
-          .fontWeight(feeds.isNew(post) ? .semibold : isLarge ? .medium : .regular)
-          .foregroundStyle(post.read ? .secondary : .primary)
-          .lineLimit(isLine ? 1 : isLarge ? 3 : 2)
-        Spacer(minLength: 0)
-        if isInQueue {
-          Image(systemName: "tray.full").font(.footnote).foregroundStyle(Color.accentColor)
-            .accessibilityLabel("In your Queue")
-        }
-        Text(post.published.age).font(.footnote).foregroundStyle(.secondary)
-          .accessibilityLabel(Text(post.published, format: .relative(presentation: .named)))
-      }
-      if let warning = post.warning {
-        Text(warning).font(.footnote).foregroundStyle(.secondary)
-      } else if isLarge, !post.excerpt.isEmpty {
-        Text(post.excerpt).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-      }
-    }
-    .padding(.vertical, isLine ? 12 : 9)
-  }
-
-  private func queueButton(_ isInQueue: Bool) -> some View {
-    Button(
-      isInQueue ? "Take out of Queue" : "Save to Queue",
-      systemImage: isInQueue ? "tray.and.arrow.up" : "tray.and.arrow.down"
-    ) {
-      feeds.toggleQueue(post, from: site, prompts)
-    }
-    .tint(.accentColor)
-  }
-
-  private var hideButton: some View {
-    Button("Hide", systemImage: "eye.slash") {
-      withAnimation(.snappy) { feeds.hide(post, in: site) }
-      prompts.done = Done("Hidden") {
-        withAnimation(.snappy) { feeds.hide(post, false, in: site) }
-      }
-    }
-    .tint(.gray)
-  }
-}
-
-/// A post held: its first lines.
-private struct Peek: View {
-  let post: SitePost
-  let site: Site
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(site.title).font(.footnote).foregroundStyle(.secondary)
-      Text(post.title).font(.headline)
-      if let text = post.warning ?? (post.excerpt.isEmpty ? nil : post.excerpt) {
-        Text(text).font(.subheadline).foregroundStyle(.secondary)
-      }
-    }
-    .padding(18).frame(width: 320, alignment: .leading)
-  }
-}
-
-extension FeedsModel {
-  /// Into the Queue or out of it, with a way to undo that.
-  func toggleQueue(_ post: SitePost, from site: Site, _ prompts: LibraryPrompts) {
-    if isInQueue(post) {
-      let undo = takeOut(post, from: site)
-      prompts.done = Done("Out of your Queue") { undo() }
-    } else if let undo = save(post, from: site) {
-      prompts.done = Done("In your Queue") { undo() }
-    } else {
-      library.refusal = "Your phone couldn’t store that. It may be out of space."
-    }
-  }
-}
-
-extension Date {
-  /// In as little room as there is: "5m", "3h", "2d", and then the day.
-  var age: String {
-    let minutes = max(0, Int(-timeIntervalSinceNow / 60))
-    if minutes < 60 { return "\(max(1, minutes))m" }
-    if minutes < 24 * 60 { return "\(minutes / 60)h" }
-    if minutes < 7 * 24 * 60 { return "\(minutes / (24 * 60))d" }
-    let isThisYear = Calendar.current.isDate(self, equalTo: .now, toGranularity: .year)
-    return formatted(
-      isThisYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).year())
   }
 }

@@ -19,6 +19,24 @@ public final class FeedsModel {
   /// The last fetch's trouble, unless it was only having no connection.
   public private(set) var problem: String?
   public private(set) var visit = FeedsVisit()
+  /// The one long list, once it was asked for.
+  public private(set) var longList: LongList?
+  /// All the posts of the sites whose own page was opened, as far as they have come.
+  private var archives: [String: Archive] = [:]
+
+  public struct LongList {
+    let folder: String?
+    fileprivate(set) var posts: [SitePost]
+    /// Where what comes after it begins, if there is any.
+    public fileprivate(set) var next: String?
+    /// Only what the phone has.
+    public fileprivate(set) var isPartial = false
+  }
+
+  private struct Archive {
+    var posts: [SitePost]
+    var next: Int?
+  }
 
   @ObservationIgnored public let library: LibraryModel
   @ObservationIgnored private var fetched: [Site] = []
@@ -29,7 +47,10 @@ public final class FeedsModel {
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isSendWanted = false
   @ObservationIgnored private var isFetchWanted = false
+  @ObservationIgnored private var isUndoOver = false
   @ObservationIgnored private var texts: [String: String] = [:]
+  /// The rkeys of what was followed since it was found, by its source.
+  private var follows: [String: String] = [:]
   /// When the sites last came.
   @ObservationIgnored public private(set) var fetchedAt: Date?
 
@@ -79,8 +100,11 @@ public final class FeedsModel {
     await run()
   }
 
-  /// Before the reader signs out.
-  public func send() async { await run() }
+  /// All of it, before the reader signs out.
+  public func send() async {
+    isUndoOver = true
+    await run()
+  }
 
   /// One at a time: asked for while one is running, it goes round again.
   private func run() async {
@@ -115,7 +139,7 @@ public final class FeedsModel {
   private func sendWaiting() async throws {
     var trouble: (any Error)?
     var hasSent = false
-    while let change = queue.first {
+    while let change = queue.first(where: { isUndoOver || !$0.isHeld(at: .now) }) {
       do {
         try await client.send(change)
         change.apply(to: &fetched)
@@ -126,7 +150,7 @@ public final class FeedsModel {
         trouble = error
       }
       if trouble != nil { break }
-      queue.removeFirst()
+      queue.removeAll { $0 == change }
       hasSent = true
     }
     if hasSent {
@@ -168,11 +192,20 @@ public final class FeedsModel {
     self.sites = sites
   }
 
+  /// As they came, with what the reader did since.
+  private func changed(_ posts: [SitePost]) -> [SitePost] {
+    var posts = posts
+    for change in queue { change.apply(to: &posts) }
+    return posts
+  }
+
   private func perform(_ what: FeedChange.What) {
     let change = FeedChange(what: what, time: Date().milliseconds)
     queue.append(change)
     try? store.keep(queue, as: "feeds")
     change.apply(to: &sites)
+    if longList != nil { change.apply(to: &longList!.posts) }
+    for site in archives.keys { change.apply(to: &archives[site]!.posts) }
     Task { await run() }
   }
 
@@ -192,6 +225,195 @@ public final class FeedsModel {
   }
 
   public func give(_ site: Site, _ room: Room) { perform(.room(site: site.rkey, room)) }
+
+  /// Answers with how to undo that.
+  public func add(_ rules: [SiteRule], to site: Site) -> @MainActor () -> Void {
+    let before = self.rules(of: site)
+    var all = before
+    for rule in rules where !all.contains(rule) && all.count < SiteRule.most { all.append(rule) }
+    let new = all.dropFirst(before.count)
+    guard !new.isEmpty else { return {} }
+    set(all, for: site)
+    return { [self] in set(self.rules(of: site).filter { !new.contains($0) }, for: site) }
+  }
+
+  /// Answers with how to undo that.
+  public func remove(_ rule: SiteRule, from site: Site) -> @MainActor () -> Void {
+    set(rules(of: site).filter { $0 != rule }, for: site)
+    return { [self] in _ = add([rule], to: site) }
+  }
+
+  /// Hides every post that starts like this one, which then isn't hidden by hand any more.
+  /// Answers with how to undo that.
+  public func hideAll(like post: SitePost, _ opening: String, in site: Site)
+    -> @MainActor () -> Void
+  {
+    hide(post, false, in: site)
+    return add([.title(opening)], to: site)
+  }
+
+  private func rules(of site: Site) -> [SiteRule] {
+    (sites.first { $0.rkey == site.rkey } ?? site).rules
+  }
+
+  private func set(_ rules: [SiteRule], for site: Site) {
+    perform(.rules(site: site.rkey, rules))
+    // The server says how long each post is once there's a rule for it, and sends more of them.
+    Task { await refresh() }
+  }
+
+  /// It's gone from the page at once. Answers with how to undo that, for as long as
+  /// `FeedChange.undoable`.
+  public func unfollow(_ site: Site) -> @MainActor () -> Void {
+    perform(.unfollow(site: site.rkey))
+    Task {
+      try? await Task.sleep(for: .milliseconds(FeedChange.undoable + 100))
+      await run()
+    }
+    return { [self] in _ = keepFollowing(site.rkey) }
+  }
+
+  /// Takes back an unfollow that wasn't sent yet.
+  private func keepFollowing(_ rkey: String) -> Bool {
+    guard queue.contains(where: { $0.what == .unfollow(site: rkey) }) else { return false }
+    queue.removeAll { $0.what == .unfollow(site: rkey) }
+    try? store.keep(queue, as: "feeds")
+    show()
+    return true
+  }
+
+  // MARK: Finding a site
+
+  /// Throws what there is to say to the reader.
+  public func find(_ query: String) async throws -> FoundSites {
+    try await asking { try await client.find(query) }
+  }
+
+  /// The one the reader follows, if they do.
+  public func followed(_ found: FoundSite) -> Site? {
+    let rkey = follows[found.source] ?? found.rkey
+    return rkey.flatMap { rkey in sites.first { $0.rkey == rkey } }
+  }
+
+  /// Throws what there is to say to the reader.
+  public func follow(_ found: FoundSite) async throws {
+    if let rkey = follows[found.source] ?? found.rkey, keepFollowing(rkey) { return }
+    let rkey = try await asking { try await client.follow(found) }
+    follows[found.source] = rkey
+    await refresh()
+    // The server is reading its feed now.
+    Task {
+      for wait in [4, 12] {
+        guard sites.first(where: { $0.rkey == rkey })?.posts.isEmpty == true else { return }
+        try? await Task.sleep(for: .seconds(wait))
+        await refresh()
+      }
+    }
+  }
+
+  private func asking<T: Sendable>(_ ask: () async throws -> T) async throws -> T {
+    do {
+      return try await ask()
+    } catch SkyreaderError.signedOut {
+      library.onSignedOut?()
+      throw FeedsTrouble(message: "You’re signed out.")
+    } catch SkyreaderError.http(let status, let message) where status < 500 || status == 502 {
+      throw FeedsTrouble(message: message ?? "That didn’t work.")
+    } catch let error as URLError where error.code != .cancelled {
+      throw FeedsTrouble(message: "This needs a connection.")
+    }
+  }
+
+  // MARK: Longer lists
+
+  /// All of a site's posts that have come so far.
+  public func posts(of site: Site) -> [SitePost] {
+    let latest = (sites.first { $0.rkey == site.rkey } ?? site).posts
+    guard let archive = archives[site.rkey] else { return latest }
+    // One may have come since.
+    let known = Set(archive.posts.map(\.id))
+    let newest = archive.posts.first?.publishedAt ?? 0
+    return latest.filter { !known.contains($0.id) && $0.publishedAt >= newest } + archive.posts
+  }
+
+  /// Its own list has come, at least the first of it.
+  public func isOpened(_ site: Site) -> Bool { archives[site.rkey] != nil }
+
+  public func hasMorePosts(of site: Site) -> Bool {
+    archives[site.rkey].map { $0.next != nil } ?? true
+  }
+
+  /// The site's posts from the newest, or those after what has come. False if they couldn't be had.
+  public func loadPosts(of site: Site, more: Bool = false) async -> Bool {
+    let before = more ? archives[site.rkey] : nil
+    if more, before?.next == nil { return true }
+    guard let page = try? await client.posts(of: site.rkey, after: before?.next ?? 0) else {
+      return false
+    }
+    if more {
+      // Unless it was asked for again meanwhile.
+      guard let list = archives[site.rkey], list.next == before?.next else { return true }
+      archives[site.rkey] = Archive(
+        posts: joined(list.posts, changed(page.posts)), next: page.next)
+    } else {
+      let (posts, isJoined) = renewed(archives[site.rkey]?.posts ?? [], by: changed(page.posts))
+      // New ones have moved the rest along. Too few of those only bring back some it has.
+      let next = isJoined ? archives[site.rkey]?.next : page.next
+      archives[site.rkey] = Archive(posts: posts, next: next)
+    }
+    return true
+  }
+
+  /// The one long list from the newest, or what comes after what has come. False if it couldn't
+  /// be had.
+  public func loadLongList(in folder: String?, more: Bool = false) async -> Bool {
+    let before = more && longList?.folder == folder ? longList : nil
+    if more, before?.next == nil { return true }
+    if longList?.folder != folder || longList == nil {
+      let sites = sites.filter { folder == nil || $0.folder == folder }
+      longList = LongList(folder: folder, posts: sites.longList(now: .now), isPartial: true)
+    }
+    guard let page = try? await client.longList(in: folder, after: before?.next) else {
+      return false
+    }
+    guard let list = longList, list.folder == folder else { return true }
+    if more {
+      guard list.next == before?.next else { return true }
+      longList = LongList(
+        folder: folder, posts: joined(list.posts, changed(page.posts)), next: page.next)
+    } else {
+      let (posts, isJoined) = renewed(
+        list.isPartial ? [] : list.posts, by: changed(page.posts))
+      longList = LongList(folder: folder, posts: posts, next: isJoined ? list.next : page.next)
+    }
+    return true
+  }
+
+  private func joined(_ posts: [SitePost], _ older: [SitePost]) -> [SitePost] {
+    let known = Set(posts.map(\.id))
+    return posts + older.filter { !known.contains($0.id) }
+  }
+
+  /// The newest again, with what had come after them, so a list scrolled far down stays as long.
+  /// Not when there may be others in between.
+  private func renewed(
+    _ posts: [SitePost], by newest: [SitePost]
+  ) -> (posts: [SitePost], isJoined: Bool) {
+    guard let last = newest.last, let place = posts.lastIndex(where: { $0.id == last.id }) else {
+      return (newest, false)
+    }
+    return (joined(newest, Array(posts[(place + 1)...])), true)
+  }
+
+  /// Those of the long list that aren't hidden, each with its site.
+  public var longListPosts: [(post: SitePost, site: Site)] {
+    let sites = Dictionary(uniqueKeysWithValues: sites.map { ($0.rkey, $0) })
+    return (longList?.posts ?? []).compactMap { post in
+      guard let site = post.site.flatMap({ sites[$0] }), site.room != .none, !site.hides(post)
+      else { return nil }
+      return (post, site)
+    }
+  }
 
   public func isInQueue(_ post: SitePost) -> Bool {
     library.save(of: post).map { !$0.isArchived } ?? library.postsBeingSaved.contains(post.id)

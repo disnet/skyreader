@@ -49,9 +49,9 @@ struct PostScreen: View {
 
   /// Its place among the site's, as they are by now.
   private var beside: (newer: SitePost?, older: SitePost?) {
-    let site = feeds.sites.first { $0.rkey == opened.site.rkey }
+    let site = feeds.sites.first { $0.rkey == opened.site.rkey } ?? opened.site
     // Also where one was that has been hidden since.
-    let posts = (site?.posts ?? []).filter { $0.id == post.id || site?.hides($0) == false }
+    let posts = feeds.posts(of: site).filter { $0.id == post.id || !site.hides($0) }
     guard let place = posts.firstIndex(where: { $0.id == post.id }) else { return (nil, nil) }
     return (
       place > 0 ? posts[place - 1] : nil, place + 1 < posts.count ? posts[place + 1] : nil
@@ -89,6 +89,11 @@ struct PostScreen: View {
     .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
     .accessibilityAction(.escape) { home.goBack() }
     .task(id: post.id) { await reader.load() }
+    // An older one, from the long list.
+    .task {
+      let posts = feeds.posts(of: opened.site)
+      if !posts.contains(where: { $0.id == post.id }) { _ = await feeds.loadPosts(of: opened.site) }
+    }
     .task(id: post.id) {
       isSlow = false
       try? await Task.sleep(for: .seconds(0.6))

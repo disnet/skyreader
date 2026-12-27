@@ -8,7 +8,7 @@ final class FeedsUITests: XCTestCase {
     continueAfterFailure = false
     app = XCUIApplication()
     // As they come, whatever a test before left.
-    app.launchArguments = ["--sample-library", "-reader", "0"]
+    app.launchArguments = ["--sample-library", "-reader", "0", "-feeds.longList", "0"]
     app.launch()
     app.tabBars.buttons["Feeds"].tap()
     XCTAssertTrue(post("What the owls were saying").waitForExistence(timeout: 30))
@@ -52,7 +52,8 @@ final class FeedsUITests: XCTestCase {
     // Pinched open, and closed again to a line.
     let first = app.staticTexts["The first few lines of it, for a site that has lots of room."]
     post("A year of moss").pinch(withScale: 1.7, velocity: 2)
-    XCTAssertTrue(post("What the owls were saying").label.contains("first few lines") || first.exists)
+    XCTAssertTrue(
+      post("What the owls were saying").label.contains("first few lines") || first.exists)
     snapshot("feeds-lots")
     XCTAssertEqual(position.exists, false, "a pinch doesn't open anything")
     post("A year of moss").pinch(withScale: 0.7, velocity: -2)
@@ -70,6 +71,69 @@ final class FeedsUITests: XCTestCase {
     app.buttons["Save to Queue"].tap()
     XCTAssertTrue(app.staticTexts["In your Queue"].waitForExistence(timeout: 5))
     snapshot("feeds-saved")
+  }
+
+  func testPostsThatAreAlikeCanBeHiddenAndAreStillOnTheSitesPage() {
+    let boats = post("Open thread: boats")
+    for _ in 0..<4 where !(boats.exists && boats.isHittable) { app.swipeUp() }
+    boats.swipeLeft()
+    app.buttons["Hide"].tap()
+    let every = app.buttons["Hide every “Open thread”"]
+    XCTAssertTrue(every.waitForExistence(timeout: 5))
+    snapshot("feeds-hide-every")
+    every.tap()
+    XCTAssertTrue(post("Open thread: nets").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(post("Reading the tides").exists)
+
+    // On its own page they're still there, with the reason.
+    app.buttons.matching(identifier: "site")
+      .matching(NSPredicate(format: "label CONTAINS 'Harbor'")).firstMatch.tap()
+    let rule = "Title has “Open thread:”"
+    XCTAssertTrue(app.staticTexts[rule].firstMatch.waitForExistence(timeout: 5))
+    snapshot("feeds-site")
+    app.buttons["Hide some more…"].tap()
+    let words = app.textFields["rule-words"]
+    XCTAssertTrue(words.waitForExistence(timeout: 5))
+    words.tap()
+    words.typeText("light")
+    XCTAssertTrue(app.buttons["Hide this one, and any like it"].waitForExistence(timeout: 5))
+    snapshot("feeds-rule")
+    app.buttons["Cancel"].tap()
+    app.buttons["Stop hiding: \(rule)"].tap()
+    XCTAssertTrue(app.staticTexts["Showing them again"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Hide some posts…"].exists)
+  }
+
+  func testTheFoldedListTheLongOneAndFindingASite() {
+    app.buttons["Fold down to sites"].tap()
+    let room = app.descendants(matching: .any)["Room for The long way"]
+    XCTAssertTrue(room.waitForExistence(timeout: 5))
+    snapshot("feeds-folded")
+    room.buttons["None"].tap()
+    XCTAssertTrue(app.staticTexts["The long way is off your page"].waitForExistence(timeout: 5))
+    app.buttons["Unfold"].tap()
+    XCTAssertTrue(post("What the owls were saying").waitForExistence(timeout: 5))
+    XCTAssertFalse(post("The bridge that moved").exists)
+
+    app.buttons["show"].tap()
+    app.buttons["One long list"].tap()
+    let light = post("The harbor light")
+    XCTAssertTrue(light.waitForExistence(timeout: 5))
+    XCTAssertTrue(light.label.contains("Harbor"))
+    XCTAssertFalse(post("The bridge that moved").exists, "it has no room")
+    snapshot("feeds-long-list")
+
+    app.buttons["Find a site"].tap()
+    let field = app.textFields["find-site"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("tide")
+    let named = app.buttons["named-site"].firstMatch
+    XCTAssertTrue(named.waitForExistence(timeout: 10))
+    named.tap()
+    XCTAssertTrue(app.staticTexts["Low water"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["follow"].exists)
+    snapshot("feeds-find")
   }
 
   func testAPostOpensFromItsRowAndGoesBack() {
