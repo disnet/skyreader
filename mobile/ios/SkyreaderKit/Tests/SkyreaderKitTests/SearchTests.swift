@@ -20,7 +20,7 @@ final class SearchTests: XCTestCase {
   }
 
   private func found(_ text: String, _ model: LibraryModel) async -> [String] {
-    await model.search(text).map(\.rkey)
+    await model.search(text).hits.map(\.rkey)
   }
 
   private func highlight(_ words: String, note: String? = nil) -> JSONValue {
@@ -39,16 +39,19 @@ final class SearchTests: XCTestCase {
           <h1>Tides</h1><p title="a > b">Sal<b>t</b>&nbsp;&amp; li&shy;ght, 5 < 6</p>\
           <!-- not > this --><script>nor("<p>this")</script><STYLE>p{}</STYLE>caf&eacute;
           """
-      ).plain, " Tides Salt & light, 5 < 6 café ")
-    XCTAssertEqual(SearchText(html: "a<p title=\"").plain, " a ")
+      ).plain, "Tides Salt & light, 5 < 6 café")
+    XCTAssertEqual(SearchText(html: "a<p title=\"").plain, "a")
+    XCTAssertEqual(SearchText(html: "a<!-->b").plain, "a b")
     XCTAssertEqual(SearchText("Cafe\u{301} O’Neill—ＡＢ").folded, " cafe o neill ab ")
+    XCTAssertEqual(SearchText("Straße ﬁrst, 新しいiPhoneを").folded, " strasse first 新しい iphone を ")
   }
 
   func testWhatIsTyped() {
     let query = SearchQuery(" Tidal “the sea” -wind -\"old boats\" tid* - ")
-    XCTAssertEqual(query?.wanted, ["tidal", "the sea", "tid"])
-    XCTAssertEqual(query?.unwanted, ["wind", "old boats"])
-    XCTAssertNil(SearchQuery(" -wind & "))
+    XCTAssertEqual(query?.wanted.map(\.folded), ["tidal", "the sea", "tid"])
+    XCTAssertEqual(query?.unwanted.map(\.folded), ["wind", "old boats"])
+    XCTAssertNil(SearchQuery(" -wind "))
+    XCTAssertEqual(SearchQuery("salt & light")?.wanted.map(\.folded), ["salt", "light"])
     XCTAssertEqual(SearchQuery.forServer(" “the sea” wat "), "\"the sea\" wat*")
     XCTAssertEqual(SearchQuery.forServer("wat “the sea"), "wat \"the sea")
     XCTAssertEqual(SearchQuery.forServer("wat -wind"), "wat -wind")
@@ -87,13 +90,13 @@ final class SearchTests: XCTestCase {
     server.set(marked, titled, .sample("c", savedAt: "2026-01-03"))
     server.texts = ["c": "<p>A tide</p>"]
     let model = try await synced()
-    let hits = await model.search("tide")
+    let hits = await model.search("tide").hits
     XCTAssertEqual(hits.map(\.rkey), ["b", "a", "c"])
     XCTAssertNil(hits[0].passage)
     XCTAssertEqual(hits[1].passage?.source, .note)
     XCTAssertEqual(
       hits[2].passage?.runs, ["A ", "tide"].map { .init(text: $0, match: $0 == "tide") })
-    let bark = await model.search("heals")
+    let bark = await model.search("heals").hits
     XCTAssertEqual(bark.first?.passage?.source, .highlight)
   }
 
@@ -102,7 +105,7 @@ final class SearchTests: XCTestCase {
     server.set(.sample("a"))
     server.texts = ["a": "<p>\(filler)Then the Glaciers came. \(filler)</p>"]
     let model = try await synced()
-    let runs = await model.search("glac").first?.passage?.runs ?? []
+    let runs = await model.search("glac").hits.first?.passage?.runs ?? []
     XCTAssertEqual(runs.filter(\.match).map(\.text), ["Glac"])
     let text = runs.map(\.text).joined()
     XCTAssertTrue(text.contains("Then the Glaciers came."), text)
@@ -149,17 +152,74 @@ final class SearchTests: XCTestCase {
     ].map { key, url in
       #"{"itemKey": "\#(key)", "url": "\#(url)", "title": "x", "snippet": [{"text": "a ", "match": false}, {"text": "tide", "match": true}]}"#
     }
-    server.next = [(200, #"{"results": [\#(found.joined(separator: ","))], "total": 6}"#)]
-    let hits = await model.searchServer("the tid")
-    XCTAssertEqual(hits?.map(\.rkey), ["post", "old", "own", "page"])
-    XCTAssertEqual(hits?.first?.passage?.runs.map(\.match), [false, true])
-    XCTAssertEqual(server.requests.last?.url?.query, "kind=saved&limit=50&q=the%20tid*")
+    server.next = [(200, #"{"results": [\#(found.joined(separator: ","))], "total": 6, "index": {"items": 6, "building": true}}"#)]
+    let answer = await model.searchServer("the tid")
+    XCTAssertEqual(answer?.isWhole, false)
+    XCTAssertEqual(answer?.hits.map(\.rkey), ["post", "old", "own", "page"])
+    XCTAssertEqual(answer?.hits.first?.passage?.runs.map(\.match), [false, true])
+    XCTAssertEqual(server.requests.last?.url?.query, "kind=saved&limit=50&offset=0&q=the%20tid*")
 
     server.next = [(403, #"{"error": "Search is a Supporter feature"}"#)]
     let refused = await model.searchServer("tide")
-    XCTAssertNil(refused)
+    XCTAssertTrue(refused == nil)
     server.isOffline = true
     let offline = await model.searchServer("tide")
-    XCTAssertNil(offline)
+    XCTAssertTrue(offline == nil)
+  }
+
+  func testSignsAndOtherSpellings() async throws {
+    var straße = Save.sample("street", title: "Die Straße nach Rom")
+    straße.highlights = [highlight("tides, storms & \u{201C}salt\u{201D}")]
+    server.set(
+      straße, .sample("cats", title: "Cats of Rome"), .sample("c", title: "Modern C++ tips"),
+      .sample("sea", title: "Ocean 🌊 day"), .sample("japan"))
+    server.texts = ["japan": "<p>新しいiPhoneのカメラ — a “good, cheap” one</p>"]
+    let model = try await synced()
+    for (typed, rkeys) in [
+      ("C++", ["c"]), ("🌊", ["sea"]), ("strasse", ["street"]), ("straße", ["street"]),
+      ("\"storms & salt\"", ["street"]), ("iphone", ["japan"]), ("iPhoneの", ["japan"]),
+      ("カメラ", ["japan"]), ("\"good cheap\"", ["japan"]), ("\"cheap good\"", []),
+    ] {
+      let found = await found(typed, model)
+      XCTAssertEqual(found, rkeys, typed)
+    }
+    let passage = await model.search("camera カメラ iphone").hits
+    XCTAssertEqual(passage, [])
+    let runs = await model.search("iphone").hits.first?.passage?.runs
+    XCTAssertEqual(runs?.filter(\.match).map(\.text), ["iPhone"])
+  }
+
+  func testAPassageFarIntoATextWithManySigns() async throws {
+    server.set(.sample("a"), .sample("b"))
+    server.texts = [
+      "a": String(repeating: "— “so,” … ", count: 3000) + "a lighthouse",
+      "b": String(repeating: "Maßstäbe großer Straßen ", count: 1000) + "a lighthouse",
+    ]
+    let model = try await synced()
+    for hit in await model.search("lighthouse").hits {
+      XCTAssertEqual(hit.passage?.runs.filter(\.match).map(\.text), ["lighthouse"], hit.rkey)
+    }
+  }
+
+  func testWhatIsUnwantedIsSaidForTheServersFinds() async throws {
+    var save = Save.sample("a", title: "Energy")
+    save.description = "About wind"
+    server.set(save, .sample("b", title: "Energy"))
+    let model = try await synced()
+    XCTAssertTrue(model.hasTextsElsewhere == false, "known to have none")
+    let finds = await model.search("energy -wind")
+    XCTAssertEqual(finds.hits.map(\.rkey), ["b"])
+    XCTAssertEqual(finds.unwanted, ["a"])
+  }
+
+  func testTheServersFindsComeInPages() async throws {
+    server.set(.sample("a"), .sample("b"))
+    let model = try await synced()
+    server.next = ["a", "b"].map {
+      (200, #"{"results": [{"itemKey": "saved:\#($0)", "url": null, "snippet": []}], "total": 2, "index": {"items": 2, "building": false}}"#)
+    }
+    let answer = await model.searchServer("title")
+    XCTAssertEqual(answer?.hits.map(\.rkey), ["a", "b"])
+    XCTAssertEqual(answer?.isWhole, true)
   }
 }

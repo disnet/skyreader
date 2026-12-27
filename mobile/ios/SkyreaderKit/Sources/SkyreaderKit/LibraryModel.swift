@@ -9,7 +9,14 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryModel {
-  public private(set) var library = Library() { didSet { knownPosts = nil } }
+  public private(set) var library = Library() {
+    didSet {
+      knownPosts = nil
+      libraryRound += 1
+    }
+  }
+  /// Goes up when the library may have changed, or been asked after.
+  public private(set) var libraryRound = 0
   /// Which save is of which post, worked out when first asked for.
   @ObservationIgnored private var knownPosts: SavedPosts?
   /// Posts on their way to the Queue: from being saved until the library has them.
@@ -52,6 +59,7 @@ public final class LibraryModel {
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
   @ObservationIgnored var preparingSearch: Task<Bool, Never>?
+  @ObservationIgnored let phoneSearch = PhoneSearch()
   /// The saves of links saved lately, by the page each goes to. Skyreader keeps a page under
   /// its own address, which a shortened link isn't.
   @ObservationIgnored var savedAs: [String: String] = [:]

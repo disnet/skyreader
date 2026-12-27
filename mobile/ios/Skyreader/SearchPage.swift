@@ -6,21 +6,35 @@ struct SearchPage: View {
   @Environment(LibraryModel.self) private var model
   @State private var opened: [Opened] = []
   @State private var text = ""
-  @State private var hits: [SearchHit] = []
-  /// What `hits` are all there is for.
-  @State private var searched: String?
-  /// The server couldn't be asked, and has texts the phone doesn't.
+  /// What the phone found, and for what.
+  @State private var here = LocalFinds()
+  @State private var foundHere: String?
+  /// What the server did. Nothing if it couldn't be asked.
+  @State private var there: [SearchHit] = []
+  @State private var foundThere: String?
+  /// It couldn't be asked, or hasn't read everything.
   @State private var isPartial = false
+
+  /// Its own come last, so that nothing moves when they do.
+  private var hits: [SearchHit] {
+    if isBlank { return [] }
+    let known = here.unwanted.union(here.hits.map(\.rkey))
+    return here.hits + there.filter { !known.contains($0.rkey) }
+  }
+
+  private var isDone: Bool { foundHere == text && foundThere == text }
+  private var saysPartial: Bool { isDone && isPartial && model.hasTextsElsewhere }
 
   private var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
 
   var body: some View {
+    let hits = hits
     let passages = Dictionary(uniqueKeysWithValues: hits.map { ($0.rkey, $0.passage) })
     NavigationStack(path: $opened) {
       SaveList(
         // As they are now: one may have been archived since, or deleted.
-        saves: isBlank ? [] : hits.compactMap { model.library.saves[$0.rkey] },
-        footnote: isPartial && searched == text ? Self.partial : nil,
+        saves: hits.compactMap { model.library.saves[$0.rkey] },
+        footnote: saysPartial ? Self.partial : nil,
         open: { opened = [.save($0.rkey)] }
       ) { save in
         VStack(alignment: .leading, spacing: 12) {
@@ -32,11 +46,11 @@ struct SearchPage: View {
           ContentUnavailableView(
             "Search your Library", systemImage: "magnifyingglass",
             description: Text("By any words in an article, your highlights or your notes."))
-        } else if searched == text {
+        } else if isDone {
           ContentUnavailableView {
             Label("No results for “\(text)”", systemImage: "magnifyingglass")
           } description: {
-            Text(isPartial ? Self.partial : "Check the spelling, or try fewer words.")
+            Text(saysPartial ? Self.partial : "Check the spelling, or try fewer words.")
           }
         } else {
           ProgressView()
@@ -44,40 +58,53 @@ struct SearchPage: View {
       }
       .leadingTitle("Search") { $0 }
       .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
-      .task(id: text) { await search() }
+      .task(id: Search(text: text, rounds: [model.libraryRound, model.textRound])) {
+        await searchHere()
+      }
+      .task(id: Search(text: text, rounds: [model.libraryRound])) { await searchThere() }
       .opensSaves(of: model, $opened)
     }
   }
 
   private static let partial =
-    "Archived articles you haven’t opened on this phone were searched without their text."
+    "Some of your saves’ text isn’t on this phone, so it wasn’t searched."
 
-  private func search() async {
-    // Come back to, the results are as they were left.
-    guard searched != text else { return }
-    guard !isBlank else {
-      (hits, searched, isPartial) = ([], text, false)
-      return
-    }
-    searched = nil
+  /// Done again when the library changes, or has been asked after.
+  private struct Search: Equatable {
+    let text: String
+    let rounds: [Int]
+  }
+
+  private func searchHere() async {
+    guard !isBlank else { return }
     do {
       // Until the reader stops typing.
-      try await Task.sleep(for: .milliseconds(150))
-      var here = await model.search(text)
-      try Task.checkCancellation()
-      hits = here
-      if await model.prepareSearch() {
-        here = await model.search(text)
+      if foundHere != text { try await Task.sleep(for: .milliseconds(150)) }
+      repeat {
+        let finds = await model.search(text)
         try Task.checkCancellation()
-        hits = here
-      }
-      try await Task.sleep(for: .milliseconds(250))
-      let more = await model.searchServer(text)
+        here = finds
+        // Then those that weren't ready.
+      } while await model.prepareSearch()
       try Task.checkCancellation()
-      let known = Set(here.map(\.rkey))
-      hits = here + (more ?? []).filter { !known.contains($0.rkey) }
-      isPartial = more == nil && model.hasTextsElsewhere
-      searched = text
+      foundHere = text
+    } catch {}
+  }
+
+  private func searchThere() async {
+    guard !isBlank else {
+      (there, foundThere) = ([], nil)
+      return
+    }
+    // Once is enough, unless something was missing.
+    guard foundThere != text || isPartial else { return }
+    do {
+      try await Task.sleep(for: .milliseconds(400))
+      let answer = await model.searchServer(text)
+      try Task.checkCancellation()
+      there = answer?.hits ?? []
+      isPartial = answer?.isWhole != true
+      foundThere = text
     } catch {}
   }
 }
