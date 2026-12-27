@@ -271,6 +271,8 @@ struct ReaderStage<Page: View>: View {
           PieceFace(
             save: desk.opened ?? save, picture: reader.cover.flatMap(shown), layout: layout
           )
+          // A post's text comes from the server.
+          .overlay { if reader.post != nil, isWaiting { LateSpinner() } }
           .opacity(isWaiting ? 1 : 0).animation(.easeOut(duration: 0.2), value: isWaiting)
           .allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -606,6 +608,19 @@ struct Ring: Shape {
         height: rect.height - card.top - card.bottom),
       cornerSize: CGSize(width: cornerRadius, height: cornerRadius), style: .continuous)
     return path
+  }
+}
+
+/// Only for what takes long enough to say so.
+private struct LateSpinner: View {
+  @State private var isLate = false
+
+  var body: some View {
+    ZStack { if isLate { ProgressView() } }
+      .task {
+        try? await Task.sleep(for: .seconds(0.6))
+        isLate = true
+      }
   }
 }
 

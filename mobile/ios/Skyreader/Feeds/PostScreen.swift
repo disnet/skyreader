@@ -227,7 +227,8 @@ struct PostScreen: View {
   private func show(_ post: SitePost) {
     let next = OpenedPost(post: post, site: opened.site, feeds: feeds)
     let reader = ReaderController(next)
-    reader.takeOver(showsControls: true)
+    // A warning takes the card's place.
+    reader.takeOver(showsControls: true, isCovered: post.warning == nil)
     self.reader = reader
     isCovered = post.warning != nil
     home.current = post.id

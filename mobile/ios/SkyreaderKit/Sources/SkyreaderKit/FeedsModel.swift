@@ -478,7 +478,7 @@ public final class FeedsModel {
   /// there's a connection.
   public func save(_ post: SitePost, from site: Site) -> (@MainActor () -> Void)? {
     let library = library
-    if let save = library.save(of: post) {
+    if let save = library.finishSaving(post) {
       guard save.isArchived else { return {} }
       library.perform(.archive(save: save.rkey, false))
       return { library.perform(.archive(save: save.rkey, true)) }
@@ -490,7 +490,7 @@ public final class FeedsModel {
   /// Out of the Queue, into the Archive. Answers with how to undo that.
   public func takeOut(_ post: SitePost, from site: Site) -> @MainActor () -> Void {
     let library = library
-    guard let save = library.save(of: post) else {
+    guard let save = library.finishSaving(post) else {
       let done = library.doneToPosts[post.id]
       library.unsave(post)
       return { _ = library.save(post, from: site, then: done) }

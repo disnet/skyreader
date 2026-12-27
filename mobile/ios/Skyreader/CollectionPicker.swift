@@ -101,7 +101,13 @@ struct TagPicker<Title: View, List: View>: View {
   private var typed: String { sought.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
-    let found = library.library.tags(matching: sought)
+    let known = library.library.tags(matching: sought)
+    // A post that isn't saved yet can have some that the library doesn't know.
+    let new = save.tags.filter { name in
+      !known.contains { $0.name == name }
+        && (typed.isEmpty || name.localizedCaseInsensitiveContains(typed))
+    }
+    let found = new.map { Tag(name: $0, count: 0) } + known
     let isThere = found.contains { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame }
     let kept = first.map { name in found.first { $0.name == name } ?? Tag(name: name, count: 0) }
     VStack(spacing: 0) {

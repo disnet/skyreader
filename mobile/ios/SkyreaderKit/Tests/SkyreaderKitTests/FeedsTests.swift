@@ -286,7 +286,6 @@ final class FeedsTests: XCTestCase {
     XCTAssertEqual(later.library.asSave(a, from: one).collections, [id])
     server.isOffline = false
     await later.library.sync()
-    await later.library.sync()
     XCTAssertEqual(server.library.map(\.itemGuid), ["a"])
     XCTAssertEqual(server.library.first?.tags, ["sea"])
     XCTAssertEqual(server.library.first?.collections, [id])
@@ -324,6 +323,66 @@ final class FeedsTests: XCTestCase {
     }
   }
 
+  func testAPostWhoseCollectionHasGoneIsStillAPost() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a")])
+    server.isOffline = true
+    let library = feeds.library
+    let id = library.newCollection("Boats")
+    library.perform(.collect(collection: id, save: "a", on: true), to: one.posts[0], from: one)
+    library.perform(.deleteCollection(id: id))
+    XCTAssertEqual(library.asSave(one.posts[0], from: one).collections, [])
+    server.isOffline = false
+    await library.sync()
+    XCTAssertEqual(server.library.map(\.itemGuid), ["a"])
+    XCTAssertEqual(library.unsentCount, 0)
+  }
+
+  func testOlderChangesToAPostDontUndoNewerOnes() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("z"), post("a")])
+    let library = feeds.library
+    let a = one.posts[1]
+    server.isOffline = true
+    XCTAssertNotNil(feeds.save(one.posts[0], from: one))
+    library.perform(.resurface(save: "a", at: 111), to: a, from: one)
+    await library.sync()
+    server.put(save("theirs", of: "a"))
+    server.isOffline = false
+    // The library has theirs, and the first post is still on its way.
+    server.before = (
+      "/api/saved",
+      {
+        await MainActor.run {
+          XCTAssertEqual(library.asSave(a, from: one).resurfaceAt, 111)
+          library.perform(.resurface(save: "theirs", at: 222), to: a, from: one)
+          _ = feeds.takeOut(a, from: one)
+        }
+      }
+    )
+    await library.sync()
+    let theirs = try XCTUnwrap(server.library.first { $0.rkey == "theirs" })
+    XCTAssertEqual(theirs.resurfaceAt, 222)
+    XCTAssertTrue(theirs.isArchived)
+    XCTAssertEqual(server.library.count, 2)
+  }
+
+  func testOneArchivedElsewhereSinceItWasSavedStaysThere() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a")])
+    feeds.library.perform(.tag(save: "a", "sea", on: true), to: one.posts[0], from: one)
+    server.after = ("/api/saved", { server.failing = ["/api/library/sync"] })
+    await feeds.library.sync()
+    var mine = try XCTUnwrap(server.library.first)
+    mine.archivedAt = 5
+    server.put(mine)
+    server.failing = []
+    await feeds.library.sync()
+    XCTAssertEqual(server.library.map(\.tags), [["sea"]])
+    XCTAssertEqual(server.library.first?.isArchived, true)
+    XCTAssertEqual(server.saved.count, 1)
+  }
+
   func testWhatsDoneToAPostGoesToTheSaveAnotherDeviceMade() async throws {
     let server = FeedServer()
     let (feeds, one) = try await feeds(server, [post("a")])
@@ -332,7 +391,6 @@ final class FeedsTests: XCTestCase {
     await feeds.library.sync()
     server.put(save("theirs", url: "https://example.com/a"))
     server.isOffline = false
-    await feeds.library.sync()
     await feeds.library.sync()
     XCTAssertEqual(server.library.map(\.rkey), ["theirs"])
     XCTAssertEqual(server.library.map(\.tags), [["sea"]])

@@ -179,9 +179,14 @@ public final class LibraryModel {
     if !saved.isEmpty { try await takeChanges() }
     for page in sharedPages {
       guard let rkey = saved[page.rkey] else { continue }
-      shared?.outbox.remove(page)
-      let there = page.post.flatMap { save(ofPost: $0.id, at: page.url) }
-      finish(page, on: there?.rkey ?? rkey)
+      if let save = page.post.flatMap({ save(ofPost: $0.id, at: page.url) }) ?? library.saves[rkey]
+      {
+        finish(page, on: save)
+        // Before this is over, which signing out waits for.
+        isWantedAgain = true
+      } else {
+        shared?.outbox.remove(page)
+      }
     }
     notePostsComing()
     for rkey in unwanted where library.saves[rkey] != nil {
@@ -204,9 +209,8 @@ public final class LibraryModel {
       if let post = page.post {
         if let save = save(ofPost: post.id, at: page.url) {
           // Another device was first.
-          shared?.outbox.remove(page)
-          if save.isArchived { perform(.archive(save: save.rkey, false)) }
-          finish(page, on: save.rkey)
+          finish(page, on: save)
+          isWantedAgain = true
           continue
         }
         // The server would say it's there, and then remove it.
@@ -215,14 +219,18 @@ public final class LibraryModel {
       do {
         let (result, rkey) = try await client.deliver(page)
         // More may have been done to it since.
-        let isToBeFinished = sharedPages.contains { $0.rkey == page.rkey && $0.then != nil }
+        let toBeFinished = sharedPages.first { $0.rkey == page.rkey && $0.then != nil }
         if case .refused(let reason) = result {
           refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
         } else {
           saved[page.rkey] = rkey
           if let key = pageKey(page.url) { savedAs[key] = rkey }
           // It's kept until the library has the save.
-          if isToBeFinished { continue }
+          if var toBeFinished {
+            toBeFinished.wasSent = true
+            try? shared?.outbox.add(toBeFinished)
+            continue
+          }
         }
         shared?.outbox.remove(page)
       } catch let error as SkyreaderError where error != .signedOut {
