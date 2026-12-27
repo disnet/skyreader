@@ -86,8 +86,10 @@ final class HomeUITests: XCTestCase {
     piece("Walking").tap()
     waitForPage()
     XCTAssertEqual(position.value as? String, page)
-    at(0.01, 0.4).tap()
     let back = app.buttons["Back"].firstMatch
+    // It's there until the text is drawn, and a tap before that is lost.
+    XCTAssertTrue(back.waitForNonExistence(timeout: 20))
+    at(0.01, 0.4).tap()
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     back.tap()
     XCTAssertTrue(position.waitForNonExistence(timeout: 5))
