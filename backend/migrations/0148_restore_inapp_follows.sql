@@ -1,4 +1,4 @@
--- Staging lost this table (0012) at some point, while production and a fresh database have
+-- Staging lacks this table (0012), while production and a fresh database have
 -- it. Nothing reads it any more, but deleting an account clears it, and a missing table
 -- would stop the deletion there. Does nothing where the table exists.
 CREATE TABLE IF NOT EXISTS inapp_follows (
