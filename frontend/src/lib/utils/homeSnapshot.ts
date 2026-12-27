@@ -65,6 +65,7 @@ export function toSnapshotCard(vm: LaneCardVM): SnapshotCard {
     progress: vm.progress,
   };
   if (vm.read !== undefined) card.read = vm.read;
+  if (vm.opening) card.opening = vm.opening;
   return card;
 }
 
@@ -83,7 +84,8 @@ function isCard(v: unknown): v is SnapshotCard {
     isString(c.faviconUrl) &&
     (c.metaLabel === null || isString(c.metaLabel)) &&
     (c.progress === null || typeof c.progress === 'number') &&
-    (c.read === undefined || typeof c.read === 'boolean')
+    (c.read === undefined || typeof c.read === 'boolean') &&
+    (c.opening === undefined || isString(c.opening))
   );
 }
 

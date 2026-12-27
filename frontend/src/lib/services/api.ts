@@ -47,6 +47,7 @@ import type {
   LibrarySource,
   SavedMetadataEdit,
 } from '$lib/types';
+import type { Room, Site, SitePost, SiteRule } from '$lib/utils/sites';
 import { getLinkPostTitle, isLinkPost } from '$lib/utils/linkPost';
 import { trackMarginWrite } from '$lib/services/marginWrites';
 import type { BskySourceKind } from '$lib/utils/bskySources';
@@ -1725,6 +1726,28 @@ class ApiClient {
       method: 'DELETE',
       body: JSON.stringify({ itemKey, label, updatedAt }),
     });
+  }
+
+  // --- Feeds by site (routes/sites.ts) ---
+
+  /** Every site the reader follows, with its latest posts. */
+  async getSites(): Promise<{ sites: Site[] }> {
+    return this.fetch('/api/sites');
+  }
+
+  async layOutSite(
+    rkey: string,
+    layout: { room?: Room; rules?: SiteRule[] }
+  ): Promise<{ site: Omit<Site, 'posts'> }> {
+    return this.fetch(`/api/sites/${encodeURIComponent(rkey)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(layout),
+    });
+  }
+
+  /** A page of all a site has posted, newest first. */
+  async getSitePosts(rkey: string, after = 0): Promise<{ posts: SitePost[]; next: number | null }> {
+    return this.fetch(`/api/sites/${encodeURIComponent(rkey)}/posts?after=${after}`);
   }
 
   // --- Semble connections off saves (routes/saved-connections.ts) ---

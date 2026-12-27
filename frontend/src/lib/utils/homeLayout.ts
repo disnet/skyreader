@@ -5,6 +5,7 @@
 // coming and going. Pure, so the merge rule is testable without the page.
 
 import type { IconName } from '$lib/components/Icon.svelte';
+import { LANE_SORT_LABEL, type LaneSort } from './laneSort';
 
 export interface HomeLayout {
   /** Section ids in the reader's chosen order. May name sections that no longer exist. */
@@ -21,6 +22,8 @@ export interface HomeLayout {
    * hidden shows, as it did when the reader arranged it.
    */
   legacy?: boolean;
+  /** Lanes the reader put in another order than their own, by section id. */
+  sorts?: Record<string, LaneSort>;
 }
 
 /** One row in the Customize Home dialog. */
@@ -84,6 +87,16 @@ export function setSectionVisible(layout: HomeLayout, id: string, visible: boole
   return { ...layout, hidden, shown };
 }
 
+/** The order a lane is in: the reader's, if it's one the lane has, else its first. */
+export function laneSort(layout: HomeLayout, id: string, sorts: readonly LaneSort[]): LaneSort {
+  const chosen = layout.sorts?.[id];
+  return chosen && sorts.includes(chosen) ? chosen : sorts[0];
+}
+
+export function setLaneSort(layout: HomeLayout, id: string, sort: LaneSort): HomeLayout {
+  return { ...layout, sorts: { ...layout.sorts, [id]: sort } };
+}
+
 export function roomSectionId(subject: string): string {
   return `room:${subject}`;
 }
@@ -118,6 +131,9 @@ export function pruneHomeLayout(
     order: layout.order.filter(keep),
     hidden: layout.hidden.filter(keep),
     shown: layout.shown.filter(keep),
+    ...(layout.sorts
+      ? { sorts: Object.fromEntries(Object.entries(layout.sorts).filter(([id]) => keep(id))) }
+      : {}),
   };
 }
 
@@ -132,7 +148,19 @@ export function coerceHomeLayout(value: unknown): HomeLayout {
   // Written before `shown` existed: a reader who arranged Home keeps every lane
   // they didn't hide. One who never touched it gets the new defaults.
   const legacy = Array.isArray(v.shown) ? v.legacy === true : order.length > 0 || hidden.length > 0;
-  return { order, hidden, shown: strings(v.shown), ...(legacy ? { legacy: true } : {}) };
+  const sorts = Object.fromEntries(
+    Object.entries(v.sorts && typeof v.sorts === 'object' ? v.sorts : {}).filter(
+      (entry): entry is [string, LaneSort] =>
+        typeof entry[1] === 'string' && Object.hasOwn(LANE_SORT_LABEL, entry[1])
+    )
+  );
+  return {
+    order,
+    hidden,
+    shown: strings(v.shown),
+    ...(legacy ? { legacy: true } : {}),
+    ...(Object.keys(sorts).length > 0 ? { sorts } : {}),
+  };
 }
 
 /**

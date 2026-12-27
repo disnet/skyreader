@@ -398,6 +398,7 @@ export async function cleanupTestData(user: TestUser) {
     `DELETE FROM share_drafts WHERE user_did = '${user.did}'`,
     `DELETE FROM follow_link_shares WHERE user_did = '${user.did}'`,
     `DELETE FROM follow_link_sync WHERE user_did = '${user.did}'`,
+    `DELETE FROM site_layouts WHERE user_did = '${user.did}'`,
     `DELETE FROM subscriptions_cache WHERE user_did = '${user.did}'`,
     `DELETE FROM user_settings WHERE user_did = '${user.did}'`,
     `DELETE FROM sessions WHERE did = '${user.did}'`,

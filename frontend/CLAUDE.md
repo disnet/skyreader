@@ -92,6 +92,24 @@ The legacy per-feed `/api/v2/feeds/batch` path (`fetchAllFeedsViaBatch`, with pe
 the server reports `ingestActive: false` (this environment's crawler isn't pushing into D1). See
 `docs/plans/D1_FEED_TIMELINE.md`.
 
+### Feeds by site
+
+An option beside List and Expand on `/feeds`, a folder, and one source (`preferences.feedsBySite`,
+device-local; `sitesScope` in `FeedPage.svelte` says where it's offered). The page is made of
+sites, each with its latest few posts and as much room as the reader gives it. It's the iPhone
+app's Feeds tab (`mobile/ios/Skyreader/Feeds/`, rules in SkyreaderKit's `Feeds.swift`): change
+what shows in one and change the other.
+
+- `utils/sites.ts`: pure. What hides a post, how sites are grouped, a post's age.
+- `stores/sites.svelte.ts`: `GET /api/sites`, kept in Dexie's `metadata` under `sites:<did>`. What
+  the reader does is laid over an answer that set out before the server had it. Its functions read
+  and write the same state, so call them from an effect inside `untrack`.
+- `components/sites/`: `SitesView` hosts the page, its reader and every action.
+
+Room and rules are the account's (`PATCH /api/sites/:rkey`); hiding one post is a `hidden` label.
+**Only this page honors them**: List, Expand and channels show everything. A post opens from the
+stores when they have it, else as a stub whose text the reader fetches (`sitesStore.itemFor`).
+
 ### Home's first paint
 
 A cold start paints Home's lanes as they were last time, not skeletons. `HomePage` writes what it
@@ -104,6 +122,10 @@ live lane opens on the same tiles. Those tiles' pictures go into the `skyreader-
 Cache API cache (`services/cardImages.ts`: CORS where the host allows it, opaque otherwise (at most
 24, refetched once a session), kept to exactly the snapshot's set), which the service worker answers image requests from; anything not in
 it goes to the network. `clearAllData` drops both.
+
+A lane's own order (`HomeLayout.sorts`, `utils/laneSort.ts`) is part of the device's layout, for
+Recently saved and collections: Recently saved sorts only the newest it holds, a collection is
+sorted whole before it's cut to a lane.
 
 ### Label sync (read state, tags, progress, highlights)
 
@@ -362,7 +384,9 @@ switch; a Queue card on the Shelf says **On Shelf**, a Shelf item archived in th
 leaves out archived saves (the Shelf's lane keeps them). The two halves share a layout: a Queue row
 (`feed/SavedCard`) has the Shelf list row's anatomy (an icon beside the title; the kind for a book or
 PDF, then source and author), and the Queue's Inbox / Archive and sort share one menu on the
-switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The header keeps only
+switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The inbox, while
+it's in saved order and not searched, gets a heading where `utils/saveAge.ts` changes its answer
+(the iPhone app's `SaveAge` rule). The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
 **Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
