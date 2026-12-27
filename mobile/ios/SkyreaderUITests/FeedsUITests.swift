@@ -162,7 +162,8 @@ final class FeedsUITests: XCTestCase {
     snapshot("post-lifted")
 
     // Pulled up, there's what there is for a save. Filing a post saves it.
-    strip.press(forDuration: 0.05, thenDragTo: at(0.5, 0.5))
+    strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: at(0.5, 0.5))
     let readOn = app.buttons["read-on"]
     XCTAssertTrue(readOn.waitForExistence(timeout: 5))
     let seeds = app.buttons["Seeds"]
