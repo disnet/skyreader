@@ -37,6 +37,7 @@
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
+  import { packCards } from '$lib/actions/pack-cards';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
@@ -468,7 +469,7 @@
             <h2>{group.title}</h2>
             {#if i === 0}{@render arrange()}{/if}
           </div>
-          <div class="cards">
+          <div class="cards" use:packCards={16}>
             {#each group.sites as shown (shown.rkey)}
               <SiteCard site={shown} {now} {marker} {actions} />
             {/each}
@@ -519,12 +520,12 @@
     gap: 0.625rem;
   }
 
-  /* As many columns as fit, newest across the top. `rowSpan` gives each card
+  /* As many columns as fit, newest across the top. `packCards` gives each card
      its rows, so the next one starts where it ends. */
   :global(html.new-design) .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-    grid-auto-rows: 1px;
+    grid-auto-rows: 4px;
     align-items: start;
     gap: 0 1rem;
   }
@@ -555,6 +556,11 @@
     font-size: var(--text-sm);
     color: var(--color-primary);
     cursor: pointer;
+  }
+
+  /* The blue that reads on the ground itself. */
+  :global(html.new-design) .page > :not(.arranging) .quiet {
+    color: var(--color-primary-dark);
   }
 
   .quiet:hover {

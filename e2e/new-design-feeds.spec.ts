@@ -26,7 +26,6 @@ test.afterEach(() => Promise.all(SITES.map((_, i) => cleanupFeedItems(feed(i))))
 
 async function openFeeds(page: Page, feedsBySite: boolean) {
   await page.addInitScript((bySite) => {
-    if (localStorage.getItem('skyreader-preferences')) return;
     localStorage.setItem(
       'skyreader-preferences',
       JSON.stringify({ newDesign: true, feedsBySite: bySite })
@@ -51,7 +50,7 @@ test('sites are cards on the ground, newest first across the page', async ({
       return {
         oneRow: a.y === b.y && b.y === c.y && a.x < b.x && b.x < c.x,
         // Under a card, and clear of it.
-        packed: !!under && d.y >= under.y + under.height + 15 && d.y <= under.y + under.height + 18,
+        packed: !!under && d.y >= under.y + under.height + 15 && d.y <= under.y + under.height + 21,
       };
     })
     .toEqual({ oneRow: true, packed: true });
@@ -61,10 +60,20 @@ test('sites are cards on the ground, newest first across the page', async ({
 
 test('a post opens from its card and closes back to it', async ({ authedPage: page }) => {
   await openFeeds(page, true);
+  // Short enough to scroll: the cards are another width behind the reader.
+  await page.setViewportSize({ width: 1100, height: 320 });
+  await expect(page.locator('[data-site]')).toHaveCount(4);
+  const pane = page.locator('#app-scroll');
+  const before = await pane.evaluate((el) => {
+    el.scrollTop = 60;
+    return el.scrollTop;
+  });
+  expect(before).toBe(60);
   await page.locator('[data-post] .title', { hasText: 'Harbor news, part 1' }).click();
   await expect(page).toHaveURL(/read=/);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-site]')).toHaveCount(4);
+  await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBe(before);
 });
 
 test('the list says Unread or All in its bar', async ({ authedPage: page }) => {

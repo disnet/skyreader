@@ -125,7 +125,7 @@ it around a `SavedReader`. Lists stay on the card, as a page.
 
 Home is under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites pack
-into columns but stay in reading order in the DOM (`actions/row-span.ts`), which `j` / `k` follow.
+into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which `j` / `k` follow.
 
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).

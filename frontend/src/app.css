@@ -326,6 +326,7 @@ html.new-design .lies-on-ground {
   --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
   --color-border: color-mix(in srgb, var(--ground-dim) 30%, transparent);
   --color-text-secondary: var(--ground-dim);
+  --color-error: var(--ground-danger);
 }
 
 /* Mid-drag on the rail's resize handle. The cursor has to hold for the whole

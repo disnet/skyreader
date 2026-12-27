@@ -1,6 +1,5 @@
 <script lang="ts">
   // A site on the page, with as many of its latest posts as it has room for.
-  import { rowSpan } from '$lib/actions/row-span';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import { postsInRoom, visiblePosts, type Site } from '$lib/utils/sites';
   import PostRow from './PostRow.svelte';
@@ -30,13 +29,7 @@
   <span class="menu"><PopoverMenu items={actions.menu(site)} label="More for {site.title}" /></span>
 {/snippet}
 
-<section
-  class="site"
-  class:line={site.room === 1}
-  aria-label={site.title}
-  data-site={site.rkey}
-  use:rowSpan={16}
->
+<section class="site" class:line={site.room === 1} aria-label={site.title} data-site={site.rkey}>
   {#if site.room > 1}
     <header>
       <a class="name" href={actions.pathTo(site)}><SiteIcon {site} /><span>{site.title}</span></a>

@@ -249,8 +249,9 @@
     margin-block: -0.375rem;
   }
 
-  /* A card is too narrow to keep room for them: they lie over the title's end. */
-  @media (hover: hover) {
+  /* A card is too narrow to keep room for them: they lie over the title's end
+     while it's pointed at. Not where a finger could land on them unseen. */
+  @media (hover: hover) and (not (any-pointer: coarse)) {
     :global(html.new-design .cards) .aside {
       position: relative;
     }
@@ -259,6 +260,10 @@
       position: absolute;
       right: 100%;
       background: var(--color-bg);
+    }
+
+    :global(html.new-design .cards) .post:not(:hover, :has(.actions :focus)) .actions {
+      opacity: 0;
     }
   }
 

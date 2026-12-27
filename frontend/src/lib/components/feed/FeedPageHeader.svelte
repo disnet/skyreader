@@ -593,9 +593,15 @@
     font-weight: var(--weight-medium);
   }
 
-  /* Unread and All need the room. */
+  /* Unread and All need the room. On the narrowest windows they stay in Filter. */
   :global(html.new-design) .menu-label {
     display: none;
+  }
+
+  @media (max-width: 1250px) {
+    :global(html.new-design) .btn-label {
+      display: none;
+    }
   }
 
   .read-filter {
@@ -614,6 +620,13 @@
     background: var(--color-border, #e0e0e0);
     margin: 0 0.25rem;
     opacity: 0.5;
+  }
+
+  @media (max-width: 1000px) {
+    .read-filter,
+    .read-filter + .toggle-divider {
+      display: none;
+    }
   }
 
   /* Filter toggle button */
