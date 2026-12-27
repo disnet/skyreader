@@ -195,7 +195,8 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(arrange.waitForExistence(timeout: 5))
     let recent = app.staticTexts["Recently saved"]
     XCTAssertTrue(recent.exists)
-    XCTAssertTrue(app.staticTexts["Seeds"].exists)
+    let seeds = app.staticTexts["Seeds"]
+    XCTAssertTrue(seeds.exists)
     snapshot("home-below")
     arrange.tap()
     let hide = app.switches["home-recentlySaved"]
@@ -203,11 +204,14 @@ final class HomeUITests: XCTestCase {
     // All the way up, clear of the bottom of the screen.
     app.navigationBars["Arrange Home"].swipeUp()
     turn(hide, to: "0")
+    turn(app.switches["home-collection:3kshelfcccccc"], to: "0")
     turn(app.switches["home-furtherDown"], to: "1")
     snapshot("home-arrange")
     app.navigationBars.buttons["Done"].tap()
     XCTAssertTrue(hide.waitForNonExistence(timeout: 5))
     XCTAssertFalse(recent.exists)
+    XCTAssertFalse(seeds.exists)
+    XCTAssertTrue(app.staticTexts["Articles I keep thinking about"].exists)
     XCTAssertTrue(app.staticTexts["From further down"].exists)
     XCTAssertTrue(app.buttons["Shuffle"].exists)
     snapshot("home-arranged")
@@ -216,9 +220,10 @@ final class HomeUITests: XCTestCase {
   /// A pinned collection, gone through sideways, opened from and shown whole.
   func testALaneForEachPinnedCollection() {
     launch()
-    let card = app.buttons.matching(identifier: "home-lane")
+    let lane = app.buttons.matching(identifier: "home-lane-collection:3kshelfbbbbbb")
+    let card = lane
       .matching(NSPredicate(format: "label BEGINSWITH 'Walking'")).firstMatch
-    let first = app.buttons.matching(identifier: "home-lane").firstMatch
+    let first = lane.firstMatch
     scroll(to: first)
     snapshot("home-lanes")
     // Half off the screen, it opens all the same.
@@ -236,6 +241,14 @@ final class HomeUITests: XCTestCase {
     swipeBack()
     XCTAssertTrue(card.waitForExistence(timeout: 5))
     sleep(1)
+    card.swipeRight()
+    sleep(1)
+    XCTAssertTrue(first.label.hasPrefix("A notebook"))
+    app.buttons["home-sort-collection:3kshelfbbbbbb"].tap()
+    app.buttons["Longest first"].tap()
+    expectation(for: NSPredicate(format: "label BEGINSWITH 'The dispersion'"), evaluatedWith: first)
+    waitForExpectations(timeout: 5)
+    snapshot("home-lane-sorted")
     app.buttons["See all"].firstMatch.tap()
     XCTAssertTrue(
       app.navigationBars["Articles I keep thinking about"].waitForExistence(timeout: 5))

@@ -8,7 +8,7 @@ struct SiteIcon: View {
   @Environment(LibraryModel.self) private var model
 
   var body: some View {
-    Thumbnail(key: "icon \(host)", pixels: 96) {
+    Thumbnail(key: "icon \(host)", make: { Thumbnails.small($0, pixels: 96) }) {
       await model.icon(of: save)
     } otherwise: {
       Text(String(initial).uppercased())
@@ -41,7 +41,7 @@ struct Cover: View {
 
   var body: some View {
     if let key = model.coverID(of: save), key != missing {
-      Thumbnail(key: key, pixels: 480) {
+      Thumbnail(key: key, make: { Thumbnails.small($0, pixels: 480) }) {
         await model.cover(of: save)
       } otherwise: {
         Color(.tertiarySystemFill)
@@ -54,6 +54,59 @@ struct Cover: View {
       .frame(width: isPlain ? nil : save.kind == .book ? 52 : 76, height: isPlain ? nil : 76)
       .clipShape(.rect(cornerRadius: isPlain ? 0 : save.kind == .book ? 6 : 14))
       .accessibilityHidden(true)
+    }
+  }
+}
+
+/// The colours of a save's picture, softly, to go on with it under the words below: they start
+/// with those along its bottom edge. Fills the room it's given.
+struct CoverColors: View {
+  let save: Save
+  /// The picture's own, its height for its width.
+  let shape: Double
+  @Environment(LibraryModel.self) private var model
+
+  var body: some View {
+    if let key = model.coverID(of: save) {
+      Thumbnail(
+        key: "colors " + key, make: { [shape] in Thumbnails.colors(of: $0, shape: shape) },
+        isStretched: true
+      ) {
+        await model.cover(of: save)
+      } otherwise: {
+        Color.clear
+      }
+      .accessibilityHidden(true)
+    }
+  }
+}
+
+/// How a save begins, as on its page, for when it has no picture. Its site's icon if there's
+/// nothing to say.
+struct Opening: View {
+  let save: Save
+  let size: Double
+  @Environment(LibraryModel.self) private var model
+  @State private var found: (id: String, words: String?)?
+
+  var body: some View {
+    let id = model.openingID(of: save)
+    ZStack {
+      if let found, found.words == nil {
+        SiteIcon(save: save).frame(width: 28, height: 28)
+      }
+      // As much of it as there's room for.
+      Color.clear.overlay(alignment: .topLeading) {
+        Text(found?.words ?? "").font(.system(size: size, design: .serif)).lineSpacing(size * 0.2)
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .accessibilityHidden(true)
+    .task(id: id) {
+      guard found?.id != id else { return }
+      let words = await model.opening(of: save)
+      if !Task.isCancelled { found = (id, words) }
     }
   }
 }
@@ -74,8 +127,9 @@ extension Color {
 private struct Thumbnail<Otherwise: View>: View {
   /// What it's remembered by.
   let key: String
-  /// Its longer side.
-  let pixels: Int
+  let make: @Sendable (Data) -> UIImage?
+  /// Out of its shape, to fill the frame with all of it.
+  var isStretched = false
   let load: () async -> Picture?
   @ViewBuilder let otherwise: Otherwise
   /// Told when none came.
@@ -86,7 +140,11 @@ private struct Thumbnail<Otherwise: View>: View {
   var body: some View {
     Group {
       if let image = Thumbnails.kept(key) ?? (loaded?.key == key ? loaded?.image : nil) {
-        Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
+        if isStretched {
+          Image(uiImage: image).resizable()
+        } else {
+          Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
+        }
       } else {
         otherwise
       }
@@ -98,7 +156,7 @@ private struct Thumbnail<Otherwise: View>: View {
       }
       guard loaded?.key != key else { return }
       let picture = await load()
-      guard let picture, let image = await Thumbnails.make(from: picture.data, pixels: pixels)
+      guard let picture, let image = await Thumbnails.make(from: picture.data, make)
       else {
         if !Task.isCancelled { onNothing() }
         return
@@ -119,19 +177,59 @@ private enum Thumbnails {
     images.setObject(image, forKey: key as NSString)
   }
 
+  static func make(
+    from data: Data, _ make: @escaping @Sendable (Data) -> UIImage?
+  ) async -> UIImage? {
+    await Task.detached { make(data) }.value
+  }
+
+  nonisolated static func small(_ data: Data, pixels: Int) -> UIImage? {
+    image(data, pixels: pixels).map { UIImage(cgImage: $0) }
+  }
+
+  /// The middle of it in this shape, turned upside down and down to a few colours, which run
+  /// into each other when it's drawn large.
+  nonisolated static func colors(of data: Data, shape: Double) -> UIImage? {
+    guard let whole = image(data, pixels: 96) else { return nil }
+    let (width, height) = (Double(whole.width), Double(whole.height))
+    let across = min(width, height / shape)
+    let down = across * shape
+    let middle = CGRect(
+      x: (width - across) / 2, y: (height - down) / 2, width: across, height: down)
+    guard let part = whole.cropping(to: middle.integral),
+      let few = redrawn(part, width: 5, height: 4, isFlipped: true),
+      let soft = redrawn(few, width: 80, height: 64, isFlipped: false)
+    else { return nil }
+    return UIImage(cgImage: soft)
+  }
+
+  nonisolated private static func redrawn(
+    _ image: CGImage, width: Int, height: Int, isFlipped: Bool
+  ) -> CGImage? {
+    guard
+      let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    context.interpolationQuality = .high
+    if isFlipped {
+      context.translateBy(x: 0, y: CGFloat(height))
+      context.scaleBy(x: 1, y: -1)
+    }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    return context.makeImage()
+  }
+
   /// Never the whole picture in memory: some are many times the size of the screen.
-  static func make(from data: Data, pixels: Int) async -> UIImage? {
-    await Task.detached {
-      guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-        let image = CGImageSourceCreateThumbnailAtIndex(
-          source, 0,
-          [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: pixels,
-          ] as [CFString: Any] as CFDictionary)
-      else { return nil }
-      return UIImage(cgImage: image)
-    }.value
+  nonisolated private static func image(_ data: Data, pixels: Int) -> CGImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    return CGImageSourceCreateThumbnailAtIndex(
+      source, 0,
+      [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: pixels,
+      ] as [CFString: Any] as CFDictionary)
   }
 }

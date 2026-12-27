@@ -106,19 +106,64 @@ final class HomeTests: XCTestCase {
 
   func testArrangingHome() throws {
     var layout = HomeLayout()
-    XCTAssertEqual(layout.order, HomeSection.allCases)
-    XCTAssertEqual(layout.shown, [.backAgain, .highlight, .recentlySaved, .pinned])
-    layout.arrange([.pinned, .furtherDown, .backAgain, .highlight, .recentlySaved])
+    let (x, y) = (HomeSection.collection("x"), HomeSection.collection("y"))
+    XCTAssertEqual(
+      layout.order(pinned: ["x", "y"]), [.backAgain, .highlight, .recentlySaved, x, y, .furtherDown])
+    XCTAssertEqual(
+      layout.shown(pinned: ["x", "y"]), [.backAgain, .highlight, .recentlySaved, x, y])
+    layout.arrange([y, .furtherDown, .backAgain, x, .highlight, .recentlySaved])
     layout.show(.furtherDown, true)
-    layout.show(.highlight, false)
-    XCTAssertEqual(layout.shown, [.pinned, .furtherDown, .backAgain, .recentlySaved])
+    layout.show(x, false)
+    XCTAssertEqual(
+      layout.shown(pinned: ["x", "y"]), [y, .furtherDown, .backAgain, .highlight, .recentlySaved])
+    layout.sort(y, by: .longest)
     let kept = try JSONDecoder().decode(HomeLayout.self, from: JSONEncoder().encode(layout))
     XCTAssertEqual(kept, layout)
-    // One that wasn't there when it was arranged, and one that no longer is.
-    let old = Data(#"{"arranged": ["pinned", "gone", "backAgain"], "chosen": {"gone": true}}"#.utf8)
+    // One pinned since comes after the one before it, and one no longer pinned is left out.
     XCTAssertEqual(
-      try JSONDecoder().decode(HomeLayout.self, from: old).order,
-      [.pinned, .furtherDown, .backAgain, .highlight, .recentlySaved])
+      layout.shown(pinned: ["y", "z"]),
+      [y, .collection("z"), .furtherDown, .backAgain, .highlight, .recentlySaved])
+  }
+
+  func testArrangedByAnotherVersion() throws {
+    let old = Data(#"{"arranged": ["pinned", "furtherDown", "backAgain"], "chosen": {}}"#.utf8)
+    let layout = try JSONDecoder().decode(HomeLayout.self, from: old)
+    XCTAssertEqual(
+      layout.order(pinned: ["x"]),
+      [.furtherDown, .backAgain, .highlight, .recentlySaved, .collection("x")])
+    XCTAssertEqual(layout.sort(of: .recentlySaved), .newest)
+    let new = Data(
+      #"{"arranged": [], "chosen": {}, "sorted": {"collection:x": "colour", "recentlySaved": "own"}}"#
+        .utf8)
+    let later = try JSONDecoder().decode(HomeLayout.self, from: new)
+    XCTAssertEqual(later.sort(of: .collection("x")), .own)
+    XCTAssertEqual(later.sort(of: .recentlySaved), .newest)
+  }
+
+  func testSortingALane() {
+    func save(_ rkey: String, _ day: Int, _ words: Int?) -> Save {
+      var save = Save.sample(rkey, savedAt: "2026-01-0\(day)")
+      save.wordCount = words
+      return save
+    }
+    let saves = [save("a", 2, 5000), save("b", 3, nil), save("c", 1, 900)]
+    func sorted(_ sort: LaneSort) -> [String] { saves.sorted(by: sort).map(\.rkey) }
+    XCTAssertEqual(sorted(.own), ["a", "b", "c"])
+    XCTAssertEqual(sorted(.newest), ["b", "a", "c"])
+    XCTAssertEqual(sorted(.oldest), ["c", "a", "b"])
+    XCTAssertEqual(sorted(.shortest), ["c", "a", "b"])
+    XCTAssertEqual(sorted(.longest), ["a", "c", "b"])
+  }
+
+  func testTheOpeningOfAText() {
+    let long = "I wish to speak a word for Nature, for absolute Freedom and Wildness."
+    XCTAssertEqual(
+      "<h1>Walking</h1><p>By H. D. Thoreau</p><p class=\"a\">I wish to <em>speak</em> a word for Nature,\n for absolute Freedom &amp; Wildness.</p><p>And <a hre"
+        .opening,
+      "I wish to speak a word for Nature, for absolute Freedom & Wildness. And")
+    XCTAssertNil("<p>Short.</p><div>\(long)</div>".opening)
+    XCTAssertEqual("<pre>x</pre><p>\(long)".opening, long)
+    XCTAssertEqual("<p>\(String(repeating: "word ", count: 300))</p>".opening?.count, 500)
   }
 
   @MainActor

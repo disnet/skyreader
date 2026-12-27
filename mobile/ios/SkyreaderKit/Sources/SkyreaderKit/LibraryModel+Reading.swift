@@ -123,6 +123,7 @@ extension LibraryModel {
       }
     }.value
     for save in answered { textVersions[save.rkey] = save.textVersion }
+    textRound += 1
   }
 }
 
