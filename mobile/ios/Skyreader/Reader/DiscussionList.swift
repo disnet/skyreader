@@ -103,6 +103,8 @@ private struct MentionRow: View {
         Text(details).font(.footnote).foregroundStyle(.secondary)
         if let quote = mention.quote {
           Text(quote).font(.system(.subheadline, design: .serif)).lineLimit(6)
+            // Or it's cut to one line, with the room for the rest left empty.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(Color(.passage), in: .rect(cornerRadius: 6))
             .padding(.top, 3)

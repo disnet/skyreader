@@ -74,11 +74,19 @@ final class DiscussionUITests: XCTestCase {
     let position = app.descendants(matching: .any).matching(identifier: "position").firstMatch
     expectation(for: NSPredicate(format: "value BEGINSWITH 'Page '"), evaluatedWith: position)
     waitForExpectations(timeout: 120)
-    func at(_ x: Double) -> XCUICoordinate {
-      app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4))
-    }
-    for _ in 0..<8 where !atTheEnd.exists {
-      at(0.8).press(forDuration: 0.01, thenDragTo: at(0.2))
+    // Scrolling, the text always ends above the buttons. A full last page has no room for them.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.4)).tap()
+    let strip = app.descendants(matching: .any).matching(identifier: "post-strip").firstMatch
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    strip.tap()
+    app.buttons["Appearance"].tap()
+    let scroll = app.buttons["Scroll"]
+    XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+    scroll.tap()
+    app.buttons["read-on"].tap()
+    XCTAssertTrue(app.buttons["read-on"].waitForNonExistence(timeout: 5))
+    for _ in 0..<10 where !atTheEnd.exists {
+      app.webViews.firstMatch.swipeUp()
       _ = atTheEnd.waitForExistence(timeout: 1)
     }
     XCTAssertTrue(atTheEnd.exists)
