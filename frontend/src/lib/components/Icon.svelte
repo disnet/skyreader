@@ -32,6 +32,7 @@
     | 'external-link'
     | 'arrow-down'
     | 'arrow-up'
+    | 'arrow-up-down'
     | 'plus'
     | 'sliders'
     | 'filter'
@@ -75,6 +76,7 @@
     | 'move-vertical'
     | 'grip-vertical'
     | 'circle-slash'
+    | 'eye-off'
     | 'log-out'
     | 'bluesky'
     | 'download';
@@ -220,6 +222,11 @@
   {:else if name === 'arrow-up'}
     <path d="M12 19V5" />
     <path d="m5 12 7-7 7 7" />
+  {:else if name === 'arrow-up-down'}
+    <path d="m21 16-4 4-4-4" />
+    <path d="M17 20V4" />
+    <path d="m3 8 4-4 4 4" />
+    <path d="M7 4v16" />
   {:else if name === 'plus'}
     <path d="M12 5v14" />
     <path d="M5 12h14" />
@@ -424,6 +431,15 @@
     <circle cx="15" cy="12" r="1" />
     <circle cx="15" cy="5" r="1" />
     <circle cx="15" cy="19" r="1" />
+  {:else if name === 'eye-off'}
+    <path
+      d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"
+    />
+    <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+    <path
+      d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"
+    />
+    <path d="m2 2 20 20" />
   {:else if name === 'circle-slash'}
     <circle cx="12" cy="12" r="10" />
     <path d="m4.9 4.9 14.2 14.2" />

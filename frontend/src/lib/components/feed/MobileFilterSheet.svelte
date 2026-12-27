@@ -14,9 +14,11 @@
   } from '$lib/constants/channelOptions';
 
   interface Props {
-    expandAllItems: boolean;
+    layout: 'sites' | 'list' | 'expanded';
+    /** Whether this view can be shown by site (components/sites). */
+    canShowSites: boolean;
     /** Omitted on surfaces with no list/expanded choice — your own linkblog. */
-    onToggleExpandAll?: (value: boolean) => void;
+    onLayout?: (layout: 'sites' | 'list' | 'expanded') => void;
     isSavedView: boolean;
     onMarkAllAsRead?: () => void;
     onclose: () => void;
@@ -30,8 +32,9 @@
   }
 
   let {
-    expandAllItems,
-    onToggleExpandAll,
+    layout,
+    canShowSites,
+    onLayout,
     isSavedView,
     onMarkAllAsRead,
     onclose,
@@ -229,22 +232,32 @@
         {/if}
       {/if}
     {:else}
-      {#if onToggleExpandAll}
+      {#if onLayout}
         <div class="sheet-section">
           <div class="section-label">Layout</div>
           <div class="toggle-row">
+            {#if canShowSites}
+              <button
+                class="toggle-btn"
+                class:active={layout === 'sites'}
+                onclick={() => onLayout('sites')}
+              >
+                <Icon name="layers" size={16} />
+                Sites
+              </button>
+            {/if}
             <button
               class="toggle-btn"
-              class:active={!expandAllItems}
-              onclick={() => onToggleExpandAll(false)}
+              class:active={layout === 'list'}
+              onclick={() => onLayout('list')}
             >
               <Icon name="list" size={16} />
               List
             </button>
             <button
               class="toggle-btn"
-              class:active={expandAllItems}
-              onclick={() => onToggleExpandAll(true)}
+              class:active={layout === 'expanded'}
+              onclick={() => onLayout('expanded')}
             >
               <Icon name="newspaper" size={16} />
               Expanded
@@ -253,112 +266,115 @@
         </div>
       {/if}
 
-      <div class="sheet-section">
-        <div class="section-label">Appearance</div>
-        <div class="toolbar-wrapper">
-          <AppearanceToolbar />
-        </div>
-      </div>
-
-      <div class="sheet-section">
-        <div class="section-label">
-          <Icon name="arrow-down" size={12} />
-          {feedViewStore.myLinkblogFilter ? 'Sort' : 'Sort & Read'}
-        </div>
-        {#if feedViewStore.canSortByPopularity}
-          <div class="toggle-row sort-row">
-            {#each FOLLOWS_SORT_OPTIONS as opt}
-              <button
-                class="toggle-btn"
-                class:active={followsSortOrder === opt.value}
-                onclick={() => feedViewStore.setSortOrder(opt.value)}
-              >
-                {opt.label}
-              </button>
-            {/each}
+      <!-- The rest is the list's: sites have their own say in what shows. -->
+      {#if layout !== 'sites'}
+        <div class="sheet-section">
+          <div class="section-label">Appearance</div>
+          <div class="toolbar-wrapper">
+            <AppearanceToolbar />
           </div>
-        {/if}
-        <div class="toggle-row">
-          {#if !feedViewStore.canSortByPopularity}
-            <button class="toggle-btn" onclick={() => feedViewStore.toggleSortOrder()}>
-              <Icon
-                name={feedViewStore.currentSortOrder === 'oldest' ? 'arrow-up' : 'arrow-down'}
-                size={16}
-              />
-              {feedViewStore.currentSortOrder === 'oldest' ? 'Oldest' : 'Newest'}
-            </button>
-          {/if}
-          <!-- Your own linkblog always shows everything, so no read/unread toggle. -->
-          {#if !feedViewStore.myLinkblogFilter}
-            <button
-              class="toggle-btn"
-              class:active={feedViewStore.showOnlyUnread}
-              onclick={() => feedViewStore.setShowOnlyUnread(true)}
-            >
-              <Icon name="circle-dot" size={16} />
-              Unread
-            </button>
-            <button
-              class="toggle-btn"
-              class:active={!feedViewStore.showOnlyUnread}
-              onclick={() => feedViewStore.setShowOnlyUnread(false)}
-            >
-              <Icon name="inbox" size={16} />
-              All
-            </button>
-          {/if}
         </div>
-        <!-- On/off switches, not choices like the ones above, so they get their own row.
-             Unread counts is the account's setting (also in Settings), offered here where
-             the reader is already deciding about unread. -->
-        {#if feedViewStore.canFoldOnePerSite || !feedViewStore.myLinkblogFilter}
-          <div class="toggle-row fold-row">
-            {#if feedViewStore.canFoldOnePerSite}
-              <button
-                class="toggle-btn"
-                class:active={preferences.feedsOnePerSite}
-                aria-pressed={preferences.feedsOnePerSite}
-                onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
-              >
-                <Icon name="layers" size={16} />
-                Group by site
+
+        <div class="sheet-section">
+          <div class="section-label">
+            <Icon name="arrow-down" size={12} />
+            {feedViewStore.myLinkblogFilter ? 'Sort' : 'Sort & Read'}
+          </div>
+          {#if feedViewStore.canSortByPopularity}
+            <div class="toggle-row sort-row">
+              {#each FOLLOWS_SORT_OPTIONS as opt}
+                <button
+                  class="toggle-btn"
+                  class:active={followsSortOrder === opt.value}
+                  onclick={() => feedViewStore.setSortOrder(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              {/each}
+            </div>
+          {/if}
+          <div class="toggle-row">
+            {#if !feedViewStore.canSortByPopularity}
+              <button class="toggle-btn" onclick={() => feedViewStore.toggleSortOrder()}>
+                <Icon
+                  name={feedViewStore.currentSortOrder === 'oldest' ? 'arrow-up' : 'arrow-down'}
+                  size={16}
+                />
+                {feedViewStore.currentSortOrder === 'oldest' ? 'Oldest' : 'Newest'}
               </button>
             {/if}
+            <!-- Your own linkblog always shows everything, so no read/unread toggle. -->
             {#if !feedViewStore.myLinkblogFilter}
               <button
                 class="toggle-btn"
-                onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
+                class:active={feedViewStore.showOnlyUnread}
+                onclick={() => feedViewStore.setShowOnlyUnread(true)}
               >
-                <Icon name="list" size={16} />
-                {preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}
+                <Icon name="circle-dot" size={16} />
+                Unread
+              </button>
+              <button
+                class="toggle-btn"
+                class:active={!feedViewStore.showOnlyUnread}
+                onclick={() => feedViewStore.setShowOnlyUnread(false)}
+              >
+                <Icon name="inbox" size={16} />
+                All
+              </button>
+            {/if}
+          </div>
+          <!-- On/off switches, not choices like the ones above, so they get their own row.
+             Unread counts is the account's setting (also in Settings), offered here where
+             the reader is already deciding about unread. -->
+          {#if feedViewStore.canFoldOnePerSite || !feedViewStore.myLinkblogFilter}
+            <div class="toggle-row fold-row">
+              {#if feedViewStore.canFoldOnePerSite}
+                <button
+                  class="toggle-btn"
+                  class:active={preferences.feedsOnePerSite}
+                  aria-pressed={preferences.feedsOnePerSite}
+                  onclick={() => preferences.setFeedsOnePerSite(!preferences.feedsOnePerSite)}
+                >
+                  <Icon name="layers" size={16} />
+                  Group by site
+                </button>
+              {/if}
+              {#if !feedViewStore.myLinkblogFilter}
+                <button
+                  class="toggle-btn"
+                  onclick={() => preferences.setUnreadCounts(!preferences.showUnreadCounts)}
+                >
+                  <Icon name="list" size={16} />
+                  {preferences.showUnreadCounts ? 'Hide unread counts' : 'Show unread counts'}
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        {#if feedViewStore.isEverythingView}
+          <div class="sheet-section">
+            <div class="section-label">
+              <Icon name="filter" size={12} />
+              Sources
+            </div>
+            <SourcePicker
+              filter={{
+                sourceMode: feedViewStore.effectiveFilters.sourceMode,
+                sourceKeys: feedViewStore.effectiveFilters.sourceKeys,
+              }}
+              onchange={(f) => feedViewStore.setToolbarSourceFilter(f.sourceMode, f.sourceKeys)}
+              showFollows={showFollowsSource}
+              {followsInEverything}
+            />
+            {#if canSaveAsChannel}
+              <button class="mark-all-btn" onclick={startSaveAsChannel}>
+                <Icon name="plus" size={16} />
+                Save as channel
               </button>
             {/if}
           </div>
         {/if}
-      </div>
-
-      {#if feedViewStore.isEverythingView}
-        <div class="sheet-section">
-          <div class="section-label">
-            <Icon name="filter" size={12} />
-            Sources
-          </div>
-          <SourcePicker
-            filter={{
-              sourceMode: feedViewStore.effectiveFilters.sourceMode,
-              sourceKeys: feedViewStore.effectiveFilters.sourceKeys,
-            }}
-            onchange={(f) => feedViewStore.setToolbarSourceFilter(f.sourceMode, f.sourceKeys)}
-            showFollows={showFollowsSource}
-            {followsInEverything}
-          />
-          {#if canSaveAsChannel}
-            <button class="mark-all-btn" onclick={startSaveAsChannel}>
-              <Icon name="plus" size={16} />
-              Save as channel
-            </button>
-          {/if}
-        </div>
       {/if}
     {/if}
 

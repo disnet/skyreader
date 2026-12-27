@@ -32,6 +32,7 @@
   import WelcomePage from '$lib/components/feed/WelcomePage.svelte';
   import FeedPageHeader from '$lib/components/feed/FeedPageHeader.svelte';
   import FeedListView from '$lib/components/feed/FeedListView.svelte';
+  import SitesView from '$lib/components/sites/SitesView.svelte';
   import SavedListView from '$lib/components/feed/SavedListView.svelte';
   import SavedSearchBar from '$lib/components/feed/SavedSearchBar.svelte';
   import EditFeedModal from '$lib/components/EditFeedModal.svelte';
@@ -48,6 +49,7 @@
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { sitesStore } from '$lib/stores/sites.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import type { Subscription, BlueskyProfile } from '$lib/types';
@@ -197,8 +199,42 @@
   // Reference to FeedListView or SavedListView component for accessing article elements
   let feedListView = $state<ReturnType<typeof FeedListView> | null>(null);
   let savedListView = $state<ReturnType<typeof SavedListView> | null>(null);
+  let sitesView = $state<ReturnType<typeof SitesView> | null>(null);
 
   let isSavedView = $derived(feedViewStore.isSavedView);
+
+  // Feeds by site is offered for Feeds itself, a folder, and one source it has a
+  // page for. A channel or a person's posts are a list. Told by the URL, since
+  // the store's filters apply a moment after this mounts.
+  let sitesScope = $derived.by((): { rkey: string | null; folder: string | null } | null => {
+    if (mode !== 'feed' || $page.url.pathname !== FEEDS_PATH) return null;
+    const { searchParams } = $page.url;
+    for (const [key, value] of searchParams) {
+      if (value && ![READ_PARAM, 'feed', 'category'].includes(key)) return null;
+    }
+    const feed = searchParams.get('feed');
+    if (!feed) {
+      if (subscriptionsStore.subscriptions.length === 0) return null;
+      return { rkey: null, folder: searchParams.get('category') };
+    }
+    const sub = subscriptionsStore.byId.get(Number(feed));
+    if (!sub || sitesStore.isMissing(sub.rkey)) return null;
+    const isSite = isArchiveFeedSource(sub.sourceType) || sub.sourceType === 'atproto.documents';
+    return isSite ? { rkey: sub.rkey, folder: null } : null;
+  });
+  let showSites = $derived(sitesScope !== null && preferences.feedsBySite);
+
+  type FeedLayout = 'sites' | 'list' | 'expanded';
+  let layout = $derived<FeedLayout>(
+    showSites ? 'sites' : preferences.expandAllItems ? 'expanded' : 'list'
+  );
+
+  function setLayout(to: FeedLayout) {
+    // A source with no page of its own keeps to the list without giving up on sites elsewhere.
+    if (sitesScope) preferences.setFeedsBySite(to === 'sites');
+    if (to !== 'sites') preferences.setExpandAllItems(to === 'expanded');
+    if (to !== 'expanded') feedViewStore.resetSelection();
+  }
 
   function getArticleElements(): HTMLElement[] {
     if (isSavedView) {
@@ -514,6 +550,7 @@
     markAllAsReadInCurrentFeed,
     openSavedReader: () => savedListView?.openSelectedReader(),
     openFullscreenReader: () => feedListView?.openSelectedReader(),
+    sites: () => (showSites ? sitesView : null),
   });
 
   async function removeFeed(id: number) {
@@ -559,6 +596,15 @@
   });
 
   async function handleRefreshWithToast() {
+    if (showSites) {
+      const rkey = sitesScope?.rkey;
+      await Promise.all([
+        sitesStore.refresh(),
+        rkey && sitesStore.loadPosts(rkey),
+        appManager.refreshFromBackend(),
+      ]);
+      return;
+    }
     if (feedViewStore.showFollowLinks) void followLinksStore.load(true);
     const newArticles = await appManager.refreshFromBackend();
     feedViewStore.clearReadThisSession();
@@ -722,19 +768,15 @@
       <FeedPageHeader
         title={pageTitle}
         feedId={feedViewStore.feedFilter ? parseInt(feedViewStore.feedFilter) : undefined}
-        expandAllItems={preferences.expandAllItems}
+        {layout}
+        canShowSites={sitesScope !== null}
         lastRefreshAt={appManager.lastRefreshAt}
         isRefreshing={appManager.isRefreshing}
-        onToggleExpandAll={mode === 'linkblog'
-          ? undefined
-          : (value) => {
-              preferences.setExpandAllItems(value);
-              if (!value) {
-                feedViewStore.resetSelection();
-              }
-            }}
+        onLayout={mode === 'linkblog' ? undefined : setLayout}
         onRefresh={handleRefreshWithToast}
-        onMarkAllAsRead={!feedViewStore.savedFilter ? markAllAsReadInCurrentView : undefined}
+        onMarkAllAsRead={!feedViewStore.savedFilter && !showSites
+          ? markAllAsReadInCurrentView
+          : undefined}
         onEdit={feedViewStore.feedFilter ? handleEditFeed : undefined}
         onDelete={feedViewStore.feedFilter
           ? () => removeFeed(parseInt(feedViewStore.feedFilter!))
@@ -784,7 +826,14 @@
         onRefresh={handleRefreshWithToast}
         disabled={!syncStore.isOnline || appManager.isRefreshing}
       >
-        {#if wantSkeleton}
+        {#if showSites && sitesScope}
+          <SitesView
+            bind:this={sitesView}
+            rkey={sitesScope.rkey}
+            folder={sitesScope.folder}
+            onReaderChange={(open) => (readerOpen = open)}
+          />
+        {:else if wantSkeleton}
           {#if showSkeleton.current}
             <LoadingState />
           {/if}
@@ -998,17 +1047,13 @@
           : 'View options'}
       >
         <MobileFilterSheet
-          expandAllItems={preferences.expandAllItems}
-          onToggleExpandAll={mode === 'linkblog'
-            ? undefined
-            : (value) => {
-                preferences.setExpandAllItems(value);
-                if (!value) {
-                  feedViewStore.resetSelection();
-                }
-              }}
+          {layout}
+          canShowSites={sitesScope !== null}
+          onLayout={mode === 'linkblog' ? undefined : setLayout}
           {isSavedView}
-          onMarkAllAsRead={!feedViewStore.savedFilter ? markAllAsReadInCurrentView : undefined}
+          onMarkAllAsRead={!feedViewStore.savedFilter && !showSites
+            ? markAllAsReadInCurrentView
+            : undefined}
           onclose={() => (filterSheetOpen = false)}
           initialTab={filterSheetInitialTab}
           {editingChannelId}

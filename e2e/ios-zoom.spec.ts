@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSavedArticle, seedShelfCollection, seedSubscription, type TestUser } from './seed';
+import {
+  cleanupFeedItems,
+  seedFeedItems,
+  seedSavedArticle,
+  seedShelfCollection,
+  seedSubscription,
+  type TestUser,
+} from './seed';
 import { PHONE, expectNoZoomingFields } from './ios-zoom';
 
 // iOS Safari zooms into any text field under 16px on focus (see ios-zoom.ts).
@@ -194,4 +201,22 @@ test("the filter in an article's link list is at least 16px", async ({
   await page.getByRole('button', { name: 'Show all 9 links' }).tap({ timeout: 15_000 });
   await expect(page.getByRole('searchbox', { name: 'Filter links' })).toBeVisible();
   await expectNoZoomingFields(page, "the article's link filter");
+});
+
+test('the words field for hiding a site’s posts is at least 16px', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  const feedUrl = 'https://example.com/ios-zoom/site.xml';
+  await seedSubscription(testUser, { feedUrl, title: 'A Site' });
+  await seedFeedItems(feedUrl, [{ guid: 'ios-zoom-post', title: 'A post' }]);
+  await page.goto('/feeds');
+  await page.getByRole('button', { name: 'View options' }).click();
+  await page.getByRole('button', { name: 'Sites', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More for A Site' }).click();
+  await page.getByRole('menuitem', { name: 'Hide some posts…' }).click();
+  await expect(page.getByLabel('Words in the title')).toBeVisible();
+  await expectNoZoomingFields(page, 'hide some posts');
+  await cleanupFeedItems(feedUrl);
 });
