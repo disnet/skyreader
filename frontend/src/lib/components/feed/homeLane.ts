@@ -29,10 +29,13 @@ export function laneOpening(
   description: string | null | undefined,
   title: string
 ): string | undefined {
-  const text = decodeEntities((description || '').replace(/<[^>]*>/g, ' '))
+  // Decoded first: some descriptions carry their markup encoded. Cut first too,
+  // as only the start is wanted.
+  const text = decodeEntities((description || '').slice(0, 2000))
+    .replace(/<\/?[a-z][^<>]*>/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   if (!bare(text) || bare(text) === bare(title)) return undefined;
-  return text.slice(0, OPENING_LENGTH);
+  return [...text].slice(0, OPENING_LENGTH).join('');
 }

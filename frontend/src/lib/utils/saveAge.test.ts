@@ -19,6 +19,12 @@ describe('saveAge', () => {
     expect(saveAge(at(2025, 12, 27), now)).toBe('More than a year ago');
   });
 
+  it('counts a month from the 31st to the end of a shorter one', () => {
+    expect(saveAge(at(2026, 1, 31), at(2026, 2, 28))).toBe('1 month ago');
+    expect(saveAge(at(2026, 1, 31), at(2026, 2, 27))).toBe('3 weeks ago');
+    expect(saveAge(at(2024, 2, 29), at(2025, 2, 28))).toBe('More than a year ago');
+  });
+
   it('says Today for a save another device dated a little ahead', () => {
     expect(saveAge(at(2026, 12, 28, 1), now)).toBe('Today');
   });

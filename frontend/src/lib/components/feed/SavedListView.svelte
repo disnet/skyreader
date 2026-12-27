@@ -43,9 +43,18 @@
   let articleElements = $state<HTMLElement[]>([]);
 
   // The inbox is divided by when each was saved, while it's in that order. A
-  // search ranks its matches, so it isn't. The day can turn over with the app
-  // in the background, so that's checked on the way back in.
+  // search ranks its matches, so it isn't. `now` moves on its own, as Home's does,
+  // so a day that turns over while the Queue is open moves the headings.
   let now = $state(Date.now());
+  $effect(() => {
+    const tick = () => (now = Date.now());
+    const timer = setInterval(tick, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  });
   let ages = $derived.by((): string[] => {
     const order = feedViewStore.currentSortOrder;
     if (feedViewStore.savedView !== 'inbox' || savedSearchStore.active) return [];
@@ -206,8 +215,6 @@
     archive={feedViewStore.savedView === 'inbox' ? archiveSelected : null}
   />
 {/if}
-
-<svelte:document onvisibilitychange={() => (now = Date.now())} />
 
 <div class="bookmark-list" class:hidden-behind-reader={readerItem !== null} class:selecting>
   {#each feedViewStore.savedItems as displayItem, index (displayItem.key)}

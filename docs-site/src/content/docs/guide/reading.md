@@ -17,7 +17,7 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
 
-To put a collection's lane in another order, choose the two arrows beside its name: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button. It always holds your twelve newest saves, so there you can only sort those by date or length.
+To put a collection's lane in another order, choose the two arrows beside **Open collection**: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button, beside **View all in Queue**. It always holds your twelve newest saves, so there you can only sort those by date or length.
 
 To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
 

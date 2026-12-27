@@ -43,7 +43,14 @@
   });
 </script>
 
-<div class="lane-sort" bind:this={wrapper}>
+<div
+  class="lane-sort"
+  bind:this={wrapper}
+  onfocusout={(e) => {
+    // Tabbed out of it. Nothing focused means a click, which closes it itself.
+    if (e.relatedTarget && !wrapper?.contains(e.relatedTarget as Node)) open = false;
+  }}
+>
   <button
     class="trigger"
     class:changed={value !== options[0]}

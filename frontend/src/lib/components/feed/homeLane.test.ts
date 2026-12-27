@@ -9,6 +9,11 @@ describe('laneOpening', () => {
     expect(laneOpening('word '.repeat(200), 'Walking')).toHaveLength(160);
   });
 
+  it('drops encoded markup, and keeps a bare less-than', () => {
+    expect(laneOpening('&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt;', 'T')).toBe('Hello world');
+    expect(laneOpening('if a < b and c > d then', 'T')).toBe('if a < b and c > d then');
+  });
+
   it('is nothing without words of its own', () => {
     expect(laneOpening(null, 'Walking')).toBeUndefined();
     expect(laneOpening(' <br> ', 'Walking')).toBeUndefined();

@@ -68,11 +68,13 @@ test.describe('Home collection lanes', () => {
     for (const [title, wordCount] of [
       ['Middling', 2000],
       ['Longest', 9000],
+      // More than a lane holds, so the briefest shows only if the whole collection is sorted.
+      ...Array.from({ length: 10 }, (_, i) => [`Filler ${i}`, 3000 + i] as const),
       ['Briefest', 300],
     ] as const) {
       items.push(
         await seedSavedArticle(testUser, {
-          url: `https://example.com/${title}`,
+          url: `https://example.com/${encodeURIComponent(title)}`,
           title,
           wordCount,
           content: '<p>Words.</p>',
@@ -89,14 +91,17 @@ test.describe('Home collection lanes', () => {
     await authedPage.goto('/home');
     const lane = authedPage.getByRole('region', { name: 'Sorted' });
     const titles = lane.locator('.lane-card .title');
-    await expect(titles).toHaveText(['Middling', 'Longest', 'Briefest'], { timeout: 15_000 });
+    await expect(titles).toHaveCount(12, { timeout: 15_000 });
+
+    await expect(titles.first()).toHaveText('Middling');
 
     await lane.getByRole('button', { name: 'Sort Sorted, collection order' }).click();
     await lane.getByRole('button', { name: 'Shortest first' }).click();
-    await expect(titles).toHaveText(['Briefest', 'Middling', 'Longest']);
+    await expect(titles.first()).toHaveText('Briefest');
+    await expect(titles.nth(1)).toHaveText('Middling');
 
     await authedPage.reload();
-    await expect(titles).toHaveText(['Briefest', 'Middling', 'Longest'], { timeout: 15_000 });
+    await expect(titles.first()).toHaveText('Briefest', { timeout: 15_000 });
     await expect(lane.getByRole('button', { name: 'Sort Sorted, shortest first' })).toBeVisible();
     // Only that lane.
     await expect(

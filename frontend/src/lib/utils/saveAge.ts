@@ -17,10 +17,12 @@ export function saveAge(savedAt: number, now: number): string {
       Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
       DAY_MS
   );
+  // A month after the 31st is the end of a shorter month, not a day of the next.
+  const lastDay = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
   const months =
     (to.getFullYear() - from.getFullYear()) * 12 +
     (to.getMonth() - from.getMonth()) -
-    (to.getDate() < from.getDate() ? 1 : 0);
+    (to.getDate() < Math.min(from.getDate(), lastDay) ? 1 : 0);
 
   if (days <= 0) return 'Today';
   if (months >= 12) return 'More than a year ago';

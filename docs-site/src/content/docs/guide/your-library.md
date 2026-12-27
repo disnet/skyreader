@@ -5,7 +5,7 @@ description: Where your saves live. Read through them in the Queue, keep what la
 
 Your **Library** is everything you've saved. It's one set of saves, seen two ways:
 
-- The **Queue** is what to read next, newest first. Read something, choose **Archive**, and it moves from the inbox to the archive. The inbox is divided by when you saved things, from **Today** to **More than a year ago**, and anything you've started shows how much is left.
+- The **Queue** is what to read next, newest first. Read something, choose **Archive**, and it moves from the inbox to the archive. The inbox is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left.
 - The **Shelf** is what you keep and come back to, like books, papers, and references. Finishing something doesn't take it off.
 
 **Library** in the sidebar opens the Queue. Switch with **Queue** and **Shelf** at the top of either.

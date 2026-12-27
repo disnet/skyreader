@@ -221,7 +221,9 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    min-width: 0;
     margin: 0;
+    overflow-wrap: anywhere;
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
