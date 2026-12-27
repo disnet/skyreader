@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  landAlong,
   landFromLevel,
   landFromReading,
   pageTransform,
@@ -29,6 +30,21 @@ describe('pulling the page up', () => {
   it('splits its place into the two stretches', () => {
     expect(stretches(0.5)).toEqual({ p: 0.5, q: 0 });
     expect(stretches(1.25)).toEqual({ p: 1, q: 0.25 });
+  });
+});
+
+describe('along the Desk', () => {
+  it('goes on to the next piece when far enough, or flicked its way', () => {
+    expect(landAlong(-0.5, 0)).toBe(true);
+    expect(landAlong(-0.2, 0)).toBe(false);
+    expect(landAlong(-0.2, -0.6)).toBe(true);
+    expect(landAlong(-0.2, 0.6)).toBe(false);
+  });
+
+  it('puts a card one place along exactly where the page would be from there', () => {
+    expect(pageTransform(1, 0, 0, 1 - 1)).toBe(pageTransform(1, 0));
+    expect(pageTransform(0, 0, 0, 1)).toContain('108%');
+    expect(pageTransform(1, 0, 0, -1)).toContain('-59%');
   });
 });
 

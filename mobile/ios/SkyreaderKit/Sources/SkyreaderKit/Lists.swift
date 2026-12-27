@@ -157,7 +157,7 @@ extension Save {
 }
 
 extension String {
-  fileprivate var foldedForSearch: String {
+  var foldedForSearch: String {
     let folded = folding(
       options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     // The keyboard types curly quotes, and titles have either.

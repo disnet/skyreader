@@ -28,6 +28,8 @@ interface ParagraphTrackingParams {
   itemKey: () => string;
   itemType: () => ItemLabelType;
   enabled: () => boolean;
+  /** The text is folded away: scrolling isn't reading. */
+  paused?: () => boolean;
   /**
    * Other keys this item's progress may be filed under (a save's guid, AT-URI and
    * URL; the save behind a feed article). Restore reads the newest position
@@ -253,6 +255,14 @@ export function useParagraphTracking(params: ParagraphTrackingParams) {
     }, settleMs);
   }
 
+  /** Straight to an offset in the scroller. Like a restore, it isn't reading. */
+  function jumpTo(top: number) {
+    const root = params.scrollRoot();
+    if (!root) return;
+    root.scrollTop = top;
+    beginProgrammaticScroll(INSTANT_SCROLL_SETTLE_MS, root.scrollTop);
+  }
+
   function debouncedSave() {
     if (saveTimer) clearTimeout(saveTimer);
     // Whose scroll this is, captured when the save was QUEUED. A delta arriving
@@ -335,10 +345,10 @@ export function useParagraphTracking(params: ParagraphTrackingParams) {
     scrollTarget = root ?? window;
 
     scrollHandler = () => {
-      if (programmaticScroll) return;
+      if (programmaticScroll || params.paused?.()) return;
       requestAnimationFrame(() => {
         // Gone by the next frame if the reader closed (or re-attached) meanwhile.
-        if (programmaticScroll || !scrollHandler) return;
+        if (programmaticScroll || !scrollHandler || params.paused?.()) return;
         updateCurrentParagraph();
       });
     };
@@ -570,6 +580,7 @@ export function useParagraphTracking(params: ParagraphTrackingParams) {
     },
     setupObserver,
     scrollToParagraph,
+    jumpTo,
     nextParagraph,
     prevParagraph,
     restorePosition,

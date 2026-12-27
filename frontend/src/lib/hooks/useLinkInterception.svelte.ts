@@ -20,6 +20,8 @@ interface LinkInterceptionParams {
   // The paginator when this content is laid out in paged mode, so a footnote
   // jump turns the page instead of scrolling (which would desync the columns).
   pagedController?: () => FootnotePagedController | null | undefined;
+  // A jump is about to scroll to somewhere in the content.
+  beforeJump?: () => void;
   // A link the host follows itself instead of offering the menu (the welcome
   // tour's Feedback link goes straight to the in-app board). Return true when
   // handled; the click is already stopped.
@@ -46,6 +48,7 @@ export function useLinkInterception(params: LinkInterceptionParams) {
     const footnote = handleFootnoteClick(e, currentEl ?? params.contentEl(), {
       jump: params.footnoteJump?.() ?? true,
       pagedController: params.pagedController,
+      beforeJump: params.beforeJump,
     });
     if (footnote !== 'none') return;
 
@@ -108,6 +111,8 @@ export function useLinkInterception(params: LinkInterceptionParams) {
     },
     closeMenu,
     openMenu,
+    /** For a copy of part of the content, shown elsewhere: a click in it. */
+    click: handleClick,
     attach,
     detach,
   };

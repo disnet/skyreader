@@ -249,31 +249,6 @@ private struct QueuePage: View {
   }
 }
 
-private struct SearchPage: View {
-  @Environment(LibraryModel.self) private var model
-  @State private var opened: [Opened] = []
-  @State private var text = ""
-
-  var body: some View {
-    NavigationStack(path: $opened) {
-      SaveList(saves: model.library.search(text), open: { opened = [.save($0.rkey)] }) {
-        SaveCard(save: $0, saysArchived: true, saysShelved: true)
-      } nothing: {
-        if text.allSatisfy(\.isWhitespace) {
-          ContentUnavailableView(
-            "Search your Library", systemImage: "magnifyingglass",
-            description: Text("By title, author, site or description."))
-        } else {
-          ContentUnavailableView.search(text: text)
-        }
-      }
-      .leadingTitle("Search") { $0 }
-      .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
-      .opensSaves(of: model, $opened)
-    }
-  }
-}
-
 struct AccountMenu: View {
   let handle: String
   @Environment(LibraryPrompts.self) private var prompts

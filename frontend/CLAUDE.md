@@ -434,8 +434,9 @@ owner-only asset URL, so it never goes into `image` or a share.
 
 #### Contents (table of contents)
 
-`SavedReader` offers **Contents** (desktop: a panel under **Back**; mobile: a row on
-the ground, opening a sheet; `c` on either) whenever there are two or more entries. In the text
+`SavedReader` offers **Contents** (desktop: beside **Back**; mobile: a row on the ground; `c` on
+either) whenever there are two or more entries. It folds the page (below), or in pages and Original
+opens a list: a panel on the desktop, a sheet on mobile. In the text
 view the list is read off the rendered body by `utils/readerToc.ts`: for a PDF or EPUB, the
 `data-toc-title` / `data-toc-level` marks the conversion put on the text (the PDF's outline,
 placed by `pdf-extractor`; the book's nav or NCX, by the backend's `services/epub.ts`), else the
@@ -446,6 +447,17 @@ page's own `data-toc-*` means nothing here. In Original, the list is the PDF's o
 not ids: a jump is `scrollIntoView` (cleared of the bar by `scroll-margin-top`) or the pager's
 `goToElement`. The current entry is worked out when the list opens, not tracked while reading.
 Harness: `/dev/book?toc=1`.
+
+#### The page folded down to its highlights or contents
+
+Where the reader scrolls text, **Highlights** (`Shift+H`) and **Contents** fold the page itself
+instead of opening a list: `hooks/useReaderFold.svelte.ts` folds, unfolds and holds the selection,
+`feed/ReaderFold.svelte` draws the folded page (notes beside it on the desktop, under each highlight
+on a phone) and `feed/FoldTools.svelte` its actions (a row above it, or the phone's strip). The
+article stays laid out behind it with no height, so its marks can still be measured and unfolding
+finds the exact place; never `display: none` it. Anything that listens to the reader's scrolling must
+ignore it while `fold.view` is set. Paged mode, a PDF's original pages and editions don't fold:
+`canFold`, and `ReaderHighlights` / `ReaderToc` stay for those. Harness: `/dev/marginalia`.
 
 #### Selecting and re-bounding in paged mode
 
@@ -497,6 +509,14 @@ row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar
   under a finger can end the scroll on iOS, so the lift is only drawn: a ring whose shadow paints
   the ground. The page is transformed only once it leaves for the ground (`stage.posed`), and the
   transform comes off when it's back, because a transformed overlay also carries its fixed children.
+- **A piece opens on the plain page**, not lifted; moving along the Desk keeps the lift as it was.
+  In e2e, `liftPage` (`e2e/phone-reader.ts`) brings the controls.
+- **`.screen-edge` tells iOS Safari what's at the bottom edge.** Safari paints behind its address bar
+  in the colour of the fixed element there, looking past `pointer-events`, and keeps its last colour
+  for one that fills the screen. Keep that element on top of anything the reader puts there.
+- **A Desk card and its page must match when the card lifts off.** The card is drawn from what was on
+  screen when the piece was left (`Leaf`), so the page goes to that exact scroll (`matchCard`), and
+  takes the card's place with no transition.
 - **Measure the text only on the page.** Rects are scaled while it's posed, so anything that goes
   somewhere in the text awaits `stage.close()` first.
 - A tap on the text toggles the lift after the double-tap delay (a double tap highlights). Taps on
@@ -555,6 +575,15 @@ while `searchOpen`, else the page's) swaps its top level to match (`useReaderSta
 reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
 new piece's own place; a page turn still in its debounce is flushed before a switch. Pieces read
 through or archived leave the Desk the next time the reader opens something (`tidy`).
+
+On a phone the Desk is on either side of the page (`hooks/useReaderDesk.svelte.ts`, drawn by
+`feed/DeskCards.svelte` and `feed/DeskPicker.svelte`). There's one reader, so only the middle is a
+real page and the rest are cards. A move brings a card to the middle, swaps the reader's piece
+underneath, and lifts the card off once the text is at its place; until then the overlay is
+`arriving` (unseen, and not scaled, so restoring a place measures it as it's read). The open piece
+counts as first while it isn't on the Desk, and joins when the reader moves on from it, unless it's
+finished. A link's piece is pushed (Back returns), a neighbour swapped; both go through `swapPiece`.
+In Pages only the strip moves along, since the text's own sideways swipe turns the page.
 
 ## Common Tasks
 
