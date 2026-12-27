@@ -62,6 +62,8 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // a follow graph a page at a time behind the first paint and waits out a 429,
   // so this paces a cold scan rather than failing it.
   '/api/v2/feeds/discover-sites': EXPENSIVE_LIMIT,
+  // Finding a site to follow: an address is read by the proxy, names are asked for as they're typed.
+  '/api/sites/find': { limit: 60, windowMs: 60000 },
   '/api/leaflet/resolve': EXPENSIVE_LIMIT,
   '/api/extract': EXPENSIVE_LIMIT,
   // Each asks the proxy to read up to 50 outside pages: one per 50 links of an

@@ -9,7 +9,18 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryModel {
-  public private(set) var library = Library()
+  public private(set) var library = Library() { didSet { knownPosts = nil } }
+  /// Which save is of which post, worked out when first asked for.
+  @ObservationIgnored private var knownPosts: SavedPosts?
+  /// Posts on their way to the Queue: from being saved until the library has them.
+  var postsBeingSaved: Set<String> = []
+  /// What the reader did to them meanwhile.
+  var doneToPosts: [String: [Action]] = [:]
+  /// The rkeys this phone chose for the posts saved since the app started.
+  @ObservationIgnored var rkeysOfPosts: [String: String] = [:]
+  /// Those whose saving was undone when it may have been too late to stop it.
+  @ObservationIgnored var unwanted: Set<String> = []
+  public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
   public private(set) var isSyncing = false
@@ -21,6 +32,8 @@ public final class LibraryModel {
   public private(set) var problem: String?
   /// Goes up when pictures a list couldn't fetch for want of a connection may now be had.
   public private(set) var artRound = 0
+  /// Goes up when texts have come, for the cards that show how they begin.
+  public internal(set) var textRound = 0
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
@@ -38,6 +51,9 @@ public final class LibraryModel {
   @ObservationIgnored var isArtWaiting = false
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
+  /// The saves of links saved lately, by the page each goes to. Skyreader keeps a page under
+  /// its own address, which a shortened link isn't.
+  @ObservationIgnored var savedAs: [String: String] = [:]
   @ObservationIgnored private var kept = LibraryStore.Contents()
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var isWantedAgain = false
@@ -59,10 +75,11 @@ public final class LibraryModel {
   public func load() async throws {
     guard !isLoaded else { return }
     let store = store
-    (kept, textVersions) = try await Task.detached {
-      (try store.load(), try store.textVersions())
+    (kept, textVersions, desk) = try await Task.detached {
+      (try store.load(), try store.textVersions(), try store.desk())
     }.value
     show()
+    notePostsComing()
     hasSynced = kept.isWhole
     isLoaded = true
   }
@@ -85,21 +102,33 @@ public final class LibraryModel {
       return
     }
     kept.queue.append(.init(action: action))
+    // Finished with.
+    switch change {
+    case .archive(let rkey, true), .delete(let rkey):
+      changeDesk {
+        $0.take(rkey)
+        return true
+      }
+    default: break
+    }
     Task { await sync() }
   }
 
-  /// Files a save in a collection made for it.
-  public func collect(_ rkey: String, inNew name: String) {
+  /// Answers with its id.
+  public func newCollection(_ name: String) -> String {
     let id = SharedPage.newRkey()
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
     perform(.createCollection(id: id, name: name, description: nil))
-    perform(.collect(collection: id, save: rkey, on: true))
+    return id
   }
 
   /// Things done that the server hasn't been told.
-  public var unsentCount: Int { kept.queue.count { !$0.isSent } + sharedPages.count }
+  public var unsentCount: Int {
+    let feeds = (try? store.kept("feeds", as: [FeedChange].self)) ?? nil
+    return kept.queue.count { !$0.isSent } + sharedPages.count + (feeds?.count ?? 0)
+  }
 
-  private var sharedPages: [SharedPage] { shared.map { $0.outbox.pages(for: $0.did) } ?? [] }
+  var sharedPages: [SharedPage] { shared.map { $0.outbox.pages(for: $0.did) } ?? [] }
 
   /// Sends what's waiting, then takes what changed. One at a time: asked for while one is
   /// running, it goes round again.
@@ -146,21 +175,62 @@ public final class LibraryModel {
     }
     try await takeChanges()
     // Last, since the server may have to read each page first.
-    if try await saveShared() { try await takeChanges() }
+    let saved = try await saveShared()
+    if !saved.isEmpty { try await takeChanges() }
+    for page in sharedPages {
+      guard let rkey = saved[page.rkey] else { continue }
+      if let save = page.post.flatMap({ save(ofPost: $0.id, at: page.url) }) ?? library.saves[rkey]
+      {
+        finish(page, on: save)
+        // Before this is over, which signing out waits for.
+        isWantedAgain = true
+      } else {
+        shared?.outbox.remove(page)
+      }
+    }
+    notePostsComing()
+    for rkey in unwanted where library.saves[rkey] != nil {
+      unwanted.remove(rkey)
+      discard(rkey)
+    }
     if let trouble { throw trouble }
   }
 
-  /// Saves what the share sheet couldn't. True if anything was.
-  private func saveShared() async throws -> Bool {
-    var hasSaved = false
+  /// Saves what the share sheet couldn't, and posts. Answers with the save each page became.
+  private func saveShared() async throws -> [String: String] {
+    var saved: [String: String] = [:]
     var refused: [String] = []
     var trouble: SkyreaderError?
-    for page in sharedPages where !page.isBeingSent {
+    for rkey in sharedPages.map(\.rkey) where !unwanted.contains(rkey) {
+      // As it is by now.
+      guard let page = sharedPages.first(where: { $0.rkey == rkey }), !page.isBeingSent else {
+        continue
+      }
+      if let post = page.post {
+        if let save = save(ofPost: post.id, at: page.url) {
+          // Another device was first.
+          finish(page, on: save)
+          isWantedAgain = true
+          continue
+        }
+        // The server would say it's there, and then remove it.
+        if isDeleting(post.id) { continue }
+      }
       do {
-        if case .refused(let reason) = try await client.save(page) {
+        let (result, rkey) = try await client.deliver(page)
+        // More may have been done to it since.
+        let toBeFinished = sharedPages.first { $0.rkey == page.rkey && $0.then != nil }
+        if case .refused(let reason) = result {
           refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
         } else {
-          hasSaved = true
+          saved[page.rkey] = rkey
+          if let key = pageKey(page.url) { savedAs[key] = rkey }
+          // It's kept until the library has the save.
+          if var toBeFinished {
+            toBeFinished.wasSent = true
+            try? shared?.outbox.add(toBeFinished)
+            continue
+          }
         }
         shared?.outbox.remove(page)
       } catch let error as SkyreaderError where error != .signedOut {
@@ -169,8 +239,8 @@ public final class LibraryModel {
       }
     }
     if !refused.isEmpty { refusal = refused.joined(separator: "\n\n") }
-    if let trouble, !hasSaved { throw trouble }
-    return hasSaved
+    if let trouble, saved.isEmpty { throw trouble }
+    return saved
   }
 
   private func sendWaiting() async throws {
@@ -194,6 +264,10 @@ public final class LibraryModel {
             : "That highlight is public on Margin, which wouldn’t take the change."
         } catch let error as SkyreaderError where error != .signedOut {
           held.insert(action.id)
+          // Nor what was done to it since, such as undoing this.
+          for later in kept.queue where later.action.change.highlight == action.change.highlight {
+            held.insert(later.action.id)
+          }
           trouble = error
         } catch {
           throw error
@@ -270,6 +344,7 @@ public final class LibraryModel {
       show()
     }
     hasSynced = true
+    settleDesk()
     try store.dropOrphans()
     textVersions = textVersions.filter { kept.library.saves[$0.key] != nil }
     if !answered.isEmpty {
@@ -281,9 +356,49 @@ public final class LibraryModel {
     try store.dropPictures(notIn: Set(toRead.map(\.rkey)))
   }
 
+  /// Whether the save of a post is still to be deleted at the server.
+  private func isDeleting(_ post: String) -> Bool {
+    kept.queue.contains {
+      guard !$0.isSent, case .delete(let rkey) = $0.action.change else { return false }
+      return kept.library.saves[rkey]?.itemGuid == post
+    }
+  }
+
+  struct SavedPosts {
+    /// By the post's id.
+    var ids: [String: String] = [:]
+    /// By the page, for those saved as a link.
+    var pages: [String: String] = [:]
+  }
+
+  var savedPosts: SavedPosts {
+    // Read first, so a row that finds its answer here is still drawn again when that changes.
+    let library = library
+    if let knownPosts { return knownPosts }
+    var posts = SavedPosts()
+    // One still to read last, of two of the same.
+    let saves = library.saves.values
+    for save in saves.filter(\.isArchived) + saves.filter({ !$0.isArchived }) {
+      if let id = save.itemGuid {
+        posts.ids[id] = save.rkey
+      } else if let key = pageKey(save.url) {
+        posts.pages[key] = save.rkey
+      }
+    }
+    knownPosts = posts
+    return posts
+  }
+
   private func show() {
     var library = kept.library
     for queued in kept.queue { library.apply(queued.action) }
     self.library = library
+  }
+}
+
+extension Change {
+  /// The highlight it's to.
+  fileprivate var highlight: [String]? {
+    if case .highlight(let save, let id, _, _) = self { [save, id] } else { nil }
   }
 }

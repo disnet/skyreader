@@ -55,6 +55,7 @@ const api = {
     async (_rkeys: string[]): Promise<{ bodies: Record<string, string | null> }> => ({ bodies: {} })
   ),
   getSavedUpdates: vi.fn(),
+  getSavedRkeys: vi.fn(async () => ({ rkeys: [] as string[] })),
   deleteSaved: vi.fn(async () => ({})),
   updateSaved: vi.fn(async () => ({ success: true })),
 };
@@ -74,8 +75,10 @@ vi.mock('$lib/services/extract', () => ({ extractArticle: vi.fn() }));
 vi.mock('./savedSearch.svelte', () => ({
   savedSearchStore: { invalidate: vi.fn(), upsert: vi.fn(), remove: vi.fn() },
 }));
-vi.mock('./auth.svelte', () => ({ auth: { isAuthenticated: true } }));
-vi.mock('./sync.svelte', () => ({ syncStore: { isOnline: true } }));
+const auth = { isAuthenticated: true, user: { did: 'did:plc:reader' } };
+vi.mock('./auth.svelte', () => ({ auth }));
+const sync = { isOnline: true };
+vi.mock('./sync.svelte', () => ({ syncStore: sync }));
 
 const { savesStore } = await import('./saves.svelte');
 
@@ -447,5 +450,93 @@ describe('background text indicator', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('saves coming back from the private space after a load that found none', () => {
+  let server: SavedItem[] = [];
+  const listed = () => savesStore.articles.map((a) => a.rkey).sort();
+  const land = (...rkeys: string[]) =>
+    server.push(...rkeys.map((r) => save(r, '2026-01-01T00:00:00Z', { updatedAt: r })));
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: clock });
+    server = [];
+    auth.user = { did: 'did:plc:reader' };
+    sync.isOnline = true;
+    api.getSaved.mockImplementation(async ({ cursor }: { cursor?: string | null }) => {
+      const from = Number(cursor ?? 0);
+      const next = from + 500;
+      return {
+        full: false,
+        articles: server.slice(from, next),
+        cursor: next < server.length ? String(next) : null,
+      };
+    });
+    api.getSavedRkeys.mockImplementation(async () => ({ rkeys: server.map((s) => s.rkey) }));
+    await savesStore.load();
+    expect(savesStore.articles).toEqual([]);
+    api.getSavedRkeys.mockClear();
+  });
+
+  it('shows them without another load', async () => {
+    land('back1', 'back2');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listed()).toEqual(['back1', 'back2']);
+    expect(savedRows.has('back1')).toBe(true);
+    expect(savesStore.loading).toBe(false);
+  });
+
+  it('keeps looking while more arrive, then stops', async () => {
+    land(...Array.from({ length: 700 }, (_, i) => `a${i}`));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(savesStore.articles).toHaveLength(700);
+    land(...Array.from({ length: 700 }, (_, i) => `b${i}`));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(savesStore.articles).toHaveLength(1400);
+    api.getSavedRkeys.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(api.getSavedRkeys).toHaveBeenCalledTimes(4);
+  });
+
+  it('shows ones another tab stored first, keeping their text', async () => {
+    land('tab1');
+    savedRows.set('tab1', { ...server[0], content: '<p>kept</p>' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listed()).toEqual(['tab1']);
+    expect(savedRows.get('tab1')?.content).toBe('<p>kept</p>');
+  });
+
+  it('looks again after a failed look, and after being offline', async () => {
+    land('late1');
+    sync.isOnline = false;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(api.getSavedRkeys).not.toHaveBeenCalled();
+    sync.isOnline = true;
+    api.getSavedRkeys.mockRejectedValueOnce(new Error('dropped'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(listed()).toEqual(['late1']);
+  });
+
+  it('writes nothing back once the reader has signed out', async () => {
+    land('gone1');
+    const page = deferred<unknown>();
+    api.getSaved.mockReturnValueOnce(page.promise);
+    await vi.advanceTimersByTimeAsync(10_000);
+    auth.user = { did: 'did:plc:other' };
+    page.resolve({ full: false, cursor: null, articles: server });
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(savedRows.size).toBe(0);
+    expect(listed()).toEqual([]);
+    expect(api.getSavedRkeys).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays quiet when a later load finds saves', async () => {
+    land('here1');
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    await savesStore.load();
+    api.getSavedRkeys.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(api.getSavedRkeys).not.toHaveBeenCalled();
   });
 });

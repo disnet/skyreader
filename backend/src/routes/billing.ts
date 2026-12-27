@@ -223,6 +223,16 @@ export async function handleCreateBillingPortal(
   }
 }
 
+/**
+ * Someone paid for an account that isn't there: a checkout left open across a deletion,
+ * say. They may go on being charged, so a person has to end it and refund them.
+ */
+function reportPaymentWithoutAccount(event: string): void {
+  reportError(new Error('Polar payment for an account that no longer exists'), {
+    tags: { route: 'webhook/polar', event },
+  });
+}
+
 // POST /api/webhook/polar - Polar event delivery.
 //
 // Mounted before session resolution (see index.ts): Polar sends no cookie, and a
@@ -281,6 +291,7 @@ export async function handlePolarWebhook(request: Request, env: Env): Promise<Re
       }
       const matched = await grantSupporterFromOrder(env, customer.externalId, customer.id);
       if (!matched) {
+        reportPaymentWithoutAccount(event.type);
         log.warn('polar_webhook_unknown_customer', {
           webhookId,
           event: event.type,
@@ -339,6 +350,7 @@ export async function handlePolarWebhook(request: Request, env: Env): Promise<Re
       if (activeSubscriptions.length > 0 || grantedBenefits.length > 0) {
         const matched = await grantSupporterFromSubscription(env, customer.externalId, customer.id);
         if (!matched) {
+          if (activeSubscriptions.length > 0) reportPaymentWithoutAccount(event.type);
           log.warn('polar_webhook_unknown_customer', {
             webhookId,
             event: event.type,

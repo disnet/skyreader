@@ -44,6 +44,101 @@ for (const [name, settings] of [
       expect(await page.locator('#content').textContent()).toBe(text);
     });
 
+    test('says where in the whole text its highlights are', async () => {
+      await app.open(WALKING, settings);
+      await app.send({ type: 'marks' });
+      expect((await app.next('marks')).at).toEqual([]);
+      const made = await app.highlight('absolute Freedom and Wildness');
+      await app.open(WALKING, settings, { highlights: [made] });
+      await app.send({ type: 'marks' });
+      const [start] = (await app.next('marks')).at;
+      expect(start).toBeGreaterThan(0);
+      expect(start).toBeLessThan(0.02);
+      // From wherever the text has got to.
+      await app.send({ type: 'goTo', fraction: 0.5 });
+      await expect.poll(() => app.last('place')!.fraction).toBeGreaterThan(0.4);
+      app.clear();
+      await app.send({ type: 'marks' });
+      expect((await app.next('marks')).at[0]).toBeCloseTo(start, 2);
+    });
+
+    test('folds down to its highlights and headings, and goes to one', async ({ page }) => {
+      const filler = '<p>Enough text to be counted, and to take some room.</p>'.repeat(30);
+      const html = `<h2>One</h2><p>Start here, and carry on.</p>${filler}<h2>Two</h2><p>An end.</p>${filler}`;
+      const quote = (exact: string, id = exact) => ({
+        id,
+        createdAt: 1,
+        selector: { type: 'TextQuoteSelector' as const, exact },
+      });
+      // Kept in the order they were made.
+      const highlights = [quote('An end'), quote('Start here, and'), quote('here', 'inner')];
+      await app.open(html, settings, { highlights, title: 'Title' });
+      app.clear();
+      await app.send({ type: 'outline' });
+      const outline = await app.next('outline');
+      expect(outline.highlights.map((h) => h.id)).toEqual(['Start here, and', 'inner', 'An end']);
+      const [start, inner, end] = outline.highlights;
+      expect(start.before).toEqual(['One']);
+      expect(inner.before).toEqual([]);
+      expect(end.before[0]).toBe('carry on.');
+      expect(end.before).toHaveLength(32);
+      expect(end.before.at(-1)).toBe('Two');
+      expect(outline.after, 'not the full stop').toHaveLength(30);
+      expect(
+        outline.headings.map(({ text, highlights, isHere }) => [text, highlights, isHere])
+      ).toEqual([
+        ['One', 2, true],
+        ['Two', 1, false],
+      ]);
+      const height = await page.evaluate(() => innerHeight);
+      expect(start.y).toBeGreaterThan(0);
+      expect(start.y).toBeLessThan(height / 2);
+      expect(end.y).toBeGreaterThanOrEqual(height);
+
+      app.clear();
+      await app.send({ type: 'show', highlight: 'An end', y: 300 });
+      const shown = await app.next('shown');
+      expect(shown.highlights).toHaveLength(3);
+      // A page scrolls by whole pixels in WebKit.
+      if (settings === SCROLL) expect(Math.abs(shown.highlights[2] - 300)).toBeLessThan(1);
+      else expect(shown.highlights[2]).toBeLessThan(height);
+      expect(shown.headings[0]).toBeLessThan(0);
+      await expect(page.locator('mark', { hasText: 'An end' })).toBeInViewport();
+      await expect.poll(() => app.last('place')?.place.paragraph).toBeGreaterThan(20);
+
+      app.clear();
+      await app.send({ type: 'show', heading: 0, y: 0 });
+      expect((await app.next('shown')).headings[0]).toBeGreaterThan(-1);
+    });
+
+    test('folds away only what no highlight has', async () => {
+      const quote = (exact: string) => ({
+        id: exact,
+        createdAt: 1,
+        selector: { type: 'TextQuoteSelector' as const, exact },
+      });
+      const html =
+        '<p>one two three four five six seven</p><ol><li>First</li><li>Second thing.</li><li>Third</li></ol>';
+      for (const order of [
+        ['three four five six', 'two three four'],
+        ['two three four', 'three four five six'],
+      ]) {
+        app.clear();
+        const highlights = [...order, 'Second thing'].map(quote);
+        await app.open(html, settings, { highlights, title: 'Title' });
+        await app.send({ type: 'outline' });
+        const outline = await app.next('outline');
+        expect(outline.highlights.map((h) => h.id)).toEqual([
+          'two three four',
+          'three four five six',
+          'Second thing',
+        ]);
+        expect(outline.highlights[1].before).toEqual([]);
+        expect(outline.highlights[2].before[0]).toBe('seven');
+        expect(outline.after, 'nor what’s left of its own list item').toEqual(['3. Third']);
+      }
+    });
+
     test('a tap on the text says so, unless it was for something', async ({ page }) => {
       await app.open(WALKING, settings);
       const made = await app.highlight('absolute Freedom and Wildness');
@@ -242,6 +337,25 @@ for (const [name, settings] of [
       await app.open(WALKING, settings, { place: settled });
       expect(await app.firstWords()).toBe(words);
     });
+
+    test('keeps the place as a font of its own arrives', async ({ page }) => {
+      await app.open(WALKING, settings, { place: { paragraph: 20, offset: 0, total: 0 } });
+      const words = await app.firstWords();
+      await app.send({ type: 'settings', settings: { ...settings, font: 'literata' } });
+      await expect
+        .poll(() => page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')))
+        .toBe(true);
+      await page.waitForTimeout(300);
+      const asItCame = app.last('place')!;
+      await app.send({ type: 'settings', settings });
+      await page.waitForTimeout(300);
+      expect(await app.firstWords()).toBe(words);
+      // Measured again in it, not left as the font that stood in for it had it.
+      app.clear();
+      await app.send({ type: 'settings', settings: { ...settings, font: 'literata' } });
+      await page.waitForTimeout(300);
+      expect(app.last('place')?.pages).toBe(asItCame.pages);
+    });
   });
 }
 
@@ -252,10 +366,12 @@ test('a swipe turns the page; a short, vertical or interrupted one does not', as
   await expect.poll(() => app.last('place')!.page).toBe(2);
   await app.page.waitForTimeout(400);
   const words = await app.firstWords();
+  app.clear();
   await app.swipe(200, 0, 'touchcancel');
   await app.swipe(20, 200);
   await app.page.waitForTimeout(400);
-  expect(app.last('place')!.page).toBe(2);
+  // The reader hasn't moved, and what cut it short may be the page closing.
+  expect(app.all('place')).toEqual([]);
   expect(await app.firstWords()).toBe(words);
   await app.swipe(200);
   await expect.poll(() => app.last('place')!.page).toBe(1);
@@ -339,6 +455,17 @@ test('a link says what it is and where', async ({ page }) => {
     text: 'the other essay',
     box: { x: box.x, y: box.y, width: box.width, height: box.height },
   });
+});
+
+test('the swipe that goes back never turns a page, wherever it ends', async () => {
+  await app.open(WALKING, PAGES);
+  await app.swipe(-200);
+  await expect.poll(() => app.last('place')!.page).toBe(2);
+  const before = app.last('place');
+  for (const dx of [200, -200]) {
+    await app.swipe(dx, 0, 'touchend', 0.01);
+    expect(app.last('place')).toEqual(before);
+  }
 });
 
 test('a swipe from the edge of the screen turns the page', async () => {
@@ -554,6 +681,46 @@ test('a picture arriving late leaves an article at its top', async ({ page }) =>
   await app.send({ type: 'settings', settings: { ...SCROLL, fontSize: 22 } });
   await page.waitForTimeout(100);
   expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('a picture arriving late leaves a highlight where it was shown', async ({ page }) => {
+  let arrive!: () => void;
+  const waiting = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('**/late.svg', async (route) => {
+    await waiting;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900"/>',
+    });
+  });
+  // As in WebKit, which doesn't hold the text itself.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('overflow-anchor', 'none');
+  });
+  const filler = '<p>Enough text to be counted as a paragraph.</p>'.repeat(40);
+  await app.open(
+    `<img src="https://example.com/late.svg">${filler}<p>The passage.</p>${filler}`,
+    SCROLL,
+    {
+      highlights: [
+        {
+          id: 'one',
+          createdAt: 1,
+          selector: { type: 'TextQuoteSelector', exact: 'The passage.' },
+        },
+      ],
+    }
+  );
+  await app.send({ type: 'outline' });
+  await app.send({ type: 'show', highlight: 'one', y: 300 });
+  const top = () =>
+    page.locator('mark').evaluate((mark) => Math.abs(mark.getClientRects()[0].top - 300));
+  expect(await top()).toBeLessThan(1);
+  arrive();
+  await expect
+    .poll(() => page.locator('#content img').evaluate((img) => (img as HTMLImageElement).height))
+    .toBeGreaterThan(400);
+  await expect.poll(top).toBeLessThan(1);
 });
 
 test('a highlight’s context never holds half an emoji', async () => {

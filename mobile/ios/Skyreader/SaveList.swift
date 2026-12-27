@@ -41,7 +41,7 @@ struct SaveList<Card: View, Nothing: View>: View {
     .listRowSpacing(10)
     .listSectionSpacing(.compact)
     .contentMargins(.top, 8, for: .scrollContent)
-    .overlay { if saves.isEmpty { emptyState } }
+    .overlay { if saves.isEmpty { WhyEmpty { nothing } } }
     .refreshes(model)
   }
 
@@ -61,22 +61,6 @@ struct SaveList<Card: View, Nothing: View>: View {
       shelveButton(save)
       if let url = save.webURL { ShareLink(item: url) }
       Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
-    }
-  }
-
-  @ViewBuilder private var emptyState: some View {
-    if prompts.loadFailed {
-      ContentUnavailableView(
-        "Couldn’t open your Library", systemImage: "exclamationmark.triangle",
-        description: Text("Your phone may be out of space."))
-    } else if !model.isLoaded || (model.isSyncing && !model.hasSynced) {
-      ProgressView("Getting your Library…")
-    } else if !model.hasSynced {
-      ContentUnavailableView(
-        "No connection", systemImage: "wifi.slash",
-        description: Text("Your Library arrives when you’re back online. Pull down to try again."))
-    } else {
-      nothing
     }
   }
 
@@ -101,6 +85,29 @@ struct SaveList<Card: View, Nothing: View>: View {
   }
 }
 
+/// Said where there are no saves: the library hasn't come, or else there's `nothing`.
+struct WhyEmpty<Nothing: View>: View {
+  @ViewBuilder let nothing: Nothing
+  @Environment(LibraryModel.self) private var model
+  @Environment(LibraryPrompts.self) private var prompts
+
+  var body: some View {
+    if prompts.loadFailed {
+      ContentUnavailableView(
+        "Couldn’t open your Library", systemImage: "exclamationmark.triangle",
+        description: Text("Your phone may be out of space."))
+    } else if !model.isLoaded || (model.isSyncing && !model.hasSynced) {
+      ProgressView("Getting your Library…")
+    } else if !model.hasSynced {
+      ContentUnavailableView(
+        "No connection", systemImage: "wifi.slash",
+        description: Text("Your Library arrives when you’re back online. Pull down to try again."))
+    } else {
+      nothing
+    }
+  }
+}
+
 extension View {
   /// Pulled down, it asks for what's new.
   func refreshes(_ model: LibraryModel) -> some View {
@@ -112,24 +119,32 @@ extension View {
 }
 
 /// What's under a card: along its bottom edge, how far through it the reader is.
-private struct CardGround: View {
+struct CardGround: View {
+  let fraction: Double?
+
+  var body: some View {
+    Color(.secondarySystemGroupedBackground)
+      .overlay(alignment: .bottom) { ReadLine(fraction: fraction) }
+      .accessibilityHidden(true)
+  }
+}
+
+/// How far through something the reader is. Nothing until they've begun.
+struct ReadLine: View {
   let fraction: Double?
   /// About as far as the card's corners reach in, so that a page or two read still shows.
   private let corner = 24.0
 
   var body: some View {
-    Color(.secondarySystemGroupedBackground)
-      .overlay(alignment: .bottomLeading) {
-        if let fraction {
-          GeometryReader { card in
-            Color.accentColor
-              .frame(width: corner + max(0, card.size.width - 2 * corner) * fraction)
-          }
-          .background(Color(.systemFill))
-          .frame(height: 4)
-        }
+    if let fraction {
+      GeometryReader { card in
+        Color.accentColor
+          .frame(width: corner + max(0, card.size.width - 2 * corner) * fraction)
       }
+      .background(Color(.systemFill))
+      .frame(height: 4)
       .accessibilityHidden(true)
+    }
   }
 }
 
@@ -139,6 +154,7 @@ struct SaveCard: View {
   /// Shown where the list itself doesn't: that it's in the Archive, or on the Shelf.
   var saysArchived = false
   var saysShelved = false
+  var saysHighlights = false
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .footnote) private var iconSize = 18.0
 
@@ -168,6 +184,13 @@ struct SaveCard: View {
           if saysShelved, save.shelved {
             Image(systemName: "books.vertical").accessibilityLabel("On Shelf")
           }
+          if saysHighlights, !save.highlights.isEmpty {
+            let count = save.highlights.count
+            Text(count, format: .number).fontWeight(.semibold).foregroundStyle(Color(.note))
+              .padding(.horizontal, 7).padding(.vertical, 1)
+              .background(Color(.passage), in: .rect(cornerRadius: 5))
+              .accessibilityLabel(count == 1 ? "1 highlight" : "\(count) highlights")
+          }
         }
         .font(.footnote).foregroundStyle(.secondary)
       }
@@ -183,28 +206,28 @@ struct SaveCard: View {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
-  private var time: String? { time(Save.duration) }
+  private var time: String? { save.time }
 
-  /// "10m" would be read out as metres.
-  private var spokenTime: String? {
-    time {
-      Duration.seconds($0 * 60)
-        .formatted(.units(allowed: [.hours, .minutes], width: .wide))
-    }
-  }
-
-  private func time(_ words: (Int) -> String) -> String? {
-    save.fractionUnderWay == nil
-      ? save.minutes.map(words)
-      : save.minutesLeft.map { words($0) + " left" } ?? save.percentRead
-  }
+  private var spokenTime: String? { save.spokenTime }
 }
 
 extension Save {
-  /// How far through, once begun and until it's as good as finished.
-  fileprivate var fractionUnderWay: Double? { fractionRead.flatMap { $0 < 0.97 ? $0 : nil } }
+  /// "10m" would be read out as metres.
+  static func spokenDuration(minutes: Int) -> String {
+    Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+  }
 
-  fileprivate var percentRead: String? {
+  /// How long it takes, or once it's begun, what's left.
+  var time: String? { time(Save.duration) }
+
+  var spokenTime: String? { time(Save.spokenDuration) }
+
+  private func time(_ words: (Int) -> String) -> String? {
+    fractionUnderWay == nil
+      ? minutes.map(words) : minutesLeft.map { words($0) + " left" } ?? percentRead
+  }
+
+  private var percentRead: String? {
     fractionRead.map { "\($0.formatted(.percent.precision(.fractionLength(0)))) read" }
   }
 

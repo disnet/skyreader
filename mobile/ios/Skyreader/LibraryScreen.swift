@@ -1,9 +1,12 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Everything saved: the Queue to read next, the Shelf to keep, and a search through both.
+/// Home to pick up from, Feeds for what's new, the Queue to read next, the Shelf to keep, and a
+/// search through all that's saved.
 struct LibraryScreen: View {
   private enum Place: String {
+    case home = "Home"
+    case feeds = "Feeds"
     case queue = "Queue"
     case shelf = "Shelf"
     case search = "Search"
@@ -11,65 +14,151 @@ struct LibraryScreen: View {
 
   let reader: Reader
   @Environment(Session.self) private var session
-  @SceneStorage("place") private var place = Place.queue
+  @SceneStorage("place") private var place = Place.home
+  @State private var feeds: FeedsModel
+  @State private var home = HomeReading()
   @State private var prompts = LibraryPrompts()
+  @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
+  @Environment(\.scenePhase) private var scenePhase
+
+  init(reader: Reader) {
+    self.reader = reader
+    _feeds = State(initialValue: FeedsModel(library: reader.library))
+  }
 
   private var model: LibraryModel { reader.library }
 
+  /// Above the tabs, for a few seconds.
+  @ViewBuilder private var undo: some View {
+    if let done = prompts.done {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 4) {
+          Text(done.text)
+          Button("Undo") {
+            done.undo()
+            prompts.done = nil
+          }
+          .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+          .padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect)
+          .layoutPriority(1)
+        }
+        if let more = done.more {
+          Button(more.title) {
+            prompts.done = nil
+            more.act()
+          }
+          .fontWeight(.semibold).foregroundStyle(Color.accentColor)
+          .padding(.trailing, 20).frame(minHeight: 44).contentShape(.rect)
+        }
+      }
+      .font(.subheadline).lineLimit(1)
+      .padding(.leading, 20)
+      .buttonStyle(.plain)
+      .floats(in: .rect(cornerRadius: 24))
+      .padding(.horizontal, 16).padding(.bottom, 72)
+      .transition(.opacity)
+      .task(id: done.id) {
+        AccessibilityNotification.Announcement(done.text).post()
+        try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : done.more == nil ? 5 : 8))
+        if !Task.isCancelled { prompts.done = nil }
+      }
+    }
+  }
+
   var body: some View {
+    screen
+      .alert(
+        "That didn’t work",
+        isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
+      ) {
+      } message: {
+        Text(model.refusal ?? "")
+      }
+      .confirmationDialog(
+        "Delete from your Library?",
+        isPresented: .init(
+          get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
+        titleVisibility: .visible, presenting: prompts.deleting
+      ) { save in
+        Button("Delete", role: .destructive) {
+          model.perform(.delete(save: save.rkey))
+          prompts.deleted = save.rkey
+        }
+      } message: { save in
+        Text("“\(save.displayTitle)” will be gone from all your devices.")
+      }
+      .confirmationDialog(
+        "Sign out?", isPresented: $prompts.isSigningOut, titleVisibility: .visible
+      ) {
+        Button("Sign out", role: .destructive) {
+          Task { isLosingChanges = await !session.signOut() }
+        }
+      } message: {
+        Text("Your Library will be removed from this phone. It stays in your account.")
+      }
+      .alert("Sign out and lose changes?", isPresented: $isLosingChanges) {
+        Button("Sign out", role: .destructive) {
+          Task { await session.signOut(losingChanges: true) }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
+      }
+  }
+
+  /// Apart from what it asks, or it's too much for the compiler at once.
+  private var screen: some View {
+    tabs
+      // What was opened from Home is over the tabs too, which wait as they were.
+      .allowsHitTesting(home.piece == nil && !home.isPicking)
+      .accessibilityHidden(home.piece != nil || home.isPicking)
+      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      .background { PageStudio(home: home) }
+      .overlay { HomePicker(home: home) }
+      .overlay { OpenedPage(home: home) }
+      .overlay(alignment: .bottom) { undo }
+      .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
+      .environment(model)
+      .environment(feeds)
+      .environment(prompts)
+      .task {
+        do {
+          try await model.load()
+          await model.sync()
+          await model.fetchForOffline()
+        } catch {
+          prompts.loadFailed = true
+        }
+      }
+      .task {
+        await feeds.load()
+        await feeds.send()
+      }
+      .onChange(of: scenePhase) {
+        guard scenePhase == .background else { return }
+        // It may not be back for days, so what could still be undone is sent as well.
+        prompts.done = nil
+        let time = BackgroundTime()
+        Task {
+          await feeds.send()
+          time.end()
+        }
+      }
+  }
+
+  private var tabs: some View {
     TabView(selection: $place) {
+      HomePage(handle: reader.handle, home: home) { place = .queue }
+        .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
+      FeedsPage(handle: reader.handle, home: home, isShown: place == .feeds)
+        .tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
       QueuePage(handle: reader.handle)
         .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
       ShelfPage(handle: reader.handle)
         .tabItem { Label("Shelf", systemImage: "books.vertical") }.tag(Place.shelf)
       SearchPage()
         .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
-    }
-    .environment(model)
-    .environment(prompts)
-    .task {
-      do {
-        try await model.load()
-        await model.sync()
-        await model.fetchForOffline()
-      } catch {
-        prompts.loadFailed = true
-      }
-    }
-    .alert(
-      "That didn’t work",
-      isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
-    ) {
-    } message: {
-      Text(model.refusal ?? "")
-    }
-    .confirmationDialog(
-      "Delete from your Library?",
-      isPresented: .init(
-        get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
-      titleVisibility: .visible, presenting: prompts.deleting
-    ) { save in
-      Button("Delete", role: .destructive) { model.perform(.delete(save: save.rkey)) }
-    } message: { save in
-      Text("“\(save.displayTitle)” will be gone from all your devices.")
-    }
-    .confirmationDialog(
-      "Sign out?", isPresented: $prompts.isSigningOut, titleVisibility: .visible
-    ) {
-      Button("Sign out", role: .destructive) {
-        Task { isLosingChanges = await !session.signOut() }
-      }
-    } message: {
-      Text("Your Library will be removed from this phone. It stays in your account.")
-    }
-    .alert("Sign out and lose changes?", isPresented: $isLosingChanges) {
-      Button("Sign out", role: .destructive) {
-        Task { await session.signOut(losingChanges: true) }
-      }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
     }
   }
 }
@@ -78,8 +167,30 @@ struct LibraryScreen: View {
 @MainActor @Observable
 final class LibraryPrompts {
   var deleting: Save?
+  /// The last one that was, for its text to close.
+  var deleted: String?
+  /// Just now, and what undoes it.
+  var done: Done?
   var isSigningOut = false
   var loadFailed = false
+}
+
+struct Done: Identifiable {
+  let id = UUID()
+  let text: String
+  let undo: () -> Void
+  /// Something else it may have been about.
+  var more: More?
+
+  struct More {
+    let title: String
+    let act: () -> Void
+  }
+
+  init(_ text: String, undo: @escaping () -> Void) {
+    self.text = text
+    self.undo = undo
+  }
 }
 
 /// What a tab has gone on to from its first screen.
@@ -115,22 +226,12 @@ private struct QueuePage: View {
         }
       }
       .leadingTitle(showsArchive ? "Archive" : "Queue") { title in
-        Menu {
+        TitleMenu(title: title) {
           Picker("Show", selection: $showsArchive) {
             Label("Inbox", systemImage: "tray").tag(false)
             Label("Archive", systemImage: "archivebox").tag(true)
           }
-        } label: {
-          HStack(spacing: 6) {
-            title
-            Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
-              .foregroundStyle(.secondary)
-          }
-          .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .offset(x: menuInset)
-        .accessibilityIdentifier("show")
       }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
       .opensSaves(of: model, $opened)
@@ -180,6 +281,28 @@ struct AccountMenu: View {
   }
 }
 
+/// A title that's also a menu of what the list can show.
+struct TitleMenu<Choices: View>: View {
+  let title: LargeTitle
+  @ViewBuilder let choices: Choices
+
+  var body: some View {
+    Menu {
+      choices
+    } label: {
+      HStack(spacing: 6) {
+        title
+        Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
+          .foregroundStyle(.secondary)
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .offset(x: menuInset)
+    .accessibilityIdentifier("show")
+  }
+}
+
 /// iOS 26 sets a menu in the bar this far in, so the title wouldn't line up with the rows.
 private var menuInset: CGFloat {
   if #available(iOS 26.0, *) { -10 } else { 0 }
@@ -190,15 +313,7 @@ extension View {
     navigationDestination(for: Opened.self) {
       switch $0 {
       case .save(let rkey):
-        ReaderScreen(rkey: rkey, library: model) {
-          // Back to it, if it's one of those under this.
-          let there = opened.wrappedValue.firstIndex(of: .save($0))
-          if let there {
-            opened.wrappedValue.removeSubrange((there + 1)...)
-          } else {
-            opened.wrappedValue.append(.save($0))
-          }
-        }
+        ReaderScreen(rkey: rkey, library: model)
       case .collection(let id): CollectionScreen(id: id, opened: opened)
       }
     }

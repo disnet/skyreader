@@ -55,7 +55,11 @@ Reading your feeds and saved articles, marking read, highlighting, notes, and th
 
 ## How do I delete my account?
 
-Email [privacy@skyreader.app](mailto:privacy@skyreader.app). Skyreader removes your data from its servers. Your Atmosphere account is yours and stays as it is, along with anything on your PDS. To keep a copy first, see [Your data](/your-data/#taking-it-with-you-or-deleting-it).
+**Settings → Account → Delete account**, then type `DELETE` to confirm. It can't be undone, so [take a copy](/your-data/#taking-it-with-you-or-deleting-it) of anything you want to keep first.
+
+This deletes what Skyreader keeps for you: your subscriptions, saves, files, highlights, notes and reading history. If you pay for Supporter, the plan ends at the same time and you won't be charged again.
+
+It doesn't delete the account you sign in with. If that's your Bluesky account, Bluesky carries on as before. [What stays in that account](/your-data/#deleting-your-account) is worth a look if you've shared links publicly.
 
 ## Are there keyboard shortcuts?
 

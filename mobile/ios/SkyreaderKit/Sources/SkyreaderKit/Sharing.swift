@@ -11,6 +11,12 @@ public struct SharedPage: Codable, Equatable, Sendable {
   public var article: Article
   /// The save whose text has the link to it, if that's where it's from.
   public var from: Source?
+  /// The post it is, if it's from a site the reader follows.
+  var post: Post?
+  /// What the reader has done to the post already, to be done to its save.
+  var then: [Action]?
+  /// The server has it, and the library didn't yet.
+  var wasSent: Bool?
   /// Since when the share sheet has been sending it, so the app doesn't as well.
   public var sending: Date?
 
@@ -20,6 +26,13 @@ public struct SharedPage: Codable, Equatable, Sendable {
   public struct Source: Codable, Equatable, Sendable {
     public var url: String
     public var title: String
+  }
+
+  struct Post: Codable, Equatable, Sendable {
+    /// The subscription's rkey.
+    var site: String
+    var id: String
+    var kind: Site.Kind
   }
 
   /// What was read in the page, or by the server. As both POST /api/extract answers it and
@@ -52,6 +65,18 @@ public struct SharedPage: Codable, Equatable, Sendable {
     self.did = did
     self.url = url
     article = Article(title: title)
+  }
+
+  /// A newsletter's may have no address.
+  init(_ post: SitePost, from site: Site, did: String) {
+    self.did = did
+    url = post.webAddress ?? ""
+    article = Article(
+      title: post.title, author: post.author,
+      description: post.excerpt.isEmpty ? nil : post.excerpt,
+      domain: post.webURL?.host ?? site.title, image: post.image,
+      published: post.published.formatted(.iso8601))
+    self.post = Post(site: site.rkey, id: post.id, kind: site.kind)
   }
 
   /// From what share/page.js found in the page.
@@ -128,9 +153,23 @@ public enum SharingResult: Equatable, Sendable {
 extension SkyreaderClient {
   /// Throws if it should be tried again later.
   public func save(_ page: SharedPage) async throws -> SharingResult {
+    try await deliver(page).result
+  }
+
+  /// And which save it is. One that was there has an rkey of its own.
+  func deliver(_ page: SharedPage) async throws -> (result: SharingResult, rkey: String) {
     var article = page.article
     var isFromPage = article.isReadable
-    if !isFromPage || page.isPost, let read = try await read(page.url),
+    if let post = page.post {
+      do {
+        // Left without a mere summary, it's looked for again when it's opened.
+        let (html, isWhole) = try await fullText(of: post, at: page.url)
+        if isWhole { (article.content, article.wordCount) = (html, wordCount(of: html)) }
+      } catch SkyreaderError.http(status: 404, _) {
+        // Gone since, or its site isn't followed any more. The link is saved all the same.
+      }
+      isFromPage = false
+    } else if !isFromPage || page.isPost, let read = try await read(page.url),
       !isFromPage || read.isReadable
     {
       article = read
@@ -141,7 +180,8 @@ extension SkyreaderClient {
     struct Body: Encodable {
       var url: String
       var rkey: String
-      var source = "url"
+      var source: String
+      var itemGuid: String?
       var updateContent: Bool
       var title, author, description, content, domain, image, publishedAt: String?
       var wordCount: Int?
@@ -149,7 +189,8 @@ extension SkyreaderClient {
       var savedFromUrl, savedFromTitle: String?
     }
     let body = Body(
-      url: page.url, rkey: page.rkey,
+      url: page.url, rkey: page.rkey, source: page.post?.kind.rawValue ?? "url",
+      itemGuid: page.post?.id,
       // What the reader had open goes into a save that's already there. The server's own
       // reading could be the less of the two.
       updateContent: page.article.isReadable && isReadable, title: article.title,
@@ -159,22 +200,48 @@ extension SkyreaderClient {
       doi: article.doi, contentType: article.contentType, finalUrl: article.finalUrl,
       captureMethod: isReadable ? (isFromPage ? "live-dom" : "server") : nil,
       savedFromUrl: page.from?.url, savedFromTitle: page.from?.title)
-    struct Answer: Decodable { var updated: Bool? }
+    struct Answer: Decodable { var updated: Bool?, rkey: String? }
     do {
       let answer: Answer = try await post("/api/saved", body)
-      return answer.updated == true ? .wasThere : .saved
+      return (answer.updated == true ? .wasThere : .saved, answer.rkey ?? page.rkey)
+    } catch SkyreaderError.alreadySaved(let rkey) {
+      return (.wasThere, rkey)
     } catch SkyreaderError.http(status: 409, _) {
-      return .wasThere
+      return (.wasThere, page.rkey)
     } catch SkyreaderError.http(status: 403, message: "url_save_limit_reached") {
-      return .refused("You’ve reached this month’s limit for saving links.")
+      return (.refused("You’ve reached this month’s limit for saving links."), page.rkey)
     } catch let error as SkyreaderError
       where error == .http(status: 403, message: "scope_upgrade_required")
     {
       // Signing in again puts it right.
       throw error
     } catch SkyreaderError.http(let status, _) where (400..<500).contains(status) && status != 429 {
-      return .refused("Skyreader couldn’t save this page.")
+      return (.refused("Skyreader couldn’t save this page."), page.rkey)
     }
+  }
+
+  /// A post's own text, or its page's when the feed only has a summary and the page has more.
+  /// When the page can't be asked just now, that's the summary if it will do, and an error if not.
+  func fullText(
+    of post: SharedPage.Post, at url: String?, orSummary summaryWillDo: Bool = false
+  ) async throws -> (html: String, isWhole: Bool) {
+    let (html, isWhole) = try await text(ofPost: post.id, in: post.site)
+    if isWhole { return (html, true) }
+    guard let url, !url.isEmpty else { return (html, false) }
+    let page: SharedPage.Article?
+    do {
+      page = try await read(url)
+    } catch  where summaryWillDo && !html.trimmed.isEmpty {
+      page = nil
+    }
+    guard let page, page.isReadable, let content = page.content, content.count > html.count
+    else { return (html, false) }
+    return (content, true)
+  }
+
+  private func wordCount(of html: String) -> Int {
+    html.replacing(/<[^>]*>/, with: " ").replacing("&nbsp;", with: " ")
+      .split(whereSeparator: \.isWhitespace).count
   }
 
   /// The page as Skyreader reads it. Nil if it can't: the link is saved all the same.

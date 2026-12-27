@@ -230,6 +230,23 @@ describe('Integration Tests', () => {
       expect(res.headers.get('X-Cache')).toBe('MISS');
     });
 
+    it('keeps nothing of a feed that is only previewed', async () => {
+      const { app, db } = createTestApp();
+      fetchMock = mockFetchOnce(SAMPLE_RSS);
+
+      const res = await app.request('/feed?url=https://example.com/feed.xml&preview=1&limit=2', {
+        headers: { 'X-Proxy-Secret': 'test-secret' },
+      });
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(json.feed.title).toBe('Test Blog');
+      expect(json.feed.items).toHaveLength(2);
+      for (const table of ['cache', 'feed_items']) {
+        expect(db.query(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+      }
+    });
+
     it('returns cached feed on second request', async () => {
       const { app } = createTestApp();
       fetchMock = mockFetchOnce(SAMPLE_RSS);

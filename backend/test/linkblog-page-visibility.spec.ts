@@ -192,7 +192,7 @@ describe('the Skyreader linkblog page switch', () => {
       .run();
     await env.DB.prepare('DELETE FROM users WHERE did = ?').bind(FOLLOWER_DID).run();
     await env.DB.prepare(
-      'INSERT INTO users (did, handle, pds_url, created_at) VALUES (?, ?, ?, unixepoch())'
+      'INSERT INTO users (did, handle, pds_url, created_at, registered_at) VALUES (?, ?, ?, unixepoch(), unixepoch())'
     )
       .bind(TEST_DID, 'visibility.test', 'https://test.pds.example')
       .run();

@@ -33,6 +33,55 @@ export function getPolarClient(env: Env): Polar {
   });
 }
 
+/** Subscription statuses that can't charge again, so there is nothing to end. */
+const ENDED_SUBSCRIPTION = new Set(['canceled', 'incomplete_expired']);
+
+/** A subscription Polar lists as live couldn't be ended. */
+export class LiveSubscriptionError extends Error {}
+
+/**
+ * End every Polar subscription a reader has, now rather than at the period's end
+ * (account deletion). Throws unless each is known to have ended: the caller must not go on
+ * to delete the account that a live one is billed for.
+ *
+ * Plain requests rather than the SDK, which rejects a response with any field it doesn't
+ * know the shape of; only the id and status matter here. Needs the token's
+ * `subscriptions:write` scope.
+ */
+export async function endSubscriptions(env: Env, did: string): Promise<number> {
+  const host = env.POLAR_SERVER === 'sandbox' ? 'sandbox-api.polar.sh' : 'api.polar.sh';
+  const call = (path: string, method = 'GET') =>
+    fetch(`https://${host}/v1/subscriptions/${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN}`,
+        'Polar-Version': POLAR_API_VERSION,
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+
+  const listed = await call(`?${new URLSearchParams({ external_customer_id: did, limit: '100' })}`);
+  if (!listed.ok) throw new Error(`Polar subscription list failed (${listed.status})`);
+  const { items } = (await listed.json()) as { items: { id: string; status: string }[] };
+
+  let ended = 0;
+  for (const { id, status } of items) {
+    if (ENDED_SUBSCRIPTION.has(status)) continue;
+    const revoked = await call(encodeURIComponent(id), 'DELETE').catch((error) => {
+      throw new LiveSubscriptionError(`Polar subscription revoke failed (${error})`);
+    });
+    if (!revoked.ok) {
+      // A 403 is also what a token without the scope gets, so go by the error's name.
+      const body = (await revoked.json().catch(() => null)) as { error?: string } | null;
+      if (body?.error !== 'AlreadyCanceledSubscription') {
+        throw new LiveSubscriptionError(`Polar subscription revoke failed (${revoked.status})`);
+      }
+    }
+    ended++;
+  }
+  return ended;
+}
+
 /**
  * Standard-webhooks signature verification, hand-rolled on crypto.subtle.
  *

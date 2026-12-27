@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Skyreader's native phone apps: the Library in your pocket. The iPhone app (`ios/Skyreader`) comes
-first, and Android follows one step behind. So far it signs in, keeps the Library on the phone,
+first, and Android follows one step behind. So far it signs in, shows what's new from the sites
+the reader follows, keeps the Library on the phone,
 its texts and their pictures too, and is a place to read, highlight and write notes, with or
 without a connection. Its share sheet saves a page from Safari, or a link from any app.
 
@@ -19,6 +20,10 @@ cd ios/SkyreaderKit && swift test   # on Linux too, with libsqlite3-dev
 cd android && ./gradlew installDebug   # after `npm run build`; needs the Android SDK
 ```
 
+The iPhone app's UI tests are slow, so a push runs only its main trips (`MAIN_TRIPS` in
+`.github/workflows/mobile-ci.yml`). All of them run once a day on main, or by
+starting that workflow by hand on a branch: do that after changing what the others cover.
+
 To run on an iPhone, pick your team in Xcode, or put `DEVELOPMENT_TEAM = …` in
 `ios/Local.xcconfig` (gitignored) so it survives regenerating the project.
 
@@ -28,7 +33,7 @@ The article is a web page inside the app; everything around it is native.
 
 - `reader/`: the page. No framework; plain TypeScript over `../shared/reader/`, which the web app
   uses too (quote selectors, the paginator, growing a passage). `scripts/build.mjs` makes it one
-  self-contained HTML file.
+  self-contained HTML file. Literata, which no phone has, goes in it from the web app's files.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
 - `ios/Skyreader/Reader/`, `android/`: the page in an app. A controller (sends commands, keeps what
@@ -37,8 +42,10 @@ The article is a web page inside the app; everything around it is native.
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
-  (sites' icons and covers, for the lists), `Lists` (what each list holds, and search), `SaveAge`,
-  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to).
+  (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
+  `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
+  `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
@@ -90,9 +97,49 @@ The article is a web page inside the app; everything around it is native.
   through there, and pages keep clear of it. The keyboard doesn't resize it either.
 - **Reading shows the text and a line for how far through**, which only says so. A tap on the text
   (`touched`) shows the rest, and a tap or a turned page puts it away. On the iPhone, scrolling
-  back up a little shows it too, and on down hides it (`ReaderController.scrolled`). The end of the
-  text brings the bottom panel (`ReaderPanel`: Archive, and collections when pulled up) by itself.
-  With VoiceOver or Switch Control on, it's all always there, and the text is clear of it.
+  back up a little shows it too, and on down hides it (`ReaderController.scrolled`).
+- **On the iPhone the page is a card on a ground** (`ReaderStage`, moved by `StepBack`). What shows
+  the controls lifts it a little, and so does the end of the text: under it are its collections,
+  the time left and Archive. Pulled up from there, pinched, or pulled on at the end of the text, it
+  steps right back: tap to read on, flick up to archive. In pages, which nothing scrolls, pulling up
+  anywhere does it. Pulled further, it goes into the corner. The top bar has only Back.
+- **What can be done with a save is on that ground** (`Ground`): the collections and buttons wanted
+  most once the page is back, and the rest once it's in the corner. Appearance opens while the page
+  is still large enough to show each change; the lists open in the corner. Dragging a button moves
+  the ground (`GroundTouch`), so its buttons ignore a finger that did.
+- **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`): up to six saves open in one
+  sitting, by the web app's rules, kept on the phone. One screen shows them all in turn, each with a
+  `ReaderController` of its own; the last few stay loaded. What's open but not on it is shown as if
+  it were first, and joins when the reader goes on from it. Everything a swipe does along it can
+  also be done with a tap or a VoiceOver action.
+- **Home is the Desk from a step further back** (`ios/Skyreader/Home/`). What's opened there isn't
+  pushed: `OpenedPage` is over the tabs, a `ReaderScreen` that grows out of its place (`HomeReading`
+  says from where and how far, `spot` where each place is) and goes back to it, under a finger or by
+  itself. It's only drawn smaller, never laid out again. Home's cards show pictures of the pages
+  (`PagePictures`): the one just closed leaves its own, and the rest are taken in `PageStudio`,
+  behind everything. A highlight opened from there is only looked at (`ReaderController.look`):
+  until the reader goes on from it, their place and the Desk stay as they were.
+- **Feeds is made of sites, not posts** (`ios/Skyreader/Feeds/`). Each site has a card with its latest
+  few, however often it posts, and as much room as the reader gives it: by pinching the card, or from
+  its menu. No counts, and nothing to clear. The page is what `GET /api/sites` last sent, kept on the
+  phone, with what the reader did since on top (`FeedsModel`), and a site's rules are applied here.
+  A post opens as a save on Home does (`OpenedPage`), in `PostScreen`: the same page and ground
+  (`ReaderStage`), with the site's other posts beside it where a save has the Desk's. It has no place,
+  highlights or Desk until it's saved. Filing or tagging one saves it: what's done to it is kept with
+  the page to be saved (`SharedPage.then`), and done to the save once the library has it. Its text comes when it's opened, and isn't kept. A site's own page (`SitePage`) has all its
+  posts, also the hidden ones, with the reason. Room "None" takes a site off the page; the folded list
+  (`SiteNames`) is where it still is. The one long list (`LongList`) is the same sites by time.
+- **An unfollow is held for 30 seconds** (`FeedChange.isHeld`): only the server has a site's folder and
+  name, so Undo is never sending it, not following again. Leaving the app or signing out sends it.
+- **Folded down, the page is the app's own view** (`FoldedPage`), over the text: its highlights with
+  room for notes, or its headings. `outline.ts` says what's in it and where on the screen each is,
+  so each can move between there and its place in the text, and `show` puts one at a height on the
+  screen for the way back. It opens from the marker under the page, or the ground.
+- **The small lift never touches the page.** It's drawn over it (`Ring`): moving, resizing or
+  clipping the web view under a finger that's scrolling it can end the scroll. With VoiceOver or
+  Switch Control on, it's always lifted, and the text is laid out clear of it.
+- **A pull at the end counts once the text has been still for 0.6 s** (`isDoneScrolling`), or a few
+  quick flicks to get there would set it off.
 - **Letting go makes the highlight.** Holding a word and dragging is the page's own doing
   (`press.ts`), with the system's selection turned off: no handles, no menu. The highlight comes up
   with its controls, which sit beside it (`highlightAt` says where, whenever it's still).

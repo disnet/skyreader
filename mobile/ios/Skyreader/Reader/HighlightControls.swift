@@ -62,9 +62,7 @@ struct HighlightControls: View {
   private func grow() { reader.send(.growHighlight) }
 
   private func copy() {
-    UIPasteboard.general.string =
-      highlight.passage
-      ?? highlight.selector.exact.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    UIPasteboard.general.string = highlight.words
     hasCopied = true
     let id = highlight.id
     Task {

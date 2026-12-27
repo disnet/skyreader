@@ -113,6 +113,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | File                              | Purpose                                                                                                                 |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `src/routes/auth.ts`              | OAuth flow (login, upgrade, callback, logout, metadata)                                                                 |
+| `src/routes/account.ts`           | `POST /api/account/delete`: ends the plan, signs out, queues `services/account-deletion.ts`                             |
 | `src/routes/timeline.ts`          | `GET /api/v2/timeline` — the whole refresh, one query                                                                   |
 | `src/routes/ingest.ts`            | Crawler endpoints: item ingest, crawl set, feed health                                                                  |
 | `src/routes/documents.ts`         | Document backfill + proxy-vs-D1 shadow compare (internal)                                                               |
@@ -126,6 +127,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | `src/routes/saved.ts`             | Saved articles CRUD                                                                                                     |
 | `src/routes/saved-pdf.ts`         | PDFs + EPUBs (Supporter): upload, kept originals, cleanup                                                               |
 | `src/routes/shelf.ts`             | Shelf collections: private, ordered groups of saves                                                                     |
+| `src/routes/sites.ts`             | `/api/sites`: what a reader follows by site, for the phone app's Feeds page (`services/sites.ts`)                       |
 | `src/routes/library.ts`           | `GET /api/library/sync`: the library and what changed in it; `POST /api/library/actions`: what the reader did in an app |
 | `src/routes/saved-connections.ts` | Semble connections other people drew off saves (badges)                                                                 |
 | `src/routes/save-watches.ts`      | Watch for updates: mentions daily, citations weekly                                                                     |
@@ -407,6 +409,9 @@ Key tables:
   Code that writes the list directly (imports, the highlights space) is folded into the rows the next
   time the item changes, which is also how an item's rows are first made: a missing row means nothing
 - `saved_articles` - Saved/bookmarked articles
+- `site_layouts` - How each followed site stands on the phone app's Feeds page: its room (0-3) and the
+  rules that keep posts off it, by the subscription's rkey. The app applies the rules; the web app
+  ignores them, and a post hidden by hand (label `hidden`) too. Never written to the PDS
 - `library_changes` - What changed in each reader's library, one row per save, label key or
   collection, moved to the end on each change. **Kept by triggers** (migration 0144, the only ones
   here), so writers do nothing; read by `GET /api/library/sync`. A migration that rebuilds

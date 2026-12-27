@@ -36,6 +36,18 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(library.shelfCollections(matching: "seeds"), [])
   }
 
+  func testTagsAreCountedAndFound() {
+    var library = Library()
+    for (rkey, tags) in [("a", ["trees", "Café"]), ("b", ["trees"]), ("c", [])] {
+      library.saves[rkey] = .sample(rkey)
+      library.saves[rkey]?.tags = tags
+    }
+    XCTAssertEqual(library.tags().map(\.name), ["Café", "trees"])
+    XCTAssertEqual(library.tags().map(\.count), [1, 2])
+    XCTAssertEqual(library.tags(matching: "CAFE").map(\.name), ["Café"])
+    XCTAssertEqual(library.tags(matching: "seeds").map(\.name), [])
+  }
+
   func testTheFirstOfEachSite() {
     let saves = ["x", "x", "y", nil, nil, "z", "w"].enumerated().map { place, domain in
       var save = Save.sample("\(place)")
@@ -56,6 +68,7 @@ final class ListsTests: XCTestCase {
     XCTAssertEqual(save.minutesLeft, 3)
     save.progress?.paragraphIndex = 39
     XCTAssertEqual(save.minutesLeft, 1)
+    XCTAssertEqual(save.minutesLeft(from: 0.25), 8, "wherever it was left")
   }
 
   func testLongTimesAreInHours() {
