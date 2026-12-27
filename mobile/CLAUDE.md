@@ -42,7 +42,7 @@ The article is a web page inside the app; everything around it is native.
   Foundation and SQLite only. `SkyreaderClient` (requests, sign-in), `LibraryStore` (the copy on
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
-  (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
+  (sites' icons and covers, for the lists), `Lists` (what each list holds, and tags), `Searching` and `LibraryModel+Search`, `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
   `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Narration` (a text as
   it's read aloud), `Feeds` and
@@ -68,6 +68,9 @@ The article is a web page inside the app; everything around it is native.
   `shared/library/cases`: a change to a rule starts with a case there.
 - A session that ends by itself leaves the library on the phone, with what wasn't sent. Signing out
   removes it, and so does signing in as someone else.
+- Deleting the account (`DeleteAccount`, from the account menu) clears the phone only once the server
+  has said yes. If its answer was lost, whether the session still works is that answer
+  (`Session.settleDeletion`).
 - The texts of what's still to read, and of the Shelf, are fetched after a sync and again when a
   save's `updatedAt` is new. The archive's come when opened, and stay.
 - Their pictures follow, over Wi-Fi only and up to a gigabyte, as files beside the database. The
@@ -75,6 +78,9 @@ The article is a web page inside the app; everything around it is native.
   was fetched ahead is what it shows; past the limit or off Wi-Fi they come when a text is opened.
   A web picture comes from its site, or else from the copy Skyreader kept; a book's own from its
   file. They go when their text leaves the Inbox and Shelf.
+- Search looks on the phone first, in the texts' words too (`words` in `LibraryStore`, made after a
+  sync and before a search), then asks the server (`GET /api/search`), a Supporter's, which has the
+  archive's texts as well. What only it found goes under the rest, so nothing moves.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
 - The lists' covers are kept small, for as long as the save is (`LibraryStore.cover`). Those of what's to

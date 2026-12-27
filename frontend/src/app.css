@@ -116,9 +116,13 @@
   --ground-dim: #47606f;
   --ground-danger: #b3261e;
   --ground-on-primary: #ffffff;
+  /* What lies on the ground casts this, to stand off a tint close to its own tone. */
+  --shadow-ground: 0 1px 2px rgba(15, 31, 46, 0.1), 0 6px 20px rgba(15, 31, 46, 0.1);
   --shell-gap: 0.5rem;
   --shell-radius: 12px;
   --shell-bar-height: 2.75rem;
+  /* The new design's bar of places, above the toolbar strip. */
+  --places-bar-height: 0px;
   /* How far a page's toolbar controls sit from the card's outside edges. The
      bar spans the card's full width — the leading group hugs the left edge, the
      trailing group the right — so this inset is what keeps them clear of the
@@ -305,6 +309,23 @@ html {
     overscroll-behavior: none;
     background: var(--color-canvas);
   }
+}
+
+/* The new desktop design (AppShell sets the class) lays the frame on the
+   reader's own tinted ground. */
+html.new-design {
+  --places-bar-height: 4rem;
+  --color-canvas: var(--ground);
+}
+
+/* A page of the new design that lies on the ground instead of in the shell's
+   card: its surfaces are the ground's cards, its lines and quiet text the
+   ground's own. Not around a reader, whose page keeps its colors. */
+html.new-design .lies-on-ground {
+  --color-bg: var(--ground-card);
+  --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
+  --color-border: color-mix(in srgb, var(--ground-dim) 30%, transparent);
+  --color-text-secondary: var(--ground-dim);
 }
 
 /* Mid-drag on the rail's resize handle. The cursor has to hold for the whole

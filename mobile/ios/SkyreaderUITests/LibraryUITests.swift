@@ -92,6 +92,65 @@ final class LibraryUITests: XCTestCase {
     snapshot("search")
   }
 
+  func testDeletingTheAccount() {
+    app.launchArguments = ["--sample-library"]
+    app.launch()
+    showQueue()
+    let account = app.buttons["Account"]
+    XCTAssertTrue(account.waitForExistence(timeout: 20))
+    account.tap()
+    snapshot("account-menu")
+    app.buttons["Delete account"].tap()
+
+    let word = app.textFields["delete-word"]
+    XCTAssertTrue(word.waitForExistence(timeout: 5))
+    let delete = app.buttons["delete-account"]
+    XCTAssertFalse(delete.isEnabled)
+    snapshot("delete-account")
+    word.tap()
+    word.typeText("DELETE")
+    XCTAssertTrue(delete.isEnabled)
+    snapshot("delete-account-typed")
+    delete.tap()
+
+    XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      app.staticTexts["Your Skyreader account is being deleted. It takes a few minutes."].exists)
+    XCTAssertTrue(word.waitForNonExistence(timeout: 5))
+    snapshot("account-deleted")
+  }
+
+  func testSearchLooksInTextsHighlightsAndNotes() {
+    app.launchArguments = ["--sample-library", "--home"]
+    app.launch()
+    let search = app.tabBars.buttons["Search"]
+    XCTAssertTrue(search.waitForExistence(timeout: 20))
+    search.tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    app.typeText("inhabitant")
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 20), "in its text")
+    XCTAssertFalse(row("How bark heals").exists)
+    snapshot("search-text")
+    for (words, name) in [("fain", "search-highlight"), ("begins", "search-note")] {
+      field.buttons.firstMatch.tap()
+      field.tap()
+      field.typeText(words)
+      let passage = app.buttons.matching(
+        NSPredicate(format: "label BEGINSWITH 'Walking' AND label CONTAINS %@", words)
+      ).firstMatch
+      XCTAssertTrue(passage.waitForExistence(timeout: 5))
+      snapshot(name)
+    }
+    field.buttons.firstMatch.tap()
+    field.tap()
+    field.typeText("zebra")
+    let nothing = NSPredicate(format: "label CONTAINS 'zebra'")
+    XCTAssertTrue(app.staticTexts.matching(nothing).firstMatch.waitForExistence(timeout: 5))
+    snapshot("search-nothing")
+  }
+
   func testLargeTextInTheDark() {
     app.launchArguments = [
       "--sample-library", "--dark", "-UIPreferredContentSizeCategoryName",
