@@ -60,8 +60,6 @@ final class HomeTests: XCTestCase {
         id: id, name: id, position: Double(position), pinned: id == "y", saves: ["a", "b", "c"])
     }
     XCTAssertEqual(library.pinnedCollections.map(\.id), ["y"])
-    XCTAssertEqual(
-      library.newest(in: library.pinnedCollections[0], 2).map(\.rkey), ["b", "c"])
   }
 
   private func turns(_ highlights: JSONValue...) -> [String] {

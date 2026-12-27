@@ -10,6 +10,8 @@ final class HomeReading {
   enum Spot: Hashable {
     case desk(String)
     case save(HomeSection, String)
+    /// In the lane of a collection, by its id.
+    case lane(String, String)
     /// The highlight's card, and the words on it.
     case highlight, words
   }
@@ -54,8 +56,6 @@ final class HomeReading {
   var centered: String?
   /// Finding a piece for the Desk's empty place.
   var isPicking = false
-  /// Something on Home has gone up under the clock.
-  var isUnderClock = false
 
   /// Where each is on the screen.
   @ObservationIgnored private var spots: [Spot: (keeper: UUID, frame: CGRect)] = [:]

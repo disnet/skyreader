@@ -195,7 +195,7 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(arrange.waitForExistence(timeout: 5))
     let recent = app.staticTexts["Recently saved"]
     XCTAssertTrue(recent.exists)
-    XCTAssertTrue(app.staticTexts["Pinned collections"].exists)
+    XCTAssertTrue(app.staticTexts["Seeds"].exists)
     snapshot("home-below")
     arrange.tap()
     let hide = app.switches["home-recentlySaved"]
@@ -211,6 +211,30 @@ final class HomeUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["From further down"].exists)
     XCTAssertTrue(app.buttons["Shuffle"].exists)
     snapshot("home-arranged")
+  }
+
+  /// A pinned collection, gone through sideways, opened from and shown whole.
+  func testALaneForEachPinnedCollection() {
+    launch()
+    let card = app.buttons.matching(identifier: "home-lane")
+      .matching(NSPredicate(format: "label BEGINSWITH 'Walking'")).firstMatch
+    let first = app.buttons.matching(identifier: "home-lane").firstMatch
+    scroll(to: first)
+    snapshot("home-lanes")
+    first.swipeLeft()
+    XCTAssertTrue(card.waitForExistence(timeout: 5))
+    sleep(1)
+    snapshot("home-lane-moved")
+    card.tap()
+    waitForPage()
+    swipeBack()
+    XCTAssertTrue(card.waitForExistence(timeout: 5))
+    sleep(1)
+    app.buttons["See all"].firstMatch.tap()
+    XCTAssertTrue(
+      app.navigationBars["Articles I keep thinking about"].waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(card.waitForExistence(timeout: 5))
   }
 
   func testLargeTextInTheDark() {

@@ -82,11 +82,6 @@ extension Library {
 
   public var pinnedCollections: [ShelfCollection] { orderedCollections.filter(\.pinned) }
 
-  /// What was saved last of a collection.
-  public func newest(in collection: ShelfCollection, _ limit: Int) -> [Save] {
-    Array(saves(in: collection).sorted { $0.savedAt > $1.savedAt }.prefix(limit))
-  }
-
   /// The highlight whose turn it is to be seen again, as the web app's review deck has it
   /// (`frontend/src/lib/utils/highlightReview.ts`): the one seen longest ago, or never. Those
   /// seen today, or made in the last day, come only when there's nothing else, and `last` only

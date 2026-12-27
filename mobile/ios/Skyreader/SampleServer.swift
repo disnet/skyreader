@@ -105,7 +105,7 @@
           {"id": "3kshelfaaaaaa", "name": "Trees", "description": null, "position": 0,
            "pinned": false, "saves": ["3ksavebbbbbbb"]},
           {"id": "3kshelfbbbbbb", "name": "Articles I keep thinking about", "description": null,
-           "position": 1, "pinned": false,
+           "position": 1, "pinned": \(isForHome),
            "saves": ["3ksaveddddddd", "3ksaveeeeeeee", "3ksaveaaaaaaa"]},
           {"id": "3kshelfcccccc", "name": "Seeds", "description": null, "position": 2,
            "pinned": true, "saves": ["3ksaveeeeeeee"]},

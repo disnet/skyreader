@@ -49,10 +49,7 @@ struct LibraryScreen: View {
 
   var body: some View {
     TabView(selection: $place) {
-      HomePage(
-        handle: reader.handle, home: home, showQueue: { place = .queue },
-        showShelf: { place = .shelf }
-      )
+      HomePage(handle: reader.handle, home: home) { place = .queue }
       .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
       QueuePage(handle: reader.handle)
         .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)

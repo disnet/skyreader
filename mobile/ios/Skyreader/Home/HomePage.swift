@@ -7,7 +7,6 @@ struct HomePage: View {
   let handle: String
   let home: HomeReading
   let showQueue: () -> Void
-  let showShelf: () -> Void
   @Environment(LibraryModel.self) private var model
   @Environment(\.colorScheme) private var colorScheme
   /// Read so that what depends on the day is worked out again when the reader comes back.
@@ -17,8 +16,6 @@ struct HomePage: View {
   @State private var isArranging = false
   /// From further down, until they're shuffled.
   @State private var sample: [String] = []
-  /// Two across on a phone, and one when the text is very large.
-  @ScaledMetric(relativeTo: .headline) private var tileWidth = 150.0
 
   private var layout: HomeLayout {
     (try? JSONDecoder().decode(HomeLayout.self, from: kept)) ?? HomeLayout()
@@ -32,12 +29,6 @@ struct HomePage: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           header.padding(.horizontal, 20)
-            .onGeometryChange(for: Double.self) {
-              $0.frame(in: .global).minY
-            } action: {
-              let isUnder = $0 < home.layout.top - 2
-              if home.isUnderClock != isUnder { home.isUnderClock = isUnder }
-            }
           if let problem = model.problem {
             Text(problem).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
               .padding(.horizontal, 20).padding(.top, 10)
@@ -64,7 +55,6 @@ struct HomePage: View {
         .background(alignment: .top) { ground }
       }
       .background(Color(.systemGroupedBackground))
-      .overlay(alignment: .top) { ClockShade(home: home) }
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
       .toolbar(.hidden, for: .navigationBar)
@@ -156,8 +146,14 @@ struct HomePage: View {
           titled(section, "Queue", showQueue) { stack(saves, in: section) }
         }
       case .pinned:
-        let pinned = model.library.pinnedCollections
-        if !pinned.isEmpty { titled(section, "Shelf", showShelf) { tiles(pinned) } }
+        ForEach(model.library.pinnedCollections) { collection in
+          let saves = model.library.saves(in: collection)
+          if !saves.isEmpty {
+            titled(Text(collection.name), "See all", { opened = [.collection(collection.id)] }) {
+              HomeLane(collection: collection.id, saves: saves, home: home)
+            }
+          }
+        }
       case .furtherDown:
         let shown = pieces.union(
           layout.shows(.recentlySaved)
@@ -184,14 +180,23 @@ struct HomePage: View {
     _ section: HomeSection, _ more: LocalizedStringKey? = nil, _ show: @escaping () -> Void = {},
     @ViewBuilder _ content: () -> some View
   ) -> some View {
+    titled(Text(section.title), more, show, content)
+  }
+
+  private func titled(
+    _ title: Text, _ more: LocalizedStringKey? = nil, _ show: @escaping () -> Void = {},
+    @ViewBuilder _ content: () -> some View
+  ) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text(section.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+        title.font(.title3.bold()).accessibilityAddTraits(.isHeader)
         Spacer()
         if let more {
           Button(more, action: show).font(.subheadline)
             .frame(minHeight: 44).contentShape(.rect)
             .padding(.vertical, -9)
+            // Of which, for one of several.
+            .accessibilityHint(title)
         }
       }
       .padding(.horizontal, 4)
@@ -222,42 +227,6 @@ struct HomePage: View {
       }
     }
   }
-
-  private func tiles(_ collections: [ShelfCollection]) -> some View {
-    LazyVGrid(
-      columns: [GridItem(.adaptive(minimum: min(tileWidth, 300)), spacing: 12, alignment: .top)],
-      spacing: 12
-    ) {
-      ForEach(collections) { collection in
-        Button {
-          opened = [.collection(collection.id)]
-        } label: {
-          HomeTile(collection: collection)
-        }
-        .buttonStyle(.plain)
-      }
-    }
-  }
-}
-
-/// There's no bar to keep the clock readable. Apart from the page, whose lists needn't be worked
-/// out again in the middle of a scroll.
-private struct ClockShade: View {
-  let home: HomeReading
-
-  var body: some View {
-    Rectangle().fill(.ultraThinMaterial)
-      .mask(
-        LinearGradient(
-          stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
-          startPoint: .top, endPoint: .bottom)
-      )
-      .frame(height: home.layout.top + 8)
-      .opacity(home.isUnderClock ? 1 : 0)
-      .animation(.easeOut(duration: 0.15), value: home.isUnderClock)
-      .ignoresSafeArea(edges: .top)
-      .allowsHitTesting(false)
-  }
 }
 
 extension HomeSection {
@@ -276,36 +245,89 @@ extension HomeSection {
     case .backAgain: "What you asked to see again, once it’s due"
     case .highlight: "One at a time"
     case .recentlySaved: "The newest in your Queue"
-    case .pinned: "From your Shelf"
+    case .pinned: "Each in a row of its own"
     case .furtherDown: "A few from your Queue, at random"
     }
   }
 }
 
-/// A pinned collection: its name, and what was filed in it last, by title. Not all have pictures.
-private struct HomeTile: View {
-  let collection: ShelfCollection
-  @Environment(LibraryModel.self) private var model
+/// The start of a pinned collection, in its own order, to go through sideways.
+private struct HomeLane: View {
+  /// The rest is in the collection itself. As many as on the web.
+  private static let limit = 12
+
+  let collection: String
+  let saves: [Save]
+  let home: HomeReading
+  @ScaledMetric(relativeTo: .headline) private var width = 158.0
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 7) {
-      Text(collection.name).font(.headline).lineLimit(2)
-      ForEach(Array(model.library.newest(in: collection, 2).enumerated()), id: \.element.id) {
-        if $0 > 0 { Divider() }
-        Text($1.displayTitle).font(.system(.footnote, design: .serif))
-          .foregroundStyle(.secondary).lineLimit(2)
+    ScrollView(.horizontal) {
+      LazyHStack(alignment: .top, spacing: 12) {
+        ForEach(saves.prefix(Self.limit)) { save in
+          Button {
+            home.open(save.rkey, at: .lane(collection, save.rkey))
+          } label: {
+            LaneCard(save: save).frame(width: min(width, 280))
+          }
+          .buttonStyle(.plain)
+          .contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
+          .contextMenu { HomeActions(save: save) }
+          .spot(.lane(collection, save.rkey), in: home)
+          .accessibilityIdentifier("home-lane")
+        }
       }
-      Spacer(minLength: 0)
-      let count = model.library.saves(in: collection).count
-      Text(count == 1 ? "1 save" : "\(count) saves").font(.footnote).foregroundStyle(.secondary)
+      .scrollTargetLayout()
     }
-    .multilineTextAlignment(.leading)
-    .padding(14)
-    .frame(maxWidth: .infinity, minHeight: 138, maxHeight: .infinity, alignment: .topLeading)
-    .background(
-      Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22, style: .continuous)
-    )
+    .scrollTargetBehavior(.viewAligned)
+    .contentMargins(.horizontal, 16, for: .scrollContent)
+    .scrollIndicators(.hidden)
+    // To the edges of the screen.
+    .padding(.horizontal, -16)
+  }
+}
+
+/// A save in a lane: its picture, or its site's icon, over its title. All are as tall.
+private struct LaneCard: View {
+  let save: Save
+  @Environment(LibraryModel.self) private var model
+  /// Its picture turned out not to be there.
+  @State private var isMissing = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      art.frame(height: 92).frame(maxWidth: .infinity).background(Color(.tertiarySystemFill))
+        .clipped()
+      VStack(alignment: .leading, spacing: 6) {
+        Text(save.displayTitle).font(.subheadline.weight(.semibold))
+          .lineLimit(2, reservesSpace: true)
+        HStack(spacing: 0) {
+          Text(save.byline ?? " ").lineLimit(1)
+          if let time = save.time {
+            Text(save.byline == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
+              .accessibilityLabel(save.spokenTime ?? time)
+          }
+          if save.isArchived {
+            Image(systemName: "archivebox").padding(.leading, 5).accessibilityLabel("Archived")
+          }
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+      }
+      .multilineTextAlignment(.leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(12)
+    }
+    .background { CardGround(fraction: save.fractionUnderWay) }
+    .clipShape(.rect(cornerRadius: 22, style: .continuous))
     .contentShape(.rect)
+  }
+
+  @ViewBuilder private var art: some View {
+    if model.coverID(of: save) == nil || isMissing {
+      SiteIcon(save: save).frame(width: 28, height: 28)
+    } else {
+      Cover(save: save, isPlain: true) { isMissing = true }
+    }
   }
 }
 
