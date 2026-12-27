@@ -102,7 +102,7 @@ private struct HighlightList: View {
       isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }),
       titleVisibility: .visible, presenting: removing
     ) { id in
-      Button("Remove", role: .destructive) { model.remove(id) }
+      Button("Remove", role: .destructive) { _ = model.remove(id) }
     } message: { _ in
       Text("It’s public on Margin, and will be gone from there too.")
     }
