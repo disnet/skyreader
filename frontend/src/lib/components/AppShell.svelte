@@ -392,9 +392,9 @@
 
   // The new desktop design: the places move to a bar across the top, on a tinted
   // ground, and the rail is only Feeds' own list of sources and channels.
-  let rail = $derived<'all' | 'feeds' | 'none'>(
-    !newDesign.active ? 'all' : placeFor($page.url) === 'feeds' ? 'feeds' : 'none'
-  );
+  // Elsewhere it's hidden rather than unmounted: it hosts dialogs (add, the channel
+  // editor) that open from any page, and it keeps its scroll position.
+  let noRail = $derived(newDesign.active && placeFor($page.url) !== 'feeds');
 
   // Before the theme-color effect below, which reads the ground this sets.
   $effect(() => {
@@ -415,7 +415,7 @@
   // own value on <body>, which is nearer, so it keeps winning.
   $effect(() => {
     if (!browser) return;
-    const width = rail === 'none' ? 0 : sidebarStore.railWidth;
+    const width = noRail ? 0 : sidebarStore.railWidth;
     document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
     return () => document.documentElement.style.removeProperty('--sidebar-width');
   });
@@ -616,7 +616,7 @@
 
   <SyncLimitBanner />
 
-  <div class="shell-frame" class:places={newDesign.active} class:no-rail={rail === 'none'}>
+  <div class="shell-frame" class:places={newDesign.active} class:no-rail={noRail}>
     {#if newDesign.active}
       <div class="shell-places"><PlacesBar /></div>
     {/if}
@@ -628,7 +628,7 @@
     <div class="shell-toolbar" id={SHELL_TOOLBAR_ID}></div>
 
     <div class="shell-rail">
-      <Sidebar show={rail} />
+      <Sidebar feedsOnly={newDesign.active} />
     </div>
 
     <!-- The rail's drag handle. It lives in the frame's column gap rather than

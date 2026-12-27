@@ -10,7 +10,8 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 2. **Home as the Desk.** The open pieces lie at the top as real pages, at the place they were left.
    A piece whose text isn't on the device shows its picture. Drawn after the rest of Home.
 3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left.
-4. **Queue, Shelf, Highlights, Search** as cards on the ground.
+4. **Queue, Shelf, Highlights, Search** as cards on the ground. The Shelf has to take over
+   reordering collections, which only the old sidebar can do.
 5. **Reading on the ground.** A page grows from where it lies, the other Desk pieces are spines
    beside it, notes are beside the text. Still one live reader (`SavedReader`), no longer covering
    the window. Paged view, original PDFs, books and editions open alone.

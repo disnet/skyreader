@@ -121,6 +121,8 @@
   --shell-gap: 0.5rem;
   --shell-radius: 12px;
   --shell-bar-height: 2.75rem;
+  /* The new design's bar of places, above the toolbar strip. */
+  --places-bar-height: 0px;
   /* How far a page's toolbar controls sit from the card's outside edges. The
      bar spans the card's full width — the leading group hugs the left edge, the
      trailing group the right — so this inset is what keeps them clear of the
@@ -312,6 +314,7 @@ html {
 /* The new desktop design (AppShell sets the class) lays the frame on the
    reader's own tinted ground. */
 html.new-design {
+  --places-bar-height: 4rem;
   --color-canvas: var(--ground);
 }
 

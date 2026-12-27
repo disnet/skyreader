@@ -48,15 +48,12 @@
   import { searchStore } from '$lib/stores/search.svelte';
 
   interface Props {
-    /**
-     * What the rail lists. `feeds`: only the sources and channels, down the left
-     * of Feeds in the new design, whose top bar (PlacesBar) has the rest. `none`:
-     * no rail, but the dialogs it hosts still open.
-     */
-    show?: 'all' | 'feeds' | 'none';
+    /** List only the sources and channels: the rail of Feeds in the new design,
+     *  whose top bar (PlacesBar) has the rest. */
+    feedsOnly?: boolean;
   }
 
-  let { show = 'all' }: Props = $props();
+  let { feedsOnly = false }: Props = $props();
 
   function handleFeedContextMenu(e: MouseEvent, feedId: number) {
     e.preventDefault();
@@ -432,443 +429,441 @@
   }
 </script>
 
-{#if show !== 'none'}
-  <!-- Mobile backdrop -->
-  {#if sidebarStore.isOpen}
-    <button class="sidebar-backdrop" onclick={handleBackdropClick} aria-label="Close sidebar"
-    ></button>
-  {/if}
+<!-- Mobile backdrop -->
+{#if sidebarStore.isOpen}
+  <button class="sidebar-backdrop" onclick={handleBackdropClick} aria-label="Close sidebar"
+  ></button>
+{/if}
 
-  <aside class="sidebar" class:open={sidebarStore.isOpen}>
-    {#if show === 'all'}
-      <!-- Header row -->
-      <div class="sidebar-header">
-        <a href="/settings" class="user-info" onclick={() => sidebarStore.closeMobile()}>
-          {#if auth.user?.avatarUrl}
-            <img src={auth.user.avatarUrl} alt="" class="avatar" />
-          {:else}
-            <div class="avatar-placeholder"></div>
-          {/if}
-          <span class="username">@{auth.user?.handle}</span>
-          {#if auth.user?.tier && auth.user.tier !== 'free'}
-            <span class="tier-badge">{auth.user.tier}</span>
-          {/if}
-        </a>
-        <!-- Grouped, so `space-between` puts the handle at one end and this pair at
+<aside class="sidebar" class:open={sidebarStore.isOpen}>
+  {#if !feedsOnly}
+    <!-- Header row -->
+    <div class="sidebar-header">
+      <a href="/settings" class="user-info" onclick={() => sidebarStore.closeMobile()}>
+        {#if auth.user?.avatarUrl}
+          <img src={auth.user.avatarUrl} alt="" class="avatar" />
+        {:else}
+          <div class="avatar-placeholder"></div>
+        {/if}
+        <span class="username">@{auth.user?.handle}</span>
+        {#if auth.user?.tier && auth.user.tier !== 'free'}
+          <span class="tier-badge">{auth.user.tier}</span>
+        {/if}
+      </a>
+      <!-- Grouped, so `space-between` puts the handle at one end and this pair at
          the other. Left as three children it spaced all three evenly and the
          bell floated into the middle of the row. -->
-        <div class="header-actions">
-          <NotificationBell />
-          <AddButton />
-        </div>
+      <div class="header-actions">
+        <NotificationBell />
+        <AddButton />
       </div>
+    </div>
+  {/if}
+
+  <nav class="sidebar-nav">
+    {#if !feedsOnly}
+      <!-- Home: the default landing surface (a route, not a feed filter) -->
+      <a
+        href="/home"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/home'}
+        onclick={() => sidebarStore.closeMobile()}
+      >
+        <span class="nav-icon"><Icon name="home" /></span>
+        <span class="nav-label">Home</span>
+      </a>
     {/if}
 
-    <nav class="sidebar-nav">
-      {#if show === 'all'}
-        <!-- Home: the default landing surface (a route, not a feed filter) -->
-        <a
-          href="/home"
-          class="nav-item nav-link"
-          class:active={$page.url.pathname === '/home'}
-          onclick={() => sidebarStore.closeMobile()}
-        >
-          <span class="nav-icon"><Icon name="home" /></span>
-          <span class="nav-label">Home</span>
-        </a>
+    <!-- Feeds: every followed source's river -->
+    <div class="nav-row" class:active={currentFilter().type === 'all'}>
+      <button
+        class="nav-row-main"
+        onclick={() => selectFilter('all')}
+        oncontextmenu={(e) => {
+          e.preventDefault();
+          feedsMenu = { x: e.clientX, y: e.clientY };
+        }}
+        ontouchstart={handleFeedsTouchStart}
+        ontouchend={handleFeedsTouchEnd}
+        ontouchmove={handleFeedsTouchMove}
+      >
+        <span class="nav-icon"><Icon name="inbox" /></span>
+        <span class="nav-label">{feedsOnly ? 'All sources' : 'Feeds'}</span>
+      </button>
+      {#if showCounts && totalUnread > 0}
+        <span class="nav-count">{totalUnread}</span>
+      {:else if newSinceVisit}
+        <span
+          class="new-dot"
+          role="img"
+          aria-label="New since your last visit"
+          title="New since your last visit"
+        ></span>
       {/if}
+    </div>
 
-      <!-- Feeds: every followed source's river -->
-      <div class="nav-row" class:active={currentFilter().type === 'all'}>
-        <button
-          class="nav-row-main"
-          onclick={() => selectFilter('all')}
-          oncontextmenu={(e) => {
-            e.preventDefault();
-            feedsMenu = { x: e.clientX, y: e.clientY };
-          }}
-          ontouchstart={handleFeedsTouchStart}
-          ontouchend={handleFeedsTouchEnd}
-          ontouchmove={handleFeedsTouchMove}
-        >
-          <span class="nav-icon"><Icon name="inbox" /></span>
-          <span class="nav-label">{show === 'feeds' ? 'All sources' : 'Feeds'}</span>
-        </button>
-        {#if showCounts && totalUnread > 0}
-          <span class="nav-count">{totalUnread}</span>
-        {:else if newSinceVisit}
-          <span
-            class="new-dot"
-            role="img"
-            aria-label="New since your last visit"
-            title="New since your last visit"
-          ></span>
-        {/if}
-      </div>
-
-      {#if show === 'all'}
-        <!-- Library: the saves, read two ways (LibraryIntro switches between the
+    {#if !feedsOnly}
+      <!-- Library: the saves, read two ways (LibraryIntro switches between the
          Queue and the Shelf). The row opens the Queue and stays lit on either
          half; under it, the Shelf's collections (account-only). -->
-        <div class="nav-group" class:expanded={sidebarStore.expandedSections.saved}>
-          <div class="nav-row" class:active={libraryActive}>
-            <button class="nav-row-main" onclick={() => selectFilter('saved')}>
-              <span class="nav-icon"><Icon name="shelf" /></span>
-              <span class="nav-label">Library</span>
+      <div class="nav-group" class:expanded={sidebarStore.expandedSections.saved}>
+        <div class="nav-row" class:active={libraryActive}>
+          <button class="nav-row-main" onclick={() => selectFilter('saved')}>
+            <span class="nav-icon"><Icon name="shelf" /></span>
+            <span class="nav-label">Library</span>
+          </button>
+          {#if itemLabelsStore.inboxCount > 0}
+            <span class="nav-count">{itemLabelsStore.inboxCount}</span>
+          {/if}
+          {#if hasCollections}
+            <button
+              class="row-disclosure-btn"
+              onclick={(e) => {
+                e.stopPropagation();
+                sidebarStore.toggleSection('saved');
+              }}
+              aria-label="Toggle Library collections"
+            >
+              <Icon
+                name={sidebarStore.expandedSections.saved ? 'chevron-down' : 'chevron-right'}
+                size={14}
+                strokeWidth={2.5}
+              />
             </button>
-            {#if itemLabelsStore.inboxCount > 0}
-              <span class="nav-count">{itemLabelsStore.inboxCount}</span>
-            {/if}
-            {#if hasCollections}
-              <button
-                class="row-disclosure-btn"
-                onclick={(e) => {
-                  e.stopPropagation();
-                  sidebarStore.toggleSection('saved');
-                }}
-                aria-label="Toggle Library collections"
-              >
-                <Icon
-                  name={sidebarStore.expandedSections.saved ? 'chevron-down' : 'chevron-right'}
-                  size={14}
-                  strokeWidth={2.5}
-                />
-              </button>
-            {/if}
-          </div>
-          {#if hasCollections && sidebarStore.expandedSections.saved}
-            <div class="nav-children">
-              <div
-                class="drag-list"
-                class:dragging={collectionDrag.lifted}
-                bind:this={collectionListEl}
-              >
-                {#each collectionList.shown as c, i (c.id)}
-                  <CollectionItem
-                    id={c.id}
-                    name={c.name}
-                    href={collectionPath(c.id)}
-                    isActive={activeCollectionId === c.id}
-                    isLifted={collectionDrag.isLifted(i)}
-                    dragOffset={collectionDrag.offset(i)}
-                    dragEases={collectionDrag.eases(i)}
-                    onSelect={() => sidebarStore.closeMobile()}
-                    onPointerDown={(e) => collectionDrag.start(e, c.id)}
-                    onMoveKey={(delta) => moveCollectionStep(c.id, delta)}
-                    onTouchStart={(e) => handleCollectionTouchStart(e, c.id)}
-                    onTouchEnd={handleCollectionTouchEnd}
-                    onTouchMove={handleCollectionTouchMove}
-                    onTouchCancel={handleCollectionTouchMove}
-                  />
-                {/each}
-              </div>
-              {#if collectionList.collapsible}
-                <button
-                  class="show-more-btn"
-                  onclick={() => sidebarStore.toggleShowAllCollections()}
-                  aria-expanded={sidebarStore.showAllCollections}
-                >
-                  {sidebarStore.showAllCollections
-                    ? 'Show less'
-                    : `Show ${collectionList.hidden} more`}
-                </button>
-              {/if}
-            </div>
           {/if}
         </div>
-      {/if}
-
-      <!-- Channels: every channel in one list, whatever it reads from (feeds, the
-         Library, or both; see ChannelEditor's source picker). -->
-      <div class="nav-group" class:expanded={sidebarStore.expandedSections.allChannels}>
-        <div class="nav-row">
-          <button class="nav-row-main" onclick={() => sidebarStore.toggleSection('allChannels')}>
-            <span class="nav-icon"><Icon name="layers" /></span>
-            <span class="nav-label">Channels</span>
-          </button>
-          <button
-            class="row-disclosure-btn"
-            onclick={(e) => {
-              e.stopPropagation();
-              sidebarStore.toggleSection('allChannels');
-            }}
-            aria-label="Toggle channels"
-          >
-            <Icon
-              name={sidebarStore.expandedSections.allChannels ? 'chevron-down' : 'chevron-right'}
-              size={14}
-              strokeWidth={2.5}
-            />
-          </button>
-        </div>
-        {#if sidebarStore.expandedSections.allChannels}
+        {#if hasCollections && sidebarStore.expandedSections.saved}
           <div class="nav-children">
-            <div class="drag-list" class:dragging={channelDrag.lifted} bind:this={channelListEl}>
-              {#each channels as view, i (view.uuid)}
-                <ViewItem
-                  {view}
-                  isLifted={channelDrag.isLifted(i)}
-                  dragOffset={channelDrag.offset(i)}
-                  dragEases={channelDrag.eases(i)}
-                  onPointerDown={(e) => channelDrag.start(e, view.uuid)}
-                  onMoveKey={(delta) => view.id != null && moveChannelStep(view.id, delta)}
-                  isActive={currentFilter().type === 'view' && currentFilter().id === view.uuid}
-                  isRenaming={renamingViewId === view.id}
-                  unreadCount={view.id != null && (showCounts || isSavesChannel(view))
-                    ? (unreadCounts.channelCounts.get(view.id) ?? 0)
-                    : 0}
-                  onSelect={() => selectFilter('view', view.uuid)}
-                  onContextMenu={(e) => view.id != null && handleViewContextMenu(e, view.id)}
-                  onTouchStart={(e) => view.id != null && handleViewTouchStart(e, view.id)}
-                  onTouchEnd={handleViewTouchEnd}
-                  onTouchMove={handleViewTouchMove}
-                  onMoreClick={(e) => view.id != null && handleViewContextMenu(e, view.id)}
-                  onRename={async (name) => {
-                    if (view.id != null) {
-                      await filteredViewsStore.update(view.id, { name });
-                    }
-                    renamingViewId = null;
-                  }}
-                  onRenameCancel={() => (renamingViewId = null)}
+            <div
+              class="drag-list"
+              class:dragging={collectionDrag.lifted}
+              bind:this={collectionListEl}
+            >
+              {#each collectionList.shown as c, i (c.id)}
+                <CollectionItem
+                  id={c.id}
+                  name={c.name}
+                  href={collectionPath(c.id)}
+                  isActive={activeCollectionId === c.id}
+                  isLifted={collectionDrag.isLifted(i)}
+                  dragOffset={collectionDrag.offset(i)}
+                  dragEases={collectionDrag.eases(i)}
+                  onSelect={() => sidebarStore.closeMobile()}
+                  onPointerDown={(e) => collectionDrag.start(e, c.id)}
+                  onMoveKey={(delta) => moveCollectionStep(c.id, delta)}
+                  onTouchStart={(e) => handleCollectionTouchStart(e, c.id)}
+                  onTouchEnd={handleCollectionTouchEnd}
+                  onTouchMove={handleCollectionTouchMove}
+                  onTouchCancel={handleCollectionTouchMove}
                 />
               {/each}
             </div>
-            <button class="new-channel-btn" onclick={() => openChannelModal(null, 'feed')}>
-              <Icon name="plus" size={12} strokeWidth={2} />
-              New channel
-            </button>
+            {#if collectionList.collapsible}
+              <button
+                class="show-more-btn"
+                onclick={() => sidebarStore.toggleShowAllCollections()}
+                aria-expanded={sidebarStore.showAllCollections}
+              >
+                {sidebarStore.showAllCollections
+                  ? 'Show less'
+                  : `Show ${collectionList.hidden} more`}
+              </button>
+            {/if}
           </div>
         {/if}
       </div>
+    {/if}
 
-      {#if show === 'all'}
-        <!-- Bottom nav. The linkblog entry hides once the user deletes their
-         linkblog; the rest of the nav is unrelated to it and always shows. -->
-        {#if !preferences.linkblogDisabled}
-          <a
-            href="/linkblog"
-            class="nav-item nav-link"
-            class:active={$page.url.pathname === '/linkblog'}
-            onclick={() => sidebarStore.closeMobile()}
-          >
-            <span class="nav-icon"><Icon name="share" /></span>
-            <span class="nav-label">Linkblog</span>
-          </a>
-        {/if}
-
-        <!-- Search: the server-side index over everything read (Supporter, and
-         only where the operator switch is on — see utils/search.ts). An
-         overlay over the current page, not a route. -->
-        {#if canUseSearch(auth.user)}
-          <button
-            class="nav-item nav-link"
-            class:active={searchStore.isOpen}
-            onclick={() => {
-              sidebarStore.closeMobile();
-              searchStore.open();
-            }}
-          >
-            <span class="nav-icon"><Icon name="search" /></span>
-            <span class="nav-label">Search</span>
+    <!-- Channels: every channel in one list, whatever it reads from (feeds, the
+         Library, or both; see ChannelEditor's source picker). -->
+    <div class="nav-group" class:expanded={sidebarStore.expandedSections.allChannels}>
+      <div class="nav-row">
+        <button class="nav-row-main" onclick={() => sidebarStore.toggleSection('allChannels')}>
+          <span class="nav-icon"><Icon name="layers" /></span>
+          <span class="nav-label">Channels</span>
+        </button>
+        <button
+          class="row-disclosure-btn"
+          onclick={(e) => {
+            e.stopPropagation();
+            sidebarStore.toggleSection('allChannels');
+          }}
+          aria-label="Toggle channels"
+        >
+          <Icon
+            name={sidebarStore.expandedSections.allChannels ? 'chevron-down' : 'chevron-right'}
+            size={14}
+            strokeWidth={2.5}
+          />
+        </button>
+      </div>
+      {#if sidebarStore.expandedSections.allChannels}
+        <div class="nav-children">
+          <div class="drag-list" class:dragging={channelDrag.lifted} bind:this={channelListEl}>
+            {#each channels as view, i (view.uuid)}
+              <ViewItem
+                {view}
+                isLifted={channelDrag.isLifted(i)}
+                dragOffset={channelDrag.offset(i)}
+                dragEases={channelDrag.eases(i)}
+                onPointerDown={(e) => channelDrag.start(e, view.uuid)}
+                onMoveKey={(delta) => view.id != null && moveChannelStep(view.id, delta)}
+                isActive={currentFilter().type === 'view' && currentFilter().id === view.uuid}
+                isRenaming={renamingViewId === view.id}
+                unreadCount={view.id != null && (showCounts || isSavesChannel(view))
+                  ? (unreadCounts.channelCounts.get(view.id) ?? 0)
+                  : 0}
+                onSelect={() => selectFilter('view', view.uuid)}
+                onContextMenu={(e) => view.id != null && handleViewContextMenu(e, view.id)}
+                onTouchStart={(e) => view.id != null && handleViewTouchStart(e, view.id)}
+                onTouchEnd={handleViewTouchEnd}
+                onTouchMove={handleViewTouchMove}
+                onMoreClick={(e) => view.id != null && handleViewContextMenu(e, view.id)}
+                onRename={async (name) => {
+                  if (view.id != null) {
+                    await filteredViewsStore.update(view.id, { name });
+                  }
+                  renamingViewId = null;
+                }}
+                onRenameCancel={() => (renamingViewId = null)}
+              />
+            {/each}
+          </div>
+          <button class="new-channel-btn" onclick={() => openChannelModal(null, 'feed')}>
+            <Icon name="plus" size={12} strokeWidth={2} />
+            New channel
           </button>
-        {/if}
+        </div>
+      {/if}
+    </div>
 
+    {#if !feedsOnly}
+      <!-- Bottom nav. The linkblog entry hides once the user deletes their
+         linkblog; the rest of the nav is unrelated to it and always shows. -->
+      {#if !preferences.linkblogDisabled}
         <a
-          href="/highlights"
+          href="/linkblog"
           class="nav-item nav-link"
-          class:active={$page.url.pathname === '/highlights'}
+          class:active={$page.url.pathname === '/linkblog'}
           onclick={() => sidebarStore.closeMobile()}
         >
-          <span class="nav-icon"><Icon name="highlighter" /></span>
-          <span class="nav-label">Highlights</span>
+          <span class="nav-icon"><Icon name="share" /></span>
+          <span class="nav-label">Linkblog</span>
         </a>
-
-        <!-- Review: its own destination, not a mode of /highlights. The count is
-         today's deck and disappears when the deck is done — a badge you clear by
-         reading, never a streak. Hidden entirely until there's a corpus. -->
-        {#if highlightReviewStore.hasHighlights}
-          <a
-            href="/highlights/review"
-            class="nav-item nav-link"
-            class:active={$page.url.pathname === '/highlights/review'}
-            onclick={() => sidebarStore.closeMobile()}
-          >
-            <span class="nav-icon"><Icon name="quote" /></span>
-            <span class="nav-label">Review</span>
-            {#if highlightReviewStore.dueCount > 0}
-              <span class="nav-count">{highlightReviewStore.dueCount}</span>
-            {/if}
-          </a>
-        {/if}
-
-        <a
-          href="/rooms"
-          class="nav-item nav-link"
-          class:active={$page.url.pathname === '/rooms'}
-          onclick={() => sidebarStore.closeMobile()}
-        >
-          <span class="nav-icon"><Icon name="book-open" /></span>
-          <span class="nav-label">Rooms</span>
-        </a>
-        <a
-          href="/discover"
-          class="nav-item nav-link"
-          class:active={$page.url.pathname === '/discover'}
-          onclick={() => sidebarStore.closeMobile()}
-        >
-          <span class="nav-icon"><Icon name="users" /></span>
-          <span class="nav-label">Discover</span>
-        </a>
-
-        <a
-          href="/sources"
-          class="nav-item nav-link"
-          class:active={$page.url.pathname === '/sources'}
-          onclick={() => sidebarStore.closeMobile()}
-        >
-          <span class="nav-icon"><Icon name="rss" /></span>
-          <span class="nav-label">Manage Sources</span>
-        </a>
-
-        <a
-          href="/settings"
-          class="nav-item nav-link"
-          class:active={$page.url.pathname === '/settings' ||
-            $page.url.pathname.startsWith('/settings/')}
-          onclick={() => sidebarStore.closeMobile()}
-        >
-          <span class="nav-icon"><Icon name="settings" /></span>
-          <span class="nav-label">Settings</span>
-        </a>
-
-        <!-- /feedback also reads signed out (it points at the board on userinput.app). -->
-        <a
-          href="/feedback"
-          class="nav-item nav-link"
-          class:active={$page.url.pathname === '/feedback'}
-          onclick={() => sidebarStore.closeMobile()}
-        >
-          <span class="nav-icon"><Icon name="message-circle" /></span>
-          <span class="nav-label">Feedback</span>
-        </a>
-
-        <!-- Quiet upsell: a plain nav row, gone entirely once the user is a
-         Supporter. The sell itself lives on /supporter. -->
-        {#if auth.user && auth.user.tier !== 'supporter'}
-          <a
-            href="/supporter"
-            class="nav-item nav-link"
-            class:active={$page.url.pathname === '/supporter'}
-            onclick={() => sidebarStore.closeMobile()}
-          >
-            <span class="nav-icon"><Icon name="heart" /></span>
-            <span class="nav-label">Support Skyreader</span>
-          </a>
-        {/if}
       {/if}
 
-      <!-- Sources section -->
-      <div class="sources-separator"></div>
-      <NavSection
-        title="Sources"
-        icon="rss"
-        isExpanded={sidebarStore.expandedSections.feeds}
-        showOnlyUnread={sidebarStore.showOnlyUnread.feeds}
-        isActive={false}
-        onToggle={() => sidebarStore.toggleSection('feeds')}
-        onLabelClick={() => sidebarStore.toggleSection('feeds')}
-        onUnreadToggle={() => sidebarStore.toggleShowOnlyUnread('feeds')}
+      <!-- Search: the server-side index over everything read (Supporter, and
+         only where the operator switch is on — see utils/search.ts). An
+         overlay over the current page, not a route. -->
+      {#if canUseSearch(auth.user)}
+        <button
+          class="nav-item nav-link"
+          class:active={searchStore.isOpen}
+          onclick={() => {
+            sidebarStore.closeMobile();
+            searchStore.open();
+          }}
+        >
+          <span class="nav-icon"><Icon name="search" /></span>
+          <span class="nav-label">Search</span>
+        </button>
+      {/if}
+
+      <a
+        href="/highlights"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/highlights'}
+        onclick={() => sidebarStore.closeMobile()}
       >
-        {#if sourceCategories.length > 0 || uncategorizedSources.length > 0}
-          {#each sourceCategories as cat (cat.name)}
-            <div class="category-group">
-              <div class="category-header">
-                <button
-                  class="category-expand-btn"
-                  onclick={() => sidebarStore.toggleCategory(cat.name)}
-                  aria-label={sidebarStore.isCategoryExpanded(cat.name) ? 'Collapse' : 'Expand'}
-                >
-                  <Icon
-                    name={sidebarStore.isCategoryExpanded(cat.name)
-                      ? 'chevron-down'
-                      : 'chevron-right'}
-                    size={12}
-                    strokeWidth={2.5}
-                  />
-                </button>
-                <button
-                  class="category-name-btn"
-                  class:active={currentFilter().type === 'category' &&
-                    currentFilter().name === cat.name}
-                  onclick={() => selectFilter('category', cat.name)}
-                >
-                  <Icon name="folder" size={14} />
-                  <span class="category-label">{cat.name}</span>
-                </button>
-                {#if showCounts && cat.unreadCount > 0}
-                  <span class="category-count">{cat.unreadCount}</span>
-                {/if}
-              </div>
-              {#if sidebarStore.isCategoryExpanded(cat.name)}
-                <div class="category-items">
-                  {#each cat.subscriptions as sub (sub.rkey)}
-                    {@const feedUrl = sub.feedUrl ?? ''}
-                    {@const status = feedStatusStore.getStatus(feedUrl)}
-                    {@const hasError =
-                      status?.status === 'error' || status?.status === 'circuit-open'}
-                    {@const subUnread = sub.id ? (unreadCounts.feedCounts.get(sub.id) ?? 0) : 0}
-                    {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
-                      <FeedItem
-                        subscription={sub}
-                        unreadCount={showCounts ? subUnread : 0}
-                        isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
-                        {hasError}
-                        errorMessage={status?.errorMessage ?? ''}
-                        errorDetails={feedStatusStore.getErrorDetails(feedUrl)}
-                        onSelect={() => sub.id && selectFilter('feed', sub.id)}
-                        onContextMenu={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
-                        onTouchStart={() => {}}
-                        onTouchEnd={() => {}}
-                        onTouchMove={() => {}}
-                        onRetry={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
-                        onMoreClick={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
-                      />
-                    {/if}
-                  {/each}
-                </div>
+        <span class="nav-icon"><Icon name="highlighter" /></span>
+        <span class="nav-label">Highlights</span>
+      </a>
+
+      <!-- Review: its own destination, not a mode of /highlights. The count is
+         today's deck and disappears when the deck is done — a badge you clear by
+         reading, never a streak. Hidden entirely until there's a corpus. -->
+      {#if highlightReviewStore.hasHighlights}
+        <a
+          href="/highlights/review"
+          class="nav-item nav-link"
+          class:active={$page.url.pathname === '/highlights/review'}
+          onclick={() => sidebarStore.closeMobile()}
+        >
+          <span class="nav-icon"><Icon name="quote" /></span>
+          <span class="nav-label">Review</span>
+          {#if highlightReviewStore.dueCount > 0}
+            <span class="nav-count">{highlightReviewStore.dueCount}</span>
+          {/if}
+        </a>
+      {/if}
+
+      <a
+        href="/rooms"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/rooms'}
+        onclick={() => sidebarStore.closeMobile()}
+      >
+        <span class="nav-icon"><Icon name="book-open" /></span>
+        <span class="nav-label">Rooms</span>
+      </a>
+      <a
+        href="/discover"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/discover'}
+        onclick={() => sidebarStore.closeMobile()}
+      >
+        <span class="nav-icon"><Icon name="users" /></span>
+        <span class="nav-label">Discover</span>
+      </a>
+
+      <a
+        href="/sources"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/sources'}
+        onclick={() => sidebarStore.closeMobile()}
+      >
+        <span class="nav-icon"><Icon name="rss" /></span>
+        <span class="nav-label">Manage Sources</span>
+      </a>
+
+      <a
+        href="/settings"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/settings' ||
+          $page.url.pathname.startsWith('/settings/')}
+        onclick={() => sidebarStore.closeMobile()}
+      >
+        <span class="nav-icon"><Icon name="settings" /></span>
+        <span class="nav-label">Settings</span>
+      </a>
+
+      <!-- /feedback also reads signed out (it points at the board on userinput.app). -->
+      <a
+        href="/feedback"
+        class="nav-item nav-link"
+        class:active={$page.url.pathname === '/feedback'}
+        onclick={() => sidebarStore.closeMobile()}
+      >
+        <span class="nav-icon"><Icon name="message-circle" /></span>
+        <span class="nav-label">Feedback</span>
+      </a>
+
+      <!-- Quiet upsell: a plain nav row, gone entirely once the user is a
+         Supporter. The sell itself lives on /supporter. -->
+      {#if auth.user && auth.user.tier !== 'supporter'}
+        <a
+          href="/supporter"
+          class="nav-item nav-link"
+          class:active={$page.url.pathname === '/supporter'}
+          onclick={() => sidebarStore.closeMobile()}
+        >
+          <span class="nav-icon"><Icon name="heart" /></span>
+          <span class="nav-label">Support Skyreader</span>
+        </a>
+      {/if}
+    {/if}
+
+    <!-- Sources section -->
+    <div class="sources-separator"></div>
+    <NavSection
+      title="Sources"
+      icon="rss"
+      isExpanded={sidebarStore.expandedSections.feeds}
+      showOnlyUnread={sidebarStore.showOnlyUnread.feeds}
+      isActive={false}
+      onToggle={() => sidebarStore.toggleSection('feeds')}
+      onLabelClick={() => sidebarStore.toggleSection('feeds')}
+      onUnreadToggle={() => sidebarStore.toggleShowOnlyUnread('feeds')}
+    >
+      {#if sourceCategories.length > 0 || uncategorizedSources.length > 0}
+        {#each sourceCategories as cat (cat.name)}
+          <div class="category-group">
+            <div class="category-header">
+              <button
+                class="category-expand-btn"
+                onclick={() => sidebarStore.toggleCategory(cat.name)}
+                aria-label={sidebarStore.isCategoryExpanded(cat.name) ? 'Collapse' : 'Expand'}
+              >
+                <Icon
+                  name={sidebarStore.isCategoryExpanded(cat.name)
+                    ? 'chevron-down'
+                    : 'chevron-right'}
+                  size={12}
+                  strokeWidth={2.5}
+                />
+              </button>
+              <button
+                class="category-name-btn"
+                class:active={currentFilter().type === 'category' &&
+                  currentFilter().name === cat.name}
+                onclick={() => selectFilter('category', cat.name)}
+              >
+                <Icon name="folder" size={14} />
+                <span class="category-label">{cat.name}</span>
+              </button>
+              {#if showCounts && cat.unreadCount > 0}
+                <span class="category-count">{cat.unreadCount}</span>
               {/if}
             </div>
-          {/each}
-          {#each uncategorizedSources as sub (sub.rkey)}
-            {@const feedUrl = sub.feedUrl ?? ''}
-            {@const status = feedStatusStore.getStatus(feedUrl)}
-            {@const hasError = status?.status === 'error' || status?.status === 'circuit-open'}
-            {@const subUnread = sub.id ? (unreadCounts.feedCounts.get(sub.id) ?? 0) : 0}
-            {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
-              <FeedItem
-                subscription={sub}
-                unreadCount={showCounts ? subUnread : 0}
-                isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
-                {hasError}
-                errorMessage={status?.errorMessage ?? ''}
-                errorDetails={feedStatusStore.getErrorDetails(feedUrl)}
-                onSelect={() => sub.id && selectFilter('feed', sub.id)}
-                onContextMenu={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
-                onTouchStart={() => {}}
-                onTouchEnd={() => {}}
-                onTouchMove={() => {}}
-                onRetry={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
-                onMoreClick={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
-              />
+            {#if sidebarStore.isCategoryExpanded(cat.name)}
+              <div class="category-items">
+                {#each cat.subscriptions as sub (sub.rkey)}
+                  {@const feedUrl = sub.feedUrl ?? ''}
+                  {@const status = feedStatusStore.getStatus(feedUrl)}
+                  {@const hasError =
+                    status?.status === 'error' || status?.status === 'circuit-open'}
+                  {@const subUnread = sub.id ? (unreadCounts.feedCounts.get(sub.id) ?? 0) : 0}
+                  {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
+                    <FeedItem
+                      subscription={sub}
+                      unreadCount={showCounts ? subUnread : 0}
+                      isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
+                      {hasError}
+                      errorMessage={status?.errorMessage ?? ''}
+                      errorDetails={feedStatusStore.getErrorDetails(feedUrl)}
+                      onSelect={() => sub.id && selectFilter('feed', sub.id)}
+                      onContextMenu={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
+                      onTouchStart={() => {}}
+                      onTouchEnd={() => {}}
+                      onTouchMove={() => {}}
+                      onRetry={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
+                      onMoreClick={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
+                    />
+                  {/if}
+                {/each}
+              </div>
             {/if}
-          {/each}
-        {:else}
-          <div class="empty-section">No sources yet</div>
-        {/if}
-      </NavSection>
-    </nav>
-  </aside>
-{/if}
+          </div>
+        {/each}
+        {#each uncategorizedSources as sub (sub.rkey)}
+          {@const feedUrl = sub.feedUrl ?? ''}
+          {@const status = feedStatusStore.getStatus(feedUrl)}
+          {@const hasError = status?.status === 'error' || status?.status === 'circuit-open'}
+          {@const subUnread = sub.id ? (unreadCounts.feedCounts.get(sub.id) ?? 0) : 0}
+          {#if !sidebarStore.showOnlyUnread.feeds || subUnread > 0}
+            <FeedItem
+              subscription={sub}
+              unreadCount={showCounts ? subUnread : 0}
+              isActive={currentFilter().type === 'feed' && currentFilter().id === sub.id}
+              {hasError}
+              errorMessage={status?.errorMessage ?? ''}
+              errorDetails={feedStatusStore.getErrorDetails(feedUrl)}
+              onSelect={() => sub.id && selectFilter('feed', sub.id)}
+              onContextMenu={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
+              onTouchStart={() => {}}
+              onTouchEnd={() => {}}
+              onTouchMove={() => {}}
+              onRetry={() => fetchSingleFeed(sub, true, articlesStore.savedGuids)}
+              onMoreClick={(e) => sub.id && handleFeedContextMenu(e, sub.id)}
+            />
+          {/if}
+        {/each}
+      {:else}
+        <div class="empty-section">No sources yet</div>
+      {/if}
+    </NavSection>
+  </nav>
+</aside>
 
 <AddModal />
 
@@ -1036,10 +1031,12 @@
     }
   }
 
-  /* On the new design's tinted ground, the wash reads as mud: the open row is paper. */
+  /* On the new design's tinted ground the wash reads as mud: the open row is a
+     card. The source and channel rows are FeedItem's and ViewItem's own. */
+  :global(html.new-design .sidebar .nav-item.nav-item.active),
   :global(html.new-design) .nav-row.active,
   :global(html.new-design) .category-name-btn.active {
-    background-color: var(--color-bg);
+    background-color: var(--ground-card);
   }
 
   .header-actions {

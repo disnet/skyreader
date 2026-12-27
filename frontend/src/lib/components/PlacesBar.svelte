@@ -2,6 +2,7 @@
   // The new desktop design's top bar: the reader's places in a pill, and what
   // else the sidebar held at the right (add, notifications, and the account
   // menu). Channels and sources stay down the left of Feeds (Sidebar.svelte).
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon, { type IconName } from './Icon.svelte';
   import AddButton from './AddButton.svelte';
@@ -25,7 +26,7 @@
   let current = $derived(placeFor($page.url));
   const feeds = useNewInFeeds(
     () => $page.url,
-    () => true
+    () => current !== 'feeds'
   );
 
   let menuLinks = $derived<{ label: string; href: string; icon: IconName }[]>([
@@ -48,6 +49,9 @@
   let accountEl = $state<HTMLDivElement | null>(null);
   let accountBtn = $state<HTMLButtonElement | null>(null);
 
+  // The bar outlives the page, so a shortcut or Back has to put the menu away.
+  afterNavigate(() => (menuOpen = false));
+
   function onPointerDown(e: PointerEvent) {
     if (menuOpen && !accountEl?.contains(e.target as Node)) menuOpen = false;
   }
@@ -63,7 +67,8 @@
   }
 </script>
 
-<svelte:window onpointerdown={onPointerDown} />
+<!-- Captured, so Escape closes the menu before the page's own shortcuts see it. -->
+<svelte:window onpointerdown={onPointerDown} onkeydowncapture={onKeydown} />
 
 <header class="places-bar">
   <nav class="places" aria-label="Places">
@@ -97,8 +102,7 @@
   <div class="bar-end">
     <AddButton />
     <NotificationBell />
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="account" bind:this={accountEl} onkeydown={onKeydown} onfocusout={onFocusOut}>
+    <div class="account" bind:this={accountEl} onfocusout={onFocusOut}>
       <button
         class="account-btn"
         bind:this={accountBtn}
@@ -138,18 +142,22 @@
 <style>
   .places-bar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    /* The pill scrolls sideways before it reaches the buttons beside it. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     align-items: center;
-    padding: 0.75rem 0.5rem;
+    height: var(--places-bar-height);
+    padding: 0 0.5rem;
   }
 
   .places {
     grid-column: 2;
     display: flex;
     gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
     padding: 4px;
     border-radius: 999px;
-    background: var(--color-bg);
+    background: var(--ground-card);
     box-shadow: var(--shadow-ground);
   }
 
@@ -211,7 +219,7 @@
     border: none;
     border-radius: 50%;
     overflow: hidden;
-    background: var(--color-bg);
+    background: var(--ground-card);
     color: var(--color-text);
     cursor: pointer;
   }

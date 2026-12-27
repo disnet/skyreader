@@ -1,15 +1,19 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { cleanupFeedItems, seedFeedItems, seedFeedsVisit, seedSubscription } from './seed';
 
 /**
  * The new desktop design, switched on in Settings: a bar of places across the
  * top, and a rail only in Feeds, for sources and channels.
  */
-async function switchOn(page: Page) {
-  await page.evaluate(() => {
+async function switchOn(page: Page, more: Record<string, unknown> = {}) {
+  await page.evaluate((more) => {
     const prefs = JSON.parse(localStorage.getItem('skyreader-preferences') ?? '{}');
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ ...prefs, newDesign: true }));
-  });
+    localStorage.setItem(
+      'skyreader-preferences',
+      JSON.stringify({ ...prefs, newDesign: true, ...more })
+    );
+  }, more);
 }
 
 const places = (page: Page) => page.getByRole('navigation', { name: 'Places' });
@@ -24,7 +28,7 @@ test.describe('new desktop design', () => {
 
     await page.getByRole('checkbox', { name: 'Use the new desktop design' }).click();
     await expect(places(page)).toBeVisible();
-    await expect(page.locator('.sidebar')).toHaveCount(0);
+    await expect(page.locator('.sidebar')).toBeHidden();
 
     await page.reload();
     await expect(places(page)).toBeVisible();
@@ -38,7 +42,7 @@ test.describe('new desktop design', () => {
     const bar = places(page);
     const rail = page.locator('.sidebar');
     await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
-    await expect(rail).toHaveCount(0);
+    await expect(rail).toBeHidden();
 
     for (const [name, path] of [
       ['Queue', '/saved'],
@@ -48,7 +52,7 @@ test.describe('new desktop design', () => {
       await bar.getByRole('link', { name }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(bar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
-      await expect(rail).toHaveCount(0);
+      await expect(rail).toBeHidden();
     }
 
     await bar.getByRole('link', { name: 'Feeds' }).click();
@@ -78,6 +82,16 @@ test.describe('new desktop design', () => {
     await expect(menu).toHaveCount(0);
     await expect(account).toBeFocused();
 
+    // Wherever the focus went, and however the page changes under it.
+    await account.click();
+    await menu.locator('.handle').click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await account.click();
+    await page.keyboard.press('2');
+    await expect(page).toHaveURL(/\/saved$/);
+    await expect(menu).toHaveCount(0);
+
     await account.click();
     await menu.getByRole('link', { name: 'Discover' }).click();
     await expect(page).toHaveURL(/\/discover$/);
@@ -88,11 +102,37 @@ test.describe('new desktop design', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
+  for (const counts of [true, false]) {
+    test(`the dot on Feeds goes once it is visited, counts ${counts ? 'on' : 'off'}`, async ({
+      authedPage: page,
+      testUser,
+    }) => {
+      const feedUrl = `https://new-design-${testUser.did.replace(/\W/g, '-')}.test/feed.xml`;
+      await seedSubscription(testUser, { feedUrl, title: 'A blog' });
+      await seedFeedItems(feedUrl, [{ guid: `${feedUrl}/1`, title: 'Just in' }]);
+      await seedFeedsVisit(testUser, Date.now() - 2 * 3_600_000);
+      try {
+        await switchOn(page, { unreadCounts: counts });
+        await page.goto('/home');
+        const dot = places(page).getByRole('img', { name: 'New since your last visit' });
+        await expect(dot).toBeVisible();
+        await places(page).getByRole('link', { name: 'Feeds' }).click();
+        await expect(page.getByText('Just in').first()).toBeVisible();
+        await expect(dot).toHaveCount(0);
+        await places(page).getByRole('link', { name: 'Shelf' }).click();
+        await expect(page).toHaveURL(/\/shelf$/);
+        await expect(dot).toHaveCount(0);
+      } finally {
+        await cleanupFeedItems(feedUrl);
+      }
+    });
+  }
+
   test('a phone-sized window keeps the phone layout', async ({ authedPage: page }) => {
     await switchOn(page);
-    await page.setViewportSize({ width: 800, height: 900 });
     await page.goto('/home');
-    await expect(page.locator('#app-scroll')).toBeVisible();
+    await expect(places(page)).toBeVisible();
+    await page.setViewportSize({ width: 800, height: 900 });
     await expect(places(page)).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.classList.contains('new-design'))
