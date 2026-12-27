@@ -115,6 +115,7 @@ describe('classifyRoute', () => {
     expect(classifyRoute('/api/saved/by-guid/https%3A%2F%2Fexample.com')).toBe(
       '/api/saved/by-guid/:id'
     );
+    expect(classifyRoute('/api/sites/3lkabcdef1234/posts')).toBe('/api/sites/:id/posts');
     expect(classifyRoute('/api/subscriptions/3lkabcdef1234/activate')).toBe(
       '/api/subscriptions/:id/activate'
     );

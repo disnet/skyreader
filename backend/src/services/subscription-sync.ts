@@ -444,7 +444,7 @@ export interface DuplicateFeedMerge {
   dropRkeys: string[];
 }
 
-/** Groups merged per sync call; each costs two D1 queries and up to a couple of PDS writes. */
+/** Groups merged per sync call; each costs three D1 queries and up to a couple of PDS writes. */
 export const MAX_DUPLICATE_MERGES = 25;
 
 function createdAtMs(value?: string): number {
@@ -1087,6 +1087,18 @@ export async function syncSubscriptions(
             m.targetRkey ? 1 : 0,
             session.did,
             m.keepRow
+          ),
+          // How it stands on the phone app's page goes by the rkey (services/sites.ts).
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO site_layouts (user_did, rkey, room, rules, updated_at)
+             SELECT user_did, ?2, room, rules, updated_at FROM site_layouts
+              WHERE user_did = ?1 AND rkey IN (SELECT value FROM json_each(?3))
+              ORDER BY rkey = ?4 DESC LIMIT 1`
+          ).bind(
+            session.did,
+            extractRkey(keepUri),
+            JSON.stringify([m.keepRow, ...m.dropRows].map(extractRkey)),
+            extractRkey(m.keepRow)
           ),
         ];
       });

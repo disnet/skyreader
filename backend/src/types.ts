@@ -85,6 +85,9 @@ export interface FeedItem {
   // boundary), kept in the row so the feed's collapsed card can preview the
   // article itself. Set only alongside `contentTruncated`; never the full body.
   contentLead?: string;
+  // How many words a dropped body had, unless it was very long. Kept for the
+  // rules that hide a site's short posts (services/sites.ts).
+  words?: number;
 }
 
 export interface ParsedFeed {

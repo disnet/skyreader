@@ -1496,6 +1496,11 @@ describe('Subscription Sync: one feed held at http and https', () => {
       customTitle: 'My name',
     });
     await row('httpsrkeyaaaa', 'https://example.com/feed.xml', { createdAt: 1_790_000_000 });
+    await env.DB.prepare(
+      `INSERT INTO site_layouts (user_did, rkey, room) VALUES (?, 'httprkeyaaaaa', 0)`
+    )
+      .bind(TEST_DID)
+      .run();
     pdsHolds([
       {
         rkey: 'httprkeyaaaaa',
@@ -1544,6 +1549,13 @@ describe('Subscription Sync: one feed held at http and https', () => {
       customTitle: 'My name',
       source: 'opml',
     });
+    // It stands on the phone app's page as it did.
+    const layout = await env.DB.prepare(
+      `SELECT room FROM site_layouts WHERE user_did = ? AND rkey = 'httpsrkeyaaaa'`
+    )
+      .bind(TEST_DID)
+      .first();
+    expect(layout).toEqual({ room: 0 });
   });
 
   it("doesn't pull a second copy of a feed held here under the other scheme", async () => {

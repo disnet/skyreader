@@ -84,6 +84,7 @@ export const READER_TABLES: readonly (readonly [table: string, column: string])[
   ['bsky_source_sync', 'user_did'],
   ['newsletter_blocked_senders', 'user_did'],
   ['newsletter_inboxes', 'user_did'],
+  ['site_layouts', 'user_did'],
   ['subscriptions_cache', 'user_did'],
   ['notification_seen', 'user_did'],
   ['notification_state', 'user_did'],

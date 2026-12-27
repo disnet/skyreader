@@ -233,6 +233,7 @@ import { sweepStagedOriginals } from './services/linked-originals';
 import { restartStaleAccountDeletions } from './services/account-deletion';
 import { restartStaleBackingCopies } from './services/backing/copy-queue';
 import { handleLibraryActions, handleLibrarySync } from './routes/library';
+import { handleSites } from './routes/sites';
 import { maybePullSaves, restartStaleSpacesBackfills } from './services/spaces/backfill';
 import {
   changesHighlights,
@@ -886,6 +887,12 @@ async function route(
     case url.pathname === '/api/highlights' && request.method === 'POST':
       if (!session) return unauthorizedResponse(headers);
       response = await handleHighlightChanges(request, env);
+      break;
+
+    // What the reader follows, by site, for the phone app (services/sites.ts)
+    case url.pathname === '/api/sites' || url.pathname.startsWith('/api/sites/'):
+      if (!session) return unauthorizedResponse(headers);
+      response = await handleSites(request, env, session);
       break;
 
     // The whole library and what changed in it, for apps that keep a copy
