@@ -1331,6 +1331,30 @@ tries.
 | `job_retry`  | warn  | A job threw and will run again. `backing.removeMembers` retries while the reader has no usable session; the unsave tombstones keep those saves out of the list meanwhile.                                                                                                              |
 | `job_failed` | error | A job failed its last try and was dropped (also a Sentry exception, `source: queue`). For `saved.cleanup` that's orphaned R2 storage. For `backing.removeMembers` it's records left in the foreign collection, which come back into the reader's Library once their tombstones expire. |
 
+**Account deletions** (`account.delete`, `services/account-deletion.ts`). A reader deletes
+their account in Settings; that ends their Polar plan, signs them out everywhere and writes a
+row to `account_deletions`, and the job deletes the rest in hops, removing the row last. While
+the row is there they can't sign in (`account_deleting`). A deletion with no progress for 30
+minutes is queued again by the cron. Feeds that looked private (`feeds.forget`) are deleted again
+every 12 hours for two days, since the feed proxy crawls a feed for a day after its last reader leaves.
+
+Sentry's "Polar payment for an account that no longer exists" means someone paid through a
+checkout left open across a deletion: end the subscription in Polar and refund it.
+
+| Event                                            | Level | Meaning                                                                                                                                                                                           |
+| ------------------------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account_deletion_requested` / `account_deleted` | info  | Asked for, and finished. Usually minutes apart.                                                                                                                                                   |
+| `account_deletion_restarted`                     | warn  | The cron queued a quiet one again. Repeating means a step keeps failing: look for `job_failed` with `type: account.delete`.                                                                       |
+| `account_deletion_billing_failed`                | error | Polar couldn't end the plan (also a Sentry exception). A reader Polar knows was refused and still has their account. A 403 in the message means `POLAR_ACCESS_TOKEN` lacks `subscriptions:write`. |
+
+To delete one by hand (someone who writes in and can't sign in): end their plan in Polar, then
+sign them out and insert the row, and the cron picks it up within 15 minutes:
+
+```sql
+DELETE FROM sessions WHERE did = 'did:plc:…';
+INSERT INTO account_deletions (did, requested_at, touched_at) VALUES ('did:plc:…', 0, 0);
+```
+
 ---
 
 ## 5. Post-deploy smoke checks

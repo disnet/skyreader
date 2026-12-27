@@ -157,6 +157,14 @@ export class FollowLinksPoller extends DurableObject<Env> {
     }
   }
 
+  /** The reader deleted their account: keep nothing. */
+  async forget(): Promise<void> {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    // Empty tables, in case this same instance is asked again (they signed back up).
+    this.store.migrate();
+  }
+
   // --- the reader's surfaces ---------------------------------------------------
 
   async links(did: string, window: FollowLinksWindow, now: number): Promise<FollowLink[]> {

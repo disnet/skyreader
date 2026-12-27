@@ -1000,6 +1000,15 @@ class ApiClient {
     await this.fetch('/api/auth/logout', { method: 'POST' });
   }
 
+  // Deletes the reader's Skyreader account and signs them out everywhere. An ApiError
+  // reading `billing_failed` means a paid plan couldn't be ended, so nothing was deleted.
+  async deleteAccount(): Promise<void> {
+    await this.fetch('/api/account/delete', {
+      method: 'POST',
+      body: JSON.stringify({ confirm: 'DELETE' }),
+    });
+  }
+
   async getMe(): Promise<User> {
     return this.fetch('/api/auth/me');
   }

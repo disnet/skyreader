@@ -100,7 +100,7 @@ export async function seedTestUser(): Promise<TestUser> {
     // new account's default turns them off itself. The private-backups dialog
     // answered, since these sessions hold no space scopes and it would cover the
     // app (spaces-intro.spec.ts asks for it with seedSpacesIntroUnanswered).
-    `INSERT OR REPLACE INTO users (did, handle, pds_url, created_at, updated_at, unread_counts, spaces_intro_dismissed) VALUES ('${did}', '${handle}', 'https://bsky.social', ${now}, ${now}, 1, 1)`,
+    `INSERT OR REPLACE INTO users (did, handle, pds_url, created_at, updated_at, registered_at, unread_counts, spaces_intro_dismissed) VALUES ('${did}', '${handle}', 'https://bsky.social', ${now}, ${now}, ${now}, 1, 1)`,
     // Insert session — columns: session_id, did, handle, pds_url, access_token,
     // refresh_token, dpop_private_key, expires_at, created_at
     `INSERT INTO sessions (session_id, did, handle, pds_url, access_token, refresh_token, dpop_private_key, expires_at, created_at) VALUES ('${sessionId}', '${did}', '${handle}', 'https://bsky.social', 'test-access-token', 'test-refresh-token', '{}', ${futureExpiryMs}, ${now})`,
