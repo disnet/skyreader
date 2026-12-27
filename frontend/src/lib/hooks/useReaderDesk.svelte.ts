@@ -29,8 +29,14 @@ const SWAP_MS = 10_000;
 /** What was on screen when a piece was left, for its card to look like its page. */
 export interface Leaf {
   text: string[];
-  /** Where the first of it starts, px from the page's top; unset under the title. */
-  top?: number;
+  /** Where the first of it starts, px from the page's top. */
+  top: number;
+  /** Where the title starts, while it's on the page. */
+  title?: number;
+  /** Which paragraph the first of it is. */
+  first: number;
+  /** The reader's saved place then, to tell whether it has moved since. */
+  place: number;
 }
 
 export interface ReaderDeskOptions {
@@ -137,7 +143,10 @@ export function useReaderDesk(options: ReaderDeskOptions) {
 
   async function uncover(entry: DeskEntry) {
     const until = performance.now() + COVER_MS;
-    while (!options.ready() && performance.now() < until) {
+    await frame();
+    // A card on its way up to read gets there first: the page is only full size.
+    const growing = () => stage.posed && stage.level === 0;
+    while ((!options.ready() || growing()) && performance.now() < until) {
       if (closed || over !== entry) return;
       await frame();
     }
@@ -275,9 +284,10 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   // Another piece is open, however it came to be: the picker was the last one's,
   // and what a card remembers of this one is about to be out of date.
   $effect(() => {
-    const { key } = options.current();
+    const open = options.current();
+    const { key } = open;
     untrack(() => {
-      if (moving) return;
+      if (moving || (over && samePiece(open, over))) return;
       picking = false;
       leaves.delete(key);
     });

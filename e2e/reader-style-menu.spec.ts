@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { liftPage } from './phone-reader';
 import { seedSavedArticle } from './seed';
 
 // The reader's Style button opens a menu under it (like Share and Save): fonts as
@@ -96,6 +97,7 @@ test.describe('Reader Style menu', () => {
     await page.goto('/?saved=true');
     await page.getByText(TITLE).first().click({ timeout: 15_000 });
 
+    await liftPage(page);
     await page.getByRole('button', { name: /Actions for this piece/ }).click();
     await page.getByRole('button', { name: 'Appearance' }).click();
     const fonts = page.getByRole('radiogroup', { name: 'Font' });
