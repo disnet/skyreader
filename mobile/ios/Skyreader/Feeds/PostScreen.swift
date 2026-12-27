@@ -143,23 +143,14 @@ struct PostScreen: View {
         ProgressView()
       }
     }
-    .overlay(alignment: .bottom) {
-      ProgressLine(reader: reader, hem: 0)
-        .frame(height: 3).clipShape(.rect(cornerRadius: 1.5))
-        .padding(.horizontal, layout.origin.x + 20)
-        .padding(.bottom, layout.bottom - 6)
-        .opacity(isLifted ? 0 : 1)
-        .allowsHitTesting(false)
-    }
+    // It lifts as a save's does.
     .overlay {
-      // Drawn over the page, which mustn't change while it's scrolled.
-      Ring(card: layout.lifted(by: 1), cornerRadius: layout.cornerRadius)
-        .fill(
-          Color(.ground).shadow(.inner(color: .black.opacity(0.22), radius: 12, y: 4)),
-          style: FillStyle(eoFill: true)
-        )
-        .opacity(isLifted ? 1 : 0)
-        .allowsHitTesting(false).accessibilityHidden(true)
+      Stepped(back: 0, lift: isLifted ? 1 : 0, along: 0) { _, lift, _ in
+        ZStack {
+          LiftedProgress(reader: reader, layout: layout, lift: lift)
+          if lift > 0 { LiftRing(layout: layout, lift: lift) }
+        }
+      }
     }
     .background(Color(.page))
   }

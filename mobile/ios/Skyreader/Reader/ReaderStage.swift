@@ -197,7 +197,7 @@ struct ReaderStage<Page: View>: View {
             if let save {
               PieceFace(save: save, picture: picture(of: save), layout: layout)
                 .overlay {
-                  if lift > 0 { ring(lift) }
+                  if lift > 0 { LiftRing(layout: layout, lift: lift) }
                 }
                 .clipShape(
                   .rect(
@@ -236,15 +236,6 @@ struct ReaderStage<Page: View>: View {
     return picture.image
   }
 
-  private func ring(_ lift: Double) -> some View {
-    Ring(card: layout.lifted(by: lift), cornerRadius: layout.cornerRadius * min(1, lift))
-      .fill(
-        Color(.ground).shadow(.inner(color: .black.opacity(0.22 * lift), radius: 12, y: 4)),
-        style: FillStyle(eoFill: true)
-      )
-      .allowsHitTesting(false).accessibilityHidden(true)
-  }
-
   private func card(
     _ backdrop: Backdrop, back: Double, lift: Double, along: Double
   ) -> some View {
@@ -271,8 +262,10 @@ struct ReaderStage<Page: View>: View {
             .opacity(isWaiting ? 1 : 0).animation(.easeOut(duration: 0.2), value: isWaiting)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
-        progress(back: back, lift: lift)
-        if lift > 0 { ring(lift) }
+        LiftedProgress(reader: reader, layout: layout, lift: lift)
+          .opacity(1 - 2 * back)
+          .accessibilityHidden(step.isOut)
+        if lift > 0 { LiftRing(layout: layout, lift: lift) }
         if step.isOut || back > 0 {
           HighlightTicks(reader: reader).opacity(min(1, back))
         }
@@ -288,23 +281,6 @@ struct ReaderStage<Page: View>: View {
       .offset(backdrop.offset(back: min(1, back), corner: away))
       .offset(
         x: -along * backdrop.besideOffset(back: min(1, back)).width * (1 - away), y: -step.raised)
-  }
-
-  /// Under the text while it's read, and along the card's edge once it's lifted.
-  private func progress(back: Double, lift: Double) -> some View {
-    let card = layout.lifted(by: 1)
-    func between(_ flat: Double, _ lifted: Double) -> Double { flat + (lifted - flat) * lift }
-    return VStack {
-      Spacer()
-      ProgressLine(reader: reader, hem: 0.8 * layout.cornerRadius * lift)
-        .frame(height: between(3, 4))
-        .clipShape(.rect(cornerRadius: between(1.5, 0)))
-    }
-    .padding(.horizontal, between(layout.origin.x + 20, card.leading))
-    .padding(.bottom, between(layout.bottom - 6, card.bottom))
-    .opacity(1 - 2 * back)
-    .allowsHitTesting(false)
-    .accessibilityHidden(step.isOut)
   }
 
   // MARK: Lifted
@@ -584,6 +560,44 @@ struct Ring: Shape {
         height: rect.height - card.top - card.bottom),
       cornerSize: CGSize(width: cornerRadius, height: cornerRadius), style: .continuous)
     return path
+  }
+}
+
+/// Makes a page look like a card that's lifted a little. Drawn over it: anything done to the page
+/// itself while a finger scrolls it can end the scroll.
+struct LiftRing: View {
+  let layout: PageLayout
+  /// From 0, lying flat, to 1.
+  let lift: Double
+
+  var body: some View {
+    Ring(card: layout.lifted(by: lift), cornerRadius: layout.cornerRadius * min(1, lift))
+      .fill(
+        Color(.ground).shadow(.inner(color: .black.opacity(0.22 * lift), radius: 12, y: 4)),
+        style: FillStyle(eoFill: true)
+      )
+      .allowsHitTesting(false).accessibilityHidden(true)
+  }
+}
+
+/// How far through: under the text while it's read, and along the card's edge once it's lifted.
+struct LiftedProgress: View {
+  let reader: ReaderController
+  let layout: PageLayout
+  let lift: Double
+
+  var body: some View {
+    let card = layout.lifted(by: 1)
+    func between(_ flat: Double, _ lifted: Double) -> Double { flat + (lifted - flat) * lift }
+    return VStack {
+      Spacer()
+      ProgressLine(reader: reader, hem: 0.8 * layout.cornerRadius * lift)
+        .frame(height: between(3, 4))
+        .clipShape(.rect(cornerRadius: between(1.5, 0)))
+    }
+    .padding(.horizontal, between(layout.origin.x + 20, card.leading))
+    .padding(.bottom, between(layout.bottom - 6, card.bottom))
+    .allowsHitTesting(false)
   }
 }
 
