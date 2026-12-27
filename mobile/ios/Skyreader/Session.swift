@@ -41,8 +41,12 @@ final class Session {
   private(set) var hasDeletedAccount = false
   /// While it's being asked for, only the answer says what became of the session.
   @ObservationIgnored private var isDeletingAccount = false
-  /// It was asked for, and the answer never came.
-  @ObservationIgnored private var mayBeDeleted = false
+  /// It was asked for, and no answer has said what came of it. Kept, since the app may be ended
+  /// before one does.
+  private var mayBeDeleted: Bool {
+    get { UserDefaults.standard.bool(forKey: "mayBeDeleted") }
+    set { UserDefaults.standard.set(newValue, forKey: "mayBeDeleted") }
+  }
 
   init() {
     #if DEBUG
@@ -177,20 +181,44 @@ final class Session {
 
   // MARK: Deleting the account
 
-  /// Throws, with everything still on the phone, unless the account was deleted.
+  /// Throws, with everything still on the phone, unless the account was deleted. If it can't tell,
+  /// `settleDeletion` finds out.
   func deleteAccount() async throws {
     guard case .signedIn(let reader) = state else { return }
+    let time = BackgroundTime()
     isDeletingAccount = true
-    defer { isDeletingAccount = false }
+    defer {
+      isDeletingAccount = false
+      time.end()
+    }
+    let wasAsked = mayBeDeleted
+    mayBeDeleted = true
     do {
       try await reader.client.deleteAccount()
-    } catch SkyreaderError.signedOut where mayBeDeleted {
+    } catch SkyreaderError.signedOut where wasAsked {
       // It was the last time: that's what ended the session.
-    } catch let error as URLError where [.timedOut, .networkConnectionLost].contains(error.code) {
-      mayBeDeleted = true
+    } catch {
+      switch error {
+      case SkyreaderError.signedOut, SkyreaderError.http(_, SkyreaderClient.billingFailed),
+        URLError.notConnectedToInternet:
+        mayBeDeleted = false
+      default: break
+      }
       throw error
     }
     forgetAccount()
+  }
+
+  /// After asking without an answer: a session that still works means the account is still there,
+  /// and one that's over that it's gone.
+  func settleDeletion() async {
+    guard mayBeDeleted, !isDeletingAccount, case .signedIn(let reader) = state else { return }
+    do {
+      _ = try await reader.client.account()
+      if !isDeletingAccount { mayBeDeleted = false }
+    } catch SkyreaderError.signedOut {
+      if isCurrent(reader.id) { forgetAccount() }
+    } catch {}
   }
 
   /// What signing out clears, and what it leaves for the reader's return.

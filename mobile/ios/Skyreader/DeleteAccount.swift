@@ -29,7 +29,7 @@ struct DeleteAccount: View {
         }
         Section {
           Text(
-            "What’s in your Atmosphere account stays there: anything you made public, and your private space."
+            "What’s in your Atmosphere account stays there: anything you made public, and your private space. To take down your linkblog’s posts too, delete it on skyreader.app first."
           )
           Link(
             "What’s kept where",
@@ -87,7 +87,7 @@ struct DeleteAccount: View {
     case SkyreaderError.http(_, SkyreaderClient.planEnded):
       "Your Supporter plan has ended, but your account couldn’t be deleted yet. Try again in a few minutes."
     case SkyreaderError.signedOut:
-      "You’ve been signed out, so your account wasn’t deleted. Sign in again to delete it."
+      "You’ve been signed out. Sign in again to delete your account."
     case let error as URLError where [.timedOut, .networkConnectionLost].contains(error.code):
       "Skyreader didn’t answer, so your account may not be deleted yet. Try again."
     default: "Your account couldn’t be deleted. Check your connection and try again."

@@ -68,8 +68,8 @@ The article is a web page inside the app; everything around it is native.
 - A session that ends by itself leaves the library on the phone, with what wasn't sent. Signing out
   removes it, and so does signing in as someone else.
 - Deleting the account (`DeleteAccount`, from the account menu) clears the phone only once the server
-  has said yes. If its answer was lost, the session being over the next time is that answer
-  (`Session.mayBeDeleted`).
+  has said yes. If its answer was lost, whether the session still works is that answer
+  (`Session.settleDeletion`).
 - The texts of what's still to read, and of the Shelf, are fetched after a sync and again when a
   save's `updatedAt` is new. The archive's come when opened, and stay.
 - Their pictures follow, over Wi-Fi only and up to a gigabyte, as files beside the database. The

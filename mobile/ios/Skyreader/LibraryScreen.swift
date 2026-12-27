@@ -106,7 +106,12 @@ struct LibraryScreen: View {
         Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
       }
       // If the session turned out to be over, this finds out, and shows the sign-in page.
-      .sheet(isPresented: $prompts.isDeletingAccount, onDismiss: { Task { await model.sync() } }) {
+      .sheet(isPresented: $prompts.isDeletingAccount) {
+        Task {
+          await session.settleDeletion()
+          await model.sync()
+        }
+      } content: {
         DeleteAccount()
       }
   }
