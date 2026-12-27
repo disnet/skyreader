@@ -71,6 +71,14 @@ final class FeedsUITests: XCTestCase {
     app.buttons["Save to Queue"].tap()
     XCTAssertTrue(app.staticTexts["In your Queue"].waitForExistence(timeout: 5))
     snapshot("feeds-saved")
+
+    // One down to a line can be given more from there.
+    let more = app.buttons["More for The long way"]
+    for _ in 0..<4 where !(more.exists && more.isHittable) { app.swipeUp() }
+    more.tap()
+    XCTAssertTrue(app.buttons["All its posts"].waitForExistence(timeout: 5))
+    app.buttons["Some"].tap()
+    XCTAssertTrue(post("Waiting for the ferry").waitForExistence(timeout: 5))
   }
 
   func testPostsThatAreAlikeCanBeHiddenAndAreStillOnTheSitesPage() {

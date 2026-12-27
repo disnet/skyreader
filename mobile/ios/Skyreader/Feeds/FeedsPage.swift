@@ -273,17 +273,10 @@ private struct SiteCard: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("site")
-        Menu {
-          SiteMenu(site: site)
-        } label: {
-          Image(systemName: "ellipsis").foregroundStyle(Color(.secondaryLabel))
-            .frame(width: 44, height: 40).contentShape(.rect)
-        }
-        .accessibilityLabel("More for \(site.title)")
+        SiteMenuButton(site: site)
       }
       .frame(minHeight: 40)
       .modifier(CardRow(row: "\(site.rkey) name", site: site.rkey, places: places))
-      .padding(.trailing, -10)
     }
     ForEach(posts) { post in
       PostRow(

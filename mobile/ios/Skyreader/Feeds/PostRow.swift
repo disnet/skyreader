@@ -103,6 +103,22 @@ struct SiteMenu: View {
   }
 }
 
+/// That menu's button, at the end of a row, its dots as far in as the row's words.
+struct SiteMenuButton: View {
+  let site: Site
+
+  var body: some View {
+    Menu {
+      SiteMenu(site: site)
+    } label: {
+      Image(systemName: "ellipsis").foregroundStyle(Color(.secondaryLabel))
+        .frame(width: 44, height: 40).contentShape(.rect)
+    }
+    .accessibilityLabel("More for \(site.title)")
+    .padding(.trailing, -10)
+  }
+}
+
 struct PostRow: View {
   enum Look {
     /// Of a site with one line on the page.
@@ -128,17 +144,23 @@ struct PostRow: View {
 
   var body: some View {
     let isInQueue = feeds.isInQueue(post)
-    Button {
-      guard !isPinched else { return }
-      let opened = OpenedPost(post: post, site: site, feeds: feeds)
-      home.open(opened)
-      feeds.open(post, in: site)
-    } label: {
-      label(isInQueue)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
+    HStack(spacing: 0) {
+      Button {
+        guard !isPinched else { return }
+        let opened = OpenedPost(post: post, site: site, feeds: feeds)
+        home.open(opened)
+        feeds.open(post, in: site)
+      } label: {
+        label(isInQueue)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(feeds.isNew(post) ? "New" : post.read ? "Opened" : "")
+      .accessibilityIdentifier("post")
+      // The row is all there is of its site.
+      if look == .line { SiteMenuButton(site: site) }
     }
-    .buttonStyle(.plain)
     .spot(.post(site.rkey, post.id), in: home)
     .swipeActions(edge: .leading, allowsFullSwipe: true) { queueButton(isInQueue) }
     .swipeActions(edge: .trailing, allowsFullSwipe: true) { hideButton }
@@ -150,8 +172,6 @@ struct PostRow: View {
     } preview: {
       Peek(post: post, site: site)
     }
-    .accessibilityValue(feeds.isNew(post) ? "New" : post.read ? "Opened" : "")
-    .accessibilityIdentifier("post")
   }
 
   private func label(_ isInQueue: Bool) -> some View {
