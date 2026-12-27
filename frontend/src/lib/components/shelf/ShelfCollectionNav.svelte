@@ -8,6 +8,7 @@
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
+  import ContextMenu from '$lib/components/sidebar/ContextMenu.svelte';
   import ShelfPiles from './ShelfPiles.svelte';
   import { useListDrag } from '$lib/hooks/useListDrag.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
@@ -144,6 +145,7 @@
 
   function close() {
     open = false;
+    moveMenu = null;
     query = '';
     creating = false;
     newName = '';
@@ -210,6 +212,21 @@
     wrap?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"] .item-main`)?.focus();
   }
 
+  // A finger scrolls the list, so holding a row offers the same as a menu.
+  let moveMenu = $state<{ x: number; y: number; collection: ShelfCollection } | null>(null);
+  let moveGroup = $derived(moveMenu?.collection.pinned ? pinned : unpinned);
+  let hold: ReturnType<typeof setTimeout> | undefined;
+
+  function holdStart(e: TouchEvent, collection: ShelfCollection) {
+    moveMenu = null;
+    const { clientX: x, clientY: y } = e.touches[0];
+    hold = setTimeout(() => (moveMenu = { x, y, collection }), 500);
+  }
+
+  function holdEnd() {
+    clearTimeout(hold);
+  }
+
   // The popover closes on a click outside it or Escape; the sheet handles its own.
   $effect(() => {
     if (!open || mobileStore.isMobile) return;
@@ -253,6 +270,16 @@
         e.preventDefault();
         void step(group, c.id, delta);
       }}
+      ontouchstart={(e) => drag && holdStart(e, c)}
+      ontouchmove={holdEnd}
+      ontouchcancel={holdEnd}
+      ontouchend={(e) => {
+        holdEnd();
+        // The hold opened the menu; don't let the lift open the collection too.
+        if (moveMenu) e.preventDefault();
+      }}
+      title={drag ? 'Drag to reorder' : undefined}
+      aria-keyshortcuts={drag ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
     >
       <span class="item-icon"><Icon name={active ? 'check' : 'folder'} size={15} /></span>
       <span class="item-text">
@@ -403,7 +430,6 @@
 <nav class="collections" class:with-piles={piles} aria-label="Collections">
   {#if piles}
     <h2 class="piles-title">Collections</h2>
-    <ShelfPiles {onSelect} />
   {:else}
     <div
       class="row"
@@ -467,9 +493,23 @@
           {@render list()}
           {@render actions()}
         </div>
+        {#if moveMenu}
+          {@const { collection, x, y } = moveMenu}
+          {@const at = moveGroup.findIndex((c) => c.id === collection.id)}
+          <ContextMenu
+            {x}
+            {y}
+            onMoveUp={at > 0 ? () => step(moveGroup, collection.id, -1) : undefined}
+            onMoveDown={at < moveGroup.length - 1
+              ? () => step(moveGroup, collection.id, 1)
+              : undefined}
+            onClose={() => (moveMenu = null)}
+          />
+        {/if}
       {/if}
     </div>
   {/if}
+  {#if piles}<ShelfPiles {onSelect} />{/if}
 </nav>
 
 {#if mobileStore.isMobile}
@@ -499,7 +539,6 @@
   }
 
   .with-piles > :global(.piles) {
-    order: 1;
     flex: 0 0 100%;
   }
 
@@ -687,6 +726,12 @@
 
   .item:hover {
     background: var(--color-bg-secondary);
+  }
+
+  /* A hold is the reorder menu's, not the browser's. */
+  :global(html.new-design) .item-main {
+    -webkit-touch-callout: none;
+    user-select: none;
   }
 
   .item.eases {

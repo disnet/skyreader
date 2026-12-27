@@ -1,16 +1,20 @@
 <script lang="ts">
   // The Shelf's collections in the new desktop design: each a pile of its covers,
-  // in the reader's own order.
+  // in the reader's own order, the pinned ones first.
   import LaneTrack from '$lib/components/feed/LaneTrack.svelte';
   import { savedCoverUrl } from '$lib/services/api';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import type { SavedItem, ShelfCollection } from '$lib/types';
   import { decodeEntities } from '$lib/utils/entities';
+  import { pinnedFirst } from '$lib/utils/shelf';
 
   let { onSelect }: { onSelect: (id: string) => void } = $props();
 
   let saves = $derived(new Map(savesStore.articles.map((save) => [save.rkey, save])));
+
+  // As the list they're reordered in has them.
+  let collections = $derived(pinnedFirst(shelfStore.collections));
 
   /** Up to three to show, the top one last. One with a picture goes on top. */
   function pile(collection: ShelfCollection): SavedItem[] {
@@ -26,10 +30,10 @@
 <div class="piles">
   <LaneTrack
     label="Collections"
-    signature={shelfStore.collections.map((c) => c.id).join('|')}
+    signature={collections.map((c) => c.id).join('|')}
     resetOnChange={false}
   >
-    {#each shelfStore.collections as collection (collection.id)}
+    {#each collections as collection (collection.id)}
       {@const covers = pile(collection)}
       <button class="pile" onclick={() => onSelect(collection.id)}>
         <span class="stack" aria-hidden="true">
@@ -79,13 +83,13 @@
   .stack {
     display: block;
     position: relative;
-    height: 10rem;
+    height: 10.5rem;
     margin-bottom: 0.625rem;
   }
 
   .cover {
     position: absolute;
-    inset: 1rem 1.25rem 0 0;
+    inset: 1.5rem 1.25rem 0 0;
     overflow: hidden;
     border-radius: 12px;
     background: var(--color-bg);

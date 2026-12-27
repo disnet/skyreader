@@ -396,7 +396,7 @@
         // Best effort — fall back to the plain "matches article text" caption.
       }
       if (cancelled) return;
-      searchSnippet = body ? makeSnippet(htmlToText(body), terms) : null;
+      searchSnippet = body ? makeSnippet(htmlToText(body), terms, tile ? 20 : undefined) : null;
     })();
     return () => {
       cancelled = true;
@@ -816,7 +816,9 @@
           <div class="bookmark-meta">
             {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
             {#if source}<span class="meta-source">{source}</span>{/if}
-            {#if author && author !== source}<span class="meta-author">{author}</span>{/if}
+            {#if author && author !== source && !(tile && source)}<span class="meta-author"
+                >{author}</span
+              >{/if}
             {#if progress !== null}
               <span class="meta-progress">
                 <span class="spine" aria-hidden="true">
@@ -833,7 +835,7 @@
               </span>
             {/if}
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
-            {#if savedFrom && !selecting}
+            {#if savedFrom && !selecting && !tile}
               <a
                 class="meta-from"
                 href={savedFrom.href}
@@ -1187,10 +1189,19 @@
     display: none;
   }
 
+  /* A line of its own, so a long one doesn't push the rest off the card. */
+  .tile .meta-source {
+    flex: 0 0 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Where the menu was. */
   .tile .row-icon.choosing {
     position: absolute;
     top: 0.75rem;
-    left: 0.75rem;
+    right: 0.75rem;
     display: inline-flex;
   }
 
@@ -1206,7 +1217,7 @@
   }
 
   @media (prefers-color-scheme: dark) {
-    .bookmark-card:not(.tile):hover {
+    .bookmark-card:not(:where(.tile)):hover {
       background-color: var(--color-bg-hover, rgba(255, 255, 255, 0.05));
     }
 

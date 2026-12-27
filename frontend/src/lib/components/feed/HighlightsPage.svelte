@@ -821,7 +821,7 @@
           {/if}
         {/if}
 
-        <div class="highlight-list" use:packCards={16}>
+        <div class="highlight-list packed" use:packCards={22}>
           {#each groups as { source, rows: sourceRows } (source.itemKey)}
             {@const count = countBySource.get(source.itemKey)}
             {@const pinnedCount = pinnedBySource.get(source.itemKey)}
@@ -1384,14 +1384,6 @@
     max-width: 1440px;
   }
 
-  :global(html.new-design) .highlight-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-    grid-auto-rows: 4px;
-    align-items: start;
-    gap: 0 1rem;
-  }
-
   :global(html.new-design) .source-card,
   :global(html.new-design) .pinned-card {
     border-color: transparent;
@@ -1401,7 +1393,7 @@
 
   :global(html.new-design) .source-header {
     border-bottom-color: transparent;
-    border-radius: 14px 14px 0 0;
+    border-radius: 14px;
     background: var(--color-bg);
   }
 

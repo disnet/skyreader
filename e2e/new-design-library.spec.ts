@@ -98,8 +98,33 @@ test('collections are piles, in an order the reader sets', async ({
 
   await page.reload();
   await expect(names).toHaveText(['Birds', 'Maps', 'Rivers']);
-  await page.locator('.pile').first().click();
+
+  // A pinned one leads, as it does in the list.
+  await page.getByRole('button', { name: 'All 3' }).click();
+  await row('Rivers').hover();
+  await row('Rivers').getByRole('button', { name: 'Pin Rivers' }).click();
+  await expect(names).toHaveText(['Rivers', 'Birds', 'Maps']);
+  await page.keyboard.press('Escape');
+  await page.locator('.pile').nth(1).click();
   await expect(page.getByRole('heading', { name: 'Birds' })).toBeVisible();
+});
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
+
+  test('holding a collection offers to move it', async ({ authedPage: page, testUser }) => {
+    for (const [i, name] of ['Birds', 'Rivers'].entries()) {
+      await seedShelfCollection(testUser, { id: `3kshelfhold0${i}`, name, position: i });
+    }
+    await page.goto('/shelf');
+    await page.getByRole('button', { name: 'All 2' }).click();
+    const rivers = page.getByRole('listitem').filter({ hasText: 'Rivers' }).locator('.item-main');
+    const box = (await rivers.boundingBox())!;
+    const touches = [{ identifier: 0, clientX: box.x + 60, clientY: box.y + 10 }];
+    await rivers.dispatchEvent('touchstart', { touches, changedTouches: touches });
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(page.locator('.pile .name')).toHaveText(['Rivers', 'Birds']);
+  });
 });
 
 test('highlights lie in columns that hold when one opens', async ({
