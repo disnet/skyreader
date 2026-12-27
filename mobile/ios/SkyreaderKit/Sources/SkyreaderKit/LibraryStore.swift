@@ -68,6 +68,8 @@ public final class LibraryStore: @unchecked Sendable {
         n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, json BLOB NOT NULL,
         sent INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS texts (rkey TEXT PRIMARY KEY, version TEXT NOT NULL, html BLOB);
+      -- Each text's words, for search (`SearchText`). `folded` comes first: it's read without the rest.
+      CREATE TABLE IF NOT EXISTS words (rkey TEXT PRIMARY KEY, folded TEXT NOT NULL, plain TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS places (rkey TEXT PRIMARY KEY, json BLOB NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS pictures (
         id INTEGER PRIMARY KEY AUTOINCREMENT, rkey TEXT NOT NULL, address TEXT NOT NULL,
@@ -237,9 +239,82 @@ public final class LibraryStore: @unchecked Sendable {
 
   func keep(_ html: String?, version: String, of rkey: String) throws {
     try lock.withLock {
+      try transaction {
+        try run(
+          "INSERT OR REPLACE INTO texts (rkey, version, html) VALUES (?, ?, ?)",
+          .text(rkey), .text(version), html.map { .blob(Data($0.utf8)) } ?? .null)
+        try run("DELETE FROM words WHERE rkey = ?", .text(rkey))
+      }
+    }
+  }
+
+  // MARK: Search
+
+  /// Texts whose words aren't here yet.
+  func unpreparedTexts() throws -> [String] {
+    try lock.withLock {
+      var rkeys: [String] = []
+      try query(
+        "SELECT rkey FROM texts WHERE html IS NOT NULL AND rkey NOT IN (SELECT rkey FROM words)"
+      ) { rkeys.append(text($0, 0)) }
+      return rkeys
+    }
+  }
+
+  func prepareText(of rkey: String) throws {
+    var kept: (version: String, html: Data)?
+    try lock.withLock {
+      try query("SELECT version, html FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
+        kept = data(row, 1).map { (text(row, 0), $0) }
+      }
+    }
+    // Without holding up anything else: a book takes a while.
+    guard let kept else { return }
+    let words = SearchText(html: String(decoding: kept.html, as: UTF8.self))
+    try lock.withLock {
+      // Unless another came meanwhile.
       try run(
-        "INSERT OR REPLACE INTO texts (rkey, version, html) VALUES (?, ?, ?)",
-        .text(rkey), .text(version), html.map { .blob(Data($0.utf8)) } ?? .null)
+        """
+        INSERT OR REPLACE INTO words (rkey, folded, plain)
+        SELECT rkey, ?, ? FROM texts WHERE rkey = ? AND version = ?
+        """, .text(words.folded), .text(words.plain), .text(rkey), .text(kept.version))
+    }
+  }
+
+  /// Every text with any of the query's words. A plain look through them all takes a fraction
+  /// of a second, and finds words in every language.
+  func find(_ search: SearchQuery) throws -> [String: TextFind] {
+    let (starts, wholes) = (search.starts, search.wholes)
+    let columns = Array(repeating: "instr(folded, ?)", count: starts.count + wholes.count)
+    return try lock.withLock {
+      var finds: [String: TextFind] = [:]
+      var places: [String: Int] = [:]
+      try query(
+        "SELECT rkey, \(columns.joined(separator: ", ")) FROM words",
+        (starts + wholes).map(Value.text)
+      ) { row in
+        let at = columns.indices.map { Int(sqlite3_column_int64(row, Int32($0 + 1))) }
+        guard let place = at.max(), place > 0 else { return }
+        let rkey = text(row, 0)
+        finds[rkey] = TextFind(
+          has: at.prefix(starts.count).map { $0 > 0 },
+          isUnwanted: at.dropFirst(starts.count).contains { $0 > 0 })
+        if finds[rkey]?.isUnwanted == false { places[rkey] = place }
+      }
+      for (rkey, place) in places {
+        // SQLite counts from 1.
+        let from = max(1, place - SearchPassage.before)
+        try query(
+          "SELECT substr(plain, \(from), \(SearchPassage.length + 1)) FROM words WHERE rkey = ?",
+          [.text(rkey)]
+        ) { row in
+          let part = text(row, 0).unicodeScalars
+          finds[rkey]?.passage = SearchPassage(
+            part: String(String.UnicodeScalarView(part.prefix(SearchPassage.length))),
+            isStart: from == 1, isEnd: part.count <= SearchPassage.length, search, source: .text)
+        }
+      }
+      return finds
     }
   }
 
@@ -384,6 +459,7 @@ public final class LibraryStore: @unchecked Sendable {
       try run(
         """
         DELETE FROM texts WHERE rkey NOT IN (SELECT rkey FROM saves);
+        DELETE FROM words WHERE rkey NOT IN (SELECT rkey FROM saves);
         DELETE FROM places WHERE rkey NOT IN (SELECT rkey FROM saves);
         """)
     }

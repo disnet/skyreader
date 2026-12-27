@@ -51,6 +51,7 @@ public final class LibraryModel {
   @ObservationIgnored var isArtWaiting = false
   @ObservationIgnored var textVersions: [String: String] = [:]
   @ObservationIgnored var fetchingTexts: Task<Void, Never>?
+  @ObservationIgnored var preparingSearch: Task<Bool, Never>?
   /// The saves of links saved lately, by the page each goes to. Skyreader keeps a page under
   /// its own address, which a shortened link isn't.
   @ObservationIgnored var savedAs: [String: String] = [:]
