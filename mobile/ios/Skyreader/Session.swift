@@ -21,6 +21,8 @@ final class Session {
 
   enum Failure: LocalizedError {
     case refused(String)
+    /// They signed in to another account than the one that's open.
+    case anotherAccount
 
     var errorDescription: String? {
       switch self {
@@ -30,6 +32,7 @@ final class Session {
         "Your Skyreader account is still being deleted. Try again in a few minutes."
       case .refused("expired"): "That took too long. Please sign in again."
       case .refused: "Signing in didn’t work. Please try again."
+      case .anotherAccount: "That was another account. Nothing has changed."
       }
     }
   }
@@ -75,17 +78,10 @@ final class Session {
   func signIn(
     handle: String, server: Server, authenticate: (URL) async throws -> URL
   ) async throws {
-    let secret = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64URL
-    let challenge = Data(SHA256.hash(data: Data(secret.utf8))).base64URL
-    var client = SkyreaderClient(baseURL: server.url)
-    let page = try await client.signInURL(handle: Self.normalized(handle), challenge: challenge)
-    switch SignInCallback(try await authenticate(page)) {
-    case .failed("access_denied"): return
-    case .failed(let reason): throw Failure.refused(reason)
-    case nil: throw Failure.refused("")
-    case .code(let code): client.sessionID = try await client.session(for: code, verifier: secret)
-    }
-    let account = try await client.account()
+    guard
+      let (client, account) = try await newSession(
+        handle: Self.normalized(handle), server: server.url, authenticate: authenticate)
+    else { return }
     let saved = SavedSignIn(
       sessionID: client.sessionID!, did: account.did, handle: account.handle, server: server)
     // Another reader's library has no business staying on the phone.
@@ -96,6 +92,47 @@ final class Session {
     try open(saved)
     SavedSignIn.write(saved)
     hasEnded = false
+  }
+
+  /// Signs the reader in again with more permissions (see `backend/src/routes/native-auth.ts`),
+  /// with the app staying as it is. False if they went back on it.
+  func allow(
+    _ features: [String], authenticate: (URL) async throws -> URL
+  ) async throws -> Bool {
+    guard case .signedIn(let reader) = state, var saved = SavedSignIn.read(),
+      let (client, account) = try await newSession(
+        handle: reader.handle, features: features, server: saved.server.url,
+        authenticate: authenticate)
+    else { return false }
+    guard account.did == saved.did, isCurrent(reader.id) else {
+      try? await client.signOut()
+      throw Failure.anotherAccount
+    }
+    let old = SkyreaderClient(baseURL: saved.server.url, sessionID: reader.client.sessionID)
+    saved.sessionID = client.sessionID!
+    SavedSignIn.write(saved)
+    reader.client.sessionID = saved.sessionID
+    try? await old.signOut()
+    return true
+  }
+
+  /// Nil if the reader wouldn't.
+  private func newSession(
+    handle: String, features: [String] = [], server: URL,
+    authenticate: (URL) async throws -> URL
+  ) async throws -> (SkyreaderClient, Account)? {
+    let secret = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64URL
+    let challenge = Data(SHA256.hash(data: Data(secret.utf8))).base64URL
+    let client = SkyreaderClient(baseURL: server)
+    let page = try await client.signInURL(
+      handle: handle, challenge: challenge, features: features)
+    switch SignInCallback(try await authenticate(page)) {
+    case .failed("access_denied"): return nil
+    case .failed(let reason): throw Failure.refused(reason)
+    case nil: throw Failure.refused("")
+    case .code(let code): client.sessionID = try await client.session(for: code, verifier: secret)
+    }
+    return (client, try await client.account())
   }
 
   /// "@alice.bsky.social " is alice.bsky.social, and so is "alice".

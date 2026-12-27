@@ -68,6 +68,7 @@ jobs:
         ReaderUITests/testHighlightAndWriteANote
         ReaderUITests/testAPinchStepsBackAndAFlickArchives
         ReaderUITests/testTheDesk
+        ReaderUITests/testSharingInPublic
         HomeUITests/testAPageGrowsOutOfItsPlaceAndGoesBack
         FeedsUITests/testSitesAndTheirPosts
         FeedsUITests/testAPostOpensFromItsRowAndGoesBack

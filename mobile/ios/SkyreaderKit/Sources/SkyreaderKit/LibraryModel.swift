@@ -34,6 +34,7 @@ public final class LibraryModel {
   public private(set) var artRound = 0
   /// Goes up when texts have come, for the cards that show how they begin.
   public internal(set) var textRound = 0
+  public internal(set) var sharing = PublicSharing()
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
@@ -260,7 +261,7 @@ public final class LibraryModel {
           try drop([action.id])
           refusal =
             status == 403
-            ? "That highlight is public on Margin, and Skyreader needs your permission to change it there. You can do that on skyreader.app."
+            ? "That highlight is public on Margin, and Skyreader needs your permission to change it there. Under Highlights, select it and make it private, and you’ll be asked."
             : "That highlight is public on Margin, which wouldn’t take the change."
         } catch let error as SkyreaderError where error != .signedOut {
           held.insert(action.id)
@@ -303,21 +304,27 @@ public final class LibraryModel {
   /// taken down before the highlight is removed, and gets the note the highlight gets.
   private func updateMargin(for action: Action) async throws {
     guard case .highlight(let rkey, let id, let change, let fields) = action.change,
-      let note = kept.library.saves[rkey]?.highlight(id)?["marginRkey"]?.string
+      let note = marginNote(of: id, in: rkey, before: action)
     else { return }
     if change == nil { return try await client.deleteMarginNote(note) }
     // As it is by now, with anything done to it since.
     guard fields?.contains("note") == true, let save = library.saves[rkey],
-      let highlight = save.highlight(id), let exact = highlight["selector"]?["exact"]?.string
+      let highlight = save.highlight(id).flatMap({ MarginNote($0, in: save) })
     else { return }
-    let source = highlight["sourceUrl"]?.string ?? save.url
-    guard !source.isEmpty else { return }
-    try await client.updateMarginNote(
-      note,
-      MarginNote(
-        source: source, title: highlight["sourceTitle"]?.string ?? save.title, exact: exact,
-        prefix: highlight["selector"]?["prefix"]?.string,
-        suffix: highlight["selector"]?["suffix"]?.string, note: highlight["note"]?.string))
+    try await client.updateMarginNote(note, highlight)
+  }
+
+  /// Its public copy, which may have been made since the library last came.
+  private func marginNote(of id: String, in rkey: String, before action: Action) -> String? {
+    var note = kept.library.saves[rkey]?.highlight(id)?["marginRkey"]?.string
+    for earlier in kept.queue.prefix(while: { $0.action.id != action.id }) {
+      if case .highlight(rkey, id, let change?, let fields) = earlier.action.change,
+        fields?.contains("marginRkey") == true
+      {
+        note = change["marginRkey"]?.string
+      }
+    }
+    return note
   }
 
   /// Whether what's waiting depends on what the server knows of a highlight by now: it may
