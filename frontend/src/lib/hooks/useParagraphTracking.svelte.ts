@@ -28,6 +28,8 @@ interface ParagraphTrackingParams {
   itemKey: () => string;
   itemType: () => ItemLabelType;
   enabled: () => boolean;
+  /** The text is folded away: scrolling isn't reading. */
+  paused?: () => boolean;
   /**
    * Other keys this item's progress may be filed under (a save's guid, AT-URI and
    * URL; the save behind a feed article). Restore reads the newest position
@@ -335,10 +337,10 @@ export function useParagraphTracking(params: ParagraphTrackingParams) {
     scrollTarget = root ?? window;
 
     scrollHandler = () => {
-      if (programmaticScroll) return;
+      if (programmaticScroll || params.paused?.()) return;
       requestAnimationFrame(() => {
         // Gone by the next frame if the reader closed (or re-attached) meanwhile.
-        if (programmaticScroll || !scrollHandler) return;
+        if (programmaticScroll || !scrollHandler || params.paused?.()) return;
         updateCurrentParagraph();
       });
     };

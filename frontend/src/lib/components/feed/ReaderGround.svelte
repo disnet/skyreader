@@ -42,6 +42,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import GroundList from '$lib/components/feed/GroundList.svelte';
   import GroundLook from '$lib/components/feed/GroundLook.svelte';
+  import type { ReaderDeskHook } from '$lib/hooks/useReaderDesk.svelte';
   import type { ReaderStage } from '$lib/hooks/useReaderStage.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import type { ReaderViewMode } from '$lib/stores/preferences.svelte';
@@ -64,6 +65,7 @@
     shareRows,
     publicRows,
     look,
+    desk,
   }: {
     stage: ReaderStage;
     title: string;
@@ -86,6 +88,7 @@
       swipe: boolean;
       change: (apply: () => void) => void;
     };
+    desk: ReaderDeskHook;
   } = $props();
 
   // A few collections within reach: the ones it's in, the pinned ones, then the
@@ -94,8 +97,10 @@
   const CHIPS = 6;
   let memberOf = $derived(save ? shelfStore.collectionIdsFor(save) : []);
   let chipIds = $state.raw<string[]>([]);
+  let chipsFor = '';
   $effect.pre(() => {
-    if (stage.posed && untrack(() => chipIds.length > 0)) return;
+    if (stage.posed && chipsFor === itemKey && untrack(() => chipIds.length > 0)) return;
+    chipsFor = itemKey;
     const pinned = pinnedFirst(shelfStore.collections).map((c) => c.id);
     chipIds = [...new Set([...memberOf, ...pinned])].slice(0, Math.max(CHIPS, memberOf.length));
   });
@@ -141,7 +146,7 @@
   // Coming off the page, or opening a list, focus moves to what's now showing.
   let lastPlace = '';
   $effect(() => {
-    const place = level === 0 ? '' : `${stage.view}`;
+    const place = level === 0 || desk.moving || desk.picking ? '' : `${stage.view}`;
     if (place && place !== lastPlace) {
       groundEl?.querySelector<HTMLElement>('[data-stage-view].at')?.focus({ preventScroll: true });
     }
@@ -149,7 +154,7 @@
   });
 
   let { p, q } = $derived(stage);
-  let shown = $derived(Math.max(0, Math.min(1, p * 1.8 - 0.8)));
+  let shown = $derived(Math.max(0, Math.min(1, p * 1.8 - 0.8)) * (1 - desk.reveal));
   let restShown = $derived(Math.max(0, Math.min(1, q * 1.6 - 0.6)));
 </script>
 
@@ -200,11 +205,15 @@
   class:up={level === 2}
   style:--stage-top={STAGE_TOP}
   style:visibility={stage.posed ? undefined : 'hidden'}
-  inert={level === 0}
+  inert={level === 0 || desk.moving || desk.picking}
   bind:this={groundEl}
   use:stage.ground
 >
-  <div class="over" style:opacity={shown * Math.max(0, 1 - 3 * q)} aria-hidden={level === 2}>
+  <div
+    class="over"
+    style:opacity={shown * Math.max(0, 1 - 3 * q) * Math.max(0, 1 - 2 * Math.abs(stage.x))}
+    aria-hidden={level === 2}
+  >
     <b>{title}</b>
     {#if left}<span>{left}</span>{/if}
   </div>
