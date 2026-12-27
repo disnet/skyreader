@@ -230,6 +230,7 @@
            "tags": [], "readings": [], "highlights": [], "collections": [],
            "progress": {"paragraphIndex": 135, "totalParagraphs": 400, "lastReadAt": 1796000000000}},
           {"rkey": "3ksaveccccccc", "url": "https://example.com/salt", "contentType": "article",
+           "itemGuid": "frost",
            "title": "Salt &amp; light", "domain": "example.com", "wordCount": 900,
            "savedAt": "\(daysAgo(20))", "shelved": false, "archivedAt": 1796000000000,
            "tags": [], "readings": [], "highlights": [], "collections": []}

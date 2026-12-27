@@ -45,6 +45,7 @@ final class FeedsUITests: XCTestCase {
 
   func testSitesAndTheirPosts() {
     XCTAssertTrue(post("Frost on the inside").exists)
+    XCTAssertTrue(post("Frost on the inside").label.contains("Archived"))
     XCTAssertFalse(post("In praise of mud").exists, "a site has room for three")
     XCTAssertFalse(post("Waiting for the ferry").exists, "and one with a line, for one")
     snapshot("feeds")

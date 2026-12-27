@@ -200,6 +200,9 @@ struct PostRow: View {
         if isInQueue {
           Image(systemName: "tray.full").font(.footnote).foregroundStyle(Color.accentColor)
             .accessibilityLabel("In your Queue")
+        } else if feeds.isArchived(post) {
+          Image(systemName: "archivebox").font(.footnote).foregroundStyle(.secondary)
+            .accessibilityLabel("Archived")
         }
         Text(post.published.age).font(.footnote).foregroundStyle(.secondary)
           .accessibilityLabel(Text(post.published, format: .relative(presentation: .named)))

@@ -474,6 +474,10 @@ public final class FeedsModel {
     library.save(of: post).map { !$0.isArchived } ?? library.postsBeingSaved.contains(post.id)
   }
 
+  public func isArchived(_ post: SitePost) -> Bool {
+    library.save(of: post)?.isArchived == true
+  }
+
   /// To the Queue. Answers with how to undo that, or nil if the phone couldn't keep it until
   /// there's a connection.
   public func save(_ post: SitePost, from site: Site) -> (@MainActor () -> Void)? {
