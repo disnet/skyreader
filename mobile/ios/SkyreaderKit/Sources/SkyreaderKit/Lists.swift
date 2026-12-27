@@ -128,8 +128,13 @@ extension Save {
     return max(1, Int((Double(wordCount) / 200).rounded()))
   }
 
-  /// How far through, 0 to 1, once it's begun.
+  /// How far through, 0 to 1, once it's begun: in a PDF's text or its pages, whichever was read last.
   public var fractionRead: Double? {
+    if let fraction = printedPlace?.fraction,
+      pdfPlace?["lastReadAt"]?.number ?? 0 >= progress?.lastReadAt ?? 0
+    {
+      return fraction
+    }
     guard let progress, progress.totalParagraphs > 0, progress.paragraphIndex >= 0 else {
       return nil
     }

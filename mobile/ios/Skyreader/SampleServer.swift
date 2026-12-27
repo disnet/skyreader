@@ -21,6 +21,9 @@
       case ("/api/saved/3ksavebbbbbbb/asset", _):
         answer = Self.picture(600, 400, .systemBrown, .systemOrange)
         type = "image/png"
+      case ("/api/saved/3ksavebbbbbbb/file", _):
+        answer = Self.printed
+        type = "application/pdf"
       case ("/s2/favicons", "domain=example.org&sz=64"):
         answer = Self.picture(64, 64, .systemTeal, .white)
         type = "image/png"
@@ -95,6 +98,31 @@
     private static let bark = """
       <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
       """
+
+    /// `bark` on the second of four pages, with a line that goes back to the first.
+    private static var printed: Data {
+      let paper = CGRect(x: 0, y: 0, width: 612, height: 792)
+      return UIGraphicsPDFRenderer(bounds: paper).pdfData { context in
+        let words = [NSAttributedString.Key.font: UIFont.systemFont(ofSize: 24)]
+        for page in 1...4 {
+          context.beginPage()
+          if page == 1 { context.cgContext.addDestination("start" as CFString, at: .zero) }
+          ("Figure \(page)" as NSString).draw(at: CGPoint(x: 72, y: 72), withAttributes: words)
+          UIColor.systemBrown.setStroke()
+          for ring in 1...6 {
+            let across = Double(ring * 60)
+            context.cgContext.strokeEllipse(
+              in: CGRect(x: 306 - across / 2, y: 400 - across / 2, width: across, height: across))
+          }
+          guard page == 2 else { continue }
+          ("Bark grows over a wound\nfrom its edges." as NSString).draw(
+            at: CGPoint(x: 72, y: 110), withAttributes: words)
+          let link = CGRect(x: 72, y: 640, width: 300, height: 40)
+          ("Back to figure 1" as NSString).draw(in: link, withAttributes: words)
+          context.cgContext.setDestination("start" as CFString, for: link)
+        }
+      }
+    }
 
     private static func hoursAgo(_ hours: Double) -> Int {
       Int((Date.now.timeIntervalSince1970 - hours * 3600) * 1000)

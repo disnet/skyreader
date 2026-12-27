@@ -86,6 +86,9 @@ struct ReaderScreen: View {
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
+      .fullScreenCover(isPresented: $reader.isShowingOriginal) {
+        if let save = reader.save { OriginalPages(save: save, library: library) }
+      }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlightCount)
       .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
@@ -129,6 +132,9 @@ struct ReaderScreen: View {
       } description: {
         Text("Skyreader has the link, but not the text behind it.")
       } actions: {
+        if reader.save?.kind == .pdf {
+          Button("See the original", systemImage: "doc.richtext") { reader.isShowingOriginal = true }
+        }
         if let url = reader.save?.webURL {
           Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
         }

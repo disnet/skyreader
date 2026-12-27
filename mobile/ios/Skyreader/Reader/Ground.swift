@@ -238,7 +238,15 @@ struct Ground: View {
           Text(verbatim: "Aa").font(.system(size: 19, weight: .semibold, design: .serif))
         }
       }
-      if let url = save.webURL {
+      if save.kind == .pdf {
+        // Share is with the rest, then: there isn't room for both.
+        Button {
+          reader.isShowingOriginal = true
+        } label: {
+          GroundAction("Original", icon: "doc.richtext")
+        }
+        .accessibilityHint("Shows the pages as printed")
+      } else if let url = save.webURL {
         ShareLink(item: url) { GroundAction("Share", icon: "square.and.arrow.up") }
       }
       if let archive {
@@ -299,6 +307,10 @@ struct Ground: View {
           GroundRow("Contents", icon: "list.bullet") { fold(to: .contents) }
         }
         GroundRow("Edit details", icon: "pencil") { sheet = .details }
+      }
+      if save.kind == .pdf, let url = save.webURL {
+        ShareLink(item: url) { GroundRowLabel("Share", icon: "square.and.arrow.up") }
+          .overlay(alignment: .top) { Color(.groundLine).frame(height: 1) }
       }
       if let url = save.webURL {
         GroundRow("Open web page", icon: "globe") { reader.webPage = WebPage(url: url) }
@@ -370,21 +382,42 @@ private struct GroundRow<Trailing: View>: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 14) {
-        Image(systemName: icon).font(.body.weight(.medium)).frame(width: 26)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title)
-          if let detail {
-            Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-          }
-        }
-        Spacer(minLength: 0)
-        trailing
-      }
-      .padding(.vertical, 7).frame(minHeight: 52).contentShape(.rect)
+      GroundRowLabel(title, icon: icon, detail: detail) { trailing }
     }
     .overlay(alignment: .top) { Color(.groundLine).frame(height: 1) }
+  }
+}
+
+private struct GroundRowLabel<Trailing: View>: View {
+  let title: LocalizedStringKey
+  let icon: String
+  let detail: String?
+  let trailing: Trailing
+
+  init(
+    _ title: LocalizedStringKey, icon: String, detail: String? = nil,
+    @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+  ) {
+    self.title = title
+    self.icon = icon
+    self.detail = detail
+    self.trailing = trailing()
+  }
+
+  var body: some View {
+    HStack(spacing: 14) {
+      Image(systemName: icon).font(.body.weight(.medium)).frame(width: 26)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title)
+        if let detail {
+          Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        }
+      }
+      Spacer(minLength: 0)
+      trailing
+    }
+    .padding(.vertical, 7).frame(minHeight: 52).contentShape(.rect)
   }
 }
 
