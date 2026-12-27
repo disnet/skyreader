@@ -9,6 +9,7 @@
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
@@ -294,6 +295,21 @@
             {/if}
             <!-- These are the list's: sites have their own say in what shows. -->
             {#if layout !== 'sites'}
+              {#if newDesign.active && !isLinkblogView && !feedViewStore.isSavedChannel}
+                <div class="read-filter" role="group" aria-label="Posts to show">
+                  {#each [{ unread: true, label: 'Unread' }, { unread: false, label: 'All' }] as option (option.label)}
+                    {@const on = feedViewStore.showOnlyUnread === option.unread}
+                    <button
+                      class:active={on}
+                      aria-pressed={on}
+                      onclick={() => feedViewStore.setShowOnlyUnread(option.unread)}
+                    >
+                      {option.label}
+                    </button>
+                  {/each}
+                </div>
+                <span class="toggle-divider"></span>
+              {/if}
               <div class="menu-anchor">
                 <button
                   class:active={styleToolbarOpen}
@@ -308,7 +324,7 @@
                   bind:this={styleBtnEl}
                 >
                   <Icon name="type" size={16} />
-                  <span class="btn-label">Style</span>
+                  <span class="btn-label menu-label">Style</span>
                   <span class="caret" aria-hidden="true"
                     ><Icon name="chevron-down" size={12} /></span
                   >
@@ -352,7 +368,7 @@
                         <span class="filter-dot" aria-hidden="true"></span>
                       {/if}
                     </span>
-                    <span class="btn-label">Filter</span>
+                    <span class="btn-label menu-label">Filter</span>
                     <span class="caret" aria-hidden="true"
                       ><Icon name="chevron-down" size={12} /></span
                     >
@@ -547,6 +563,10 @@
     color: var(--color-text);
   }
 
+  :global(html.new-design) .view-toggle button.active {
+    background: var(--ground-card);
+  }
+
   .view-toggle button:hover:not(.active) {
     color: var(--color-text);
   }
@@ -573,12 +593,40 @@
     font-weight: var(--weight-medium);
   }
 
+  /* Unread and All need the room. On the narrowest windows they stay in Filter. */
+  :global(html.new-design) .menu-label {
+    display: none;
+  }
+
+  @media (max-width: 1250px) {
+    :global(html.new-design) .btn-label {
+      display: none;
+    }
+  }
+
+  .read-filter {
+    display: flex;
+    gap: 0.125rem;
+  }
+
+  .read-filter button {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
   .toggle-divider {
     width: 1px;
     height: 1rem;
     background: var(--color-border, #e0e0e0);
     margin: 0 0.25rem;
     opacity: 0.5;
+  }
+
+  @media (max-width: 1000px) {
+    .read-filter,
+    .read-filter + .toggle-divider {
+      display: none;
+    }
   }
 
   /* Filter toggle button */

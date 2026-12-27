@@ -109,6 +109,7 @@
   import { askAgentMenuItems } from '$lib/utils/askAgentMenu';
   import { isSavedItemSaved } from '$lib/utils/readerSave';
   import { readProgressKeys } from '$lib/utils/readProgressKeys';
+  import { PARAGRAPH_MIN_TEXT, PARAGRAPH_SELECTOR } from '$lib/utils/readerParagraphs';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import OtherVersions from '$lib/components/feed/OtherVersions.svelte';
   import FollowSource from '$lib/components/feed/FollowSource.svelte';
@@ -1383,11 +1384,10 @@
     void tick().then(updateTitleVisibility);
   });
 
-  const PARA_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, blockquote, pre, figure, li';
   function detectReaderParagraphs(): HTMLElement[] {
     if (!readerBodyEl) return [];
-    return (Array.from(readerBodyEl.querySelectorAll(PARA_SELECTOR)) as HTMLElement[]).filter(
-      (el) => (el.textContent?.trim().length ?? 0) >= 20
+    return (Array.from(readerBodyEl.querySelectorAll(PARAGRAPH_SELECTOR)) as HTMLElement[]).filter(
+      (el) => (el.textContent?.trim().length ?? 0) >= PARAGRAPH_MIN_TEXT
     );
   }
 
@@ -2768,6 +2768,7 @@
     if (deleteConfirming) {
       clearTimeout(deleteTimer);
       deleteConfirming = false;
+      deskStore.remove(itemKey);
       onRemove?.();
     } else {
       deleteConfirming = true;

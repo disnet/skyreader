@@ -1039,7 +1039,7 @@
     position: sticky;
     top: 1rem;
     align-self: start;
-    max-height: calc(100vh - var(--shell-bar-height, 3rem) - 2rem);
+    max-height: calc(100vh - var(--places-bar-height) - var(--shell-bar-height, 3rem) - 2rem);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
