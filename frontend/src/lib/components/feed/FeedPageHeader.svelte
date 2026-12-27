@@ -16,10 +16,12 @@
   interface Props {
     title: string;
     feedId?: number;
-    expandAllItems?: boolean;
+    layout?: 'sites' | 'list' | 'expanded';
+    /** Whether this view can be shown by site (components/sites). */
+    canShowSites?: boolean;
     lastRefreshAt?: number | null;
     isRefreshing?: boolean;
-    onToggleExpandAll?: (value: boolean) => void;
+    onLayout?: (layout: 'sites' | 'list' | 'expanded') => void;
     onRefresh?: () => void;
     onMarkAllAsRead?: () => void;
     onEdit?: () => void;
@@ -32,10 +34,11 @@
   let {
     title,
     feedId,
-    expandAllItems = false,
+    layout = 'list',
+    canShowSites = false,
     lastRefreshAt,
     isRefreshing = false,
-    onToggleExpandAll,
+    onLayout,
     onRefresh,
     onMarkAllAsRead,
     onEdit,
@@ -257,10 +260,21 @@
           </div>
         {:else}
           <div class="view-toggle" role="group" aria-label="View controls">
-            {#if onToggleExpandAll}
+            {#if onLayout}
+              {#if canShowSites}
+                <button
+                  class:active={layout === 'sites'}
+                  onclick={() => onLayout('sites')}
+                  aria-label="Sites view"
+                  title="Sites view"
+                >
+                  <Icon name="layers" size={16} />
+                  <span class="btn-label">Sites</span>
+                </button>
+              {/if}
               <button
-                class:active={!expandAllItems}
-                onclick={() => onToggleExpandAll(false)}
+                class:active={layout === 'list'}
+                onclick={() => onLayout('list')}
                 aria-label="List view"
                 title="List view"
               >
@@ -268,88 +282,93 @@
                 <span class="btn-label">List</span>
               </button>
               <button
-                class:active={expandAllItems}
-                onclick={() => onToggleExpandAll(true)}
+                class:active={layout === 'expanded'}
+                onclick={() => onLayout('expanded')}
                 aria-label="Expanded view"
                 title="Expanded view"
               >
                 <Icon name="newspaper" size={16} />
                 <span class="btn-label">Expand</span>
               </button>
-              <span class="toggle-divider"></span>
+              {#if layout !== 'sites'}<span class="toggle-divider"></span>{/if}
             {/if}
-            <div class="menu-anchor">
-              <button
-                class:active={styleToolbarOpen}
-                onclick={() => {
-                  styleToolbarOpen = !styleToolbarOpen;
-                  if (styleToolbarOpen) feedViewStore.setFilterToolbarOpen(false);
-                }}
-                aria-label="Toggle style"
-                aria-haspopup="dialog"
-                aria-expanded={styleToolbarOpen}
-                title="Font and text size"
-                bind:this={styleBtnEl}
-              >
-                <Icon name="type" size={16} />
-                <span class="btn-label">Style</span>
-                <span class="caret" aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
-              </button>
-              {#if !isSavedView && styleToolbarOpen}
-                <div
-                  class="header-menu"
-                  role="dialog"
-                  aria-label="Style"
-                  bind:this={styleMenuEl}
-                  onfocusout={(e) => closeOnTabAway(e, styleBtnEl)}
-                >
-                  <StyleOptions />
-                </div>
-              {/if}
-            </div>
-            {#if !isLinkblogView}
-              <span class="toggle-divider"></span>
+            <!-- These are the list's: sites have their own say in what shows. -->
+            {#if layout !== 'sites'}
               <div class="menu-anchor">
                 <button
-                  class="filter-toggle-btn"
-                  class:active={feedViewStore.filterToolbarOpen}
-                  aria-haspopup="dialog"
-                  aria-expanded={feedViewStore.filterToolbarOpen}
-                  bind:this={filterBtnEl}
+                  class:active={styleToolbarOpen}
                   onclick={() => {
-                    const opening = !feedViewStore.filterToolbarOpen;
-                    feedViewStore.setFilterToolbarOpen(opening);
-                    if (opening) {
-                      styleToolbarOpen = false;
-                    } else {
-                      feedViewStore.setSourcePopoverOpen(false);
-                    }
+                    styleToolbarOpen = !styleToolbarOpen;
+                    if (styleToolbarOpen) feedViewStore.setFilterToolbarOpen(false);
                   }}
-                  aria-label={filtersChanged ? 'Toggle filters (changed)' : 'Toggle filters'}
-                  title={filtersChanged ? 'Filter (changed)' : 'Filter'}
+                  aria-label="Toggle style"
+                  aria-haspopup="dialog"
+                  aria-expanded={styleToolbarOpen}
+                  title="Font and text size"
+                  bind:this={styleBtnEl}
                 >
-                  <span class="filter-icon">
-                    <Icon name="filter" size={16} />
-                    {#if filtersChanged}
-                      <span class="filter-dot" aria-hidden="true"></span>
-                    {/if}
-                  </span>
-                  <span class="btn-label">Filter</span>
+                  <Icon name="type" size={16} />
+                  <span class="btn-label">Style</span>
                   <span class="caret" aria-hidden="true"
                     ><Icon name="chevron-down" size={12} /></span
                   >
                 </button>
-                {#if !feedViewStore.isSavedChannel && feedViewStore.filterToolbarOpen}
+                {#if !isSavedView && styleToolbarOpen}
                   <div
-                    class="header-menu filter-menu"
+                    class="header-menu"
                     role="dialog"
-                    aria-label="Filter"
-                    onfocusout={(e) => closeOnTabAway(e, filterBtnEl)}
+                    aria-label="Style"
+                    bind:this={styleMenuEl}
+                    onfocusout={(e) => closeOnTabAway(e, styleBtnEl)}
                   >
-                    <FilterToolbar bind:this={filterMenu} {showSourceFilter} {onEditChannel} />
+                    <StyleOptions />
                   </div>
                 {/if}
               </div>
+              {#if !isLinkblogView}
+                <span class="toggle-divider"></span>
+                <div class="menu-anchor">
+                  <button
+                    class="filter-toggle-btn"
+                    class:active={feedViewStore.filterToolbarOpen}
+                    aria-haspopup="dialog"
+                    aria-expanded={feedViewStore.filterToolbarOpen}
+                    bind:this={filterBtnEl}
+                    onclick={() => {
+                      const opening = !feedViewStore.filterToolbarOpen;
+                      feedViewStore.setFilterToolbarOpen(opening);
+                      if (opening) {
+                        styleToolbarOpen = false;
+                      } else {
+                        feedViewStore.setSourcePopoverOpen(false);
+                      }
+                    }}
+                    aria-label={filtersChanged ? 'Toggle filters (changed)' : 'Toggle filters'}
+                    title={filtersChanged ? 'Filter (changed)' : 'Filter'}
+                  >
+                    <span class="filter-icon">
+                      <Icon name="filter" size={16} />
+                      {#if filtersChanged}
+                        <span class="filter-dot" aria-hidden="true"></span>
+                      {/if}
+                    </span>
+                    <span class="btn-label">Filter</span>
+                    <span class="caret" aria-hidden="true"
+                      ><Icon name="chevron-down" size={12} /></span
+                    >
+                  </button>
+                  {#if !feedViewStore.isSavedChannel && feedViewStore.filterToolbarOpen}
+                    <div
+                      class="header-menu filter-menu"
+                      role="dialog"
+                      aria-label="Filter"
+                      onfocusout={(e) => closeOnTabAway(e, filterBtnEl)}
+                    >
+                      <FilterToolbar bind:this={filterMenu} {showSourceFilter} {onEditChannel} />
+                    </div>
+                  {/if}
+                </div>
+              {/if}
             {/if}
           </div>
         {/if}

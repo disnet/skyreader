@@ -92,6 +92,24 @@ The legacy per-feed `/api/v2/feeds/batch` path (`fetchAllFeedsViaBatch`, with pe
 the server reports `ingestActive: false` (this environment's crawler isn't pushing into D1). See
 `docs/plans/D1_FEED_TIMELINE.md`.
 
+### Feeds by site
+
+An option beside List and Expand on `/feeds`, a folder, and one source (`preferences.feedsBySite`,
+device-local; `sitesScope` in `FeedPage.svelte` says where it's offered). The page is made of
+sites, each with its latest few posts and as much room as the reader gives it. It's the iPhone
+app's Feeds tab (`mobile/ios/Skyreader/Feeds/`, rules in SkyreaderKit's `Feeds.swift`): change
+what shows in one and change the other.
+
+- `utils/sites.ts`: pure. What hides a post, how sites are grouped, a post's age.
+- `stores/sites.svelte.ts`: `GET /api/sites`, kept in Dexie's `metadata` under `sites:<did>`. What
+  the reader does is laid over an answer that set out before the server had it. Its functions read
+  and write the same state, so call them from an effect inside `untrack`.
+- `components/sites/`: `SitesView` hosts the page, its reader and every action.
+
+Room and rules are the account's (`PATCH /api/sites/:rkey`); hiding one post is a `hidden` label.
+**Only this page honors them**: List, Expand and channels show everything. A post opens from the
+stores when they have it, else as a stub whose text the reader fetches (`sitesStore.itemFor`).
+
 ### Home's first paint
 
 A cold start paints Home's lanes as they were last time, not skeletons. `HomePage` writes what it
@@ -104,6 +122,10 @@ live lane opens on the same tiles. Those tiles' pictures go into the `skyreader-
 Cache API cache (`services/cardImages.ts`: CORS where the host allows it, opaque otherwise (at most
 24, refetched once a session), kept to exactly the snapshot's set), which the service worker answers image requests from; anything not in
 it goes to the network. `clearAllData` drops both.
+
+A lane's own order (`HomeLayout.sorts`, `utils/laneSort.ts`) is part of the device's layout, for
+Recently saved and collections: Recently saved sorts only the newest it holds, a collection is
+sorted whole before it's cut to a lane.
 
 ### Label sync (read state, tags, progress, highlights)
 
@@ -362,7 +384,9 @@ switch; a Queue card on the Shelf says **On Shelf**, a Shelf item archived in th
 leaves out archived saves (the Shelf's lane keeps them). The two halves share a layout: a Queue row
 (`feed/SavedCard`) has the Shelf list row's anatomy (an icon beside the title; the kind for a book or
 PDF, then source and author), and the Queue's Inbox / Archive and sort share one menu on the
-switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The header keeps only
+switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The inbox, while
+it's in saved order and not searched, gets a heading where `utils/saveAge.ts` changes its answer
+(the iPhone app's `SaveAge` rule). The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
 **Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
@@ -410,8 +434,9 @@ owner-only asset URL, so it never goes into `image` or a share.
 
 #### Contents (table of contents)
 
-`SavedReader` offers **Contents** (desktop: a panel under **Back**; mobile: a row on
-the ground, opening a sheet; `c` on either) whenever there are two or more entries. In the text
+`SavedReader` offers **Contents** (desktop: beside **Back**; mobile: a row on the ground; `c` on
+either) whenever there are two or more entries. It folds the page (below), or in pages and Original
+opens a list: a panel on the desktop, a sheet on mobile. In the text
 view the list is read off the rendered body by `utils/readerToc.ts`: for a PDF or EPUB, the
 `data-toc-title` / `data-toc-level` marks the conversion put on the text (the PDF's outline,
 placed by `pdf-extractor`; the book's nav or NCX, by the backend's `services/epub.ts`), else the
@@ -422,6 +447,17 @@ page's own `data-toc-*` means nothing here. In Original, the list is the PDF's o
 not ids: a jump is `scrollIntoView` (cleared of the bar by `scroll-margin-top`) or the pager's
 `goToElement`. The current entry is worked out when the list opens, not tracked while reading.
 Harness: `/dev/book?toc=1`.
+
+#### The page folded down to its highlights or contents
+
+Where the reader scrolls text, **Highlights** (`Shift+H`) and **Contents** fold the page itself
+instead of opening a list: `hooks/useReaderFold.svelte.ts` folds, unfolds and holds the selection,
+`feed/ReaderFold.svelte` draws the folded page (notes beside it on the desktop, under each highlight
+on a phone) and `feed/FoldTools.svelte` its actions (a row above it, or the phone's strip). The
+article stays laid out behind it with no height, so its marks can still be measured and unfolding
+finds the exact place; never `display: none` it. Anything that listens to the reader's scrolling must
+ignore it while `fold.view` is set. Paged mode, a PDF's original pages and editions don't fold:
+`canFold`, and `ReaderHighlights` / `ReaderToc` stay for those. Harness: `/dev/marginalia`.
 
 #### Selecting and re-bounding in paged mode
 
@@ -531,6 +567,15 @@ while `searchOpen`, else the page's) swaps its top level to match (`useReaderSta
 reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
 new piece's own place; a page turn still in its debounce is flushed before a switch. Pieces read
 through or archived leave the Desk the next time the reader opens something (`tidy`).
+
+On a phone the Desk is on either side of the page (`hooks/useReaderDesk.svelte.ts`, drawn by
+`feed/DeskCards.svelte` and `feed/DeskPicker.svelte`). There's one reader, so only the middle is a
+real page and the rest are cards. A move brings a card to the middle, swaps the reader's piece
+underneath, and lifts the card off once the text is at its place; until then the overlay is
+`arriving` (unseen, and not scaled, so restoring a place measures it as it's read). The open piece
+counts as first while it isn't on the Desk, and joins when the reader moves on from it, unless it's
+finished. A link's piece is pushed (Back returns), a neighbour swapped; both go through `swapPiece`.
+In Pages only the strip moves along, since the text's own sideways swipe turns the page.
 
 ## Common Tasks
 
