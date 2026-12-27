@@ -71,6 +71,8 @@ jobs:
         HomeUITests/testAPageGrowsOutOfItsPlaceAndGoesBack
         FeedsUITests/testSitesAndTheirPosts
         FeedsUITests/testAPostOpensFromItsRowAndGoesBack
+        FeedsUITests/testPostsThatAreAlikeCanBeHiddenAndAreStillOnTheSitesPage
+        FeedsUITests/testTheFoldedListTheLongOneAndFindingASite
     runs-on: macos-15
     steps:
       - name: Checkout

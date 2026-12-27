@@ -143,11 +143,17 @@ struct FindField: View {
   let prompt: LocalizedStringKey
   @Binding var text: String
   let id: String
+  /// Ready to be typed in as soon as it's there.
+  let isReady: Bool
+  @FocusState private var isTyping: Bool
 
-  init(_ prompt: LocalizedStringKey, text: Binding<String>, id: String) {
+  init(
+    _ prompt: LocalizedStringKey, text: Binding<String>, id: String, isReady: Bool = false
+  ) {
     self.prompt = prompt
     _text = text
     self.id = id
+    self.isReady = isReady
   }
 
   var body: some View {
@@ -155,6 +161,8 @@ struct FindField: View {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
       TextField(prompt, text: $text)
         .submitLabel(.done)
+        .focused($isTyping)
+        .onAppear { if isReady { isTyping = true } }
         .accessibilityIdentifier(id)
       if !text.isEmpty {
         Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
