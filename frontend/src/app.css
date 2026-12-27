@@ -318,6 +318,16 @@ html.new-design {
   --color-canvas: var(--ground);
 }
 
+/* A page of the new design that lies on the ground instead of in the shell's
+   card: its surfaces are the ground's cards, its lines and quiet text the
+   ground's own. Not around a reader, whose page keeps its colors. */
+html.new-design .lies-on-ground {
+  --color-bg: var(--ground-card);
+  --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
+  --color-border: color-mix(in srgb, var(--ground-dim) 30%, transparent);
+  --color-text-secondary: var(--ground-dim);
+}
+
 /* Mid-drag on the rail's resize handle. The cursor has to hold for the whole
    gesture wherever the pointer has got to, text must not select under it, and
    the rail's own width transition — right for a layout change, wrong for a

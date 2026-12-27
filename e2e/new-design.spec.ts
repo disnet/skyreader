@@ -7,7 +7,7 @@ import { cleanupFeedItems, seedFeedItems, seedFeedsVisit, seedSubscription } fro
  * top, and a rail only in Feeds, for sources and channels.
  */
 async function switchOn(page: Page, more: Record<string, unknown> = {}) {
-  await page.evaluate((more) => {
+  await page.addInitScript((more) => {
     const prefs = JSON.parse(localStorage.getItem('skyreader-preferences') ?? '{}');
     localStorage.setItem(
       'skyreader-preferences',
