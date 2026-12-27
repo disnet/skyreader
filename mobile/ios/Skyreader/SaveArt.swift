@@ -102,7 +102,7 @@ struct Opening: View {
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
       }
-      .fadesOut()
+      .fadesOut(from: 0.4)
     }
     .accessibilityHidden(true)
     .task(id: id) {
@@ -115,12 +115,24 @@ struct Opening: View {
 
 extension View {
   /// Towards the bottom, into what's behind it.
-  func fadesOut() -> some View {
+  func fadesOut(from start: Double) -> some View {
     mask {
       LinearGradient(
-        stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
-        startPoint: .top, endPoint: .bottom)
+        gradient: .eased(from: start) { Color.black.opacity(1 - $0) }, startPoint: .top,
+        endPoint: .bottom)
     }
+  }
+}
+
+extension Gradient {
+  /// From 0 at `start` to 1 at the end, with no edge to be seen at either.
+  static func eased(from start: Double, _ color: (Double) -> Color) -> Gradient {
+    Gradient(
+      stops: (0...8).map { step in
+        let along = Double(step) / 8
+        return Stop(
+          color: color(along * along * (3 - 2 * along)), location: start + (1 - start) * along)
+      })
   }
 }
 

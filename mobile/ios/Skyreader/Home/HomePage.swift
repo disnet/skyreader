@@ -60,6 +60,7 @@ struct HomePage: View {
         .background(alignment: .top) { ground }
       }
       .background(Color(.systemGroupedBackground))
+      .hasNoTopEdgeEffect()
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
       .toolbar(.hidden, for: .navigationBar)
@@ -244,6 +245,13 @@ struct HomePage: View {
   }
 }
 
+extension View {
+  /// From iOS 26, the system blurs what scrolls under the clock.
+  @ViewBuilder fileprivate func hasNoTopEdgeEffect() -> some View {
+    if #available(iOS 26.0, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
+  }
+}
+
 extension HomeSection {
   func title(in library: Library) -> Text {
     switch self {
@@ -357,45 +365,46 @@ private struct LaneCard: View {
   var body: some View {
     let _ = missed
     let isPictured = model.coverID(of: save) != nil
-    VStack(spacing: 0) {
-      Group {
+    words
+      .padding(.top, height)
+      .background(alignment: .top) {
         if isPictured {
-          Cover(save: save, isPlain: true) { missed += 1 }.fadesOut()
+          picture
         } else {
           Opening(save: save, size: 0.075 * width).padding([.top, .horizontal], 13)
+            .frame(height: height).clipped()
         }
       }
-      .frame(width: width, height: Self.shape * width)
-      .clipped()
-      .background {
-        // What it fades into: the colours that go on below, the other way up.
-        if isPictured {
-          CoverColors(save: save, shape: Self.shape).scaleEffect(y: -1)
-            .overlay { veil(from: 0, to: Self.veil) }
-        }
-      }
-      words
-        .background {
-          if isPictured {
-            CoverColors(save: save, shape: Self.shape)
-              .overlay { veil(from: Self.veil, to: Self.veil) }
-          }
-        }
-    }
-    .frame(width: width)
-    .background { Color(isPictured ? .secondarySystemGroupedBackground : .page) }
-    .overlay(alignment: .bottom) { ReadLine(fraction: save.fractionUnderWay) }
-    .clipShape(.rect(cornerRadius: 22, style: .continuous))
-    .contentShape(.rect)
+      .frame(width: width)
+      .background { Color(isPictured ? .secondarySystemGroupedBackground : .page) }
+      .overlay(alignment: .bottom) { ReadLine(fraction: save.fractionUnderWay) }
+      .clipShape(.rect(cornerRadius: 22, style: .continuous))
+      .contentShape(.rect)
   }
 
-  /// Enough of the card's own colour over the picture's for the words to be read on any.
-  private static let veil = 0.72
+  private var height: Double { Self.shape * width }
 
-  private func veil(from start: Double, to end: Double) -> some View {
+  /// It loses its lines on the way down, and then only its colours go on. Over both, the card's own
+  /// colour comes in as slowly, enough by the title for the words to be read on any picture.
+  private var picture: some View {
+    let veil = 0.72
     let color = Color(.secondarySystemGroupedBackground)
-    return LinearGradient(
-      colors: [color.opacity(start), color.opacity(end)], startPoint: .top, endPoint: .bottom)
+    return VStack(spacing: 0) {
+      CoverColors(save: save, shape: Self.shape).scaleEffect(y: -1)
+        .overlay { Cover(save: save, isPlain: true) { missed += 1 }.fadesOut(from: 0.3) }
+        .frame(height: height)
+      CoverColors(save: save, shape: Self.shape)
+    }
+    .overlay {
+      VStack(spacing: 0) {
+        LinearGradient(
+          gradient: .eased(from: 0.08) { color.opacity(veil * $0) }, startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 1.25 * height)
+        color.opacity(veil)
+      }
+    }
   }
 
   private var words: some View {
