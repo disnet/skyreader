@@ -37,6 +37,12 @@ final class Session {
   private(set) var state = State.signedOut
   /// The last session ended without the reader signing out.
   private(set) var hasEnded = false
+  /// The last one ended with the reader's account.
+  private(set) var hasDeletedAccount = false
+  /// While it's being asked for, only the answer says what became of the session.
+  @ObservationIgnored private var isDeletingAccount = false
+  /// It was asked for, and the answer never came.
+  @ObservationIgnored private var mayBeDeleted = false
 
   init() {
     #if DEBUG
@@ -96,6 +102,7 @@ final class Session {
     try open(saved)
     SavedSignIn.write(saved)
     hasEnded = false
+    hasDeletedAccount = false
   }
 
   /// "@alice.bsky.social " is alice.bsky.social, and so is "alice".
@@ -123,8 +130,10 @@ final class Session {
       client: client, store: store, shared: outbox.map { ($0, did) }, web: web)
     let id = client.sessionID ?? did
     library.onSignedOut = { [weak self, weak library] in
+      if self?.isDeletingAccount == true { return }
       library?.close()
       guard let self, isCurrent(id) else { return }
+      if mayBeDeleted { return forgetAccount() }
       // The library stays, with whatever wasn't sent, for when they sign in again.
       SavedSignIn.write(nil)
       hasEnded = true
@@ -152,13 +161,46 @@ final class Session {
       if reader.library.unsentCount > 0 { return !isCurrent(reader.id) }
     }
     try? await reader.client.signOut()
+    clearPhone(of: reader)
+    return true
+  }
+
+  private func clearPhone(of reader: Reader) {
     reader.library.close()
     SavedSignIn.write(nil)
     for file in Self.files() { try? FileManager.default.removeItem(at: file) }
     Shared.outbox.clear()
     hasEnded = false
+    mayBeDeleted = false
     state = .signedOut
-    return true
+  }
+
+  // MARK: Deleting the account
+
+  /// Throws, with everything still on the phone, unless the account was deleted.
+  func deleteAccount() async throws {
+    guard case .signedIn(let reader) = state else { return }
+    isDeletingAccount = true
+    defer { isDeletingAccount = false }
+    do {
+      try await reader.client.deleteAccount()
+    } catch SkyreaderError.signedOut where mayBeDeleted {
+      // It was the last time: that's what ended the session.
+    } catch let error as URLError where [.timedOut, .networkConnectionLost].contains(error.code) {
+      mayBeDeleted = true
+      throw error
+    }
+    forgetAccount()
+  }
+
+  /// What signing out clears, and what it leaves for the reader's return.
+  private func forgetAccount() {
+    guard case .signedIn(let reader) = state else { return }
+    clearPhone(of: reader)
+    hasDeletedAccount = true
+    for key in ["handle", "home", "feeds.longList"] {
+      UserDefaults.standard.removeObject(forKey: key)
+    }
   }
 
   private func isCurrent(_ id: Reader.ID) -> Bool {

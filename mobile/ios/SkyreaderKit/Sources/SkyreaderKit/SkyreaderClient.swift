@@ -112,7 +112,7 @@ public struct SkyreaderClient: Sendable {
       case 200..<300: return (data, response)
       case 401: throw SkyreaderError.signedOut
       // The server is refreshing the reader's tokens. They're still signed in.
-      case 503 where attempt < 4:
+      case 503 where attempt < 4 && Self.message(in: data) != Self.planEnded:
         try await wait(delay)
         delay *= 2
       case let status:
@@ -123,6 +123,10 @@ public struct SkyreaderClient: Sendable {
       }
     }
     throw SkyreaderError.unreadable
+  }
+
+  private static func message(in data: Data) -> String? {
+    (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
   }
 }
 
@@ -189,6 +193,18 @@ extension SkyreaderClient {
   public func account() async throws -> Account { try await get("/api/auth/me") }
 
   public func signOut() async throws { try await send("POST", "/api/auth/logout", body: nil) }
+
+  /// Everything Skyreader's servers keep for the reader (backend/src/routes/account.ts). They're
+  /// signed out everywhere when it answers, and the rest goes over the next few minutes.
+  public func deleteAccount() async throws {
+    try await send(
+      "POST", "/api/account/delete", body: JSONEncoder().encode(["confirm": "DELETE"]))
+  }
+
+  /// Why an account wasn't deleted: a paid plan couldn't be ended.
+  public static let billingFailed = "billing_failed"
+  /// Or it was, and then the rest failed. Asked again, the server no longer knows to say so.
+  public static let planEnded = "plan_ended"
 }
 
 // MARK: The library (backend/src/routes/library.ts)
