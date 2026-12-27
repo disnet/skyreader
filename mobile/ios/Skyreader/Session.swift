@@ -44,6 +44,16 @@ final class Session {
   private(set) var state = State.signedOut
   /// The last session ended without the reader signing out.
   private(set) var hasEnded = false
+  /// The last one ended with the reader's account.
+  private(set) var hasDeletedAccount = false
+  /// While it's being asked for, only the answer says what became of the session.
+  @ObservationIgnored private var isDeletingAccount = false
+  /// It was asked for, and no answer has said what came of it. Kept, since the app may be ended
+  /// before one does.
+  private var mayBeDeleted: Bool {
+    get { UserDefaults.standard.bool(forKey: "mayBeDeleted") }
+    set { UserDefaults.standard.set(newValue, forKey: "mayBeDeleted") }
+  }
 
   init() {
     #if DEBUG
@@ -96,6 +106,7 @@ final class Session {
     try open(saved)
     SavedSignIn.write(saved)
     hasEnded = false
+    hasDeletedAccount = false
   }
 
   /// Signs the reader in again with more permissions (see `backend/src/routes/native-auth.ts`),
@@ -175,8 +186,10 @@ final class Session {
       client: client, store: store, shared: outbox.map { ($0, did) }, web: web)
     let id = client.sessionID ?? did
     library.onSignedOut = { [weak self, weak library] in
+      if self?.isDeletingAccount == true { return }
       library?.close()
       guard let self, isCurrent(id) else { return }
+      if mayBeDeleted { return forgetAccount() }
       // The library stays, with whatever wasn't sent, for when they sign in again.
       SavedSignIn.write(nil)
       hasEnded = true
@@ -204,13 +217,70 @@ final class Session {
       if reader.library.unsentCount > 0 { return !isCurrent(reader.id) }
     }
     try? await reader.client.signOut()
+    clearPhone(of: reader)
+    return true
+  }
+
+  private func clearPhone(of reader: Reader) {
     reader.library.close()
     SavedSignIn.write(nil)
     for file in Self.files() { try? FileManager.default.removeItem(at: file) }
     Shared.outbox.clear()
     hasEnded = false
+    mayBeDeleted = false
     state = .signedOut
-    return true
+  }
+
+  // MARK: Deleting the account
+
+  /// Throws, with everything still on the phone, unless the account was deleted. If it can't tell,
+  /// `settleDeletion` finds out.
+  func deleteAccount() async throws {
+    guard case .signedIn(let reader) = state else { return }
+    let time = BackgroundTime()
+    isDeletingAccount = true
+    defer {
+      isDeletingAccount = false
+      time.end()
+    }
+    let wasAsked = mayBeDeleted
+    mayBeDeleted = true
+    do {
+      try await reader.client.deleteAccount()
+    } catch SkyreaderError.signedOut where wasAsked {
+      // It was the last time: that's what ended the session.
+    } catch {
+      switch error {
+      case SkyreaderError.signedOut, SkyreaderError.http(_, SkyreaderClient.billingFailed),
+        URLError.notConnectedToInternet:
+        mayBeDeleted = false
+      default: break
+      }
+      throw error
+    }
+    forgetAccount()
+  }
+
+  /// After asking without an answer: a session that still works means the account is still there,
+  /// and one that's over that it's gone.
+  func settleDeletion() async {
+    guard mayBeDeleted, !isDeletingAccount, case .signedIn(let reader) = state else { return }
+    do {
+      _ = try await reader.client.account()
+      if !isDeletingAccount { mayBeDeleted = false }
+    } catch SkyreaderError.signedOut {
+      if isCurrent(reader.id) { forgetAccount() }
+    } catch {}
+  }
+
+  /// What signing out clears, and what it leaves for the reader's return.
+  private func forgetAccount() {
+    guard case .signedIn(let reader) = state else { return }
+    clearPhone(of: reader)
+    hasDeletedAccount = true
+    for key in ["handle", "home", "feeds.longList"] {
+      UserDefaults.standard.removeObject(forKey: key)
+    }
   }
 
   private func isCurrent(_ id: Reader.ID) -> Bool {

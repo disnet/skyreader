@@ -70,7 +70,7 @@
         answer = Data(#"{"error": "scope_upgrade_required"}"#.utf8)
         status = 403
       case ("/api/labels", _), ("/api/sites/3kfeedaaaaaa", _), ("/api/sites/3kfeedbbbbbb", _),
-        ("/api/sites/3kfeeddddddd", _):
+        ("/api/sites/3kfeeddddddd", _), ("/api/account/delete", _):
         answer = Data("{}".utf8)
       default: throw URLError(.notConnectedToInternet)
       }

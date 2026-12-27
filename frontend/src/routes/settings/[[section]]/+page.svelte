@@ -20,6 +20,7 @@
     ARTICLE_FONT_SIZE_MAX,
   } from '$lib/stores/preferences.svelte';
   import { COLOR_SCHEME_OPTIONS } from '$lib/utils/colorScheme';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import ImportOPMLModal from '$lib/components/ImportOPMLModal.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { mergeNotices } from '$lib/utils/limitCopy';
@@ -1441,6 +1442,23 @@
             </div>
           </div>
         </div>
+
+        {#if newDesign.offered}
+          <div class="panel">
+            <div class="panel-head">
+              <h3>New design</h3>
+            </div>
+            <div class="row">
+              <SettingToggle
+                label="Use the new desktop design"
+                checked={preferences.newDesign}
+                onchange={(on) => preferences.setNewDesign(on)}
+              >
+                Your places move to a bar at the top. Still being built, and only on this device.
+              </SettingToggle>
+            </div>
+          </div>
+        {/if}
 
         <div class="panel">
           <div class="panel-head">
