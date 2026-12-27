@@ -249,6 +249,19 @@
     margin-block: -0.375rem;
   }
 
+  /* A card is too narrow to keep room for them: they lie over the title's end. */
+  @media (hover: hover) {
+    :global(html.new-design .cards) .aside {
+      position: relative;
+    }
+
+    :global(html.new-design .cards) .actions {
+      position: absolute;
+      right: 100%;
+      background: var(--color-bg);
+    }
+  }
+
   .actions button {
     display: inline-flex;
     padding: 0.375rem;

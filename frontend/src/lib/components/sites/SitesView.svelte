@@ -38,6 +38,7 @@
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
@@ -417,6 +418,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="sites"
+  class:lies-on-ground={newDesign.active}
   class:hidden-behind-reader={reader.isOpen}
   bind:this={pageEl}
   onfocusin={keepPlace}
@@ -445,28 +447,32 @@
   {:else}
     <div class="page">
       {#if folded}
-        <div class="top">
-          <h2>Your sites</h2>
-          <button
-            type="button"
-            class="quiet"
-            bind:this={foldButton}
-            onclick={() => void fold(false)}>Done</button
+        <div class="arranging">
+          <div class="top">
+            <h2>Your sites</h2>
+            <button
+              type="button"
+              class="quiet"
+              bind:this={foldButton}
+              onclick={() => void fold(false)}>Done</button
+            >
+          </div>
+          <SiteNames {sites} {now} {actions} />
+          <button type="button" class="quiet add" onclick={() => sidebarStore.openAddFeedModal()}
+            >Add a site</button
           >
         </div>
-        <SiteNames {sites} {now} {actions} />
-        <button type="button" class="quiet add" onclick={() => sidebarStore.openAddFeedModal()}
-          >Add a site</button
-        >
       {:else}
         {#each groups as group, i (group.title)}
           <div class="top">
             <h2>{group.title}</h2>
             {#if i === 0}{@render arrange()}{/if}
           </div>
-          {#each group.sites as shown (shown.rkey)}
-            <SiteCard site={shown} {now} {marker} {actions} />
-          {/each}
+          <div class="cards">
+            {#each group.sites as shown (shown.rkey)}
+              <SiteCard site={shown} {now} {marker} {actions} />
+            {/each}
+          </div>
         {:else}
           <div class="top">
             <h2>Nothing to show</h2>
@@ -507,6 +513,22 @@
     padding: 0.5rem 1rem 1.5rem;
   }
 
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  /* As many columns as fit, newest across the top. `rowSpan` gives each card
+     its rows, so the next one starts where it ends. */
+  :global(html.new-design) .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    grid-auto-rows: 1px;
+    align-items: start;
+    gap: 0 1rem;
+  }
+
   .top {
     display: flex;
     align-items: baseline;
@@ -537,6 +559,24 @@
 
   .quiet:hover {
     text-decoration: underline;
+  }
+
+  .arranging {
+    display: contents;
+  }
+
+  /* On the ground, a sheet of its own. */
+  :global(html.new-design) .arranging {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    width: 100%;
+    max-width: 50rem;
+    margin: 0 auto;
+    padding: 1rem 1.25rem;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
   }
 
   .add {
