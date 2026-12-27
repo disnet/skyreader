@@ -105,6 +105,15 @@ struct LibraryScreen: View {
       } message: {
         Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
       }
+      // If the session turned out to be over, this finds out, and shows the sign-in page.
+      .sheet(isPresented: $prompts.isDeletingAccount) {
+        Task {
+          await session.settleDeletion()
+          await model.sync()
+        }
+      } content: {
+        DeleteAccount()
+      }
   }
 
   /// Apart from what it asks, or it's too much for the compiler at once.
@@ -172,6 +181,7 @@ final class LibraryPrompts {
   /// Just now, and what undoes it.
   var done: Done?
   var isSigningOut = false
+  var isDeletingAccount = false
   var loadFailed = false
 }
 
@@ -248,6 +258,9 @@ struct AccountMenu: View {
       Section(handle) {
         Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
           prompts.isSigningOut = true
+        }
+        Button("Delete account", systemImage: "trash", role: .destructive) {
+          prompts.isDeletingAccount = true
         }
       }
     } label: {

@@ -92,6 +92,34 @@ final class LibraryUITests: XCTestCase {
     snapshot("search")
   }
 
+  func testDeletingTheAccount() {
+    app.launchArguments = ["--sample-library"]
+    app.launch()
+    showQueue()
+    let account = app.buttons["Account"]
+    XCTAssertTrue(account.waitForExistence(timeout: 20))
+    account.tap()
+    snapshot("account-menu")
+    app.buttons["Delete account"].tap()
+
+    let word = app.textFields["delete-word"]
+    XCTAssertTrue(word.waitForExistence(timeout: 5))
+    let delete = app.buttons["delete-account"]
+    XCTAssertFalse(delete.isEnabled)
+    snapshot("delete-account")
+    word.tap()
+    word.typeText("DELETE")
+    XCTAssertTrue(delete.isEnabled)
+    snapshot("delete-account-typed")
+    delete.tap()
+
+    XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      app.staticTexts["Your Skyreader account is being deleted. It takes a few minutes."].exists)
+    XCTAssertTrue(word.waitForNonExistence(timeout: 5))
+    snapshot("account-deleted")
+  }
+
   func testSearchLooksInTextsHighlightsAndNotes() {
     app.launchArguments = ["--sample-library", "--home"]
     app.launch()
