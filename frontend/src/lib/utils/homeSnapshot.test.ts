@@ -61,6 +61,15 @@ describe('parseHomeSnapshot', () => {
     expect('displayItem' in toSnapshotCard(vm)).toBe(false);
   });
 
+  it("keeps a card's opening words, and refuses ones that aren't words", () => {
+    expect(toSnapshotCard({ ...card('a'), opening: 'I wish to speak' }).opening).toBe(
+      'I wish to speak'
+    );
+    const bad = snapshot();
+    (bad.sections[1].lane!.items[0] as unknown as Record<string, unknown>).opening = 7;
+    expect(parseHomeSnapshot(JSON.stringify(bad), NOW)).toBeNull();
+  });
+
   it('reads nothing, malformed, another version or too old as none', () => {
     expect(parseHomeSnapshot(null, NOW)).toBeNull();
     expect(parseHomeSnapshot('{not json', NOW)).toBeNull();

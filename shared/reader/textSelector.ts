@@ -437,6 +437,8 @@ export function passageText(range: Range): string {
     let text = (node as Text).data;
     if (node === range.endContainer) text = text.slice(0, range.endOffset);
     if (node === range.startContainer) text = text.slice(range.startOffset);
+    // Drawing marks can leave empty text nodes, which part nothing.
+    if (!text) continue;
     const here = node.parentElement?.closest(PASSAGE_BLOCKS) ?? null;
     if (!text.trim()) {
       // The space between two inline elements of one block still parts words.

@@ -24,6 +24,13 @@ interface KeyboardShortcutsParams {
   openSavedReader?: () => void;
   openFullscreenReader?: () => void;
   toggleHighlight?: () => void;
+  /** Feeds by site, while it shows: the focus moves there, from post to post. */
+  sites?: () => {
+    moveFocus: (by: 1 | -1) => void;
+    hasFocus: () => boolean;
+    saveFocused: () => void;
+    openFocusedInNewTab: () => void;
+  } | null;
 }
 
 /**
@@ -233,11 +240,17 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
     params.scrollToCenter();
   }
 
+  function sites() {
+    return params.sites?.() ?? null;
+  }
+
   function hasItems() {
+    if (sites()) return false;
     return auth.isAuthenticated && feedViewStore.currentItems.length > 0;
   }
 
   function hasSelected() {
+    if (sites()) return false;
     return auth.isAuthenticated && feedViewStore.selectedKey !== null;
   }
 
@@ -267,8 +280,8 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       listOnly: true,
       description: 'Next item',
       category: 'Navigation',
-      action: selectNextItem,
-      condition: hasItems,
+      action: () => (sites() ? sites()?.moveFocus(1) : selectNextItem()),
+      condition: () => sites() !== null || hasItems(),
     });
 
     keyboardStore.register({
@@ -276,16 +289,16 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       listOnly: true,
       description: 'Previous item',
       category: 'Navigation',
-      action: selectPreviousItem,
-      condition: hasItems,
+      action: () => (sites() ? sites()?.moveFocus(-1) : selectPreviousItem()),
+      condition: () => sites() !== null || hasItems(),
     });
 
     keyboardStore.register({
       key: 'o',
       description: 'Open in new tab',
       category: 'Navigation',
-      action: openSelectedItem,
-      condition: hasSelected,
+      action: () => (sites() ? sites()?.openFocusedInNewTab() : openSelectedItem()),
+      condition: () => sites()?.hasFocus() ?? hasSelected(),
     });
 
     keyboardStore.register({
@@ -302,8 +315,8 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       key: 's',
       description: 'Toggle save',
       category: 'Article',
-      action: toggleSelectedSave,
-      condition: hasSelected,
+      action: () => (sites() ? sites()?.saveFocused() : toggleSelectedSave()),
+      condition: () => sites()?.hasFocus() ?? hasSelected(),
     });
 
     keyboardStore.register({
@@ -346,7 +359,7 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       description: 'Toggle unread filter',
       category: 'Other',
       action: () => feedViewStore.toggleUnreadFilter(),
-      condition: () => auth.isAuthenticated && !feedViewStore.savedFilter,
+      condition: () => auth.isAuthenticated && !feedViewStore.savedFilter && !sites(),
     });
 
     keyboardStore.register({
@@ -356,7 +369,7 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       description: 'Mark all as read',
       category: 'Article',
       action: params.markAllAsReadInCurrentFeed,
-      condition: () => auth.isAuthenticated && !!feedViewStore.feedFilter,
+      condition: () => auth.isAuthenticated && !!feedViewStore.feedFilter && !sites(),
     });
 
     // Bookmarks-specific: archive item (works for all item types)

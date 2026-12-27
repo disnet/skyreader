@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { formatReadTime } from '$lib/utils/readTime';
+  import { formatReadTime, formatTimeLeft } from '$lib/utils/readTime';
   // Home's "From your saved" sample, kept across visits for the session.
   let sessionSample: string[] | null = null;
   // Posts opened from "New from what you follow" this session: they stay in the
@@ -73,13 +73,15 @@
     orderHomeSections,
     isSectionVisible,
     setSectionVisible,
+    laneSort,
     pruneHomeLayout,
+    setLaneSort,
     roomSectionId,
     type HomeLayout,
     type HomeSectionOption,
   } from '$lib/utils/homeLayout';
   import { goto } from '$app/navigation';
-  import type { LaneCardVM } from '$lib/components/feed/homeLane';
+  import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedCoverUrl } from '$lib/services/api';
   import { roomsStore } from '$lib/stores/rooms.svelte';
@@ -113,6 +115,7 @@
     savedItemLabelKeys,
   } from '$lib/utils/savedPile';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { COLLECTION_SORTS, RECENT_SORTS, sortLane, type LaneSort } from '$lib/utils/laneSort';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
@@ -199,21 +202,22 @@
     if (fraction !== null) {
       progress = fraction;
       if (isInProgress(fraction) && totalMin) {
-        const left = Math.max(1, Math.round(totalMin * (1 - fraction)));
-        metaLabel = `${formatReadTime(left)} left`;
+        metaLabel = formatTimeLeft(totalMin, fraction);
       }
     }
 
     const key = displayKey(s);
+    const title = decodeEntities(s.title || '') || s.url;
     return {
       key,
       displayItem: { type: 'saved', item: s, key },
-      title: decodeEntities(s.title || '') || s.url,
+      title,
       domain: s.domain || domainFromUrl(s.url),
       image: savedCoverUrl(s),
       faviconUrl: s.url ? getFaviconUrl(s.url) : '',
       metaLabel,
       progress,
+      opening: laneOpening(s.description, title),
     };
   }
 
@@ -286,11 +290,16 @@
   // (the cache path reads an rkey index, and rkeys minted on another device or
   // by a backed collection don't line up with save time). Sorted here as well
   // as in the store so "View all" lands on a list that opens with these tiles.
+  // The reader's own order (sortFor) only rearranges these, so the lane stays
+  // what was saved lately.
   let recentItems = $derived(
-    [...enriched]
-      .sort((a, b) => compareSavedNewestFirst(a.s, b.s))
-      .slice(0, RECENT_CAP)
-      .map((e) => toVM(e.s, null))
+    sortLane(
+      [...enriched]
+        .sort((a, b) => compareSavedNewestFirst(a.s, b.s))
+        .slice(0, RECENT_CAP)
+        .map((e) => e.s),
+      laneSort(preferences.homeLayout, HOME_SECTION.recent, RECENT_SORTS)
+    ).map((s) => toVM(s, null))
   );
 
   // From your Shelf: the top of the Shelf in its own default order (what was
@@ -434,7 +443,8 @@
   );
 
   // Shelf collections: one lane per collection, in the Shelf's own order, its
-  // members in the collection's order (what the collection page opens on).
+  // members in the collection's order (what the collection page opens on) unless
+  // the reader sorted the lane, which sorts the whole collection.
   // Archived members stay, as they do on the Shelf. Empty collections are
   // dropped so Home doesn't show hollow lanes (Customize still lists them).
   // No read activity, like the channel lanes: with it, every mark-read would
@@ -452,8 +462,10 @@
         id: collectionSectionId(c.id),
         collectionId: c.id,
         name: c.name,
-        items: shelfStore
-          .itemsIn(c.id)
+        items: sortLane(
+          shelfStore.itemsIn(c.id),
+          laneSort(preferences.homeLayout, collectionSectionId(c.id), COLLECTION_SORTS)
+        )
           .slice(0, CHANNEL_CAP)
           .map((s) => toVM(s, null)),
       }))
@@ -878,6 +890,26 @@
         new Set(shelfStore.collections.map((c) => c.id))
       )
     );
+  }
+
+  /** HomeLane's `sort`, for the lanes that can be put in another order. */
+  function sortFor(id: string) {
+    const options =
+      id === HOME_SECTION.recent
+        ? RECENT_SORTS
+        : id.startsWith('collection:')
+          ? COLLECTION_SORTS
+          : null;
+    if (!options) return undefined;
+    return {
+      options,
+      value: laneSort(preferences.homeLayout, id, options),
+      onChange: (sort: LaneSort) => {
+        saveLayout(setLaneSort(preferences.homeLayout, id, sort));
+        // What's painted from last time is in the old order.
+        snapshotReleased = true;
+      },
+    };
   }
 
   function reorderSections(order: string[]) {
@@ -1313,6 +1345,7 @@
         title="Recently saved"
         icon="bookmark"
         items={recentItems}
+        sort={sortFor(id)}
         action={{ kind: 'link', label: 'View all in Queue', href: SAVED_PATH }}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
@@ -1361,6 +1394,7 @@
       title={lane.name}
       icon="folder"
       items={lane.items}
+      sort={sortFor(id)}
       action={{ kind: 'link', label: 'Open collection', href: collectionPath(lane.collectionId) }}
       onOpen={openLaneItem}
       onHover={handlePrefetch}
@@ -1428,6 +1462,7 @@
             title={lane.title}
             icon={lane.icon}
             items={lane.items}
+            sort={cacheHydrated ? sortFor(section.id) : undefined}
             action={lane.action?.kind === 'shuffle'
               ? { kind: 'button', label: 'Shuffle', icon: 'refresh-cw', onClick: shuffleSnapshot }
               : lane.action}

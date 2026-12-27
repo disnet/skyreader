@@ -17,6 +17,8 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
 
+To put a collection's lane in another order, choose the two arrows beside **Open collection**: newest or oldest first, or shortest or longest first when you have ten minutes or a whole evening. This only changes Home; the collection itself keeps its order. **Recently saved** has the same button, beside **View all in Queue**. It always holds your twelve newest saves, so there you can only sort those by date or length.
+
 To change Home, choose **Customize** at the top of it. Pick where the app opens and how large the cards are, show or hide any section, or drag one by its handle to reorder. Changes apply right away and are saved on this device, except the tour: hiding or showing it applies wherever you sign in.
 
 ## Feeds
@@ -39,6 +41,20 @@ Everything starts checked. Uncheck a source, a folder or a whole group to leave 
 **Group by site**, in the same menu (and in **View options** on a phone), shows only the newest post from each source, with a line under it like **4 more from The Daily Example** that opens the rest. A site that posts all day then takes one row, like a site that posts once a month. It works in Feeds, a folder or a channel, and stays on until you turn it off, on that device. Links people shared and your saves aren't folded, and it steps aside in a saved search or while you filter by tag, where every match counts. Sorted oldest first, it keeps each site's oldest post instead.
 
 Items you scroll past can be marked read automatically (a toggle in **Settings → Reading**).
+
+### Feeds by site
+
+A stream suits a handful of blogs. Follow a news site too, and the friend who posts twice a year is easy to miss. Choose **Sites** at the top of Feeds (on a phone, **View options**, then **Sites**) and the page is made of the sites you follow instead of their posts. Each one shows its latest few titles, and the site that posted most recently comes first. A site that hasn't posted in months is still there, further down.
+
+There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
+
+**Give a site more or less room.** Choose **⋯** on a site for **None**, **A line** (its newest title), **Some** (three titles, where every site starts) or **Lots** (the newest with its picture and opening lines, then two more). To go through them all at once, choose **Arrange sites**. A site with no room is off the page but still followed, and that's where to find it again.
+
+**Hide what you don't read.** Point at a post for **Save** and **Hide**, or on a touch screen swipe it right to save it and left to hide it. If others start the same way, like a weekly "Open thread:", you can hide every one of them, now and later. For anything else, choose **⋯**, then **Hide some posts…**, and pick words in the title or a length. The posts it catches are crossed out as you type.
+
+Choose a site's name for its own page: everything it has posted, with hidden posts crossed out and the reason beside each, so you can always bring one back.
+
+Rooms and hidden posts belong to your account, so they're the same on your other devices. They only change **Sites**: **List**, **Expand** and your channels still show every post. Links from people you follow aren't sites, so they stay in the stream too.
 
 ### Unread counts
 
@@ -89,7 +105,7 @@ leaving content out. Members-only sections stay on their publication.
 
 - **Font and size**: change the reading font and the text size from the reader's appearance controls.
 - **Paged mode**: a toggle in the reader switches from scrolling to page turns, one page at a time, or two columns side by side on a wide screen. On a phone, it's **Pages** under [**Appearance**](#on-a-phone): swipe left for the next page and right to go back. If you'd rather swipe up and down, tap the up and down arrows there.
-- **Contents**: an article with sections, a PDF or a book lists them under **Contents**: beside **Back** on a wide screen, under **More** [on a phone](#on-a-phone), or press **c**. The section you're in is marked; choose another to go there. A PDF or a book lists its own table of contents where it has one, in either view of a PDF.
+- **Contents**: an article with sections, a PDF or a book lists them under **Contents**: beside **Back** on a wide screen, under **More** [on a phone](#on-a-phone), or press **c**. The article folds down to its headings, with how long each section takes and how many highlights you have in it. The section you're in is marked; choose another to go there, or press **Esc** to go back to where you were. (In pages, or on a PDF's original pages, it's a list instead.) A PDF or a book lists its own table of contents where it has one, in either view of a PDF.
 - **Highlights**: once you've highlighted an article, **Highlights** lists every passage, to go back to one or act on several together. See [All of an article's highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights).
 - **Footnotes**: a footnote's number shows as a small button. Tap it, or tab to it and press **Enter**, to read the note beside it without losing your place. Tap anywhere else, or press **Esc**, to put it away. A note that points to another note opens that one in the same spot. A link to a section further on still takes you there.
 - **Light and dark**: Skyreader follows your device's setting. To keep it light or dark regardless, pick a theme in **Settings → Reading → Appearance**, or under **Appearance** in the reader on a phone.
