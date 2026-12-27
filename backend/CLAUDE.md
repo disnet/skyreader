@@ -113,6 +113,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed documentation.
 | File                              | Purpose                                                                                                                 |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `src/routes/auth.ts`              | OAuth flow (login, upgrade, callback, logout, metadata)                                                                 |
+| `src/routes/account.ts`           | `POST /api/account/delete`: ends the plan, signs out, queues `services/account-deletion.ts`                             |
 | `src/routes/timeline.ts`          | `GET /api/v2/timeline` — the whole refresh, one query                                                                   |
 | `src/routes/ingest.ts`            | Crawler endpoints: item ingest, crawl set, feed health                                                                  |
 | `src/routes/documents.ts`         | Document backfill + proxy-vs-D1 shadow compare (internal)                                                               |

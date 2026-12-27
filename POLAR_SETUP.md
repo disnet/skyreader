@@ -111,12 +111,12 @@ new value.
 
 ## Env keys (names only — values in `.dev.vars` locally, `wrangler secret put` in prod)
 
-| Key                    | Where                                               | Meaning                                      |
-| ---------------------- | --------------------------------------------------- | -------------------------------------------- |
-| `POLAR_ACCESS_TOKEN`   | secret                                              | Org token (products/checkouts/webhooks, r+w) |
-| `POLAR_WEBHOOK_SECRET` | secret                                              | Signing secret from the webhook endpoint     |
-| `POLAR_SERVER`         | `[vars]` (prod `"production"`, staging `"sandbox"`) | Polar environment                            |
-| `POLAR_PRODUCT_ID`     | `[vars]`, per environment                           | Default checkout product for that org        |
+| Key                    | Where                                               | Meaning                                                                                                      |
+| ---------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `POLAR_ACCESS_TOKEN`   | secret                                              | Org token (products/checkouts/webhooks, r+w; `subscriptions:write`, so deleting an account can end its plan) |
+| `POLAR_WEBHOOK_SECRET` | secret                                              | Signing secret from the webhook endpoint                                                                     |
+| `POLAR_SERVER`         | `[vars]` (prod `"production"`, staging `"sandbox"`) | Polar environment                                                                                            |
+| `POLAR_PRODUCT_ID`     | `[vars]`, per environment                           | Default checkout product for that org                                                                        |
 
 Unset/empty = billing off: checkout answers 503, the webhook fails closed.
 

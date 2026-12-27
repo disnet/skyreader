@@ -100,7 +100,14 @@ export type Job =
    * Check a batch of watched URLs for news (services/save-watches.ts): their
    * mention counts, or their citations. Queued by the cron as they come due.
    */
-  | { type: 'watch.check'; check: 'mentions' | 'citations'; urlKeys: string[] };
+  | { type: 'watch.check'; check: 'mentions' | 'citations'; urlKeys: string[] }
+  /**
+   * One hop of deleting an account (services/account-deletion.ts), from `step` on.
+   * It stops if the deletion has finished.
+   */
+  | { type: 'account.delete'; did: string; step: number }
+  /** Delete a deleted reader's private feeds again, `sweeps` more times (same module). */
+  | { type: 'feeds.forget'; feedUrls: string[]; sweeps: number };
 
 /** How many saves (or records) one job covers: a few subrequests each. */
 export const JOB_CHUNK = 25;
@@ -258,6 +265,15 @@ export async function runJob(
       return skipBacklogPage(env, job);
     case 'watch.check':
       return runWatchCheck(env, job.check, job.urlKeys);
+    case 'account.delete': {
+      // Loaded here: it reaches back through the routes to this module.
+      const { runAccountDeletion } = await import('./account-deletion');
+      return runAccountDeletion(env, job);
+    }
+    case 'feeds.forget': {
+      const { forgetFeeds } = await import('./account-deletion');
+      return forgetFeeds(env, job);
+    }
     default:
       // One sent by a newer deploy than this, mid-rollout: a retry lands on it.
       throw new Error(`unknown job: ${(job as { type?: unknown }).type}`);
