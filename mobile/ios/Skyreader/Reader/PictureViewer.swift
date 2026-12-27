@@ -56,7 +56,7 @@ struct PictureViewer: View {
     ZStack {
       GeometryReader { screen in
         let size = screen.size
-        let away: Double = min(1, abs(pull.height) / 500)
+        let away = min(1, abs(Double(pull.height)) / 500)
         let image = picture.image.size
         let fit = min(size.width / image.width, size.height / image.height)
         let grows = !isOpen && !reducesMotion
