@@ -671,6 +671,7 @@ function createSavesStore() {
   // top again (not on from that page: one may be newer than it) until they're
   // all found.
   async function addUnlisted(onServer: string[], firstPage: SavedItem[]): Promise<SavedItem[]> {
+    const did = auth.user?.did;
     const listed = new Set(articles.map((a) => a.rkey));
     const wanted = new Set(onServer.filter((r) => !listed.has(r) && !removedRkeys.has(r)));
     const found: SavedItem[] = [];
@@ -690,7 +691,8 @@ function createSavesStore() {
       // Keep what was found; the next refresh looks for the rest.
       console.warn('Failed to page back for unlisted saves:', err);
     }
-    if (found.length === 0) return [];
+    // Signed out while paging: this browser's data was cleared, so nothing goes back.
+    if (found.length === 0 || auth.user?.did !== did) return [];
     // The same feed item saved here too, before this device knew: the server
     // refuses this copy, so the one it has takes its place.
     const guids = new Set(found.flatMap((a) => (a.itemGuid ? [a.itemGuid] : [])));
@@ -714,12 +716,11 @@ function createSavesStore() {
   // The rows loadCached() read are handed to the load() that follows it, once,
   // so startup reads the table (bodies and all) once rather than twice.
   let primedCache: SavedItem[] | null = null;
-  const readRows = () => db.saved.orderBy('rkey').reverse().toArray();
   async function readCache(removed: Set<string>): Promise<SavedItem[]> {
     // A primed read may predate a removal since; a fresh read can't.
     const primed = primedCache;
     primedCache = null;
-    const rows = primed ?? (await readRows());
+    const rows = primed ?? (await db.saved.orderBy('rkey').reverse().toArray());
     const cached = rows
       .filter((c) => !removed.has(c.rkey) && !(primed && removedRkeys.has(c.rkey)))
       .sort(compareSavedNewestFirst);
@@ -784,9 +785,10 @@ function createSavesStore() {
   }
 
   // A reader back after deleting their account has saves in their private space
-  // and none here: this load is what starts the backend bringing them in, over
-  // the next several seconds. So a load that found none looks again a few
-  // times, starting the waits over whenever more came in.
+  // and none here: their first load is what starts the backend bringing them in,
+  // over the next several seconds or minutes. So a load that found none (or, on a
+  // new device, only the first of them) looks again a few times, starting the
+  // waits over whenever more came in.
   const RESTORE_CHECK_MS = [10_000, 20_000, 40_000, 80_000];
   let restoreTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -797,25 +799,41 @@ function createSavesStore() {
     const did = auth.user?.did;
     restoreTimer = setTimeout(async () => {
       if (!auth.isAuthenticated || auth.user?.did !== did) return;
-      let added = 0;
-      if (canReachBackend() && !loadInFlight) {
-        // Held as a load, so one arriving meanwhile waits rather than running beside it.
-        loadInFlight = readRows()
-          .then((rows) =>
-            pullUpdates(new Map(rows.map((r) => [r.rkey, r])), applyUpdated, async (found) => {
-              const before = articles.length;
-              await addListed(found);
-              added += articles.length - before;
-            })
-          )
-          .catch((err) => console.warn('Failed to look for restored saves:', err))
-          .finally(() => {
-            loadInFlight = null;
-          });
-        await loadInFlight;
-      }
-      checkForRestored(added > 0 ? 0 : step + 1);
+      // Offline, or a load under way: wait again without using up a look.
+      if (!canReachBackend() || loadInFlight) return checkForRestored(step);
+      let more = false;
+      // Held as a load, so one arriving meanwhile waits rather than running beside it.
+      loadInFlight = addRestored()
+        .then((added) => void (more = added))
+        .catch((err) => console.warn('Failed to look for restored saves:', err))
+        .finally(() => {
+          loadInFlight = null;
+        });
+      await loadInFlight;
+      if (auth.user?.did === did) checkForRestored(more ? 0 : step + 1);
     }, RESTORE_CHECK_MS[step]);
+  }
+
+  // List the saves the server holds that this tab doesn't. By rkey, not
+  // pullUpdates: its mark trails the clock by a minute, so while many rows land
+  // at once it gets the same page of them each time.
+  async function addRestored(): Promise<boolean> {
+    const before = articles.length;
+    // Ones another tab stored first, text and all.
+    await addListed(await db.saved.orderBy('rkey').reverse().toArray());
+    const unsaving = await syncQueue.pendingSavedRkeys('delete');
+    const { rkeys } = await api.getSavedRkeys();
+    const found = await addUnlisted(
+      rkeys.filter((rkey) => !unsaving.has(rkey)),
+      []
+    );
+    if (found.length > 0) {
+      fillTextInBackground(async () => {
+        await hydrateBodies(found, new Map(), { onBatch: (rows) => applyFetchedBodies(rows, []) });
+        await applyFetchedBodies([], found);
+      });
+    }
+    return articles.length > before;
   }
 
   async function runLoad() {
@@ -1005,7 +1023,7 @@ function createSavesStore() {
       } catch (err) {
         console.warn('Failed to fill in saved DOIs:', err);
       }
-      if (first.articles.length === 0) checkForRestored();
+      if ((firstLoad || first.articles.length === 0) && !first.cursor) checkForRestored();
       // The list is complete: what waits on it (Margin import, highlights)
       // can go. The text follows in the background.
       loading = false;
