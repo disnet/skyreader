@@ -328,6 +328,15 @@ export class SearchIndex extends DurableObject<Env> {
     await this.ensureAlarm(0);
   }
 
+  /** The reader deleted their account: keep nothing, not even whose this was. */
+  async forget(): Promise<void> {
+    await this.syncing?.catch(() => undefined);
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    // Empty tables, in case this same instance is asked again (they signed back up).
+    this.migrate();
+  }
+
   async alarm(): Promise<void> {
     if (!this.getMeta('did')) return;
     try {

@@ -14,7 +14,11 @@ extension LibraryModel {
     guard let url = URL(string: save.url), ["http", "https"].contains(url.scheme?.lowercased()),
       let host = url.host?.lowercased()
     else { return nil }
-    return await art("icon:" + host) { [store] in
+    return await icon(ofHost: host)
+  }
+
+  func icon(ofHost host: String) async -> Picture? {
+    await art("icon:" + host) { [store] in
       let kept = await Task.detached { try? store.picture(host, in: LibraryStore.icons) }.value
       if let kept { return kept }
       var icon = URLComponents(string: "https://www.google.com/s2/favicons")!
@@ -38,6 +42,15 @@ extension LibraryModel {
       return nil
     }
     return missingArt.contains(id) ? nil : id
+  }
+
+  /// The first words of a save, to show where it has no picture: those of its text if that's on
+  /// the phone, or else what it says of itself.
+  public func opening(of save: Save) async -> String? {
+    await Task.detached { [store] in
+      // Enough to get past what comes before them.
+      (try? store.text(of: save.rkey, limit: 20000))?.opening ?? save.plainDescription
+    }.value
   }
 
   /// Its own picture, or a book's cover, made small.
@@ -97,7 +110,7 @@ extension LibraryModel {
   }
 
   /// Fetches each once, however many rows ask, and not again if it can't be had.
-  private func art(
+  func art(
     _ key: String, _ fetch: @escaping () async throws -> Picture?
   ) async -> Picture? {
     if missingArt.contains(key) { return nil }
@@ -127,14 +140,38 @@ extension Save {
   }
 }
 
+extension String {
+  /// Where an article's HTML gets going: from its first paragraph of any length, past the
+  /// bylines and dates, as many words as could fill a card.
+  var opening: String? {
+    var words = ""
+    for paragraph in matches(of: /<p\b[^>]*>((?s:.*?))(?:<\/p>|$)/.ignoresCase()) {
+      let text = String(paragraph.1).withoutMarkup
+      guard !words.isEmpty || text.count >= 60 else { continue }
+      words += (words.isEmpty ? "" : " ") + text
+      if words.count > 400 { break }
+    }
+    return words.isEmpty ? nil : String(words.prefix(500))
+  }
+
+  /// What's cut off in the middle of a tag goes too.
+  private var withoutMarkup: String {
+    replacing(/<br\b[^>]*>/.ignoresCase(), with: " ").replacing(/<[^>]*(?:>|$)/, with: "")
+      .decodingEntities.split(whereSeparator: \.isWhitespace)
+      .joined(separator: " ")
+  }
+}
+
 extension Picture {
   /// Enough for a list, in place of what may be many megabytes.
-  var small: Picture? {
+  var small: Picture? { small(480) }
+
+  func small(_ pixels: Int) -> Picture? {
     #if canImport(ImageIO)
       let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
-        kCGImageSourceThumbnailMaxPixelSize: 480,
+        kCGImageSourceThumbnailMaxPixelSize: pixels,
       ]
       let made = NSMutableData()
       guard let source = CGImageSourceCreateWithData(data as CFData, nil),

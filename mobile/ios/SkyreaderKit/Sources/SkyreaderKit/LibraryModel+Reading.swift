@@ -105,7 +105,7 @@ extension LibraryModel {
     }
   }
 
-  private func keptText(of rkey: String) async -> SaveText? {
+  func keptText(of rkey: String) async -> SaveText? {
     let store = store
     let html = await Task.detached { try? store.text(of: rkey) }.value
     guard let html, !html.trimmed.isEmpty else { return nil }
@@ -123,6 +123,7 @@ extension LibraryModel {
       }
     }.value
     for save in answered { textVersions[save.rkey] = save.textVersion }
+    textRound += 1
   }
 }
 

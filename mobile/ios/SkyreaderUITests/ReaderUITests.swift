@@ -12,6 +12,9 @@ final class ReaderUITests: XCTestCase {
     // And the reader's settings as they come, whatever a test before left.
     app.launchArguments = ["--sample-library", "-reader", "0"]
     app.launch()
+    let queue = app.tabBars.buttons["Queue"]
+    XCTAssertTrue(queue.waitForExistence(timeout: 20))
+    queue.tap()
   }
 
   override func tearDown() async throws { snapshot("end") }
@@ -49,6 +52,11 @@ final class ReaderUITests: XCTestCase {
 
   private func at(_ x: Double, _ y: Double) -> XCUICoordinate {
     page.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+  }
+
+  /// The page may be small, or hidden.
+  private func onScreen(_ x: Double, _ y: Double) -> XCUICoordinate {
+    app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
   }
 
   private func waitForPage(_ number: Int) {
@@ -103,6 +111,54 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(marker.waitForNonExistence(timeout: 5))
   }
 
+  /// The page folded down: a note there, several removed and put back, and the way to the text.
+  func testFoldedDownToItsHighlights() {
+    open("Walking")
+    at(0.4, 0.5).press(forDuration: 1, thenDragTo: at(0.7, 0.55))
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForExistence(timeout: 5))
+    tapThePage()
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForNonExistence(timeout: 5))
+    tapThePage()
+    let marker = app.buttons["highlights"]
+    XCTAssertTrue(marker.waitForExistence(timeout: 5))
+    XCTAssertEqual(marker.label, "1 highlight")
+    snapshot("marker")
+    marker.tap()
+
+    let back = app.buttons["Back to the text"]
+    XCTAssertTrue(back.waitForExistence(timeout: 5))
+    let note = app.descendants(matching: .any).matching(identifier: "folded-note").firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 5))
+    note.tap()
+    note.typeText("A thought")
+    snapshot("folded-note")
+    app.buttons["Done"].firstMatch.tap()
+    snapshot("folded")
+    let crease = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' words'")).firstMatch
+    crease.tap()
+    XCTAssertTrue(app.buttons["Fold away"].waitForExistence(timeout: 5))
+    snapshot("folded-open")
+    app.buttons["Fold away"].firstMatch.tap()
+
+    app.buttons["Select"].tap()
+    XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 5))
+    let chosen = app.buttons["passage"].firstMatch
+    chosen.tap()
+    XCTAssertTrue(chosen.isSelected)
+    snapshot("folded-select")
+    app.buttons["Remove"].tap()
+    XCTAssertTrue(chosen.waitForNonExistence(timeout: 5))
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(chosen.waitForExistence(timeout: 5))
+    XCTAssertEqual(note.value as? String, "A thought")
+
+    // It opens again where it is, with what was written.
+    chosen.tap()
+    XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(page.buttons["Note"].firstMatch.waitForExistence(timeout: 5))
+    snapshot("unfolded")
+  }
+
   func testALinkOffersToOpenCopyOrSave() {
     open("Walking")
     let link = page.links["taking walks"].firstMatch
@@ -126,6 +182,80 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(sheet.waitForExistence(timeout: 20), app.debugDescription)
   }
 
+  /// The Desk: a link opens beside the page, and what's open is gone between by the strip, the
+  /// cards beside the page, and the place for one more.
+  func testTheDesk() throws {
+    open("Walking")
+    let link = page.links["sauntering"].firstMatch
+    XCTAssertTrue(link.waitForExistence(timeout: 5))
+    link.tap()
+    let open = app.buttons["Open in Skyreader"]
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    snapshot("desk-link")
+    open.tap()
+    let rings = page.images["Rings"].firstMatch
+    XCTAssertTrue(rings.waitForExistence(timeout: 60))
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    snapshot("desk-opened")
+
+    // Back along the strip, at full size.
+    tapThePage()
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    let left = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+    snapshot("desk-strip")
+    left.press(forDuration: 0.05, thenDragTo: left.withOffset(CGVector(dx: 240, dy: 0)))
+    XCTAssertTrue(link.waitForExistence(timeout: 10))
+    XCTAssertTrue(strip.exists, "still lifted")
+    snapshot("desk-back")
+
+    strip.tap()
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    let after = app.buttons["desk-after"]
+    XCTAssertTrue(after.waitForExistence(timeout: 5))
+    XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
+    sleep(1)
+    snapshot("desk")
+    // The strip's own is still there to be found, faded out.
+    let archives = app.buttons.matching(identifier: "Archive").allElementsBoundByIndex
+    try XCTUnwrap(archives.first(where: \.isHittable)).tap()
+
+    // The next one takes its place, still small.
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertTrue(readOn.exists)
+    snapshot("desk-archived")
+    undo.tap()
+    XCTAssertTrue(after.waitForExistence(timeout: 5))
+    XCTAssertTrue(after.label.hasPrefix("How bark heals"), after.label)
+
+    // Over to the last, and past it.
+    sleep(1)
+    readOn.swipeLeft()
+    XCTAssertTrue(app.buttons["Find something to read"].firstMatch.waitForExistence(timeout: 5))
+    sleep(1)
+    readOn.swipeLeft()
+    let pick = app.buttons.matching(identifier: "pick").firstMatch
+    XCTAssertTrue(pick.waitForExistence(timeout: 5))
+    XCTAssertTrue(pick.label.hasPrefix("A notebook"), pick.label)
+    snapshot("desk-picker")
+    pick.tap()
+    // This one has no text, and it's on the Desk all the same.
+    XCTAssertTrue(app.buttons["Open web page"].waitForExistence(timeout: 10))
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    snapshot("desk-no-text")
+    strip.tap()
+    XCTAssertTrue(app.buttons["desk-before"].waitForExistence(timeout: 5))
+    app.buttons["More"].firstMatch.tap()
+    let row = app.buttons["desk"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.label.contains("Take off your Desk"), row.label)
+    snapshot("desk-row")
+    row.tap()
+    expectation(
+      for: NSPredicate(format: "label CONTAINS 'Put on your Desk'"), evaluatedWith: row)
+    waitForExpectations(timeout: 5)
+  }
+
   func testATapShowsTheControlsAndTurningAPageHidesThem() {
     open("Walking")
     let archive = app.buttons["Archive"]
@@ -146,70 +276,237 @@ final class ReaderUITests: XCTestCase {
     XCTAssertTrue(archive.waitForNonExistence(timeout: 5))
   }
 
+  /// The page while it's small.
+  private var readOn: XCUIElement { app.buttons["read-on"] }
+
+  /// What's under the lifted page, and pulls it up.
+  private var strip: XCUIElement { app.buttons["Collections and more"] }
+
+  private func stepBack() {
+    tapThePage()
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    strip.tap()
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+  }
+
   func testFilingInCollections() {
     open("Walking")
     tapThePage()
-    let collections = app.buttons["Collections"]
-    XCTAssertTrue(collections.waitForExistence(timeout: 5))
-    // Pulled up by the button itself, which isn't a tap on it.
-    collections.press(forDuration: 0.05, thenDragTo: page)
-    let trees = app.scrollViews.buttons["Trees"]
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    // Pulled up by the button itself, which isn't a tap on it. Not far enough, it's as it was.
+    let grip = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    grip.press(
+      forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -60)),
+      withVelocity: .slow, thenHoldForDuration: 0.3)
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    XCTAssertFalse(readOn.exists)
+    grip.press(forDuration: 0.05, thenDragTo: at(0.5, 0.5))
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    let seeds = app.buttons["Seeds"]
+    XCTAssertTrue(seeds.waitForExistence(timeout: 5))
+    seeds.tap()
+    XCTAssertTrue(seeds.isSelected)
+    snapshot("stepped-back")
+
+    // The row goes sideways, which isn't a pull.
+    let all = app.buttons["All collections"]
+    seeds.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: onScreen(0, 0.72))
+    XCTAssertTrue(readOn.exists)
+    all.tap()
+    let trees = app.buttons["Trees"]
+    let search = app.textFields["find-collection"]
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
     XCTAssertTrue(trees.waitForExistence(timeout: 5))
     trees.tap()
     XCTAssertTrue(trees.isSelected)
     snapshot("collections")
 
-    let search = app.textFields["find-collection"]
     search.tap()
     search.typeText("Walks")
     XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
     snapshot("find-collection")
     app.buttons["new-collection"].tap()
-    XCTAssertTrue(app.scrollViews.buttons["Walks"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.scrollViews.buttons["Walks"].isSelected)
+    XCTAssertTrue(app.buttons["Walks"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Walks"].isSelected)
     search.typeText("\n")
 
-    let deeply = app.scrollViews.buttons["To read deeply"]
+    let deeply = app.buttons["To read deeply"]
     XCTAssertTrue(deeply.waitForExistence(timeout: 5))
     XCTAssertGreaterThan(deeply.frame.minY, trees.frame.minY)
-    deeply.press(forDuration: 1)
-    let pin = app.buttons["Pin to top"]
-    XCTAssertTrue(pin.waitForExistence(timeout: 5))
-    snapshot("pin")
-    pin.tap()
-    XCTAssertTrue(pin.waitForNonExistence(timeout: 5))
+    app.buttons["Pin To read deeply"].tap()
+    XCTAssertTrue(app.buttons["Unpin To read deeply"].waitForExistence(timeout: 5))
     let isAbove = NSPredicate { [deeply, trees] _, _ in
       MainActor.assumeIsolated { deeply.frame.minY < trees.frame.minY }
     }
     expectation(for: isAbove, evaluatedWith: nil)
     waitForExpectations(timeout: 5)
 
-    let grip = collections.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    let foot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99))
-    // Pulled down, it's the bar again, and pulled further, it's gone.
-    grip.press(forDuration: 0.05, thenDragTo: foot)
-    XCTAssertTrue(trees.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.buttons["Archive"].exists)
+    // Back to where it was opened from.
+    app.buttons["ground-back"].tap()
+    XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Walks"].isSelected)
+    XCTAssertFalse(app.buttons["Edit details"].exists)
     snapshot("filed")
-    grip.press(forDuration: 0.05, thenDragTo: foot)
-    XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    // It goes back to where it was lifted, and a pull down from there puts it away.
+    readOn.tap()
+    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    XCTAssertEqual(strip.value as? String, "Seeds, Trees, Walks")
+    grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 60)))
+    XCTAssertTrue(strip.waitForNonExistence(timeout: 5))
+    XCTAssertFalse(readOn.exists)
   }
 
-  func testScrollingGoesUnderTheClock() {
+  func testPulledFurtherThereIsTheRest() {
     open("Walking")
-    tapThePage()
-    app.buttons["Text"].tap()
-    let scrolling = app.buttons["Scrolling"]
-    XCTAssertTrue(scrolling.waitForExistence(timeout: 5))
-    scrolling.tap()
-    // The menu stays for more, and a tap outside it only closes it.
-    at(0.1, 0.8).tap()
-    page.swipeUp()
+    stepBack()
+    // Pulled up by a button, which isn't a tap on it.
+    let share = app.buttons["Share"]
+    let grip = share.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+    grip.press(forDuration: 0.05, thenDragTo: onScreen(0.5, 0.45))
+    let details = app.buttons["Edit details"]
+    XCTAssertTrue(details.waitForExistence(timeout: 5))
+    XCTAssertLessThan(readOn.frame.width, 100, "the page is in the corner")
+    snapshot("in-the-corner")
+
+    let shelf = app.switches["Keep on your Shelf"]
+    XCTAssertEqual(shelf.value as? String, "Off")
+    shelf.tap()
+    XCTAssertEqual(shelf.value as? String, "On")
+
+    row("Come back to this").tap()
+    let month = app.buttons["In a month"]
+    XCTAssertTrue(month.waitForExistence(timeout: 5))
+    month.tap()
+    XCTAssertTrue(month.isSelected)
+    snapshot("come-back")
+    app.buttons["Don’t bring it back"].tap()
+    XCTAssertFalse(month.isSelected)
+    row("Come back to this").tap()
+
+    row("Tags").tap()
+    let find = app.textFields["find-tag"]
+    XCTAssertTrue(find.waitForExistence(timeout: 5))
+    find.tap()
+    find.typeText("classic")
+    app.buttons["new-tag"].tap()
+    XCTAssertTrue(app.buttons["classic"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["classic"].isSelected)
+    snapshot("tags")
+    find.typeText("\n")
+    app.buttons["ground-back"].tap()
+
+    XCTAssertTrue(details.waitForExistence(timeout: 5), "back to the corner")
+    details.tap()
+    let title = app.descendants(matching: .any).matching(identifier: "details-title").firstMatch
+    XCTAssertTrue(title.waitForExistence(timeout: 5))
+    title.tap()
+    title.typeText("!")
+    snapshot("details")
+    app.buttons["Save"].tap()
+    XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+
+    // Pulled down it goes back a step at a time.
+    let row = details.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    row.press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 0, dy: 250)))
+    XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(readOn.exists)
+    app.buttons["More"].tap()
+    let delete = app.buttons["Delete"]
+    XCTAssertTrue(delete.waitForExistence(timeout: 5))
+    delete.tap()
+    let sure = app.sheets.buttons["Delete"].firstMatch
+    XCTAssertTrue(sure.waitForExistence(timeout: 5))
+    sure.tap()
+    XCTAssertTrue(self.row("How bark heals").waitForExistence(timeout: 5))
+    XCTAssertFalse(self.row("Walking").exists)
+  }
+
+  func testAppearanceShowsOnTheSmallPage() {
+    open("Walking")
+    stepBack()
+    app.buttons["Appearance"].tap()
+    let dark = app.buttons["Dark"]
+    XCTAssertTrue(dark.waitForExistence(timeout: 5))
+    app.buttons["Literata"].tap()
+    app.buttons["Larger text"].tap()
+    XCTAssertTrue(app.staticTexts["Text size 20"].waitForExistence(timeout: 5))
+    dark.tap()
+    XCTAssertTrue(dark.isSelected)
+    snapshot("appearance")
+    app.buttons["Automatic"].tap()
+    XCTAssertTrue(readOn.exists)
+    readOn.tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    snapshot("literata")
+  }
+
+  private func scrollInsteadOfPages() {
+    stepBack()
+    app.buttons["Appearance"].tap()
+    let scroll = app.buttons["Scroll"]
+    XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+    scroll.tap()
+    readOn.tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+  }
+
+  private var percentRead: Int {
+    Int((position.value as? String ?? "").filter(\.isNumber)) ?? -1
+  }
+
+  func testScrollingGoesUnderTheClockAndCarriesOnThroughTheLift() {
+    open("Walking")
+    scrollInsteadOfPages()
+    for _ in 0..<3 { page.swipeUp() }
     XCTAssertTrue(app.buttons["Archive"].waitForNonExistence(timeout: 5))
+    XCTAssertFalse(readOn.exists, "in the middle of the text, a pull up scrolls")
     snapshot("scrolling")
-    at(0.5, 0.4).press(forDuration: 0.01, thenDragTo: at(0.5, 0.6))
+    let frame = page.frame
+    let before = percentRead
+    // One long pull back: the page lifts early in it.
+    at(0.5, 0.25).press(
+      forDuration: 0.01, thenDragTo: at(0.5, 0.85), withVelocity: .slow, thenHoldForDuration: 0.3)
     XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    XCTAssertEqual(page.frame, frame, "the lift is only drawn")
     snapshot("scrolled-back")
+    XCTAssertLessThanOrEqual(percentRead, before - 2, "it scrolled on")
+  }
+
+  func testAPinchStepsBackAndAFlickArchives() {
+    open("Walking")
+    page.pinch(withScale: 0.4, velocity: -1)
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    readOn.pinch(withScale: 2.5, velocity: 1)
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    waitForPage(1)
+
+    page.pinch(withScale: 0.4, velocity: -1)
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    readOn.swipeUp()
+    let undo = app.buttons["Undo"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertFalse(row("Walking").exists)
+    snapshot("archived")
+    undo.tap()
+    XCTAssertTrue(row("Walking").waitForExistence(timeout: 5))
+  }
+
+  func testPullingOnAtTheEndStepsBack() {
+    open("How bark heals")
+    scrollInsteadOfPages()
+    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+    at(0.5, 0.7).press(forDuration: 0.01, thenDragTo: at(0.5, 0.2))
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+    snapshot("end-of-text")
+    // The empty place beside it, and out of it again.
+    app.buttons["desk-after"].coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+    let find = app.textFields["find-piece"]
+    XCTAssertTrue(find.waitForExistence(timeout: 5))
+    onScreen(0.03, 0.4).tap()
+    XCTAssertTrue(find.waitForNonExistence(timeout: 5))
+    readOn.tap()
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
   }
 
   func testSwipesTurnPagesAndTheEdgeGoesBack() {

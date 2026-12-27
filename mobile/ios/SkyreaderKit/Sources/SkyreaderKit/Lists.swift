@@ -1,5 +1,17 @@
 import Foundation
 
+public struct Tag: Hashable, Identifiable, Sendable {
+  public let name: String
+  /// How many saves have it.
+  public let count: Int
+  public var id: String { name }
+
+  public init(name: String, count: Int) {
+    self.name = name
+    self.count = count
+  }
+}
+
 /// The lists the app shows, by the web app's rules (`frontend/src/lib/utils/savedPile.ts`
 /// and `shelf.ts`).
 extension Library {
@@ -29,6 +41,20 @@ extension Library {
       let name = collection.name.foldedForSearch
       return words.allSatisfy(name.contains)
     }
+  }
+
+  /// Every tag the reader has given a save, by name. Only those with each of these words, if
+  /// there are any.
+  public func tags(matching text: String = "") -> [Tag] {
+    let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
+    var counts: [String: Int] = [:]
+    for save in saves.values { for tag in save.tags { counts[tag, default: 0] += 1 } }
+    return counts.filter { tag, _ in
+      let name = tag.foldedForSearch
+      return words.allSatisfy(name.contains)
+    }
+    .map { Tag(name: $0.key, count: $0.value) }
+    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
   /// A collection keeps the order the reader gave it.
@@ -111,8 +137,11 @@ extension Save {
   }
 
   /// What's still to read of it.
-  public var minutesLeft: Int? {
-    minutes.map { max(1, Int((Double($0) * (1 - (fractionRead ?? 0))).rounded())) }
+  public var minutesLeft: Int? { minutesLeft(from: fractionRead ?? 0) }
+
+  /// From so far through, 0 to 1.
+  public func minutesLeft(from fraction: Double) -> Int? {
+    minutes.map { max(1, Int((Double($0) * (1 - fraction)).rounded())) }
   }
 
   /// Such as "10m", "1h 30m" or "2h".
@@ -143,7 +172,14 @@ extension String {
     "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "hellip": "…",
     "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",
     "laquo": "«", "raquo": "»", "copy": "©", "reg": "®", "trade": "™", "deg": "°",
-    "middot": "·", "bull": "•",
+    "middot": "·", "bull": "•", "szlig": "ß", "shy": "", "zwnj": "", "zwj": "", "ensp": " ",
+    "emsp": " ", "thinsp": " ",
+  ]
+
+  /// What follows the letter in the name of an accented one, such as "eacute".
+  private static let accents = [
+    "acute": "\u{301}", "grave": "\u{300}", "circ": "\u{302}", "tilde": "\u{303}",
+    "uml": "\u{308}", "ring": "\u{30A}", "cedil": "\u{327}",
   ]
 
   /// Feeds sometimes send titles with entities in them (the web's `utils/entities.ts`).
@@ -166,7 +202,12 @@ extension String {
 
   /// Nil if it isn't one.
   private static func entity(_ name: Substring) -> String? {
-    guard name.first == "#" else { return entities[name.lowercased()] }
+    guard name.first == "#" else {
+      if let accent = accents[String(name.dropFirst())] {
+        return (String(name.prefix(1)) + accent).precomposedStringWithCanonicalMapping
+      }
+      return entities[name.lowercased()]
+    }
     let isHex = name.dropFirst().first?.lowercased() == "x"
     let digits = name.dropFirst(isHex ? 2 : 1)
     guard digits.first?.isHexDigit == true, let code = UInt32(digits, radix: isHex ? 16 : 10),

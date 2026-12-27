@@ -110,7 +110,8 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       return try JSONEncoder().encode(
         LibraryPage(
           full: cursor == nil, saves: changed.compactMap { library.saves[$0] },
-          collections: cursor == nil ? Array(library.collections.values) : [],
+          // All of them, whether or not they changed.
+          collections: Array(library.collections.values),
           removedSaves: changed.filter { library.saves[$0] == nil }, removedCollections: [],
           cursor: String(to), more: to < log.count))
     case "/api/library/actions":

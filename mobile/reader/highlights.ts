@@ -190,6 +190,11 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
     erase(id);
   }
 
+  /** What each highlight's first words are in. */
+  const starts = () => [...drawn.values()].flatMap(({ marks }) => marks.slice(0, 1));
+
+  const all = () => [...drawn.values()].map(({ highlight: { id }, marks }) => ({ id, marks }));
+
   function select(id: string | null, fresh: typeof made = null) {
     if (selectedId === id) return;
     selectedId = id;
@@ -317,5 +322,15 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
     return !!el || lettingGo;
   }
 
-  return { isPressing: press.isPressing, setAll, setNote, remove, select, growHighlight, tap };
+  return {
+    isPressing: press.isPressing,
+    setAll,
+    setNote,
+    remove,
+    select,
+    growHighlight,
+    starts,
+    all,
+    tap,
+  };
 }

@@ -3,6 +3,7 @@ import { timedAll, timedBatch } from '../utils/d1-timing';
 import { skipBacklogForFeeds } from '../services/backlog-skip';
 import { log } from '../utils/logger';
 import { htmlLead } from '../utils/html-lead';
+import { countWords } from '../utils/html-text';
 import { notLocalOnlySql } from '../services/local-only-sources';
 import {
   MAX_STORED_BODY_BYTES,
@@ -51,6 +52,10 @@ export const MAX_ITEM_CONTENT_BYTES = 8 * 1024;
 // a lead plus a summary stays within what the timeline's page budgets were sized
 // against. Plenty for the 8-line preview, even through heavy Substack markup.
 export const MAX_CONTENT_LEAD_BYTES = 6 * 1024;
+
+// A dropped body up to this long has its words counted first (`words`), for readers who
+// hide a site's short posts. A longer one isn't short.
+const MAX_COUNTED_CONTENT_BYTES = 128 * 1024;
 
 // How long a crawler heartbeat stays "fresh". The proxy pulls the crawl set every
 // 5 minutes whenever INGEST_URL is set, so a stamp older than this means this
@@ -192,7 +197,13 @@ export function capItemContent(item: FeedItem): FeedItem {
   const { content: _dropped, ...rest } = item;
   const summary = rest.summary || deriveSummary(content) || undefined;
   const contentLead = htmlLead(content, MAX_CONTENT_LEAD_BYTES);
-  return { ...rest, summary, contentTruncated: true, ...(contentLead ? { contentLead } : {}) };
+  return {
+    ...rest,
+    summary,
+    contentTruncated: true,
+    ...(contentLead ? { contentLead } : {}),
+    ...(bytes <= MAX_COUNTED_CONTENT_BYTES ? { words: countWords(content) } : {}),
+  };
 }
 
 /**

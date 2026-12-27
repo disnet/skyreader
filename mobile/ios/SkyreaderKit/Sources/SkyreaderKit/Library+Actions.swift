@@ -26,6 +26,13 @@ extension Library {
   public var hasRoomForCollections: Bool { collections.count < maxCollections }
 }
 
+extension Save {
+  public var hasRoomForTags: Bool { tags.count < maxTags }
+  public static func isTag(_ text: String) -> Bool {
+    !text.trimmed.isEmpty && text.trimmed.utf16.count <= maxTagLength
+  }
+}
+
 extension ShelfCollection {
   public var isFull: Bool { saves.count >= maxSavesInCollection }
 }

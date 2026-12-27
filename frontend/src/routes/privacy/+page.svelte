@@ -8,7 +8,7 @@
 
 <div class="privacy-page">
   <h1>Privacy Policy</h1>
-  <p class="last-updated">Last updated: September 2026</p>
+  <p class="last-updated">Last updated: December 2026</p>
 
   <section>
     <p class="lede">
@@ -185,11 +185,11 @@
     <h2>7. Keeping Your Data</h2>
     <p>
       We keep your account data for as long as your account is active. Cached feed content and
-      sessions are cleared on a rolling basis. When you ask us to delete your account, we remove
-      your data from our servers, including your product-updates email if you gave one. Data you
-      synced to your own PDS stays there under your control, and anything held by an external
-      integration you connected is governed by that service. Polar keeps its own billing records for
-      as long as tax law requires.
+      sessions are cleared on a rolling basis. When you delete your account, we remove your data
+      from our servers, including your product-updates email if you gave one. Data you synced to
+      your own PDS stays there under your control, and anything held by an external integration you
+      connected is governed by that service. Polar keeps its own billing records for as long as tax
+      law requires.
     </p>
   </section>
 
@@ -207,6 +207,9 @@
       <li>
         If you opted into product updates, you can opt out at any time. Every update email includes
         an unsubscribe link, or you can email us and we will delete your address.
+      </li>
+      <li>
+        You can delete your account at any time in <a href="/settings/account">settings</a>.
       </li>
       <li>You can ask us for a copy of the data we hold about you, or ask us to delete it.</li>
       <li>You can sign out to clear the copy stored in your browser.</li>

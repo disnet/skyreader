@@ -487,21 +487,26 @@ async function applyPageVisibilityToFollowers(
   siteUri: string,
   pageHidden: boolean
 ): Promise<void> {
-  const linkblogPage = linkblogBaseUrl(env, subjectDid);
-  await (
-    pageHidden
-      ? env.DB.prepare(
-          `UPDATE subscriptions_cache
-         SET site_url = NULL, pds_dirty = 1, atmosphere_synced = NULL
-         WHERE source_type = 'atproto.documents' AND subject_did = ? AND site_url = ?`
-        ).bind(subjectDid, linkblogPage)
-      : env.DB.prepare(
-          `UPDATE subscriptions_cache
-         SET site_url = ?, pds_dirty = 1, atmosphere_synced = NULL
-         WHERE source_type = 'atproto.documents' AND subject_did = ? AND feed_url = ?
-           AND site_url IS NULL`
-        ).bind(linkblogPage, subjectDid, siteUri)
-  ).run();
+  if (pageHidden) return clearFollowersPageLink(env, subjectDid);
+  await env.DB.prepare(
+    `UPDATE subscriptions_cache
+        SET site_url = ?, pds_dirty = 1, atmosphere_synced = NULL
+      WHERE source_type = 'atproto.documents' AND subject_did = ? AND feed_url = ?
+        AND site_url IS NULL`
+  )
+    .bind(linkblogBaseUrl(env, subjectDid), subjectDid, siteUri)
+    .run();
+}
+
+/** Take the address of a page we no longer serve off everyone following its linkblog. */
+export async function clearFollowersPageLink(env: Env, subjectDid: string): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE subscriptions_cache
+        SET site_url = NULL, pds_dirty = 1, atmosphere_synced = NULL
+      WHERE source_type = 'atproto.documents' AND subject_did = ? AND site_url = ?`
+  )
+    .bind(subjectDid, linkblogBaseUrl(env, subjectDid))
+    .run();
 }
 
 /** What a publication's existing documents say about it: how many, and which

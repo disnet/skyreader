@@ -389,6 +389,8 @@ async function listGraph(did: string): Promise<GraphListing | null> {
  * `lastAttempt` the PDS counts as unreachable instead.
  */
 export async function scanGraphFollows(env: Env, did: string, lastAttempt = false): Promise<void> {
+  // Queued before the account was deleted: nothing to import into.
+  if (!(await env.DB.prepare('SELECT 1 FROM users WHERE did = ?').bind(did).first())) return;
   let listing: GraphListing | null = null;
   let failure: unknown;
   try {

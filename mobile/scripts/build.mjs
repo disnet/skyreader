@@ -24,13 +24,28 @@ const {
 const hash = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
 // Inside <script>, only this would end it early.
 const script = bundle.text.trim().replaceAll('</script', '<\\/script');
-const style = (await readFile(`${root}reader/reader.css`, 'utf8')).trim();
+// Literata is the one reading font no phone has. The web app's files, and its rules for which
+// of them a letter needs (the top of its app.css).
+const faces = (await readFile(`${root}../frontend/src/app.css`, 'utf8'))
+  .match(/@font-face \{[^}]*\}/g)
+  .filter((face) => face.includes("'Literata'"));
+if (faces.length !== 4) throw new Error('app.css has its Literata rules somewhere else');
+const fonts = await Promise.all(
+  faces.map(async (face) => {
+    const [address, path] = face.match(/url\('([^']+)'\)/).map(String);
+    const file = await readFile(`${root}../frontend/static${path}`, 'base64');
+    return face.replace(address, () => `url(data:font/woff2;base64,${file})`);
+  })
+);
+const css = await readFile(`${root}reader/reader.css`, 'utf8');
+const style = [...fonts, css.trim()].join('\n');
 const csp = [
   "default-src 'none'",
   `script-src ${hash(script)}`,
   `style-src ${hash(style)}`,
   // The last is the iPhone app's own, for the pictures it keeps.
   'img-src https: data: skyreader-picture:',
+  'font-src data:',
   "base-uri 'none'",
   "form-action 'none'",
   // Old articles name their pictures http.

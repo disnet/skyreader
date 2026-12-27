@@ -3,6 +3,7 @@ import { article } from './article';
 import { send } from './bridge';
 import { createHighlights, DOUBLE_TAP_MS, TAP_SLOP_PX } from './highlights';
 import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
+import { createOutline } from './outline';
 import { createPages } from './pages';
 import { createPlaces } from './place';
 
@@ -32,7 +33,17 @@ const pages = createPages({
   content,
   isPressing: highlights.isPressing,
   onChange: onPageChange,
-  onRest: notePlace,
+  onTurn: notePlace,
+  // Still the same page, so the same place. Reading it afresh could go wrong: what cut the
+  // swipe short may be the app closing the page.
+  onReturn: pinPage,
+});
+
+const outline = createOutline({
+  content,
+  highlights: highlights.all,
+  screenTop,
+  readingLine: () => (paged() ? innerHeight - 1 : top + innerHeight / 4),
 });
 
 let settings: ReaderSettings = { layout: 'scroll', font: 'serif', fontSize: 18 };
@@ -44,9 +55,14 @@ let opening = false;
 // The reader hasn't touched the page since it was put where it is, so a picture
 // arriving above may put it back there.
 let untouched = true;
+// Shown last, and how far down the screen. Until the reader touches the page it stays there,
+// whatever arrives above it.
+let held: { element: Element; y: number } | null = null;
 // Where the page last scrolled itself to: coming to rest there isn't the reader moving,
 // and reading the place afresh each time would let it drift.
 let putAt = -1;
+// Asked for once, so kept right.
+let areMarksShown = false;
 
 const paged = () => settings.layout === 'pages';
 
@@ -110,6 +126,39 @@ function goToPlace() {
   }
 }
 
+/** How far down the whole length an element starts, or how many pages in. */
+function shareAt(element: HTMLElement): number {
+  const { top } = element.getBoundingClientRect();
+  if (!paged()) return (top + scrollY) / root.scrollHeight;
+  const { pager } = pages;
+  return (pager.pageOfElement(element) + top / innerHeight) / pager.totalPages;
+}
+
+/** Where an element starts on the screen. On another page, it's a screen up or down. */
+function screenTop(element: Element): number {
+  // The first line of it, not the box around them all, which can span pages.
+  const { top } = element.getClientRects()[0] ?? element.getBoundingClientRect();
+  if (!paged()) return top;
+  const away = pages.pager.pageOfElement(element) - pages.pager.currentPage;
+  return away ? Math.sign(away) * innerHeight : top;
+}
+
+function scrollToHeld() {
+  if (held) scrollBy(0, screenTop(held.element) - held.y);
+}
+
+function show({ highlight, heading, y }: Extract<ReaderCommand, { type: 'show' }>) {
+  const element = highlight ? outline.highlight(highlight) : outline.headings()[heading ?? -1];
+  if (element) {
+    untouched = false;
+    held = { element, y };
+    if (paged()) pages.pager.goToElement(element, { instant: true });
+    else scrollToHeld();
+    notePlace();
+  }
+  send({ type: 'shown', ...outline.tops() });
+}
+
 function onPageChange() {
   if (opening) reveal();
   sendPlace();
@@ -141,10 +190,34 @@ function applySettings(next: ReaderSettings, newTop = 0) {
   }
 }
 
+// A font of our own takes a moment to be read, and then moves every line. The browser
+// would scroll to make up for that itself, which looks like the reader moving.
+document.fonts.addEventListener('loading', () => (root.style.overflowAnchor = 'none'));
+document.fonts.addEventListener('loadingdone', () => {
+  if (paged()) pages.pager.recalc();
+  // Unless a finger is scrolling it. Going to the place is a scroll too, but not that.
+  else if (!scrollTimer || Math.abs(scrollY - putAt) < 1) goToPlace();
+  root.style.overflowAnchor = '';
+  if (areMarksShown) sendMarks();
+});
+
+/** Once anything changed has been measured, which is on the next frame. */
+function sendMarks() {
+  areMarksShown = true;
+  requestAnimationFrame(() =>
+    send({
+      type: 'marks',
+      at: highlights.starts().map(shareAt),
+      headings: outline.headings().length,
+    })
+  );
+}
+
 function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   openedAt = performance.now();
   opening = true;
   untouched = true;
+  held = null;
   root.classList.add('opening');
   root.lang = command.lang ?? '';
   pages.stop();
@@ -184,8 +257,15 @@ window.skyreaderReceive = (command) => {
       return highlights.remove(command.id);
     case 'deselect':
       return highlights.select(null);
+    case 'marks':
+      return sendMarks();
+    case 'outline':
+      return send(outline.read());
+    case 'show':
+      return show(command);
     case 'goTo':
       untouched = false;
+      held = null;
       if (paged()) {
         const page = Math.round(command.fraction * (pages.pager.totalPages - 1));
         pages.pager.goToPage(page, { instant: true });
@@ -250,6 +330,7 @@ addEventListener(
   'touchstart',
   (e) => {
     untouched = false;
+    held = null;
     clearTimeout(tapped);
     touchX = e.touches[0].clientX;
     touchY = e.touches[0].clientY;
@@ -300,7 +381,13 @@ addEventListener('resize', () => {
 content.addEventListener(
   'load',
   () => {
-    if (!paged() && untouched) goToPlace();
+    if (paged()) return;
+    if (held) {
+      scrollToHeld();
+      notePlace();
+    } else if (untouched) {
+      goToPlace();
+    }
   },
   true
 );

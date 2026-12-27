@@ -5,8 +5,17 @@ import WebKit
 
 struct ReaderScreen: View {
   let library: LibraryModel
-  let openSave: (String) -> Void
+  /// Where it was opened from, if that's Home: it grew out of its place there, and goes back.
+  let home: HomeReading?
   @State private var reader: ReaderController
+  /// Those open before it, which are ready to go back to.
+  @State private var others: [ReaderController] = []
+  /// Taken off the Desk while open, so going on from it doesn't put it there again.
+  @State private var takenOff: Set<String> = []
+  /// Open in this sitting too, with no room for them on the Desk.
+  @State private var guests: [String] = []
+  @State private var flying: Flying?
+  @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -14,15 +23,23 @@ struct ReaderScreen: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   /// The text is taking long enough to come to say so.
   @State private var isSlow = false
-  @State private var panelSize = ReaderPanel.Size.bar
+  @State private var step = StepBack()
   @State private var layout = PageLayout()
   /// What a link's menu leaves to be done once it has gone.
   @State private var afterMenu: (() -> Void)?
 
-  init(rkey: String, library: LibraryModel, openSave: @escaping (String) -> Void) {
+  init(rkey: String, library: LibraryModel) {
     self.library = library
-    self.openSave = openSave
+    home = nil
     _reader = State(initialValue: ReaderController(rkey: rkey, library: library))
+  }
+
+  init(_ piece: HomeReading.Piece, library: LibraryModel, home: HomeReading) {
+    self.library = library
+    self.home = home
+    _reader = State(
+      initialValue: ReaderController(
+        rkey: piece.rkey, library: library, cover: piece.cover, look: piece.look))
   }
 
   var body: some View {
@@ -30,26 +47,47 @@ struct ReaderScreen: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Color(.page))
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar { toolbar }
       .navigationBackground()
       .toolbar(.hidden, for: .tabBar)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: showsPanel)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: blursTop)
-      .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
-      .task { await reader.load() }
-      .task {
-        try? await Task.sleep(for: .seconds(0.6))
-        isSlow = true
+      .toolbar {
+        if let home {
+          ToolbarItem(placement: .topBarLeading) {
+            Button("Back", systemImage: "chevron.backward") { home.goBack() }
+          }
+        }
       }
-      .onDisappear { reader.rest() }
+      .modifier(FromHome(home: home, library: library, reader: reader, readOn: keepOnDesk))
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
+      .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: reader.highlightBox)
+      .task(id: reader.rkey) { await reader.load() }
+      .task(id: reader.rkey) {
+        isSlow = false
+        try? await Task.sleep(for: .seconds(0.6))
+        if !Task.isCancelled { isSlow = true }
+      }
+      .overlay {
+        if let flying {
+          FlyingCard(title: flying.title, from: flying.from) { self.flying = nil }.id(flying.id)
+        }
+      }
+      .onDisappear {
+        reader.rest()
+        // Unless it was only looked into.
+        if reader.look == nil { library.cameBack(reader.rkey) }
+      }
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
-      .onChange(of: library.refusal) { if library.refusal != nil { reader.redraw() } }
+      .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { leave() } }
+      // Deleted elsewhere: there's nothing left to fold.
+      .onChange(of: reader.save == nil) { if reader.save == nil { reader.unfold() } }
+      .onChange(of: library.refusal) {
+        if library.refusal != nil { for reader in [reader] + others { reader.redraw() } }
+      }
       .sheet(item: $reader.editing) { highlight in
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
-      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlights.count)
+      .sensoryFeedback(.impact(weight: .light), trigger: reader.highlightCount)
       .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
   }
 
@@ -58,51 +96,44 @@ struct ReaderScreen: View {
 
   private var showsControls: Bool { reader.showsControls || alwaysShowsControls }
 
-  /// Not over a highlight's own controls.
-  private var showsPanel: Bool {
-    (reader.showsActions || alwaysShowsControls || panelSize != .bar) && !reader.isSelecting
-      && reader.tappedID == nil && reader.save != nil
+  /// The page, a little, to show what's to do with the save. Not for a highlight, which has
+  /// controls of its own.
+  private var isLifted: Bool {
+    (reader.showsActions || alwaysShowsControls || reader.folded.isOpen || hasNoText)
+      && !reader.isSelecting
+      && reader.tappedID == nil
+      && reader.save != nil
   }
 
-  /// If the bar's always there, the text is below it.
-  private var blursTop: Bool { reader.showsControls && !alwaysShowsControls }
+  private var hasNoText: Bool { [.none, .unreachable].contains(reader.text) }
 
-  @ViewBuilder private var content: some View {
-    switch reader.text {
-    case .loading: ProgressView().opacity(isSlow ? 1 : 0)
-    case .ready:
-      ZStack {
-        page
-        // The panel has it along its own edge.
-        if !showsPanel {
-          VStack {
-            Spacer()
-            ProgressLine(reader: reader, track: Across()).frame(height: 3)
-          }
-          .padding(.horizontal, layout.origin.x + 20).padding(.bottom, layout.bottom - 6)
-          .ignoresSafeArea()
-          .allowsHitTesting(false)
-          .transition(.opacity)
-        }
-        if showsPanel, panelSize != .bar {
-          Color.black.opacity(0.12).contentShape(.rect)
-            .onTapGesture { closePanel() }
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-            .transition(.opacity)
-        }
-        // Clear of the keyboard, and of nothing else.
-        GeometryReader { panel(in: $0.size) }.ignoresSafeArea(.container)
+  private var content: some View {
+    ReaderStage(
+      reader: reader, step: step, save: reader.save, library: library, layout: layout,
+      isLifted: isLifted, archive: archive, putAway: reader.putControlsAway,
+      desk: desk, page: page
+    )
+    .overlay {
+      VStack {
+        Spacer()
+        wayBack
       }
-    case .none:
+      .ignoresSafeArea()
+    }
+  }
+
+  @ViewBuilder private var noText: some View {
+    if reader.text == .none {
       ContentUnavailableView {
         Label("No text here", systemImage: "doc.text")
       } description: {
         Text("Skyreader has the link, but not the text behind it.")
       } actions: {
-        openPageButton
+        if let url = reader.save?.webURL {
+          Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
+        }
       }
-    case .unreachable:
+    } else {
       ContentUnavailableView {
         Label("Not on this phone", systemImage: "wifi.slash")
       } description: {
@@ -116,100 +147,178 @@ struct ReaderScreen: View {
   /// The page has the whole screen and is laid out once: the bars come and go over it.
   private var page: some View {
     ReaderPage(
-      webView: reader.webView, isPaged: reader.settings.layout == .pages,
-      isUnderNavigation: !alwaysShowsControls, showsNavigation: showsControls || !reader.isDrawn
+      reader: reader, step: step, home: home, isPaged: reader.settings.layout == .pages,
+      isOut: step.isOut || isLifted, isUnderNavigation: !alwaysShowsControls,
+      showsNavigation: (showsControls || !reader.isDrawn) && !step.isOut
+        && !reader.folded.isOpen && home?.isMoving != true
     ) {
       layout = $0
       reader.top = $0.top
-    }
-    .overlay(alignment: .top) {
-      if blursTop {
-        TopBlur().frame(height: layout.top + 84).transition(.opacity)
-      }
     }
     .overlay { highlightControls }
     .popover(
       item: $reader.tappedLink,
       attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))
     ) { linkMenu($0) }
-    .overlay { if isSlow, !reader.isDrawn { ProgressView() } }
+    .overlay {
+      if hasNoText {
+        noText.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.page))
+      } else if isSlow, !reader.isDrawn {
+        ProgressView()
+      }
+    }
     .ignoresSafeArea()
   }
 
-  @ViewBuilder private var openPageButton: some View {
-    if let url = reader.save?.webURL {
-      Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }
+  /// To where the reader was, over the text's last lines.
+  @ViewBuilder private var wayBack: some View {
+    if reader.earlierPlace != nil, !step.isOut, step.along == 0, !reader.folded.isOpen,
+      !reader.isSelecting,
+      reader.tappedID == nil
+    {
+      Button("Back to where you were") { reader.goToEarlierPlace() }
+        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        .padding(.horizontal, 18).frame(minHeight: 48)
+        .contentShape(.capsule)
+        .buttonStyle(.plain)
+        .floats(in: .capsule)
+        .padding(.horizontal, layout.origin.x)
+        .padding(.bottom, layout.bottom + 12 + (isLifted ? PageLayout.stripHeight : 0))
     }
   }
 
-  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-    if reader.text == .ready { ToolbarItem { settingsMenu } }
-    if let save = reader.save {
-      // Those over the text come with the text.
-      if reader.text != .ready { ToolbarItem { archiveButton(save) } }
-      ToolbarItem {
-        Menu {
-          Button(
-            save.shelved ? "Take off Shelf" : "Add to Shelf",
-            systemImage: save.shelved ? "books.vertical.fill" : "books.vertical"
-          ) {
-            library.perform(.shelve(save: save.rkey, !save.shelved))
+  /// Off it goes, for the next on the Desk or the list under it, with a way to undo that.
+  private func archive() {
+    guard let save = reader.save else { return }
+    if save.isArchived { return library.perform(.archive(save: save.rkey, false)) }
+    let (next, side) = nextOnDesk
+    let place = library.desk.pieces.firstIndex(of: save.rkey)
+    step.leave(past: layout.height) {
+      library.perform(.archive(save: save.rkey, true))
+      guests.removeAll { $0 == save.rkey }
+      prompts.done = Done("Archived") {
+        library.perform(.archive(save: save.rkey, false))
+        if let place { library.changeDesk { $0.put(save.rkey, at: place) } }
+        // Unless they've begun to read the next one, or gone back to the list.
+        guard next != nil, step.stop == .back, !step.isMovingAlong, !step.isPicking else { return }
+        show(save.rkey)
+        step.comeIn(from: -side)
+      }
+      guard let next else { return close() }
+      show(next)
+      step.comeIn(from: side)
+    }
+  }
+
+  private func close() { if let home { home.leave() } else { dismiss() } }
+
+  /// The open one is gone.
+  private func leave() {
+    guard let next = library.onDesk(around: reader.rkey, and: guests).first?.rkey else {
+      return close()
+    }
+    show(next)
+    step.rest(at: .back)
+    step.comeIn(from: 1)
+  }
+
+  // MARK: The Desk
+
+  private var desk: DeskAround {
+    let open = reader.rkey
+    let isOpenOnIt = library.desk.pieces.contains(open)
+    var withIt = library.desk
+    let hasRoom = isOpenOnIt || takenOff.contains(open) || withIt.put(open)
+    return DeskAround(
+      library: library, open: open, pieces: library.onDesk(around: open, and: guests),
+      isOpenOnIt: isOpenOnIt,
+      hasRoom: hasRoom && !withIt.isFull,
+      picture: { rkey in
+        others.first { $0.rkey == rkey }?.picture ?? home?.pictures.kept[rkey]?.picture
+      },
+      show: { next in
+        keepOnDesk()
+        show(next)
+      },
+      choose: { next in
+        keepOnDesk()
+        library.changeDesk { $0.put(next, after: $0.pieces.contains(open) ? open : nil) }
+        takenOff.remove(next)
+        step.pick { show(next) }
+      },
+      toggle: {
+        if isOpenOnIt {
+          takenOff.insert(open)
+          library.changeDesk {
+            $0.take(open)
+            return true
           }
-          openPageButton
-          if let url = save.webURL { ShareLink(item: url) }
-        } label: {
-          Label("More", systemImage: "ellipsis")
+        } else if library.changeDesk({ $0.put(open, at: 0) }) {
+          takenOff.remove(open)
         }
-      }
+      })
+  }
+
+  private var nextOnDesk: (rkey: String?, side: Int) {
+    let desk = desk
+    return desk.after.map { ($0.rkey, 1) } ?? desk.before.map { ($0.rkey, -1) } ?? (nil, 0)
+  }
+
+  /// Going on to another from it, it's to come back to.
+  private func keepOnDesk() {
+    let open = reader.rkey
+    guard reader.save != nil, !takenOff.contains(open) else { return }
+    if !library.changeDesk({ $0.put(open, at: 0) }), !guests.contains(open) {
+      guests.insert(open, at: 0)
     }
   }
 
-  private func archiveButton(_ save: Save) -> some View {
-    Button(
-      save.isArchived ? "Move to Inbox" : "Archive",
-      systemImage: save.isArchived ? "tray.and.arrow.up" : "archivebox"
-    ) {
-      archive(save)
+  private func show(_ rkey: String) {
+    guard rkey != reader.rkey else { return }
+    let last = reader
+    last.rest()
+    if last.look == nil { library.cameBack(last.rkey) }
+    let next =
+      others.first { $0.rkey == rkey }
+      ?? ReaderController(
+        rkey: rkey, library: library, cover: home?.pictures.kept[rkey]?.picture)
+    // Each holds a whole page, so not many.
+    others = Array(([last] + others.filter { $0 !== next }).prefix(2))
+    next.takeOver(showsControls: isLifted)
+    reader = next
+    if let title = next.save?.displayTitle {
+      AccessibilityNotification.Announcement(title).post()
     }
   }
 
-  /// Over the text's last lines: the way back to where the reader was, and what to do with
-  /// the save.
-  private func panel(in screen: CGSize) -> some View {
-    VStack(spacing: 10) {
-      if reader.earlierPlace != nil, panelSize == .bar, !reader.isSelecting, reader.tappedID == nil
-      {
-        Button("Back to where you were") { reader.goToEarlierPlace() }
-          .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-          .padding(.horizontal, 18).frame(minHeight: 48)
-          .contentShape(.capsule)
-          .buttonStyle(.plain)
-          .floats(in: .capsule)
-          .padding(.bottom, showsPanel ? 0 : layout.bottom + 12)
-      }
-      if showsPanel, let save = reader.save {
-        ReaderPanel(
-          reader: reader, save: save, library: library, size: $panelSize,
-          // Up to the navigation bar's buttons, which are over it all.
-          room: screen.height - layout.origin.y - (blursTop ? layout.top + 52 : layout.top + 8),
-          foot: layout.bottom, isOverKeyboard: screen.height < layout.height - 60,
-          archive: { archive(save) }, putAway: reader.putControlsAway
-        )
-        .transition(
-          reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+  /// From a link: this page makes room, and the one it leads to comes in beside it.
+  private func open(_ rkey: String) {
+    let here = reader.rkey
+    guard rkey != here else { return }
+    let hasRoom = library.changeDesk {
+      (takenOff.contains(here) || $0.put(here, at: 0))
+        && $0.put(rkey, after: $0.pieces.contains(here) ? here : nil)
+    }
+    // As on the web, a full Desk doesn't keep anything from being read.
+    if !hasRoom {
+      keepOnDesk()
+      let place = guests.firstIndex(of: here).map { $0 + 1 } ?? 0
+      if !guests.contains(rkey), !library.desk.pieces.contains(rkey) {
+        guests.insert(rkey, at: place)
       }
     }
-    .padding(.horizontal, layout.origin.x)
-    .frame(width: screen.width, height: screen.height, alignment: .bottom)
-  }
-
-  private func closePanel() {
-    withAnimation(reducesMotion ? nil : .snappy) { panelSize = .bar }
-  }
-
-  private func archive(_ save: Save) {
-    library.perform(.archive(save: save.rkey, !save.isArchived))
-    if !save.isArchived { dismiss() }
+    takenOff.remove(rkey)
+    reader.putControlsAway()
+    if reducesMotion || desk.after?.rkey != rkey { return show(rkey) }
+    reader.takePicture()
+    step.rest(at: .back)
+    Task {
+      try? await Task.sleep(for: .seconds(0.4))
+      step.slide(to: 1) {
+        show(rkey)
+        step.rest(at: .reading)
+      }
+    }
   }
 
   private func onScreen(_ box: CGRect) -> CGRect {
@@ -234,39 +343,20 @@ struct ReaderScreen: View {
   private func linkMenu(_ link: TappedLink) -> some View {
     LinkMenu(
       link: link, library: library, source: reader.save, then: { afterMenu = $0 },
-      openPage: { reader.webPage = WebPage(url: $0) }, openSave: openSave
+      openPage: { reader.webPage = WebPage(url: $0) }, openSave: open,
+      sentToDesk: {
+        let box = onScreen(link.box)
+        guard !reducesMotion else { return }
+        flying = Flying(
+          title: library.save(of: link.address)?.displayTitle ?? link.text,
+          from: CGPoint(x: box.midX, y: box.midY))
+      }
     )
     .presentationCompactAdaptation(.popover)
     .onDisappear {
       afterMenu?()
       afterMenu = nil
     }
-  }
-
-  private var settingsMenu: some View {
-    Menu {
-      Picker("Layout", selection: $reader.settings.layout) {
-        Text("Pages").tag(ReaderSettings.Layout.pages)
-        Text("Scrolling").tag(ReaderSettings.Layout.scroll)
-      }
-      Picker("Font", selection: $reader.settings.font) {
-        Text("Serif").tag(ReaderSettings.Font.serif)
-        Text("Sans").tag(ReaderSettings.Font.sans)
-      }
-      ControlGroup {
-        sizeButton("Smaller text", "textformat.size.smaller", by: -2)
-        sizeButton("Larger text", "textformat.size.larger", by: 2)
-      }
-    } label: {
-      Label("Text", systemImage: "textformat.size")
-    }
-    .menuActionDismissBehavior(.disabled)
-  }
-
-  private func sizeButton(_ title: String, _ icon: String, by step: Int) -> some View {
-    let size = reader.settings.fontSize + step
-    return Button(title, systemImage: icon) { reader.settings.fontSize = size }
-      .disabled(!ReaderSettings.sizes.contains(size))
   }
 }
 
@@ -296,13 +386,6 @@ extension View {
     } else {
       toolbarBackground(.visible, for: .navigationBar)
     }
-  }
-}
-
-extension UIColor {
-  /// The reader page's own background (`--bg` in mobile/reader/reader.css).
-  fileprivate static let page = UIColor {
-    $0.userInterfaceStyle == .dark ? UIColor(white: 26 / 255, alpha: 1) : .white
   }
 }
 
@@ -342,6 +425,43 @@ private struct NoteEditor: View {
   }
 }
 
+/// What a reader opened from Home tells it, and is told.
+private struct FromHome: ViewModifier {
+  let home: HomeReading?
+  let library: LibraryModel
+  let reader: ReaderController
+  let readOn: () -> Void
+
+  func body(content: Content) -> some View {
+    if let home {
+      content
+        .accessibilityAction(.escape) { home.goBack() }
+        .onChange(of: reader.rkey) { home.current = reader.rkey }
+        .onChange(of: reader.landedAt) { if let y = reader.landedAt { home.unfold(at: y) } }
+        .onChange(of: reader.look == nil) { old, _ in if !old { readOn() } }
+        .onChange(of: home.isClosing) {
+          guard home.isClosing else { return }
+          reader.putControlsAway()
+          reader.deselect()
+          reader.rest()
+          home.isTakingPicture = true
+          Task {
+            await home.pictures.take(from: reader, in: library)
+            home.isTakingPicture = false
+          }
+        }
+    } else {
+      content
+    }
+  }
+}
+
+private struct Flying: Identifiable {
+  let id = UUID()
+  let title: String
+  let from: CGPoint
+}
+
 /// How the page sits on the screen.
 struct PageLayout: Equatable {
   /// Where its top left corner is. On its side, a phone keeps as much clear on the right.
@@ -351,39 +471,65 @@ struct PageLayout: Equatable {
   /// What's left clear beneath it.
   var bottom = 0.0
   /// The whole screen's.
+  var width = 0.0
   var height = 0.0
 }
 
 /// The web view, and which swipes on it are the system's.
-private struct ReaderPage: UIViewControllerRepresentable {
-  let webView: WKWebView
+struct ReaderPage: UIViewControllerRepresentable {
+  let reader: ReaderController
+  let step: StepBack
+  let home: HomeReading?
   let isPaged: Bool
+  let isOut: Bool
   /// The navigation bar comes and goes over the page. If it's always there, the page is below.
   let isUnderNavigation: Bool
   let showsNavigation: Bool
   let onLayout: (PageLayout) -> Void
 
-  func makeUIViewController(context: Context) -> PageHost { PageHost(webView: webView) }
+  func makeUIViewController(context: Context) -> PageHost {
+    PageHost(reader: reader, step: step, home: home)
+  }
 
   func updateUIViewController(_ host: PageHost, context: Context) {
+    host.reader = reader
     host.isPaged = isPaged
+    host.isOut = isOut
     host.isUnderNavigation = isUnderNavigation
     host.showsNavigation = showsNavigation
     host.onLayout = onLayout
   }
 }
 
-private final class PageHost: UIViewController {
-  private let webView: WKWebView
+final class PageHost: UIViewController {
+  /// Another's page takes its place in the same view: the bars belong to the screen.
+  var reader: ReaderController {
+    didSet {
+      guard reader !== oldValue else { return }
+      oldValue.webView.removeFromSuperview()
+      place(webView)
+      updateSwipes()
+      layout = nil
+      view.setNeedsLayout()
+    }
+  }
+  private let step: StepBack
+  private let home: HomeReading?
+  private var webView: WKWebView { reader.webView }
   private var isOnScreen = false
   private var layout: PageLayout?
   var onLayout: ((PageLayout) -> Void)?
-  var isPaged = false { didSet { updateSwipes() } }
-  var isUnderNavigation = true { didSet { view.setNeedsLayout() } }
+  var isPaged = false { didSet { if isPaged != oldValue { updateSwipes() } } }
+  var isOut = false { didSet { if isOut != oldValue { updateSwipes() } } }
+  var isUnderNavigation = true {
+    didSet { if isUnderNavigation != oldValue { view.setNeedsLayout() } }
+  }
   var showsNavigation = true { didSet { updateNavigation() } }
 
-  init(webView: WKWebView) {
-    self.webView = webView
+  init(reader: ReaderController, step: StepBack, home: HomeReading?) {
+    self.reader = reader
+    self.step = step
+    self.home = home
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -392,7 +538,16 @@ private final class PageHost: UIViewController {
   override func loadView() {
     view = UIView()
     view.backgroundColor = .page
-    view.addSubview(webView)
+    place(webView)
+    pull.maximumNumberOfTouches = 1
+    for gesture in [pinch, pull] {
+      gesture.delegate = self
+      view.addGestureRecognizer(gesture)
+    }
+  }
+
+  private func place(_ webView: WKWebView) {
+    view.insertSubview(webView, at: 0)
     #if compiler(>=6.2)
       // The text goes right up the screen, with nothing drawn over its first lines.
       if #available(iOS 26.0, *) { webView.scrollView.topEdgeEffect.isHidden = true }
@@ -406,8 +561,8 @@ private final class PageHost: UIViewController {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    // The window's, not the view's, which change as bars come and go: each change would lay
-    // out the whole text again.
+    // The window's, not the view's, which change as bars come and go, and as the page steps
+    // back: each change would lay out the whole text again.
     guard var insets = view.window?.safeAreaInsets else { return }
     // For the line that says how far through.
     insets.bottom = max(insets.bottom, 16)
@@ -415,15 +570,18 @@ private final class PageHost: UIViewController {
     if isUnderNavigation {
       swap(&top, &insets.top)
     } else if let navigation = navigationController?.navigationBar {
-      insets.top = max(insets.top, navigation.convert(navigation.bounds, to: view).maxY)
+      // On the screen it belongs to, which may still be growing out of its place on Home.
+      let bar = navigation.convert(navigation.bounds, to: navigationController?.view)
+      insets.top = max(insets.top, bar.maxY)
     }
     let bottom = insets.bottom
     // What's always there isn't over the text.
-    if !isUnderNavigation { insets.bottom += ReaderPanel.barHeight }
+    if !isUnderNavigation { insets.bottom += PageLayout.stripHeight }
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
     let layout = PageLayout(
-      origin: frame.origin, top: top, bottom: bottom, height: view.bounds.height)
+      origin: frame.origin, top: top, bottom: bottom, width: view.bounds.width,
+      height: view.bounds.height)
     guard layout != self.layout else { return }
     self.layout = layout
     Task { onLayout?(layout) }
@@ -432,6 +590,12 @@ private final class PageHost: UIViewController {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     isOnScreen = true
+    // All over the screen, as the system's is.
+    if home != nil, swipe.view == nil {
+      swipe.maximumNumberOfTouches = 1
+      swipe.delegate = self
+      navigationController?.view.addGestureRecognizer(swipe)
+    }
     updateSwipes()
     updateNavigation()
   }
@@ -443,14 +607,97 @@ private final class PageHost: UIViewController {
     updateNavigation()
   }
 
+  // MARK: Stepping back
+
+  private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+  private lazy var pull = UIPanGestureRecognizer(target: self, action: #selector(pulled))
+
+  @objc private func pinched() {
+    switch pinch.state {
+    case .began: takeOver()
+    case .changed: step.move(to: min(1, (1 - pinch.scale) / 0.45))
+    case .ended: step.rest(at: step.amount > 0.35 ? .back : .reading)
+    case .cancelled, .failed: step.rest(at: .reading)
+    default: break
+    }
+  }
+
+  @objc private func pulled() {
+    let up = -pull.translation(in: view.window).y
+    switch pull.state {
+    case .began: takeOver()
+    case .changed: step.pull(by: up)
+    case .ended: step.letGo(after: up, towards: up - 0.2 * pull.velocity(in: view.window).y)
+    case .cancelled, .failed: step.rest(at: .reading)
+    default: break
+    }
+  }
+
+  private func takeOver() {
+    stopScrolling()
+    step.move(to: 0)
+  }
+
+  /// The fingers are no longer scrolling the text. In pages they weren't, and mustn't start.
+  private func stopScrolling() {
+    if webView.scrollView.isScrollEnabled {
+      webView.scrollView.isScrollEnabled = false
+      webView.scrollView.isScrollEnabled = true
+    }
+    reader.deselect()
+  }
+
+  // MARK: Back to its place on Home
+
+  private lazy var swipe = UIPanGestureRecognizer(target: self, action: #selector(swiped))
+  private var isFromEdge = false
+
+  @objc private func swiped() {
+    let along = swipe.translation(in: view.window).x
+    switch swipe.state {
+    case .began:
+      stopScrolling()
+      home?.hold()
+    case .changed: home?.pull(by: along)
+    case .ended: home?.letGo(after: along, speed: swipe.velocity(in: view.window).x)
+    case .cancelled, .failed: home?.letGo(after: 0, speed: 0)
+    default: break
+    }
+  }
+
+  /// From the screen's edge always. From anywhere else only where it can't be meant for the
+  /// text, as it is in pages, or for the Desk, under the lifted page.
+  private func canSwipeBack(from touch: UITouch) -> Bool {
+    guard !step.isOut, home?.isMoving == false else { return false }
+    let point = touch.location(in: view)
+    if isOut, point.y > view.bounds.height - PageLayout.stripHeight - (layout?.bottom ?? 0) {
+      return false
+    }
+    // As far in as the page leaves alone (BACK_EDGE_PX in mobile/reader/pages.ts).
+    isFromEdge = point.x < 16
+    return isFromEdge || (!isPaged && !reader.folded.isOpen)
+  }
+
+  /// Whether there's something at that point which goes back to its own start first, such as
+  /// a wide table.
+  private func hasScrolledAside(at point: CGPoint) -> Bool {
+    var hit = webView.hitTest(point, with: nil)
+    while let view = hit, view !== webView.scrollView {
+      if let scroll = view as? UIScrollView, scroll.contentOffset.x > 1 { return true }
+      hit = view.superview
+    }
+    return false
+  }
+
   private func updateSwipes() {
     webView.scrollView.isScrollEnabled = !isPaged
     // From iOS 26 a swipe anywhere on a screen goes back, which is the same swipe that
-    // turns to the previous page. The one from the screen's edge stays.
+    // turns to the previous page, or goes along the collections. The one from the screen's
+    // edge stays.
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
         navigationController?.interactiveContentPopGestureRecognizer?.isEnabled =
-          !(isPaged && isOnScreen)
+          !((isPaged || isOut) && isOnScreen)
       }
     #endif
   }
@@ -470,4 +717,34 @@ private final class PageHost: UIViewController {
         animations: change)
     }
   }
+}
+
+extension PageHost: UIGestureRecognizerDelegate {
+  /// Decided as the finger lands: by the time it has moved, so has the text.
+  func gestureRecognizer(
+    _ gesture: UIGestureRecognizer, shouldReceive touch: UITouch
+  ) -> Bool {
+    if gesture == swipe { return canSwipeBack(from: touch) }
+    return gesture == pinch || reader.isDoneScrolling
+  }
+
+  func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+    if gesture == swipe {
+      let velocity = swipe.velocity(in: view.window)
+      guard velocity.x > 1.5 * abs(velocity.y), !reader.isSelecting else { return false }
+      return isFromEdge
+        || (reader.tappedID == nil && !hasScrolledAside(at: swipe.location(in: webView)))
+    }
+    guard reader.save != nil || reader.post != nil, !reader.isSelecting else { return false }
+    if gesture == pinch { return pinch.scale < 1 }
+    // Not one of a highlight's handles.
+    guard reader.tappedID == nil else { return false }
+    let velocity = pull.velocity(in: view.window)
+    return -velocity.y > 2 * abs(velocity.x)
+  }
+
+  func gestureRecognizer(
+    _ gesture: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool { true }
 }
