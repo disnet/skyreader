@@ -121,22 +121,30 @@ extension View {
 /// What's under a card: along its bottom edge, how far through it the reader is.
 struct CardGround: View {
   let fraction: Double?
+
+  var body: some View {
+    Color(.secondarySystemGroupedBackground)
+      .overlay(alignment: .bottom) { ReadLine(fraction: fraction) }
+      .accessibilityHidden(true)
+  }
+}
+
+/// How far through something the reader is. Nothing until they've begun.
+struct ReadLine: View {
+  let fraction: Double?
   /// About as far as the card's corners reach in, so that a page or two read still shows.
   private let corner = 24.0
 
   var body: some View {
-    Color(.secondarySystemGroupedBackground)
-      .overlay(alignment: .bottomLeading) {
-        if let fraction {
-          GeometryReader { card in
-            Color.accentColor
-              .frame(width: corner + max(0, card.size.width - 2 * corner) * fraction)
-          }
-          .background(Color(.systemFill))
-          .frame(height: 4)
-        }
+    if let fraction {
+      GeometryReader { card in
+        Color.accentColor
+          .frame(width: corner + max(0, card.size.width - 2 * corner) * fraction)
       }
+      .background(Color(.systemFill))
+      .frame(height: 4)
       .accessibilityHidden(true)
+    }
   }
 }
 

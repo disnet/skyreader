@@ -9,6 +9,7 @@ struct HomePage: View {
   let showQueue: () -> Void
   @Environment(LibraryModel.self) private var model
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var typeSize
   /// Read so that what depends on the day is worked out again when the reader comes back.
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage("home") private var kept = Data()
@@ -19,6 +20,10 @@ struct HomePage: View {
 
   private var layout: HomeLayout {
     (try? JSONDecoder().decode(HomeLayout.self, from: kept)) ?? HomeLayout()
+  }
+
+  private var arranged: Binding<HomeLayout> {
+    .init(get: { layout }, set: { kept = (try? JSONEncoder().encode($0)) ?? kept })
   }
 
   var body: some View {
@@ -55,6 +60,7 @@ struct HomePage: View {
         .background(alignment: .top) { ground }
       }
       .background(Color(.systemGroupedBackground))
+      .hasNoTopEdgeEffect()
       .scrollDismissesKeyboard(.interactively)
       .refreshes(model)
       .toolbar(.hidden, for: .navigationBar)
@@ -66,8 +72,7 @@ struct HomePage: View {
       .opensSaves(of: model, $opened)
     }
     .sheet(isPresented: $isArranging) {
-      ArrangeHome(
-        layout: .init(get: { layout }, set: { kept = (try? JSONEncoder().encode($0)) ?? kept }))
+      ArrangeHome(layout: arranged)
     }
   }
 
@@ -131,7 +136,8 @@ struct HomePage: View {
   // MARK: Sections
 
   private func sections(besides pieces: Set<String>) -> some View {
-    ForEach(layout.shown) { section in
+    let recent = model.library.recentlySaved(HomeLane.limit, besides: pieces)
+    return ForEach(layout.shown(pinned: model.library.pinnedCollections.map(\.id))) { section in
       switch section {
       case .backAgain:
         let due = model.library.dueBack()
@@ -141,23 +147,15 @@ struct HomePage: View {
       case .highlight:
         HomeHighlight(home: home) { content in titled(section) { content } }
       case .recentlySaved:
-        let saves = model.library.recentlySaved(3, besides: pieces)
-        if !saves.isEmpty {
-          titled(section, "Queue", showQueue) { stack(saves, in: section) }
-        }
-      case .pinned:
-        ForEach(model.library.pinnedCollections) { collection in
-          let saves = model.library.saves(in: collection)
-          if !saves.isEmpty {
-            titled(Text(collection.name), "See all", { opened = [.collection(collection.id)] }) {
-              HomeLane(collection: collection.id, saves: saves, home: home)
-            }
+        lane(section, recent, "Queue", showQueue)
+      case .collection(let id):
+        if let collection = model.library.collections[id] {
+          lane(section, model.library.saves(in: collection), "See all") {
+            opened = [.collection(id)]
           }
         }
       case .furtherDown:
-        let shown = pieces.union(
-          layout.shows(.recentlySaved)
-            ? model.library.recentlySaved(3, besides: pieces).map(\.rkey) : [])
+        let shown = pieces.union(layout.shows(.recentlySaved) ? recent.map(\.rkey) : [])
         let saves = sample.compactMap { model.library.saves[$0] }
           .filter { !$0.isArchived && !shown.contains($0.rkey) }
         let rest = model.library.inbox.count { !shown.contains($0.rkey) }
@@ -176,27 +174,45 @@ struct HomePage: View {
     sample = model.library.fromFurtherDown(3, besides: others).map(\.rkey)
   }
 
+  @ViewBuilder private func lane(
+    _ section: HomeSection, _ saves: [Save], _ more: LocalizedStringKey,
+    _ show: @escaping () -> Void
+  ) -> some View {
+    if !saves.isEmpty {
+      let sort = layout.sort(of: section)
+      titled(section, more, show) {
+        HomeLane(section: section, saves: saves.sorted(by: sort), home: home)
+          // From its start again.
+          .id(sort)
+      }
+    }
+  }
+
   private func titled(
     _ section: HomeSection, _ more: LocalizedStringKey? = nil, _ show: @escaping () -> Void = {},
     @ViewBuilder _ content: () -> some View
   ) -> some View {
-    titled(Text(section.title), more, show, content)
-  }
-
-  private func titled(
-    _ title: Text, _ more: LocalizedStringKey? = nil, _ show: @escaping () -> Void = {},
-    @ViewBuilder _ content: () -> some View
-  ) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
+    let title = section.title(in: model.library)
+    return VStack(alignment: .leading, spacing: 8) {
+      // Text that large needs a line to itself.
+      let line =
+        typeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+        : AnyLayout(HStackLayout(spacing: 16))
+      line {
         title.font(.title3.bold()).accessibilityAddTraits(.isHeader)
-        Spacer()
+          .frame(maxWidth: .infinity, alignment: .leading)
         if let more {
-          Button(more, action: show).font(.subheadline)
-            .frame(minHeight: 44).contentShape(.rect)
-            .padding(.vertical, -9)
-            // Of which, for one of several.
-            .accessibilityHint(title)
+          HStack(spacing: 16) {
+            if !section.sorts.isEmpty {
+              SortMenu(section: section, title: title, layout: arranged)
+            }
+            Button(more, action: show).font(.subheadline)
+              .frame(minHeight: 44).contentShape(.rect)
+              .padding(.vertical, -9)
+              // Of which, for one of several.
+              .accessibilityHint(title)
+          }
         }
       }
       .padding(.horizontal, 4)
@@ -229,14 +245,25 @@ struct HomePage: View {
   }
 }
 
+extension View {
+  /// From iOS 26, the system blurs what scrolls under the clock.
+  @ViewBuilder fileprivate func hasNoTopEdgeEffect() -> some View {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
+    #else
+      self
+    #endif
+  }
+}
+
 extension HomeSection {
-  var title: LocalizedStringKey {
+  func title(in library: Library) -> Text {
     switch self {
-    case .backAgain: "Back again"
-    case .highlight: "From your highlights"
-    case .recentlySaved: "Recently saved"
-    case .pinned: "Pinned collections"
-    case .furtherDown: "From further down"
+    case .backAgain: Text("Back again")
+    case .highlight: Text("From your highlights")
+    case .recentlySaved: Text("Recently saved")
+    case .furtherDown: Text("From further down")
+    case .collection(let id): Text(library.collections[id]?.name ?? "")
     }
   }
 
@@ -245,18 +272,57 @@ extension HomeSection {
     case .backAgain: "What you asked to see again, once it’s due"
     case .highlight: "One at a time"
     case .recentlySaved: "The newest in your Queue"
-    case .pinned: "Each in a row of its own"
     case .furtherDown: "A few from your Queue, at random"
+    case .collection: "Pinned collection"
     }
   }
 }
 
-/// The start of a pinned collection, in its own order, to go through sideways.
-private struct HomeLane: View {
-  /// The rest is in the collection itself. As many as on the web.
-  private static let limit = 12
+extension LaneSort {
+  fileprivate var title: LocalizedStringKey {
+    switch self {
+    case .own: "Collection order"
+    case .newest: "Newest first"
+    case .oldest: "Oldest first"
+    case .shortest: "Shortest first"
+    case .longest: "Longest first"
+    }
+  }
+}
 
-  let collection: String
+/// What order a lane is in. Blue once it isn't the lane's own.
+private struct SortMenu: View {
+  let section: HomeSection
+  let title: Text
+  @Binding var layout: HomeLayout
+
+  var body: some View {
+    let sort = layout.sort(of: section)
+    Menu {
+      Picker(
+        "Sort", selection: .init(get: { sort }, set: { layout.sort(section, by: $0) })
+      ) {
+        ForEach(section.sorts, id: \.self) { Text($0.title) }
+      }
+    } label: {
+      Image(systemName: "arrow.up.arrow.down").font(.subheadline)
+        .foregroundStyle(
+          sort == section.sorts.first ? Color(.secondaryLabel) : Color.accentColor
+        )
+        .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+    }
+    .padding(-9)
+    .accessibilityLabel("Sort").accessibilityValue(Text(sort.title)).accessibilityHint(title)
+    .accessibilityIdentifier("home-sort-\(section.rawValue)")
+  }
+}
+
+/// The first of some saves, to go through sideways.
+private struct HomeLane: View {
+  /// The rest is where they come from. As many as on the web.
+  static let limit = 12
+
+  let section: HomeSection
   let saves: [Save]
   let home: HomeReading
   @ScaledMetric(relativeTo: .headline) private var width = 158.0
@@ -266,15 +332,15 @@ private struct HomeLane: View {
       LazyHStack(alignment: .top, spacing: 12) {
         ForEach(saves.prefix(Self.limit)) { save in
           Button {
-            home.open(save.rkey, at: .lane(collection, save.rkey))
+            home.open(save.rkey, at: .lane(section, save.rkey))
           } label: {
-            LaneCard(save: save).frame(width: min(width, 280))
+            LaneCard(save: save, width: min(width, 280))
           }
           .buttonStyle(.plain)
           .contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
           .contextMenu { HomeActions(save: save) }
-          .spot(.lane(collection, save.rkey), in: home)
-          .accessibilityIdentifier("home-lane")
+          .spot(.lane(section, save.rkey), in: home)
+          .accessibilityIdentifier("home-lane-\(section.rawValue)")
         }
       }
       .scrollTargetLayout()
@@ -288,78 +354,118 @@ private struct HomeLane: View {
   }
 }
 
-/// A save in a lane: its picture, or its site's icon, over its title. All are as tall.
+/// A save in a lane: its picture, which goes on under its title, or else how it begins. All are
+/// as tall.
 private struct LaneCard: View {
+  /// A picture's height, for its width.
+  private static let shape = 0.68
+
   let save: Save
+  let width: Double
   @Environment(LibraryModel.self) private var model
-  /// Goes up when its picture turns out not to be there, for the icon to take its place.
+  /// Goes up when its picture turns out not to be there, for the words to take its place.
   @State private var missed = 0
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      art.frame(height: 92).frame(maxWidth: .infinity).background(Color(.tertiarySystemFill))
-        .clipped()
-      VStack(alignment: .leading, spacing: 6) {
-        Text(save.displayTitle).font(.subheadline.weight(.semibold))
-          .lineLimit(2, reservesSpace: true)
-        HStack(spacing: 0) {
-          Text(save.byline ?? " ").lineLimit(1)
-          if let time = save.time {
-            Text(save.byline == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
-              .accessibilityLabel(save.spokenTime ?? time)
-          }
-          if save.isArchived {
-            Image(systemName: "archivebox").padding(.leading, 5).accessibilityLabel("Archived")
-          }
+    let _ = missed
+    let isPictured = model.coverID(of: save) != nil
+    words
+      .padding(.top, height)
+      .background(alignment: .top) {
+        if isPictured {
+          picture
+        } else {
+          Opening(save: save, size: 0.075 * width).padding([.top, .horizontal], 13)
+            .frame(height: height).clipped()
         }
-        .font(.footnote).foregroundStyle(.secondary)
       }
-      .multilineTextAlignment(.leading)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(12)
-    }
-    .background { CardGround(fraction: save.fractionUnderWay) }
-    .clipShape(.rect(cornerRadius: 22, style: .continuous))
-    .contentShape(.rect)
+      .frame(width: width)
+      .background { Color(isPictured ? .secondarySystemGroupedBackground : .page) }
+      .overlay(alignment: .bottom) { ReadLine(fraction: save.fractionUnderWay) }
+      .clipShape(.rect(cornerRadius: 22, style: .continuous))
+      .contentShape(.rect)
   }
 
-  @ViewBuilder private var art: some View {
-    let _ = missed
-    if model.coverID(of: save) == nil {
-      SiteIcon(save: save).frame(width: 28, height: 28)
-    } else {
-      Cover(save: save, isPlain: true) { missed += 1 }
+  private var height: Double { Self.shape * width }
+
+  /// It loses its lines on the way down, and then only its colours go on. Over both, the card's own
+  /// colour comes in as slowly, enough by the title for the words to be read on any picture.
+  private var picture: some View {
+    let veil = 0.72
+    let color = Color(.secondarySystemGroupedBackground)
+    return VStack(spacing: 0) {
+      CoverColors(save: save, shape: Self.shape).scaleEffect(y: -1)
+        .overlay { Cover(save: save, isPlain: true) { missed += 1 }.fadesOut(from: 0.3) }
+        .frame(height: height)
+      CoverColors(save: save, shape: Self.shape)
     }
+    .overlay {
+      VStack(spacing: 0) {
+        LinearGradient(
+          gradient: .eased(from: 0.08) { color.opacity(veil * $0) }, startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 1.25 * height)
+        color.opacity(veil)
+      }
+    }
+  }
+
+  private var words: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(save.displayTitle).font(.subheadline.weight(.semibold))
+        .lineLimit(2, reservesSpace: true)
+      HStack(spacing: 0) {
+        Text(save.byline ?? " ").lineLimit(1)
+        if let time = save.time {
+          Text(save.byline == nil ? time : " · " + time).lineLimit(1).layoutPriority(1)
+            .accessibilityLabel(save.spokenTime ?? time)
+        }
+        if save.isArchived {
+          Image(systemName: "archivebox").padding(.leading, 5).accessibilityLabel("Archived")
+        }
+      }
+      // `.secondary` would be too faint over some pictures.
+      .font(.footnote).foregroundStyle(.primary.opacity(0.75))
+    }
+    .multilineTextAlignment(.leading)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 14)
   }
 }
 
 /// Which sections Home has, and in what order.
 private struct ArrangeHome: View {
   @Binding var layout: HomeLayout
+  @Environment(LibraryModel.self) private var model
   @Environment(\.dismiss) private var dismiss
+
+  private var order: [HomeSection] {
+    layout.order(pinned: model.library.pinnedCollections.map(\.id))
+  }
 
   var body: some View {
     NavigationStack {
       List {
         Section {
-          ForEach(layout.order) { section in
+          ForEach(order) { section in
             Toggle(
               isOn: .init(get: { layout.shows(section) }, set: { layout.show(section, $0) })
             ) {
               VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
+                section.title(in: model.library)
                 Text(section.about).font(.footnote).foregroundStyle(.secondary)
               }
             }
             .accessibilityIdentifier("home-\(section.rawValue)")
           }
           .onMove {
-            var order = layout.order
+            var order = self.order
             order.move(fromOffsets: $0, toOffset: $1)
             layout.arrange(order)
           }
         } footer: {
-          Text("Your Desk stays at the top.")
+          Text("Your Desk stays at the top. Pin a collection to give it a place here.")
         }
       }
       // For the handles.

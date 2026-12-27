@@ -1,34 +1,87 @@
 import Foundation
 
 /// A part of Home under the Desk.
-public enum HomeSection: String, CaseIterable, Codable, Identifiable, Sendable {
-  case backAgain, highlight, recentlySaved, pinned, furtherDown
+public enum HomeSection: Hashable, Identifiable, Sendable {
+  case backAgain, highlight, recentlySaved, furtherDown
+  /// A pinned one's lane, by its id.
+  case collection(String)
   public var id: Self { self }
+
+  /// Those Home has at first, with a lane for each of these pinned collections.
+  static func all(pinned: [String]) -> [HomeSection] {
+    [.backAgain, .highlight, .recentlySaved] + pinned.map(HomeSection.collection) + [.furtherDown]
+  }
 
   /// What the app picks by itself waits until it's asked for, as on the web.
   var isOnAtFirst: Bool { self != .furtherDown }
+
+  /// The orders a lane can be put in, its own first. Nothing for what isn't a lane.
+  public var sorts: [LaneSort] {
+    switch self {
+    // Only the newest are in it, so the oldest of them would say little.
+    case .recentlySaved: [.newest, .shortest, .longest]
+    case .collection: [.own, .newest, .oldest, .shortest, .longest]
+    default: []
+    }
+  }
+}
+
+/// What it's kept as.
+extension HomeSection: RawRepresentable {
+  private static let collections = "collection:"
+
+  public init?(rawValue: String) {
+    switch rawValue {
+    case "backAgain": self = .backAgain
+    case "highlight": self = .highlight
+    case "recentlySaved": self = .recentlySaved
+    case "furtherDown": self = .furtherDown
+    default:
+      guard rawValue.hasPrefix(Self.collections) else { return nil }
+      self = .collection(String(rawValue.dropFirst(Self.collections.count)))
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .backAgain: "backAgain"
+    case .highlight: "highlight"
+    case .recentlySaved: "recentlySaved"
+    case .furtherDown: "furtherDown"
+    case .collection(let id): Self.collections + id
+    }
+  }
+}
+
+public enum LaneSort: String, Sendable {
+  /// The one the reader gave the collection.
+  case own
+  case newest, oldest, shortest, longest
 }
 
 /// How the reader has arranged Home. Kept on the phone alone.
 public struct HomeLayout: Codable, Equatable, Sendable {
-  /// Raw values, so that one from a later version of the app stays where it is.
+  /// Raw values, so that one this version of the app doesn't know does no harm.
   private var arranged: [String] = []
   /// Those switched on or off, by raw value.
   private var chosen: [String: Bool] = [:]
+  /// The lanes in another order than their own, by raw value. Nil from before there were any.
+  private var sorted: [String: String]?
 
   public init() {}
 
   /// All of them. One the reader hasn't arranged yet comes after what it follows at first.
-  public var order: [HomeSection] {
-    var order = arranged.compactMap(HomeSection.init)
-    for (index, section) in HomeSection.allCases.enumerated() where !order.contains(section) {
-      let before = HomeSection.allCases[..<index].last.flatMap(order.firstIndex)
+  public func order(pinned: [String]) -> [HomeSection] {
+    let all = HomeSection.all(pinned: pinned)
+    var order = arranged.compactMap(HomeSection.init).filter(all.contains)
+    for (index, section) in all.enumerated() where !order.contains(section) {
+      let before = all[..<index].last.flatMap(order.firstIndex)
       order.insert(section, at: before.map { $0 + 1 } ?? 0)
     }
     return order
   }
 
-  public var shown: [HomeSection] { order.filter(shows) }
+  public func shown(pinned: [String]) -> [HomeSection] { order(pinned: pinned).filter(shows) }
 
   public func shows(_ section: HomeSection) -> Bool {
     chosen[section.rawValue] ?? section.isOnAtFirst
@@ -39,6 +92,28 @@ public struct HomeLayout: Codable, Equatable, Sendable {
   }
 
   public mutating func arrange(_ order: [HomeSection]) { arranged = order.map(\.rawValue) }
+
+  public func sort(of section: HomeSection) -> LaneSort {
+    let kept = sorted?[section.rawValue].flatMap(LaneSort.init)
+    return kept.flatMap { section.sorts.contains($0) ? $0 : nil } ?? section.sorts.first ?? .own
+  }
+
+  public mutating func sort(_ section: HomeSection, by sort: LaneSort) {
+    sorted = (sorted ?? [:]).merging([section.rawValue: sort.rawValue]) { $1 }
+  }
+}
+
+extension [Save] {
+  /// Those with no known length come last by either.
+  public func sorted(by sort: LaneSort) -> [Save] {
+    switch sort {
+    case .own: self
+    case .newest: sorted { ($0.savedAt, $0.rkey) > ($1.savedAt, $1.rkey) }
+    case .oldest: sorted { ($0.savedAt, $0.rkey) < ($1.savedAt, $1.rkey) }
+    case .shortest: sorted { ($0.minutes ?? .max, $0.rkey) < ($1.minutes ?? .max, $1.rkey) }
+    case .longest: sorted { ($0.minutes ?? 0, $0.rkey) > ($1.minutes ?? 0, $1.rkey) }
+    }
+  }
 }
 
 /// A highlight, by the save it's in.

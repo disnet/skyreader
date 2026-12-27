@@ -10,8 +10,8 @@ final class HomeReading {
   enum Spot: Hashable {
     case desk(String)
     case save(HomeSection, String)
-    /// In the lane of a collection, by its id.
-    case lane(String, String)
+    /// In a lane, which may be half off the screen.
+    case lane(HomeSection, String)
     /// The highlight's card, and the words on it.
     case highlight, words
     /// On the Feeds page, by its site and itself.

@@ -44,6 +44,15 @@ extension LibraryModel {
     return missingArt.contains(id) ? nil : id
   }
 
+  /// The first words of a save, to show where it has no picture: those of its text if that's on
+  /// the phone, or else what it says of itself.
+  public func opening(of save: Save) async -> String? {
+    await Task.detached { [store] in
+      // Enough to get past what comes before them.
+      (try? store.text(of: save.rkey, limit: 20000))?.opening ?? save.plainDescription
+    }.value
+  }
+
   /// Its own picture, or a book's cover, made small.
   public func cover(of save: Save) async -> Picture? {
     guard let id = coverID(of: save) else { return nil }
@@ -128,6 +137,28 @@ extension Save {
     image.flatMap(URL.init).flatMap {
       ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil
     }
+  }
+}
+
+extension String {
+  /// Where an article's HTML gets going: from its first paragraph of any length, past the
+  /// bylines and dates, as many words as could fill a card.
+  var opening: String? {
+    var words = ""
+    for paragraph in matches(of: /<p\b[^>]*>((?s:.*?))(?:<\/p>|$)/.ignoresCase()) {
+      let text = String(paragraph.1).withoutMarkup
+      guard !words.isEmpty || text.count >= 60 else { continue }
+      words += (words.isEmpty ? "" : " ") + text
+      if words.count > 400 { break }
+    }
+    return words.isEmpty ? nil : String(words.prefix(500))
+  }
+
+  /// What's cut off in the middle of a tag goes too.
+  private var withoutMarkup: String {
+    replacing(/<br\b[^>]*>/.ignoresCase(), with: " ").replacing(/<[^>]*(?:>|$)/, with: "")
+      .decodingEntities.split(whereSeparator: \.isWhitespace)
+      .joined(separator: " ")
   }
 }
 
