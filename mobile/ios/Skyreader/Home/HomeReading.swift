@@ -261,7 +261,10 @@ final class HomeReading {
     guard let frame = spots[spot]?.frame, frame.width > 0 else { return nil }
     // Between the clock and the tabs.
     guard frame.maxY > layout.top, frame.minY < layout.height - 90 else { return nil }
-    guard frame.midX > 0, frame.midX < layout.width else { return nil }
+    // One at the end of a lane is often half off the screen. On the Desk that's the next one.
+    var reach: Double = 0
+    if case .lane = spot { reach = frame.width / 2 }
+    guard frame.midX + reach > 0, frame.midX - reach < layout.width else { return nil }
     return frame
   }
 }

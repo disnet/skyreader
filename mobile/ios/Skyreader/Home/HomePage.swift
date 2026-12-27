@@ -282,7 +282,8 @@ private struct HomeLane: View {
     .scrollTargetBehavior(.viewAligned)
     .contentMargins(.horizontal, 16, for: .scrollContent)
     .scrollIndicators(.hidden)
-    // To the edges of the screen.
+    // To the edges of the screen, however wide that is.
+    .scrollClipDisabled()
     .padding(.horizontal, -16)
   }
 }
@@ -291,8 +292,8 @@ private struct HomeLane: View {
 private struct LaneCard: View {
   let save: Save
   @Environment(LibraryModel.self) private var model
-  /// Its picture turned out not to be there.
-  @State private var isMissing = false
+  /// Goes up when its picture turns out not to be there, for the icon to take its place.
+  @State private var missed = 0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -323,10 +324,11 @@ private struct LaneCard: View {
   }
 
   @ViewBuilder private var art: some View {
-    if model.coverID(of: save) == nil || isMissing {
+    let _ = missed
+    if model.coverID(of: save) == nil {
       SiteIcon(save: save).frame(width: 28, height: 28)
     } else {
-      Cover(save: save, isPlain: true) { isMissing = true }
+      Cover(save: save, isPlain: true) { missed += 1 }
     }
   }
 }

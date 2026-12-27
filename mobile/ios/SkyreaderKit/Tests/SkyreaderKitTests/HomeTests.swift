@@ -51,13 +51,11 @@ final class HomeTests: XCTestCase {
     XCTAssertEqual(library.fromFurtherDown(9, besides: []).count, 5)
   }
 
-  func testThePinnedCollectionsAndTheNewestInEach() {
-    var library = library(
-      .sample("a", savedAt: "2026-01-01"), .sample("b", savedAt: "2026-01-03"),
-      .sample("c", savedAt: "2026-01-02"))
+  func testThePinnedCollections() {
+    var library = library(.sample("a"))
     for (position, id) in ["x", "y"].enumerated() {
       library.collections[id] = ShelfCollection(
-        id: id, name: id, position: Double(position), pinned: id == "y", saves: ["a", "b", "c"])
+        id: id, name: id, position: Double(position), pinned: id == "y", saves: ["a"])
     }
     XCTAssertEqual(library.pinnedCollections.map(\.id), ["y"])
   }

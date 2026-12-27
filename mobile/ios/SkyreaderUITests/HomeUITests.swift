@@ -221,9 +221,15 @@ final class HomeUITests: XCTestCase {
     let first = app.buttons.matching(identifier: "home-lane").firstMatch
     scroll(to: first)
     snapshot("home-lanes")
+    // Half off the screen, it opens all the same.
+    XCTAssertGreaterThan(card.frame.maxX, app.frame.width)
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: app.frame.width - 10, dy: card.frame.midY)).tap()
+    waitForPage()
+    swipeBack()
     first.swipeLeft()
-    XCTAssertTrue(card.waitForExistence(timeout: 5))
     sleep(1)
+    XCTAssertLessThanOrEqual(card.frame.maxX, app.frame.width)
     snapshot("home-lane-moved")
     card.tap()
     waitForPage()
