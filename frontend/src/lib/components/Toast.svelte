@@ -27,6 +27,17 @@
         <span class="icon">&#10007;</span>
       {/if}
       <span>{toast.message}</span>
+      {#if toast.action?.also}
+        {@const also = toast.action.also}
+        <button
+          class="toast-action toast-action-btn"
+          type="button"
+          onclick={() => {
+            toastStore.remove(toast.id);
+            also.run();
+          }}>{also.label}</button
+        >
+      {/if}
       {#if toast.action?.run}
         {@const run = toast.action.run}
         <button
@@ -88,6 +99,7 @@
   .toast-action {
     pointer-events: auto;
     margin-left: 0.25rem;
+    flex-shrink: 0;
     font-weight: var(--weight-medium);
     color: var(--color-primary);
     text-decoration: none;
@@ -167,8 +179,9 @@
   @media (--shell-mobile) {
     .toast-container {
       bottom: calc(var(--bottom-bar-height) + var(--safe-area-bottom) + 1rem);
-      right: 50%;
-      transform: translateX(50%);
+      right: 1rem;
+      left: 1rem;
+      align-items: center;
     }
   }
 

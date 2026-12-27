@@ -156,6 +156,10 @@ interface PreferencesState {
   // Feeds' "Group by site": each source shows only its newest post in a list
   // that mixes sources (utils/onePerSite.ts). Device-local, like the toolbar.
   feedsOnePerSite: boolean;
+  // Feeds by site (components/sites): the page shows the sites the reader
+  // follows, each with its latest few posts, instead of a list of posts.
+  // Device-local, like List and Expand beside it.
+  feedsBySite: boolean;
   // "Ask an agent" in the reader's Share menu: the one-tap agent ('off' hides
   // it), and the reader's own new-chat link for 'custom'. Device-local: a phone
   // may hand chats to an app the laptop doesn't have.
@@ -200,6 +204,7 @@ function createPreferencesStore() {
     contentLabels: {},
     unreadCounts: null,
     feedsOnePerSite: false,
+    feedsBySite: false,
     askAgent: DEFAULT_ASK_AGENT,
     askAgentCustomUrl: '',
   });
@@ -282,6 +287,7 @@ function createPreferencesStore() {
         state.contentLabels = coerceContentLabelPreferences(parsed.contentLabels);
         if (typeof parsed.unreadCounts === 'boolean') state.unreadCounts = parsed.unreadCounts;
         state.feedsOnePerSite = parsed.feedsOnePerSite === true;
+        state.feedsBySite = parsed.feedsBySite === true;
         state.askAgent = coerceAskAgentChoice(parsed.askAgent);
         if (typeof parsed.askAgentCustomUrl === 'string') {
           state.askAgentCustomUrl = parsed.askAgentCustomUrl.slice(0, 2048);
@@ -526,6 +532,11 @@ function createPreferencesStore() {
     save();
   }
 
+  function setFeedsBySite(on: boolean) {
+    state.feedsBySite = on;
+    save();
+  }
+
   let unreadCountsGeneration = 0;
 
   function setUnreadCounts(shown: boolean) {
@@ -706,6 +717,10 @@ function createPreferencesStore() {
       return state.feedsOnePerSite;
     },
     setFeedsOnePerSite,
+    get feedsBySite() {
+      return state.feedsBySite;
+    },
+    setFeedsBySite,
     /** Whether unread counts show, with the unknown case resolved (see the state's note). */
     get showUnreadCounts() {
       return state.unreadCounts ?? true;

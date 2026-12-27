@@ -8,6 +8,8 @@ export interface ToastAction {
   label: string;
   href?: string;
   run?: () => void;
+  /** One more in-place action, shown before this one. */
+  also?: { label: string; run: () => void };
 }
 
 interface Toast {

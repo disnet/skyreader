@@ -40,6 +40,20 @@ Everything starts checked. Uncheck a source, a folder or a whole group to leave 
 
 Items you scroll past can be marked read automatically (a toggle in **Settings → Reading**).
 
+### Feeds by site
+
+A stream suits a handful of blogs. Follow a news site too, and the friend who posts twice a year is easy to miss. Choose **Sites** at the top of Feeds (on a phone, **View options**, then **Sites**) and the page is made of the sites you follow instead of their posts. Each one shows its latest few titles, and the site that posted most recently comes first. A site that hasn't posted in months is still there, further down.
+
+There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
+
+**Give a site more or less room.** Choose **⋯** on a site for **None**, **A line** (its newest title), **Some** (three titles, where every site starts) or **Lots** (the newest with its picture and opening lines, then two more). To go through them all at once, choose **Arrange sites**. A site with no room is off the page but still followed, and that's where to find it again.
+
+**Hide what you don't read.** Point at a post for **Save** and **Hide**, or on a touch screen swipe it right to save it and left to hide it. If others start the same way, like a weekly "Open thread:", you can hide every one of them, now and later. For anything else, choose **⋯**, then **Hide some posts…**, and pick words in the title or a length. The posts it catches are crossed out as you type.
+
+Choose a site's name for its own page: everything it has posted, with hidden posts crossed out and the reason beside each, so you can always bring one back.
+
+Rooms and hidden posts belong to your account, so they're the same on your other devices. They only change **Sites**: **List**, **Expand** and your channels still show every post. Links from people you follow aren't sites, so they stay in the stream too.
+
 ### Unread counts
 
 The numbers beside **Feeds**, each source and each channel count what you haven't read. If you'd rather not keep score, choose **Hide unread counts** under **Filter** (on a phone, **View options**), or right-click **Feeds** in the sidebar (long-press on a touch screen) and choose it there. It's also **Show unread counts** in **Settings → Reading**. Either way, the numbers go from the sidebar, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
