@@ -116,7 +116,9 @@ struct PostScreen: View {
       reader.videoHeight = $0.videoHeight
       reader.top = $0.top
     }
-    .modifier(MediaOverPage(reader: reader, layout: layout, showsNavigation: showsNavigation))
+    .modifier(
+      MediaOverPage(
+        reader: reader, layout: layout, isOut: step.isOut, showsNavigation: showsNavigation))
     .popover(
       item: $reader.tappedLink,
       attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))

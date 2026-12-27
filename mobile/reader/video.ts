@@ -46,6 +46,7 @@ export function createVideo({ content, onLine }: VideoParams) {
   /** What a tap asks to have played. */
   function tapped(target: Element): { id: string; start: number } | null {
     const link = target.closest<HTMLElement>('.media[data-video]');
+    wanted = false;
     if (link) return { id: link.dataset.video!, start: Number(link.dataset.start) };
     const stamp = target.closest('.time');
     const line = lines.find((line) => line.stamp === stamp);

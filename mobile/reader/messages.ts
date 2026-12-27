@@ -141,7 +141,10 @@ export type ReaderEvent =
   | { type: 'footnote'; shown: boolean }
   /** A link in the text led to another place in it, `from` where the reader was. */
   | { type: 'leapt'; from: ReaderPlace }
-  /** A picture to show larger. `src` as the page has it, which may be one of the app's own. */
-  | { type: 'pictureTapped'; src: string; alt: string; box: ReaderBox }
+  /**
+   * A picture to show larger. `src` as the page has it, which may be one of the app's own.
+   * `whole`: the file it links to, which may be a larger one.
+   */
+  | { type: 'pictureTapped'; src: string; whole?: string; alt: string; box: ReaderBox }
   /** A YouTube video, or a time in its transcript, to play from there. */
   | { type: 'videoTapped'; id: string; start: number };

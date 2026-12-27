@@ -325,13 +325,15 @@ function offerPicture(img: HTMLImageElement): boolean {
   const box = img.getBoundingClientRect();
   if (!img.naturalWidth || Math.max(box.width, box.height) < PICTURE_PX) return false;
   highlights.select(null);
-  send({ type: 'pictureTapped', src: img.src, alt: img.alt, box: boxOf(box) });
+  const whole = img.closest('a')?.href;
+  send({ type: 'pictureTapped', src: img.src, whole, alt: img.alt, box: boxOf(box) });
   return true;
 }
 
 /** The video has gone on to another line: so does the text, if the reader is with it. */
 function keepUp(line: HTMLElement, previous: HTMLElement | null, isWanted: boolean) {
-  if (highlights.isPressing() || footnotes.isShown()) return;
+  // Not from under a finger, or what the reader is doing.
+  if (isTouched || highlights.isSelected() || footnotes.isShown()) return;
   if (paged()) {
     const { pager } = pages;
     if (!isWanted && !(previous && pager.pageOfElement(previous) === pager.currentPage)) return;
@@ -403,7 +405,14 @@ root.addEventListener('click', (e) => {
 let touchX = 0;
 let touchY = 0;
 let dragging = false;
+let isTouched = false;
 
+for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) {
+  addEventListener(type, (e) => (isTouched = e.touches.length > 0), {
+    passive: true,
+    capture: true,
+  });
+}
 addEventListener(
   'touchstart',
   (e) => {

@@ -74,10 +74,11 @@ export function createFootnotes({ content, target, top, onChange }: FootnotesPar
     const above = marker.top - top() - GAP_PX - EDGE_PX;
     const isBelow = height <= below || below >= above;
     const room = Math.max(LEAST_PX, Math.min(isBelow ? below : above, innerHeight * 0.6));
-    const y = isBelow ? marker.bottom + GAP_PX : marker.top - GAP_PX - Math.min(height, room);
+    const tall = Math.min(height, room);
+    const y = isBelow ? marker.bottom + GAP_PX : marker.top - GAP_PX - tall;
     const x = marker.left + marker.width / 2 - width / 2;
     card.style.maxHeight = `${room}px`;
-    card.style.top = `${Math.max(top(), y)}px`;
+    card.style.top = `${Math.max(top(), Math.min(y, innerHeight - EDGE_PX - tall))}px`;
     card.style.left = `${Math.max(EDGE_PX, Math.min(x, innerWidth - EDGE_PX - width))}px`;
   }
 

@@ -56,20 +56,23 @@ struct PictureViewer: View {
     ZStack {
       GeometryReader { screen in
         let size = screen.size
-        let away = min(1, abs(pull.height) / 500)
+        let away: Double = min(1, abs(pull.height) / 500)
         let image = picture.image.size
         let fit = min(size.width / image.width, size.height / image.height)
-        let small = picture.from.width / (image.width * fit)
         let grows = !isOpen && !reducesMotion
+        let scale: Double =
+          grows ? picture.from.width / (image.width * fit) : 1 - 0.25 * away
+        let aside =
+          grows
+          ? CGSize(
+            width: picture.from.midX - size.width / 2, height: picture.from.midY - size.height / 2)
+          : pull
         Color.black.opacity(isOpen ? 1 - 0.7 * away : 0)
         ZoomablePicture(
           image: picture.image, isOpen: isOpen, isZoomed: $isZoomed, pull: $pull, letGo: letGo
         )
-        .scaleEffect(grows ? small : 1 - 0.25 * away)
-        .offset(
-          x: grows ? picture.from.midX - size.width / 2 : pull.width,
-          y: grows ? picture.from.midY - size.height / 2 : pull.height
-        )
+        .scaleEffect(scale)
+        .offset(aside)
         .opacity(isOpen || grows ? 1 : 0)
         .accessibilityElement()
         .accessibilityLabel(picture.alt.isEmpty ? "Picture" : picture.alt)
@@ -101,7 +104,6 @@ struct PictureViewer: View {
       .animation(.easeOut(duration: 0.2), value: isZoomed)
       .animation(.easeOut(duration: 0.2), value: pull == .zero)
     }
-    .statusBarHidden()
     .accessibilityAction(.escape) { goBack() }
     .onAppear { withAnimation(.snappy(duration: 0.3)) { isOpen = true } }
   }

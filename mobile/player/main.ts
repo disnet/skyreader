@@ -9,6 +9,7 @@ declare global {
   interface Window {
     /** Called by the app. */
     skyreaderSeek?: (seconds: number) => void;
+    skyreaderPause?: () => void;
     playerApp?: { post(at: PlayerAt): void };
   }
 }
@@ -75,5 +76,7 @@ window.skyreaderSeek = (seconds) => {
   bridge.command('seekTo', [seconds, true]);
   bridge.command('playVideo');
 };
+
+window.skyreaderPause = () => bridge.command('pauseVideo');
 
 load(Number(asked.get('start')) || 0);

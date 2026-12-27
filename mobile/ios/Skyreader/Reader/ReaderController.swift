@@ -385,7 +385,9 @@ final class ReaderController: NSObject {
 
   // MARK: Pictures and video
 
-  private func enlarge(_ address: String, alt: String, _ box: ReaderBox) async {
+  private func enlarge(
+    _ address: String, whole: String?, alt: String, _ box: ReaderBox
+  ) async {
     let configuration = WKSnapshotConfiguration()
     // As much of it as is on the screen.
     configuration.rect = box.rect.intersection(webView.bounds)
@@ -402,9 +404,14 @@ final class ReaderController: NSObject {
     if url.scheme == "data" {
       if let data = try? Data(contentsOf: url) { await picture.sharpen(with: data) }
     } else if let source = PictureSource(url),
-      let whole = await library.picture(source, in: rkey)
+      let own = await library.picture(source, in: rkey)
     {
-      await picture.sharpen(with: whole.data)
+      await picture.sharpen(with: own.data)
+    }
+    if let file = whole.flatMap({ URL(string: $0) }), PictureSource(url) != .web(file),
+      let larger = await library.picture(.web(file), in: rkey)
+    {
+      await picture.sharpen(with: larger.data)
     }
   }
 
@@ -422,6 +429,8 @@ final class ReaderController: NSObject {
     if let video, video.id == id { return video.play(from: start) }
     video = VideoPlayer(id: id, start: start) { [weak self] seconds in
       self?.send(.videoAt(id: seconds == nil ? nil : id, seconds: seconds ?? 0))
+    } onGone: { [weak self] in
+      self?.closeVideo()
     }
     sendSettings()
   }
@@ -467,7 +476,7 @@ final class ReaderController: NSObject {
 
   func takePicture() {
     guard isDrawn else { return }
-    Task { picture = await makePicture() }
+    Task { if let picture = await makePicture() { self.picture = picture } }
   }
 
   func makePicture() async -> PagePicture? {
@@ -622,8 +631,8 @@ final class ReaderController: NSObject {
       if look == nil, post == nil, let place, abs(from.paragraph - place.paragraph) > 2 {
         earlierPlace = from
       }
-    case .pictureTapped(let address, let alt, let box):
-      Task { await enlarge(address, alt: alt, box) }
+    case .pictureTapped(let address, let whole, let alt, let box):
+      Task { await enlarge(address, whole: whole, alt: alt, box) }
     case .videoTapped(let id, let start): play(id, from: start)
     case .linkTapped(let url, let text, let box):
       guard let link = URL.ofLink(url) else { return }

@@ -162,12 +162,12 @@ enum ReaderEvent: Decodable {
   case linkTapped(String, text: String, ReaderBox)
   case footnote(shown: Bool)
   case leapt(from: Place)
-  case pictureTapped(String, alt: String, ReaderBox)
+  case pictureTapped(String, whole: String?, alt: String, ReaderBox)
   case videoTapped(id: String, start: Int)
 
   private enum Key: CodingKey {
     case type, ms, place, fraction, atEnd, page, pages, active, highlight, id, box, grow, url, text,
-      drag, at, highlights, headings, shown, from, src, alt, start
+      drag, at, highlights, headings, shown, from, src, whole, alt, start
   }
 
   init(from decoder: any Decoder) throws {
@@ -214,6 +214,7 @@ enum ReaderEvent: Decodable {
     case "pictureTapped":
       self = .pictureTapped(
         try message.decode(String.self, forKey: .src),
+        whole: try message.decodeIfPresent(String.self, forKey: .whole),
         alt: try message.decode(String.self, forKey: .alt),
         try message.decode(ReaderBox.self, forKey: .box))
     case "videoTapped":

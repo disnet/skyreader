@@ -324,6 +324,7 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
 
   return {
     isPressing: press.isPressing,
+    isSelected: () => !!selectedId,
     setAll,
     setNote,
     remove,

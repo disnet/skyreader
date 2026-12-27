@@ -10,7 +10,7 @@ final class VideoPlayer: NSObject {
   let webView: WKWebView
   /// Where it is, in seconds, about once in each. Nil once it's over.
   private let onTime: (Int?) -> Void
-  private var last: Int
+  private let onGone: () -> Void
 
   /// YouTube plays nothing for an app that doesn't say which it is: a web address made of its
   /// identifier (developers.google.com/youtube/terms/required-minimum-functionality).
@@ -25,10 +25,12 @@ final class VideoPlayer: NSObject {
     return html
   }()
 
-  init(id: String, start: Int, onTime: @escaping (Int?) -> Void) {
+  init(
+    id: String, start: Int, onTime: @escaping (Int?) -> Void, onGone: @escaping () -> Void
+  ) {
     self.id = id
     self.onTime = onTime
-    last = start
+    self.onGone = onGone
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.allowsInlineMediaPlayback = true
@@ -46,11 +48,7 @@ final class VideoPlayer: NSObject {
     #if DEBUG
       webView.isInspectable = true
     #endif
-    load()
-  }
-
-  private func load() {
-    let query = [URLQueryItem(name: "v", value: id), URLQueryItem(name: "start", value: "\(last)")]
+    let query = [URLQueryItem(name: "v", value: id), URLQueryItem(name: "start", value: "\(start)")]
     webView.loadHTMLString(Self.page, baseURL: Self.address.appending(queryItems: query))
   }
 
@@ -59,10 +57,11 @@ final class VideoPlayer: NSObject {
       "skyreaderSeek(seconds)", arguments: ["seconds": seconds], in: nil, in: .page)
   }
 
-  fileprivate func isAt(_ seconds: Int?) {
-    last = seconds ?? 0
-    onTime(seconds)
+  func pause() {
+    webView.callAsyncJavaScript("skyreaderPause()", arguments: [:], in: nil, in: .page)
   }
+
+  fileprivate func isAt(_ seconds: Int?) { onTime(seconds) }
 
   private func openOutside(_ url: URL?) {
     guard let url, ["http", "https"].contains(url.scheme) else { return }
@@ -91,7 +90,8 @@ extension VideoPlayer: WKNavigationDelegate, WKUIDelegate {
     return nil
   }
 
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+  /// Loaded again it would play, and it may have been paused.
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onGone() }
 }
 
 /// The web view holds on to its message handler, and the player to the web view.
@@ -119,6 +119,7 @@ private struct PlayerView: UIViewRepresentable {
 struct MediaOverPage: ViewModifier {
   @Bindable var reader: ReaderController
   let layout: PageLayout
+  let isOut: Bool
   /// The bar is over the top of the page. Nothing may be over the player.
   let showsNavigation: Bool
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -131,7 +132,8 @@ struct MediaOverPage: ViewModifier {
             .id(ObjectIdentifier(video))
             .frame(height: layout.videoHeight)
             .background(.black)
-            .padding(.horizontal, layout.origin.x)
+            // Clear of the ring around a lifted page, too.
+            .padding(.horizontal, max(layout.origin.x, layout.lifted(by: 1).leading))
             .padding(
               .top, layout.origin.y + layout.top + (showsNavigation ? layout.navigation : 0)
             )
@@ -141,6 +143,10 @@ struct MediaOverPage: ViewModifier {
             .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsNavigation)
             .transition(.opacity)
         }
+      }
+      // Too small to be watched, or covered.
+      .onChange(of: isOut || reader.folded.isOpen || reader.enlarged != nil) {
+        if $1 { reader.video?.pause() }
       }
       .fullScreenCover(item: $reader.enlarged) { picture in
         PictureViewer(picture: picture) { reader.closePicture() }

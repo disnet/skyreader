@@ -841,7 +841,15 @@ for (const [name, settings] of [
     await expect(spoken).toBeInViewport();
     expect((await spoken.boundingBox())!.y).toBeGreaterThanOrEqual(260);
 
-    // Not once the reader has gone elsewhere, nor for another video.
+    // Not while a finger is on it.
+    const words = await app.firstWords();
+    await app.touch('touchstart', 200, 500);
+    await at(400);
+    await page.waitForTimeout(400);
+    expect(await app.firstWords()).toBe(words);
+    await app.touch('touchend', 200, 500);
+
+    // Nor once the reader has gone elsewhere, nor for another video.
     await app.send({ type: 'goTo', fraction: 0 });
     await page.waitForTimeout(500);
     await at(300);
@@ -851,6 +859,19 @@ for (const [name, settings] of [
     await expect(spoken).toHaveCount(0);
   });
 }
+
+test('a footnote has room on a phone on its side, under a video', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await app.open(
+    `<p>Enough text to be a paragraph.</p><p>A claim<a href="#fn1">1</a></p>${FILLER}<p id="fn1">${'words upon words '.repeat(150)}</p>`,
+    SCROLL,
+    { top: 200 }
+  );
+  await page.locator('#content a').tap();
+  const box = (await page.getByRole('dialog').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(200);
+  expect(box.y + box.height).toBeLessThanOrEqual(390);
+});
 
 test('a link to a place in the article goes there, and says where from', async ({ page }) => {
   await app.open(`<p>See <a href="#later">Later</a></p>${FILLER}<h2 id="later">Later</h2>`, SCROLL);
@@ -885,7 +906,9 @@ test('a tapped picture is offered, but not an icon or one that leads somewhere',
   const picture = app.last('pictureTapped')!;
   expect(picture).toMatchObject({ src: svg(200), alt: 'A map' });
   expect(picture.box.width).toBe(200);
+  expect(picture.whole).toBeUndefined();
   expect(await tap('Its file')).toEqual(['pictureTapped']);
+  expect(app.last('pictureTapped')!.whole).toBe('https://example.com/map.png');
   expect(await tap('Its page')).toEqual(['linkTapped']);
 });
 
