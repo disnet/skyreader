@@ -32,8 +32,8 @@
     title: string;
     source: string;
     image: string | null;
-    /** Which paragraph it was left at. */
-    place: number;
+    /** Which paragraph it was left at; null draws its cover. */
+    place: number | null;
     progress: number | null;
     /** The piece itself, once there's time to draw its page. */
     item: FeedDisplayItem | null;
@@ -56,10 +56,16 @@
       page = kept;
       return;
     }
+    const at = place;
     if (!itemKey) return;
+    if (at === null) {
+      page = null;
+      missing = true;
+      return;
+    }
     let gone = false;
     void inLine(async () => {
-      const text = gone || !item ? null : await deskPageText(item, place);
+      const text = gone || !item ? null : await deskPageText(item, at);
       if (gone) return;
       page = text;
       missing = text === null;

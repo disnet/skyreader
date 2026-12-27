@@ -31,8 +31,17 @@ describe('pageFrom', () => {
     expect(pageFrom(many(500), 10)!.length).toBeLessThan(6000);
   });
 
-  it('holds at the last paragraph when the text has got shorter', () => {
-    expect(pageFrom(many(3), 40)).toContain('Paragraph 2,');
+  it('is null when the place is past the text, which must be another one', () => {
+    expect(pageFrom(many(3), 40)).toBeNull();
+  });
+
+  it('keeps a list a list, counting on from where it was', () => {
+    const items = Array.from(
+      { length: 90 },
+      (_, n) => `<li>Item ${n} of a long list, in full.</li>`
+    );
+    const page = pageFrom(`<div><ol>${items.join('')}</ol></div>`, 5)!;
+    expect(page).toMatch(/^<div><ol start="6"><li>Item 5 /);
   });
 
   it('drops ids and anything live', () => {

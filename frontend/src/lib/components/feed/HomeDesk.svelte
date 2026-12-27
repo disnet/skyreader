@@ -2,6 +2,7 @@
   // The Desk at the top of Home (the new desktop design): the pieces the reader
   // has open, lying there as pages at the place each was left.
   import Icon from '$lib/components/Icon.svelte';
+  import LaneTrack from '$lib/components/feed/LaneTrack.svelte';
   import DeskSheet from '$lib/components/feed/DeskSheet.svelte';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 
@@ -12,7 +13,8 @@
     image: string | null;
     /** "6 min left", or how far through it is. */
     meta: string | null;
-    place: number;
+    /** Null when it was left on a page of an original PDF, which isn't drawn. */
+    place: number | null;
     progress: number | null;
     item: FeedDisplayItem | null;
     /** On the Desk itself, so it can be taken off. */
@@ -29,50 +31,47 @@
 </script>
 
 <section aria-label="Your Desk">
-  <ul class="strip">
-    {#each pieces as piece (piece.key)}
-      <li>
-        <DeskSheet
-          pieceKey={piece.key}
-          title={piece.title}
-          source={piece.source}
-          image={piece.image}
-          place={piece.place}
-          progress={piece.progress}
-          item={piece.item}
-          onOpen={() => onOpen(piece)}
-        />
-        {#if piece.onDesk}
-          <button
-            type="button"
-            class="off"
-            aria-label={`Take “${piece.title}” off the Desk`}
-            title="Take off the Desk"
-            onclick={() => onRemove(piece)}
-          >
-            <Icon name="x" size={14} />
-          </button>
-        {/if}
-        <span class="title">{piece.title}</span>
-        <span class="meta">
-          {[piece.source, piece.meta].filter(Boolean).join(' · ')}
-        </span>
-      </li>
-    {/each}
-  </ul>
+  <LaneTrack label="Your Desk" signature={pieces.map((p) => p.key).join('|')} resetOnChange={false}>
+    <ul class="strip">
+      {#each pieces as piece (piece.key)}
+        <li>
+          <DeskSheet
+            pieceKey={piece.key}
+            title={piece.title}
+            source={piece.source}
+            image={piece.image}
+            place={piece.place}
+            progress={piece.progress}
+            item={piece.item}
+            onOpen={() => onOpen(piece)}
+          />
+          {#if piece.onDesk}
+            <button
+              type="button"
+              class="off"
+              aria-label={`Take “${piece.title}” off the Desk`}
+              title="Take off the Desk"
+              onclick={() => onRemove(piece)}
+            >
+              <Icon name="x" size={14} />
+            </button>
+          {/if}
+          <span class="title">{piece.title}</span>
+          <span class="meta">
+            {[piece.source, piece.meta].filter(Boolean).join(' · ')}
+          </span>
+        </li>
+      {/each}
+    </ul>
+  </LaneTrack>
 </section>
 
 <style>
-  /* Runs to the window's edges, with the pieces starting in line with the lanes. */
   .strip {
     display: flex;
     gap: 1.5rem;
-    margin: 0 -0.75rem 1.5rem;
-    padding: 0.5rem 1rem 1.5rem;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 1rem;
-    scrollbar-width: none;
+    margin: 0;
+    padding: 0.5rem 0 1.5rem;
     list-style: none;
   }
 

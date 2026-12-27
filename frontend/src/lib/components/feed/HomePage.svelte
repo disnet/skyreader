@@ -88,8 +88,9 @@
   import { deskProgress, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { DESK_LIMIT } from '$lib/utils/desk';
-  import { openKeyInReader } from '$lib/utils/openInReader';
-  import { resolveReaderItem } from '$lib/utils/readerLink';
+  import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
+  import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
+  import { toastStore } from '$lib/stores/toast.svelte';
   import { savedCoverUrl } from '$lib/services/api';
   import { roomsStore } from '$lib/stores/rooms.svelte';
   import { followLinksStore } from '$lib/stores/followLinks.svelte';
@@ -731,6 +732,13 @@
     (savesStore.loading && savesStore.articles.length === 0) || (!libraryKnown && !hasAnyLane)
   );
 
+  // What's on the Desk, for the new design (see "The Desk at the top").
+  let deskEntries = $derived(
+    newDesign.active
+      ? deskStore.entries.filter((entry) => entry.stays || !isFinishedOrArchived(entry))
+      : []
+  );
+
   // First run: an account with no sources and nothing in its library. Home then
   // leads with what the reader's follows are sharing and how to bring in what
   // they already read (HomeFirstRun), in place of the lanes. Highlights count as
@@ -740,6 +748,7 @@
       libraryKnown &&
       subscriptionsStore.subscriptions.length === 0 &&
       !hasLibraryLane &&
+      deskEntries.length === 0 &&
       !highlightReviewStore.hasHighlights
   );
 
@@ -840,7 +849,7 @@
       case HOME_SECTION.highlights:
         return highlightReviewStore.status === 'available' && highlightReviewStore.dueCount > 0;
       case HOME_SECTION.continue:
-        return continueItems.length > 0;
+        return offDesk(id, { items: continueItems }).items.length > 0;
       case HOME_SECTION.backAgain:
         return backAgainEntries.length > 0;
       case HOME_SECTION.connections:
@@ -961,11 +970,11 @@
   // --- The Desk at the top (the new desktop design) ---
   // What's on the Desk; with nothing on it, the pieces left half read lie there.
   // Those then leave Continue reading, which keeps the rest.
-  let deskEntries = $derived(
-    newDesign.active
-      ? deskStore.entries.filter((entry) => entry.stays || !isFinishedOrArchived(entry))
-      : []
-  );
+  // Finished in the reader that just closed: off the Desk itself, or the next
+  // cold start shows it until the labels are in.
+  $effect(() => {
+    if (newDesign.active && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
+  });
   let halfRead = $derived.by((): SnapshotCard[] => {
     if (!newDesign.active || deskEntries.length > 0) return [];
     if (hiddenSections.has(HOME_SECTION.continue)) return [];
@@ -982,7 +991,18 @@
       ...deskEntries.flatMap((entry) => [entry.key, ...entry.progressKeys]),
       ...halfRead.map((vm) => vm.key),
     ]);
-    return { ...lane, items: lane.items.filter((vm) => !lying.has(vm.key)) };
+    const lies = (vm: LaneCardVM) =>
+      lying.has(vm.key) ||
+      (vm.displayItem?.type === 'saved' && keysFor(vm.displayItem.item).some((k) => lying.has(k)));
+    return { ...lane, items: lane.items.filter((vm) => !lies(vm)) };
+  }
+
+  /** The paragraph a piece was left at; null when that was a page of an original PDF. */
+  function placeIn(keys: string[]): number | null {
+    const paragraph = itemLabelsStore.getLatestReadProgress(keys);
+    const newest = itemLabelsStore.getReadActivity(keys)?.progress;
+    if (newest && newest.totalParagraphs !== paragraph?.totalParagraphs) return null;
+    return paragraph?.paragraphIndex ?? 0;
   }
 
   function itemByKey(key: string): FeedDisplayItem | null {
@@ -998,8 +1018,9 @@
   }
 
   let deskPieces = $derived.by((): DeskPiece[] => {
-    // The pages are drawn once the rest of Home is.
-    const settled = cacheHydrated && !showSnapshot && !isLoading;
+    // The pages are drawn once the rest of Home is, and not behind an open
+    // reader, where every paragraph read moves the place.
+    const settled = cacheHydrated && !showSnapshot && !isLoading && !readerItem;
     const pieces = deskEntries.map((entry): DeskPiece => {
       const save = entry.progressKeys.map((k) => savesStore.find(k)).find(Boolean);
       const progress = deskProgress(entry);
@@ -1010,7 +1031,7 @@
         source: entry.source,
         image: vm?.image ?? null,
         meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
-        place: itemLabelsStore.getLatestReadProgress(entry.progressKeys)?.paragraphIndex ?? 0,
+        place: placeIn(entry.progressKeys),
         progress,
         item: settled ? itemByKey(entry.key) : null,
         onDesk: true,
@@ -1026,7 +1047,7 @@
           source: vm.domain ?? '',
           image: vm.image,
           meta: vm.metaLabel,
-          place: itemLabelsStore.getLatestReadProgress(keys)?.paragraphIndex ?? 0,
+          place: placeIn(keys),
           progress: vm.progress,
           item,
           onDesk: false,
@@ -1035,11 +1056,20 @@
     );
   });
 
-  function openDeskPiece(piece: DeskPiece) {
-    const item = itemByKey(piece.key);
+  // The piece asked for, while the stores that hold it (or the network) are asked.
+  let openingDeskKey = $state<string | null>(null);
+  $effect(() => {
+    const key = openingDeskKey;
+    if (!key || !cacheHydrated) return;
+    untrack(() => void openDeskKey(key));
+  });
+  async function openDeskKey(key: string) {
+    const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
+    if (openingDeskKey !== key) return;
+    openingDeskKey = null;
+    if (readerItem) return;
     if (item) reader.openReader(item);
-    // Not on this device, or not read from it yet: the reader finds it by its key.
-    else openKeyInReader(piece.key);
+    else toastStore.update(toastStore.add('Article unavailable'), 'error');
   }
 
   // Warm the saved item's body on hover so the click→reader open is instant
@@ -1547,7 +1577,7 @@
     {#if deskPieces.length > 0}
       <HomeDesk
         pieces={deskPieces}
-        onOpen={openDeskPiece}
+        onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
       />
     {/if}
@@ -1606,7 +1636,7 @@
            reader keeps saving from, to follow. Renders itself only when there are some. -->
       <HomeSiteSuggestions />
 
-      {#if !hasAnyLane}
+      {#if !hasAnyLane && deskPieces.length === 0}
         {#if subscriptionsStore.subscriptions.length === 0}
           <LibraryEmptyState
             onAddFeed={() => sidebarStore.openAddFeedModal()}
@@ -1752,7 +1782,9 @@
     {readerItem}
     onClose={reader.closeReader}
     onArchive={openRoomRef || openedFollowed ? undefined : () => handleArchive(readerItem!)}
-    onRemove={openRoomRef || openedFollowed ? undefined : () => handleRemove(readerItem!)}
+    onRemove={openRoomRef || readerItem.type !== 'saved'
+      ? undefined
+      : () => handleRemove(readerItem!)}
     onMarkRead={openRoomRef
       ? () => roomsStore.markRead(openRoomRef.subject, openRoomRef.item)
       : undefined}
@@ -1776,6 +1808,11 @@
      greeting: only the switcher (g) still opens from here. */
   .switcher-only {
     height: 0;
+    pointer-events: none;
+  }
+
+  .switcher-only :global(.nav-dropdown > :not(.trigger)) {
+    pointer-events: auto;
   }
 
   .switcher-only :global(.trigger),

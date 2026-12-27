@@ -122,17 +122,18 @@
       border-color 0.15s ease;
   }
 
+  /* No heavier than .lane-card, so hover and focus below still win. */
+  :global(:where(html.new-design .lies-on-ground)) .lane-card {
+    border-color: transparent;
+    background-color: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
   @media (hover: hover) {
     .lane-card:hover {
       background-color: var(--color-bg-hover, rgba(0, 0, 0, 0.025));
       border-color: var(--color-text-secondary);
     }
-  }
-
-  :global(html.new-design .lies-on-ground) .lane-card {
-    border-color: transparent;
-    background-color: var(--color-bg);
-    box-shadow: var(--shadow-ground);
   }
 
   .lane-card:focus-visible {

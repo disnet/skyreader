@@ -101,6 +101,56 @@ test.describe('Home as the Desk', () => {
     await expect(desk(page)).toHaveCount(0);
   });
 
+  test('a deleted piece leaves the Desk with its save', async ({ authedPage: page, testUser }) => {
+    await seedPiece(testUser, 'Not Wanted', 12);
+    await switchOn(page);
+    await page.goto('/home');
+    await desk(page).getByRole('button', { name: 'Read “Not Wanted”' }).click();
+    await reader(page).getByRole('button', { name: /^Desk/ }).click();
+    await page.getByRole('button', { name: 'Put this on the Desk' }).click();
+    await page.keyboard.press('Escape');
+    await reader(page).locator('.reader-header .popover-menu > button').last().click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('menuitem', { name: 'Confirm delete?' }).click();
+    await expect(reader(page)).toHaveCount(0);
+    await expect(desk(page)).toHaveCount(0);
+  });
+
+  test('a piece this device cannot find says so each time, and closing still works', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Half Read One', 12);
+    await switchOn(page);
+    await page.addInitScript((did) => {
+      const entry = (key: string) => ({ key, title: key, source: 'x', progressKeys: [key] });
+      localStorage.setItem(
+        `skyreader-desk:${did}`,
+        JSON.stringify({ entries: [entry('gone'), entry('also-gone')], recent: [] })
+      );
+    }, testUser.did);
+    await page.goto('/home');
+    const gone = desk(page).getByRole('button', { name: 'Read “gone”' });
+    await gone.click();
+    await expect(page.getByText('Article unavailable')).toBeVisible();
+    await gone.click();
+    await expect(page).toHaveURL(/\/home$/);
+    await continueLane(page).getByText('Half Read One').click();
+    await expect(reader(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
+  });
+
+  test('a full Desk can be moved along with a mouse', async ({ authedPage: page, testUser }) => {
+    for (let n = 1; n <= 6; n++) await seedPiece(testUser, `Piece ${n}`, 5 + n);
+    await switchOn(page);
+    await page.goto('/home');
+    await expect(desk(page).getByRole('listitem')).toHaveCount(6);
+    await desk(page).hover();
+    await desk(page).getByRole('button', { name: 'Scroll Your Desk right' }).click();
+    await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
+  });
+
   test('the old design keeps its Continue reading lane', async ({ authedPage: page, testUser }) => {
     await seedPiece(testUser, 'Half Read One', 12);
     await page.goto('/home');

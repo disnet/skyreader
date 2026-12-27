@@ -2768,6 +2768,7 @@
     if (deleteConfirming) {
       clearTimeout(deleteTimer);
       deleteConfirming = false;
+      deskStore.remove(itemKey);
       onRemove?.();
     } else {
       deleteConfirming = true;
