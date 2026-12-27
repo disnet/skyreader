@@ -548,6 +548,7 @@
     {#each r.written as item (item.id)}
       <div
         class="rail-slot"
+        data-note={item.id}
         style:transform={`translateY(${r.y.get(item.id) ?? item.top}px)`}
         bind:offsetHeight={heights[item.id]}
       >

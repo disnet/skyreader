@@ -36,6 +36,12 @@ const ARTICLE = `
 b = 2</pre>`;
 
 describe('passageText', () => {
+  it('takes no space from an empty text node a redrawn mark left behind', () => {
+    const range = rangeOver('<p>says <em>come back</em>, now</p>', 'says', 'now');
+    document.querySelector('em')!.after(document.createTextNode(''));
+    expect(passageText(range)).toBe('says come back, now');
+  });
+
   it('keeps a paragraph and the list after it apart, with bullets', () => {
     const range = rangeOver(ARTICLE, 'Obviously', 'again.');
     expect(passageText(range)).toBe(
