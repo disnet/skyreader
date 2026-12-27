@@ -10,7 +10,9 @@ import {
   sitePosts,
   siteView,
 } from '../services/sites';
+import { findSites } from '../services/site-finder';
 import { invalidRkeyResponse, isValidRkey } from '../utils/validation';
+import { FeedProxyError } from '../services/feed-proxy-client';
 import { handleItemBody } from './item-bodies';
 
 const refuse = (error: string, status = 400) => Response.json({ error }, { status });
@@ -20,6 +22,7 @@ const refuse = (error: string, status = 400) => Response.json({ error }, { statu
  *
  *   GET   /api/sites                     every site, with its latest posts
  *   GET   /api/sites/posts               one long list of them: ?cursor=, ?folder=
+ *   GET   /api/sites/find?q=             what to follow at an address, sites by name
  *   PATCH /api/sites/:rkey               {room?, rules?}
  *   GET   /api/sites/:rkey/posts         all of one site's: ?after= how many
  *   GET   /api/sites/:rkey/text?id=      one post's text, {html, whole}
@@ -32,7 +35,7 @@ export async function handleSites(request: Request, env: Env, session: Session):
   const { pathname, searchParams } = new URL(request.url);
   const [rkey, part, ...rest] = pathname.split('/').slice(3);
   if (rest.length > 0) return refuse('Not found', 404);
-  const isChange = rkey !== undefined && rkey !== 'posts' && part === undefined;
+  const isChange = rkey !== undefined && !['posts', 'find'].includes(rkey) && part === undefined;
   if (request.method !== (isChange ? 'PATCH' : 'GET')) return refuse('Method not allowed', 405);
 
   if (rkey === undefined) return Response.json({ sites: await latestBySite(env, did) });
@@ -42,6 +45,17 @@ export async function handleSites(request: Request, env: Env, session: Session):
       folder: searchParams.get('folder'),
     });
     return page ? Response.json(page) : refuse('Invalid cursor');
+  }
+
+  if (rkey === 'find' && part === undefined) {
+    const query = searchParams.get('q')?.trim() ?? '';
+    if (query.length < 2 || query.length > 2000) return refuse('q must be a name or an address');
+    try {
+      return Response.json(await findSites(env, did, query));
+    } catch (error) {
+      if (!(error instanceof FeedProxyError)) throw error;
+      return refuse(error.message, 502);
+    }
   }
 
   if (!isValidRkey(rkey)) return invalidRkeyResponse();

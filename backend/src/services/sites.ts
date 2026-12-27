@@ -510,7 +510,7 @@ const titleText = (title: string) =>
   decodeEntities(title.replace(/<\/?(?:a|b|code|em|i|span|strong|sub|sup)(?:\s[^<>]*)?>/gi, ''));
 
 /** Feeds and records are anyone's: a title may be a number. */
-function asText(value: unknown): string {
+export function asText(value: unknown): string {
   return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 }
 

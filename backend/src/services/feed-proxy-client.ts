@@ -559,6 +559,17 @@ export class FeedProxyClient {
   }
 
   /**
+   * A feed and its newest posts, for someone deciding whether to follow it. The proxy keeps
+   * nothing of it, so a feed nobody follows is neither crawled nor stored.
+   */
+  async previewFeed(feedUrl: string, limit: number): Promise<RawFeedResponse['feed']> {
+    const params = new URLSearchParams({ url: feedUrl, preview: '1', limit: String(limit) });
+    const { feed, error } = await this.fetch<RawFeedResponse>(`/feed?${params}`);
+    if (error || !feed) throw new FeedProxyError(error || 'Failed to fetch feed');
+    return feed;
+  }
+
+  /**
    * Fetch a single feed with optional GUID-based filtering
    */
   async fetchFeed(
