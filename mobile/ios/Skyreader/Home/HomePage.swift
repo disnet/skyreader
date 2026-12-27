@@ -248,7 +248,11 @@ struct HomePage: View {
 extension View {
   /// From iOS 26, the system blurs what scrolls under the clock.
   @ViewBuilder fileprivate func hasNoTopEdgeEffect() -> some View {
-    if #available(iOS 26.0, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
+    #else
+      self
+    #endif
   }
 }
 
