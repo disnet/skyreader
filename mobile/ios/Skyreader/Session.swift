@@ -41,6 +41,7 @@ final class Session {
     #if DEBUG
       if CommandLine.arguments.contains("--signed-out") { return }
       if CommandLine.arguments.contains("--sample-library") {
+        UserDefaults.standard.removeObject(forKey: "home")
         let sample = SampleServer()
         let client = SkyreaderClient(baseURL: Server.local.url, transport: sample)
         if let store = try? LibraryStore(path: nil) {

@@ -3,7 +3,8 @@
   import SkyreaderKit
   import UIKit
 
-  /// A small library with no server behind it, for the UI tests (`--sample-library`).
+  /// A small library with no server behind it, for the UI tests (`--sample-library`). With
+  /// `--home` it has something for each part of Home.
   struct SampleServer: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
       // The whole library and its texts once, and then there's no connection.
@@ -52,24 +53,49 @@
       }
     }
 
+    private static let isForHome = CommandLine.arguments.contains("--home")
+
     /// Long enough to have pages, and the same words on each.
-    private static let walking = String(
-      repeating: """
+    private static let walking =
+      isForHome
+      ? pages(20) + "<p>In my walks I would fain return to my senses.</p>" + pages(20) : pages(40)
+
+    private static func pages(_ count: Int) -> String {
+      String(
+        repeating: """
         <p>I wish to speak a word for Nature, for absolute Freedom and Wildness, as contrasted \
         with a Freedom and Culture merely civil, to regard man as an inhabitant, or a part and \
         parcel of Nature, rather than a member of society.</p>
         <p>I have met with but one or two persons in the course of my life who understood the art \
         of Walking, that is, of <a href="https://example.net/walks">taking walks</a>, who had a genius, so to speak, for <a href="https://example.com/bark">sauntering</a>.</p>
 
-        """, count: 40)
+        """, count: count)
+    }
+
     private static let bark = """
       <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
+      """
+
+    /// Read just now.
+    private static let underWay = """
+      {"paragraphIndex": 9, "totalParagraphs": 81,
+       "lastReadAt": \(Int(Date.now.timeIntervalSince1970 * 1000))}
       """
 
     private static func daysAgo(_ days: Int) -> String {
       Calendar.current.date(byAdding: .day, value: -days, to: .now)!
         .formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     }
+
+    /// The first has never been seen again, so it comes before the other.
+    private static let highlights = """
+      [{"id": "senses", "createdAt": 1790000000000,
+        "selector": {"type": "TextQuoteSelector",
+                     "exact": "In my walks I would fain return to my senses."}},
+       {"id": "word", "createdAt": 1791000000000, "lastReviewedAt": 1794000000000,
+        "note": "How it begins",
+        "selector": {"type": "TextQuoteSelector", "exact": "I wish to speak a word for Nature"}}]
+      """
 
     private static let library = """
       {
@@ -79,7 +105,7 @@
           {"id": "3kshelfaaaaaa", "name": "Trees", "description": null, "position": 0,
            "pinned": false, "saves": ["3ksavebbbbbbb"]},
           {"id": "3kshelfbbbbbb", "name": "Articles I keep thinking about", "description": null,
-           "position": 1, "pinned": false,
+           "position": 1, "pinned": \(isForHome),
            "saves": ["3ksaveddddddd", "3ksaveeeeeeee", "3ksaveaaaaaaa"]},
           {"id": "3kshelfcccccc", "name": "Seeds", "description": null, "position": 2,
            "pinned": true, "saves": ["3ksaveeeeeeee"]},
@@ -94,8 +120,9 @@
            "description": "I wish to speak a word for Nature, for absolute Freedom and Wildness.",
            "contentType": "article", "domain": "example.com",
            "wordCount": 12000, "savedAt": "\(daysAgo(0))", "shelved": false,
-           "archivedAt": null, "tags": [], "readings": [], "highlights": [], "collections": [],
-           "progress": null},
+           "archivedAt": null, "tags": [], "readings": [], "collections": [],
+           "highlights": \(isForHome ? highlights : "[]"),
+           "progress": \(isForHome ? underWay : "null")},
           {"rkey": "3ksavebbbbbbb", "url": "https://example.com/bark", "contentType": "pdf",
            "title": "How bark heals: wound response in temperate broadleaved trees, and what it tells us about age",
            "author": "A. Forester", "domain": "example.com", "wordCount": 6400,
@@ -107,6 +134,7 @@
            "description": "I made one that opens to today and forgets nothing. It took a weekend, and I have carried it since.",
            "savedAt": "\(daysAgo(40))", "shelved": false, "archivedAt": null, "tags": [],
            "readings": [], "highlights": [], "collections": [],
+           "resurfaceAt": \(isForHome ? "1795500000000" : "null"),
            "progress": {"paragraphIndex": 11, "totalParagraphs": 40, "lastReadAt": 1795000000000}},
           {"rkey": "3ksaveeeeeeee", "url": "https://example.org/seeds", "contentType": "epub",
            "title": "The dispersion of seeds", "author": "Henry David Thoreau",

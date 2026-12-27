@@ -1,6 +1,6 @@
 import Foundation
 
-/// How long ago something was saved, as the Queue is divided by it.
+/// How long ago something was saved, as the Queue is divided by it, or made.
 public enum SaveAge: Hashable, Sendable {
   case today
   case days(Int)
@@ -9,7 +9,7 @@ public enum SaveAge: Hashable, Sendable {
   case overAYear
 
   /// Counted in whole days where the reader is, so "1 day ago" is any time yesterday.
-  init(_ saved: Date, now: Date, calendar: Calendar) {
+  public init(_ saved: Date, now: Date = .now, calendar: Calendar = .current) {
     // From noon to noon: where clocks go forward at midnight, one day a year starts at 1:00.
     func noon(_ day: Date) -> Date {
       calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day

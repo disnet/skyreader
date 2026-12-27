@@ -9,6 +9,12 @@ struct PagePicture {
   let isDark: Bool
 }
 
+/// A highlight to open a text at, and where on the screen it's to be.
+struct Look {
+  let id: String
+  let y: Double
+}
+
 /// One save open in the reader page: sends it commands, and hands what it reports to the
 /// library.
 @MainActor @Observable
@@ -67,7 +73,16 @@ final class ReaderController: NSObject {
   /// How the page looked when it was last left or stepped back from, for its card on the Desk.
   private(set) var picture: PagePicture?
   /// It takes the place of its own card, which stays until the text is there.
-  private(set) var isCovered = false
+  private(set) var isCovered: Bool
+  /// How the page looked before, to show until then.
+  let cover: PagePicture?
+  /// Opened at a highlight. Until the reader goes on from it, that isn't reading: their place
+  /// stays where it was.
+  private(set) var look: Look?
+  /// Where on the page that highlight came to be.
+  private(set) var landedAt: Double?
+  /// Only here to have its picture taken.
+  private let isSitting: Bool
 
   /// The page folded down to its highlights or its headings.
   @ObservationIgnored private(set) lazy var folded = FoldedText { [weak self] in self?.send($0) }
@@ -85,13 +100,26 @@ final class ReaderController: NSObject {
   @ObservationIgnored private var hasMoved = false
   /// Where the reader was when they went to a highlight or a heading.
   @ObservationIgnored private var cameFrom: Place?
+  /// Where it was before the reader moved it, and how far through that is, which both change by
+  /// themselves when a picture above arrives.
+  @ObservationIgnored private var lookedFrom: (place: Place, fraction: Double)?
+  @ObservationIgnored private let lookedAt = Date()
+  /// A finger has moved the page. VoiceOver moves it without one.
+  @ObservationIgnored private var isMovedByHand = UIAccessibility.isVoiceOverRunning
   /// Those the page has been given. A sync can bring more.
   @ObservationIgnored private var drawn: Set<String> = []
   @ObservationIgnored private var keeping: Task<Void, Never>?
 
-  init(rkey: String, library: LibraryModel) {
+  init(
+    rkey: String, library: LibraryModel, cover: PagePicture? = nil, look: Look? = nil,
+    isSitting: Bool = false
+  ) {
     self.rkey = rkey
     self.library = library
+    self.cover = cover
+    self.look = look
+    self.isSitting = isSitting
+    isCovered = cover != nil
     settings = .saved
     // Until the page says, and for good when there's no text.
     progress = library.library.saves[rkey]?.fractionRead ?? 0
@@ -120,7 +148,11 @@ final class ReaderController: NSObject {
     case .html(let html):
       self.html = html
       place = library.place(in: rkey)
-      if library.isNewReading(rkey) { readAgain() }
+      if look != nil {
+        cameFrom = place
+      } else if library.isNewReading(rkey) {
+        if isSitting { place = nil } else { readAgain() }
+      }
       text = .ready
       open()
     case .none: text = .none
@@ -151,6 +183,7 @@ final class ReaderController: NSObject {
   private func open() {
     guard isPageReady, text == .ready, let save, let top else { return }
     openedAt = nil
+    lookedFrom = nil
     letGo()
     drawn = highlightIDs
     send(
@@ -331,11 +364,17 @@ final class ReaderController: NSObject {
 
   func takePicture() {
     guard isDrawn else { return }
+    Task { picture = await makePicture() }
+  }
+
+  func makePicture() async -> PagePicture? {
+    guard isDrawn else { return nil }
     let settings = settings
     let isDark = webView.traitCollection.userInterfaceStyle == .dark
-    webView.takeSnapshot(with: nil) { [weak self] image, _ in
-      self?.picture = image.map { PagePicture(image: $0, settings: settings, isDark: isDark) }
+    let image = await withCheckedContinuation { (answer: CheckedContinuation<UIImage?, Never>) in
+      webView.takeSnapshot(with: nil) { image, _ in answer.resume(returning: image) }
     }
+    return image.map { PagePicture(image: $0, settings: settings, isDark: isDark) }
   }
 
   // MARK: Folded down
@@ -355,7 +394,8 @@ final class ReaderController: NSObject {
 
   func unfold(at item: FoldedItem? = nil, y: Double = 0) {
     putControlsAway()
-    if item != nil { cameFrom = place }
+    // Only looked into, they came from where they were before.
+    if item != nil, look == nil { cameFrom = place }
     folded.close(at: item, y: y)
   }
 
@@ -413,6 +453,11 @@ final class ReaderController: NSObject {
     case .opened:
       isDrawn = true
       folded.refresh()
+      if let look {
+        // Which of them it is, and then where it is.
+        send(.outline)
+        send(.show(.highlight(look.id), y: look.y - Double(webView.frame.minY)))
+      }
     case .place(let place, let fraction, let atEnd, let page, let pages):
       self.fraction = fraction
       let room = room
@@ -448,6 +493,7 @@ final class ReaderController: NSObject {
       highlightBox = box
       nextSize = grow
     case .touched(let drag):
+      if drag { isMovedByHand = true }
       // Which way the scrolling goes says it instead.
       if drag, settings.layout == .scroll { return }
       showsControls = !drag && !showsControls
@@ -456,7 +502,9 @@ final class ReaderController: NSObject {
       marks = places
       headingCount = headings
     case .outline(let outline): folded.take(outline)
-    case .shown(let highlights, let headings): folded.land(highlights, headings)
+    case .shown(let highlights, let headings):
+      folded.land(highlights, headings)
+      if look != nil, landedAt == nil { land(highlights) }
     case .selectionTooLong:
       isSelectionTooLong = true
     case .linkTapped(let url, let text, let box):
@@ -469,8 +517,32 @@ final class ReaderController: NSObject {
     }
   }
 
+  private func land(_ tops: [Double]) {
+    let index = folded.outline.highlights.firstIndex { $0.id == look?.id }
+    landedAt = index.flatMap { tops.indices.contains($0) ? tops[$0] + Double(webView.frame.minY) : nil }
+  }
+
+  /// To another page, or most of the way to the next screen.
+  private func hasReadOn(to place: Place) -> Bool {
+    guard let from = lookedFrom, isMovedByHand, place != from.place else {
+      lookedFrom = (place, fraction)
+      return false
+    }
+    return settings.layout == .pages
+      || abs(fraction - from.fraction) * room > 0.4 * webView.scrollView.bounds.height
+  }
+
   private func moved(to place: Place) {
+    if isSitting { return }
     self.place = place
+    if look != nil {
+      guard hasReadOn(to: place) else {
+        openedAt = place
+        return
+      }
+      look = nil
+      library.beginReading(rkey, at: lookedAt)
+    }
     guard let openedAt else {
       openedAt = place
       return

@@ -87,9 +87,14 @@ struct ReaderStage<Page: View>: View {
             .transition(.opacity)
           }
           if step.isPicking {
-            DeskPicker(library: library, desk: desk, backdrop: backdrop, keyboard: keyboard) {
+            // Up to the edge of the page, which moved over for it.
+            DeskPicker(
+              library: library, there: desk.pieces, layout: layout, keyboard: keyboard,
+              leading: 46, choose: desk.choose
+            ) {
               step.slideBack()
             }
+            .frame(width: size.width, height: size.height, alignment: .trailing)
             .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))
           }
         }
@@ -218,7 +223,12 @@ struct ReaderStage<Page: View>: View {
   }
 
   private func picture(of save: Save) -> UIImage? {
-    guard let picture = desk.picture(save.rkey), picture.settings == reader.settings,
+    desk.picture(save.rkey).flatMap(shown)
+  }
+
+  /// If it's how the page would look now.
+  private func shown(_ picture: PagePicture) -> UIImage? {
+    guard picture.settings == reader.settings,
       picture.isDark == (colorScheme == .dark),
       // Not from before the phone was turned.
       abs(picture.image.size.width - (layout.width - 2 * layout.origin.x)) < 1
@@ -257,7 +267,7 @@ struct ReaderStage<Page: View>: View {
         }
         if let save, reader.isCovered {
           let isWaiting = !reader.isDrawn && [.loading, .ready].contains(reader.text)
-          PieceFace(save: save, picture: nil, layout: layout)
+          PieceFace(save: save, picture: reader.cover.flatMap(shown), layout: layout)
             .opacity(isWaiting ? 1 : 0).animation(.easeOut(duration: 0.2), value: isWaiting)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -697,5 +707,5 @@ extension UIColor {
   static let passage = UIColor(0xFBE7A0, dark: 0x5F5019)
   static let note = UIColor(0x735A14, dark: 0xE0C270)
   static let onAccent = UIColor(0xFFFFFF, dark: 0x06243F)
-  fileprivate static let tick = UIColor(0xE2B100, dark: 0xE3B94A)
+  static let tick = UIColor(0xE2B100, dark: 0xE3B94A)
 }
