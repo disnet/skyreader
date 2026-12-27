@@ -755,6 +755,69 @@ test('a highlight over several blocks keeps its lines', async ({ page }) => {
   );
 });
 
+test('says the text as it’s to be read aloud, letter for letter', async ({ page }) => {
+  await app.open(
+    `<h2>A heading</h2>
+    <p>A claim<sup><a href="#fn1">[1]</a></sup> made
+    here, <a href="#fn1">as noted</a>.</p>
+    <ul><li>First<br>line<ul><li>Inner</li></ul>After</li></ul><hr><p>* * *</p>
+    <p id="fn1">The note itself. <a href="#fnref1">↩</a></p>`,
+    SCROLL,
+    { url: 'https://example.com/post', title: 'Title' }
+  );
+  await app.send({ type: 'speech' });
+  const { passages } = await app.next('speech');
+  expect(passages.map(({ text }) => text.replace(/ +/g, ' ').trim())).toEqual([
+    'A heading',
+    'A claim made here, as noted.',
+    'First',
+    'line',
+    'Inner',
+    'After',
+    'The note itself.',
+  ]);
+  // As long as the article's own, so that a distance in one is the same in the other.
+  const claim = await page.locator('#content p').first().textContent();
+  expect(passages[1].text).toHaveLength(claim!.length);
+});
+
+for (const [name, settings] of [
+  ['scrolling', SCROLL],
+  ['pages', PAGES],
+] as const) {
+  test(`goes along with the voice, unless the reader has moved away: ${name}`, async () => {
+    await app.open(WALKING, settings);
+    await app.send({ type: 'speech' });
+    const { passages, total } = await app.next('speech');
+    const follow = (n: number, atEnd = false) => {
+      const { paragraph, offset } = passages[n];
+      return app.send({ type: 'follow', place: { paragraph, offset, total }, atEnd });
+    };
+    const start = app.last('place')!.fraction;
+    await follow(0);
+    expect(app.last('place')!.fraction).toBe(start);
+    await follow(20);
+    await expect.poll(() => app.last('place')!.place.paragraph).toBeGreaterThan(10);
+    await app.page.waitForTimeout(400);
+    expect(passages[20].text).toContain((await app.firstWords()).slice(0, 10));
+
+    // Looking further on, they're left there until the voice is there too.
+    await app.swipe(settings === PAGES ? -200 : 0, settings === PAGES ? 0 : -200);
+    await app.page.waitForTimeout(400);
+    if (settings === SCROLL) await app.page.evaluate(() => scrollBy(0, innerHeight));
+    await app.page.waitForTimeout(400);
+    const words = await app.firstWords();
+    await follow(20);
+    await follow(60);
+    await app.page.waitForTimeout(400);
+    expect(await app.firstWords()).toBe(words);
+    const { place } = app.last('place')!;
+    await app.send({ type: 'follow', place, atEnd: false });
+    await follow(passages.length - 1, true);
+    await expect.poll(() => app.last('place')!.fraction).toBeGreaterThan(0.99);
+  });
+}
+
 test('a whole book opens at a place deep in it, and every page has its text', async () => {
   await app.open(WALDEN, PAGES);
   const { pages } = app.last('place')!;

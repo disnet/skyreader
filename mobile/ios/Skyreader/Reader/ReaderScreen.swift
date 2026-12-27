@@ -71,11 +71,15 @@ struct ReaderScreen: View {
         }
       }
       .onDisappear {
+        reader.stopListening()
         reader.rest()
         // Unless it was only looked into.
         if reader.look == nil { library.cameBack(reader.rkey) }
       }
-      .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
+      .onChange(of: scenePhase) {
+        if scenePhase == .background { reader.rest() }
+        if scenePhase == .active { reader.comeBack() }
+      }
       .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { leave() } }
       // Deleted elsewhere: there's nothing left to fold.
       .onChange(of: reader.save == nil) { if reader.save == nil { reader.unfold() } }
@@ -276,6 +280,7 @@ struct ReaderScreen: View {
   private func show(_ rkey: String) {
     guard rkey != reader.rkey else { return }
     let last = reader
+    last.stopListening()
     last.rest()
     if last.look == nil { library.cameBack(last.rkey) }
     let next =

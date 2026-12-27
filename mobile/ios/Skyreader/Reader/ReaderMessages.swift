@@ -90,10 +90,12 @@ enum ReaderCommand: Encodable {
   case marks
   case outline
   case show(FoldedItem, y: Double)
+  case speech
+  case follow(Place, atEnd: Bool)
 
   private enum Key: CodingKey {
     case type, html, url, pictures, title, byline, highlights, place, settings, top, note, id
-    case highlight, heading, y
+    case highlight, heading, y, atEnd
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -136,6 +138,12 @@ enum ReaderCommand: Encodable {
       case .heading(let number): try message.encode(number, forKey: .heading)
       }
       try message.encode(y, forKey: .y)
+    case .speech:
+      try message.encode("speech", forKey: .type)
+    case .follow(let place, let atEnd):
+      try message.encode("follow", forKey: .type)
+      try message.encode(place, forKey: .place)
+      try message.encode(atEnd, forKey: .atEnd)
     }
   }
 }
@@ -153,12 +161,13 @@ enum ReaderEvent: Decodable {
   case selectionTooLong
   case marks(at: [Double], headings: Int)
   case outline(ReaderOutline)
+  case speech(Narration)
   case shown(highlights: [Double], headings: [Double])
   case linkTapped(String, text: String, ReaderBox)
 
   private enum Key: CodingKey {
     case type, ms, place, fraction, atEnd, page, pages, active, highlight, id, box, grow, url, text,
-      drag, at, highlights, headings
+      drag, at, highlights, headings, passages, total
   }
 
   init(from decoder: any Decoder) throws {
@@ -191,6 +200,11 @@ enum ReaderEvent: Decodable {
         at: try message.decode([Double].self, forKey: .at),
         headings: try message.decode(Int.self, forKey: .headings))
     case "outline": self = .outline(try ReaderOutline(from: decoder))
+    case "speech":
+      self = .speech(
+        Narration(
+          try message.decode([Narration.Passage].self, forKey: .passages),
+          total: try message.decode(Int.self, forKey: .total)))
     case "shown":
       self = .shown(
         highlights: try message.decode([Double].self, forKey: .highlights),

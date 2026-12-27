@@ -44,7 +44,8 @@ The article is a web page inside the app; everything around it is native.
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
-  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Narration` (a text as
+  it's read aloud), `Feeds` and
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
@@ -140,6 +141,12 @@ The article is a web page inside the app; everything around it is native.
   Switch Control on, it's always lifted, and the text is laid out clear of it.
 - **A pull at the end counts once the text has been still for 0.6 s** (`isDoneScrolling`), or a few
   quick flicks to get there would set it off.
+- **Reading aloud belongs to the text that's open** (`Listening`): it goes on with the screen locked, and
+  ends when that text is left. The page gives all its words at once (`speech`), since it's stopped while
+  the app is off the screen; `Narration` in the kit says which come next. The speech is made with
+  `AVSpeechSynthesizer.write` and played by the app's own audio engine, a little ahead. While it reads,
+  the reader's place is the voice's, and the page goes along (`follow`) until the reader looks elsewhere.
+  Pausing throws the sound away and playing starts afresh from the sentence, whatever stopped it.
 - **Letting go makes the highlight.** Holding a word and dragging is the page's own doing
   (`press.ts`), with the system's selection turned off: no handles, no menu. The highlight comes up
   with its controls, which sit beside it (`highlightAt` says where, whenever it's still).

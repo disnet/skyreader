@@ -321,6 +321,9 @@ struct ReaderStage<Page: View>: View {
       FoldedStrip(reader: reader)
     } else if let post = reader.post {
       PostStrip(opened: post) { step.rest(at: .back) }.accessibilityActions { deskActions }
+    } else if let listening = reader.listening {
+      ListeningStrip(listening: listening, stop: reader.stopListening) { step.rest(at: .back) }
+        .accessibilityActions { deskActions }
     } else {
       strip(save)
     }

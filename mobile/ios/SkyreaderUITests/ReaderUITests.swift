@@ -441,6 +441,49 @@ final class ReaderUITests: XCTestCase {
     snapshot("literata")
   }
 
+  private var pageNumber: Int {
+    let words = (position.value as? String)?.split(separator: " ") ?? []
+    return words.count > 1 ? Int(words[1]) ?? 0 : 0
+  }
+
+  /// Read aloud, the page goes along, also once the app is off the screen.
+  func testListening() {
+    open("Walking")
+    stepBack()
+    snapshot("listen")
+    app.buttons["Listen"].tap()
+    let pause = app.buttons["Pause"]
+    XCTAssertTrue(pause.waitForExistence(timeout: 10))
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    snapshot("listening")
+    app.buttons["Speed"].tap()
+    let twice = app.buttons["2×"]
+    XCTAssertTrue(twice.waitForExistence(timeout: 5))
+    twice.tap()
+    XCTAssertEqual(app.buttons["Speed"].value as? String, "2×")
+
+    let forward = app.buttons["Forward 15 seconds"]
+    for _ in 1...4 { forward.tap() }
+    XCTAssertTrue(pause.exists)
+    let turned = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > 1 } }
+    expectation(for: turned, evaluatedWith: nil)
+    waitForExpectations(timeout: 20)
+    let number = pageNumber
+
+    XCUIDevice.shared.press(.home)
+    sleep(45)
+    app.activate()
+    let wentOn = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > number } }
+    expectation(for: wentOn, evaluatedWith: nil)
+    waitForExpectations(timeout: 5)
+    snapshot("listened")
+
+    pause.tap()
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    app.buttons["Stop listening"].tap()
+    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+  }
+
   private func scrollInsteadOfPages() {
     stepBack()
     app.buttons["Appearance"].tap()
