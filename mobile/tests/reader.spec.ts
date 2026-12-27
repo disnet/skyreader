@@ -761,6 +761,7 @@ test('says the text as it’s to be read aloud, letter for letter', async ({ pag
     <p>A claim<sup><a href="#fn1">[1]</a></sup> made
     here, <a href="#fn1">as noted</a>.</p>
     <ul><li>First<br>line<ul><li>Inner</li></ul>After</li></ul><hr><p>* * *</p>
+    <p><ruby>漢字<rt>かんじ</rt></ruby>。</p>
     <p id="fn1">The note itself. <a href="#fnref1">↩</a></p>`,
     SCROLL,
     { url: 'https://example.com/post', title: 'Title' }
@@ -774,6 +775,7 @@ test('says the text as it’s to be read aloud, letter for letter', async ({ pag
     'line',
     'Inner',
     'After',
+    '漢字 。',
     'The note itself.',
   ]);
   // As long as the article's own, so that a distance in one is the same in the other.
@@ -793,17 +795,22 @@ for (const [name, settings] of [
       const { paragraph, offset } = passages[n];
       return app.send({ type: 'follow', place: { paragraph, offset, total }, atEnd });
     };
+    const isShown = (n: number) =>
+      expect(
+        app.page.getByText(passages[n].text.replace(/\s+/g, ' ').trim().slice(0, 25)).first()
+      ).toBeInViewport({ timeout: 3000 });
     const start = app.last('place')!.fraction;
     await follow(0);
     expect(app.last('place')!.fraction).toBe(start);
     await follow(20);
     await expect.poll(() => app.last('place')!.place.paragraph).toBeGreaterThan(10);
-    await app.page.waitForTimeout(400);
-    expect(passages[20].text).toContain((await app.firstWords()).slice(0, 10));
+    await isShown(20);
 
     // Looking further on, they're left there until the voice is there too.
-    await app.swipe(settings === PAGES ? -200 : 0, settings === PAGES ? 0 : -200);
-    await app.page.waitForTimeout(400);
+    // It goes on meanwhile.
+    const swipe = app.swipe(settings === PAGES ? -200 : 0, settings === PAGES ? 0 : -200);
+    await follow(20);
+    await swipe;
     if (settings === SCROLL) await app.page.evaluate(() => scrollBy(0, innerHeight));
     await app.page.waitForTimeout(400);
     const words = await app.firstWords();
@@ -813,6 +820,21 @@ for (const [name, settings] of [
     expect(await app.firstWords()).toBe(words);
     const { place } = app.last('place')!;
     await app.send({ type: 'follow', place, atEnd: false });
+
+    // Not from under a finger that's choosing a passage, nor from its controls.
+    const word = passages[21].text.trim();
+    await follow(20);
+    await isShown(20);
+    await app.page.waitForTimeout(400);
+    await app.press(word.slice(0, 12), null);
+    await follow(0);
+    await isShown(20);
+    await app.touch('touchend', 0, 0);
+    await follow(0);
+    await isShown(20);
+    await app.send({ type: 'deselect' });
+    await follow(0);
+    await isShown(0);
     await follow(passages.length - 1, true);
     await expect.poll(() => app.last('place')!.fraction).toBeGreaterThan(0.99);
   });

@@ -51,6 +51,24 @@ final class NarrationTests: XCTestCase {
     XCTAssertEqual(narration.skip(from: 38, by: 15), 48)
   }
 
+  func testTextWithNoFullStopsIsCutToo() {
+    for (text, start) in [(String(repeating: "and then ", count: 1000), 4500), 
+      (String(repeating: "ก", count: 9000), 4400), 
+      (String(repeating: "यह एक वाक्य है। ", count: 600), nil)] as [(String, Int?)]
+    {
+      let long = Narration([.init(paragraph: 0, offset: 0, text: text)], total: 1)
+      let piece = long.piece(at: 4600)!
+      XCTAssertLessThanOrEqual(piece.text.count, Narration.pieceLength)
+      XCTAssertGreaterThan(piece.start, 4100)
+      XCTAssertLessThanOrEqual(piece.start, 4600)
+      XCTAssertLessThan(long.skip(from: 4600, by: 200), 5300)
+      if let start { XCTAssertLessThan(abs(piece.start - start), 400) }
+      var said = ""
+      while let next = long.piece(at: said.utf16.count) { said += next.text }
+      XCTAssertEqual(said, text)
+    }
+  }
+
   func testNothingToSay() {
     let empty = Narration([], total: 1)
     XCTAssertNil(empty.piece(at: 0))

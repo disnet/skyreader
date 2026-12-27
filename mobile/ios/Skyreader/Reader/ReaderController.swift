@@ -1,3 +1,4 @@
+import AVFoundation
 import Observation
 import SkyreaderKit
 import UIKit
@@ -65,6 +66,8 @@ final class ReaderController: NSObject {
   /// The highlight whose note is being written.
   var editing: ReaderHighlight?
   var isSelectionTooLong = false
+  /// It was to be read aloud, and can't be.
+  var whyNotRead: String?
   /// A link in the text, tapped.
   var tappedLink: TappedLink?
   /// A page on the web, over the text.
@@ -117,6 +120,8 @@ final class ReaderController: NSObject {
   @ObservationIgnored private var keeping: Task<Void, Never>?
   /// It's to be read aloud as soon as the page has said what there is to say.
   @ObservationIgnored private var isToListen = false
+  /// The voice was stopped before the end, so that's where it goes on from.
+  @ObservationIgnored private var isHalfHeard = false
   /// Where the page is to go once the app is back on the screen: until then it's stopped,
   /// while the voice goes on.
   @ObservationIgnored private var behind: ReaderCommand?
@@ -260,11 +265,15 @@ final class ReaderController: NSObject {
 
   /// The reader is leaving the text, or the app.
   func rest() {
+    // Listening, the place is the voice's and not the page's.
+    rest(isAtEnd: !isHeard && fraction >= 1)
+  }
+
+  private func rest(isAtEnd: Bool) {
     keeping?.cancel()
     keeping = nil
     guard hasMoved, let place else { return }
-    // Listening, the place is the voice's and not the page's.
-    library.share(place, isAtEnd: listening == nil && fraction >= 1, in: rkey)
+    library.share(place, isAtEnd: isAtEnd, in: rkey)
     // Said once: by the time they're back, they may have read on elsewhere.
     openedAt = place
     hasMoved = false
@@ -409,24 +418,33 @@ final class ReaderController: NSObject {
   func stopListening() {
     isToListen = false
     guard let listening else { return }
+    // A pause has said where it was, and the reader may have read on since.
+    if isHeard { rest(isAtEnd: false) }
     listening.stop()
-    rest()
     self.listening = nil
+    isHalfHeard = true
   }
 
+  private var isHeard: Bool { listening?.isPlaying == true }
+
   private func listen(to narration: Narration) {
-    guard isToListen, listening == nil, let save, narration.length > 0 else { return }
+    guard isToListen, listening == nil, let save else { return }
     isToListen = false
+    guard narration.length > 0 else { return whyNotRead = "There are no words in it." }
+    guard let voice = AVSpeechSynthesisVoice.best(for: narration.sample) else {
+      return whyNotRead = "This phone has no voice for its language."
+    }
     if look != nil {
       look = nil
       library.beginReading(rkey, at: lookedAt)
     }
-    let start = fraction >= 1 ? 0 : place.map(narration.position) ?? 0
+    let isFinished = !isHalfHeard && fraction >= 1 && save.fractionRead == 1
+    let start = isFinished ? 0 : place.map(narration.position) ?? 0
     let listening = Listening(
-      to: narration, from: start < narration.length ? start : 0, title: save.displayTitle,
-      byline: save.byline)
+      to: narration, from: start < narration.length ? start : 0, in: voice,
+      title: save.displayTitle, byline: save.byline)
     listening.onMove = { [weak self] in self?.heard(to: $0) }
-    listening.onPause = { [weak self] in self?.rest() }
+    listening.onPause = { [weak self] in self?.rest(isAtEnd: false) }
     listening.onEnd = { [weak self] in self?.heardAll() }
     self.listening = listening
     listening.play()
@@ -453,7 +471,9 @@ final class ReaderController: NSObject {
     heard(to: place, atEnd: true)
     library.share(place, isAtEnd: true, in: rkey)
     hasMoved = false
-    stopListening()
+    listening?.stop()
+    listening = nil
+    isHalfHeard = false
   }
 
   /// The app is on the screen again.
@@ -651,7 +671,7 @@ final class ReaderController: NSObject {
 
   private func moved(to place: Place) {
     // The voice says where the reader is.
-    if isSitting || listening != nil || behind != nil { return }
+    if isSitting || isHeard || behind != nil { return }
     self.place = place
     if post != nil { return }
     if look != nil {

@@ -117,14 +117,29 @@ public struct Narration: Sendable {
       ? starts[index] + text.distance(to: sentence.upperBound) : start
   }
 
+  /// Some languages, and transcripts, have nothing to say where a sentence ends.
+  private func cut(_ sentence: Substring) -> [Range<String.Index>] {
+    var parts: [Range<String.Index>] = []
+    var rest = sentence
+    while let limit = rest.index(
+      rest.startIndex, offsetBy: Self.pieceLength, limitedBy: rest.endIndex), limit < rest.endIndex
+    {
+      let space = rest[..<limit].lastIndex(of: " ").map(rest.index(after:))
+      parts.append(rest.startIndex..<(space ?? limit))
+      rest = rest[(space ?? limit)...]
+    }
+    if !rest.isEmpty { parts.append(rest.startIndex..<rest.endIndex) }
+    return parts
+  }
+
   /// All of the passage, each with the space after it.
   private func sentences(of index: Int) -> [Range<String.Index>] {
     let text = passages[index].text
     // What goes on in small letters was only an abbreviation.
-    let end = /[.!?…]+["'”’)\]]*\s+(?![\p{Ll}\s])|[。！？]+[」』”’）]*\s*/
+    let end = /[.!?…।۔؟]+["'”’)\]]*\s+(?![\p{Ll}\s])|[。！？]+[」』”’）]*\s*/
     var ends = text.matches(of: end).map(\.range.upperBound)
     if ends.last != text.endIndex { ends.append(text.endIndex) }
-    return zip([text.startIndex] + ends, ends).map { $0..<$1 }.filter { !$0.isEmpty }
+    return zip([text.startIndex] + ends, ends).flatMap { cut(text[$0..<$1]) }
   }
 }
 

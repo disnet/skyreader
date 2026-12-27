@@ -91,6 +91,15 @@ struct ReaderScreen: View {
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
+      .alert(
+        "This can’t be read aloud",
+        isPresented: .init(
+          get: { reader.whyNotRead != nil }, set: { _ in reader.whyNotRead = nil }),
+        presenting: reader.whyNotRead
+      ) { _ in
+      } message: {
+        Text($0)
+      }
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlightCount)
       .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
   }

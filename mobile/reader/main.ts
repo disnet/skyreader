@@ -172,16 +172,19 @@ function isShown(place: ReaderPlace): boolean {
 }
 
 function follow(spoken: ReaderPlace, atEnd: boolean) {
-  if (opening) return;
+  // Nothing moves under a finger, or away from a highlight's controls.
+  if (opening || isTouched || highlights.hasSelected()) return;
   if (isShown(spoken)) isFollowing = true;
   else if (!isFollowing) return;
   else {
     untouched = false;
     held = null;
     place = spoken;
-    if (paged()) pages.pager.goToElement(places.target(spoken));
-    else goToPlace();
-    notePlace();
+    if (paged()) {
+      pages.pager.goToElement(places.target(spoken));
+      pinPage();
+    } else goToPlace();
+    sendPlace();
   }
   if (!atEnd) return;
   if (paged()) {
@@ -296,6 +299,7 @@ window.skyreaderReceive = (command) => {
     case 'show':
       return show(command);
     case 'speech':
+      isFollowing = true;
       return send(speech(content, places.placeOf));
     case 'follow':
       return follow(command.place, command.atEnd);
@@ -362,10 +366,12 @@ root.addEventListener('click', (e) => {
 let touchX = 0;
 let touchY = 0;
 let dragging = false;
+let isTouched = false;
 
 addEventListener(
   'touchstart',
   (e) => {
+    isTouched = true;
     untouched = false;
     held = null;
     clearTimeout(tapped);
@@ -382,11 +388,16 @@ addEventListener(
     const { clientX, clientY } = e.touches[0];
     if (dragging || Math.hypot(clientX - touchX, clientY - touchY) <= TAP_SLOP_PX) return;
     dragging = true;
+    if (highlights.isPressing()) return;
     isFollowing = false;
-    if (!highlights.isPressing()) send({ type: 'touched', drag: true });
+    send({ type: 'touched', drag: true });
   },
   { passive: true }
 );
+
+for (const type of ['touchend', 'touchcancel'] as const) {
+  addEventListener(type, (e) => (isTouched = e.touches.length > 0), { passive: true });
+}
 
 // Noted along the way, not only at rest: the app can close the page mid-scroll.
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -401,7 +412,10 @@ function noteScroll() {
 addEventListener(
   'scroll',
   () => {
-    if (!paged()) scrollTimer ??= setTimeout(noteScroll, SCROLL_NOTE_MS);
+    if (paged()) return;
+    // Not where the page put itself: the reader, or what's left of their flick.
+    if (Math.abs(scrollY - putAt) >= 1) isFollowing = false;
+    scrollTimer ??= setTimeout(noteScroll, SCROLL_NOTE_MS);
   },
   { passive: true }
 );

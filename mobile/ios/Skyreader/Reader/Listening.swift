@@ -27,26 +27,30 @@ final class Listening {
   @ObservationIgnored var onEnd: () -> Void = {}
 
   private var position: Int
-  /// Characters a second, at the voice's own speed. A guess until it has said something.
+  /// Characters a second, at the voice's own speed. A guess until it has said enough.
   private var pace = 15.0
+  @ObservationIgnored private var made = (characters: 0, seconds: 0.0)
   @ObservationIgnored private let narration: Narration
   @ObservationIgnored private let title: String
   @ObservationIgnored private let byline: String?
-  @ObservationIgnored private let voice: AVSpeechSynthesisVoice?
+  @ObservationIgnored private let voice: AVSpeechSynthesisVoice
   @ObservationIgnored private var speaker: Speaker?
   @ObservationIgnored private var toldAt = ContinuousClock.now
   @ObservationIgnored private var wasInterrupted = false
   @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
   @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
-  init(to narration: Narration, from position: Int, title: String, byline: String?) {
+  init(
+    to narration: Narration, from position: Int, in voice: AVSpeechSynthesisVoice, title: String,
+    byline: String?
+  ) {
     self.narration = narration
     self.position = position
     self.title = title
     self.byline = byline
     let saved = UserDefaults.standard.double(forKey: Self.speedKey)
     speed = Self.speeds.contains(saved) ? saved : 1
-    voice = .best(for: narration.sample)
+    self.voice = voice
     takeCommands()
     observe()
   }
@@ -115,16 +119,19 @@ final class Listening {
   /// Always afresh from where it is, whatever stopped it.
   private func speak() {
     speaker?.stop()
-    let speaker = Speaker(narration, from: position, voice: voice, speed: speed)
+    let speaker = Speaker(narration, from: position, voice: voice, speed: speed, pace: pace)
     speaker.onMove = { [weak self] in
       guard let self else { return }
       move(to: $0)
       // The lock screen counts on by itself, a little off.
       if ContinuousClock.now - toldAt > .seconds(10) { tell() }
     }
-    speaker.onPace = { [weak self] in
-      self?.pace = $0
-      self?.tell()
+    speaker.onMake = { [weak self] characters, seconds in
+      guard let self else { return }
+      made = (made.characters + characters, made.seconds + seconds)
+      // A heading alone says little about the rest.
+      guard made.seconds > 10 else { return }
+      pace = Double(made.characters) / made.seconds
     }
     speaker.onEnd = { [weak self] in self?.onEnd() }
     speaker.onFail = { [weak self] in self?.pause() }
@@ -227,14 +234,15 @@ final class Listening {
     _ name: Notification.Name, _ act: @escaping @MainActor (Listening, [String: UInt]) -> Void
   ) {
     observers.append(
-      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
-        [weak self] notification in
+      // On no queue: the engine would wait for it, and stopping the engine waits for that.
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) {
+        @Sendable [weak self] notification in
         var info: [String: UInt] = [:]
         for case (let key as String, let value as UInt) in notification.userInfo ?? [:] {
           info[key] = value
         }
-        MainActor.assumeIsolated { [info] in
-          if let self { act(self, info) }
+        Task { @MainActor [weak self, info] in
+          if let self, !observers.isEmpty { act(self, info) }
         }
       })
   }
@@ -242,8 +250,8 @@ final class Listening {
 
 extension AVSpeechSynthesisVoice {
   /// The best on the phone for a text's language, which is the reader's own kind of it if they
-  /// speak it. Better ones can be downloaded in Settings.
-  fileprivate static func best(for text: String) -> AVSpeechSynthesisVoice? {
+  /// speak it. Better ones can be downloaded in Settings. Nil when none speaks it.
+  static func best(for text: String) -> AVSpeechSynthesisVoice? {
     let own = currentLanguageCode()
     let recognizer = NLLanguageRecognizer()
     recognizer.processString(text)
@@ -257,9 +265,16 @@ extension AVSpeechSynthesisVoice {
           .compactMap { $0 }.joined(separator: "-")
       }
     }
-    let better = speechVoices().filter { $0.language == code && $0.quality != .default }
-    return better.max { $0.quality.rawValue < $1.quality.rawValue }
+    let voices = speechVoices()
+    let better = voices.filter { $0.language == code && $0.quality != .default }
+    if let best = better.max(by: { $0.quality.rawValue < $1.quality.rawValue })
       ?? AVSpeechSynthesisVoice(language: code)
+    {
+      return best
+    }
+    // Not of that country: Arabic's is `ar-001`.
+    let language = Locale.Language(identifier: code).languageCode
+    return voices.first { Locale.Language(identifier: $0.language).languageCode == language }
   }
 }
 
@@ -271,7 +286,8 @@ extension AVSpeechSynthesisVoice {
 @MainActor
 private final class Speaker {
   var onMove: (Int) -> Void = { _ in }
-  var onPace: (Double) -> Void = { _ in }
+  /// How much was made of how many characters, in seconds.
+  var onMake: (Int, Double) -> Void = { _, _ in }
   var onEnd: () -> Void = {}
   var onFail: () -> Void = {}
   var speed: Double { didSet { pitch.rate = Float(speed) } }
@@ -280,7 +296,8 @@ private final class Speaker {
 
   private static let secondsAhead = 30.0
   private let narration: Narration
-  private let voice: AVSpeechSynthesisVoice?
+  private let voice: AVSpeechSynthesisVoice
+  private let pace: Double
   private let synthesizer = AVSpeechSynthesizer()
   private let engine = AVAudioEngine()
   private let player = AVAudioPlayerNode()
@@ -291,15 +308,18 @@ private final class Speaker {
   private var isStopped = false
   /// Made and not yet heard.
   private var waiting = 0.0
-  private var pace: Double?
+  /// How long the pieces that are made in full are, by where they start.
+  private var lengths: [Int: Double] = [:]
   private var position: Int
 
   init(
-    _ narration: Narration, from position: Int, voice: AVSpeechSynthesisVoice?, speed: Double
+    _ narration: Narration, from position: Int, voice: AVSpeechSynthesisVoice, speed: Double,
+    pace: Double
   ) {
     self.narration = narration
     self.voice = voice
     self.speed = speed
+    self.pace = pace
     self.position = position
     next = narration.piece(at: position)
     pitch.rate = Float(speed)
@@ -322,7 +342,8 @@ private final class Speaker {
     guard let piece = next else {
       if waiting < 0.01 {
         stop()
-        onEnd()
+        // One that never made a sound can't have read it.
+        if hasSound { onEnd() } else { onFail() }
       }
       return
     }
@@ -339,19 +360,13 @@ private final class Speaker {
 
   private func take(_ sound: Sound, of piece: Narration.Piece) {
     guard !isStopped else { return }
-    let characters = Double(piece.text.utf16.count)
     if sound.isLast {
       isMaking = false
-      if pace == nil, sound.end > 1 {
-        pace = characters / sound.end
-        onPace(characters / sound.end)
-      }
+      lengths[piece.start] = sound.end
+      onMake(piece.text.utf16.count, sound.end)
     }
     if !sound.samples.isEmpty {
-      // The last one knows how long it all was.
-      let whole = sound.isLast ? sound.end : max(sound.end, characters / (pace ?? 15))
-      let end = piece.start + Int(characters * sound.end / whole)
-      guard play(sound, until: min(end, piece.end)) else {
+      guard play(sound, of: piece) else {
         stop()
         return onFail()
       }
@@ -359,7 +374,7 @@ private final class Speaker {
     makeMore()
   }
 
-  private func play(_ sound: Sound, until end: Int) -> Bool {
+  private func play(_ sound: Sound, of piece: Narration.Piece) -> Bool {
     guard
       let format = AVAudioFormat(standardFormatWithSampleRate: sound.rate, channels: 1),
       let buffer = AVAudioPCMBuffer(
@@ -379,14 +394,18 @@ private final class Speaker {
     waiting += seconds
     player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) {
       @Sendable [weak self] _ in
-      Task { @MainActor [weak self] in self?.played(seconds, until: end) }
+      Task { @MainActor [weak self] in self?.played(seconds, of: piece, until: sound.end) }
     }
     return true
   }
 
-  private func played(_ seconds: Double, until end: Int) {
+  private func played(_ seconds: Double, of piece: Narration.Piece, until time: Double) {
     guard !isStopped else { return }
     waiting -= seconds
+    let characters = Double(piece.text.utf16.count)
+    // It's nearly always made in full long before it's heard.
+    let length = lengths[piece.start] ?? max(time + 1, characters / pace)
+    let end = piece.start + Int(characters * min(1, time / length))
     if end > position {
       position = end
       onMove(end)
