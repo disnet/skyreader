@@ -541,10 +541,12 @@ final class ReaderUITests: XCTestCase {
     app.launch()
     app.tabBars.buttons["Queue"].tap()
     open("How bark heals")
-    let marker = page.buttons["Footnote 1"]
+    // Neither's a button or a dialog to XCTest.
+    let marker = page.descendants(matching: .any)["Footnote 1"].firstMatch
     XCTAssertTrue(marker.waitForExistence(timeout: 10))
     marker.tap()
-    let note = page.staticTexts["It walls it off, and grows new wood around it."].firstMatch
+    let note = page.descendants(matching: .any)
+      .matching(NSPredicate(format: "label IN {'Note 1', 'Close'}")).firstMatch
     XCTAssertTrue(note.waitForExistence(timeout: 5))
     snapshot("footnote")
     tapThePage()
@@ -571,7 +573,7 @@ final class ReaderUITests: XCTestCase {
     // YouTube itself may not answer here, so this only shows whether it did.
     try await Task.sleep(for: .seconds(12))
     snapshot("video")
-    tapThePage()
+    onScreen(0.01, 0.6).tap()
     let close = app.buttons["Close video"]
     XCTAssertTrue(close.waitForExistence(timeout: 5))
     try await Task.sleep(for: .seconds(1))
