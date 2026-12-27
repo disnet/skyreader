@@ -1746,10 +1746,7 @@ class ApiClient {
   }
 
   /** A page of all a site has posted, newest first. */
-  async getSitePosts(
-    rkey: string,
-    after = 0
-  ): Promise<{ posts: SitePost[]; next: number | null }> {
+  async getSitePosts(rkey: string, after = 0): Promise<{ posts: SitePost[]; next: number | null }> {
     return this.fetch(`/api/sites/${encodeURIComponent(rkey)}/posts?after=${after}`);
   }
 
