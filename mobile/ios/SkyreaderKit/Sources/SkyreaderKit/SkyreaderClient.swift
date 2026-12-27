@@ -22,6 +22,8 @@ public enum SkyreaderError: Error, Equatable, Sendable {
   case signedOut
   /// `message` is the server's own.
   case http(status: Int, message: String?)
+  /// It won't have a file, and says why to the reader.
+  case fileRefused(String)
   /// The page was, as this save.
   case alreadySaved(rkey: String)
   /// An answer the app can't read.
@@ -76,6 +78,13 @@ public struct SkyreaderClient: Sendable {
     try await answer(method, path, query, body: body).0
   }
 
+  /// `type` is what the file is.
+  func post(
+    file: Data, type: String, to path: String, _ query: [String: String]
+  ) async throws {
+    _ = try await answer("POST", path, query, body: file, fileType: type)
+  }
+
   /// `isAhead` of being read: then not over a connection the reader pays for.
   func picture(_ path: String, _ query: [String: String], isAhead: Bool) async throws -> Picture? {
     let (data, response) = try await answer("GET", path, query, body: nil, isAhead: isAhead)
@@ -83,7 +92,8 @@ public struct SkyreaderClient: Sendable {
   }
 
   private func answer(
-    _ method: String, _ path: String, _ query: [String: String], body: Data?, isAhead: Bool = false
+    _ method: String, _ path: String, _ query: [String: String], body: Data?, isAhead: Bool = false,
+    fileType: String? = nil
   ) async throws -> (Data, HTTPURLResponse) {
     var components = URLComponents(
       url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
@@ -101,8 +111,10 @@ public struct SkyreaderClient: Sendable {
       request.setValue("Bearer \(sessionID)", forHTTPHeaderField: "Authorization")
     }
     if let body {
-      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.setValue(fileType ?? "application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = body
+      // It's read before there's an answer, and a long one takes a while.
+      if fileType != nil { request.timeoutInterval = 300 }
     }
 
     var delay = Duration.milliseconds(400)
@@ -118,6 +130,11 @@ public struct SkyreaderClient: Sendable {
       case let status:
         let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
         if status == 409, let rkey = body?.rkey { throw SkyreaderError.alreadySaved(rkey: rkey) }
+        if fileType != nil, status != 429, body?.error != "scope_upgrade_required",
+          let reason = body?.message
+        {
+          throw SkyreaderError.fileRefused(reason)
+        }
         let message = body?.error
         throw SkyreaderError.http(status: status, message: message)
       }
@@ -126,7 +143,7 @@ public struct SkyreaderClient: Sendable {
   }
 }
 
-private struct ErrorBody: Decodable { var error, rkey: String? }
+private struct ErrorBody: Decodable { var error, rkey, message: String? }
 
 // MARK: Signing in (backend/src/routes/native-auth.ts)
 

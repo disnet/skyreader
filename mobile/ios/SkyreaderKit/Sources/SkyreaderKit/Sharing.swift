@@ -17,6 +17,8 @@ public struct SharedPage: Codable, Equatable, Sendable {
   var then: [Action]?
   /// The server has it, and the library didn't yet.
   var wasSent: Bool?
+  /// It's this file, not a page. The outbox has the file itself.
+  var file: File?
   /// Since when the share sheet has been sending it, so the app doesn't as well.
   public var sending: Date?
 
@@ -26,6 +28,13 @@ public struct SharedPage: Codable, Equatable, Sendable {
   public struct Source: Codable, Equatable, Sendable {
     public var url: String
     public var title: String
+  }
+
+  struct File: Codable, Equatable, Sendable {
+    /// As the server's addresses for each spell it, and the files' own names.
+    enum Kind: String, Codable, Sendable { case pdf, epub }
+    var name: String
+    var kind: Kind
   }
 
   struct Post: Codable, Equatable, Sendable {
@@ -65,6 +74,21 @@ public struct SharedPage: Codable, Equatable, Sendable {
     self.did = did
     self.url = url
     article = Article(title: title)
+  }
+
+  /// A PDF or an EPUB, by what its name ends in.
+  init?(file: URL, did: String) {
+    guard let kind = File.Kind(rawValue: file.pathExtension.lowercased()) else { return nil }
+    self.did = did
+    url = ""
+    article = Article(title: file.deletingPathExtension().lastPathComponent)
+    self.file = File(name: file.lastPathComponent, kind: kind)
+  }
+
+  /// What to call it until the server says.
+  var name: String {
+    if let title = article.title, !title.isEmpty { return title }
+    return url.replacing(/^https?:\/\/(www\.)?/.ignoresCase(), with: "")
   }
 
   /// A newsletter's may have no address.
@@ -120,23 +144,45 @@ public struct Outbox: Sendable {
     try JSONEncoder().encode(page).write(to: file(page), options: .atomic)
   }
 
-  public func remove(_ page: SharedPage) { try? FileManager.default.removeItem(at: file(page)) }
+  /// With the file it's of, which is copied.
+  func add(_ page: SharedPage, copying original: URL) throws {
+    guard let copy = contents(of: page) else { return }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    do {
+      try FileManager.default.copyItem(at: original, to: copy)
+      try add(page)
+    } catch {
+      remove(page)
+      throw error
+    }
+  }
+
+  /// Where the file it's of is.
+  func contents(of page: SharedPage) -> URL? {
+    page.file.map { folder.appendingPathComponent("\(page.rkey).\($0.kind.rawValue)") }
+  }
+
+  public func remove(_ page: SharedPage) {
+    for file in [file(page), contents(of: page)] {
+      if let file { try? FileManager.default.removeItem(at: file) }
+    }
+  }
 
   /// Oldest first.
   func pages(for did: String) -> [SharedPage] {
     let files = try? FileManager.default.contentsOfDirectory(
       at: folder, includingPropertiesForKeys: nil)
-    return (files ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    return (files ?? []).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
       .compactMap { try? JSONDecoder().decode(SharedPage.self, from: Data(contentsOf: $0)) }
       .filter { $0.did == did }
   }
 
   /// Everything in it, but for one reader's.
   public func clear(except did: String? = nil) {
-    let kept = did.map { Set(pages(for: $0).map { $0.rkey + ".json" }) } ?? []
+    let kept = did.map { Set(pages(for: $0).map(\.rkey)) } ?? []
     let files = try? FileManager.default.contentsOfDirectory(
       at: folder, includingPropertiesForKeys: nil)
-    for file in files ?? [] where !kept.contains(file.lastPathComponent) {
+    for file in files ?? [] where !kept.contains(file.deletingPathExtension().lastPathComponent) {
       try? FileManager.default.removeItem(at: file)
     }
   }

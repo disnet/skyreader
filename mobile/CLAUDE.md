@@ -44,7 +44,8 @@ The article is a web page inside the app; everything around it is native.
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
-  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `LibraryModel+Upkeep`
+  (the same done to several saves, and files added), `Feeds` and
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
@@ -76,6 +77,11 @@ The article is a web page inside the app; everything around it is native.
   file. They go when their text leaves the Inbox and Shelf.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
+- A link or a PDF or EPUB added in the app goes the same way (`ios/Skyreader/Upkeep/`). A file is
+  copied into the outbox beside its page, and sent after everything else. One the server turns down is
+  let go, not tried with every sync: it can be 50 MB.
+- Several saves at once are shown to the collection and tag pickers as one save that has what all of
+  them have (`asOne`), and each change is an action for each of them.
 - The lists' covers are kept small, for as long as the save is (`LibraryStore.cover`). Those of what's to
   read are fetched ahead over Wi-Fi, and any other as it's shown, as are sites' icons (from the service
   the web app uses), kept for all saves at once under `LibraryStore.icons`. An archived book's cover

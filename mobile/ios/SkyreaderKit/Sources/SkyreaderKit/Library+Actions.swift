@@ -118,6 +118,17 @@ extension Library {
     }
   }
 
+  /// Does each in turn, at the time `time` makes of when what it changes was last changed.
+  /// Answers with those that could be done.
+  mutating func apply(
+    _ changes: [Change], at time: (Milliseconds) -> Milliseconds
+  ) -> [Action] {
+    changes.compactMap {
+      let action = Action($0, at: time(lastTime(of: $0)))
+      return apply(action) ? action : nil
+    }
+  }
+
   /// When what this changes was last changed, as far as the phone knows.
   func lastTime(of change: Change) -> Milliseconds {
     switch change {
