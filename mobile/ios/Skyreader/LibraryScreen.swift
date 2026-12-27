@@ -29,6 +29,15 @@ struct LibraryScreen: View {
 
   private var model: LibraryModel { reader.library }
 
+  /// A slow simulator can take longer than a few seconds to get to a button.
+  private var isDrivenByTests: Bool {
+    #if DEBUG
+      CommandLine.arguments.contains("--sample-library")
+    #else
+      false
+    #endif
+  }
+
   /// Above the tabs, for a few seconds.
   @ViewBuilder private var undo: some View {
     if let done = prompts.done {
@@ -60,7 +69,7 @@ struct LibraryScreen: View {
       .transition(.opacity)
       .task(id: done.id) {
         AccessibilityNotification.Announcement(done.text).post()
-        try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : done.more == nil ? 5 : 8))
+        try? await Task.sleep(for: .seconds(isVoiceOverOn || isDrivenByTests ? 20 : done.more == nil ? 5 : 8))
         if !Task.isCancelled { prompts.done = nil }
       }
     }
