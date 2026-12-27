@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 
 @testable import SkyreaderKit
@@ -250,6 +251,27 @@ final class FeedsTests: XCTestCase {
     undo()
     await feeds.library.sync()
     XCTAssertEqual(server.library.first?.isArchived, true)
+  }
+
+  func testEveryRowHearsOfWhatWasDoneElsewhere() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a"), post("b")])
+    let heard = Heard()
+    for post in one.posts {
+      withObservationTracking {
+        XCTAssertFalse(feeds.isArchived(post))
+      } onChange: {
+        heard.posts.append(post.id)
+      }
+    }
+    for id in ["a", "b"] {
+      var archived = save("save-\(id)", of: id)
+      archived.archivedAt = 5
+      server.put(archived)
+    }
+    await feeds.library.sync()
+    XCTAssertEqual(heard.posts.sorted(), ["a", "b"])
+    XCTAssertTrue(one.posts.allSatisfy(feeds.isArchived))
   }
 
   func testTakenOutOfTheQueueItsArchivedAndComesBackAsItWas() async throws {
@@ -680,6 +702,8 @@ final class FeedsTests: XCTestCase {
     XCTAssertEqual(page.sites.map(\.rkey), ["b"])
   }
 }
+
+private final class Heard: @unchecked Sendable { var posts: [String] = [] }
 
 @MainActor private final class Holder { var task: Task<Void, any Error>? }
 

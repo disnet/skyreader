@@ -347,6 +347,8 @@ public final class LibraryModel {
   }
 
   var savedPosts: SavedPosts {
+    // Read first, so a row that finds its answer here is still drawn again when that changes.
+    let library = library
     if let knownPosts { return knownPosts }
     var posts = SavedPosts()
     // One still to read last, of two of the same.
