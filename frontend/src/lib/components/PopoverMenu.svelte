@@ -17,9 +17,11 @@
   interface Props {
     items: MenuItem[];
     open?: boolean;
+    /** What a screen reader calls the button. */
+    label?: string;
   }
 
-  let { items, open = $bindable(false) }: Props = $props();
+  let { items, open = $bindable(false), label }: Props = $props();
 
   let menuRef: HTMLDivElement | null = $state(null);
   let buttonRef: HTMLButtonElement | null = $state(null);
@@ -128,6 +130,7 @@
     bind:this={buttonRef}
     class="menu-trigger"
     onclick={toggle}
+    aria-label={label}
     aria-haspopup="true"
     aria-expanded={open}
   >

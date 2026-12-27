@@ -1177,6 +1177,16 @@ class SyncQueue {
     return rkeys;
   }
 
+  /** Posts the reader hid (true) or showed again (false) that the server hasn't heard of. */
+  async pendingHidden(): Promise<Map<string, boolean>> {
+    const entries = await db.syncQueue.where('collection').equals('label').toArray();
+    return new Map(
+      entries
+        .filter((e) => e.key.endsWith('\0hidden') && e.status !== 'held' && e.status !== 'failed')
+        .map((e) => [e.key.slice(0, -'\0hidden'.length), e.operation !== 'delete'])
+    );
+  }
+
   /**
    * The ids of highlights with a Margin note write still in the queue (pending,
    * in flight, or failed and not yet cleared).

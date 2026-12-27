@@ -11,7 +11,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | ------- | -------------------------------------------------------------------------------------------- |
 | `j`     | next item (in the reader, next paragraph)                                                    |
 | `k`     | previous item (in the reader, previous paragraph)                                            |
-| `Enter` | expand or collapse the item (in the Queue, open it)                                          |
+| `Enter` | expand or collapse the item (in the Queue and in Feeds by site, open it)                     |
 | `f`     | read the item full screen (in feeds)                                                         |
 | `o`     | open the original in a new tab                                                               |
 | `[`     | previous feed                                                                                |
