@@ -6,6 +6,8 @@ struct SaveList<Card: View, Nothing: View>: View {
   let saves: [Save]
   /// Divided by when each was saved.
   var showsAges = false
+  /// Said under them.
+  var footnote: String?
   let open: (Save) -> Void
   @ViewBuilder let card: (Save) -> Card
   /// Shown when there are none, and that isn't because the library hasn't come.
@@ -34,6 +36,10 @@ struct SaveList<Card: View, Nothing: View>: View {
               .textCase(nil)
           }
         }
+      }
+      if let footnote, !saves.isEmpty {
+        Text(footnote).font(.footnote).foregroundStyle(.secondary)
+          .listRowBackground(Color.clear)
       }
     }
     // With space between them, each row is a card of its own.

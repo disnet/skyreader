@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { liftPage } from './phone-reader';
 import { seedSavedArticle } from './seed';
 import type { Page } from '@playwright/test';
 
@@ -218,6 +219,7 @@ test.describe('on a phone', () => {
     await seedPieces(testUser);
     await page.goto('/saved');
     const pullUp = async () => {
+      await liftPage(page);
       await page.getByRole('button', { name: /Actions for this piece/ }).click();
       await page.getByRole('button', { name: 'More', exact: true }).click();
     };

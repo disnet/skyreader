@@ -509,6 +509,14 @@ row, and a public one goes in `publicRows`. `/daily` still uses `ReaderBottomBar
   under a finger can end the scroll on iOS, so the lift is only drawn: a ring whose shadow paints
   the ground. The page is transformed only once it leaves for the ground (`stage.posed`), and the
   transform comes off when it's back, because a transformed overlay also carries its fixed children.
+- **A piece opens on the plain page**, not lifted; moving along the Desk keeps the lift as it was.
+  In e2e, `liftPage` (`e2e/phone-reader.ts`) brings the controls.
+- **`.screen-edge` tells iOS Safari what's at the bottom edge.** Safari paints behind its address bar
+  in the colour of the fixed element there, looking past `pointer-events`, and keeps its last colour
+  for one that fills the screen. Keep that element on top of anything the reader puts there.
+- **A Desk card and its page must match when the card lifts off.** The card is drawn from what was on
+  screen when the piece was left (`Leaf`), so the page goes to that exact scroll (`matchCard`), and
+  takes the card's place with no transition.
 - **Measure the text only on the page.** Rects are scaled while it's posed, so anything that goes
   somewhere in the text awaits `stage.close()` first.
 - A tap on the text toggles the lift after the double-tap delay (a double tap highlights). Taps on
