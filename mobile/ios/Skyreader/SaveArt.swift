@@ -213,8 +213,11 @@ private enum Thumbnails {
     image(data, pixels: pixels).map { UIImage(cgImage: $0) }
   }
 
-  /// Costly to make, and safe to use from anywhere.
-  nonisolated(unsafe) private static let blurring = CIContext()
+  /// Costly to make, and safe to use from anywhere. The graphics chip isn't there for an app that
+  /// has just been left.
+  nonisolated(unsafe) private static let blurring = CIContext(options: [
+    .useSoftwareRenderer: true, .cacheIntermediates: false,
+  ])
 
   /// The middle of it in this shape, turned upside down and small, its colours run into each
   /// other.
