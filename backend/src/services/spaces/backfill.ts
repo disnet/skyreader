@@ -201,8 +201,9 @@ export const SAVES_RETRY_MS = 24 * 60 * 60_000;
  * half hour, so what other apps added, edited or removed there comes in, and
  * edits made here go out. A reader with no pass yet gets their first: someone
  * back after deleting their account has saves in the space and none here.
- * Never over one under way, and only while saves are kept on Skyreader: a reader backing them with Semble or Margin has nothing mirrored.
- * Call inside `ctx.waitUntil`; never throws.
+ * Never over one under way, and only while saves are kept on Skyreader: a
+ * reader backing them with Semble or Margin has nothing mirrored. Call inside
+ * `ctx.waitUntil`; never throws.
  */
 export async function maybePullSaves(
   env: Env,
