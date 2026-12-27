@@ -147,7 +147,11 @@ struct PostScreen: View {
     .overlay {
       Stepped(back: 0, lift: isLifted ? 1 : 0, along: 0) { _, lift, _ in
         ZStack {
-          LiftedProgress(reader: reader, layout: layout, lift: lift)
+          if !isCovered {
+            LiftedProgress(reader: reader, layout: layout, lift: lift)
+              // The next post's starts where that is, rather than running back from this one's.
+              .id(ObjectIdentifier(reader))
+          }
           if lift > 0 { LiftRing(layout: layout, lift: lift) }
         }
       }
