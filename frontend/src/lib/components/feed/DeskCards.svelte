@@ -75,16 +75,11 @@
         out:fade={{ duration: at === 0 ? 180 : 0 }}
       >
         <span class="page">
-          {#if leaf?.top === undefined}
-            <b>{entry.title}</b>
+          {#if !leaf || leaf.title !== undefined}
+            <b style:margin-top={leaf && `calc(${leaf.title}px - var(--pad))`}>{entry.title}</b>
             <span class="source">{entry.source}</span>
           {/if}
-          <span
-            class="text"
-            style:margin-top={leaf?.top === undefined
-              ? undefined
-              : `calc(${leaf.top}px - var(--pad))`}
-          >
+          <span class="text" class:placed={leaf} style:--top={leaf && `${leaf.top}px`}>
             {#each leaf?.text ?? [excerpt(entry) ?? ''] as text, i (i)}<span>{text}</span>{/each}
           </span>
           {#if progress}
@@ -188,6 +183,13 @@
     font-family: var(--article-font, Georgia, 'Times New Roman', serif);
     font-size: var(--article-font-size, 1.0625rem);
     line-height: 1.8;
+  }
+
+  .text.placed {
+    position: absolute;
+    top: calc(var(--top) - var(--k) * 14px);
+    right: calc(1rem - var(--k) * 9px);
+    left: calc(1rem - var(--k) * 9px);
   }
 
   .text span {

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { liftPage } from './phone-reader';
 import { seedSavedArticle, type TestUser } from './seed';
 
 // The phone reader's page among the others on the Desk: cards on either side of
@@ -61,6 +62,7 @@ const picker = (page: Page) => page.getByRole('dialog', { name: 'Find something 
 const dots = (page: Page) => page.locator('.strip .dots i');
 
 async function stepBack(page: Page) {
+  await liftPage(page);
   await page.getByRole('button', { name: /Actions for this piece/ }).tap();
   await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
   await page.waitForTimeout(450);
@@ -209,6 +211,7 @@ test('a link opens beside its page, and Back returns to it', async ({
   await expect(dots(page).nth(1)).toHaveClass(/at/);
 
   // Swiping back to the page it came from is that same level, not another.
+  await liftPage(page);
   await drag(page, [100, 805], [350, 805]);
   await expect(title(page)).toHaveText(NAMES[0]);
   await settled(page);
@@ -289,6 +292,7 @@ test('a neighbour kept under an older key opens, and one that is gone is given u
     [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries: rows, recent: [] })] as const
   );
   await open(page, NAMES[0]);
+  await liftPage(page);
   await expect(dots(page)).toHaveCount(3);
 
   await drag(page, [330, 805], [60, 805]);
@@ -379,4 +383,44 @@ test('in Pages, the strip moves along and the text still turns', async ({
   await page.waitForTimeout(500);
   await expect(title(page)).not.toBeInViewport();
   await expect(title(page)).toHaveText(NAMES[0]);
+});
+
+test('moving back to a piece finds the page just as its card showed it', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seed(testUser);
+  await open(page, NAMES[0]);
+  await choose(page, NAMES[1]);
+  await stepBack(page);
+  // Left between two paragraphs, with no saved place that says so.
+  await drag(page, [195, 400], [340, 405]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  await page.getByRole('button', { name: 'Keep reading' }).tap();
+  await reading(page);
+  await overlay(page).evaluate((el) => (el.scrollTop = 613));
+  await page.waitForTimeout(900);
+  await stepBack(page);
+  const place = await overlay(page).evaluate((el) => el.scrollTop);
+  await drag(page, [195, 400], [40, 405]);
+  await expect(title(page)).toHaveText(NAMES[1]);
+  await settled(page);
+
+  // Frame by frame on the way back: once it shows, the page is only ever small.
+  await page.evaluate(() => {
+    const widths: number[] = ((window as unknown as { widths: number[] }).widths = []);
+    const look = () => {
+      const el = document.querySelector('.reader-overlay');
+      if (el && getComputedStyle(el).opacity === '1') widths.push(el.getBoundingClientRect().width);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await drag(page, [195, 400], [340, 405]);
+  await expect(title(page)).toHaveText(NAMES[0]);
+  await settled(page);
+  const widths = await page.evaluate(() => (window as unknown as { widths: number[] }).widths);
+  expect(Math.max(...widths)).toBeLessThan(260);
+  expect(await overlay(page).evaluate((el) => el.scrollTop)).toBeCloseTo(place, -1);
 });

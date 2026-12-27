@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { liftPage } from './phone-reader';
 import {
   cleanupFeedItems,
   seedFeedItems,
@@ -144,6 +145,7 @@ test('the channel editor is at least 16px, rules included', async ({ authedPage:
 
 test("a save's details editor is at least 16px", async ({ authedPage: page, testUser }) => {
   await openArticle(page, testUser);
+  await liftPage(page);
   await page.getByRole('button', { name: /Actions for this piece/ }).tap();
   await page.getByRole('button', { name: 'More', exact: true }).tap();
   await page.getByRole('button', { name: 'Edit details' }).tap();
@@ -156,6 +158,7 @@ test("the reader's tag and collection fields are at least 16px", async ({
   testUser,
 }) => {
   await openArticle(page, testUser);
+  await liftPage(page);
   await page.getByRole('button', { name: /Actions for this piece/ }).tap();
   await page.getByRole('button', { name: 'Add to a collection', exact: true }).tap();
   await expect(page.getByLabel('Find or create a collection')).toBeVisible();

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { liftPage } from './phone-reader';
 import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
 
 // The phone reader's page as a card: it lifts off the ground on the way back up,
@@ -51,6 +52,10 @@ test('the lift never touches the scroller, and one drag keeps scrolling through 
   testUser,
 }) => {
   await open(page, testUser);
+  // It opens on the plain page; a tap on the text brings the controls.
+  await page.waitForTimeout(600);
+  await expect(page.locator('.strip')).not.toHaveClass(/shown/);
+  await liftPage(page);
   await expect(actions(page)).toBeVisible();
   // Reading on puts the lift away.
   await drag(page, [200, 650], [200, 150]);
@@ -95,6 +100,7 @@ test('files the piece in a collection and makes a new one', async ({
 }) => {
   await seedShelfCollection(testUser, { id: '3pullupcoll001', name: 'Slow reading', position: 0 });
   await open(page, testUser);
+  await liftPage(page);
   await actions(page).tap();
   const chip = page.getByRole('button', { name: 'Slow reading', exact: true });
   await chip.tap();
@@ -116,6 +122,7 @@ test('files the piece in a collection and makes a new one', async ({
 
 test('a flick up archives, with a way back', async ({ authedPage: page, testUser }) => {
   await open(page, testUser);
+  await liftPage(page);
   await actions(page).tap();
   await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
   await page.waitForTimeout(450); // the page has come to rest
@@ -132,6 +139,7 @@ test('leaving while the page flies off still archives it', async ({
   testUser,
 }) => {
   await open(page, testUser);
+  await liftPage(page);
   await page.locator('.strip').getByRole('button', { name: 'Archive' }).tap();
   await page.waitForTimeout(150);
   await page.goBack();
@@ -197,4 +205,36 @@ test('the page scrolled to its end lifts, and pulling on steps it back', async (
   await page.waitForTimeout(700);
   await drag(page, [200, 640], [200, 360]);
   await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
+});
+
+// iOS Safari paints behind its address bar in the colour of the fixed element at
+// the bottom edge, but keeps the last colour for one that fills the screen.
+test('the bottom edge says what is there: the page while reading, the ground once lifted', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await open(page, testUser);
+  const edge = () =>
+    page.evaluate(() => {
+      // Safari looks past pointer-events, 4px in from the edge.
+      const free = document.createElement('style');
+      free.textContent = '* { pointer-events: auto !important }';
+      document.head.append(free);
+      const el = document.elementFromPoint(innerWidth / 2, innerHeight - 4)!;
+      free.remove();
+      return `${el.clientWidth}x${el.clientHeight} ${getComputedStyle(el).backgroundColor}`;
+    });
+  const paper = '390x12 rgb(255, 255, 255)';
+  const ground = '390x12 rgb(213, 228, 239)';
+  expect(await edge()).toBe(paper);
+  await liftPage(page);
+  expect(await edge()).toBe(ground);
+  await actions(page).tap();
+  await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
+  expect(await edge()).toBe(ground);
+  await page.getByRole('button', { name: 'Keep reading' }).tap();
+  await expect(page.locator('.reader-overlay.posed')).toHaveCount(0);
+  await drag(page, [200, 650], [200, 150]);
+  await expect(page.locator('.strip')).not.toHaveClass(/shown/);
+  expect(await edge()).toBe(paper);
 });
