@@ -18,6 +18,8 @@ struct ReaderStage<Page: View>: View {
   let desk: DeskAround
   /// Where to go on to from the end of the text.
   var next: AnyView? = nil
+  /// On its way to or from its place on Home.
+  let isMoving: Bool
   let page: Page
 
   @GestureState private var isHeld = false
@@ -109,6 +111,10 @@ struct ReaderStage<Page: View>: View {
     .overlay(alignment: .bottom) { atEnd }
     .ignoresSafeArea()
     .task(id: ObjectIdentifier(reader)) { reader.discussion?.findCount() }
+    // The next one along may have none.
+    .onChange(of: reader.discussion == nil) {
+      if reader.discussion == nil, panel == .discussion { panel = .all }
+    }
     // So that it's there when it's opened.
     .onChange(of: endsInDiscussion) { if endsInDiscussion { reader.discussion?.open() } }
     .onChange(of: step.isOut) { if step.isOut { reader.send(.marks) } }
@@ -146,6 +152,7 @@ struct ReaderStage<Page: View>: View {
 
   private var isAtEnd: Bool {
     reader.isAtEnd && isLifted && !step.isOut && step.along == 0 && !reader.folded.isOpen
+      && !isMoving
   }
 
   /// Not in the place of the way back to where the reader was.

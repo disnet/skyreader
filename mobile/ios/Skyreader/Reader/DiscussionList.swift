@@ -16,6 +16,12 @@ struct DiscussionList: View {
       if discussion.isReady {
         ForEach(discussion.said) { row($0) }
         if !discussion.linked.isEmpty { linked }
+        if !discussion.isLoading, discussion.unlisted > 0,
+          !(discussion.said.isEmpty && discussion.linked.isEmpty)
+        {
+          Text("\(discussion.unlisted)\(discussion.isMore ? "+" : "") more, further back.")
+            .foregroundStyle(.secondary).padding(.vertical, 12)
+        }
       }
       if discussion.isLoading {
         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
@@ -23,7 +29,7 @@ struct DiscussionList: View {
         VStack(alignment: .leading, spacing: 4) {
           Text("Couldn’t reach the Atmosphere just now.").foregroundStyle(.secondary)
           Button {
-            discussion.open()
+            discussion.open(retrying: true)
           } label: {
             Text("Try again").foregroundStyle(Color.accentColor)
               .frame(minHeight: 44).contentShape(.rect)
@@ -78,10 +84,9 @@ struct DiscussionList: View {
 /// How many people there are, in words for a row.
 extension Discussion {
   var summary: String? {
-    guard let count else { return nil }
-    return count == 0
-      ? "No one has linked to it yet"
-      : count == 1 && !isMore ? "1 person linked to it" : "\(tally) people linked to it"
+    // Someone the reader follows may have, which is only known once it's opened.
+    guard let count, count > 0 else { return nil }
+    return count == 1 && !isMore ? "1 person linked to it" : "\(tally) people linked to it"
   }
 
   var tally: String { (count ?? 0).formatted() + (isMore ? "+" : "") }

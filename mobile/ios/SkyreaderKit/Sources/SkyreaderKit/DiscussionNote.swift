@@ -8,10 +8,12 @@ import Foundation
 extension String {
   /// Nil when nothing is left. `titles` are the article's headline and the site's name.
   func withoutLinkAndTitle(_ titles: [String]) -> String? {
+    // More than a row shows, and a note can be as long as a book.
+    let start = String(prefix(1000))
     // First whether there's anything to it, taking titles out wherever they stand, and then
     // what it is, leaving those that are part of a sentence.
-    guard cleaned(titles, onlySetApart: false) != nil else { return nil }
-    return cleaned(titles, onlySetApart: true)
+    guard start.cleaned(titles, onlySetApart: false) != nil else { return nil }
+    return start.cleaned(titles, onlySetApart: true)
   }
 
   private func cleaned(_ titles: [String], onlySetApart: Bool) -> String? {

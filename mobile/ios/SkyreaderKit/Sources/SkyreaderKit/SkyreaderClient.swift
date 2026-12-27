@@ -112,7 +112,9 @@ public struct SkyreaderClient: Sendable {
       case 200..<300: return (data, response)
       case 401: throw SkyreaderError.signedOut
       // The server is refreshing the reader's tokens. They're still signed in.
-      case 503 where attempt < 4:
+      case 503
+      where attempt < 4
+        && (try? JSONDecoder().decode(ErrorBody.self, from: data))?.retryable == true:
         try await wait(delay)
         delay *= 2
       case let status:
@@ -126,7 +128,11 @@ public struct SkyreaderClient: Sendable {
   }
 }
 
-private struct ErrorBody: Decodable { var error, rkey: String? }
+private struct ErrorBody: Decodable {
+  var error, rkey: String?
+  /// Worth asking again at once. Not when it's something else that's down.
+  var retryable: Bool?
+}
 
 // MARK: Signing in (backend/src/routes/native-auth.ts)
 

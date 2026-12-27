@@ -64,7 +64,7 @@ struct PostScreen: View {
     ReaderStage(
       reader: reader, step: step, save: feeds.library.asSave(post, from: opened.site),
       library: feeds.library, layout: layout, isLifted: isLifted, archive: nil,
-      putAway: reader.putControlsAway, desk: others, next: next, page: page
+      putAway: reader.putControlsAway, desk: others, next: next, isMoving: home.isMoving, page: page
     )
     .ignoresSafeArea()
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -197,7 +197,7 @@ struct PostScreen: View {
 
   /// At the end of the text, on to the site's next.
   private var next: AnyView? {
-    guard !home.isMoving, let older = beside.older else { return nil }
+    guard let older = beside.older else { return nil }
     return AnyView(
       Button {
         step.slide(to: 1) { show(older) }

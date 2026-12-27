@@ -139,10 +139,32 @@ final class DiscussionTests: XCTestCase {
     server.isOffline = false
     server.counts = [#"{"total": 1, "lanes": [\#(lane("bluesky", 1))]}"#]
     server.people["bluesky"] = #"[{"did": "did:plc:a", "note": "Here"}]"#
-    offline.open()
+    offline.open(retrying: true)
     await offline.settle()
     XCTAssertFalse(offline.hasFailed)
     XCTAssertEqual(offline.said.map(\.words), ["Here"])
+  }
+
+  func testWhatFailedIsOnlyAskedAgainWhenTheReaderSaysSo() async {
+    server.counts = [#"{"total": 9, "lanes": [\#(lane("bluesky", 9))]}"#]
+    server.people["bluesky"] = #"[{"did": "did:plc:b", "note": "Here"}, {"did": ""}, {"did": ""}]"#
+    server.sharers = "[\(sharer("b", "post", "Here", 1))]"
+    server.failing = ["bluesky", "following-links"]
+    let discussion = discussion()
+    for _ in 0..<3 {
+      discussion.open()
+      await discussion.settle()
+    }
+    XCTAssertTrue(discussion.hasFailed)
+    XCTAssertEqual(server.asked.count { $0 == "bluesky" }, 1)
+
+    server.failing = []
+    discussion.open(retrying: true)
+    await discussion.settle()
+    XCTAssertEqual(discussion.said.map(\.isFollowed), [true])
+    XCTAssertEqual(discussion.linked.map(\.name), ["Someone", "Someone"])
+    XCTAssertEqual(discussion.unlisted, 6)
+    XCTAssertEqual(server.asked.count { $0 == "semble" }, 1, "it had answered")
   }
 
   func testOnlyWhatHasAPageOnTheWebHasOne() async throws {
@@ -179,6 +201,8 @@ private final class MentionServer: HTTPTransport, @unchecked Sendable {
   var notes = "[]"
   var sharers = "[]"
   var isOffline = false
+  /// These answer that they can't.
+  var failing: Set<String> = []
   private(set) var asked: [String] = []
   private(set) var bodies: [String] = []
 
@@ -194,15 +218,18 @@ private final class MentionServer: HTTPTransport, @unchecked Sendable {
         let body = try JSONDecoder().decode([String: String].self, from: request.httpBody!)
         let lane = body["lane"]!
         asked.append(lane)
+        if failing.contains(lane) { return "" }
         let context = lane == "semble" ? #", "sembleContext": {"notes": \#(notes)}"# : ""
         return #"{"entries": \#(people[lane] ?? "[]")\#(context)}"#
       default:
         asked.append("following-links")
+        if failing.contains("following-links") { return "" }
         return #"{"scopeRequired": false, "sharers": \#(sharers)}"#
       }
     }
     let response = HTTPURLResponse(
-      url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+      url: request.url!, statusCode: answer.isEmpty ? 503 : 200, httpVersion: nil, headerFields: nil
+    )!
     return (Data(answer.utf8), response)
   }
 }

@@ -44,6 +44,14 @@ final class DiscussionNoteTests: XCTestCase {
     ] { check(note, is: nil) }
   }
 
+  func testALongNoteDoesntHoldUpTheApp() {
+    let start = ContinuousClock.now
+    for piece in ["a-", "a."] {
+      _ = String(repeating: piece, count: 20000).withoutLinkAndTitle([title])
+    }
+    XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
+  }
+
   func testTheHeadlineAndTheLinkAreTakenOff() {
     check("Never Be Angry at Work comments · 4 points", is: "comments · 4 points")
     check("Worth reading: Never Be Angry at Work", is: "Worth reading")

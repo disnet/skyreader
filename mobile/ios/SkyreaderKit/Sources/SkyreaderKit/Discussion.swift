@@ -46,6 +46,8 @@ public final class Discussion {
   public private(set) var linked: [Mention] = []
   /// How many people it is in all. Nil until that's known.
   public private(set) var count: Int?
+  /// How many of them the server didn't say more of: it only looks up each network's latest.
+  public private(set) var unlisted = 0
   /// There may be more than that.
   public private(set) var isMore = false
   public private(set) var isLoading = false
@@ -57,7 +59,7 @@ public final class Discussion {
 
   private enum Answer {
     case asked, failed
-    case came([MentionEntry], notes: [SembleContext.Note])
+    case came([Mention], notes: [SembleContext.Note])
   }
 
   private let url: String
@@ -70,6 +72,7 @@ public final class Discussion {
   @ObservationIgnored private var answers: [Lane: Answer] = [:]
   @ObservationIgnored private var sharers: [LinkSharer]?
   @ObservationIgnored private var isAskingSharers = false
+  @ObservationIgnored private var sharersHaveFailed = false
   @ObservationIgnored private var isOpen = false
   @ObservationIgnored private var countHasFailed = false
   @ObservationIgnored private var isCounted = false
@@ -110,8 +113,12 @@ public final class Discussion {
     update()
   }
 
-  /// Finds who they are, and tries again what failed.
-  public func open() {
+  /// Finds who they are, once. `retrying` asks again for what failed.
+  public func open(retrying: Bool = false) {
+    if retrying {
+      for case (let lane, .failed) in answers { answers[lane] = nil }
+      sharersHaveFailed = false
+    }
     if !isOpen {
       isOpen = true
       asking.append(
@@ -129,25 +136,29 @@ public final class Discussion {
     // Semble has notes on a page that nobody's card is counted for.
     let counted = (lanes ?? []).filter { $0.count > 0 }.compactMap(\.known)
     for lane in Set(counted + [.semble]) {
-      switch answers[lane] {
-      case .asked, .came: continue
-      case .failed, nil: break
-      }
+      guard answers[lane] == nil else { continue }
       answers[lane] = .asked
       asking.append(
         Task {
           let found = try? await client.mentions(of: url, in: lane, document: document)
           answers[lane] =
-            found.map { .came($0.entries, notes: $0.sembleContext?.notes ?? []) } ?? .failed
+            found.map { found in
+              // Only now: cleaning what they wrote takes a moment.
+              .came(
+                found.entries.enumerated().map {
+                  Mention($1, at: $0, in: lane, titles: titles)
+                }, notes: found.sembleContext?.notes ?? [])
+            } ?? .failed
           update()
         })
     }
-    if sharers == nil, !isAskingSharers {
+    if sharers == nil, !isAskingSharers, !sharersHaveFailed {
       isAskingSharers = true
       asking.append(
         Task {
           // Without them it's still a discussion.
-          sharers = (try? await client.sharers(of: url)) ?? []
+          sharers = try? await client.sharers(of: url)
+          sharersHaveFailed = sharers == nil
           isAskingSharers = false
           update()
         })
@@ -155,28 +166,30 @@ public final class Discussion {
   }
 
   private func update() {
-    var entries: [Lane: [MentionEntry]] = [:]
+    var mentions: [Mention] = []
     var notes: [SembleContext.Note] = []
     var isAsking = isAskingSharers
     var anyFailed = countHasFailed
-    for (lane, answer) in answers {
+    for lane in Lane.allCases {
+      guard let answer = answers[lane] else { continue }
       switch answer {
       case .asked: isAsking = true
       case .failed: anyFailed = true
       case .came(let found, let more):
-        entries[lane] = found
+        mentions += found
         notes += more
       }
     }
     isLoading = isOpen && (isAsking || (lanes == nil && counting != nil))
     if isOpen {
-      let merged = Self.merge(entries, notes: notes, sharers: sharers ?? [], titles: titles)
+      let merged = Self.merge(mentions, notes: notes, sharers: sharers ?? [], titles: titles)
       (said, linked) = (merged.said, merged.linked)
       if let lanes { count = lanes.map(\.count).reduce(0, +) + merged.uncounted }
     } else if let lanes {
       count = lanes.map(\.count).reduce(0, +)
     }
     isMore = lanes?.contains(where: \.capped) ?? false
+    unlisted = max(0, (count ?? 0) - said.count - linked.count)
     hasFailed = !isLoading && anyFailed && said.isEmpty && linked.isEmpty
   }
 
@@ -193,18 +206,12 @@ public final class Discussion {
   // MARK: Putting it together
 
   static func merge(
-    _ entries: [Lane: [MentionEntry]], notes: [SembleContext.Note], sharers: [LinkSharer],
+    _ mentions: [Mention], notes: [SembleContext.Note], sharers: [LinkSharer],
     titles: [String]
   ) -> (said: [Mention], linked: [Mention], uncounted: Int) {
     let followed = Set(sharers.map(\.did))
-    var all: [Mention] = []
-    for lane in Lane.allCases {
-      all += (entries[lane] ?? []).enumerated().map { place, entry in
-        var mention = Mention(entry, at: place, in: lane, titles: titles)
-        mention.isFollowed = followed.contains(entry.did)
-        return mention
-      }
-    }
+    var all = mentions
+    for place in all.indices { all[place].isFollowed = followed.contains(all[place].did) }
     // Reposts, mostly: they have no link of their own for a network to find them by.
     var known = Set(all.map(\.did))
     var uncounted = 0
@@ -217,7 +224,8 @@ public final class Discussion {
     var linkers: Set<String> = []
     return (
       notes.map(Mention.init) + all.filter(\.saysSomething),
-      all.filter { !$0.saysSomething && linkers.insert($0.did).inserted }, uncounted
+      all.filter { !$0.saysSomething && linkers.insert($0.did.isEmpty ? $0.id : $0.did).inserted },
+      uncounted
     )
   }
 }
@@ -275,7 +283,10 @@ extension Mention {
 
   private static func name(_ name: String?, _ handle: String?, _ did: String) -> String {
     let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return name.isEmpty ? "@" + (handle ?? String(did.prefix(18))) : name
+    if !name.isEmpty { return name }
+    // Semble doesn't always know who.
+    let known = [handle ?? "", String(did.prefix(18))].first { !$0.isEmpty }
+    return known.map { "@" + $0 } ?? "Someone"
   }
 
   private static func date(_ text: String) -> Date? {
