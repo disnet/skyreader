@@ -17,6 +17,8 @@
     progress: number | null;
     /** Read marker (room lanes): quiet check by the meta line, title dimmed. */
     read?: boolean;
+    /** Its first words: a phone's tile shows them when there's no picture. */
+    opening?: string;
     onOpen?: () => void;
     onHover?: () => void;
   }
@@ -29,6 +31,7 @@
     metaLabel,
     progress,
     read = false,
+    opening,
     onOpen,
     onHover,
   }: Props = $props();
@@ -56,7 +59,7 @@
   onclick={() => onOpen?.()}
   onmouseenter={() => onHover?.()}
 >
-  <span class="thumb" class:has-cover={showCover}>
+  <span class="thumb" class:has-cover={showCover} class:has-opening={!showCover && opening}>
     {#if showCover}
       <img src={image} alt="" loading="lazy" onerror={() => (imageFailed = true)} />
     {:else if showFavicon}
@@ -71,6 +74,10 @@
       <Icon name="file-text" size={18} />
     {/if}
   </span>
+
+  {#if !showCover && opening}
+    <span class="opening" aria-hidden="true">{opening}</span>
+  {/if}
 
   <span class="body">
     <span class="title">
@@ -154,6 +161,10 @@
     height: 22px;
     border-radius: 4px;
     object-fit: contain;
+  }
+
+  .opening {
+    display: none;
   }
 
   .body {
@@ -286,12 +297,54 @@
       border-radius: 0;
     }
 
+    /* A picture runs on a little way under the title, fading out before the
+       words. Eased, as a straight fade shows an edge on a pale picture. */
+    .thumb.has-cover {
+      height: calc(var(--lane-thumb-h, 5.5rem) + 1.25rem);
+      margin-bottom: -1.25rem;
+      background: none;
+      -webkit-mask-image: linear-gradient(
+        #000 45%,
+        rgba(0, 0, 0, 0.74) 60%,
+        rgba(0, 0, 0, 0.26) 78%,
+        rgba(0, 0, 0, 0.06) 90%,
+        transparent
+      );
+      mask-image: linear-gradient(
+        #000 45%,
+        rgba(0, 0, 0, 0.74) 60%,
+        rgba(0, 0, 0, 0.26) 78%,
+        rgba(0, 0, 0, 0.06) 90%,
+        transparent
+      );
+    }
+
+    /* No picture: the piece's own first words, in the reading font. */
+    .thumb.has-opening {
+      display: none;
+    }
+
+    .lane-card:not([data-density='compact']) .opening {
+      display: block;
+      flex-shrink: 0;
+      height: var(--lane-thumb-h, 5.5rem);
+      padding: 0.625rem 0.625rem 0;
+      overflow: hidden;
+      font-family: var(--article-font);
+      font-size: var(--text-sm);
+      line-height: var(--leading-snug);
+      overflow-wrap: anywhere;
+      -webkit-mask-image: linear-gradient(#000 45%, transparent);
+      mask-image: linear-gradient(#000 45%, transparent);
+    }
+
     .thumb .favicon {
       width: 26px;
       height: 26px;
     }
 
     .body {
+      position: relative;
       padding: 0.5rem 0.625rem 0;
       gap: 0.25rem;
     }

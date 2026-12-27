@@ -62,4 +62,50 @@ test.describe('Home collection lanes', () => {
     await authedPage.keyboard.press('Escape');
     await expect(authedPage.getByRole('region', { name: 'Thesis sources' })).toHaveCount(0);
   });
+
+  test('a lane can be put in another order, and keeps it', async ({ authedPage, testUser }) => {
+    const items: string[] = [];
+    for (const [title, wordCount] of [
+      ['Middling', 2000],
+      ['Longest', 9000],
+      // More than a lane holds, so the briefest shows only if the whole collection is sorted.
+      ...Array.from({ length: 10 }, (_, i) => [`Filler ${i}`, 3000 + i] as const),
+      ['Briefest', 300],
+    ] as const) {
+      items.push(
+        await seedSavedArticle(testUser, {
+          url: `https://example.com/${encodeURIComponent(title)}`,
+          title,
+          wordCount,
+          content: '<p>Words.</p>',
+        })
+      );
+    }
+    await seedShelfCollection(testUser, {
+      id: '3homecoll0003',
+      name: 'Sorted',
+      position: 0,
+      items,
+    });
+
+    await authedPage.goto('/home');
+    const lane = authedPage.getByRole('region', { name: 'Sorted' });
+    const titles = lane.locator('.lane-card .title');
+    await expect(titles).toHaveCount(12, { timeout: 15_000 });
+
+    await expect(titles.first()).toHaveText('Middling');
+
+    await lane.getByRole('button', { name: 'Sort Sorted, collection order' }).click();
+    await lane.getByRole('button', { name: 'Shortest first' }).click();
+    await expect(titles.first()).toHaveText('Briefest');
+    await expect(titles.nth(1)).toHaveText('Middling');
+
+    await authedPage.reload();
+    await expect(titles.first()).toHaveText('Briefest', { timeout: 15_000 });
+    await expect(lane.getByRole('button', { name: 'Sort Sorted, shortest first' })).toBeVisible();
+    // Only that lane.
+    await expect(
+      authedPage.getByRole('button', { name: 'Sort Recently saved, newest first' })
+    ).toBeVisible();
+  });
 });

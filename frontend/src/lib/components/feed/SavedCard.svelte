@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatReadTime } from '$lib/utils/readTime';
+  import { formatReadTime, formatTimeLeft } from '$lib/utils/readTime';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { formatRelativeDate } from '$lib/utils/date';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -31,7 +31,8 @@
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import TagMenu from '$lib/components/feed/TagMenu.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
-  import { SHELF_KIND_LABEL, shelfKind } from '$lib/utils/shelf';
+  import { SHELF_KIND_LABEL, isInProgress, progressFraction, shelfKind } from '$lib/utils/shelf';
+  import { savedItemLabelKeys } from '$lib/utils/savedPile';
   import LibraryChip from '$lib/components/library/LibraryChip.svelte';
   import ConnectionsBadge from '$lib/components/library/ConnectionsBadge.svelte';
   import WatchBadge from '$lib/components/library/WatchBadge.svelte';
@@ -586,6 +587,13 @@
   // The save behind this row, for the Shelf actions (a feed article or document
   // row is saved under its guid / record uri or its url).
   let shelfSave = $derived(saveForRow(displayItem));
+  // How far in, once it's started and until it's read through: the rule behind
+  // Continue reading, so a row and that lane agree.
+  let progress = $derived.by((): number | null => {
+    const keys = shelfSave ? [...savedItemLabelKeys(shelfSave), itemKey] : [itemKey];
+    const fraction = progressFraction(itemLabelsStore.getReadActivity(keys)?.progress);
+    return isInProgress(fraction) ? fraction : null;
+  });
   let onShelf = $derived(shelfSave ? shelfStore.isOnShelf(shelfSave) : false);
   let newConnections = $derived(shelfSave ? savedConnectionsStore.unseen(shelfSave.rkey) : 0);
   let watchUpdates = $derived(shelfSave ? savedWatchesStore.unseen(shelfSave.rkey) : 0);
@@ -783,7 +791,16 @@
             {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
             {#if source}<span class="meta-source">{source}</span>{/if}
             {#if author && author !== source}<span class="meta-author">{author}</span>{/if}
-            {#if readTimeMinutes}
+            {#if progress !== null}
+              <span class="meta-progress">
+                <span class="spine" aria-hidden="true">
+                  <span class="spine-fill" style="width: {Math.round(progress * 100)}%"></span>
+                </span>
+                {readTimeMinutes
+                  ? formatTimeLeft(readTimeMinutes, progress)
+                  : `${Math.round(progress * 100)}% read`}
+              </span>
+            {:else if readTimeMinutes}
               <span class="meta-read-time">
                 <Icon name="clock" size={12} />
                 {formatReadTime(readTimeMinutes)}
@@ -1018,6 +1035,27 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
+  }
+
+  /* Partway through: Home's spine, small enough to sit in the line. */
+  .meta-progress {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .spine {
+    width: 2rem;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--color-border);
+    overflow: hidden;
+  }
+
+  .spine-fill {
+    display: block;
+    height: 100%;
+    background: var(--color-primary);
   }
 
   .tag-chip {

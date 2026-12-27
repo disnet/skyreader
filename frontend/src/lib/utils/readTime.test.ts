@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatReadTime } from './readTime';
+import { formatReadTime, formatTimeLeft } from './readTime';
 
 describe('formatReadTime', () => {
   it('keeps short reads in minutes', () => {
@@ -28,5 +28,12 @@ describe('formatReadTime', () => {
   it('shows only hours for very long reads', () => {
     expect(formatReadTime(600)).toBe('10 hr');
     expect(formatReadTime(843)).toBe('14 hr');
+  });
+});
+
+describe('formatTimeLeft', () => {
+  it('is what is left of the whole', () => {
+    expect(formatTimeLeft(20, 0.25)).toBe('15 min left');
+    expect(formatTimeLeft(1, 0.9)).toBe('1 min left');
   });
 });

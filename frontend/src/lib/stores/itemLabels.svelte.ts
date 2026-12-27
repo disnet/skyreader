@@ -2185,9 +2185,15 @@ function createItemLabelsStore() {
         if (at > lastActivityAt) lastActivityAt = at;
         const paragraphIndex = rp.props.paragraphIndex as number;
         const totalParagraphs = rp.props.totalParagraphs as number;
-        if (typeof paragraphIndex === 'number' && typeof totalParagraphs === 'number') {
+        // The newest across the aliases, whatever order they came in: it's the one
+        // the reader opens at (utils/readProgressKeys.ts).
+        if (
+          at >= progressAt &&
+          typeof paragraphIndex === 'number' &&
+          typeof totalParagraphs === 'number'
+        ) {
           progress = { paragraphIndex, totalParagraphs };
-          progressAt = Math.max(progressAt, at);
+          progressAt = at;
         }
       }
 

@@ -123,6 +123,10 @@ Cache API cache (`services/cardImages.ts`: CORS where the host allows it, opaque
 24, refetched once a session), kept to exactly the snapshot's set), which the service worker answers image requests from; anything not in
 it goes to the network. `clearAllData` drops both.
 
+A lane's own order (`HomeLayout.sorts`, `utils/laneSort.ts`) is part of the device's layout, for
+Recently saved and collections: Recently saved sorts only the newest it holds, a collection is
+sorted whole before it's cut to a lane.
+
 ### Label sync (read state, tags, progress, highlights)
 
 Two forward deltas, both in `itemLabels.svelte.ts`: `GET /api/reading/positions` for `read`, and
@@ -380,7 +384,9 @@ switch; a Queue card on the Shelf says **On Shelf**, a Shelf item archived in th
 leaves out archived saves (the Shelf's lane keeps them). The two halves share a layout: a Queue row
 (`feed/SavedCard`) has the Shelf list row's anatomy (an icon beside the title; the kind for a book or
 PDF, then source and author), and the Queue's Inbox / Archive and sort share one menu on the
-switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The header keeps only
+switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The inbox, while
+it's in saved order and not searched, gets a heading where `utils/saveAge.ts` changes its answer
+(the iPhone app's `SaveAge` rule). The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
 **Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
