@@ -24,7 +24,14 @@ public struct SitePost: Codable, Hashable, Identifiable, Sendable {
 
   public var published: Date { Date(timeIntervalSince1970: publishedAt / 1000) }
 
-  public var webURL: URL? { url.flatMap(URL.ofLink) }
+  /// Feeds have all sorts in there, and only a web page can be opened or read.
+  public var webURL: URL? {
+    url.flatMap(URL.ofLink).flatMap {
+      ["http", "https"].contains($0.scheme?.lowercased()) && $0.host != nil ? $0 : nil
+    }
+  }
+
+  var webAddress: String? { webURL == nil ? nil : url }
 }
 
 /// Keeps posts off the page.

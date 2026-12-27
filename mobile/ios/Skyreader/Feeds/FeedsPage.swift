@@ -10,9 +10,9 @@ struct FeedsPage: View {
   @Environment(FeedsModel.self) private var feeds
   @Environment(\.scenePhase) private var scenePhase
   @State private var folder: String?
-  @State private var fetchedAt: Date?
   @State private var pinch: Pinch?
   @State private var places = CardPlaces()
+  @GestureState private var isPinching = false
 
   /// Two fingers on a card.
   private struct Pinch {
@@ -54,18 +54,15 @@ struct FeedsPage: View {
       guard isLookedAt else { return }
       await feeds.load()
       feeds.look()
-      if fetchedAt.map({ -$0.timeIntervalSinceNow > 120 }) ?? true { await fetch() }
+      if feeds.fetchedAt.map({ -$0.timeIntervalSinceNow > 120 }) ?? true {
+        await feeds.refresh()
+      }
       // A long read over the page is still the same visit.
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(300))
         if !Task.isCancelled { feeds.look() }
       }
     }
-  }
-
-  private func fetch() async {
-    await feeds.refresh()
-    if feeds.problem == nil { fetchedAt = .now }
   }
 
   private var list: some View {
@@ -99,7 +96,7 @@ struct FeedsPage: View {
     .environment(\.defaultMinListRowHeight, 10)
     .contentMargins(.top, 8, for: .scrollContent)
     .overlay { if groups.isEmpty { nothing } }
-    .refreshable { await fetch() }
+    .refreshable { await feeds.refresh() }
     .scrollDisabled(pinch != nil)
     .onGeometryChange(for: CGPoint.self) {
       $0.frame(in: .global).origin
@@ -107,12 +104,15 @@ struct FeedsPage: View {
       places.origin = $0
     }
     .simultaneousGesture(pinching)
+    // One cut short doesn't say that it ended. The rows under the fingers hear of them lifting too.
+    .onChange(of: isPinching) { if !isPinching { Task { pinch = nil } } }
     .sensoryFeedback(.impact(weight: .light), trigger: pinch?.from) { $0 != nil && $1 != nil }
   }
 
   /// More room for the card under the fingers, or less, a step at a time.
   private var pinching: some Gesture {
     MagnifyGesture(minimumScaleDelta: 0.06)
+      .updating($isPinching) { _, isPinching, _ in isPinching = true }
       .onChanged { value in
         if pinch == nil {
           pinch = places.site(at: value.startLocation).map { Pinch(site: $0) }
@@ -125,10 +125,6 @@ struct FeedsPage: View {
         self.pinch?.from = value.magnification
         let room = site.room.stepped(change > 1 ? 1 : -1)
         if room != site.room { withAnimation(.snappy) { feeds.give(site, room) } }
-      }
-      .onEnded { _ in
-        // The rows under the fingers hear of them lifting too.
-        Task { pinch = nil }
       }
   }
 
@@ -206,14 +202,18 @@ private struct CardRow: ViewModifier {
   let row: String
   let site: String
   let places: CardPlaces
+  /// Not said again when it comes back to the screen in the same place, as with another tab.
+  @State private var place: CGRect?
 
   func body(content: Content) -> some View {
     content
       .onGeometryChange(for: CGRect.self) {
         $0.frame(in: .global)
       } action: {
+        place = $0
         places.keep($0, of: row, in: site)
       }
+      .onAppear { if let place { places.keep(place, of: row, in: site) } }
       .onDisappear { places.forget(row) }
       .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
       .listRowSeparator(.hidden)
@@ -275,6 +275,7 @@ private struct PostRow: View {
     } preview: {
       Peek(post: post, site: site)
     }
+    .accessibilityValue(feeds.isNew(post) ? "New" : post.read ? "Opened" : "")
     .accessibilityIdentifier("post")
   }
 
@@ -289,6 +290,7 @@ private struct PostRow: View {
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
         }
         Text(post.title)
+          .accessibilityLabel(isLine ? "\(site.title), \(post.title)" : post.title)
           .font(isLarge ? .headline : .body)
           .fontWeight(feeds.isNew(post) ? .semibold : isLarge ? .medium : .regular)
           .foregroundStyle(post.read ? .secondary : .primary)
@@ -352,10 +354,10 @@ extension FeedsModel {
   /// Into the Queue or out of it, with a way to undo that.
   func toggleQueue(_ post: SitePost, from site: Site, _ prompts: LibraryPrompts) {
     if isInQueue(post) {
-      takeOut(post)
-      prompts.done = Done("Out of your Queue") { self.save(post, from: site) }
-    } else if save(post, from: site) {
-      prompts.done = Done("In your Queue") { self.takeOut(post) }
+      let undo = takeOut(post, from: site)
+      prompts.done = Done("Out of your Queue") { undo() }
+    } else if let undo = save(post, from: site) {
+      prompts.done = Done("In your Queue") { undo() }
     } else {
       library.refusal = "Your phone couldn’t store that. It may be out of space."
     }

@@ -9,9 +9,15 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryModel {
-  public private(set) var library = Library() { didSet { knownPages = nil } }
-  /// Each save by the page it's of, worked out when first asked for.
-  @ObservationIgnored private var knownPages: [String: String]?
+  public private(set) var library = Library() { didSet { knownPosts = nil } }
+  /// Which save is of which post, worked out when first asked for.
+  @ObservationIgnored private var knownPosts: SavedPosts?
+  /// Posts on their way to the Queue: from being saved until the library has them.
+  var postsBeingSaved: Set<String> = []
+  /// The rkeys this phone chose for the posts saved since the app started.
+  @ObservationIgnored var rkeysOfPosts: [String: String] = [:]
+  /// Those whose saving was undone when it may have been too late to stop it.
+  @ObservationIgnored var unwanted: Set<String> = []
   public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
@@ -69,6 +75,7 @@ public final class LibraryModel {
       (try store.load(), try store.textVersions(), try store.desk())
     }.value
     show()
+    postsBeingSaved = Set(sharedPages.compactMap { $0.post?.id })
     hasSynced = kept.isWhole
     isLoaded = true
   }
@@ -112,9 +119,12 @@ public final class LibraryModel {
   }
 
   /// Things done that the server hasn't been told.
-  public var unsentCount: Int { kept.queue.count { !$0.isSent } + sharedPages.count }
+  public var unsentCount: Int {
+    let feeds = (try? store.kept("feeds", as: [FeedChange].self)) ?? nil
+    return kept.queue.count { !$0.isSent } + sharedPages.count + (feeds?.count ?? 0)
+  }
 
-  private var sharedPages: [SharedPage] { shared.map { $0.outbox.pages(for: $0.did) } ?? [] }
+  var sharedPages: [SharedPage] { shared.map { $0.outbox.pages(for: $0.did) } ?? [] }
 
   /// Sends what's waiting, then takes what changed. One at a time: asked for while one is
   /// running, it goes round again.
@@ -162,6 +172,12 @@ public final class LibraryModel {
     try await takeChanges()
     // Last, since the server may have to read each page first.
     if try await saveShared() { try await takeChanges() }
+    let coming = Set(sharedPages.compactMap { $0.post?.id })
+    if postsBeingSaved != coming { postsBeingSaved = coming }
+    for rkey in unwanted where library.saves[rkey] != nil {
+      unwanted.remove(rkey)
+      discard(rkey)
+    }
     if let trouble { throw trouble }
   }
 
@@ -170,7 +186,17 @@ public final class LibraryModel {
     var hasSaved = false
     var refused: [String] = []
     var trouble: SkyreaderError?
-    for page in sharedPages where !page.isBeingSent {
+    for page in sharedPages where !page.isBeingSent && !unwanted.contains(page.rkey) {
+      if let post = page.post {
+        if let save = save(ofPost: post.id, at: page.url) {
+          // Another device was first.
+          shared?.outbox.remove(page)
+          if save.isArchived { perform(.archive(save: save.rkey, false)) }
+          continue
+        }
+        // The server would say it's there, and then remove it.
+        if isDeleting(post.id) { continue }
+      }
       do {
         let (result, rkey) = try await client.deliver(page)
         if case .refused(let reason) = result {
@@ -303,16 +329,35 @@ public final class LibraryModel {
     try store.dropPictures(notIn: Set(toRead.map(\.rkey)))
   }
 
-  /// Those with no address by their title.
-  var pages: [String: String] {
-    let saves = library.saves.values
-    if let knownPages { return knownPages }
-    let pages = Dictionary(saves.map { (pageKey($0.url) ?? "\n" + ($0.title ?? ""), $0.rkey) }) {
-      // One still to read, of two of the same page.
-      library.saves[$0]?.isArchived == true ? $1 : $0
+  /// Whether the save of a post is still to be deleted at the server.
+  private func isDeleting(_ post: String) -> Bool {
+    kept.queue.contains {
+      guard !$0.isSent, case .delete(let rkey) = $0.action.change else { return false }
+      return kept.library.saves[rkey]?.itemGuid == post
     }
-    knownPages = pages
-    return pages
+  }
+
+  struct SavedPosts {
+    /// By the post's id.
+    var ids: [String: String] = [:]
+    /// By the page, for those saved as a link.
+    var pages: [String: String] = [:]
+  }
+
+  var savedPosts: SavedPosts {
+    if let knownPosts { return knownPosts }
+    var posts = SavedPosts()
+    // One still to read last, of two of the same.
+    let saves = library.saves.values
+    for save in saves.filter(\.isArchived) + saves.filter({ !$0.isArchived }) {
+      if let id = save.itemGuid {
+        posts.ids[id] = save.rkey
+      } else if let key = pageKey(save.url) {
+        posts.pages[key] = save.rkey
+      }
+    }
+    knownPosts = posts
+    return posts
   }
 
   private func show() {

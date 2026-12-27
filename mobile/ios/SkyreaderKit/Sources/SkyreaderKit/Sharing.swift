@@ -66,7 +66,7 @@ public struct SharedPage: Codable, Equatable, Sendable {
   /// A newsletter's may have no address.
   init(_ post: SitePost, from site: Site, did: String) {
     self.did = did
-    url = post.url ?? ""
+    url = post.webAddress ?? ""
     article = Article(
       title: post.title, author: post.author,
       description: post.excerpt.isEmpty ? nil : post.excerpt,
@@ -160,7 +160,7 @@ extension SkyreaderClient {
       do {
         // Left without a mere summary, it's looked for again when it's opened.
         let (html, isWhole) = try await fullText(of: post, at: page.url)
-        if isWhole { article.content = html }
+        if isWhole { (article.content, article.wordCount) = (html, wordCount(of: html)) }
       } catch SkyreaderError.http(status: 404, _) {
         // Gone since, or its site isn't followed any more. The link is saved all the same.
       }
@@ -217,15 +217,27 @@ extension SkyreaderClient {
   }
 
   /// A post's own text, or its page's when the feed only has a summary and the page has more.
+  /// When the page can't be asked just now, that's the summary if it will do, and an error if not.
   func fullText(
-    of post: SharedPage.Post, at url: String?
+    of post: SharedPage.Post, at url: String?, orSummary summaryWillDo: Bool = false
   ) async throws -> (html: String, isWhole: Bool) {
     let (html, isWhole) = try await text(ofPost: post.id, in: post.site)
     if isWhole { return (html, true) }
-    guard let url, !url.isEmpty, let page = try? await read(url), page.isReadable,
-      let content = page.content, content.count > html.count
+    guard let url, !url.isEmpty else { return (html, false) }
+    let page: SharedPage.Article?
+    do {
+      page = try await read(url)
+    } catch  where summaryWillDo && !html.trimmed.isEmpty {
+      page = nil
+    }
+    guard let page, page.isReadable, let content = page.content, content.count > html.count
     else { return (html, false) }
     return (content, true)
+  }
+
+  private func wordCount(of html: String) -> Int {
+    html.replacing(/<[^>]*>/, with: " ").replacing("&nbsp;", with: " ")
+      .split(whereSeparator: \.isWhitespace).count
   }
 
   /// The page as Skyreader reads it. Nil if it can't: the link is saved all the same.

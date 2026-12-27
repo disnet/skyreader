@@ -60,7 +60,8 @@ struct PostPicture: View {
       } otherwise: {
         Color(.tertiarySystemFill)
       } onNothing: {
-        isMissing = true
+        // With no connection it may still come.
+        isMissing = model.isMissing(pictureAt: url)
       }
       .aspectRatio(16 / 9, contentMode: .fit)
       .clipShape(.rect(cornerRadius: 14))

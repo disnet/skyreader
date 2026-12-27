@@ -30,8 +30,8 @@ public final class FeedsModel {
   @ObservationIgnored private var isSendWanted = false
   @ObservationIgnored private var isFetchWanted = false
   @ObservationIgnored private var texts: [String: String] = [:]
-  /// Posts on their way to the Queue.
-  private var saving: Set<String> = []
+  /// When the sites last came.
+  @ObservationIgnored public private(set) var fetchedAt: Date?
 
   private var client: SkyreaderClient { library.client }
   private var store: LibraryStore { library.store }
@@ -55,7 +55,6 @@ public final class FeedsModel {
     queue = (kept.1 ?? nil) ?? []
     visit = (kept.2 ?? nil) ?? FeedsVisit()
     visitBefore = visit
-    saving = library.postsBeingSaved
     show()
     isLoaded = true
   }
@@ -80,6 +79,9 @@ public final class FeedsModel {
     await run()
   }
 
+  /// Before the reader signs out.
+  public func send() async { await run() }
+
   /// One at a time: asked for while one is running, it goes round again.
   private func run() async {
     guard isLoaded else { return }
@@ -90,7 +92,11 @@ public final class FeedsModel {
         let isFetch = isFetchWanted
         (isSendWanted, isFetchWanted) = (false, false)
         do {
-          try await sendWaiting()
+          do {
+            try await sendWaiting()
+          } catch let error as SkyreaderError where error != .signedOut {
+            // It's tried again the next time, and mustn't keep what's new from the reader.
+          }
           if isFetch { try await fetch() }
         } catch SkyreaderError.signedOut {
           library.onSignedOut?()
@@ -107,20 +113,33 @@ public final class FeedsModel {
   }
 
   private func sendWaiting() async throws {
+    var trouble: (any Error)?
+    var hasSent = false
     while let change = queue.first {
       do {
         try await client.send(change)
+        change.apply(to: &fetched)
       } catch SkyreaderError.http(let status, _) where (400..<500).contains(status) && status != 429
       {
         // It won't have it: a site followed no more, say. The next fetch shows how it is.
-        queue.removeFirst()
-        try? store.keep(queue, as: "feeds")
-        continue
+      } catch {
+        trouble = error
       }
-      change.apply(to: &fetched)
+      if trouble != nil { break }
       queue.removeFirst()
+      hasSent = true
+    }
+    if hasSent {
+      // The sites first, or what was sent would be in neither for a moment.
+      await keepSites()
       try? store.keep(queue, as: "feeds")
     }
+    if let trouble { throw trouble }
+  }
+
+  private func keepSites() async {
+    let (store, sites) = (store, fetched)
+    await Task.detached { try? store.keep(sites, as: "sites") }.value
   }
 
   private func fetch() async throws {
@@ -130,8 +149,8 @@ public final class FeedsModel {
     hasSites = true
     problem = nil
     show()
-    let (store, sites) = (store, fetched)
-    await Task.detached { try? store.keep(sites, as: "sites") }.value
+    fetchedAt = .now
+    await keepSites()
     // Another device may have been here since this one was.
     let server = try await client.feedsVisit()
     if let seen = server.lastSeen, seen > visitBefore.lastSeen ?? 0,
@@ -175,29 +194,31 @@ public final class FeedsModel {
   public func give(_ site: Site, _ room: Room) { perform(.room(site: site.rkey, room)) }
 
   public func isInQueue(_ post: SitePost) -> Bool {
-    library.save(of: post).map { !$0.isArchived } ?? saving.contains(post.id)
+    library.save(of: post).map { !$0.isArchived } ?? library.postsBeingSaved.contains(post.id)
   }
 
-  /// To the Queue. False if the phone couldn't keep it until there's a connection.
-  @discardableResult
-  public func save(_ post: SitePost, from site: Site) -> Bool {
+  /// To the Queue. Answers with how to undo that, or nil if the phone couldn't keep it until
+  /// there's a connection.
+  public func save(_ post: SitePost, from site: Site) -> (@MainActor () -> Void)? {
+    let library = library
     if let save = library.save(of: post) {
-      if save.isArchived { library.perform(.archive(save: save.rkey, false)) }
-      return true
+      guard save.isArchived else { return {} }
+      library.perform(.archive(save: save.rkey, false))
+      return { library.perform(.archive(save: save.rkey, true)) }
     }
-    guard library.save(post, from: site) else { return false }
-    saving.insert(post.id)
-    return true
+    guard library.save(post, from: site) else { return nil }
+    return { library.unsave(post) }
   }
 
-  /// Out of the Queue: into the Archive if the reader did anything with it, and otherwise as if
-  /// it had never been saved.
-  public func takeOut(_ post: SitePost) {
-    saving.remove(post.id)
-    guard let save = library.save(of: post) else { return library.forget(post) }
-    let isUntouched =
-      save.highlights.isEmpty && save.tags.isEmpty && save.collections.isEmpty && !save.shelved
-    library.perform(isUntouched ? .delete(save: save.rkey) : .archive(save: save.rkey, true))
+  /// Out of the Queue, into the Archive. Answers with how to undo that.
+  public func takeOut(_ post: SitePost, from site: Site) -> @MainActor () -> Void {
+    let library = library
+    guard let save = library.save(of: post) else {
+      library.unsave(post)
+      return { _ = library.save(post, from: site) }
+    }
+    library.perform(.archive(save: save.rkey, true))
+    return { library.perform(.archive(save: save.rkey, false)) }
   }
 
   /// All there is to read of it. When the feed only has a summary, its page is asked too.
@@ -208,7 +229,8 @@ public final class FeedsModel {
     }
     do {
       let (html, isWhole) = try await client.fullText(
-        of: .init(site: site.rkey, id: post.id, kind: site.kind), at: post.url)
+        of: .init(site: site.rkey, id: post.id, kind: site.kind), at: post.webAddress,
+        orSummary: true)
       guard !html.trimmed.isEmpty else { return .none }
       if isWhole { texts[post.id] = html }
       return .html(html)
@@ -224,33 +246,55 @@ public final class FeedsModel {
 }
 
 extension LibraryModel {
-  /// The save of a post. One with no address, as a newsletter is, goes by its title.
-  public func save(of post: SitePost) -> Save? {
-    let key = post.url.flatMap(pageKey) ?? "\n" + post.title
-    return pages[key].flatMap { library.saves[$0] }
-  }
+  /// The save of a post.
+  public func save(of post: SitePost) -> Save? { save(ofPost: post.id, at: post.webAddress ?? "") }
 
-  /// Those of posts that haven't been sent yet.
-  var postsBeingSaved: Set<String> {
-    guard let shared else { return [] }
-    return Set(shared.outbox.pages(for: shared.did).compactMap { $0.post?.id })
+  /// By its id, or by its address if that was saved as a link. Never by its title, which every
+  /// issue of a newsletter can share.
+  func save(ofPost id: String, at url: String) -> Save? {
+    let saved = savedPosts
+    if let rkey = saved.ids[id] { return library.saves[rkey] }
+    guard let save = pageKey(url).flatMap({ saved.pages[$0] }).flatMap({ library.saves[$0] })
+    else { return nil }
+    // Each entry of a changelog can be a place on one page.
+    return url.contains("#") && save.url != url ? nil : save
   }
 
   /// Saves a post, now or when there's a connection.
   func save(_ post: SitePost, from site: Site) -> Bool {
     guard let shared else { return false }
-    let page = SharedPage(post, from: site, did: shared.did)
+    var page = SharedPage(post, from: site, did: shared.did)
+    // Saved, undone and saved again, it's still the one.
+    if let rkey = rkeysOfPosts[post.id], unwanted.contains(rkey) { page.rkey = rkey }
     do { try shared.outbox.add(page) } catch { return false }
+    unwanted.remove(page.rkey)
+    rkeysOfPosts[post.id] = page.rkey
+    postsBeingSaved.insert(post.id)
     Task { await sync() }
     return true
   }
 
-  /// One that was to be saved.
-  func forget(_ post: SitePost) {
-    guard let shared else { return }
-    for page in shared.outbox.pages(for: shared.did) where page.post?.id == post.id {
-      shared.outbox.remove(page)
+  /// As if it had never been saved. It may be on its way by now, and then goes when it's here.
+  func unsave(_ post: SitePost) {
+    postsBeingSaved.remove(post.id)
+    var rkeys = Set([rkeysOfPosts[post.id]].compactMap { $0 })
+    for page in sharedPages where page.post?.id == post.id {
+      shared?.outbox.remove(page)
+      rkeys.insert(page.rkey)
     }
+    for rkey in rkeys {
+      if library.saves[rkey] == nil { unwanted.insert(rkey) } else { discard(rkey) }
+    }
+  }
+
+  /// A save made by mistake: deleted, unless something was done with it since.
+  func discard(_ rkey: String) {
+    guard let save = library.saves[rkey] else { return }
+    let isUntouched =
+      save.highlights.isEmpty && save.tags.isEmpty && save.collections.isEmpty && !save.shelved
+      && save.progress == nil && save.pdfPlace == nil && save.readings.isEmpty
+      && save.resurfaceAt == nil
+    perform(isUntouched ? .delete(save: rkey) : .archive(save: rkey, true))
   }
 
   /// A site's own icon, or else as `icon(of:)`.
@@ -268,5 +312,10 @@ extension LibraryModel {
       let picture = try await self.fetchLive(url, isAhead: false)
       return await Task.detached { picture?.small(1200) }.value
     }
+  }
+
+  /// It can't be had, whatever the connection.
+  public func isMissing(pictureAt url: URL) -> Bool {
+    missingArt.contains("picture:" + url.absoluteString)
   }
 }

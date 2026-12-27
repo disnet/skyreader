@@ -29,6 +29,9 @@ struct PostScreen: View {
   /// How far the page is to the side, on its way to another.
   @State private var along = 0.0
   @State private var isMovingAlong = false
+  /// Swiped to, with something in it the reader asked to be warned of.
+  @State private var isCovered = false
+  @GestureState private var isSwiping = false
   @State private var afterMenu: (() -> Void)?
   @Environment(LibraryPrompts.self) private var prompts
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -58,7 +61,7 @@ struct PostScreen: View {
   private var alwaysShowsControls: Bool { isVoiceOverOn || isSwitchControlOn }
   private var hasNoText: Bool { [.none, .unreachable].contains(reader.text) }
   private var isLifted: Bool {
-    (reader.showsActions || alwaysShowsControls || hasNoText || isMovingAlong)
+    (reader.showsActions || alwaysShowsControls || hasNoText || isMovingAlong || isCovered)
       && !reader.isSelecting
   }
 
@@ -121,7 +124,16 @@ struct PostScreen: View {
       attachmentAnchor: .rect(.rect(onScreen(reader.tappedLink?.box ?? .zero)))
     ) { linkMenu($0) }
     .overlay {
-      if hasNoText {
+      if isCovered, let warning = post.warning {
+        ContentUnavailableView {
+          Label(post.title, systemImage: "eye.slash")
+        } description: {
+          Text(warning)
+        } actions: {
+          Button("Show post") { isCovered = false }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.page))
+      } else if hasNoText {
         noText.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.page))
       } else if isSlow, !reader.isDrawn {
         ProgressView()
@@ -232,6 +244,10 @@ struct PostScreen: View {
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .contentShape(.rect)
     .highPriorityGesture(swipe)
+    // One cut short doesn't say that it ended.
+    .onChange(of: isSwiping) {
+      if !isSwiping, !isMovingAlong, along != 0 { withAnimation(.snappy) { along = 0 } }
+    }
   }
 
   /// At the end of the text, on to the site's next.
@@ -262,6 +278,7 @@ struct PostScreen: View {
 
   private var swipe: some Gesture {
     DragGesture(minimumDistance: 10, coordinateSpace: .global)
+      .updating($isSwiping) { _, isSwiping, _ in isSwiping = true }
       .onChanged {
         guard !isMovingAlong else { return }
         let way = $0.translation.width
@@ -310,6 +327,7 @@ struct PostScreen: View {
     let reader = ReaderController(next)
     reader.takeOver(showsControls: true)
     self.reader = reader
+    isCovered = next.post.warning != nil
     home.current = next.post.id
     feeds.open(next.post, in: next.site)
     AccessibilityNotification.Announcement(next.post.title).post()
