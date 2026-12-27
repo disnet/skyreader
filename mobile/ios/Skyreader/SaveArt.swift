@@ -35,7 +35,10 @@ struct FollowedIcon: View {
   @Environment(LibraryModel.self) private var model
 
   var body: some View {
-    Thumbnail(key: "site \(site.icon ?? site.siteUrl ?? site.rkey)", pixels: 96) {
+    Thumbnail(
+      key: "site \(site.icon ?? site.siteUrl ?? site.rkey)",
+      make: { Thumbnails.small($0, pixels: 96) }
+    ) {
       await model.icon(of: site)
     } otherwise: {
       Text(String(site.title.first { $0.isLetter || $0.isNumber } ?? "·").uppercased())
@@ -56,7 +59,7 @@ struct PostPicture: View {
 
   var body: some View {
     if !isMissing {
-      Thumbnail(key: "post \(url.absoluteString)", pixels: 1200) {
+      Thumbnail(key: "post \(url.absoluteString)", make: { Thumbnails.small($0, pixels: 1200) }) {
         await model.picture(at: url)
       } otherwise: {
         Color(.tertiarySystemFill)
