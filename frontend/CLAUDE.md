@@ -116,8 +116,11 @@ Behind a switch in Settings › Reading (`preferences.newDesign`, device-local),
 but production (`utils/newDesign.ts`). Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
 is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
 across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), shown on Feeds and
-channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs. `placeFor(url)` says which place a page belongs to. Every desktop change has to work
-with the switch on and off until the old shell goes. See
+channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs. `placeFor(url)` says which place a page belongs to. Home has no card: it lies on the
+ground (`.on-ground` on the shell, `.lies-on-ground` in `app.css` re-pointing the surface tokens),
+under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its saved
+place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Every desktop
+change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
 
 ### Home's first paint

@@ -32,6 +32,7 @@
     writeHomeSnapshot,
     type HomeSnapshot,
     type SnapshotAction,
+    type SnapshotCard,
     type SnapshotSection,
   } from '$lib/utils/homeSnapshot';
   import { keepCardImages } from '$lib/services/cardImages';
@@ -45,6 +46,7 @@
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import NotificationList from '$lib/components/NotificationList.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
+  import HomeDesk, { type DeskPiece } from '$lib/components/feed/HomeDesk.svelte';
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import BackAgain from '$lib/components/library/BackAgain.svelte';
@@ -83,6 +85,11 @@
   import { goto } from '$app/navigation';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { deskProgress, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { DESK_LIMIT } from '$lib/utils/desk';
+  import { openKeyInReader } from '$lib/utils/openInReader';
+  import { resolveReaderItem } from '$lib/utils/readerLink';
   import { savedCoverUrl } from '$lib/services/api';
   import { roomsStore } from '$lib/stores/rooms.svelte';
   import { followLinksStore } from '$lib/stores/followLinks.svelte';
@@ -951,6 +958,90 @@
     if (vm.displayItem) reader.openReader(vm.displayItem);
   }
 
+  // --- The Desk at the top (the new desktop design) ---
+  // What's on the Desk; with nothing on it, the pieces left half read lie there.
+  // Those then leave Continue reading, which keeps the rest.
+  let deskEntries = $derived(
+    newDesign.active
+      ? deskStore.entries.filter((entry) => entry.stays || !isFinishedOrArchived(entry))
+      : []
+  );
+  let halfRead = $derived.by((): SnapshotCard[] => {
+    if (!newDesign.active || deskEntries.length > 0) return [];
+    if (hiddenSections.has(HOME_SECTION.continue)) return [];
+    const items = showSnapshot
+      ? (snapshotSections.find((s) => s.id === HOME_SECTION.continue)?.lane?.items ?? [])
+      : continueItems;
+    return items.slice(0, DESK_LIMIT);
+  });
+
+  /** A lane without what already lies on the Desk above it. */
+  function offDesk<T extends { items: SnapshotCard[] }>(id: string, lane: T): T {
+    if (id !== HOME_SECTION.continue || !newDesign.active) return lane;
+    const lying = new Set([
+      ...deskEntries.flatMap((entry) => [entry.key, ...entry.progressKeys]),
+      ...halfRead.map((vm) => vm.key),
+    ]);
+    return { ...lane, items: lane.items.filter((vm) => !lying.has(vm.key)) };
+  }
+
+  function itemByKey(key: string): FeedDisplayItem | null {
+    return (
+      resolveReaderItem(key, {
+        saves: savesStore.articles,
+        getArticle: (guid) => articlesStore.getByGuid(guid),
+        documents: socialStore.documents,
+      }) ??
+      deskStore.itemFor(key) ??
+      null
+    );
+  }
+
+  let deskPieces = $derived.by((): DeskPiece[] => {
+    // The pages are drawn once the rest of Home is.
+    const settled = cacheHydrated && !showSnapshot && !isLoading;
+    const pieces = deskEntries.map((entry): DeskPiece => {
+      const save = entry.progressKeys.map((k) => savesStore.find(k)).find(Boolean);
+      const progress = deskProgress(entry);
+      const vm = save && toVM(save, itemLabelsStore.getReadActivity(entry.progressKeys));
+      return {
+        key: entry.key,
+        title: entry.title,
+        source: entry.source,
+        image: vm?.image ?? null,
+        meta: vm?.metaLabel ?? (progress === null ? null : `${Math.round(progress * 100)}% read`),
+        place: itemLabelsStore.getLatestReadProgress(entry.progressKeys)?.paragraphIndex ?? 0,
+        progress,
+        item: settled ? itemByKey(entry.key) : null,
+        onDesk: true,
+      };
+    });
+    return pieces.concat(
+      halfRead.map((vm) => {
+        const item = settled ? itemByKey(vm.key) : null;
+        const keys = item?.type === 'saved' ? [vm.key, ...keysFor(item.item)] : [vm.key];
+        return {
+          key: vm.key,
+          title: vm.title,
+          source: vm.domain ?? '',
+          image: vm.image,
+          meta: vm.metaLabel,
+          place: itemLabelsStore.getLatestReadProgress(keys)?.paragraphIndex ?? 0,
+          progress: vm.progress,
+          item,
+          onDesk: false,
+        };
+      })
+    );
+  });
+
+  function openDeskPiece(piece: DeskPiece) {
+    const item = itemByKey(piece.key);
+    if (item) reader.openReader(item);
+    // Not on this device, or not read from it yet: the reader finds it by its key.
+    else openKeyInReader(piece.key);
+  }
+
   // Warm the saved item's body on hover so the click→reader open is instant
   // (every Home tile is a saved item; the body lives in IndexedDB, see savesStore).
   function handlePrefetch(vm: LaneCardVM) {
@@ -1263,11 +1354,12 @@
       onOpen={(rkey) => goto(`/daily?id=${rkey}`)}
     />
   {:else if id === HOME_SECTION.continue}
-    {#if continueItems.length > 0}
+    {@const items = offDesk(id, { items: continueItems }).items}
+    {#if items.length > 0}
       <HomeLane
         title="Continue reading"
         icon="clock"
-        items={continueItems}
+        {items}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
       />
@@ -1412,8 +1504,8 @@
   {/if}
 {/snippet}
 
-<div class="home-page">
-  <header class="home-header" use:shellToolbar>
+<div class="home-page" class:lies-on-ground={newDesign.active}>
+  <header class="home-header" class:switcher-only={newDesign.active} use:shellToolbar>
     <div class="header-inner">
       <NavigationDropdown currentTitle="Home" />
       {@render customizeButton()}
@@ -1452,22 +1544,32 @@
       {/if}
     </div>
 
+    {#if deskPieces.length > 0}
+      <HomeDesk
+        pieces={deskPieces}
+        onOpen={openDeskPiece}
+        onRemove={(piece) => deskStore.remove(piece.key)}
+      />
+    {/if}
+
     {#if showSnapshot}
       <!-- Last visit's lanes, until the live ones are in (see the cold-start
            snapshot above). Sections that draw themselves render live. -->
       {#each snapshotSections as section (section.id)}
         {#if section.lane}
-          {@const lane = section.lane}
-          <HomeLane
-            title={lane.title}
-            icon={lane.icon}
-            items={lane.items}
-            sort={cacheHydrated ? sortFor(section.id) : undefined}
-            action={lane.action?.kind === 'shuffle'
-              ? { kind: 'button', label: 'Shuffle', icon: 'refresh-cw', onClick: shuffleSnapshot }
-              : lane.action}
-            onOpen={(vm) => openSnapshotItem(section.id, vm)}
-          />
+          {@const lane = offDesk(section.id, section.lane)}
+          {#if lane.items.length > 0}
+            <HomeLane
+              title={lane.title}
+              icon={lane.icon}
+              items={lane.items}
+              sort={cacheHydrated ? sortFor(section.id) : undefined}
+              action={lane.action?.kind === 'shuffle'
+                ? { kind: 'button', label: 'Shuffle', icon: 'refresh-cw', onClick: shuffleSnapshot }
+                : lane.action}
+              onOpen={(vm) => openSnapshotItem(section.id, vm)}
+            />
+          {/if}
         {:else}
           {@render homeSection(section.id)}
         {/if}
@@ -1668,6 +1770,36 @@
      separation a divider used to. */
   .home-header {
     background: transparent;
+  }
+
+  /* The new design's bar already says where this is, and Customize is beside the
+     greeting: only the switcher (g) still opens from here. */
+  .switcher-only {
+    height: 0;
+  }
+
+  .switcher-only :global(.trigger),
+  .switcher-only .customize-button {
+    visibility: hidden;
+  }
+
+  .lies-on-ground .masthead {
+    margin-bottom: 0.25rem;
+    border-bottom: 0;
+  }
+
+  .lies-on-ground .masthead-customize {
+    display: block;
+    order: 1;
+  }
+
+  .lies-on-ground .masthead-add {
+    margin-left: auto;
+  }
+
+  /* The bar's Add is right above. */
+  .lies-on-ground .masthead-add-more {
+    display: none;
   }
 
   @media (--shell-mobile) {

@@ -396,6 +396,9 @@
   // editor) that open from any page, and it keeps its scroll position.
   let noRail = $derived(newDesign.active && placeFor($page.url) !== 'feeds');
 
+  // Home lies on the ground itself, without the card.
+  let onGround = $derived(newDesign.active && placeFor($page.url) === 'home');
+
   // Before the theme-color effect below, which reads the ground this sets.
   $effect(() => {
     document.documentElement.classList.toggle('new-design', newDesign.active);
@@ -616,7 +619,12 @@
 
   <SyncLimitBanner />
 
-  <div class="shell-frame" class:places={newDesign.active} class:no-rail={noRail}>
+  <div
+    class="shell-frame"
+    class:places={newDesign.active}
+    class:no-rail={noRail}
+    class:on-ground={onGround}
+  >
     {#if newDesign.active}
       <div class="shell-places"><PlacesBar /></div>
     {/if}
@@ -909,6 +917,15 @@
 
     .no-rail .shell-card {
       grid-area: 3 / 1;
+    }
+
+    .on-ground .shell-toolbar {
+      min-height: 0;
+    }
+
+    .on-ground .shell-card {
+      border-color: transparent;
+      background: none;
     }
   }
 

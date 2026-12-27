@@ -129,6 +129,12 @@
     }
   }
 
+  :global(html.new-design .lies-on-ground) .lane-card {
+    border-color: transparent;
+    background-color: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
   .lane-card:focus-visible {
     outline: none;
     border-color: var(--color-primary);

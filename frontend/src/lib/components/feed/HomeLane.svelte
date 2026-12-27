@@ -301,6 +301,7 @@
     gap: 0.75rem;
     overflow-x: auto;
     scroll-snap-type: x proximity;
+    scroll-padding-inline: 0.25rem;
     padding: 0.25rem 0.25rem 0.5rem;
     /* Hide the scrollbar — the chevrons + fades carry the affordance. */
     scrollbar-width: none;
