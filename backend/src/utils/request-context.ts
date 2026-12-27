@@ -73,6 +73,7 @@ export function classifyRoute(pathname: string): string {
     '/api/linkblog/share/',
     '/api/linkblog/resolve/',
     '/api/subscriptions/',
+    '/api/sites/',
     '/api/saved/by-guid/',
     '/api/saved/',
     '/api/integrations/margin/notes/',

@@ -69,6 +69,11 @@ export function htmlToText(html: string, maxChars = Infinity): string {
   return truncateText(text, maxChars);
 }
 
+/** Words in the text of `html`. */
+export function countWords(html: string): number {
+  return htmlToText(html).split(/\s+/).filter(Boolean).length;
+}
+
 /**
  * `text` with control characters (other than tab and newline) replaced by
  * spaces. The search index marks snippet matches with \u0002/\u0003, so no
