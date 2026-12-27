@@ -48,6 +48,29 @@ final class ClientTests: XCTestCase {
     await expect(.unreadable)
   }
 
+  func testDeletingTheAccount() async throws {
+    server.next = [(200, #"{"success":true}"#)]
+    try await client.deleteAccount()
+    let request = server.requests[0]
+    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.url?.path, "/api/account/delete")
+    XCTAssertEqual(
+      try JSONDecoder().decode([String: String].self, from: request.httpBody!),
+      ["confirm": "DELETE"])
+  }
+
+  func testAPlanThatEndedWithoutTheAccountIsSaidAtOnce() async {
+    server.next = [(503, #"{"error":"plan_ended"}"#), (500, "{}")]
+    do {
+      try await client.deleteAccount()
+      XCTFail("It worked")
+    } catch {
+      XCTAssertEqual(
+        error as? SkyreaderError, .http(status: 503, message: SkyreaderClient.planEnded))
+    }
+    XCTAssertEqual(server.requests.count, 1)
+  }
+
   private func expect(_ wanted: SkyreaderError, line: UInt = #line) async {
     do {
       _ = try await client.account()

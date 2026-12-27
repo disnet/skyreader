@@ -24,9 +24,11 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: 8) {
           Text("Skyreader").font(.largeTitle.bold())
           Text(
-            session.hasEnded
-              ? "You’ve been signed out. Your Library is still on this phone."
-              : "Your Library, with you wherever you read."
+            session.hasDeletedAccount
+              ? "Your Skyreader account is being deleted. It takes a few minutes."
+              : session.hasEnded
+                ? "You’ve been signed out. Your Library is still on this phone."
+                : "Your Library, with you wherever you read."
           )
           .foregroundStyle(.secondary)
         }
