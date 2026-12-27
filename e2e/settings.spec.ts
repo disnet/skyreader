@@ -21,6 +21,7 @@ test.describe('Settings', () => {
 
   test('deletes the account after a typed confirmation', async ({ authedPage }) => {
     await authedPage.goto('/settings/account');
+    await expect(authedPage.getByRole('heading', { name: 'Danger zone' })).toBeVisible();
     await authedPage.getByRole('button', { name: 'Delete account' }).click();
     const dialog = authedPage.getByRole('dialog', { name: 'Delete your account?' });
     const confirm = dialog.getByRole('button', { name: 'Delete account' });

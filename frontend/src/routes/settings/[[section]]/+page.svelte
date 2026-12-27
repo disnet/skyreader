@@ -1327,13 +1327,19 @@
             </div>
           </div>
 
-          <div class="panel">
-            <div class="row plan-footer">
-              <p class="row-desc">
-                Delete your Skyreader account and everything Skyreader keeps for you. Your
-                Atmosphere account stays.
-              </p>
-              <button class="btn btn-secondary" onclick={() => (deleteAccountOpen = true)}>
+          <div class="panel danger-panel">
+            <div class="panel-head">
+              <h3>Danger zone</h3>
+            </div>
+            <div class="row inline wrap">
+              <div class="row-text">
+                <span class="row-label">Delete account</span>
+                <span class="row-desc">
+                  Deletes your Skyreader account and everything Skyreader keeps for you. Your
+                  Atmosphere account stays. This action cannot be undone.
+                </span>
+              </div>
+              <button class="btn btn-danger" onclick={() => (deleteAccountOpen = true)}>
                 Delete account
               </button>
             </div>
