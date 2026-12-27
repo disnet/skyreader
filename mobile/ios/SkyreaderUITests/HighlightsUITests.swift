@@ -126,13 +126,16 @@ final class HighlightsUITests: XCTestCase {
     XCTAssertTrue(first.label.hasPrefix("In my walks"), first.label)
     sleep(1)
     snapshot("look-back")
-    app.buttons["Write a note"].firstMatch.tap()
+    // The first card's.
+    let write = app.buttons.matching(identifier: "look-back-note").firstMatch
+    write.tap()
     let note = app.descendants(matching: .any).matching(identifier: "folded-note").firstMatch
     XCTAssertTrue(note.waitForExistence(timeout: 5))
     note.typeText("A thought")
     snapshot("look-back-note")
-    app.buttons["Done"].firstMatch.tap()
-    let done = app.buttons["Done"].firstMatch
+    write.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    let done = app.buttons["look-back-done"]
     for _ in 0..<5 where !(done.exists && done.isHittable) {
       at(0.8, 0.5).press(forDuration: 0.01, thenDragTo: at(0.2, 0.5))
       sleep(1)

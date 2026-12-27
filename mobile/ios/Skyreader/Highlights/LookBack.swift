@@ -75,6 +75,7 @@ struct LookBack: View {
       VStack(spacing: 18) {
         Text("That’s all for now").font(.title2.bold()).multilineTextAlignment(.center)
         Button("Done") { dismiss() }.buttonStyle(.bordered).controlSize(.large)
+          .accessibilityIdentifier("look-back-done")
       }
       .padding(22)
     }
@@ -178,6 +179,7 @@ private struct LookBackCard: View {
       // Once the field is there.
       Task { writing = highlight.id.id }
     }
+    .accessibilityIdentifier("look-back-note")
   }
 
   private var pinButton: some View {
