@@ -338,6 +338,23 @@ describe('a deletion in progress', () => {
     expect(await count('users', 'did', DID)).toBe(1);
   });
 
+  it('leaves nothing a private-space pass noted while the job ran', async () => {
+    // Added once the saves go, by a pass still running, after that table was emptied.
+    await run(
+      `CREATE TRIGGER late_pass AFTER DELETE ON saved_articles BEGIN
+         INSERT OR REPLACE INTO spaces_mirror_state (user_did, rkey, cid, d1_cid, seen_at)
+         VALUES (OLD.user_did, 'late', 'c', 'c', 1); END`
+    );
+    try {
+      await addRow('saved_articles', 'user_did', DID);
+      await beginAccountDeletion(testEnv, DID);
+      await runQueued();
+      expect(await count('spaces_mirror_state', 'user_did', DID)).toBe(0);
+    } finally {
+      await run('DROP TRIGGER late_pass');
+    }
+  });
+
   it("isn't undone by a follow scan that was already queued", async () => {
     await beginAccountDeletion(testEnv, DID);
     await runQueued();

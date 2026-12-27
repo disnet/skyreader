@@ -154,7 +154,7 @@ applied an earlier version needs a reset). An imported save gets the metadata on
 isn't imported (and the record is left alone). Pulling an edit leaves the URL as
 it was. Other apps' writes reach D1 at the next pass (the firehose doesn't carry a
 space). A device loading its saves (`GET /api/saved`) starts one at most every
-half hour, once the first pass has finished (`maybePullSaves`), and that pass
+half hour, the first included (`maybePullSaves`), and that pass
 also sends out edits made here, which the live mirror doesn't write. A pulled
 edit or an imported save stamps `updated_at`, so devices that already hold the
 list see it through `GET /api/saved/updates`.
