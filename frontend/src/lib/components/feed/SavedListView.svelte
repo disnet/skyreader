@@ -9,6 +9,7 @@
   import {
     feedViewStore,
     archiveSaves,
+    getSavedDate,
     isSavedRowArchived,
     setSavedRowArchived,
     type FeedDisplayItem,
@@ -22,6 +23,7 @@
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import SelectionBar from '$lib/components/library/SelectionBar.svelte';
   import { librarySelection, saveForRow } from '$lib/stores/librarySelection.svelte';
+  import { saveAge } from '$lib/utils/saveAge';
   import type { SavedItem } from '$lib/types';
 
   interface Props {
@@ -39,6 +41,17 @@
 
   // Element refs for scroll management
   let articleElements = $state<HTMLElement[]>([]);
+
+  // The inbox is divided by when each was saved, while it's in that order. A
+  // search ranks its matches, so it isn't. The day can turn over with the app
+  // in the background, so that's checked on the way back in.
+  let now = $state(Date.now());
+  let ages = $derived.by((): string[] => {
+    const order = feedViewStore.currentSortOrder;
+    if (feedViewStore.savedView !== 'inbox' || savedSearchStore.active) return [];
+    if (order !== 'newest' && order !== 'oldest') return [];
+    return feedViewStore.savedItems.map((row) => saveAge(getSavedDate(row), now));
+  });
 
   function scrollToCenter(index?: number) {
     const targetIndex = index ?? feedViewStore.selectedIndex;
@@ -194,8 +207,13 @@
   />
 {/if}
 
+<svelte:document onvisibilitychange={() => (now = Date.now())} />
+
 <div class="bookmark-list" class:hidden-behind-reader={readerItem !== null} class:selecting>
   {#each feedViewStore.savedItems as displayItem, index (displayItem.key)}
+    {#if ages[index] && ages[index] !== ages[index - 1]}
+      <h2 class="age">{ages[index]}</h2>
+    {/if}
     <div bind:this={articleElements[index]}>
       <SavedCard
         {displayItem}
@@ -264,6 +282,19 @@
   .bookmark-list {
     display: flex;
     flex-direction: column;
+  }
+
+  .age {
+    margin: 1.25rem 0 0.25rem;
+    padding: 0 1rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-snug);
+  }
+
+  .age:first-child {
+    margin-top: 0.25rem;
   }
 
   /* Room under the last row so the selection bar never sits on it. */

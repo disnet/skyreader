@@ -8,6 +8,8 @@ import {
   orderHomeSections,
   pruneHomeLayout,
   setSectionVisible,
+  laneSort,
+  setLaneSort,
 } from './homeLayout';
 
 describe('orderHomeSections', () => {
@@ -167,5 +169,32 @@ describe('moreSectionsPreview', () => {
     expect(moreSectionsPreview(Array.from({ length: 25 }, (_, i) => `L${i}`))).toBe(
       'L0, L1, L2, and 22 more'
     );
+  });
+});
+
+describe('lane order', () => {
+  const sorts = ['own', 'newest'] as const;
+
+  it('is the first until the reader picks one, and ignores one the lane no longer has', () => {
+    const empty = coerceHomeLayout(null);
+    expect(laneSort(empty, 'collection:a', sorts)).toBe('own');
+    const chosen = setLaneSort(empty, 'collection:a', 'newest');
+    expect(laneSort(chosen, 'collection:a', sorts)).toBe('newest');
+    expect(laneSort(chosen, 'collection:b', sorts)).toBe('own');
+    expect(laneSort(setLaneSort(empty, 'recent', 'oldest'), 'recent', sorts)).toBe('own');
+  });
+
+  it('survives storage, dropping what it does not know', () => {
+    const stored = { order: [], hidden: [], shown: [], sorts: { recent: 'shortest', b: 'x', c: 1 } };
+    expect(coerceHomeLayout(stored).sorts).toEqual({ recent: 'shortest' });
+    expect(coerceHomeLayout({ ...stored, sorts: { c: 'toString' } }).sorts).toBeUndefined();
+  });
+
+  it('is forgotten with its collection', () => {
+    let layout = setLaneSort(coerceHomeLayout(null), 'collection:gone', 'newest');
+    layout = setLaneSort(layout, 'collection:kept', 'longest');
+    expect(pruneHomeLayout(layout, new Set(), new Set(['kept'])).sorts).toEqual({
+      'collection:kept': 'longest',
+    });
   });
 });

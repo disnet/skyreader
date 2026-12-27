@@ -475,6 +475,7 @@ function createPreferencesStore() {
       order: [...layout.order],
       hidden: [...layout.hidden],
       shown: [...layout.shown],
+      ...(layout.sorts ? { sorts: { ...layout.sorts } } : {}),
     };
     save();
     if (welcomeDismissed(state.homeLayout) !== wasDismissed) {

@@ -32,6 +32,7 @@
     | 'external-link'
     | 'arrow-down'
     | 'arrow-up'
+    | 'arrow-up-down'
     | 'plus'
     | 'sliders'
     | 'filter'
@@ -220,6 +221,11 @@
   {:else if name === 'arrow-up'}
     <path d="M12 19V5" />
     <path d="m5 12 7-7 7 7" />
+  {:else if name === 'arrow-up-down'}
+    <path d="m21 16-4 4-4-4" />
+    <path d="M17 20V4" />
+    <path d="m3 8 4-4 4 4" />
+    <path d="M7 4v16" />
   {:else if name === 'plus'}
     <path d="M12 5v14" />
     <path d="M5 12h14" />
