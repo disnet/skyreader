@@ -153,8 +153,10 @@ final class PagesController: NSObject {
   /// None until it's open.
   private(set) var count = 0
   private(set) var contents: [Entry] = []
-  /// A link in it, or its contents, has been followed.
-  private(set) var canGoBack = false
+  /// Where the reader was each time they followed a link in it, or its contents. PDFKit's own
+  /// history comes back to other pages.
+  private var earlierPlaces: [PrintedPlace] = []
+  var canGoBack: Bool { !earlierPlaces.isEmpty }
   /// Where a link in it leads.
   var webPage: WebPage?
   @ObservationIgnored private(set) lazy var view = makeView()
@@ -203,11 +205,13 @@ final class PagesController: NSObject {
   }
 
   func go(to entry: Entry) {
-    view.hasMoved = true
+    view.placeBefore = view.place
     view.go(to: entry.destination)
   }
 
-  func goBack() { view.goBack(nil) }
+  func goBack() {
+    if let place = earlierPlaces.popLast() { view.show(place) }
+  }
 
   /// Where the reader has come to, if it isn't known yet: only looking isn't reading.
   func takeNewPlace() -> PrintedPlace? {
@@ -247,8 +251,10 @@ final class PagesController: NSObject {
   }
 
   @objc private func jumped() {
-    guard view.hasOpened else { return }
-    canGoBack = view.canGoBack
+    guard view.hasOpened, let place = view.placeBefore else { return }
+    // One jump may be told of more than once.
+    view.placeBefore = nil
+    earlierPlaces.append(place)
     view.hasMoved = true
   }
 
@@ -293,6 +299,8 @@ final class PagesView: PDFView {
   private(set) var hasOpened = false
   /// By hand, since the place was last kept.
   var hasMoved = false
+  /// Where it was as the finger landed, which may be on a link.
+  var placeBefore: PrintedPlace?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -323,6 +331,11 @@ final class PagesView: PDFView {
     scroll?.panGestureRecognizer.addTarget(self, action: #selector(moved))
     scroll?.pinchGestureRecognizer?.addTarget(self, action: #selector(moved))
     if let opensAt { show(opensAt) }
+  }
+
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    if event?.type == .touches { placeBefore = place }
+    return super.hitTest(point, with: event)
   }
 
   @objc private func moved() { hasMoved = true }
