@@ -570,7 +570,7 @@ struct Backdrop {
 }
 
 /// Everything around a card.
-private struct Ring: Shape {
+struct Ring: Shape {
   let card: EdgeInsets
   let cornerRadius: Double
 

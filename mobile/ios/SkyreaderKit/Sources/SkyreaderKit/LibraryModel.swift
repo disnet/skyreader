@@ -9,7 +9,9 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryModel {
-  public private(set) var library = Library()
+  public private(set) var library = Library() { didSet { knownPages = nil } }
+  /// Each save by the page it's of, worked out when first asked for.
+  @ObservationIgnored private var knownPages: [String: String]?
   public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
@@ -299,6 +301,18 @@ public final class LibraryModel {
     }
     // Only here: a library that came in part would lose the rest's.
     try store.dropPictures(notIn: Set(toRead.map(\.rkey)))
+  }
+
+  /// Those with no address by their title.
+  var pages: [String: String] {
+    let saves = library.saves.values
+    if let knownPages { return knownPages }
+    let pages = Dictionary(saves.map { (pageKey($0.url) ?? "\n" + ($0.title ?? ""), $0.rkey) }) {
+      // One still to read, of two of the same page.
+      library.saves[$0]?.isArchived == true ? $1 : $0
+    }
+    knownPages = pages
+    return pages
   }
 
   private func show() {

@@ -29,6 +29,15 @@
       case ("/walk.png", _):
         answer = Self.picture(1200, 630, .systemGreen, .systemMint)
         type = "image/png"
+      case ("/api/sites", nil): answer = Data(Self.sites.utf8)
+      case ("/api/sites/3kfeedaaaaaa/text", _), ("/api/sites/3kfeedbbbbbb/text", _):
+        answer = try JSONEncoder().encode(
+          ["html": JSONValue.string(Self.pages(4)), "whole": .bool(true)])
+      case ("/api/settings", _):
+        let lastSeen = Self.hoursAgo(12)
+        answer = Data(#"{"feedsVisit": {"marker": null, "lastSeen": \#(lastSeen)}}"#.utf8)
+      case ("/api/labels", _), ("/api/sites/3kfeedaaaaaa", _), ("/api/sites/3kfeedbbbbbb", _):
+        answer = Data("{}".utf8)
       default: throw URLError(.notConnectedToInternet)
       }
       let response = HTTPURLResponse(
@@ -74,6 +83,39 @@
 
     private static let bark = """
       <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
+      """
+
+    private static func hoursAgo(_ hours: Double) -> Int {
+      Int((Date.now.timeIntervalSince1970 - hours * 3600) * 1000)
+    }
+
+    private static func post(
+      _ id: String, _ title: String, _ hours: Double, _ more: String = ""
+    ) -> String {
+      """
+      {"id": "\(id)", "url": "https://example.org/\(id)", "title": "\(title)", "author": null,
+       "excerpt": "The first few lines of it, for a site that has lots of room.", "image": null,
+       "publishedAt": \(hoursAgo(hours)), "words": 800, "read": false, "hidden": false,
+       "warning": null\(more)}
+      """
+    }
+
+    private static let sites = """
+      {"sites": [
+        {"rkey": "3kfeedaaaaaa", "kind": "feed", "title": "Field notes",
+         "siteUrl": "https://example.org", "icon": null, "folder": "Slow", "room": 2, "rules": [],
+         "posts": [\(post("owls", "What the owls were saying", 2)),
+                   \(post("moss", "A year of moss", 30)),
+                   \(post("frost", "Frost on the inside", 50)),
+                   \(post("mud", "In praise of mud", 90))]},
+        {"rkey": "3kfeedbbbbbb", "kind": "document", "title": "The long way",
+         "siteUrl": "https://example.net", "icon": null, "folder": null, "room": 1, "rules": [],
+         "posts": [\(post("bridge", "The bridge that moved", 60)),
+                   \(post("ferry", "Waiting for the ferry", 100))]},
+        {"rkey": "3kfeedcccccc", "kind": "feed", "title": "Seldom",
+         "siteUrl": "https://example.com", "icon": null, "folder": null, "room": 2, "rules": [],
+         "posts": [\(post("quiet", "On being quiet", 9000))]}
+      ]}
       """
 
     /// Read just now.

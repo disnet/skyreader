@@ -28,6 +28,47 @@ struct SiteIcon: View {
   }
 }
 
+/// The same for a site the reader follows.
+struct FollowedIcon: View {
+  let site: Site
+  @Environment(LibraryModel.self) private var model
+
+  var body: some View {
+    Thumbnail(key: "site \(site.icon ?? site.siteUrl ?? site.rkey)", pixels: 96) {
+      await model.icon(of: site)
+    } otherwise: {
+      Text(String(site.title.first { $0.isLetter || $0.isNumber } ?? "·").uppercased())
+        .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.cover(for: site.title))
+    }
+    .clipShape(.rect(cornerRadius: 5))
+    .accessibilityHidden(true)
+  }
+}
+
+/// A post's picture, across its card. Takes no room when there's none.
+struct PostPicture: View {
+  let url: URL
+  @Environment(LibraryModel.self) private var model
+  @State private var isMissing = false
+
+  var body: some View {
+    if !isMissing {
+      Thumbnail(key: "post \(url.absoluteString)", pixels: 1200) {
+        await model.picture(at: url)
+      } otherwise: {
+        Color(.tertiarySystemFill)
+      } onNothing: {
+        isMissing = true
+      }
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .clipShape(.rect(cornerRadius: 14))
+      .accessibilityHidden(true)
+    }
+  }
+}
+
 /// A save's picture, or a book's cover. Takes no room when there's none.
 struct Cover: View {
   let save: Save

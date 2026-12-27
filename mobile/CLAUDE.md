@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Skyreader's native phone apps: the Library in your pocket. The iPhone app (`ios/Skyreader`) comes
-first, and Android follows one step behind. So far it signs in, keeps the Library on the phone,
+first, and Android follows one step behind. So far it signs in, shows what's new from the sites
+the reader follows, keeps the Library on the phone,
 its texts and their pictures too, and is a place to read, highlight and write notes, with or
 without a connection. Its share sheet saves a page from Safari, or a link from any app.
 
@@ -43,7 +44,8 @@ The article is a web page inside the app; everything around it is native.
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
-  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to).
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
+  `FeedsModel` (the sites the reader follows, and what they do there).
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
@@ -117,6 +119,13 @@ The article is a web page inside the app; everything around it is native.
   (`PagePictures`): the one just closed leaves its own, and the rest are taken in `PageStudio`,
   behind everything. A highlight opened from there is only looked at (`ReaderController.look`):
   until the reader goes on from it, their place and the Desk stay as they were.
+- **Feeds is made of sites, not posts** (`ios/Skyreader/Feeds/`). Each site has a card with its latest
+  few, however often it posts, and as much room as the reader gives it: by pinching the card, or from
+  its menu. No counts, and nothing to clear. The page is what `GET /api/sites` last sent, kept on the
+  phone, with what the reader did since on top (`FeedsModel`), and a site's rules are applied here.
+  A post opens as a save on Home does (`OpenedPage`), in `PostScreen`: the same page, with only a
+  strip under it, which goes along the site's posts. It has no place, highlights or Desk until it's
+  saved. Its text comes when it's opened, and isn't kept.
 - **Folded down, the page is the app's own view** (`FoldedPage`), over the text: its highlights with
   room for notes, or its headings. `outline.ts` says what's in it and where on the screen each is,
   so each can move between there and its place in the text, and `show` puts one at a height on the

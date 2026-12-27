@@ -1,11 +1,12 @@
 import SkyreaderKit
 import SwiftUI
 
-/// Everything saved: Home to pick up from, the Queue to read next, the Shelf to keep, and a search
-/// through it all.
+/// Home to pick up from, Feeds for what's new, the Queue to read next, the Shelf to keep, and a
+/// search through all that's saved.
 struct LibraryScreen: View {
   private enum Place: String {
     case home = "Home"
+    case feeds = "Feeds"
     case queue = "Queue"
     case shelf = "Shelf"
     case search = "Search"
@@ -14,10 +15,16 @@ struct LibraryScreen: View {
   let reader: Reader
   @Environment(Session.self) private var session
   @SceneStorage("place") private var place = Place.home
+  @State private var feeds: FeedsModel
   @State private var home = HomeReading()
   @State private var prompts = LibraryPrompts()
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
+
+  init(reader: Reader) {
+    self.reader = reader
+    _feeds = State(initialValue: FeedsModel(library: reader.library))
+  }
 
   private var model: LibraryModel { reader.library }
 
@@ -51,6 +58,8 @@ struct LibraryScreen: View {
     TabView(selection: $place) {
       HomePage(handle: reader.handle, home: home) { place = .queue }
       .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
+      FeedsPage(handle: reader.handle, home: home, isShown: place == .feeds)
+        .tabItem { Label("Feeds", systemImage: "newspaper") }.tag(Place.feeds)
       QueuePage(handle: reader.handle)
         .tabItem { Label("Queue", systemImage: "tray") }.tag(Place.queue)
       ShelfPage(handle: reader.handle)
@@ -68,6 +77,7 @@ struct LibraryScreen: View {
     .overlay(alignment: .bottom) { undo }
     .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
     .environment(model)
+    .environment(feeds)
     .environment(prompts)
     .task {
       do {
@@ -174,22 +184,12 @@ private struct QueuePage: View {
         }
       }
       .leadingTitle(showsArchive ? "Archive" : "Queue") { title in
-        Menu {
+        TitleMenu(title: title) {
           Picker("Show", selection: $showsArchive) {
             Label("Inbox", systemImage: "tray").tag(false)
             Label("Archive", systemImage: "archivebox").tag(true)
           }
-        } label: {
-          HStack(spacing: 6) {
-            title
-            Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
-              .foregroundStyle(.secondary)
-          }
-          .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .offset(x: menuInset)
-        .accessibilityIdentifier("show")
       }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
       .opensSaves(of: model, $opened)
@@ -236,6 +236,28 @@ struct AccountMenu: View {
     } label: {
       Label("Account", systemImage: "person.crop.circle")
     }
+  }
+}
+
+/// A title that's also a menu of what the list can show.
+struct TitleMenu<Choices: View>: View {
+  let title: LargeTitle
+  @ViewBuilder let choices: Choices
+
+  var body: some View {
+    Menu {
+      choices
+    } label: {
+      HStack(spacing: 6) {
+        title
+        Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold))
+          .foregroundStyle(.secondary)
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .offset(x: menuInset)
+    .accessibilityIdentifier("show")
   }
 }
 
