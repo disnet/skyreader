@@ -41,13 +41,61 @@ extension LibraryModel {
     Task { await sync() }
   }
 
-  /// Which save it is by then, too.
-  func deliver(_ page: SharedPage) async throws -> (result: SharingResult, rkey: String) {
-    guard let file = page.file else { return try await client.deliver(page) }
-    guard let copy = shared?.outbox.contents(of: page),
-      let bytes = try? Data(contentsOf: copy, options: .mappedIfSafe)
-    else { return (.refused("The file couldn’t be read."), page.rkey) }
-    return try await client.upload(file, bytes, as: page.rkey)
+  /// Sends the files that wait, one after another. What else the reader does goes on being synced
+  /// meanwhile.
+  func sendFiles() {
+    guard sendingFiles == nil, nextFile(after: []) != nil else { return }
+    isSendingFiles = true
+    sendingFiles = Task {
+      var tried: Set<String> = []
+      while !Task.isCancelled, let page = nextFile(after: tried) {
+        tried.insert(page.rkey)
+        await send(page)
+      }
+      isSendingFiles = false
+      sendingFiles = nil
+    }
+  }
+
+  private func nextFile(after tried: Set<String>) -> SharedPage? {
+    sharedPages.first {
+      $0.file != nil && !tried.contains($0.rkey) && !heldFiles.contains($0.rkey)
+    }
+  }
+
+  private func send(_ page: SharedPage) async {
+    guard var file = page.file else { return }
+    var reason: String?
+    do {
+      guard let copy = shared?.outbox.contents(of: page),
+        let bytes = try? Data(contentsOf: copy, options: .mappedIfSafe)
+      else { throw SkyreaderError.fileRefused("The file couldn’t be read.") }
+      try await client.upload(file, bytes, as: page.rkey)
+    } catch SkyreaderError.fileRefused(let why) {
+      reason = why
+    } catch SkyreaderError.signedOut {
+      onSignedOut?()
+      return
+    } catch SkyreaderError.http(let status, _) where status >= 500 && (file.failures ?? 0) >= 2 {
+      reason = "Skyreader had trouble with it. You could add it again later."
+    } catch SkyreaderError.http(let status, _) where status != 429 {
+      heldFiles.insert(page.rkey)
+      var page = page
+      if status >= 500 { file.failures = (file.failures ?? 0) + 1 }
+      page.file = file
+      try? shared?.outbox.add(page)
+      return
+    } catch {
+      return
+    }
+    shared?.outbox.remove(page)
+    if let reason {
+      let new = "“\(page.name)” wasn’t saved. \(reason)"
+      refusal = refusal.map { $0 + "\n\n" + new } ?? new
+      notePostsComing()
+    } else {
+      await sync()
+    }
   }
 }
 
@@ -55,7 +103,7 @@ extension SkyreaderClient {
   /// Throws if it should be tried again later.
   func upload(
     _ file: SharedPage.File, _ bytes: Data, as rkey: String
-  ) async throws -> (result: SharingResult, rkey: String) {
+  ) async throws {
     let type =
       switch file.kind {
       case .pdf: "application/pdf"
@@ -65,20 +113,15 @@ extension SkyreaderClient {
       try await post(
         file: bytes, type: type, to: "/api/saved/\(file.kind.rawValue)",
         ["rkey": rkey, "name": file.name])
-      return (.saved, rkey)
     } catch SkyreaderError.alreadySaved {
       // Nothing new will show, so that has to be said.
-      return (.refused("It’s already in your Library."), rkey)
+      throw SkyreaderError.fileRefused("It’s already in your Library.")
     } catch SkyreaderError.http(status: 409, _) {
       // It got there the last time, and the answer didn't.
-      return (.saved, rkey)
-    } catch SkyreaderError.fileRefused(let reason) {
-      return (.refused(reason), rkey)
     } catch SkyreaderError.http(let status, let message)
-      where ![429, 503].contains(status) && message != "scope_upgrade_required"
+      where (400..<500).contains(status) && status != 429 && message != "scope_upgrade_required"
     {
-      // Not kept to try again: sending it with every sync could use up what the reader pays for.
-      return (.refused("Skyreader couldn’t read it. You could try adding it again."), rkey)
+      throw SkyreaderError.fileRefused("Skyreader couldn’t read it.")
     }
   }
 }
@@ -88,10 +131,19 @@ extension SharedPage {
   /// "https://".
   public static func address(in text: String) -> String? {
     if let link = text.firstMatch(of: /https?:\/\/[^\s\/?#]\S*/.ignoresCase()) {
-      return String(link.0)
+      var link = link.0
+      while let last = link.last {
+        // One it was in, not one of its own.
+        let isOpened = [")": "(", "]": "["][last].map(link.contains) ?? false
+        guard ".,;:!?>)]\"'’”»".contains(last), !isOpened else { break }
+        link.removeLast()
+      }
+      return String(link)
     }
     let typed = text.trimmed
-    guard typed.wholeMatch(of: /[^\s\/:@?#]+\.[^\s\/:@?#.]{2,}([\/?#]\S*)?/) != nil else {
+    guard
+      typed.wholeMatch(of: /[^\s\/:@?#]+\.[^\s\/:@?#.\d][^\s\/:@?#.]+(:\d+)?([\/?#]\S*)?/) != nil
+    else {
       return nil
     }
     return "https://" + typed

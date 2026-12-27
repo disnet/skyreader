@@ -35,6 +35,8 @@ public struct SharedPage: Codable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable { case pdf, epub }
     var name: String
     var kind: Kind
+    /// How many times the server had trouble with it.
+    var failures: Int?
   }
 
   struct Post: Codable, Equatable, Sendable {

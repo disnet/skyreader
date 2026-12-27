@@ -26,14 +26,15 @@ struct ShelfPage: View {
       .leadingTitle(picking.title(among: saves) ?? "Shelf") { $0 }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
-          // Still there if the first collection is made for what's picked.
-          if model.library.collections.isEmpty || picking.isOn {
+          if model.library.collections.isEmpty {
             ListTools(saves: all, picking: $picking)
           }
           if !picking.isOn { AccountMenu(handle: handle) }
         }
       }
       .picks($picking, from: saves)
+      // The first can be made for what's picked, which the tiles don't show.
+      .onChange(of: model.library.collections.isEmpty) { picking = Picking() }
       .opensSaves(of: model, $opened)
     }
   }

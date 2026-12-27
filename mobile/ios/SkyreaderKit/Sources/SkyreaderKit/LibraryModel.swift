@@ -22,6 +22,11 @@ public final class LibraryModel {
   @ObservationIgnored var unwanted: Set<String> = []
   /// What pages and files on their way to the library are called, but for posts.
   public internal(set) var coming: [String] = []
+  public internal(set) var isSendingFiles = false
+  /// Apart from `sync`, which a long one would hold up.
+  @ObservationIgnored var sendingFiles: Task<Void, Never>?
+  /// Files the server had trouble with, to be tried again when the app is next opened.
+  @ObservationIgnored var heldFiles: Set<String> = []
   public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
@@ -156,6 +161,7 @@ public final class LibraryModel {
         do {
           try await syncOnce()
           problem = nil
+          sendFiles()
           if isArtWaiting {
             isArtWaiting = false
             artRound += 1
@@ -166,6 +172,7 @@ public final class LibraryModel {
           problem = nil
         } catch {
           problem = "Couldn’t update your library."
+          sendFiles()
         }
       } while isWantedAgain
       notePostsComing()
@@ -213,9 +220,7 @@ public final class LibraryModel {
     var saved: [String: String] = [:]
     var refused: [String] = []
     var trouble: SkyreaderError?
-    // Files last, since each can take minutes to send.
-    let pages = sharedPages.filter { $0.file == nil } + sharedPages.filter { $0.file != nil }
-    for rkey in pages.map(\.rkey) where !unwanted.contains(rkey) {
+    for rkey in sharedPages.filter({ $0.file == nil }).map(\.rkey) where !unwanted.contains(rkey) {
       // As it is by now.
       guard let page = sharedPages.first(where: { $0.rkey == rkey }), !page.isBeingSent else {
         continue
@@ -231,7 +236,7 @@ public final class LibraryModel {
         if isDeleting(post.id) { continue }
       }
       do {
-        let (result, rkey) = try await deliver(page)
+        let (result, rkey) = try await client.deliver(page)
         // More may have been done to it since.
         let toBeFinished = sharedPages.first { $0.rkey == page.rkey && $0.then != nil }
         if case .refused(let reason) = result {

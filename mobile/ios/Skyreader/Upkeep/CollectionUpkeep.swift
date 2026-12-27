@@ -64,7 +64,10 @@ private struct CollectionPrompts: ViewModifier {
   private func rename(_ collection: ShelfCollection) {
     let new = prompt.name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !new.isEmpty, new != collection.name else { return }
-    if model.perform([.editCollection(id: collection.id, ["name": .string(new)])]) > 0 {
+    if model.perform([.editCollection(id: collection.id, ["name": .string(new)])]) > 0,
+      // Not one that was deleted on another device meanwhile.
+      model.library.collections[collection.id] != nil
+    {
       model.refusal = "A collection’s name can have up to 100 characters."
     }
   }

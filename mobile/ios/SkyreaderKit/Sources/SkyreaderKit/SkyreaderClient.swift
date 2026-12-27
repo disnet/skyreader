@@ -124,13 +124,16 @@ public struct SkyreaderClient: Sendable {
       case 200..<300: return (data, response)
       case 401: throw SkyreaderError.signedOut
       // The server is refreshing the reader's tokens. They're still signed in.
-      case 503 where attempt < 4:
+      // A file waits for this alone, which comes before it's read. It's too much to send in vain.
+      case 503
+      where attempt < 4 && (fileType == nil || error(in: data) == "session_refresh_pending"):
         try await wait(delay)
         delay *= 2
       case let status:
         let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
         if status == 409, let rkey = body?.rkey { throw SkyreaderError.alreadySaved(rkey: rkey) }
-        if fileType != nil, status != 429, body?.error != "scope_upgrade_required",
+        if fileType != nil, (400..<500).contains(status), status != 429,
+          body?.error != "scope_upgrade_required",
           let reason = body?.message
         {
           throw SkyreaderError.fileRefused(reason)
@@ -140,6 +143,10 @@ public struct SkyreaderClient: Sendable {
       }
     }
     throw SkyreaderError.unreadable
+  }
+
+  private func error(in data: Data) -> String? {
+    (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
   }
 }
 

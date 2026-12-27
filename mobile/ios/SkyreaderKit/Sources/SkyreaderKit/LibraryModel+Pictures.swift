@@ -216,6 +216,7 @@ extension LibraryModel {
   public func close() {
     fetchingTexts?.cancel()
     fetchingPictures?.cancel()
+    sendingFiles?.cancel()
     store.closePictures()
   }
 

@@ -142,28 +142,46 @@ private struct PickedActions: ViewModifier {
         systemImage: areArchived ? "tray.and.arrow.up" : "archivebox"
       ) {
         // Not those that were already, or undoing it would bring them back too.
-        let moved = picked.filter { $0.isArchived == areArchived }
-        finish(
-          .archive(save: "", !areArchived), toAll: moved,
-          saying: areArchived ? "Moved to Inbox" : "Archived",
-          undo: .archive(save: "", areArchived))
+        let rkeys = picked.filter { $0.isArchived == areArchived }.map(\.rkey)
+        let places = model.desk.pieces.enumerated().filter { rkeys.contains($0.element) }
+        let model = model
+        finish(areArchived ? "Moved to Inbox" : "Archived", rkeys) {
+          .archive(save: $0, !areArchived)
+        } undo: {
+          model.perform(.archive(save: "", areArchived), toAll: rkeys)
+          model.changeDesk { desk in
+            for (place, rkey) in places { desk.put(rkey, at: place) }
+            return true
+          }
+        }
       }
       Spacer()
       if let collection {
         Button("Remove from collection", systemImage: "folder.badge.minus") {
-          finish(
-            .collect(collection: collection.id, save: "", on: false), toAll: picked,
-            saying: "Removed", undo: .collect(collection: collection.id, save: "", on: true),
-            // Back where they were, not at the end.
-            and: .orderCollection(id: collection.id, saves: collection.saves))
+          let undo = refiling(rkeys, in: [collection])
+          let model = model
+          finish("Removed", rkeys) {
+            .collect(collection: collection.id, save: $0, on: false)
+          } undo: {
+            model.perform(undo)
+          }
         }
       } else {
         Button(
           areShelved ? "Take off Shelf" : "Add to Shelf",
           systemImage: areShelved ? "books.vertical.fill" : "books.vertical"
         ) {
-          model.perform(.shelve(save: "", !areShelved), toAll: rkeys)
-          picking.picked = nil
+          let rkeys = picked.filter { $0.shelved == areShelved }.map(\.rkey)
+          // Off the Shelf is out of its collections as well.
+          let undo =
+            rkeys.map { Change.shelve(save: $0, areShelved) }
+            + (areShelved ? refiling(rkeys, in: Array(model.library.collections.values)) : [])
+          let model = model
+          finish(areShelved ? "Off your Shelf" : "On your Shelf", rkeys) {
+            .shelve(save: $0, !areShelved)
+          } undo: {
+            model.perform(undo)
+          }
         }
       }
       Spacer()
@@ -179,17 +197,23 @@ private struct PickedActions: ViewModifier {
     .disabled(picked.isEmpty)
   }
 
-  private func finish(
-    _ change: Change, toAll saves: [Save], saying done: String, undo: Change,
-    and last: Change? = nil
-  ) {
-    let rkeys = saves.map(\.rkey)
-    let model = model
-    model.perform(change, toAll: rkeys)
-    prompts.done = Done("\(done): \(saves.counted)") {
-      model.perform(undo, toAll: rkeys)
-      if let last { model.perform(last) }
+  /// What puts these back in the collections they're in, where they were.
+  private func refiling(_ rkeys: [String], in collections: [ShelfCollection]) -> [Change] {
+    let moved = Set(rkeys)
+    return collections.flatMap { collection -> [Change] in
+      let there = collection.saves.filter(moved.contains)
+      guard !there.isEmpty else { return [] }
+      return there.map { Change.collect(collection: collection.id, save: $0, on: true) }
+        + [Change.orderCollection(id: collection.id, saves: collection.saves)]
     }
+  }
+
+  private func finish(
+    _ done: String, _ rkeys: [String], change: (String) -> Change, undo: @escaping () -> Void
+  ) {
+    model.perform(rkeys.map(change))
+    let saves = rkeys.count == 1 ? "1 save" : "\(rkeys.count.formatted()) saves"
+    prompts.done = Done("\(done): \(saves)", undo: undo)
     picking.picked = nil
   }
 }

@@ -78,8 +78,9 @@ The article is a web page inside the app; everything around it is native.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
 - A link or a PDF or EPUB added in the app goes the same way (`ios/Skyreader/Upkeep/`). A file is
-  copied into the outbox beside its page, and sent after everything else. One the server turns down is
-  let go, not tried with every sync: it can be 50 MB.
+  copied into the outbox beside its page, and sent apart from the sync (`sendFiles`), which it would hold
+  up. One the server has trouble with is tried once each time the app opens, three times in all: it
+  can be 50 MB.
 - Several saves at once are shown to the collection and tag pickers as one save that has what all of
   them have (`asOne`), and each change is an action for each of them.
 - The lists' covers are kept small, for as long as the save is (`LibraryStore.cover`). Those of what's to

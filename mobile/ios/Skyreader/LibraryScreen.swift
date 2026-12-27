@@ -258,7 +258,7 @@ private struct QueuePage: View {
   private var coming: String? {
     guard let first = model.coming.first else { return nil }
     let what = model.coming.count == 1 ? "“\(first)”" : "\(model.coming.count) things"
-    return model.isSyncing ? "Adding \(what)…" : "Waiting to add \(what)."
+    return model.isSyncing || model.isSendingFiles ? "Adding \(what)…" : "Waiting to add \(what)."
   }
 }
 
