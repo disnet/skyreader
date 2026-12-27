@@ -78,7 +78,11 @@ struct ReaderScreen: View {
       .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
       .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { leave() } }
       // Deleted elsewhere: there's nothing left to fold.
-      .onChange(of: reader.save == nil) { if reader.save == nil { reader.unfold() } }
+      .onChange(of: reader.save == nil) {
+        guard reader.save == nil else { return }
+        reader.unfold()
+        reader.hideOriginal()
+      }
       .onChange(of: library.refusal) {
         if library.refusal != nil { for reader in [reader] + others { reader.redraw() } }
       }
@@ -86,7 +90,9 @@ struct ReaderScreen: View {
         NoteEditor(highlight: highlight) { reader.setNote($0, on: highlight.id) }
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
-      .fullScreenCover(isPresented: $reader.isShowingOriginal) {
+      .fullScreenCover(
+        isPresented: Binding { reader.isShowingOriginal } set: { if !$0 { reader.hideOriginal() } }
+      ) {
         if let save = reader.save { OriginalPages(save: save, library: library) }
       }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
@@ -133,7 +139,7 @@ struct ReaderScreen: View {
         Text("Skyreader has the link, but not the text behind it.")
       } actions: {
         if reader.save?.kind == .pdf {
-          Button("See the original", systemImage: "doc.richtext") { reader.isShowingOriginal = true }
+          Button("See the original", systemImage: "doc.richtext") { reader.showOriginal() }
         }
         if let url = reader.save?.webURL {
           Button("Open web page", systemImage: "safari") { reader.webPage = WebPage(url: url) }

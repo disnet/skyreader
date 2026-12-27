@@ -241,7 +241,7 @@ struct Ground: View {
       if save.kind == .pdf {
         // Share is with the rest, then: there isn't room for both.
         Button {
-          reader.isShowingOriginal = true
+          reader.showOriginal()
         } label: {
           GroundAction("Original", icon: "doc.richtext")
         }

@@ -70,7 +70,7 @@ final class ReaderController: NSObject {
   /// A page on the web, over the text.
   var webPage: WebPage?
   /// A PDF's own pages, over the text.
-  var isShowingOriginal = false
+  private(set) var isShowingOriginal = false
 
   /// How the page looked when it was last left or stepped back from, for its card on the Desk.
   private(set) var picture: PagePicture?
@@ -154,6 +154,14 @@ final class ReaderController: NSObject {
   var tappedHighlight: ReaderHighlight? {
     tappedID.flatMap { id in highlights.first { $0.id == id } }
   }
+
+  /// The place in the text is shared first: later, it would count as read after the pages.
+  func showOriginal() {
+    rest()
+    isShowingOriginal = true
+  }
+
+  func hideOriginal() { isShowingOriginal = false }
 
   // MARK: Opening
 

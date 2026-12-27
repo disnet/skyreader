@@ -44,6 +44,7 @@ final class OriginalTests: XCTestCase {
     server.isOffline = true
     let again = await model.original(of: save)
     XCTAssertEqual(again, first)
+    XCTAssertEqual(try model.store.picturesSize(), 0, "it takes no room from pictures")
   }
 
   func testThePlaceIsSharedAndCountsAsProgress() async throws {
@@ -66,6 +67,8 @@ final class OriginalTests: XCTestCase {
     // One that doesn't say how many pages there are says nothing of how far through it is.
     save.pdfPlace = .object(["page": .number(3), "at": .number(0), "lastReadAt": .number(9e15)])
     XCTAssertEqual(save.fractionRead, 0.1)
+    XCTAssertNotNil(PrintedPlace(page: 1, at: 0, pages: Int.max).fraction)
+    XCTAssertEqual(PrintedPlace(page: 10, at: 1, pages: 10).fraction, 1)
   }
 
   func testAHighlightIsFoundOnThePages() {
@@ -90,6 +93,13 @@ final class OriginalTests: XCTestCase {
     XCTAssertEqual(words("Cafe\u{301}"), ["2: Café"])
     XCTAssertEqual(words("not there"), [])
     XCTAssertEqual(words("…"), [])
+    // With a page number and a header in the middle.
+    let paper = ["A tree\nBark closes slowly over\n12", "Trees\nthe wound from its edges\n13"]
+    XCTAssertEqual(
+      PrintedText(pages: paper).find("closes slowly over the wound").map {
+        (paper[$0.page] as NSString).substring(with: $0.range)
+      }, ["closes slowly over", "the wound"])
+    XCTAssertEqual(PrintedText(pages: paper).find("closes slowly under the wound"), [])
     XCTAssertEqual(PrintedText(pages: []).find("a"), [])
   }
 }

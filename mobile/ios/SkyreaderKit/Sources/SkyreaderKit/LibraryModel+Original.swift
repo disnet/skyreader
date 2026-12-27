@@ -35,7 +35,7 @@ public struct PrintedPlace: Equatable, Sendable {
   var fraction: Double? {
     guard let pages, pages >= page else { return nil }
     let reached = ((Double(page - 1) + at) * 10).rounded()
-    return min(1, max(1, reached) / Double(pages * 10))
+    return min(1, max(1, reached) / (Double(pages) * 10))
   }
 
   var json: JSONValue {
@@ -64,7 +64,7 @@ extension LibraryModel {
       // Some have a few bytes of something else first.
       guard data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil else { return .missing }
       await Task.detached {
-        try? store.keep(Picture(data: data, type: "application/pdf"), Self.original, in: rkey)
+        try? store.keep(Picture(data: data, type: Picture.pdf), Self.original, in: rkey)
       }.value
       return .pdf(data)
     } catch SkyreaderError.http {

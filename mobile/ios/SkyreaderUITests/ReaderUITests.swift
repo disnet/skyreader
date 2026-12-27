@@ -543,9 +543,12 @@ final class ReaderUITests: XCTestCase {
     words.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.25)).press(
       forDuration: 1,
       thenDragTo: words.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25)))
-    XCTAssertTrue(app.buttons["highlight.grow"].waitForExistence(timeout: 5))
+    let grow = app.buttons["highlight.grow"]
+    XCTAssertTrue(grow.waitForExistence(timeout: 5))
+    // The whole sentence, so the link in it is marked too.
+    grow.tap()
     tapThePage()
-    XCTAssertTrue(app.buttons["highlight.grow"].waitForNonExistence(timeout: 5))
+    XCTAssertTrue(grow.waitForNonExistence(timeout: 5))
     stepBack()
     snapshot("original-ground")
     let original = app.buttons["Original"].firstMatch

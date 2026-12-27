@@ -11,7 +11,6 @@ struct OriginalPages: View {
   @State private var failure: Failure?
   @State private var attempt = 0
   @State private var isShowingContents = false
-  @State private var webPage: WebPage?
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
 
@@ -45,13 +44,14 @@ struct OriginalPages: View {
         }
     }
     .task(id: attempt) { await load() }
-    .onAppear { pages.openLink = { webPage = WebPage(url: $0) } }
     .onDisappear(perform: keepPlace)
+    // Read on elsewhere, and only heard of now.
+    .onChange(of: save.printedPlace) { pages.follow(save.printedPlace) }
     .onChange(of: scenePhase) { if scenePhase == .background { keepPlace() } }
     .sheet(isPresented: $isShowingContents) {
       PagesContents(entries: pages.contents) { pages.go(to: $0) }
     }
-    .sheet(item: $webPage) { SafariView(url: $0.url).ignoresSafeArea() }
+    .sheet(item: $pages.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
   }
 
   @ViewBuilder private var content: some View {
@@ -71,7 +71,7 @@ struct OriginalPages: View {
       } actions: {
         if failure != .unreadable { Button("Try again") { attempt += 1 } }
         if failure != .unreachable, let url = save.webURL {
-          Button("Open web page", systemImage: "safari") { webPage = WebPage(url: url) }
+          Button("Open web page", systemImage: "safari") { pages.webPage = WebPage(url: url) }
         }
       }
     } else if pages.count > 0 {
@@ -155,7 +155,8 @@ final class PagesController: NSObject {
   private(set) var contents: [Entry] = []
   /// A link in it, or its contents, has been followed.
   private(set) var canGoBack = false
-  @ObservationIgnored var openLink: ((URL) -> Void)?
+  /// Where a link in it leads.
+  var webPage: WebPage?
   @ObservationIgnored private(set) lazy var view = makeView()
 
   /// False if it isn't a PDF that can be read.
@@ -183,6 +184,14 @@ final class PagesController: NSObject {
     }.value
     for part in found {
       guard let page = view.document?.page(at: part.page) else { continue }
+      // A link takes a tap only from on top of the marks.
+      let links = page.annotations.filter { $0.type == "Link" }
+      defer {
+        for link in links {
+          page.removeAnnotation(link)
+          page.addAnnotation(link)
+        }
+      }
       for line in page.selection(for: part.range)?.selectionsByLine() ?? [] {
         let mark = PDFAnnotation(
           bounds: line.bounds(for: page), forType: .highlight, withProperties: nil)
@@ -202,9 +211,20 @@ final class PagesController: NSObject {
 
   /// Where the reader has come to, if it isn't known yet: only looking isn't reading.
   func takeNewPlace() -> PrintedPlace? {
-    guard view.hasMoved, let place = view.place else { return nil }
+    guard let place = view.place else { return nil }
+    // VoiceOver scrolls without a finger's pan.
+    let turned = UIAccessibility.isVoiceOverRunning && place.page != view.opensAt?.page ?? 1
+    guard view.hasMoved || turned else { return nil }
     view.hasMoved = false
+    view.opensAt = place
     return place
+  }
+
+  /// Until the reader has moved.
+  func follow(_ place: PrintedPlace?) {
+    guard let place, !view.hasMoved, place != view.opensAt else { return }
+    view.opensAt = place
+    if view.hasOpened { view.show(place) }
   }
 
   private func makeView() -> PagesView {
@@ -235,7 +255,7 @@ final class PagesController: NSObject {
   private static func contents(of document: PDFDocument) -> [Entry] {
     var entries: [Entry] = []
     func add(_ outline: PDFOutline, _ depth: Int) {
-      for index in 0..<outline.numberOfChildren {
+      for index in 0..<outline.numberOfChildren where entries.count < 1000 {
         guard let child = outline.child(at: index) else { continue }
         let title = child.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let destination = child.destination ?? (child.action as? PDFActionGoTo)?.destination
@@ -259,7 +279,7 @@ extension PagesController: PDFViewDelegate {
   nonisolated func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
     MainActor.assumeIsolated {
       switch url.scheme?.lowercased() {
-      case "http", "https": openLink?(url)
+      case "http", "https": webPage = WebPage(url: url)
       case "mailto": UIApplication.shared.open(url)
       default: break
       }
@@ -301,6 +321,7 @@ final class PagesView: PDFView {
     guard !hasOpened else { return }
     hasOpened = true
     scroll?.panGestureRecognizer.addTarget(self, action: #selector(moved))
+    scroll?.pinchGestureRecognizer?.addTarget(self, action: #selector(moved))
     if let opensAt { show(opensAt) }
   }
 
@@ -308,7 +329,14 @@ final class PagesView: PDFView {
 
   var place: PrintedPlace? {
     let middle = CGPoint(x: bounds.midX, y: bounds.midY)
-    guard let document, let page = page(for: middle, nearest: true) else { return nil }
+    guard let document else { return nil }
+    // The middle never gets to the end of the last page, and then it would never be finished.
+    if let last = document.page(at: document.pageCount - 1),
+      convert(last.bounds(for: displayBox), from: last).maxY <= bounds.maxY + 1
+    {
+      return PrintedPlace(page: document.pageCount, at: 1, pages: document.pageCount)
+    }
+    guard let page = page(for: middle, nearest: true) else { return nil }
     let box = convert(page.bounds(for: displayBox), from: page)
     guard box.height > 0 else { return nil }
     return PrintedPlace(
@@ -317,7 +345,7 @@ final class PagesView: PDFView {
   }
 
   /// Scrolled there, not gone to, which would be something to go back from.
-  private func show(_ place: PrintedPlace) {
+  func show(_ place: PrintedPlace) {
     guard let document, let page = document.page(at: min(place.page, document.pageCount) - 1),
       let scroll
     else { return }

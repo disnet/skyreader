@@ -136,8 +136,8 @@ The article is a web page inside the app; everything around it is native.
   so each can move between there and its place in the text, and `show` puts one at a height on the
   screen for the way back. It opens from the marker under the page, or the ground.
 - **A PDF's printed pages are PDFKit's** (`OriginalPages`), over its text and opened from the ground,
-  where Original has Share's place. The file is fetched when it's first opened and then kept with
-  the text's pictures. `PrintedText` finds the text's highlights on the pages, which only show them;
+  where Original has Share's place. The file is fetched when it's opened and kept with the text's
+  pictures, so an archived one's goes at the next sync. `PrintedText` finds the text's highlights on the pages, which only show them;
   the place there is the web's own (`pdfPlace`), apart from the one in the text.
 - **The small lift never touches the page.** It's drawn over it (`Ring`): moving, resizing or
   clipping the web view under a finger that's scrolling it can end the scroll. With VoiceOver or

@@ -13,13 +13,19 @@ public struct PrintedText: Sendable {
   private var letters: [Unicode.Scalar] = []
   /// Where each letter is from.
   private var parts: [Part] = []
+  /// Where each page's letters are.
+  private var pages: [Range<Int>] = []
+  /// How many letters a page number, a footer and the like can have.
+  private static let margin = 200
 
   public init(pages: [String]) {
     for (page, text) in pages.enumerated() {
+      let start = letters.count
       Self.eachLetter(of: text) { letter, range in
         letters.append(letter)
         parts.append(Part(page: page, range: range))
       }
+      self.pages.append(start..<letters.count)
     }
   }
 
@@ -38,8 +44,35 @@ public struct PrintedText: Sendable {
         + zip(letters[(start + quote.count)...], after).prefix { $0 == $1 }.count
       if score > best?.score ?? -1 { best = (start, score) }
     }
-    guard let best else { return [] }
-    return parts[best.start..<(best.start + quote.count)].reduce(into: []) { found, part in
+    guard let best else { return acrossPages(quote) }
+    return joined(best.start..<(best.start + quote.count))
+  }
+
+  /// One that goes on over the page: the text has no page numbers, headers or footers, and the
+  /// pages have them in the middle of it.
+  private func acrossPages(_ quote: [Unicode.Scalar]) -> [Part] {
+    // Fewer letters than this could be anywhere.
+    let least = 6
+    var best: (first: Range<Int>, second: Range<Int>)?
+    for (page, next) in zip(pages, pages.dropFirst()) {
+      for start in page where letters[start] == quote[0] {
+        let count = zip(letters[start..<page.upperBound], quote).prefix { $0 == $1 }.count
+        let rest = quote[count...]
+        guard count >= least, rest.count >= least, count > best?.first.count ?? 0,
+          page.upperBound - (start + count) <= Self.margin
+        else { continue }
+        for goesOn in next.prefix(Self.margin + 1)
+        where letters[goesOn..<next.upperBound].starts(with: rest) {
+          best = (start..<(start + count), goesOn..<(goesOn + rest.count))
+          break
+        }
+      }
+    }
+    return best.map { joined($0.first) + joined($0.second) } ?? []
+  }
+
+  private func joined(_ range: Range<Int>) -> [Part] {
+    parts[range].reduce(into: []) { found, part in
       if let last = found.last, last.page == part.page {
         found[found.count - 1].range = NSUnionRange(last.range, part.range)
       } else {

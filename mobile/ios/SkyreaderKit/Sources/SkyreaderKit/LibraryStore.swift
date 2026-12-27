@@ -329,11 +329,11 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
-  /// In bytes.
+  /// In bytes, without the PDFs: they were asked for, and mustn't keep pictures from being fetched.
   func picturesSize() throws -> Int64 {
     try lock.withLock {
       var size: Int64 = 0
-      try query("SELECT coalesce(sum(size), 0) FROM pictures") {
+      try query("SELECT coalesce(sum(size), 0) FROM pictures WHERE type != ?", [.text(Picture.pdf)]) {
         size = sqlite3_column_int64($0, 0)
       }
       return size
