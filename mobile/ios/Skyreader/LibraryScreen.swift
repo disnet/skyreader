@@ -67,6 +67,87 @@ struct LibraryScreen: View {
   }
 
   var body: some View {
+    screen
+      .alert(
+        "That didn’t work",
+        isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
+      ) {
+      } message: {
+        Text(model.refusal ?? "")
+      }
+      .confirmationDialog(
+        "Delete from your Library?",
+        isPresented: .init(
+          get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
+        titleVisibility: .visible, presenting: prompts.deleting
+      ) { save in
+        Button("Delete", role: .destructive) {
+          model.perform(.delete(save: save.rkey))
+          prompts.deleted = save.rkey
+        }
+      } message: { save in
+        Text("“\(save.displayTitle)” will be gone from all your devices.")
+      }
+      .confirmationDialog(
+        "Sign out?", isPresented: $prompts.isSigningOut, titleVisibility: .visible
+      ) {
+        Button("Sign out", role: .destructive) {
+          Task { isLosingChanges = await !session.signOut() }
+        }
+      } message: {
+        Text("Your Library will be removed from this phone. It stays in your account.")
+      }
+      .alert("Sign out and lose changes?", isPresented: $isLosingChanges) {
+        Button("Sign out", role: .destructive) {
+          Task { await session.signOut(losingChanges: true) }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
+      }
+  }
+
+  /// Apart from what it asks, or it's too much for the compiler at once.
+  private var screen: some View {
+    tabs
+      // What was opened from Home is over the tabs too, which wait as they were.
+      .allowsHitTesting(home.piece == nil && !home.isPicking)
+      .accessibilityHidden(home.piece != nil || home.isPicking)
+      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      .background { PageStudio(home: home) }
+      .overlay { HomePicker(home: home) }
+      .overlay { OpenedPage(home: home) }
+      .overlay(alignment: .bottom) { undo }
+      .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
+      .environment(model)
+      .environment(feeds)
+      .environment(prompts)
+      .task {
+        do {
+          try await model.load()
+          await model.sync()
+          await model.fetchForOffline()
+        } catch {
+          prompts.loadFailed = true
+        }
+      }
+      .task {
+        await feeds.load()
+        await feeds.send()
+      }
+      .onChange(of: scenePhase) {
+        guard scenePhase == .background else { return }
+        // It may not be back for days, so what could still be undone is sent as well.
+        prompts.done = nil
+        let time = BackgroundTime()
+        Task {
+          await feeds.send()
+          time.end()
+        }
+      }
+  }
+
+  private var tabs: some View {
     TabView(selection: $place) {
       HomePage(handle: reader.handle, home: home) { place = .queue }
         .tabItem { Label("Home", systemImage: "house") }.tag(Place.home)
@@ -78,78 +159,6 @@ struct LibraryScreen: View {
         .tabItem { Label("Shelf", systemImage: "books.vertical") }.tag(Place.shelf)
       SearchPage()
         .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Place.search)
-    }
-    // What was opened from Home is over the tabs too, which wait as they were.
-    .allowsHitTesting(home.piece == nil && !home.isPicking)
-    .accessibilityHidden(home.piece != nil || home.isPicking)
-    .background(Color(.systemGroupedBackground).ignoresSafeArea())
-    .background { PageStudio(home: home) }
-    .overlay { HomePicker(home: home) }
-    .overlay { OpenedPage(home: home) }
-    .overlay(alignment: .bottom) { undo }
-    .animation(.easeOut(duration: 0.25), value: prompts.done?.id)
-    .environment(model)
-    .environment(feeds)
-    .environment(prompts)
-    .task {
-      do {
-        try await model.load()
-        await model.sync()
-        await model.fetchForOffline()
-      } catch {
-        prompts.loadFailed = true
-      }
-    }
-    .task {
-      await feeds.load()
-      await feeds.send()
-    }
-    .onChange(of: scenePhase) {
-      guard scenePhase == .background else { return }
-      // It may not be back for days, so what could still be undone is sent as well.
-      prompts.done = nil
-      let time = BackgroundTime()
-      Task {
-        await feeds.send()
-        time.end()
-      }
-    }
-    .alert(
-      "That didn’t work",
-      isPresented: .init(get: { model.refusal != nil }, set: { _ in model.refusal = nil })
-    ) {
-    } message: {
-      Text(model.refusal ?? "")
-    }
-    .confirmationDialog(
-      "Delete from your Library?",
-      isPresented: .init(
-        get: { prompts.deleting != nil }, set: { _ in prompts.deleting = nil }),
-      titleVisibility: .visible, presenting: prompts.deleting
-    ) { save in
-      Button("Delete", role: .destructive) {
-        model.perform(.delete(save: save.rkey))
-        prompts.deleted = save.rkey
-      }
-    } message: { save in
-      Text("“\(save.displayTitle)” will be gone from all your devices.")
-    }
-    .confirmationDialog(
-      "Sign out?", isPresented: $prompts.isSigningOut, titleVisibility: .visible
-    ) {
-      Button("Sign out", role: .destructive) {
-        Task { isLosingChanges = await !session.signOut() }
-      }
-    } message: {
-      Text("Your Library will be removed from this phone. It stays in your account.")
-    }
-    .alert("Sign out and lose changes?", isPresented: $isLosingChanges) {
-      Button("Sign out", role: .destructive) {
-        Task { await session.signOut(losingChanges: true) }
-      }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
     }
   }
 }
