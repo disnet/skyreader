@@ -197,15 +197,17 @@
   let styleBtnEl = $state<HTMLButtonElement | null>(null);
   // The bar's menus are desktop-only; crossing to the phone layout closes them
   // rather than leaving one open, unseen, to take keys and reopen on the way back.
+  // Crossing the other way, the header shows, whether or not the page was lifted.
   $effect(() => {
     if (mobileStore.isMobile) styleMenuOpen = tagMenuOpen = shareMenuOpen = false;
+    else controlsVisible = true;
   });
   let tagMenuOpen = $state(false);
   let overflowMenuOpen = $state(false);
   let overflowRef = $state<HTMLDivElement | null>(null);
   // Desktop: the header is on screen. On a phone: the page is lifted off the
   // ground, with its controls under it (ReaderLift).
-  let controlsVisible = $state(true);
+  let controlsVisible = $state(!mobileStore.isMobile);
   // Contents and highlights fold the page itself (`fold`, below) where it
   // scrolls. Where it doesn't (pages, an original PDF): a panel under the
   // desktop header, a sheet on mobile.
@@ -1448,6 +1450,7 @@
     if (!overlayEl) return;
     if (scrolledForKey !== null && scrolledForKey !== key) {
       overlayEl.scrollTop = 0;
+      lastScrollY = turn = 0;
       // Paged, the pager keeps its page across a new body: back to the first,
       // and the restore starts over (it may have run for this key before, if
       // the reader is coming back to it).
@@ -2166,6 +2169,7 @@
   let restoredForKey: string | null = null;
   $effect(() => {
     void sanitizedContent; // re-run when the lazily-loaded body settles
+    const bodyPending = savedBodyPending;
     const key = itemKey;
     if (readerBodyEl && overlayEl) {
       tick().then(() => {
@@ -2180,6 +2184,8 @@
         // the bar reflects the current scroll position immediately.
         updateReadingProgress();
         if (restoredForKey === key) return;
+        // Under its card on the Desk, the page waits for the text the card shows.
+        if (bodyPending && desk.loading) return;
         setTimeout(() => {
           if (restoredForKey === key) return;
           restoreScrollPosition(key);
@@ -2203,6 +2209,19 @@
     if (key !== null && key === untrack(() => itemKey)) untrack(() => restoreScrollPosition(key));
   });
 
+  // A saved place is a paragraph, lined up near the top. Back on a piece left a
+  // moment ago on the Desk, the page goes just where its card shows it instead,
+  // unless its place has moved since (on another device).
+  function matchCard(): boolean {
+    const leaf = desk.loading ? desk.leafOf(deskCurrent.key) : undefined;
+    if (!leaf || !overlayEl || leaf.place !== (savedProgress()?.paragraphIndex ?? 0)) return false;
+    const first = detectReaderParagraphs()[leaf.first];
+    if (!first) return false;
+    const top = first.getBoundingClientRect().top - overlayEl.getBoundingClientRect().top;
+    paragraphTracking.jumpTo(overlayEl.scrollTop + top - leaf.top);
+    return true;
+  }
+
   function restoreScrollPosition(key: string) {
     if (untrack(() => fold.shown)) {
       restoreUnfolded = key;
@@ -2217,7 +2236,8 @@
     // 'exact'/'none' are terminal; 'partial' means retry on the next
     // content settle (the full body hasn't arrived yet).
     restoredForKey = result !== 'partial' ? key : null;
-    if (result !== 'none') {
+    const matched = result !== 'partial' && matchCard();
+    if (result !== 'none' || matched) {
       // Let the jump's scroll events pass before re-enabling header hide
       setTimeout(() => {
         if (overlayEl) lastScrollY = overlayEl.scrollTop;
@@ -2316,15 +2336,19 @@
           r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right
         );
       };
-      const shown = detectReaderParagraphs().filter(onPage);
+      paragraphTracking.flushPendingSave();
+      const paragraphs = detectReaderParagraphs();
+      const shown = paragraphs.filter(onPage);
       if (!shown.length) return undefined;
       const scale = view.height / overlayEl.offsetHeight || 1;
+      const topOf = (el: Element) => (el.getBoundingClientRect().top - view.top) / scale;
+      const heading = articleHeaderEl?.querySelector('.reader-title');
       return {
         text: shown.map((p) => p.textContent?.trim() ?? ''),
-        top:
-          articleHeaderEl && onPage(articleHeaderEl)
-            ? undefined
-            : (shown[0].getBoundingClientRect().top - view.top) / scale,
+        top: topOf(shown[0]),
+        title: heading && onPage(heading) ? topOf(heading) : undefined,
+        first: paragraphs.indexOf(shown[0]),
+        place: savedProgress()?.paragraphIndex ?? 0,
       };
     },
   });
@@ -2360,6 +2384,7 @@
       scheduleProgressUpdate();
     },
   });
+  let lifted = $derived((controlsVisible || Boolean(fold.view)) && !linkInterception.menuState);
   // Found in the text, in reading order.
   let foldedHighlights = $derived(
     articleHighlights.filter((h) => anchoredHighlightIds.has(h.id)).map((h) => h.id)
@@ -2421,13 +2446,15 @@
   }
   onDestroy(finishArchive);
 
-  // Another piece in the same reader starts on its page, lifted so Back shows.
+  // Another piece in the same reader starts on its page: full on a phone, with
+  // the header on desktop. Moving along the Desk leaves the lift as it was.
   $effect(() => {
     void itemKey;
     untrack(() => {
       finishArchive();
-      if (!desk.moving) void stage.close();
-      controlsVisible = true;
+      if (desk.moving) return;
+      void stage.close();
+      controlsVisible = !mobileStore.isMobile;
     });
   });
   // Turning a page is reading on.
@@ -2843,6 +2870,7 @@
   style={collection ? `${magazineVars};background:var(--mag-bg);color:var(--mag-fg)` : ''}
   style:--stage-top={stage.posed ? STAGE_TOP : undefined}
   class:arriving={desk.loading}
+  class:covered={desk.over !== null}
   style:transform={desk.loading ? undefined : stage.transform}
   style:border-radius={stage.radius}
   inert={stage.level > 0}
@@ -3466,7 +3494,7 @@
 {#if mobileStore.isMobile}
   <ReaderLift
     {stage}
-    lifted={(controlsVisible || Boolean(fold.view)) && !linkInterception.menuState}
+    {lifted}
     tools={fold.view ? foldStrip : undefined}
     label={liftLabel}
     left={minutesLeft}
@@ -3482,7 +3510,13 @@
     {here}
     {desk}
   />
-  <DeskCards {stage} {desk} />
+  <DeskCards {stage} {desk} {lifted} />
+  <div
+    class="screen-edge"
+    class:ground={lifted || stage.posed}
+    style={collection ? magazineVars : undefined}
+    aria-hidden="true"
+  ></div>
 {/if}
 
 <!-- On the original PDF's pages there's no margin or gloss to write a note in,
@@ -3578,7 +3612,8 @@
     opacity: 0;
   }
 
-  .reader-overlay.arriving.posed,
+  /* It takes the card's place at once, before the card lifts off it. */
+  .reader-overlay.covered.posed,
   .reader-overlay.posed.still {
     transition: none;
   }
@@ -3707,6 +3742,29 @@
     .reading-progress.visible.bar-hidden {
       opacity: 1;
     }
+  }
+
+  /* Tells iOS Safari what to paint behind its address bar. Safari takes that
+     from the fixed element at the screen's bottom edge, but keeps its last
+     colour when that element fills the screen, as the overlay does: after a lift
+     that was the ground's. So this says it, over everything else there. It draws
+     nothing (the colour is clipped to text it doesn't have), and must be over
+     10px tall to count. */
+  .screen-edge {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    height: 12px;
+    background-color: var(--mag-bg, var(--color-bg, #fff));
+    -webkit-background-clip: text;
+    background-clip: text;
+    pointer-events: none;
+  }
+
+  .screen-edge.ground {
+    background-color: var(--ground);
   }
 
   @media (prefers-reduced-motion: reduce) {
