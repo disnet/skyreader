@@ -222,9 +222,16 @@ private enum Thumbnails {
     let middle = CGRect(
       x: (width - across) / 2, y: (height - down) / 2, width: across, height: down)
     guard let part = whole.cropping(to: middle.integral),
-      let few = redrawn(part, width: 5, height: 4, isFlipped: true),
-      let soft = redrawn(few, width: 80, height: 64, isFlipped: false)
+      var soft = redrawn(part, width: 5, height: 4, isFlipped: true)
     else { return nil }
+    // Twice as large each time: in one go, the few would show as squares.
+    for _ in 0..<4 {
+      guard
+        let larger = redrawn(
+          soft, width: 2 * soft.width, height: 2 * soft.height, isFlipped: false)
+      else { return nil }
+      soft = larger
+    }
     return UIImage(cgImage: soft)
   }
 
