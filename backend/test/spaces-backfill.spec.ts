@@ -6,7 +6,7 @@ import {
   maybePullSaves,
   restartStaleSpacesBackfills,
   SAVES_PULL_INTERVAL_MS,
-  SAVES_UNSUPPORTED_RETRY_MS,
+  SAVES_RETRY_MS,
   runSpacesBackfill,
   spacesBackfillStatus,
   spacesBackupCounts,
@@ -924,20 +924,20 @@ describe('spaces backfill', () => {
       expect(space.records.size).toBe(1);
     });
 
-    it('leaves a pass under way and a stalled one', async () => {
+    it('leaves a pass under way, and tries a stalled first one again only after a day', async () => {
       const later = 1_000_000 + SAVES_PULL_INTERVAL_MS * 2;
       await startSpacesBackfill(env, DID, 1_000_000);
       sent = [];
       await maybePullSaves(env, reader, later);
       expect(sent).toHaveLength(0);
 
-      await env.DB.prepare(
-        'UPDATE spaces_backfill_runs SET finished_at = 1000500, stalled = 1 WHERE user_did = ?'
-      )
+      await env.DB.prepare('UPDATE spaces_backfill_runs SET stalled = 1 WHERE user_did = ?')
         .bind(DID)
         .run();
       await maybePullSaves(env, reader, later);
       expect(sent).toHaveLength(0);
+      await maybePullSaves(env, reader, 1_000_000 + SAVES_RETRY_MS);
+      expect(sent).toHaveLength(1);
     });
 
     it('tries a stalled pull again, but a PDS without Spaces only once a day', async () => {
@@ -959,7 +959,7 @@ describe('spaces backfill', () => {
       sent = [];
       await maybePullSaves(env, reader, later + SAVES_PULL_INTERVAL_MS * 2);
       expect(sent).toHaveLength(0);
-      await maybePullSaves(env, reader, later + SAVES_UNSUPPORTED_RETRY_MS);
+      await maybePullSaves(env, reader, later + SAVES_RETRY_MS);
       expect(sent).toHaveLength(1);
     });
 
