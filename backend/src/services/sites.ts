@@ -3,8 +3,9 @@
  * latest few posts however old they are, and how it stands on the page (its room, and the
  * rules that keep posts off it).
  *
- * Whether a rule hides a post is the app's to work out, so that a rule takes effect at once
- * and without a connection. Here a site with rules, or with posts hidden by hand, is only
+ * Whether a rule hides a post is the app's to work out, so that one on titles takes effect
+ * at once and without a connection. One on length needs `words`, which the sites have only
+ * once they have such a rule, and a site's own list of posts always has. Here a site with rules, or with posts hidden by hand, is only
  * sent further back, so that enough is left to show. A post hidden by hand has a `hidden`
  * label, and an opened one the `read` label the web app sets too.
  *
@@ -15,7 +16,7 @@
 import type { Env } from '../types';
 import { rssSubscriptionPredicate } from '../routes/ingest';
 import { getUserSettings, type ContentLabelPreferences } from '../routes/settings';
-import { countWords, publicExcerpt } from '../utils/html-text';
+import { countWords, decodeEntities, escapeHtml, publicExcerpt } from '../utils/html-text';
 import { documentBlobUrl, documentHtml } from './document-html';
 import { needsBlobInflation } from './document-store';
 import {
@@ -31,7 +32,7 @@ export const LATEST = 8;
 export const LATEST_WITH_HIDDEN = 30;
 /** Sites read in one query. Fewer when the posts come with their text, to count its words. */
 const SITES_PER_QUERY = 50;
-const SITES_PER_QUERY_WITH_WORDS = 10;
+const SITES_PER_QUERY_WITH_WORDS = 5;
 /** Posts on one page of a site's own list, or of the one long list. */
 export const PAGE = 50;
 /** How far back the one long list goes. */
@@ -39,12 +40,12 @@ export const RIVER_MS = 30 * 24 * 60 * 60 * 1000;
 /** How much of a text is read to find its first lines, past any markup it opens with. */
 const OPENING_CHARS = 6000;
 /** A document's record over this is a long read, and isn't loaded to count its words. */
-const MAX_COUNTED_RECORD = 200_000;
+const MAX_COUNTED_RECORD = 60_000;
 
 export const DEFAULT_ROOM = 2;
 const MAX_RULES = 20;
 const MAX_RULE_TITLE = 100;
-const MAX_RULE_WORDS = 10_000;
+const MAX_RULE_WORDS = 1000;
 
 /** Hides posts with this in the title, in any case, or shorter than this many words. */
 export type SiteRule = { title: string } | { under: number };
@@ -217,20 +218,23 @@ interface PostRow {
   n: number;
   published_at: number | null;
   first_seen_at: number;
-  url: string | null;
-  title: string | null;
-  author: string | null;
-  image: string | null;
+  /** False when its date is only when it was first seen. */
+  wasDated?: false;
+  /** From here to `body`, whatever the feed or the record had there, text or not. */
+  url: unknown;
+  title: unknown;
+  author: unknown;
+  image: unknown;
   opening: string | null;
   /** A feed item's text, or a document's record. */
-  body: string | null;
+  body: unknown;
   words: number | null;
   read: number;
   hidden: number;
   labels: string | null;
   author_did: string | null;
   site_uri: string | null;
-  path: string | null;
+  path: unknown;
   base_url: string | null;
 }
 
@@ -240,6 +244,13 @@ const labelSql = (label: 'read' | 'hidden', key: string) => `EXISTS (
      WHERE il.user_did = ?1 AND il.item_key = ${key} AND il.label = '${label}'
        AND il.deleted_at IS NULL AND il.props ->> '$.skipped' IS NOT 1)`;
 
+/**
+ * Whether a feed item's text may be the whole post. One with nothing but a summary has that
+ * as its text too (feed-proxy's parser), and there's no telling which it is.
+ */
+export const hasWholeItem = (fi: string) =>
+  `(${fi}.item_json ->> '$.content') IS NOT (${fi}.item_json ->> '$.summary')`;
+
 /** `s` is a site, `fi` its post. */
 const feedColumns = (withWords: boolean) => `s.key AS site, fi.guid AS id, fi.seq AS n,
     fi.published_at, fi.first_seen_at,
@@ -247,7 +258,7 @@ const feedColumns = (withWords: boolean) => `s.key AS site, fi.guid AS id, fi.se
     fi.item_json ->> '$.author' AS author, fi.item_json ->> '$.imageUrl' AS image,
     substr(COALESCE(NULLIF(fi.item_json ->> '$.summary', ''), fi.item_json ->> '$.content',
                     fi.item_json ->> '$.contentLead'), 1, ${OPENING_CHARS}) AS opening,
-    ${withWords ? `fi.item_json ->> '$.content'` : 'NULL'} AS body, fi.item_json ->> '$.words' AS words,
+    ${withWords ? `CASE WHEN ${hasWholeItem('fi')} THEN fi.item_json ->> '$.content' END` : 'NULL'} AS body, fi.item_json ->> '$.words' AS words,
     ${labelSql('read', 'fi.guid')} AS read, ${labelSql('hidden', 'fi.guid')} AS hidden,
     NULL AS labels, NULL AS author_did, NULL AS site_uri, NULL AS path, NULL AS base_url`;
 
@@ -281,7 +292,11 @@ const listed = (all: Followed[], sites: Followed[]) =>
     )
   );
 
-/** Each site's newest posts, newest first, after its first `skip`. */
+/**
+ * Each site's newest posts, newest first, after its first `skip`. A post with no date, or
+ * one still to come, counts as from when it was first seen (`dated`); there's no index on
+ * that, so the latest of them come along with the first of the rest.
+ */
 async function newestPosts(
   env: Env,
   did: string,
@@ -289,31 +304,41 @@ async function newestPosts(
   limit: number,
   { withWords, skip = 0 }: { withWords: boolean; skip?: number }
 ): Promise<Map<Followed, PostRow[]>> {
+  const now = Date.now();
   const size = withWords ? SITES_PER_QUERY_WITH_WORDS : SITES_PER_QUERY;
   const statements: D1PreparedStatement[] = [];
   for (const kind of ['feed', 'document'] as const) {
+    const [table, n, p, scope, columns] =
+      kind === 'feed'
+        ? ['feed_items', 'seq', 'fi', `o.feed_url = s.value ->> '$.source'`, feedColumns(withWords)]
+        : ['documents_v2', 'rowid', 'd', inScope('o'), documentColumns(withWords)];
+    const newest = (when: string, page: string) =>
+      `SELECT * FROM (SELECT o.${n} FROM ${table} o WHERE ${scope} AND o.published_at ${when}
+                       ORDER BY o.published_at DESC, o.${n} DESC LIMIT ${page})`;
+    const sql = `SELECT ${columns} FROM json_each(?2) s CROSS JOIN ${table} ${p}
+       WHERE ${p}.${n} IN (${newest('<= ?5', '?3 OFFSET ?4')}
+             UNION ALL ${newest('> ?5', '(CASE ?4 WHEN 0 THEN ?3 ELSE 0 END)')}
+             UNION ALL ${newest('IS NULL', '(CASE ?4 WHEN 0 THEN ?3 ELSE 0 END)')})
+       ORDER BY s.key, ${p}.published_at DESC, ${p}.${n} DESC`;
     const ofKind = sites.filter((site) => site.kind === kind);
     for (let i = 0; i < ofKind.length; i += size) {
-      const sql =
-        kind === 'feed'
-          ? `SELECT ${feedColumns(withWords)} FROM json_each(?2) s CROSS JOIN feed_items fi
-              WHERE fi.seq IN (SELECT f.seq FROM feed_items f
-                                WHERE f.feed_url = s.value ->> '$.source'
-                                ORDER BY f.published_at DESC, f.seq DESC LIMIT ?3 OFFSET ?4)
-              ORDER BY s.key, fi.published_at DESC, fi.seq DESC`
-          : `SELECT ${documentColumns(withWords)} FROM json_each(?2) s CROSS JOIN documents_v2 d
-              WHERE d.rowid IN (SELECT o.rowid FROM documents_v2 o WHERE ${inScope('o')}
-                                 ORDER BY o.published_at DESC, o.rowid DESC LIMIT ?3 OFFSET ?4)
-              ORDER BY s.key, d.published_at DESC, d.rowid DESC`;
       statements.push(
-        env.DB.prepare(sql).bind(did, listed(sites, ofKind.slice(i, i + size)), limit, skip)
+        env.DB.prepare(sql).bind(did, listed(sites, ofKind.slice(i, i + size)), limit, skip, now)
       );
     }
   }
   const pages = await Promise.all(statements.map((statement) => statement.all<PostRow>()));
   const found = new Map<Followed, PostRow[]>(sites.map((site) => [site, []]));
-  for (const row of pages.flatMap((page) => page.results)) found.get(sites[row.site])!.push(row);
+  for (const row of pages.flatMap((page) => page.results)) {
+    found.get(sites[row.site])!.push(dated(row, now));
+  }
+  for (const rows of found.values()) rows.sort((a, b) => b.published_at! - a.published_at!);
   return found;
+}
+
+function dated(row: PostRow, now: number): PostRow {
+  if (row.published_at !== null && row.published_at <= now) return row;
+  return { ...row, published_at: Math.min(row.first_seen_at, now), wasDated: false };
 }
 
 /** Every site, with its latest posts. */
@@ -328,12 +353,14 @@ export async function latestBySite(
   const byLength = sites.filter((site) => site.rules.some((rule) => 'under' in rule));
   const byTitle = sites.filter((site) => site.rules.length > 0 && !byLength.includes(site));
   const plain = sites.filter((site) => site.rules.length === 0);
+  const sent = (site: Followed) => (site.rules.length ? LATEST_WITH_HIDDEN : LATEST);
   const [first, titled, counted] = await Promise.all([
     newestPosts(env, did, plain, LATEST, { withWords: false }),
     newestPosts(env, did, byTitle, LATEST_WITH_HIDDEN, { withWords: false }),
     newestPosts(env, did, byLength, LATEST_WITH_HIDDEN, { withWords: true }),
   ]);
   const found = new Map([...first, ...titled, ...counted]);
+  for (const [site, rows] of found) found.set(site, rows.slice(0, sent(site)));
   const posts = (site: Followed) => shownPosts(site, found.get(site)!, contentLabels);
   // Some of these were hidden, by hand or for what's in them.
   const short = plain.filter(
@@ -342,7 +369,7 @@ export async function latestBySite(
       posts(site).filter((post) => !post.hidden).length < LATEST
   );
   const more = await newestPosts(env, did, short, LATEST_WITH_HIDDEN, { withWords: false });
-  for (const [site, rows] of more) found.set(site, rows);
+  for (const [site, rows] of more) found.set(site, rows.slice(0, LATEST_WITH_HIDDEN));
   return sites.map((site) => ({ ...siteView(site), posts: posts(site) }));
 }
 
@@ -357,7 +384,7 @@ export async function sitePosts(
   const rows = (await newestPosts(env, did, [site], PAGE, { withWords: true, skip })).get(site)!;
   return {
     posts: shownPosts(site, rows, contentLabels),
-    next: rows.length === PAGE ? skip + PAGE : null,
+    next: rows.filter((row) => row.wasDated !== false).length === PAGE ? skip + PAGE : null,
   };
 }
 
@@ -404,10 +431,12 @@ export async function latestPosts(
     const columns = kind === 'feed' ? feedColumns(true) : documentColumns(true);
     const { results } = await env.DB.prepare(
       `SELECT ${columns}
-         FROM (SELECT s.key, p.${n} AS n
+         FROM (SELECT MIN(s.key) AS key, p.${n} AS n
                  FROM json_each(?2) s CROSS JOIN ${table} p
                 WHERE ${scope} AND p.published_at <= ?3 AND p.published_at > ?4
                   AND (p.published_at < ?3 OR p.${n} < ?5)
+                -- Once, though a writer and one of their publications are both followed.
+                GROUP BY p.${n}
                 ORDER BY p.published_at DESC, p.${n} DESC LIMIT ?6) s
          JOIN ${table} ${alias} ON ${alias}.${n} = s.n
         ORDER BY ${alias}.published_at DESC, ${alias}.${n} DESC`
@@ -448,19 +477,27 @@ function shownPosts(
   return rows.flatMap((row) => {
     const label = contentLabel(row.labels, preferences);
     if (label.hide) return [];
-    const now = Date.now();
-    // One dated ahead would stand at the top until its time came.
-    const isDated = row.published_at !== null && row.published_at <= now;
-    const text = opening(row.opening);
+    const isFeed = site.kind === 'feed';
+    // A feed's summaries are HTML, a document's plain text.
+    const line = (value: unknown) =>
+      publicExcerpt(isFeed ? asText(value) : escapeHtml(asText(value)));
+    // Cut short, it may end with half a tag.
+    const start = asText(row.opening);
+    const excerpt = line(
+      isFeed && start.length >= OPENING_CHARS ? start.replace(/<[^<>]*$/, '') : start
+    );
     return {
       id: row.id,
-      url: site.kind === 'feed' ? row.url || null : documentUrl(row),
-      title: publicExcerpt(row.title ?? '') || text.slice(0, 100) || 'Untitled',
-      author: row.author || null,
-      excerpt: text,
-      image: site.kind === 'feed' ? webUrl(row.image) : coverUrl(row),
-      publishedAt: isDated ? row.published_at! : Math.min(row.first_seen_at, now),
-      words: row.words ?? wordsIn(site.kind, row.body),
+      url: isFeed ? asText(row.url) || null : documentUrl(row),
+      title:
+        publicExcerpt(escapeHtml(isFeed ? titleText(asText(row.title)) : asText(row.title))) ||
+        excerpt.slice(0, 100) ||
+        'Untitled',
+      author: asText(row.author) || null,
+      excerpt,
+      image: isFeed ? webUrl(asText(row.image)) : coverUrl(row),
+      publishedAt: row.published_at!,
+      words: row.words ?? wordsIn(site, row.body),
       read: row.read === 1,
       hidden: row.hidden === 1,
       warning: label.warning,
@@ -468,43 +505,62 @@ function shownPosts(
   });
 }
 
-/** The first lines, as text. The cut may have left half a tag at the end. */
-const opening = (html: string | null) => publicExcerpt((html ?? '').replace(/<[^>]*$/, ''));
+/** A feed's title, with nothing but formatting taken for markup: it may be about `<div>`. */
+const titleText = (title: string) =>
+  decodeEntities(title.replace(/<\/?(?:a|b|code|em|i|span|strong|sub|sup)(?:\s[^<>]*)?>/gi, ''));
 
-function webUrl(url: string | null): string | null {
-  return url && /^https?:\/\//i.test(url) ? url : null;
+/** Feeds and records are anyone's: a title may be a number. */
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 }
 
-function coverUrl({ image, author_did }: PostRow): string | null {
-  return image && author_did && /^[a-z0-9]+$/i.test(image)
-    ? documentBlobUrl(author_did, image)
+function webUrl(url: string): string | null {
+  return /^https?:\/\//i.test(url) ? url : null;
+}
+
+function coverUrl(row: PostRow): string | null {
+  const image = asText(row.image);
+  return row.author_did && /^[a-z0-9]+$/i.test(image)
+    ? documentBlobUrl(row.author_did, image)
     : null;
 }
 
 /** As the web app builds it (recordToDocument). */
 function documentUrl(row: PostRow): string | null {
   const base = looseSiteMeta(row.site_uri ?? '')?.baseUrl ?? row.base_url;
-  return webUrl(base ? buildCanonicalUrl(base, row.path ?? '') : row.url);
+  return webUrl(base ? buildCanonicalUrl(base, asText(row.path)) : asText(row.url));
 }
 
-function wordsIn(kind: Site['kind'], body: string | null): number | null {
-  if (!body) return null;
-  if (kind === 'feed') return countWords(body);
-  const record = parseRecord(body);
-  return record && hasWholeText(record) ? countWords(documentHtml(record, '')) : null;
+function wordsIn(site: Followed, body: unknown): number | null {
+  if (typeof body !== 'string' || !body) return null;
+  if (site.kind === 'feed') return countWords(body);
+  const text = recordText(body, '');
+  return text?.whole ? countWords(text.html) : null;
 }
 
-function parseRecord(raw: string): DocumentRecord | null {
+/** A record's text, or null when it makes no sense. */
+function recordText(raw: string, author: string): { html: string; whole: boolean } | null {
   try {
-    return JSON.parse(raw) as DocumentRecord;
+    const record = JSON.parse(raw) as DocumentRecord;
+    return { html: documentHtml(record, author), whole: hasWholeText(record) };
   } catch {
     return null;
   }
 }
 
-/** Not only its description, or a body kept elsewhere. */
-const hasWholeText = (record: DocumentRecord) =>
-  !needsBlobInflation(record) && !!(record.textContent || record.content);
+/** Not only its description or a beginning, or a body kept elsewhere or that we can't draw. */
+function hasWholeText(record: DocumentRecord): boolean {
+  const content = record.content as
+    { truncated?: boolean; pages?: { blocks?: { block?: { $type?: string } }[] }[] } | undefined;
+  return (
+    !needsBlobInflation(record) &&
+    !content?.truncated &&
+    !content?.pages?.[0]?.blocks?.some(
+      (b) => b?.block?.$type === 'pub.leaflet.blocks.membersOnlyDelimiter'
+    ) &&
+    documentHtml({ ...record, description: undefined }, '') !== ''
+  );
+}
 
 /** What to warn of, by label. The web app has the same, in utils/contentLabels.ts. */
 const WARNINGS: Record<string, { setting: string; name: string }> = {
@@ -543,7 +599,5 @@ export async function documentText(
   )
     .bind(uri, site.author, site.source)
     .first<{ record_json: string }>();
-  const record = row && parseRecord(row.record_json);
-  if (!record) return null;
-  return { html: documentHtml(record, site.author!), whole: hasWholeText(record) };
+  return row && (recordText(row.record_json, site.author!) ?? { html: '', whole: false });
 }

@@ -2,6 +2,7 @@ import type { Env, Session } from '../types';
 import {
   documentText,
   followedSites,
+  hasWholeItem,
   latestBySite,
   latestPosts,
   layOut,
@@ -85,16 +86,18 @@ async function feedText(request: Request, env: Env, did: string, feedUrl: string
   const url = new URL('/api/v2/items/body', request.url);
   url.searchParams.set('feed_url', feedUrl);
   url.searchParams.set('guid', guid);
-  const body = await handleItemBody(new Request(url), env, did);
-  if (body.ok) {
-    const { content } = (await body.json()) as { content: string };
-    return { html: content, whole: true };
-  }
-  const row = await env.DB.prepare(
-    `SELECT COALESCE(item_json ->> '$.contentLead', item_json ->> '$.summary', '') AS html
-       FROM feed_items WHERE feed_url = ? AND guid = ?`
-  )
-    .bind(feedUrl, guid)
-    .first<{ html: string }>();
-  return row && { html: row.html, whole: false };
+  const [body, row] = await Promise.all([
+    handleItemBody(new Request(url), env, did),
+    env.DB.prepare(
+      `SELECT ${hasWholeItem('fi')} AS whole,
+              COALESCE(fi.item_json ->> '$.contentLead', fi.item_json ->> '$.summary', '') AS html
+         FROM feed_items fi WHERE fi.feed_url = ? AND fi.guid = ?`
+    )
+      .bind(feedUrl, guid)
+      .first<{ whole: number; html: string }>(),
+  ]);
+  if (!row) return null;
+  if (!body.ok) return { html: row.html, whole: false };
+  const { content } = (await body.json()) as { content: string };
+  return { html: content, whole: row.whole === 1 };
 }

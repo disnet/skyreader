@@ -69,9 +69,48 @@ export function htmlToText(html: string, maxChars = Infinity): string {
   return truncateText(text, maxChars);
 }
 
-/** Words in the text of `html`. */
+/** Tags that can stand inside a word. */
+const INLINE_TAG = /^<\/?(?:a|abbr|b|code|em|font|i|mark|s|small|span|strong|sub|sup|u)[\s/>]/i;
+/** Written without spaces between words. */
+const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}]/gu;
+
+/**
+ * About how many words are in the text of `html`: two characters make one in Chinese,
+ * Japanese and the like. Runs on every long post as it comes in, so it goes through the
+ * markup once, however broken that is; htmlToText's patterns can take seconds on tags
+ * that are never closed.
+ */
 export function countWords(html: string): number {
-  return htmlToText(html).split(/\s+/).filter(Boolean).length;
+  const parts: string[] = [];
+  let at = 0;
+  const markup = /<[a-z/!?]/gi;
+  for (;;) {
+    markup.lastIndex = at;
+    const open = markup.exec(html)?.index ?? -1;
+    const close = html.startsWith('<!--', open) ? '-->' : '>';
+    const end = open === -1 ? -1 : html.indexOf(close, open);
+    // Never closed: what's left counts as text.
+    if (end === -1) break;
+    parts.push(html.slice(at, open));
+    at = end + close.length;
+    const tag = html.slice(open, Math.min(at, open + 20));
+    if (!INLINE_TAG.test(tag)) parts.push(' ');
+    const raw = /^<(script|style)[\s>]/i.exec(tag);
+    if (raw) {
+      const rest = html.slice(at).search(new RegExp(`</${raw[1]}`, 'i'));
+      at = rest === -1 ? html.length : at + rest;
+    }
+  }
+  parts.push(html.slice(at));
+  let unspaced = 0;
+  const text = parts
+    .join('')
+    .replace(/&(?:nbsp|#160|#xa0);/gi, ' ')
+    .replace(UNSPACED, () => {
+      unspaced++;
+      return ' ';
+    });
+  return (text.match(/\S+/g)?.length ?? 0) + Math.ceil(unspaced / 2);
 }
 
 /**

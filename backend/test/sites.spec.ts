@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import { capItemContent } from '../src/routes/ingest';
+import { countWords } from '../src/utils/html-text';
 import { PAGE, type SitePost } from '../src/services/sites';
 import { label, setUp } from './library-helpers';
 
@@ -138,8 +139,18 @@ describe('GET /api/sites', () => {
     const site = await follow(reader.did);
     await post(site.url, 'undated', null);
     await post(site.url, 'ahead', NOW + 30 * DAY);
+    for (let i = 0; i < 10; i++) await post(site.url, `later-${i}`, NOW + (40 + i) * DAY);
+    await post(site.url, 'today', NOW - 1);
+    await post(site.url, 'last-week', NOW - 7 * DAY);
     const [{ posts }] = await sitesOf(reader);
-    expect(posts.map((p) => p.publishedAt)).toEqual([NOW - DAY, NOW - DAY]);
+    expect(posts).toHaveLength(8);
+    expect(posts[0].id).toBe('today');
+    expect(posts.slice(1).every((p) => p.publishedAt === NOW - DAY)).toBe(true);
+
+    const all = (await reader.call('GET', `/api/sites/${site.rkey}/posts`)).body;
+    expect(all.posts).toHaveLength(14);
+    expect(ids(all.posts).at(-1)).toBe('last-week');
+    expect(all.next).toBeNull();
   });
 
   it('has publications, by the writer’s own labels', async () => {
@@ -215,6 +226,91 @@ describe('GET /api/sites', () => {
   });
 });
 
+describe('what feeds and records can hold', () => {
+  it('has the rest of the page when a post is malformed', async () => {
+    const reader = await setUp();
+    const feed = await follow(reader.did);
+    await post(feed.url, 'number', NOW, { title: 1984, url: 5, content: 7 });
+    await post(feed.url, 'less', NOW - 1, {
+      title: '<em>How</em> to use &lt;div&gt; or <p>',
+      summary: 'We <3 this and the rest',
+    });
+    const doc = await follow(reader.did, {
+      feed_url: 'https://odd.example',
+      source_type: 'atproto.documents',
+      subject_did: AUTHOR,
+    });
+    const odd = (rkey: string, record: object) =>
+      publish(`odd-${rkey}`, NOW - 1, record, 'https://odd.example');
+    const bad = await odd('title', { title: true, path: 5, textContent: 7 });
+    await odd('blocks', {
+      content: {
+        $type: 'pub.leaflet.content',
+        pages: [{ blocks: [{ block: { $type: 'pub.leaflet.blocks.text', plaintext: 4 } }] }],
+      },
+    });
+    await odd('tag', { title: 'The <template> tag', textContent: 'Use <b> here' });
+
+    const [one, two] = await sitesOf(reader);
+    expect(one.posts).toMatchObject([
+      { title: '1984', url: '5' },
+      { title: 'How to use <div> or <p>', excerpt: 'We <3 this and the rest' },
+    ]);
+    expect(two.posts).toHaveLength(3);
+    expect(two.posts).toContainEqual(
+      expect.objectContaining({ title: 'The <template> tag', excerpt: 'Use <b> here' })
+    );
+    for (const path of ['posts', `${feed.rkey}/posts`, `${doc.rkey}/posts`]) {
+      expect((await reader.call('GET', `/api/sites/${path}`)).status).toBe(200);
+    }
+    const text = `/api/sites/${doc.rkey}/text?id=${encodeURIComponent(bad)}`;
+    expect((await reader.call('GET', text)).body.whole).toBe(false);
+  });
+
+  it('counts words in any script, and in broken markup without going over it again and again', () => {
+    expect(countWords('<p>One <b>t</b>wo</p><p>three&nbsp;four</p>')).toBe(4);
+    expect(countWords('One<!-- <p>no</p> --><script>var a = 1 > 0;</script><br>two')).toBe(2);
+    expect(countWords('<p>x < y and more</p><p>z</p>')).toBe(6);
+    expect(countWords('<p>日本語の文章です。</p>')).toBeGreaterThanOrEqual(4);
+    const before = Date.now();
+    for (const junk of ['<', '<p ', '<!--', '<script>']) countWords(junk.repeat(30_000));
+    expect(Date.now() - before).toBeLessThan(1000);
+  });
+});
+
+describe('a document that isn’t all here', () => {
+  it('says so, and its length isn’t known', async () => {
+    const reader = await setUp();
+    const site = 'https://partly.example';
+    const { rkey } = await follow(reader.did, {
+      feed_url: site,
+      source_type: 'atproto.documents',
+      subject_did: AUTHOR,
+    });
+    const block = { block: { $type: 'pub.leaflet.blocks.text', plaintext: 'The free part' } };
+    const leaflet = { $type: 'pub.leaflet.content', pages: [{ blocks: [block] }] };
+    const members = { block: { $type: 'pub.leaflet.blocks.membersOnlyDelimiter' } };
+    const uris = [
+      await publish('foreign', NOW - 1, { content: { $type: 'x.y' }, description: 'Short' }, site),
+      await publish('cut', NOW - 2, { content: { ...leaflet, truncated: true } }, site),
+      await publish(
+        'members',
+        NOW - 3,
+        { content: { ...leaflet, pages: [{ blocks: [block, members, block] }] } },
+        site
+      ),
+    ];
+    const { posts } = (await reader.call('GET', `/api/sites/${rkey}/posts`)).body;
+    expect(posts.map((p: SitePost) => p.words)).toEqual([null, null, null]);
+    for (const uri of uris) {
+      const path = `/api/sites/${rkey}/text?id=${encodeURIComponent(uri)}`;
+      const { body } = await reader.call('GET', path);
+      expect(body.whole).toBe(false);
+      expect(body.html).toMatch(/Short|free part/);
+    }
+  });
+});
+
 describe('PATCH /api/sites/:rkey', () => {
   it('sets the room and the rules, each without the other', async () => {
     const reader = await setUp();
@@ -277,7 +373,7 @@ describe('GET /api/sites/:rkey/posts', () => {
     const capped = capItemContent({ guid: 'big', title: 'Big', url: '', content } as never);
     expect(capped.content).toBeUndefined();
     await post(url, 'big', NOW, { ...capped });
-    await post(url, 'teaser', NOW - 1, { summary: 'Only a line' });
+    await post(url, 'teaser', NOW - 1, { summary: 'Only a line', content: 'Only a line' });
     const { posts } = (await reader.call('GET', `/api/sites/${rkey}/posts`)).body;
     expect(posts.map((p: SitePost) => p.words)).toEqual([2500, null]);
   });
@@ -288,7 +384,8 @@ describe('GET /api/sites/:rkey/text', () => {
     const reader = await setUp();
     const { rkey, url } = await follow(reader.did);
     await post(url, 'full', NOW, { content: '<p>All of it</p>' });
-    await post(url, 'teaser', NOW, { summary: 'Only a line' });
+    // As the crawler has an item with nothing but a <description>.
+    await post(url, 'teaser', NOW, { summary: 'Only a line', content: 'Only a line' });
     const read = (id: string) => reader.call('GET', `/api/sites/${rkey}/text?id=${id}`);
     expect((await read('full')).body).toEqual({ html: '<p>All of it</p>', whole: true });
     expect((await read('teaser')).body).toEqual({ html: 'Only a line', whole: false });
@@ -307,6 +404,12 @@ describe('GET /api/sites/posts', () => {
       source_type: 'atproto.documents',
       subject_did: author,
     });
+    // One of theirs as well: its posts are still in the list once.
+    await follow(reader.did, {
+      feed_url: 'https://river.example',
+      source_type: 'atproto.documents',
+      subject_did: author,
+    });
     await reader.call('PATCH', `/api/sites/${off.rkey}`, { room: 0 });
     await post(off.url, 'off', NOW - 1);
     await post(feed.url, 'too-old', NOW - 31 * DAY);
@@ -321,7 +424,7 @@ describe('GET /api/sites/posts', () => {
       const uri = `at://${author}/site.standard.document/d${i}`;
       await run(
         `INSERT INTO documents_v2 (record_uri, author_did, rkey, record_cid, site_uri, published_at, record_json, indexed_at)
-         VALUES (?, ?, ?, 'cid', '', ?, '{"title":"d"}', 1)`,
+         VALUES (?, ?, ?, 'cid', 'https://river.example', ?, '{"title":"d"}', 1)`,
         uri,
         author,
         `d${i}`,
