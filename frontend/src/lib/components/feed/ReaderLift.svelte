@@ -19,10 +19,12 @@
   // The lift is only drawn: a ring around the text whose shadow paints the
   // ground. The scroller itself is never moved, resized or clipped for it,
   // because doing that under a moving finger can end the scroll.
+  import type { Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { bottomRail } from '$lib/stores/bottomRail.svelte';
   import { bottomBarInset } from '$lib/stores/bottomBarInset.svelte';
-  import { STAGE_TOP } from '$lib/utils/readerStage';
+  import { STAGE_TOP, deskStep } from '$lib/utils/readerStage';
+  import type { ReaderDeskHook } from '$lib/hooks/useReaderDesk.svelte';
   import type { ReaderStage } from '$lib/hooks/useReaderStage.svelte';
 
   let {
@@ -40,6 +42,8 @@
     eased = false,
     ticks,
     here,
+    tools,
+    desk,
   }: {
     stage: ReaderStage;
     lifted: boolean;
@@ -62,11 +66,15 @@
     ticks: number[];
     /** The part on screen, 0–1 down the piece. */
     here: { top: number; height: number } | null;
+    /** The page is folded down: what's on the strip instead, and it can't be pulled. */
+    tools?: Snippet;
+    /** The other pieces on either side of the page. */
+    desk: ReaderDeskHook;
   } = $props();
 
   // How lifted the page looks; stepping back takes over from it.
   let k = $derived(lifted ? 1 - Math.min(1, Math.max(0, stage.p)) : 0);
-  let stripShown = $derived(lifted && !stage.posed);
+  let stripShown = $derived(lifted && (!stage.posed || stage.sliding));
 
   // Nothing else should show the refresh indicator while an article is open.
   $effect(() => bottomRail.claim());
@@ -91,6 +99,7 @@
   class="ring"
   class:still={stage.dragging}
   style:--k={k}
+  style:transform={stage.x ? `translateX(${stage.x * 100 * deskStep(stage.p)}%)` : undefined}
   style:visibility={lifted || stage.posed ? undefined : 'hidden'}
 >
   {#if progressVisible}
@@ -104,7 +113,7 @@
 <div
   class="lift-top"
   class:shown={stripShown}
-  inert={stage.posed}
+  inert={stage.posed || desk.moving}
   onfocusin={onLift}
   ontouchstart={(e) => e.stopPropagation()}
   ontouchmove={(e) => e.stopPropagation()}
@@ -115,49 +124,66 @@
   </button>
 </div>
 
-<div
-  class="strip"
-  class:shown={stripShown}
-  inert={stage.posed && !stage.dragging}
-  onfocusin={onLift}
-  use:stage.strip
-  bind:clientHeight={stripHeight}
->
-  <button
-    type="button"
-    class="strip-open"
-    aria-label={`${label}. Actions for this piece`}
-    bind:this={openEl}
-    onclick={() => stage.settle(1)}
+{#if tools}
+  <div
+    class="strip"
+    class:shown={stripShown}
+    bind:clientHeight={stripHeight}
+    ontouchstart={(e) => e.stopPropagation()}
+    ontouchmove={(e) => e.stopPropagation()}
   >
-    <Icon name="chevron-up" size={18} />
-    <span class="strip-label">{label}</span>
-    {#if left}<span class="strip-left">{left}</span>{/if}
-  </button>
-  {#if highlights > 0}
+    {@render tools()}
+  </div>
+{:else}
+  <div
+    class="strip"
+    class:shown={stripShown}
+    inert={(stage.posed && !stage.dragging) || desk.moving}
+    onfocusin={onLift}
+    use:stage.strip
+    bind:clientHeight={stripHeight}
+  >
     <button
       type="button"
-      class="strip-btn"
-      aria-label={`${highlights} ${highlights === 1 ? 'highlight' : 'highlights'}`}
-      onclick={onHighlights}
+      class="strip-open"
+      aria-label={`${label}. Actions for this piece`}
+      bind:this={openEl}
+      onclick={() => stage.settle(1)}
     >
-      <Icon name="highlighter" size={20} />
-      <span aria-hidden="true">{highlights}</span>
+      <Icon name="chevron-up" size={18} />
+      <span class="strip-label">{label}</span>
+      {#if left}<span class="strip-left">{left}</span>{/if}
     </button>
-  {/if}
-  {#if action}
-    <button
-      type="button"
-      class="strip-btn"
-      class:active={action.active}
-      disabled={action.disabled}
-      aria-label={action.label}
-      onclick={action.onclick}
-    >
-      <Icon name={action.icon} size={22} />
-    </button>
-  {/if}
-</div>
+    {#if highlights > 0}
+      <button
+        type="button"
+        class="strip-btn"
+        aria-label={`${highlights} ${highlights === 1 ? 'highlight' : 'highlights'}`}
+        onclick={onHighlights}
+      >
+        <Icon name="highlighter" size={20} />
+        <span aria-hidden="true">{highlights}</span>
+      </button>
+    {/if}
+    {#if action}
+      <button
+        type="button"
+        class="strip-btn"
+        class:active={action.active}
+        disabled={action.disabled}
+        aria-label={action.label}
+        onclick={action.onclick}
+      >
+        <Icon name={action.icon} size={22} />
+      </button>
+    {/if}
+    {#if desk.enabled && desk.row.length > 1}
+      <span class="dots" aria-hidden="true">
+        {#each desk.row as entry, i (entry.key)}<i class:at={i === desk.index}></i>{/each}
+      </span>
+    {/if}
+  </div>
+{/if}
 
 {#if stage.posed}
   <button
@@ -165,12 +191,12 @@
     class="card"
     class:still={stage.dragging}
     class:flying={stage.flying}
-    aria-label="Keep reading"
-    inert={stage.level === 0}
+    aria-label={desk.picking ? 'Back to this piece' : 'Keep reading'}
+    inert={stage.level === 0 || desk.moving}
     style:--stage-top={STAGE_TOP}
     style:transform={stage.transform}
     use:stage.card
-    onclick={() => stage.settle(0)}
+    onclick={() => (desk.picking ? desk.closePicker() : stage.settle(0))}
   >
     <!-- Drawn at the page's own size, so they shrink with it. -->
     <span class="marks" style:opacity={stage.p} aria-hidden="true">
@@ -205,6 +231,7 @@
       inset 0.34s var(--ease),
       border-radius 0.34s var(--ease),
       box-shadow 0.34s var(--ease),
+      transform 0.4s var(--ease),
       visibility 0.34s;
   }
 
@@ -325,6 +352,29 @@
   .strip-btn > span {
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
+  }
+
+  .dots {
+    position: absolute;
+    right: 0;
+    bottom: max(4px, env(safe-area-inset-bottom, 0px) - 6px);
+    left: 0;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--ground-dim);
+    opacity: 0.4;
+  }
+
+  .dots .at {
+    opacity: 1;
   }
 
   .card {
