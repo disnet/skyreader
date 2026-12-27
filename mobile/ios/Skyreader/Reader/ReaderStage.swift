@@ -16,6 +16,8 @@ struct ReaderStage<Page: View>: View {
   let archive: (() -> Void)?
   let putAway: () -> Void
   let desk: DeskAround
+  /// Where to go on to from the end of the text.
+  var next: AnyView? = nil
   let page: Page
 
   @GestureState private var isHeld = false
@@ -104,7 +106,11 @@ struct ReaderStage<Page: View>: View {
       }
       .onChange(of: size.height, initial: true) { step.reach = size.height * 0.4 }
     }
+    .overlay(alignment: .bottom) { atEnd }
     .ignoresSafeArea()
+    .task(id: ObjectIdentifier(reader)) { reader.discussion?.findCount() }
+    // So that it's there when it's opened.
+    .onChange(of: endsInDiscussion) { if endsInDiscussion { reader.discussion?.open() } }
     .onChange(of: step.isOut) { if step.isOut { reader.send(.marks) } }
     .onChange(of: reader.rkey) { if step.isOut { reader.send(.marks) } }
     .onChange(of: reader.isDrawn) { if step.isOut { reader.send(.marks) } }
@@ -134,6 +140,49 @@ struct ReaderStage<Page: View>: View {
       keyboard = max(0, layout.height - (frame?.minY ?? .infinity))
     }
     .sensoryFeedback(.impact(weight: .light), trigger: step.stop)
+  }
+
+  // MARK: At the end of the text
+
+  private var isAtEnd: Bool {
+    reader.isAtEnd && isLifted && !step.isOut && step.along == 0 && !reader.folded.isOpen
+  }
+
+  /// Not in the place of the way back to where the reader was.
+  private var endsInDiscussion: Bool {
+    isAtEnd && reader.earlierPlace == nil && reader.discussion?.count ?? 0 > 0
+  }
+
+  @ViewBuilder private var atEnd: some View {
+    if isAtEnd {
+      HStack(spacing: 10) {
+        if endsInDiscussion, let discussion = reader.discussion {
+          Button {
+            panel = .discussion
+            step.rest(at: .corner)
+          } label: {
+            HStack(spacing: 8) {
+              Image(systemName: "bubble.left.and.bubble.right").font(.body.weight(.medium))
+              if next == nil { Text("Discussion").font(.subheadline.weight(.semibold)) }
+              Text(discussion.tally).font(.subheadline).monospacedDigit()
+                .foregroundStyle(.secondary)
+            }
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 18).frame(minHeight: 52).contentShape(.capsule)
+          }
+          .floats(in: .capsule)
+          .accessibilityLabel("Discussion")
+          .accessibilityValue(discussion.summary ?? "")
+          .accessibilityIdentifier("end-discussion")
+        }
+        next
+      }
+      .buttonStyle(.plain)
+      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      .padding(.horizontal, layout.origin.x + 28)
+      .padding(.bottom, layout.bottom + PageLayout.stripHeight + 14)
+      .transition(.opacity)
+    }
   }
 
   private func goBack() {

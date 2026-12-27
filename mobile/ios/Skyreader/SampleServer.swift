@@ -5,7 +5,8 @@
   import UIKit
 
   /// A small library with no server behind it, for the UI tests (`--sample-library`). With
-  /// `--home` it has something for each part of Home.
+  /// `--home` it has something for each part of Home, and with `--discussion` people who have
+  /// linked to what's in it.
   struct SampleServer: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
       // The whole library and its texts once, and then there's no connection.
@@ -31,7 +32,8 @@
         answer = Self.picture(1200, 630, .systemGreen, .systemMint)
         type = "image/png"
       // Once, or what the reader changed would be undone.
-      case ("/api/sites", nil) where Self.isFirst.withLock({ isFirst in
+      case ("/api/sites", nil)
+      where Self.isFirst.withLock({ isFirst in
         defer { isFirst = false }
         return isFirst
       }):
@@ -39,6 +41,17 @@
       case ("/api/sites/3kfeedaaaaaa/text", _), ("/api/sites/3kfeedbbbbbb/text", _):
         answer = try JSONEncoder().encode(
           ["html": JSONValue.string(Self.pages(4)), "whole": .bool(true)])
+      case ("/api/v2/mentions", _) where Self.isDiscussed:
+        answer = Data(Self.mentionCounts.utf8)
+      case ("/api/v2/mention-lane", _) where Self.isDiscussed:
+        let body = String(decoding: request.httpBody!, as: UTF8.self)
+        let lane = ["bluesky", "margin", "semble"].first { body.contains("\"\($0)\"") } ?? ""
+        answer = Data((Self.mentions[lane] ?? #"{"entries": []}"#).utf8)
+      case ("/api/v2/following-links/for", _) where Self.isDiscussed:
+        answer = Data(Self.sharers.utf8)
+      case ("/avatar.png", _):
+        answer = Self.picture(96, 96, .systemPink, .systemYellow)
+        type = "image/png"
       case ("/api/sites/posts", nil): answer = Data(Self.longList.utf8)
       case ("/api/sites/3kfeeddddddd/posts", _): answer = Data(Self.harbor.utf8)
       case ("/api/sites/find", _): answer = Data(Self.found(request.url!.query!).utf8)
@@ -73,6 +86,52 @@
       }
     }
 
+    private static let isDiscussed = CommandLine.arguments.contains("--discussion")
+
+    private static let mentionCounts = """
+      {"items": [{"url": "", "total": 11, "lanes": [
+        {"lane": "bluesky", "label": "Bluesky", "count": 9, "capped": false},
+        {"lane": "margin", "label": "margin.at", "count": 1, "capped": false},
+        {"lane": "semble", "label": "Semble", "count": 1, "capped": false}]}]}
+      """
+
+    private static let mentions = [
+      "bluesky": """
+      {"entries": [
+        {"did": "did:plc:ines", "handle": "ines.example", "displayName": "Ines Moreau",
+         "avatar": "https://example.org/avatar.png", "createdAt": "\(daysAgo(2))",
+         "note": "Reread this on the train. The part about sauntering gets better every year.",
+         "url": "https://bsky.app/profile/ines.example/post/1", "likeCount": 48},
+        {"did": "did:plc:tomas", "handle": "tomas.example", "displayName": null, "avatar": null,
+         "createdAt": "\(daysAgo(5))", "note": "I disagree with half of it and keep coming back.",
+         "url": "https://bsky.app/profile/tomas.example/post/1", "likeCount": 1},
+        \((1...7).map {
+          #"{"did": "did:plc:bot\#($0)", "handle": "links\#($0).example", "note": "https://example.com/walking", "url": "https://bsky.app/profile/links\#($0).example/post/1"}"#
+        }.joined(separator: ", "))
+      ]}
+      """,
+      "margin": """
+      {"entries": [
+        {"did": "did:plc:ada", "handle": "ada.example", "displayName": "Ada Lind", "avatar": null,
+         "createdAt": "\(daysAgo(9))", "note": "Wildness, not wilderness. People misquote this.",
+         "quote": "I wish to speak a word for Nature, for absolute Freedom and Wildness",
+         "url": "https://margin.at/ada.example/1", "verb": "highlighted"}]}
+      """,
+      "semble": """
+      {"entries": [
+        {"did": "did:plc:ravi", "handle": "ravi.example", "displayName": "Ravi", "avatar": null,
+         "createdAt": "\(daysAgo(20))", "url": "https://semble.so/url/1",
+         "collections": [{"name": "Slow reading", "url": null}]}]}
+      """,
+    ]
+
+    private static let sharers = """
+      {"scopeRequired": false, "sharers": [
+        {"did": "did:plc:mei", "handle": "mei.example", "name": "Mei Tan", "avatar": null,
+         "kind": "quote", "postUri": "at://did:plc:mei/app.bsky.feed.post/1",
+         "text": "Every walker should read this once.", "sharedAt": \(hoursAgo(30))}]}
+      """
+
     private static let isForHome = CommandLine.arguments.contains("--home")
 
     /// Long enough to have pages, and the same words on each.
@@ -83,13 +142,13 @@
     private static func pages(_ count: Int) -> String {
       String(
         repeating: """
-        <p>I wish to speak a word for Nature, for absolute Freedom and Wildness, as contrasted \
-        with a Freedom and Culture merely civil, to regard man as an inhabitant, or a part and \
-        parcel of Nature, rather than a member of society.</p>
-        <p>I have met with but one or two persons in the course of my life who understood the art \
-        of Walking, that is, of <a href="https://example.net/walks">taking walks</a>, who had a genius, so to speak, for <a href="https://example.com/bark">sauntering</a>.</p>
+          <p>I wish to speak a word for Nature, for absolute Freedom and Wildness, as contrasted \
+          with a Freedom and Culture merely civil, to regard man as an inhabitant, or a part and \
+          parcel of Nature, rather than a member of society.</p>
+          <p>I have met with but one or two persons in the course of my life who understood the art \
+          of Walking, that is, of <a href="https://example.net/walks">taking walks</a>, who had a genius, so to speak, for <a href="https://example.com/bark">sauntering</a>.</p>
 
-        """, count: count)
+          """, count: count)
     }
 
     private static let bark = """
@@ -140,7 +199,8 @@
       post("ropes", "Open thread: ropes", 300),
     ]
 
-    private static let harbor = #"{"posts": [\#(harborPosts.joined(separator: ", "))], "next": null}"#
+    private static let harbor =
+      #"{"posts": [\#(harborPosts.joined(separator: ", "))], "next": null}"#
 
     private static let longList = """
       {"posts": [\(post("owls", "What the owls were saying", 2, #", "site": "3kfeedaaaaaa""#)),

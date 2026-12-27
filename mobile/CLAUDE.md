@@ -45,7 +45,8 @@ The article is a web page inside the app; everything around it is native.
   (sites' icons and covers, for the lists), `Lists` (what each list holds, tags, and search), `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
   `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
-  `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`.
+  `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`, `Discussion`
+  (what people have said about a page) and `DiscussionNote`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
   the Shelf a tile for each collection), the session in the keychain (`Session`), and in debug builds a
   sample library with no server (`--sample-library`), which the UI tests use.
@@ -107,6 +108,10 @@ The article is a web page inside the app; everything around it is native.
   most once the page is back, and the rest once it's in the corner. Appearance opens while the page
   is still large enough to show each change; the lists open in the corner. Dragging a button moves
   the ground (`GroundTouch`), so its buttons ignore a finger that did.
+- **A text's discussion is on the ground too** (`DiscussionList`), opened from a button at the end of
+  the text, or from the corner. How many people there are is asked as a text opens, and who they are
+  only at its end or in the list: that costs the server a request for each. It's the web app's
+  conversation (`useAtmosphere`), to read only, and is kept nowhere.
 - **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`): up to six saves open in one
   sitting, by the web app's rules, kept on the phone. One screen shows them all in turn, each with a
   `ReaderController` of its own; the last few stay loaded. What's open but not on it is shown as if
