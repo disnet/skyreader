@@ -209,12 +209,14 @@ extension LibraryModel {
   /// Texts, and then their pictures: what makes the library readable with no connection.
   public func fetchForOffline() async {
     await fetchTexts()
+    await prepareSearch()
     await fetchPictures()
   }
 
   /// The reader has signed out: nothing more is fetched or kept.
   public func close() {
     fetchingTexts?.cancel()
+    preparingSearch?.cancel()
     fetchingPictures?.cancel()
     sendingFiles?.cancel()
     store.closePictures()

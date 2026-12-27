@@ -255,6 +255,14 @@ export function useParagraphTracking(params: ParagraphTrackingParams) {
     }, settleMs);
   }
 
+  /** Straight to an offset in the scroller. Like a restore, it isn't reading. */
+  function jumpTo(top: number) {
+    const root = params.scrollRoot();
+    if (!root) return;
+    root.scrollTop = top;
+    beginProgrammaticScroll(INSTANT_SCROLL_SETTLE_MS, root.scrollTop);
+  }
+
   function debouncedSave() {
     if (saveTimer) clearTimeout(saveTimer);
     // Whose scroll this is, captured when the save was QUEUED. A delta arriving
@@ -572,6 +580,7 @@ export function useParagraphTracking(params: ParagraphTrackingParams) {
     },
     setupObserver,
     scrollToParagraph,
+    jumpTo,
     nextParagraph,
     prevParagraph,
     restorePosition,
