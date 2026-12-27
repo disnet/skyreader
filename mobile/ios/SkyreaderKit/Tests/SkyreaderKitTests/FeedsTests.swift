@@ -253,27 +253,6 @@ final class FeedsTests: XCTestCase {
     XCTAssertEqual(server.library.first?.isArchived, true)
   }
 
-  func testEveryRowHearsOfWhatWasDoneElsewhere() async throws {
-    let server = FeedServer()
-    let (feeds, one) = try await feeds(server, [post("a"), post("b")])
-    let heard = Heard()
-    for post in one.posts {
-      withObservationTracking {
-        XCTAssertFalse(feeds.isArchived(post))
-      } onChange: {
-        heard.posts.append(post.id)
-      }
-    }
-    for id in ["a", "b"] {
-      var archived = save("save-\(id)", of: id)
-      archived.archivedAt = 5
-      server.put(archived)
-    }
-    await feeds.library.sync()
-    XCTAssertEqual(heard.posts.sorted(), ["a", "b"])
-    XCTAssertTrue(one.posts.allSatisfy(feeds.isArchived))
-  }
-
   func testTakenOutOfTheQueueItsArchivedAndComesBackAsItWas() async throws {
     let server = FeedServer()
     var read = save("read", of: "a")
@@ -354,6 +333,27 @@ final class FeedsTests: XCTestCase {
     await feeds.library.sync()
     XCTAssertEqual(server.library.map(\.itemGuid), ["a"])
     XCTAssertTrue(feeds.isInQueue(one.posts[0]))
+  }
+
+  func testEveryRowHearsOfWhatWasDoneElsewhere() async throws {
+    let server = FeedServer()
+    let (feeds, one) = try await feeds(server, [post("a"), post("b")])
+    let heard = Heard()
+    for post in one.posts {
+      withObservationTracking {
+        XCTAssertFalse(feeds.isArchived(post))
+      } onChange: {
+        heard.posts.append(post.id)
+      }
+    }
+    for id in ["a", "b"] {
+      var archived = save("save-\(id)", of: id)
+      archived.archivedAt = 5
+      server.put(archived)
+    }
+    await feeds.library.sync()
+    XCTAssertEqual(heard.posts.sorted(), ["a", "b"])
+    XCTAssertTrue(one.posts.allSatisfy(feeds.isArchived))
   }
 
   func testItsNotSaidToBeSavedOnceItIsnt() async throws {
