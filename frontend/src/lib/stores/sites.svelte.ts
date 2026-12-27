@@ -7,7 +7,7 @@ import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
 import type { FeedDisplayItem } from './feedView.svelte';
 import type { Article } from '$lib/types';
-import type { Room, Site, SitePost, SiteRule } from '$lib/utils/sites';
+import { visiblePosts, type Room, type Site, type SitePost, type SiteRule } from '$lib/utils/sites';
 
 /**
  * Feeds by site (utils/sites.ts): every site the reader follows with its latest
@@ -35,6 +35,11 @@ interface Change {
   sentAt: number | null;
 }
 
+function withHidden<T extends { posts: SitePost[] }>(list: T, id: string, hidden: boolean): T {
+  if (!list.posts.some((p) => p.id === id && p.hidden !== hidden)) return list;
+  return { ...list, posts: list.posts.map((p) => (p.id === id ? { ...p, hidden } : p)) };
+}
+
 function createSitesStore() {
   let sites = $state.raw<Site[]>([]);
   // By rkey: all a site has posted, as far as its own page has asked.
@@ -44,7 +49,7 @@ function createSitesStore() {
   let fetchedAt = 0;
   let account: string | null = null;
   let changes: Change[] = [];
-  let refreshing: Promise<void> | null = null;
+  let refreshing: Promise<boolean> | null = null;
   // Sites looked for and not there: sources that have no place here.
   let missing = $state.raw<ReadonlySet<string>>(new Set());
 
@@ -98,26 +103,34 @@ function createSitesStore() {
     if (Date.now() - fetchedAt > STALE_MS) await refresh();
   }
 
-  function refresh(): Promise<void> {
+  /** Fetch the page again. False when that didn't work. */
+  function refresh(): Promise<boolean> {
     const did = forAccount();
     if (!did || !syncStore.isOnline) {
       failed = !loaded;
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
     refreshing ??= (async () => {
       const startedAt = Date.now();
       try {
+        const queued = await syncQueue.pendingHidden();
         const answer = await api.getSites();
-        if (account !== did) return;
+        if (account !== did) return false;
         changes = changes.filter((c) => c.sentAt === null || c.sentAt >= startedAt);
-        sites = withChanges(answer.sites);
+        sites = withChanges(
+          answer.sites.map((site) =>
+            [...queued].reduce((s, [id, hidden]) => withHidden(s, id, hidden), site)
+          )
+        );
         loaded = true;
         failed = false;
         fetchedAt = startedAt;
         keep(did);
+        return true;
       } catch (error) {
         console.error('Failed to load sites:', error);
         if (account === did) failed = true;
+        return false;
       } finally {
         if (account === did) refreshing = null;
       }
@@ -125,12 +138,17 @@ function createSitesStore() {
     return refreshing;
   }
 
+  /** Fetch the page as it is from now: one already on its way may be from before. */
+  async function refreshAnew(): Promise<void> {
+    await refreshing;
+    await refresh();
+  }
+
   /** One that may be too new for the page as it is: fetch that again, and note if it's still not there. */
   async function lookFor(rkey: string): Promise<void> {
     await load();
     const isThere = () => sites.some((site) => site.rkey === rkey);
-    if (!isThere()) await refresh();
-    if (!isThere() && !failed) missing = new Set([...missing, rkey]);
+    if (!isThere() && (await refresh()) && !isThere()) missing = new Set([...missing, rkey]);
   }
 
   /** A feed's post, for the reader to open: its text is fetched when it does. */
@@ -165,10 +183,13 @@ function createSitesStore() {
     return made;
   }
 
-  /** Lay a site out differently. Needs a connection; put back if it doesn't land. */
-  async function layOut(rkey: string, part: { room: Room } | { rules: SiteRule[] }): Promise<void> {
+  /** Lay a site out differently. Needs a connection; put back, and false, if it doesn't land. */
+  async function layOut(
+    rkey: string,
+    part: { room: Room } | { rules: SiteRule[] }
+  ): Promise<boolean> {
     const before = sites.find((site) => site.rkey === rkey);
-    if (!before) return;
+    if (!before) return false;
     const of = `${'room' in part ? 'room' : 'rules'}\n${rkey}`;
     const set = (next: Partial<Site>) => (site: Site) =>
       site.rkey === rkey ? { ...site, ...next } : site;
@@ -177,11 +198,12 @@ function createSitesStore() {
       await api.layOutSite(rkey, part);
       made.sentAt = Date.now();
       // With rules, the server sends more of a site's posts, and how long each is.
-      if ('rules' in part) void refresh();
+      if ('rules' in part) void refreshAnew();
+      return true;
     } catch (error) {
       console.error('Failed to change a site:', error);
       // The reader may have changed it again meanwhile.
-      if (!changes.includes(made)) return;
+      if (!changes.includes(made)) return false;
       changes = changes.filter((c) => c !== made);
       sites = sites.map(set('room' in part ? { room: before.room } : { rules: before.rules }));
       if (account) keep(account);
@@ -190,54 +212,63 @@ function createSitesStore() {
         'error',
         syncStore.isOnline ? "Couldn't change that. Try again." : "You're offline."
       );
+      return false;
     }
   }
 
   /** Hide a post, or show it again. It waits in the queue while there's no connection. */
   async function setHidden(site: Site, id: string, hidden: boolean): Promise<void> {
-    const mark = (posts: SitePost[]) =>
-      posts.some((p) => p.id === id && p.hidden !== hidden)
-        ? posts.map((p) => (p.id === id ? { ...p, hidden } : p))
-        : posts;
     // Followed twice, as a writer and as their publication, a post is under both.
-    const made = change(`hidden\n${id}`, (s) => {
-      const posts = mark(s.posts);
-      return posts === s.posts ? s : { ...s, posts };
-    });
+    const made = change(`hidden\n${id}`, (s) => withHidden(s, id, hidden));
     ownPosts = Object.fromEntries(
-      Object.entries(ownPosts).map(([rkey, own]) => [rkey, { ...own, posts: mark(own.posts) }])
+      Object.entries(ownPosts).map(([rkey, own]) => [rkey, withHidden(own, id, hidden)])
     );
     const itemType = site.kind === 'document' ? 'document' : 'article';
     const payload = { itemKey: id, itemType, label: 'hidden' } as const;
     const at = Date.now();
     try {
       if (!syncStore.isOnline) throw new Error('offline');
+      // One still waiting would land after this and undo it.
+      await syncQueue.cancelPending('label', `${id}\0hidden`);
       if (hidden) await api.addLabel({ ...payload, updatedAt: at });
       else await api.deleteLabel(id, 'hidden', at);
     } catch {
       await syncQueue.enqueue(hidden ? 'create' : 'delete', 'label', `${id}\0hidden`, payload);
+      // From here on it's the queue that says so, until the server does.
+      made.sentAt = Date.now();
       return;
     }
     made.sentAt = Date.now();
+    // Few are sent for a site with none hidden: get more before it runs out.
+    const now = sites.find((s) => s.rkey === site.rkey);
+    if (now && now.posts.length > 3 && visiblePosts(now).length < 3) void refreshAnew();
   }
 
-  /** A page of all a site has posted: its first, or the one after what's there. */
+  /** A page of all a site has posted: its latest, or the one after what's there. */
   async function loadPosts(rkey: string, more = false): Promise<boolean> {
     const did = forAccount();
-    const before = ownPosts[rkey];
-    if (more && before?.next == null) return true;
+    const after = more ? ownPosts[rkey]?.next : 0;
+    if (after == null) return true;
     try {
-      const page = await api.getSitePosts(rkey, more ? before.next! : 0);
+      const page = await api.getSitePosts(rkey, after);
       if (account !== did) return true;
       const site = sites.find((s) => s.rkey === rkey);
       const posts = site ? withChanges([{ ...site, posts: page.posts }])[0].posts : page.posts;
-      const had = more ? before.posts : [];
-      const ids = new Set(had.map((post) => post.id));
-      ownPosts = {
-        ...ownPosts,
-        // Posts that arrived meanwhile push the rest along, so some come twice.
-        [rkey]: { posts: [...had, ...posts.filter((p) => !ids.has(p.id))], next: page.next },
+      const had = ownPosts[rkey];
+      // Posts that arrived meanwhile push the rest along, so some come twice.
+      const without = (list: SitePost[], others: SitePost[]) => {
+        const ids = new Set(others.map((post) => post.id));
+        return list.filter((post) => !ids.has(post.id));
       };
+      let own: SitePosts = { posts, next: page.next };
+      if (more) {
+        if (had?.next !== after) return true;
+        own.posts = [...had.posts, ...without(posts, had.posts)];
+      } else if (had && without(posts, had.posts).length < posts.length) {
+        // Newer ones go before those already there, unless some between are missing.
+        own = { posts: [...posts, ...without(had.posts, posts)], next: had.next };
+      }
+      ownPosts = { ...ownPosts, [rkey]: own };
       return true;
     } catch (error) {
       console.error("Failed to load a site's posts:", error);
@@ -258,7 +289,7 @@ function createSitesStore() {
     get failed() {
       return failed;
     },
-    isMissing: (rkey: string) => missing.has(rkey),
+    isMissing: (rkey: string) => missing.has(rkey) && !sites.some((s) => s.rkey === rkey),
     /** All a site has posted, as far as was asked; its latest until then. */
     postsOf: (site: Site): SitePosts => ownPosts[site.rkey] ?? { posts: site.posts, next: null },
     get: (rkey: string) => followed.find((site) => site.rkey === rkey) ?? null,

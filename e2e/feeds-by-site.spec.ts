@@ -4,6 +4,7 @@ import {
   cleanupFeedItems,
   seedFeedItems,
   seedFeedsVisit,
+  seedItemLabel,
   seedSubscription,
   type TestUser,
 } from './seed';
@@ -66,7 +67,7 @@ async function seedSites(user: TestUser) {
 
 async function openSites(page: Page) {
   await page.goto('/feeds');
-  await page.getByRole('button', { name: 'By site' }).click();
+  await page.getByRole('button', { name: 'Sites view' }).click();
   await expect(card(page, 'Field notes')).toBeVisible();
 }
 
@@ -200,6 +201,55 @@ test('goes from post to post by keyboard, and saves one', async ({ authedPage: p
   await expect(moss.getByText('In your Queue')).toBeAttached();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/read=/);
+
+  // On from there, not from the top.
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/read=/);
+  await page.keyboard.press('j');
+  await expect(page.getByRole('link', { name: 'Frost on the inside' })).toBeFocused();
+  await page.getByRole('button', { name: 'Hide: Frost on the inside' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'The gate that would not shut' })).toBeFocused();
+});
+
+test('unfollowing from a site’s page goes back to the rest', async ({ authedPage: page }) => {
+  await openSites(page);
+  await card(page, 'Seldom').getByRole('link', { name: 'Seldom' }).click();
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Unfollow' }).click();
+  await expect(card(page, 'Field notes')).toBeVisible();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(card(page, 'Seldom')).toHaveCount(0);
+});
+
+test('a one-line site’s menu can be used on a wide window', async ({ authedPage: page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openSites(page);
+  const menu = page.getByRole('button', { name: 'More for Seldom' });
+  await menu.click();
+  await page.getByRole('menuitem', { name: 'A line' }).click();
+  await menu.click();
+  // Clicks where it is, which fails if something cuts it off.
+  await page.getByRole('menuitem', { name: 'Some', exact: true }).click();
+  await expect(card(page, 'Seldom').getByRole('link', { name: 'Seldom' })).toBeVisible();
+});
+
+test('a new site’s older posts are not marked as opened', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedItemLabel(testUser, {
+    itemKey: 'moss',
+    itemType: 'article',
+    label: 'read',
+    props: JSON.stringify({ skipped: true }),
+  });
+  await page.reload();
+  await openSites(page);
+  const moss = page.getByRole('link', { name: 'A year of moss' });
+  await expect(moss).not.toHaveClass(/read/);
+  await moss.click();
+  await page.keyboard.press('Escape');
+  await expect(moss).toHaveClass(/read/);
 });
 
 test('shows just a folder’s sites', async ({ authedPage: page }) => {

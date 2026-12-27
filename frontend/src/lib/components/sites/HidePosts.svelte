@@ -3,6 +3,7 @@
   // crossed out as it's made, so it's plain what it does.
   import { onMount } from 'svelte';
   import Modal from '$lib/components/common/Modal.svelte';
+  import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
   import { decodeEntities } from '$lib/utils/entities';
   import { hiddenBy, ruleHides, titleRule, type Site, type SiteRule } from '$lib/utils/sites';
@@ -25,8 +26,12 @@
   let words = $state('');
   let under = $state(0);
 
-  // For how long each is.
-  onMount(() => void sitesStore.loadPosts(site.rkey));
+  onMount(() => {
+    // For how long each is.
+    void sitesStore.loadPosts(site.rkey);
+    // The page's j and k would take the focus out from under this.
+    return keyboardStore.suspend();
+  });
 
   let rules = $derived(
     [titleRule(words), under ? { under } : null].filter((rule) => rule !== null)

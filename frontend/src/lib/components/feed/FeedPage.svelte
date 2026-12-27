@@ -597,7 +597,12 @@
 
   async function handleRefreshWithToast() {
     if (showSites) {
-      await Promise.all([sitesStore.refresh(), appManager.refreshFromBackend()]);
+      const rkey = sitesScope?.rkey;
+      await Promise.all([
+        sitesStore.refresh(),
+        rkey && sitesStore.loadPosts(rkey),
+        appManager.refreshFromBackend(),
+      ]);
       return;
     }
     if (feedViewStore.showFollowLinks) void followLinksStore.load(true);

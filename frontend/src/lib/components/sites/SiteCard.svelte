@@ -43,12 +43,12 @@
       isNew={marker !== null && post.publishedAt > marker}
       lead={site.room === 3 && i === 0}
       start={site.room === 1 ? name : undefined}
-      end={site.room === 1 ? menu : undefined}
       onopen={() => actions.open(site, post)}
       onsave={() => actions.save(site, post)}
       onhide={() => actions.hide(site, post)}
     />
   {/each}
+  {#if site.room === 1}{@render menu()}{/if}
 </section>
 
 <style>
@@ -59,7 +59,14 @@
   }
 
   .site.line {
+    display: flex;
+    gap: 0.625rem;
     padding-block: 0.125rem;
+  }
+
+  .site.line > :global(.post) {
+    flex: 1;
+    min-width: 0;
   }
 
   header {

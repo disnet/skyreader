@@ -183,6 +183,10 @@
       left: 1rem;
       align-items: center;
     }
+
+    .toast {
+      flex-wrap: wrap;
+    }
   }
 
   @media (prefers-color-scheme: dark) {

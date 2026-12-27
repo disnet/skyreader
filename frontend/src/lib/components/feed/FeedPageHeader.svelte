@@ -265,8 +265,8 @@
                 <button
                   class:active={layout === 'sites'}
                   onclick={() => onLayout('sites')}
-                  aria-label="By site"
-                  title="By site"
+                  aria-label="Sites view"
+                  title="Sites view"
                 >
                   <Icon name="layers" size={16} />
                   <span class="btn-label">Sites</span>

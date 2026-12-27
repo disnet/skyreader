@@ -48,6 +48,7 @@
   import { delayedShow } from '$lib/utils/delayedShow.svelte';
   import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
   import { toggleSavedItemSave } from '$lib/utils/readerSave';
+  import { safeHref } from '$lib/utils/sanitize';
   import { FEEDS_PATH, feedPath } from '$lib/utils/viewNav';
   import {
     groupSites,
@@ -95,24 +96,30 @@
     };
   });
 
+  // The scope they come from is made anew whenever the address is.
+  let showing = $derived(JSON.stringify([rkey, folder]));
   $effect(() => {
-    const one = rkey;
+    void showing;
+    const one = untrack(() => rkey);
     untrack(() => void (one === null ? sitesStore.load() : sitesStore.lookFor(one)));
   });
 
-  // A site just followed has its first posts a moment later: when what's
-  // followed changes, or how far along it is, look again.
-  let following = $derived(
-    subscriptionsStore.subscriptions.map((s) => `${s.rkey} ${s.fetchStatus ?? ''}`).join()
-  );
-  let seenFollowing: string | null = null;
+  // A site just followed has its first posts a moment later, and nothing says
+  // when: look a few times.
+  let following = $derived(subscriptionsStore.subscriptions.map((s) => s.rkey).join());
   $effect(() => {
-    const isFirst = seenFollowing === null;
-    if (following === seenFollowing) return;
-    seenFollowing = following;
-    if (isFirst) return;
-    const timer = setTimeout(() => void sitesStore.refresh(), 1000);
-    return () => clearTimeout(timer);
+    void following;
+    const timers = [1000, 5000, 15_000].map((wait) =>
+      setTimeout(() => {
+        const isWaiting = subscriptionsStore.subscriptions.some(
+          (sub) =>
+            Date.now() - Date.parse(sub.createdAt) < 60_000 &&
+            !sitesStore.get(sub.rkey)?.posts.length
+        );
+        if (isWaiting) void sitesStore.refresh();
+      }, wait)
+    );
+    return () => timers.forEach(clearTimeout);
   });
 
   let groups = $derived(groupSites(sites, marker, now));
@@ -126,6 +133,8 @@
   });
 
   let folded = $state(false);
+  // Arrange sites, or Done: whichever is there.
+  let foldButton = $state<HTMLElement | null>(null);
   let hidingSome = $state<string | null>(null);
   let hidingSite = $derived(hidingSome === null ? null : sitesStore.get(hidingSome));
 
@@ -136,7 +145,6 @@
   }
 
   function markRead(from: Site, post: SitePost) {
-    if (itemLabelsStore.isRead(post.id)) return;
     if (from.kind === 'document') {
       const author = post.id.split('/')[2] ?? '';
       void itemLabelsStore.markSocialAsRead(
@@ -144,10 +152,11 @@
         post.id,
         author,
         post.url ?? '',
-        post.title
+        post.title,
+        !post.read
       );
     } else {
-      void itemLabelsStore.markAsRead(from.rkey, post.id, post.url ?? '', post.title);
+      void itemLabelsStore.markAsRead(from.rkey, post.id, post.url ?? '', post.title, !post.read);
     }
   }
 
@@ -226,15 +235,24 @@
     }
   }
 
-  function addRules(to: Site, rules: SiteRule[], message: string) {
-    const before = to.rules;
-    const added = rules.filter((rule) => !before.some((r) => sameRule(r, rule)));
-    void sitesStore.setRules(to.rkey, [...before, ...added].slice(0, MAX_RULES));
-    say(message, { label: 'Undo', run: () => void sitesStore.setRules(to.rkey, before) });
+  async function addRules(to: Site, rules: SiteRule[], message: string) {
+    const added = rules.filter((rule) => !to.rules.some((r) => sameRule(r, rule)));
+    const landed = await sitesStore.setRules(to.rkey, [...to.rules, ...added].slice(0, MAX_RULES));
+    if (!landed) return;
+    const undo = () => {
+      const rules = sitesStore.get(to.rkey)?.rules ?? [];
+      void sitesStore.setRules(
+        to.rkey,
+        rules.filter((rule) => !added.some((r) => sameRule(r, rule)))
+      );
+    };
+    say(message, { label: 'Undo', run: undo });
   }
 
   function hide(from: Site, post: SitePost) {
     const alike = sharedOpening(from, post);
+    // The next one has the focus then, not the page's start.
+    if (focused()?.post.id === post.id) void tick().then(() => moveFocus(1));
     void sitesStore.setHidden(from, post.id, true);
     say('Hidden', {
       label: 'Undo',
@@ -243,7 +261,7 @@
         ? {
             label: `Hide every “${alike.slice(0, -1)}”`,
             run: () =>
-              addRules(
+              void addRules(
                 sitesStore.get(from.rkey) ?? from,
                 [{ title: alike }],
                 'Hidden, and any that come'
@@ -253,10 +271,10 @@
     });
   }
 
-  function setRoom(of: Site, room: Room) {
-    void sitesStore.setRoom(of.rkey, room);
+  async function setRoom(of: Site, room: Room) {
+    const landed = await sitesStore.setRoom(of.rkey, room);
     // In the list of names it's still there to change back.
-    if (room !== 0 || folded || rkey !== null) return;
+    if (!landed || room !== 0 || folded || rkey !== null) return;
     say(`${of.title} is off your page`, {
       label: 'Undo',
       run: () => void sitesStore.setRoom(of.rkey, of.room),
@@ -266,8 +284,10 @@
   async function unfollow(from: Site) {
     const id = subscriptionsStore.getByRkey(from.rkey)?.id;
     if (id === undefined || !confirm(`Unfollow ${from.title}?`)) return;
+    // Without the subscription, this has no page to be on.
+    const onItsPage = rkey !== null;
     await subscriptionsStore.remove(id);
-    if (rkey !== null) void goto(FEEDS_PATH);
+    if (onItsPage) void goto(FEEDS_PATH);
   }
 
   const actions: SiteActions = {
@@ -276,7 +296,7 @@
     save,
     hide,
     hideSome: (from) => (hidingSome = from.rkey),
-    setRoom,
+    setRoom: (of, room) => void setRoom(of, room),
     unfollow: (from) => void unfollow(from),
     menu: (from) => [
       ...ROOM_NAMES.map((label, room) => ({
@@ -284,7 +304,7 @@
         section: 'Room on your page',
         active: from.room === room,
         onclick: () => {
-          if (from.room !== room) setRoom(from, room as Room);
+          if (from.room !== room) void setRoom(from, room as Room);
         },
       })),
       {
@@ -304,8 +324,22 @@
     ],
   };
 
-  // The keyboard goes from title to title, as j and k do in a list.
+  // The keyboard goes from title to title, as j and k do in a list, and on from
+  // where it was after the reader, or after the post it was on is hidden.
   let pageEl = $state<HTMLElement | null>(null);
+  let place: { id: string; index: number } | null = null;
+
+  // Another page has its own start.
+  $effect(() => {
+    void showing;
+    place = null;
+  });
+
+  function keepPlace(e: FocusEvent) {
+    const row = (e.target as Element).closest<HTMLElement>('[data-post]');
+    const index = titles().findIndex((title) => row?.contains(title));
+    if (index >= 0) place = { id: row!.dataset.post!, index };
+  }
 
   function titles(): HTMLElement[] {
     return [...(pageEl?.querySelectorAll<HTMLElement>('[data-post] .title') ?? [])];
@@ -324,15 +358,21 @@
   export function moveFocus(by: 1 | -1) {
     const all = titles();
     if (all.length === 0) return;
-    const row = document.activeElement?.closest('[data-post]');
-    const at = all.findIndex((title) => row?.contains(title));
-    const next = at < 0 ? all[0] : all[Math.max(0, Math.min(all.length - 1, at + by))];
+    const ids = all.map((title) => title.closest<HTMLElement>('[data-post]')?.dataset.post);
+    let to = 0;
+    if (place) {
+      // Where it was, the next one is now.
+      const isThere = ids[place.index] === place.id;
+      const at = isThere ? place.index : ids.indexOf(place.id);
+      to = at >= 0 ? at + by : place.index + Math.min(by, 0);
+    }
+    const next = all[Math.max(0, Math.min(all.length - 1, to))];
     next.focus({ preventScroll: true });
     next.scrollIntoView({ block: 'nearest' });
   }
 
   export function hasFocus(): boolean {
-    return focused() !== null;
+    return reader.isOpen || focused() !== null;
   }
 
   export function saveFocused() {
@@ -341,16 +381,20 @@
   }
 
   export function openFocusedInNewTab() {
-    const at = focused();
-    if (!at?.post.url) return;
-    markRead(at.site, at.post);
-    window.open(at.post.url, '_blank', 'noopener');
+    const open = reader.readerItem;
+    const at = open ? null : focused();
+    if (at) markRead(at.site, at.post);
+    const url =
+      open?.type === 'document' ? open.item.canonicalUrl : (open?.item.url ?? at?.post.url);
+    const href = url && safeHref(url);
+    if (href) window.open(href, '_blank', 'noopener');
   }
 
   async function fold(to: boolean) {
     folded = to;
     await tick();
     pageEl?.scrollIntoView({ block: 'start' });
+    foldButton?.focus({ preventScroll: true });
   }
 </script>
 
@@ -364,13 +408,19 @@
     site={hidingSite}
     onclose={() => (hidingSome = null)}
     onhide={(rules) => {
-      if (hidingSite) addRules(hidingSite, rules, 'Hidden from your page');
+      if (hidingSite) void addRules(hidingSite, rules, 'Hidden from your page');
       hidingSome = null;
     }}
   />
 {/if}
 
-<div class="sites" class:hidden-behind-reader={reader.isOpen} bind:this={pageEl}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="sites"
+  class:hidden-behind-reader={reader.isOpen}
+  bind:this={pageEl}
+  onfocusin={keepPlace}
+>
   {#if rkey !== null}
     {#if site}
       <SitePage {site} {now} {marker} {actions} />
@@ -397,7 +447,12 @@
       {#if folded}
         <div class="top">
           <h2>Your sites</h2>
-          <button type="button" class="quiet" onclick={() => void fold(false)}>Done</button>
+          <button
+            type="button"
+            class="quiet"
+            bind:this={foldButton}
+            onclick={() => void fold(false)}>Done</button
+          >
         </div>
         <SiteNames {sites} {now} {actions} />
         <button type="button" class="quiet add" onclick={() => sidebarStore.openAddFeedModal()}
@@ -430,7 +485,9 @@
 </div>
 
 {#snippet arrange()}
-  <button type="button" class="quiet" onclick={() => void fold(true)}>Arrange sites</button>
+  <button type="button" class="quiet" bind:this={foldButton} onclick={() => void fold(true)}
+    >Arrange sites</button
+  >
 {/snippet}
 
 {#snippet unreachable()}

@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     deleteLabel: vi.fn(),
   },
   enqueue: vi.fn(),
+  cancelPending: vi.fn(),
+  queued: new Map<string, boolean>(),
   kept: new Map<string, unknown>(),
 }));
 
@@ -19,7 +21,13 @@ vi.mock('$lib/services/db', () => ({
   getMetadata: async (key: string) => mocks.kept.get(key) ?? null,
   setMetadata: async (key: string, value: unknown) => void mocks.kept.set(key, value),
 }));
-vi.mock('$lib/services/sync-queue', () => ({ syncQueue: { enqueue: mocks.enqueue } }));
+vi.mock('$lib/services/sync-queue', () => ({
+  syncQueue: {
+    enqueue: mocks.enqueue,
+    cancelPending: mocks.cancelPending,
+    pendingHidden: async () => new Map(mocks.queued),
+  },
+}));
 vi.mock('./auth.svelte', () => ({ auth: { user: { did: 'did:plc:me' } } }));
 vi.mock('./sync.svelte', () => ({
   syncStore: {
@@ -76,6 +84,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.online = true;
   mocks.kept.clear();
+  mocks.queued.clear();
   mocks.api.getSites.mockImplementation(async () => ({ sites: [site('a'), site('gone')] }));
   mocks.api.layOutSite.mockResolvedValue({});
   mocks.api.addLabel.mockResolvedValue({});
@@ -126,7 +135,7 @@ describe('sitesStore', () => {
     const store = await freshStore();
     await store.load();
     mocks.api.layOutSite.mockRejectedValueOnce(new Error('500'));
-    await store.setRules('a', [{ title: 'x' }]);
+    expect(await store.setRules('a', [{ title: 'x' }])).toBe(false);
     expect(store.get('a')?.rules).toEqual([]);
   });
 
@@ -142,6 +151,50 @@ describe('sitesStore', () => {
       'a1\0hidden',
       expect.objectContaining({ itemKey: 'a1', itemType: 'article', label: 'hidden' })
     );
+  });
+
+  it('goes by the queue for a hide the server has not heard of, and by the server after', async () => {
+    mocks.queued.set('a1', true);
+    const store = await freshStore();
+    await store.load();
+    expect(store.get('a')?.posts[0].hidden).toBe(true);
+    mocks.queued.clear();
+    await store.refresh();
+    expect(store.get('a')?.posts[0].hidden).toBe(false);
+  });
+
+  it('takes a hide out of the queue before showing the post again', async () => {
+    const store = await freshStore();
+    await store.load();
+    await store.setHidden(store.get('a')!, 'a1', false);
+    expect(mocks.cancelPending).toHaveBeenCalledWith('label', 'a1\0hidden');
+    expect(mocks.cancelPending.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.api.deleteLabel.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('asks again after a rule, even with an answer on its way', async () => {
+    const store = await freshStore();
+    await store.load();
+    const calls = mocks.api.getSites.mock.calls.length;
+    const refreshed = store.refresh();
+    await store.setRules('a', [{ under: 300 }]);
+    await refreshed;
+    await vi.waitFor(() => expect(mocks.api.getSites).toHaveBeenCalledTimes(calls + 2));
+  });
+
+  it('keeps older posts when the latest are asked for again', async () => {
+    const store = await freshStore();
+    await store.load();
+    mocks.api.getSitePosts.mockResolvedValueOnce({ posts: [post('a2')], next: 1 });
+    mocks.api.getSitePosts.mockResolvedValueOnce({ posts: [post('a3')], next: 2 });
+    mocks.api.getSitePosts.mockResolvedValueOnce({ posts: [post('a1'), post('a2')], next: 2 });
+    await store.loadPosts('a');
+    await store.loadPosts('a', true);
+    await store.loadPosts('a');
+    const own = store.postsOf(store.get('a')!);
+    expect(own.posts.map((p) => p.id)).toEqual(['a1', 'a2', 'a3']);
+    expect(own.next).toBe(2);
   });
 
   it('adds older posts once each', async () => {
@@ -160,9 +213,14 @@ describe('sitesStore', () => {
     await store.lookFor('b');
     expect(store.isMissing('b')).toBe(true);
 
-    const offline = await freshStore();
-    mocks.kept.clear();
+    // There now.
+    mocks.api.getSites.mockResolvedValue({ sites: [site('a'), site('b')] });
+    await store.refresh();
+    expect(store.isMissing('b')).toBe(false);
+
+    mocks.kept.set('sites:did:plc:me', [site('a')]);
     mocks.online = false;
+    const offline = await freshStore();
     await offline.lookFor('b');
     expect(offline.isMissing('b')).toBe(false);
   });

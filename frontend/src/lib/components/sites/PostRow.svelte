@@ -17,28 +17,16 @@
     lead?: boolean;
     /** Before the title. */
     start?: Snippet;
-    /** After its age. */
-    end?: Snippet;
     onopen: () => void;
     onsave: () => void;
     onhide: () => void;
   }
 
-  let {
-    post,
-    now,
-    isNew = false,
-    lead = false,
-    start,
-    end,
-    onopen,
-    onsave,
-    onhide,
-  }: Props = $props();
+  let { post, now, isNew = false, lead = false, start, onopen, onsave, onhide }: Props = $props();
 
   let title = $derived(decodeEntities(post.title) || post.url || 'Untitled');
   let href = $derived(post.url ? safeHref(post.url) : undefined);
-  let read = $derived(post.read || itemLabelsStore.isRead(post.id));
+  let read = $derived(post.read || itemLabelsStore.isReadHere(post.id));
   let saved = $derived(itemLabelsStore.isSaved(post.id));
   let archived = $derived(saved && itemLabelsStore.isArchived(post.id));
   let brokenImage = $state<string | null>(null);
@@ -144,7 +132,6 @@
         title={new Date(post.publishedAt).toLocaleString()}>{postAge(post.publishedAt, now)}</time
       >
     </span>
-    {@render end?.()}
   </div>
   {#if lead && post.warning}
     <p class="excerpt">{post.warning}</p>
