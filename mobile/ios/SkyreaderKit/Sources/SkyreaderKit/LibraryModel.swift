@@ -14,6 +14,8 @@ public final class LibraryModel {
   @ObservationIgnored private var knownPosts: SavedPosts?
   /// Posts on their way to the Queue: from being saved until the library has them.
   var postsBeingSaved: Set<String> = []
+  /// What the reader did to them meanwhile.
+  var doneToPosts: [String: [Action]] = [:]
   /// The rkeys this phone chose for the posts saved since the app started.
   @ObservationIgnored var rkeysOfPosts: [String: String] = [:]
   /// Those whose saving was undone when it may have been too late to stop it.
@@ -77,7 +79,7 @@ public final class LibraryModel {
       (try store.load(), try store.textVersions(), try store.desk())
     }.value
     show()
-    postsBeingSaved = Set(sharedPages.compactMap { $0.post?.id })
+    notePostsComing()
     hasSynced = kept.isWhole
     isLoaded = true
   }
@@ -112,12 +114,12 @@ public final class LibraryModel {
     Task { await sync() }
   }
 
-  /// Files a save in a collection made for it.
-  public func collect(_ rkey: String, inNew name: String) {
+  /// Answers with its id.
+  public func newCollection(_ name: String) -> String {
     let id = SharedPage.newRkey()
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
     perform(.createCollection(id: id, name: name, description: nil))
-    perform(.collect(collection: id, save: rkey, on: true))
+    return id
   }
 
   /// Things done that the server hasn't been told.
@@ -173,9 +175,15 @@ public final class LibraryModel {
     }
     try await takeChanges()
     // Last, since the server may have to read each page first.
-    if try await saveShared() { try await takeChanges() }
-    let coming = Set(sharedPages.compactMap { $0.post?.id })
-    if postsBeingSaved != coming { postsBeingSaved = coming }
+    let saved = try await saveShared()
+    if !saved.isEmpty { try await takeChanges() }
+    for page in sharedPages {
+      guard let rkey = saved[page.rkey] else { continue }
+      shared?.outbox.remove(page)
+      let there = page.post.flatMap { save(ofPost: $0.id, at: page.url) }
+      finish(page, on: there?.rkey ?? rkey)
+    }
+    notePostsComing()
     for rkey in unwanted where library.saves[rkey] != nil {
       unwanted.remove(rkey)
       discard(rkey)
@@ -183,17 +191,22 @@ public final class LibraryModel {
     if let trouble { throw trouble }
   }
 
-  /// Saves what the share sheet couldn't. True if anything was.
-  private func saveShared() async throws -> Bool {
-    var hasSaved = false
+  /// Saves what the share sheet couldn't, and posts. Answers with the save each page became.
+  private func saveShared() async throws -> [String: String] {
+    var saved: [String: String] = [:]
     var refused: [String] = []
     var trouble: SkyreaderError?
-    for page in sharedPages where !page.isBeingSent && !unwanted.contains(page.rkey) {
+    for rkey in sharedPages.map(\.rkey) where !unwanted.contains(rkey) {
+      // As it is by now.
+      guard let page = sharedPages.first(where: { $0.rkey == rkey }), !page.isBeingSent else {
+        continue
+      }
       if let post = page.post {
         if let save = save(ofPost: post.id, at: page.url) {
           // Another device was first.
           shared?.outbox.remove(page)
           if save.isArchived { perform(.archive(save: save.rkey, false)) }
+          finish(page, on: save.rkey)
           continue
         }
         // The server would say it's there, and then remove it.
@@ -201,11 +214,15 @@ public final class LibraryModel {
       }
       do {
         let (result, rkey) = try await client.deliver(page)
+        // More may have been done to it since.
+        let isToBeFinished = sharedPages.contains { $0.rkey == page.rkey && $0.then != nil }
         if case .refused(let reason) = result {
           refused.append("“\(page.article.title ?? page.url)” wasn’t saved. \(reason)")
         } else {
-          hasSaved = true
+          saved[page.rkey] = rkey
           if let key = pageKey(page.url) { savedAs[key] = rkey }
+          // It's kept until the library has the save.
+          if isToBeFinished { continue }
         }
         shared?.outbox.remove(page)
       } catch let error as SkyreaderError where error != .signedOut {
@@ -214,8 +231,8 @@ public final class LibraryModel {
       }
     }
     if !refused.isEmpty { refusal = refused.joined(separator: "\n\n") }
-    if let trouble, !hasSaved { throw trouble }
-    return hasSaved
+    if let trouble, saved.isEmpty { throw trouble }
+    return saved
   }
 
   private func sendWaiting() async throws {

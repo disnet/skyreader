@@ -3,15 +3,16 @@ import SwiftUI
 
 /// Which of the reader's collections a save is in: each tap files it or takes it out at once.
 struct CollectionPicker<Title: View, List: View>: View {
-  let rkey: String
+  let save: Save
   let library: LibraryModel
   let sides: Double
+  /// Does something to the save.
+  let perform: (Change) -> Void
   @ViewBuilder let title: Title
   @ViewBuilder let list: (AnyView) -> List
   @State private var sought = ""
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
-  private var filed: [String] { library.library.saves[rkey]?.collections ?? [] }
   private var typed: String { sought.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
@@ -43,13 +44,13 @@ struct CollectionPicker<Title: View, List: View>: View {
   }
 
   private func row(_ collection: ShelfCollection) -> some View {
-    let isIn = filed.contains(collection.id)
+    let isIn = save.collections.contains(collection.id)
     return HStack(spacing: 0) {
       PickRow(
         name: collection.name, count: collection.saves.count, isIn: isIn,
         isFull: !isIn && collection.isFull
       ) {
-        library.perform(.collect(collection: collection.id, save: rkey, on: !isIn))
+        perform(.collect(collection: collection.id, save: save.rkey, on: !isIn))
       }
       Button {
         withAnimation(reducesMotion ? nil : .default) {
@@ -75,7 +76,7 @@ struct CollectionPicker<Title: View, List: View>: View {
         .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
     } else if !typed.isEmpty, !isThere, typed.utf16.count <= 100 {
       CreateRow("Create “\(typed)”", id: "new-collection") {
-        library.collect(rkey, inNew: typed)
+        perform(.collect(collection: library.newCollection(typed), save: save.rkey, on: true))
         sought = ""
       }
     } else if typed.isEmpty, found.isEmpty {
@@ -90,6 +91,7 @@ struct TagPicker<Title: View, List: View>: View {
   let save: Save
   let library: LibraryModel
   let sides: Double
+  let perform: (Change) -> Void
   @ViewBuilder let title: Title
   @ViewBuilder let list: (AnyView) -> List
   @State private var sought = ""
@@ -115,7 +117,7 @@ struct TagPicker<Title: View, List: View>: View {
                 .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
             } else if !isThere, Save.isTag(typed) {
               CreateRow("Create “\(typed)”", id: "new-tag") {
-                library.perform(.tag(save: save.rkey, typed, on: true))
+                perform(.tag(save: save.rkey, typed, on: true))
                 sought = ""
               }
             } else if typed.isEmpty, found.isEmpty, first.isEmpty {
@@ -133,7 +135,7 @@ struct TagPicker<Title: View, List: View>: View {
   private func row(_ tag: Tag) -> some View {
     let isOn = save.tags.contains(tag.name)
     return PickRow(name: tag.name, count: tag.count, isIn: isOn) {
-      library.perform(.tag(save: save.rkey, tag.name, on: !isOn))
+      perform(.tag(save: save.rkey, tag.name, on: !isOn))
     }
     .disabled(!isOn && !save.hasRoomForTags)
   }

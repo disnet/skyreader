@@ -735,7 +735,7 @@ extension PageHost: UIGestureRecognizerDelegate {
       return isFromEdge
         || (reader.tappedID == nil && !hasScrolledAside(at: swipe.location(in: webView)))
     }
-    guard reader.save != nil, !reader.isSelecting else { return false }
+    guard reader.save != nil || reader.post != nil, !reader.isSelecting else { return false }
     if gesture == pinch { return pinch.scale < 1 }
     // Not one of a highlight's handles.
     guard reader.tappedID == nil else { return false }

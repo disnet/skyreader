@@ -491,8 +491,9 @@ public final class FeedsModel {
   public func takeOut(_ post: SitePost, from site: Site) -> @MainActor () -> Void {
     let library = library
     guard let save = library.save(of: post) else {
+      let done = library.doneToPosts[post.id]
       library.unsave(post)
-      return { _ = library.save(post, from: site) }
+      return { _ = library.save(post, from: site, then: done) }
     }
     library.perform(.archive(save: save.rkey, true))
     return { library.perform(.archive(save: save.rkey, false)) }
@@ -537,16 +538,23 @@ extension LibraryModel {
     return url.contains("#") && save.url != url ? nil : save
   }
 
-  /// Saves a post, now or when there's a connection.
-  func save(_ post: SitePost, from site: Site) -> Bool {
+  /// Saves a post, now or when there's a connection, and then does what the reader did to it.
+  func save(_ post: SitePost, from site: Site, then done: [Action]? = nil) -> Bool {
     guard let shared else { return false }
-    var page = SharedPage(post, from: site, did: shared.did)
-    // Saved, undone and saved again, it's still the one.
-    if let rkey = rkeysOfPosts[post.id], unwanted.contains(rkey) { page.rkey = rkey }
+    var page =
+      sharedPages.first { $0.post?.id == post.id } ?? SharedPage(post, from: site, did: shared.did)
+    // Saved, undone and saved again, it's still the one. Or it was sent, and isn't back yet.
+    if let rkey = rkeysOfPosts[post.id],
+      unwanted.contains(rkey) || postsBeingSaved.contains(post.id)
+    {
+      page.rkey = rkey
+    }
+    page.then = done ?? page.then
     do { try shared.outbox.add(page) } catch { return false }
     unwanted.remove(page.rkey)
     rkeysOfPosts[post.id] = page.rkey
     postsBeingSaved.insert(post.id)
+    doneToPosts[post.id] = page.then
     Task { await sync() }
     return true
   }
@@ -554,6 +562,7 @@ extension LibraryModel {
   /// As if it had never been saved. It may be on its way by now, and then goes when it's here.
   func unsave(_ post: SitePost) {
     postsBeingSaved.remove(post.id)
+    doneToPosts[post.id] = nil
     var rkeys = Set([rkeysOfPosts[post.id]].compactMap { $0 })
     for page in sharedPages where page.post?.id == post.id {
       shared?.outbox.remove(page)
