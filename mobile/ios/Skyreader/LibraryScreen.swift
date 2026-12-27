@@ -105,6 +105,15 @@ struct LibraryScreen: View {
       } message: {
         Text("Some of what you did on this phone hasn’t reached Skyreader yet.")
       }
+      // If the session turned out to be over, this finds out, and shows the sign-in page.
+      .sheet(isPresented: $prompts.isDeletingAccount) {
+        Task {
+          await session.settleDeletion()
+          await model.sync()
+        }
+      } content: {
+        DeleteAccount()
+      }
   }
 
   /// Apart from what it asks, or it's too much for the compiler at once.
@@ -172,6 +181,7 @@ final class LibraryPrompts {
   /// Just now, and what undoes it.
   var done: Done?
   var isSigningOut = false
+  var isDeletingAccount = false
   var loadFailed = false
 }
 
@@ -239,31 +249,6 @@ private struct QueuePage: View {
   }
 }
 
-private struct SearchPage: View {
-  @Environment(LibraryModel.self) private var model
-  @State private var opened: [Opened] = []
-  @State private var text = ""
-
-  var body: some View {
-    NavigationStack(path: $opened) {
-      SaveList(saves: model.library.search(text), open: { opened = [.save($0.rkey)] }) {
-        SaveCard(save: $0, saysArchived: true, saysShelved: true)
-      } nothing: {
-        if text.allSatisfy(\.isWhitespace) {
-          ContentUnavailableView(
-            "Search your Library", systemImage: "magnifyingglass",
-            description: Text("By title, author, site or description."))
-        } else {
-          ContentUnavailableView.search(text: text)
-        }
-      }
-      .leadingTitle("Search") { $0 }
-      .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
-      .opensSaves(of: model, $opened)
-    }
-  }
-}
-
 struct AccountMenu: View {
   let handle: String
   @Environment(LibraryPrompts.self) private var prompts
@@ -273,6 +258,9 @@ struct AccountMenu: View {
       Section(handle) {
         Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
           prompts.isSigningOut = true
+        }
+        Button("Delete account", systemImage: "trash", role: .destructive) {
+          prompts.isDeletingAccount = true
         }
       }
     } label: {

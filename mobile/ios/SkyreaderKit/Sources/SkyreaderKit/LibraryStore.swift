@@ -68,6 +68,8 @@ public final class LibraryStore: @unchecked Sendable {
         n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, json BLOB NOT NULL,
         sent INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS texts (rkey TEXT PRIMARY KEY, version TEXT NOT NULL, html BLOB);
+      -- Each text's words, for search (`SearchText`). `folded` comes first, to be read without the rest.
+      CREATE TABLE IF NOT EXISTS words (rkey TEXT PRIMARY KEY, folded TEXT NOT NULL, plain TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS places (rkey TEXT PRIMARY KEY, json BLOB NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS pictures (
         id INTEGER PRIMARY KEY AUTOINCREMENT, rkey TEXT NOT NULL, address TEXT NOT NULL,
@@ -237,10 +239,112 @@ public final class LibraryStore: @unchecked Sendable {
 
   func keep(_ html: String?, version: String, of rkey: String) throws {
     try lock.withLock {
-      try run(
-        "INSERT OR REPLACE INTO texts (rkey, version, html) VALUES (?, ?, ?)",
-        .text(rkey), .text(version), html.map { .blob(Data($0.utf8)) } ?? .null)
+      try transaction {
+        try run(
+          "INSERT OR REPLACE INTO texts (rkey, version, html) VALUES (?, ?, ?)",
+          .text(rkey), .text(version), html.map { .blob(Data($0.utf8)) } ?? .null)
+        try run("DELETE FROM words WHERE rkey = ?", .text(rkey))
+      }
     }
+  }
+
+  // MARK: Search
+
+  /// Texts whose words aren't here yet.
+  func unpreparedTexts() throws -> [String] {
+    try lock.withLock {
+      var rkeys: [String] = []
+      try query(
+        "SELECT rkey FROM texts WHERE html IS NOT NULL AND rkey NOT IN (SELECT rkey FROM words)"
+      ) { rkeys.append(text($0, 0)) }
+      return rkeys
+    }
+  }
+
+  func prepareText(of rkey: String) throws {
+    var kept: (version: String, html: Data)?
+    try lock.withLock {
+      try query("SELECT version, html FROM texts WHERE rkey = ?", [.text(rkey)]) { row in
+        kept = data(row, 1).map { (text(row, 0), $0) }
+      }
+    }
+    // Without holding up anything else: a book takes a while.
+    guard let kept else { return }
+    let words = SearchText(html: String(decoding: kept.html, as: UTF8.self))
+    try lock.withLock {
+      // Unless another came meanwhile.
+      try run(
+        """
+        INSERT OR REPLACE INTO words (rkey, folded, plain)
+        SELECT rkey, ?, ? FROM texts WHERE rkey = ? AND version = ?
+        """, .text(words.folded), .text(words.plain), .text(rkey), .text(kept.version))
+    }
+  }
+
+  /// Every text with any of the query's words. A plain look through them all takes a fraction
+  /// of a second, and finds words in every language.
+  func find(_ search: SearchQuery) throws -> [String: TextFind] {
+    let words = (search.wanted.map(\.start) + search.unwanted.map(\.whole)).map(Value.text)
+    let wanted = search.wanted.count
+    let columns = Array(repeating: "instr(folded, ?)", count: words.count).joined(separator: ", ")
+    var finds: [String: TextFind] = [:]
+    var last: Int64 = 0
+    var isMore = true
+    while isMore {
+      try Task.checkCancellation()
+      isMore = false
+      // A few at a time: the screen may need the database meanwhile.
+      var places: [String: Int] = [:]
+      try lock.withLock {
+        try query(
+          "SELECT rowid, rkey, \(columns) FROM words WHERE rowid > \(last) ORDER BY rowid LIMIT 50",
+          words
+        ) { row in
+          last = sqlite3_column_int64(row, 0)
+          isMore = true
+          let at = words.indices.map { Int(sqlite3_column_int64(row, Int32($0 + 2))) }
+          guard let place = at.max(), place > 0 else { return }
+          let find = TextFind(
+            has: at.prefix(wanted).map { $0 > 0 },
+            isUnwanted: at.dropFirst(wanted).contains { $0 > 0 })
+          finds[text(row, 1)] = find
+          if !find.isUnwanted { places[text(row, 1)] = place }
+        }
+      }
+      for (rkey, place) in places {
+        finds[rkey]?.passage = try passage(search, in: rkey, near: place)
+      }
+    }
+    return finds
+  }
+
+  /// `place` is in the folded text. In the plain one the words are a little further on, by no
+  /// more than all it's longer by, unless a letter such as "ß" was folded to two.
+  private func passage(_ search: SearchQuery, in rkey: String, near place: Int) throws
+    -> SearchPassage?
+  {
+    let from = max(1, place - 300)
+    var part = ""
+    var isEnd = false
+    try lock.withLock {
+      try query(
+        """
+        SELECT substr(plain, \(from), 900 + max(0, length(plain) - length(folded))),
+          length(plain) FROM words WHERE rkey = ?
+        """, [.text(rkey)]
+      ) { row in
+        part = text(row, 0)
+        isEnd = from - 1 + part.unicodeScalars.count >= Int(sqlite3_column_int64(row, 1))
+      }
+    }
+    let cut = (start: from > 1, end: !isEnd)
+    if let found = SearchPassage(SearchText(plain: part), search, source: .text, cut: cut) {
+      return found
+    }
+    try lock.withLock {
+      try query("SELECT plain FROM words WHERE rkey = ?", [.text(rkey)]) { part = text($0, 0) }
+    }
+    return SearchPassage(SearchText(plain: part), search, source: .text)
   }
 
   func place(in rkey: String) throws -> KeptPlace? {
@@ -384,6 +488,7 @@ public final class LibraryStore: @unchecked Sendable {
       try run(
         """
         DELETE FROM texts WHERE rkey NOT IN (SELECT rkey FROM saves);
+        DELETE FROM words WHERE rkey NOT IN (SELECT rkey FROM saves);
         DELETE FROM places WHERE rkey NOT IN (SELECT rkey FROM saves);
         """)
     }
