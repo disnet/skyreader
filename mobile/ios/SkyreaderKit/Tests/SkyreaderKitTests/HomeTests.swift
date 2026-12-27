@@ -161,6 +161,10 @@ final class HomeTests: XCTestCase {
       "<h1>Walking</h1><p>By H. D. Thoreau</p><p class=\"a\">I wish to <em>speak</em> a word for Nature,\n for absolute Freedom &amp; Wildness.</p><p>And <a hre"
         .opening,
       "I wish to speak a word for Nature, for absolute Freedom & Wildness. And")
+    XCTAssertEqual(
+      "<p>Le caf&eacute; o&ugrave; nous nous sommes rencontr&eacute;s<br>&Agrave; c&ocirc;t&eacute; du vieux pont.</p>"
+        .opening,
+      "Le café où nous nous sommes rencontrés À côté du vieux pont.")
     XCTAssertNil("<p>Short.</p><div>\(long)</div>".opening)
     XCTAssertEqual("<pre>x</pre><p>\(long)".opening, long)
     XCTAssertEqual("<p>\(String(repeating: "word ", count: 300))</p>".opening?.count, 500)

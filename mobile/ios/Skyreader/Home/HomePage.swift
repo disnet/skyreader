@@ -9,6 +9,7 @@ struct HomePage: View {
   let showQueue: () -> Void
   @Environment(LibraryModel.self) private var model
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var typeSize
   /// Read so that what depends on the day is worked out again when the reader comes back.
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage("home") private var kept = Data()
@@ -192,18 +193,25 @@ struct HomePage: View {
   ) -> some View {
     let title = section.title(in: model.library)
     return VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 16) {
+      // Text that large needs a line to itself.
+      let line =
+        typeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+        : AnyLayout(HStackLayout(spacing: 16))
+      line {
         title.font(.title3.bold()).accessibilityAddTraits(.isHeader)
-        Spacer(minLength: 0)
-        if !section.sorts.isEmpty {
-          SortMenu(section: section, title: title, layout: arranged)
-        }
+          .frame(maxWidth: .infinity, alignment: .leading)
         if let more {
-          Button(more, action: show).font(.subheadline)
-            .frame(minHeight: 44).contentShape(.rect)
-            .padding(.vertical, -9)
-            // Of which, for one of several.
-            .accessibilityHint(title)
+          HStack(spacing: 16) {
+            if !section.sorts.isEmpty {
+              SortMenu(section: section, title: title, layout: arranged)
+            }
+            Button(more, action: show).font(.subheadline)
+              .frame(minHeight: 44).contentShape(.rect)
+              .padding(.vertical, -9)
+              // Of which, for one of several.
+              .accessibilityHint(title)
+          }
         }
       }
       .padding(.horizontal, 4)
@@ -352,18 +360,13 @@ private struct LaneCard: View {
     VStack(spacing: 0) {
       Group {
         if isPictured {
-          Cover(save: save, isPlain: true) { missed += 1 }
+          Cover(save: save, isPlain: true) { missed += 1 }.fadesOut()
         } else {
           Opening(save: save, size: 0.075 * width).padding([.top, .horizontal], 13)
         }
       }
       .frame(width: width, height: Self.shape * width)
       .clipped()
-      .mask {
-        LinearGradient(
-          stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
-          startPoint: .top, endPoint: .bottom)
-      }
       .background {
         // What it fades into: the colours that go on below, the other way up.
         if isPictured {

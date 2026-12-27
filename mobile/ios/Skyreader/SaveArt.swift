@@ -90,7 +90,8 @@ struct Opening: View {
   @State private var found: (id: String, words: String?)?
 
   var body: some View {
-    let id = model.openingID(of: save)
+    // Asked again when texts have come.
+    let id = "\(save.rkey) \(model.textRound)"
     ZStack {
       if let found, found.words == nil {
         SiteIcon(save: save).frame(width: 28, height: 28)
@@ -101,12 +102,24 @@ struct Opening: View {
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
       }
+      .fadesOut()
     }
     .accessibilityHidden(true)
     .task(id: id) {
       guard found?.id != id else { return }
       let words = await model.opening(of: save)
       if !Task.isCancelled { found = (id, words) }
+    }
+  }
+}
+
+extension View {
+  /// Towards the bottom, into what's behind it.
+  func fadesOut() -> some View {
+    mask {
+      LinearGradient(
+        stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
+        startPoint: .top, endPoint: .bottom)
     }
   }
 }

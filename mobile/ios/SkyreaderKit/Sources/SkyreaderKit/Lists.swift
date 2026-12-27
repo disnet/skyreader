@@ -172,7 +172,14 @@ extension String {
     "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "hellip": "…",
     "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",
     "laquo": "«", "raquo": "»", "copy": "©", "reg": "®", "trade": "™", "deg": "°",
-    "middot": "·", "bull": "•",
+    "middot": "·", "bull": "•", "szlig": "ß", "shy": "", "zwnj": "", "zwj": "", "ensp": " ",
+    "emsp": " ", "thinsp": " ",
+  ]
+
+  /// What follows the letter in the name of an accented one, such as "eacute".
+  private static let accents = [
+    "acute": "\u{301}", "grave": "\u{300}", "circ": "\u{302}", "tilde": "\u{303}",
+    "uml": "\u{308}", "ring": "\u{30A}", "cedil": "\u{327}",
   ]
 
   /// Feeds sometimes send titles with entities in them (the web's `utils/entities.ts`).
@@ -195,7 +202,12 @@ extension String {
 
   /// Nil if it isn't one.
   private static func entity(_ name: Substring) -> String? {
-    guard name.first == "#" else { return entities[name.lowercased()] }
+    guard name.first == "#" else {
+      if let accent = accents[String(name.dropFirst())] {
+        return (String(name.prefix(1)) + accent).precomposedStringWithCanonicalMapping
+      }
+      return entities[name.lowercased()]
+    }
     let isHex = name.dropFirst().first?.lowercased() == "x"
     let digits = name.dropFirst(isHex ? 2 : 1)
     guard digits.first?.isHexDigit == true, let code = UInt32(digits, radix: isHex ? 16 : 10),

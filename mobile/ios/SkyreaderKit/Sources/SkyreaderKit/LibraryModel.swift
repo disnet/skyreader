@@ -23,7 +23,7 @@ public final class LibraryModel {
   /// Goes up when pictures a list couldn't fetch for want of a connection may now be had.
   public private(set) var artRound = 0
   /// Goes up when texts have come, for the cards that show how they begin.
-  var textRound = 0
+  public internal(set) var textRound = 0
   /// The session is over.
   @ObservationIgnored public var onSignedOut: (() -> Void)?
 
