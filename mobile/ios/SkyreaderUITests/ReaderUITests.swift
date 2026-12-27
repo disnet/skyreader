@@ -484,7 +484,7 @@ final class ReaderUITests: XCTestCase {
     page.pinch(withScale: 0.4, velocity: -1)
     XCTAssertTrue(readOn.waitForExistence(timeout: 5))
     // Not `swipeUp`: a busy Mac hands that over in two or three touches, too few to be a drag.
-    at(0.5, 0.45).press(forDuration: 0.01, thenDragTo: at(0.5, 0.1))
+    onScreen(0.5, 0.45).press(forDuration: 0.01, thenDragTo: onScreen(0.5, 0.1))
     let undo = app.buttons["Undo"]
     XCTAssertTrue(undo.waitForExistence(timeout: 5))
     XCTAssertFalse(row("Walking").exists)

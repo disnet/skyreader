@@ -117,6 +117,7 @@ final class FeedsUITests: XCTestCase {
     unfollow.tap()
     XCTAssertTrue(app.staticTexts["Unfollowed Harbor"].waitForExistence(timeout: 5))
     // By its name: that a first match isn't there can take a slow Mac longer than Undo stays.
+    XCTAssertTrue(app.buttons["More for Field notes"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["More for Harbor"].waitForNonExistence(timeout: 5))
     app.buttons["Undo"].tap()
     XCTAssertTrue(post("The harbor light").waitForExistence(timeout: 5))
