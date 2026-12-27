@@ -199,11 +199,11 @@ export const SAVES_UNSUPPORTED_RETRY_MS = 24 * 60 * 60_000;
 /**
  * A device loading its saves: run another pass over the space, at most every
  * half hour, so what other apps added, edited or removed there comes in, and
- * edits made here go out. Only after a first pass has finished (that one is
- * started by the first save and by Settings), never over one under way or
- * stalled, and only while saves are kept on Skyreader: a reader backing them
- * with Semble or Margin has nothing mirrored. Call inside `ctx.waitUntil`;
- * never throws.
+ * edits made here go out. A reader with no pass yet gets their first: someone
+ * back after deleting their account has saves in the space and none here.
+ * Never over one under way or stalled, and only while saves are kept on
+ * Skyreader: a reader backing them with Semble or Margin has nothing mirrored.
+ * Call inside `ctx.waitUntil`; never throws.
  */
 export async function maybePullSaves(
   env: Env,
@@ -224,19 +224,24 @@ export async function maybePullSaves(
         synced_at: number | null;
         last_error: string | null;
       }>();
-    if (!run) return;
     // A pull that stalled is tried again, so one bad stretch doesn't end the
     // pulls for good; a first pass that stalled waits for Settings' "Try again".
-    const due = run.stalled ? run.synced_at !== null : run.finished_at !== null;
-    if (!due) return;
-    // A PDS without Spaces may gain them, but not by the half hour.
-    const interval =
-      run.last_error === 'unsupported' ? SAVES_UNSUPPORTED_RETRY_MS : SAVES_PULL_INTERVAL_MS;
-    if (now - run.started_at < interval) return;
+    if (run) {
+      const due = run.stalled ? run.synced_at !== null : run.finished_at !== null;
+      if (!due) return;
+      // A PDS without Spaces may gain them, but not by the half hour.
+      const interval =
+        run.last_error === 'unsupported' ? SAVES_UNSUPPORTED_RETRY_MS : SAVES_PULL_INTERVAL_MS;
+      if (now - run.started_at < interval) return;
+    }
     // Loaded here, not at the top: routes/settings imports this module.
     const { getUserSettings } = await import('../../routes/settings');
     const settings = await getUserSettings(env, session.did);
     if (settings.backing.provider !== 'skyreader') return;
+    if (!run) {
+      await startSpacesBackfill(env, session.did, now, { firstOnly: true });
+      return;
+    }
     // Claimed by moving started_at, so two loads at once start one pass.
     const claimed = await env.DB.prepare(
       `UPDATE spaces_backfill_runs SET started_at = ?

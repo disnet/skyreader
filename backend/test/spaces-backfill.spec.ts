@@ -899,12 +899,33 @@ describe('spaces backfill', () => {
       expect(await updatedAt('3lother0000009')).not.toBeNull();
     });
 
-    it('leaves a pass under way, a stalled one, and a reader with none', async () => {
-      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS * 2;
-      await maybePullSaves(env, reader, later);
+    it('starts the first pass, which brings back the saves of an account made again', async () => {
+      const space = fakeSpace();
+      const value = {
+        $type: 'app.skyreader.feed.saved',
+        savedAt: '2026-11-30T10:00:00.000Z',
+        url: 'https://b.test/kept',
+        title: 'Kept in the space',
+      };
+      space.records.set('3lother0000009', {
+        cid: await recordCid(value as CborValue),
+        value,
+      });
+      // Two loads at once start one pass; without the permission, none.
+      await maybePullSaves(env, { did: DID, grantedScopes: 'atproto' }, 1_000_000);
       expect(sent).toHaveLength(0);
-      expect(await spacesBackfillStatus(env, DID)).toBeNull();
+      await Promise.all([
+        maybePullSaves(env, reader, 1_000_000),
+        maybePullSaves(env, reader, 1_000_000),
+      ]);
+      expect(sent).toHaveLength(1);
+      await drain({ client: space.client, rateLimit: () => null }, 50, 1_000_000);
+      expect(await updatedAt('3lother0000009')).not.toBeNull();
+      expect(space.records.size).toBe(1);
+    });
 
+    it('leaves a pass under way and a stalled one', async () => {
+      const later = 1_000_000 + SAVES_PULL_INTERVAL_MS * 2;
       await startSpacesBackfill(env, DID, 1_000_000);
       sent = [];
       await maybePullSaves(env, reader, later);
