@@ -110,6 +110,16 @@ Room and rules are the account's (`PATCH /api/sites/:rkey`); hiding one post is 
 **Only this page honors them**: List, Expand and channels show everything. A post opens from the
 stores when they have it, else as a stub whose text the reader fetches (`sitesStore.itemFor`).
 
+### The new desktop design
+
+Behind a switch in Settings › Reading (`preferences.newDesign`, device-local), offered everywhere
+but production (`utils/newDesign.ts`). Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
+is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
+across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), shown on Feeds and
+channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs. `placeFor(url)` says which place a page belongs to. Every desktop change has to work
+with the switch on and off until the old shell goes. See
+[the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
+
 ### Home's first paint
 
 A cold start paints Home's lanes as they were last time, not skeletons. `HomePage` writes what it

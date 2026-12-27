@@ -26,6 +26,9 @@
   import { shareComposerStore } from '$lib/stores/shareComposer.svelte';
   import { blueskyComposerStore } from '$lib/stores/blueskyComposer.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
+  import PlacesBar from '$lib/components/PlacesBar.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { placeFor } from '$lib/utils/newDesign';
   import { APP_SCROLL_ID, appScrollElement } from '$lib/utils/appScroll';
   import { SHELL_FRAMED_QUERY } from '$lib/utils/shellMedia.js';
   import { SHELL_TOOLBAR_ID } from '$lib/actions/shell-toolbar';
@@ -387,6 +390,18 @@
     });
   });
 
+  // The new desktop design: the places move to a bar across the top, on a tinted
+  // ground, and the rail is only Feeds' own list of sources and channels.
+  // Elsewhere it's hidden rather than unmounted: it hosts dialogs (add, the channel
+  // editor) that open from any page, and it keeps its scroll position.
+  let noRail = $derived(newDesign.active && placeFor($page.url) !== 'feeds');
+
+  // Before the theme-color effect below, which reads the ground this sets.
+  $effect(() => {
+    document.documentElement.classList.toggle('new-design', newDesign.active);
+    return () => document.documentElement.classList.remove('new-design');
+  });
+
   // ── Resizing the navigation rail ─────────────────────────────────────
   //
   // The rail's width is a user setting (persisted in the sidebar store), applied
@@ -400,7 +415,8 @@
   // own value on <body>, which is nearer, so it keeps winning.
   $effect(() => {
     if (!browser) return;
-    document.documentElement.style.setProperty('--sidebar-width', `${sidebarStore.railWidth}px`);
+    const width = noRail ? 0 : sidebarStore.railWidth;
+    document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
     return () => document.documentElement.style.removeProperty('--sidebar-width');
   });
 
@@ -513,6 +529,7 @@
   $effect(() => {
     if (!browser) return;
     void preferences.colorScheme;
+    void newDesign.active;
     const framed = window.matchMedia(SHELL_FRAMED_QUERY);
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
@@ -599,7 +616,11 @@
 
   <SyncLimitBanner />
 
-  <div class="shell-frame">
+  <div class="shell-frame" class:places={newDesign.active} class:no-rail={noRail}>
+    {#if newDesign.active}
+      <div class="shell-places"><PlacesBar /></div>
+    {/if}
+
     <!-- The toolbar strip: the current page's own control bar, on the ground
          above the card. Pages move their bar in here with the `shellToolbar`
          action; the slot is empty until they do. Over the rail the strip is the
@@ -607,7 +628,7 @@
     <div class="shell-toolbar" id={SHELL_TOOLBAR_ID}></div>
 
     <div class="shell-rail">
-      <Sidebar />
+      <Sidebar feedsOnly={newDesign.active} />
     </div>
 
     <!-- The rail's drag handle. It lives in the frame's column gap rather than
@@ -838,6 +859,56 @@
       /* Symmetric gutters keep the 800px reading column centred on the same
          axis as the toolbar above it, classic scrollbars or not. */
       scrollbar-gutter: stable both-edges;
+    }
+  }
+
+  /* The new design: the places bar gets a row of its own above the frame, and
+     without a rail the card takes the whole width. */
+  @media (--shell-framed) {
+    .shell-frame.places {
+      grid-template-rows: auto auto minmax(0, 1fr);
+    }
+
+    .shell-frame.places .shell-toolbar,
+    .shell-frame.places .shell-rail {
+      --color-text-secondary: var(--ground-dim);
+    }
+
+    .shell-places {
+      grid-area: 1 / 1 / 2 / -1;
+      position: relative;
+      z-index: 61;
+      --color-text-secondary: var(--ground-dim);
+    }
+
+    .places .shell-rail,
+    .places .shell-resizer {
+      grid-area: 2 / 1 / 4 / 2;
+    }
+
+    .places .shell-toolbar {
+      grid-area: 2 / 2;
+    }
+
+    .places .shell-card {
+      grid-area: 3 / 2;
+    }
+
+    .shell-frame.no-rail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .no-rail .shell-rail,
+    .no-rail .shell-resizer {
+      display: none;
+    }
+
+    .no-rail .shell-toolbar {
+      grid-area: 2 / 1;
+    }
+
+    .no-rail .shell-card {
+      grid-area: 3 / 1;
     }
   }
 
