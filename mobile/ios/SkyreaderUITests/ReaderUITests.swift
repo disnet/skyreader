@@ -201,7 +201,14 @@ final class ReaderUITests: XCTestCase {
     app.navigationBars.buttons["Done"].tap()
 
     app.buttons["ground-back"].tap()
-    app.buttons["Highlights"].firstMatch.tap()
+    // It comes down with the ground, and a tap on its way there misses it.
+    let marked = app.buttons["Highlights"].firstMatch
+    var last = CGRect.null
+    for _ in 0..<20 where marked.frame != last {
+      last = marked.frame
+      Thread.sleep(forTimeInterval: 0.3)
+    }
+    marked.tap()
     XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5))
     app.buttons["Select"].tap()
     app.buttons["passage"].firstMatch.tap()
