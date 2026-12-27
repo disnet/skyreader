@@ -50,6 +50,15 @@ describe('spaceBackupLine', () => {
     ).toBe('Your save is in your private space.');
   });
 
+  it('says it is looking while a first pass may bring saves back', () => {
+    const line = (backfill: SpaceBackfillStatus) =>
+      spaceBackupLine({ backfill, total: 0, backedUp: 0, excluded: 0, scopeGranted: true }, now)
+        .text;
+    expect(line(pass({ phase: 'scan' }))).toBe('Checking what your private space holds…');
+    expect(line(pass({ phase: 'write' }))).toMatch(/^Nothing here yet/);
+    expect(line(pass({ phase: 'scan', syncedAt: 1 }))).toMatch(/^Nothing here yet/);
+  });
+
   it('offers to start when nothing has run', () => {
     expect(
       spaceBackupLine(

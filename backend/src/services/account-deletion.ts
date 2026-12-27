@@ -230,6 +230,11 @@ export async function runAccountDeletion(
   }
   // The row in `users` last: until it goes, the account is still ours to finish.
   await env.DB.batch([
+    // Again: a private-space pass caught mid-run may have noted a save since. Left here, it
+    // would tell a new account's first pass that the save was deleted, and so its record.
+    ...SPACE_TABLES.map((table) =>
+      env.DB.prepare(`DELETE FROM ${table} WHERE user_did = ?1 AND ${STILL_PENDING}`).bind(did)
+    ),
     env.DB.prepare(`DELETE FROM users WHERE did = ?1 AND ${STILL_PENDING}`).bind(did),
     env.DB.prepare('DELETE FROM account_deletions WHERE did = ?').bind(did),
   ]);

@@ -152,7 +152,9 @@ function statusLine(status: SpaceBackup, now: Date, refused: boolean): SpaceBack
     // A PDS may gain support later; a new pass checks again.
     return { text: "Your account doesn't support a private space yet.", action: 'Check again' };
   }
-  if (total === 0) {
+  // With no saves here, a pass still reading the space may be bringing some back.
+  const reading = backfill?.finishedAt === null && !backfill.stalled && backfill.phase !== 'write';
+  if (total === 0 && !(reading && !backfill.syncedAt)) {
     return {
       text: 'Nothing here yet. Your saves go into your private space as you make them.',
       action: null,
