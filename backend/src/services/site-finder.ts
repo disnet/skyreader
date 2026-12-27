@@ -1,24 +1,29 @@
 /**
- * Finding a site to follow, by its name or its address, with its latest posts so a reader
- * knows what they'd be following (routes/sites.ts).
+ * Finding a site to follow, by its name or its address (routes/sites.ts).
  *
- * By name, only what's public is found. Atmosphere publications are. A feed's address can be
- * one reader's own (a paid podcast, a signed link), and nobody says which: so one is only
- * found when several readers follow it, none of them keeps it private, and its address
- * doesn't look like it has a secret in it.
+ * An address is read, and answers with what can be followed there and its latest posts, so a
+ * reader knows what they'd get. A look keeps nothing: the feed may be one nobody follows.
+ *
+ * A name only leads to a site's own page, whose address is then looked up like any other. A
+ * feed's address is never given away: it can be one reader's own (a paid podcast, a signed
+ * link), and nobody says which. Nor is a publication taken at its word about whose site it
+ * is, which only reading that site can tell.
  */
 import type { Env } from '../types';
 import { rssSubscriptionPredicate } from '../routes/ingest';
 import { discoverSite } from '../routes/feeds-v2';
 import { decodeEntities } from '../utils/html-text';
-import { FeedProxyClient } from './feed-proxy-client';
+import { FeedProxyClient, FeedProxyError } from './feed-proxy-client';
 import { feedUrlKey } from './feed-url-key';
 import { isLocalOnlyFeedUrl, notLocalOnlySql } from './local-only-sources';
 import { privateFeedSignal } from './private-feed';
+import { asText } from './sites';
 
-/** Readers that make a feed public knowledge. */
+/** Readers who don't keep a feed private that make its site public knowledge. */
 export const KNOWN_BY = 3;
-const MOST_FOUND = 20;
+const MOST_NAMED = 20;
+/** Matches read from each table, before those that can't be shown are left out. */
+const MOST_READ = 100;
 /** Feeds of one site: some name one for each tag. */
 const MOST_FEEDS = 4;
 const PREVIEW = 3;
@@ -39,6 +44,13 @@ export interface FoundSite {
 
 type Found = Omit<FoundSite, 'rkey'>;
 
+/** A site known by that name. Looking up its address says what can be followed there. */
+export interface NamedSite {
+  title: string;
+  siteUrl: string;
+  icon: string | null;
+}
+
 /** "example.com/blog", but not "Dr. Smith". */
 export function asAddress(query: string): string | null {
   if (/\s/.test(query)) return null;
@@ -50,32 +62,65 @@ export function asAddress(query: string): string | null {
   }
 }
 
-/** Throws when there's an address and its site can't be read. */
-export async function findSites(env: Env, did: string, query: string): Promise<FoundSite[]> {
+/** Throws a FeedProxyError when there's an address, its site can't be read and no name matches. */
+export async function findSites(
+  env: Env,
+  did: string,
+  query: string
+): Promise<{ found: FoundSite[]; named: NamedSite[] }> {
   const address = asAddress(query);
-  const found = address ? await atAddress(env, address) : await byName(env, query);
+  // "Node.js" may be either.
+  const named = address && query.includes('/') ? [] : await byName(env, query);
+  if (!address) return { found: [], named };
+  let found: Found[];
+  try {
+    found = await atAddress(env, address);
+  } catch (error) {
+    if (named.length > 0) return { found: [], named };
+    throw error;
+  }
   const { results } = await env.DB.prepare(
-    'SELECT record_uri, feed_url FROM subscriptions_cache WHERE user_did = ? AND active = 1'
+    `SELECT record_uri, source_type, subject_did, feed_url FROM subscriptions_cache
+      WHERE user_did = ? AND active = 1 ORDER BY id`
   )
     .bind(did)
-    .all<{ record_uri: string; feed_url: string | null }>();
-  const followed = new Map(
-    results.map((row) => [feedUrlKey(row.feed_url ?? ''), row.record_uri.split('/').pop()!])
-  );
-  return found.map((site) => ({ ...site, rkey: followed.get(feedUrlKey(site.source)) ?? null }));
+    .all<{
+      record_uri: string;
+      source_type: string | null;
+      subject_did: string | null;
+      feed_url: string | null;
+    }>();
+  // All of a writer's publications can be followed at once.
+  const follows = (site: Found) =>
+    results.find((row) =>
+      row.feed_url
+        ? feedUrlKey(row.feed_url) === feedUrlKey(site.source)
+        : row.source_type === 'atproto.documents' && row.subject_did === site.author
+    );
+  return {
+    found: found.map((site) => ({
+      ...site,
+      rkey: follows(site)?.record_uri.split('/').pop() ?? null,
+    })),
+    named,
+  };
 }
 
 async function atAddress(env: Env, address: string): Promise<Found[]> {
-  const { feeds, standardSite } = await discoverSite(env, address);
+  const { feeds, standardSite } = await discoverSite(env, address).catch((error) => {
+    if (error instanceof FeedProxyError) throw error;
+    console.error('Site lookup error:', error);
+    throw new FeedProxyError('Could not read that site');
+  });
   const client = new FeedProxyClient(env);
   const reading = feeds.slice(0, MOST_FEEDS).map(async (source): Promise<Found> => {
     // One that can't be read just now can still be followed.
-    const feed = await client.fetchFeed(source, undefined, PREVIEW).catch(() => null);
+    const feed = await client.previewFeed(source, PREVIEW).catch(() => null);
     return {
       kind: 'feed',
       source,
       author: null,
-      title: decodeEntities(feed?.title || '') || hostOf(source),
+      title: decodeEntities(asText(feed?.title)) || hostOf(source),
       siteUrl: feed?.siteUrl ?? null,
       icon: null,
       posts: preview(feed?.items ?? []),
@@ -99,99 +144,81 @@ async function atAddress(env: Env, address: string): Promise<Found[]> {
   return [publication, ...(await Promise.all(reading))];
 }
 
-function preview(posts: { title?: string; publishedAt?: string }[]): Found['posts'] {
+function preview(posts: { title?: unknown; publishedAt?: string }[]): Found['posts'] {
   return posts
     .map(({ title, publishedAt }) => ({
-      title: decodeEntities(title || '') || 'Untitled',
+      title: decodeEntities(asText(title)) || 'Untitled',
       publishedAt: Date.parse(publishedAt ?? '') || null,
     }))
     .sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0))
     .slice(0, PREVIEW);
 }
 
-/** SQL: the first few of these posts, as JSON. */
-const latest = (posts: string) =>
-  `(SELECT json_group_array(json_object('title', i.title, 'publishedAt', i.published_at))
-      FROM (${posts} LIMIT ${PREVIEW}) i)`;
-
-async function byName(env: Env, name: string): Promise<Found[]> {
-  const like = `%${name.replace(/[\\%_]/g, '\\$&')}%`;
+async function byName(env: Env, name: string): Promise<NamedSite[]> {
+  // Not LIKE, whose patterns D1 keeps under 50 bytes.
+  const has = (column: string) => `instr(lower(replace(${column}, '&amp;', '&')), lower(?1)) > 0`;
   const [feeds, publications] = await Promise.all([
     env.DB.prepare(
-      `SELECT f.*, ${latest(
-        `SELECT fi.item_json ->> '$.title' AS title, fi.published_at FROM feed_items fi
-          WHERE fi.feed_url = f.source AND fi.published_at IS NOT NULL
-          ORDER BY fi.published_at DESC`
-      )} AS posts
-         FROM (SELECT f.feed_url AS source, f.title, f.site_url,
-                      COUNT(DISTINCT sc.user_did) AS readers
-                 FROM feeds f JOIN subscriptions_cache sc ON sc.feed_url = f.feed_url
-                WHERE (f.title LIKE ?1 ESCAPE '\\' OR f.site_url LIKE ?1 ESCAPE '\\')
-                  AND ${rssSubscriptionPredicate('sc')} AND ${notLocalOnlySql('sc')}
-                GROUP BY f.feed_url
-               HAVING readers >= ${KNOWN_BY} AND MAX(sc.keep_private) = 0
-                ORDER BY readers DESC, f.feed_url LIMIT ${MOST_FOUND}) f`
+      `SELECT f.feed_url, f.title, f.site_url, COUNT(DISTINCT sc.user_did) AS readers
+         FROM feeds f JOIN subscriptions_cache sc ON sc.feed_url = f.feed_url
+        WHERE (${has('f.title')} OR ${has('f.site_url')}) AND sc.keep_private = 0
+          AND ${rssSubscriptionPredicate('sc')} AND ${notLocalOnlySql('sc')}
+        GROUP BY f.feed_url HAVING readers >= ${KNOWN_BY}
+        ORDER BY readers DESC, f.feed_url LIMIT ${MOST_READ}`
     )
-      .bind(like)
-      .all<{ source: string; title: string | null; site_url: string | null; posts: string }>(),
+      .bind(name)
+      .all<{ feed_url: string; title: string | null; site_url: string | null; readers: number }>(),
+    // One with no posts is most likely gone.
     env.DB.prepare(
-      `SELECT p.*, ${latest(
-        `SELECT d.record_json ->> '$.title' AS title, d.published_at FROM documents_v2 d
-          WHERE d.author_did = substr(p.source, 6, instr(substr(p.source, 6), '/') - 1)
-            AND d.site_uri = p.source AND d.published_at IS NOT NULL
-          ORDER BY d.published_at DESC`
-      )} AS posts
-         FROM (SELECT publication_uri AS source, name AS title, base_url AS site_url, icon
-                 FROM publications_cache_v2
-                WHERE (name LIKE ?1 ESCAPE '\\' OR base_url LIKE ?1 ESCAPE '\\')
-                  AND publication_uri LIKE 'at://did:%'
-                ORDER BY cached_at DESC LIMIT ${MOST_FOUND}) p`
+      `SELECT p.name AS title, p.base_url AS site_url, p.icon,
+              (SELECT COUNT(DISTINCT sc.user_did) FROM subscriptions_cache sc
+                WHERE sc.feed_url = p.publication_uri) AS readers
+         FROM publications_cache_v2 p
+        WHERE (${has('p.name')} OR ${has('p.base_url')}) AND p.publication_uri LIKE 'at://did:%'
+          AND EXISTS (SELECT 1 FROM documents_v2 d
+                WHERE d.author_did = substr(p.publication_uri, 6, instr(substr(p.publication_uri, 6), '/') - 1)
+                  AND d.site_uri = p.publication_uri)
+        ORDER BY readers DESC, p.publication_uri LIMIT ${MOST_READ}`
     )
-      .bind(like)
+      .bind(name)
       .all<{
-        source: string;
         title: string | null;
         site_url: string | null;
         icon: string | null;
-        posts: string;
+        readers: number;
       }>(),
   ]);
 
-  const found: Found[] = [
-    ...publications.results.map((row): Found => ({
-      kind: 'document',
-      source: row.source,
-      author: row.source.split('/')[2],
-      title: row.title || hostOf(row.site_url ?? ''),
-      siteUrl: row.site_url,
-      icon: row.icon,
-      posts: stored(row.posts),
-    })),
-    ...feeds.results
-      .filter((row) => !privateFeedSignal(row.source) && !isLocalOnlyFeedUrl(row.source))
-      .map((row): Found => ({
-        kind: 'feed',
-        source: row.source,
-        author: null,
-        title: decodeEntities(row.title || '') || hostOf(row.source),
-        siteUrl: row.site_url,
-        icon: null,
-        posts: stored(row.posts),
-      })),
-    // One with nothing to show for itself is most likely gone.
-  ].filter((site) => site.posts.length > 0);
-  // Those whose name starts with it first.
-  const start = name.toLowerCase();
-  const rank = (site: Found) =>
-    Number(!site.title.toLowerCase().replace(/^the /, '').startsWith(start.replace(/^the /, '')));
-  return found.sort((a, b) => rank(a) - rank(b)).slice(0, MOST_FOUND);
+  const open = feeds.results.filter(
+    (row) => !privateFeedSignal(row.feed_url) && !isLocalOnlyFeedUrl(row.feed_url)
+  );
+  // Those whose name starts with it first, then the most read.
+  const plain = (text: string) => text.toLowerCase().replace(/^the /, '');
+  const sites = [...publications.results, ...open.map((row) => ({ ...row, icon: null }))]
+    .flatMap(({ title, site_url, icon, readers }) => {
+      const siteUrl = homeOf(site_url);
+      if (!siteUrl) return [];
+      const site = { title: decodeEntities(title || '') || hostOf(siteUrl), siteUrl, icon };
+      return [{ site, readers, starts: plain(site.title).startsWith(plain(name)) }];
+    })
+    .sort((a, b) => Number(b.starts) - Number(a.starts) || b.readers - a.readers);
+  const byHome = new Map<string, NamedSite>();
+  for (const { site } of sites) {
+    const key = feedUrlKey(site.siteUrl.replace(/\/$/, ''));
+    if (!byHome.has(key)) byHome.set(key, site);
+  }
+  return [...byHome.values()].slice(0, MOST_NAMED);
 }
 
-function stored(json: string): Found['posts'] {
-  return (JSON.parse(json) as { title: unknown; publishedAt: number | null }[]).map((post) => ({
-    title: (typeof post.title === 'string' && decodeEntities(post.title)) || 'Untitled',
-    publishedAt: post.publishedAt,
-  }));
+/** A site's address, without what a query could give away. */
+function homeOf(siteUrl: string | null): string | null {
+  if (!siteUrl || !/^https?:\/\//i.test(siteUrl) || privateFeedSignal(siteUrl)) return null;
+  try {
+    const url = new URL(siteUrl);
+    return url.origin + url.pathname;
+  } catch {
+    return null;
+  }
 }
 
 function hostOf(url: string): string {

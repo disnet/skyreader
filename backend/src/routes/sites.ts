@@ -22,7 +22,7 @@ const refuse = (error: string, status = 400) => Response.json({ error }, { statu
  *
  *   GET   /api/sites                     every site, with its latest posts
  *   GET   /api/sites/posts               one long list of them: ?cursor=, ?folder=
- *   GET   /api/sites/find?q=             sites to follow, by name or address
+ *   GET   /api/sites/find?q=             what to follow at an address, sites by name
  *   PATCH /api/sites/:rkey               {room?, rules?}
  *   GET   /api/sites/:rkey/posts         all of one site's: ?after= how many
  *   GET   /api/sites/:rkey/text?id=      one post's text, {html, whole}
@@ -51,7 +51,7 @@ export async function handleSites(request: Request, env: Env, session: Session):
     const query = searchParams.get('q')?.trim() ?? '';
     if (query.length < 2 || query.length > 2000) return refuse('q must be a name or an address');
     try {
-      return Response.json({ found: await findSites(env, did, query) });
+      return Response.json(await findSites(env, did, query));
     } catch (error) {
       if (!(error instanceof FeedProxyError)) throw error;
       return refuse(error.message, 502);

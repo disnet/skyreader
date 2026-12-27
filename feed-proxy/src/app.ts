@@ -2282,6 +2282,21 @@ export function createApp(db: Database, config: AppConfig) {
     }
   }
 
+  /** Fetch and parse a feed, keeping nothing of it. */
+  async function readForPreview(url: string): Promise<ParsedFeed | null> {
+    try {
+      const youtubeTarget = youtube ? parseYouTubeFeedUrl(url) : null;
+      const response = youtubeTarget
+        ? await youtube!.fetchFeed(youtubeTarget, url)
+        : await fetchUpstream(url, { ...FETCH_HEADERS });
+      if (!response.ok) return null;
+      return parseFeed(await readResponseWithLimit(response, MAX_RESPONSE_SIZE_BYTES), url);
+    } catch (error) {
+      console.error(`[Proxy] ${url}: preview error - ${error}`);
+      return null;
+    }
+  }
+
   // Start (or join) a coalesced fetch for this feed and return the shared
   // in-flight promise. Concurrent callers for the same urlHash reuse one
   // upstream fetch instead of each firing their own. fetchParseAndCache never
@@ -2965,6 +2980,21 @@ export function createApp(db: Database, config: AppConfig) {
     const cached = db
       .query<CacheRow, [string]>('SELECT * FROM cache WHERE url_hash = ?')
       .get(urlHash);
+
+    // A look before following. Nothing is recorded: a cached feed is crawled and
+    // pushed to D1, and this one may be somebody's own link that nobody follows.
+    if (c.req.query('preview') === '1') {
+      const known = contentIfReal(cached ?? undefined, true);
+      const feed =
+        known && now - cached!.fetched_at < staleTtlMs
+          ? known
+          : ((await readForPreview(feedUrl)) ?? known);
+      if (!feed) return c.json({ feed: null, error: 'Failed to fetch feed' }, 502);
+      const items = [...feed.items]
+        .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0))
+        .slice(0, limit);
+      return c.json({ feed: { ...feed, items } });
+    }
     recordRequest(urlHash, now);
 
     let feed: ParsedFeed | null = null;

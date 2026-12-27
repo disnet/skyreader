@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import { asAddress, KNOWN_BY, type FoundSite } from '../src/services/site-finder';
+import { asAddress, KNOWN_BY, type NamedSite } from '../src/services/site-finder';
 import { setUp } from './library-helpers';
 
 const run = (sql: string, ...binds: unknown[]) =>
@@ -14,14 +14,13 @@ let n = 0;
 async function feed(
   title: string,
   readers: number,
-  { url = `https://finder${++n}.example/feed`, ...row }: Record<string, unknown> = {}
+  {
+    url = `https://finder${++n}.example/feed`,
+    site = String(url).replace('/feed', '/'),
+    ...row
+  }: Record<string, unknown> = {}
 ) {
-  await run('INSERT INTO feeds (feed_url, title, site_url) VALUES (?, ?, ?)', url, title, null);
-  await run(
-    `INSERT INTO feed_items (feed_url, guid, item_json, published_at, first_seen_at, content_hash)
-     VALUES (?, 'a', '{"title":"Salt &amp; light"}', 1000, 1000, 'h')`,
-    url
-  );
+  await run('INSERT INTO feeds (feed_url, title, site_url) VALUES (?, ?, ?)', url, title, site);
   for (let i = 0; i < readers; i++) await follow(`did:plc:finder${i}`, url as string, row);
   return url as string;
 }
@@ -46,7 +45,7 @@ async function follow(did: string, url: string, more: Record<string, unknown> = 
 
 const find = async (reader: Awaited<ReturnType<typeof setUp>>, q: string) =>
   await reader.call('GET', `/api/sites/find?q=${encodeURIComponent(q)}`);
-const titles = (body: { found: FoundSite[] }) => body.found.map((site) => site.title);
+const titles = (body: { named: NamedSite[] }) => body.named.map((site) => site.title);
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -62,61 +61,67 @@ it('tells an address from a name', () => {
 });
 
 describe('GET /api/sites/find, by name', () => {
-  it('finds feeds enough readers follow, and says which the reader does', async () => {
+  it('leads to the sites enough readers follow, never to their feeds', async () => {
     const reader = await setUp();
     await feed('A walk in moss', KNOWN_BY + 1);
-    const moss = await feed('The Moss Report', KNOWN_BY);
-    const rkey = await follow(reader.did, moss);
+    const site = 'https://moss.example/blog/';
+    await feed('The Moss &amp; Fern Report', KNOWN_BY + 1, { site: `${site}?for=someone` });
+    await feed('Moss, every comment', KNOWN_BY, { site: 'http://moss.example/blog' });
     await feed('Ferns', KNOWN_BY);
+    await feed('Moss with no page', KNOWN_BY, { site: null });
     const { body } = await find(reader, 'moss');
-    expect(titles(body)).toEqual(['The Moss Report', 'A walk in moss']);
-    expect(body.found[0]).toEqual({
-      kind: 'feed',
-      source: moss,
-      author: null,
-      title: 'The Moss Report',
-      siteUrl: null,
-      icon: null,
-      rkey,
-      posts: [{ title: 'Salt & light', publishedAt: 1000 }],
-    });
-    expect(body.found[1].rkey).toBeNull();
+    expect(body.found).toEqual([]);
+    expect(titles(body)).toEqual(['The Moss & Fern Report', 'A walk in moss']);
+    expect(body.named[0]).toEqual({ title: 'The Moss & Fern Report', siteUrl: site, icon: null });
+    expect(titles((await find(reader, 'moss & fern')).body)).toHaveLength(1);
+    expect((await find(reader, 'モ'.repeat(200))).status).toBe(200);
+    expect((await find(reader, 'x')).status).toBe(400);
   });
 
-  it('never gives away a feed that may be private', async () => {
+  it('never tells of a feed that may be private', async () => {
     const reader = await setUp();
     await feed('Secretly few', KNOWN_BY - 1);
-    const kept = await feed('Secretly kept', KNOWN_BY);
+    const kept = await feed('Secretly kept', KNOWN_BY - 1);
     await follow('did:plc:finderkeeper', kept, { keep_private: 1 });
     await feed('Secretly signed', KNOWN_BY, { url: 'https://pod.example/feed?token=abc' });
     await feed('Secretly paid', KNOWN_BY, { url: 'https://www.patreon.com/rss/x' });
     await feed('Secretly mailed', KNOWN_BY, { source_type: 'email.newsletter' });
-    expect(titles((await find(reader, 'secretly')).body)).toEqual([]);
+    await feed('Secretly at home', KNOWN_BY, { site: 'https://pod.example/?token=abc' });
     // One reader following it twice is still one.
     const twice = await feed('Secretly twice', KNOWN_BY - 1);
     await follow('did:plc:finder0', twice);
     expect(titles((await find(reader, 'secretly')).body)).toEqual([]);
+    // One reader keeping it private doesn't hide it from everyone.
+    const open = await feed('Secretly open', KNOWN_BY);
+    await follow('did:plc:finderkeeper', open, { keep_private: 1 });
+    expect(titles((await find(reader, 'secretly')).body)).toEqual(['Secretly open']);
   });
 
-  it('finds publications, and takes a name as it is', async () => {
+  it('finds publications with posts, and takes a name as it is', async () => {
     const reader = await setUp();
     const uri = 'at://did:plc:finderauthor/site.standard.publication/a';
-    await run(
-      `INSERT INTO publications_cache_v2 (publication_uri, base_url, name, cached_at)
-       VALUES (?, 'https://tide.example', '100% tide_pools', 1)`,
-      uri
-    );
+    for (const [source, home, name] of [
+      [uri, 'https://tide.example', '100% tide_pools'],
+      [`${uri}2`, 'https://ebb.example', '100% tide_pools, empty'],
+    ]) {
+      await run(
+        `INSERT INTO publications_cache_v2 (publication_uri, base_url, name, cached_at)
+         VALUES (?, ?, ?, 1)`,
+        source,
+        home,
+        name
+      );
+    }
     await run(
       `INSERT INTO documents_v2 (record_uri, author_did, rkey, record_cid, site_uri, published_at, record_json, indexed_at)
        VALUES ('at://did:plc:finderauthor/site.standard.document/d', 'did:plc:finderauthor', 'd', 'c', ?, 5, '{"title":"Low"}', 1)`,
       uri
     );
     const { body } = await find(reader, '% tide_');
-    expect(body.found).toMatchObject([
-      { kind: 'document', source: uri, author: 'did:plc:finderauthor', posts: [{ title: 'Low' }] },
+    expect(body.named).toEqual([
+      { title: '100% tide_pools', siteUrl: 'https://tide.example/', icon: null },
     ]);
     expect(titles((await find(reader, '%%')).body)).toEqual([]);
-    expect((await find(reader, 'x')).status).toBe(400);
   });
 });
 
@@ -142,20 +147,33 @@ describe('GET /api/sites/find, by address', () => {
           siteUrl: 'https://new.example',
           items: [
             { guid: '1', title: 'Older', publishedAt: '2026-01-01T00:00:00Z' },
-            { guid: '2', title: 'Newer', publishedAt: '2026-02-01T00:00:00Z' },
+            { guid: '2', title: 2026, publishedAt: '2026-02-01T00:00:00Z' },
           ],
         },
       },
     });
     const { body } = await find(reader, 'new.example');
     expect(body.found).toMatchObject([
-      { title: 'New & good', rkey, posts: [{ title: 'Newer' }, { title: 'Older' }] },
+      { title: 'New & good', rkey, posts: [{ title: '2026' }, { title: 'Older' }] },
       { title: 'new.example', source: 'https://new.example/b.xml', rkey: null, posts: [] },
     ]);
-    const kept = await env.DB.prepare('SELECT 1 FROM feed_items WHERE feed_url = ?')
-      .bind('https://new.example/a.xml')
-      .first();
-    expect(kept).toBeNull();
+    // Only a preview: the proxy keeps nothing of it.
+    const asked = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([input]) => (input instanceof Request ? input.url : String(input)));
+    expect(asked.filter((url) => url.includes('/feed?'))).toHaveLength(2);
+    for (const url of asked.filter((url) => url.includes('/feed?'))) {
+      expect(url).toContain('preview=1');
+    }
+  });
+
+  it('takes a name with a dot in it for either', async () => {
+    const reader = await setUp();
+    await feed('Node.js weekly', KNOWN_BY);
+    proxy({});
+    const { status, body } = await find(reader, 'node.js');
+    expect(status).toBe(200);
+    expect(titles(body)).toEqual(['Node.js weekly']);
   });
 
   it('says so when the site can’t be read', async () => {
@@ -164,5 +182,9 @@ describe('GET /api/sites/find, by address', () => {
     const { status, body } = await find(reader, 'gone.example');
     expect(status).toBe(502);
     expect(body.error).toBeTruthy();
+    globalThis.fetch = vi.fn(async () => {
+      throw new TypeError('refused');
+    }) as typeof globalThis.fetch;
+    expect((await find(reader, 'gone.example')).status).toBe(502);
   });
 });
