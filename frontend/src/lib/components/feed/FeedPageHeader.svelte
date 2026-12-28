@@ -270,7 +270,7 @@
                 onclick={toggleFilters}
               >
                 <span class="what">{shown}</span>
-                <span class="order"><span aria-hidden="true">· </span>{order}</span>
+                <span class="order"><span aria-hidden="true">·</span>{order}</span>
                 {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
                 <Icon name="chevron-down" size={14} />
               </button>
@@ -695,6 +695,11 @@
   .shown .what {
     color: var(--color-text);
     font-weight: var(--weight-medium);
+  }
+
+  .shown .order {
+    display: flex;
+    gap: inherit;
   }
 
   @container page-title (max-width: 36rem) {
