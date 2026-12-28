@@ -29,6 +29,7 @@
   import PlacesBar from '$lib/components/PlacesBar.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { placeFor } from '$lib/utils/newDesign';
+  import { noteClicked } from '$lib/utils/pageGrow';
   import { APP_SCROLL_ID, appScrollElement } from '$lib/utils/appScroll';
   import { SHELL_FRAMED_QUERY } from '$lib/utils/shellMedia.js';
   import { SHELL_TOOLBAR_ID } from '$lib/actions/shell-toolbar';
@@ -395,6 +396,18 @@
   // Elsewhere it's hidden rather than unmounted: it hosts dialogs (add, the channel
   // editor) that open from any page, and it keeps its scroll position.
   let noRail = $derived(newDesign.active && placeFor($page.url) !== 'feeds');
+
+  // Which card was clicked, for the page it opens to grow from.
+  $effect(() => {
+    if (!newDesign.active) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Enter' && noteClicked(e);
+    document.addEventListener('click', noteClicked, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('click', noteClicked, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  });
 
   // Before the theme-color effect below, which reads the ground this sets.
   $effect(() => {
@@ -879,6 +892,11 @@
       position: relative;
       z-index: 61;
       --color-text-secondary: var(--ground-dim);
+    }
+
+    /* Over the ground the reader lays (SavedReader), which stops below the bar. */
+    :global(body.reader-on-ground) .shell-places {
+      z-index: 65;
     }
 
     .places .shell-rail,

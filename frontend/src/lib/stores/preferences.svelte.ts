@@ -160,8 +160,7 @@ interface PreferencesState {
   // follows, each with its latest few posts, instead of a list of posts.
   // Device-local, like List and Expand beside it.
   feedsBySite: boolean;
-  // The new desktop design (stores/newDesign.svelte.ts). Device-local, and only
-  // offered where newDesign.offered says so.
+  // The new desktop design (stores/newDesign.svelte.ts). Device-local.
   newDesign: boolean;
   // "Ask an agent" in the reader's Share menu: the one-tap agent ('off' hides
   // it), and the reader's own new-chat link for 'custom'. Device-local: a phone

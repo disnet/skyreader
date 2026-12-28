@@ -7,6 +7,8 @@
   import { preferences } from '$lib/stores/preferences.svelte';
 
   interface Props {
+    /** The reader item it opens, for the page to grow from it (utils/pageGrow.ts). */
+    pieceKey?: string;
     title: string;
     domain: string | null;
     image: string | null;
@@ -24,6 +26,7 @@
   }
 
   let {
+    pieceKey,
     title,
     domain,
     image,
@@ -56,6 +59,7 @@
   class="lane-card"
   class:read
   data-density={density}
+  data-lies={pieceKey}
   onclick={() => onOpen?.()}
   onmouseenter={() => onHover?.()}
 >

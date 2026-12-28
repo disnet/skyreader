@@ -154,6 +154,17 @@ If you'd rather not swipe, **Switch to another piece** under **More** lists ever
 
 When the Desk is full, nothing more is added until you take something off. There's no empty place, and a link opens over the article instead. **Back** returns to it.
 
+### Trying the new desktop design
+
+Skyreader on a computer is getting a new look, and you can use it now. Turn on **Use the new desktop design** in **Settings → Reading**. It only changes this device, and turning it off brings the old look back with everything where it was.
+
+- **Getting around**: Home, Feeds, Queue, Shelf and Highlights move from the sidebar to a bar at the top. Everything else is behind your picture at the right. Feeds keeps a list of your sources and channels at its left.
+- **Home**: your [Desk](#reading-a-few-at-once-the-desk) is at the top, each piece open at the place you left it. **Pick something to read** adds one from your Library.
+- **Reading**: an article opens as a page under the bar, with your notes beside it and the rest of your Desk standing at the right. Choose one to switch to it.
+- **Leaving an article** puts it on your Desk, so you don't have to. It leaves when you finish or archive it. When the Desk is full, the article you left longest ago makes room; anything you put there yourself stays.
+
+Paged mode, a PDF's original pages and books still fill the window. In a narrow window, and on phones, nothing changes.
+
 ## Discussion
 
 Articles carry a **Discussion** section at the end that gathers what people across the Atmosphere have written about that link: linkblog notes, Leaflet comments, Bluesky posts, Margin annotations, Semble connections, merged into one stream.

@@ -737,6 +737,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
 <article
+  data-lies={itemKey}
   class="bookmark-card"
   class:tile
   class:selected

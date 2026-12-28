@@ -441,6 +441,9 @@ blue wash, and what lies on it (the pill, the Desk's pages, Home's tiles, a site
 the Queue, a collection's pile) may cast `--shadow-ground`. A long list is a page of its own, on the
 shell's card. Below the shell line nothing changes. The plan and what's left are in
 `docs/plans/NEW_DESKTOP_DESIGN.md`; until it's the default, a desktop change has to work in both.
+While reading, the page is a card there (18px corners, flat edge to the window's foot), its notes are
+on the ground beside it, and the rest of the Desk stands as spines in six muted cloths, one per
+source: the only place the ground carries color that isn't blue.
 
 **One structural breakpoint.** The shell line is `1000px`, or `850px` with a mouse
 (`frontend/src/lib/utils/shellMedia.js`; CSS writes `@media (--shell-framed)` /
