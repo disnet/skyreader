@@ -5,16 +5,18 @@
  * images by a path on lichen.wiki. What each means follows Lichen's own
  * renderer (src/render/markdown in tangled.org/juprodh.me/lichen.wiki); what
  * can't be drawn here (diagrams) shows as its source.
+ *
+ * Import it with `import()` only: slugify needs newer browsers than the rest of
+ * Canvas does (older versions of it make different slugs).
  */
 
 import slugify from '@sindresorhus/slugify';
-import { Marked, type Token, type Tokens } from 'marked';
+import { Marked, type Token, type Tokens, type TokensList } from 'marked';
 import { parseAtUri } from '../atproto/uri';
 import { BSKY_POST } from '../nsid';
 import { fromTokens, tidyBlocks, type Block } from './articleBody';
 import { recordBrowserUrl } from './generic';
-
-export const LICHEN_WEB = 'https://lichen.wiki';
+import { LICHEN_WEB, noteUrl, wikiUrl } from './lichenUrl';
 
 /** Where a note is, for what its links and images are relative to. */
 export interface NotePlace {
@@ -24,22 +26,16 @@ export interface NotePlace {
   wikiSlug: string;
   slug: string;
   title: string;
+  /** Pictures written into the text as `data:`, taken out before it's cut and parsed: they're most of its length. */
+  pictures?: string[];
 }
 
 /** Text past this is cut before parsing, as for articles. */
 const MAX_MARKDOWN = 200_000;
-const LOOK_AHEAD = 1000;
+/** How far ahead a line is searched for its next mark at a time. */
+const LOOK_AHEAD = 300;
 /** Blocks nested deeper than this aren't drawn (articleBody.ts), so they aren't worked on. */
 const MAX_DEPTH = 12;
-
-const segment = (s: string) => encodeURIComponent(s).replace(/%3A/gi, ':');
-
-export function wikiUrl(owner: string, wikiSlug: string): string {
-  return `${LICHEN_WEB}/@${segment(owner)}/${segment(wikiSlug)}`;
-}
-export function noteUrl(owner: string, wikiSlug: string, slug: string): string {
-  return `${wikiUrl(owner, wikiSlug)}/${segment(slug)}`;
-}
 
 /**
  * The slug Lichen gives a title, which is all a wikilink says: ASCII where the
@@ -100,12 +96,14 @@ export function wikilink(inner: string, place: NotePlace): { href: string; label
 function imageSrc(href: string, place: NotePlace): string | undefined {
   const blob = /^(?:https:\/\/lichen\.wiki)?\/blob\/(did:[^/]+)\/([^/?#\s]+)$/.exec(href);
   if (blob) return `${LICHEN_WEB}/xrpc/wiki.lichen.getBlob?${new URLSearchParams({ wiki: place.wikiUri, did: blob[1], cid: blob[2] })}`;
+  const picture = /^picture:(\d+)$/.exec(href);
+  if (picture) return place.pictures?.[Number(picture[1])];
   return href.startsWith('https://cdn.bsky.app/') ? href : undefined;
 }
 
 /** A link as written, from the note's own page: `./Other note.md`, `/privacy`, `#a-section`. */
 function resolveHref(href: string, place: NotePlace): string {
-  if (href.startsWith('at://')) return atHref(href) ?? href;
+  if (/^at:/i.test(href)) return atHref(href) ?? '';
   if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return href;
   const md = /^([^#]*)\.(?:md|markdown)(?:#(.*))?$/i.exec(href);
   if (md && !href.startsWith('/')) {
@@ -119,40 +117,60 @@ function resolveHref(href: string, place: NotePlace): string {
     const slug = noteSlug(decoded(md[1].split('/').pop() ?? ''));
     if (slug) return noteUrl(place.owner, place.wikiSlug, slug) + (md[2] ? `#${encodeURIComponent(anchor(decoded(md[2])))}` : '');
   }
-  return new URL(href, noteUrl(place.owner, place.wikiSlug, place.slug)).href;
+  try {
+    return new URL(href, noteUrl(place.owner, place.wikiSlug, place.slug)).href;
+  } catch {
+    return '';
+  }
 }
+
+/** A comment alone on its line, or over several. */
+const COMMENT_BLOCK = /^%%(?:[^\n]*?%%[ \t]*(?:\n|$)|(?![^\n]*%%)[^\n]*\n[\s\S]*?%%[^\n]*(?:\n|$))/;
+const MATH_BLOCK = /^\$\$([\s\S]{1,2000}?)\$\$[ \t]*(?:\n|$)/;
+/** Text up to a blank line, or a line that begins another block. */
+const PARAGRAPH = /^(?:(?!\n[ \t]*(?:\n|#{1,6} |>|```|[-*+] |\d+[.)] |(?:[-*_][ \t]*){3}))[\s\S]){1,20000}/;
 
 /** marked, reading what Lichen adds. Each pattern has a longest match, so unclosed ones can't stall it. */
 function reader(place: NotePlace): Marked {
   const text = (t: string): Tokens.Text => ({ type: 'text', raw: t, text: t, escaped: false });
-  /** Where a block that can follow a paragraph's line begins, for ending the paragraph there. */
-  const lineStart = (mark: string) => (src: string) => {
-    const i = src.indexOf(`\n${mark}`);
-    return i < 0 ? undefined : i + 1;
+  /**
+   * Where a block that can follow a paragraph's line begins, for ending the
+   * paragraph there. Asked for every paragraph, so it looks no further than one
+   * goes, and names only what is such a block, as the paragraph is read anew after it.
+   */
+  const lineStart = (mark: string, block: RegExp) => (src: string) => {
+    const para = PARAGRAPH.exec(src)?.[0] ?? '';
+    for (let i = para.indexOf(`\n${mark}`); i >= 0; i = para.indexOf(`\n${mark}`, i + 1)) if (block.test(src.slice(i + 1))) return i + 1;
+    return undefined;
   };
-  /** Where a mark in a line may begin. It's asked again for each run of text, so it looks only a little ahead: a text that ends there goes on. */
+  /** Where a mark in a line may begin. Asked for each run of text, so it looks a little ahead: with none there, the run ends between two words. */
   const next = (mark: RegExp) => (src: string) => {
-    const i = src.slice(0, LOOK_AHEAD).search(mark);
-    return i < 0 && src.length > LOOK_AHEAD ? LOOK_AHEAD - 2 : i;
+    const near = src.slice(0, LOOK_AHEAD);
+    const i = near.search(mark);
+    if (i >= 0 || src.length <= LOOK_AHEAD) return i;
+    const gap = near.search(/\S \S*\S$/);
+    return gap < 0 ? LOOK_AHEAD - 2 : gap + 2;
   };
   return new Marked({
     gfm: true,
+    // Lichen draws no HTML: `List<T>` and `<tab>` are text, shown as typed.
+    tokenizer: { html: () => undefined, tag: () => undefined },
     extensions: [
       {
         name: 'commentBlock',
         level: 'block',
-        start: lineStart('%%'),
+        start: lineStart('%%', COMMENT_BLOCK),
         tokenizer(src) {
-          const m = /^%%[^\n]*?%%[ \t]*(?:\n|$)/.exec(src) ?? /^%%(?![^\n]*%%)[^\n]*\n[\s\S]*?%%[^\n]*(?:\n|$)/.exec(src);
+          const m = COMMENT_BLOCK.exec(src);
           return m ? { type: 'space', raw: m[0] } : undefined;
         },
       },
       {
         name: 'mathBlock',
         level: 'block',
-        start: lineStart('$$'),
+        start: lineStart('$$', MATH_BLOCK),
         tokenizer(src) {
-          const m = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src);
+          const m = MATH_BLOCK.exec(src);
           return m ? { type: 'math', raw: m[0], text: m[1].trim() } : undefined;
         },
       },
@@ -181,7 +199,7 @@ function reader(place: NotePlace): Marked {
         level: 'inline',
         start: next(/!?\[\[/),
         tokenizer(src) {
-          const m = /^(!?)\[\[((?:(?!\]\])[\s\S]){1,1000})\]\]/.exec(src);
+          const m = /^(!?)\[\[((?:(?!\]\])[\s\S]){1,300})\]\]/.exec(src);
           if (!m) return undefined;
           const target = m[2].split('|')[0].trim();
           // An embedded file isn't kept by Lichen: its name, as Lichen shows it.
@@ -223,64 +241,101 @@ function reader(place: NotePlace): Marked {
 
 /** An image drawn as itself rather than as a link (see outsideImage in articleBody.ts). */
 type OwnImage = Tokens.Image & { own?: boolean };
+const isOwn = (t: Token) => !!(t as OwnImage).own;
 
-/** Links and images, however deep in a line, pointed at the web. */
-function settleInline(tokens: Token[] | undefined, place: NotePlace) {
-  for (const tok of tokens ?? []) {
-    if (tok.type === 'link') tok.href = resolveHref(tok.href, place);
-    else if (tok.type === 'image') {
-      // `![alt|300](…)`, or `![300](…)`: a width, not a description.
-      tok.text = (tok.text as string).replace(/(^|\|)\d+(x\d+)?$/, '');
+const VIDEO = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i;
+/** `![alt|300](…)`, or `![300](…)`: a width, not a description. */
+const altOf = (text: string) => text.replace(/(^|\|)\d+(x\d+)?$/, '');
+const linkTo = (raw: string, href: string, label: string) => ({ type: 'link', raw, href, text: label, tokens: [{ type: 'text', raw: label, text: label }] }) as Token;
+
+/** Links and images, however deep in a line, pointed at the web. Images become links, except those Canvas can load where it can `draw` them. */
+function settleInline(tokens: Token[] | undefined, place: NotePlace, draw = false): Token[] {
+  return (tokens ?? []).map((tok) => {
+    if (tok.type === 'image') {
+      const alt = altOf(tok.text);
       const src = imageSrc(tok.href, place);
-      tok.href = src ?? resolveHref(tok.href, place);
-      if (src) (tok as OwnImage).own = true;
-      else if (/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(tok.href)) {
-        // Lichen embeds a video written as an image.
-        const label = tok.text || 'Video';
-        Object.assign(tok, { type: 'link', tokens: [{ type: 'text', raw: label, text: label }] });
-      }
+      if (src && draw) return { ...tok, text: alt, href: src, own: true } as Token;
+      const href = src ?? resolveHref(tok.href, place);
+      // Lichen embeds a video written as an image.
+      if (VIDEO.test(href)) return linkTo(tok.raw, href, alt || 'Video');
+      return linkTo(tok.raw, href, alt ? `Image: ${alt}` : 'Image');
     }
-    if ('tokens' in tok) settleInline(tok.tokens, place);
+    if (tok.type === 'link') tok.href = resolveHref(tok.href, place);
+    if ('tokens' in tok) tok.tokens = settleInline(tok.tokens, place, draw);
+    return tok;
+  });
+}
+
+/** The images inside a link or emphasis, taken out of it. A link of nothing else keeps a name to follow it by. */
+function takeImages(tok: Token): Token[] {
+  if (isOwn(tok) || !('tokens' in tok) || !tok.tokens) return [];
+  const images = tok.tokens.flatMap((t) => (isOwn(t) ? [t] : takeImages(t)));
+  if (images.length) {
+    tok.tokens = tok.tokens.filter((t) => !isOwn(t));
+    if (tok.type === 'link' && !tok.tokens.some((t) => t.raw.trim())) tok.tokens = [{ type: 'text', raw: 'Link', text: (images[0] as OwnImage).text || 'Link' }];
   }
+  return images;
 }
 
 /** A line of text with images in it, as text and images one after another: a paragraph can only show an image alone. */
 function splitImages(tok: Tokens.Paragraph | Tokens.Text): Token[] {
-  if (!tok.tokens?.some((t) => (t as OwnImage).own)) return [tok];
   const runs: Token[][] = [[]];
-  for (const t of tok.tokens) {
-    if ((t as OwnImage).own) runs.push([t], []);
-    else runs[runs.length - 1].push(t);
+  for (const t of tok.tokens ?? []) {
+    if (isOwn(t)) runs.push([t], []);
+    else {
+      const images = takeImages(t);
+      runs[runs.length - 1].push(t);
+      for (const i of images) runs.push([i], []);
+    }
   }
-  return runs.filter((r) => r.some((t) => t.type !== 'br' && t.raw.trim())).map((tokens) => ({ ...tok, type: 'paragraph', tokens }));
+  if (runs.length === 1) return [tok];
+  const empty = (t: Token): boolean => t.type === 'br' || !t.raw.trim() || (t.type !== 'link' && !isOwn(t) && 'tokens' in t && !!t.tokens && t.tokens.every(empty));
+  return runs.filter((r) => !r.every(empty)).map((tokens) => ({ ...tok, type: 'paragraph', tokens }));
 }
 
 const CALLOUT = /^\[!(\w+)\][-+]?[ \t]*([^\n]*)(?:\n([\s\S]*))?$/;
+/** Other names Lichen knows a kind of callout by. */
+const CALLOUT_ALIAS: Record<string, string> = {
+  info: 'note', hint: 'tip', caution: 'warning', bug: 'danger', cite: 'quote', summary: 'abstract', tldr: 'abstract',
+  check: 'success', done: 'success', help: 'question', faq: 'question', fail: 'failure', missing: 'failure',
+};
 
-function settle(tokens: Token[], place: NotePlace, md: Marked, depth = 0): Token[] {
+function settle(tokens: Token[], place: NotePlace, md: Marked, links: TokensList['links'], depth = 0): Token[] {
   if (depth > MAX_DEPTH) return [];
   return tokens.flatMap((tok): Token[] => {
     switch (tok.type) {
       case 'blockquote': {
         const m = CALLOUT.exec(tok.text);
-        if (!m) return [{ ...tok, tokens: settle(tok.tokens ?? [], place, md, depth + 1) } as Token];
-        const title = m[2].trim() || m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
-        return [{ type: 'callout', raw: tok.raw, text: title, tokens: settle(md.lexer(m[3] ?? ''), place, md, depth + 1) }];
+        if (!m) return [{ ...tok, tokens: settle(tok.tokens ?? [], place, md, links, depth + 1) } as Token];
+        const kind = m[1].toLowerCase();
+        const name = Object.hasOwn(CALLOUT_ALIAS, kind) ? CALLOUT_ALIAS[kind] : kind;
+        // Read apart from the note, so told of the note's `[1]: https://…` lines.
+        const lexer = new md.Lexer(md.defaults);
+        lexer.tokens.links = links;
+        const title = settleInline(lexer.inlineTokens(m[2].trim() || name[0].toUpperCase() + name.slice(1)), place);
+        return [{ type: 'callout', raw: tok.raw, title, tokens: settle(lexer.lex(m[3] ?? ''), place, md, links, depth + 1) }];
       }
       case 'list':
-        for (const item of (tok as Tokens.List).items) item.tokens = settle(item.tokens, place, md, depth + 1);
+        for (const item of (tok as Tokens.List).items) item.tokens = settle(item.tokens, place, md, links, depth + 1);
         return [tok];
       case 'table': {
         const t = tok as Tokens.Table;
-        for (const cell of [...t.header, ...t.rows.flat()]) settleInline(cell.tokens, place);
+        for (const cell of [...t.header, ...t.rows.flat()]) cell.tokens = settleInline(cell.tokens, place);
         return [tok];
       }
       case 'paragraph':
-      case 'text':
-        settleInline(tok.tokens, place);
+      case 'text': {
+        const only = tok.tokens?.length === 1 && tok.tokens[0].type === 'image' ? tok.tokens[0] : undefined;
+        // An outside image alone is a card that links to it (outsideImage in articleBody.ts).
+        if (only && !imageSrc(only.href, place) && !VIDEO.test(only.href)) {
+          Object.assign(only, { text: altOf(only.text), href: resolveHref(only.href, place) });
+          return [tok];
+        }
+        if (tok.tokens) tok.tokens = settleInline(tok.tokens, place, true);
         return splitImages(tok as Tokens.Paragraph);
+      }
       default:
-        if ('tokens' in tok) settleInline(tok.tokens, place);
+        if ('tokens' in tok) tok.tokens = settleInline(tok.tokens, place);
         return [tok];
     }
   });
@@ -301,14 +356,18 @@ function dropBlockIds(blocks: Block[]) {
 /** Case, width and spacing aside, as Lichen compares them. */
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
-export function lichenBlocks(content: string, place: NotePlace): Block[] {
+export function lichenBlocks(content: string, at: NotePlace): Block[] {
+  const pictures: string[] = [];
+  const place = { ...at, pictures };
   const body = content
+    .replace(/(!\[[^\]\n]*\]\()(data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+)/g, (_, open: string, data: string) => `${open}picture:${pictures.push(data) - 1}`)
     .slice(0, MAX_MARKDOWN)
     .replace(/\r\n?/g, '\n')
     .replace(/^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/, '');
   try {
     const md = reader(place);
-    const tokens = settle(md.lexer(body), place, md);
+    const read = md.lexer(body);
+    const tokens = settle(read, place, md, read.links);
     // A note that opens with its own title would say it twice.
     const first = tokens.findIndex((t) => t.type !== 'space');
     const top = tokens[first];

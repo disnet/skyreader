@@ -47,7 +47,7 @@ describe('lichenBlocks', () => {
     expect(html('![[Bark]] and ![[cover.png|300]]')).toBe(`<p><a href="${HERE}/bark">Bark</a> and cover.png</p>`);
   });
   it('draws callouts with their title and what’s in them, nested too', () => {
-    expect(html('> [!tip]- Where to [[look]]\n> Old walls.\n>\n> - bark')).toBe('<aside class="callout"><p><strong>Where to [[look]]</strong></p><p>Old walls.</p><ul><li>bark</li></ul></aside>');
+    expect(html('> [!tip]- Where to [[look]]\n> Old walls.\n>\n> - bark')).toBe(`<aside class="callout"><p><strong>Where to </strong><a href="${HERE}/look"><strong>look</strong></a></p><p>Old walls.</p><ul><li>bark</li></ul></aside>`);
     expect(html('> [!warning]\n> a\n> > [!note]\n> > b')).toBe('<aside class="callout"><p><strong>Warning</strong></p><p>a</p><aside class="callout"><p><strong>Note</strong></p><p>b</p></aside></aside>');
     expect(html('> plain')).toBe('<blockquote><p>plain</p></blockquote>');
   });
@@ -73,12 +73,39 @@ describe('lichenBlocks', () => {
       `<p><a href="${HERE}/other-note#top">a</a> <a href="https://lichen.wiki/privacy">b</a> <a href="https://x.test/">c</a> <a href="https://bsky.app/profile/did:plc:b">Al</a> bad</p>`,
     );
   });
-  it('isn’t stalled by marks left open', () => {
+  it('knows a callout by its other names, and the note’s link definitions in it', () => {
+    expect(html('> [!tldr]\n> see [a][1]\n\n[1]: https://x.test/')).toBe('<aside class="callout"><p><strong>Abstract</strong></p><p>see <a href="https://x.test/">a</a></p></aside>');
+  });
+  it('shows what looks like HTML as typed', () => {
+    expect(html('Use List<T> here\n\n<b>**x**</b>')).toBe('<p>Use List&lt;T&gt; here</p><p>&lt;b&gt;<strong>x</strong>&lt;/b&gt;</p>');
+  });
+  it('keeps images inside links, emphasis and tables, and several on a line', () => {
+    expect(html('[![](/blob/did:plc:b/bafy)](https://x.test/)')).toMatch(/^<p><a href="https:\/\/x.test\/">Link<\/a><\/p><figure>.*<\/figure>$/);
+    expect(html('**![Bark](/blob/did:plc:b/bafy)**')).toMatch(/^<figure>.*alt="Bark".*<\/figure>$/);
+    expect(html('| A |\n|---|\n| ![](/blob/did:plc:b/bafy) |')).toMatch(/<td><a href="https:\/\/lichen.wiki\/xrpc[^"]*">Image<\/a><\/td>/);
+    expect(html('![A](https://o.test/x.png) ![](https://o.test/y.png)')).toBe('<p><a href="https://o.test/x.png">Image: A</a> <a href="https://o.test/y.png">Image</a></p>');
+  });
+  it('draws pictures written into the text, however long, but not SVG', () => {
+    const png = `data:image/png;base64,${'A'.repeat(300_000)}`;
+    const out = html(`![Shot](${png})\n\nAfter`);
+    expect(out).toContain(`src="${png}"`);
+    expect(out).toContain('<p>After</p>');
+    expect(html('![x](data:image/svg+xml;base64,AAAA)')).not.toContain('src=');
+  });
+  it('reads the rest of a note with a broken link in it', () => {
+    expect(html('# A\n\n[x](\\\\\\\\[a) [s](at:space/x)')).toMatch(/^<h\d>A<\/h\d><p>/);
+    expect(html('[s](at:space/x)')).toBe('<p>s</p>');
+  });
+  it('isn’t stalled by a hostile note', () => {
     const at = performance.now();
-    for (const mark of ['[[', '==a ', '%%\n', '$a ', '[^', '$$\n', '> [!a]\n> ', '![[x '] ) lichenBlocks(mark.repeat(15_000), place);
-    expect(performance.now() - at).toBeLessThan(15_000);
+    for (const mark of ['[[', '==a ', '%%\n', '$a ', '[^', '$$\n', '> [!a]\n> ', '![[x ', 'a\n\n', '$$a$$b\n', '%%a%%b\n', '\n$$ x', 'a\n# h\n', '**![](picture:0)'])
+      lichenBlocks(mark.repeat(Math.ceil(50_000 / mark.length)), place);
+    expect(performance.now() - at).toBeLessThan(10_000);
   }, 60_000);
 
+  it('keeps a web address whole wherever a long line is cut', () => {
+    for (let n = 250; n < 320; n++) expect(html(`${'a'.repeat(n - 200)} ${'b'.repeat(200)} https://example.com/page ${'c '.repeat(600)}`)).toContain('href="https://example.com/page"');
+  });
   it('reads marks far into a long line', () => {
     const far = 'word '.repeat(700);
     const [p] = lichenBlocks(`${far}==here== ${far}[[There]]`, place);
@@ -110,6 +137,19 @@ describe('reading from Lichen', () => {
     expect(notes[1].url).toBe(`${HERE}/b`);
     expect(partial).toBe(false);
   });
+  it('gives the front page the wiki’s own address', async () => {
+    serve((m) => answer(m === 'getWiki' ? wiki() : { ...note('start', 'Start'), wiki: WIKI, content: '' }));
+    expect((await getNote('at://did:plc:b/wiki.lichen.note/start')).url).toBe(HERE);
+  });
+  it('says a private wiki’s note isn’t there', async () => {
+    serve(() => answer({ error: 'NotFound', message: 'Note not found' }, 400));
+    await expect(getNote('at://did:plc:b/wiki.lichen.note/x')).rejects.toThrow('its wiki is private');
+  });
+  it('lists your own wikis before the ones you write in', async () => {
+    serve(() => answer({ wikis: [wiki({ name: 'A', role: 'contributor' }), wiki({ name: 'B', role: 'owner' })] }));
+    expect((await loadLichenLibrary('did:plc:a')).map((w) => [w.name, w.yours])).toEqual([['B', true], ['A', false]]);
+  });
+  // These two last: they leave Lichen's calls waiting on a clock that has moved on.
   it('gives a note as an article of its wiki, waiting when told to', async () => {
     vi.useFakeTimers();
     let first = true;
@@ -123,12 +163,19 @@ describe('reading from Lichen', () => {
     vi.useRealTimers();
     expect(await got).toMatchObject({ title: 'Bark', url: `${HERE}/bark`, site: 'Lichens', words: 2, wiki: { uri: WIKI, revision: 'r-bark' } });
   });
-  it('says a private wiki’s note isn’t there', async () => {
-    serve(() => answer({ error: 'NotFound', message: 'Note not found' }, 400));
-    await expect(getNote('at://did:plc:b/wiki.lichen.note/x')).rejects.toThrow('its wiki is private');
-  });
-  it('lists your own wikis before the ones you write in', async () => {
-    serve(() => answer({ wikis: [wiki({ name: 'A', role: 'contributor' }), wiki({ name: 'B', role: 'owner' })] }));
-    expect((await loadLichenLibrary('did:plc:a')).map((w) => [w.name, w.yours])).toEqual([['B', true], ['A', false]]);
+  it('gets through more notes than Lichen allows a minute', async () => {
+    vi.useFakeTimers();
+    let left = 120;
+    const minute = setInterval(() => (left = 120), 60_000);
+    const fetch = serve((m, q) => {
+      if (left-- <= 0) return answer({}, 429, { 'retry-after': '60' });
+      return answer(m === 'getWiki' ? wiki() : { ...note(q.get('uri')!.split('/').pop()!), wiki: `${WIKI}-big`, content: 'x' });
+    });
+    const all = Promise.all(Array.from({ length: 500 }, (_, i) => getNote(`at://did:plc:b/wiki.lichen.note/${i}`)));
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    clearInterval(minute);
+    vi.useRealTimers();
+    expect(await all).toHaveLength(500);
+    expect(fetch.mock.calls.length).toBeLessThan(560);
   });
 });

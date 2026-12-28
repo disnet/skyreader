@@ -105,7 +105,7 @@
     if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events', 'skyboard', 'bookmarks'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
     // Asked of lichen.wiki rather than your own repo, so not until you look for something.
-    if (words.length) ensureLoaded('lichen');
+    if (tab === 'inbox' && words.length) ensureLoaded('lichen');
   });
 
   // --- inbox -------------------------------------------------------------------
@@ -850,12 +850,15 @@
         <button class="more" onclick={loadLichen}>Try again</button>
       {:else if library.lichen}
         {#if library.lichen.length === 0}<p class="muted">You have no public Lichen wikis. To add someone else’s, or one note, paste its link on the canvas.</p>{/if}
-        {#each library.lichen as w (w.uri)}
+        {@const wikis = library.lichen.map((w) => {
+          const members = openCollections[w.uri] ? collectionMembers(w.uri) : undefined;
+          const named = match(w.name, w.description);
+          const notes = members?.state === 'ok' ? members.uris.filter((u) => named || match(members.rows?.get(u)?.title)) : [];
+          return { w, members, notes, shown: named || notes.length > 0 };
+        }).filter((x) => x.shown)}
+        {#if q && library.lichen.length && !wikis.length}<p class="muted">No wikis match.</p>{/if}
+        {#each wikis as { w, members, notes } (w.uri)}
           {@const payload: Payload = { kind: 'collection', uri: w.uri, name: w.name, cardUris: [] }}
-          {@const members = openCollections[w.uri] ? collectionMembers(w.uri) : undefined}
-          {@const named = match(w.name, w.description)}
-          {@const notes = members?.state === 'ok' ? members.uris.filter((u) => named || match(members.rows?.get(u)?.title)) : []}
-          {#if named || notes.length}
           <div class="collection">
             <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
               <button class="twisty" onclick={() => (openCollections[w.uri] = !openCollections[w.uri])} aria-label="Show notes" aria-expanded={!!openCollections[w.uri]}
@@ -883,7 +886,6 @@
               {/each}
             {/if}
           </div>
-          {/if}
         {/each}
       {/if}
     {:else if tab === 'books'}

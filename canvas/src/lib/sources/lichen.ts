@@ -15,7 +15,7 @@
 import { resolveHandle } from '../atproto/identity';
 import { atUri, parseAtUri } from '../atproto/uri';
 import { blockText, type Block } from './articleBody';
-import { lichenBlocks, LICHEN_WEB, noteUrl, wikiUrl } from './lichenMarkdown';
+import { LICHEN_WEB, noteUrl, wikiUrl } from './lichenUrl';
 import type { ArticleSummary } from './longform';
 
 export interface LichenWiki {
@@ -63,17 +63,35 @@ interface NoteView {
 const READ_MS = 20_000;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Calls in flight, and until when Lichen has asked everyone to wait. */
+const line = { active: 0, waiting: [] as (() => void)[], until: 0 };
+
 /**
  * One call to Lichen. It allows 120 a minute from one address, so a canvas of
- * many notes can be told to wait: it does, as long as it's told, and asks again.
+ * many notes is told to wait: every call then waits, and they go on a few at a
+ * time. Notes' texts let the rest go first, as each needs its wiki too.
  */
 async function ask<T>(method: string, params: Record<string, string>): Promise<T> {
+  if (line.active >= 6) await new Promise<void>((go) => (method === 'getNote' ? line.waiting.push(go) : line.waiting.unshift(go)));
+  else line.active++;
+  try {
+    return await call<T>(method, params);
+  } finally {
+    // The place in line is handed on, or given up.
+    const go = line.waiting.shift();
+    if (go) go();
+    else line.active--;
+  }
+}
+
+async function call<T>(method: string, params: Record<string, string>): Promise<T> {
   for (let tries = 0; ; tries++) {
+    while (Date.now() < line.until) await pause(line.until - Date.now());
     const res = await fetch(`${LICHEN_WEB}/xrpc/wiki.lichen.${method}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(READ_MS) });
     if (res.ok) return (await res.json()) as T;
-    if (res.status === 429 && tries < 2) {
+    if (res.status === 429 && tries < 4) {
       const after = Number(res.headers.get('retry-after'));
-      await pause(Math.min(after > 0 ? after : 10, 60) * 1000);
+      line.until = Math.max(line.until, Date.now() + Math.min(after > 0 ? after : 10, 60) * 1000);
       continue;
     }
     const body = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
@@ -91,6 +109,8 @@ async function canonical(uri: string): Promise<string> {
 }
 
 const owner = (w: WikiView) => w.ownerHandle ?? w.did;
+/** The front page's address is the wiki's own. */
+const urlOf = (w: WikiView, slug: string) => (slug === (w.homeSlug ?? 'home') ? wikiUrl(owner(w), w.slug) : noteUrl(owner(w), w.slug, slug));
 
 function summarizeWiki(w: WikiView): LichenWiki {
   return {
@@ -119,7 +139,10 @@ export async function getWiki(uri: string): Promise<LichenWiki> {
   return summarizeWiki(await wikiView(await canonical(uri)));
 }
 
-export function summarizeNote(note: NoteView, wiki: WikiView): ArticleSummary {
+async function summarizeNote(note: NoteView, wiki: WikiView): Promise<ArticleSummary> {
+  const { lichenBlocks } = await import('./lichenMarkdown').catch(() => {
+    throw new Error('Couldn’t show this note. Try again, or update your browser.');
+  });
   const title = note.title?.trim() || 'Untitled note';
   const blocks: Block[] = lichenBlocks(note.content ?? '', { wikiUri: wiki.uri, owner: owner(wiki), wikiSlug: wiki.slug, slug: note.slug, title });
   const paragraphs = blockText(blocks);
@@ -128,7 +151,7 @@ export function summarizeNote(note: NoteView, wiki: WikiView): ArticleSummary {
     uri: note.uri,
     cid: '',
     title,
-    url: noteUrl(owner(wiki), wiki.slug, note.slug),
+    url: urlOf(wiki, note.slug),
     site: name,
     publishedAt: note.updatedAt,
     paragraphs,
@@ -168,7 +191,7 @@ export async function readWiki(uri: string): Promise<{ wiki: LichenWiki; notes: 
   const seen = new Map(rows.filter((n) => n.slug !== SIDEBAR).map((n) => [n.uri, n]));
   const notes = [...seen.values()]
     .sort((a, b) => Number(b.slug === home) - Number(a.slug === home) || a.title.localeCompare(b.title, undefined, { numeric: true }))
-    .map((n) => ({ uri: n.uri, title: n.title.trim() || n.slug, url: noteUrl(owner(wiki), wiki.slug, n.slug), revision: n.latestRevisionUri }));
+    .map((n) => ({ uri: n.uri, title: n.title.trim() || n.slug, url: urlOf(wiki, n.slug), revision: n.latestRevisionUri }));
   return { wiki: summarizeWiki(wiki), notes, partial: !!cursor };
 }
 

@@ -87,6 +87,9 @@ export function safeHref(url: unknown): string | undefined {
   }
 }
 
+/** A picture written into the text itself. No SVG. */
+const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/;
+
 function blobCid(b: unknown): string | undefined {
   if (!isObj(b)) return undefined;
   const ref = b.ref;
@@ -503,7 +506,7 @@ function mdBlocks(tokens: Token[], depth: number, lit = false): Block[] {
         if (only?.length === 1 && only[0].type === 'image') {
           const img = only[0] as Tokens.Image;
           // `own`: found to be somewhere it can be loaded from (lichenMarkdown.ts).
-          if ('own' in img) out.push({ t: 'image', src: safeHref(img.href), alt: img.text || undefined });
+          if ('own' in img) out.push({ t: 'image', src: img.href, alt: img.text || undefined });
           else out.push(...outsideImage(img.href, img.text));
         } else out.push({ t: 'p', spans: mdInline(p.tokens, {}, [], lit) });
         break;
@@ -520,7 +523,7 @@ function mdBlocks(tokens: Token[], depth: number, lit = false): Block[] {
         out.push({ t: 'quote', blocks: mdBlocks((tok as Tokens.Blockquote).tokens, depth + 1, lit) });
         break;
       case 'callout':
-        out.push({ t: 'callout', spans: [{ text: tok.text, bold: true }], blocks: mdBlocks((tok as Tokens.Generic).tokens ?? [], depth + 1, lit) });
+        out.push({ t: 'callout', spans: mdInline((tok as Tokens.Generic).title, { bold: true }, [], lit), blocks: mdBlocks((tok as Tokens.Generic).tokens ?? [], depth + 1, lit) });
         break;
       case 'math':
         out.push({ t: 'math', tex: tok.text });
@@ -892,7 +895,8 @@ export function renderBlocks(blocks: Block[], doc: Document = document): Documen
           break;
         }
         case 'image': {
-          const src = safeHref(b.src);
+          // Lichen notes can hold small pictures in their text (lichenMarkdown.ts).
+          const src = b.src && DATA_IMAGE.test(b.src) ? b.src : safeHref(b.src);
           if (!src) {
             if (b.alt) {
               const p = el('p', 'img-alt');
