@@ -134,6 +134,7 @@ struct ReaderStage<Page: View>: View {
       keyboard = max(0, layout.height - (frame?.minY ?? .infinity))
     }
     .sensoryFeedback(.impact(weight: .light), trigger: step.stop)
+    .modifier(PublicSheets(reader: reader, save: save, library: library))
   }
 
   private func goBack() {

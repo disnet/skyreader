@@ -159,6 +159,76 @@ final class ReaderUITests: XCTestCase {
     snapshot("unfolded")
   }
 
+  /// The Share panel, the linkblog and Bluesky, and a highlight on Margin.
+  func testSharingInPublic() {
+    open("Walking")
+    at(0.4, 0.5).press(forDuration: 1, thenDragTo: at(0.7, 0.55))
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForExistence(timeout: 5))
+    tapThePage()
+    XCTAssertTrue(app.buttons["highlight.grow"].waitForNonExistence(timeout: 5))
+    stepBack()
+    app.buttons["Share"].tap()
+    let recommend = app.switches["Recommend it"]
+    XCTAssertTrue(recommend.waitForExistence(timeout: 5))
+    XCTAssertTrue(row("Send to someone or an app").exists)
+    XCTAssertEqual(recommend.value as? String, "Off")
+    recommend.tap()
+    expectation(for: NSPredicate(format: "value == 'On'"), evaluatedWith: recommend)
+    waitForExpectations(timeout: 5)
+    snapshot("share")
+
+    row("Share to your linkblog").tap()
+    let note = app.textViews["linkblog-note"]
+    XCTAssertTrue(note.waitForExistence(timeout: 5))
+    note.tap()
+    note.typeText("Go outside")
+    snapshot("linkblog")
+    app.navigationBars.buttons["Share"].tap()
+    XCTAssertTrue(row("Remove from your linkblog").waitForExistence(timeout: 10))
+
+    row("Post to Bluesky").tap()
+    let quote = app.buttons["bluesky-quote"].firstMatch
+    XCTAssertTrue(quote.waitForExistence(timeout: 5))
+    let words = app.descendants(matching: .any).matching(identifier: "bluesky-words").firstMatch
+    words.tap()
+    words.typeText("Go outside")
+    quote.tap()
+    XCTAssertTrue(quote.isSelected)
+    app.swipeUp()
+    snapshot("bluesky")
+    app.navigationBars.buttons["Post"].tap()
+    XCTAssertTrue(app.staticTexts["Posted to Bluesky"].waitForExistence(timeout: 10))
+    app.navigationBars.buttons["Done"].tap()
+
+    app.buttons["ground-back"].tap()
+    // It comes down with the ground, and a tap on its way there misses it.
+    let marked = app.buttons["Highlights"].firstMatch
+    var last = CGRect.null
+    for _ in 0..<20 where marked.frame != last {
+      last = marked.frame
+      Thread.sleep(forTimeInterval: 0.3)
+    }
+    marked.tap()
+    XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5))
+    app.buttons["Select"].tap()
+    app.buttons["passage"].firstMatch.tap()
+    snapshot("select")
+    app.buttons["Publish"].tap()
+    let publish = app.buttons["Publish on Margin"].firstMatch
+    XCTAssertTrue(publish.waitForExistence(timeout: 5))
+    publish.tap()
+    XCTAssertTrue(app.staticTexts["Public on Margin"].waitForExistence(timeout: 10))
+
+    app.buttons["Select"].tap()
+    app.buttons["passage"].firstMatch.tap()
+    app.buttons["Make private"].tap()
+    let ask = app.alerts["Skyreader needs your permission"]
+    XCTAssertTrue(ask.waitForExistence(timeout: 5))
+    snapshot("permission")
+    ask.buttons["Not now"].tap()
+    XCTAssertTrue(app.staticTexts["Public on Margin"].exists)
+  }
+
   func testALinkOffersToOpenCopyOrSave() {
     open("Walking")
     let link = page.links["taking walks"].firstMatch

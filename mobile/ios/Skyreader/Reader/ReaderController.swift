@@ -96,6 +96,9 @@ final class ReaderController: NSObject {
   /// The page folded down to its highlights or its headings.
   @ObservationIgnored private(set) lazy var folded = FoldedText { [weak self] in self?.send($0) }
 
+  /// What the reader is writing to be public.
+  var composer: PublicComposer?
+
   @ObservationIgnored private(set) lazy var webView = makeWebView()
   @ObservationIgnored private let library: LibraryModel
   @ObservationIgnored private var scrolling: NSKeyValueObservation?
@@ -550,14 +553,31 @@ final class ReaderController: NSObject {
     redraw()
   }
 
-  /// The passages as quotes, each with its note, under where they're from.
-  func copy(_ ids: Set<String>? = nil) {
+  /// As they come in the text, if the page has said where they are.
+  func highlightsInOrder(_ ids: Set<String>? = nil) -> [ReaderHighlight] {
     let order = folded.outline.highlights.map(\.id)
-    let chosen = highlights.filter { ids?.contains($0.id) ?? true }.sorted {
+    return highlights.filter { ids?.contains($0.id) ?? true }.sorted {
       (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max)
     }
+  }
+
+  func isPublic(_ ids: Set<String>) -> Bool {
+    let there = (save?.highlights ?? []).filter { ids.contains($0["id"]?.string ?? "") }
+    return !there.isEmpty && there.allSatisfy { $0["marginRkey"]?.string != nil }
+  }
+
+  func make(_ ids: Set<String>, public isPublic: Bool, _ acts: PublicActs) {
+    let ids = highlightsInOrder(ids).map(\.id)
+    acts.perform(.margin) { [library, rkey, folded] in
+      try await library.makeHighlights(ids, in: rkey, public: isPublic)
+      folded.picked = nil
+    }
+  }
+
+  /// The passages as quotes, each with its note, under where they're from.
+  func copy(_ ids: Set<String>? = nil) {
     let source = [save?.displayTitle, save?.byline].compactMap { $0 }.joined(separator: ", ")
-    let quotes = chosen.map { highlight in
+    let quotes = highlightsInOrder(ids).map { highlight in
       let quote = highlight.words.split(separator: "\n").map { "> " + $0 }.joined(separator: "\n")
       return [quote, highlight.note].compactMap { $0 }.joined(separator: "\n\n")
     }

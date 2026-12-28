@@ -2,7 +2,7 @@ import SkyreaderKit
 import SwiftUI
 
 /// What the ground under the page shows.
-enum GroundPanel { case all, appearance, collections, tags }
+enum GroundPanel { case all, appearance, collections, tags, share }
 
 /// A finger on the ground, which may be moving it rather than pressing what's on it.
 @MainActor @Observable
@@ -82,6 +82,15 @@ struct Ground: View {
           title("Tags")
         } list: { rows in
           list { rows }
+        }
+        .transition(.opacity)
+      case .share:
+        VStack(spacing: 0) {
+          title("Share")
+          list {
+            SharePanel(reader: reader, save: save, library: library)
+              .padding(.horizontal, backdrop.sides)
+          }
         }
         .transition(.opacity)
       }
@@ -247,8 +256,12 @@ struct Ground: View {
         }
         .disabled(!reader.isDrawn)
       }
-      if let url = save.webURL {
-        ShareLink(item: url) { GroundAction("Share", icon: "square.and.arrow.up") }
+      if save.webURL != nil {
+        Button {
+          open(.share)
+        } label: {
+          GroundAction("Share", icon: "square.and.arrow.up")
+        }
       }
       if let archive {
         Button(action: archive) {
@@ -361,7 +374,7 @@ extension GroundAction where Icon == AnyView {
   }
 }
 
-private struct GroundRow<Trailing: View>: View {
+struct GroundRow<Trailing: View>: View {
   let title: LocalizedStringKey
   let icon: String
   let detail: String?
@@ -381,21 +394,32 @@ private struct GroundRow<Trailing: View>: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 14) {
-        Image(systemName: icon).font(.body.weight(.medium)).frame(width: 26)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title)
-          if let detail {
-            Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-          }
-        }
-        Spacer(minLength: 0)
-        trailing
-      }
-      .padding(.vertical, 7).frame(minHeight: 52).contentShape(.rect)
+      GroundRowLabel(title: title, icon: icon, detail: detail, trailing: trailing)
     }
     .overlay(alignment: .top) { Color(.groundLine).frame(height: 1) }
+  }
+}
+
+struct GroundRowLabel<Trailing: View>: View {
+  let title: LocalizedStringKey
+  let icon: String
+  var detail: String?
+  let trailing: Trailing
+
+  var body: some View {
+    HStack(spacing: 14) {
+      Image(systemName: icon).font(.body.weight(.medium)).frame(width: 26)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title)
+        if let detail {
+          Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        }
+      }
+      Spacer(minLength: 0)
+      trailing
+    }
+    .padding(.vertical, 7).frame(minHeight: 52).contentShape(.rect)
   }
 }
 

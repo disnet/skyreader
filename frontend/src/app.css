@@ -326,6 +326,22 @@ html.new-design .lies-on-ground {
   --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
   --color-border: color-mix(in srgb, var(--ground-dim) 30%, transparent);
   --color-text-secondary: var(--ground-dim);
+  --color-error: var(--ground-danger);
+}
+
+/* Cards of different heights in columns: `actions/pack-cards.ts` says where. */
+html.new-design .packed {
+  display: block;
+  position: relative;
+  height: var(--height);
+}
+
+html.new-design .packed > * {
+  position: absolute;
+  top: var(--top);
+  left: calc(var(--column) * (100% + 1rem) / var(--columns));
+  width: calc((100% + 1rem) / var(--columns) - 1rem);
+  box-sizing: border-box;
 }
 
 /* Mid-drag on the rail's resize handle. The cursor has to hold for the whole

@@ -444,6 +444,8 @@ struct NoteField: View {
 struct FoldedStrip: View {
   let reader: ReaderController
   @State private var hasCopied = false
+  @State private var isPublishing = false
+  @Environment(PublicActs.self) private var acts
 
   private var folded: FoldedText { reader.folded }
 
@@ -454,9 +456,27 @@ struct FoldedStrip: View {
           tool(hasCopied ? "Copied" : "Copy", hasCopied ? "checkmark" : "doc.on.doc") {
             copy(picked)
           }
+          if reader.save?.webURL != nil {
+            tool("Post", "bubble") {
+              reader.composer = .bluesky(reader.highlightsInOrder(picked).map(\.id))
+            }
+            if reader.isPublic(picked) {
+              tool("Make private", "lock") { reader.make(picked, public: false, acts) }
+            } else {
+              tool("Publish", "globe") { isPublishing = true }
+            }
+          }
           tool("Remove", "trash") { reader.remove(picked) }.foregroundStyle(.red)
         }
-        .disabled(picked.isEmpty)
+        .disabled(picked.isEmpty || acts.isBusy)
+        .confirmationDialog(
+          picked.count == 1 ? "Publish this highlight?" : "Publish these highlights?",
+          isPresented: $isPublishing, titleVisibility: .visible
+        ) {
+          Button("Publish on Margin") { reader.make(picked, public: true, acts) }
+        } message: {
+          Text("Anyone can see what you publish on Margin, with your notes. You can make it private again.")
+        }
         tool("Done", "checkmark.circle") { folded.picked = nil }
       } else if !folded.removed.isEmpty {
         let count = folded.removed.count
@@ -515,8 +535,12 @@ struct FoldedStrip: View {
     _ title: LocalizedStringKey, _ icon: String, _ action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
-      Label(title, systemImage: icon).fontWeight(.medium)
-        .frame(maxWidth: .infinity).frame(height: 48).contentShape(.rect)
+      VStack(spacing: 3) {
+        Image(systemName: icon).font(.body).frame(height: 22).accessibilityHidden(true)
+        Text(title).font(.caption2)
+      }
+      .fontWeight(.medium)
+      .frame(maxWidth: .infinity).frame(height: 48).contentShape(.rect)
     }
   }
 }
