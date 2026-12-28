@@ -261,6 +261,15 @@ struct Ground: View {
           Text(verbatim: "Aa").font(.system(size: 19, weight: .semibold, design: .serif))
         }
       }
+      if reader.post == nil {
+        Button {
+          reader.listen()
+          step.rest(at: .reading)
+        } label: {
+          GroundAction("Listen", icon: "headphones")
+        }
+        .disabled(!reader.isDrawn)
+      }
       if save.webURL != nil {
         Button {
           open(.share)
@@ -368,7 +377,9 @@ private struct GroundAction<Icon: View>: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      icon.frame(width: 54, height: 54).background(Color(.chip), in: .circle)
+      // Six of them fit a narrow screen a little smaller.
+      icon.frame(maxWidth: 54, maxHeight: 54).aspectRatio(1, contentMode: .fit)
+        .background(Color(.chip), in: .circle)
         .accessibilityHidden(true)
       Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
     }

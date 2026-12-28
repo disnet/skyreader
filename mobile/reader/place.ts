@@ -77,7 +77,11 @@ export function createPlaces(content: HTMLElement) {
       if (isBefore(characterRect(node, ink))) from = ink + 1;
       else to = mid;
     }
-    const position = start + from;
+    return placeOf(start + from);
+  }
+
+  /** A distance from the start of the article's text, as a place. */
+  function placeOf(position: number): ReaderPlace {
     const paragraph = Math.max(
       0,
       starts.findLastIndex((s) => s <= position)
@@ -112,5 +116,5 @@ export function createPlaces(content: HTMLElement) {
     };
   }
 
-  return { index, at, target };
+  return { index, at, target, placeOf };
 }

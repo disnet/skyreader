@@ -85,6 +85,13 @@ export type ReaderCommand =
    * text goes. `shown` answers.
    */
   | { type: 'show'; highlight?: string; heading?: number; y: number }
+  /** Asks for the text as it's to be read aloud, for `speech` to say. */
+  | { type: 'speech' }
+  /**
+   * Where the voice reading aloud has got to. The page goes along with it, unless the reader
+   * has moved elsewhere. `atEnd`: it has read the last of it.
+   */
+  | { type: 'follow'; place: ReaderPlace; atEnd: boolean }
   /** Jump to a share of the way through, from 0 to 1. */
   | { type: 'goTo'; fraction: number }
   /** The video the app is playing, and where it is. Null once it's closed or over. */
@@ -132,6 +139,15 @@ export type ReaderEvent =
       highlights: { id: string; y: number; before: string[] }[];
       after: string[];
       headings: { text: string; y: number; highlights: number; isHere: boolean }[];
+    }
+  /**
+   * The text as it's to be read aloud, block by block, and where each begins. Every character
+   * is one of the article's, with a space for each that isn't to be said.
+   */
+  | {
+      type: 'speech';
+      passages: { paragraph: number; offset: number; text: string }[];
+      total: number;
     }
   /** Where the highlights and headings are now, in the same order. */
   | { type: 'shown'; highlights: number[]; headings: number[] }

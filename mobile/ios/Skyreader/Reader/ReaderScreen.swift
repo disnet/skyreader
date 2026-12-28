@@ -72,12 +72,16 @@ struct ReaderScreen: View {
         }
       }
       .onDisappear {
+        reader.stopListening()
         reader.closeVideo()
         reader.rest()
         // Unless it was only looked into.
         if reader.look == nil { library.cameBack(reader.rkey) }
       }
-      .onChange(of: scenePhase) { if scenePhase == .background { reader.rest() } }
+      .onChange(of: scenePhase) {
+        if scenePhase == .background { reader.rest() }
+        if scenePhase == .active { reader.comeBack() }
+      }
       .onChange(of: prompts.deleted) { if prompts.deleted == reader.rkey { leave() } }
       // Deleted elsewhere: there's nothing left to fold.
       .onChange(of: reader.save == nil) { if reader.save == nil { reader.unfold() } }
@@ -89,6 +93,15 @@ struct ReaderScreen: View {
       }
       .sheet(item: $reader.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
       .alert("Selection too long to highlight", isPresented: $reader.isSelectionTooLong) {}
+      .alert(
+        "This can’t be read aloud",
+        isPresented: .init(
+          get: { reader.whyNotRead != nil }, set: { _ in reader.whyNotRead = nil }),
+        presenting: reader.whyNotRead
+      ) { _ in
+      } message: {
+        Text($0)
+      }
       .sensoryFeedback(.impact(weight: .light), trigger: reader.highlightCount)
       .sensoryFeedback(.selection, trigger: reader.isSelecting) { $1 }
   }
@@ -284,6 +297,7 @@ struct ReaderScreen: View {
   private func show(_ rkey: String) {
     guard rkey != reader.rkey else { return }
     let last = reader
+    last.stopListening()
     last.closeVideo()
     last.rest()
     if last.look == nil { library.cameBack(last.rkey) }

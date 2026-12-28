@@ -1,3 +1,4 @@
+import AVFoundation
 import Observation
 import SkyreaderKit
 import SwiftUI
@@ -74,6 +75,8 @@ final class ReaderController: NSObject {
   /// The highlight whose note is being written.
   var editing: ReaderHighlight?
   var isSelectionTooLong = false
+  /// It was to be read aloud, and can't be.
+  var whyNotRead: String?
   /// A footnote is in a card over the text.
   private(set) var isFootnoteShown = false
   /// A link in the text, tapped.
@@ -99,6 +102,9 @@ final class ReaderController: NSObject {
   let discussion: Discussion?
   /// Something was highlighted that can't be until it's saved.
   var isAskingToSave = false
+
+  /// The text being read aloud, or paused.
+  private(set) var listening: Listening?
 
   /// The page folded down to its highlights or its headings.
   @ObservationIgnored private(set) lazy var folded = FoldedText { [weak self] in self?.send($0) }
@@ -128,6 +134,13 @@ final class ReaderController: NSObject {
   /// Those the page has been given. A sync can bring more.
   @ObservationIgnored private var drawn: Set<String> = []
   @ObservationIgnored private var keeping: Task<Void, Never>?
+  /// It's to be read aloud as soon as the page has said what there is to say.
+  @ObservationIgnored private var isToListen = false
+  /// The voice was stopped before the end, so that's where it goes on from.
+  @ObservationIgnored private var isHalfHeard = false
+  /// Where the page is to go once the app is back on the screen: until then it's stopped,
+  /// while the voice goes on.
+  @ObservationIgnored private var behind: ReaderCommand?
 
   init(
     rkey: String, library: LibraryModel, cover: PagePicture? = nil, look: Look? = nil,
@@ -274,10 +287,15 @@ final class ReaderController: NSObject {
 
   /// The reader is leaving the text, or the app.
   func rest() {
+    // Listening, the place is the voice's and not the page's.
+    rest(isAtEnd: !isHeard && fraction >= 1)
+  }
+
+  private func rest(isAtEnd: Bool) {
     keeping?.cancel()
     keeping = nil
     guard hasMoved, let place else { return }
-    library.share(place, isAtEnd: fraction >= 1, in: rkey)
+    library.share(place, isAtEnd: isAtEnd, in: rkey)
     // Said once: by the time they're back, they may have read on elsewhere.
     openedAt = place
     hasMoved = false
@@ -432,6 +450,7 @@ final class ReaderController: NSObject {
   }
 
   private func play(_ id: String, from start: Int) {
+    stopListening()
     putControlsAway()
     if let video, video.id == id { return video.play(from: start) }
     video = VideoPlayer(id: id, start: start) { [weak self] seconds in
@@ -468,6 +487,87 @@ final class ReaderController: NSObject {
     if tappedID == id { tappedID = nil }
     drawn.remove(id)
     send(.removeHighlight(id: id))
+  }
+
+  // MARK: Listening
+
+  /// From where the reader is, or again from the top once it's been read.
+  func listen() {
+    showsControls = true
+    showsActions = true
+    guard listening == nil, isDrawn, save != nil else { return }
+    // One voice at a time.
+    closeVideo()
+    isToListen = true
+    send(.speech)
+  }
+
+  func stopListening() {
+    isToListen = false
+    guard let listening else { return }
+    // A pause has said where it was, and the reader may have read on since.
+    if isHeard { rest(isAtEnd: false) }
+    listening.stop()
+    self.listening = nil
+    isHalfHeard = true
+  }
+
+  private var isHeard: Bool { listening?.isPlaying == true }
+
+  private func listen(to narration: Narration) {
+    guard isToListen, listening == nil, let save else { return }
+    isToListen = false
+    guard narration.length > 0 else { return whyNotRead = "There are no words in it." }
+    guard let voice = AVSpeechSynthesisVoice.best(for: narration.sample) else {
+      return whyNotRead = "This phone has no voice for its language."
+    }
+    if look != nil {
+      look = nil
+      library.beginReading(rkey, at: lookedAt)
+    }
+    let isFinished = !isHalfHeard && fraction >= 1 && save.fractionRead == 1
+    let start = isFinished ? 0 : place.map(narration.position) ?? 0
+    let listening = Listening(
+      to: narration, from: start < narration.length ? start : 0, in: voice,
+      title: save.displayTitle, byline: save.byline)
+    listening.onMove = { [weak self] in self?.heard(to: $0) }
+    listening.onPause = { [weak self] in self?.rest(isAtEnd: false) }
+    listening.onEnd = { [weak self] in self?.heardAll() }
+    self.listening = listening
+    listening.play()
+    Task { [library] in listening.picture = await library.cover(of: save)?.data }
+  }
+
+  private func heard(to place: Place, atEnd: Bool = false) {
+    self.place = place
+    hasMoved = true
+    earlierPlace = nil
+    cameFrom = nil
+    keepSoon()
+    let follow = ReaderCommand.follow(place, atEnd: atEnd)
+    if UIApplication.shared.applicationState == .background {
+      behind = follow
+    } else {
+      behind = nil
+      send(follow)
+    }
+  }
+
+  private func heardAll() {
+    guard let place else { return }
+    heard(to: place, atEnd: true)
+    library.share(place, isAtEnd: true, in: rkey)
+    hasMoved = false
+    listening?.stop()
+    listening = nil
+    isHalfHeard = false
+  }
+
+  /// The app is on the screen again.
+  func comeBack() {
+    guard let behind else { return }
+    self.behind = nil
+    send(behind)
   }
 
   // MARK: On the Desk
@@ -643,6 +743,7 @@ final class ReaderController: NSObject {
       marks = places
       headingCount = headings
     case .outline(let outline): folded.take(outline)
+    case .speech(let narration): listen(to: narration)
     case .shown(let highlights, let headings):
       folded.land(highlights, headings)
       if look != nil, landedAt == nil { land(highlights) }
@@ -686,7 +787,8 @@ final class ReaderController: NSObject {
   }
 
   private func moved(to place: Place) {
-    if isSitting { return }
+    // The voice says where the reader is.
+    if isSitting || isHeard || behind != nil { return }
     let isSame = place == self.place
     self.place = place
     if post != nil { return }
@@ -712,7 +814,11 @@ final class ReaderController: NSObject {
     earlierPlace = nil
     if let cameFrom, abs(cameFrom.paragraph - place.paragraph) > 2 { earlierPlace = cameFrom }
     cameFrom = nil
-    // Kept soon, not each time: scrolling reports several a second.
+    keepSoon()
+  }
+
+  /// Not each time: scrolling reports several a second.
+  private func keepSoon() {
     keeping =
       keeping
       ?? Task { [weak self] in
