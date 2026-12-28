@@ -21,6 +21,7 @@ export const KIND_STYLE = {
   book: { icon: 'book', color: '#9a4f2c', tint: '#f7e8de' },
   tangled: { icon: 'tangled', color: '#52606d', tint: '#eaedf1' },
   skyboard: { icon: 'skyboard', color: '#5c6b1e', tint: '#eff3da' },
+  lichen: { icon: 'lichen', color: '#2f7f6b', tint: '#dcf1ea' },
   link: { icon: 'link', color: '#6f7787', tint: '#f1f2f5' },
 } satisfies Record<string, KindStyle>;
 

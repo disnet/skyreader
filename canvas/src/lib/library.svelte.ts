@@ -16,6 +16,7 @@ import { loadEventLibrary, type EventItem } from './sources/events';
 import { loadTangledLibrary, seedRepoInfo, type TangledLibrary } from './sources/tangled';
 import { loadBookmarks, type BookmarkSummary } from './sources/bookmarks';
 import { loadSkyboardLibrary, type SkyboardBoard } from './sources/skyboard';
+import { loadLichenLibrary, type LichenWiki } from './sources/lichen';
 import { loadArticles, type ArticleSummary } from './sources/longform';
 import { loadPopfeedLibrary, type PopfeedLibrary } from './sources/popfeed';
 import type { HighlightSource } from './sources/articleHighlights';
@@ -69,6 +70,10 @@ export const library = $state<{
   skyboard: SkyboardBoard[] | null;
   skyboardLoading: boolean;
   skyboardError: string | null;
+  /** The public Lichen wikis you own or write in. Their notes are listed when a wiki is opened. */
+  lichen: LichenWiki[] | null;
+  lichenLoading: boolean;
+  lichenError: string | null;
   /** Your public bookmarks (kipclip, Margin and others), newest first; null until loaded. */
   bookmarks: BookmarkSummary[] | null;
   bookmarksLoading: boolean;
@@ -115,6 +120,9 @@ export const library = $state<{
   skyboard: null,
   skyboardLoading: false,
   skyboardError: null,
+  lichen: null,
+  lichenLoading: false,
+  lichenError: null,
   bookmarks: null,
   bookmarksLoading: false,
   bookmarksError: null,
@@ -136,6 +144,7 @@ let marginFor: string | null = null;
 let eventsFor: string | null = null;
 let tangledFor: string | null = null;
 let skyboardFor: string | null = null;
+let lichenFor: string | null = null;
 let bookmarksFor: string | null = null;
 let articlesFor: string | null = null;
 let popfeedFor: string | null = null;
@@ -378,6 +387,26 @@ export async function loadSkyboard() {
   }
 }
 
+/** The public Lichen wikis you own or write in. */
+export async function loadLichen() {
+  const me = signedIn();
+  if (!me || library.lichenLoading) return;
+  if (lichenFor !== me.did) library.lichen = null;
+  lichenFor = me.did;
+  library.lichenLoading = true;
+  library.lichenError = null;
+  try {
+    const list = await loadLichenLibrary(me.did);
+    if (signedIn()?.did !== me.did) return;
+    for (const w of list) seed(w.uri, { type: 'lichenWiki', wiki: w });
+    library.lichen = list;
+  } catch (err) {
+    library.lichenError = message(err);
+  } finally {
+    library.lichenLoading = false;
+  }
+}
+
 /** Your public bookmarks. */
 export async function loadYourBookmarks() {
   const me = signedIn();
@@ -419,7 +448,7 @@ export async function loadLongform() {
 }
 
 /** Load a source the first time it's needed for the signed-in account. */
-export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events' | 'bookmarks') {
+export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader' | 'margin' | 'articles' | 'books' | 'tangled' | 'skyboard' | 'lichen' | 'popfeed' | 'events' | 'bookmarks') {
   const me = signedIn();
   if (!me) return;
   if (source === 'likes' && likesFor !== me.did) {
@@ -443,6 +472,8 @@ export function ensureLoaded(source: 'bluesky' | 'likes' | 'semble' | 'skyreader
     void loadTangled();
   } else if (source === 'skyboard' && (skyboardFor !== me.did || (!library.skyboard && !library.skyboardError))) {
     void loadSkyboard();
+  } else if (source === 'lichen' && (lichenFor !== me.did || (!library.lichen && !library.lichenError))) {
+    void loadLichen();
   } else if (source === 'bookmarks' && (bookmarksFor !== me.did || (!library.bookmarks && !library.bookmarksError))) {
     void loadYourBookmarks();
   } else if (source === 'margin' && marginFor !== me.did) {

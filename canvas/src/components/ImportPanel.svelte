@@ -10,7 +10,7 @@
   import { eventWhen, eventWhere, isPast, RSVP_LABEL } from '../lib/sources/events';
   import { tagCounts, tagKey, tagLine } from '../lib/sources/bookmarks';
   import { bookLine, STATUS_LABEL, type BookStatus } from '../lib/sources/bookhive';
-  import { ensureLoaded, library, loadBooks, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, loadYourBookmarks, moreLikes, morePosts } from '../lib/library.svelte';
+  import { ensureLoaded, library, loadBooks, loadLichen, loadLongform, loadMargin, loadPopfeed, loadSemble, loadSkyboard, loadSkyreader, loadTangled, loadEvents, loadYourBookmarks, moreLikes, morePosts } from '../lib/library.svelte';
   import { collectionMembers, refreshCollection } from '../lib/canvas/collections.svelte';
   import { peekLink, peekResolved } from '../lib/canvas/resolve.svelte';
   import { stars } from '../lib/sources/popfeed';
@@ -26,7 +26,7 @@
   import { dayGroup, relativeTime } from '../lib/time';
   import { KIND_STYLE, type StyledKind } from '../lib/kinds';
 
-  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'bookmarks' | 'books' | 'tangled' | 'skyboard' | 'popfeed' | 'events';
+  type Tab = 'inbox' | 'bluesky' | 'semble' | 'skyreader' | 'margin' | 'bookmarks' | 'books' | 'tangled' | 'skyboard' | 'lichen' | 'popfeed' | 'events';
   /**
    * The sources you can browse one at a time, in the picker's order. A new
    * source adds one line here (and its branch in the list below); the picker
@@ -43,6 +43,7 @@
     tangled: { label: 'Tangled', icon: 'tangled' },
     popfeed: { label: 'Popfeed', icon: 'popfeed' },
     skyboard: { label: 'Skyboard', icon: 'skyboard' },
+    lichen: { label: 'Lichen', icon: 'lichen' },
   };
   let tab = $state<Tab>('inbox');
   let filter = $state('');
@@ -103,6 +104,8 @@
     if (!me) return;
     if (tab === 'inbox') for (const s of ['bluesky', 'likes', 'semble', 'skyreader', 'margin', 'articles', 'books', 'popfeed', 'events', 'skyboard', 'bookmarks'] as const) ensureLoaded(s);
     else ensureLoaded(tab);
+    // Asked of lichen.wiki rather than your own repo, so not until you look for something.
+    if (tab === 'inbox' && words.length) ensureLoaded('lichen');
   });
 
   // --- inbox -------------------------------------------------------------------
@@ -333,7 +336,7 @@
         ).slice(0, 4)
       : [],
   );
-  /** Semble collections, Popfeed lists and Skyboard boards aren't inbox items, so searching everything finds them here. */
+  /** Semble collections, Popfeed lists, Skyboard boards and Lichen wikis aren't inbox items, so searching everything finds them here. */
   const collections = $derived(
     words.length && tab === 'inbox' && kind === 'all' ? ranks(libraryEntries().filter((e) => e.payload.kind === 'collection' && (!hidePlaced || !collectionPlaced(e.payload))), (e) => e).slice(0, 4) : [],
   );
@@ -835,6 +838,52 @@
                   {/each}
                 {/each}
               {/if}
+            {/if}
+          </div>
+        {/each}
+      {/if}
+    {:else if tab === 'lichen'}
+      {#if library.lichenLoading && !library.lichen}
+        <p class="muted">Loading your Lichen wikis…</p>
+      {:else if library.lichenError}
+        <p class="error">{library.lichenError}</p>
+        <button class="more" onclick={loadLichen}>Try again</button>
+      {:else if library.lichen}
+        {#if library.lichen.length === 0}<p class="muted">You have no public Lichen wikis. To add someone else’s, or one note, paste its link on the canvas.</p>{/if}
+        {@const wikis = library.lichen.map((w) => {
+          const members = openCollections[w.uri] ? collectionMembers(w.uri) : undefined;
+          const named = match(w.name, w.description);
+          const notes = members?.state === 'ok' ? members.uris.filter((u) => named || match(members.rows?.get(u)?.title)) : [];
+          return { w, members, notes, shown: named || notes.length > 0 };
+        }).filter((x) => x.shown)}
+        {#if q && library.lichen.length && !wikis.length}<p class="muted">No wikis match.</p>{/if}
+        {#each wikis as { w, members, notes } (w.uri)}
+          {@const payload: Payload = { kind: 'collection', uri: w.uri, name: w.name, cardUris: [] }}
+          <div class="collection">
+            <div class="item" data-row data-frame tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, payload)}>
+              <button class="twisty" onclick={() => (openCollections[w.uri] = !openCollections[w.uri])} aria-label="Show notes" aria-expanded={!!openCollections[w.uri]}
+                >{openCollections[w.uri] ? '▾' : '▸'}</button
+              >
+              <div class="main">
+                <div class="snippet"><strong>{w.name}</strong></div>
+                <div class="meta">{[w.yours ? '' : 'You write in it', `${w.noteCount} note${w.noteCount === 1 ? '' : 's'}`, 'adds as a live list'].filter(Boolean).join(' · ')}</div>
+              </div>
+              <button class="add" class:placed={collectionPlaced(payload)} title="Add the wiki as a card that lists its notes" onclick={() => place(payload)}><Icon name={collectionPlaced(payload) ? 'check' : 'plus'} size={14} /></button>
+            </div>
+            {#if members?.state === 'loading'}
+              <p class="muted">Reading its notes…</p>
+            {:else if members?.state === 'error'}
+              <p class="error">{members.message}</p>
+              <button class="more" onclick={() => refreshCollection(w.uri)}>Try again</button>
+            {:else if members?.state === 'ok'}
+              {#if members.uris.length === 0}<p class="muted">No notes in it yet.</p>{/if}
+              {#each notes as uri (uri)}
+                {@const notePayload: Payload = { kind: 'record', uri }}
+                <div class="item nested" data-row tabindex="-1" draggable="true" role="listitem" ondragstart={(e) => dragStart(e, notePayload)} {@attach previewOf(payloadContent(notePayload))}>
+                  <div class="main"><div class="snippet">{members.rows?.get(uri)?.title ?? uri}</div></div>
+                  <button class="add" class:placed={onCanvas(uri)} title="Add to canvas" onclick={() => place(notePayload)}><Icon name={onCanvas(uri) ? 'check' : 'plus'} size={14} /></button>
+                </div>
+              {/each}
             {/if}
           </div>
         {/each}

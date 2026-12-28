@@ -73,6 +73,8 @@ export interface ArticleSummary {
   words: number;
   /** A WhiteWind entry only its author can see in WhiteWind. */
   draft?: boolean;
+  /** For a Lichen note (lichen.ts), its wiki, and which edit of the note this is. `publishedAt` is when that was made. */
+  wiki?: { uri: string; name: string; revision: string };
 }
 
 export interface Publication {

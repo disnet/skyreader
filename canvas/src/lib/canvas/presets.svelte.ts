@@ -9,7 +9,7 @@ import { resolved, type View } from './resolve.svelte';
 import { applyLayout, findNode } from './store.svelte';
 
 /** The kinds of card a preset changes: a link, or what a record resolves to (frames excluded). */
-export type PresetKind = 'link' | Exclude<View['type'], 'collection' | 'popfeedList' | 'skyboardBoard'>;
+export type PresetKind = 'link' | Exclude<View['type'], 'collection' | 'popfeedList' | 'skyboardBoard' | 'lichenWiki'>;
 
 type Size = { w: number; h: number };
 
@@ -41,7 +41,7 @@ export function presetKind(n: CanvasNode): PresetKind | null {
   const r = resolved(n.content.uri);
   if (r.state !== 'ok') return null;
   const t = r.view.type;
-  return t === 'collection' || t === 'popfeedList' || t === 'skyboardBoard' ? null : t;
+  return t === 'collection' || t === 'popfeedList' || t === 'skyboardBoard' || t === 'lichenWiki' ? null : t;
 }
 
 /** The preset a card is showing: absent means large. */

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A Semble collection, Popfeed list or Skyboard board on the canvas: what's in it (a
+   * A Semble collection, Popfeed list, Skyboard board or Lichen wiki on the canvas: what's in it (a
    * board's tasks under their columns), read live, as a list to pick from. Dragging a row out (or its +)
    * puts a copy of that card on the canvas; the collection doesn't change. Your
    * own Semble collection can lose a card here (−); adding is on a card's menu.
@@ -9,7 +9,7 @@
   import Icon from './Icon.svelte';
   import type { CanvasNode } from '../lib/canvas/model';
   import { isRef, recordRef } from '../lib/canvas/model';
-  import { SKYBOARD_BOARD } from '../lib/nsid';
+  import { LICHEN_WIKI, SKYBOARD_BOARD } from '../lib/nsid';
   import { KIND_STYLE } from '../lib/kinds';
   import { previewOf } from '../lib/canvas/preview.svelte';
   import { profileOf } from '../lib/atproto/identity';
@@ -57,6 +57,8 @@
   /** Only web addresses become links or pictures: anyone writes these records. */
   const web = (u: string | undefined) => (u && /^https?:\/\//i.test(u) ? u : undefined);
   function row(u: string): Row {
+    const listed = list.state === 'ok' ? list.rows?.get(u) : undefined;
+    if (listed) return listed;
     const r = resolved(u);
     if (r.state === 'loading') return { title: 'Loading…' };
     if (r.state === 'error') return { title: 'Couldn’t read this card', sub: r.message };
@@ -99,8 +101,9 @@
   $effect(() => {
     if (!board.selected.includes(node.id)) menuFor = null;
   });
-  const kind = $derived(semble ? 'semble' : parseAtUri(uri)?.collection === SKYBOARD_BOARD ? 'skyboard' : 'popfeed');
-  const KIND_LABEL = { semble: 'Semble collection', popfeed: 'Popfeed list', skyboard: 'Skyboard board' };
+  const KIND_OF: Record<string, 'skyboard' | 'lichen'> = { [SKYBOARD_BOARD]: 'skyboard', [LICHEN_WIKI]: 'lichen' };
+  const kind = $derived(semble ? 'semble' : (KIND_OF[parseAtUri(uri)?.collection ?? ''] ?? 'popfeed'));
+  const KIND_LABEL = { semble: 'Semble collection', popfeed: 'Popfeed list', skyboard: 'Skyboard board', lichen: 'Lichen wiki' };
   const style = $derived(KIND_STYLE[kind]);
 
   /** The site's own icon, as the library shows it; hidden if the site has none. */
@@ -137,7 +140,7 @@
     </span>
   </div>
 
-  {#if list.state === 'ok' && list.partial}<p class="muted empty">Some people’s tasks or changes couldn’t be read, so this may be out of date.</p>{/if}
+  {#if list.state === 'ok' && list.partial}<p class="muted empty">{kind === 'lichen' ? 'This wiki has more notes than Canvas lists.' : 'Some people’s tasks or changes couldn’t be read, so this may be out of date.'}</p>{/if}
   {#if list.state === 'error'}
     <p class="muted empty">{list.message}</p>
   {:else if list.state === 'loading'}
