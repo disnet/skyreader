@@ -216,6 +216,8 @@ test('channels that do not fit go under More, but never the open one', async ({
   const tabs = page.locator('.feed-tabs [data-channel-uuid]:not(.under)');
   const more = page.getByRole('button', { name: 'More channels' });
   await expect(more).toBeVisible();
+  // The counts come in after the names, and make the tabs wider.
+  await expect(tabs.first().locator('.count')).toBeVisible();
   const shown = await tabs.count();
   expect(shown).toBeGreaterThan(1);
   expect(shown).toBeLessThan(9);

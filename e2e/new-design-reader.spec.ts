@@ -380,6 +380,103 @@ test.describe('Reading on the ground', () => {
     await expect(sheets(page).first()).toHaveAccessibleName(/First/);
   });
 
+  test('Back leaves a piece on the Desk, and the empty spine opens another', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (const title of ['First Piece', 'Second Piece', 'Third Piece']) {
+      await seedPiece(testUser, title);
+    }
+    await openQueue(page);
+    await open(page, 'First Piece');
+    await reader(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(reader(page)).toHaveCount(0);
+    await open(page, 'Second Piece');
+    const all = spines(page).locator('[data-spine]');
+    await expect(all).toHaveText([/First Piece/]);
+
+    const empty = page.getByRole('button', { name: 'Pick something to read' });
+    const find = page.getByRole('dialog', { name: 'Find something to read' });
+    await empty.click();
+    await expect(find.getByRole('searchbox')).toBeFocused();
+    // Neither the open page nor what's on the Desk is offered.
+    await expect(find.getByRole('button', { name: /Piece/ })).toHaveText([/Third Piece/]);
+    // Its keys are its own: Archive is "e", and Escape closes the page.
+    await find.getByRole('button', { name: /Third Piece/ }).focus();
+    await page.keyboard.press('e');
+    await page.keyboard.press('Escape');
+    await expect(find).toHaveCount(0);
+    await expect(empty).toBeFocused();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Second Piece');
+
+    // Nor does the article hear them once Enter has let the field go, or from the outline.
+    await empty.click();
+    await find.getByRole('searchbox').fill('Third');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('e');
+    await page.keyboard.press('Escape');
+    await expect(find).toHaveCount(0);
+    await empty.click();
+    await expect(find.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(empty).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(find).toHaveCount(0);
+    await expect(reader(page).locator('.reader-title')).toHaveText('Second Piece');
+
+    await empty.click();
+    await reader(page).locator('.reader-title').click();
+    await expect(find).toHaveCount(0);
+    await empty.click();
+    await find.getByRole('button', { name: /Third Piece/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
+    await expect(find).toHaveCount(0);
+    await expect(all).toHaveText([/Second Piece/, /First Piece/]);
+    await reader(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await places(page).getByRole('link', { name: 'Home' }).click();
+    await expect(sheets(page)).toHaveCount(3);
+    await expect(sheets(page).first()).toHaveAccessibleName(/Third Piece/);
+  });
+
+  test('the empty spine puts even an archived piece on the Desk', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const entries = [];
+    for (let n = 1; n <= 4; n++) {
+      const title = `Piece ${n}`;
+      const key = `at://${testUser.did}/app.skyreader.feed.saved/${await seedPiece(testUser, title)}`;
+      entries.push({ key, title, source: 'x.example', progressKeys: [key] });
+    }
+    await seedPiece(testUser, 'Put Away');
+    await seedPiece(testUser, 'Open One');
+    await seedItemLabel(testUser, {
+      itemKey: 'https://put-away.example/essay',
+      itemType: 'saved',
+      label: 'archived',
+    });
+    await page.addInitScript(
+      ([key, desk]) => localStorage.setItem(key, desk),
+      [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries, recent: [] })]
+    );
+    await openQueue(page);
+    await open(page, 'Open One');
+    const empty = page.getByRole('button', { name: 'Pick something to read' });
+    await empty.click();
+    const find = page.getByRole('dialog', { name: 'Find something to read' });
+    await find.getByRole('searchbox').fill('Put Away');
+    await find.getByRole('button', { name: /^Put Away/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Put Away');
+    const all = spines(page).locator('[data-spine]');
+    await expect(all).toHaveText([/Open One/, /Piece 1/, /Piece 2/, /Piece 3/, /Piece 4/]);
+    // Moved on from, it's still there, read already or not.
+    await spines(page)
+      .getByRole('button', { name: /^Piece 1/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Piece 1');
+    await expect(all).toHaveText([/Put Away/, /Open One/, /Piece 2/, /Piece 3/, /Piece 4/]);
+  });
+
   test('in a narrow window, a drag goes past one piece at a time, however fast', async ({
     authedPage: page,
     testUser,

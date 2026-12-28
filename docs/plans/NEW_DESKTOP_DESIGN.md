@@ -50,7 +50,7 @@ The Shelf then lost what was left of the old one: the row of collections with it
 lanes that Home has too. It opens on piles of covers, and a pile opens into its pieces, drawn as the
 Queue's cards.
 
-Then the reading page lost most of its bar. What stays over the page is a short row: a way to close it, one list
+Then the reading page lost most of its bar. What stays over the page is a short row: ways back and to close it, one list
 of its contents and highlights, full screen, the one thing to do with the piece (Save, or Archive for
 something opened from the Library),
 and ⋯. The rest is in ⋯, most used first, and what you'd want once you've read it stands at the
@@ -83,7 +83,8 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
 - The open pieces keep one order, in the reader and on the Desk, whichever is read next. Two pages
   side by side stand in their places too, with the pieces between them between them.
 - The page and each spine have an × that closes the piece: it leaves the Desk, whoever put it there.
-  Escape is the page's. The browser's Back and the places in the bar leave it on the Desk.
+  Escape is the page's. The ← beside it, the browser's Back and the places in the bar leave it on the Desk.
+- The Desk's empty place stands after the spines too, and opens out into the same picker as on Home.
 - The Desk is only what the reader opened. Home names it, and has no Continue reading, clear or not.
 - A piece newly opened goes to the front of the Desk; a link's page goes right after the one it's in.
   The reader puts them in another order by dragging a spine, or a page by its top row.
