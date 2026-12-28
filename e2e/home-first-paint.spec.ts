@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { seedSavedArticle } from './seed';
+import { seedItemLabel, seedSavedArticle } from './seed';
 
 // A cold start paints Home's lanes as they were last time (utils/homeSnapshot.ts)
 // instead of skeleton lanes that fill in a beat later.
@@ -15,10 +15,26 @@ test.describe('Home first paint', () => {
       content: '<p>One.</p>',
       savedAt: Date.now() - 60_000,
     });
+    await seedItemLabel(testUser, {
+      itemKey: 'https://example.com/first-paint',
+      itemType: 'saved',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: ['One.', 'Two.', 'Three.'].map((exact, i) => ({
+          id: `h${i}`,
+          createdAt: Date.now() - (i + 2) * 86_400_000,
+          selector: { type: 'TextQuoteSelector', exact },
+        })),
+      }),
+    });
 
     await authedPage.goto('/home');
     const recent = authedPage.getByRole('region', { name: 'Recently saved' });
     await expect(recent.getByText('Painted On The First Frame')).toBeVisible({ timeout: 15_000 });
+    const passages = authedPage
+      .getByRole('region', { name: 'From your highlights' })
+      .getByRole('group');
+    await expect(passages).toHaveCount(3);
     // The snapshot is written a moment after the live lanes settle.
     await expect
       .poll(

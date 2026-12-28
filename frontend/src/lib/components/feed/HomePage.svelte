@@ -318,8 +318,8 @@
     });
   });
   /** One as a snapshot's tile, and back. */
-  const passageTile = ({ quote, from, note }: Passage): LaneCardVM => ({
-    key: HOME_SECTION.highlights,
+  const passageTile = ({ quote, from, note }: Passage, i: number): LaneCardVM => ({
+    key: `${HOME_SECTION.highlights}:${i}`,
     title: from,
     domain: null,
     image: null,

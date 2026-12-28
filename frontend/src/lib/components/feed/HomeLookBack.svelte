@@ -91,7 +91,7 @@
                 role={null}
                 onclick={() => live && onOpenSource?.(live.source)}
               >
-                <span class="quote" class:short={quote.length <= 120}><mark>{quote}</mark></span>
+                <span class="quote" class:short={quote.length <= 100}><mark>{quote}</mark></span>
                 <span class="source">{from}</span>
               </svelte:element>
               {#if note}<p class="note">{note}</p>{/if}
@@ -258,6 +258,8 @@
 
   /* A line or two would leave its card mostly blank at that size. */
   .quote.short {
+    -webkit-line-clamp: none;
+    line-clamp: none;
     font-size: var(--text-3xl);
     line-height: var(--leading-normal);
     text-wrap: balance;
