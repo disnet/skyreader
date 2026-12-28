@@ -543,14 +543,14 @@ final class ReaderUITests: XCTestCase {
     XCUIDevice.shared.press(.home)
     sleep(45)
     app.activate()
+    // So that only what was read meanwhile counts, however long finding the page takes a slow Mac.
+    pause.tap()
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     let wentOn = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > number } }
     expectation(for: wentOn, evaluatedWith: nil)
-    // Finding the page's number just after coming back took a slow Mac over 4 s.
     waitForExpectations(timeout: 20)
     snapshot("listened")
 
-    pause.tap()
-    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     app.buttons["Stop listening"].tap()
     XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
   }
