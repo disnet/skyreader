@@ -32,7 +32,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 
 After Tim's first look at it whole: the bar floats and a page scrolls away under it, with its own
 control bar; Home's tiles are the Queue's; one old highlight and what's back again stand under the
-Desk; Continue reading is gone from Home, being the Desk; New connections and Updates on what
+Desk; Continue reading is gone from Home, being the Desk (it's beside it now, while that's clear); New connections and Updates on what
 you're watching read news first, then the piece it's about.
 
 Then the old toolbar went. A page opens with its name on the ground (`PageTitle`), and across from it

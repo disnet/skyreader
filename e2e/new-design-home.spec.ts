@@ -182,6 +182,23 @@ test.describe('Home as the Desk', () => {
     await expect(sheets(page).last()).toBeInViewport({ ratio: 0.95 });
   });
 
+  test('a piece closed with the row scrolled along lands beside a clear Desk', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (let n = 1; n <= 6; n++) await seedPiece(testUser, `Piece ${n}`, 5 + n);
+    await page.goto('/home');
+    await expect(sheets(page)).toHaveCount(6);
+    const last = sheets(page).last();
+    await last.scrollIntoViewIfNeeded();
+    await last.click();
+    await expect(reader(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
+    await expect(clear(page)).toBeInViewport();
+    await expect(desk(page).getByRole('list', { name: 'Continue reading' })).toBeInViewport();
+  });
+
   test('the page scrolls away under the bar, which stays in reach', async ({
     authedPage: page,
     testUser,

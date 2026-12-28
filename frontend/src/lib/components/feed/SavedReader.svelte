@@ -1944,6 +1944,16 @@
     if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
+    // And a highlight's menu, a selection's or a selected highlight, the same way.
+    if (
+      e.key === 'Escape' &&
+      (e.defaultPrevented ||
+        highlightsHook.popoverState ||
+        highlightsHook.selectedHighlightId ||
+        communityHighlightsHook.popoverState)
+    ) {
+      return;
+    }
     // The short row's ⋯, and Share: their keys are their own.
     // Escape puts the menu away wherever focus has got to.
     if (short && (overflowMenuOpen || shareMenuOpen)) {
@@ -2007,7 +2017,8 @@
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      closePage();
+      // Held, it closes one thing, not the next one too.
+      if (!e.repeat) closePage();
     } else if (e.key === 'e' && noMod && onArchive) {
       e.preventDefault();
       e.stopPropagation();

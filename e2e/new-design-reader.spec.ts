@@ -338,6 +338,36 @@ test.describe('Reading on the ground', () => {
     await expect(sheets(page)).toHaveAccessibleName(/First Piece/);
   });
 
+  test('Escape puts a highlight’s menu away before the page, and held it closes one thing', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'First Piece');
+    await openQueue(page);
+    await open(page, 'First Piece');
+    const paragraph = reader(page).locator('.reader-body p').nth(2);
+    await paragraph.dblclick();
+    await paragraph.locator('mark.highlight').first().click();
+    const menu = page.locator('.highlight-popover');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(reader(page)).toBeVisible();
+
+    // Then the highlight is let go, then full screen, then the page.
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(places(page)).toBeHidden();
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await expect(places(page)).toBeVisible();
+    await expect(reader(page)).toBeVisible();
+    await page.keyboard.up('Escape');
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
+  });
+
   test('scrolled down, nothing of the row it had is left at the top', async ({
     authedPage: page,
     testUser,

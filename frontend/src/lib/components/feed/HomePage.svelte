@@ -1710,6 +1710,7 @@
     {#if deskPieces.length > 0 || (newDesign.active && savesStore.articles.length > 0)}
       <HomeDesk
         pieces={deskPieces}
+        reading={readerItem !== null}
         onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
         onPick={deskStore.room > 0 ? pickForDesk : undefined}

@@ -27,19 +27,22 @@
 
   interface Props {
     pieces: DeskPiece[];
+    /** The reader is open over it. */
+    reading: boolean;
     onOpen: (piece: DeskPiece) => void;
     onRemove: (piece: DeskPiece) => void;
     /** Put something in the empty place and read it; without it, there isn't one. */
     onPick?: (save: SavedItem) => void;
   }
 
-  let { pieces, onOpen, onRemove, onPick }: Props = $props();
+  let { pieces, reading, onOpen, onRemove, onPick }: Props = $props();
 
   // Nothing on the Desk: what's half read stands after its empty place, under a name
   // of its own, so that a piece just closed doesn't look as if it were still there.
   let clear = $derived(!pieces.some((p) => p.onDesk));
 
-  // The piece read last is in sight, to see its page land.
+  // The piece read last is in sight, to see its page land. A clear Desk starts
+  // over once the reader closes, at its empty place.
   let strip = $state<HTMLUListElement>();
   let lastRead = $derived.by(() => {
     const key = deskStore.latest?.key;
@@ -47,7 +50,8 @@
   });
   $effect(() => {
     const at = untrack(() => pieces.findIndex((p) => p.key === lastRead));
-    const track = strip?.parentElement;
+    const track = strip?.closest('.lane-track');
+    if (clear && !reading && track) track.scrollLeft = 0;
     const card = strip?.children[at];
     if (clear || !lastRead || !track || !card) return;
     const [seen, lies] = [track.getBoundingClientRect(), card.getBoundingClientRect()];
@@ -70,7 +74,6 @@
 {#snippet emptyPlace()}
   {#if onPick}
     <li>
-      {#if clear}<h2>Your Desk is clear</h2>{/if}
       {#if picking}
         <div class="place find" role="dialog" aria-label="Find something to read">
           <DeskFind
@@ -94,40 +97,51 @@
 
 <section aria-label="Your Desk">
   <LaneTrack label="Your Desk" signature={pieces.map((p) => p.key).join('|')} resetOnChange={false}>
-    <ul class="strip" class:clear bind:this={strip}>
-      {#if clear}{@render emptyPlace()}{/if}
-      {#each pieces as piece, n (piece.key)}
-        <li>
-          {#if clear && n === 0}<h2>Continue reading</h2>{/if}
-          <DeskSheet
-            pieceKey={piece.key}
-            title={piece.title}
-            source={piece.source}
-            image={piece.image}
-            place={piece.place}
-            progress={piece.progress}
-            item={piece.item}
-            onOpen={() => onOpen(piece)}
-          />
-          {#if piece.onDesk}
-            <button
-              type="button"
-              class="off"
-              aria-label={`Take “${piece.title}” off the Desk`}
-              title="Take off the Desk"
-              onclick={() => onRemove(piece)}
-            >
-              <Icon name="x" size={14} />
-            </button>
-          {/if}
-          <span class="title">{piece.title}</span>
-          <span class="meta">
-            {[piece.source, piece.meta].filter(Boolean).join(' · ')}
-          </span>
-        </li>
-      {/each}
-      {#if !clear}{@render emptyPlace()}{/if}
-    </ul>
+    {#if clear}
+      <div class="group">
+        <h2>Your Desk is clear</h2>
+        <ul class="strip">{@render emptyPlace()}</ul>
+      </div>
+    {/if}
+    <div class="group">
+      {#if clear && pieces.length > 0}<h2 id="desk-half-read">Continue reading</h2>{/if}
+      <ul
+        class="strip"
+        aria-labelledby={clear && pieces.length > 0 ? 'desk-half-read' : undefined}
+        bind:this={strip}
+      >
+        {#each pieces as piece (piece.key)}
+          <li>
+            <DeskSheet
+              pieceKey={piece.key}
+              title={piece.title}
+              source={piece.source}
+              image={piece.image}
+              place={piece.place}
+              progress={piece.progress}
+              item={piece.item}
+              onOpen={() => onOpen(piece)}
+            />
+            {#if piece.onDesk}
+              <button
+                type="button"
+                class="off"
+                aria-label={`Take “${piece.title}” off the Desk`}
+                title="Take off the Desk"
+                onclick={() => onRemove(piece)}
+              >
+                <Icon name="x" size={14} />
+              </button>
+            {/if}
+            <span class="title">{piece.title}</span>
+            <span class="meta">
+              {[piece.source, piece.meta].filter(Boolean).join(' · ')}
+            </span>
+          </li>
+        {/each}
+        {#if !clear}{@render emptyPlace()}{/if}
+      </ul>
+    </div>
   </LaneTrack>
 </section>
 
@@ -147,15 +161,17 @@
     scroll-snap-align: start;
   }
 
-  .clear li {
-    padding-top: 2.5rem;
+  .group {
+    flex: none;
+  }
+
+  /* As far apart as the pieces are. */
+  .group + .group {
+    margin-left: 0.5rem;
   }
 
   h2 {
-    position: absolute;
-    top: 0;
-    left: 0;
-    margin: 0;
+    margin: 0.5rem 0 0.25rem;
     font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-snug);
