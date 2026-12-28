@@ -218,10 +218,15 @@ test.describe('the short row over a page', () => {
     expect(await native()).toBe(false);
     await expect(places(page)).toBeVisible();
 
+    // Refused, it's still the whole window. (A window in the browser's own full
+    // screen can't be resized from a test.)
+    await page.evaluate(() => {
+      document.documentElement.requestFullscreen = () => Promise.reject(new Error('refused'));
+    });
     await page.keyboard.press('f');
-    await expect.poll(native).toBe(true);
+    await expect(page.locator('body')).toHaveClass(/reader-full/);
+    await expect(places(page)).toBeHidden();
     await page.setViewportSize({ width: 600, height: 800 });
-    await expect.poll(native).toBe(false);
     await expect(page.locator('body')).not.toHaveClass(/reader-full/);
   });
 
