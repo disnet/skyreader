@@ -18,15 +18,15 @@
   "devDependencies": {
     "@sveltejs/adapter-cloudflare": "^7.2.10",
     "@sveltejs/kit": "^2.70.4",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.1.1",
     "svelte": "^5.63.0",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "typescript": "^5.9.3",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^4.1.12",
-    "wrangler": "^4.176.1"
+    "wrangler": "^4.177.0"
   }
 }
