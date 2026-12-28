@@ -8,14 +8,9 @@
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-  import ContextMenu from '$lib/components/sidebar/ContextMenu.svelte';
-  import ShelfPiles from './ShelfPiles.svelte';
-  import { useListDrag } from '$lib/hooks/useListDrag.svelte';
-  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { collectionRow, pushRecent } from '$lib/utils/shelf';
-  import { moveChannel } from '$lib/utils/channelSync';
   import type { ShelfCollection } from '$lib/types';
   import { integrationLabel, shelfLinkLabel } from '$lib/types';
 
@@ -55,8 +50,6 @@
 
   let collections = $derived(shelfStore.collections);
   let row = $derived(collectionRow(collections, recent, collectionId));
-  // Everything, on the ground: the collections lie above it as piles.
-  let piles = $derived(newDesign.active && !collectionId && collections.length > 0);
   let pinned = $derived(collections.filter((c) => c.pinned));
   let unpinned = $derived(collections.filter((c) => !c.pinned));
 
@@ -145,7 +138,6 @@
 
   function close() {
     open = false;
-    moveMenu = null;
     query = '';
     creating = false;
     newName = '';
@@ -176,57 +168,6 @@
     if (id) choose(id);
   }
 
-  // --- Their order: drag a row, or Alt+arrows ---
-  // The new desktop design only, which has no sidebar to do it in.
-  let canReorder = $derived(newDesign.active && shelfStore.canWrite);
-
-  /** A group's new order, in the places the group holds in the whole list. */
-  function reorder(group: string[]) {
-    const next = [...group];
-    void shelfStore.reorderCollections(
-      collections.map((c) => (group.includes(c.id) ? next.shift()! : c.id))
-    );
-  }
-
-  function dragIn(group: () => ShelfCollection[]) {
-    const ids = () => group().map((c) => c.id);
-    return useListDrag({
-      ids,
-      rows: () =>
-        ids()
-          .map((id) => wrap?.querySelector<HTMLElement>(`.item[data-row="${CSS.escape(id)}"]`))
-          .filter((row): row is HTMLElement => !!row),
-      onDrop: reorder,
-    });
-  }
-
-  const pinnedDrag = dragIn(() => pinned);
-  const unpinnedDrag = dragIn(() => unpinned);
-
-  async function step(group: ShelfCollection[], id: string, delta: -1 | 1) {
-    const ids = group.map((c) => c.id);
-    const next = moveChannel(ids, id, delta);
-    if (next === ids) return;
-    reorder(next);
-    await tick();
-    wrap?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"] .item-main`)?.focus();
-  }
-
-  // A finger scrolls the list, so holding a row offers the same as a menu.
-  let moveMenu = $state<{ x: number; y: number; collection: ShelfCollection } | null>(null);
-  let moveGroup = $derived(moveMenu?.collection.pinned ? pinned : unpinned);
-  let hold: ReturnType<typeof setTimeout> | undefined;
-
-  function holdStart(e: TouchEvent, collection: ShelfCollection) {
-    moveMenu = null;
-    const { clientX: x, clientY: y } = e.touches[0];
-    hold = setTimeout(() => (moveMenu = { x, y, collection }), 500);
-  }
-
-  function holdEnd() {
-    clearTimeout(hold);
-  }
-
   // The popover closes on a click outside it or Escape; the sheet handles its own.
   $effect(() => {
     if (!open || mobileStore.isMobile) return;
@@ -247,39 +188,14 @@
   });
 </script>
 
-{#snippet collectionRowItem(c: ShelfCollection, i = 0, group?: ShelfCollection[])}
+{#snippet collectionRowItem(c: ShelfCollection)}
   {@const status = linkStatus(c)}
   {@const active = collectionId === c.id}
-  {@const drag = canReorder && group ? (c.pinned ? pinnedDrag : unpinnedDrag) : null}
-  <li
-    class="item"
-    class:active
-    class:lifted={drag?.isLifted(i)}
-    class:eases={drag?.eases(i)}
-    style:transform={drag?.offset(i) ? `translateY(${drag.offset(i)}px)` : undefined}
-    data-row={c.id}
-  >
+  <li class="item" class:active>
     <button
       class="item-main"
       aria-current={active ? 'page' : undefined}
       onclick={() => choose(c.id)}
-      onpointerdown={(e) => drag?.start(e, c.id)}
-      onkeydown={(e) => {
-        const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
-        if (!drag || !group || !e.altKey || delta === 0) return;
-        e.preventDefault();
-        void step(group, c.id, delta);
-      }}
-      ontouchstart={(e) => drag && holdStart(e, c)}
-      ontouchmove={holdEnd}
-      ontouchcancel={holdEnd}
-      ontouchend={(e) => {
-        holdEnd();
-        // The hold opened the menu; don't let the lift open the collection too.
-        if (moveMenu) e.preventDefault();
-      }}
-      title={drag ? 'Drag to reorder' : undefined}
-      aria-keyshortcuts={drag ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
     >
       <span class="item-icon"><Icon name={active ? 'check' : 'folder'} size={15} /></span>
       <span class="item-text">
@@ -351,13 +267,13 @@
       {#if pinned.length > 0}
         <h3 class="group">Pinned</h3>
         <ul>
-          {#each pinned as c, i (c.id)}{@render collectionRowItem(c, i, pinned)}{/each}
+          {#each pinned as c (c.id)}{@render collectionRowItem(c)}{/each}
         </ul>
       {/if}
       {#if unpinned.length > 0}
         <h3 class="group">{pinned.length > 0 ? 'Other collections' : 'Collections'}</h3>
         <ul>
-          {#each unpinned as c, i (c.id)}{@render collectionRowItem(c, i, unpinned)}{/each}
+          {#each unpinned as c (c.id)}{@render collectionRowItem(c)}{/each}
         </ul>
       {/if}
     {/if}
@@ -412,67 +328,48 @@
   </div>
 {/snippet}
 
-<svelte:window
-  onpointermove={(e) => {
-    pinnedDrag.move(e);
-    unpinnedDrag.move(e);
-  }}
-  onpointerup={() => {
-    pinnedDrag.end();
-    unpinnedDrag.end();
-  }}
-  onpointercancel={() => {
-    pinnedDrag.cancel();
-    unpinnedDrag.cancel();
-  }}
-/>
-
-<nav class="collections" class:with-piles={piles} aria-label="Collections">
-  {#if piles}
-    <h2 class="piles-title">Collections</h2>
-  {:else}
-    <div
-      class="row"
-      class:fade-end={fadeEnd}
-      bind:this={scroller}
-      onscroll={measure}
-      onwheel={onWheel}
-    >
-      <button class="chip" class:active={!collectionId} onclick={() => onSelect(null)}>
-        Everything
-        <span class="chip-count">{shelfStore.items.length}</span>
-      </button>
-      {#each row as c (c.id)}
-        <button class="chip" class:active={collectionId === c.id} onclick={() => onSelect(c.id)}>
-          {c.name}
-          {#if c.link}
-            <span class="chip-link" title="Linked to {shelfLinkLabel(c.link)}">
-              <Icon name="link" size={12} strokeWidth={2} />
-            </span>
-          {/if}
-          <span class="chip-count">{c.items.length}</span>
-        </button>
-      {/each}
-      {#if collections.length === 0}
-        {#if creating}
-          {@render newForm(true)}
-        {:else}
-          <button
-            class="chip chip-new"
-            onclick={() => (creating = true)}
-            disabled={!shelfStore.canWrite}
-          >
-            <Icon name="plus" size={12} strokeWidth={2} />
-            New collection
-          </button>
-          <button class="chip chip-new" onclick={onImport} disabled={!shelfStore.canWrite}>
+<nav class="collections" aria-label="Collections">
+  <div
+    class="row"
+    class:fade-end={fadeEnd}
+    bind:this={scroller}
+    onscroll={measure}
+    onwheel={onWheel}
+  >
+    <button class="chip" class:active={!collectionId} onclick={() => onSelect(null)}>
+      Everything
+      <span class="chip-count">{shelfStore.items.length}</span>
+    </button>
+    {#each row as c (c.id)}
+      <button class="chip" class:active={collectionId === c.id} onclick={() => onSelect(c.id)}>
+        {c.name}
+        {#if c.link}
+          <span class="chip-link" title="Linked to {shelfLinkLabel(c.link)}">
             <Icon name="link" size={12} strokeWidth={2} />
-            Import from the Atmosphere
-          </button>
+          </span>
         {/if}
+        <span class="chip-count">{c.items.length}</span>
+      </button>
+    {/each}
+    {#if collections.length === 0}
+      {#if creating}
+        {@render newForm(true)}
+      {:else}
+        <button
+          class="chip chip-new"
+          onclick={() => (creating = true)}
+          disabled={!shelfStore.canWrite}
+        >
+          <Icon name="plus" size={12} strokeWidth={2} />
+          New collection
+        </button>
+        <button class="chip chip-new" onclick={onImport} disabled={!shelfStore.canWrite}>
+          <Icon name="link" size={12} strokeWidth={2} />
+          Import from the Atmosphere
+        </button>
       {/if}
-    </div>
-  {/if}
+    {/if}
+  </div>
 
   {#if collections.length > 0}
     <div class="all-wrap" bind:this={wrap}>
@@ -493,23 +390,9 @@
           {@render list()}
           {@render actions()}
         </div>
-        {#if moveMenu}
-          {@const { collection, x, y } = moveMenu}
-          {@const at = moveGroup.findIndex((c) => c.id === collection.id)}
-          <ContextMenu
-            {x}
-            {y}
-            onMoveUp={at > 0 ? () => step(moveGroup, collection.id, -1) : undefined}
-            onMoveDown={at < moveGroup.length - 1
-              ? () => step(moveGroup, collection.id, 1)
-              : undefined}
-            onClose={() => (moveMenu = null)}
-          />
-        {/if}
       {/if}
     </div>
   {/if}
-  {#if piles}<ShelfPiles {onSelect} />{/if}
 </nav>
 
 {#if mobileStore.isMobile}
@@ -529,27 +412,6 @@
     align-items: center;
     gap: 0.375rem;
     margin-bottom: 1rem;
-  }
-
-  /* The list's button sits above the piles, at the end. */
-  .collections.with-piles {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    margin-bottom: 1.75rem;
-  }
-
-  .with-piles > :global(.piles) {
-    flex: 0 0 100%;
-  }
-
-  .piles-title {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-  }
-
-  :global(html.new-design) .chip:not(.active) {
-    background: var(--color-bg);
   }
 
   /* One line that scrolls sideways; a fade says there's more past the edge. */
@@ -726,23 +588,6 @@
 
   .item:hover {
     background: var(--color-bg-secondary);
-  }
-
-  /* A hold is the reorder menu's, not the browser's. */
-  :global(html.new-design) .item-main {
-    -webkit-touch-callout: none;
-    user-select: none;
-  }
-
-  .item.eases {
-    transition: transform 0.18s ease;
-  }
-
-  .item.lifted {
-    position: relative;
-    z-index: 1;
-    background: var(--color-bg);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   }
 
   .item.active {

@@ -9,6 +9,7 @@ import {
   seedFeedItems,
   cleanupFeedItems,
   seedItemLabel,
+  seedShelfCollection,
 } from '../e2e/seed';
 
 // Screenshots for docs.skyreader.app, captured from the real app against the
@@ -413,11 +414,49 @@ test.describe('Saving and highlights', () => {
     await authedPage.evaluate(() => document.fonts.ready);
     await authedPage.screenshot({ path: join(OUT_DIR, 'saved.png'), animations: 'disabled' });
 
-    // The Shelf: the same saves, kept. The archived book stays, marked so.
+    // The Shelf: what's kept, in piles.
+    const shelf: Record<string, { title: string; image?: string; description?: string }[]> = {
+      'Book club': [
+        { title: 'To the Lighthouse', image: bookCover('#2c5282', '#ebf4ff', 'To the Lighthouse') },
+        { title: 'Silas Marner', image: bookCover('#7b341e', '#fff5f0', 'Silas Marner') },
+        { title: 'Walden', image: bookCover('#276749', '#f0fff4', 'Walden') },
+      ],
+      'On attention': [
+        {
+          title: 'The case for the slow lane',
+          description: 'What a reader notices at half the speed.',
+        },
+        { title: 'Margins', description: 'A short history of writing back to books.' },
+        { title: 'Twice through', description: 'Why the second read is the real one.' },
+      ],
+      Thesis: [
+        {
+          title: 'Eye Movements in Long-Form Reading',
+          description: 'Forty readers, one essay, and where they went back.',
+        },
+        { title: 'Marginalia as Method', description: 'Notes as a record of an argument.' },
+      ],
+      'Winter walks': [
+        { title: 'Frost', image: bookCover('#4a5568', '#f7fafc', 'Frost') },
+        { title: 'The Wild Places', description: 'Fields, hedges and old roads.' },
+      ],
+    };
+    for (const [position, [name, pieces]] of Object.entries(shelf).entries()) {
+      const items: string[] = [];
+      for (const [i, piece] of pieces.entries()) {
+        items.push(
+          await seedSavedArticle(testUser, {
+            url: `https://example.com/shelf/${position}/${i}`,
+            ...piece,
+            contentType: piece.image ? 'epub' : 'pdf',
+            savedAt: now - (30 + position * 5 + i) * 24 * 60 * 60_000,
+          })
+        );
+      }
+      await seedShelfCollection(testUser, { id: `3docsshelf00${position}`, name, position, items });
+    }
     await authedPage.goto('/shelf');
-    await expect(
-      authedPage.locator('.shelf-card', { hasText: 'The Waves' }).getByText('Archived')
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(authedPage.locator('.pile')).toHaveCount(6, { timeout: 15_000 });
     await authedPage.evaluate(() => document.fonts.ready);
     await authedPage.screenshot({ path: join(OUT_DIR, 'shelf.png'), animations: 'disabled' });
 
@@ -599,6 +638,16 @@ const swatch = (bg: string, fg: string, glyph: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">` +
       `<rect width="120" height="120" fill="${bg}"/>` +
       `<text x="60" y="78" font-family="Georgia,serif" font-size="56" fill="${fg}" text-anchor="middle">${glyph}</text>` +
+      `</svg>`
+  );
+
+const bookCover = (bg: string, fg: string, title: string) =>
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="360">` +
+      `<rect width="400" height="360" fill="${bg}"/>` +
+      `<rect x="24" y="24" width="352" height="312" fill="none" stroke="${fg}" stroke-opacity=".5"/>` +
+      `<text x="200" y="190" font-family="Georgia,serif" font-size="38" fill="${fg}" text-anchor="middle">${title}</text>` +
       `</svg>`
   );
 

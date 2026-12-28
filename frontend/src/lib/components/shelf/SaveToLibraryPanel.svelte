@@ -81,6 +81,7 @@
   import { outsideDismiss } from '$lib/utils/outsideDismiss';
   import Icon from '$lib/components/Icon.svelte';
   import { auth } from '$lib/stores/auth.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import type { SavedItem, ShelfCollection } from '$lib/types';
@@ -440,7 +441,7 @@
       <span class="watch-text">
         <span class="name" id="watch-name-{save.rkey}">Watch for updates</span>
         <span class="watch-hint" id="watch-hint-{save.rkey}"
-          >New mentions and citations, on your Home and Shelf</span
+          >New mentions and citations, on your Home{newDesign.active ? '' : ' and Shelf'}</span
         >
       </span>
       {#if savedWatchesStore.limit > 0 && savedWatchesStore.limit <= 10}

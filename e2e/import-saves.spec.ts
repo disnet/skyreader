@@ -211,7 +211,7 @@ test.describe('Import Kindle highlights', () => {
     await expect(authedPage.getByText('Added to your Library')).toBeVisible();
     await authedPage.getByRole('button', { name: 'Done' }).click();
 
-    await authedPage.goto('/shelf');
+    await authedPage.goto('/shelf?collection=everything');
     const book = authedPage.getByRole('button', { name: /The Imported Book/ }).first();
     await expect(book).toBeVisible({ timeout: 15_000 });
     if (shots) await authedPage.screenshot({ path: `${shots}/kindle-shelf.png` });

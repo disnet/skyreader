@@ -13,11 +13,11 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
-On a computer, what you're partway through is at the top, on your [Desk](#reading-a-few-at-once-the-desk). On a phone, it's in **Continue reading**: anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through.
+On a computer, what you're partway through is at the top, on your [Desk](#reading-a-few-at-once-the-desk). On a phone, it's in **Continue reading**: anything you've started and not finished, leaving out what you've archived. The Shelf has a Continue reading of its own there, which still includes a book you archived halfway through.
 
 On a computer, **From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside them, under **Back again**. On a phone, Home offers a [review](/guide/saving-and-highlights/#the-review-deck) of a few highlights instead.
 
-**New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
+**New connections** appears when someone on Semble connects something to one of your saves. See [New connections from Semble](/guide/your-library/#new-connections-from-semble).
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
 

@@ -46,6 +46,10 @@ Then Feeds lost its name and its rail. It opens with a row of tabs (`FeedTabs`):
 arrow opens them all by folder (`SourcesPanel`), then each channel, then More for what doesn't fit.
 Across from them are refresh, saying when it last happened, and the switch. No place has a rail now.
 
+The Shelf then lost what was left of the old one: the row of collections with its "All" list, and the
+lanes that Home has too. It opens on piles of covers, and a pile opens into its pieces, drawn as the
+Queue's cards.
+
 ## Decisions
 
 - The switch was offered on staging and locally until piece 5, to everyone from then, and has been
@@ -61,6 +65,8 @@ Across from them are refresh, saying when it last happened, and the switch. No p
 - A channel's tab is a link, so a right-click is the browser's. Its menu is on the open tab, and moves
   it left or right; dragging stays in the old sidebar. Arrange sites is with the sources, and Mark
   all as read in the menu saying what the list shows.
+- Everything, and what's in no collection, are piles too. With no collections yet there are no piles,
+  only what's on the Shelf. Piles are dragged into order, or moved from their menus.
 - The number keys stay as they are.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.

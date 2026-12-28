@@ -56,7 +56,8 @@ test.describe('Shelf', () => {
     });
 
     // Narrowing by kind.
-    await authedPage.getByRole('button', { name: 'Books', exact: true }).click();
+    await authedPage.getByRole('button', { name: /^Sort and show/ }).click();
+    await authedPage.getByRole('menuitem', { name: 'Books', exact: true }).click();
     await expect(
       authedPage.getByRole('button', { name: 'A Shelved Book', exact: true })
     ).toBeVisible();
@@ -255,7 +256,8 @@ test.describe('Shelf', () => {
     await expect(authedPage.getByRole('heading', { name: 'Field notes' })).toBeVisible({
       timeout: 15_000,
     });
-    expect(linkBody).toMatchObject({ provider: 'semble', collectionUri: roomUri });
+    // The link follows the room's opening.
+    await expect.poll(() => linkBody).toMatchObject({ provider: 'semble', collectionUri: roomUri });
     await expect(
       authedPage.getByRole('link', { name: 'On your Shelf as Field notes' })
     ).toHaveAttribute('href', /^\/shelf\?collection=/);
@@ -339,7 +341,8 @@ test.describe('Shelf', () => {
     await expect(authedPage.getByText('This collection is empty')).toBeVisible();
 
     // Back to everything, file one item via the picker.
-    await authedPage.getByRole('button', { name: /^Everything/ }).click();
+    await authedPage.locator('.up').click();
+    await authedPage.getByRole('link', { name: /^Everything/ }).click();
     const item = authedPage.locator('.shelf-card', { hasText: 'Structure and Interpretation' });
     await item.locator('.menu-trigger').click();
     await authedPage.getByRole('menuitem', { name: 'Add to collection' }).click();
@@ -350,8 +353,8 @@ test.describe('Shelf', () => {
     expect((await added).status()).toBe(200);
     await authedPage.keyboard.press('Escape');
 
-    await authedPage.reload();
-    await authedPage.getByRole('button', { name: /^Course reading/ }).click();
+    await authedPage.goto('/shelf');
+    await authedPage.getByRole('link', { name: /^Course reading/ }).click();
     await expect(
       authedPage.getByRole('button', { name: 'Structure and Interpretation', exact: true })
     ).toBeVisible({ timeout: 15_000 });
@@ -427,12 +430,13 @@ test.describe('Shelf', () => {
 
     // On the Shelf, in the collection: select one and take it out.
     await authedPage.goto('/shelf');
-    await authedPage.getByRole('button', { name: /^Bulk reading/ }).click();
+    await authedPage.getByRole('link', { name: /^Bulk reading/ }).click();
     await authedPage.getByRole('button', { name: 'List' }).click();
     await expect(authedPage.getByRole('button', { name: /Bulk Article 1/ })).toBeVisible({
       timeout: 15_000,
     });
-    await authedPage.getByRole('button', { name: 'Select', exact: true }).click();
+    await authedPage.getByRole('button', { name: 'More for Bulk reading' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Select' }).click();
     await authedPage.getByRole('button', { name: /Bulk Article 1/ }).click();
     const removed = authedPage.waitForResponse(
       (r) => r.url().endsWith('/items') && r.request().method() === 'DELETE'
@@ -444,7 +448,6 @@ test.describe('Shelf', () => {
     expect((await removed).status()).toBe(200);
 
     await authedPage.reload();
-    await authedPage.getByRole('button', { name: /^Bulk reading/ }).click();
     await expect(authedPage.getByRole('button', { name: /Bulk Article 2/ })).toBeVisible({
       timeout: 15_000,
     });

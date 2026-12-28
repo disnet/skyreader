@@ -76,9 +76,11 @@
     menuPosition = position;
   }
 
-  // Reposition whenever the menu opens (handles both toggle clicks and external open)
+  // Reposition whenever the menu opens (handles both toggle clicks and external open),
+  // or its items change while it's open: one that stays open may have moved.
   $effect(() => {
     if (open && menuRef) {
+      void items;
       requestAnimationFrame(() => {
         updateMenuPosition();
       });

@@ -5,13 +5,17 @@
   // (ShelfCollectionNav; `?collection=` so a reload or a link lands on the same
   // one), a "Continue reading" row picks up what's in progress, and the
   // grid/list toggle is remembered per device.
+  //
+  // In the new desktop design it opens on its collections instead, as piles
+  // (ShelfPiles), and one opens into a page of its own; what's new and what's
+  // under way are on Home. With no collections yet, it's just what's on it.
   import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageTitle from '$lib/components/common/PageTitle.svelte';
   import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
-  import { appScrollTo } from '$lib/utils/appScroll';
+  import { appScrollTo, appScrollTop } from '$lib/utils/appScroll';
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -25,6 +29,10 @@
   import ShelfItem from './ShelfItem.svelte';
   import ShelfLinkDialog from './ShelfLinkDialog.svelte';
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
+  import ShelfPiles from './ShelfPiles.svelte';
+  import NewCollection from './NewCollection.svelte';
+  import { EVERYTHING, LOOSE, coverName, pileCovers } from './pile';
+  import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
   import QueueBacking from '$lib/components/library/QueueBacking.svelte';
@@ -67,7 +75,7 @@
     type ShelfKindFilter,
     type ShelfSort,
   } from '$lib/utils/shelf';
-  import type { SavedItem } from '$lib/types';
+  import type { SavedItem, ShelfCollection } from '$lib/types';
   import { shelfLinkLabel } from '$lib/types';
 
   const VIEW_KEY = 'skyreader-shelf-view';
@@ -91,8 +99,30 @@
     }
   }
 
-  let collectionId = $derived(page.url.searchParams.get('collection'));
+  let collectionId = $derived.by(() => {
+    const id = page.url.searchParams.get('collection');
+    // The new design's own two piles; elsewhere, just the Shelf.
+    return !newDesign.active && (id === EVERYTHING || id === LOOSE) ? null : id;
+  });
   let collection = $derived(collectionId ? shelfStore.find(collectionId) : undefined);
+
+  // The new design: the piles, or one of them open.
+  let hasPiles = $derived(newDesign.active && shelfStore.collections.length > 0);
+  let front = $derived(hasPiles && !collectionId);
+  let looseOpen = $derived(hasPiles && collectionId === LOOSE);
+  let loose = $derived(
+    hasPiles
+      ? shelfStore.items.filter((save) => shelfStore.collectionIdsFor(save).length === 0)
+      : []
+  );
+  let isEverything = $derived(!collection && !looseOpen && !front);
+  // Not known yet whether there are piles, or what the one asked for is.
+  let unknown = $derived(
+    Boolean(collectionId) && !collection && collectionId !== EVERYTHING && collectionId !== LOOSE
+  );
+  let waiting = $derived(
+    newDesign.active && Boolean(auth.user) && (!shelfStore.ready || (unknown && shelfStore.loading))
+  );
 
   let kind = $state<ShelfKindFilter>('all');
   let query = $state('');
@@ -104,15 +134,23 @@
   // the sidebar or switcher's Library children, or Back. `prevCollectionId` is a
   // plain variable so this effect doesn't track its own edge state.
   let prevCollectionId: string | null | undefined;
+  // A collection asked for from its pile's menu, to open with its fields showing.
+  let editNext: string | null = null;
   $effect(() => {
     const id = collectionId;
     if (prevCollectionId !== undefined && id !== prevCollectionId) {
       sortChoice = null;
       editing = false;
+      if (newDesign.active) {
+        query = '';
+        kind = 'all';
+      }
       linkOpen = false;
       loadedCount = PAGE_SIZE;
       librarySelection.end();
     }
+    if (id && id === editNext) startEdit();
+    editNext = null;
     prevCollectionId = id;
   });
 
@@ -120,10 +158,19 @@
   let canSelect = $derived(librarySelection.available);
   let selecting = $derived(librarySelection.active);
 
+  // The piles have no kinds, sort or selection: one from a narrower window, where
+  // the Shelf has them, would have no way out.
+  $effect(() => {
+    if (!front) return;
+    kind = 'all';
+    sortChoice = null;
+    untrack(() => librarySelection.end());
+  });
+
   // Leaving the Shelf ends the selection, so the Queue doesn't open in it.
   $effect(() => () => librarySelection.end());
 
-  function selectCollection(id: string | null) {
+  function selectCollection(id: string | null, replaceState = false) {
     const url = new URL(page.url);
     url.searchParams.delete('read');
     // One-shot params from a permission grant: already acted on, and carried
@@ -132,7 +179,58 @@
     url.searchParams.delete('spaces');
     if (id) url.searchParams.set('collection', id);
     else url.searchParams.delete('collection');
-    void goto(`${url.pathname}${url.search}`, { keepFocus: true, noScroll: true });
+    return goto(`${url.pathname}${url.search}`, {
+      keepFocus: true,
+      noScroll: true,
+      replaceState,
+    });
+  }
+
+  // A pile spreads into its page, and gathers again on the way back: the covers
+  // on the pile are the same ones in the page.
+  let moving = $state<string | null>(null);
+  let movingCovers = $derived.by(() => {
+    if (!moving) return new Set<string>();
+    const items =
+      moving === EVERYTHING
+        ? shelfStore.items
+        : moving === LOOSE
+          ? loose
+          : shelfStore.itemsIn(moving);
+    return new Set(pileCovers(items).map((save) => save.rkey));
+  });
+
+  let frontTop = 0;
+
+  async function turnTo(id: string | null) {
+    const pile = id ?? collectionId;
+    if (front) frontTop = query.trim() ? 0 : appScrollTop();
+    const turn = async () => {
+      await selectCollection(id);
+      // The shell starts each page at its top; the piles are where they were left.
+      if (!id) appScrollTo({ top: frontTop });
+      await tick();
+      // What had the focus is gone, so it goes to what's here now.
+      if (document.activeElement !== document.body) return;
+      const piles = [...document.querySelectorAll<HTMLElement>('.shelf-body .pile')];
+      const next = id
+        ? document.querySelector<HTMLElement>('.shelf-body h1')
+        : piles.find((el) => el.getAttribute('href')?.endsWith(`=${pile}`));
+      next?.focus({ preventScroll: true });
+    };
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // From what a search found, there's no pile on the page to open.
+    if (!document.startViewTransition || still || !pile || query.trim() || view === 'list') {
+      await turn();
+    } else {
+      moving = pile;
+      await tick();
+      const transition = document.startViewTransition(turn);
+      // Another one starting first cuts this one short.
+      transition.ready.catch(() => {});
+      await transition.finished.catch(() => {});
+      if (moving === pile) moving = null;
+    }
   }
 
   function entryFor(save: SavedItem): ShelfEntry {
@@ -145,7 +243,9 @@
     };
   }
 
-  let baseSaves = $derived(collection ? shelfStore.itemsIn(collection.id) : shelfStore.items);
+  let baseSaves = $derived(
+    collection ? shelfStore.itemsIn(collection.id) : looseOpen ? loose : shelfStore.items
+  );
   let allEntries = $derived(baseSaves.map(entryFor));
   let entries = $derived(sortShelf(filterShelf(allEntries, kind, query), sort));
   let entrySaves = $derived(entries.map((e) => e.save));
@@ -153,6 +253,10 @@
     !collection && kind === 'all' && !query.trim() ? continueReading(allEntries) : []
   );
   let filtering = $derived(kind !== 'all' || query.trim().length > 0);
+  let foundCollections = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return front && q ? shelfStore.collections.filter((c) => c.name.toLowerCase().includes(q)) : [];
+  });
 
   // Continue reading as a Home-style lane: one swipeable row of tiles instead of a
   // stack of full-width cards pushing the Shelf itself below the fold on a phone.
@@ -254,25 +358,82 @@
     if (ok) editing = false;
   }
 
-  async function deleteCollection() {
-    if (!collection) return;
+  async function deleteCollection(gone: ShelfCollection | undefined) {
+    if (!gone) return;
     // A linked one: say the other side keeps its copy, so no one goes looking.
-    const kept = collection.link
-      ? collection.link.provider === 'bookmarks'
+    const kept = gone.link
+      ? gone.link.provider === 'bookmarks'
         ? ' Your bookmarks keep their tags.'
-        : ` The ${shelfLinkLabel(collection.link)} collection stays as it is.`
+        : ` The ${shelfLinkLabel(gone.link)} collection stays as it is.`
       : '';
     const ok = confirm(
-      `Delete the collection “${collection.name}”?\n\nIts items stay in your Library.${kept}`
+      `Delete the collection “${gone.name}”?\n\nIts items stay in your Library.${kept}`
     );
     if (!ok) return;
-    const id = collection.id;
-    selectCollection(null);
-    await shelfStore.remove(id);
+    if (collectionId === gone.id) void selectCollection(null, true);
+    await shelfStore.remove(gone.id);
   }
+
+  /** What can be done to a collection, on its pile or on its page. */
+  function collectionMenu(c: ShelfCollection): Parameters<typeof PopoverMenu>[1]['items'] {
+    const disabled = !shelfStore.canWrite;
+    return [
+      {
+        label: 'Edit',
+        icon: 'edit',
+        disabled,
+        onclick: () => {
+          if (collectionId === c.id) return startEdit();
+          editNext = c.id;
+          void turnTo(c.id);
+        },
+      },
+      {
+        label: c.pinned ? 'Unpin' : 'Pin to the front',
+        icon: 'pin',
+        disabled,
+        onclick: () => void shelfStore.setPinned(c.id, !c.pinned),
+      },
+      ...(c.link
+        ? []
+        : [
+            {
+              label: 'Link to the Atmosphere',
+              icon: 'link',
+              disabled,
+              onclick: () => {
+                linking = c.id;
+                linkOpen = true;
+              },
+            },
+          ]),
+      {
+        label: 'Delete collection',
+        icon: 'trash',
+        variant: 'danger' as const,
+        disabled,
+        onclick: () => void deleteCollection(c),
+      },
+    ];
+  }
+
+  let pageMenu = $derived.by(() => {
+    const select = {
+      label: 'Select',
+      icon: 'check',
+      onclick: () => librarySelection.start(),
+    };
+    return [
+      ...(canSelect && allEntries.length > 0 ? [select] : []),
+      ...(collection ? collectionMenu(collection) : []),
+    ];
+  });
 
   // --- Linked to Semble / Margin ---
   let linkOpen = $state(false);
+  // Which one: the open one, or a pile's whose menu asked.
+  let linking = $state<string | null>(null);
+  let linkTarget = $derived(collection ?? (linking ? shelfStore.find(linking) : undefined));
   // Import: one of the reader's Semble/Margin collections, as a new linked one.
   let importOpen = $state(false);
   // Uploads in a linked collection never go over there; say so on the line.
@@ -308,8 +469,8 @@
   // A link to a collection that's gone (deleted on another device) drops back
   // to the whole Shelf once collections have loaded.
   $effect(() => {
-    if (collectionId && !collection && !shelfStore.loading && shelfStore.collections.length) {
-      selectCollection(null);
+    if (unknown && !shelfStore.loading && shelfStore.collections.length) {
+      void selectCollection(null, true);
     }
   });
 
@@ -340,11 +501,104 @@
     { value: 'pdf', label: 'PDFs' },
     { value: 'article', label: 'Articles' },
   ];
+
+  let sortOptions = $derived<{ value: ShelfSort; label: string }[]>([
+    ...(collection ? [{ value: 'collection' as const, label: 'Collection order' }] : []),
+    { value: 'activity', label: 'Recently read' },
+    { value: 'connected', label: 'Recently connected' },
+    { value: 'saved', label: 'Recently saved' },
+    { value: 'title', label: 'Title' },
+    { value: 'author', label: 'Author' },
+  ]);
+  // The new design's one menu for both.
+  let sortMenu = $derived([
+    ...sortOptions.map((option) => ({
+      label: option.label,
+      section: 'Sort',
+      active: sort === option.value,
+      onclick: () => (sortChoice = option.value),
+    })),
+    ...KIND_OPTIONS.map((option) => ({
+      label: option.label,
+      section: 'Show',
+      active: kind === option.value,
+      onclick: () => (kind = option.value),
+    })),
+  ]);
+  let sortLabel = $derived(
+    [
+      kind === 'all' ? '' : KIND_OPTIONS.find((o) => o.value === kind)!.label,
+      sortOptions.find((o) => o.value === sort)?.label,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  );
 </script>
 
 {#snippet backing()}
   <div hidden={Boolean(collectionId)}>
     <QueueBacking returnPath="/shelf" />
+  </div>
+{/snippet}
+
+{#snippet find(where: string)}
+  <label class="find">
+    <Icon name="search" size={15} />
+    <input type="search" placeholder={where} aria-label={where} bind:value={query} />
+  </label>
+{/snippet}
+
+<!-- The new design's one row: where you are, and what changes how it's shown. -->
+{#snippet bar()}
+  <div class="bar">
+    {#if front}
+      {@render find('Find on your Shelf')}
+    {:else}
+      {#if hasPiles}
+        <a
+          class="up"
+          href="/shelf"
+          onclick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            void turnTo(null);
+          }}
+        >
+          <Icon name="chevron-left" size={16} />
+          Shelf
+        </a>
+      {:else}
+        <h1>Shelf</h1>
+      {/if}
+      <div class="tools">
+        {#if allEntries.length > 0 && !waiting}
+          {@render find('Title or author')}
+          <PopoverMenu items={sortMenu} label="Sort and show: {sortLabel}">
+            {#snippet trigger()}
+              <span class="sort-trigger">{sortLabel}<Icon name="chevron-down" size={14} /></span>
+            {/snippet}
+          </PopoverMenu>
+          <ViewSwitch
+            label="Layout"
+            options={[
+              { value: 'grid', name: 'Covers', icon: 'grid' },
+              { value: 'list', name: 'List', icon: 'list' },
+            ]}
+            value={view}
+            onchange={setView}
+          />
+        {/if}
+        {#if selecting}
+          <button class="select-btn" onclick={() => librarySelection.end()}>Done</button>
+        {:else if pageMenu.length > 0}
+          <PopoverMenu
+            items={pageMenu}
+            label="More for {collection?.name ??
+              (looseOpen ? 'Not in a collection' : 'Everything')}"
+          />
+        {/if}
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -391,18 +645,7 @@
   <div class="shelf-body" class:selecting>
     <!-- Select sits where the Queue's does: on the Library switch's row. -->
     {#if newDesign.active}
-      <PageTitle title="Shelf" note={backing}>
-        {@render select()}
-        <ViewSwitch
-          label="Layout"
-          options={[
-            { value: 'grid', name: 'Covers', icon: 'grid' },
-            { value: 'list', name: 'List', icon: 'list' },
-          ]}
-          value={view}
-          onchange={setView}
-        />
-      </PageTitle>
+      {@render bar()}
     {:else}
       <div class="library-intro-row">
         <LibraryIntro mode="shelf" />
@@ -410,16 +653,32 @@
       </div>
     {/if}
 
-    <ShelfCollectionNav
-      {collectionId}
-      onSelect={selectCollection}
-      onImport={() => (importOpen = true)}
-    />
+    {#if !newDesign.active}
+      <ShelfCollectionNav
+        {collectionId}
+        onSelect={selectCollection}
+        onImport={() => (importOpen = true)}
+      />
+    {/if}
 
     <!-- Where all saves live, as on the Queue: Everything's link, where an
          opened collection has its own. Hidden, not unmounted, while a
          collection is open, so going back to Everything doesn't refetch it. -->
-    {#if !newDesign.active}{@render backing()}{/if}
+    {#if !newDesign.active}
+      {@render backing()}
+    {:else if front}
+      <h1 class="sr-only">Shelf</h1>
+    {:else if !collection && !waiting}
+      <div class="everything-head">
+        {#if hasPiles}<h1 tabindex="-1">{looseOpen ? 'Not in a collection' : 'Everything'}</h1>{/if}
+        {#if isEverything}
+          <QueueBacking returnPath="/shelf?collection={EVERYTHING}" />
+        {/if}
+        {#if !hasPiles}
+          <NewCollection onCreated={selectCollection} onImport={() => (importOpen = true)} />
+        {/if}
+      </div>
+    {/if}
 
     {#if collection}
       <section class="collection-head">
@@ -440,7 +699,11 @@
               bind:value={editDescription}
               aria-label="Description"></textarea>
             <div class="edit-actions">
-              <button type="button" class="text-btn danger" onclick={deleteCollection}>
+              <button
+                type="button"
+                class="text-btn danger"
+                onclick={() => deleteCollection(collection)}
+              >
                 Delete collection
               </button>
               <span class="spacer"></span>
@@ -452,27 +715,27 @@
           </form>
         {:else}
           <div class="collection-title-row">
-            <svelte:element this={newDesign.active ? 'h2' : 'h1'} class="collection-title"
-              >{collection.name}</svelte:element
-            >
-            <button
-              class="text-btn"
-              onclick={startEdit}
-              disabled={!shelfStore.canWrite}
-              aria-label="Edit collection"
-            >
-              <Icon name="edit" size={14} />
-              Edit
-            </button>
-            {#if !collection.link}
+            <h1 class="collection-title" tabindex="-1">{collection.name}</h1>
+            {#if !newDesign.active}
               <button
                 class="text-btn"
-                onclick={() => (linkOpen = true)}
+                onclick={startEdit}
                 disabled={!shelfStore.canWrite}
+                aria-label="Edit collection"
               >
-                <Icon name="link" size={14} />
-                Link to the Atmosphere
+                <Icon name="edit" size={14} />
+                Edit
               </button>
+              {#if !collection.link}
+                <button
+                  class="text-btn"
+                  onclick={() => (linkOpen = true)}
+                  disabled={!shelfStore.canWrite}
+                >
+                  <Icon name="link" size={14} />
+                  Link to the Atmosphere
+                </button>
+              {/if}
             {/if}
           </div>
           {#if collection.description}
@@ -512,7 +775,16 @@
           {/if}
         {/if}
       </section>
-      <ShelfLinkDialog open={linkOpen} {collection} onclose={() => (linkOpen = false)} />
+    {/if}
+    {#if linkTarget}
+      <ShelfLinkDialog
+        open={linkOpen}
+        collection={linkTarget}
+        onclose={() => {
+          linkOpen = false;
+          linking = null;
+        }}
+      />
     {/if}
     <ShelfLinkDialog
       open={importOpen}
@@ -525,7 +797,7 @@
     />
 
     <!-- The lanes step aside in select mode: a tap there would open, not select. -->
-    {#if continueItems.length > 0 && !selecting}
+    {#if continueItems.length > 0 && !selecting && !newDesign.active}
       <HomeLane
         title="Continue reading"
         icon="clock"
@@ -538,7 +810,7 @@
       />
     {/if}
 
-    {#if connectedSaves.length > 0 && !selecting}
+    {#if connectedSaves.length > 0 && !selecting && !newDesign.active}
       <NewConnections
         entries={connectedSaves}
         onOpen={open}
@@ -548,7 +820,7 @@
       />
     {/if}
 
-    {#if watchedSaves.length > 0 && !selecting}
+    {#if watchedSaves.length > 0 && !selecting && !newDesign.active}
       <WatchedUpdates
         entries={watchedSaves}
         onOpen={open}
@@ -558,7 +830,7 @@
       />
     {/if}
 
-    {#if allEntries.length > 0}
+    {#if allEntries.length > 0 && !newDesign.active}
       <div class="controls-wrap">
         <div class="controls">
           <input
@@ -584,24 +856,50 @@
             value={sort}
             onchange={(e) => (sortChoice = e.currentTarget.value as ShelfSort)}
           >
-            {#if collection}<option value="collection">Collection order</option>{/if}
-            <option value="activity">Recently read</option>
-            <option value="connected">Recently connected</option>
-            <option value="saved">Recently saved</option>
-            <option value="title">Title</option>
-            <option value="author">Author</option>
+            {#each sortOptions as option (option.value)}
+              <option value={option.value}>{option.label}</option>
+            {/each}
           </select>
         </div>
       </div>
     {/if}
 
-    {#if entries.length === 0}
+    {#if foundCollections.length > 0}
+      <h2 class="section-label">Collections</h2>
+      <div class="found">
+        {#each foundCollections as c (c.id)}
+          <button onclick={() => turnTo(c.id)}>
+            {c.name} <span>{shelfStore.itemsIn(c.id).length}</span>
+          </button>
+        {/each}
+      </div>
+      {#if entries.length > 0}<h2 class="section-label">Pieces</h2>{/if}
+    {/if}
+
+    {#if waiting}
+      <!-- A moment, while its collections are read. -->
+    {:else if front && !filtering}
+      <ShelfPiles
+        {loose}
+        {moving}
+        menu={collectionMenu}
+        onOpen={turnTo}
+        onImport={() => (importOpen = true)}
+      />
+    {:else if entries.length === 0 && foundCollections.length > 0}
+      <!-- What was looked for is a collection. -->
+    {:else if entries.length === 0}
       {#if filtering}
         <EmptyState title="Nothing matches" description="Try another word, or show every kind." />
       {:else if collection}
         <EmptyState
           title="This collection is empty"
           description="Add to it from any item's ⋯ menu, here or in your Queue."
+        />
+      {:else if looseOpen}
+        <EmptyState
+          title="Nothing here"
+          description="Everything on your Shelf is in a collection."
         />
       {:else}
         <EmptyState
@@ -610,7 +908,7 @@
         />
       {/if}
     {:else}
-      {#if !collection && !selecting && (inProgress.length > 0 || connectedSaves.length > 0)}
+      {#if !newDesign.active && !collection && !selecting && (inProgress.length > 0 || connectedSaves.length > 0)}
         <h2 class="section-label">Everything</h2>
       {/if}
       <div class={view === 'grid' ? 'grid' : 'list'}>
@@ -619,6 +917,9 @@
             {entry}
             {view}
             highlightCount={highlightCount(entry.save)}
+            transitionName={movingCovers.has(entry.save.rkey) && !front
+              ? coverName(entry.save.rkey)
+              : undefined}
             collectionId={collection?.id ?? null}
             reorderable={sort === 'collection' && !filtering}
             isFirst={index === 0}
@@ -775,12 +1076,180 @@
     max-width: 1240px;
   }
 
-  .shelf-body > :global(.page-title) {
-    padding-inline: 0;
+  :global(html.new-design) .shelf-body {
+    padding-bottom: 4rem;
   }
 
-  :global(html.new-design) .kinds {
-    background: var(--color-bg);
+  .bar {
+    --color-text-secondary: var(--ground-dim);
+    --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-height: 2.5rem;
+    padding: 0.75rem 0;
+    margin-bottom: 0.5rem;
+  }
+
+  .bar h1,
+  .everything-head h1 {
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  h1:focus {
+    outline: none;
+  }
+
+  .everything-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .everything-head > :global(.queue-backing) {
+    margin: 0;
+  }
+
+  .up {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: -0.5rem;
+    padding: 0.4rem 0.625rem 0.4rem 0.375rem;
+    border-radius: 8px;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    color: var(--ground-dim);
+    text-decoration: none;
+  }
+
+  .up:hover {
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+  }
+
+  .up:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .find {
+    display: flex;
+    flex: 0 1 16.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0 0.875rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ground-dim) 12%, transparent);
+    color: var(--ground-dim);
+  }
+
+  .find:focus-within {
+    background: var(--ground-card);
+    outline: 2px solid var(--color-primary);
+  }
+
+  .find input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-md);
+  }
+
+  .find input::placeholder {
+    color: var(--ground-dim);
+    opacity: 1;
+  }
+
+  .bar :global(.popover-menu > button:not(.menu-trigger)) {
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sort-trigger {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: 8px;
+    font-size: var(--text-md);
+    white-space: nowrap;
+    color: var(--ground-dim);
+  }
+
+  .sort-trigger:hover {
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+  }
+
+  .found {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .found button {
+    padding: 0.5rem 0.875rem;
+    border: none;
+    border-radius: 999px;
+    background: var(--ground-card);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+
+  .found button:hover {
+    color: var(--color-primary);
+  }
+
+  .found span {
+    margin-left: 0.25rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    color: var(--ground-dim);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Cards as wide as the Queue's. */
+  :global(html.new-design) .grid {
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 1rem;
   }
 
   /* Its rows lie on a sheet of their own. */
@@ -843,6 +1312,7 @@
   }
 
   .edit-form {
+    max-width: 40rem;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
