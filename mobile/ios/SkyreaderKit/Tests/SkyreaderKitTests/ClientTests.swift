@@ -21,13 +21,20 @@ final class ClientTests: XCTestCase {
 
   func testWaitsWhileTheServerRefreshesTheSession() async throws {
     server.next = [
-      (503, "{}"), (503, "{}"), (200, #"{"did":"did:plc:a","handle":"a.test"}"#),
+      (503, #"{"retryable":true}"#), (503, #"{"retryable":true}"#),
+      (200, #"{"did":"did:plc:a","handle":"a.test"}"#),
     ]
     _ = try await client.account()
     XCTAssertEqual(server.requests.count, 3)
 
-    server.next = Array(repeating: (503, #"{"error":"session_refresh_pending"}"#), count: 5)
+    server.next = Array(
+      repeating: (503, #"{"error":"session_refresh_pending","retryable":true}"#), count: 5)
     await expect(.http(status: 503, message: "session_refresh_pending"))
+
+    let asked = server.requests.count
+    server.next = [(503, #"{"error":"Atmosphere unavailable"}"#)]
+    await expect(.http(status: 503, message: "Atmosphere unavailable"))
+    XCTAssertEqual(server.requests.count, asked + 1, "only when it says so")
   }
 
   func testErrors() async {

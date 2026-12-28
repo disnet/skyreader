@@ -52,7 +52,7 @@ struct HomeHighlight<Titled: View>: View {
       VStack(alignment: .leading, spacing: 0) {
         Button {
           writing = nil
-          home.look(at: shown.id, words: highlight.words)
+          home.look(at: shown.id, passage: Passage(words: highlight.words))
         } label: {
           VStack(alignment: .leading, spacing: 10) {
             Passage(words: highlight.words).spot(.words, in: home)
@@ -115,9 +115,13 @@ struct HomeHighlight<Titled: View>: View {
 /// A highlighted passage by itself, as it's shown wherever it isn't in its text.
 struct Passage: View {
   let words: String
+  var style = Font.TextStyle.body
+  var lines: Int? = 9
+  /// What was searched for, underlined.
+  var found: [String] = []
 
   var body: some View {
-    Text(marked).font(.system(.body, design: .serif)).lineSpacing(6).lineLimit(9)
+    Text(marked).font(.system(style, design: .serif)).lineSpacing(6).lineLimit(lines)
       .multilineTextAlignment(.leading)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -125,11 +129,20 @@ struct Passage: View {
   private var marked: AttributedString {
     var text = AttributedString(words)
     text.backgroundColor = Color(.passage)
+    for word in found {
+      var rest = words.startIndex..<words.endIndex
+      while let place = words.range(
+        of: word, options: [.caseInsensitive, .diacriticInsensitive], range: rest)
+      {
+        if let place = Range(place, in: text) { text[place].underlineStyle = .single }
+        rest = place.upperBound..<words.endIndex
+      }
+    }
     return text
   }
 }
 
-private struct CardButton: ButtonStyle {
+struct CardButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.subheadline).foregroundStyle(Color.accentColor)
       .frame(minHeight: 46).contentShape(.rect)

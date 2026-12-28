@@ -82,6 +82,7 @@
   class="post"
   class:lead
   data-post={post.id}
+  data-lies={post.id}
   ontouchstart={touchStart}
   ontouchend={touchEnd}
   ontouchcancel={touchEnd}

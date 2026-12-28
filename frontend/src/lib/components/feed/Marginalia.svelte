@@ -52,6 +52,11 @@
     pager?: () => PagedController | undefined;
     /** When a highlight's earlier reading was, or null for this reading's. */
     datedFor?: (highlightId: string) => string | null;
+    /**
+     * The page is a card on the ground, so notes are on the ground beside it:
+     * how far from the text they start, and where they stop (px in the window).
+     */
+    ground?: { inset: number; end: number };
   }
 
   let {
@@ -63,6 +68,7 @@
     communityEnabled,
     pager,
     datedFor,
+    ground,
   }: Props = $props();
 
   interface Span {
@@ -92,7 +98,7 @@
   const LANE = 9;
   /** The outermost lane whose bracket (beak and leader) still clears the notes. */
   const MAX_LANE = 1;
-  const NOTE_INSET = 40;
+  const NOTE_INSET = $derived(ground?.inset ?? 40);
   const STACK_GAP = 14;
   const EDGE = 24;
   const MIN_RAIL = 150;
@@ -196,7 +202,7 @@
     const root = rootEl;
     if (!body || !root || layout !== 'margin') return;
     const origin = root.getBoundingClientRect();
-    rightSpace = window.innerWidth - origin.right;
+    rightSpace = (ground?.end ?? window.innerWidth) - origin.right;
     leftSpace = origin.left;
 
     const paged = pager?.();
@@ -244,6 +250,7 @@
     void community.version;
     void layout;
     void communityEnabled;
+    void ground?.end;
     // A page turn brings other passages into view.
     void pager?.()?.currentPage;
     schedule();
@@ -558,7 +565,13 @@
   </aside>
 {/snippet}
 
-<div class="marginalia" bind:this={rootEl} bind:clientHeight={rootHeight}>
+<div
+  class="marginalia"
+  class:on-ground={!!ground}
+  style:--note-inset={`${NOTE_INSET}px`}
+  bind:this={rootEl}
+  bind:clientHeight={rootHeight}
+>
   {#if layout === 'margin' && rightRail >= MIN_RAIL - 40}
     {@render ownRailView(rightOwn, rightRail)}
   {/if}
@@ -653,11 +666,15 @@
     pointer-events: none;
   }
 
+  .on-ground {
+    --color-text-secondary: var(--ground-dim);
+  }
+
   .rail {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: calc(var(--rail) + 40px);
+    width: calc(var(--rail) + var(--note-inset));
   }
 
   .rail-right {
@@ -771,11 +788,11 @@
   }
 
   .rail-right .rail-slot {
-    left: 40px;
+    left: var(--note-inset);
   }
 
   .rail-left .rail-slot {
-    right: 40px;
+    right: var(--note-inset);
     text-align: right;
   }
 

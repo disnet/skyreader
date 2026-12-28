@@ -8,12 +8,15 @@ import {
   DESK_FULL_LINE,
   EMPTY_DESK,
   addToDesk,
+  deskRoom,
   deskStorageKey,
+  leaveOnDesk,
   noteOpened,
   parseDesk,
   placeOnDesk,
   previousPiece,
   removeFromDesk,
+  samePiece,
   type DeskEntry,
   type DeskState,
 } from '$lib/utils/desk';
@@ -118,6 +121,10 @@ function createDeskStore() {
     get entries(): DeskEntry[] {
       return desk.entries;
     },
+    /** How many more pieces it can take. */
+    get room(): number {
+      return deskRoom(desk);
+    },
     has(key: string): boolean {
       return desk.entries.some((e) => e.key === key);
     },
@@ -151,6 +158,16 @@ function createDeskStore() {
     },
     remove(key: string) {
       commit(removeFromDesk(desk, key));
+    },
+    /** Whether this piece lies here, under any of its keys. */
+    holds(entry: DeskEntry): boolean {
+      return desk.entries.some((e) => samePiece(e, entry));
+    },
+    /** The reader left a page (the new desktop design): it lies here until it's finished. */
+    leave(entry: DeskEntry) {
+      if (isFinishedOrArchived(entry)) return;
+      const next = leaveOnDesk(desk, entry);
+      if (next) commit(next);
     },
     /** The reader opened `entry`: remember it for the toggle. */
     noteOpened(entry: DeskEntry, item: FeedDisplayItem) {

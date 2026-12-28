@@ -43,6 +43,8 @@
     datedFor: (id: string) => string | null;
     /** Notes go beside the page, or under their highlight. */
     beside: boolean;
+    /** Where notes go when they're on the ground (as Marginalia's). */
+    ground?: { inset: number; end: number };
     /** The row of actions over the highlights; a phone has it on the strip. */
     tools?: Snippet;
     /** Where the bar over the page ends, for the tools to stick under. */
@@ -67,6 +69,7 @@
     isPublic,
     datedFor,
     beside,
+    ground,
     tools,
     toolsTop,
     onSaveNote,
@@ -174,9 +177,13 @@
   // As wide as the margin beside the text writes (Marginalia).
   let el = $state<HTMLElement>();
   let windowWidth = $state(0);
+  let gap = $derived(ground?.inset ?? 40);
   let noteWidth = $derived.by(() => {
     if (!el || !beside) return 0;
-    return Math.min(240, windowWidth - el.getBoundingClientRect().right - 40 - 24);
+    return Math.min(
+      240,
+      (ground?.end ?? windowWidth) - el.getBoundingClientRect().right - gap - 24
+    );
   });
   const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
@@ -283,12 +290,14 @@
 <section
   class="reader-fold marginalia-ink"
   class:beside
+  class:on-ground={!!ground}
   class:leaving={!fold.view}
   class:picking={fold.selecting || fold.selected.size > 0}
   class:selecting={fold.selecting}
   aria-label={fold.shown === 'contents' ? 'Contents' : 'Highlights in this article'}
   inert={!fold.view}
   style:--note={`${noteWidth}px`}
+  style:--note-gap={`${gap}px`}
   bind:this={el}
   use:fold.page
 >
@@ -373,8 +382,14 @@
 
   /* Notes go up behind it too. */
   .beside .tools {
-    margin-right: calc(-40px - var(--note));
-    padding-right: calc(40px + var(--note));
+    margin-right: calc(-1 * var(--note-gap) - var(--note));
+    padding-right: calc(var(--note-gap) + var(--note));
+  }
+
+  /* The notes are on the ground, off the page it covers. */
+  .on-ground .tools {
+    margin-right: -1rem;
+    padding-right: 1rem;
   }
 
   .row {
@@ -387,8 +402,8 @@
   .beside .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--note);
-    column-gap: 40px;
-    margin-right: calc(-40px - var(--note));
+    column-gap: var(--note-gap);
+    margin-right: calc(-1 * var(--note-gap) - var(--note));
   }
 
   .row::before {
@@ -402,7 +417,7 @@
   }
 
   .beside .row::before {
-    right: calc(24px + var(--note));
+    right: calc(var(--note-gap) - 16px + var(--note));
   }
 
   .row:focus-visible::before,

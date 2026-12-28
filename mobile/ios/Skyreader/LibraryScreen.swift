@@ -134,6 +134,7 @@ struct LibraryScreen: View {
       .environment(model)
       .environment(feeds)
       .environment(prompts)
+      .environment(home)
       .environment(acts)
       .publicActs(acts)
       .task {
@@ -213,6 +214,8 @@ enum Opened: Hashable {
   case save(String)
   /// One of the Shelf's, or all that's on it.
   case collection(String?)
+  /// All the reader's, and a few of them to see again.
+  case highlights, lookBack
 }
 
 private struct QueuePage: View {
@@ -308,6 +311,8 @@ extension View {
       case .save(let rkey):
         ReaderScreen(rkey: rkey, library: model)
       case .collection(let id): CollectionScreen(id: id, opened: opened)
+      case .highlights: HighlightsPage(opened: opened)
+      case .lookBack: LookBack()
       }
     }
   }

@@ -10,7 +10,7 @@ import { speech } from './speech';
 
 const SCROLL_NOTE_MS = 200;
 // What the app's buttons take of the bottom of the page. (Scrolling text ends above them.)
-const BUTTONS_PX = 64;
+const BUTTONS_PX = 118;
 
 const viewport = document.getElementById('viewport')!;
 const content = document.getElementById('content')!;

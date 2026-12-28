@@ -346,7 +346,8 @@ export function useReaderFold(options: ReaderFoldOptions) {
   function lastAt(all: HTMLElement[]): number {
     if (last) return last.el.isConnected ? last.at : last.at - 0.5;
     // Nothing used yet: from the top of what's on screen.
-    const top = options.covered() + 64;
+    const page = options.page();
+    const top = (page ? topOf(page) : 0) + options.covered() + 64;
     const seen = all.findIndex((el) => el.getBoundingClientRect().top >= top);
     return (seen < 0 ? all.length : seen) - 0.5;
   }
@@ -369,7 +370,7 @@ export function useReaderFold(options: ReaderFoldOptions) {
     const next = all[Math.max(0, Math.min(all.length - 1, to))];
     next.focus({ preventScroll: true });
     const rect = next.getBoundingClientRect();
-    if (rect.top < options.covered() + 64 || rect.bottom > window.innerHeight - 40) {
+    if (rect.top < topOf(page) + options.covered() + 64 || rect.bottom > window.innerHeight - 40) {
       page.scrollBy({
         top: rect.top - window.innerHeight * READING_LINE,
         behavior: animated() ? 'smooth' : 'auto',
