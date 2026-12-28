@@ -29,7 +29,7 @@ export interface OpenPage {
   hidden: boolean;
   /** The reader touched this page, or moved the focus into it. */
   enter: () => void;
-  /** Only this page, over the whole window (and screen, where the browser can). */
+  /** Only this page, over the whole window. */
   readonly full: boolean;
   setFull: (on: boolean) => void;
   /** Going back to where history is now closes the reader, this page with it. */

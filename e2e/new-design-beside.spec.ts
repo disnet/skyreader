@@ -83,7 +83,7 @@ test.describe('A place beside the page', () => {
     await expect(row(page, /^Second Piece/)).toHaveAttribute('aria-current', 'true');
     // The page before is on the Desk, and Back goes to where the reading began.
     await expect(
-      page.getByRole('navigation', { name: 'Your Desk' }).getByRole('button')
+      page.getByRole('navigation', { name: 'Your Desk' }).locator('[data-spine]')
     ).toHaveText([/First Piece/]);
 
     // The list's own keys, which leave the page be.

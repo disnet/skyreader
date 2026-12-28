@@ -87,7 +87,7 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
     if (page) {
       animate(el, [{ ...across(page.rect), backgroundColor: 'var(--color-bg)' }, {}]);
       for (const text of el.children) {
-        animate(text as HTMLElement, [{ opacity: 0 }, { opacity: 1 }], TEXT_IN);
+        animate(text as HTMLElement, [{ opacity: 0 }, {}], TEXT_IN);
       }
       if (page.copy) closeCopy(page.copy, to, page.shows);
     } else if (!spine) {

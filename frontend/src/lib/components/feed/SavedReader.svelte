@@ -799,6 +799,12 @@
     if (left.item.type === 'saved' && !isKept(left.item)) return;
     deskStore.leave(left.entry);
   }
+  /** Leave the page without it going on the Desk, and take it off if it's there. */
+  function closeForGood() {
+    if (leaving) leaving.held = true;
+    deskStore.remove(itemKey);
+    onClose();
+  }
   // Once the close is done, though not yet painted: the Desk's own list can't take a
   // change from inside the update that takes the reader away.
   onDestroy(() => queueMicrotask(putDown));
@@ -1708,6 +1714,12 @@
           deskPanelOpen = true;
         },
       });
+      keep.push({
+        label: 'Close',
+        hint: 'And don’t keep it on your Desk',
+        icon: 'x',
+        onclick: closeForGood,
+      });
     }
 
     const share: ShareMenuItem[] = [
@@ -1989,10 +2001,10 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
-    } else if ((e.key === 'f' && noMod && canFull) || (e.key === 'Escape' && at.full)) {
+    } else if ((e.key === 'f' && noMod && grounded) || (e.key === 'Escape' && full)) {
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) at.setFull(!at.full);
+      if (!e.repeat) at.setFull(!full);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -2263,8 +2275,8 @@
   let canFold = $derived(!paged && !showOriginalPdf && !collection);
   /** The new desktop design: it lies on the ground. */
   let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
-  // In pages it has the window already: only the browser's own is left to take.
-  let canFull = $derived(short && (at.full || grounded || document.fullscreenEnabled));
+  // In pages, or a book, it has the window already.
+  let full = $derived(grounded && at.full);
 
   // Where notes live: in the page margin when reading on a wide screen, or
   // unfolded under their paragraph (a gloss) where there is no margin — on
@@ -3304,16 +3316,16 @@
         {@render barTitle()}
 
         <div class="reader-actions-right">
-          {#if canFull}
+          {#if grounded}
             <button
               class="action-btn"
-              class:active={at.full}
-              aria-pressed={at.full}
-              onclick={() => at.setFull(!at.full)}
+              class:active={full}
+              aria-pressed={full}
+              onclick={() => at.setFull(!full)}
               aria-label="Full screen"
-              title={at.full ? 'Leave full screen (f)' : 'Full screen (f)'}
+              title={full ? 'Leave full screen (f)' : 'Full screen (f)'}
             >
-              <Icon name={at.full ? 'minimize' : 'maximize'} size={16} />
+              <Icon name={full ? 'minimize' : 'maximize'} size={16} />
             </button>
           {/if}
           {#if mainAction}
@@ -4384,7 +4396,8 @@
   }
 
   .reader-header.hidden {
-    transform: translateY(-100%);
+    /* A little further than itself: on a part of a pixel its edge would still show. */
+    transform: translateY(calc(-100% - 2px));
   }
 
   /* The rail: the bar's bottom edge and its reading-progress indicator, one

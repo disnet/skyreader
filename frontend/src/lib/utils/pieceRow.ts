@@ -7,7 +7,7 @@ import { samePiece, type DeskEntry } from './desk';
 /**
  * The row as it is now. One seen before keeps its place, even off the Desk for a
  * moment (it's put there once it's left). A piece just opened stands after `from`,
- * the one it was opened over; two open side by side stand together.
+ * the one it was opened over.
  */
 export function keepRow(
   row: readonly DeskEntry[],
@@ -22,27 +22,29 @@ export function keepRow(
   for (const entry of open) {
     if (place(entry) < 0) next.splice(from ? place(from) + 1 : 0, 0, entry);
   }
-  if (open.length > 1 && !samePiece(open[0], open[1])) {
-    const [beside] = next.splice(place(open[1]), 1);
-    next.splice(place(open[0]) + 1, 0, beside);
-  }
   return next.filter((e, i) => place(e) === i);
 }
 
-/** The spines either side of what's open, at most `most`: the furthest go first. */
+/**
+ * The spines either side of what's open, and between two open pages, at most
+ * `most`: the furthest go first, and those between last.
+ */
 export function spinesAround(
   row: readonly DeskEntry[],
   open: readonly DeskEntry[],
   most: number
-): { before: DeskEntry[]; after: DeskEntry[] } {
+): { before: DeskEntry[]; between: DeskEntry[]; after: DeskEntry[] } {
   const isOpen = (e: DeskEntry) => open.some((o) => samePiece(o, e));
   const first = row.findIndex(isOpen);
-  if (first < 0) return { before: [], after: row.slice(0, most) };
+  if (first < 0) return { before: [], between: [], after: row.slice(0, most) };
   const before = row.slice(0, first);
-  const after = row.slice(first).filter((e) => !isOpen(e));
-  while (before.length + after.length > most) {
+  const last = row.findLastIndex(isOpen);
+  const between = row.slice(first, last).filter((e) => !isOpen(e));
+  const after = row.slice(last + 1);
+  while (before.length + between.length + after.length > most) {
     if (before.length > after.length) before.shift();
-    else after.pop();
+    else if (after.length) after.pop();
+    else between.pop();
   }
-  return { before, after };
+  return { before, between, after };
 }

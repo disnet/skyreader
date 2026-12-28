@@ -106,7 +106,7 @@ test.describe('the short row over a page', () => {
     await page.keyboard.press('Escape');
     await more(page).click();
     await expect(page.getByRole('menuitem', { name: /^Tag/ })).toContainText('quiet');
-    await page.getByRole('menuitem', { name: 'Desk' }).click();
+    await page.getByRole('menuitem', { name: /^Desk/ }).click();
     const desk = page.getByRole('dialog', { name: 'Desk' });
     await expect(desk).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
@@ -197,39 +197,6 @@ test.describe('the short row over a page', () => {
     await expect(reader(page)).toBeVisible();
   });
 
-  test('full screen left before the browser gets there is left, and so is a narrow window', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    await open(page, testUser);
-    const native = () => page.evaluate(() => !!document.fullscreenElement);
-    // A real key press first: a page may only ask after one.
-    await page.keyboard.press('f');
-    await expect.poll(native).toBe(true);
-    await page.keyboard.press('f');
-    await expect.poll(native).toBe(false);
-    await page.evaluate(() => {
-      const press = () =>
-        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
-      press();
-      press();
-    });
-    await page.waitForTimeout(800);
-    expect(await native()).toBe(false);
-    await expect(places(page)).toBeVisible();
-
-    // Refused, it's still the whole window. (A window in the browser's own full
-    // screen can't be resized from a test.)
-    await page.evaluate(() => {
-      document.documentElement.requestFullscreen = () => Promise.reject(new Error('refused'));
-    });
-    await page.keyboard.press('f');
-    await expect(page.locator('body')).toHaveClass(/reader-full/);
-    await expect(places(page)).toBeHidden();
-    await page.setViewportSize({ width: 600, height: 800 });
-    await expect(page.locator('body')).not.toHaveClass(/reader-full/);
-  });
-
   test('full screen is just the page, and Escape leaves it before the page', async ({
     authedPage: page,
     testUser,
@@ -240,7 +207,8 @@ test.describe('the short row over a page', () => {
     const full = row(page).getByRole('button', { name: 'Full screen' });
     await expect(full).toHaveAttribute('aria-pressed', 'true');
     await expect(places(page)).toBeHidden();
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    // The browser's own is left alone.
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
     // In the middle of the window, and as tall as it.
     const sheet = page.locator('.reader-sheet');
     await expect
@@ -260,7 +228,6 @@ test.describe('the short row over a page', () => {
     await expect(places(page)).toBeVisible();
     await expect(reader(page)).toBeVisible();
     await expect(full).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 
     // Going back from full screen leaves both.
     await full.click();
@@ -268,19 +235,28 @@ test.describe('the short row over a page', () => {
     await row(page).getByRole('button', { name: 'Back' }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(places(page)).toBeVisible();
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   });
 
-  test('full screen works in pages too', async ({ authedPage: page, testUser }) => {
+  test('in pages it has the window already, and a narrow window has no full screen', async ({
+    authedPage: page,
+    testUser,
+  }) => {
     await open(page, testUser);
-    await readInPages(page);
-    await expect(page.locator('.paged-count')).toHaveText(/^Page 1 of/);
     await page.keyboard.press('f');
     await expect(places(page)).toBeHidden();
-    await page.keyboard.press('j');
-    await expect(page.locator('.paged-count')).toHaveText(/^Page 2 of/);
+    await readInPages(page);
+    await expect(page.locator('.paged-count')).toHaveText(/^Page 1 of/);
+    await expect(row(page).getByRole('button', { name: 'Full screen' })).toHaveCount(0);
     await page.keyboard.press('f');
-    await expect(places(page)).toBeVisible();
+    await expect(page.locator('.reader-overlay')).toHaveCount(1);
+    // Back to scrolling, it's as it was left.
+    await fromMore(page, 'Read by scrolling');
+    await expect(row(page).getByRole('button', { name: 'Full screen' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await page.setViewportSize({ width: 600, height: 800 });
+    await expect(page.locator('body')).not.toHaveClass(/reader-full/);
   });
 });
 

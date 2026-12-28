@@ -31,9 +31,9 @@ describe('keepRow', () => {
     expect(keys(keepRow(row, [a, b, c], [d], b))).toBe('abdc');
   });
 
-  it('stands two open pages together', () => {
+  it('leaves two open pages where they stand, whichever was opened last', () => {
     const row = keepRow([], [a, b, c, d], [c]);
-    expect(keys(keepRow(row, [a, b, c, d], [c, a], c))).toBe('bcad');
+    expect(keys(keepRow(row, [a, b, c, d], [c, a], c))).toBe('abcd');
   });
 
   it('leaves a piece open twice, as a post and as its save, where it stands', () => {
@@ -50,16 +50,19 @@ describe('keepRow', () => {
 
 describe('spinesAround', () => {
   const around = (open: DeskEntry[], most: number) => {
-    const { before, after } = spinesAround([a, b, c, d, e], open, most);
-    return `${keys(before)}|${keys(after)}`;
+    const { before, between, after } = spinesAround([a, b, c, d, e], open, most);
+    return [before, between, after].map(keys).join('|');
   };
   it('has them on the side they stand on', () => {
-    expect(around([b], 9)).toBe('a|cde');
-    expect(around([b, c], 9)).toBe('a|de');
+    expect(around([b], 9)).toBe('a||cde');
+    expect(around([b, c], 9)).toBe('a||de');
+    expect(around([d, b], 9)).toBe('a|c|e');
   });
   it('gives up the furthest when there is less room', () => {
-    expect(around([c], 2)).toBe('b|d');
-    expect(around([e], 2)).toBe('cd|');
-    expect(around([a], 0)).toBe('|');
+    expect(around([c], 2)).toBe('b||d');
+    expect(around([e], 2)).toBe('cd||');
+    expect(around([a], 0)).toBe('||');
+    expect(around([d, a], 2)).toBe('|bc|');
+    expect(around([d, a], 1)).toBe('|b|');
   });
 });

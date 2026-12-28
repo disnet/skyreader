@@ -52,7 +52,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   // Put two pieces on the Desk.
   await openFromQueue(page, PIECES[0].title);
-  await fromMore(page, 'Desk');
+  await fromMore(page, /^Desk/);
   await panel.getByRole('button', { name: 'Put this on the Desk' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -61,7 +61,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await expect(reader).toHaveCount(0);
 
   await openFromQueue(page, PIECES[1].title);
-  await fromMore(page, 'Desk');
+  await fromMore(page, /^Desk/);
   await panel.getByRole('button', { name: 'Put this on the Desk' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(2);
   await expect(panel.locator('.desk-item.current')).toContainText(PIECES[1].title);
@@ -86,7 +86,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   // The Desk outlives the reader, and taking a piece off works from the panel.
   await openFromQueue(page, PIECES[2].title);
-  await fromMore(page, 'Desk');
+  await fromMore(page, /^Desk/);
   await expect(panel.locator('.desk-item')).toHaveCount(2);
   await panel.getByRole('button', { name: `Take “${PIECES[0].title}” off the Desk` }).click();
   await expect(panel.getByRole('button', { name: /off the Desk$/ })).toHaveCount(1);

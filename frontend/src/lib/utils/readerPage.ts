@@ -93,14 +93,14 @@ export function pageLayout(
   };
 }
 
-/** The same with `before` of the spines standing before the page. */
-export function withSpinesBefore(layout: PageLayout, before: number): PageLayout {
+/** The same with `before` of the spines standing before the page, and `between` between two. */
+export function withSpinesBefore(layout: PageLayout, before: number, between = 0): PageLayout {
   const by = before * SPINE;
   return {
     ...layout,
     left: layout.left + by,
-    second: layout.second === null ? null : layout.second + by,
-    notesEnd: layout.notesEnd + by,
+    second: layout.second === null ? null : layout.second + by + between * SPINE,
+    notesEnd: layout.notesEnd + by + between * SPINE,
   };
 }
 

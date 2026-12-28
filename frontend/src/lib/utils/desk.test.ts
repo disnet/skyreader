@@ -5,6 +5,7 @@ import {
   addToDesk,
   deskRoom,
   leaveOnDesk,
+  type DeskState,
   noteOpened,
   parseDesk,
   placeOnDesk,
@@ -86,24 +87,24 @@ describe('the Desk', () => {
     expect(desk.recent[0].title).toBe('The real title');
   });
 
-  it('leaving a page puts it first; when full, the one left longest ago makes room', () => {
+  it('leaving a page keeps every place; when full, the one left longest ago makes room', () => {
     let desk = addToDesk(EMPTY_DESK, entry('kept'))!;
     for (const key of ['a', 'b', 'c', 'd', 'e']) desk = leaveOnDesk(desk, entry(key))!;
     desk = noteOpened(desk, entry('a'));
-    // Read again and left, it's the latest one.
+    // Read again and left, it's the latest one, where it was.
     desk = leaveOnDesk(desk, entry('a'))!;
-    expect(desk.entries.map((e) => e.key)).toEqual(['a', 'e', 'd', 'c', 'b', 'kept']);
+    expect(desk.entries.map((e) => e.key)).toEqual(['e', 'd', 'c', 'b', 'a', 'kept']);
     // The one just opened never makes room, though it was left longest ago.
     desk = noteOpened(desk, entry('b'));
     desk = leaveOnDesk(desk, entry('f'))!;
-    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'a', 'e', 'd', 'b', 'kept']);
+    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'e', 'd', 'b', 'a', 'kept']);
     // Putting one on by hand makes room the same way.
     expect(deskRoom(desk)).toBe(4);
     expect(placeOnDesk(desk, entry('g'), 5)!.entries.map((e) => e.key)).toEqual([
-      ...['f', 'a', 'e', 'b', 'g', 'kept'],
+      ...['f', 'e', 'b', 'a', 'g', 'kept'],
     ]);
     desk = addToDesk(desk, entry('g'))!;
-    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'a', 'e', 'b', 'kept', 'g']);
+    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'e', 'b', 'a', 'kept', 'g']);
     // Nor does one that's open beside it.
     expect(leaveOnDesk(desk, entry('h'), [entry('e')])!.entries.map((e) => e.key)).toEqual([
       ...['h', 'f', 'e', 'b', 'kept', 'g'],
@@ -112,6 +113,30 @@ describe('the Desk', () => {
     for (const e of desk.entries) desk = addToDesk(desk, entry(e.key))!;
     expect(leaveOnDesk(desk, entry('h'))).toBeNull();
     expect(deskRoom(desk)).toBe(0);
+  });
+
+  it('lies in the order of the row the pieces were read in', () => {
+    const keys = (d: DeskState | null) => d!.entries.map((e) => e.key).join('');
+    const row = ['x', 'a', 'b', 'c', 'y'].map((k) => entry(k));
+    let desk = addToDesk(addToDesk(EMPTY_DESK, entry('a'))!, entry('c'))!;
+    desk = leaveOnDesk(desk, entry('b'), [], row)!;
+    expect(keys(desk)).toBe('abc');
+    expect(keys(leaveOnDesk(desk, entry('x'), [], row))).toBe('xabc');
+    expect(keys(addToDesk(desk, entry('x'), [], row))).toBe('xabc');
+    expect(keys(addToDesk(desk, entry('y'), [], row))).toBe('abcy');
+    // One that isn't in it: first when left, last when put on.
+    expect(keys(leaveOnDesk(desk, entry('z'), [], row))).toBe('zabc');
+    expect(keys(addToDesk(desk, entry('z'), [], row))).toBe('abcz');
+  });
+
+  it('a piece left before they were counted makes room before one left since', () => {
+    const old = ['a', 'b', 'c', 'd', 'e'].map((k) => ({ ...entry(k), left: true }));
+    let desk = parseDesk(JSON.parse(JSON.stringify({ entries: old, recent: [] })));
+    desk = leaveOnDesk(desk, entry('e'))!;
+    desk = leaveOnDesk(desk, entry('f'))!;
+    desk = leaveOnDesk(desk, entry('g'))!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['g', 'f', 'a', 'b', 'c', 'e']);
+    expect(parseDesk(JSON.parse(JSON.stringify(desk))).entries).toEqual(desk.entries);
   });
 
   it('reads back a stored Desk, dropping what is malformed or repeated', () => {

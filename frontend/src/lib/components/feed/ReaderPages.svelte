@@ -86,6 +86,11 @@
     from = (current && handles.get(current.id)?.entry) ?? from;
     return kept.filter((e) => [...pages, ...deskStore.entries].some((o) => samePiece(o, e)));
   });
+  // The Desk lies in the same order, so opening the reader again finds it as it was.
+  $effect(() => {
+    void row;
+    deskStore.setRow(newDesign.active ? kept : []);
+  });
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
@@ -94,9 +99,19 @@
       : pageLayout(windowWidth, others.length, list !== null, pair);
     return { bare, ...spinesAround(row, pages, bare.spines) };
   });
-  let layout = $derived(withSpinesBefore(around.bare, around.before.length));
+  let layout = $derived(withSpinesBefore(around.bare, around.before.length, around.between.length));
+  // Two pages stand as their pieces do in the row, whichever was opened last.
+  let rightId = $derived.by(() => {
+    if (!pair) return null;
+    const [a, b] = shown.map((page) => row.findIndex((e) => samePiece(e, page.entry)));
+    return (b < a ? open[0] : open[1]).id;
+  });
   let spines = $derived([
     ...around.before.map((piece, n) => ({ piece, left: around.bare.left + n * SPINE })),
+    ...around.between.map((piece, n) => ({
+      piece,
+      left: layout.left + layout.width + 12 + n * SPINE,
+    })),
     ...around.after.map((piece, n) => ({ piece, left: layout.notesEnd + 12 + n * SPINE })),
   ]);
 
@@ -130,35 +145,14 @@
   });
   onDestroy(() => besideStore.close());
 
-  async function setFull(on: boolean) {
-    full = on;
-    try {
-      if (on) await document.documentElement.requestFullscreen?.();
-      // Left again before the browser got there, which is when it can be undone.
-      if (!full && document.fullscreenElement) await document.exitFullscreen();
-    } catch {
-      // Not allowed here: the page still has the window to itself.
-    }
-  }
   // A phone's width, or the old design, has no such thing.
   $effect(() => {
-    if (full && !newDesign.active) void setFull(false);
+    if (full && !newDesign.active) full = false;
   });
   $effect(() => {
     if (!full) return;
     document.body.classList.add('reader-full');
-    // Escape, or the browser's own way out, leaves it without telling the page.
-    const left = () => {
-      if (!document.fullscreenElement) full = false;
-    };
-    document.addEventListener('fullscreenchange', left);
-    return () => {
-      document.removeEventListener('fullscreenchange', left);
-      document.body.classList.remove('reader-full');
-    };
-  });
-  onDestroy(() => {
-    if (full) void setFull(false);
+    return () => document.body.classList.remove('reader-full');
   });
 
   // The page behind the reader keeps still, and leaves the keys alone.
@@ -274,6 +268,11 @@
     else openKeyInReader(key, false);
   }
 
+  function takeOff(key: string) {
+    deskStore.remove(key);
+    if (current) handles.get(current.id)?.focus();
+  }
+
   // A link to one of the two goes to it; one in the older opens in the other's place.
   $effect(() =>
     provideOpenPages({
@@ -321,7 +320,7 @@
     const { id } = level;
     return {
       get place() {
-        const right = pair && open[1]?.id === id;
+        const right = rightId === id;
         const edge = layout.second === null ? 0 : layout.second - 8;
         return {
           left: right ? layout.second! : layout.left,
@@ -348,7 +347,7 @@
       get full() {
         return full;
       },
-      setFull: (on) => void setFull(on),
+      setFull: (on) => (full = on),
       leaves: () => reader.closing,
       first: () => drawn.pages.length === 0,
       headedFor(keys) {
@@ -395,7 +394,7 @@
       />
     {/if}
     {#if spines.length > 0}
-      <ReaderSpines {spines} onopen={go} />
+      <ReaderSpines {spines} onopen={go} onremove={takeOff} />
     {/if}
   </div>
 {/if}
