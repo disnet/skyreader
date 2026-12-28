@@ -102,7 +102,6 @@
     isFinishedOrArchived,
   } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { DESK_LIMIT } from '$lib/utils/desk';
   import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
   import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
   import { toastStore } from '$lib/stores/toast.svelte';
@@ -371,7 +370,16 @@
       .sort((a, b) => (b.activity!.lastActivityAt ?? 0) - (a.activity!.lastActivityAt ?? 0))
       .slice(0, CONTINUE_CAP)
   );
-  let continueSet = $derived(new Set(continueEnriched.map((e) => e.s.rkey)));
+  // What the top of the page shows already: the Desk, in the new desktop design.
+  let shownAbove = $derived(
+    new Set(
+      newDesign.active
+        ? deskStore.entries.flatMap((e) =>
+            e.progressKeys.flatMap((k) => savesStore.find(k)?.rkey ?? [])
+          )
+        : continueEnriched.map((e) => e.s.rkey)
+    )
+  );
   let continueItems = $derived(continueEnriched.map((e) => toVM(e.s, e.activity)));
 
   // Recently saved: the same rule the Saved list's default sort applies —
@@ -392,11 +400,11 @@
   );
 
   // From your Shelf: the top of the Shelf in its own default order (what was
-  // read last), less what Continue reading already shows. Archived saves are
+  // read last), less what's at the top already. Archived saves are
   // included — finishing something in the Queue doesn't take it off the Shelf.
   let shelfItems = $derived.by(() => {
     const entries = shelfStore.items
-      .filter((s) => !continueSet.has(s.rkey))
+      .filter((s) => !shownAbove.has(s.rkey))
       .map((s) => {
         const activity = itemLabelsStore.getReadActivity(keysFor(s));
         return {
@@ -429,7 +437,7 @@
   }
 
   function drawSample(): string[] {
-    const pool = enriched.filter((e) => !continueSet.has(e.s.rkey));
+    const pool = enriched.filter((e) => !shownAbove.has(e.s.rkey));
     const fresh = pool.filter((e) => !e.activity);
     const rest = pool.filter((e) => e.activity);
     return [...shuffled(fresh), ...shuffled(rest)].slice(0, RANDOM_CAP).map((e) => e.s.rkey);
@@ -448,11 +456,11 @@
     if (enriched.length > 0 && !sessionSample?.some((rk) => byRkey.has(rk))) {
       sessionSample = drawSample();
     }
-    // Not what Continue reading already shows: a sample carried over from the
+    // Not what's at the top already: a sample carried over from the
     // last session's snapshot was drawn before some of it was started.
     return (sessionSample ?? [])
       .map((rk) => byRkey.get(rk))
-      .filter((e): e is Enriched => Boolean(e) && !continueSet.has(e!.s.rkey))
+      .filter((e): e is Enriched => Boolean(e) && !shownAbove.has(e!.s.rkey))
       .map((e) => toVM(e.s, null));
   });
 
@@ -789,7 +797,7 @@
   // channels), as opposed to the follows lane, which a new account can have on
   // day one.
   let hasLibraryLane = $derived(
-    continueItems.length > 0 ||
+    (!newDesign.active && continueItems.length > 0) ||
       backAgainEntries.length > 0 ||
       randomItems.length > 0 ||
       recentItems.length > 0 ||
@@ -858,7 +866,7 @@
   // rest of what they have. Skyreader's own suggestions (magazine, follows, random picks, the
   // Shelf) are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
   // wait under "Show more"; their place here is where they land once added.
-  // The new design has Continue reading by its Desk (HomeDesk), and looks back
+  // The new design has its Desk (HomeDesk) for Continue reading, and looks back
   // before the lanes (HomeLookBack).
   let builtInSections = $derived.by((): HomeSectionOption[] => [
     { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
@@ -1077,20 +1085,11 @@
   }
 
   // --- The Desk at the top (the new desktop design) ---
-  // What's on the Desk; with nothing on it, the pieces left half read stand by it.
   // Finished in the reader that just closed: off the Desk itself, or the next
   // cold start shows it until the labels are in.
   $effect(() => {
     if (newDesign.active && cacheHydrated && !readerItem) untrack(() => deskStore.tidy(''));
   });
-  let halfRead = $derived.by((): SnapshotCard[] => {
-    if (!newDesign.active || deskEntries.length > 0) return [];
-    const items = showSnapshot
-      ? (snapshot?.sections.find((s) => s.id === HOME_SECTION.continue)?.lane?.items ?? [])
-      : continueItems;
-    return items.slice(0, DESK_LIMIT);
-  });
-
   /** The paragraph a piece was left at; null when that was a page of an original PDF. */
   function placeIn(keys: string[]): number | null {
     const paragraph = itemLabelsStore.getLatestReadProgress(keys);
@@ -1115,7 +1114,7 @@
     // The pages are drawn once the rest of Home is, and not behind an open
     // reader, where every paragraph read moves the place.
     const settled = cacheHydrated && !showSnapshot && !isLoading && !readerItem;
-    const pieces = deskEntries.map((entry): DeskPiece => {
+    return deskEntries.map((entry): DeskPiece => {
       const save = entry.progressKeys.map((k) => savesStore.find(k)).find(Boolean);
       const progress = deskProgress(entry);
       const vm = save && toVM(save, itemLabelsStore.getReadActivity(entry.progressKeys));
@@ -1128,26 +1127,8 @@
         place: placeIn(entry.progressKeys),
         progress,
         item: settled ? itemByKey(entry.key) : null,
-        onDesk: true,
       };
     });
-    return pieces.concat(
-      halfRead.map((vm) => {
-        const item = settled ? itemByKey(vm.key) : null;
-        const keys = item?.type === 'saved' ? [vm.key, ...keysFor(item.item)] : [vm.key];
-        return {
-          key: vm.key,
-          title: vm.title,
-          source: vm.domain ?? '',
-          image: vm.image,
-          meta: vm.metaLabel,
-          place: placeIn(keys),
-          progress: vm.progress,
-          item,
-          onDesk: false,
-        };
-      })
-    );
   });
 
   // The piece asked for, while the stores that hold it (or the network) are asked.
@@ -1157,10 +1138,10 @@
     if (!key || !cacheHydrated) return;
     untrack(() => void openDeskKey(key));
   });
-  /** The Desk's empty place: put a save there and read it. */
+  /** The Desk's empty place: read a save, which goes to the front as any newly opened one does. */
   function pickForDesk(save: SavedItem) {
-    const entry = deskEntryForSave(save);
-    if (deskStore.add(entry)) openingDeskKey = entry.key;
+    const entry = deskStore.entryForSave(save) ?? deskEntryForSave(save);
+    if (deskStore.holds(entry) || deskStore.place(entry, 0)) openingDeskKey = entry.key;
   }
   async function openDeskKey(key: string) {
     const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
@@ -1220,7 +1201,6 @@
       ? snapshot.sections.filter(
           (section) =>
             !hiddenSections.has(section.id) &&
-            // Kept for the empty Desk alone (halfRead).
             !(newDesign.active && section.id === HOME_SECTION.continue)
         )
       : []
@@ -1313,7 +1293,7 @@
     if (!nextSample?.some((rk) => byRkey.has(rk))) nextSample = drawSample();
     return nextSample
       .map((rk) => byRkey.get(rk))
-      .filter((e): e is Enriched => Boolean(e) && !continueSet.has(e!.s.rkey))
+      .filter((e): e is Enriched => Boolean(e) && !shownAbove.has(e!.s.rkey))
       .map((e) => toVM(e.s, null));
   }
 
@@ -1418,7 +1398,6 @@
     void [
       visibleSectionIds,
       enriched,
-      halfRead,
       passages,
       continueItems,
       recentItems,
@@ -1438,10 +1417,7 @@
             v: 1,
             savedAt: Date.now(),
             ...(newDesign.active ? { newDesign: true } : {}),
-            sections: [
-              ...(halfRead.length > 0 ? [HOME_SECTION.continue] : []),
-              ...visibleSectionIds,
-            ]
+            sections: visibleSectionIds
               // One with nothing to show would stand between two that pair up.
               .filter((id) => !newDesign.active || laneHasItems(id))
               .map(snapshotSectionFor)
@@ -1710,7 +1686,6 @@
     {#if deskPieces.length > 0 || (newDesign.active && savesStore.articles.length > 0)}
       <HomeDesk
         pieces={deskPieces}
-        reading={readerItem !== null}
         onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
         onPick={deskStore.room > 0 ? pickForDesk : undefined}

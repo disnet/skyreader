@@ -9,7 +9,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    account menu, and a rail only in Feeds. _Built._
 2. **Home as the Desk.** The open pieces lie at the top as real pages, at the place they were left.
    A piece whose text can't be had shows its picture. Drawn after the rest of Home. With nothing
-   on the Desk, what's half read stands beside its empty place, named. _Built._
+   on the Desk, there's only its empty place. _Built._
 3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left,
    and what it shows beside its name. _Built._
 4. **Queue, Shelf, Highlights** on the ground: the Queue as cards with a picture or the first
@@ -32,7 +32,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 
 After Tim's first look at it whole: the bar floats and a page scrolls away under it, with its own
 control bar; Home's tiles are the Queue's; one old highlight and what's back again stand under the
-Desk; Continue reading is gone from Home, being the Desk (it's beside it now, while that's clear); New connections and Updates on what
+Desk; Continue reading is gone from Home, being the Desk; New connections and Updates on what
 you're watching read news first, then the piece it's about.
 
 Then the old toolbar went. A page opens with its name on the ground (`PageTitle`), and across from it
@@ -84,5 +84,7 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
   side by side stand in their places too, with the pieces between them between them.
 - The page and each spine have an × that closes the piece: it leaves the Desk, whoever put it there.
   Escape is the page's. The browser's Back and the places in the bar leave it on the Desk.
-- A clear Desk says so on Home. What's half read is beside it as Continue reading, not as the Desk.
+- The Desk is only what the reader opened. Home names it, and has no Continue reading, clear or not.
+- A piece newly opened goes to the front of the Desk; a link's page goes right after the one it's in.
+  The reader puts them in another order by dragging a spine, or a page by its top row.
 - A page is only open if the reader opened it: one on most screens, the last two on a wide one.

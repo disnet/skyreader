@@ -17,7 +17,7 @@
   import { preferences } from '$lib/stores/preferences.svelte';
   import { samePiece, type DeskEntry } from '$lib/utils/desk';
   import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
-  import { keepRow, spinesAround } from '$lib/utils/pieceRow';
+  import { keepRow, moveInRow, slotFor, spinesAround, type Drawn } from '$lib/utils/pieceRow';
   import {
     LIST,
     PAGE_EDGE,
@@ -80,9 +80,11 @@
   // The row they stand in. It outlives what's in it at any one moment.
   let kept: DeskEntry[] = [];
   let from: DeskEntry | undefined;
+  let moves = $state(0);
   let row = $derived.by(() => {
+    void moves;
     const pages = shown.map((page) => page.entry);
-    kept = keepRow(kept, deskStore.entries, pages, from);
+    kept = keepRow(kept, deskStore.entries, pages, top?.linked ? from : undefined);
     from = (current && handles.get(current.id)?.entry) ?? from;
     return kept.filter((e) => [...pages, ...deskStore.entries].some((o) => samePiece(o, e)));
   });
@@ -101,6 +103,7 @@
       : pageLayout(windowWidth, others.length, list !== null, pair);
     return { bare, ...spinesAround(row, pages, bare.spines) };
   });
+  // Where each stands, whatever is being dragged.
   let layout = $derived(withSpinesBefore(around.bare, around.before.length, around.between.length));
   // Two pages stand as their pieces do in the row, whichever was opened last.
   let rightId = $derived.by(() => {
@@ -200,6 +203,9 @@
       ...open.map((l) => `${l.id} ${l.item.key}`),
       ...shown.map((page) => page.entry.key),
       ...spines.map((s) => s.piece.key),
+      around.before.length,
+      around.between.length,
+      rightId,
     ].join('\n')
   );
   $effect.pre(() => {
@@ -230,7 +236,12 @@
     const before = moving;
     moving = null;
     if (before && grounded && room?.isConnected) {
-      moveRow(before, pagesNow(), spinesNow(spines.map((s) => s.piece)));
+      // One being dragged is where the pointer has it.
+      moveRow(
+        before,
+        pagesNow().filter((p) => !isHeld(p.entry)),
+        spinesNow(spines.map((s) => s.piece).filter((e) => !isHeld(e)))
+      );
     }
   }
   $effect(() => {
@@ -239,6 +250,115 @@
       drawn = { standing, pages: grounded ? pagesNow() : [], spines: spines.map((s) => s.piece) };
     });
   });
+
+  // --- Dragging one along -----------------------------------------------------------
+
+  // The piece held, once it has moved enough to be a drag. The others make way as it
+  // passes them, and it settles in the place left when it's let go.
+  const LIFT_PX = 5;
+  let grabbed: { piece: DeskEntry; id: number; startX: number } | null = null;
+  let held = $state.raw<{ piece: DeskEntry; by: number; x: number; was: DeskEntry[] } | null>(null);
+  const isHeld = (e: DeskEntry) => !!held && samePiece(held.piece, e);
+  let said = $state('');
+
+  /** The pieces drawn, where they stand. */
+  function standingNow(): Drawn[] {
+    const pages = shown.flatMap((page) => {
+      const level = open.find((l) => handles.get(l.id) === page);
+      const left = level && level.id === rightId ? layout.second! : layout.left;
+      return level ? [{ entry: page.entry, left, width: layout.width }] : [];
+    });
+    return [
+      ...spines.map((s) => ({ entry: s.piece, left: s.left, width: SPINE - 12 })),
+      ...pages,
+    ].sort((a, b) => a.left - b.left);
+  }
+
+  /** Put a piece at a place among the others drawn. False when it would go out of sight there. */
+  function putAt(piece: DeskEntry, others: Drawn[], slot: number): boolean {
+    const next = moveInRow(
+      kept,
+      piece,
+      others.map((o) => o.entry),
+      slot
+    );
+    const pages = shown.map((page) => page.entry);
+    const seen = next.filter((e) => row.some((o) => samePiece(o, e)));
+    const { before, between, after } = spinesAround(seen, pages, around.bare.spines);
+    if (![...pages, ...before, ...between, ...after].some((e) => samePiece(e, piece))) return false;
+    kept = next;
+    moves += 1;
+    return true;
+  }
+
+  function grab(e: PointerEvent, piece: DeskEntry) {
+    if (e.button !== 0 || !e.isPrimary || held || full || standingNow().length < 2) return;
+    grabbed = { piece, id: e.pointerId, startX: e.clientX };
+  }
+
+  function drag(e: PointerEvent) {
+    if (!grabbed || e.pointerId !== grabbed.id) return;
+    // Let go somewhere it wasn't heard.
+    if (!(e.buttons & 1)) return drop();
+    const { piece, startX } = grabbed;
+    if (!held) {
+      if (Math.abs(e.clientX - startX) < LIFT_PX) return;
+      const at = standingNow().find((o) => samePiece(o.entry, piece));
+      if (!at) return drop();
+      stopRow();
+      held = { piece, by: startX - at.left, x: at.left, was: kept };
+      // Over a video in the page too.
+      room?.setPointerCapture(e.pointerId);
+    }
+    e.preventDefault();
+    held = { ...held, x: e.clientX - held.by };
+    const all = standingNow();
+    const at = all.findIndex((o) => isHeld(o.entry));
+    if (at < 0) return drop();
+    const others = all.toSpliced(at, 1);
+    const slot = slotFor({ ...all[at], left: held.x }, others, at);
+    if (slot !== at) putAt(piece, others, slot);
+  }
+
+  /** Let go: it settles where it stands now, or goes back to where it was. */
+  function drop(back = false) {
+    grabbed = null;
+    if (!held) return;
+    // The release may land as a click, which would open it.
+    const swallow = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }));
+    settleFrom(() => {
+      if (back) kept = held!.was;
+      moves += 1;
+      held = null;
+    });
+    if (!back) deskStore.arrange(kept);
+  }
+
+  /** Make a change to where things stand, and have them go there from where they are. */
+  function settleFrom(change: () => void) {
+    if (!moving) moving = rowBefore(pagesNow(), spinesNow(spines.map((s) => s.piece)), () => false);
+    const started = moving;
+    change();
+    if (started) void tick().then(() => moving === started && settle());
+  }
+
+  function step(piece: DeskEntry, by: 1 | -1) {
+    const all = standingNow();
+    const at = all.findIndex((o) => samePiece(o.entry, piece));
+    const others = all.toSpliced(at, 1);
+    if (at < 0 || at + by < 0 || at + by > others.length || !putAt(piece, others, at + by)) return;
+    deskStore.arrange(kept);
+    said = `“${piece.title}” is ${at + by + 1} of ${all.length}`;
+    // Moving it in the page takes the focus off it.
+    void tick().then(() =>
+      room?.querySelector<HTMLElement>(`[data-spine="${CSS.escape(piece.key)}"] .open`)?.focus()
+    );
+  }
 
   // --- Going from piece to piece --------------------------------------------------
 
@@ -323,14 +443,18 @@
     return {
       get place() {
         const right = rightId === id;
-        const edge = layout.second === null ? 0 : layout.second - 8;
+        const entry = handles.get(id)?.entry;
+        const stands = right ? layout.second! : layout.left;
+        // Dragged along, its text goes with it over the other one.
+        const dragged = held && entry && isHeld(entry) ? held.x - stands : null;
+        const edge = layout.second === null || dragged !== null ? 0 : layout.second - 8;
         return {
-          left: right ? layout.second! : layout.left,
+          left: stands + (dragged ?? 0),
           width: layout.width,
           pad: layout.pad,
-          notesEnd: pair ? null : layout.notesEnd,
+          notesEnd: pair ? null : layout.notesEnd + (dragged ?? 0),
           from: right ? edge : 0,
-          to: pair && !right ? windowWidth - edge : 0,
+          to: pair && !right && dragged === null ? windowWidth - edge : 0,
           top: groundTop,
         };
       },
@@ -363,6 +487,14 @@
         if (other) goTo(other);
         return !!other;
       },
+      get movable() {
+        return pair || spines.length > 0;
+      },
+      grab(e) {
+        const entry = handles.get(id)?.entry;
+        // A finger on it scrolls the page.
+        if (entry && e.pointerType !== 'touch') grab(e, entry);
+      },
       register(handle) {
         handles.set(id, handle);
         return () => handles.delete(id);
@@ -371,7 +503,19 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} />
+<svelte:window
+  bind:innerWidth={windowWidth}
+  onpointermove={drag}
+  onpointerup={() => drop()}
+  onpointercancel={() => drop(true)}
+  onkeydowncapture={(e) => {
+    if (!held) return;
+    // It has the keys until it's let go.
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (e.key === 'Escape') drop(true);
+  }}
+/>
 
 {#if grounded}
   <div class="ground" class:full style={groundVars}></div>
@@ -396,8 +540,16 @@
       />
     {/if}
     {#if spines.length > 0}
-      <ReaderSpines {spines} onopen={go} onremove={takeOff} />
+      <ReaderSpines
+        spines={spines.map((s) => (held && isHeld(s.piece) ? { ...s, left: held.x } : s))}
+        held={held?.piece}
+        onopen={go}
+        onremove={takeOff}
+        ongrab={grab}
+        onstep={step}
+      />
     {/if}
+    <p class="said" aria-live="polite">{said}</p>
   </div>
 {/if}
 
@@ -421,6 +573,15 @@
     from {
       opacity: 0;
     }
+  }
+
+  .said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   /* And these over the page the reader is in, which is over the other one. */

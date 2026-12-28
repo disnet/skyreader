@@ -34,9 +34,24 @@ async function seedPiece(user: TestUser, title: string, at?: number) {
   return key;
 }
 
+/** Put pieces on the Desk, as an earlier visit would have. */
+async function layDesk(page: Page, user: TestUser, pieces: { key: string; title: string }[]) {
+  const entries = pieces.map(({ key, title }) => {
+    const url = `https://${title.toLowerCase().replace(/\W+/g, '-')}.example/essay`;
+    return { key, title, source: 'x.example', progressKeys: [key, url] };
+  });
+  await page.addInitScript(
+    ([key, stored]) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, stored);
+    },
+    [`skyreader-desk:${user.did}`, JSON.stringify({ entries, recent: [] })]
+  );
+}
+
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
 const sheets = (page: Page) => desk(page).getByRole('button', { name: /^Read “/ });
-const clear = (page: Page) => desk(page).getByRole('heading', { name: 'Your Desk is clear' });
+const emptyPlace = (page: Page) =>
+  desk(page).getByRole('button', { name: 'Pick something to read' });
 const continueLane = (page: Page) => page.getByRole('region', { name: 'Continue reading' });
 const recentLane = (page: Page) => page.getByRole('region', { name: 'Recently saved' });
 const reader = (page: Page) => page.locator('.reader-overlay');
@@ -44,75 +59,89 @@ const reader = (page: Page) => page.locator('.reader-overlay');
 test.describe('Home as the Desk', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('half-read pieces lie at the top, at their place, until something is on the Desk', async ({
+  test('the Desk is what was opened, the newest first, and nothing else', async ({
     authedPage: page,
     testUser,
   }) => {
     await seedPiece(testUser, 'Half Read One', 12);
     await seedPiece(testUser, 'Half Read Two', 20);
-    await seedPiece(testUser, 'Never Opened');
     await page.goto('/home');
 
+    // Nothing on it: what's half read elsewhere isn't there, nor in a lane of its own.
+    await expect(desk(page).getByRole('heading', { name: 'The Desk' })).toBeVisible();
+    await expect(emptyPlace(page)).toBeVisible();
+    await expect(recentLane(page).getByRole('button', { name: /Half Read One/ })).toBeVisible();
+    await expect(sheets(page)).toHaveCount(0);
+    await expect(page.getByText('Continue reading')).toHaveCount(0);
+
+    // Opened and gone back from, it's there, at its place.
+    const openFromLane = async (title: string) => {
+      await recentLane(page)
+        .getByRole('button', { name: new RegExp(title) })
+        .click();
+      await expect(reader(page).locator('.reader-title')).toHaveText(title);
+      await page.goBack();
+      await expect(reader(page)).toHaveCount(0);
+    };
+    await openFromLane('Half Read One');
     const sheet = desk(page).getByRole('button', { name: 'Read “Half Read One”' });
     await expect(sheet).toContainText('Paragraph 12 of', { timeout: 15_000 });
     await expect(sheet).not.toContainText('Paragraph 11 of');
-    await expect(sheets(page)).toHaveCount(2);
-    // Not twice on one page.
-    await expect(continueLane(page)).toHaveCount(0);
 
-    // It opens where the page showed it.
+    // The next goes in front of it; one there already stays where it is.
+    await openFromLane('Half Read Two');
+    const names = [/Half Read Two/, /Half Read One/];
+    for (const [i, name] of names.entries()) {
+      await expect(sheets(page).nth(i)).toHaveAccessibleName(name);
+    }
     await sheet.click();
-    await expect(reader(page).locator('.reader-title')).toHaveText('Half Read One');
     await expect(
       reader(page).locator('.reader-body p', { hasText: 'Paragraph 12 of' })
     ).toBeInViewport();
-
-    // Going back with it open leaves it on the Desk, alone. The other is with the rest of what's saved.
     await page.goBack();
     await expect(reader(page)).toHaveCount(0);
-    await expect(sheets(page)).toHaveCount(1);
-    await expect(clear(page)).toHaveCount(0);
-    await expect(continueLane(page)).toHaveCount(0);
-    await expect(recentLane(page).getByRole('button', { name: /Half Read Two/ })).toBeVisible();
+    await expect(sheets(page).first()).toHaveAccessibleName(/Half Read Two/);
 
-    // Still there on the next start, and it can be taken off.
+    // Still there on the next start, and closed or taken off, they're gone from it.
     await page.reload();
     await expect(sheet).toContainText('Paragraph 12 of', { timeout: 15_000 });
-    await desk(page).getByRole('button', { name: 'Take “Half Read One” off the Desk' }).click();
-    await expect(sheets(page)).toHaveCount(2);
-    // What's half read is back, but not as the Desk.
-    await expect(clear(page)).toBeVisible();
-    await expect(desk(page).getByRole('heading', { name: 'Continue reading' })).toBeVisible();
-
-    // A piece closed is off the Desk too.
+    await desk(page).getByRole('button', { name: 'Take “Half Read Two” off the Desk' }).click();
+    await expect(sheets(page)).toHaveCount(1);
     await sheet.click();
     await reader(page).getByRole('button', { name: 'Close', exact: true }).click();
     await expect(reader(page)).toHaveCount(0);
-    await expect(clear(page)).toBeInViewport();
+    await expect(sheets(page)).toHaveCount(0);
+    await expect(emptyPlace(page)).toBeInViewport();
   });
 
   test('a finished or archived piece no longer lies there', async ({
     authedPage: page,
     testUser,
   }) => {
-    await seedPiece(testUser, 'Read To The End', 12);
+    const title = 'Read To The End';
+    const key = await seedPiece(testUser, title, 12);
+    await layDesk(page, testUser, [{ key, title }]);
     await page.goto('/home');
-    await desk(page).getByRole('button', { name: 'Read “Read To The End”' }).click();
-    await fromMore(page, /^Desk/);
-    await page.getByRole('button', { name: 'Put this on the Desk' }).click();
-    await page.keyboard.press('Escape');
+    const sheet = desk(page).getByRole('button', { name: 'Read “Read To The End”' });
+    // Its text is there, so its save is.
+    await expect(sheet).toContainText('Paragraph 12 of');
+    await sheet.click();
+    await expect(reader(page)).toBeVisible();
     await page.keyboard.press('e');
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page)).toHaveCount(0);
   });
 
   test('a deleted piece leaves the Desk with its save', async ({ authedPage: page, testUser }) => {
-    await seedPiece(testUser, 'Not Wanted', 12);
+    const title = 'Not Wanted';
+    const key = await seedPiece(testUser, title, 12);
+    await layDesk(page, testUser, [{ key, title }]);
     await page.goto('/home');
-    await desk(page).getByRole('button', { name: 'Read “Not Wanted”' }).click();
-    await fromMore(page, /^Desk/);
-    await page.getByRole('button', { name: 'Put this on the Desk' }).click();
-    await page.keyboard.press('Escape');
+    const sheet = desk(page).getByRole('button', { name: 'Read “Not Wanted”' });
+    // Its text is there, so its save is.
+    await expect(sheet).toContainText('Paragraph 12 of');
+    await sheet.click();
+    await expect(reader(page)).toBeVisible();
     await fromMore(page, 'More', 'Delete');
     await page.getByRole('menuitem', { name: 'Confirm delete?' }).click();
     await expect(reader(page)).toHaveCount(0);
@@ -146,7 +175,12 @@ test.describe('Home as the Desk', () => {
   });
 
   test('a full Desk can be moved along with a mouse', async ({ authedPage: page, testUser }) => {
-    for (let n = 1; n <= 6; n++) await seedPiece(testUser, `Piece ${n}`, 5 + n);
+    const pieces = [];
+    for (let n = 1; n <= 6; n++) {
+      const title = `Piece ${n}`;
+      pieces.push({ key: await seedPiece(testUser, title), title });
+    }
+    await layDesk(page, testUser, pieces);
     await page.goto('/home');
     await expect(sheets(page)).toHaveCount(6);
     await desk(page).hover();
@@ -158,18 +192,16 @@ test.describe('Home as the Desk', () => {
     authedPage: page,
     testUser,
   }) => {
-    const entries = [];
+    const pieces = [];
     for (let n = 1; n <= 6; n++) {
-      const key = await seedPiece(testUser, `Piece ${n}`);
-      entries.push({ key, title: `Piece ${n}`, source: 'x.example', progressKeys: [key] });
+      const title = `Piece ${n}`;
+      pieces.push({ key: await seedPiece(testUser, title), title });
     }
-    await page.addInitScript(
-      ([key, stored]) => localStorage.setItem(key, stored),
-      [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries, recent: [] })]
-    );
+    await layDesk(page, testUser, pieces);
     await page.goto('/home');
     await expect(sheets(page)).toHaveCount(6);
     await expect(sheets(page).last()).not.toBeInViewport();
+    await expect(sheets(page).nth(1)).toContainText('Paragraph 0 of');
     await sheets(page).nth(1).click();
     await page
       .getByRole('navigation', { name: 'Your Desk' })
@@ -180,23 +212,6 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page).last()).toHaveAccessibleName(/Piece 6/);
     await expect(sheets(page).last()).toBeInViewport({ ratio: 0.95 });
-  });
-
-  test('a piece closed with the row scrolled along lands beside a clear Desk', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    for (let n = 1; n <= 6; n++) await seedPiece(testUser, `Piece ${n}`, 5 + n);
-    await page.goto('/home');
-    await expect(sheets(page)).toHaveCount(6);
-    const last = sheets(page).last();
-    await last.scrollIntoViewIfNeeded();
-    await last.click();
-    await expect(reader(page)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(reader(page)).toHaveCount(0);
-    await expect(clear(page)).toBeInViewport();
-    await expect(desk(page).getByRole('list', { name: 'Continue reading' })).toBeInViewport();
   });
 
   test('the page scrolls away under the bar, which stays in reach', async ({

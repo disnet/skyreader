@@ -60,9 +60,9 @@ async function apart(page: Page) {
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const [a, b] = [...document.querySelectorAll('.reader-sheet')].map((el) =>
-          el.getBoundingClientRect()
-        );
+        const [a, b] = [...document.querySelectorAll('.reader-sheet')]
+          .map((el) => el.getBoundingClientRect())
+          .sort((x, y) => x.left - y.left);
         return !!b && a.left >= 0 && a.right < b.left && b.right <= innerWidth && a.width >= 520;
       })
     )
@@ -414,6 +414,21 @@ test.describe('On a wide window', () => {
     const list = page.getByRole('region', { name: /beside your page$/ });
     await list.getByRole('button', { name: /^Second Piece/ }).click();
     await expect(titles(page)).toHaveText(['First Piece', 'Second Piece']);
+    await apart(page);
+    // The one just opened is in front.
+    const left = async (name: string) => (await reader(page, name).boundingBox())!.x;
+    expect(await left('Second Piece')).toBeLessThan(await left('First Piece'));
+
+    // Dragged by its top row, it changes places with the other.
+    const sheets = page.locator('.reader-sheet');
+    const box = (await sheets.last().boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width + 100, box.y + 24, { steps: 10 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await left('Second Piece')) > (await left('First Piece')))
+      .toBe(true);
     await apart(page);
     await list.getByRole('button', { name: /^Third Piece/ }).click();
     await expect(titles(page)).toHaveText(['Second Piece', 'Third Piece']);

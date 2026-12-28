@@ -3246,7 +3246,12 @@
 {/if}
 
 {#if grounded}
-  <div class="reader-sheet page-on-ground" style={groundVars} bind:this={sheetEl}></div>
+  <div
+    class="reader-sheet page-on-ground"
+    class:current={at.current}
+    style={groundVars}
+    bind:this={sheetEl}
+  ></div>
 {/if}
 
 <div
@@ -3297,6 +3302,13 @@
   <header
     class="reader-header desktop-only"
     class:hidden={headerHidden}
+    class:movable={grounded && at.movable}
+    onpointerdown={(e) => {
+      const on = e.target as HTMLElement;
+      if (grounded && on.closest('.reader-header-bar') && !on.closest('button, a, input, [role]')) {
+        at.grab(e);
+      }
+    }}
     bind:this={headerRef}
     bind:offsetHeight={headerHeight}
   >
@@ -4127,6 +4139,7 @@
   }
 
   /* What's opened from one of two pages may lie over the other. */
+  .reader-sheet.current,
   .reader-overlay.grounded.current {
     z-index: 63;
   }
@@ -4156,6 +4169,11 @@
 
   .grounded .reader-header-bar {
     padding: 0.5rem 0.75rem;
+  }
+
+  .reader-header.movable .reader-header-bar {
+    cursor: grab;
+    user-select: none;
   }
 
   .grounded :is(.reader-actions-left, .reader-actions-right) {

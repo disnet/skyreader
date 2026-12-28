@@ -122,9 +122,13 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
       animate(scroller, [{ translate: `${by}px` }, { translate: '0' }]);
       continue;
     }
-    // Out of its spine, or from the edge of the page it was opened over.
+    // Out of its spine, or from the edge of the page it was opened over, on the side it's on.
     const spine = was(before.spines, entry);
-    const from = spine?.rect ?? { left: before.pages.at(-1)!.rect.right + GAP, width: SPINE };
+    const over = before.pages.at(-1)!;
+    const now = was(spines, over.entry)?.el ?? was(pages, over.entry)?.sheet;
+    const first = !!now && now.getBoundingClientRect().left > to.left;
+    const edge = first ? over.rect.left - GAP - SPINE : over.rect.right + GAP;
+    const from = spine?.rect ?? { left: edge, width: SPINE };
     const cover = spine ? { backgroundColor: spine.color } : {};
     animate(sheet, [{ ...across(from), ...cover }, {}]);
     animate(scroller, [{ translate: `${from.left - to.left}px` }, { translate: '0' }]);

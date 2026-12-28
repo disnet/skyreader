@@ -103,6 +103,8 @@ test.describe('Reading on the ground', () => {
     await expect(spines(page).locator('[data-spine]')).toHaveCount(2);
     await leave(page);
     await expect(sheets(page)).toHaveCount(3);
+    // The newest is in front.
+    await expect(sheets(page).first()).toHaveAccessibleName(/Third Piece/);
   });
 
   test('a piece taken off the Desk, or archived, while it is open stays off', async ({
@@ -124,8 +126,7 @@ test.describe('Reading on the ground', () => {
     await expect(reader(page)).toHaveCount(0);
     await places(page).getByRole('link', { name: 'Home' }).click();
     await expect(page).toHaveURL(/\/home/);
-    // Nothing on the Desk, so what's half read lies there: only one is.
-    await expect(sheets(page)).toHaveCount(1);
+    await expect(sheets(page)).toHaveCount(0);
     expect(
       await page.evaluate(() =>
         Object.entries(localStorage)
@@ -303,6 +304,80 @@ test.describe('Reading on the ground', () => {
     await leave(page);
     await open(page, 'Second Piece');
     await expect.poll(row).toEqual(['Third Piece', 'page', 'First Piece']);
+  });
+
+  test('pieces are dragged into the order wanted, which the Desk keeps', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const titles = ['First Piece', 'Second Piece', 'Third Piece'];
+    for (const title of titles) await seedPiece(testUser, title);
+    await openQueue(page);
+    for (const title of titles) {
+      await open(page, title);
+      if (title !== 'Third Piece') await leave(page);
+    }
+    const row = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.reader-sheet, [data-spine]')]
+          .map((el) => ({
+            x: el.getBoundingClientRect().x,
+            name: el.querySelector('.title')?.textContent?.replace(' Piece', '') ?? 'page',
+          }))
+          .sort((a, b) => a.x - b.x)
+          .map((p) => p.name)
+          .join(' ')
+      );
+    const middle = async (of: ReturnType<typeof reader>) => {
+      const box = (await of.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const spineOf = (title: string) => spines(page).locator('[data-spine]', { hasText: title });
+    const drag = async (from: { x: number; y: number }, by: number) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + by, from.y, { steps: 12 });
+    };
+    await expect.poll(row).toBe('page Second First');
+
+    // Past the page, then let go: it stays there, and nothing was opened.
+    await drag(await middle(spineOf('First')), -800);
+    await page.mouse.up();
+    await expect.poll(row).toBe('First page Second');
+    await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
+
+    // Escape puts it back, and leaves the page open.
+    await drag(await middle(spineOf('Second')), -1080);
+    await expect.poll(row).not.toBe('First page Second');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect.poll(row).toBe('First page Second');
+    await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
+
+    // The page goes by its own top row, and a spine by the keys.
+    const sheet = (await page.locator('.reader-sheet').boundingBox())!;
+    await drag({ x: sheet.x + sheet.width / 2, y: sheet.y + 24 }, 420);
+    await page.mouse.up();
+    await expect.poll(row).toBe('First Second page');
+    const second = spines(page).getByRole('button', { name: /^Second Piece/ });
+    await second.focus();
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect.poll(row).toBe('Second First page');
+    await expect(second).toBeFocused();
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(row).toBe('First page Second');
+
+    // A press that doesn't move still opens it, and Home has the same order.
+    await second.click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Second Piece');
+    await expect.poll(row).toBe('First Third page');
+    await places(page).getByRole('link', { name: 'Home' }).click();
+    for (const [i, title] of ['First', 'Third', 'Second'].entries()) {
+      await expect(sheets(page).nth(i)).toHaveAccessibleName(new RegExp(title));
+    }
+    await page.reload();
+    await expect(sheets(page).first()).toHaveAccessibleName(/First/);
   });
 
   test('a piece is closed from its spine, or from its own page', async ({

@@ -42,6 +42,10 @@ export interface OpenPage {
   go: (key: string) => void;
   /** Go to the other of two pages. False when there's only this one. */
   goAcross: () => boolean;
+  /** There's something beside it to be dragged past. */
+  readonly movable: boolean;
+  /** Pressed on the page's own row: it can be dragged to another place among the open pieces. */
+  grab: (e: PointerEvent) => void;
   /** Says it's there; returns how to say it's gone. */
   register: (page: PageHandle) => () => void;
 }
@@ -80,5 +84,7 @@ const ALONE: OpenPage = {
   headedFor: () => null,
   go: () => {},
   goAcross: () => false,
+  movable: false,
+  grab: () => {},
   register: () => () => {},
 };

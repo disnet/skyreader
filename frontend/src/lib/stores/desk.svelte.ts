@@ -8,6 +8,7 @@ import {
   DESK_FULL_LINE,
   EMPTY_DESK,
   addToDesk,
+  arrangeDesk,
   deskRoom,
   deskStorageKey,
   leaveOnDesk,
@@ -183,6 +184,11 @@ function createDeskStore() {
       return () => {
         if (row === entries) row = [];
       };
+    },
+    /** The reader moved a piece along: the Desk lies in the row's order. */
+    arrange(entries: readonly DeskEntry[]) {
+      row = entries;
+      commit(arrangeDesk(desk, entries));
     },
     /** The reader left a page (the new desktop design): it lies here until it's finished. */
     leave(entry: DeskEntry) {
