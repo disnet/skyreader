@@ -142,7 +142,16 @@ While reading, the bar's Feeds, Queue, Shelf and Highlights open beside the page
 it (`besideStore`, `components/beside/BesideList.svelte`), where `listFits` says there's room. The
 list reads the stores itself, not the page underneath, except over Feeds' List: `FeedListView` sets
 `listUnder`, and `feedViewStore`'s rows come along. Choosing a row is a Desk switch
-(`switchKeyInReader`), so there's still one reader and Back still closes it.
+(`switchKeyInReader`), so Back still closes the reader.
+
+Two pages can be open side by side: a link's beside its source where `pairFits`, and the last two
+opened where `keepsTwo`. Every host wraps its `SavedReader` in `feed/ReaderPages.svelte`, which draws
+the top level of `useReaderStack` or the top two, and holds what there's one of (the ground, the list,
+the spines, the body lock, the current page). A reader learns its place and whether the keys are its
+own through `useOpenPage()` (`feed/openPage.ts`); a new document-level key handler in it has to ask
+`at.takes(e)`. In the new design each level has a reader of its own (`ReaderLevel.id`), so host
+callbacks take the item and close with `reader.closeItem(item)`, never "the open one". Side by side,
+notes use the `gloss` layout.
 
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
