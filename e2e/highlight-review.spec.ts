@@ -167,42 +167,6 @@ test.describe('highlight review', () => {
     });
   });
 
-  test('the Home card names who the deck draws from', async ({ authedPage, testUser }) => {
-    await seedHighlights(testUser, 3);
-    await seedSavedArticle(testUser, {
-      url: 'https://elsewhere.test/review/other',
-      title: 'Another Article',
-      // No byline: this one falls back to where it came from rather than
-      // dropping out of the sentence.
-      itemGuid: 'review-other-guid',
-      source: 'feed',
-      domain: 'elsewhere.test',
-      contentType: 'article',
-    });
-    await seedItemLabel(testUser, {
-      itemKey: 'review-other-guid',
-      itemType: 'article',
-      label: 'highlights',
-      props: JSON.stringify({
-        highlights: [
-          {
-            id: 'hl-other',
-            selector: { type: 'TextQuoteSelector', exact: 'A passage from the other article' },
-            createdAt: OLD,
-          },
-        ],
-      }).replaceAll("'", "''"),
-    });
-
-    await authedPage.goto('/home');
-    // Both sources are named; which comes first is the deck's date-seeded order.
-    await expect(
-      authedPage.getByText(
-        /^Highlights from (Ada Lovelace and elsewhere\.test|elsewhere\.test and Ada Lovelace)\.$/
-      )
-    ).toBeVisible({ timeout: 15_000 });
-  });
-
   test('finishing a deck offers another hand of what is still due', async ({
     authedPage,
     testUser,
@@ -303,6 +267,42 @@ test.describe('highlight review', () => {
 
   test.describe('in the old design', () => {
     test.use({ oldDesign: true });
+
+    test('the Home card names who the deck draws from', async ({ authedPage, testUser }) => {
+      await seedHighlights(testUser, 3);
+      await seedSavedArticle(testUser, {
+        url: 'https://elsewhere.test/review/other',
+        title: 'Another Article',
+        // No byline: this one falls back to where it came from rather than
+        // dropping out of the sentence.
+        itemGuid: 'review-other-guid',
+        source: 'feed',
+        domain: 'elsewhere.test',
+        contentType: 'article',
+      });
+      await seedItemLabel(testUser, {
+        itemKey: 'review-other-guid',
+        itemType: 'article',
+        label: 'highlights',
+        props: JSON.stringify({
+          highlights: [
+            {
+              id: 'hl-other',
+              selector: { type: 'TextQuoteSelector', exact: 'A passage from the other article' },
+              createdAt: OLD,
+            },
+          ],
+        }).replaceAll("'", "''"),
+      });
+
+      await authedPage.goto('/home');
+      // Both sources are named; which comes first is the deck's date-seeded order.
+      await expect(
+        authedPage.getByText(
+          /^Highlights from (Ada Lovelace and elsewhere\.test|elsewhere\.test and Ada Lovelace)\.$/
+        )
+      ).toBeVisible({ timeout: 15_000 });
+    });
 
     test('the nav carries a quiet count that clears when the deck is done', async ({
       authedPage,

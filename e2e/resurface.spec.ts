@@ -43,7 +43,9 @@ test.describe('Come back to this', () => {
     await expect(lane.getByText('Not Yet Due')).toHaveCount(0);
 
     await lane.getByRole('button', { name: 'Worth A Reread' }).click();
-    await expect(authedPage.getByText('Some pieces read differently')).toBeVisible();
+    await expect(
+      authedPage.locator('.reader-body').getByText('Some pieces read differently')
+    ).toBeVisible();
     await authedPage.goBack();
     await expect(authedPage.getByRole('region', { name: 'Back again' })).toHaveCount(0);
   });

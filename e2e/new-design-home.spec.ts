@@ -34,6 +34,7 @@ async function seedPiece(user: TestUser, title: string, at?: number) {
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
 const sheets = (page: Page) => desk(page).getByRole('button', { name: /^Read “/ });
 const continueLane = (page: Page) => page.getByRole('region', { name: 'Continue reading' });
+const recentLane = (page: Page) => page.getByRole('region', { name: 'Recently saved' });
 const reader = (page: Page) => page.locator('.reader-overlay');
 
 test.describe('Home as the Desk', () => {
@@ -62,15 +63,15 @@ test.describe('Home as the Desk', () => {
       reader(page).locator('.reader-body p', { hasText: 'Paragraph 12 of' })
     ).toBeInViewport();
 
-    // Put on the Desk, it lies there alone, and the other is back in its lane.
+    // Put on the Desk, it lies there alone. The other is with the rest of what's saved.
     await reader(page).getByRole('button', { name: /^Desk/ }).click();
     await page.getByRole('button', { name: 'Put this on the Desk' }).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page)).toHaveCount(1);
-    await expect(continueLane(page).getByText('Half Read Two')).toBeVisible();
-    await expect(continueLane(page).getByText('Half Read One')).toHaveCount(0);
+    await expect(continueLane(page)).toHaveCount(0);
+    await expect(recentLane(page).getByRole('button', { name: /Half Read Two/ })).toBeVisible();
 
     // Still there on the next start, and it can be taken off.
     await page.reload();
@@ -126,7 +127,9 @@ test.describe('Home as the Desk', () => {
     await expect(page.getByText('Article unavailable')).toBeVisible();
     await gone.click();
     await expect(page).toHaveURL(/\/home$/);
-    await continueLane(page).getByText('Half Read One').click();
+    await recentLane(page)
+      .getByRole('button', { name: /Half Read One/ })
+      .click();
     await expect(reader(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
@@ -139,6 +142,85 @@ test.describe('Home as the Desk', () => {
     await desk(page).hover();
     await desk(page).getByRole('button', { name: 'Scroll Your Desk right' }).click();
     await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
+  });
+
+  test('the page scrolls away under the bar, which stays in reach', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (let n = 1; n <= 8; n++) await seedPiece(testUser, `Piece ${n}`);
+    await page.setViewportSize({ width: 1440, height: 560 });
+    for (const path of ['/home', '/saved', '/settings/reading']) {
+      await page.goto(path);
+      const places = page.getByRole('navigation', { name: 'Places' });
+      await expect(places).toBeVisible();
+      const heading = page.locator('#app-scroll h1, #app-scroll .dropdown-trigger').first();
+      const pane = page.locator('#app-scroll');
+      expect((await pane.boundingBox())!.y).toBe(0);
+      await expect
+        .poll(() => pane.evaluate((el) => (el.scrollTop = 200) && el.scrollTop))
+        .toBeGreaterThan(80);
+      await expect(places).toBeInViewport({ ratio: 1 });
+      if (path === '/home') await expect(heading).not.toBeInViewport();
+      // What shows beside the bar can be pressed: the bar takes only its own.
+      const hit = await page.evaluate(
+        () => !!document.elementFromPoint(300, 30)?.closest('#app-scroll')
+      );
+      expect(hit).toBe(true);
+    }
+  });
+
+  test('one old highlight at a time, with its note, beside what is back again', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Marked Up');
+    await seedPiece(testUser, 'Wanted Back');
+    const day = 24 * 60 * 60 * 1000;
+    const highlight = (id: string, exact: string, ago: number) => ({
+      id,
+      createdAt: Date.now() - ago * day,
+      selector: { type: 'TextQuoteSelector', exact },
+      // One seen before the other, so which comes first is known.
+      lastReviewedAt: Date.now() - ago * day,
+    });
+    await seedItemLabel(testUser, {
+      itemKey: 'https://marked-up.example/essay',
+      itemType: 'saved',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [highlight('one', 'The older passage', 40), highlight('two', 'The newer', 20)],
+      }),
+    });
+    await seedItemLabel(testUser, {
+      itemKey: 'https://wanted-back.example/essay',
+      itemType: 'saved',
+      label: 'resurface',
+      props: JSON.stringify({ at: Date.now() - day, setAt: Date.now() - 60 * day }),
+    });
+    await page.goto('/home');
+    const from = page.getByRole('region', { name: 'From your highlights' });
+    const back = page.getByRole('region', { name: 'Back again' });
+    await expect(from.getByText('The older passage')).toBeVisible({ timeout: 15_000 });
+    expect((await back.boundingBox())!.y).toBe((await from.boundingBox())!.y);
+
+    await from.getByRole('button', { name: 'Write a note' }).click();
+    await page.getByRole('textbox', { name: /note/i }).fill('Still true.');
+    await page.getByRole('button', { name: 'Save note' }).click();
+    await expect(from.getByText('Still true.')).toBeVisible();
+
+    await from.getByRole('button', { name: 'Another' }).click();
+    await expect(from.getByText('The newer')).toBeVisible();
+    await from.getByRole('button', { name: 'Another' }).click();
+    await expect(from.getByText('The older passage')).toBeVisible();
+    await from.getByRole('button', { name: /The older passage/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Marked Up');
+    await page.keyboard.press('Escape');
+
+    await back.getByRole('button', { name: /Wanted Back/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Wanted Back');
+    await page.keyboard.press('Escape');
+    await expect(back).toHaveCount(0);
   });
 
   test.describe('in the old design', () => {

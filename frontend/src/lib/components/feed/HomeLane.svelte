@@ -101,6 +101,7 @@
             progress={vm.progress}
             read={vm.read ?? false}
             opening={vm.opening}
+            rkey={vm.displayItem?.type === 'saved' ? vm.displayItem.item.rkey : undefined}
             onOpen={() => onOpen(vm)}
             onHover={() => onHover?.(vm)}
           />
@@ -146,6 +147,50 @@
     --lane-pad-t: 1rem;
     --lane-pad-b: 1.05rem;
     --lane-gap: 0.95rem;
+  }
+
+  /* On the new design's ground: tiles like the Queue's, under a plain heading. */
+  :global(html.new-design .lies-on-ground) .lane {
+    margin-bottom: 2.25rem;
+    --lane-card-w: 14rem;
+    --lane-card-h: 17rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .lane[data-density='compact'] {
+    --lane-card-w: 11rem;
+    --lane-card-h: 13rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .lane[data-density='comfortable'] {
+    --lane-card-w: 16rem;
+    --lane-card-h: 20rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .lane-title {
+    font-size: var(--text-xl);
+  }
+
+  :global(html.new-design .lies-on-ground) .lane-icon {
+    display: none;
+  }
+
+  :global(html.new-design .lies-on-ground) .skeleton-card {
+    flex-direction: column;
+    height: var(--lane-card-h);
+    aspect-ratio: auto;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
+  :global(html.new-design .lies-on-ground) .skeleton-thumb {
+    display: none;
+  }
+
+  :global(html.new-design .lies-on-ground) .skeleton-lines {
+    justify-content: flex-end;
   }
 
   .lane-header {

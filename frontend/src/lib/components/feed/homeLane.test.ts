@@ -6,7 +6,7 @@ describe('laneOpening', () => {
     expect(laneOpening('<p>I wish to\n speak &amp; listen</p>', 'Walking')).toBe(
       'I wish to speak & listen'
     );
-    expect(laneOpening('word '.repeat(200), 'Walking')).toHaveLength(160);
+    expect(laneOpening('word '.repeat(200), 'Walking')).toHaveLength(220);
   });
 
   it('drops encoded markup, and keeps a bare less-than', () => {

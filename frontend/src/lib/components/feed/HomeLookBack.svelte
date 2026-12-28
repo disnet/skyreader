@@ -1,0 +1,374 @@
+<script lang="ts" module>
+  import type { HighlightEntry } from '$lib/utils/highlightReview';
+  import type { HighlightSource } from '$lib/utils/highlightSource';
+
+  export interface Passage {
+    quote: string;
+    /** The piece it's in, and when it was highlighted. */
+    from: string;
+    note?: string;
+    /** Absent on a cold start's first paint, when there's nothing to act on yet. */
+    live?: { entry: HighlightEntry; source: HighlightSource };
+  }
+</script>
+
+<script lang="ts">
+  // One old thing at a time, near the top of Home in the new desktop design: a
+  // passage the reader highlighted, and beside it a save they asked to come back
+  // to, once its day has come (stores/resurface). Either fills the row alone.
+  import Icon from '$lib/components/Icon.svelte';
+  import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
+  import type { LaneCardVM } from '$lib/components/feed/homeLane';
+  import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
+
+  interface Props {
+    /** Absent when there's none to show. */
+    passage?: Passage;
+    /** Saves whose day has come, the longest-waiting first. */
+    due: LaneCardVM[];
+    /** When the reader asked for a save back: "October". */
+    askedWhen: (key: string) => string | null;
+    onOpenSource?: (source: HighlightSource) => void;
+    onSaveNote?: (entry: HighlightEntry, source: HighlightSource, note: string) => void;
+    onOpen: (vm: LaneCardVM) => void;
+    onHover?: (vm: LaneCardVM) => void;
+    onNotYet?: (vm: LaneCardVM) => void;
+  }
+
+  let { passage, due, askedWhen, onOpenSource, onSaveNote, onOpen, onHover, onNotYet }: Props =
+    $props();
+
+  // The passage the note is for, whatever stands there by the time it's saved.
+  let writing = $state<{ on: NonNullable<Passage['live']>; anchor: DOMRect } | null>(null);
+
+  // Which of several due saves is up; past the last, the first again.
+  let turn = $state(0);
+  let back = $derived(due.length > 0 ? due[turn % due.length] : null);
+  let brokenPicture = $state<string | null>(null);
+</script>
+
+<div class="look-back" class:pair={passage && back}>
+  {#if passage}
+    {@const { quote, from, note, live } = passage}
+    <section aria-label="From your highlights">
+      <header>
+        <h2>From your highlights</h2>
+        {#if highlightReviewStore.dueCount > 0}
+          <a href="/highlights/review"
+            >Review {highlightReviewStore.dueCount} highlight{highlightReviewStore.dueCount === 1
+              ? ''
+              : 's'}</a
+          >
+        {:else}
+          <a href="/highlights">All highlights</a>
+        {/if}
+      </header>
+      <div class="paper">
+        <div class="words">
+          <button
+            class="passage"
+            title="Open the piece"
+            onclick={() => live && onOpenSource?.(live.source)}
+          >
+            <span class="quote" class:long={quote.length > 240}><mark>{quote}</mark></span>
+            <span class="source">{from}</span>
+          </button>
+          {#if note}<p class="note">{note}</p>{/if}
+        </div>
+        <footer>
+          <button
+            onclick={(e) =>
+              live && (writing = { on: live, anchor: e.currentTarget.getBoundingClientRect() })}
+            >{note ? 'Edit note' : 'Write a note'}</button
+          >
+          {#if highlightReviewStore.hasAnother}
+            <button onclick={() => highlightReviewStore.another()}>Another</button>
+          {/if}
+        </footer>
+      </div>
+    </section>
+  {/if}
+
+  {#if back}
+    {@const asked = askedWhen(back.key)}
+    <section aria-label="Back again">
+      <header><h2>Back again</h2></header>
+      <div
+        class="paper"
+        role="group"
+        aria-label={back.title}
+        onpointerenter={() => onHover?.(back)}
+        onfocusin={() => onHover?.(back)}
+      >
+        <button class="piece" data-lies={back.key} onclick={() => onOpen(back)}>
+          {#if back.image && back.image !== brokenPicture}
+            <span class="top">
+              <img
+                src={back.image}
+                alt=""
+                loading="lazy"
+                onerror={() => (brokenPicture = back.image)}
+              />
+            </span>
+          {:else if back.opening}
+            <span class="top" aria-hidden="true"><span class="opening">{back.opening}</span></span>
+          {/if}
+          <span class="title">{back.title}</span>
+          <span class="source">{[back.domain, back.metaLabel].filter(Boolean).join(' · ')}</span>
+          <span class="asked">
+            <Icon name="clock" size={14} />
+            You asked to come back to this{asked ? ` in ${asked}` : ''}.
+          </span>
+        </button>
+        <footer>
+          <button onclick={() => onNotYet?.(back)}>Not yet</button>
+          {#if due.length > 1}
+            <button onclick={() => (turn = (turn % due.length) + 1)}>Another</button>
+          {/if}
+        </footer>
+      </div>
+    </section>
+  {/if}
+</div>
+
+{#if writing}
+  {@const { on, anchor } = writing}
+  <HighlightPopover
+    mode="view"
+    initialView="note"
+    anchorRect={anchor}
+    existingNote={on.entry.highlight.note ?? ''}
+    onSaveNote={(note) => onSaveNote?.(on.entry, on.source, note)}
+    onClose={() => (writing = null)}
+  />
+{/if}
+
+<style>
+  .look-back {
+    display: grid;
+    gap: 1.5rem;
+    margin-bottom: 2.25rem;
+  }
+
+  .look-back.pair {
+    grid-template-columns: minmax(0, 1.7fr) minmax(17rem, 1fr);
+  }
+
+  section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* By itself, a save doesn't need the whole row. */
+  .look-back:not(.pair) section:has(.piece) {
+    max-width: 26rem;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.625rem;
+    padding: 0 0.25rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-snug);
+  }
+
+  header a {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+  }
+
+  .paper {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
+  .words {
+    flex: 1;
+    padding: 1.5rem 1.75rem 0;
+  }
+
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .passage,
+  .piece {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .quote {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 7;
+    line-clamp: 7;
+    font-family: var(--article-font);
+    font-size: var(--text-3xl);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  .quote.long {
+    font-size: var(--text-xl);
+    line-height: var(--leading-relaxed);
+  }
+
+  .quote mark {
+    padding: 0.1em 0;
+    background: color-mix(in srgb, #f5c518 32%, transparent);
+    color: inherit;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .source,
+  .asked {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  .passage .source {
+    margin-top: 0.875rem;
+  }
+
+  .note {
+    margin: 0.75rem 0 0;
+    padding-left: 0.875rem;
+    border-left: 1px solid var(--color-border);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1.75rem 1.125rem;
+  }
+
+  .piece + footer {
+    padding: 0.625rem 1rem 0.875rem;
+  }
+
+  footer button {
+    color: var(--color-primary);
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+  }
+
+  .piece {
+    flex: 1;
+  }
+
+  .piece > :not(.top) {
+    padding: 0 1rem;
+  }
+
+  .piece > .title:first-child {
+    padding-top: 1rem;
+  }
+
+  .top {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-height: 7.5rem;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+
+  /* The card beside it sets the height; a tall picture is cut to it. */
+  .top > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    object-fit: cover;
+  }
+
+  .opening {
+    padding: 1rem 1rem 0;
+    font-family: var(--article-font);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+  }
+
+  .title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-snug);
+    overflow-wrap: anywhere;
+  }
+
+  .piece .source {
+    margin-top: 0.25rem;
+  }
+
+  .asked {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+  }
+
+  .asked :global(svg) {
+    flex: none;
+    margin-top: 0.125rem;
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .piece:focus-visible {
+    outline-offset: -2px;
+    border-radius: 14px;
+  }
+
+  @media (hover: hover) {
+    header a:hover {
+      color: var(--color-primary);
+    }
+
+    footer button:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+</style>

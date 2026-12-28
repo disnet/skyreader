@@ -7,6 +7,7 @@
   // own lane (NewConnections.svelte), since they reach every save.
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
   import { getFaviconUrl } from '$lib/utils/favicon';
@@ -65,6 +66,15 @@
   }
 </script>
 
+{#snippet title(vm: LaneCardVM, save: SavedItem)}
+  <button class="save" data-tile-title onclick={() => onOpen(save)}>
+    {#if save.url && isArticle(save)}
+      <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
+    {/if}
+    <span class="save-title">{vm.title}</span>
+  </button>
+{/snippet}
+
 {#snippet tile(vm: LaneCardVM)}
   {@const entry = byKey.get(vm.key)}
   {#if entry}
@@ -79,12 +89,7 @@
       onpointerenter={() => onHover?.(save)}
       onfocusin={() => onHover?.(save)}
     >
-      <button class="save" data-tile-title onclick={() => onOpen(save)}>
-        {#if save.url && isArticle(save)}
-          <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
-        {/if}
-        <span class="save-title">{vm.title}</span>
-      </button>
+      {#if !newDesign.active}{@render title(vm, save)}{/if}
 
       <ul class="events">
         {#each events as event, i (i)}
@@ -103,6 +108,8 @@
         {/each}
       </ul>
 
+      <!-- The news first, then whose it is, as a card on the ground reads. -->
+      {#if newDesign.active}{@render title(vm, save)}{/if}
       <span class="meta">
         <span class="meta-text">
           {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span
@@ -294,5 +301,56 @@
   .seen:hover {
     background: var(--color-bg-secondary);
     color: var(--color-text);
+  }
+
+  /* On the new design's ground: a card like the Queue's, the news where a
+     picture would be. No heavier than the rules above it. */
+  :global(html.new-design .lies-on-ground) .tile {
+    min-height: 17rem;
+    box-sizing: border-box;
+    gap: 0.25rem;
+    padding: 1rem;
+    border: 0;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
+  :global(html.new-design .lies-on-ground) .save {
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .favicon {
+    display: none;
+  }
+
+  :global(html.new-design .lies-on-ground) .meta {
+    margin-top: 0;
+    font-size: var(--text-sm);
+  }
+
+  :global(html.new-design .lies-on-ground) .events {
+    gap: 0.75rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .event {
+    gap: 0.625rem;
+    font-size: var(--text-md);
+  }
+
+  :global(html.new-design .lies-on-ground) .event-icon {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: -0.25rem;
+    border-radius: 50%;
+    background: var(--color-bg-secondary);
+  }
+
+  :global(html.new-design .lies-on-ground) .event-line {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
 </style>

@@ -46,13 +46,15 @@ export function appScrollBy(options: ScrollToOptions): void {
 /**
  * The visible scroll viewport in client coordinates. Callers that position an
  * element by fraction-of-viewport need the pane's box, not the window's — the
- * pane is inset by the toolbar strip and the frame gap.
+ * pane is inset by the toolbar strip and the frame gap. In the new design the
+ * bar of places floats over the pane's top, which its scroll padding says.
  */
 export function appViewportRect(): { top: number; height: number } {
   const el = appScrollElement();
   if (!el) return { top: 0, height: browser ? window.innerHeight : 0 };
   const rect = el.getBoundingClientRect();
-  return { top: rect.top, height: rect.height };
+  const covered = parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
+  return { top: rect.top + covered, height: rect.height - covered };
 }
 
 /**

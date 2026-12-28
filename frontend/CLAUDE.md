@@ -120,14 +120,21 @@ across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), sho
 channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs.
 `placeFor(url)` says which place a page belongs to.
 
-Home, sites in Feeds, the Queue, the Shelf and Highlights have no card. A page holding `.lies-on-ground` lies on the ground itself:
+The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
+the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the
+matching `scroll-padding-top`, and `appViewportRect()` leaves the covered part out. The toolbar strip
+is moved to the top of the scroller, so a page's own bar scrolls away with it.
+
+Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page holding `.lies-on-ground` lies on the ground itself:
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
-it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts stay on the card, as a page.
+it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts and settings are on a sheet (`.shell-page`) that scrolls with them.
 
 Home is under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
-`j` / `k` follow. The Queue's cards are `SavedCard` with `tile`. The Shelf's collections are
+`j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
+Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is the highlight
+(`highlightReviewStore.passage`) and what's back again; Home has no Continue reading here. The Shelf's collections are
 `ShelfPiles`, reordered in `ShelfCollectionNav`'s list, as there's no sidebar to do it in.
 
 The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in pages, an original

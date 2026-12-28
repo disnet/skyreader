@@ -42,15 +42,17 @@ test.describe('New from what you follow', () => {
     await authedPage.goto('/home');
     const lane = authedPage.getByRole('region', { name: 'New from what you follow' });
     // One tile per source: the newest, not the rest of the site's week.
-    await expect(lane.getByText('Newest Quiet Post')).toBeVisible({ timeout: 20_000 });
+    await expect(lane.getByRole('button', { name: /Newest Quiet Post/ })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(lane.getByText('Older Quiet Post')).toHaveCount(0);
     await expect(lane.getByText('Last Month Quiet Post')).toHaveCount(0);
 
-    await lane.getByText('Newest Quiet Post').click();
+    await lane.getByRole('button', { name: /Newest Quiet Post/ }).click();
     await expect(authedPage).toHaveURL(/read=nff-newest/);
     await authedPage.goBack();
     // Read now, but still where it was rather than swapped out under the reader.
-    await expect(lane.getByText('Newest Quiet Post')).toBeVisible();
+    await expect(lane.getByRole('button', { name: /Newest Quiet Post/ })).toBeVisible();
   });
 
   test('unread counts turn off in Settings, for the account', async ({ authedPage, testUser }) => {

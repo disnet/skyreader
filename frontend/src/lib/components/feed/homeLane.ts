@@ -22,7 +22,7 @@ export interface LaneCardVM {
 }
 
 /** More than a tile holds, and little enough to keep in the Home snapshot. */
-const OPENING_LENGTH = 160;
+const OPENING_LENGTH = 220;
 
 /** A description as a tile's `opening`, unless it only repeats the title. */
 export function laneOpening(

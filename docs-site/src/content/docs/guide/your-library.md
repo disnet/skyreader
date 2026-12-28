@@ -114,7 +114,7 @@ You can watch 5 saves on the free plan and 1,000 as a [Supporter](/supporter/). 
 
 Some pieces read differently the second time. To read one again later, choose **Come back to this** from its **⋯** menu in the Queue, on the Shelf, or while you're reading it. It's also at the end of an article, above the Discussion. Pick **In 2 weeks**, **In a month**, **In 3 months**, or a day of your own. A feed post you haven't saved is saved first, so its text is still there when it comes back.
 
-On that day it waits in a **Back again** lane on **Home**, with when you asked. There's no notification or badge: it's there the next time you open Home. Opening it takes it off the lane. **Not yet** puts it off again. In the meantime it stays where it was in your Library: nothing is hidden or archived.
+On that day it waits under **Back again** on **Home**, with when you asked. There's no notification or badge: it's there the next time you open Home. If several are due, a computer shows one at a time, and **Another** shows the next. Opening a piece takes it off Home. **Not yet** puts it off again. In the meantime it stays where it was in your Library: nothing is hidden or archived.
 
 The menu says when a piece is due back. To change the day, or to choose **Don't bring it back**, open **Come back to this** again. Only you can see when a piece is due back.
 

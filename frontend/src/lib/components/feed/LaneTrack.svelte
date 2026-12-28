@@ -126,6 +126,14 @@
     scrollbar-width: none;
   }
 
+  /* Room for the shadows of what lies on the new design's ground. */
+  :global(html.new-design .lies-on-ground) .lane-track {
+    gap: 1rem;
+    margin: -0.25rem -0.5rem -1.25rem;
+    padding: 0.5rem 0.75rem 1.75rem;
+    scroll-padding-inline: 0.75rem;
+  }
+
   .lane-track::-webkit-scrollbar {
     display: none;
   }
