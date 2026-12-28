@@ -9,6 +9,8 @@
   interface Props {
     subscription: Subscription;
     unreadCount: number;
+    /** Something in it came since the last visit: the quiet stand-in for a count. */
+    isNew?: boolean;
     isActive: boolean;
     // Per-feed state is binary: the crawler either reports this feed as broken or
     // it doesn't. There is no per-feed "loading" — a refresh is one archive-wide
@@ -30,6 +32,7 @@
   let {
     subscription,
     unreadCount,
+    isNew = false,
     isActive,
     hasError = false,
     errorMessage = '',
@@ -198,6 +201,8 @@
       </span>
     {:else if unreadCount > 0}
       <span class="nav-count">{unreadCount}</span>
+    {:else if isNew}
+      <span class="new-dot" role="img" aria-label="New since your last visit"></span>
     {/if}
     <span class="source-type-icon" title={sourceDisplay.label} aria-label={sourceDisplay.label}>
       <Icon name={sourceDisplay.iconName as any} size={13} strokeWidth={2} />
@@ -265,6 +270,14 @@
     flex-shrink: 0;
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
+  }
+
+  .new-dot {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
 
   .nav-item.active .nav-count {

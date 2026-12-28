@@ -175,9 +175,9 @@ test('Escape closes the Queue’s menu and keeps what is selected', async ({
   await page.goto('/saved');
   await expect(page.locator('.bookmark-card')).toHaveCount(1);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
-  await page.locator('.page-title').getByRole('button', { name: 'More' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Refresh' })).toBeVisible();
+  await page.getByRole('button', { name: /^Showing / }).click();
+  await expect(page.getByRole('group', { name: 'Show', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('menuitem', { name: 'Refresh' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Show', exact: true })).toHaveCount(0);
   await expect(page.locator('.page-title').getByRole('button', { name: 'Done' })).toBeVisible();
 });

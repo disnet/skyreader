@@ -6,7 +6,9 @@
   import FilterToolbar from './FilterToolbar.svelte';
   import PageTitle from '$lib/components/common/PageTitle.svelte';
   import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
+  import FeedTabs from './FeedTabs.svelte';
   import PageMenu from './PageMenu.svelte';
+  import RefreshButton from './RefreshButton.svelte';
   import StyleOptions from './StyleOptions.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -28,8 +30,10 @@
     onLayout?: (layout: 'sites' | 'list' | 'expanded') => void;
     onRefresh?: () => void;
     onMarkAllAsRead?: () => void;
-    onEdit?: () => void;
-    onDelete?: () => void;
+    onEdit?: (id?: number) => void;
+    onDelete?: (id?: number) => void;
+    /** Feeds in the new design: opens with the channels, not its name (FeedTabs). */
+    showTabs?: boolean;
     showSourceFilter?: boolean;
     hideControls?: boolean;
     onEditChannel?: (id: number) => void;
@@ -47,6 +51,7 @@
     onMarkAllAsRead,
     onEdit,
     onDelete,
+    showTabs = false,
     showSourceFilter = true,
     hideControls = false,
     onEditChannel,
@@ -72,13 +77,13 @@
     intervalId = setInterval(() => {
       tick++;
     }, 60000);
-    document.addEventListener('click', handleClickOutside);
+    document.addEventListener('click', handleClickOutside, true);
     document.addEventListener('keydown', handleKeydown);
   });
 
   onDestroy(() => {
     if (intervalId) clearInterval(intervalId);
-    document.removeEventListener('click', handleClickOutside);
+    document.removeEventListener('click', handleClickOutside, true);
     document.removeEventListener('keydown', handleKeydown);
     // Its menus go with it, or they'd be open on the next page that has them.
     feedViewStore.setFilterToolbarOpen(false);
@@ -134,10 +139,13 @@
   }
 
   function handleClickOutside(e: MouseEvent) {
+    const target = e.target as Element;
+    // The tabs beside them open menus of their own.
+    const isInside = showTabs ? target.closest('.menu-anchor') : headerRef?.contains(target);
     if (
       (styleToolbarOpen || feedViewStore.filterToolbarOpen) &&
       headerRef &&
-      !headerRef.contains(e.target as Node) &&
+      !isInside &&
       document.contains(e.target as Node)
     ) {
       styleToolbarOpen = false;
@@ -206,7 +214,7 @@
       items.push({
         label: 'Edit',
         icon: 'edit',
-        onclick: onEdit,
+        onclick: () => onEdit(),
       });
     }
     if (onDelete) {
@@ -214,7 +222,7 @@
         label: 'Delete',
         icon: 'trash',
         variant: 'danger',
-        onclick: onDelete,
+        onclick: () => onDelete(),
       });
     }
     return items;
@@ -243,60 +251,74 @@
       aria-label="Filter"
       onfocusout={(e) => closeOnTabAway(e, filterBtnEl)}
     >
-      <FilterToolbar bind:this={filterMenu} {showSourceFilter} {onEditChannel} />
+      <FilterToolbar
+        bind:this={filterMenu}
+        {showSourceFilter}
+        {onEditChannel}
+        onMarkAllAsRead={showTabs ? onMarkAllAsRead : undefined}
+      />
     </div>
+  {/if}
+{/snippet}
+
+{#snippet tools()}
+  {#if layout !== 'sites'}
+    {#if !isLinkblogView}
+      <div class="menu-anchor">
+        <button
+          class="shown"
+          aria-haspopup="dialog"
+          aria-expanded={feedViewStore.filterToolbarOpen}
+          aria-label={`Showing ${shown.toLowerCase()}, ${order.toLowerCase()}${filtersChanged ? ', filtered' : ''}`}
+          bind:this={filterBtnEl}
+          onclick={toggleFilters}
+        >
+          <span class="what">{shown}</span>
+          <span class="order"><span aria-hidden="true">·</span>{order}</span>
+          {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
+          <Icon name="chevron-down" size={14} />
+        </button>
+        {@render filterPanel()}
+      </div>
+    {/if}
+    <div class="menu-anchor">
+      <button
+        class="shown"
+        aria-label="Font and text size"
+        aria-haspopup="dialog"
+        aria-expanded={styleToolbarOpen}
+        title="Font and text size"
+        bind:this={styleBtnEl}
+        onclick={toggleStyle}
+      >
+        <Icon name="type" size={16} />
+      </button>
+      {@render styleMenu()}
+    </div>
+  {/if}
+  {#if onLayout}
+    <ViewSwitch label="View" options={layouts} value={layout} onchange={onLayout} />
   {/if}
 {/snippet}
 
 {#if newDesign.active}
   <div bind:this={headerRef} use:shellToolbar>
-    <PageTitle {title}>
-      {#snippet menu()}
-        <!-- Without controls it only says when the reader's offline. -->
-        <PageMenu
-          {...hideControls ? {} : { lastRefreshAt, isRefreshing, onRefresh, items: menuItems }}
-        />
-      {/snippet}
-      {#if !hideControls}
-        {#if layout !== 'sites'}
-          {#if !isLinkblogView}
-            <div class="menu-anchor">
-              <button
-                class="shown"
-                aria-haspopup="dialog"
-                aria-expanded={feedViewStore.filterToolbarOpen}
-                aria-label={`Showing ${shown.toLowerCase()}, ${order.toLowerCase()}${filtersChanged ? ', filtered' : ''}`}
-                bind:this={filterBtnEl}
-                onclick={toggleFilters}
-              >
-                <span class="what">{shown}</span>
-                <span class="order"><span aria-hidden="true">·</span>{order}</span>
-                {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
-                <Icon name="chevron-down" size={14} />
-              </button>
-              {@render filterPanel()}
-            </div>
-          {/if}
-          <div class="menu-anchor">
-            <button
-              class="shown"
-              aria-label="Font and text size"
-              aria-haspopup="dialog"
-              aria-expanded={styleToolbarOpen}
-              title="Font and text size"
-              bind:this={styleBtnEl}
-              onclick={toggleStyle}
-            >
-              <Icon name="type" size={16} />
-            </button>
-            {@render styleMenu()}
-          </div>
-        {/if}
-        {#if onLayout}
-          <ViewSwitch label="View" options={layouts} value={layout} onchange={onLayout} />
-        {/if}
-      {/if}
-    </PageTitle>
+    {#if showTabs}
+      <FeedTabs {title} onEditSource={(id) => onEdit?.(id)} onRemoveSource={(id) => onDelete?.(id)}>
+        {#if onRefresh}<RefreshButton {lastRefreshAt} {isRefreshing} {onRefresh} />{/if}
+        {@render tools()}
+      </FeedTabs>
+    {:else}
+      <PageTitle {title}>
+        {#snippet menu()}
+          <!-- Without controls it only says when the reader's offline. -->
+          <PageMenu
+            {...hideControls ? {} : { lastRefreshAt, isRefreshing, onRefresh, items: menuItems }}
+          />
+        {/snippet}
+        {#if !hideControls}{@render tools()}{/if}
+      </PageTitle>
+    {/if}
   </div>
 {:else}
   <div class="feed-header-fixed" bind:this={headerRef} use:shellToolbar>

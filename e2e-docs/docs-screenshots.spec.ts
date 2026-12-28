@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../e2e/fixtures';
 import {
+  seedChannel,
   seedSavedArticle,
   seedSubscription,
   seedFeedItems,
@@ -259,6 +260,10 @@ async function cleanupLibrary() {
 test.describe('Reading', () => {
   test('feeds, by site', async ({ authedPage, testUser }) => {
     await seedLibrary(testUser);
+    for (const [position, name] of ['Slow reads', 'Newsletters', 'Typography'].entries()) {
+      const config = { mode: 'feed', sourceMode: 'all', sourceKeys: [], readFilter: 'all' };
+      await seedChannel(testUser, { uuid: crypto.randomUUID(), name, config, position });
+    }
     try {
       await prettifyAccount(authedPage);
       // By site, as a new account finds it (the fixture's reader uses the list).

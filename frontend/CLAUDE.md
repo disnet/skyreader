@@ -116,14 +116,15 @@ On for everyone in a framed window. A switch in Settings › Reading goes back t
 now (`preferences.oldDesign` in storage, device-local; `preferences.newDesign` in code). E2E tests
 get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
 is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
-across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), shown on Feeds and
-channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs.
+across the top, and `Sidebar` lists nothing. It stays mounted, since it hosts the add, channel and
+edit dialogs. Feeds and its channels open with `FeedTabs` instead of a name: the sources
+(`SourcesPanel`) as the first tab, then a tab for each channel.
 `placeFor(url)` says which place a page belongs to.
 
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
 the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the
 matching `scroll-padding-top`, and `appViewportRect()` leaves the covered part out. A page opens
-with `PageTitle`: its name, a ⋯ menu (`PageMenu`), and across from it what changes how it's shown
+with `PageTitle`: its name, and across from it what changes how it's shown
 (`ViewSwitch`). On the ground it stands in the page; above a sheet, `use:shellToolbar` puts it in the
 old toolbar's slot, which is moved to the top of the scroller and is empty otherwise. There's no
 switcher (`NavigationDropdown`, `g`): that's the old design's.

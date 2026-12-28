@@ -42,6 +42,10 @@ Feeds as in the Queue. Refresh, mark all read, edit and delete are in the ⋯ by
 switcher (`g`) is gone, the bar having taken its place, and so is the Queue's Add, the bar's + being
 right above. Pages on a sheet with nothing beside them are 64rem wide at most.
 
+Then Feeds lost its name and its rail. It opens with a row of tabs (`FeedTabs`): the sources, whose
+arrow opens them all by folder (`SourcesPanel`), then each channel, then More for what doesn't fit.
+Across from them are refresh, saying when it last happened, and the switch. No place has a rail now.
+
 ## Decisions
 
 - The switch was offered on staging and locally until piece 5, to everyone from then, and has been
@@ -54,6 +58,9 @@ right above. Pages on a sheet with nothing beside them are 64rem wide at most.
   counts the one it replaces as reviewed. Back again shows only when something is due.
 - That row is cards of a width to read, as many as fit up to three, Back again being one of them.
   With too few to fill it they stop at 36rem and the rest stays empty: a passage never stretches.
+- A channel's tab is a link, so a right-click is the browser's. Its menu is on the open tab, and moves
+  it left or right; dragging stays in the old sidebar. Arrange sites is with the sources, and Mark
+  all as read in the menu saying what the list shows.
 - The number keys stay as they are.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.

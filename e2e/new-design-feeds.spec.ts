@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { cleanupFeedItems, seedFeedItems, seedSubscription } from './seed';
+import { cleanupFeedItems, seedChannel, seedFeedItems, seedSubscription } from './seed';
 
 /** Feeds in the new desktop design: sites as cards on the ground, the list as a page. */
 const HOUR = 60 * 60 * 1000;
@@ -34,6 +34,7 @@ async function openFeeds(page: Page, feedsBySite: boolean) {
 test('sites are cards on the ground, newest first across the page', async ({
   authedPage: page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await openFeeds(page, true);
   const cards = page.locator('[data-site]');
   await expect(cards).toHaveCount(4);
@@ -73,11 +74,8 @@ test('a post opens from its card and closes back to it', async ({ authedPage: pa
   await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBe(before);
 });
 
-test('Feeds says how it is shown beside its name, and what the list shows', async ({
-  authedPage: page,
-}) => {
+test('Feeds says how it is shown, and what the list shows', async ({ authedPage: page }) => {
   await openFeeds(page, false);
-  await expect(page.getByRole('heading', { level: 1, name: 'Feeds' })).toBeVisible();
   const shown = page.getByRole('button', { name: /^Showing / });
   await expect(page.getByText('Field notes, part 1', { exact: true })).toBeVisible();
   await expect(page.locator('.shell-page')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -115,4 +113,139 @@ test('someone new to this browser signs in to Feeds by site', async ({ authedPag
       )
     )
     .toBe(true);
+});
+
+test('the first tab opens the sources: find one, read it, and back to all', async ({
+  authedPage: page,
+}) => {
+  await openFeeds(page, true);
+  const opens = page.getByRole('button', { name: 'Choose a source' });
+  const panel = page.getByRole('dialog', { name: 'Sources' });
+  await opens.click();
+  const find = panel.getByRole('textbox', { name: 'Find a source' });
+  await expect(find).toBeFocused();
+  await expect(panel.locator('.feed-item')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(opens).toBeFocused();
+
+  await opens.click();
+  await find.fill('harb');
+  await expect(panel.locator('.feed-item')).toHaveCount(1);
+  await find.press('Enter');
+  await expect(page).toHaveURL(/feed=/);
+  await expect(panel).toHaveCount(0);
+  const current = page.locator('.feed-tabs [aria-current]');
+  await expect(current).toContainText('Harbor news');
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbor news' })).toBeAttached();
+  await page.getByRole('link', { name: 'Back to all sources' }).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(current).toContainText('All sources');
+});
+
+test('sites are arranged from the sources, whichever way Feeds is shown', async ({
+  authedPage: page,
+}) => {
+  await openFeeds(page, false);
+  await page.getByRole('button', { name: 'Choose a source' }).click();
+  await page.getByRole('button', { name: 'Arrange sites' }).click();
+  await expect(page.getByRole('heading', { name: 'Your sites' })).toBeVisible();
+  await expect(page.locator('[data-site-name]')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('[data-site]')).toHaveCount(4);
+});
+
+test('a source is edited or left from the list of them', async ({ authedPage: page }) => {
+  await openFeeds(page, true);
+  const row = page.locator('.panel .feed-item', { hasText: 'Small rivers' });
+  await page.getByRole('button', { name: 'Choose a source' }).click();
+  await row.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Small rivers');
+  await page.keyboard.press('Escape');
+
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Choose a source' }).click();
+  await row.hover();
+  await row.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Unsubscribe' }).click();
+  await expect(page.locator('[data-site]')).toHaveCount(3);
+});
+
+test('leaving a source keeps the channel being read', async ({ authedPage: page, testUser }) => {
+  const config = { mode: 'feed', sourceMode: 'all', sourceKeys: [], readFilter: 'all' };
+  await seedChannel(testUser, { uuid: `keep-${testUser.did}`, name: 'Kept', config });
+  await openFeeds(page, false);
+  await page.getByRole('link', { name: 'Kept' }).click();
+  await expect(page).toHaveURL(/view=/);
+
+  // One menu at a time.
+  await page.getByRole('button', { name: /^Showing / }).click();
+  await expect(page.getByRole('dialog', { name: 'Filter' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose a source' }).click();
+  await expect(page.getByRole('dialog', { name: 'Filter' })).toHaveCount(0);
+
+  const rows = page.locator('.panel .feed-item');
+  await rows.filter({ hasText: 'Small rivers' }).click({ button: 'right' });
+  // Escape closes the menu alone.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(rows).toHaveCount(4);
+  await rows.filter({ hasText: 'Small rivers' }).click({ button: 'right' });
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('menuitem', { name: 'Unsubscribe' }).click();
+  await expect(page.getByText('Small rivers, part 1', { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/view=/);
+});
+
+test('channels that do not fit go under More, but never the open one', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  const names = Array.from({ length: 9 }, (_, i) => `A channel called number ${i + 1}`);
+  for (const [position, name] of names.entries()) {
+    const config = { mode: 'feed', sourceMode: 'all', sourceKeys: [], readFilter: 'all' };
+    await seedChannel(testUser, {
+      uuid: `more-${position}-${testUser.did}`,
+      name,
+      config,
+      position,
+    });
+  }
+  await openFeeds(page, false);
+  const tabs = page.locator('.feed-tabs [data-channel-uuid]:not(.under)');
+  const more = page.getByRole('button', { name: 'More channels' });
+  await expect(more).toBeVisible();
+  const shown = await tabs.count();
+  expect(shown).toBeGreaterThan(1);
+  expect(shown).toBeLessThan(9);
+
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveCount(9 - shown);
+  await page.getByRole('menuitem', { name: names[8] }).click();
+  await expect(page).toHaveURL(/view=/);
+  await expect(page.locator('.feed-tabs [aria-current]')).toContainText(names[8]);
+  await expect(page.getByRole('link', { name: names[8] })).toBeVisible();
+
+  // Moving it goes past the ones under More, so the move shows.
+  const order = page.locator('.feed-tabs [data-channel-uuid]:not(.under)');
+  const last = await order.count();
+  await page.getByRole('button', { name: `Change ${names[8]}` }).click();
+  await page.getByRole('menuitem', { name: 'Move left' }).click();
+  await expect(order.nth(last - 2)).toContainText(names[8]);
+  await page.keyboard.press('Escape');
+
+  // Nothing in the row runs into what's across from it, at any width, and offline too.
+  await page.context().setOffline(true);
+  await expect(page.locator('.feed-tabs')).toContainText('Offline');
+  for (const width of [860, 900, 1150, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(async () => {
+        const end = (await page.getByRole('button', { name: 'New channel' }).boundingBox())!;
+        const tools = (await page.locator('.feed-tabs .tools').boundingBox())!;
+        return end.x + end.width <= tools.x;
+      })
+      .toBe(true);
+  }
 });

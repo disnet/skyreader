@@ -62,14 +62,14 @@ test.describe('New from what you follow', () => {
     });
 
     await authedPage.goto('/feeds');
-    const feedsRow = authedPage.locator('.nav-row', { hasText: 'All sources' });
-    await expect(feedsRow.locator('.nav-count')).toBeVisible({ timeout: 20_000 });
-    // A source outside any folder carries its own count too.
-    const sourceRow = authedPage.locator('.feed-item-wrapper', { hasText: FEED_TITLE });
-    if (!(await sourceRow.isVisible())) {
-      await authedPage.locator('.header-btn', { hasText: 'Sources' }).click();
-    }
-    await expect(sourceRow.locator('.nav-count')).toBeVisible();
+    const all = authedPage.locator('.feed-tabs .source');
+    await expect(all.locator('.count')).toBeVisible({ timeout: 20_000 });
+    // Each source carries its own count too.
+    await authedPage.getByRole('button', { name: 'Choose a source' }).click();
+    const source = authedPage
+      .getByRole('dialog', { name: 'Sources' })
+      .locator('.feed-item-wrapper', { hasText: FEED_TITLE });
+    await expect(source.locator('.nav-count')).toBeVisible();
 
     await authedPage.goto('/settings/reading');
     const toggle = authedPage.getByRole('checkbox', { name: 'Show unread counts' });
@@ -83,10 +83,11 @@ test.describe('New from what you follow', () => {
     // With this device's copy gone, the account's answer is what turns them off.
     await authedPage.evaluate(() => localStorage.removeItem('skyreader-preferences'));
     await authedPage.goto('/feeds');
-    await expect(authedPage.locator('.nav-row', { hasText: 'All sources' })).toBeVisible();
-    await expect.poll(() => feedsRow.locator('.nav-count').count(), { timeout: 15_000 }).toBe(0);
-    await expect(sourceRow).toBeVisible();
-    await expect(sourceRow.locator('.nav-count')).toHaveCount(0);
+    await expect(all).toBeVisible();
+    await expect.poll(() => all.locator('.count').count(), { timeout: 15_000 }).toBe(0);
+    await authedPage.getByRole('button', { name: 'Choose a source' }).click();
+    await expect(source).toBeVisible();
+    await expect(source.locator('.nav-count')).toHaveCount(0);
   });
 
   test('Group by site folds a busy source to its newest post', async ({ authedPage, testUser }) => {
@@ -148,7 +149,7 @@ test.describe('New from what you follow', () => {
       authedPage.getByRole('link', { name: 'Already Read Post', exact: true })
     ).toBeVisible({ timeout: 20_000 });
   });
-  test('unread counts turn off from the Filter menu and back on from All sources', async ({
+  test('unread counts turn off and back on from the Filter menu', async ({
     authedPage,
     testUser,
   }) => {
@@ -158,8 +159,8 @@ test.describe('New from what you follow', () => {
     });
 
     await authedPage.goto('/feeds');
-    const feedsRow = authedPage.locator('.nav-row', { hasText: 'All sources' });
-    await expect(feedsRow.locator('.nav-count')).toBeVisible({ timeout: 20_000 });
+    const count = authedPage.locator('.feed-tabs .source .count');
+    await expect(count).toBeVisible({ timeout: 20_000 });
 
     await authedPage.getByRole('button', { name: /^Showing / }).click();
     const menu = authedPage.getByRole('dialog', { name: 'Filter' });
@@ -169,16 +170,14 @@ test.describe('New from what you follow', () => {
     await menu.getByRole('button', { name: 'Hide unread counts' }).click();
     await off;
     await expect(menu.getByRole('button', { name: 'Show unread counts' })).toBeVisible();
-    await expect(feedsRow.locator('.nav-count')).toHaveCount(0);
-    await authedPage.keyboard.press('Escape');
+    await expect(count).toHaveCount(0);
 
-    await feedsRow.getByRole('button', { name: 'All sources' }).click({ button: 'right' });
     const on = authedPage.waitForResponse(
       (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
     );
-    await authedPage.getByRole('menuitem', { name: 'Show unread counts' }).click();
+    await menu.getByRole('button', { name: 'Show unread counts' }).click();
     await on;
-    await expect(feedsRow.locator('.nav-count')).toBeVisible();
+    await expect(count).toBeVisible();
   });
   test('with counts off, Feeds marks what is new since your last visit, on any device', async ({
     authedPage,

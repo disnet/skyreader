@@ -101,12 +101,12 @@ test.describe('Saved searches', () => {
     await expect(authedPage.locator('.search-status q')).toHaveText('heat pump');
     await expect(cards.first().locator('.match-snippet mark').first()).toHaveText('heat');
 
-    const sidebarRow = authedPage.locator('.view-item', { hasText: 'Heat pumps' });
-    await expect(sidebarRow.locator('.nav-count')).toHaveText('2');
+    const tab = authedPage.locator('.feed-tabs .tab', { hasText: 'Heat pumps' });
+    await expect(tab.locator('.count')).toHaveText('2');
 
     // Reading one here takes it off the count at once.
     await cards.filter({ hasText: 'Winter with a heat pump' }).locator('.read-toggle').click();
-    await expect(sidebarRow.locator('.nav-count')).toHaveText('1');
+    await expect(tab.locator('.count')).toHaveText('1');
   });
 
   test('the channel editor previews a query on its sources, and the new channel fills at once', async ({
@@ -142,10 +142,7 @@ test.describe('Saved searches', () => {
     });
     await authedPage.reload();
 
-    const navGroup = authedPage.locator('.nav-group', {
-      has: authedPage.locator('.nav-row .nav-label', { hasText: 'Channels' }),
-    });
-    await navGroup.locator('.new-channel-btn').click();
+    await authedPage.getByRole('button', { name: 'New channel' }).click({ timeout: 15_000 });
     const queryInput = authedPage.locator('#channel-query');
     await expect(queryInput).toBeVisible({ timeout: 5_000 });
     await queryInput.fill('"heat pump" -podcast');
@@ -175,7 +172,7 @@ test.describe('Saved searches', () => {
         hasText: 'From your Library',
       })
     ).toBeVisible();
-    await expect(authedPage.locator('.view-item', { hasText: 'heat pump' })).toBeVisible();
+    await expect(authedPage.locator('.feed-tabs .tab', { hasText: 'heat pump' })).toBeVisible();
 
     const uuid = new URL(authedPage.url()).searchParams.get('view');
     const res = await authedPage.request.get(`http://127.0.0.1:8787/api/channels/${uuid}/items`);
@@ -189,11 +186,7 @@ test.describe('Saved searches', () => {
   }) => {
     await enableSavedSearchSwitch();
     await authedPage.reload();
-    const navGroup = authedPage.locator('.nav-group', {
-      has: authedPage.locator('.nav-row .nav-label', { hasText: 'Channels' }),
-    });
-    await expect(navGroup).toBeVisible({ timeout: 15_000 });
-    await navGroup.locator('.new-channel-btn').click();
+    await authedPage.getByRole('button', { name: 'New channel' }).click({ timeout: 15_000 });
     await expect(authedPage.locator('#channel-query')).toBeDisabled();
     await expect(authedPage.getByRole('link', { name: 'Supporter' })).toHaveAttribute(
       'href',
@@ -202,11 +195,7 @@ test.describe('Saved searches', () => {
   });
 
   test('with saved searches off here, a channel has no query field', async ({ authedPage }) => {
-    const navGroup = authedPage.locator('.nav-group', {
-      has: authedPage.locator('.nav-row .nav-label', { hasText: 'Channels' }),
-    });
-    await expect(navGroup).toBeVisible({ timeout: 15_000 });
-    await navGroup.locator('.new-channel-btn').click();
+    await authedPage.getByRole('button', { name: 'New channel' }).click({ timeout: 15_000 });
     await expect(authedPage.locator('#channel-name')).toBeVisible();
     await expect(authedPage.locator('#channel-query')).toHaveCount(0);
   });

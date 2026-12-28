@@ -63,7 +63,7 @@ test.describe('From your follows', () => {
     await authedPage.goto('/following');
     await expect(authedPage).toHaveURL(/\/feeds\?view=/, { timeout: 15_000 });
     await expect(
-      authedPage.locator('.sidebar').getByText('From your follows', { exact: true })
+      authedPage.locator('.feed-tabs .tab', { hasText: 'From your follows' })
     ).toBeVisible();
 
     // Dated by first share: Popular was first shared three hours ago.
@@ -90,7 +90,7 @@ test.describe('From your follows', () => {
     await authedPage.goto('/following');
     await expect(authedPage).toHaveURL(/\/feeds\?view=/, { timeout: 15_000 });
     await expect(
-      authedPage.locator('.sidebar').getByText('From your follows', { exact: true })
+      authedPage.locator('.feed-tabs .tab', { hasText: 'From your follows' })
     ).toHaveCount(1);
   });
 

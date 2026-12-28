@@ -13,18 +13,14 @@ import type { TestUser } from './seed';
 // Where channels and sources are listed.
 test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
 
-/** The rail's Channels section, which ends in New channel. */
-function channelsGroup(page: Page) {
-  return page.locator('.nav-group', {
-    has: page.locator('.nav-row .nav-label', { hasText: 'Channels' }),
-  });
-}
+/** The row across the top of Feeds: the sources, then each channel. */
+const tabs = (page: Page) => page.getByRole('navigation', { name: 'Feeds', exact: true });
+const tab = (page: Page, name: string) => tabs(page).getByRole('link', { name });
+const newChannel = (page: Page) => page.getByRole('button', { name: 'New channel' });
 
-/** Create a channel via the Channels section's New channel button and the modal form. */
+/** Create a channel from the + after the tabs and the modal form. */
 async function createChannel(page: Page, name: string) {
-  const navGroup = channelsGroup(page);
-  await expect(navGroup).toBeVisible({ timeout: 15_000 });
-  await navGroup.locator('.new-channel-btn').click();
+  await newChannel(page).click({ timeout: 15_000 });
 
   // Fill the channel name in the modal
   const nameInput = page.locator('#channel-name');
@@ -33,16 +29,15 @@ async function createChannel(page: Page, name: string) {
 
   await page.getByRole('button', { name: 'Create channel' }).click();
 
-  // Wait for the channel to appear in the sidebar
-  const channel = page.locator('.view-item .nav-label', { hasText: name });
-  await expect(channel).toBeVisible({ timeout: 10_000 });
+  // It opens, as the current tab.
+  await expect(tab(page, name)).toHaveAttribute('aria-current', 'page', { timeout: 10_000 });
 }
 
 test.describe('Channels', () => {
   test('everything together is listed first', async ({ authedPage }) => {
-    await expect(authedPage.locator('.nav-label', { hasText: 'All sources' })).toBeVisible({
-      timeout: 15_000,
-    });
+    const first = tabs(authedPage).getByRole('link').first();
+    await expect(first).toHaveText(/^All sources/, { timeout: 15_000 });
+    await expect(first).toHaveAttribute('aria-current', 'page');
   });
 
   test('create a new channel via + button', async ({ authedPage }) => {
@@ -72,7 +67,7 @@ test.describe('Channels', () => {
     });
     await authedPage.reload();
 
-    await channelsGroup(authedPage).locator('.new-channel-btn').click();
+    await newChannel(authedPage).click();
 
     // A new channel starts with every source; with none, there's nothing to make.
     await expect(authedPage.getByRole('button', { name: 'Select all' })).toBeDisabled();
@@ -84,12 +79,11 @@ test.describe('Channels', () => {
     await expect(authedPage.locator('#channel-name')).toHaveValue('Tech');
     await authedPage.getByRole('button', { name: 'Create channel' }).click();
 
-    const channel = authedPage.locator('.view-item .nav-label', { hasText: 'Tech' });
-    await expect(channel).toBeVisible({ timeout: 10_000 });
+    await expect(tab(authedPage, 'Tech')).toBeVisible({ timeout: 10_000 });
 
     // It reopens holding the folder itself, not the two feeds in it.
-    await authedPage.locator('.view-item', { hasText: 'Tech' }).click({ button: 'right' });
-    await authedPage.getByRole('menuitem', { name: 'Edit' }).click();
+    await authedPage.getByRole('button', { name: 'Change Tech' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Edit channel' }).click();
     await expect(authedPage.getByRole('heading', { name: 'Edit channel' })).toBeVisible();
     const folder = authedPage.locator('.source-row', { hasText: 'Tech' }).getByRole('checkbox');
     await expect(folder).toBeChecked();
@@ -99,12 +93,12 @@ test.describe('Channels', () => {
     await expect(loose).not.toBeChecked();
   });
 
-  test('Edit channel, in the menu by its name, opens a saved channel in its editor', async ({
+  test('Edit channel, in the menu on its tab, opens a saved channel in its editor', async ({
     authedPage,
     testUser,
   }) => {
     // A channel of your saves routes to /saved?view=<uuid> and puts Edit
-    // channel in the menu by its name. That used to resolve the channel with
+    // channel in the menu on its tab. That used to resolve the channel with
     // `parseInt(viewFilter)` — but `viewFilter` is the uuid, so it passed NaN
     // and the editor opened blank, with its Save writing to no row at all.
     // Seeded as an old Saved channel, which now opens as a channel of your saves
@@ -120,10 +114,10 @@ test.describe('Channels', () => {
       },
     });
     await authedPage.reload();
-    await authedPage.locator('.view-item .nav-label', { hasText: 'Edit From Header' }).click();
+    await tab(authedPage, 'Edit From Header').click();
     await expect(authedPage).toHaveURL(/\/saved\?view=/);
 
-    await authedPage.locator('.page-title').getByRole('button', { name: 'More' }).click();
+    await authedPage.getByRole('button', { name: 'Change Edit From Header' }).click();
     await authedPage.getByRole('menuitem', { name: 'Edit channel' }).click();
 
     // The editor is populated with this channel, not an empty create form.
@@ -137,80 +131,25 @@ test.describe('Channels', () => {
     );
   });
 
-  test('rename a channel via context menu', async ({ authedPage }) => {
-    await createChannel(authedPage, 'Rename Me');
-
-    // Right-click the view item to open the context menu
-    const viewItem = authedPage.locator('.view-item', { hasText: 'Rename Me' });
-    await viewItem.click({ button: 'right' });
-
-    // Click Rename in the context menu
-    const renameItem = authedPage.locator('.context-menu-item', {
-      hasText: 'Rename',
-    });
-    await expect(renameItem).toBeVisible({ timeout: 5_000 });
-    await renameItem.click();
-
-    // An input should appear — when the view enters rename mode the nav-label
-    // is replaced with an input, so we can't filter by the old name's text.
-    const renameInput = authedPage.locator('.view-item .rename-input');
-    await expect(renameInput).toBeVisible({ timeout: 5_000 });
-
-    // Clear and type a new name
-    await renameInput.fill('My Tech Channel');
-    await renameInput.press('Enter');
-
-    // The channel should now display the new name
-    await expect(
-      authedPage.locator('.view-item .nav-label', {
-        hasText: 'My Tech Channel',
-      })
-    ).toBeVisible({
-      timeout: 5_000,
-    });
-  });
-
-  test('delete a channel via context menu', async ({ authedPage }) => {
+  test('delete a channel from its menu', async ({ authedPage }) => {
     await createChannel(authedPage, 'Delete Me');
-
-    // Open context menu
-    const viewItem = authedPage.locator('.view-item', { hasText: 'Delete Me' });
-    await viewItem.locator('.more-btn').click({ force: true });
-
-    // Handle the confirmation dialog
     authedPage.on('dialog', (dialog) => dialog.accept());
-
-    // Click Delete
-    const deleteItem = authedPage.locator('.context-menu-item.danger', {
-      hasText: 'Delete',
-    });
-    await expect(deleteItem).toBeVisible({ timeout: 5_000 });
-    await deleteItem.click();
-
-    // Channel should be gone — wait for it to disappear
-    const channel = authedPage.locator('.view-item .nav-label', {
-      hasText: 'Delete Me',
-    });
-    await expect(channel).not.toBeVisible({ timeout: 5_000 });
+    await authedPage.getByRole('button', { name: 'Change Delete Me' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Delete channel' }).click();
+    await expect(tab(authedPage, 'Delete Me')).toHaveCount(0);
+    await expect(authedPage).toHaveURL(/\/feeds$/);
   });
 
   test('clicking a channel navigates to its view', async ({ authedPage }) => {
     await createChannel(authedPage, 'Nav Channel');
 
-    const viewItem = authedPage.locator('.view-item', {
-      hasText: 'Nav Channel',
-    });
-
     // Navigate away first
-    await authedPage.locator('.nav-label', { hasText: 'All sources' }).click();
-    await expect(authedPage).toHaveURL(/\/feeds/);
+    await tab(authedPage, 'All sources').click();
+    await expect(authedPage).toHaveURL(/\/feeds$/);
 
-    // Click the channel to navigate to it
-    await viewItem.click();
+    await tab(authedPage, 'Nav Channel').click();
     await expect(authedPage).toHaveURL(/view=/);
-
-    // The channel should be active (highlighted)
-    await expect(viewItem).toHaveClass(/active/);
+    await expect(tab(authedPage, 'Nav Channel')).toHaveAttribute('aria-current', 'page');
   });
 
   test('a new channel takes in your saves beside its feeds', async ({ authedPage, testUser }) => {
@@ -225,7 +164,7 @@ test.describe('Channels', () => {
     });
     try {
       await authedPage.reload();
-      await channelsGroup(authedPage).locator('.new-channel-btn').click();
+      await newChannel(authedPage).click();
       // Every source is picked, the Library's included.
       await expect(
         authedPage.locator('.source-row', { hasText: 'Your saves' }).getByRole('checkbox')
@@ -421,76 +360,114 @@ test.describe('A channel filter survives a reload', () => {
     // state; the store-level tests cover the transient unsaved-changes guard.
     await openFilterToolbar(authedPage);
     await expect(authedPage.getByRole('button', { name: 'Edit channel' })).toBeVisible();
-    await expect(authedPage.getByRole('button', { name: 'Update' })).toHaveCount(0);
+    await expect(authedPage.getByRole('button', { name: 'Update', exact: true })).toHaveCount(0);
   });
 });
 
 test.describe('Channel order', () => {
-  test('channels reorder by drag and by the menu, and the order syncs', async ({
-    authedPage,
-    testUser,
-  }) => {
-    const names = ['First', 'Second', 'Third'];
-    const uuids = names.map((_, i) => `00000000-0000-4000-8000-00000000000${i + 1}`);
+  const names = ['First', 'Second', 'Third'];
+  test.beforeEach(async ({ authedPage, testUser }) => {
     for (const [i, name] of names.entries()) {
       await seedChannel(testUser, {
-        uuid: uuids[i],
+        uuid: `00000000-0000-4000-8000-00000000000${i + 1}`,
         name,
         config: { readFilter: 'all', sortOrder: 'newest', sourceMode: 'exclude', sourceKeys: [] },
         position: i,
       });
     }
     await authedPage.reload();
+  });
 
-    const rows = channelsGroup(authedPage).locator('.view-item .nav-label');
-    await expect(rows).toHaveText(names, { timeout: 15_000 });
-
-    // Drag Third above First with the mouse.
-    const third = (await rows.nth(2).boundingBox())!;
-    const first = (await rows.nth(0).boundingBox())!;
-    await authedPage.mouse.move(third.x + 10, third.y + third.height / 2);
-    await authedPage.mouse.down();
-    await authedPage.mouse.move(first.x + 10, first.y + first.height / 2, { steps: 8 });
-    await authedPage.mouse.move(first.x + 10, first.y + 2, { steps: 2 });
-    const pushed = authedPage.waitForResponse(
+  const reordered = (page: Page) =>
+    page.waitForResponse(
       (r) => r.url().endsWith('/api/channels/order') && r.request().method() === 'PUT'
     );
-    await authedPage.mouse.up();
-    await pushed;
-    await expect(rows).toHaveText(['Third', 'First', 'Second']);
-    // The release didn't open the channel it dropped.
-    await expect(authedPage).not.toHaveURL(/view=/);
 
-    // Move Second up a step from its menu.
-    await rows.nth(2).click({ button: 'right' });
-    const pushedAgain = authedPage.waitForResponse(
-      (r) => r.url().endsWith('/api/channels/order') && r.request().method() === 'PUT'
-    );
-    await authedPage.getByRole('menuitem', { name: 'Move up' }).click();
-    await pushedAgain;
-    await expect(rows).toHaveText(['Third', 'Second', 'First']);
+  test('a channel moves from the menu on its tab, and the order syncs', async ({ authedPage }) => {
+    const all = tabs(authedPage).locator('[data-channel-uuid] a');
+    await expect(all).toHaveText(names, { timeout: 15_000 });
+    await tab(authedPage, 'Third').click();
+    await authedPage.getByRole('button', { name: 'Change Third' }).click();
+    // The menu stays, to move it as far as wanted, and with the focus still in it.
+    for (const order of [
+      ['First', 'Third', 'Second'],
+      ['Third', 'First', 'Second'],
+    ]) {
+      const pushed = reordered(authedPage);
+      await authedPage.getByRole('menuitem', { name: 'Move left' }).click();
+      await pushed;
+      await expect(all).toHaveText(order);
+    }
+    // At the end nothing else takes its place, so pressing on does nothing.
+    const left = authedPage.getByRole('menuitem', { name: 'Move left' });
+    await expect(left).toBeFocused();
+    await expect(left).toHaveAttribute('aria-disabled', 'true');
+    await authedPage.keyboard.press('Enter');
+    await expect(all).toHaveText(['Third', 'First', 'Second']);
 
     // The server holds the new order, so another device gets it.
     const res = await authedPage.request.get('http://127.0.0.1:8787/api/channels');
     const { channels } = (await res.json()) as { channels: Array<{ name: string }> };
-    expect(channels.map((c) => c.name)).toEqual(['Third', 'Second', 'First']);
+    expect(channels.map((c) => c.name)).toEqual(['Third', 'First', 'Second']);
   });
 
   test.describe('in the old sidebar', () => {
     test.use({ oldDesign: true });
 
+    test('channels reorder by drag and by the menu', async ({ authedPage }) => {
+      const rows = authedPage.locator('.view-item .nav-label');
+      await expect(rows).toHaveText(names, { timeout: 15_000 });
+
+      // Drag Third above First with the mouse.
+      const third = (await rows.nth(2).boundingBox())!;
+      const first = (await rows.nth(0).boundingBox())!;
+      await authedPage.mouse.move(third.x + 10, third.y + third.height / 2);
+      await authedPage.mouse.down();
+      await authedPage.mouse.move(first.x + 10, first.y + first.height / 2, { steps: 8 });
+      await authedPage.mouse.move(first.x + 10, first.y + 2, { steps: 2 });
+      const pushed = reordered(authedPage);
+      await authedPage.mouse.up();
+      await pushed;
+      await expect(rows).toHaveText(['Third', 'First', 'Second']);
+      // The release didn't open the channel it dropped.
+      await expect(authedPage).not.toHaveURL(/view=/);
+
+      // Move Second up a step from its menu.
+      await rows.nth(2).click({ button: 'right' });
+      const pushedAgain = reordered(authedPage);
+      await authedPage.getByRole('menuitem', { name: 'Move up' }).click();
+      await pushedAgain;
+      await expect(rows).toHaveText(['Third', 'Second', 'First']);
+    });
+
+    test('a channel is renamed and deleted from its menu', async ({ authedPage }) => {
+      const row = authedPage.locator('.view-item', { hasText: 'Second' });
+      await row.click({ button: 'right' });
+      await authedPage.getByRole('menuitem', { name: 'Rename' }).click();
+      const input = authedPage.locator('.view-item .rename-input');
+      await input.fill('My Tech Channel');
+      await input.press('Enter');
+      const renamed = authedPage.locator('.view-item', { hasText: 'My Tech Channel' });
+      await expect(renamed).toBeVisible();
+
+      authedPage.on('dialog', (dialog) => dialog.accept());
+      await renamed.locator('.more-btn').click({ force: true });
+      await authedPage.getByRole('menuitem', { name: 'Delete' }).click();
+      await expect(renamed).toHaveCount(0);
+    });
+
     test('Library collections reorder by drag and from the keyboard', async ({
       authedPage,
       testUser,
     }) => {
-      const names = ['Books', 'Papers', 'Essays'];
-      for (const [i, name] of names.entries()) {
+      const collections = ['Books', 'Papers', 'Essays'];
+      for (const [i, name] of collections.entries()) {
         await seedShelfCollection(testUser, { id: `3kcollorder00${i}`, name, position: i });
       }
       await authedPage.reload();
 
       const rows = authedPage.locator('.collection-item .nav-label');
-      await expect(rows).toHaveText(names, { timeout: 15_000 });
+      await expect(rows).toHaveText(collections, { timeout: 15_000 });
 
       // Drag Essays above Books. The row follows the pointer while the others
       // slide aside; nothing reorders until the drop.
@@ -500,7 +477,7 @@ test.describe('Channel order', () => {
       await authedPage.mouse.down();
       await authedPage.mouse.move(books.x + 10, books.y + books.height / 2, { steps: 8 });
       await authedPage.mouse.move(books.x + 10, books.y + 2, { steps: 2 });
-      await expect(rows).toHaveText(names);
+      await expect(rows).toHaveText(collections);
       const lifted = authedPage.locator('.collection-item.lifted');
       await expect(lifted).toHaveText('Essays');
       const pushed = authedPage.waitForResponse(

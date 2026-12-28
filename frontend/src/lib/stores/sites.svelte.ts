@@ -46,6 +46,7 @@ function createSitesStore() {
   let ownPosts = $state.raw<Record<string, SitePosts>>({});
   let loaded = $state(false);
   let failed = $state(false);
+  let arranging = $state(false);
   let fetchedAt = 0;
   let account: string | null = null;
   let changes: Change[] = [];
@@ -284,6 +285,13 @@ function createSitesStore() {
     /** Whether there's anything to go by yet: the page as it was, or as it is. */
     get loaded() {
       return loaded;
+    },
+    /** The page folded to its sites by name, to say how much room each gets. */
+    get arranging() {
+      return arranging;
+    },
+    setArranging(to: boolean) {
+      arranging = to;
     },
     /** The last fetch didn't work. */
     get failed() {
