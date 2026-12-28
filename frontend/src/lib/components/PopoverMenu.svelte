@@ -108,6 +108,8 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (open && e.key === 'Escape') {
+      // Claimed, so what's behind (a selection, a reader) stays.
+      e.preventDefault();
       open = false;
       buttonRef?.focus();
     }

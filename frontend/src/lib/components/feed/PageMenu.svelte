@@ -22,9 +22,7 @@
     const timer = setInterval(() => (now = Date.now()), 60_000);
     return () => clearInterval(timer);
   });
-  let updated = $derived(
-    lastRefreshAt ? (void now, `Updated ${formatRelativeTime(lastRefreshAt)}`) : undefined
-  );
+  let ago = $derived(lastRefreshAt ? (void now, formatRelativeTime(lastRefreshAt)) : undefined);
 
   let all = $derived([
     ...(onRefresh && syncStore.isOnline
@@ -32,7 +30,7 @@
           {
             label: 'Refresh',
             icon: 'refresh-cw',
-            section: updated,
+            section: ago && `Updated ${ago}`,
             onclick: () => {
               if (!isRefreshing) onRefresh();
             },
@@ -52,7 +50,7 @@
   >
 {/if}
 {#if !syncStore.isOnline}
-  <span class="offline">Offline</span>
+  <span class="offline">Offline{lastRefreshAt ? `, updated ${ago}` : ''}</span>
 {/if}
 
 <style>
@@ -75,6 +73,7 @@
   }
 
   .offline {
+    white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
   }

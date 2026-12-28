@@ -166,3 +166,18 @@ test('highlights lie in columns that hold when one opens', async ({
   await page.setViewportSize({ width: 1001, height: 900 });
   await expect.poll(async () => new Set(await lefts()).size).toBe(1);
 });
+
+test('Escape closes the Queue’s menu and keeps what is selected', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedSavedArticle(testUser, { url: 'https://example.com/a', title: 'Owls' });
+  await page.goto('/saved');
+  await expect(page.locator('.bookmark-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.locator('.page-title').getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Refresh' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem', { name: 'Refresh' })).toHaveCount(0);
+  await expect(page.locator('.page-title').getByRole('button', { name: 'Done' })).toBeVisible();
+});

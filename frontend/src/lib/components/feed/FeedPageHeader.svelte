@@ -80,6 +80,9 @@
     if (intervalId) clearInterval(intervalId);
     document.removeEventListener('click', handleClickOutside);
     document.removeEventListener('keydown', handleKeydown);
+    // Its menus go with it, or they'd be open on the next page that has them.
+    feedViewStore.setFilterToolbarOpen(false);
+    feedViewStore.setSourcePopoverOpen(false);
   });
 
   // Use tick to force re-evaluation (void to suppress unused warning)
@@ -249,12 +252,10 @@
   <div bind:this={headerRef} use:shellToolbar>
     <PageTitle {title}>
       {#snippet menu()}
-        {#if !hideControls}<PageMenu
-            {lastRefreshAt}
-            {isRefreshing}
-            {onRefresh}
-            items={menuItems}
-          />{/if}
+        <!-- Without controls it only says when the reader's offline. -->
+        <PageMenu
+          {...hideControls ? {} : { lastRefreshAt, isRefreshing, onRefresh, items: menuItems }}
+        />
       {/snippet}
       {#if !hideControls}
         {#if layout !== 'sites'}
@@ -269,8 +270,7 @@
                 onclick={toggleFilters}
               >
                 <span class="what">{shown}</span>
-                <span aria-hidden="true">·</span>
-                <span>{order}</span>
+                <span class="order"><span aria-hidden="true">· </span>{order}</span>
                 {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
                 <Icon name="chevron-down" size={14} />
               </button>
@@ -695,6 +695,12 @@
   .shown .what {
     color: var(--color-text);
     font-weight: var(--weight-medium);
+  }
+
+  @container page-title (max-width: 36rem) {
+    .shown .order {
+      display: none;
+    }
   }
 
   .shown .filter-dot {

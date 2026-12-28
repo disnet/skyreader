@@ -71,7 +71,7 @@
   }
 
   /* Icons alone, where words would crowd the name. */
-  @media (max-width: 1100px) {
+  @container page-title (max-width: 44rem) {
     span {
       display: none;
     }

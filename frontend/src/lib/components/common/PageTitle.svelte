@@ -17,13 +17,15 @@
 </script>
 
 <header class="page-title">
-  <div class="name">
-    <h1 {title}>{title}</h1>
-    {@render menu?.()}
+  <div class="row">
+    <div class="name">
+      <h1 {title}>{title}</h1>
+      {@render menu?.()}
+    </div>
+    {#if children}
+      <div class="tools">{@render children()}</div>
+    {/if}
   </div>
-  {#if children}
-    <div class="tools">{@render children()}</div>
-  {/if}
   {#if note}
     <div class="note">{@render note()}</div>
   {/if}
@@ -33,14 +35,22 @@
   .page-title {
     --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
     --color-text-secondary: var(--ground-dim);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 1rem;
     padding: 0.75rem 1rem;
   }
 
+  /* What's in it is measured by the room it has, which the rail's width sets as
+     much as the window's. Its menus open over the page. */
+  .row {
+    container: page-title / inline-size;
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
   .name {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 0.25rem;
@@ -64,10 +74,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .note {
-    grid-column: 1 / -1;
   }
 
   .note > :global(*) {

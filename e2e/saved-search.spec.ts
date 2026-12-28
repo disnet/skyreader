@@ -146,10 +146,7 @@ test.describe('Saved search', () => {
     await expect(authedPage.getByText('Sourdough Notes')).toBeVisible();
   });
 
-  test('leaving Saved hands "/" back to the navigation switcher', async ({
-    authedPage,
-    testUser,
-  }) => {
+  test('leaving Saved ends its search', async ({ authedPage, testUser }) => {
     await seedLibrary(testUser);
     await authedPage.goto('/saved');
     await expect(authedPage.getByText('Gardening Basics')).toBeVisible({ timeout: 15_000 });
@@ -167,12 +164,9 @@ test.describe('Saved search', () => {
     await expect(authedPage).toHaveURL(/\/home$/);
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
 
-    // Off the saved surface, "/" is the switcher again.
+    // Off the saved surface, "/" has nothing to search.
     await authedPage.locator('body').press('/');
-    await expect(authedPage.getByRole('listbox')).toBeVisible();
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
-    await authedPage.keyboard.press('Escape');
-    await expect(authedPage.getByRole('listbox')).toHaveCount(0);
 
     // And coming back is a clean list, not the query from last time.
     await authedPage.getByRole('link', { name: 'Queue', exact: true }).click();

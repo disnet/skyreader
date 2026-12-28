@@ -275,12 +275,12 @@ test.describe('Home as the Desk', () => {
       await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
       await expect(sheets(page)).toHaveCount(0);
     });
-  });
 
-  test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {
-    await page.goto('/home');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.keyboard.press('g');
-    await expect(page.getByPlaceholder('Quick switch...')).toBeFocused();
+    test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {
+      await page.goto('/home');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.keyboard.press('g');
+      await expect(page.getByPlaceholder('Quick switch...')).toBeFocused();
+    });
   });
 });

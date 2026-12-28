@@ -2,6 +2,7 @@
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import Modal from '$lib/components/common/Modal.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { canUseSearch } from '$lib/utils/search';
 
@@ -12,8 +13,16 @@
     // Navigation
     ...(canUseSearch(auth.user)
       ? [{ category: 'Navigation', key: '/', description: 'Search everything' }]
-      : [{ category: 'Navigation', key: '/', description: 'Search saved / open switcher' }]),
-    { category: 'Navigation', key: 'g', description: 'Open switcher' },
+      : [
+          {
+            category: 'Navigation',
+            key: '/',
+            description: newDesign.active ? 'Search saved' : 'Search saved / open switcher',
+          },
+        ]),
+    ...(newDesign.active
+      ? []
+      : [{ category: 'Navigation', key: 'g', description: 'Open switcher' }]),
     { category: 'Navigation', key: 'j', description: 'Next item (next paragraph in the reader)' },
     {
       category: 'Navigation',

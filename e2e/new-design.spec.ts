@@ -70,9 +70,25 @@ test.describe('new desktop design', () => {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
     }
+    await page.context().setOffline(true);
+    await expect(page.locator('.page-title')).toContainText('Offline');
+    await page.context().setOffline(false);
     await page.keyboard.press('g');
     await expect(page.getByPlaceholder('Quick switch...')).toHaveCount(0);
     await expect(page.locator('.nav-dropdown')).toHaveCount(0);
+  });
+
+  test('a wide rail leaves the page its name and its menus', async ({ authedPage: page }) => {
+    await page.setViewportSize({ width: 1101, height: 800 });
+    await page.goto('/feeds');
+    await page.getByRole('separator', { name: 'Resize sidebar' }).focus();
+    await page.keyboard.press('End');
+    const name = page.getByRole('heading', { level: 1, name: 'Feeds' });
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.getByRole('button', { name: /^Showing / }).click();
+    const menu = (await page.getByRole('dialog', { name: 'Filter' }).boundingBox())!;
+    const pane = (await page.locator('#app-scroll').boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(pane.x);
   });
 
   test('what else the sidebar held is a click away', async ({ authedPage: page }) => {

@@ -954,6 +954,11 @@
       min-height: 0;
     }
 
+    /* Level with a name that stands in the page itself. */
+    .places .shell-toolbar > :global(*) {
+      margin-top: 0.5rem;
+    }
+
     /* A page on a sheet of its own. */
     .places .shell-page {
       display: block;
