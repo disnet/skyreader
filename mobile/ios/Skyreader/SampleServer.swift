@@ -11,8 +11,16 @@
       // The whole library and its texts once, and then there's no connection.
       let answer: Data
       var type = "application/json"
+      var status = 200
       switch (request.url!.path, request.url!.query) {
       case ("/api/library/sync", nil): answer = Data(Self.library.utf8)
+      // Nothing new. What was done is never taken, so it stays as the reader left it.
+      case ("/api/library/sync", _):
+        answer = Data(
+          #"""
+          {"full": false, "cursor": "1.1", "more": false, "saves": [], "collections": [],
+           "removedSaves": [], "removedCollections": []}
+          """#.utf8)
       case ("/api/saved/bodies", _)
       where !String(decoding: request.httpBody!, as: UTF8.self).contains("3ksaveccccccc"):
         answer = try JSONEncoder().encode([
@@ -46,13 +54,28 @@
       case ("/api/settings", _):
         let lastSeen = Self.hoursAgo(12)
         answer = Data(#"{"feedsVisit": {"marker": null, "lastSeen": \#(lastSeen)}}"#.utf8)
+      case ("/api/recommends", _): answer = Data(#"{"recommends": []}"#.utf8)
+      case ("/api/linkblog/publication", _):
+        answer = Data(#"{"name": "Walks and links", "format": "leaflet", "disabled": false}"#.utf8)
+      case ("/api/linkblog/documents/did:plc:sample", _):
+        answer = Data(#"{"documents": []}"#.utf8)
+      case ("/api/linkblog/share", _): answer = Data("{}".utf8)
+      case ("/api/v2/bluesky/image", _): answer = Data(#"{"blob": {}}"#.utf8)
+      case ("/api/v2/bluesky/post", _):
+        answer = Data(#"{"url": "https://bsky.app/profile/sample/post/1"}"#.utf8)
+      case ("/api/integrations/margin/notes", _):
+        answer = Data(#"{"uri": "at://sample/at.margin.note/3knote", "rkey": "3knote"}"#.utf8)
+      // Making one private again takes a permission.
+      case ("/api/integrations/margin/notes/3knote", _):
+        answer = Data(#"{"error": "scope_upgrade_required"}"#.utf8)
+        status = 403
       case ("/api/labels", _), ("/api/sites/3kfeedaaaaaa", _), ("/api/sites/3kfeedbbbbbb", _),
-        ("/api/sites/3kfeeddddddd", _):
+        ("/api/sites/3kfeeddddddd", _), ("/api/account/delete", _):
         answer = Data("{}".utf8)
       default: throw URLError(.notConnectedToInternet)
       }
       let response = HTTPURLResponse(
-        url: request.url!, statusCode: 200, httpVersion: nil,
+        url: request.url!, statusCode: status, httpVersion: nil,
         headerFields: ["Content-Type": type])!
       return (answer, response)
     }

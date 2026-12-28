@@ -5,6 +5,7 @@
   // (ShelfCollectionNav; `?collection=` so a reload or a link lands on the same
   // one), a "Continue reading" row picks up what's in progress, and the
   // grid/list toggle is remembered per device.
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
@@ -340,7 +341,13 @@
   ];
 </script>
 
-<div class="shelf-page">
+{#snippet backing()}
+  <div hidden={Boolean(collectionId)}>
+    <QueueBacking returnPath="/shelf" />
+  </div>
+{/snippet}
+
+<div class="shelf-page" class:lies-on-ground={newDesign.active}>
   <header class="shelf-header" use:shellToolbar>
     <div class="header-inner">
       <NavigationDropdown currentTitle="Shelf" />
@@ -370,7 +377,12 @@
   <div class="shelf-body" class:selecting>
     <!-- Select sits where the Queue's does: on the Library switch's row. -->
     <div class="library-intro-row">
-      <LibraryIntro mode="shelf" />
+      {#if newDesign.active}
+        <!-- The bar at the top says Queue or Shelf already. -->
+        {@render backing()}
+      {:else}
+        <LibraryIntro mode="shelf" />
+      {/if}
       {#if canSelect && allEntries.length > 0}
         <button
           class="select-btn"
@@ -390,9 +402,7 @@
     <!-- Where all saves live, as on the Queue: Everything's link, where an
          opened collection has its own. Hidden, not unmounted, while a
          collection is open, so going back to Everything doesn't refetch it. -->
-    <div hidden={Boolean(collectionId)}>
-      <QueueBacking returnPath="/shelf" />
-    </div>
+    {#if !newDesign.active}{@render backing()}{/if}
 
     {#if collection}
       <section class="collection-head">
@@ -738,6 +748,22 @@
     }
   }
 
+  :global(html.new-design) .shelf-body {
+    max-width: 1240px;
+  }
+
+  :global(html.new-design) .kinds {
+    background: var(--color-bg);
+  }
+
+  /* Its rows lie on a sheet of their own. */
+  :global(html.new-design) .list {
+    padding: 0.375rem 0.5rem;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
   /* --- Collection head --- */
   .collection-head {
     margin-bottom: 1rem;
@@ -946,6 +972,7 @@
 
   /* Quiet text, matching the Queue's controls beside the same switch. */
   .select-btn {
+    margin-left: auto;
     padding: 0.4rem 0.5rem;
     border: 1px solid transparent;
     border-radius: 6px;
