@@ -173,9 +173,12 @@ test.describe('A place beside the page', () => {
     await expect(row(page, /^Post Two/)).toHaveClass(/read/);
     await expect(beside(page).locator('.row')).toHaveCount(3);
     // Any other key is for the open page, not what was opened from the feed.
+    const saving = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().includes('/api/saved')
+    );
     await row(page, /^Post Two/).focus();
     await page.keyboard.press('s');
-    await expect(reader(page).locator('.save-panel')).toBeVisible();
+    expect((await saving).postData()).toContain('Post Two');
   });
 
   test('notes keep their place beside the page as the list comes and goes', async ({
