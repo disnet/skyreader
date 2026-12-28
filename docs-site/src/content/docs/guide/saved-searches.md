@@ -9,7 +9,7 @@ Saved searches are part of the [Supporter plan](/supporter/), which includes up 
 
 ## Making one
 
-Choose **New channel** under **Channels**, type keywords under **Saved search**, and uncheck any sources it should leave out. A new channel starts with every source checked, your saves included; **Select none** clears them so you can pick a few. A saved search looks through **Your saves** as a whole; **Your Shelf** on its own isn't searched yet. Saved searches use the same words as [search](/guide/search/):
+[Make a new channel](/guide/reading/#making-a-channel), type keywords under **Saved search**, and uncheck any sources it should leave out. A new channel starts with every source checked, your saves included; **Select none** clears them so you can pick a few. A saved search looks through **Your saves** as a whole; **Your Shelf** on its own isn't searched yet. Saved searches use the same words as [search](/guide/search/):
 
 | Type             | Matches                             |
 | ---------------- | ----------------------------------- |

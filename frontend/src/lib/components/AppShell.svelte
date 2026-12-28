@@ -28,7 +28,6 @@
   import Sidebar from '$lib/components/Sidebar.svelte';
   import PlacesBar from '$lib/components/PlacesBar.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { placeFor } from '$lib/utils/newDesign';
   import { noteClicked } from '$lib/utils/pageGrow';
   import { APP_SCROLL_ID, appScrollElement } from '$lib/utils/appScroll';
   import { SHELL_FRAMED_QUERY } from '$lib/utils/shellMedia.js';
@@ -407,12 +406,6 @@
     });
   });
 
-  // The new desktop design: the places move to a bar across the top, on a tinted
-  // ground, and the rail is only Feeds' own list of sources and channels.
-  // Elsewhere it's hidden rather than unmounted: it hosts dialogs (add, the channel
-  // editor) that open from any page, and it keeps its scroll position.
-  let noRail = $derived(newDesign.active && placeFor($page.url) !== 'feeds');
-
   // Which card was clicked, for the page it opens to grow from.
   $effect(() => {
     if (!newDesign.active) return;
@@ -444,7 +437,7 @@
   // own value on <body>, which is nearer, so it keeps winning.
   $effect(() => {
     if (!browser) return;
-    const width = noRail ? 0 : sidebarStore.railWidth;
+    const width = newDesign.active ? 0 : sidebarStore.railWidth;
     document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
     return () => document.documentElement.style.removeProperty('--sidebar-width');
   });
@@ -645,7 +638,7 @@
 
   <SyncLimitBanner />
 
-  <div class="shell-frame" class:places={newDesign.active} class:no-rail={noRail}>
+  <div class="shell-frame" class:places={newDesign.active}>
     {#if newDesign.active}
       <div class="shell-places"><PlacesBar /></div>
     {/if}
@@ -657,7 +650,7 @@
     <div class="shell-toolbar" id={SHELL_TOOLBAR_ID} bind:this={toolbarEl}></div>
 
     <div class="shell-rail" bind:this={railEl}>
-      <Sidebar feedsOnly={newDesign.active} />
+      <Sidebar />
     </div>
 
     <!-- The rail's drag handle. It lives in the frame's column gap rather than
@@ -900,12 +893,11 @@
   @media (--shell-framed) {
     .shell-frame.places {
       grid-template-rows: var(--places-bar-height) minmax(0, 1fr);
-      padding: var(--safe-area-top) var(--safe-area-right) 0
-        calc(var(--shell-gap) + var(--safe-area-left));
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--safe-area-top) var(--safe-area-right) 0 var(--safe-area-left);
     }
 
-    .places .shell-toolbar,
-    .places .shell-rail {
+    .places .shell-toolbar {
       --color-text-secondary: var(--ground-dim);
     }
 
@@ -923,17 +915,14 @@
       z-index: 65;
     }
 
+    /* No rail: what it lists is in the bar and at the top of Feeds. */
     .places .shell-rail,
     .places .shell-resizer {
-      grid-area: 2 / 1;
-    }
-
-    .places .shell-rail {
-      margin-bottom: calc(var(--shell-gap) + var(--safe-area-bottom));
+      display: none;
     }
 
     .places .shell-card {
-      grid-area: 1 / 2 / -1 / -1;
+      grid-area: 1 / 1 / -1 / -1;
       border: 0;
       border-radius: 0;
       background: none;
@@ -978,22 +967,8 @@
       background: none;
     }
 
-    .shell-frame.no-rail {
-      grid-template-columns: minmax(0, 1fr);
-      padding-left: var(--safe-area-left);
-    }
-
-    .no-rail .shell-rail,
-    .no-rail .shell-resizer {
-      display: none;
-    }
-
-    .no-rail .shell-card {
-      grid-area: 1 / 1 / -1 / -1;
-    }
-
-    /* Beside the rail, as wide as Sites' cards get, so the name and the switch
-       stay put between views. */
+    /* As wide as Sites' cards get, so the tabs and the switch over a page stay
+       put between views. */
     .places .shell-scroll > * {
       width: 100%;
       max-width: 1440px;
@@ -1004,8 +979,11 @@
       max-width: none;
     }
 
-    /* A sheet with nothing beside it is no wider than what's on it. */
-    .no-rail .shell-scroll:not(:has(:global(.lies-on-ground))) > * {
+    /* A sheet is no wider than what's on it, and nor is a name over it. */
+    .places .shell-scroll:not(:has(:global(.lies-on-ground))) > .shell-page,
+    .places
+      .shell-scroll:not(:has(:global(.lies-on-ground), :global(.feed-tabs)))
+      > .shell-toolbar {
       max-width: 64rem;
     }
   }

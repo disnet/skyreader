@@ -131,7 +131,9 @@
     return `${new Intl.ListFormat('en').format(names)} have no room here`;
   });
 
-  let folded = $state(false);
+  // Started here, or from the list of sources over the page (feed/SourcesPanel).
+  let folded = $derived(sitesStore.arranging);
+  onMount(() => () => sitesStore.setArranging(false));
   // Arrange sites, or Done: whichever is there.
   let foldButton = $state<HTMLElement | null>(null);
   let hidingSome = $state<string | null>(null);
@@ -367,7 +369,7 @@
   }
 
   async function fold(to: boolean) {
-    folded = to;
+    sitesStore.setArranging(to);
     await tick();
     pageEl?.scrollIntoView({ block: 'start' });
     foldButton?.focus({ preventScroll: true });
@@ -473,9 +475,11 @@
 </div>
 
 {#snippet arrange()}
-  <button type="button" class="quiet" bind:this={foldButton} onclick={() => void fold(true)}
-    >Arrange sites</button
-  >
+  {#if !newDesign.active}
+    <button type="button" class="quiet" bind:this={foldButton} onclick={() => void fold(true)}
+      >Arrange sites</button
+    >
+  {/if}
 {/snippet}
 
 {#snippet unreachable()}

@@ -23,9 +23,11 @@
   interface Props {
     showSourceFilter: boolean;
     onEditChannel?: (id: number) => void;
+    /** Given where the list has no other place for it (the new design's Feeds). */
+    onMarkAllAsRead?: () => void;
   }
 
-  let { showSourceFilter, onEditChannel }: Props = $props();
+  let { showSourceFilter, onEditChannel, onMarkAllAsRead }: Props = $props();
 
   let ef = $derived(feedViewStore.effectiveFilters);
 
@@ -296,6 +298,12 @@
         </button>
       {/each}
     </div>
+    {#if onMarkAllAsRead}
+      <button class="menu-row" onclick={onMarkAllAsRead}>
+        <span class="row-icon"><Icon name="check" size={18} /></span>
+        <span class="row-label">Mark all as read</span>
+      </button>
+    {/if}
     <!-- The account's unread-counts setting (also in Settings), offered where the reader
          is already deciding about unread. An action naming what it will do, since it
          changes the sidebar for every view, not this list. -->

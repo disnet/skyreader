@@ -11,6 +11,7 @@
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
   import { myLinkblogStore } from '$lib/stores/myLinkblog.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
@@ -34,7 +35,8 @@
   import WelcomePage from '$lib/components/feed/WelcomePage.svelte';
   import FeedPageHeader from '$lib/components/feed/FeedPageHeader.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import PageMenu from './PageMenu.svelte';
+  import FeedTabs from './FeedTabs.svelte';
+  import RefreshButton from './RefreshButton.svelte';
   import PageTitle from '$lib/components/common/PageTitle.svelte';
   import FeedListView from '$lib/components/feed/FeedListView.svelte';
   import SitesView from '$lib/components/sites/SitesView.svelte';
@@ -256,13 +258,14 @@
     }
   }
 
+  // Feeds in the new design has no list at its side: channels and sources are tabs over it.
+  let showTabs = $derived(newDesign.active && mode === 'feed');
+
   // Edit modal state
   let editingSubscription = $state<Subscription | null>(null);
   let editModalOpen = $state(false);
 
-  function handleEditFeed() {
-    if (!feedViewStore.feedFilter) return;
-    const feedId = parseInt(feedViewStore.feedFilter);
+  function handleEditFeed(feedId = Number(feedViewStore.feedFilter)) {
     const sub = subscriptionsStore.byId.get(feedId);
     if (sub) {
       editingSubscription = sub;
@@ -274,14 +277,6 @@
     editModalOpen = false;
     editingSubscription = null;
   }
-
-  let channelMenu = $derived.by(() => {
-    const id = feedViewStore.isSavedChannel ? feedViewStore.activeFilteredView?.id : null;
-    if (id == null) return [];
-    return [
-      { label: 'Edit channel', icon: 'edit', onclick: () => sidebarStore.openChannelModal(id) },
-    ];
-  });
 
   // Get page title based on filter
   let pageTitle = $derived.by(() => {
@@ -540,7 +535,7 @@
     sites: () => (showSites ? sitesView : null),
   });
 
-  async function removeFeed(id: number) {
+  async function removeFeed(id = Number(feedViewStore.feedFilter)) {
     if (confirm('Are you sure you want to remove this subscription?')) {
       await subscriptionsStore.remove(id);
       goto(FEEDS_PATH);
@@ -740,6 +735,24 @@
 
 {#snippet backing()}<QueueBacking />{/snippet}
 
+{#snippet queueTools()}
+  <RefreshButton
+    lastRefreshAt={appManager.lastRefreshAt}
+    isRefreshing={appManager.isRefreshing}
+    onRefresh={handleRefreshWithToast}
+  />
+  <button
+    class="search-saved"
+    aria-label="Search saved items"
+    aria-pressed={savedSearchStore.open}
+    title="Search saved (/)"
+    onclick={() => savedSearchStore.toggle()}
+  >
+    <Icon name="search" size={16} />
+  </button>
+  <div class="queue-tools"><QueueControls /></div>
+{/snippet}
+
 <EditFeedModal open={editModalOpen} subscription={editingSubscription} onclose={closeEditModal} />
 
 {#if !auth.isAuthenticated}
@@ -766,10 +779,9 @@
         onMarkAllAsRead={!feedViewStore.savedFilter && !showSites
           ? markAllAsReadInCurrentView
           : undefined}
-        onEdit={feedViewStore.feedFilter ? handleEditFeed : undefined}
-        onDelete={feedViewStore.feedFilter
-          ? () => removeFeed(parseInt(feedViewStore.feedFilter!))
-          : undefined}
+        {showTabs}
+        onEdit={feedViewStore.feedFilter || showTabs ? handleEditFeed : undefined}
+        onDelete={feedViewStore.feedFilter || showTabs ? removeFeed : undefined}
         showSourceFilter={mode !== 'linkblog' &&
           !feedViewStore.feedFilter &&
           !feedViewStore.savedFilter &&
@@ -785,28 +797,18 @@
       {/if}
       {#if isSavedView && !readerOpen}
         {#if newDesign.active}
-          <div class="lies-on-ground">
-            <PageTitle title={pageTitle} note={feedViewStore.isSavedChannel ? undefined : backing}>
-              {#snippet menu()}
-                <PageMenu
-                  items={channelMenu}
-                  lastRefreshAt={appManager.lastRefreshAt}
-                  isRefreshing={appManager.isRefreshing}
-                  onRefresh={handleRefreshWithToast}
-                />
-              {/snippet}
-              <button
-                class="search-saved"
-                aria-label="Search saved items"
-                aria-pressed={savedSearchStore.open}
-                title="Search saved (/)"
-                onclick={() => savedSearchStore.toggle()}
-              >
-                <Icon name="search" size={16} />
-              </button>
-              <QueueControls />
-            </PageTitle>
-          </div>
+          <!-- A channel of saves is one of Feeds' channels; the Queue is a place. -->
+          {#if feedViewStore.isSavedChannel}
+            <div use:shellToolbar>
+              <FeedTabs title={pageTitle} onEditSource={handleEditFeed} onRemoveSource={removeFeed}>
+                {@render queueTools()}
+              </FeedTabs>
+            </div>
+          {:else}
+            <div class="lies-on-ground">
+              <PageTitle title={pageTitle} note={backing}>{@render queueTools()}</PageTitle>
+            </div>
+          {/if}
         {:else}
           <div class="library-intro-row">
             <LibraryIntro mode="queue" />
@@ -1143,7 +1145,7 @@
     color: var(--color-text);
   }
 
-  .lies-on-ground :global(.queue-controls) {
+  .queue-tools :global(.queue-controls) {
     margin-bottom: 0;
   }
 

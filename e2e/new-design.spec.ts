@@ -3,7 +3,7 @@ import { test, expect } from './fixtures';
 import { cleanupFeedItems, seedFeedItems, seedFeedsVisit, seedSubscription } from './seed';
 
 /**
- * The new desktop design: a bar of places across the top, and a rail only in Feeds, for sources and channels.
+ * The new desktop design: a bar of places across the top, and no rail.
  */
 async function setPreferences(page: Page, more: Record<string, unknown>) {
   await page.addInitScript((more) => {
@@ -31,9 +31,7 @@ test.describe('new desktop design', () => {
     await expect(places(page)).toHaveCount(0);
   });
 
-  test('the bar goes to each place, and the rail is only in Feeds', async ({
-    authedPage: page,
-  }) => {
+  test('the bar goes to each place, and no place has a rail', async ({ authedPage: page }) => {
     await page.goto('/home');
     const bar = places(page);
     const rail = page.locator('.sidebar');
@@ -52,11 +50,9 @@ test.describe('new desktop design', () => {
     }
 
     await bar.getByRole('link', { name: 'Feeds' }).click();
-    await expect(rail).toBeVisible();
-    await expect(rail.getByRole('button', { name: 'All sources' })).toBeVisible();
-    await expect(rail.getByRole('button', { name: 'Channels', exact: true })).toBeVisible();
-    // What the bar has isn't listed twice.
-    await expect(rail.getByRole('link', { name: 'Home' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/feeds$/);
+    await expect(page.getByRole('link', { name: 'All sources' })).toBeVisible();
+    await expect(rail).toBeHidden();
   });
 
   test('each page opens with its name, and there is no switcher', async ({ authedPage: page }) => {
@@ -76,19 +72,6 @@ test.describe('new desktop design', () => {
     await page.keyboard.press('g');
     await expect(page.getByPlaceholder('Quick switch...')).toHaveCount(0);
     await expect(page.locator('.nav-dropdown')).toHaveCount(0);
-  });
-
-  test('a wide rail leaves the page its name and its menus', async ({ authedPage: page }) => {
-    await page.setViewportSize({ width: 1101, height: 800 });
-    await page.goto('/feeds');
-    await page.getByRole('separator', { name: 'Resize sidebar' }).focus();
-    await page.keyboard.press('End');
-    const name = page.getByRole('heading', { level: 1, name: 'Feeds' });
-    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.getByRole('button', { name: /^Showing / }).click();
-    const menu = (await page.getByRole('dialog', { name: 'Filter' }).boundingBox())!;
-    const pane = (await page.locator('#app-scroll').boundingBox())!;
-    expect(menu.x).toBeGreaterThanOrEqual(pane.x);
   });
 
   test('what else the sidebar held is a click away', async ({ authedPage: page }) => {

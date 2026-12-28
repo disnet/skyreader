@@ -27,9 +27,9 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 
 ## Feeds
 
-**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List**, across from the page's name, for one chronological stream instead. At the left of Feeds are your sources, and your channels sit together under **Channels** (on a phone, both are in the feed switcher). A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
+**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List**, at the top right, for one chronological stream instead. Your channels are tabs across the top. The first tab, **All sources**, is everything together: press its arrow to see every source and folder, and find one by name. The **×** on that tab takes you back to all of them. On a phone, sources and channels are both in the feed switcher. A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
 
-![Feeds on a computer: the bar of places across the top, channels and sources at the left, and the sites you follow as cards with their latest posts](../../../assets/screenshots/library.png)
+![Feeds on a computer: the bar of places across the top, your channels as tabs under it, and the sites you follow as cards with their latest posts](../../../assets/screenshots/library.png)
 
 ### Choosing what shows
 
@@ -54,7 +54,7 @@ A stream suits a handful of blogs. Follow a news site too, and the friend who po
 
 There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
 
-**Give a site more or less room.** Choose **⋯** on a site for **None**, **A line** (its newest title), **Some** (three titles, where every site starts) or **Lots** (the newest with its picture and opening lines, then two more). To go through them all at once, choose **Arrange sites**. A site with no room is off the page but still followed, and that's where to find it again.
+**Give a site more or less room.** Choose **⋯** on a site for **None**, **A line** (its newest title), **Some** (three titles, where every site starts) or **Lots** (the newest with its picture and opening lines, then two more). To go through them all at once, choose **Arrange sites**: it's under the arrow on **All sources** (on a phone, at the top of the page). A site with no room is off the page but still followed, and that's where to find it again.
 
 **Hide what you don't read.** Point at a post for **Save** and **Hide**, or on a touch screen swipe it right to save it and left to hide it. If others start the same way, like a weekly "Open thread:", you can hide every one of them, now and later. For anything else, choose **⋯**, then **Hide some posts…**, and pick words in the title or a length. The posts it catches are crossed out as you type.
 
@@ -64,13 +64,13 @@ Rooms and hidden posts belong to your account, so they're the same on your other
 
 ### Unread counts
 
-The numbers beside **All sources**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**. You can also right-click **All sources** at the left of Feeds and choose **Hide unread counts**. In **List** and **Expand** it's also in the menu that says what you're seeing, such as **Unread · Newest** (on a phone, **View options**). Either way, the numbers go from Feeds, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
+The numbers beside **All sources**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**. In **List** and **Expand** it's also in the menu that says what you're seeing, such as **Unread · Newest** (on a phone, **View options**). Either way, the numbers go from Feeds, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
 With the numbers off, Feeds shows what's new another way. Come back after a while away and a line marked **Last visit** sits in the list where you left off: everything above it was posted since. While you're elsewhere, a small dot beside **Feeds** in the bar says something unread has arrived since you last looked. Both count from when you last had Feeds open, on any of your devices, and the line shows in Feeds itself, newest first.
 
 ### Making a channel
 
-Choose **New channel** under **Channels**, at the left of Feeds or in the feed switcher on a phone.
+On a computer, choose the **+** after your channels at the top of Feeds. On a phone, choose **New channel** in the feed switcher.
 
 - **Name** fills itself in from what you choose. Type your own to keep it.
 - **Show** and **Order** set what the channel opens on: unread or everything, newest or oldest first.
@@ -80,7 +80,7 @@ Choose **New channel** under **Channels**, at the left of Feeds or in the feed s
 - **Labels**: leave out posts with a label, such as **Made with AI**, or choose **Only** to keep just the labeled ones. See [Labeled posts](#labeled-posts).
 - **Which saves**: a channel of your saves alone, with nothing else checked, opens like your Queue, with **Inbox** and **Archive**. Narrow it by kind, when you saved it, length, site or tag, and order it by length or site too.
 
-To change a channel later, open it and choose **Edit channel**, or right-click it at the left of Feeds. On a phone, **Edit channel** sits beside **View** in the view options.
+To change a channel later, open it, then press the arrow on its tab and choose **Edit channel**. On a phone, **Edit channel** sits beside **View** in the view options.
 
 ### Labeled posts
 
@@ -96,7 +96,7 @@ A saved search doesn't apply labels: it shows everything that matches. These set
 
 ### Arranging channels
 
-To change the order of your channels, drag one up or down the list at the left of Feeds. Or right-click it (on a phone, press and hold) and choose **Move up** or **Move down**. The order follows you to your other devices.
+To change the order of your channels, open one, press the arrow on its tab, and choose **Move left** or **Move right**. On a phone, press and hold it in the feed switcher and choose **Move up** or **Move down**. Channels that don't fit across the window are under **More**, so put the ones you use most first. The order follows you to your other devices.
 
 ## The reader
 

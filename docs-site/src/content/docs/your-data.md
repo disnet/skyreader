@@ -60,7 +60,7 @@ You can keep any such feed out of your public feed list. It stays on Skyreader's
 - **Making your list public** in Settings, Skyreader lists the feeds you already have that look private and asks the same question before anything is published.
 - **Importing an OPML file**, or adding from another reader app, nothing stops to ask, so a feed that looks private is kept private.
 
-To change your mind about a feed, right-click it at the left of **Feeds**, choose **Edit**, and check or uncheck **Keep private, even with my feed list public**. That works for any RSS or Atom feed, including one Skyreader didn't flag.
+To change your mind about a feed, press the arrow on the first tab of **Feeds**, choose **⋯** beside it, then **Edit**, and check or uncheck **Keep private, even with my feed list public**. That works for any RSS or Atom feed, including one Skyreader didn't flag.
 
 Skyreader judges from the link alone, so it can miss one. If a private link does reach your PDS, treat it as seen: get a new feed link from the service if it offers one. Keeping the feed private, or unsubscribing, removes the old link from your PDS.
 

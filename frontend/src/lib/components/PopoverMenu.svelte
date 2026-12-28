@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, type Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
 
   interface MenuItem {
@@ -19,9 +19,11 @@
     open?: boolean;
     /** What a screen reader calls the button. */
     label?: string;
+    /** What the button shows, in place of the three dots; the caller styles it. */
+    trigger?: Snippet;
   }
 
-  let { items, open = $bindable(false), label }: Props = $props();
+  let { items, open = $bindable(false), label, trigger }: Props = $props();
 
   let menuRef: HTMLDivElement | null = $state(null);
   let buttonRef: HTMLButtonElement | null = $state(null);
@@ -130,13 +132,13 @@
 <div class="popover-menu" role="group">
   <button
     bind:this={buttonRef}
-    class="menu-trigger"
+    class:menu-trigger={!trigger}
     onclick={toggle}
     aria-label={label}
     aria-haspopup="true"
     aria-expanded={open}
   >
-    <span class="dots">⋯</span>
+    {#if trigger}{@render trigger()}{:else}<span class="dots">⋯</span>{/if}
   </button>
 
   {#if open}
