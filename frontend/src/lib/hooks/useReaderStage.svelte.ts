@@ -9,6 +9,7 @@ import {
   stretches,
   type StageLevel,
 } from '$lib/utils/readerStage';
+import { prefersReducedMotion } from '$lib/utils/motion';
 
 // The phone reader's page as a card on a ground: reading, stepped back, or up
 // in the corner with a list under it (`utils/readerStage.ts` has the geometry,
@@ -84,7 +85,6 @@ export function useReaderStage(options: ReaderStageOptions) {
   let ignoreClicksUntil = 0;
 
   const height = () => options.page()?.clientHeight || window.innerHeight;
-  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function pose() {
     clearTimeout(restTimer);
@@ -117,7 +117,7 @@ export function useReaderStage(options: ReaderStageOptions) {
     // the lists need the room, so stepping down from them closes them.
     view = nextView ?? (next === 2 || (next === 1 && view === 'look') ? view : 'all');
     clearTimeout(restTimer);
-    if (next === 0) restTimer = setTimeout(rest, calm() ? 0 : SETTLE_MS);
+    if (next === 0) restTimer = setTimeout(rest, prefersReducedMotion() ? 0 : SETTLE_MS);
   }
 
   /** Back to an ordinary scroller. */
@@ -144,7 +144,8 @@ export function useReaderStage(options: ReaderStageOptions) {
     if (level === 0) sliding = true;
     dragging = held;
     x = to;
-    if (!held && to === 0 && level === 0) restTimer = setTimeout(rest, calm() ? 0 : SETTLE_MS);
+    if (!held && to === 0 && level === 0)
+      restTimer = setTimeout(rest, prefersReducedMotion() ? 0 : SETTLE_MS);
   }
 
   /** The piece slid to is the open one now: the same picture, from its own place. */
@@ -190,10 +191,10 @@ export function useReaderStage(options: ReaderStageOptions) {
           // place; if it did neither, the page comes back.
           if (flying) flyTimer = setTimeout(rest, 700);
         },
-        calm() ? 0 : FLY_MS
+        prefersReducedMotion() ? 0 : FLY_MS
       );
     };
-    flyTimer = setTimeout(off, steppedBack || calm() ? 0 : SETTLE_MS - 20);
+    flyTimer = setTimeout(off, steppedBack || prefersReducedMotion() ? 0 : SETTLE_MS - 20);
   }
 
   // ── Gestures ──────────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 import { flushSync, onDestroy } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
+import { prefersReducedMotion } from '$lib/utils/motion';
 
 // The reader's page folded down to its highlights, or to its headings, in the
 // same column. What each view shows is `feed/ReaderFold.svelte`'s; this holds
@@ -64,7 +65,6 @@ export function useReaderFold(options: ReaderFoldOptions) {
   let running: Animation[] = [];
   let finish: (() => void) | null = null;
 
-  const animated = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const topOf = (el: Element) => el.getBoundingClientRect().top;
 
   /** Jump to the end of whatever is still moving. */
@@ -199,7 +199,7 @@ export function useReaderFold(options: ReaderFoldOptions) {
         ? itemFor(nearest ? `highlight:${nearest}` : null)
         : itemFor(section >= 0 ? `heading:${section}` : null);
     focus?.focus({ preventScroll: true });
-    if (!animated()) return;
+    if (prefersReducedMotion()) return;
 
     now = places(to);
     for (const el of travellers()) {
@@ -270,7 +270,7 @@ export function useReaderFold(options: ReaderFoldOptions) {
     options.onJump(target);
     if (el?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
 
-    if (!el || !animated()) {
+    if (!el || prefersReducedMotion()) {
       flushSync(() => (leaving = null));
       return;
     }
@@ -373,7 +373,7 @@ export function useReaderFold(options: ReaderFoldOptions) {
     if (rect.top < topOf(page) + options.covered() + 64 || rect.bottom > window.innerHeight - 40) {
       page.scrollBy({
         top: rect.top - window.innerHeight * READING_LINE,
-        behavior: animated() ? 'smooth' : 'auto',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       });
     }
   }

@@ -4,7 +4,8 @@
 // where they end up straight away, and only drawn on their way there, so finding
 // the reader's place in the text measures it as it's read.
 import { samePiece, type DeskEntry } from './desk';
-import { calm, copyPage } from './pageGrow';
+import { prefersReducedMotion } from './motion';
+import { copyPage } from './pageGrow';
 
 const TIMING = { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
 /** The text of what closes goes first; that of what opens comes once there's paper under it. */
@@ -47,7 +48,7 @@ export function rowBefore(
   spines: RowSpine[],
   closing: (e: DeskEntry) => boolean
 ): RowBefore | null {
-  if (calm()) return null;
+  if (prefersReducedMotion()) return null;
   return {
     pages: pages.map(({ entry, sheet, scroller }) => {
       const content = scroller.querySelector<HTMLElement>('.reader-container');
