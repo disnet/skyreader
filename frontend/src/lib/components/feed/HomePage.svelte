@@ -39,6 +39,7 @@
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LibraryEmptyState from '$lib/components/LibraryEmptyState.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
   import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
@@ -554,13 +555,13 @@
   $effect(() => {
     if (!reader.readerItem) openedRoomArticle = null;
   });
-  const openRoomRef = $derived.by(() => {
+  function roomRefOf(open: FeedDisplayItem) {
     const opened = openedRoomArticle;
-    if (!opened || reader.readerItem?.key !== opened.key) return null;
+    if (open.key !== opened?.key) return null;
     const room = roomsStore.rooms.find((r) => r.subject === opened.subject);
     const item = room?.items.find((i) => i.url === opened.url);
     return item ? { subject: opened.subject, item } : null;
-  });
+  }
 
   // From your follows: the week's most-shared links from your Bluesky follows,
   // as one lane (the server ranks them). The lane shows once the reader has
@@ -954,18 +955,17 @@
 
   // A post from the lane open in the reader: a feed post, not a save, so the
   // reader offers no Archive or Remove for it.
-  let openedFollowed = $derived(
-    readerItem != null && readerItem.type !== 'saved' && followedPickByKey.has(readerItem.key)
-  );
+  const isFollowedPick = (open: FeedDisplayItem) =>
+    open.type !== 'saved' && followedPickByKey.has(open.key);
 
   function handleArchive(item: FeedDisplayItem) {
     void setSavedRowArchived(item, !isSavedRowArchived(item));
-    if (readerItem?.key === item.key) reader.closeReader();
+    reader.closeItem(item);
   }
 
   function handleRemove(item: FeedDisplayItem) {
     if (item.type === 'saved') savesStore.remove(item.item.rkey);
-    if (readerItem?.key === item.key) reader.closeReader();
+    reader.closeItem(item);
   }
 
   function openLaneItem(vm: LaneCardVM) {
@@ -1786,21 +1786,22 @@
 </div>
 
 {#if readerItem}
-  <!-- A reader opened from a room lane is a room read (usually a synthetic,
-       unsaved item, where archive and remove would act on a save that doesn't
-       exist), so it gets Mark as read instead (same wiring as RoomPage). -->
-  <SavedReader
-    {readerItem}
-    onClose={reader.closeReader}
-    onArchive={openRoomRef || openedFollowed ? undefined : () => handleArchive(readerItem!)}
-    onRemove={openRoomRef || readerItem.type !== 'saved'
-      ? undefined
-      : () => handleRemove(readerItem!)}
-    onMarkRead={openRoomRef
-      ? () => roomsStore.markRead(openRoomRef.subject, openRoomRef.item)
-      : undefined}
-    markedRead={openRoomRef?.item.readByMe ?? false}
-  />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <!-- A reader opened from a room lane is a room read (usually a synthetic,
+           unsaved item, where archive and remove would act on a save that doesn't
+           exist), so it gets Mark as read instead (same wiring as RoomPage). -->
+      {@const roomRef = roomRefOf(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onArchive={roomRef || isFollowedPick(item) ? undefined : () => handleArchive(item)}
+        onRemove={roomRef || item.type !== 'saved' ? undefined : () => handleRemove(item)}
+        onMarkRead={roomRef ? () => roomsStore.markRead(roomRef.subject, roomRef.item) : undefined}
+        markedRead={roomRef?.item.readByMe ?? false}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 <style>

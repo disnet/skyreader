@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_EDGE, listFits, pageLayout } from './readerPage';
+import { PAGE_EDGE, keepsTwo, listFits, pageLayout, pairFits } from './readerPage';
 
 describe('pageLayout', () => {
   it('keeps the page, its notes and the spines inside the window', () => {
@@ -18,6 +18,27 @@ describe('pageLayout', () => {
     expect(pageLayout(1440, 5)).toMatchObject({ width: 736, spines: 5 });
     expect(pageLayout(1000, 5)).toMatchObject({ width: 736, spines: 0 });
     expect(pageLayout(860, 5)).toMatchObject({ width: 632, spines: 0, pad: 40 });
+  });
+
+  it('lays two pages side by side, whole, wherever they fit', () => {
+    expect(pairFits(1103, false)).toBe(false);
+    expect(pairFits(1423, true)).toBe(false);
+    for (const list of [false, true]) {
+      for (let w = list ? 1424 : 1104; w <= 2600; w += 7) {
+        expect(pairFits(w, list)).toBe(true);
+        for (let others = 0; others <= 5; others++) {
+          const l = pageLayout(w, others, list, true);
+          expect(l.listLeft).toBeGreaterThanOrEqual(PAGE_EDGE - 1);
+          expect(l.width).toBeGreaterThanOrEqual(520);
+          expect(l.second! - l.left - l.width).toBe(16);
+          expect(l.notesEnd).toBe(l.second! + l.width);
+          expect(l.notesEnd + l.spines * 58).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
+        }
+      }
+    }
+    // A window that keeps two has room for them with a list beside.
+    expect(keepsTwo(1699)).toBe(false);
+    expect(pairFits(1700, true)).toBe(true);
   });
 
   it('makes room for a place beside it, on a window wide enough', () => {

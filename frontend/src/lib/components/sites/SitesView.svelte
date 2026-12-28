@@ -31,6 +31,7 @@
   import { goto } from '$app/navigation';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LoadingState from '$lib/components/LoadingState.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import { useFeedsVisit } from '$lib/hooks/useFeedsVisit.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
@@ -356,7 +357,7 @@
   }
 
   export function openFocusedInNewTab() {
-    const open = reader.readerItem;
+    const open = reader.currentItem;
     const at = open ? null : focused();
     if (at) markPostRead(at.site, at.post);
     const url =
@@ -373,9 +374,16 @@
   }
 </script>
 
-{#if reader.readerItem}
-  {@const item = reader.readerItem}
-  <SavedReader readerItem={item} onClose={reader.closeReader} onToggleSave={() => saveOpen(item)} />
+{#if reader.isOpen}
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onToggleSave={() => saveOpen(item)}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 {#if hidingSite}

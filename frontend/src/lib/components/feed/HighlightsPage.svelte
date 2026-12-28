@@ -8,6 +8,7 @@
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
   import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
@@ -942,7 +943,11 @@
 </div>
 
 {#if readerItem}
-  <SavedReader {readerItem} onClose={reader.closeReader} />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader readerItem={item} onClose={() => reader.closeItem(item)} />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 {#if noteEditor}

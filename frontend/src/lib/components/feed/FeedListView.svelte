@@ -3,6 +3,7 @@
   import { appScrollTo, appScrollBy, appScrollTop, appViewportRect } from '$lib/utils/appScroll';
   import { tick } from 'svelte';
   import ArticleCard from '$lib/components/ArticleCard.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import {
@@ -279,16 +280,15 @@
     }
   }
 
-  function handleReaderSave() {
-    if (!readerItem) return;
-    if (readerItem.type === 'article') {
-      onToggleSave(readerItem.item);
-    } else if (readerItem.type === 'saved') {
+  function handleReaderSave(open: FeedDisplayItem) {
+    if (open.type === 'article') {
+      onToggleSave(open.item);
+    } else if (open.type === 'saved') {
       // An article opened from its `?read=` URL (reload, Forward, a link) comes
       // back as the save it already is, not as the feed article — see readerSave.
-      void toggleSavedItemSave(readerItem.item);
-    } else if (readerItem.type === 'document') {
-      const doc = readerItem.item;
+      void toggleSavedItemSave(open.item);
+    } else if (open.type === 'document') {
+      const doc = open.item;
       itemLabelsStore.toggleSave(
         doc.recordUri,
         'document',
@@ -344,7 +344,15 @@
 </script>
 
 {#if readerItem}
-  <SavedReader {readerItem} onClose={closeReader} onToggleSave={handleReaderSave} />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onToggleSave={() => handleReaderSave(item)}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 <div

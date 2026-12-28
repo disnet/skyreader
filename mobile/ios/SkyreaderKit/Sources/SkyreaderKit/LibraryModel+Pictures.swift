@@ -7,6 +7,8 @@ import Foundation
 public struct Picture: Sendable, Equatable {
   /// In bytes. A larger one isn't kept, or shown.
   static let limit = 20_000_000
+  /// The type of what's kept among them but is a save's own file.
+  static let pdf = "application/pdf"
 
   public var data: Data
   /// Such as `image/png`.

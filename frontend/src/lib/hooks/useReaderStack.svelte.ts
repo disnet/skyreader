@@ -41,6 +41,7 @@ import { viewTitleStore } from '$lib/stores/viewTitle.svelte';
 import { feedViewStore, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
 import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
 import { deskStore } from '$lib/stores/desk.svelte';
+import { newDesign } from '$lib/stores/newDesign.svelte';
 import { registerPageReaderStack } from '$lib/utils/openInReader';
 import { openFollowLink } from '$lib/utils/followLinks';
 import { getItemTitle } from '$lib/utils/displayItem';
@@ -53,12 +54,53 @@ import {
 import type { ReaderCollectionItem } from '$lib/types';
 import { appScrollTo, appScrollTop } from '$lib/utils/appScroll';
 
+/** One level of the stack: a piece, open or opened over. */
+export interface ReaderLevel {
+  /** Which reader shows it. In the new desktop design each level has its own, so
+   *  two can be on screen; elsewhere one reader goes from piece to piece. */
+  id: number;
+  item: FeedDisplayItem;
+  /** Opened from a link in the level beneath: it stands beside it. */
+  linked: boolean;
+  /** Its history entry still names another piece. */
+  moved?: boolean;
+}
+
+let levelIds = 0;
+
 export function useReaderStack(
   config: { onReaderChange?: (open: boolean) => void; searchOverlay?: boolean } = {}
 ) {
-  let readerStack = $state<FeedDisplayItem[]>([]);
+  let levels = $state<ReaderLevel[]>([]);
   let savedScrollY = 0;
-  let readerItem = $derived(readerStack.length ? readerStack[readerStack.length - 1] : null);
+  let readerItem = $derived(levels.at(-1)?.item ?? null);
+  // The level whose page the reader is in: the last, unless they went to the
+  // older of two pages open side by side.
+  let chosen = $state(0);
+  let current = $derived(levels.slice(-2).find((l) => l.id === chosen) ?? levels.at(-1) ?? null);
+  // The next Back closes the older of the two pages, not the last opened.
+  let closingOlder = false;
+  // Come back to from another place, only the top level opens: how many beneath
+  // it didn't. They do once Back gets to them.
+  let unopened = 0;
+  /** The depth in history of what's open. */
+  const openDepth = () => unopened + levels.length;
+  // On the way back from a history entry that has nothing new to show.
+  let turnedBack = false;
+
+  function level(item: FeedDisplayItem, linked = false): ReaderLevel {
+    const top = levels.at(-1);
+    chosen = 0;
+    return { id: top && !newDesign.active ? top.id : ++levelIds, item, linked };
+  }
+
+  /** What's left once history is back at `depth`. */
+  function levelsAt(depth: number): ReaderLevel[] {
+    const top = levels.at(-1);
+    return closingOlder && top && depth > 0 && depth === openDepth() - 1
+      ? [...levels.slice(0, -2), { ...top, moved: true }]
+      : levels.slice(0, Math.max(0, depth - unopened));
+  }
 
   // A key we've given up on: the stores were hydrated and the network fallback
   // came back empty. Without it, a permanently unknown key would re-enter the
@@ -80,8 +122,15 @@ export function useReaderStack(
 
   $effect(() => {
     const depth = page.state.readerDepth ?? 0;
-    if (depth < readerStack.length) {
-      readerStack = readerStack.slice(0, depth);
+    if (levels.length > 0 && depth < openDepth()) {
+      levels = levelsAt(depth);
+      closingOlder = false;
+      if (levels.length === 0) unopened = 0;
+      const top = levels.at(-1);
+      if (top?.moved) {
+        top.moved = false;
+        replaceState(readerUrl(currentUrl(), top.item.key), page.state);
+      }
       if (depth === 0) {
         config.onReaderChange?.(false);
         requestAnimationFrame(() => {
@@ -124,19 +173,29 @@ export function useReaderStack(
       swap !== handledSwap &&
       Boolean(config.searchOverlay) === Boolean(page.state.searchOpen) &&
       depth > 0 &&
-      depth === readerStack.length
+      levels.length > 0 &&
+      depth === openDepth()
     ) {
       handledSwap = swap;
       const swapKey = currentUrl().searchParams.get(READ_PARAM);
-      if (swapKey && swapKey !== readerStack[depth - 1].key) void swapTop(swapKey, swap);
+      if (swapKey && swapKey !== levels.at(-1)!.item.key) void swapTop(swapKey, swap);
       return;
     }
     if (config.searchOverlay || page.state.searchOpen) return;
     const key = currentUrl().searchParams.get(READ_PARAM);
     if (!key || key === abandonedKey || key === resolvingKey) return;
 
-    const isColdLoad = depth === 0 && readerStack.length === 0;
-    if (!isColdLoad && depth <= readerStack.length) return;
+    const isColdLoad = depth === 0 && levels.length === 0;
+    if (!isColdLoad && depth <= openDepth()) {
+      turnedBack = false;
+      return;
+    }
+    // Forward, after the older of two pages was closed, names the one that's open.
+    if (levels.at(-1)?.item.key === key) {
+      if (!turnedBack) history.back();
+      turnedBack = true;
+      return;
+    }
 
     const item = resolveLocal(key);
     if (item) {
@@ -168,8 +227,8 @@ export function useReaderStack(
       // The user can close, navigate or open something else while the fetch is out.
       if (currentUrl().searchParams.get(READ_PARAM) !== key) return;
       const currentDepth = page.state.readerDepth ?? 0;
-      const stillColdLoad = currentDepth === 0 && readerStack.length === 0;
-      if (!stillColdLoad && currentDepth <= readerStack.length) return;
+      const stillColdLoad = currentDepth === 0 && levels.length === 0;
+      if (!stillColdLoad && currentDepth <= openDepth()) return;
       if (fetched) {
         restoreItem(fetched, stillColdLoad);
         return;
@@ -178,7 +237,9 @@ export function useReaderStack(
       // of this reader's cache. Say so once and drop the param — no failure state.
       abandonedKey = key;
       toastStore.update(toastStore.add('Article unavailable'), 'error');
-      replaceState(readerUrl(currentUrl(), null), {});
+      // Opened over a page: back to that.
+      if (levels.length > 0) history.back();
+      else replaceState(readerUrl(currentUrl(), null), {});
     });
   });
 
@@ -191,6 +252,7 @@ export function useReaderStack(
       }) ??
       feedViewStore.searchRowFor(key) ??
       sitesStore.itemFor(key) ??
+      deskStore.itemFor(key) ??
       null
     );
   }
@@ -201,16 +263,17 @@ export function useReaderStack(
   async function swapTop(key: string, swap: number) {
     // The piece is already open lower down (opened over, then flipped back to):
     // go back to it rather than stacking it twice, so Back still closes.
-    const top = readerStack.length - 1;
-    const below = readerStack.findIndex((i, n) => n < top && i.key === key);
-    if (below >= 0) {
+    const top = levels.length - 1;
+    const below = levels.findIndex((l, n) => n < top && l.item.key === key);
+    const pair = page.state.readerPair;
+    if (below >= 0 && pair !== 'link') {
       // Put this entry's URL back first, so Forward reopens what was on top.
       const { readerSwap: _, ...state } = page.state;
-      replaceState(readerUrl(currentUrl(), readerStack[top].key), state);
+      replaceState(readerUrl(currentUrl(), levels[top].item.key), state);
       history.go(below - top);
       return;
     }
-    let item = resolveLocal(key) ?? deskStore.itemFor(key) ?? null;
+    let item = resolveLocal(key);
     if (!item) {
       try {
         item = await fetchReaderDocument(key, fetchCollectionDoc);
@@ -222,14 +285,21 @@ export function useReaderStack(
     if (page.state.readerSwap !== swap || currentUrl().searchParams.get(READ_PARAM) !== key) {
       return;
     }
-    const depth = readerStack.length;
-    if (depth === 0) return;
+    const open = levels.at(-1);
+    if (!open) return;
     if (!item) {
       toastStore.update(toastStore.add('Article unavailable'), 'error');
-      replaceState(readerUrl(currentUrl(), readerStack[depth - 1].key), page.state);
+      replaceState(readerUrl(currentUrl(), open.item.key), page.state);
       return;
     }
-    readerStack = [...readerStack.slice(0, depth - 1), item];
+    if (pair === 'keep' && levels.length > 1) {
+      // It stands beside the last one opened, which moves down a level.
+      levels = [...levels.slice(0, -2), { ...open, moved: true }, level(item)];
+    } else {
+      chosen = 0;
+      const next = pair === 'link' ? level(item, true) : { id: open.id, item, linked: false };
+      levels = [...levels.slice(0, -1), next];
+    }
   }
 
   // Put `item` on the stack for a URL that already names it. A cold load has no
@@ -244,20 +314,21 @@ export function useReaderStack(
       const withItem = readerUrl(here, item.key);
       savedScrollY = 0;
       replaceState(bare, {});
-      readerStack = [item];
+      levels = [level(item)];
       pushState(withItem, { readerDepth: 1 });
     } else {
-      readerStack = [...readerStack, item];
+      if (levels.length === 0) unopened = (page.state.readerDepth ?? 1) - 1;
+      levels = [...levels, level(item, page.state.readerPair === 'link')];
     }
     config.onReaderChange?.(true);
   }
 
   function openReader(item: FeedDisplayItem) {
-    if (readerStack.length === 0) savedScrollY = appScrollTop();
+    if (levels.length === 0) savedScrollY = appScrollTop();
     const url = readerUrl(currentUrl(), item.key);
-    readerStack = [...readerStack, item];
+    levels = [...levels, level(item)];
     pushState(url, {
-      readerDepth: readerStack.length,
+      readerDepth: openDepth(),
       ...(config.searchOverlay ? { searchOpen: true } : {}),
     });
     config.onReaderChange?.(true);
@@ -268,6 +339,16 @@ export function useReaderStack(
   // URL, so the `read` param follows the stack for free.
   function closeReader() {
     history.back();
+  }
+
+  /** Close the page `item` is open in, which may be the older of the two. */
+  function closeItem(item: FeedDisplayItem) {
+    const n = levels.length - 1;
+    if (levels[n]?.item.key === item.key) closeReader();
+    else if (levels[n - 1]?.item.key === item.key) {
+      closingOlder = true;
+      closeReader();
+    }
   }
 
   function openSelectedReader() {
@@ -301,10 +382,30 @@ export function useReaderStack(
       return readerItem;
     },
     get isOpen() {
-      return readerStack.length > 0;
+      return levels.length > 0;
+    },
+    get levels(): readonly ReaderLevel[] {
+      return levels;
+    },
+    /** The piece whose page the reader is in. */
+    get currentItem() {
+      return current?.item ?? null;
+    },
+    get currentId() {
+      return current?.id ?? 0;
+    },
+    /** Go to one of the two pages open side by side. */
+    choose(id: number) {
+      chosen = id;
+    },
+    /** Whether going back to where history is now takes level `id`'s page away. */
+    leaves(id: number): boolean {
+      const depth = page.state.readerDepth ?? 0;
+      return depth < openDepth() && !levelsAt(depth).some((l) => l.id === id);
     },
     openReader,
     closeReader,
+    closeItem,
     openSelectedReader,
     openCollectionPiece,
   };

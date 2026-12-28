@@ -14,6 +14,8 @@
   import { onDestroy } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
+  import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -389,11 +391,11 @@
   $effect(() => {
     if (!reader.readerItem) openedArticle = null;
   });
-  const openRoomItem = $derived.by(() => {
+  function roomItemOf(open: FeedDisplayItem) {
     const opened = openedArticle;
-    if (!opened || !room || reader.readerItem?.key !== opened.key) return null;
+    if (!opened || !room || open.key !== opened.key) return null;
     return room.items.find((i) => i.url === opened.url) ?? null;
-  });
+  }
 
   // The explicit "I'm done" signal. Optimistic; reverts on failure.
   async function markRead(item: RoomItem) {
@@ -960,12 +962,17 @@
 {/if}
 
 {#if reader.readerItem}
-  <SavedReader
-    readerItem={reader.readerItem}
-    onClose={reader.closeReader}
-    onMarkRead={openRoomItem ? () => markRead(openRoomItem) : undefined}
-    markedRead={openRoomItem?.readByMe ?? false}
-  />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      {@const roomItem = roomItemOf(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onMarkRead={roomItem ? () => markRead(roomItem) : undefined}
+        markedRead={roomItem?.readByMe ?? false}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 <style>

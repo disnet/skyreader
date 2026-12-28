@@ -7,6 +7,7 @@
   // carry no server pagination of their own — the store holds the whole set —
   // so they are merged into this list client-side by their own edit time.
   import LinkblogEntry from './LinkblogEntry.svelte';
+  import ReaderPages from './ReaderPages.svelte';
   import SavedReader from './SavedReader.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import { feedViewStore, type FeedDisplayItem } from '$lib/stores/feedView.svelte';
@@ -73,16 +74,15 @@
     return [...drafts, ...posts];
   });
 
-  function handleReaderSave() {
-    if (!readerItem) return;
-    if (readerItem.type === 'saved') {
+  function handleReaderSave(open: FeedDisplayItem) {
+    if (open.type === 'saved') {
       // A post opened from its `?read=` URL (reload, Forward, a link) comes back
       // as the save it already is, not as the document — see readerSave.
-      void toggleSavedItemSave(readerItem.item);
+      void toggleSavedItemSave(open.item);
       return;
     }
-    if (readerItem.type !== 'document') return;
-    const doc = readerItem.item;
+    if (open.type !== 'document') return;
+    const doc = open.item;
     itemLabelsStore.toggleSave(doc.recordUri, 'document', getDocumentEffectiveUrl(doc), doc.title, {
       type: 'document',
       recordUri: doc.recordUri,
@@ -95,7 +95,15 @@
 </script>
 
 {#if readerItem}
-  <SavedReader {readerItem} onClose={reader.closeReader} onToggleSave={handleReaderSave} />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onToggleSave={() => handleReaderSave(item)}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 <div class="linkblog-list" class:hidden-behind-reader={readerItem !== null}>
