@@ -2,13 +2,19 @@
   // A place beside the page being read (the new desktop design): Feeds, the
   // Queue, the Shelf or Highlights as one narrow list. Choosing something opens
   // it in the page's place, and the page goes to the Desk.
+  import { tick } from 'svelte';
   import { page } from '$app/state';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { besideStore, type BesidePlace } from '$lib/stores/beside.svelte';
   import { deskEntryForSave, deskProgress } from '$lib/stores/desk.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
-  import { feedViewStore, type FeedDisplayItem, type RiverItem } from '$lib/stores/feedView.svelte';
+  import {
+    feedViewStore,
+    isSavedRowArchived,
+    type FeedDisplayItem,
+    type RiverItem,
+  } from '$lib/stores/feedView.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
@@ -39,18 +45,19 @@
     /** px from the window's left. */
     left: number;
     width: number;
-    /** The open page's keys. */
+    openKey: string;
+    /** All the open page's keys. */
     openKeys: ReadonlySet<string>;
     /** Open this in the page's place, at a highlight if one is named. */
     onopen: (item: FeedDisplayItem, highlight?: string) => void;
   }
 
-  let { place, left, width, openKeys, onopen }: Props = $props();
+  let { place, left, width, openKey, openKeys, onopen }: Props = $props();
 
   interface Row {
     id: string;
-    /** The piece it opens, to tell the one that's open. */
-    key?: string;
+    /** The piece it opens, under any of its keys, to tell the one that's open. */
+    keys?: string[];
     title: string;
     meta?: string;
     read?: boolean;
@@ -82,6 +89,21 @@
   // Opened over Feeds as a list: that list comes along, as it's filtered there.
   let fromList = $derived(besideStore.listUnder);
 
+  // Some rows take a moment to open. Anything opened or closed meanwhile, here
+  // or not, takes their place.
+  let asked = 0;
+  function unlessMovedOn(): typeof onopen {
+    const mine = ++asked;
+    return (item) => {
+      if (mine === asked) onopen(item);
+    };
+  }
+  $effect(() => {
+    void place;
+    void openKey;
+    return () => void asked++;
+  });
+
   // --- Rows -------------------------------------------------------------------
 
   const WORDS_PER_MIN = 200;
@@ -91,7 +113,7 @@
     const time = minutes && formatTimeLeft(minutes, deskProgress(entry) ?? 0);
     return {
       id: save.rkey,
-      key: entry.key,
+      keys: [entry.key, ...entry.progressKeys],
       title: shelfTitle(save),
       meta: [shelfByline(save), time].filter(Boolean).join(' · '),
       open: () => onopen({ type: 'saved', item: save, key: savedItemDisplayKey(save) }),
@@ -111,19 +133,26 @@
     return row.type === 'link' ? 'Shared by people you follow' : (shelfByline(row.item) ?? '');
   }
 
+  function savedKeys(url: string): string[] {
+    const save = savesStore.find(url);
+    return save ? deskEntryForSave(save).progressKeys : [];
+  }
+
   function riverRow(row: RiverItem): Row {
     return {
       id: row.key,
-      key: row.key,
+      keys: row.type === 'link' ? [row.key, row.item.url, ...savedKeys(row.item.url)] : [row.key],
       title: row.type === 'link' ? followLinkTitle(row.item) : getItemTitle(row),
       meta: [sourceOf(row), formatRelativeTime(riverItemTime(row))].filter(Boolean).join(' · '),
       read:
         row.type === 'document'
           ? itemLabelsStore.isSocialRead(row.key)
-          : itemLabelsStore.isRead(row.key),
+          : row.type === 'saved'
+            ? isSavedRowArchived(row)
+            : itemLabelsStore.isRead(row.key),
       open: () => {
         markRowRead(row);
-        if (row.type === 'link') void openFollowLink(row.item, { openReader: onopen });
+        if (row.type === 'link') void openFollowLink(row.item, { openReader: unlessMovedOn() });
         else onopen(row);
       },
     };
@@ -137,9 +166,6 @@
     }
     return activeFilteredView?.name ?? categoryFilter ?? 'Feeds';
   });
-
-  // The post an answer is awaited for: another one chosen meanwhile takes its place.
-  let opening: string | null = null;
 
   function feedSections(): Section[] {
     if (fromList) {
@@ -155,15 +181,15 @@
           .slice(0, postsInRoom(site.room))
           .map((post) => ({
             id: post.id,
-            key: post.id,
+            keys: [post.id],
             title: decodeEntities(post.title) || post.url || 'Untitled',
             meta: [site.title, formatRelativeTime(post.publishedAt)].join(' · '),
             read: post.read || itemLabelsStore.isReadHere(post.id),
             open: async () => {
               markPostRead(site, post);
-              opening = post.id;
+              const mine = ++asked;
               const item = await postItem(post);
-              if (opening !== post.id) return;
+              if (mine !== asked) return;
               if (item) onopen(item);
               else toastStore.update(toastStore.add(''), 'error', 'Couldn’t open that.');
             },
@@ -187,6 +213,14 @@
 
   let collectionId = $state<string | null>(null);
   let collection = $derived(collectionId ? shelfStore.find(collectionId) : undefined);
+
+  // Back on the row it was opened from, so the keyboard stays in the list.
+  async function leaveCollection() {
+    const id = collectionId;
+    collectionId = null;
+    await tick();
+    listEl?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id ?? '')}"]`)?.focus();
+  }
 
   function shelfSections(): Section[] {
     if (collection) {
@@ -333,7 +367,7 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (collectionId) collectionId = null;
+      if (collectionId) void leaveCollection();
       else close();
       return;
     }
@@ -349,7 +383,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
-  class="beside page-on-ground"
+  class="place-list page-on-ground"
   aria-label={`${title}, beside your page`}
   style:left={`${left}px`}
   style:width={`${width}px`}
@@ -363,7 +397,7 @@
         bind:this={backEl}
         aria-label="Back to the Shelf"
         title="Back to the Shelf"
-        onclick={() => (collectionId = null)}
+        onclick={leaveCollection}
       >
         <Icon name="arrow-left" size={18} />
       </button>
@@ -381,11 +415,12 @@
       {#if section.title}<h3>{section.title}</h3>{/if}
       <ul>
         {#each section.rows as row (row.id)}
-          {@const isOpen = !!row.key && openKeys.has(row.key)}
+          {@const isOpen = !!row.keys?.some((key) => openKeys.has(key))}
           <li>
             <button
               type="button"
               class="row"
+              data-row={row.id}
               class:read={row.read}
               class:quote={row.quote}
               aria-current={isOpen ? 'true' : undefined}
@@ -406,7 +441,7 @@
 </section>
 
 <style>
-  .beside {
+  .place-list {
     position: fixed;
     top: var(--ground-top);
     bottom: 16px;
@@ -559,7 +594,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .beside {
+    .place-list {
       animation: none;
     }
   }

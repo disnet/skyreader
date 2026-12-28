@@ -76,7 +76,7 @@ test.describe('A place beside the page', () => {
     const overlap = () =>
       page.evaluate(() => {
         const right = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-        return right('.reader-sheet').left - right('.beside').right;
+        return right('.reader-sheet').left - right('.place-list').right;
       });
     await expect.poll(overlap).toBe(20);
 
@@ -134,8 +134,9 @@ test.describe('A place beside the page', () => {
     await row(page, /^Rivers/).click();
     await expect(row(page, /^Other Piece/)).toBeVisible();
     await expect(row(page, /^Open Piece/)).toHaveCount(0);
-    await row(page, 'Back to the Shelf').click();
-    await expect(row(page, /^Rivers/)).toBeVisible();
+    // Out of the collection, still in the list.
+    await page.keyboard.press('Escape');
+    await expect(row(page, /^Rivers/)).toBeFocused();
 
     await place(page, 'Highlights').click();
     await row(page, /Paragraph 30 of/).click();
@@ -171,6 +172,47 @@ test.describe('A place beside the page', () => {
     // Read now, and still there.
     await expect(row(page, /^Post Two/)).toHaveClass(/read/);
     await expect(beside(page).locator('.row')).toHaveCount(3);
+    // Any other key is for the open page, not what was opened from the feed.
+    await row(page, /^Post Two/).focus();
+    await page.keyboard.press('s');
+    await expect(reader(page).locator('.save-panel')).toBeVisible();
+  });
+
+  test('notes keep their place beside the page as the list comes and goes', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const { rkey } = await seedPiece(testUser, 'Noted Piece');
+    await seedItemLabel(testUser, {
+      itemKey: `at://${testUser.did}/app.skyreader.feed.saved/${rkey}`,
+      itemType: 'saved',
+      label: 'highlights',
+      props: JSON.stringify({
+        highlights: [
+          {
+            id: 'hl-noted',
+            selector: { type: 'TextQuoteSelector', exact: 'Paragraph 3 of “Noted Piece”' },
+            note: 'Keep this one',
+            createdAt: Date.now(),
+          },
+        ],
+      }),
+    });
+    await goto(page, '/saved');
+    await openCard(page, 'Noted Piece');
+    const note = reader(page).getByText('Keep this one');
+    const before = await note.boundingBox();
+    await place(page, 'Queue').click();
+    await expect(beside(page)).toBeVisible();
+    await expect
+      .poll(async () => {
+        const at = await note.boundingBox();
+        return !!at && at.x > before!.x && at.x + at.width <= 1440 - 24;
+      })
+      .toBe(true);
+    await place(page, 'Queue').click();
+    await expect(beside(page)).toHaveCount(0);
+    await expect.poll(async () => (await note.boundingBox())?.x).toBe(before!.x);
   });
 
   test('a window too narrow for both goes to the place', async ({ authedPage: page, testUser }) => {

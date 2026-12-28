@@ -106,10 +106,13 @@
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
   // a curated Collection piece opens on top of the edition and Back returns to it.
+  let readerOpen = false;
   const reader = useReaderStack({
     onReaderChange: (open) => {
       // In the new desktop design, the list stands beside the page it opened.
-      if (open && newDesign.active) besideStore.open('feeds');
+      // Not again for a link opened over that page: the reader may have closed it.
+      if (open && !readerOpen && newDesign.active) besideStore.open('feeds');
+      readerOpen = open;
       onReaderChange?.(open);
     },
   });

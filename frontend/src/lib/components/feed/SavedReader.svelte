@@ -805,7 +805,8 @@
   let headedFor: string | null = null;
   function openBeside(item: FeedDisplayItem, highlight?: string) {
     if (item.key === itemKey || deskCurrent.progressKeys.includes(item.key)) {
-      if (highlight) void goToHighlight(highlight);
+      if (highlight && fold.view) fold.unfold({ highlight });
+      else if (highlight) void goToHighlight(highlight);
       return;
     }
     headedFor = highlight ?? null;
@@ -819,12 +820,14 @@
     headedFor = null;
     if (!highlight) return;
     // Its text comes first, then the reader's own place in it: this one was asked for.
+    // A mark still missing a while after the text is there isn't coming.
     let tries = 0;
     let marked = 0;
     const timer = setInterval(() => {
       if (marksOf(highlight).length > 0) marked += 1;
       if (marked === 3) void untrack(() => goToHighlight(highlight));
-      if (marked === 3 || ++tries > 50) clearInterval(timer);
+      if (paragraphTracking.totalParagraphs > 0) tries += 1;
+      if (marked === 3 || tries > 50) clearInterval(timer);
     }, 100);
     return () => clearInterval(timer);
   });
@@ -1732,8 +1735,9 @@
     }
     // On the ground the places bar is in reach: what it opens takes the keys.
     if (barHasKeys()) return;
-    // And so does the list beside the page, from inside it.
-    if (target?.closest('.beside')) return;
+    // And so does the list beside the page, for what moves in it.
+    const inList = !!target?.closest('.place-list');
+    if (inList && /^(Escape|Enter| |j|k|ArrowUp|ArrowDown)$/.test(e.key)) return;
     // The details editor floats over the reader: its keys are its own.
     if (savesStore.editing) return;
     // So are the link menu's, and the Save panel it opens: Escape there puts
@@ -3666,6 +3670,7 @@
       place={beside}
       left={lies.listLeft}
       width={LIST}
+      openKey={itemKey}
       openKeys={new Set([itemKey, ...deskCurrent.progressKeys])}
       onopen={openBeside}
     />
