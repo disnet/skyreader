@@ -161,7 +161,13 @@ test.describe('Home as the Desk', () => {
         .poll(() => pane.evaluate((el) => (el.scrollTop = 200) && el.scrollTop))
         .toBeGreaterThan(80);
       await expect(places).toBeInViewport({ ratio: 1 });
-      if (path === '/home') await expect(heading).not.toBeInViewport();
+      // Home may still have been filling in, too short to scroll this far.
+      if (path === '/home') {
+        await expect(async () => {
+          await pane.evaluate((el) => (el.scrollTop = 200));
+          await expect(heading).not.toBeInViewport({ timeout: 300 });
+        }).toPass({ timeout: 10_000 });
+      }
       // What shows beside the bar can be pressed: the bar takes only its own.
       const hit = await page.evaluate(
         () => !!document.elementFromPoint(300, 30)?.closest('#app-scroll')

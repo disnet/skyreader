@@ -240,7 +240,7 @@ test.describe('the short row over a page', () => {
     const full = row(page).getByRole('button', { name: 'Full screen' });
     await expect(full).toHaveAttribute('aria-pressed', 'true');
     await expect(places(page)).toBeHidden();
-    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
     // In the middle of the window, and as tall as it.
     const sheet = page.locator('.reader-sheet');
     await expect
@@ -260,7 +260,7 @@ test.describe('the short row over a page', () => {
     await expect(places(page)).toBeVisible();
     await expect(reader(page)).toBeVisible();
     await expect(full).toHaveAttribute('aria-pressed', 'false');
-    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 
     // Going back from full screen leaves both.
     await full.click();
@@ -268,7 +268,7 @@ test.describe('the short row over a page', () => {
     await row(page).getByRole('button', { name: 'Back' }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(places(page)).toBeVisible();
-    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   });
 
   test('full screen works in pages too', async ({ authedPage: page, testUser }) => {
