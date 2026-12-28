@@ -27,7 +27,7 @@
     pairFits,
     withSpinesBefore,
   } from '$lib/utils/readerPage';
-  import { moveRow, rowBefore, type RowBefore, type RowPage } from '$lib/utils/rowMotion';
+  import { moveRow, rowBefore, stopRow, type RowBefore, type RowPage } from '$lib/utils/rowMotion';
   import type { OpenPage, PageHandle } from './openPage';
   import ReaderPage from './ReaderPage.svelte';
   import ReaderSpines from './ReaderSpines.svelte';
@@ -152,7 +152,11 @@
       return entry ? [{ entry, el }] : [];
     });
   // What's drawn, until the next change is.
-  let drawn: { pages: RowPage[]; spines: DeskEntry[] } = { pages: [], spines: [] };
+  let drawn: { standing?: string; pages: RowPage[]; spines: DeskEntry[] } = {
+    pages: [],
+    spines: [],
+  };
+  let onGround = false;
   let moving: RowBefore | null = null;
   // Everything the row's places come from but the window's width: resizing doesn't move it.
   let standing = $derived(
@@ -168,12 +172,21 @@
     void standing;
     // One change to what's open comes as a few to the row (the page left is put on
     // the Desk after): it moves once, from before the first.
-    if (moving || !grounded) return;
+    if (!grounded) {
+      onGround = false;
+      stopRow();
+      return;
+    }
+    if (moving) return;
+    // The first page grows by itself (`growPage`), and the spines come to stand by it.
+    const from = onGround ? drawn : { pages: [], spines: [] };
+    if (onGround && drawn.standing === standing) return;
+    onGround = true;
     untrack(() => {
       const pages = shown.map((page) => page.entry);
       moving = rowBefore(
-        drawn.pages,
-        spinesNow(drawn.spines),
+        from.pages,
+        spinesNow(from.spines),
         (e) => !pages.some((page) => samePiece(page, e))
       );
       if (moving) void tick().then(tick).then(settle);
@@ -189,7 +202,7 @@
   $effect(() => {
     void standing;
     untrack(() => {
-      drawn = { pages: grounded ? pagesNow() : [], spines: spines.map((s) => s.piece) };
+      drawn = { standing, pages: grounded ? pagesNow() : [], spines: spines.map((s) => s.piece) };
     });
   });
 

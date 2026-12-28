@@ -25,7 +25,7 @@ export interface RowSpine {
 }
 /** Where everything was before a change to the row. */
 export interface RowBefore {
-  pages: { entry: DeskEntry; rect: DOMRect; copy: HTMLElement | null }[];
+  pages: { entry: DeskEntry; rect: DOMRect; shows: number; copy: HTMLElement | null }[];
   spines: { entry: DeskEntry; rect: DOMRect; color: string }[];
 }
 
@@ -52,7 +52,8 @@ export function rowBefore(
     pages: pages.map(({ entry, sheet, scroller }) => {
       const content = scroller.querySelector<HTMLElement>('.reader-container');
       const copy = closing(entry) && content ? copyPage(sheet, content) : null;
-      return { entry, rect: sheet.getBoundingClientRect(), copy };
+      const shows = Number(getComputedStyle(scroller).opacity);
+      return { entry, rect: sheet.getBoundingClientRect(), shows, copy };
     }),
     spines: spines.map(({ entry, el }) => ({
       entry,
@@ -62,13 +63,18 @@ export function rowBefore(
   };
 }
 
+/** Put everything where it ends up. */
+export function stopRow() {
+  for (const motion of running) motion.cancel();
+  running = [];
+}
+
 /** Call once they're in the page, before it's painted. */
 export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[]) {
   // Cut short, a movement is picked up from where it had got to.
-  for (const motion of running) motion.cancel();
-  running = [];
-  // The page may still be growing from its card.
-  for (const { sheet, scroller } of pages) {
+  stopRow();
+  // The page gone from may still be growing from its card; one just opened grows on.
+  for (const { sheet, scroller } of before.pages.length ? pages : []) {
     for (const motion of [...sheet.getAnimations(), ...scroller.getAnimations()]) motion.cancel();
   }
   const was = <T extends { entry: DeskEntry }>(list: T[], e: DeskEntry) =>
@@ -79,14 +85,11 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
     const page = was(before.pages, entry);
     const spine = was(before.spines, entry);
     if (page) {
-      animate(el, [
-        { ...across(page.rect), backgroundColor: 'var(--color-bg)' },
-        { ...across(to) },
-      ]);
+      animate(el, [{ ...across(page.rect), backgroundColor: 'var(--color-bg)' }, {}]);
       for (const text of el.children) {
         animate(text as HTMLElement, [{ opacity: 0 }, { opacity: 1 }], TEXT_IN);
       }
-      if (page.copy) closeCopy(page.copy, to);
+      if (page.copy) closeCopy(page.copy, to, page.shows);
     } else if (!spine) {
       animate(el, [{ opacity: 0, transform: 'translateX(24px)' }, {}]);
     } else if (spine.rect.left !== to.left) {
@@ -95,11 +98,11 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
   }
 
   // One with no spine to close to: put away, or no room for it.
-  for (const { entry, copy } of before.pages) {
+  for (const { entry, copy, shows } of before.pages) {
     if (!copy || copy.isConnected || was(pages, entry)) continue;
     document.body.append(copy);
     copy
-      .animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(24px)' }], {
+      .animate([{ opacity: shows }, { opacity: 0, transform: 'translateY(24px)' }], {
         duration: 240,
         easing: TIMING.easing,
       })
@@ -112,9 +115,10 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
     const to = sheet.getBoundingClientRect();
     const page = was(before.pages, entry);
     if (page) {
+      if (page.shows < 1) animate(scroller, [{ opacity: page.shows }, {}], { duration: 200 });
       const by = page.rect.left - to.left;
       if (!by && page.rect.width === to.width) continue;
-      animate(sheet, [across(page.rect), across(to)]);
+      animate(sheet, [across(page.rect), {}]);
       animate(scroller, [{ translate: `${by}px` }, { translate: '0' }]);
       continue;
     }
@@ -122,14 +126,14 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
     const spine = was(before.spines, entry);
     const from = spine?.rect ?? { left: before.pages.at(-1)!.rect.right + GAP, width: SPINE };
     const cover = spine ? { backgroundColor: spine.color } : {};
-    animate(sheet, [{ ...across(from), ...cover }, across(to)]);
+    animate(sheet, [{ ...across(from), ...cover }, {}]);
     animate(scroller, [{ translate: `${from.left - to.left}px` }, { translate: '0' }]);
     animate(scroller, [{ opacity: 0 }, { opacity: 1 }], TEXT_IN);
   }
 }
 
 /** The page's text goes with its paper as that closes. */
-function closeCopy(copy: HTMLElement, to: DOMRect) {
+function closeCopy(copy: HTMLElement, to: DOMRect, shows: number) {
   const from = { left: parseFloat(copy.style.left), width: parseFloat(copy.style.width) };
   copy.style.background = 'none';
   copy.style.boxShadow = 'none';
@@ -137,7 +141,7 @@ function closeCopy(copy: HTMLElement, to: DOMRect) {
   document.body.append(copy);
   copy.animate([across(from), across(to)], TIMING);
   copy
-    .animate([{ opacity: 1 }, { opacity: 0 }], TEXT_OUT)
+    .animate([{ opacity: shows }, { opacity: 0 }], TEXT_OUT)
     .finished.catch(() => {})
     .finally(() => copy.remove());
 }

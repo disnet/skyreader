@@ -22,7 +22,7 @@ export function keepRow(
   for (const entry of open) {
     if (place(entry) < 0) next.splice(from ? place(from) + 1 : 0, 0, entry);
   }
-  if (open.length > 1) {
+  if (open.length > 1 && !samePiece(open[0], open[1])) {
     const [beside] = next.splice(place(open[1]), 1);
     next.splice(place(open[0]) + 1, 0, beside);
   }

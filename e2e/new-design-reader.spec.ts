@@ -190,8 +190,17 @@ test.describe('Reading on the ground', () => {
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (frames, timing) {
         const last = Array.isArray(frames) ? frames.at(-1) : null;
-        if (this.matches('.reader-sheet')) seen.push({ sheet: parseFloat(String(last?.top)) });
-        else if (this.parentElement === document.body)
+        if (this.matches('.reader-sheet')) {
+          const grow = { sheet: parseFloat(String(last?.top)), landed: false };
+          seen.push(grow);
+          const motion = animate.call(this, frames, timing);
+          motion.finished.then(
+            () => (grow.landed = true),
+            () => {}
+          );
+          return motion;
+        }
+        if (this.parentElement === document.body)
           seen.push({
             copy: this.textContent,
             width: this.querySelector('.reader-body p')?.getBoundingClientRect().width,
@@ -202,7 +211,11 @@ test.describe('Reading on the ground', () => {
     const seen = () =>
       page.evaluate(
         () =>
-          (window as never as { seen: { sheet?: number; copy?: string; width?: number }[] }).seen
+          (
+            window as never as {
+              seen: { sheet?: number; landed?: boolean; copy?: string; width?: number }[];
+            }
+          ).seen
       );
     await open(page, 'Grown Piece');
     const top = await page
@@ -210,6 +223,10 @@ test.describe('Reading on the ground', () => {
       .evaluate((el) => el.getBoundingClientRect().bottom);
     const landed = (await seen()).find((s) => s.sheet !== undefined);
     expect(landed?.sheet).toBeGreaterThanOrEqual(top);
+    // All the way, with nothing else moving the page.
+    await expect
+      .poll(async () => (await seen()).filter((s) => s.sheet !== undefined).map((s) => s.landed))
+      .toEqual([true]);
     const before = (await seen()).length;
     const width = await reader(page)
       .locator('.reader-body p')

@@ -36,6 +36,11 @@ describe('keepRow', () => {
     expect(keys(keepRow(row, [a, b, c, d], [c, a], c))).toBe('bcad');
   });
 
+  it('leaves a piece open twice, as a post and as its save, where it stands', () => {
+    const [post, save] = [piece('p', 'x'), piece('s', 'x')];
+    expect(keys(keepRow([a, b, post, c], [a, b, post, c], [post, save], post))).toBe('abpc');
+  });
+
   it('knows a piece saved since by its other key', () => {
     const row = keepRow([], [a, piece('post', 'x')], [a]);
     const now = keepRow(row, [piece('save', 'x'), a], [a], a);
