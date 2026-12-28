@@ -2,9 +2,10 @@ import { test, expect } from './fixtures';
 import { cleanupSembleConnection, seedSavedArticle, seedSembleConnection } from './seed';
 
 // Semble connections other people drew off a save: a quiet "new" badge on the
-// card in the Queue and on the Shelf, a New connections lane at the top of the
-// Shelf whose tiles say who connected what, and both stay until the reader
-// marks them seen, in the save's discussion or on the tile.
+// card in the Queue and on the Shelf, a New connections lane on Home (and at the
+// top of the Shelf in the old design and on phones) whose tiles say who connected
+// what, and both stay until the reader marks them seen, in the save's discussion
+// or on the tile.
 test.describe('Semble connections on saves', () => {
   test('a new connection badges the save until the reader marks it seen', async ({
     authedPage,
@@ -32,7 +33,7 @@ test.describe('Semble connections on saves', () => {
         timeout: 15_000,
       });
 
-      await authedPage.goto('/shelf');
+      await authedPage.goto('/home');
       const lane = authedPage.locator('section', { hasText: 'New connections' }).first();
       await expect(lane).toBeVisible({ timeout: 15_000 });
       // The lane says what happened: to what, how, and the curator's note.
@@ -90,7 +91,7 @@ test.describe('Semble connections on saves', () => {
     ];
 
     try {
-      await authedPage.goto('/shelf');
+      await authedPage.goto('/home');
       const tile = authedPage.getByRole('group', { name: /A Tile Essay/ });
       await expect(tile).toBeVisible({ timeout: 15_000 });
       await expect(tile.getByRole('link')).toHaveCount(3);
@@ -102,13 +103,18 @@ test.describe('Semble connections on saves', () => {
       // opening the save's discussion.
       const link = tile.getByRole('link', { name: 'elsewhere.example · a tile response' });
       await expect(link).toHaveAttribute('href', otherUrl);
+      // A scroll puts the menu away, so let the one that brings it here finish.
+      await link.scrollIntoViewIfNeeded();
+      await authedPage.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      );
       await link.click();
       const menu = authedPage.getByRole('menu', { name: 'Link actions' });
       await expect(menu.getByRole('menuitem', { name: 'Open link' })).toBeVisible();
       await expect(menu.getByRole('menuitem', { name: 'Save to Skyreader' })).toBeVisible();
       await authedPage.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
-      await expect(authedPage).toHaveURL(/\/shelf/);
+      await expect(authedPage).toHaveURL(/\/home/);
       // Focus goes back to the link the menu came from.
       await expect(link).toBeFocused();
 
@@ -119,12 +125,6 @@ test.describe('Semble connections on saves', () => {
       await expect(authedPage.locator('.chosen-url')).toHaveText(otherUrl);
       await authedPage.getByRole('button', { name: 'Cancel' }).click();
       await expect(authedPage.locator('.chosen-url')).toHaveCount(0);
-
-      // Home carries the same lane.
-      await authedPage.goto('/home');
-      await expect(tile).toBeVisible({ timeout: 15_000 });
-      await authedPage.goto('/shelf');
-      await expect(tile).toBeVisible({ timeout: 15_000 });
 
       // The tile clears itself, here and on the server.
       const seen = authedPage.waitForResponse(
@@ -156,7 +156,7 @@ test.describe('Semble connections on saves', () => {
     });
 
     try {
-      await authedPage.goto('/shelf');
+      await authedPage.goto('/home');
       const tile = authedPage.getByRole('group', { name: /A Long Note Essay/ });
       await expect(tile).toBeVisible({ timeout: 15_000 });
       const more = tile.getByRole('button', { name: 'Show full note' });
@@ -178,6 +178,27 @@ test.describe('Semble connections on saves', () => {
     }
   });
 
+  test.describe('in the old design', () => {
+    test.use({ oldDesign: true });
+
+    test('the lane is on the Shelf too', async ({ authedPage, testUser }) => {
+      const savedUrl = 'https://example.com/shelved-essay';
+      await seedSavedArticle(testUser, { url: savedUrl, title: 'A Shelved Essay' });
+      const uri = await seedSembleConnection(testUser, {
+        savedUrl,
+        otherUrl: 'https://elsewhere.example/a-reply',
+      });
+      try {
+        await authedPage.goto('/shelf');
+        await expect(authedPage.getByRole('group', { name: /A Shelved Essay/ })).toBeVisible({
+          timeout: 15_000,
+        });
+      } finally {
+        await cleanupSembleConnection(uri);
+      }
+    });
+  });
+
   test('a note that fits has nothing to open', async ({ authedPage, testUser }) => {
     const savedUrl = 'https://example.com/short-note-essay';
     await seedSavedArticle(testUser, {
@@ -194,7 +215,7 @@ test.describe('Semble connections on saves', () => {
     });
 
     try {
-      await authedPage.goto('/shelf');
+      await authedPage.goto('/home');
       const tile = authedPage.getByRole('group', { name: /A Short Note Essay/ });
       await expect(tile.getByText('Short and sweet.')).toBeVisible({ timeout: 15_000 });
       // The tile measures its notes a frame after they render: let it.

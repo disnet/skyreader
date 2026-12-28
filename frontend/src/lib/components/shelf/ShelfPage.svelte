@@ -125,7 +125,6 @@
   // the sidebar or switcher's Library children, or Back. `prevCollectionId` is a
   // plain variable so this effect doesn't track its own edge state.
   let prevCollectionId: string | null | undefined;
-  let frontTop = 0;
   // A collection asked for from its pile's menu, to open with its fields showing.
   let editNext: string | null = null;
   $effect(() => {
@@ -136,7 +135,6 @@
       if (newDesign.active) {
         query = '';
         kind = 'all';
-        appScrollTo({ top: id ? 0 : frontTop });
       }
       linkOpen = false;
       loadedCount = PAGE_SIZE;
@@ -180,21 +178,25 @@
     return new Set(pileCovers(items).map((save) => save.rkey));
   });
 
+  let frontTop = 0;
+
   async function turnTo(id: string | null) {
     const pile = id ?? collectionId;
-    if (front) frontTop = appScrollTop();
+    if (front) frontTop = query.trim() ? 0 : appScrollTop();
+    const turn = async () => {
+      await selectCollection(id);
+      // The shell starts each page at its top; the piles are where they were left.
+      if (!id) appScrollTo({ top: frontTop });
+      await tick();
+    };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // From what a search found, there's no pile on the page to open.
     if (!document.startViewTransition || still || !pile || query.trim() || view === 'list') {
-      await selectCollection(id);
+      await turn();
     } else {
       moving = pile;
       await tick();
-      const turn = document.startViewTransition(async () => {
-        await selectCollection(id);
-        await tick();
-      });
-      await turn.finished.catch(() => {});
+      await document.startViewTransition(turn).finished.catch(() => {});
       if (moving === pile) moving = null;
     }
   }

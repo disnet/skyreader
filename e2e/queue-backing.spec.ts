@@ -153,17 +153,16 @@ test.describe('Where saves live, from elsewhere', () => {
       name: 'Reading list',
       position: 1,
     });
-    await page.goto('/shelf');
+    await page.goto('/shelf?collection=everything');
     // Loaded and shown on Everything first, so its absence below means something.
     const line = page.locator('.queue-backing');
     await expect(line).toBeVisible({ timeout: 15_000 });
 
-    await page
-      .getByRole('navigation', { name: 'Collections' })
-      .getByRole('button', { name: /^Reading list/ })
-      .click();
+    await page.locator('.up').click();
+    await expect(line).toHaveCount(0);
+    await page.getByRole('link', { name: /^Reading list/ }).click();
     await expect(page.getByRole('heading', { name: 'Reading list' })).toBeVisible();
-    await expect(line).toBeHidden();
+    await expect(line).toHaveCount(0);
   });
 
   test('a grant back to the Shelf reopens the dialog once, not on every visit to Everything', async ({
@@ -172,18 +171,19 @@ test.describe('Where saves live, from elsewhere', () => {
   }) => {
     await stubBacking(page, false);
     await seedShelfCollection(testUser, { id: '3queuebackcol2', name: 'Papers', position: 1 });
-    await page.goto('/shelf?backing');
+    await page.goto('/shelf?collection=everything&backing');
     const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
     await expect(dialog).toBeVisible({ timeout: 15_000 });
-    await expect(page).toHaveURL(/\/shelf$/);
+    await expect(page).toHaveURL(/\/shelf\?collection=everything$/);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
-    const nav = page.getByRole('navigation', { name: 'Collections' });
-    await nav.getByRole('button', { name: /^Papers/ }).click();
+    await page.locator('.up').click();
+    await page.getByRole('link', { name: /^Papers/ }).click();
     await expect(page).toHaveURL(/collection=3queuebackcol2/);
     expect(page.url()).not.toContain('backing');
-    await nav.getByRole('button', { name: /^Everything/ }).click();
+    await page.locator('.up').click();
+    await page.getByRole('link', { name: /^Everything/ }).click();
     await expect(page.locator('.queue-backing')).toBeVisible();
     await expect(dialog).toBeHidden();
   });

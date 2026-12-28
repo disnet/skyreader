@@ -138,8 +138,11 @@ saved place. That place is an index into `utils/readerParagraphs.ts`, so count w
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
 Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highlights
-(`highlightReviewStore.passages`) and what's back again; Home has no Continue reading here. The Shelf's collections are
-`ShelfPiles`, reordered in `ShelfCollectionNav`'s list, as there's no sidebar to do it in.
+(`highlightReviewStore.passages`) and what's back again; Home has no Continue reading here. The Shelf opens on its
+collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one opens into its own
+page at `?collection=<id>`, or `everything` / `loose` (`shelf/pile.ts`), which only this design
+knows. With no collections it's just the saves. New connections, watched updates and what's half
+read are on Home only.
 
 The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in pages, an original
 PDF, a book or an edition, which cover the window as before. `.reader-overlay` is still the scroller,
@@ -437,7 +440,7 @@ the pages but won't show in the text. If you change how the extractor joins line
 
 The **Library** is the saves read two ways: the **Queue** (`/saved`, Inbox / Archive) and the
 **Shelf** (`/shelf`). `components/library/LibraryIntro.svelte` opens both with a Queue | Shelf
-switch; a Queue card on the Shelf says **On Shelf**, a Shelf item archived in the Queue says
+switch (the new desktop design's bar does that instead); a Queue card on the Shelf says **On Shelf**, a Shelf item archived in the Queue says
 **Archived** (one `library/LibraryChip` for both), and both item menus group their actions under Queue / Shelf headings
 (`PopoverMenu`'s `section`). Home's Continue reading shares the Shelf's `isInProgress` rule but
 leaves out archived saves (the Shelf's lane keeps them). The two halves share a layout: a Queue row
@@ -449,9 +452,9 @@ it's in saved order and not searched, gets a heading where `utils/saveAge.ts` ch
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
 
 **Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
-controls a Shelf collection has for its own link: under the switch on the Queue, and under the
-collection row on the Shelf while Everything is open (hidden, not unmounted, while a collection is,
-which has its own link; `returnPath` per page). Unlinked it's a **Link to Semble or Margin** button
+controls a Shelf collection has for its own link: under the switch on the Queue, and on
+the Shelf while Everything is open (under the collection row, where it's hidden, not unmounted, while
+a collection is, which has its own link; `returnPath` per page). Unlinked it's a **Link to Semble or Margin** button
 (saves are private, so nothing more is said); it opens `shelf/ShelfLinkDialog` with `everything`,
 which enables the backing (`POST /api/saved/backing`, default name "Skyreader Queue") and starts
 the background copy. Linked, it names the collection, the copy's progress (Pause / Resume / Copy
