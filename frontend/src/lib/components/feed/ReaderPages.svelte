@@ -20,8 +20,11 @@
   import { keepRow, spinesAround } from '$lib/utils/pieceRow';
   import {
     LIST,
+<<<<<<< HEAD
     PAGE_EDGE,
     fullLayout,
+=======
+>>>>>>> origin/main
     SPINE,
     keepsTwo,
     listFits,
@@ -88,10 +91,15 @@
   });
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
+<<<<<<< HEAD
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
     const bare = full
       ? fullLayout(windowWidth)
       : pageLayout(windowWidth, others.length, list !== null, pair);
+=======
+    const others = row.filter((e) => !pages.some((page) => samePiece(e, page)));
+    const bare = pageLayout(windowWidth, others.length, list !== null, pair);
+>>>>>>> origin/main
     return { bare, ...spinesAround(row, pages, bare.spines) };
   });
   let layout = $derived(withSpinesBefore(around.bare, around.before.length));
@@ -340,10 +348,13 @@
         return pressed.on === id;
       },
       enter: () => enter(level),
+<<<<<<< HEAD
       get full() {
         return full;
       },
       setFull: (on) => void setFull(on),
+=======
+>>>>>>> origin/main
       leaves: () => reader.closing,
       first: () => drawn.pages.length === 0,
       headedFor(keys) {

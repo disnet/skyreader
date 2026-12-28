@@ -15,10 +15,10 @@
     "keygen:web-bot-auth": "bun run scripts/generate-web-bot-auth-key.ts"
   },
   "dependencies": {
-    "@sentry/bun": "^10.78.2",
+    "@sentry/bun": "^10.78.3",
     "defuddle": "^0.19.13",
-    "fast-xml-parser": "^5.12.1",
-    "hono": "^4.13.27",
+    "fast-xml-parser": "^5.12.2",
+    "hono": "^4.13.28",
     "http-message-sig": "^0.3.0",
     "linkedom": "^0.18.15",
     "temml": "^0.13.5",

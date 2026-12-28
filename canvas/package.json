@@ -11,31 +11,31 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^26.6.12",
     "happy-dom": "^21.0.4",
-    "svelte": "^5.61.0",
-    "svelte-check": "^4.8.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "typescript": "~6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@atproto/common-web": "^0.5.22",
-    "@atproto/oauth-client-browser": "^0.6.0",
+    "@atproto/common-web": "^0.5.23",
+    "@atproto/oauth-client-browser": "^0.6.2",
     "@sindresorhus/slugify": "^4.0.1",
-    "marked": "^18.4.2",
+    "marked": "^18.4.4",
     "pdfjs-dist": "^6.5.438",
-    "prosemirror-commands": "^1.7.2",
+    "prosemirror-commands": "^1.7.3",
     "prosemirror-history": "^1.5.3",
     "prosemirror-inputrules": "^1.7.0",
     "prosemirror-keymap": "^1.2.3",
     "prosemirror-markdown": "^1.14.3",
-    "prosemirror-model": "^1.25.13",
+    "prosemirror-model": "^1.26.0",
     "prosemirror-schema-list": "^1.6.1",
     "prosemirror-state": "^1.4.4",
-    "prosemirror-view": "^1.44.4",
+    "prosemirror-view": "^1.46.0",
     "yjs": "^13.6.33"
   }
 }
