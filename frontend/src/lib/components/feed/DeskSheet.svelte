@@ -77,7 +77,13 @@
   });
 </script>
 
-<button type="button" class="sheet" aria-label={`Read “${title}”`} onclick={onOpen}>
+<button
+  type="button"
+  class="sheet"
+  data-lies={pieceKey}
+  aria-label={`Read “${title}”`}
+  onclick={onOpen}
+>
   {#if page === null && missing && image && !imageFailed}
     <img class="picture" src={image} alt="" onerror={() => (imageFailed = true)} />
   {/if}

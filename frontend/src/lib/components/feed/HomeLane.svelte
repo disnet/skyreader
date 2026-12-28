@@ -92,6 +92,7 @@
           {@render card(vm)}
         {:else}
           <HomeLaneCard
+            pieceKey={vm.displayItem?.key}
             title={vm.title}
             domain={vm.domain}
             image={vm.image}

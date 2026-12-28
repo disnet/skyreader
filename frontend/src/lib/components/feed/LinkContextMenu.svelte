@@ -38,7 +38,7 @@
   import { saveLimitLine } from '$lib/utils/limitCopy';
   import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
-  import { DESK_FULL_LINE, DESK_LIMIT } from '$lib/utils/desk';
+  import { DESK_FULL_LINE } from '$lib/utils/desk';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { openKeyInReader } from '$lib/utils/openInReader';
   import { readerUrl } from '$lib/utils/readerLink';
@@ -61,6 +61,8 @@
     onOpenBeside?: (save: Saved) => void;
     /** It's going on the Desk, from this place on screen. */
     onAddToDesk?: (title: string, from: DOMRect) => void;
+    /** Where the window's own edges aren't the limit: below `top`, left of `right`. */
+    room?: { top: number; right: number };
     onClose: () => void;
   }
 
@@ -73,6 +75,7 @@
     connectLabel = 'Connect on Semble…',
     onOpenBeside,
     onAddToDesk,
+    room,
     onClose,
   }: Props = $props();
 
@@ -185,7 +188,7 @@
     return (save && deskStore.entryForSave(save)?.key) ?? null;
   });
   let onDesk = $derived(deskKey !== null);
-  let deskFull = $derived(!onDesk && deskStore.entries.length >= DESK_LIMIT);
+  let deskFull = $derived(!onDesk && deskStore.room === 0);
 
   // A connection is written from the reader's account, as every other way into
   // the dialog requires; between two web pages (a document can fall back to a
@@ -465,7 +468,7 @@
     const gap = 8;
     // With a phone's keyboard up, the visible strip is above the keys.
     const viewport = window.visualViewport;
-    const visibleTop = viewport ? viewport.offsetTop : 0;
+    const visibleTop = Math.max(viewport ? viewport.offsetTop : 0, room?.top ?? 0);
     const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
     // The Save panel never runs off the visible screen: it scrolls inside.
     menuEl.style.maxHeight = panelOpen ? `${visibleBottom - visibleTop - 2 * gap}px` : '';
@@ -485,7 +488,10 @@
     // The visible strip's edges too: a page wider than the phone's screen
     // makes the layout viewport wider than what can be seen.
     const visibleLeft = viewport ? viewport.offsetLeft : 0;
-    const visibleRight = viewport ? viewport.offsetLeft + viewport.width : window.innerWidth;
+    const visibleRight = Math.min(
+      viewport ? viewport.offsetLeft + viewport.width : window.innerWidth,
+      room?.right ?? Infinity
+    );
     let left = Math.min(anchorRect.left, visibleRight - menuRect.width - gap);
     left = Math.max(visibleLeft + gap, left);
 

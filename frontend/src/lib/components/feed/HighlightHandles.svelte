@@ -72,7 +72,7 @@
 
   /** The page window in paged reading — nothing outside it is on screen. */
   function pageRect(): DOMRect | null {
-    const viewport = contentEl()?.closest('.paged-viewport');
+    const viewport = contentEl()?.closest('.paged-viewport, .reader-overlay.grounded');
     return viewport ? viewport.getBoundingClientRect() : null;
   }
 

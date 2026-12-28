@@ -1,9 +1,12 @@
 <script lang="ts">
   // The Desk at the top of Home (the new desktop design): the pieces the reader
   // has open, lying there as pages at the place each was left.
+  import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import LaneTrack from '$lib/components/feed/LaneTrack.svelte';
   import DeskSheet from '$lib/components/feed/DeskSheet.svelte';
+  import DeskFind from '$lib/components/feed/DeskFind.svelte';
+  import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 
   export interface DeskPiece {
@@ -25,14 +28,37 @@
     pieces: DeskPiece[];
     onOpen: (piece: DeskPiece) => void;
     onRemove: (piece: DeskPiece) => void;
+    /** Put something in the empty place and read it; without it, there isn't one. */
+    onPick?: (save: SavedItem) => void;
   }
 
-  let { pieces, onOpen, onRemove }: Props = $props();
+  let { pieces, onOpen, onRemove, onPick }: Props = $props();
+
+  // A page just left lies first: back to the start, to see it land.
+  let strip = $state<HTMLUListElement>();
+  let first: string | undefined;
+  $effect(() => {
+    const key = pieces[0]?.key;
+    const track = strip?.parentElement;
+    if (first !== undefined && first !== key && track) track.scrollLeft = 0;
+    first = key;
+  });
+
+  let picking = $state(false);
+  let input = $state<HTMLInputElement>();
+  let empty = $state<HTMLButtonElement | null>(null);
+  $effect(() => {
+    if (picking) input?.focus({ preventScroll: true });
+  });
+  function stopPicking() {
+    picking = false;
+    void tick().then(() => empty?.focus({ preventScroll: true }));
+  }
 </script>
 
 <section aria-label="Your Desk">
   <LaneTrack label="Your Desk" signature={pieces.map((p) => p.key).join('|')} resetOnChange={false}>
-    <ul class="strip">
+    <ul class="strip" bind:this={strip}>
       {#each pieces as piece (piece.key)}
         <li>
           <DeskSheet
@@ -62,6 +88,27 @@
           </span>
         </li>
       {/each}
+      {#if onPick}
+        <li>
+          {#if picking}
+            <div class="place find" role="dialog" aria-label="Find something to read">
+              <DeskFind
+                bind:input
+                onchoose={(save) => {
+                  picking = false;
+                  onPick(save);
+                }}
+                onclose={stopPicking}
+              />
+            </div>
+          {:else}
+            <button type="button" class="place" bind:this={empty} onclick={() => (picking = true)}>
+              <Icon name="plus" size={22} />
+              Pick something to read
+            </button>
+          {/if}
+        </li>
+      {/if}
     </ul>
   </LaneTrack>
 </section>
@@ -80,6 +127,43 @@
     flex: none;
     width: 20rem;
     scroll-snap-align: start;
+  }
+
+  .place {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    height: 24rem;
+    padding: 0;
+    overflow: hidden;
+    border: 2px dashed var(--ground-rule);
+    border-radius: 14px;
+    background: none;
+    color: var(--ground-dim);
+    font: inherit;
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+
+  .place.find {
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    border: 0;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+    color: var(--color-text);
+    font-weight: inherit;
+    cursor: auto;
+  }
+
+  button.place:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
   }
 
   .title,
@@ -133,6 +217,10 @@
 
     .off:hover {
       color: var(--color-text);
+    }
+
+    button.place:hover {
+      border-color: var(--ground-dim);
     }
   }
 

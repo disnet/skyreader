@@ -69,6 +69,9 @@ vi.mock('$lib/stores/desk.svelte', () => ({
     get entries() {
       return [...deskRows.values()];
     },
+    get room() {
+      return 6 - deskRows.size;
+    },
     has: (key: string) => deskRows.has(key),
     add: (entry: { key: string; source: string }) => deskAdd(entry),
     remove: (key: string) => deskRemove(key),

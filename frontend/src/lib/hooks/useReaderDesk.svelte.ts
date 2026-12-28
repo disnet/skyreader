@@ -3,7 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { deskEntryForSave, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
-import { DESK_FULL_LINE, DESK_LIMIT, samePiece, type DeskEntry } from '$lib/utils/desk';
+import { DESK_FULL_LINE, samePiece, type DeskEntry } from '$lib/utils/desk';
 import { READ_PARAM } from '$lib/utils/readerLink';
 import { deskStep, landAlong } from '$lib/utils/readerStage';
 import type { Along, ReaderStage } from './useReaderStage.svelte';
@@ -70,7 +70,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   let onDesk = $derived(deskStore.entries.findIndex((e) => samePiece(e, options.current())));
   let row = $derived(onDesk < 0 ? [options.current(), ...deskStore.entries] : deskStore.entries);
   let index = $derived(Math.max(0, onDesk));
-  let free = $derived(row.length < DESK_LIMIT);
+  let free = $derived(deskStore.room > (onDesk < 0 ? 1 : 0));
 
   const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wait = (ms: number) => new Promise((done) => setTimeout(done, calm() ? 0 : ms));
@@ -231,7 +231,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     const joins = onDesk < 0 && !isFinishedOrArchived(options.current()) ? 1 : 0;
     const adds = entries.includes(entry) ? 0 : 1;
     // A full Desk, or no Desk here: it opens over the page, as it would anywhere.
-    if (moving || !options.enabled() || entries.length + joins + adds > DESK_LIMIT) {
+    if (moving || !options.enabled() || joins + adds > deskStore.room) {
       options.go(entry.key, true);
       return;
     }

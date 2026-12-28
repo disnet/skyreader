@@ -51,6 +51,11 @@ struct HomePage: View {
               .accessibilityElement(children: .contain)
               .accessibilityLabel(onDesk.isEmpty ? "Left half read" : "Your Desk")
             sections(besides: Set(pieces.map(\.rkey)))
+            if hasOnlyThisWayToHighlights {
+              Button("All highlights") { opened = [.highlights] }
+                .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.top, 26).padding(.bottom, -26)
+            }
             Button("Arrange Home") { isArranging = true }
               .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 44)
               .padding(.top, 26)
@@ -145,7 +150,9 @@ struct HomePage: View {
           titled(section) { stack(due, in: section) }
         }
       case .highlight:
-        HomeHighlight(home: home) { content in titled(section) { content } }
+        HomeHighlight(home: home) { content in
+          titled(section, "See all", { opened = [.highlights] }) { content }
+        }
       case .recentlySaved:
         lane(section, recent, "Queue", showQueue)
       case .collection(let id):
@@ -168,6 +175,17 @@ struct HomePage: View {
         }
       }
     }
+  }
+
+  /// Their part of Home isn't there: it's switched off, or has none to show.
+  private var hasOnlyThisWayToHighlights: Bool {
+    let saves = model.library.saves.values
+    if layout.shows(.highlight),
+      saves.contains(where: { $0.highlights.contains(where: \.canBeRevisited) })
+    {
+      return false
+    }
+    return saves.contains { !$0.highlights.isEmpty }
   }
 
   private func shuffle(besides others: Set<String>) {

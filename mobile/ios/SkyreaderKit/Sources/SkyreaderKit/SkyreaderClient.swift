@@ -131,7 +131,7 @@ public struct SkyreaderClient: Sendable {
       where attempt < 4
         && (isOnce
           ? errorBody(data)?.error == "session_refresh_pending"
-          : errorBody(data)?.error != Self.planEnded):
+          : errorBody(data)?.retryable == true):
         try await wait(delay)
         delay *= 2
       case let status:
@@ -161,7 +161,11 @@ private final class SessionID: @unchecked Sendable {
   }
 }
 
-private struct ErrorBody: Decodable { var error, rkey: String? }
+private struct ErrorBody: Decodable {
+  var error, rkey: String?
+  /// Worth asking again at once. Not when it's something else that's down.
+  var retryable: Bool?
+}
 
 // MARK: Signing in (backend/src/routes/native-auth.ts)
 
