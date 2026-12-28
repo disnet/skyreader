@@ -47,21 +47,22 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 
 ## In the reader
 
-| Key       | Does                                                             |
-| --------- | ---------------------------------------------------------------- |
-| `f`       | full screen, or back (on a computer, not in page view)           |
-| `c`       | fold the article down to its **Contents**, or back               |
-| `Shift H` | fold the article down to its **Highlights**, or back             |
-| `` ` ``   | flip to the piece you had open before this one (see **Desk**)    |
-| `e`       | with text selected, grow it to the sentence, then the paragraph  |
-| `Shift E` | with text selected, shrink it back a step                        |
-| `h`       | with text selected, highlight it                                 |
-| `j` / `k` | next or previous paragraph (in page view, next or previous page) |
-| `↓` / `↑` | next or previous paragraph                                       |
-| `Shift +` | larger text, or zoom in on a PDF's original pages (signed in)    |
-| `Shift -` | smaller text, or zoom out (signed in)                            |
-| `Shift 0` | reset the text size, or fit a PDF to the width (signed in)       |
-| `Esc`     | close the article (on a computer, that takes it off your Desk)   |
+| Key                   | Does                                                             |
+| --------------------- | ---------------------------------------------------------------- |
+| `f`                   | full screen, or back (on a computer, not in page view)           |
+| `c`                   | fold the article down to its **Contents**, or back               |
+| `Shift H`             | fold the article down to its **Highlights**, or back             |
+| `` ` ``               | flip to the piece you had open before this one (see **Desk**)    |
+| `e`                   | with text selected, grow it to the sentence, then the paragraph  |
+| `Shift E`             | with text selected, shrink it back a step                        |
+| `h`                   | with text selected, highlight it                                 |
+| `j` / `k`             | next or previous paragraph (in page view, next or previous page) |
+| `↓` / `↑`             | next or previous paragraph                                       |
+| `Shift +`             | larger text, or zoom in on a PDF's original pages (signed in)    |
+| `Shift -`             | smaller text, or zoom out (signed in)                            |
+| `Shift 0`             | reset the text size, or fit a PDF to the width (signed in)       |
+| `Shift ←` / `Shift →` | on a piece standing beside the page, move it along your Desk     |
+| `Esc`                 | close the article (on a computer, that takes it off your Desk)   |
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 

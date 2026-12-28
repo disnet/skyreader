@@ -81,6 +81,11 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
   const was = <T extends { entry: DeskEntry }>(list: T[], e: DeskEntry) =>
     list.find((o) => samePiece(o.entry, e));
 
+  // Where each ends up, before any of it is on its way.
+  const rests = [...spines, ...pages.map(({ entry, sheet }) => ({ entry, el: sheet }))].map(
+    ({ entry, el }) => ({ entry, left: el.getBoundingClientRect().left })
+  );
+
   for (const { entry, el } of spines) {
     const to = el.getBoundingClientRect();
     const page = was(before.pages, entry);
@@ -123,9 +128,12 @@ export function moveRow(before: RowBefore, pages: RowPage[], spines: RowSpine[])
       animate(scroller, [{ translate: `${by}px` }, { translate: '0' }]);
       continue;
     }
-    // Out of its spine, or from the edge of the page it was opened over.
+    // Out of its spine, or from the edge of the page it was opened over, on the side it's on.
     const spine = was(before.spines, entry);
-    const from = spine?.rect ?? { left: before.pages.at(-1)!.rect.right + GAP, width: SPINE };
+    const over = before.pages.at(-1)!;
+    const first = (was(rests, over.entry)?.left ?? -Infinity) > to.left;
+    const edge = first ? over.rect.left - GAP - SPINE : over.rect.right + GAP;
+    const from = spine?.rect ?? { left: edge, width: SPINE };
     const cover = spine ? { backgroundColor: spine.color } : {};
     animate(sheet, [{ ...across(from), ...cover }, {}]);
     animate(scroller, [{ translate: `${from.left - to.left}px` }, { translate: '0' }]);

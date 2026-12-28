@@ -4,6 +4,7 @@ import {
   EMPTY_DESK,
   addToDesk,
   deskRoom,
+  arrangeDesk,
   leaveOnDesk,
   type DeskState,
   noteOpened,
@@ -22,6 +23,17 @@ const entry = (key: string, title = key.toUpperCase()): DeskEntry => ({
 });
 
 describe('the Desk', () => {
+  it('takes the order of the row, with what is not in it last', () => {
+    const desk = {
+      entries: [{ ...entry('a'), left: 2 }, entry('b'), entry('c'), entry('d')],
+      recent: [],
+    };
+    const next = arrangeDesk(desk, [entry('c'), entry('x'), entry('a')]);
+    expect(next.entries.map((e) => e.key).join('')).toBe('cabd');
+    expect(next.entries[1].left).toBe(2);
+    expect(arrangeDesk(next, [entry('c'), entry('a')])).toBe(next);
+  });
+
   it('adds in order, refreshes an entry already there, and refuses past the limit', () => {
     let desk = addToDesk(EMPTY_DESK, entry('a'))!;
     desk = addToDesk(desk, entry('b'))!;

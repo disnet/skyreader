@@ -40,7 +40,7 @@ function copyAt(rect: DOMRect, content: Node): HTMLElement {
   copy.dataset.pageCopy = '';
   copy.className = 'page-on-ground';
   copy.inert = true;
-  copy.style.cssText = `position:fixed;z-index:62;overflow:hidden;pointer-events:none;transform-origin:0 0;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
+  copy.style.cssText = `position:fixed;z-index:63;overflow:hidden;pointer-events:none;transform-origin:0 0;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
   copy.append(content);
   return copy;
 }

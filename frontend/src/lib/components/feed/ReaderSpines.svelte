@@ -1,7 +1,7 @@
 <script lang="ts">
   // The other pieces on the Desk, standing either side of the page being read (the
   // new desktop design): a spine each, as many as there's room for. The rest are in
-  // the page's own Desk list. They're moved by `rowMotion`.
+  // the page's own Desk list. They're moved by `rowMotion`, and by dragging one along.
   import Icon from '$lib/components/Icon.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
 
@@ -10,11 +10,23 @@
     spines: { piece: DeskEntry; left: number }[];
     onopen: (key: string) => void;
     onremove: (key: string) => void;
+    /** Pressed on one: it may be a drag. */
+    ongrab: (e: PointerEvent, piece: DeskEntry) => void;
+    /** Move one a place along, from the keyboard. */
+    onstep: (piece: DeskEntry, by: 1 | -1) => void;
+    /** The one being dragged. */
+    held?: DeskEntry;
   }
 
-  let { spines, onopen, onremove }: Props = $props();
+  let { spines, onopen, onremove, ongrab, onstep, held }: Props = $props();
 
   const CLOTHS = ['#2c5670', '#a8642a', '#4f6b3f', '#7a4a63', '#5a5390', '#75642c'];
+  function onkeydown(e: KeyboardEvent, piece: DeskEntry) {
+    if (!e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onstep(piece, e.key === 'ArrowLeft' ? -1 : 1);
+  }
   /** The same source is always bound in the same cloth. */
   function cloth(source: string): string {
     let n = 0;
@@ -27,11 +39,20 @@
   {#each spines as { piece, left } (piece.key)}
     <div
       class="spine"
+      class:held={held?.key === piece.key}
       data-spine={piece.key}
       style:left={`${left}px`}
       style:background={cloth(piece.source || piece.title)}
     >
-      <button type="button" class="open" title={piece.title} onclick={() => onopen(piece.key)}>
+      <button
+        type="button"
+        class="open"
+        title={piece.title}
+        aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
+        onclick={() => onopen(piece.key)}
+        onpointerdown={(e) => ongrab(e, piece)}
+        onkeydown={(e) => onkeydown(e, piece)}
+      >
         <span class="title">{piece.title}</span>
         {#if piece.source}<span class="source">{piece.source}</span>{/if}
       </button>
@@ -69,6 +90,13 @@
     transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  .spine.held {
+    z-index: 1;
+    box-shadow: 0 14px 32px rgba(15, 31, 46, 0.3);
+    transition: none;
+    translate: 0 -4px;
+  }
+
   button {
     border: 0;
     border-radius: 14px;
@@ -90,6 +118,9 @@
     line-height: 46px;
     text-align: left;
     overflow: hidden;
+    /* A finger along it moves it. */
+    touch-action: none;
+    user-select: none;
     writing-mode: vertical-rl;
   }
 

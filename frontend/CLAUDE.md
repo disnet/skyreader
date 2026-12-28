@@ -138,8 +138,8 @@ saved place. That place is an index into `utils/readerParagraphs.ts`, so count w
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
 Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highlights
-(`highlightReviewStore.passages`) and what's back again. What's half read has no lane here: it stands after
-the Desk's empty place while the Desk is clear, under its own heading. The Shelf opens on its
+(`highlightReviewStore.passages`) and what's back again. What's half read has no lane here: the Desk is
+only what was opened. The Shelf opens on its
 collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one opens into its own
 page at `?collection=<id>`, or `everything` / `loose` (`shelf/pile.ts`), which only this design
 knows. With no collections it's just the saves. New connections, watched updates and what's half
@@ -158,7 +158,9 @@ the page, so measuring its text is safe while it does.
 
 Going from piece to piece, each keeps its place in a row while the reader is up (`utils/pieceRow.ts`):
 the page left closes to its spine as the next opens out of its own (`utils/rowMotion.ts`).
-Nothing reorders the row but putting a piece on or off: two open pages stand at their own places with
+A piece newly opened goes first, a link's page after the one it's in (`keepRow`). Nothing else
+reorders the row but putting a piece on or off, or dragging one along: `ReaderPages` has the drag, of a
+spine or of a page by its top row, and moves the row as it passes the others (`slotFor`). Two open pages stand at their own places with
 spines between them, and the Desk is kept in the same order (`deskStore.setRow`), so it's the same
 when the reader opens again. How long ago a piece was left is its `left` number, not its place.
 `ReaderPages` measures the row before a change is drawn and moves it once, after the Desk has

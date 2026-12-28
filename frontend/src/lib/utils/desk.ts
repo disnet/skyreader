@@ -170,6 +170,16 @@ export function leaveOnDesk(
   return { ...state, entries: entries.toSpliced(place, 0, { ...entry, left }) };
 }
 
+/** The Desk in the order its pieces stand in `row`; any not in it come last. */
+export function arrangeDesk(state: DeskState, row: readonly DeskEntry[]): DeskState {
+  const place = (entry: DeskEntry) => {
+    const at = row.findIndex((e) => samePiece(e, entry));
+    return at < 0 ? row.length : at;
+  };
+  const entries = state.entries.toSorted((a, b) => place(a) - place(b));
+  return entries.every((e, i) => e === state.entries[i]) ? state : { ...state, entries };
+}
+
 export function removeFromDesk(state: DeskState, key: string): DeskState {
   if (!state.entries.some((e) => e.key === key)) return state;
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
