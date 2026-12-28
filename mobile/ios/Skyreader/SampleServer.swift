@@ -174,9 +174,22 @@
           """, count: count)
     }
 
-    private static let bark = """
-      <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
+    private static let bark =
       """
+      <p>Bark grows over a wound from its edges.</p><img data-epub-src="rings.png" alt="Rings">
+      """ + (CommandLine.arguments.contains("--media") ? media : "")
+
+    /// A footnote, and a video with its transcript: Big Buck Bunny, which is free to show.
+    private static let media = """
+      <p>It never heals the wood beneath<sup><a href="#fn1">1</a></sup>, as the film shows.</p>
+      <iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ"></iframe>
+      <h2>Transcript</h2>
+      """
+      + (0..<30).map {
+        let time = String(format: "%d:%02d", $0 / 6, $0 % 6 * 10)
+        return "<p><strong>\(time)</strong> · What is being said at \(time), more or less.</p>"
+      }.joined()
+      + "<ol><li id=\"fn1\"><p>It walls it off, and grows new wood around it.</p></li></ol>"
 
     private static func hoursAgo(_ hours: Double) -> Int {
       Int((Date.now.timeIntervalSince1970 - hours * 3600) * 1000)

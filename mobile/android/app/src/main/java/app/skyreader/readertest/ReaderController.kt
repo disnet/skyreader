@@ -106,6 +106,10 @@ class ReaderController(private val context: Context, private val library: Librar
 
     fun close() = webView.destroy()
 
+    private fun show(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
     private fun forget(id: String) {
         update(reading.copy(highlights = reading.highlights.filter { it.id != id }))
         if (tappedHighlight?.id == id) tappedHighlight = null
@@ -146,9 +150,9 @@ class ReaderController(private val context: Context, private val library: Librar
             // The bar stays at the bottom here, so where the highlight is doesn't matter.
             "highlightAt" -> nextSize = if (event.isNull("grow")) null else event.getString("grow")
             "selectionTooLong" -> isSelectionTooLong = true
-            "linkTapped" -> runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(event.getString("url"))))
-            }
+            "linkTapped" -> show(event.getString("url"))
+            // Only the iPhone app plays it over the text, and shows a picture larger.
+            "videoTapped" -> show("https://youtu.be/${event.getString("id")}?t=${event.getInt("start")}")
         }
     }
 }

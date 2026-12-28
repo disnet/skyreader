@@ -88,10 +88,20 @@
   import { beforeNavigate } from '$app/navigation';
   import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
+<<<<<<< HEAD
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
   import { useOpenPage } from './openPage';
+=======
+  import { besideStore } from '$lib/stores/beside.svelte';
+  import BesideList from '$lib/components/beside/BesideList.svelte';
+  import ReaderSpines from '$lib/components/feed/ReaderSpines.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { samePiece } from '$lib/utils/desk';
+  import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
+  import { LIST, listFits, pageLayout } from '$lib/utils/readerPage';
+>>>>>>> origin/main
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
   import { useLinkInterception } from '$lib/hooks/useLinkInterception.svelte';
   import { markSavedLinks } from '$lib/utils/savedLinkMarks';
@@ -799,6 +809,7 @@
   // inside the update that takes the reader away.
   onDestroy(() => setTimeout(putDown));
 
+<<<<<<< HEAD
   // Chosen in the list beside the page, at a highlight in this piece.
   function showHighlight(id: string) {
     if (fold.view) fold.unfold({ highlight: id });
@@ -807,6 +818,26 @@
   $effect(() => {
     void itemKey;
     const highlight = untrack(() => at.headedFor([itemKey, ...deskCurrent.progressKeys]));
+=======
+  // What's chosen in the list beside the page takes the page's place, at a
+  // highlight if that's what was chosen.
+  let headedFor: string | null = null;
+  function openBeside(item: FeedDisplayItem, highlight?: string) {
+    if (item.key === itemKey || deskCurrent.progressKeys.includes(item.key)) {
+      if (highlight && fold.view) fold.unfold({ highlight });
+      else if (highlight) void goToHighlight(highlight);
+      return;
+    }
+    headedFor = highlight ?? null;
+    overlayEl?.focus({ preventScroll: true });
+    deskStore.lend(item);
+    switchDesk(item.key);
+  }
+  $effect(() => {
+    void itemKey;
+    const highlight = headedFor;
+    headedFor = null;
+>>>>>>> origin/main
     if (!highlight) return;
     // Its text comes first, then the reader's own place in it: this one was asked for.
     // A mark still missing a while after the text is there isn't coming.
@@ -2489,6 +2520,7 @@
   // --- The new desktop design: the page lies on the ground, with the places bar
   // over it, its notes and the rest of the Desk beside it. Pages turned one by
   // one, an original PDF, a book and an edition have the window to themselves.
+<<<<<<< HEAD
   onDestroy(
     at.register({
       get grounded() {
@@ -2504,6 +2536,41 @@
       show: showHighlight,
       flush: flushPlace,
     })
+=======
+  let windowWidth = $state(window.innerWidth);
+  function barBottom() {
+    return document.querySelector('.shell-places')?.getBoundingClientRect().bottom ?? 0;
+  }
+  let groundTop = $state(barBottom());
+  let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
+  let others = $derived(deskStore.entries.filter((e) => !samePiece(e, deskCurrent)));
+  let besideFits = $derived(grounded && listFits(windowWidth));
+  let beside = $derived(besideFits ? besideStore.place : null);
+  let lies = $derived(pageLayout(windowWidth, others.length, beside !== null));
+  $effect(() => {
+    besideStore.offer(besideFits);
+    return () => besideStore.offer(false);
+  });
+  onDestroy(() => besideStore.close());
+  // The page moves over for the list, and back.
+  let pageLeft: number | null = null;
+  $effect(() => {
+    const to = grounded ? lies.left : null;
+    const by = pageLeft === null || to === null ? 0 : pageLeft - to;
+    pageLeft = to;
+    if (!by || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const el of [sheetEl, overlayEl]) {
+      el?.animate([{ translate: `${by}px` }, { translate: '0' }], {
+        duration: 360,
+        easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+      });
+    }
+  });
+  let groundVars = $derived(
+    grounded
+      ? `--ground-top:${groundTop}px;--page-left:${lies.left}px;--page-width:${lies.width}px;--page-pad:${lies.pad}px`
+      : ''
+>>>>>>> origin/main
   );
   // The page moves over for the list or a second page, and back.
   let pageLeft: number | null = null;
@@ -3658,6 +3725,36 @@
   </div>
 </div>
 
+<<<<<<< HEAD
+=======
+{#if beside}
+  <div class="spine-room" style={groundVars}>
+    <BesideList
+      place={beside}
+      left={lies.listLeft}
+      width={LIST}
+      openKey={itemKey}
+      openKeys={new Set([itemKey, ...deskCurrent.progressKeys])}
+      onopen={openBeside}
+    />
+  </div>
+{/if}
+
+{#if grounded && lies.spines > 0}
+  <div class="spine-room" style={groundVars}>
+    <ReaderSpines
+      pieces={others.slice(0, lies.spines)}
+      left={lies.notesEnd + 12}
+      onopen={(key) => {
+        // The spine goes with the press: the page it opens takes the focus.
+        overlayEl?.focus({ preventScroll: true });
+        switchDesk(key);
+      }}
+    />
+  </div>
+{/if}
+
+>>>>>>> origin/main
 {#if mobileStore.isMobile}
   <ReaderLift
     {stage}

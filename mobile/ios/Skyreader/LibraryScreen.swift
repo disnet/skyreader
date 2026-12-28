@@ -32,6 +32,15 @@ struct LibraryScreen: View {
 
   private var model: LibraryModel { reader.library }
 
+  /// A slow simulator can take longer than a few seconds to get to a button.
+  private var isDrivenByTests: Bool {
+    #if DEBUG
+      CommandLine.arguments.contains("--sample-library")
+    #else
+      false
+    #endif
+  }
+
   /// Above the tabs, for a few seconds.
   @ViewBuilder private var undo: some View {
     if let done = prompts.done {
@@ -63,7 +72,7 @@ struct LibraryScreen: View {
       .transition(.opacity)
       .task(id: done.id) {
         AccessibilityNotification.Announcement(done.text).post()
-        try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : done.more == nil ? 5 : 8))
+        try? await Task.sleep(for: .seconds(isVoiceOverOn || isDrivenByTests ? 20 : done.more == nil ? 5 : 8))
         if !Task.isCancelled { prompts.done = nil }
       }
     }
@@ -223,12 +232,16 @@ private struct QueuePage: View {
   @Environment(LibraryModel.self) private var model
   @State private var opened: [Opened] = []
   @State private var showsArchive = false
+  @State private var picking = Picking()
+  @State private var adding: Adding?
 
   var body: some View {
+    let all = showsArchive ? model.library.archive : model.library.inbox
+    let saves = all.tagged(picking.tags)
     NavigationStack(path: $opened) {
       SaveList(
-        saves: showsArchive ? model.library.archive : model.library.inbox,
-        showsAges: !showsArchive,
+        saves: saves, showsAges: !showsArchive, picking: $picking,
+        note: showsArchive ? nil : coming,
         open: { opened = [.save($0.rkey)] }
       ) {
         SaveCard(save: $0, saysShelved: true)
@@ -243,17 +256,36 @@ private struct QueuePage: View {
             description: Text("What you save in Skyreader lands here."))
         }
       }
-      .leadingTitle(showsArchive ? "Archive" : "Queue") { title in
-        TitleMenu(title: title) {
-          Picker("Show", selection: $showsArchive) {
-            Label("Inbox", systemImage: "tray").tag(false)
-            Label("Archive", systemImage: "archivebox").tag(true)
+      .leadingTitle(picking.title(among: saves) ?? (showsArchive ? "Archive" : "Queue")) { title in
+        if picking.isOn {
+          title
+        } else {
+          TitleMenu(title: title) {
+            Picker("Show", selection: $showsArchive) {
+              Label("Inbox", systemImage: "tray").tag(false)
+              Label("Archive", systemImage: "archivebox").tag(true)
+            }
           }
         }
       }
-      .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
+      .toolbar {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          if !picking.isOn { AddMenu(adding: $adding) }
+          ListTools(saves: all, picking: $picking)
+          if !picking.isOn { AccountMenu(handle: handle) }
+        }
+      }
+      .picks($picking, from: saves)
+      .adds($adding) { opened = [.save($0.rkey)] }
       .opensSaves(of: model, $opened)
     }
+  }
+
+  /// Links and files that aren't here yet.
+  private var coming: String? {
+    guard let first = model.coming.first else { return nil }
+    let what = model.coming.count == 1 ? "“\(first)”" : "\(model.coming.count) things"
+    return model.isSyncing || model.isSendingFiles ? "Adding \(what)…" : "Waiting to add \(what)."
   }
 }
 

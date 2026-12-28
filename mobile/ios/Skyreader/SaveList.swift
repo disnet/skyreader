@@ -6,6 +6,10 @@ struct SaveList<Card: View, Nothing: View>: View {
   let saves: [Save]
   /// Divided by when each was saved.
   var showsAges = false
+  /// For a list the reader can narrow, and pick from. `saves` are already narrowed by it.
+  var picking: Binding<Picking>?
+  /// Said above them.
+  var note: String?
   /// Said under them.
   var footnote: String?
   let open: (Save) -> Void
@@ -24,6 +28,22 @@ struct SaveList<Card: View, Nothing: View>: View {
       if let problem = model.problem {
         Text(problem).font(.subheadline).foregroundStyle(.secondary)
           .listRowBackground(Color.clear)
+      }
+      if let note {
+        Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+          .listRowBackground(Color.clear)
+      }
+      if let tags = picking?.wrappedValue.tags, !tags.isEmpty {
+        HStack {
+          Text("Tagged \(tags.sorted().map { "“\($0)”" }.formatted(.list(type: .or)))")
+            .foregroundStyle(.secondary)
+          Spacer()
+          Button("Clear") { picking?.wrappedValue.tags = [] }
+            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+            .accessibilityLabel("Clear the tag filter")
+        }
+        .font(.subheadline)
+        .listRowBackground(Color.clear)
       }
       ForEach(showsAges ? saves.groupedByAge() : [SaveGroup(id: nil, saves: saves)]) { group in
         Section {
@@ -47,26 +67,62 @@ struct SaveList<Card: View, Nothing: View>: View {
     .listRowSpacing(10)
     .listSectionSpacing(.compact)
     .contentMargins(.top, 8, for: .scrollContent)
-    .overlay { if saves.isEmpty { WhyEmpty { nothing } } }
+    .overlay {
+      if saves.isEmpty {
+        WhyEmpty {
+          if picking?.wrappedValue.tags.isEmpty == false {
+            ContentUnavailableView {
+              Label("Nothing here with that tag", systemImage: "tag")
+            } actions: {
+              Button("Show everything") { picking?.wrappedValue.tags = [] }
+            }
+          } else {
+            nothing
+          }
+        }
+      }
+    }
     .refreshes(model)
   }
 
   private func row(_ save: Save) -> some View {
-    Button {
-      open(save)
+    let picked = picking?.wrappedValue.picked
+    let isPicked = picked?.contains(save.rkey) == true
+    return Button {
+      if picked == nil { open(save) } else { picking?.wrappedValue.toggle(save) }
     } label: {
-      card(save).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+      HStack(spacing: 14) {
+        if picked != nil {
+          Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.title2)
+            .foregroundStyle(isPicked ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+            .accessibilityHidden(true)
+        }
+        card(save).frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .accessibilityAddTraits(isPicked ? .isSelected : [])
     .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
     .listRowBackground(CardGround(fraction: save.fractionUnderWay))
-    .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton(save) }
-    .swipeActions(edge: .leading, allowsFullSwipe: true) { shelveButton(save) }
+    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+      if picked == nil { archiveButton(save) }
+    }
+    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+      if picked == nil { shelveButton(save) }
+    }
     .contextMenu {
-      archiveButton(save)
-      shelveButton(save)
-      if let url = save.webURL { ShareLink(item: url) }
-      Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
+      if picked == nil {
+        archiveButton(save)
+        shelveButton(save)
+        if let picking {
+          Button("Select", systemImage: "checkmark.circle") {
+            picking.wrappedValue.picked = [save.rkey]
+          }
+        }
+        if let url = save.webURL { ShareLink(item: url) }
+        Button("Delete", systemImage: "trash", role: .destructive) { prompts.deleting = save }
+      }
     }
   }
 

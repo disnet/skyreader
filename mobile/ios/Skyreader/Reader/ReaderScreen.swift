@@ -55,6 +55,7 @@ struct ReaderScreen: View {
             Button("Back", systemImage: "chevron.backward") { home.goBack() }
           }
         }
+        CloseVideo(reader: reader)
       }
       .modifier(FromHome(home: home, library: library, reader: reader, readOn: keepOnDesk))
       .animation(reducesMotion ? nil : .easeOut(duration: 0.25), value: isLifted)
@@ -71,6 +72,7 @@ struct ReaderScreen: View {
         }
       }
       .onDisappear {
+        reader.closeVideo()
         reader.rest()
         // Unless it was only looked into.
         if reader.look == nil { library.cameBack(reader.rkey) }
@@ -146,15 +148,21 @@ struct ReaderScreen: View {
 
   /// The page has the whole screen and is laid out once: the bars come and go over it.
   private var page: some View {
-    ReaderPage(
+    let showsNavigation =
+      (showsControls || !reader.isDrawn) && !step.isOut && !reader.folded.isOpen
+      && home?.isMoving != true
+    return ReaderPage(
       reader: reader, step: step, home: home, isPaged: reader.settings.layout == .pages,
       isOut: step.isOut || isLifted, isUnderNavigation: !alwaysShowsControls,
-      showsNavigation: (showsControls || !reader.isDrawn) && !step.isOut
-        && !reader.folded.isOpen && home?.isMoving != true
+      showsNavigation: showsNavigation
     ) {
       layout = $0
+      reader.videoHeight = $0.videoHeight
       reader.top = $0.top
     }
+    .modifier(
+      MediaOverPage(
+        reader: reader, layout: layout, isOut: step.isOut, showsNavigation: showsNavigation))
     .overlay { highlightControls }
     .popover(
       item: $reader.tappedLink,
@@ -276,6 +284,7 @@ struct ReaderScreen: View {
   private func show(_ rkey: String) {
     guard rkey != reader.rkey else { return }
     let last = reader
+    last.closeVideo()
     last.rest()
     if last.look == nil { library.cameBack(last.rkey) }
     let next =
@@ -330,8 +339,8 @@ struct ReaderScreen: View {
       Beside(
         part: onScreen(box.rect),
         insets: EdgeInsets(
-          top: layout.origin.y + layout.top, leading: layout.origin.x, bottom: layout.bottom,
-          trailing: layout.origin.x)
+          top: layout.origin.y + layout.top + (reader.video == nil ? 0 : layout.videoHeight),
+          leading: layout.origin.x, bottom: layout.bottom, trailing: layout.origin.x)
       ) {
         // Its "Copied" isn't the next one's.
         HighlightControls(reader: reader, highlight: highlight).id(highlight.id)
@@ -468,11 +477,16 @@ struct PageLayout: Equatable {
   var origin = CGPoint.zero
   /// How much of its top is under the clock and the camera.
   var top = 0.0
+  /// What the bar over the page takes below that, when it's shown.
+  var navigation = 0.0
   /// What's left clear beneath it.
   var bottom = 0.0
   /// The whole screen's.
   var width = 0.0
   var height = 0.0
+
+  /// A video's, above the text: no less than YouTube allows, and leaving room to read.
+  var videoHeight: Double { max(200, min((width - 2 * origin.x) * 9 / 16, 0.4 * height)) }
 }
 
 /// The web view, and which swipes on it are the system's.
@@ -495,6 +509,7 @@ struct ReaderPage: UIViewControllerRepresentable {
     host.reader = reader
     host.isPaged = isPaged
     host.isOut = isOut
+    host.hasVideo = reader.video != nil
     host.isUnderNavigation = isUnderNavigation
     host.showsNavigation = showsNavigation
     host.onLayout = onLayout
@@ -521,6 +536,8 @@ final class PageHost: UIViewController {
   var onLayout: ((PageLayout) -> Void)?
   var isPaged = false { didSet { if isPaged != oldValue { updateSwipes() } } }
   var isOut = false { didSet { if isOut != oldValue { updateSwipes() } } }
+  /// Above the text, with a line to drag along of its own.
+  var hasVideo = false { didSet { if hasVideo != oldValue { updateSwipes() } } }
   var isUnderNavigation = true {
     didSet { if isUnderNavigation != oldValue { view.setNeedsLayout() } }
   }
@@ -567,12 +584,17 @@ final class PageHost: UIViewController {
     // For the line that says how far through.
     insets.bottom = max(insets.bottom, 16)
     var top: CGFloat = 0
+    var navigation: CGFloat = 0
+    if let bar = navigationController?.navigationBar {
+      // On the screen it belongs to, which may still be growing out of its place on Home.
+      navigation = max(
+        0, bar.convert(bar.bounds, to: navigationController?.view).maxY - insets.top)
+    }
     if isUnderNavigation {
       swap(&top, &insets.top)
-    } else if let navigation = navigationController?.navigationBar {
-      // On the screen it belongs to, which may still be growing out of its place on Home.
-      let bar = navigation.convert(navigation.bounds, to: navigationController?.view)
-      insets.top = max(insets.top, bar.maxY)
+    } else {
+      insets.top += navigation
+      navigation = 0
     }
     let bottom = insets.bottom
     // What's always there isn't over the text.
@@ -580,8 +602,8 @@ final class PageHost: UIViewController {
     let frame = view.bounds.inset(by: insets)
     if webView.frame != frame { webView.frame = frame }
     let layout = PageLayout(
-      origin: frame.origin, top: top, bottom: bottom, width: view.bounds.width,
-      height: view.bounds.height)
+      origin: frame.origin, top: top, navigation: navigation, bottom: bottom,
+      width: view.bounds.width, height: view.bounds.height)
     guard layout != self.layout else { return }
     self.layout = layout
     Task { onLayout?(layout) }
@@ -675,6 +697,11 @@ final class PageHost: UIViewController {
     }
     // As far in as the page leaves alone (BACK_EDGE_PX in mobile/reader/pages.ts).
     isFromEdge = point.x < 16
+    if hasVideo, let layout,
+      point.y < layout.origin.y + layout.top + layout.navigation + layout.videoHeight
+    {
+      return isFromEdge
+    }
     return isFromEdge || (!isPaged && !reader.folded.isOpen)
   }
 
@@ -697,7 +724,7 @@ final class PageHost: UIViewController {
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
         navigationController?.interactiveContentPopGestureRecognizer?.isEnabled =
-          !((isPaged || isOut) && isOnScreen)
+          !((isPaged || isOut || hasVideo) && isOnScreen)
       }
     #endif
   }

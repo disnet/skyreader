@@ -1,15 +1,20 @@
 import { ARTICLE_FONTS, clampFontSize } from '../../shared/reader/fonts';
 import { article } from './article';
 import { send } from './bridge';
+import { createFootnotes } from './footnotes';
 import { createHighlights, DOUBLE_TAP_MS, TAP_SLOP_PX } from './highlights';
-import type { ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
+import type { ReaderBox, ReaderCommand, ReaderPlace, ReaderSettings } from './messages';
 import { createOutline } from './outline';
 import { createPages } from './pages';
 import { createPlaces } from './place';
+import { createVideo } from './video';
 
 const SCROLL_NOTE_MS = 200;
 // What the app's buttons take of the bottom of the page. (Scrolling text ends above them.)
 const BUTTONS_PX = 118;
+/** A picture smaller than this is an icon or an emoji, and isn't shown larger. */
+const PICTURE_PX = 48;
+const PICTURE_FILE = /\.(avif|gif|jpe?g|png|svg|webp)(?:[?#]|$)/i;
 
 const viewport = document.getElementById('viewport')!;
 const content = document.getElementById('content')!;
@@ -26,8 +31,18 @@ const highlights = createHighlights({
     else pages.pager.prev();
     return pages.pager.currentPage !== page;
   },
-  send,
+  send: (event) => {
+    if (event.type === 'selecting') footnotes.close();
+    send(event);
+  },
 });
+const footnotes = createFootnotes({
+  content,
+  target: placeOf,
+  top: () => top,
+  onChange: (shown) => send({ type: 'footnote', shown }),
+});
+const video = createVideo({ content, onLine: keepUp });
 const pages = createPages({
   viewport,
   content,
@@ -160,6 +175,7 @@ function show({ highlight, heading, y }: Extract<ReaderCommand, { type: 'show' }
 }
 
 function onPageChange() {
+  footnotes.settle();
   if (opening) reveal();
   sendPlace();
 }
@@ -167,6 +183,7 @@ function onPageChange() {
 // --- Commands ---
 
 function applySettings(next: ReaderSettings, newTop = 0) {
+  footnotes.close();
   // Still scrolling: the place is wherever it has got to.
   if (scrollTimer) noteScroll();
   const wasPaged = paged();
@@ -223,6 +240,7 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   pages.stop();
   content.replaceChildren(article(command));
   places.index();
+  video.index();
   highlights.setAll(command.highlights);
   place = command.place ?? null;
   clearTimeout(scrollTimer);
@@ -263,6 +281,8 @@ window.skyreaderReceive = (command) => {
       return send(outline.read());
     case 'show':
       return show(command);
+    case 'videoAt':
+      return video.at(command.id, command.seconds);
     case 'goTo':
       untouched = false;
       held = null;
@@ -284,13 +304,52 @@ function offer(link: HTMLAnchorElement, { clientX: x, clientY: y }: MouseEvent) 
   const lines = Array.from(link.getClientRects());
   // Over two lines, the one that was tapped.
   const line = lines.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
-  const box = line ?? link.getBoundingClientRect();
   send({
     type: 'linkTapped',
     url: link.href,
     text: (link.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300),
-    box: { x: box.x, y: box.y, width: box.width, height: box.height },
+    box: boxOf(line ?? link.getBoundingClientRect()),
   });
+}
+
+const boxOf = ({ x, y, width, height }: DOMRect): ReaderBox => ({ x, y, width, height });
+
+/** A place in this article, as the sanitizer marks it (a footnote, an entry in the contents). */
+function placeOf(link: HTMLElement): HTMLElement | null {
+  const id = CSS.escape(link.dataset.inPage ?? '');
+  return id ? content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`) : null;
+}
+
+/** True if it's one to show larger. */
+function offerPicture(img: HTMLImageElement): boolean {
+  const box = img.getBoundingClientRect();
+  if (!img.naturalWidth || Math.max(box.width, box.height) < PICTURE_PX) return false;
+  highlights.select(null);
+  const whole = img.closest('a')?.href;
+  send({ type: 'pictureTapped', src: img.src, whole, alt: img.alt, box: boxOf(box) });
+  return true;
+}
+
+/** The video has gone on to another line: so does the text, if the reader is with it. */
+function keepUp(line: HTMLElement, previous: HTMLElement | null, isWanted: boolean) {
+  // Not from under a finger, or what the reader is doing.
+  if (isTouched || highlights.isSelected() || footnotes.isShown()) return;
+  if (paged()) {
+    const { pager } = pages;
+    if (!isWanted && !(previous && pager.pageOfElement(previous) === pager.currentPage)) return;
+    if (pager.pageOfElement(line) === pager.currentPage) return;
+    pager.goToElement(line);
+    return notePlace();
+  }
+  const was = previous?.getBoundingClientRect();
+  if (!isWanted && !(was && was.bottom > top && was.top < innerHeight)) return;
+  const { top: y, bottom } = line.getBoundingClientRect();
+  const height = innerHeight - top;
+  if (y >= top && bottom <= innerHeight - 0.15 * height) return;
+  untouched = false;
+  held = null;
+  const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  scrollBy({ top: y - top - 0.2 * height, behavior: isStill ? 'auto' : 'smooth' });
 }
 
 let tapped: ReturnType<typeof setTimeout> | undefined;
@@ -303,29 +362,57 @@ root.addEventListener('click', (e) => {
   // Nothing in the page ever navigates it.
   if (link) e.preventDefault();
   clearTimeout(tapped);
-  if (highlights.tap(e)) return;
+  const isInFootnote = footnotes.holds(target);
+  if (isInFootnote) {
+    if (target.closest('.close')) footnotes.close();
+  } else {
+    // A tap beside a footnote only puts it away, unless it's for another.
+    const last = footnotes.close();
+    if (last && (last === link || !link?.matches('[data-note-marker]'))) return;
+    if (highlights.tap(e)) return;
+  }
+  const playing = video.tapped(target);
+  if (playing) {
+    highlights.select(null);
+    return send({ type: 'videoTapped', ...playing });
+  }
+  // One that's a link goes where that does, unless it's to its own file.
+  const picture = target.closest('img');
+  if (picture && (!link || PICTURE_FILE.test(link.href)) && offerPicture(picture)) return;
   if (!link) {
+    if (isInFootnote) return;
     // Unless it's half of a double tap, which highlights.
     tapped = setTimeout(() => send({ type: 'touched', drag: false }), DOUBLE_TAP_MS);
     return;
   }
-  // A place in this article, as the sanitizer marks it (a footnote, an entry in the contents).
-  const id = CSS.escape(link.dataset.inPage ?? '');
-  const place = id && content.querySelector<HTMLElement>(`#${id}, a[name="${id}"]`);
-  if (!place) {
+  if (link.matches('[data-note-marker]')) {
+    highlights.select(null);
+    return footnotes.show(link);
+  }
+  const goal = placeOf(link);
+  if (!goal) {
     if (/^(https?|mailto):/.test(link.href)) offer(link, e);
     return;
   }
-  if (paged()) {
-    pages.pager.goToElement(place);
-    notePlace();
-  } else place.scrollIntoView();
+  footnotes.close();
+  const from = place;
+  if (paged()) pages.pager.goToElement(goal);
+  else goal.scrollIntoView();
+  notePlace();
+  if (from) send({ type: 'leapt', from });
 });
 
 let touchX = 0;
 let touchY = 0;
 let dragging = false;
+let isTouched = false;
 
+for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) {
+  addEventListener(type, (e) => (isTouched = e.touches.length > 0), {
+    passive: true,
+    capture: true,
+  });
+}
 addEventListener(
   'touchstart',
   (e) => {
@@ -334,8 +421,8 @@ addEventListener(
     clearTimeout(tapped);
     touchX = e.touches[0].clientX;
     touchY = e.touches[0].clientY;
-    // A highlight's handles are dragged for themselves.
-    dragging = !!(e.target as Element).closest('.handles');
+    // A highlight's handles are dragged for themselves, and a footnote scrolls by itself.
+    dragging = !!(e.target as Element).closest('.handles, .footnote');
   },
   { passive: true }
 );
@@ -345,6 +432,7 @@ addEventListener(
     const { clientX, clientY } = e.touches[0];
     if (dragging || Math.hypot(clientX - touchX, clientY - touchY) <= TAP_SLOP_PX) return;
     dragging = true;
+    footnotes.close();
     if (!highlights.isPressing()) send({ type: 'touched', drag: true });
   },
   { passive: true }
@@ -363,6 +451,7 @@ function noteScroll() {
 addEventListener(
   'scroll',
   () => {
+    footnotes.settle();
     if (!paged()) scrollTimer ??= setTimeout(noteScroll, SCROLL_NOTE_MS);
   },
   { passive: true }
@@ -374,6 +463,7 @@ let width = innerWidth;
 addEventListener('resize', () => {
   if (innerWidth === width) return;
   width = innerWidth;
+  footnotes.close();
   if (!paged()) goToPlace();
 });
 
@@ -381,6 +471,7 @@ addEventListener('resize', () => {
 content.addEventListener(
   'load',
   () => {
+    footnotes.settle();
     if (paged()) return;
     if (held) {
       scrollToHeld();

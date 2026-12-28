@@ -163,10 +163,17 @@ public final class LibraryStore: @unchecked Sendable {
     }
   }
 
-  func enqueue(_ action: Action) throws {
-    let json = try JSONEncoder().encode(action)
+  /// All of them, or none.
+  func enqueue(_ actions: [Action]) throws {
+    let encoder = JSONEncoder()
     try lock.withLock {
-      try run("INSERT INTO queue (id, json) VALUES (?, ?)", .text(action.id), .blob(json))
+      try transaction {
+        for action in actions {
+          try run(
+            "INSERT INTO queue (id, json) VALUES (?, ?)",
+            .text(action.id), .blob(encoder.encode(action)))
+        }
+      }
     }
   }
 
