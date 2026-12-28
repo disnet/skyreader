@@ -54,8 +54,9 @@ async function open(page: Page, title: string) {
   await expect(reader(page).locator('.reader-title')).toHaveText(title);
 }
 
+/** Go back with the page still open, which leaves it on the Desk. */
 async function leave(page: Page) {
-  await page.keyboard.press('Escape');
+  await page.goBack();
   await expect(reader(page)).toHaveCount(0);
 }
 
@@ -323,11 +324,48 @@ test.describe('Reading on the ground', () => {
     await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
     await expect(reader(page)).toBeFocused();
 
-    await fromMore(page, /^Close/);
+    await reader(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(reader(page)).toHaveCount(0);
+    // Escape is the same button, and one put on the Desk by hand goes too.
+    await open(page, 'Second Piece');
+    await fromMore(page, /^Desk/);
+    await page.getByRole('button', { name: 'Put this on the Desk' }).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
     await places(page).getByRole('link', { name: 'Home' }).click();
     await expect(sheets(page)).toHaveCount(1);
     await expect(sheets(page)).toHaveAccessibleName(/First Piece/);
+  });
+
+  test('Escape puts a highlight’s menu away before the page, and held it closes one thing', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'First Piece');
+    await openQueue(page);
+    await open(page, 'First Piece');
+    const paragraph = reader(page).locator('.reader-body p').nth(2);
+    await paragraph.dblclick();
+    await paragraph.locator('mark.highlight').first().click();
+    const menu = page.locator('.highlight-popover');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(reader(page)).toBeVisible();
+
+    // Then the highlight is let go, then full screen, then the page.
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(places(page)).toBeHidden();
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await expect(places(page)).toBeVisible();
+    await expect(reader(page)).toBeVisible();
+    await page.keyboard.up('Escape');
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
   });
 
   test('scrolled down, nothing of the row it had is left at the top', async ({

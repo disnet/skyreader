@@ -9,7 +9,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    account menu, and a rail only in Feeds. _Built._
 2. **Home as the Desk.** The open pieces lie at the top as real pages, at the place they were left.
    A piece whose text can't be had shows its picture. Drawn after the rest of Home. With nothing
-   on the Desk, what's half read lies there. _Built._
+   on the Desk, what's half read stands beside its empty place, named. _Built._
 3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left,
    and what it shows beside its name. _Built._
 4. **Queue, Shelf, Highlights** on the ground: the Queue as cards with a picture or the first
@@ -32,7 +32,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 
 After Tim's first look at it whole: the bar floats and a page scrolls away under it, with its own
 control bar; Home's tiles are the Queue's; one old highlight and what's back again stand under the
-Desk; Continue reading is gone from Home, being the Desk; New connections and Updates on what
+Desk; Continue reading is gone from Home, being the Desk (it's beside it now, while that's clear); New connections and Updates on what
 you're watching read news first, then the piece it's about.
 
 Then the old toolbar went. A page opens with its name on the ground (`PageTitle`), and across from it
@@ -50,7 +50,7 @@ The Shelf then lost what was left of the old one: the row of collections with it
 lanes that Home has too. It opens on piles of covers, and a pile opens into its pieces, drawn as the
 Queue's cards.
 
-Then the reading page lost most of its bar. What stays over the page is a short row: Back, one list
+Then the reading page lost most of its bar. What stays over the page is a short row: a way to close it, one list
 of its contents and highlights, full screen, the one thing to do with the piece (Save, or Archive for
 something opened from the Library),
 and ⋯. The rest is in ⋯, most used first, and what you'd want once you've read it stands at the
@@ -78,10 +78,11 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
   the browser's window, never the browser's own full screen. Escape leaves it before anything else closes.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
-- Leaving a page puts it on the Desk. When that's full, the piece left longest ago makes room, but
+- Going on from a page, or leaving the reader with it open, puts it on the Desk. When that's full, the piece left longest ago makes room, but
   one the reader put there never does.
 - The open pieces keep one order, in the reader and on the Desk, whichever is read next. Two pages
   side by side stand in their places too, with the pieces between them between them.
-- A spine has an × that takes it off the Desk. ⋯ › Close does it for the page being read; Back leaves
-  it there.
+- The page and each spine have an × that closes the piece: it leaves the Desk, whoever put it there.
+  Escape is the page's. The browser's Back and the places in the bar leave it on the Desk.
+- A clear Desk says so on Home. What's half read is beside it as Continue reading, not as the Desk.
 - A page is only open if the reader opened it: one on most screens, the last two on a wide one.

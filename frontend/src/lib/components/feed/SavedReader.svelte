@@ -799,8 +799,12 @@
     if (left.item.type === 'saved' && !isKept(left.item)) return;
     deskStore.leave(left.entry);
   }
-  /** Leave the page without it going on the Desk, and take it off if it's there. */
-  function closeForGood() {
+  /**
+   * Close the page. In the new desktop design that takes it off the Desk, as a
+   * spine's × does; going elsewhere with it open is what leaves it there.
+   */
+  function closePage() {
+    if (!short || !canDesk) return onClose();
     if (leaving) leaving.held = true;
     // It may be there as its save, under another key.
     for (const e of deskStore.entries) if (samePiece(e, deskCurrent)) deskStore.remove(e.key);
@@ -1715,12 +1719,6 @@
           deskPanelOpen = true;
         },
       });
-      keep.push({
-        label: 'Close',
-        hint: 'And don’t keep it on your Desk',
-        icon: 'x',
-        onclick: closeForGood,
-      });
     }
 
     const share: ShareMenuItem[] = [
@@ -1946,6 +1944,16 @@
     if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
+    // And a highlight's menu, a selection's or a selected highlight, the same way.
+    if (
+      e.key === 'Escape' &&
+      (e.defaultPrevented ||
+        highlightsHook.popoverState ||
+        highlightsHook.selectedHighlightId ||
+        communityHighlightsHook.popoverState)
+    ) {
+      return;
+    }
     // The short row's ⋯, and Share: their keys are their own.
     // Escape puts the menu away wherever focus has got to.
     if (short && (overflowMenuOpen || shareMenuOpen)) {
@@ -2009,7 +2017,8 @@
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      // Held, it closes one thing, not the next one too.
+      if (!e.repeat) closePage();
     } else if (e.key === 'e' && noMod && onArchive) {
       e.preventDefault();
       e.stopPropagation();
@@ -3296,8 +3305,8 @@
            thing to do with it. The rest is in ⋯, and at the end of the piece. -->
       <div class="reader-header-bar">
         <div class="reader-actions-left">
-          <button class="action-btn" onclick={onClose} aria-label="Back" title="Back (Escape)">
-            <Icon name="arrow-left" size={16} />
+          <button class="action-btn" onclick={closePage} aria-label="Close" title="Close (Escape)">
+            <Icon name="x" size={16} />
           </button>
           {#if hasInside}
             <button

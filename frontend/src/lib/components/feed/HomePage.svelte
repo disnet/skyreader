@@ -858,7 +858,7 @@
   // rest of what they have. Skyreader's own suggestions (magazine, follows, random picks, the
   // Shelf) are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
   // wait under "Show more"; their place here is where they land once added.
-  // The new design has no Continue reading, which its Desk is, and looks back
+  // The new design has Continue reading by its Desk (HomeDesk), and looks back
   // before the lanes (HomeLookBack).
   let builtInSections = $derived.by((): HomeSectionOption[] => [
     { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
@@ -1077,7 +1077,7 @@
   }
 
   // --- The Desk at the top (the new desktop design) ---
-  // What's on the Desk; with nothing on it, the pieces left half read lie there.
+  // What's on the Desk; with nothing on it, the pieces left half read stand by it.
   // Finished in the reader that just closed: off the Desk itself, or the next
   // cold start shows it until the labels are in.
   $effect(() => {
@@ -1710,6 +1710,7 @@
     {#if deskPieces.length > 0 || (newDesign.active && savesStore.articles.length > 0)}
       <HomeDesk
         pieces={deskPieces}
+        reading={readerItem !== null}
         onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
         onPick={deskStore.room > 0 ? pickForDesk : undefined}

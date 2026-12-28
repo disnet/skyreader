@@ -61,7 +61,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `Shift +` | larger text, or zoom in on a PDF's original pages (signed in)    |
 | `Shift -` | smaller text, or zoom out (signed in)                            |
 | `Shift 0` | reset the text size, or fit a PDF to the width (signed in)       |
-| `Esc`     | close the reader                                                 |
+| `Esc`     | close the article (on a computer, that takes it off your Desk)   |
 
 While the article is folded down to its [highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights):
 

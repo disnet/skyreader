@@ -115,7 +115,7 @@ Click or tap a highlight for everything else: a note, publishing it, posting it 
 
 ### All of an article's highlights
 
-Once an article has highlights, you can fold it down to just those. Press `Shift H`, or choose the list button beside **Back**, then **Show only these** by **Highlights**; on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
+Once an article has highlights, you can fold it down to just those. Press `Shift H`, or choose the list button beside the **×**, then **Show only these** by **Highlights**; on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
 
 - **To see what's around a highlight**, choose the line between two highlights. It says how many words are folded there, and opens them in place. **You are here** marks where you were reading.
 - **To go to a highlight in the article**, click or tap it.
