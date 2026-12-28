@@ -65,6 +65,13 @@
     box-shadow: 0 1px 2px rgba(15, 31, 46, 0.14);
   }
 
+  /* In the dark a card is near the track's own tone. */
+  @media (prefers-color-scheme: dark) {
+    button[aria-pressed='true'] {
+      background: color-mix(in srgb, var(--ground-dim) 32%, var(--ground));
+    }
+  }
+
   button:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
