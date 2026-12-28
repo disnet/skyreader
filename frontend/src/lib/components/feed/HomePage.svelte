@@ -1665,12 +1665,14 @@
 {/snippet}
 
 <div class="home-page" class:lies-on-ground={newDesign.active}>
-  <header class="home-header" class:switcher-only={newDesign.active} use:shellToolbar>
-    <div class="header-inner">
-      <NavigationDropdown currentTitle="Home" />
-      {@render customizeButton()}
-    </div>
-  </header>
+  {#if !newDesign.active}
+    <header class="home-header" use:shellToolbar>
+      <div class="header-inner">
+        <NavigationDropdown currentTitle="Home" />
+        {@render customizeButton()}
+      </div>
+    </header>
+  {/if}
 
   <div class="home-body">
     <div class="masthead">
@@ -1953,22 +1955,6 @@
      separation a divider used to. */
   .home-header {
     background: transparent;
-  }
-
-  /* The new design's bar already says where this is, and Customize is beside the
-     greeting: only the switcher (g) still opens from here. */
-  .switcher-only {
-    height: 0;
-    pointer-events: none;
-  }
-
-  .switcher-only :global(.nav-dropdown > :not(.trigger)) {
-    pointer-events: auto;
-  }
-
-  .switcher-only :global(.trigger),
-  .switcher-only .customize-button {
-    visibility: hidden;
   }
 
   .lies-on-ground .masthead {

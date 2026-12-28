@@ -11,7 +11,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    A piece whose text can't be had shows its picture. Drawn after the rest of Home. With nothing
    on the Desk, what's half read lies there. _Built._
 3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left,
-   and Unread or All in its bar. _Built._
+   and what it shows beside its name. _Built._
 4. **Queue, Shelf, Highlights** on the ground: the Queue as cards with a picture or the first
    words, each day named over its first; the Shelf's collections as piles of their covers;
    highlights gathered by piece, in columns. Collections are reordered in the Shelf's "All" list,
@@ -34,6 +34,13 @@ After Tim's first look at it whole: the bar floats and a page scrolls away under
 control bar; Home's tiles are the Queue's; one old highlight and what's back again stand under the
 Desk; Continue reading is gone from Home, being the Desk; New connections and Updates on what
 you're watching read news first, then the piece it's about.
+
+Then the old toolbar went. A page opens with its name on the ground (`PageTitle`), and across from it
+only what changes how it's shown: Feeds' Sites, List and Expand and the Shelf's two layouts are a
+small copy of the bar (`ViewSwitch`), and what a list shows is a few words that open its menu, in
+Feeds as in the Queue. Refresh, mark all read, edit and delete are in the ⋯ by the name. The quick
+switcher (`g`) is gone, the bar having taken its place, and so is the Queue's Add, the bar's + being
+right above. Pages on a sheet with nothing beside them are 64rem wide at most.
 
 ## Decisions
 

@@ -73,23 +73,33 @@ test('a post opens from its card and closes back to it', async ({ authedPage: pa
   await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBe(before);
 });
 
-test('the list says Unread or All in its bar', async ({ authedPage: page }) => {
+test('Feeds says how it is shown beside its name, and what the list shows', async ({
+  authedPage: page,
+}) => {
   await openFeeds(page, false);
-  const show = page.getByRole('group', { name: 'Posts to show' });
-  await expect(show.getByRole('button', { name: 'All' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Feeds' })).toBeVisible();
+  const shown = page.getByRole('button', { name: /^Showing / });
   await expect(page.getByText('Field notes, part 1', { exact: true })).toBeVisible();
   await expect(page.locator('.shell-page')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
-  await show.getByRole('button', { name: 'All' }).click();
-  await expect(show.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(show.getByRole('button', { name: 'Unread' })).toHaveAttribute(
-    'aria-pressed',
-    'false'
-  );
+  await expect(shown).toContainText('Unread');
+  await shown.click();
+  await page.getByRole('radio', { name: 'All', exact: true }).click();
+  await expect(shown).toContainText('All');
+  await page.keyboard.press('Escape');
 
+  // The switch stays under the pointer from one to the next.
+  const view = page.getByRole('group', { name: 'View' });
+  const right = async () => {
+    const box = (await view.boundingBox())!;
+    return Math.round(box.x + box.width);
+  };
+  const before = await right();
+  await view.getByRole('button', { name: 'Sites view' }).click();
+  await expect(page.locator('[data-site]')).toHaveCount(4);
+  expect(await right()).toBe(before);
   // Sites have their own say in what shows.
-  await page.getByRole('button', { name: 'Sites view' }).click();
-  await expect(show).toHaveCount(0);
+  await expect(shown).toHaveCount(0);
 });
 
 test('someone new to this browser signs in to Feeds by site', async ({ authedPage: page }) => {

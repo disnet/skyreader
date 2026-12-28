@@ -9,6 +9,8 @@
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
+  import PageTitle from '$lib/components/common/PageTitle.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
   import { perfBegin, PERF_SHEET_OPEN } from '$lib/utils/perfMarks';
@@ -1111,31 +1113,35 @@
 {#snippet reviewBar()}
   <div class="header-inner">
     <div class="header-nav"><NavigationDropdown currentTitle="Review" /></div>
-    <div class="header-actions">
-      {#if current}
-        <button
-          class="step-back"
-          onclick={() => commitSwipe(-1)}
-          disabled={index === 0 || animating}
-          title="Previous highlight (left arrow)"
-          aria-label="Previous highlight"
-        >
-          <Icon name="chevron-left" size={16} />
-        </button>
-        <span class="progress">{index + 1} of {total}</span>
-      {/if}
+    {@render deckControls()}
+  </div>
+{/snippet}
+
+{#snippet deckControls()}
+  <div class="header-actions">
+    {#if current}
       <button
-        class="gear"
-        class:open={settingsOpen}
-        onclick={() => (settingsOpen = !settingsOpen)}
-        aria-expanded={settingsOpen}
-        aria-controls="review-settings"
-        title="Review settings"
-        aria-label="Review settings"
+        class="step-back"
+        onclick={() => commitSwipe(-1)}
+        disabled={index === 0 || animating}
+        title="Previous highlight (left arrow)"
+        aria-label="Previous highlight"
       >
-        <Icon name="settings" size={16} />
+        <Icon name="chevron-left" size={16} />
       </button>
-    </div>
+      <span class="progress">{index + 1} of {total}</span>
+    {/if}
+    <button
+      class="gear"
+      class:open={settingsOpen}
+      onclick={() => (settingsOpen = !settingsOpen)}
+      aria-expanded={settingsOpen}
+      aria-controls="review-settings"
+      title="Review settings"
+      aria-label="Review settings"
+    >
+      <Icon name="settings" size={16} />
+    </button>
   </div>
 {/snippet}
 
@@ -1147,6 +1153,8 @@
        one copy of the controls is ever live. -->
   {#if mobileStore.isMobile}
     <header class="review-header">{@render reviewBar()}</header>
+  {:else if newDesign.active}
+    <div use:shellToolbar><PageTitle title="Review">{@render deckControls()}</PageTitle></div>
   {:else}
     <header class="review-header in-shell" use:shellToolbar>{@render reviewBar()}</header>
   {/if}

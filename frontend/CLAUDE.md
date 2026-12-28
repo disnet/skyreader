@@ -122,8 +122,11 @@ channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and ed
 
 The bar floats: `#app-scroll` starts at the window's top edge, padded by `--places-bar-height`, and
 the page scrolls under it. Sticky parts stop below the bar by that padding, `scrollIntoView` by the
-matching `scroll-padding-top`, and `appViewportRect()` leaves the covered part out. The toolbar strip
-is moved to the top of the scroller, so a page's own bar scrolls away with it.
+matching `scroll-padding-top`, and `appViewportRect()` leaves the covered part out. A page opens
+with `PageTitle`: its name, a ⋯ menu (`PageMenu`), and across from it what changes how it's shown
+(`ViewSwitch`). On the ground it stands in the page; above a sheet, `use:shellToolbar` puts it in the
+old toolbar's slot, which is moved to the top of the scroller and is empty otherwise. There's no
+switcher (`NavigationDropdown`, `g`): that's the old design's.
 
 Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page holding `.lies-on-ground` lies on the ground itself:
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
@@ -276,10 +279,10 @@ the backend's operator switch) queries the reader's server-side index — see
 `docs/plans/FULL_TEXT_SEARCH.md`. It is an **overlay, not a route**: `SearchOverlay` is mounted by
 `AppShell` while `searchStore.isOpen`, which is `page.state.searchOpen` on a shallow history entry
 (`searchStore.open()`), so Back closes it and the page underneath never unmounts. `/`, the sidebar,
-both view switchers and a search button on `MobileBottomBar` (every page that has the bar) open it;
+`PlacesBar`, both view switchers and a search button on `MobileBottomBar` (every page that has the bar) open it;
 the old `/search` route just lands on the default view and opens it with `?q=`/`?kind=`. Without
-search `/` keeps its old meaning (Saved search on `/saved`, else the switcher), the bottom bar keeps
-the Saved-search button on Saved views, and `g` is the switcher for everyone. While it's up,
+search `/` keeps its old meaning (Saved search on `/saved`, else the old design's switcher), the bottom bar keeps
+the Saved-search button on Saved views, and `g` is the old design's switcher. While it's up,
 `keyboardStore.suspend()` stands the page's shortcuts down. A hit opens in the overlay's own reader
 stack (`useReaderStack({ searchOverlay: true })`, `?read=` as usual; page stacks ignore the param
 while `searchOpen` is set) via `resolveSearchHit`: the local copy when this

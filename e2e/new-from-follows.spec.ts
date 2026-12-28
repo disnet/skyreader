@@ -106,7 +106,7 @@ test.describe('New from what you follow', () => {
       authedPage.getByRole('link', { name: 'Busy Post Three', exact: true })
     ).toBeVisible({ timeout: 20_000 });
 
-    await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
+    await authedPage.getByRole('button', { name: /^Showing / }).click();
     const menu = authedPage.getByRole('dialog', { name: 'Filter' });
     const fold = menu.getByRole('switch', { name: 'Group by site' });
     await fold.click();
@@ -161,7 +161,7 @@ test.describe('New from what you follow', () => {
     const feedsRow = authedPage.locator('.nav-row', { hasText: 'All sources' });
     await expect(feedsRow.locator('.nav-count')).toBeVisible({ timeout: 20_000 });
 
-    await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
+    await authedPage.getByRole('button', { name: /^Showing / }).click();
     const menu = authedPage.getByRole('dialog', { name: 'Filter' });
     const off = authedPage.waitForResponse(
       (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'

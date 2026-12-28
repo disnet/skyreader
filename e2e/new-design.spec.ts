@@ -57,11 +57,22 @@ test.describe('new desktop design', () => {
     await expect(rail.getByRole('button', { name: 'Channels', exact: true })).toBeVisible();
     // What the bar has isn't listed twice.
     await expect(rail.getByRole('link', { name: 'Home' })).toHaveCount(0);
+  });
 
-    // The card starts where the page's own controls do, beside the rail.
-    const left = (sel: string) =>
-      page.locator(sel).evaluate((el) => el.getBoundingClientRect().left);
-    expect(await left('.shell-page')).toBe(await left('#shell-toolbar'));
+  test('each page opens with its name, and there is no switcher', async ({ authedPage: page }) => {
+    for (const [path, name] of [
+      ['/feeds', 'Feeds'],
+      ['/saved', 'Queue'],
+      ['/shelf', 'Shelf'],
+      ['/highlights', 'Highlights'],
+      ['/settings', 'Settings'],
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    }
+    await page.keyboard.press('g');
+    await expect(page.getByPlaceholder('Quick switch...')).toHaveCount(0);
+    await expect(page.locator('.nav-dropdown')).toHaveCount(0);
   });
 
   test('what else the sidebar held is a click away', async ({ authedPage: page }) => {

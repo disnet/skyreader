@@ -99,12 +99,12 @@ test.describe('Channels', () => {
     await expect(loose).not.toBeChecked();
   });
 
-  test('the header Edit button opens a saved channel in its editor', async ({
+  test('Edit channel, in the menu by its name, opens a saved channel in its editor', async ({
     authedPage,
     testUser,
   }) => {
-    // A channel of your saves routes to /saved?view=<uuid> and puts an Edit
-    // button in the header. That button used to resolve the channel with
+    // A channel of your saves routes to /saved?view=<uuid> and puts Edit
+    // channel in the menu by its name. That used to resolve the channel with
     // `parseInt(viewFilter)` — but `viewFilter` is the uuid, so it passed NaN
     // and the editor opened blank, with its Save writing to no row at all.
     // Seeded as an old Saved channel, which now opens as a channel of your saves
@@ -123,7 +123,8 @@ test.describe('Channels', () => {
     await authedPage.locator('.view-item .nav-label', { hasText: 'Edit From Header' }).click();
     await expect(authedPage).toHaveURL(/\/saved\?view=/);
 
-    await authedPage.getByRole('button', { name: 'Edit channel' }).click();
+    await authedPage.locator('.page-title').getByRole('button', { name: 'More' }).click();
+    await authedPage.getByRole('menuitem', { name: 'Edit channel' }).click();
 
     // The editor is populated with this channel, not an empty create form.
     await expect(authedPage.getByRole('heading', { name: 'Edit channel' })).toBeVisible({
@@ -335,7 +336,7 @@ test.describe('A channel filter survives a reload', () => {
   }
 
   function openFilterToolbar(page: Page) {
-    return page.locator('button[aria-label="Toggle filters"]').click();
+    return page.getByRole('button', { name: /^Showing / }).click();
   }
 
   /**

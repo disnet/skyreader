@@ -27,7 +27,7 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 
 ## Feeds
 
-**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List** at the top for one chronological stream instead. At the left of Feeds are your sources, and your channels sit together under **Channels** (on a phone, both are in the feed switcher). A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
+**Feeds** shows everything you follow. A new account starts [by site](#feeds-by-site), each with its latest few posts; choose **List**, across from the page's name, for one chronological stream instead. At the left of Feeds are your sources, and your channels sit together under **Channels** (on a phone, both are in the feed switcher). A **channel** is a saved view over what you read, your feeds, your saves or both, filtered by source or read state, so "Newsletters" or "Slow reads" is one click away.
 
 ![Feeds on a computer: the bar of places across the top, channels and sources at the left, and the sites you follow as cards with their latest posts](../../../assets/screenshots/library.png)
 
@@ -35,7 +35,7 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 
 These are for the stream: **List**, or **Expand**, which shows each post's text. In **Sites**, see [Feeds by site](#feeds-by-site) instead.
 
-Choose **Filter** at the top of the page to sort newest or oldest first, show only unread or everything, and pick sources and tags. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
+Beside **Sites**, **List** and **Expand**, a few words say what you're seeing, such as **Unread · Newest**. Choose them to show only unread or everything, sort newest or oldest first, and pick sources and tags. A blue dot there means something is filtered. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
 
 - **From Bluesky**: **Your likes** and **Your bookmarks** (the links in posts you liked or bookmarked, if you've turned them on), and **People you follow** (the links they share).
 - **Newsletters**: every sender, together or one by one.

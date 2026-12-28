@@ -104,6 +104,19 @@
     else railEl.before(toolbarEl);
   });
 
+  // The navigation switcher ("go to"), which the new design does without.
+  $effect(() => {
+    if (newDesign.active) return;
+    keyboardStore.register({
+      key: 'g',
+      description: 'Open switcher',
+      category: 'Navigation',
+      action: () => sidebarStore.toggleNavigationDropdown(),
+      condition: () => auth.isAuthenticated,
+    });
+    return () => keyboardStore.unregister('g');
+  });
+
   // Helper function for feed cycling
   function cycleFeeds(direction: 1 | -1) {
     // Use sorted feed IDs from sidebar store (matches visual order)
@@ -345,19 +358,10 @@
           searchStore.open();
         } else if (savedSearchStore.available) {
           savedSearchStore.openSearch();
-        } else {
+        } else if (!newDesign.active) {
           sidebarStore.toggleNavigationDropdown();
         }
       },
-      condition: () => auth.isAuthenticated,
-    });
-
-    // The navigation switcher ("go to"), now that `/` is search.
-    keyboardStore.register({
-      key: 'g',
-      description: 'Open switcher',
-      category: 'Navigation',
-      action: () => sidebarStore.toggleNavigationDropdown(),
       condition: () => auth.isAuthenticated,
     });
 
@@ -947,7 +951,7 @@
 
     .places .shell-toolbar {
       flex: none;
-      margin-top: -0.5rem;
+      min-height: 0;
     }
 
     /* A page on a sheet of its own. */
@@ -983,9 +987,21 @@
       grid-area: 1 / 1 / -1 / -1;
     }
 
-    /* Home's bar is only the switcher, which takes no room. */
-    .places .shell-toolbar:has(:global(.switcher-only)) {
-      min-height: 0;
+    /* Beside the rail, as wide as Sites' cards get, so the name and the switch
+       stay put between views. */
+    .places .shell-scroll > * {
+      width: 100%;
+      max-width: 1440px;
+      margin-inline: auto;
+    }
+
+    .places .shell-page:has(:global(.lies-on-ground)) {
+      max-width: none;
+    }
+
+    /* A sheet with nothing beside it is no wider than what's on it. */
+    .no-rail .shell-scroll:not(:has(:global(.lies-on-ground))) > * {
+      max-width: 64rem;
     }
   }
 

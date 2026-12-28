@@ -43,10 +43,9 @@ Search needs a connection. Offline, you can still search your saved articles, wh
 
 ## Shortcuts
 
-| Key       | Does                   |
-| --------- | ---------------------- |
-| `/`       | open search            |
-| `↓` / `↑` | move through results   |
-| `Enter`   | open a result          |
-| `Esc`     | clear, then close      |
-| `g`       | open the view switcher |
+| Key       | Does                 |
+| --------- | -------------------- |
+| `/`       | open search          |
+| `↓` / `↑` | move through results |
+| `Enter`   | open a result        |
+| `Esc`     | clear, then close    |

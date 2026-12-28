@@ -4,6 +4,9 @@
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import FilterToolbar from './FilterToolbar.svelte';
+  import PageTitle from '$lib/components/common/PageTitle.svelte';
+  import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
+  import PageMenu from './PageMenu.svelte';
   import StyleOptions from './StyleOptions.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -150,6 +153,38 @@
   // Marks the Filter toggle while its toolbar is folded away.
   let filtersChanged = $derived(feedViewStore.hasActiveFilters);
 
+  function toggleStyle() {
+    styleToolbarOpen = !styleToolbarOpen;
+    if (styleToolbarOpen) feedViewStore.setFilterToolbarOpen(false);
+  }
+
+  function toggleFilters() {
+    const opening = !feedViewStore.filterToolbarOpen;
+    feedViewStore.setFilterToolbarOpen(opening);
+    if (opening) {
+      styleToolbarOpen = false;
+    } else {
+      feedViewStore.setSourcePopoverOpen(false);
+    }
+  }
+
+  // The new design's: what the list shows, in the words the Queue's menu uses.
+  let shown = $derived(feedViewStore.showOnlyUnread ? 'Unread' : 'All');
+  let order = $derived(
+    feedViewStore.currentSortOrder === 'oldest'
+      ? 'Oldest'
+      : feedViewStore.canSortByPopularity && feedViewStore.currentSortOrder === 'popular'
+        ? 'Most shared'
+        : 'Newest'
+  );
+  let layouts = $derived([
+    ...(canShowSites
+      ? [{ value: 'sites', name: 'Sites view', icon: 'layers', text: 'Sites' } as const]
+      : []),
+    { value: 'list', name: 'List view', icon: 'list', text: 'List' } as const,
+    { value: 'expanded', name: 'Expanded view', icon: 'newspaper', text: 'Expand' } as const,
+  ]);
+
   let menuItems = $derived.by(() => {
     const items: Array<{
       label: string;
@@ -160,21 +195,21 @@
     if (onMarkAllAsRead) {
       items.push({
         label: 'Mark all as read',
-        icon: '✓',
+        icon: 'check',
         onclick: onMarkAllAsRead,
       });
     }
     if (onEdit) {
       items.push({
         label: 'Edit',
-        icon: '✏',
+        icon: 'edit',
         onclick: onEdit,
       });
     }
     if (onDelete) {
       items.push({
         label: 'Delete',
-        icon: '🗑',
+        icon: 'trash',
         variant: 'danger',
         onclick: onDelete,
       });
@@ -183,215 +218,252 @@
   });
 </script>
 
-<div class="feed-header-fixed" bind:this={headerRef} use:shellToolbar>
-  <div class="feed-header-controls">
-    <div class="control-left feed-title-group" class:dropdown-open={dropdownOpen}>
-      <NavigationDropdown currentTitle={title} />
-      {#if menuItems.length > 0}
-        <PopoverMenu items={menuItems} />
-      {/if}
-      {#if relativeTime}
-        <span class="divider"></span>
-      {/if}
-      {#if relativeTime}
-        <div class="last-updated">
-          <span class="last-updated-text">Updated {relativeTime}</span>
-          {#if onRefresh}
-            <button
-              class="refresh-btn"
-              onclick={handleRefresh}
-              disabled={isRefreshing || !syncStore.isOnline}
-              aria-label="Refresh feeds"
-            >
-              <span class:spinning={isRefreshing}>↻</span>
-            </button>
-          {/if}
-          {#if !syncStore.isOnline}
-            <span class="offline-badge">Offline</span>
-          {/if}
-        </div>
-      {/if}
-      {#if !relativeTime && !syncStore.isOnline}
-        <div class="last-updated">
-          <span class="offline-badge">Offline</span>
-        </div>
-      {/if}
+{#snippet styleMenu()}
+  {#if styleToolbarOpen}
+    <div
+      class="header-menu"
+      role="dialog"
+      aria-label="Style"
+      bind:this={styleMenuEl}
+      onfocusout={(e) => closeOnTabAway(e, styleBtnEl)}
+    >
+      <StyleOptions />
     </div>
+  {/if}
+{/snippet}
 
-    {#if !hideControls}
-      <div class="control-right">
-        {#if isSavedView}
-          <div class="view-toggle" role="group" aria-label="Saved view">
-            <!-- Inbox / Archive and the sort share one menu in the page body
-                 (library/QueueControls). -->
-            <button
-              class:active={savedSearchStore.open || savedSearchStore.active}
-              onclick={() => savedSearchStore.toggle()}
-              aria-label="Search saved items"
-              aria-pressed={savedSearchStore.open}
-              title="Search saved (/)"
-            >
-              <Icon name="search" size={16} />
-              <span class="btn-label">Search</span>
-            </button>
-            <span class="toggle-divider"></span>
-            <button
-              onclick={() => sidebarStore.openSaveArticleModal()}
-              aria-label="Save article by URL"
-              title="Save article by URL"
-            >
-              <Icon name="plus" size={16} />
-              <span class="btn-label">Add</span>
-            </button>
-            {#if feedViewStore.isSavedChannel && onEditChannel}
-              <span class="toggle-divider"></span>
+{#snippet filterPanel()}
+  {#if feedViewStore.filterToolbarOpen}
+    <div
+      class="header-menu filter-menu"
+      role="dialog"
+      aria-label="Filter"
+      onfocusout={(e) => closeOnTabAway(e, filterBtnEl)}
+    >
+      <FilterToolbar bind:this={filterMenu} {showSourceFilter} {onEditChannel} />
+    </div>
+  {/if}
+{/snippet}
+
+{#if newDesign.active}
+  <div bind:this={headerRef} use:shellToolbar>
+    <PageTitle {title}>
+      {#snippet menu()}
+        {#if !hideControls}<PageMenu
+            {lastRefreshAt}
+            {isRefreshing}
+            {onRefresh}
+            items={menuItems}
+          />{/if}
+      {/snippet}
+      {#if !hideControls}
+        {#if layout !== 'sites'}
+          {#if !isLinkblogView}
+            <div class="menu-anchor">
               <button
-                onclick={() => {
-                  // `viewFilter` is the channel's uuid, not its Dexie id.
-                  const id = feedViewStore.activeFilteredView?.id;
-                  if (id != null) onEditChannel(id);
-                }}
-                aria-label="Edit channel"
-                title="Edit channel"
+                class="shown"
+                aria-haspopup="dialog"
+                aria-expanded={feedViewStore.filterToolbarOpen}
+                aria-label={`Showing ${shown.toLowerCase()}, ${order.toLowerCase()}${filtersChanged ? ', filtered' : ''}`}
+                bind:this={filterBtnEl}
+                onclick={toggleFilters}
               >
-                <Icon name="edit" size={16} />
-                <span class="btn-label">Edit</span>
+                <span class="what">{shown}</span>
+                <span aria-hidden="true">·</span>
+                <span>{order}</span>
+                {#if filtersChanged}<span class="filter-dot" aria-hidden="true"></span>{/if}
+                <Icon name="chevron-down" size={14} />
               </button>
+              {@render filterPanel()}
+            </div>
+          {/if}
+          <div class="menu-anchor">
+            <button
+              class="shown"
+              aria-label="Font and text size"
+              aria-haspopup="dialog"
+              aria-expanded={styleToolbarOpen}
+              title="Font and text size"
+              bind:this={styleBtnEl}
+              onclick={toggleStyle}
+            >
+              <Icon name="type" size={16} />
+            </button>
+            {@render styleMenu()}
+          </div>
+        {/if}
+        {#if onLayout}
+          <ViewSwitch label="View" options={layouts} value={layout} onchange={onLayout} />
+        {/if}
+      {/if}
+    </PageTitle>
+  </div>
+{:else}
+  <div class="feed-header-fixed" bind:this={headerRef} use:shellToolbar>
+    <div class="feed-header-controls">
+      <div class="control-left feed-title-group" class:dropdown-open={dropdownOpen}>
+        <NavigationDropdown currentTitle={title} />
+        {#if menuItems.length > 0}
+          <PopoverMenu items={menuItems} />
+        {/if}
+        {#if relativeTime}
+          <span class="divider"></span>
+        {/if}
+        {#if relativeTime}
+          <div class="last-updated">
+            <span class="last-updated-text">Updated {relativeTime}</span>
+            {#if onRefresh}
+              <button
+                class="refresh-btn"
+                onclick={handleRefresh}
+                disabled={isRefreshing || !syncStore.isOnline}
+                aria-label="Refresh feeds"
+              >
+                <span class:spinning={isRefreshing}>↻</span>
+              </button>
+            {/if}
+            {#if !syncStore.isOnline}
+              <span class="offline-badge">Offline</span>
             {/if}
           </div>
-        {:else}
-          <div class="view-toggle" role="group" aria-label="View controls">
-            {#if onLayout}
-              {#if canShowSites}
-                <button
-                  class:active={layout === 'sites'}
-                  onclick={() => onLayout('sites')}
-                  aria-label="Sites view"
-                  title="Sites view"
-                >
-                  <Icon name="layers" size={16} />
-                  <span class="btn-label">Sites</span>
-                </button>
-              {/if}
+        {/if}
+        {#if !relativeTime && !syncStore.isOnline}
+          <div class="last-updated">
+            <span class="offline-badge">Offline</span>
+          </div>
+        {/if}
+      </div>
+
+      {#if !hideControls}
+        <div class="control-right">
+          {#if isSavedView}
+            <div class="view-toggle" role="group" aria-label="Saved view">
+              <!-- Inbox / Archive and the sort share one menu in the page body
+                 (library/QueueControls). -->
               <button
-                class:active={layout === 'list'}
-                onclick={() => onLayout('list')}
-                aria-label="List view"
-                title="List view"
+                class:active={savedSearchStore.open || savedSearchStore.active}
+                onclick={() => savedSearchStore.toggle()}
+                aria-label="Search saved items"
+                aria-pressed={savedSearchStore.open}
+                title="Search saved (/)"
               >
-                <Icon name="list" size={16} />
-                <span class="btn-label">List</span>
+                <Icon name="search" size={16} />
+                <span class="btn-label">Search</span>
               </button>
+              <span class="toggle-divider"></span>
               <button
-                class:active={layout === 'expanded'}
-                onclick={() => onLayout('expanded')}
-                aria-label="Expanded view"
-                title="Expanded view"
+                onclick={() => sidebarStore.openSaveArticleModal()}
+                aria-label="Save article by URL"
+                title="Save article by URL"
               >
-                <Icon name="newspaper" size={16} />
-                <span class="btn-label">Expand</span>
+                <Icon name="plus" size={16} />
+                <span class="btn-label">Add</span>
               </button>
-              {#if layout !== 'sites'}<span class="toggle-divider"></span>{/if}
-            {/if}
-            <!-- These are the list's: sites have their own say in what shows. -->
-            {#if layout !== 'sites'}
-              {#if newDesign.active && !isLinkblogView && !feedViewStore.isSavedChannel}
-                <div class="read-filter" role="group" aria-label="Posts to show">
-                  {#each [{ unread: true, label: 'Unread' }, { unread: false, label: 'All' }] as option (option.label)}
-                    {@const on = feedViewStore.showOnlyUnread === option.unread}
-                    <button
-                      class:active={on}
-                      aria-pressed={on}
-                      onclick={() => feedViewStore.setShowOnlyUnread(option.unread)}
-                    >
-                      {option.label}
-                    </button>
-                  {/each}
-                </div>
+              {#if feedViewStore.isSavedChannel && onEditChannel}
                 <span class="toggle-divider"></span>
-              {/if}
-              <div class="menu-anchor">
                 <button
-                  class:active={styleToolbarOpen}
                   onclick={() => {
-                    styleToolbarOpen = !styleToolbarOpen;
-                    if (styleToolbarOpen) feedViewStore.setFilterToolbarOpen(false);
+                    // `viewFilter` is the channel's uuid, not its Dexie id.
+                    const id = feedViewStore.activeFilteredView?.id;
+                    if (id != null) onEditChannel(id);
                   }}
-                  aria-label="Toggle style"
-                  aria-haspopup="dialog"
-                  aria-expanded={styleToolbarOpen}
-                  title="Font and text size"
-                  bind:this={styleBtnEl}
+                  aria-label="Edit channel"
+                  title="Edit channel"
                 >
-                  <Icon name="type" size={16} />
-                  <span class="btn-label menu-label">Style</span>
-                  <span class="caret" aria-hidden="true"
-                    ><Icon name="chevron-down" size={12} /></span
-                  >
+                  <Icon name="edit" size={16} />
+                  <span class="btn-label">Edit</span>
                 </button>
-                {#if !isSavedView && styleToolbarOpen}
-                  <div
-                    class="header-menu"
-                    role="dialog"
-                    aria-label="Style"
-                    bind:this={styleMenuEl}
-                    onfocusout={(e) => closeOnTabAway(e, styleBtnEl)}
+              {/if}
+            </div>
+          {:else}
+            <div class="view-toggle" role="group" aria-label="View controls">
+              {#if onLayout}
+                {#if canShowSites}
+                  <button
+                    class:active={layout === 'sites'}
+                    onclick={() => onLayout('sites')}
+                    aria-label="Sites view"
+                    title="Sites view"
                   >
-                    <StyleOptions />
-                  </div>
+                    <Icon name="layers" size={16} />
+                    <span class="btn-label">Sites</span>
+                  </button>
                 {/if}
-              </div>
-              {#if !isLinkblogView}
-                <span class="toggle-divider"></span>
+                <button
+                  class:active={layout === 'list'}
+                  onclick={() => onLayout('list')}
+                  aria-label="List view"
+                  title="List view"
+                >
+                  <Icon name="list" size={16} />
+                  <span class="btn-label">List</span>
+                </button>
+                <button
+                  class:active={layout === 'expanded'}
+                  onclick={() => onLayout('expanded')}
+                  aria-label="Expanded view"
+                  title="Expanded view"
+                >
+                  <Icon name="newspaper" size={16} />
+                  <span class="btn-label">Expand</span>
+                </button>
+                {#if layout !== 'sites'}<span class="toggle-divider"></span>{/if}
+              {/if}
+              <!-- These are the list's: sites have their own say in what shows. -->
+              {#if layout !== 'sites'}
                 <div class="menu-anchor">
                   <button
-                    class="filter-toggle-btn"
-                    class:active={feedViewStore.filterToolbarOpen}
+                    class:active={styleToolbarOpen}
+                    onclick={toggleStyle}
+                    aria-label="Toggle style"
                     aria-haspopup="dialog"
-                    aria-expanded={feedViewStore.filterToolbarOpen}
-                    bind:this={filterBtnEl}
-                    onclick={() => {
-                      const opening = !feedViewStore.filterToolbarOpen;
-                      feedViewStore.setFilterToolbarOpen(opening);
-                      if (opening) {
-                        styleToolbarOpen = false;
-                      } else {
-                        feedViewStore.setSourcePopoverOpen(false);
-                      }
-                    }}
-                    aria-label={filtersChanged ? 'Toggle filters (changed)' : 'Toggle filters'}
-                    title={filtersChanged ? 'Filter (changed)' : 'Filter'}
+                    aria-expanded={styleToolbarOpen}
+                    title="Font and text size"
+                    bind:this={styleBtnEl}
                   >
-                    <span class="filter-icon">
-                      <Icon name="filter" size={16} />
-                      {#if filtersChanged}
-                        <span class="filter-dot" aria-hidden="true"></span>
-                      {/if}
-                    </span>
-                    <span class="btn-label menu-label">Filter</span>
+                    <Icon name="type" size={16} />
+                    <span class="btn-label menu-label">Style</span>
                     <span class="caret" aria-hidden="true"
                       ><Icon name="chevron-down" size={12} /></span
                     >
                   </button>
-                  {#if !feedViewStore.isSavedChannel && feedViewStore.filterToolbarOpen}
-                    <div
-                      class="header-menu filter-menu"
-                      role="dialog"
-                      aria-label="Filter"
-                      onfocusout={(e) => closeOnTabAway(e, filterBtnEl)}
-                    >
-                      <FilterToolbar bind:this={filterMenu} {showSourceFilter} {onEditChannel} />
-                    </div>
-                  {/if}
+                  {#if !isSavedView}{@render styleMenu()}{/if}
                 </div>
+                {#if !isLinkblogView}
+                  <span class="toggle-divider"></span>
+                  <div class="menu-anchor">
+                    <button
+                      class="filter-toggle-btn"
+                      class:active={feedViewStore.filterToolbarOpen}
+                      aria-haspopup="dialog"
+                      aria-expanded={feedViewStore.filterToolbarOpen}
+                      bind:this={filterBtnEl}
+                      onclick={toggleFilters}
+                      aria-label={filtersChanged ? 'Toggle filters (changed)' : 'Toggle filters'}
+                      title={filtersChanged ? 'Filter (changed)' : 'Filter'}
+                    >
+                      <span class="filter-icon">
+                        <Icon name="filter" size={16} />
+                        {#if filtersChanged}
+                          <span class="filter-dot" aria-hidden="true"></span>
+                        {/if}
+                      </span>
+                      <span class="btn-label menu-label">Filter</span>
+                      <span class="caret" aria-hidden="true"
+                        ><Icon name="chevron-down" size={12} /></span
+                      >
+                    </button>
+                    {#if !feedViewStore.isSavedChannel}{@render filterPanel()}{/if}
+                  </div>
+                {/if}
               {/if}
-            {/if}
-          </div>
-        {/if}
-      </div>
-    {/if}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   /* The page's control bar. `shellToolbar` moves it out of the content card
@@ -563,10 +635,6 @@
     color: var(--color-text);
   }
 
-  :global(html.new-design) .view-toggle button.active {
-    background: var(--ground-card);
-  }
-
   .view-toggle button:hover:not(.active) {
     color: var(--color-text);
   }
@@ -593,27 +661,6 @@
     font-weight: var(--weight-medium);
   }
 
-  /* Unread and All need the room. On the narrowest windows they stay in Filter. */
-  :global(html.new-design) .menu-label {
-    display: none;
-  }
-
-  @media (max-width: 1250px) {
-    :global(html.new-design) .btn-label {
-      display: none;
-    }
-  }
-
-  .read-filter {
-    display: flex;
-    gap: 0.125rem;
-  }
-
-  .read-filter button {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-  }
-
   .toggle-divider {
     width: 1px;
     height: 1rem;
@@ -622,11 +669,36 @@
     opacity: 0.5;
   }
 
-  @media (max-width: 1000px) {
-    .read-filter,
-    .read-filter + .toggle-divider {
-      display: none;
-    }
+  /* The new design's: quiet words beside the switch, as the Queue has. */
+  .shown {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.4rem 0.5rem;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-md);
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .shown:hover,
+  .shown[aria-expanded='true'] {
+    background: var(--color-bg-secondary);
+  }
+
+  .shown .what {
+    color: var(--color-text);
+    font-weight: var(--weight-medium);
+  }
+
+  .shown .filter-dot {
+    position: static;
   }
 
   /* Filter toggle button */

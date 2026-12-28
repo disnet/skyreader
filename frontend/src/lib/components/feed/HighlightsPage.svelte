@@ -2,6 +2,7 @@
   import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
   import { packCards } from '$lib/actions/pack-cards';
   import { newDesign } from '$lib/stores/newDesign.svelte';
+  import PageTitle from '$lib/components/common/PageTitle.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
@@ -607,18 +608,28 @@
   </span>
 {/snippet}
 
+{#snippet review()}
+  {#if highlightReviewStore.hasHighlights}
+    <a class="review-link" href="/highlights/review">
+      <Icon name="quote" size={15} />
+      <span>Review</span>
+    </a>
+  {/if}
+{/snippet}
+
 <div class="highlights-page" class:lies-on-ground={newDesign.active}>
-  <header class="highlights-header" use:shellToolbar>
-    <div class="header-inner">
-      <NavigationDropdown currentTitle="Highlights" />
-      {#if highlightReviewStore.hasHighlights}
-        <a class="review-link" href="/highlights/review">
-          <Icon name="quote" size={15} />
-          <span>Review</span>
-        </a>
-      {/if}
+  {#if newDesign.active}
+    <div class="title-row">
+      <PageTitle title="Highlights">{@render review()}</PageTitle>
     </div>
-  </header>
+  {:else}
+    <header class="highlights-header" use:shellToolbar>
+      <div class="header-inner">
+        <NavigationDropdown currentTitle="Highlights" />
+        {@render review()}
+      </div>
+    </header>
+  {/if}
 
   <!-- Sync with Margin, and what it's doing, where its highlights are. -->
   <MarginSyncControl variant="bar" returnUrl="/highlights" />
@@ -1023,6 +1034,13 @@
   .review-link:hover {
     color: var(--color-primary);
     border-color: var(--color-primary);
+  }
+
+  /* In line with .library under it. */
+  .title-row {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0.5rem 0.5rem 0;
   }
 
   .empty-wrap {
