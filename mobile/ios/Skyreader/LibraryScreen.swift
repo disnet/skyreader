@@ -18,6 +18,8 @@ struct LibraryScreen: View {
   @State private var feeds: FeedsModel
   @State private var home = HomeReading()
   @State private var prompts = LibraryPrompts()
+  /// Here, so that a page that's closed meanwhile takes no bad news with it.
+  @State private var acts: PublicActs
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
   @State private var isLosingChanges = false
   @Environment(\.scenePhase) private var scenePhase
@@ -25,6 +27,7 @@ struct LibraryScreen: View {
   init(reader: Reader) {
     self.reader = reader
     _feeds = State(initialValue: FeedsModel(library: reader.library))
+    _acts = State(initialValue: PublicActs(library: reader.library))
   }
 
   private var model: LibraryModel { reader.library }
@@ -131,6 +134,9 @@ struct LibraryScreen: View {
       .environment(model)
       .environment(feeds)
       .environment(prompts)
+      .environment(home)
+      .environment(acts)
+      .publicActs(acts)
       .task {
         do {
           try await model.load()
@@ -208,6 +214,8 @@ enum Opened: Hashable {
   case save(String)
   /// One of the Shelf's, or all that's on it.
   case collection(String?)
+  /// All the reader's, and a few of them to see again.
+  case highlights, lookBack
 }
 
 private struct QueuePage: View {
@@ -303,6 +311,8 @@ extension View {
       case .save(let rkey):
         ReaderScreen(rkey: rkey, library: model)
       case .collection(let id): CollectionScreen(id: id, opened: opened)
+      case .highlights: HighlightsPage(opened: opened)
+      case .lookBack: LookBack()
       }
     }
   }

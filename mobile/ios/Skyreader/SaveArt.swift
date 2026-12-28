@@ -74,6 +74,29 @@ struct PostPicture: View {
   }
 }
 
+/// Someone's picture, or their first letter.
+struct Avatar: View {
+  let mention: Mention
+  @Environment(LibraryModel.self) private var model
+
+  var body: some View {
+    Thumbnail(
+      key: "avatar \(mention.avatar?.absoluteString ?? mention.did)",
+      make: { Thumbnails.small($0, pixels: 120) }
+    ) {
+      guard let url = mention.avatar else { return nil }
+      return await model.picture(at: url)
+    } otherwise: {
+      Text(String(mention.name.first { $0.isLetter || $0.isNumber } ?? "·").uppercased())
+        .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.cover(for: mention.did))
+    }
+    .clipShape(.circle)
+    .accessibilityHidden(true)
+  }
+}
+
 /// A save's picture, or a book's cover. Takes no room when there's none.
 struct Cover: View {
   let save: Save
