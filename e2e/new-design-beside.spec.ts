@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import {
   cleanupFeedItems,
   seedFeedItems,
+  seedFollowLinks,
   seedItemLabel,
   seedSavedArticle,
   seedShelfCollection,
@@ -179,6 +180,47 @@ test.describe('A place beside the page', () => {
     await row(page, /^Post Two/).focus();
     await page.keyboard.press('s');
     expect((await saving).postData()).toContain('Post Two');
+  });
+
+  test('a link that is slow to open does not take over from what was opened since', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Queued Piece');
+    await seedFollowLinks(
+      testUser,
+      ['Quick', 'Slow'].map((name, i) => ({
+        url: `https://links.example/${name}/`,
+        sharerDid: 'did:plc:sam',
+        sharerName: 'Sam',
+        title: `${name} Link`,
+        ageMs: (i + 1) * 3_600_000,
+      }))
+    );
+    let answerSlow = () => {};
+    await page.route('**/api/extract', async (route) => {
+      const name = route.request().postData()!.includes('Slow') ? 'Slow' : 'Quick';
+      if (name === 'Slow') await new Promise<void>((done) => (answerSlow = done));
+      await route.fulfill({ json: { title: `${name} Link`, content: body(name) } });
+    });
+    await goto(page, '/following');
+    await expect(page.getByText('Quick Link').first()).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press('j');
+    await page.keyboard.press('f');
+    await expect(title(page)).toHaveText('Quick Link');
+    await expect(row(page, /^Quick Link/)).toHaveAttribute('aria-current', 'true');
+
+    const asked = page.waitForRequest('**/api/extract');
+    await row(page, /^Slow Link/).click();
+    await asked;
+    await place(page, 'Queue').click();
+    await row(page, /^Queued Piece/).click();
+    await expect(title(page)).toHaveText('Queued Piece');
+    const answered = page.waitForResponse('**/api/extract');
+    answerSlow();
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(title(page)).toHaveText('Queued Piece');
   });
 
   test('notes keep their place beside the page as the list comes and goes', async ({
