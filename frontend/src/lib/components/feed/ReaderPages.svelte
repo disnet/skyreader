@@ -95,13 +95,19 @@
     // Once the pages closing with the reader are on the Desk (`SavedReader`'s `putDown`).
     return () => void setTimeout(forget);
   });
+  // Which spines are drawn, where there isn't room for all, stays as it was when one is
+  // moved along: another coming into sight would shift the row under the pointer.
+  let inSight = $state.raw<DeskEntry[]>([]);
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
     const bare = full
       ? fullLayout(windowWidth)
       : pageLayout(windowWidth, others.length, list !== null, pair);
-    return { bare, ...spinesAround(row, pages, bare.spines) };
+    const same = (list: DeskEntry[], e: DeskEntry) => list.some((o) => samePiece(o, e));
+    const still = inSight.length === bare.spines && inSight.every((e) => same(others, e));
+    const seen = still ? row.filter((e) => same(pages, e) || same(inSight, e)) : row;
+    return { bare, ...spinesAround(seen, pages, bare.spines) };
   });
   // Where each stands, whatever is being dragged.
   let layout = $derived(withSpinesBefore(around.bare, around.before.length, around.between.length));
@@ -274,21 +280,16 @@
     ].sort((a, b) => a.left - b.left);
   }
 
-  /** Put a piece at a place among the others drawn. False when it would go out of sight there. */
-  function putAt(piece: DeskEntry, others: Drawn[], slot: number): boolean {
-    const next = moveInRow(
+  /** Put a piece at a place among the others drawn. */
+  function putAt(piece: DeskEntry, others: Drawn[], slot: number) {
+    inSight = spines.map((s) => s.piece);
+    kept = moveInRow(
       kept,
       piece,
       others.map((o) => o.entry),
       slot
     );
-    const pages = shown.map((page) => page.entry);
-    const seen = next.filter((e) => row.some((o) => samePiece(o, e)));
-    const { before, between, after } = spinesAround(seen, pages, around.bare.spines);
-    if (![...pages, ...before, ...between, ...after].some((e) => samePiece(e, piece))) return false;
-    kept = next;
     moves += 1;
-    return true;
   }
 
   function grab(e: PointerEvent, piece: DeskEntry) {
@@ -321,7 +322,9 @@
   }
 
   /** Let go: it settles where it stands now, or goes back to where it was. */
-  function drop(back = false) {
+  function drop(back = false, e?: PointerEvent) {
+    // Another finger's.
+    if (e && e.pointerId !== grabbed?.id) return;
     grabbed = null;
     if (!held) return;
     // The release may land as a click, which would open it.
@@ -351,9 +354,10 @@
     const all = standingNow();
     const at = all.findIndex((o) => samePiece(o.entry, piece));
     const others = all.toSpliced(at, 1);
-    if (at < 0 || at + by < 0 || at + by > others.length || !putAt(piece, others, at + by)) return;
+    if (at < 0 || at + by < 0 || at + by > others.length) return;
+    putAt(piece, others, at + by);
     deskStore.arrange(kept);
-    said = `“${piece.title}” is ${at + by + 1} of ${all.length}`;
+    said = `“${piece.title}” is ${row.findIndex((e) => samePiece(e, piece)) + 1} of ${row.length}`;
     // Moving it in the page takes the focus off it.
     void tick().then(() =>
       room?.querySelector<HTMLElement>(`[data-spine="${CSS.escape(piece.key)}"] .open`)?.focus()
@@ -506,8 +510,8 @@
 <svelte:window
   bind:innerWidth={windowWidth}
   onpointermove={drag}
-  onpointerup={() => drop()}
-  onpointercancel={() => drop(true)}
+  onpointerup={(e) => drop(false, e)}
+  onpointercancel={(e) => drop(true, e)}
   onkeydowncapture={(e) => {
     if (!held) return;
     // It has the keys until it's let go.

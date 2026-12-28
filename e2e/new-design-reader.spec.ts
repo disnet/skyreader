@@ -380,6 +380,59 @@ test.describe('Reading on the ground', () => {
     await expect(sheets(page).first()).toHaveAccessibleName(/First/);
   });
 
+  test('in a narrow window, a drag goes past one piece at a time, however fast', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
+    const entries = [];
+    for (const title of names) {
+      const key = `at://${testUser.did}/app.skyreader.feed.saved/${await seedPiece(testUser, title)}`;
+      entries.push({ key, title, source: 'x.example', progressKeys: [key] });
+    }
+    await page.addInitScript(
+      ([key, desk]) => localStorage.setItem(key, desk),
+      [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries, recent: [] })]
+    );
+    await openQueue(page);
+    await open(page, 'Charlie');
+    const all = spines(page).locator('[data-spine]');
+    await expect(all).toHaveText([/Bravo/, /Delta/]);
+    const order = () =>
+      page.evaluate(
+        (key) =>
+          JSON.parse(localStorage.getItem(key)!)
+            .entries.map((e: { title: string }) => e.title[0])
+            .join(''),
+        `skyreader-desk:${testUser.did}`
+      );
+    await expect(page.locator('.reader-sheet')).toBeVisible();
+    await page.waitForTimeout(700);
+    const at = (await all.first().boundingBox())!;
+    const [x, y] = [at.x + at.width / 2, at.y + 300];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 6, y);
+    // One quick move past the page, then small ones: the same spines are drawn throughout.
+    for (const by of [440, 441, 440, 444, 441]) {
+      await page.mouse.move(x + by, y);
+      await expect(all).toHaveText([/Bravo/, /Delta/]);
+    }
+    await page.mouse.up();
+    await expect.poll(order).toBe('ACBDEF');
+
+    // The page, dragged slowly past one, doesn't go on past those out of sight.
+    await page.waitForTimeout(700);
+    const sheet = (await page.locator('.reader-sheet').boundingBox())!;
+    const [px, py] = [sheet.x + sheet.width / 2, sheet.y + 24];
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    await page.mouse.move(px + 250, py, { steps: 25 });
+    await page.mouse.up();
+    await expect.poll(order).toBe('ABCDEF');
+  });
+
   test('a piece is closed from its spine, or from its own page', async ({
     authedPage: page,
     testUser,

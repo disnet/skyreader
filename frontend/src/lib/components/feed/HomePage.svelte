@@ -1683,9 +1683,10 @@
       {/if}
     </div>
 
-    {#if deskPieces.length > 0 || (newDesign.active && savesStore.articles.length > 0)}
+    {#if deskPieces.length > 0 || (newDesign.active && (savesStore.articles.length > 0 || snapshotSections.some((section) => section.lane)))}
       <HomeDesk
         pieces={deskPieces}
+        reading={readerItem !== null}
         onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
         onPick={deskStore.room > 0 ? pickForDesk : undefined}

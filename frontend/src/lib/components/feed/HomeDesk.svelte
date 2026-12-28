@@ -25,13 +25,15 @@
 
   interface Props {
     pieces: DeskPiece[];
+    /** The reader is open over it. */
+    reading: boolean;
     onOpen: (piece: DeskPiece) => void;
     onRemove: (piece: DeskPiece) => void;
     /** Put something in the empty place and read it; without it, there isn't one. */
     onPick?: (save: SavedItem) => void;
   }
 
-  let { pieces, onOpen, onRemove, onPick }: Props = $props();
+  let { pieces, reading, onOpen, onRemove, onPick }: Props = $props();
 
   // The piece read last is in sight, to see its page land.
   let strip = $state<HTMLUListElement>();
@@ -40,7 +42,9 @@
     return pieces.some((p) => p.key === key) ? key : undefined;
   });
   $effect(() => {
-    const at = untrack(() => pieces.findIndex((p) => p.key === lastRead));
+    // The reader may move it along while it's open, though taking one off here moves nothing.
+    const find = () => pieces.findIndex((p) => p.key === lastRead);
+    const at = reading ? find() : untrack(find);
     const track = strip?.closest('.lane-track');
     const card = strip?.children[at];
     if (!lastRead || !track || !card) return;
