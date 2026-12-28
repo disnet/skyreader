@@ -64,6 +64,8 @@ function createShelfStore() {
   let orderSend: Promise<unknown> = Promise.resolve();
   let loadedFor = $state<string | null>(null);
   let loading = $state(false);
+  // This account's collections are known, if only as last cached here.
+  let ready = $state(false);
   let inflight: Promise<void> | null = null;
   let loadToken: object | null = null;
   // The saves the collection picker (ShelfCollectionPicker, mounted in AppShell)
@@ -111,6 +113,7 @@ function createShelfStore() {
     if (!did) {
       collections = [];
       loadedFor = null;
+      ready = false;
       return;
     }
     if (loadedFor === did && !force) return;
@@ -128,6 +131,7 @@ function createShelfStore() {
           const cached = await getMetadata<ShelfCollection[]>(CACHE_KEY).catch(() => null);
           if (loadToken !== token) return;
           collections = Array.isArray(cached) ? sortCollections(cached) : [];
+          ready = true;
         }
         if (!syncStore.isOnline) {
           loadedFor = did;
@@ -645,6 +649,9 @@ function createShelfStore() {
   return {
     get collections() {
       return collections;
+    },
+    get ready() {
+      return ready;
     },
     get loading() {
       return loading;
