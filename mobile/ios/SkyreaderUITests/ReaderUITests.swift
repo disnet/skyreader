@@ -545,7 +545,8 @@ final class ReaderUITests: XCTestCase {
     app.activate()
     let wentOn = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > number } }
     expectation(for: wentOn, evaluatedWith: nil)
-    waitForExpectations(timeout: 5)
+    // Finding the page's number just after coming back took a slow Mac over 4 s.
+    waitForExpectations(timeout: 20)
     snapshot("listened")
 
     pause.tap()
