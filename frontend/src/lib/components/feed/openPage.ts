@@ -35,6 +35,8 @@ export interface OpenPage {
   headedFor: (keys: string[]) => string | null;
   /** Open another piece: go to its page if that's open, else in this one's place. */
   go: (key: string) => void;
+  /** Go to the other of two pages. False when there's only this one. */
+  goAcross: () => boolean;
   /** Says it's there; returns how to say it's gone. */
   register: (page: PageHandle) => () => void;
 }
@@ -55,4 +57,18 @@ export interface PageHandle {
 
 const KEY = Symbol('open page');
 export const provideOpenPage = (page: OpenPage) => setContext(KEY, page);
-export const useOpenPage = () => getContext<OpenPage>(KEY);
+export const useOpenPage = () => getContext<OpenPage | undefined>(KEY) ?? ALONE;
+
+/** A reader with nothing holding it (the dev pages). */
+const ALONE: OpenPage = {
+  place: { left: 0, width: 0, pad: 0, notesEnd: null, from: 0, to: 0, top: 0 },
+  current: true,
+  hidden: false,
+  takes: () => true,
+  enter: () => {},
+  leaves: () => false,
+  headedFor: () => null,
+  go: () => {},
+  goAcross: () => false,
+  register: () => () => {},
+};

@@ -80,6 +80,13 @@ export function useReaderStack(
   let current = $derived(levels.slice(-2).find((l) => l.id === chosen) ?? levels.at(-1) ?? null);
   // The next Back closes the older of the two pages, not the last opened.
   let closingOlder = false;
+  // Come back to from another place, only the top level opens: how many beneath
+  // it didn't. They do once Back gets to them.
+  let unopened = 0;
+  /** The depth in history of what's open. */
+  const openDepth = () => unopened + levels.length;
+  // On the way back from a history entry that has nothing new to show.
+  let turnedBack = false;
 
   function level(item: FeedDisplayItem, linked = false): ReaderLevel {
     const top = levels.at(-1);
@@ -90,9 +97,9 @@ export function useReaderStack(
   /** What's left once history is back at `depth`. */
   function levelsAt(depth: number): ReaderLevel[] {
     const top = levels.at(-1);
-    return closingOlder && top && depth > 0 && depth === levels.length - 1
-      ? [...levels.slice(0, depth - 1), { ...top, moved: true }]
-      : levels.slice(0, depth);
+    return closingOlder && top && depth > 0 && depth === openDepth() - 1
+      ? [...levels.slice(0, -2), { ...top, moved: true }]
+      : levels.slice(0, Math.max(0, depth - unopened));
   }
 
   // A key we've given up on: the stores were hydrated and the network fallback
@@ -115,9 +122,10 @@ export function useReaderStack(
 
   $effect(() => {
     const depth = page.state.readerDepth ?? 0;
-    if (depth < levels.length) {
+    if (levels.length > 0 && depth < openDepth()) {
       levels = levelsAt(depth);
       closingOlder = false;
+      if (levels.length === 0) unopened = 0;
       const top = levels.at(-1);
       if (top?.moved) {
         top.moved = false;
@@ -165,11 +173,12 @@ export function useReaderStack(
       swap !== handledSwap &&
       Boolean(config.searchOverlay) === Boolean(page.state.searchOpen) &&
       depth > 0 &&
-      depth === levels.length
+      levels.length > 0 &&
+      depth === openDepth()
     ) {
       handledSwap = swap;
       const swapKey = currentUrl().searchParams.get(READ_PARAM);
-      if (swapKey && swapKey !== levels[depth - 1].item.key) void swapTop(swapKey, swap);
+      if (swapKey && swapKey !== levels.at(-1)!.item.key) void swapTop(swapKey, swap);
       return;
     }
     if (config.searchOverlay || page.state.searchOpen) return;
@@ -177,7 +186,16 @@ export function useReaderStack(
     if (!key || key === abandonedKey || key === resolvingKey) return;
 
     const isColdLoad = depth === 0 && levels.length === 0;
-    if (!isColdLoad && depth <= levels.length) return;
+    if (!isColdLoad && depth <= openDepth()) {
+      turnedBack = false;
+      return;
+    }
+    // Forward, after the older of two pages was closed, names the one that's open.
+    if (levels.at(-1)?.item.key === key) {
+      if (!turnedBack) history.back();
+      turnedBack = true;
+      return;
+    }
 
     const item = resolveLocal(key);
     if (item) {
@@ -210,7 +228,7 @@ export function useReaderStack(
       if (currentUrl().searchParams.get(READ_PARAM) !== key) return;
       const currentDepth = page.state.readerDepth ?? 0;
       const stillColdLoad = currentDepth === 0 && levels.length === 0;
-      if (!stillColdLoad && currentDepth <= levels.length) return;
+      if (!stillColdLoad && currentDepth <= openDepth()) return;
       if (fetched) {
         restoreItem(fetched, stillColdLoad);
         return;
@@ -219,7 +237,9 @@ export function useReaderStack(
       // of this reader's cache. Say so once and drop the param — no failure state.
       abandonedKey = key;
       toastStore.update(toastStore.add('Article unavailable'), 'error');
-      replaceState(readerUrl(currentUrl(), null), {});
+      // Opened over a page: back to that.
+      if (levels.length > 0) history.back();
+      else replaceState(readerUrl(currentUrl(), null), {});
     });
   });
 
@@ -245,14 +265,14 @@ export function useReaderStack(
     // go back to it rather than stacking it twice, so Back still closes.
     const top = levels.length - 1;
     const below = levels.findIndex((l, n) => n < top && l.item.key === key);
-    if (below >= 0) {
+    const pair = page.state.readerPair;
+    if (below >= 0 && pair !== 'link') {
       // Put this entry's URL back first, so Forward reopens what was on top.
       const { readerSwap: _, ...state } = page.state;
       replaceState(readerUrl(currentUrl(), levels[top].item.key), state);
       history.go(below - top);
       return;
     }
-    const pair = page.state.readerPair;
     let item = resolveLocal(key);
     if (!item) {
       try {
@@ -265,21 +285,20 @@ export function useReaderStack(
     if (page.state.readerSwap !== swap || currentUrl().searchParams.get(READ_PARAM) !== key) {
       return;
     }
-    const depth = levels.length;
-    if (depth === 0) return;
-    const open = levels[depth - 1];
+    const open = levels.at(-1);
+    if (!open) return;
     if (!item) {
       toastStore.update(toastStore.add('Article unavailable'), 'error');
       replaceState(readerUrl(currentUrl(), open.item.key), page.state);
       return;
     }
-    if (pair === 'keep' && depth > 1) {
+    if (pair === 'keep' && levels.length > 1) {
       // It stands beside the last one opened, which moves down a level.
-      levels = [...levels.slice(0, depth - 2), { ...open, moved: true }, level(item)];
+      levels = [...levels.slice(0, -2), { ...open, moved: true }, level(item)];
     } else {
       chosen = 0;
       const next = pair === 'link' ? level(item, true) : { id: open.id, item, linked: false };
-      levels = [...levels.slice(0, depth - 1), next];
+      levels = [...levels.slice(0, -1), next];
     }
   }
 
@@ -298,6 +317,7 @@ export function useReaderStack(
       levels = [level(item)];
       pushState(withItem, { readerDepth: 1 });
     } else {
+      if (levels.length === 0) unopened = (page.state.readerDepth ?? 1) - 1;
       levels = [...levels, level(item, page.state.readerPair === 'link')];
     }
     config.onReaderChange?.(true);
@@ -308,7 +328,7 @@ export function useReaderStack(
     const url = readerUrl(currentUrl(), item.key);
     levels = [...levels, level(item)];
     pushState(url, {
-      readerDepth: levels.length,
+      readerDepth: openDepth(),
       ...(config.searchOverlay ? { searchOpen: true } : {}),
     });
     config.onReaderChange?.(true);
@@ -381,7 +401,7 @@ export function useReaderStack(
     /** Whether going back to where history is now takes level `id`'s page away. */
     leaves(id: number): boolean {
       const depth = page.state.readerDepth ?? 0;
-      return depth < levels.length && !levelsAt(depth).some((l) => l.id === id);
+      return depth < openDepth() && !levelsAt(depth).some((l) => l.id === id);
     },
     openReader,
     closeReader,

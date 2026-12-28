@@ -116,6 +116,8 @@ interface HighlightParams {
    *  drawn fainter, or inkless while `hideEarlier` says so. */
   earlier?: () => Set<string>;
   hideEarlier?: () => boolean;
+  /** Whether a key press is this text's to act on, where two can be open. */
+  takes?: (e: KeyboardEvent) => boolean;
 }
 
 export function useHighlights(params: HighlightParams) {
@@ -715,7 +717,7 @@ export function useHighlights(params: HighlightParams) {
    */
   function handleSelectionKey(e: KeyboardEvent) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (popoverState?.mode !== 'create') return;
+    if (popoverState?.mode !== 'create' || params.takes?.(e) === false) return;
     // The popover's own note editor is open (hosts without a margin): its
     // keys are the note's, even once focus has strayed from the box.
     if (document.querySelector('.highlight-popover.note-view')) return;
@@ -1217,6 +1219,7 @@ export function useHighlights(params: HighlightParams) {
     // their own Escape first (and stop it), so this only fires for the bare
     // "a highlight is selected" state.
     if (e.key !== 'Escape' || !selectedHighlightId || popoverState) return;
+    if (params.takes?.(e) === false) return;
     e.preventDefault();
     e.stopPropagation();
     selectedHighlightId = null;

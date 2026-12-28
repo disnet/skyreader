@@ -275,6 +275,126 @@ test.describe('Two pages side by side', () => {
     await expect(titles(page)).toHaveText(['Third Piece']);
     await expect(spine(page, 'Linked Piece')).toBeVisible();
   });
+
+  test('three deep: a link finds its place, and closing the older page brings back the one before', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'First Piece', 'Second Piece');
+    await seedPiece(testUser, 'Second Piece', 'Third Piece', 'First Piece');
+    await seedPiece(testUser, 'Third Piece');
+    await openCard(page, 'First Piece');
+    await openLink(page, 'First Piece');
+    await apart(page);
+    await openLink(page, 'Second Piece');
+    await expect(titles(page)).toHaveText(['Second Piece', 'Third Piece']);
+
+    // A link back to the page beneath opens it here, beside this one.
+    await openLink(page, 'Second Piece', 1);
+    await expect(titles(page)).toHaveText(['Second Piece', 'First Piece']);
+
+    await reader(page, 'Second Piece').getByText('Paragraph 3 of').click();
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveText(['First Piece']);
+    // The page left has the keys.
+    await expect(reader(page, 'First Piece')).toBeFocused();
+  });
+
+  test('closing the older of three gives the keys to the page that is left', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'First Piece', 'Second Piece');
+    await seedPiece(testUser, 'Second Piece', 'Third Piece');
+    await seedPiece(testUser, 'Third Piece');
+    await openCard(page, 'First Piece');
+    await openLink(page, 'First Piece');
+    await apart(page);
+    await openLink(page, 'Second Piece');
+    await expect(titles(page)).toHaveText(['Second Piece', 'Third Piece']);
+    await reader(page, 'Second Piece').getByText('Paragraph 3 of').click();
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveText(['First Piece', 'Third Piece']);
+    await expect(reader(page, 'Third Piece')).toBeFocused();
+    // ` goes to the other page, not to the one just closed.
+    await page.keyboard.press('`');
+    await expect(reader(page, 'First Piece')).toBeFocused();
+    await expect(titles(page)).toHaveText(['First Piece', 'Third Piece']);
+  });
+
+  test('Forward has nothing to bring back once the older page is closed', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Source Piece', 'Linked Piece');
+    await seedPiece(testUser, 'Linked Piece');
+    await openCard(page, 'Source Piece');
+    await openLink(page, 'Source Piece');
+    await apart(page);
+    await page.keyboard.press('`');
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveText(['Linked Piece']);
+    await page.evaluate(() => history.forward());
+    await page.waitForTimeout(500);
+    await expect(titles(page)).toHaveText(['Linked Piece']);
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveCount(0);
+  });
+
+  test('left for a place and come back to, each page closes with one Escape', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Source Piece', 'Linked Piece');
+    await seedPiece(testUser, 'Linked Piece');
+    await openCard(page, 'Source Piece');
+    await openLink(page, 'Source Piece');
+    await apart(page);
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('link', { name: 'Home' })
+      .click();
+    await expect(titles(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(titles(page)).toHaveText(['Linked Piece']);
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveText(['Source Piece']);
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/saved$/);
+  });
+
+  test('turned page by page, the page the reader is in has the window', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Source Piece', 'Linked Piece');
+    await seedPiece(testUser, 'Linked Piece');
+    await openCard(page, 'Source Piece');
+    await openLink(page, 'Source Piece');
+    await apart(page);
+    await reader(page, 'Source Piece').getByTitle('Switch to paged view').click();
+    await expect(titles(page)).toHaveText(['Source Piece']);
+    await reader(page, 'Source Piece').getByTitle('Switch to scroll view').click();
+    await expect(titles(page)).toHaveText(['Source Piece', 'Linked Piece']);
+  });
+
+  test('a highlight chosen in one page does not take Escape from the other', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Source Piece', 'Linked Piece');
+    await seedPiece(testUser, 'Linked Piece');
+    await openCard(page, 'Source Piece');
+    await openLink(page, 'Source Piece');
+    await apart(page);
+    await reader(page, 'Source Piece').getByText('Paragraph 2 of').dblclick();
+    await reader(page, 'Source Piece').locator('mark.highlight').click();
+    await page.keyboard.press('`');
+    await expect(reader(page, 'Linked Piece')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveText(['Source Piece']);
+  });
 });
 
 test.describe('On a wide window', () => {
@@ -306,5 +426,26 @@ test.describe('On a wide window', () => {
     await page.goBack();
     await expect(titles(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/saved$/);
+  });
+
+  test('a Desk piece that is gone leaves the open page open', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'First Piece');
+    await page.addInitScript((did) => {
+      const gone = { key: 'https://gone.example/a', title: 'Gone Piece', source: 'gone.example' };
+      localStorage.setItem(
+        `skyreader-desk:${did}`,
+        JSON.stringify({ entries: [{ ...gone, progressKeys: [gone.key] }], recent: [] })
+      );
+    }, testUser.did);
+    await openCard(page, 'First Piece');
+    await spine(page, 'Gone Piece').click();
+    await expect(page.getByText('Article unavailable')).toBeVisible();
+    await expect(titles(page)).toHaveText(['First Piece']);
+    await expect(page).toHaveURL(/read=at/);
+    await page.keyboard.press('Escape');
+    await expect(titles(page)).toHaveCount(0);
   });
 });

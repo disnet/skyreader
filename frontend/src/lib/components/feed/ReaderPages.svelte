@@ -36,18 +36,19 @@
   let top = $derived(reader.levels.at(-1));
   let older = $derived(reader.levels.at(-2));
   let list = $derived(listFits(windowWidth) ? besideStore.place : null);
-  // Two of the same piece, or two on a phone, have the same reader.
+  // Without room for both, or with pages turned one by one, it's the one the
+  // reader is in.
   let open = $derived.by((): ReaderLevel[] => {
     if (!top) return [];
+    // One reader for every level, in the old design and on phones.
+    if (!older || older.id === top.id) return [top];
     const both =
-      older &&
       newDesign.active &&
       preferences.readerViewMode !== 'paged' &&
-      older.id !== top.id &&
       older.item.key !== top.item.key &&
       (top.linked || keepsTwo(windowWidth)) &&
       pairFits(windowWidth, list !== null);
-    return both ? [older, top] : [top];
+    return both ? [older, top] : [older.id === reader.currentId ? older : top];
   });
 
   // A page off the ground (a book, a PDF as printed) has the window to itself
@@ -56,12 +57,11 @@
   const lies = (level?: ReaderLevel) => !!level && !!handles.get(level.id)?.grounded;
   let grounded = $derived(lies(current));
   let pair = $derived(open.length === 2 && open.every(lies));
-  $effect(() => {
-    // The page the reader was in has no room any more.
-    if (current && current.id !== reader.currentId) reader.choose(current.id);
-  });
-
   let shown = $derived((pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || []));
+  $effect(() => {
+    deskStore.setOpen(shown.map((page) => page.entry));
+    return () => deskStore.setOpen([]);
+  });
   let others = $derived(
     deskStore.entries.filter((e) => !shown.some((page) => samePiece(e, page.entry)))
   );
@@ -173,7 +173,7 @@
   $effect(() => {
     const ids = open.map((l) => l.id);
     const opened = ids.at(-1) !== were.at(-1);
-    const changed = opened || ids.length !== were.length;
+    const changed = ids.join() !== were.join();
     were = ids;
     if (!changed) return;
     void tick().then(() => {
@@ -220,6 +220,11 @@
         return to && keys.includes(to.key) ? to.highlight : null;
       },
       go,
+      goAcross() {
+        const other = open.length === 2 ? open.find((l) => l.id !== id) : undefined;
+        if (other) goTo(other);
+        return !!other;
+      },
       register(handle) {
         handles.set(id, handle);
         return () => handles.delete(id);

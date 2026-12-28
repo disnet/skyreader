@@ -62,39 +62,51 @@ export function samePiece(a: DeskEntry, b: DeskEntry): boolean {
   return a.key === b.key || a.progressKeys.some((k) => b.progressKeys.includes(k));
 }
 
+/** The pieces open now, when they aren't just the last one opened: two pages can be. */
+type OpenNow = readonly DeskEntry[];
+
 /** Whether a piece makes room on a full Desk: one only left there does, unless it's open now. */
-function givesWay(state: DeskState, entry: DeskEntry): boolean {
-  return !!entry.left && !(state.recent[0] && samePiece(entry, state.recent[0]));
+function givesWay(state: DeskState, entry: DeskEntry, open: OpenNow): boolean {
+  return !!entry.left && ![...state.recent.slice(0, 1), ...open].some((e) => samePiece(entry, e));
 }
 
 /** How many more pieces the Desk can take. */
-export function deskRoom(state: DeskState): number {
-  return DESK_LIMIT - state.entries.filter((e) => !givesWay(state, e)).length;
+export function deskRoom(state: DeskState, open: OpenNow = []): number {
+  return DESK_LIMIT - state.entries.filter((e) => !givesWay(state, e, open)).length;
 }
 
 /** Entries with a place free: on a full Desk, the piece left longest ago goes. Null when none can. */
-function withRoom(state: DeskState): DeskEntry[] | null {
+function withRoom(state: DeskState, open: OpenNow): DeskEntry[] | null {
   if (state.entries.length < DESK_LIMIT) return state.entries;
-  const oldest = state.entries.findLastIndex((e) => givesWay(state, e));
+  const oldest = state.entries.findLastIndex((e) => givesWay(state, e, open));
   return oldest < 0 ? null : state.entries.toSpliced(oldest, 1);
 }
 
 /** Add `entry`, or refresh its title and source when it's already there. Null when full. */
-export function addToDesk(state: DeskState, entry: DeskEntry): DeskState | null {
+export function addToDesk(
+  state: DeskState,
+  entry: DeskEntry,
+  open: OpenNow = []
+): DeskState | null {
   const at = state.entries.findIndex((e) => e.key === entry.key);
   if (at >= 0) {
     const entries = [...state.entries];
     entries[at] = { ...entry, stays: entry.stays || state.entries[at].stays };
     return { ...state, entries };
   }
-  const entries = withRoom(state);
+  const entries = withRoom(state, open);
   return entries && { ...state, entries: [...entries, entry] };
 }
 
 /** Put `entry` at place `at`, moving it there when it's on already. Null when full. */
-export function placeOnDesk(state: DeskState, entry: DeskEntry, at: number): DeskState | null {
+export function placeOnDesk(
+  state: DeskState,
+  entry: DeskEntry,
+  at: number,
+  open: OpenNow = []
+): DeskState | null {
   const was = state.entries.find((e) => e.key === entry.key);
-  const kept = was ? state.entries.filter((e) => e !== was) : withRoom(state);
+  const kept = was ? state.entries.filter((e) => e !== was) : withRoom(state, open);
   if (!kept) return null;
   // One that made room from before the place moves it along.
   const gone = was ? undefined : state.entries.findIndex((e) => !kept.includes(e));
@@ -110,13 +122,17 @@ export function placeOnDesk(state: DeskState, entry: DeskEntry, at: number): Des
  * Leaving a page puts it on the Desk, first; one the reader put there keeps its
  * place. Null when there's no room.
  */
-export function leaveOnDesk(state: DeskState, entry: DeskEntry): DeskState | null {
+export function leaveOnDesk(
+  state: DeskState,
+  entry: DeskEntry,
+  open: OpenNow = []
+): DeskState | null {
   const was = state.entries.find((e) => samePiece(e, entry));
   if (was) {
     if (!was.left || was === state.entries[0]) return state;
     return { ...state, entries: [was, ...state.entries.filter((e) => e !== was)] };
   }
-  const entries = withRoom(state);
+  const entries = withRoom(state, open);
   return entries && { ...state, entries: [{ ...entry, left: true }, ...entries] };
 }
 
