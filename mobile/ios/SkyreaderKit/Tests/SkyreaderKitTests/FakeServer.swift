@@ -17,6 +17,8 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   private(set) var batches: [[Action]] = []
   /// Answers for the next requests, in place of the real ones.
   var next: [(Int, String)] = []
+  /// Answers by method and path, such as "GET /api/recommends", before anything else is tried.
+  var answers: [String: (Int, String)] = [:]
   /// Runs once the next request to this path has been answered, before the phone hears. If
   /// it throws, the phone never does.
   var afterAnswering: (path: String, run: @Sendable () async throws -> Void)?
@@ -61,6 +63,9 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       requests.append(request)
       if !next.isEmpty {
         let (status, body) = next.removeFirst()
+        return (status, Data(body.utf8))
+      }
+      if let (status, body) = answers["\(request.httpMethod!) \(request.url!.path)"] {
         return (status, Data(body.utf8))
       }
       if request.url!.path.hasPrefix("/api/integrations/margin/notes/") {

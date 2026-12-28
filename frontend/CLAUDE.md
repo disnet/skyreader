@@ -119,13 +119,15 @@ across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), sho
 channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs.
 `placeFor(url)` says which place a page belongs to.
 
-Home, and sites in Feeds, have no card. A page holding `.lies-on-ground` lies on the ground itself:
+Home, sites in Feeds, the Queue, the Shelf and Highlights have no card. A page holding `.lies-on-ground` lies on the ground itself:
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
-it around a `SavedReader`. Lists stay on the card, as a page.
+it around a `SavedReader`. Lists of posts stay on the card, as a page.
 
 Home is under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its
-saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites pack
-into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which `j` / `k` follow.
+saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
+highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
+`j` / `k` follow. The Queue's cards are `SavedCard` with `tile`. The Shelf's collections are
+`ShelfPiles`, reordered in `ShelfCollectionNav`'s list, as there's no sidebar to do it in.
 
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).

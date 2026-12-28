@@ -469,7 +469,7 @@
             <h2>{group.title}</h2>
             {#if i === 0}{@render arrange()}{/if}
           </div>
-          <div class="cards" use:packCards={16}>
+          <div class="cards packed" use:packCards={19}>
             {#each group.sites as shown (shown.rkey)}
               <SiteCard site={shown} {now} {marker} {actions} />
             {/each}
@@ -518,16 +518,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.625rem;
-  }
-
-  /* As many columns as fit, newest across the top. `packCards` gives each card
-     its rows, so the next one starts where it ends. */
-  :global(html.new-design) .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-    grid-auto-rows: 4px;
-    align-items: start;
-    gap: 0 1rem;
   }
 
   .top {
