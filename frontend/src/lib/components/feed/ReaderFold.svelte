@@ -12,6 +12,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import MarginNote from './MarginNote.svelte';
   import { inkVariant } from '$lib/utils/marginaliaInk';
+  import { prefersReducedMotion } from '$lib/utils/motion';
   import {
     countWithin,
     countWords,
@@ -185,7 +186,6 @@
       (ground?.end ?? windowWidth) - el.getBoundingClientRect().right - gap - 24
     );
   });
-  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} />
@@ -211,7 +211,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
           class="crease-text"
-          transition:slide={{ duration: calm() ? 0 : 240 }}
+          transition:slide={{ duration: prefersReducedMotion() ? 0 : 240 }}
           use:fill={gap.range}
           onclick={onTextClick}
         ></div>

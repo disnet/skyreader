@@ -4,6 +4,7 @@ import { deskEntryForSave, deskStore, isFinishedOrArchived } from '$lib/stores/d
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
 import { DESK_FULL_LINE, samePiece, type DeskEntry } from '$lib/utils/desk';
+import { prefersReducedMotion } from '$lib/utils/motion';
 import { READ_PARAM } from '$lib/utils/readerLink';
 import { deskStep, landAlong } from '$lib/utils/readerStage';
 import type { Along, ReaderStage } from './useReaderStage.svelte';
@@ -72,8 +73,8 @@ export function useReaderDesk(options: ReaderDeskOptions) {
   let index = $derived(Math.max(0, onDesk));
   let free = $derived(deskStore.room > (onDesk < 0 ? 1 : 0));
 
-  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const wait = (ms: number) => new Promise((done) => setTimeout(done, calm() ? 0 : ms));
+  const wait = (ms: number) =>
+    new Promise((done) => setTimeout(done, prefersReducedMotion() ? 0 : ms));
   const frame = () => new Promise((done) => requestAnimationFrame(done));
 
   /** What's a place along: a piece, the empty place, or nothing. */
@@ -342,7 +343,7 @@ export function useReaderDesk(options: ReaderDeskOptions) {
     leafOf: (key: string) => leaves.get(key),
     /** A small card goes from a link to the Desk while reading goes on. */
     fly(title: string, from: DOMRect) {
-      if (options.enabled() && !calm()) ghost = { title, from };
+      if (options.enabled() && !prefersReducedMotion()) ghost = { title, from };
     },
     landed: () => (ghost = null),
     get along() {

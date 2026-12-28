@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from './motion';
+
 // The reader's page grows from the card it was opened from, and goes back to where
 // it lies when it's left (the new desktop design). A card says which piece it is
 // with `data-lies={key}`. What moves is a copy: the page itself is laid out in its
@@ -17,8 +19,6 @@ export function noteClicked({ target }: Event) {
   const el = target instanceof Element ? target.closest<HTMLElement>('[data-lies]') : null;
   clicked = el ? { el, at: performance.now() } : null;
 }
-
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function onScreen(el: HTMLElement): DOMRect | null {
   if (!el.isConnected || el.closest('[data-page-copy]')) return null;
@@ -49,7 +49,7 @@ function copyAt(rect: DOMRect, content: Node): HTMLElement {
 export function growPage(page: HTMLElement, content: HTMLElement[]) {
   const from = clicked;
   clicked = null;
-  if (calm()) return;
+  if (prefersReducedMotion()) return;
   const card =
     from?.el.isConnected && performance.now() - from.at < CLICK_MS
       ? from.el.getBoundingClientRect()
@@ -116,7 +116,7 @@ function copyInView(el: HTMLElement, view: DOMRect): HTMLElement {
 
 /** A copy of the page as it is now, to go back to its card once the reader is gone. */
 export function copyPage(page: HTMLElement, content: HTMLElement): HTMLElement | null {
-  if (calm()) return null;
+  if (prefersReducedMotion()) return null;
   const rect = page.getBoundingClientRect();
   const at = content.getBoundingClientRect();
   const inner = copyInView(content, rect);
