@@ -8,6 +8,8 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import PageTitle from '$lib/components/common/PageTitle.svelte';
+  import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
@@ -346,51 +348,67 @@
   </div>
 {/snippet}
 
+{#snippet select()}
+  {#if canSelect && allEntries.length > 0}
+    <button
+      class="select-btn"
+      aria-pressed={selecting}
+      onclick={() => (selecting ? librarySelection.end() : librarySelection.start())}
+      >{selecting ? 'Done' : 'Select'}</button
+    >
+  {/if}
+{/snippet}
+
 <div class="shelf-page" class:lies-on-ground={newDesign.active}>
-  <header class="shelf-header" use:shellToolbar>
-    <div class="header-inner">
-      <NavigationDropdown currentTitle="Shelf" />
-      <div class="view-toggle" role="group" aria-label="Layout">
-        <button
-          class="icon-btn"
-          class:active={view === 'grid'}
-          aria-pressed={view === 'grid'}
-          aria-label="Covers"
-          onclick={() => setView('grid')}
-        >
-          <Icon name="grid" size={16} />
-        </button>
-        <button
-          class="icon-btn"
-          class:active={view === 'list'}
-          aria-pressed={view === 'list'}
-          aria-label="List"
-          onclick={() => setView('list')}
-        >
-          <Icon name="list" size={16} />
-        </button>
+  {#if !newDesign.active}
+    <header class="shelf-header" use:shellToolbar>
+      <div class="header-inner">
+        <NavigationDropdown currentTitle="Shelf" />
+        <div class="view-toggle" role="group" aria-label="Layout">
+          <button
+            class="icon-btn"
+            class:active={view === 'grid'}
+            aria-pressed={view === 'grid'}
+            aria-label="Covers"
+            onclick={() => setView('grid')}
+          >
+            <Icon name="grid" size={16} />
+          </button>
+          <button
+            class="icon-btn"
+            class:active={view === 'list'}
+            aria-pressed={view === 'list'}
+            aria-label="List"
+            onclick={() => setView('list')}
+          >
+            <Icon name="list" size={16} />
+          </button>
+        </div>
       </div>
-    </div>
-  </header>
+    </header>
+  {/if}
 
   <div class="shelf-body" class:selecting>
     <!-- Select sits where the Queue's does: on the Library switch's row. -->
-    <div class="library-intro-row">
-      {#if newDesign.active}
-        <!-- The bar at the top says Queue or Shelf already. -->
-        {@render backing()}
-      {:else}
+    {#if newDesign.active}
+      <PageTitle title="Shelf" note={backing}>
+        {@render select()}
+        <ViewSwitch
+          label="Layout"
+          options={[
+            { value: 'grid', name: 'Covers', icon: 'grid' },
+            { value: 'list', name: 'List', icon: 'list' },
+          ]}
+          value={view}
+          onchange={setView}
+        />
+      </PageTitle>
+    {:else}
+      <div class="library-intro-row">
         <LibraryIntro mode="shelf" />
-      {/if}
-      {#if canSelect && allEntries.length > 0}
-        <button
-          class="select-btn"
-          aria-pressed={selecting}
-          onclick={() => (selecting ? librarySelection.end() : librarySelection.start())}
-          >{selecting ? 'Done' : 'Select'}</button
-        >
-      {/if}
-    </div>
+        {@render select()}
+      </div>
+    {/if}
 
     <ShelfCollectionNav
       {collectionId}
@@ -434,7 +452,9 @@
           </form>
         {:else}
           <div class="collection-title-row">
-            <h1 class="collection-title">{collection.name}</h1>
+            <svelte:element this={newDesign.active ? 'h2' : 'h1'} class="collection-title"
+              >{collection.name}</svelte:element
+            >
             <button
               class="text-btn"
               onclick={startEdit}
@@ -753,6 +773,10 @@
 
   :global(html.new-design) .shelf-body {
     max-width: 1240px;
+  }
+
+  .shelf-body > :global(.page-title) {
+    padding-inline: 0;
   }
 
   :global(html.new-design) .kinds {

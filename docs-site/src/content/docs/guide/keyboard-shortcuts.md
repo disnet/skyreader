@@ -7,17 +7,16 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 
 ## Moving around
 
-| Key     | Does                                                                                         |
-| ------- | -------------------------------------------------------------------------------------------- |
-| `j`     | next item (in the reader, next paragraph)                                                    |
-| `k`     | previous item (in the reader, previous paragraph)                                            |
-| `Enter` | expand or collapse the item (in the Queue and in Feeds by site, open it)                     |
-| `f`     | read the item full screen (in feeds)                                                         |
-| `o`     | open the original in a new tab                                                               |
-| `[`     | previous feed                                                                                |
-| `]`     | next feed                                                                                    |
-| `g`     | open the view switcher                                                                       |
-| `/`     | open [search](/guide/search/) (Supporter); otherwise search your Queue, or open the switcher |
+| Key     | Does                                                                                       |
+| ------- | ------------------------------------------------------------------------------------------ |
+| `j`     | next item (in the reader, next paragraph)                                                  |
+| `k`     | previous item (in the reader, previous paragraph)                                          |
+| `Enter` | expand or collapse the item (in the Queue and in Feeds by site, open it)                   |
+| `f`     | read the item full screen (in feeds)                                                       |
+| `o`     | open the original in a new tab                                                             |
+| `[`     | previous feed                                                                              |
+| `]`     | next feed                                                                                  |
+| `/`     | open [search](/guide/search/) (Supporter); without it, on the Queue, search what you saved |
 
 ## Going to a view
 

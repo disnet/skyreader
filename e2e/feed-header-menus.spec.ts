@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures';
 import { seedSubscription, seedFeedItems } from './seed';
 
-// The feed header's Style and Filter buttons open menus hung under them (like
-// the reader's Share and Style menus). Picks apply in place and leave the menu
+// Beside the name of the page, what the list shows and its type open menus hung
+// under them (like the reader's Share and Style menus). Picks apply in place and leave the menu
 // up; Escape folds an open section, then closes; a click outside closes.
 
 const FEED = 'https://example.com/header-menus.xml';
@@ -23,7 +23,7 @@ test.describe('Feed header menus', () => {
   test('Style: a font pick stays open, Escape closes and refocuses', async ({
     authedPage: page,
   }) => {
-    const button = page.getByRole('button', { name: 'Toggle style' });
+    const button = page.getByRole('button', { name: 'Font and text size' });
     await button.click();
     const menu = page.getByRole('dialog', { name: 'Style' });
     await expect(menu).toBeVisible();
@@ -44,7 +44,7 @@ test.describe('Feed header menus', () => {
   test('Filter: sort and show apply in place; Escape folds Sources, then closes', async ({
     authedPage: page,
   }) => {
-    await page.getByRole('button', { name: 'Toggle filters' }).click();
+    await page.getByRole('button', { name: /^Showing / }).click();
     const menu = page.getByRole('dialog', { name: 'Filter' });
     await expect(menu).toBeVisible();
 
@@ -75,7 +75,7 @@ test.describe('Feed header menus', () => {
     await expect(menu).toHaveCount(0);
 
     // A click outside closes it too.
-    await page.getByRole('button', { name: 'Toggle filters (changed)' }).click();
+    await page.getByRole('button', { name: /^Showing .*filtered/ }).click();
     await expect(menu).toBeVisible();
     await page.mouse.click(900, 700);
     await expect(menu).toHaveCount(0);
@@ -84,17 +84,17 @@ test.describe('Feed header menus', () => {
   test("Escape over an overlay is the overlay's, and tabbing away closes the menu", async ({
     authedPage: page,
   }) => {
-    const button = page.getByRole('button', { name: 'Toggle style' });
+    const button = page.getByRole('button', { name: 'Font and text size' });
     await button.click();
     const menu = page.getByRole('dialog', { name: 'Style' });
     await expect(menu).toBeVisible();
     // Focus leaving the menu for the page puts it away.
     await menu.getByRole('radio', { checked: true }).focus();
-    await page.getByRole('button', { name: 'Toggle filters' }).focus();
+    await page.getByRole('button', { name: /^Showing / }).focus();
     await expect(menu).toHaveCount(0);
 
     // A stale open flag with no menu on screen doesn't claim Escape.
-    await page.getByRole('button', { name: 'Toggle filters' }).click();
+    await page.getByRole('button', { name: /^Showing / }).click();
     await expect(page.getByRole('dialog', { name: 'Filter' })).toBeVisible();
     // Leave by the keyboard (2 is Queue): nothing closes the Filter flag on the way.
     await page.keyboard.press('2');

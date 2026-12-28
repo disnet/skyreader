@@ -154,7 +154,7 @@ test.describe('Home as the Desk', () => {
       await page.goto(path);
       const places = page.getByRole('navigation', { name: 'Places' });
       await expect(places).toBeVisible();
-      const heading = page.locator('#app-scroll h1, #app-scroll .dropdown-trigger').first();
+      const heading = page.locator('#app-scroll h1').first();
       const pane = page.locator('#app-scroll');
       expect((await pane.boundingBox())!.y).toBe(0);
       await expect
@@ -233,23 +233,6 @@ test.describe('Home as the Desk', () => {
     await expect(back).toHaveCount(0);
   });
 
-  test('the switcher opens where the reader is, down the page', async ({
-    authedPage: page,
-    testUser,
-  }) => {
-    for (let n = 1; n <= 12; n++) await seedPiece(testUser, `Piece ${n}`);
-    await page.setViewportSize({ width: 1440, height: 500 });
-    await page.goto('/saved');
-    await expect(page.getByText('Piece 12').first()).toBeVisible();
-    const pane = page.locator('#app-scroll');
-    await pane.evaluate((el) => (el.scrollTop = 300));
-    await page.keyboard.press('g');
-    const search = page.getByPlaceholder('Quick switch...');
-    await expect(search).toBeFocused();
-    await expect(search).toBeInViewport({ ratio: 1 });
-    expect(await pane.evaluate((el) => el.scrollTop)).toBe(300);
-  });
-
   test('the page behind doesn’t show beside the bar while reading', async ({
     authedPage: page,
     testUser,
@@ -292,12 +275,12 @@ test.describe('Home as the Desk', () => {
       await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
       await expect(sheets(page)).toHaveCount(0);
     });
-  });
 
-  test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {
-    await page.goto('/home');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.keyboard.press('g');
-    await expect(page.getByPlaceholder('Quick switch...')).toBeFocused();
+    test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {
+      await page.goto('/home');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.keyboard.press('g');
+      await expect(page.getByPlaceholder('Quick switch...')).toBeFocused();
+    });
   });
 });

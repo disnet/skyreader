@@ -33,6 +33,9 @@
   import { delayedShow } from '$lib/utils/delayedShow.svelte';
   import WelcomePage from '$lib/components/feed/WelcomePage.svelte';
   import FeedPageHeader from '$lib/components/feed/FeedPageHeader.svelte';
+  import Icon from '$lib/components/Icon.svelte';
+  import PageMenu from './PageMenu.svelte';
+  import PageTitle from '$lib/components/common/PageTitle.svelte';
   import FeedListView from '$lib/components/feed/FeedListView.svelte';
   import SitesView from '$lib/components/sites/SitesView.svelte';
   import SavedListView from '$lib/components/feed/SavedListView.svelte';
@@ -271,6 +274,14 @@
     editModalOpen = false;
     editingSubscription = null;
   }
+
+  let channelMenu = $derived.by(() => {
+    const id = feedViewStore.isSavedChannel ? feedViewStore.activeFilteredView?.id : null;
+    if (id == null) return [];
+    return [
+      { label: 'Edit channel', icon: 'edit', onclick: () => sidebarStore.openChannelModal(id) },
+    ];
+  });
 
   // Get page title based on filter
   let pageTitle = $derived.by(() => {
@@ -727,6 +738,8 @@
   });
 </script>
 
+{#snippet backing()}<QueueBacking />{/snippet}
+
 <EditFeedModal open={editModalOpen} subscription={editingSubscription} onclose={closeEditModal} />
 
 {#if !auth.isAuthenticated}
@@ -740,7 +753,7 @@
       ? 'var(--bottom-bar-height)'
       : '0px'}
   >
-    {#if !readerOpen}
+    {#if !readerOpen && !(newDesign.active && isSavedView)}
       <FeedPageHeader
         title={pageTitle}
         feedId={feedViewStore.feedFilter ? parseInt(feedViewStore.feedFilter) : undefined}
@@ -771,15 +784,35 @@
         <LinkblogIntro />
       {/if}
       {#if isSavedView && !readerOpen}
-        <div class="library-intro-row" class:lies-on-ground={newDesign.active}>
-          {#if newDesign.active}
-            <!-- The bar at the top says Queue or Shelf already. -->
-            {#if !feedViewStore.isSavedChannel}<QueueBacking />{/if}
-          {:else}
+        {#if newDesign.active}
+          <div class="lies-on-ground">
+            <PageTitle title={pageTitle} note={feedViewStore.isSavedChannel ? undefined : backing}>
+              {#snippet menu()}
+                <PageMenu
+                  items={channelMenu}
+                  lastRefreshAt={appManager.lastRefreshAt}
+                  isRefreshing={appManager.isRefreshing}
+                  onRefresh={handleRefreshWithToast}
+                />
+              {/snippet}
+              <button
+                class="search-saved"
+                aria-label="Search saved items"
+                aria-pressed={savedSearchStore.open}
+                title="Search saved (/)"
+                onclick={() => savedSearchStore.toggle()}
+              >
+                <Icon name="search" size={16} />
+              </button>
+              <QueueControls />
+            </PageTitle>
+          </div>
+        {:else}
+          <div class="library-intro-row">
             <LibraryIntro mode="queue" />
-          {/if}
-          <QueueControls />
-        </div>
+            <QueueControls />
+          </div>
+        {/if}
         <!-- A saved channel is a slice of the Queue; where the Queue lives is
              said once, on the Queue itself. -->
         {#if !feedViewStore.isSavedChannel && !newDesign.active}
@@ -1092,6 +1125,26 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem 0.75rem;
+  }
+
+  .search-saved {
+    display: flex;
+    padding: 0.5rem;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .search-saved:hover,
+  .search-saved[aria-pressed='true'] {
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+  }
+
+  .lies-on-ground :global(.queue-controls) {
+    margin-bottom: 0;
   }
 
   /* Inset like the switch above it, so the link lines up under it. */
