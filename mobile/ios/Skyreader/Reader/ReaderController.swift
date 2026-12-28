@@ -84,6 +84,8 @@ final class ReaderController: NSObject {
   /// Only here to have its picture taken.
   private let isSitting: Bool
   let post: OpenedPost?
+  /// Nil for one with no page on the web.
+  let discussion: Discussion?
   /// Something was highlighted that can't be until it's saved.
   var isAskingToSave = false
 
@@ -126,6 +128,7 @@ final class ReaderController: NSObject {
     self.look = look
     self.isSitting = isSitting
     post = nil
+    discussion = library.library.saves[rkey].flatMap { library.discussion(of: $0) }
     isCovered = cover != nil
     settings = .saved
     // Until the page says, and for good when there's no text.
@@ -137,6 +140,7 @@ final class ReaderController: NSObject {
     rkey = "post"
     library = post.feeds.library
     self.post = post
+    discussion = library.discussion(of: post.post, from: post.site)
     cover = nil
     isSitting = false
     isCovered = false
@@ -578,7 +582,9 @@ final class ReaderController: NSObject {
 
   private func land(_ tops: [Double]) {
     let index = folded.outline.highlights.firstIndex { $0.id == look?.id }
-    landedAt = index.flatMap { tops.indices.contains($0) ? tops[$0] + Double(webView.frame.minY) : nil }
+    landedAt = index.flatMap {
+      tops.indices.contains($0) ? tops[$0] + Double(webView.frame.minY) : nil
+    }
   }
 
   /// To another page, or most of the way to the next screen.

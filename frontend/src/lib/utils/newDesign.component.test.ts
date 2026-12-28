@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { newDesignOffered, placeFor } from './newDesign';
+import { placeFor } from './newDesign';
 
 const at = (path: string) => placeFor(new URL(path, 'https://skyreader.app'));
-
-describe('newDesignOffered', () => {
-  it('is held back from production only', () => {
-    expect(newDesignOffered('skyreader.app')).toBe(false);
-    expect(newDesignOffered('www.skyreader.app')).toBe(false);
-    expect(newDesignOffered('staging.skyreader.app')).toBe(true);
-    expect(newDesignOffered('127.0.0.1')).toBe(true);
-  });
-});
 
 describe('placeFor', () => {
   it('names the place of each page in the bar', () => {

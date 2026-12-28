@@ -3,6 +3,8 @@ import {
   DESK_LIMIT,
   EMPTY_DESK,
   addToDesk,
+  deskRoom,
+  leaveOnDesk,
   noteOpened,
   parseDesk,
   placeOnDesk,
@@ -82,6 +84,30 @@ describe('the Desk', () => {
     desk = noteOpened(desk, entry('a', 'The real title'));
     expect(desk.entries[0].title).toBe('The real title');
     expect(desk.recent[0].title).toBe('The real title');
+  });
+
+  it('leaving a page puts it first; when full, the one left longest ago makes room', () => {
+    let desk = addToDesk(EMPTY_DESK, entry('kept'))!;
+    for (const key of ['a', 'b', 'c', 'd', 'e']) desk = leaveOnDesk(desk, entry(key))!;
+    desk = noteOpened(desk, entry('a'));
+    // Read again and left, it's the latest one.
+    desk = leaveOnDesk(desk, entry('a'))!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['a', 'e', 'd', 'c', 'b', 'kept']);
+    // The one just opened never makes room, though it was left longest ago.
+    desk = noteOpened(desk, entry('b'));
+    desk = leaveOnDesk(desk, entry('f'))!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'a', 'e', 'd', 'b', 'kept']);
+    // Putting one on by hand makes room the same way.
+    expect(deskRoom(desk)).toBe(4);
+    expect(placeOnDesk(desk, entry('g'), 5)!.entries.map((e) => e.key)).toEqual([
+      ...['f', 'a', 'e', 'b', 'g', 'kept'],
+    ]);
+    desk = addToDesk(desk, entry('g'))!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'a', 'e', 'b', 'kept', 'g']);
+    // Put on by hand, it stays, and a Desk of only those takes no more.
+    for (const e of desk.entries) desk = addToDesk(desk, entry(e.key))!;
+    expect(leaveOnDesk(desk, entry('h'))).toBeNull();
+    expect(deskRoom(desk)).toBe(0);
   });
 
   it('reads back a stored Desk, dropping what is malformed or repeated', () => {

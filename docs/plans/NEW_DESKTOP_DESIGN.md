@@ -19,7 +19,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 5. **Reading on the ground.** A page grows from where it lies, the other Desk pieces are spines
    beside it, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
    empty place to pick something for. Still one live reader (`SavedReader`), no longer covering
-   the window. Paged view, original PDFs, books and editions open alone.
+   the window. Paged view, original PDFs, books and editions open alone. _Built._
 6. **A place beside the page.** Feeds, Queue and the rest as a narrow list while reading.
 7. **Two pages side by side.** A link opens beside its source; a wide screen keeps the last two.
    `SavedReader` assumes it's the only reader (it locks the page, captures every key and owns
@@ -28,10 +28,12 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 
 ## Decisions
 
-- The switch is offered on staging and locally until piece 5, then to everyone.
+- The switch was offered on staging and locally until piece 5, and to everyone since.
 - The old design isn't kept as an option for good: it goes a while after piece 8.
 - Readers who use List in Feeds keep it; new readers start on Sites.
 - The number keys stay as they are.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
+- Leaving a page puts it on the Desk. When that's full, the piece left longest ago makes room, but
+  one the reader put there never does.
 - A page is only open if the reader opened it: one on most screens, the last two on a wide one.

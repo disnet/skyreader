@@ -1443,22 +1443,21 @@
           </div>
         </div>
 
-        {#if newDesign.offered}
-          <div class="panel">
-            <div class="panel-head">
-              <h3>New design</h3>
-            </div>
-            <div class="row">
-              <SettingToggle
-                label="Use the new desktop design"
-                checked={preferences.newDesign}
-                onchange={(on) => preferences.setNewDesign(on)}
-              >
-                Your places move to a bar at the top. Still being built, and only on this device.
-              </SettingToggle>
-            </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>New design</h3>
           </div>
-        {/if}
+          <div class="row">
+            <SettingToggle
+              label="Use the new desktop design"
+              checked={preferences.newDesign}
+              onchange={(on) => preferences.setNewDesign(on)}
+            >
+              Your places move to a bar at the top, and what you read opens as a page beside your
+              notes and the rest of your Desk. For wide windows, and only on this device.
+            </SettingToggle>
+          </div>
+        </div>
 
         <div class="panel">
           <div class="panel-head">

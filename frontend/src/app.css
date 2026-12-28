@@ -320,8 +320,9 @@ html.new-design {
 
 /* A page of the new design that lies on the ground instead of in the shell's
    card: its surfaces are the ground's cards, its lines and quiet text the
-   ground's own. Not around a reader, whose page keeps its colors. */
-html.new-design .lies-on-ground {
+   ground's own. Around a reader, `.page-on-ground`, and only where its page lies there too:
+   one that covers the window keeps its colors. */
+html.new-design :is(.lies-on-ground, .page-on-ground) {
   --color-bg: var(--ground-card);
   --color-bg-secondary: color-mix(in srgb, var(--ground-card) 60%, var(--ground));
   --color-border: color-mix(in srgb, var(--ground-dim) 30%, transparent);

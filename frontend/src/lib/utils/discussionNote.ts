@@ -1,5 +1,6 @@
 // linkblog-site/src/lib/discussionNote.ts is a copy (the public link page cleans
-// notes the same way); change both together.
+// notes the same way), and the iPhone app's is in Swift
+// (mobile/ios/SkyreaderKit/Sources/SkyreaderKit/DiscussionNote.swift); change them together.
 
 /**
  * Trim a discussion entry down to what the person actually said.

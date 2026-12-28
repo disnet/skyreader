@@ -86,8 +86,10 @@ final class HomeUITests: XCTestCase {
     piece("Walking").tap()
     waitForPage()
     XCTAssertEqual(position.value as? String, page)
-    at(0.01, 0.4).tap()
     let back = app.buttons["Back"].firstMatch
+    // It's there until the text is drawn, and a tap before that is lost.
+    XCTAssertTrue(back.waitForNonExistence(timeout: 20))
+    at(0.01, 0.4).tap()
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     back.tap()
     XCTAssertTrue(position.waitForNonExistence(timeout: 5))
@@ -249,7 +251,8 @@ final class HomeUITests: XCTestCase {
     expectation(for: NSPredicate(format: "label BEGINSWITH 'The dispersion'"), evaluatedWith: first)
     waitForExpectations(timeout: 5)
     snapshot("home-lane-sorted")
-    app.buttons["See all"].firstMatch.tap()
+    // The first is the highlights'.
+    app.buttons.matching(identifier: "See all").element(boundBy: 1).tap()
     XCTAssertTrue(
       app.navigationBars["Articles I keep thinking about"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()

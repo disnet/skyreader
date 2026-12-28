@@ -111,7 +111,7 @@ struct ReaderScreen: View {
     ReaderStage(
       reader: reader, step: step, save: reader.save, library: library, layout: layout,
       isLifted: isLifted, archive: archive, putAway: reader.putControlsAway,
-      desk: desk, page: page
+      desk: desk, isMoving: home?.isMoving == true, page: page
     )
     .overlay {
       VStack {
