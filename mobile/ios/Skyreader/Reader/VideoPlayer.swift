@@ -131,7 +131,9 @@ struct MediaOverPage: ViewModifier {
           PlayerView(player: video)
             .id(ObjectIdentifier(video))
             .frame(height: layout.videoHeight)
-            .background(.black)
+            // Not up behind the clock.
+            .background(.black, ignoresSafeAreaEdges: [])
+            .accessibilityIdentifier("player")
             // Clear of the ring around a lifted page, too.
             .padding(.horizontal, max(layout.origin.x, layout.lifted(by: 1).leading))
             .padding(
@@ -139,7 +141,6 @@ struct MediaOverPage: ViewModifier {
             )
             // Nor does the text show above it.
             .background(Color(.page))
-            .accessibilityIdentifier("player")
             .animation(reducesMotion ? nil : .easeOut(duration: 0.2), value: showsNavigation)
             .transition(.opacity)
         }
