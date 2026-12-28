@@ -166,7 +166,7 @@ test.describe('on the desktop', () => {
     await expect(page.locator('.reader-fold')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Section 10' })).toBeInViewport();
     // In pages there's nothing to fold: the list, as before.
-    await page.getByRole('button', { name: 'Pages' }).click();
+    await page.getByTitle('Switch to paged view').filter({ visible: true }).click();
     await page.keyboard.press('c');
     await expect(page.locator('.reader-toc-panel')).toBeVisible();
   });

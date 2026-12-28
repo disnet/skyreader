@@ -1,9 +1,12 @@
 import { test, expect } from './fixtures';
 import { seedSubscription } from './seed';
 
+// Where channels and sources are listed.
+test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
+
 test.describe('Feed Management', () => {
-  test('add feed by URL via sidebar add trigger', async ({ authedPage }) => {
-    // The sidebar "+" opens the Add modal on its Website tab
+  test('add feed by URL via the add button', async ({ authedPage }) => {
+    // The "+" opens the Add modal on its Website tab
     await authedPage.locator('button.add-trigger[aria-label="Add"]:visible').first().click();
 
     await authedPage.getByRole('tab', { name: 'Website' }).click();
@@ -15,7 +18,8 @@ test.describe('Feed Management', () => {
     await authedPage.locator('.modal-content button.add-btn', { hasText: 'Add' }).click();
 
     // Navigate to the sources page via SPA navigation (preserves store state)
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.getByRole('button', { name: 'Account and more' }).click();
+    await authedPage.getByRole('link', { name: 'Manage Sources' }).click();
     await expect(authedPage.locator('.source-title', { hasText: 'xkcd' })).toBeVisible({
       timeout: 30_000,
     });
@@ -28,7 +32,7 @@ test.describe('Feed Management', () => {
     });
 
     await authedPage.reload();
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.goto('/sources');
 
     const sourceRow = authedPage.locator('.source-row', {
       has: authedPage.locator('.source-title', { hasText: 'Delete Test Feed' }),
@@ -77,7 +81,7 @@ test.describe('Feed Management', () => {
     });
 
     await authedPage.reload();
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.goto('/sources');
 
     await expect(authedPage.locator('.source-title', { hasText: 'Multi Feed One' })).toBeVisible({
       timeout: 15_000,

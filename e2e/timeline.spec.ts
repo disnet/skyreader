@@ -156,15 +156,16 @@ test.describe('Timeline refresh', () => {
     await authedPage.keyboard.press('j');
     await expect(card.locator('.article-item.highlighted')).toBeVisible();
     await authedPage.keyboard.press('f');
-    await expect(authedPage.locator('.reader-body')).toContainText(extractedText);
+    await expect(authedPage.locator('.reader-overlay .reader-body')).toContainText(extractedText);
     expect(extractCalls).toBe(1);
 
     // Reopening through the card — which expands, firing ArticleCard's own
     // truncated-article fetch — still serves the session-cached extract.
-    await authedPage.getByRole('button', { name: 'Back', exact: true }).click();
+    await authedPage.keyboard.press('Escape');
+    await expect(authedPage.locator('.reader-overlay')).toHaveCount(0);
     await card.locator('button.article-header').click();
     await card.getByRole('button', { name: 'Reader', exact: true }).click();
-    await expect(authedPage.locator('.reader-body')).toContainText(extractedText);
+    await expect(authedPage.locator('.reader-overlay .reader-body')).toContainText(extractedText);
     expect(extractCalls).toBe(1);
   });
 

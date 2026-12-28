@@ -240,7 +240,7 @@
               collectionId = c.id;
               listEl?.scrollTo(0, 0);
               // The row pressed is gone: the way back takes the focus.
-              requestAnimationFrame(() => backEl?.focus());
+              void tick().then(() => backEl?.focus());
             },
           };
         }),

@@ -2,6 +2,9 @@ import { test, expect } from './fixtures';
 import { seedFollowLinks, seedSavedArticle } from './seed';
 import { addToHome } from './home';
 
+// Where channels and sources are listed.
+test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
+
 // From your follows (docs/plans/FOLLOWS_LINKS_PLAN.md) is a source, not a page:
 // the links your Bluesky follows share arrive as rows of a channel, read and
 // marked read like any other river item. /following resolves to that channel

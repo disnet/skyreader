@@ -54,8 +54,8 @@ test.describe('framed shell', () => {
     }));
 
     expect(canvas).toBeTruthy();
-    // #f1f1f1 → rgb(241, 241, 241)
-    expect(body).toBe('rgb(241, 241, 241)');
+    // The reader's ground: #d5e4ef → rgb(213, 228, 239)
+    expect(body).toBe('rgb(213, 228, 239)');
     expect(themeColors.length).toBeGreaterThan(0);
     for (const color of themeColors) expect(color).toBe(canvas);
   });
