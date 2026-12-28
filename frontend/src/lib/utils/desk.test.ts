@@ -104,6 +104,10 @@ describe('the Desk', () => {
     ]);
     desk = addToDesk(desk, entry('g'))!;
     expect(desk.entries.map((e) => e.key)).toEqual(['f', 'a', 'e', 'b', 'kept', 'g']);
+    // Nor does one that's open beside it.
+    expect(leaveOnDesk(desk, entry('h'), [entry('e')])!.entries.map((e) => e.key)).toEqual([
+      ...['h', 'f', 'e', 'b', 'kept', 'g'],
+    ]);
     // Put on by hand, it stays, and a Desk of only those takes no more.
     for (const e of desk.entries) desk = addToDesk(desk, entry(e.key))!;
     expect(leaveOnDesk(desk, entry('h'))).toBeNull();
