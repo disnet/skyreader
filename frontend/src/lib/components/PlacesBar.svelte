@@ -7,6 +7,7 @@
   import Icon, { type IconName } from './Icon.svelte';
   import AddButton from './AddButton.svelte';
   import NotificationBell from './NotificationBell.svelte';
+  import { besideStore } from '$lib/stores/beside.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
@@ -52,6 +53,14 @@
   // The bar outlives the page, so a shortcut or Back has to put the menu away.
   afterNavigate(() => (menuOpen = false));
 
+  // While reading, a place opens beside the page instead of in its stead.
+  function goBeside(e: MouseEvent, place: Place) {
+    if (!besideStore.offered || place === 'home') return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    besideStore.toggle(place);
+  }
+
   function onPointerDown(e: PointerEvent) {
     if (menuOpen && !accountEl?.contains(e.target as Node)) menuOpen = false;
   }
@@ -73,7 +82,17 @@
 <header class="places-bar">
   <nav class="places" aria-label="Places">
     {#each PLACES as { place, label, href, icon } (place)}
-      <a class="place" {href} aria-current={current === place ? 'page' : undefined}>
+      {@const besides = besideStore.offered && place !== 'home'}
+      <a
+        class="place"
+        {href}
+        aria-current={current === place && !(besideStore.offered && besideStore.place)
+          ? 'page'
+          : undefined}
+        aria-expanded={besides ? besideStore.place === place : undefined}
+        title={besides ? `${label} beside your page` : undefined}
+        onclick={(e) => goBeside(e, place)}
+      >
         <span class="place-icon"><Icon name={icon} size={17} /></span>
         {label}
         {#if place === 'feeds' && feeds.isNew}

@@ -12,6 +12,7 @@
     type FeedDisplayItem,
     type RiverItem,
   } from '$lib/stores/feedView.svelte';
+  import { besideStore } from '$lib/stores/beside.svelte';
   import { feedArchiveStore } from '$lib/stores/feedArchive.svelte';
   import { MAX_ARTICLES_PER_FEED } from '$lib/services/articleMerge';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
@@ -105,7 +106,17 @@
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
   // a curated Collection piece opens on top of the edition and Back returns to it.
-  const reader = useReaderStack({ onReaderChange: (open) => onReaderChange?.(open) });
+  const reader = useReaderStack({
+    onReaderChange: (open) => {
+      // In the new desktop design, the list stands beside the page it opened.
+      if (open && newDesign.active) besideStore.open('feeds');
+      onReaderChange?.(open);
+    },
+  });
+  $effect(() => {
+    besideStore.setListUnder(true);
+    return () => besideStore.setListUnder(false);
+  });
   let readerItem = $derived(reader.readerItem);
   const openReader = reader.openReader;
   const closeReader = reader.closeReader;
