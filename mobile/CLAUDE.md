@@ -43,7 +43,8 @@ The article is a web page inside the app; everything around it is native.
   disk), `Library+Actions` (what each action does), `LibraryModel` (what the screens show, and sync),
   `LibraryModel+Reading` (texts, places, readings), `LibraryModel+Pictures`, `LibraryModel+Art`
   (sites' icons and covers, for the lists), `Lists` (what each list holds, and tags), `Searching` and `LibraryModel+Search`, `SaveAge`,
-  `Home` (what each part of Home holds, by the web app's rules, and how it's arranged), `SaveDetails` (editing them, and when a save can come back),
+  `Home` (what each part of Home holds, by the web app's rules, and how it's arranged),
+  `Highlights` (all of them, found and sorted, and what's done to one), `SaveDetails` (editing them, and when a save can come back),
   `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
@@ -130,6 +131,11 @@ The article is a web page inside the app; everything around it is native.
   (`PagePictures`): the one just closed leaves its own, and the rest are taken in `PageStudio`,
   behind everything. A highlight opened from there is only looked at (`ReaderController.look`):
   until the reader goes on from it, their place and the Desk stay as they were.
+- **The page of all highlights** (`ios/Skyreader/Highlights/`, from Home's "See all") follows the web
+  app's rules (`Highlights.swift` in the kit). A passage opens there as Home's does, from its own
+  `Listing`, and is only looked at. Unlike on the web, a pinned one is also still in the list. Look back is the web's review deck: five, dealt once, each seen
+  when it's gone on from. The library has only saves' highlights, so one on a feed post that was
+  never saved isn't there.
 - **Feeds is made of sites, not posts** (`ios/Skyreader/Feeds/`). Each site has a card with its latest
   few, however often it posts, and as much room as the reader gives it: by pinching the card, or from
   its menu. No counts, and nothing to clear. The page is what `GET /api/sites` last sent, kept on the

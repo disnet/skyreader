@@ -203,8 +203,16 @@
         "selector": {"type": "TextQuoteSelector",
                      "exact": "In my walks I would fain return to my senses."}},
        {"id": "word", "createdAt": 1791000000000, "lastReviewedAt": 1794000000000,
-        "note": "How it begins",
+        "note": "How it begins", "tags": ["nature"],
         "selector": {"type": "TextQuoteSelector", "exact": "I wish to speak a word for Nature"}}]
+      """
+
+    /// Seen after both of those.
+    private static let barkHighlights = """
+      [{"id": "bark", "createdAt": 1792000000000, "lastReviewedAt": 1795000000000,
+        "tags": ["nature", "slow"], "pinnedAt": 1795000000000,
+        "selector": {"type": "TextQuoteSelector",
+                     "exact": "Bark grows over a wound from its edges."}}]
       """
 
     private static let library = """
@@ -237,7 +245,8 @@
            "title": "How bark heals: wound response in temperate broadleaved trees, and what it tells us about age",
            "author": "A. Forester", "domain": "example.com", "wordCount": 6400,
            "savedAt": "\(daysAgo(3))", "shelved": true, "archivedAt": null, "tags": [],
-           "readings": [], "highlights": [], "collections": ["3kshelfaaaaaa"]},
+           "readings": [], "highlights": \(isForHome ? barkHighlights : "[]"),
+           "collections": ["3kshelfaaaaaa"]},
           {"rkey": "3ksaveddddddd", "url": "https://example.org/notebook", "contentType": "article",
            "title": "A notebook fit for a walk", "domain": "example.org", "wordCount": 3600,
            "image": "https://example.org/walk.png",
