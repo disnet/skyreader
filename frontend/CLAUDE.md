@@ -138,6 +138,12 @@ reader put there. A page grows from the card it was opened from and goes back to
 (`utils/pageGrow.ts`): a card names its piece with `data-lies={item.key}`. Only copies move, never
 the page, so measuring its text is safe while it does.
 
+While reading, the bar's Feeds, Queue, Shelf and Highlights open beside the page rather than leaving
+it (`besideStore`, `components/beside/BesideList.svelte`), where `listFits` says there's room. The
+list reads the stores itself, not the page underneath, except over Feeds' List: `FeedListView` sets
+`listUnder`, and `feedViewStore`'s rows come along. Choosing a row is a Desk switch
+(`switchKeyInReader`), so there's still one reader and Back still closes it.
+
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
 

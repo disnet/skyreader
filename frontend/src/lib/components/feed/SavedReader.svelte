@@ -89,11 +89,13 @@
   import { beforeNavigate } from '$app/navigation';
   import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
+  import { besideStore } from '$lib/stores/beside.svelte';
+  import BesideList from '$lib/components/beside/BesideList.svelte';
   import ReaderSpines from '$lib/components/feed/ReaderSpines.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
-  import { pageLayout } from '$lib/utils/readerPage';
+  import { LIST, listFits, pageLayout } from '$lib/utils/readerPage';
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
   import { useLinkInterception } from '$lib/hooks/useLinkInterception.svelte';
   import { markSavedLinks } from '$lib/utils/savedLinkMarks';
@@ -797,6 +799,38 @@
   // Once the close has been drawn: the Desk's own list can't take a change from
   // inside the update that takes the reader away.
   onDestroy(() => setTimeout(putDown));
+
+  // What's chosen in the list beside the page takes the page's place, at a
+  // highlight if that's what was chosen.
+  let headedFor: string | null = null;
+  function openBeside(item: FeedDisplayItem, highlight?: string) {
+    if (item.key === itemKey || deskCurrent.progressKeys.includes(item.key)) {
+      if (highlight && fold.view) fold.unfold({ highlight });
+      else if (highlight) void goToHighlight(highlight);
+      return;
+    }
+    headedFor = highlight ?? null;
+    overlayEl?.focus({ preventScroll: true });
+    deskStore.lend(item);
+    switchDesk(item.key);
+  }
+  $effect(() => {
+    void itemKey;
+    const highlight = headedFor;
+    headedFor = null;
+    if (!highlight) return;
+    // Its text comes first, then the reader's own place in it: this one was asked for.
+    // A mark still missing a while after the text is there isn't coming.
+    let tries = 0;
+    let marked = 0;
+    const timer = setInterval(() => {
+      if (marksOf(highlight).length > 0) marked += 1;
+      if (marked === 3) void untrack(() => goToHighlight(highlight));
+      if (paragraphTracking.totalParagraphs > 0) tries += 1;
+      if (marked === 3 || tries > 50) clearInterval(timer);
+    }, 100);
+    return () => clearInterval(timer);
+  });
 
   function switchDesk(key: string) {
     void stage.close();
@@ -1701,6 +1735,9 @@
     }
     // On the ground the places bar is in reach: what it opens takes the keys.
     if (barHasKeys()) return;
+    // And so does the list beside the page, for what moves in it.
+    const inList = !!target?.closest('.place-list');
+    if (inList && /^(Escape|Enter| |j|k|ArrowUp|ArrowDown)$/.test(e.key)) return;
     // The details editor floats over the reader: its keys are its own.
     if (savesStore.editing) return;
     // So are the link menu's, and the Save panel it opens: Escape there puts
@@ -2466,7 +2503,28 @@
   let groundTop = $state(barBottom());
   let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
   let others = $derived(deskStore.entries.filter((e) => !samePiece(e, deskCurrent)));
-  let lies = $derived(pageLayout(windowWidth, others.length));
+  let besideFits = $derived(grounded && listFits(windowWidth));
+  let beside = $derived(besideFits ? besideStore.place : null);
+  let lies = $derived(pageLayout(windowWidth, others.length, beside !== null));
+  $effect(() => {
+    besideStore.offer(besideFits);
+    return () => besideStore.offer(false);
+  });
+  onDestroy(() => besideStore.close());
+  // The page moves over for the list, and back.
+  let pageLeft: number | null = null;
+  $effect(() => {
+    const to = grounded ? lies.left : null;
+    const by = pageLeft === null || to === null ? 0 : pageLeft - to;
+    pageLeft = to;
+    if (!by || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const el of [sheetEl, overlayEl]) {
+      el?.animate([{ translate: `${by}px` }, { translate: '0' }], {
+        duration: 360,
+        easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+      });
+    }
+  });
   let groundVars = $derived(
     grounded
       ? `--ground-top:${groundTop}px;--page-left:${lies.left}px;--page-width:${lies.width}px;--page-pad:${lies.pad}px`
@@ -3605,6 +3663,19 @@
     {/if}
   </div>
 </div>
+
+{#if beside}
+  <div class="spine-room" style={groundVars}>
+    <BesideList
+      place={beside}
+      left={lies.listLeft}
+      width={LIST}
+      openKey={itemKey}
+      openKeys={new Set([itemKey, ...deskCurrent.progressKeys])}
+      onopen={openBeside}
+    />
+  </div>
+{/if}
 
 {#if grounded && lies.spines > 0}
   <div class="spine-room" style={groundVars}>

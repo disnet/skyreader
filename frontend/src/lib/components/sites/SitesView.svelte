@@ -35,21 +35,17 @@
   import { useFeedsVisit } from '$lib/hooks/useFeedsVisit.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
-  import { articlesStore } from '$lib/stores/articles.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
   import { packCards } from '$lib/actions/pack-cards';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { savesStore } from '$lib/stores/saves.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
-  import { socialStore } from '$lib/stores/social.svelte';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { toastStore, type ToastAction } from '$lib/stores/toast.svelte';
-  import { fetchCollectionDoc } from '$lib/utils/collectionPiece';
   import { delayedShow } from '$lib/utils/delayedShow.svelte';
-  import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
   import { toggleSavedItemSave } from '$lib/utils/readerSave';
+  import { markPostRead, postItem } from '$lib/utils/sitePosts';
   import { safeHref } from '$lib/utils/sanitize';
   import { FEEDS_PATH, feedPath } from '$lib/utils/viewNav';
   import {
@@ -146,36 +142,13 @@
     toastStore.update(toastStore.add(''), 'success', message, action);
   }
 
-  function markRead(from: Site, post: SitePost) {
-    if (from.kind === 'document') {
-      const author = post.id.split('/')[2] ?? '';
-      void itemLabelsStore.markSocialAsRead(
-        'document',
-        post.id,
-        author,
-        post.url ?? '',
-        post.title,
-        !post.read
-      );
-    } else {
-      void itemLabelsStore.markAsRead(from.rkey, post.id, post.url ?? '', post.title, !post.read);
-    }
-  }
-
   // The post an answer is awaited for: another one opened meanwhile takes its place.
   let opening: string | null = null;
 
   async function open(from: Site, post: SitePost) {
-    markRead(from, post);
+    markPostRead(from, post);
     opening = post.id;
-    const item =
-      resolveReaderItem(post.id, {
-        saves: savesStore.articles,
-        getArticle: (guid) => articlesStore.getByGuid(guid),
-        documents: socialStore.documents,
-      }) ??
-      sitesStore.itemFor(post.id) ??
-      (await fetchReaderDocument(post.id, fetchCollectionDoc));
+    const item = await postItem(post);
     if (opening !== post.id) return;
     opening = null;
     if (item) {
@@ -385,7 +358,7 @@
   export function openFocusedInNewTab() {
     const open = reader.readerItem;
     const at = open ? null : focused();
-    if (at) markRead(at.site, at.post);
+    if (at) markPostRead(at.site, at.post);
     const url =
       open?.type === 'document' ? open.item.canonicalUrl : (open?.item.url ?? at?.post.url);
     const href = url && safeHref(url);
