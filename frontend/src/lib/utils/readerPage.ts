@@ -1,12 +1,12 @@
 // Where the reader's page lies on the ground (the new desktop design): the page,
-// room beside it for notes, then a spine for each other piece on the Desk, all
-// centred together. Pixels.
+// room beside it for notes, and a spine for each other piece on the Desk on the side
+// it stands, all centred together. Pixels.
 
 /** From the window's edges, and from its bottom. */
 export const PAGE_EDGE = 24;
 const PAGE = 736;
 /** A spine, with the gap before it. */
-const SPINE = 58;
+export const SPINE = 58;
 /** Room for notes: what they'd like, and what they can do with. */
 const NOTES = 270;
 const NOTES_MIN = 180;
@@ -30,7 +30,7 @@ export interface PageLayout {
   width: number;
   /** Between the page's edge and its text. */
   pad: number;
-  /** Where the room for notes ends, and the spines begin. */
+  /** Where the room for notes ends, and the spines after the page begin. */
   notesEnd: number;
   /** How many spines there's room for. */
   spines: number;
@@ -90,5 +90,16 @@ export function pageLayout(
     pad: width < 660 ? 40 : 56,
     notesEnd: left + width + notes,
     spines,
+  };
+}
+
+/** The same with `before` of the spines standing before the page. */
+export function withSpinesBefore(layout: PageLayout, before: number): PageLayout {
+  const by = before * SPINE;
+  return {
+    ...layout,
+    left: layout.left + by,
+    second: layout.second === null ? null : layout.second + by,
+    notesEnd: layout.notesEnd + by,
   };
 }

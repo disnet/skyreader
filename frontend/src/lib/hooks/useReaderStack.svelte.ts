@@ -398,10 +398,10 @@ export function useReaderStack(
     choose(id: number) {
       chosen = id;
     },
-    /** Whether going back to where history is now takes level `id`'s page away. */
-    leaves(id: number): boolean {
+    /** Whether going back to where history is now closes the reader. */
+    get closing(): boolean {
       const depth = page.state.readerDepth ?? 0;
-      return depth < openDepth() && !levelsAt(depth).some((l) => l.id === id);
+      return depth < openDepth() && levelsAt(depth).length === 0;
     },
     openReader,
     closeReader,

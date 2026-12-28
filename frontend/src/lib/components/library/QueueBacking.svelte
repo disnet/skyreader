@@ -238,7 +238,7 @@
 <ShelfLinkDialog
   open={linkOpen}
   everything
-  returnUrl="{returnPath}?{GRANT_PARAM}"
+  returnUrl="{returnPath}{returnPath.includes('?') ? '&' : '?'}{GRANT_PARAM}"
   onclose={() => {
     linkOpen = false;
     if (saveBackingStore.backing?.provider !== 'skyreader') void refreshCopy();

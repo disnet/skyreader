@@ -790,14 +790,16 @@
     const left = leaving;
     leaving = null;
     if (!left || (left.held && !deskStore.holds(left.entry))) return;
+    // The welcome tour on the Desk would end the first run it's part of.
+    if (isWelcomeKey(left.entry.key)) return;
     // Unsaved while it was open, or never saved (a room's or a shared link's
     // page): there'd be nothing to open it from after a reload.
     if (left.item.type === 'saved' && !isKept(left.item)) return;
     deskStore.leave(left.entry);
   }
-  // Once the close has been drawn: the Desk's own list can't take a change from
-  // inside the update that takes the reader away.
-  onDestroy(() => setTimeout(putDown));
+  // Once the close is done, though not yet painted: the Desk's own list can't take a
+  // change from inside the update that takes the reader away.
+  onDestroy(() => queueMicrotask(putDown));
 
   // Chosen in the list beside the page, at a highlight in this piece.
   function showHighlight(id: string) {
@@ -2502,25 +2504,14 @@
       get keys() {
         return [itemKey, ...deskCurrent.progressKeys];
       },
+      get parts() {
+        return sheetEl && overlayEl ? { sheet: sheetEl, scroller: overlayEl } : null;
+      },
       focus: () => overlayEl?.focus({ preventScroll: true }),
       show: showHighlight,
       flush: flushPlace,
     })
   );
-  // The page moves over for the list or a second page, and back.
-  let pageLeft: number | null = null;
-  $effect(() => {
-    const to = grounded ? at.place.left : null;
-    const by = pageLeft === null || to === null ? 0 : pageLeft - to;
-    pageLeft = to;
-    if (!by || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const el of [sheetEl, overlayEl]) {
-      el?.animate([{ translate: `${by}px` }, { translate: '0' }], {
-        duration: 360,
-        easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
-      });
-    }
-  });
   let groundVars = $derived.by(() => {
     if (!grounded) return '';
     const { top, left, width, pad, from, to } = at.place;
@@ -2534,7 +2525,7 @@
 
   // It grows from the card it was opened from, and goes back to where it lies.
   onMount(() => {
-    if (grounded && sheetEl && overlayEl) growPage(sheetEl, [overlayEl]);
+    if (grounded && at.first() && sheetEl && overlayEl) growPage(sheetEl, [overlayEl]);
   });
   let leavingPage: { copy: HTMLElement; keys: string[] } | null = null;
   // By the time the depth has dropped, `grounded` has too.

@@ -18,6 +18,7 @@
 // silently when offline or a request fails — notifications are adornment, not
 // load-bearing for reading.
 
+import { newDesign } from '$lib/stores/newDesign.svelte';
 import { auth } from '$lib/stores/auth.svelte';
 import { api } from '$lib/services/api';
 import { fetchMentionSources, enrichMention, type MentionSource } from '$lib/services/mentions';
@@ -184,7 +185,8 @@ function createNotificationsStore() {
       actorDisplayName: null,
       actorAvatar: null,
       sourceUri: `watch:${day}:${latest}`,
-      canonicalUrl: '/shelf',
+      // Where their lane is.
+      canonicalUrl: newDesign.active ? '/home' : '/shelf',
       title: null,
       detail:
         saves.size === 1 ? '1 save you watch has news' : `${saves.size} saves you watch have news`,

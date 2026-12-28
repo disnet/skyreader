@@ -42,6 +42,8 @@
     selecting?: boolean;
     selected?: boolean;
     onToggleSelect?: () => void;
+    /** Its name while it moves to or from its pile (ShelfPiles). */
+    transitionName?: string;
   }
 
   let {
@@ -57,6 +59,7 @@
     selecting = false,
     selected = false,
     onToggleSelect,
+    transitionName,
   }: Props = $props();
 
   function activate() {
@@ -179,6 +182,7 @@
 {#if view === 'grid'}
   <article
     class="shelf-card"
+    style:view-transition-name={transitionName}
     data-lies={save.uri || save.itemGuid || save.rkey}
     class:menu-open={menuOpen}
     class:selected
@@ -295,13 +299,6 @@
     overflow: hidden;
     background: var(--color-bg-secondary);
     cursor: pointer;
-  }
-
-  :global(html.new-design) .cover-btn {
-    border-color: transparent;
-    border-radius: 12px;
-    background: var(--color-bg);
-    box-shadow: var(--shadow-ground);
   }
 
   .cover-btn:focus-visible,
@@ -476,6 +473,89 @@
     position: absolute;
     top: 0.25rem;
     right: -0.25rem;
+  }
+
+  /* --- Grid, on the ground: the Queue's cards (feed/SavedCard's tile) --- */
+  :global(html.new-design) {
+    .shelf-card {
+      position: relative;
+      height: 17rem;
+      border-radius: 14px;
+      background: var(--color-bg);
+      box-shadow: var(--shadow-ground);
+    }
+
+    .shelf-card.menu-open {
+      z-index: 2;
+    }
+
+    .shelf-card.selected {
+      outline: 2px solid var(--color-primary);
+    }
+
+    .cover-btn {
+      flex: 1;
+      min-height: 0;
+      aspect-ratio: auto;
+      border: none;
+      border-radius: 14px 14px 0 0;
+      background: none;
+      box-shadow: none;
+    }
+
+    .shelf-card.selected .cover-btn {
+      outline: none;
+    }
+
+    .cover-img,
+    .cover-type {
+      mask-image: linear-gradient(#000 60%, transparent);
+    }
+
+    .cover-type {
+      padding: 1rem 2.5rem 0 1rem;
+      border: none;
+    }
+
+    /* The card says both just below. */
+    .has-excerpt .cover-title,
+    .cover-author {
+      display: none;
+    }
+
+    .cover-excerpt {
+      font-size: var(--text-md);
+      color: var(--color-text);
+      mask-image: none;
+    }
+
+    .progress {
+      height: 2px;
+    }
+
+    .card-body {
+      position: static;
+      padding: 0.5rem 1rem 0.875rem;
+    }
+
+    .card-title {
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      font-weight: var(--weight-semibold);
+    }
+
+    .card-menu {
+      top: 0.375rem;
+      right: 0.375rem;
+      border-radius: 8px;
+      background: var(--color-bg);
+    }
+  }
+
+  @media (hover: hover) {
+    :global(html.new-design) .shelf-card:not(:hover, :focus-within, .menu-open) .card-menu {
+      opacity: 0;
+    }
   }
 
   /* --- List --- */

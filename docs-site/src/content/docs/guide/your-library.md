@@ -18,13 +18,21 @@ Because they're the same saves, an item can be in both, and what you do in one d
 - In the Queue, an item that's also on your Shelf is marked **On Shelf**.
 - Each item's **⋯** menu shows both side by side: **Archive** under Queue, **Add to Shelf** under Shelf.
 
-![The Shelf: books, papers, and kept articles as covers, with what you're partway through first](../../../assets/screenshots/shelf.png)
+![The Shelf on a computer: each collection is a pile of its covers, with Everything first](../../../assets/screenshots/shelf.png)
 
 ## Putting things on the Shelf
 
 Books and PDFs go on the Shelf as soon as you save them. To put anything else there, choose **Add to Shelf** from its **⋯** menu, or, while you're reading it, press the arrow beside **Saved** and tick **Shelf**. **Take off Shelf** removes it, and the save stays in your Queue.
 
-The Shelf opens on **Continue reading**, the things you're partway through. Below that is everything on it, as covers or as a list. Filter by title or author, show only books, PDFs, or articles, and sort by what you read last, what was most recently connected, what you saved last, title, or author.
+## Finding your way around the Shelf
+
+On a computer, the Shelf opens on your [collections](#collections), each one a pile of its covers. **Everything** comes first, and **Not in a collection** comes last, so nothing you keep is out of sight. Choose a pile to open it, and **Shelf** at the top left to go back. If you haven't made a collection yet, you see everything on your Shelf straight away.
+
+**Find on your Shelf** looks through your collections' names and every title and author at once. Inside a pile, the field at the top looks through just that one.
+
+On a phone, the Shelf opens on **Continue reading**, the things you're partway through, with everything else below. Your collections are in a row at the top. (On a computer, what you're partway through is on [Home](/guide/reading/#home).)
+
+Either way, you can see a pile or the whole Shelf as covers or as a list. Show only books, PDFs, or articles, and sort by what you read last, what was most recently connected, what you saved last, title, or author. On a computer, both are in the menu beside the search field, which shows the order you're in.
 
 ## What you saved from one article
 
@@ -34,11 +42,13 @@ When you save links from inside an article, each save remembers that article and
 
 Collections group what's on your Shelf, like a course's readings or a project's sources.
 
-A row at the top of the Shelf holds the ones you've pinned and the ones you opened last; **All** lists every collection, with a search. To keep a collection on the row, pin it from that list. Pinned collections also come first when you add something to a collection, from the Save panel or from an item's **⋯** menu.
+To make one on a computer, choose **New collection**, after the last pile on the Shelf. On a phone, open **All** at the top of the Shelf; **New collection** is at the bottom of the list. Then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
 
-Create one with **New collection** at the bottom of the list, then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
+Each collection also shows on [Home](/guide/reading/#home) as its own lane; **Customize** there hides or moves it.
 
-Each collection also shows on [Home](/guide/reading/#home) as its own lane; **Customize** there hides or moves it. To change their order, open **All** on the Shelf and drag one up or down. On a phone, they're listed in the feed switcher too, so you can open one from anywhere: press and hold one and choose **Move up** or **Move down**.
+To change their order on a computer, drag a pile to where you want it, or choose **Move left** or **Move right** from its **⋯** menu. The same menu has **Edit**, for its name and description, and **Pin to the front**. Pinned collections also come first when you add something to a collection.
+
+On a phone, the row at the top of the Shelf holds the collections you've pinned and the ones you opened last, and **All** lists every one, with a search and a pin for each. They're listed in the feed switcher too, so you can open one from anywhere: press and hold one there and choose **Move up** or **Move down** to change the order.
 
 With a long list, the feed switcher shows only a few: every collection you've pinned, then the top of the list up to five, plus the one you have open. **Show more** lists the rest, and **Show less** shortens it again; it stays the way you left it. To change the order, show the whole list first.
 
@@ -46,7 +56,7 @@ A collection holds up to 2,000 items. Collections are private to Skyreader unles
 
 ### Working on many at once
 
-To file many items at once, choose **Select** above the Queue or the Shelf, tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue's Inbox, **Archive** archives the selected items. **Delete** deletes the selected items from your Library, after you confirm.
+To file many items at once, choose **Select** above the Queue or the Shelf (on a computer, it's in the **⋯** menu once a pile is open), tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue's Inbox, **Archive** archives the selected items. **Delete** deletes the selected items from your Library, after you confirm.
 
 ### Linking a collection to the Atmosphere
 
@@ -55,7 +65,7 @@ A collection can stay in step with one of two things in your Atmosphere account:
 - an **Atmospheric collection**, a collection in an app like [Semble](https://semble.so) or [Margin](https://margin.at);
 - your **Atmospheric bookmarks** with one tag, the bookmarks apps like [kipclip](https://kipclip.com) and Sill keep.
 
-Either way, **a linked collection is public**. Open the collection on the Shelf and choose **Link to the Atmosphere**, then pick which. To start from one you already keep there, open **All** on the Shelf and choose **Import from the Atmosphere**.
+Either way, **a linked collection is public**. Open the collection on the Shelf and choose **Link to the Atmosphere** (on a computer, it's in the **⋯** menu), then pick which. To start from one you already keep there, choose **Import from the Atmosphere**: it's under **New collection** on a computer, and in the **All** list on a phone.
 
 <span id="linking-a-collection-to-semble-or-margin"></span>
 
@@ -65,7 +75,7 @@ A collection can stay in step with one of your [Semble](https://semble.so) or [M
 
 To link one, open it on the Shelf and choose **Link to the Atmosphere**, then **Atmospheric collection**. Your Semble and Margin collections are listed together, under each app's name: pick one, or let Skyreader make a new one with the same name, in the app you choose beside it. From then on, adding or removing an item in either place does the same in the other. Something added in Semble or Margin becomes a save in your Library and joins the collection. It goes straight to the Shelf, filed in your Queue's Archive rather than its inbox; an article you'd already saved stays where it was. Changes made there come in when you open the collection. To link all your saves, not one collection, open **Everything** and choose **Link to Semble or Margin** there: see [Where your saves live](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin).
 
-To bring in a collection you already keep in Semble or Margin, open **All** on the Shelf, choose **Import from the Atmosphere**, then **Atmospheric collection**, and pick it. It comes in as a new collection with the same name, already linked; its items show up over the next few moments (the collection says **Syncing…** meanwhile) and then stay in step. Deleting a linked collection here leaves the Semble or Margin one as it is.
+To bring in a collection you already keep in Semble or Margin, choose **Import from the Atmosphere** on the Shelf, then **Atmospheric collection**, and pick it. It comes in as a new collection with the same name, already linked; its items show up over the next few moments (the collection says **Syncing…** meanwhile) and then stay in step. Deleting a linked collection here leaves the Semble or Margin one as it is.
 
 <span id="linking-a-collection-to-your-bookmarks"></span>
 
@@ -81,7 +91,7 @@ To link one, open the collection on the Shelf, choose **Link to the Atmosphere**
 - An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
 - An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
 
-Changes made elsewhere come in when you open the collection. To start from a tag instead, open **All** on the Shelf, choose **Import from the Atmosphere**, then **Atmospheric bookmarks**, and pick the tag: it comes in as a new collection named after it. Each tag can be linked to one collection. **Unlink** stops the syncing and leaves your bookmarks and their tags as they are.
+Changes made elsewhere come in when you open the collection. To start from a tag instead, choose **Import from the Atmosphere** on the Shelf, then **Atmospheric bookmarks**, and pick the tag: it comes in as a new collection named after it. Each tag can be linked to one collection. **Unlink** stops the syncing and leaves your bookmarks and their tags as they are.
 
 Any linked Semble or Margin collection can also be read as a [reading room](/guide/reading-rooms/): choose **Open as room** on it to see who's reading along, and share that page's link to invite people.
 
@@ -89,7 +99,7 @@ Any linked Semble or Margin collection can also be read as a [reading room](/gui
 
 When someone on [Semble](https://semble.so) connects something to an article you've saved, the save shows a small **new** mark in the Queue and on the Shelf. It works for anything in your Library, whether or not you use Semble yourself.
 
-The Shelf gathers these in a **New connections** lane: each item shows who connected what to it, how (supports, opposes, related, and so on), and their notes. If a note is cut off, **Show full note** opens it in full. The same lane shows on **Home**, where **Customize** can hide or move it. Tap a connection to open it in a new tab, save it, or connect back with a connection of your own, or tap the article's title to keep reading where you left off.
+**Home** gathers these in a **New connections** lane: each item shows who connected what to it, how (supports, opposes, related, and so on), and their notes. If a note is cut off, **Show full note** opens it in full. **Customize** can hide or move the lane. On a phone, it's at the top of the Shelf too. Tap a connection to open it in a new tab, save it, or connect back with a connection of your own, or tap the article's title to keep reading where you left off.
 
 The article's discussion also starts on **Connections**, with the new ones marked. They stay marked until you mark them seen: with the check on the item, **Mark as seen** in the discussion, or **Mark all seen** on the lane. Your own connections never count as new.
 
@@ -104,7 +114,7 @@ What you'll hear about:
 - **People sharing it.** New posts linking it on Bluesky, comments on [Leaflet](/words/), blog notes, and notes or highlights on [Margin](/words/). Checked about once a day.
 - **New citations**, for a paper with a DOI (the ID most journals and arXiv give a paper). Checked about once a week, using [OpenAlex](https://openalex.org), an open index of scholarly works. To see what already cites a paper, open it: its Discussion has a [Cited by](/guide/reading/#papers-cited-by) tab.
 
-Updates gather in an **Updates on what you're watching** lane on the Shelf and on **Home**, where **Customize** can hide or move it. Each item says who shared it or which paper cited it, with a link to read it. The item also wears a small **new** mark in the Queue and on the Shelf, and the bell shows one note a day when something you watch has news. Updates stay until you clear them, with the check on the item or **Mark all seen** on the lane.
+Updates gather in an **Updates on what you're watching** lane on **Home**, where **Customize** can hide or move it. On a phone, it's on the Shelf too. Each item says who shared it or which paper cited it, with a link to read it. The item also wears a small **new** mark in the Queue and on the Shelf, and the bell shows one note a day when something you watch has news. Updates stay until you clear them, with the check on the item or **Mark all seen** on the lane.
 
 The first check only takes stock, so switching Watch on never fills the lane with what was already there. Watching is private: nobody can see what you watch. New connections from Semble come to every save without watching, in their own lane.
 

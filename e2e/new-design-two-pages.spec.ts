@@ -45,8 +45,11 @@ const spine = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Your Desk' }).getByRole('button', { name });
 
 async function openLink(page: Page, from: string, nth = 0) {
-  await reader(page, from).locator('.reader-body a').nth(nth).click();
-  await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click();
+  // A page still finding its place scrolls, which puts the menu away.
+  await expect(async () => {
+    await reader(page, from).locator('.reader-body a').nth(nth).click();
+    await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click({ timeout: 1000 });
+  }).toPass();
 }
 
 /** The two sheets don't touch, and are inside the window. */

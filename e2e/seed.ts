@@ -171,6 +171,7 @@ export interface SeedSavedArticleOpts {
   wordCount?: number;
   author?: string;
   description?: string;
+  image?: string;
   savedAt?: number;
   /** The article this link was saved out of. */
   savedFromUrl?: string;
@@ -196,7 +197,7 @@ export async function seedSavedArticle(
   const savedFromTitle = sqlNullableString(opts.savedFromTitle);
 
   await execD1([
-    `INSERT OR REPLACE INTO saved_articles (user_did, rkey, record_uri, url, title, author, description, content, word_count, source, item_guid, domain, content_type, saved_at, created_at, saved_from_url, saved_from_title) VALUES (${sqlString(user.did)}, ${sqlString(rkey)}, ${sqlString(recordUri)}, ${sqlString(opts.url)}, ${sqlString(opts.title)}, ${author}, ${description}, ${content}, ${wordCount}, ${sqlString(source)}, ${itemGuid}, ${domain}, ${sqlString(contentType)}, ${nowMs}, ${nowMs}, ${savedFromUrl}, ${savedFromTitle})`,
+    `INSERT OR REPLACE INTO saved_articles (user_did, rkey, record_uri, url, title, author, description, image, content, word_count, source, item_guid, domain, content_type, saved_at, created_at, saved_from_url, saved_from_title) VALUES (${sqlString(user.did)}, ${sqlString(rkey)}, ${sqlString(recordUri)}, ${sqlString(opts.url)}, ${sqlString(opts.title)}, ${author}, ${description}, ${sqlNullableString(opts.image)}, ${content}, ${wordCount}, ${sqlString(source)}, ${itemGuid}, ${domain}, ${sqlString(contentType)}, ${nowMs}, ${nowMs}, ${savedFromUrl}, ${savedFromTitle})`,
   ]);
 
   return rkey;
