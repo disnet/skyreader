@@ -3,40 +3,57 @@
   // it's read, so it needn't all stand over the page the whole way there.
   import type { Snippet } from 'svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
-  import ShareMenu, { type ShareMenuItem } from './ShareMenu.svelte';
 
   interface Props {
     /** The one thing to do with it: the first button. */
-    main?: { label: string; icon: IconName; disabled?: boolean; onclick: () => void };
-    share: ShareMenuItem[];
+    main?: {
+      label: string;
+      icon: IconName;
+      active?: boolean;
+      disabled?: boolean;
+      onclick: (e: MouseEvent) => void;
+    };
+    /** Absent with nowhere to share it. The reader has the menu: in pages, the
+     *  text is moved about, and would take a menu inside it along. */
+    onshare?: () => void;
+    shareOpen: boolean;
+    shareEl: HTMLButtonElement | null;
     /** Absent when it can't be recommended. */
     recommend?: { on: boolean; onclick: () => void };
-    /** Its menu's keys are its own: the reader leaves them alone while it's open. */
-    shareOpen?: boolean;
     /** Under the buttons: coming back to it. */
     children?: Snippet;
   }
 
-  let { main, share, recommend, shareOpen = $bindable(false), children }: Props = $props();
-
-  let shareEl = $state<HTMLButtonElement | null>(null);
+  let {
+    main,
+    onshare,
+    shareOpen,
+    shareEl = $bindable(null),
+    recommend,
+    children,
+  }: Props = $props();
 </script>
 
 <div class="reader-end" role="group" aria-label="Done reading">
   <div class="buttons">
     {#if main}
-      <button type="button" class="btn btn-primary" disabled={main.disabled} onclick={main.onclick}>
+      <button
+        type="button"
+        class={['btn', main.active ? 'btn-secondary' : 'btn-primary']}
+        disabled={main.disabled}
+        onclick={main.onclick}
+      >
         <Icon name={main.icon} size={16} />
         {main.label}
       </button>
     {/if}
-    {#if share.length}
+    {#if onshare}
       <button
         type="button"
         class="btn btn-secondary"
         aria-haspopup="menu"
         aria-expanded={shareOpen}
-        onclick={() => (shareOpen = !shareOpen)}
+        onclick={onshare}
         bind:this={shareEl}
       >
         <Icon name="share" size={16} />
@@ -59,9 +76,6 @@
     {/if}
   </div>
   {@render children?.()}
-  {#if shareOpen}
-    <ShareMenu items={share} anchorEl={shareEl} onClose={() => (shareOpen = false)} />
-  {/if}
 </div>
 
 <style>

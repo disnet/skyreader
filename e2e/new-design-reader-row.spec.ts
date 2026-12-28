@@ -157,6 +157,74 @@ test.describe('the short row over a page', () => {
     await expect(reader(page)).toHaveCount(0);
   });
 
+  test('in pages, Share at the end opens by its button, and ⋯ keeps its arrows', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await readInPages(page);
+    const count = page.locator('.paged-count');
+    await expect(count).toHaveText(/^Page 1 of/);
+    await more(page).click();
+    const fonts = reader(page).getByRole('radiogroup', { name: 'Font' });
+    await fonts.getByRole('radio', { name: /Sans/ }).click();
+    await page.keyboard.press('ArrowRight');
+    await expect(fonts.getByRole('radio', { name: /Serif/ })).toBeChecked();
+    await expect(count).toHaveText(/^Page 1 of/);
+    await page.keyboard.press('Escape');
+
+    const share = reader(page)
+      .getByRole('group', { name: 'Done reading' })
+      .getByRole('button', { name: 'Share' });
+    await expect(async () => {
+      await page.keyboard.press('j');
+      await expect(share).toBeInViewport({ timeout: 300 });
+    }).toPass();
+    await page.waitForTimeout(400);
+    await share.click();
+    await expect(page.getByRole('menuitem', { name: 'Share to your linkblog' })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+
+  test('Escape puts ⋯ away wherever focus has got to', async ({ authedPage: page, testUser }) => {
+    await open(page, testUser);
+    await more(page).click();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Escape');
+    await expect(reader(page).getByRole('menu')).toHaveCount(0);
+    await expect(more(page)).toBeFocused();
+    await expect(reader(page)).toBeVisible();
+  });
+
+  test('full screen left before the browser gets there is left, and so is a narrow window', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    const native = () => page.evaluate(() => !!document.fullscreenElement);
+    // A real key press first: a page may only ask after one.
+    await page.keyboard.press('f');
+    await expect.poll(native).toBe(true);
+    await page.keyboard.press('f');
+    await expect.poll(native).toBe(false);
+    await page.evaluate(() => {
+      const press = () =>
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+      press();
+      press();
+    });
+    await page.waitForTimeout(800);
+    expect(await native()).toBe(false);
+    await expect(places(page)).toBeVisible();
+
+    await page.keyboard.press('f');
+    await expect.poll(native).toBe(true);
+    await page.setViewportSize({ width: 600, height: 800 });
+    await expect.poll(native).toBe(false);
+    await expect(page.locator('body')).not.toHaveClass(/reader-full/);
+  });
+
   test('full screen is just the page, and Escape leaves it before the page', async ({
     authedPage: page,
     testUser,

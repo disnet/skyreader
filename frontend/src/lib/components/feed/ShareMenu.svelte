@@ -36,9 +36,19 @@
     header?: Snippet;
     /** Line its right edge up with the button's, not its left. */
     alignEnd?: boolean;
+    /** Nothing behind it hears a letter pressed in it, as over the reader. */
+    keepKeys?: boolean;
   }
 
-  let { items, anchorEl, onClose, label = 'Share', header, alignEnd = false }: Props = $props();
+  let {
+    items,
+    anchorEl,
+    onClose,
+    label = 'Share',
+    header,
+    alignEnd = false,
+    keepKeys = false,
+  }: Props = $props();
 
   let menuEl = $state<HTMLDivElement | null>(null);
   // Submenus opened from the items, by label, each shown in the menu's place.
@@ -99,6 +109,7 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
+    if (keepKeys && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation();
     const inHeader = (e.target as HTMLElement).closest('.share-header');
     // In a submenu, Escape and ← step back out to the menu it came from.
     if (path.length && (e.key === 'Escape' || e.key === 'ArrowLeft')) {

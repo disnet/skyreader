@@ -978,12 +978,14 @@
     isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'
   );
   let saveBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+  // Where the panel hangs, when it isn't that: the short row's or the end's Saved.
+  let saveAnchorEl = $state<HTMLElement | undefined>(undefined);
   const savePanel = useSavePanel({
     isSaved: () => isSaved,
     shelfSave: () => shelfSave,
     onToggleSave: () => onToggleSave,
     opensPanel: () => saveOpensPanel,
-    focusControl: () => saveBtnEl?.focus(),
+    focusControl: () => (saveAnchorEl ?? saveBtnEl)?.focus(),
   });
 
   // A new article (the reader stack moves in place), or the bar switching
@@ -1369,6 +1371,7 @@
 
   $effect(() => {
     if (articleHighlights.length === 0) highlightsOpen = highlightsSheetOpen = false;
+    if (short && !hasInside) tocOpen = false;
   });
 
   /** Fold the page down to its highlights or contents; the same one again unfolds it. */
@@ -1617,7 +1620,13 @@
 
   /** Save what isn't saved yet; Archive (or Mark read, in a room) what is. */
   let mainAction = $derived.by(
-    (): (LiftAction & { icon: IconName; title: string; toggles?: boolean }) | undefined => {
+    ():
+      | (Omit<LiftAction, 'onclick'> & {
+          title: string;
+          toggles?: boolean;
+          onclick: (e: MouseEvent) => void;
+        })
+      | undefined => {
       if (onArchive && (isSaved || !onToggleSave)) {
         return {
           label: isArchived ? 'Inbox' : 'Archive',
@@ -1643,7 +1652,11 @@
         title: saveSplit ? saveToggleTitle : saveTitle,
         active: isSaved,
         toggles: saveSplit,
-        onclick: saveSplit ? savePanel.toggle : savePanel.press,
+        onclick: (e) => {
+          if (saveSplit) return savePanel.toggle();
+          saveAnchorEl = e.currentTarget as HTMLElement;
+          savePanel.press();
+        },
       };
     }
   );
@@ -1665,7 +1678,10 @@
         label: saveMenuTitle,
         hint: isSaved && onShelf ? 'On your Shelf' : undefined,
         icon: 'shelf',
-        onclick: savePanel.press,
+        onclick: () => {
+          saveAnchorEl = undefined;
+          savePanel.press();
+        },
       });
     }
     keep.push({
@@ -1918,7 +1934,16 @@
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
     // The short row's ⋯, and Share: their keys are their own.
-    if (short && (overflowMenuOpen || shareMenuOpen)) return;
+    // Escape puts the menu away wherever focus has got to.
+    if (short && (overflowMenuOpen || shareMenuOpen)) {
+      if (e.key === 'Escape' && !target?.closest('.share-menu')) {
+        e.preventDefault();
+        e.stopPropagation();
+        (overflowMenuOpen ? saveBtnEl : shareBtnEl)?.focus();
+        overflowMenuOpen = shareMenuOpen = false;
+      }
+      return;
+    }
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
     if (e.key === 'Escape' && deskPanelOpen) {
       e.preventDefault();
@@ -1964,10 +1989,10 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
-    } else if ((e.key === 'f' && noMod && short) || (e.key === 'Escape' && at.full)) {
+    } else if ((e.key === 'f' && noMod && canFull) || (e.key === 'Escape' && at.full)) {
       e.preventDefault();
       e.stopPropagation();
-      at.setFull(!at.full);
+      if (!e.repeat) at.setFull(!at.full);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -2238,6 +2263,8 @@
   let canFold = $derived(!paged && !showOriginalPdf && !collection);
   /** The new desktop design: it lies on the ground. */
   let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
+  // In pages it has the window already: only the browser's own is left to take.
+  let canFull = $derived(short && (at.full || grounded || document.fullscreenEnabled));
 
   // Where notes live: in the page margin when reading on a wide screen, or
   // unfolded under their paragraph (a gloss) where there is no margin — on
@@ -3277,7 +3304,7 @@
         {@render barTitle()}
 
         <div class="reader-actions-right">
-          {#if grounded || document.fullscreenEnabled}
+          {#if canFull}
             <button
               class="action-btn"
               class:active={at.full}
@@ -3605,21 +3632,27 @@
       items={menuItems}
       anchorEl={saveBtnEl}
       alignEnd
+      keepKeys
       onClose={() => (overflowMenuOpen = false)}
     >
       {#snippet header()}<StyleOptions variant="short" />{/snippet}
     </ShareMenu>
   {/if}
 
-  {#if shareMenuOpen && showShareMenu && !short && !mobileStore.isMobile}
-    <ShareMenu items={shareItems} anchorEl={shareBtnEl} onClose={() => (shareMenuOpen = false)} />
+  {#if shareMenuOpen && showShareMenu && !mobileStore.isMobile}
+    <ShareMenu
+      items={shareItems}
+      anchorEl={shareBtnEl}
+      keepKeys={short}
+      onClose={() => (shareMenuOpen = false)}
+    />
   {/if}
 
   {#if savePanel.open && !mobileStore.isMobile}
     <SaveToLibraryPanel
       save={shelfSave}
       landingKey={itemKey || itemUrl}
-      anchorEl={saveBtnEl}
+      anchorEl={saveAnchorEl ?? saveBtnEl}
       onUnsave={onToggleSave ? savePanel.unsave : undefined}
       onClose={savePanel.close}
     />
@@ -3827,9 +3860,10 @@
           {#if short}
             <ReaderEnd
               main={mainAction}
-              share={showShareMenu ? shareItems : []}
+              onshare={showShareMenu ? () => (shareMenuOpen = !shareMenuOpen) : undefined}
+              shareOpen={shareMenuOpen}
+              bind:shareEl={shareBtnEl}
               recommend={canRecommend ? { on: isRecommended, onclick: toggleRecommend } : undefined}
-              bind:shareOpen={shareMenuOpen}
             >
               {#if canComeBack}{@render comeBack()}{/if}
             </ReaderEnd>

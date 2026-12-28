@@ -51,7 +51,8 @@ lanes that Home has too. It opens on piles of covers, and a pile opens into its 
 Queue's cards.
 
 Then the reading page lost most of its bar. What stays over the page is a short row: Back, one list
-of its contents and highlights, full screen, the one thing to do with the piece (Save, then Archive),
+of its contents and highlights, full screen, the one thing to do with the piece (Save, or Archive for
+something opened from the Library),
 and ⋯. The rest is in ⋯, most used first, and what you'd want once you've read it stands at the
 end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
 

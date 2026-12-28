@@ -20,11 +20,8 @@
   import { keepRow, spinesAround } from '$lib/utils/pieceRow';
   import {
     LIST,
-<<<<<<< HEAD
     PAGE_EDGE,
     fullLayout,
-=======
->>>>>>> origin/main
     SPINE,
     keepsTwo,
     listFits,
@@ -91,15 +88,10 @@
   });
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
-<<<<<<< HEAD
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
     const bare = full
       ? fullLayout(windowWidth)
       : pageLayout(windowWidth, others.length, list !== null, pair);
-=======
-    const others = row.filter((e) => !pages.some((page) => samePiece(e, page)));
-    const bare = pageLayout(windowWidth, others.length, list !== null, pair);
->>>>>>> origin/main
     return { bare, ...spinesAround(row, pages, bare.spines) };
   });
   let layout = $derived(withSpinesBefore(around.bare, around.before.length));
@@ -142,11 +134,16 @@
     full = on;
     try {
       if (on) await document.documentElement.requestFullscreen?.();
-      else if (document.fullscreenElement) await document.exitFullscreen();
+      // Left again before the browser got there, which is when it can be undone.
+      if (!full && document.fullscreenElement) await document.exitFullscreen();
     } catch {
       // Not allowed here: the page still has the window to itself.
     }
   }
+  // A phone's width, or the old design, has no such thing.
+  $effect(() => {
+    if (full && !newDesign.active) void setFull(false);
+  });
   $effect(() => {
     if (!full) return;
     document.body.classList.add('reader-full');
@@ -348,13 +345,10 @@
         return pressed.on === id;
       },
       enter: () => enter(level),
-<<<<<<< HEAD
       get full() {
         return full;
       },
       setFull: (on) => void setFull(on),
-=======
->>>>>>> origin/main
       leaves: () => reader.closing,
       first: () => drawn.pages.length === 0,
       headedFor(keys) {
