@@ -76,6 +76,10 @@ export const SKYBOARD_OP = 'dev.skyboard.op';
 export const SKYBOARD_TRUST = 'dev.skyboard.trust';
 export const SKYBOARD_APPROVAL = 'dev.skyboard.approval';
 
+// Lichen (shared wikis): read through its API, as a note's text is spread over many records
+export const LICHEN_WIKI = 'wiki.lichen.wiki';
+export const LICHEN_NOTE = 'wiki.lichen.note';
+
 // Long-form writing: standard.site (Leaflet, pckt, Offprint, …) and the older WhiteWind
 export const STANDARD_DOCUMENT = 'site.standard.document';
 export const STANDARD_PUBLICATION = 'site.standard.publication';

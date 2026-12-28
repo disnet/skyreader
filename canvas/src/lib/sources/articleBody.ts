@@ -37,7 +37,8 @@ export type Block =
   | { t: 'p'; spans: Span[] }
   | { t: 'h'; level: number; spans: Span[] }
   | { t: 'quote'; blocks: Block[] }
-  | { t: 'callout'; emoji?: string; spans: Span[] }
+  /** With `blocks`, `spans` is its title. */
+  | { t: 'callout'; emoji?: string; spans: Span[]; blocks?: Block[] }
   | { t: 'code'; text: string; lang?: string }
   | { t: 'math'; tex: string }
   | { t: 'hr' }
@@ -437,6 +438,9 @@ function mdInline(tokens: Token[] | undefined, style: Omit<Span, 'text'> = {}, o
       case 'del':
         mdInline((tok as Tokens.Del).tokens, { ...style, strike: true }, out, lit);
         break;
+      case 'mark':
+        mdInline((tok as Tokens.Generic).tokens, { ...style, mark: true }, out, lit);
+        break;
       case 'codespan':
         out.push({ ...style, code: true, text: (tok as Tokens.Codespan).text });
         break;
@@ -498,7 +502,9 @@ function mdBlocks(tokens: Token[], depth: number, lit = false): Block[] {
         const only = p.tokens?.filter((x) => !(x.type === 'text' && !x.raw.trim()));
         if (only?.length === 1 && only[0].type === 'image') {
           const img = only[0] as Tokens.Image;
-          out.push(...outsideImage(img.href, img.text));
+          // `own`: found to be somewhere it can be loaded from (lichenMarkdown.ts).
+          if ('own' in img) out.push({ t: 'image', src: safeHref(img.href), alt: img.text || undefined });
+          else out.push(...outsideImage(img.href, img.text));
         } else out.push({ t: 'p', spans: mdInline(p.tokens, {}, [], lit) });
         break;
       }
@@ -512,6 +518,12 @@ function mdBlocks(tokens: Token[], depth: number, lit = false): Block[] {
         break;
       case 'blockquote':
         out.push({ t: 'quote', blocks: mdBlocks((tok as Tokens.Blockquote).tokens, depth + 1, lit) });
+        break;
+      case 'callout':
+        out.push({ t: 'callout', spans: [{ text: tok.text, bold: true }], blocks: mdBlocks((tok as Tokens.Generic).tokens ?? [], depth + 1, lit) });
+        break;
+      case 'math':
+        out.push({ t: 'math', tex: tok.text });
         break;
       case 'code':
         out.push({ t: 'code', text: (tok as Tokens.Code).text, lang: (tok as Tokens.Code).lang || undefined });
@@ -583,6 +595,9 @@ export function fromMarkdown(md: unknown, { note = false }: { note?: boolean } =
     return [{ t: 'p', spans: [{ text: md }] }];
   }
 }
+
+/** Blocks from tokens read elsewhere: marked's own, and the `mark`, `callout` and `math` ones of lichenMarkdown.ts. */
+export const fromTokens = (tokens: Token[]): Block[] => mdBlocks(tokens, 0);
 
 // --- dispatch -------------------------------------------------------------------
 
@@ -682,8 +697,10 @@ export function tidyBlocks(blocks: Block[]): Block[] {
           if (spend(spansLen(b.spans))) out.push(b);
           break;
         case 'h':
-        case 'callout':
           if (spend(spansLen(b.spans))) out.push(b);
+          break;
+        case 'callout':
+          if (spend(spansLen(b.spans))) out.push(b.blocks ? { ...b, blocks: walk(b.blocks) } : b);
           break;
         case 'code':
           if (spend(b.text.length)) out.push(b);
@@ -735,8 +752,11 @@ export function blockText(blocks: Block[]): string[] {
       switch (b.t) {
         case 'p':
         case 'h':
+          out.push(spanText(b.spans));
+          break;
         case 'callout':
           out.push(spanText(b.spans));
+          walk(b.blocks ?? []);
           break;
         case 'quote':
           walk(b.blocks);
@@ -824,7 +844,8 @@ export function renderBlocks(blocks: Block[], doc: Document = document): Documen
         case 'callout': {
           const d = el('aside', 'callout');
           if (b.emoji) d.appendChild(doc.createTextNode(`${b.emoji} `));
-          spansInto(d, b.spans, doc);
+          if (b.blocks) put(d, [{ t: 'p', spans: b.spans }, ...b.blocks]);
+          else spansInto(d, b.spans, doc);
           into.appendChild(d);
           break;
         }

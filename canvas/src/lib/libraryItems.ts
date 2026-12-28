@@ -112,6 +112,17 @@ export function libraryEntries(): LibraryEntry[] {
       payload: { kind: 'collection', uri: b.uri, cid: b.cid, name: b.name, cardUris: [] },
     });
   }
+  for (const w of library.lichen ?? []) {
+    all.push({
+      key: `lw:${w.uri}`,
+      uri: w.uri,
+      icon: 'lichen',
+      title: w.name,
+      sub: 'Lichen wiki',
+      terms: w.description,
+      payload: { kind: 'collection', uri: w.uri, name: w.name, cardUris: [] },
+    });
+  }
   // A page saved in Skyreader and carded in Semble is listed once, as the save.
   const cardsByPage = new Map<string, LibraryEntry>();
   for (const e of all) {
@@ -226,7 +237,7 @@ export function libraryEntries(): LibraryEntry[] {
 
 /** Start loading the library sources that haven't loaded yet, so they can be searched. */
 export function ensureSearchable() {
-  for (const s of ['bluesky', 'semble', 'skyreader', 'margin', 'events', 'articles', 'books', 'popfeed', 'skyboard', 'bookmarks'] as const) ensureLoaded(s);
+  for (const s of ['bluesky', 'semble', 'skyreader', 'margin', 'events', 'articles', 'books', 'popfeed', 'skyboard', 'lichen', 'bookmarks'] as const) ensureLoaded(s);
 }
 
 /** How well an entry matches: every word must appear somewhere; earlier and title matches rank higher. -1: no match. */

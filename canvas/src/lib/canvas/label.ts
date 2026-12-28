@@ -12,7 +12,7 @@ import { recordGlance } from '../sources/generic';
 import { board } from './store.svelte';
 import { linkPreview, peekLink, resolved } from './resolve.svelte';
 
-export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'bookmark' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'skyboard' | 'popfeed' | 'event' | 'link' | 'record';
+export type NodeKind = 'note' | 'group' | 'canvas' | 'post' | 'profile' | 'card' | 'bookmark' | 'collection' | 'save' | 'highlight' | 'article' | 'book' | 'tangled' | 'skyboard' | 'lichen' | 'popfeed' | 'event' | 'link' | 'record';
 
 export const KIND_ICON: Record<NodeKind, IconName> = {
   note: 'note',
@@ -28,6 +28,7 @@ export const KIND_ICON: Record<NodeKind, IconName> = {
   event: 'calendar',
   tangled: 'tangled',
   skyboard: 'skyboard',
+  lichen: 'lichen',
   article: 'article',
   book: 'book',
   popfeed: 'popfeed',
@@ -97,7 +98,10 @@ export function refLabel(uri: string): { kind: NodeKind; title: string; sub: str
       return { kind: 'skyboard', title: v.task.title, sub: ['Skyboard', v.task.board?.name, v.task.column].filter(Boolean).join(' · ') };
     case 'skyboardBoard':
       return { kind: 'skyboard', title: v.board.name, sub: 'Skyboard board' };
+    case 'lichenWiki':
+      return { kind: 'lichen', title: v.wiki.name, sub: 'Lichen wiki' };
     case 'article':
+      if (v.article.wiki) return { kind: 'lichen', title: v.article.title, sub: `Lichen · ${v.article.wiki.name}` };
       return { kind: 'article', title: v.article.title, sub: v.article.site ?? 'Article' };
     case 'book':
       return { kind: 'book', title: v.book.title, sub: ['Bookhive', bookLine(v.book)].filter(Boolean).join(' · ') };

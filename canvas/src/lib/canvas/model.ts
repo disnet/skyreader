@@ -4,7 +4,7 @@
  */
 
 import { parseAtUri } from '../atproto/uri';
-import { CANVAS_COLLECTION, POPFEED_LIST, SEMBLE_COLLECTION, SKYBOARD_BOARD } from '../nsid';
+import { CANVAS_COLLECTION, LICHEN_WIKI, POPFEED_LIST, SEMBLE_COLLECTION, SKYBOARD_BOARD } from '../nsid';
 
 export type NodeColor = 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray';
 
@@ -268,11 +268,11 @@ export function isFrame(n: CanvasNode): boolean {
   return n.content.$type === GROUP;
 }
 
-/** A Semble collection, Popfeed list or Skyboard board: a card that lists what's in it, read live. */
+/** A Semble collection, Popfeed list, Skyboard board or Lichen wiki: a card that lists what's in it, read live. */
 export function isCollectionRef(content: NodeContent): content is Extract<NodeContent, { $type: typeof RECORD_REF }> {
   if (content.$type !== RECORD_REF) return false;
   const collection = parseAtUri(content.uri)?.collection;
-  return collection === SEMBLE_COLLECTION || collection === POPFEED_LIST || collection === SKYBOARD_BOARD;
+  return collection === SEMBLE_COLLECTION || collection === POPFEED_LIST || collection === SKYBOARD_BOARD || collection === LICHEN_WIKI;
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * The other kinds of card the same web page could be: your Skyreader save of
- * it, your Semble card, your bookmark, the record it is (an article or a post), or a plain
+ * it, your Semble card, your bookmark, the record it is (an article, a post or a Lichen note), or a plain
  * link. A card can be swapped for any of them in place, keeping its spot,
  * colour, notes and connections.
  */
@@ -28,11 +28,12 @@ const NAMES = {
   card: 'Semble card',
   bookmark: 'Bookmark',
   article: 'Article',
+  lichen: 'Lichen note',
   post: 'Bluesky post',
   link: 'Link',
 } satisfies Partial<Record<NodeKind, string>>;
 export type SwapKind = keyof typeof NAMES;
-const STYLE = { save: 'save', card: 'semble', bookmark: 'bookmark', article: 'article', post: 'bluesky', link: 'link' } satisfies Record<SwapKind, StyledKind>;
+const STYLE = { save: 'save', card: 'semble', bookmark: 'bookmark', article: 'article', lichen: 'lichen', post: 'bluesky', link: 'link' } satisfies Record<SwapKind, StyledKind>;
 export const styleOf = (kind: SwapKind): KindStyle => KIND_STYLE[STYLE[kind]];
 
 const ORDER = Object.keys(NAMES) as SwapKind[];
@@ -208,7 +209,7 @@ export function swapCard(id: string, to: CardKind) {
 }
 
 function sizeOf(n: CanvasNode, to: CardKind): { w: number; h: number } {
-  if (n.preset && n.preset !== 'large') return sizeAt(to.kind, n.preset);
+  if (n.preset && n.preset !== 'large') return sizeAt(to.kind === 'lichen' ? 'article' : to.kind, n.preset);
   if (isRef(to.content)) return cardFor({ kind: 'record', uri: to.content.uri }).size;
   // The page may not have been read as a link yet: what the card says of it will do.
   const url = nodeUrl(n)!;

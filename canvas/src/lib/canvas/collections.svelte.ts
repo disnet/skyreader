@@ -1,6 +1,6 @@
 /**
- * Semble collections, Popfeed lists and Skyboard boards on a canvas: a card that lists what's
- * in one, read live from its owner's repo. Where a card sits never says what's
+ * Semble collections, Popfeed lists, Skyboard boards and Lichen wikis on a canvas: a card that
+ * lists what's in one, read live. Where a card sits never says what's
  * in a collection; your own Semble collections change only by asking (Add to
  * collection, Remove from collection), and each change can be undone.
  *
@@ -14,10 +14,11 @@ import { getPublicRecord, listPublicRecords, resolveHandle } from '../atproto/id
 import { parseAtUri } from '../atproto/uri';
 import { xrpcPost } from '../atproto/xrpc';
 import { ensureLoaded, library, loadPopfeed, loadSemble } from '../library.svelte';
-import { POPFEED_LIST, SEMBLE_CARD, SEMBLE_COLLECTION, SEMBLE_COLLECTION_LINK, SKYBOARD_BOARD } from '../nsid';
+import { LICHEN_WIKI, POPFEED_LIST, SEMBLE_CARD, SEMBLE_COLLECTION, SEMBLE_COLLECTION_LINK, SKYBOARD_BOARD } from '../nsid';
 import { loadPopfeedLibrary } from '../sources/popfeed';
 import { loadSembleLibrary, summarizeCard, type CollectionSummary, type SembleCardValue, type SembleLinkValue } from '../sources/semble';
 import { readBoard } from '../sources/skyboard';
+import { readWiki } from '../sources/lichen';
 import { backlinks, getRecord } from '../sources/sembleCardConnections';
 import {
   cardRecord,
@@ -33,7 +34,7 @@ import {
 } from '../sources/sembleCollections';
 import { cardFor, collectionGroup, freeSpot } from './insert';
 import { GROUP, gridLayout, isRef, LINK, recordRef, RECORD_REF, SPACE_RECORD_REF, type CanvasNode, type NodeContent } from './model';
-import { forget, peekLink, resolved, seed } from './resolve.svelte';
+import { forget, peekLink, peekResolved, resolved, seed } from './resolve.svelte';
 import { addNodes, board, findNode, updateNode } from './store.svelte';
 import { focusOn } from './view.svelte';
 import { notify } from '../notice.svelte';
@@ -50,7 +51,7 @@ function me(): Me | null {
 
 export const isSembleCollection = (uri: string) => parseAtUri(uri)?.collection === SEMBLE_COLLECTION;
 
-/** Whether a collection is yours, so it can be changed here. Popfeed lists and Skyboard boards never are. */
+/** Whether a collection is yours, so it can be changed here. Nothing else ever is. */
 export function isYours(uri: string): boolean {
   const m = me();
   return !!m && isSembleCollection(uri) && inRepo(uri, m);
@@ -58,7 +59,9 @@ export function isYours(uri: string): boolean {
 
 // --- what's in a collection -----------------------------------------------------
 
-export type Members = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; uris: string[]; sections?: Section[]; partial?: boolean };
+export type Members = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; uris: string[]; sections?: Section[]; partial?: boolean; rows?: Map<string, Row> };
+/** What to call something in the list before it's been read: a wiki's notes are listed without their text. */
+export type Row = { title: string; href: string };
 /** A board's column: its name and what's in it. `uris` holds every section's, in order. */
 export type Section = { name: string; uris: string[] };
 
@@ -100,41 +103,71 @@ function readOwner(key: string, repo: string, kind: string) {
   })();
 }
 
-/** Skyboard boards by address, yours too: a board's tasks can be in several people's repos. */
-const skyboards = new SvelteMap<string, Members>();
-/** Each board's latest read, so a slower earlier one can't replace it, and the tasks it last listed. */
-const skyboardReads = new Map<string, symbol>();
-const skyboardTasks = new Map<string, string[]>();
+/** Skyboard boards and Lichen wikis by address, yours too: what's in one can be in several people's repos. */
+const spread = new SvelteMap<string, Members>();
+/** Each one's latest read, so a slower earlier one can't replace it, and what it last listed. */
+const spreadReads = new Map<string, symbol>();
+const spreadListed = new Map<string, string[]>();
 
-function loadSkyboardTasks(uri: string, fresh = false) {
+const isSpread = (collection: string | undefined) => collection === SKYBOARD_BOARD || collection === LICHEN_WIKI;
+
+function loadSpread(uri: string, fresh = false) {
   const read = Symbol();
-  skyboardReads.set(uri, read);
-  const latest = () => skyboardReads.get(uri) === read;
-  skyboards.set(uri, { state: 'loading' });
-  readBoard(uri, fresh).then(
-    ({ board: b, columns, tasks, partial }) => {
+  spreadReads.set(uri, read);
+  const latest = () => spreadReads.get(uri) === read;
+  spread.set(uri, { state: 'loading' });
+  (parseAtUri(uri)?.collection === LICHEN_WIKI ? readNotes(uri) : readTasks(uri, fresh)).then(
+    ({ show, members }) => {
       if (!latest()) return;
-      seed(uri, { type: 'skyboardBoard', board: b });
-      for (const [u, task] of tasks) seed(u, { type: 'skyboard', task });
-      // A task that has left the board: its card is read again, to say what it is now.
-      for (const u of skyboardTasks.get(uri) ?? []) if (!tasks.has(u)) forget(u);
-      const uris = columns.flatMap((c) => c.uris);
-      skyboardTasks.set(uri, uris);
-      skyboards.set(uri, { state: 'ok', uris, sections: columns, partial });
+      show();
+      // Something that has left it: its card is read again, to say what it is now.
+      const now = new Set(members.uris);
+      for (const u of spreadListed.get(uri) ?? []) if (!now.has(u)) forget(u);
+      spreadListed.set(uri, members.uris);
+      spread.set(uri, members);
     },
     (err) => {
-      if (latest()) skyboards.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) });
+      if (latest()) spread.set(uri, { state: 'error', message: err instanceof Error ? err.message : String(err) });
     },
   );
 }
 
-/** What's in a Semble collection, Popfeed list or Skyboard board, newest reading of it. */
+/** What was read, and `show`, which gives the cards on the canvas what's new in it. */
+type Spread = { show: () => void; members: Extract<Members, { state: 'ok' }> };
+
+async function readTasks(uri: string, fresh: boolean): Promise<Spread> {
+  const { board: b, columns, tasks, partial } = await readBoard(uri, fresh);
+  return {
+    show() {
+      seed(uri, { type: 'skyboardBoard', board: b });
+      for (const [u, task] of tasks) seed(u, { type: 'skyboard', task });
+    },
+    members: { state: 'ok', uris: columns.flatMap((c) => c.uris), sections: columns, partial },
+  };
+}
+
+async function readNotes(uri: string): Promise<Spread> {
+  const { wiki, notes, partial } = await readWiki(uri);
+  return {
+    show() {
+      seed(uri, { type: 'lichenWiki', wiki });
+      // A note edited since its card was read, or whose card couldn't be, is read again.
+      for (const n of notes) {
+        const r = peekResolved(n.uri);
+        if (r?.state === 'error' || (r?.state === 'ok' && r.view.type === 'article' && r.view.article.wiki?.revision !== n.revision)) forget(n.uri);
+      }
+    },
+    members: { state: 'ok', uris: notes.map((n) => n.uri), partial, rows: new Map(notes.map((n) => [n.uri, { title: n.title, href: n.url }])) },
+  };
+}
+
+/** What's in a Semble collection, Popfeed list, Skyboard board or Lichen wiki, newest reading of it. */
 export function collectionMembers(uri: string): Members {
   const at = parseAtUri(uri);
   if (!at) return { state: 'error', message: 'Not a collection' };
-  if (at.collection === SKYBOARD_BOARD) {
-    const hit = skyboards.get(uri);
-    if (!hit) later(() => skyboards.has(uri) || loadSkyboardTasks(uri));
+  if (isSpread(at.collection)) {
+    const hit = spread.get(uri);
+    if (!hit) later(() => spread.has(uri) || loadSpread(uri));
     return hit ?? { state: 'loading' };
   }
   const m = me();
@@ -160,11 +193,11 @@ export function collectionMembers(uri: string): Members {
   return l ? { state: 'ok', uris: l.uris } : { state: 'error', message: 'This collection is gone' };
 }
 
-/** Read a collection again from its owner's repo. */
+/** Read a collection again. */
 export function refreshCollection(uri: string) {
   const at = parseAtUri(uri);
   if (!at) return;
-  if (at.collection === SKYBOARD_BOARD) return loadSkyboardTasks(uri, true);
+  if (isSpread(at.collection)) return loadSpread(uri, true);
   const m = me();
   if (m && inRepo(uri, m)) {
     if (at.collection === SEMBLE_COLLECTION) void loadSemble();
@@ -176,7 +209,7 @@ export function refreshCollection(uri: string) {
 
 export function membersLoading(uri: string): boolean {
   const m = me();
-  if (m && inRepo(uri, m) && parseAtUri(uri)?.collection !== SKYBOARD_BOARD) return isSembleCollection(uri) ? library.sembleLoading : library.popfeedLoading;
+  if (m && inRepo(uri, m) && !isSpread(parseAtUri(uri)?.collection)) return isSembleCollection(uri) ? library.sembleLoading : library.popfeedLoading;
   return collectionMembers(uri).state === 'loading';
 }
 
@@ -234,7 +267,7 @@ export function copyAsGroup(hostId: string) {
   const list = collectionMembers(uri);
   if (list.state !== 'ok') return;
   const r = resolved(uri);
-  const name = r.state === 'ok' ? (r.view.type === 'collection' ? r.view.name : r.view.type === 'popfeedList' ? r.view.list.name : r.view.type === 'skyboardBoard' ? r.view.board.name : '') : '';
+  const name = r.state === 'ok' ? (r.view.type === 'collection' ? r.view.name : r.view.type === 'popfeedList' ? r.view.list.name : r.view.type === 'skyboardBoard' ? r.view.board.name : r.view.type === 'lichenWiki' ? r.view.wiki.name : '') : '';
   const box = { w: 260, h: 170 };
   const size = gridLayout(list.uris.length, { x: 0, y: 0 }, box).frame;
   const origin = besideOf(host, size);
