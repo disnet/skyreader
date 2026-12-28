@@ -36,14 +36,24 @@
     return listen();
   });
 
+  // The row doesn't slide as the window is resized, so neither does this.
+  let resizing = $state(false);
+  let resized: ReturnType<typeof setTimeout> | undefined;
+  function onresize() {
+    resizing = true;
+    clearTimeout(resized);
+    resized = setTimeout(() => (resizing = false), 150);
+  }
+
   function close() {
     picking = false;
     void tick().then(() => button?.focus({ preventScroll: true }));
   }
 
-  // The reader's own keys leave it alone. The field has its keys to itself already.
+  // While it's open the reader's own keys act on nothing, wherever the focus is (Enter
+  // in the field lets it go). The field has its keys to itself already.
   function onkeydowncapture(e: KeyboardEvent) {
-    if (!picking || e.target === input || !panel?.contains(e.target as Node)) return;
+    if (!picking || e.target === input) return;
     e.stopPropagation();
     if (e.key !== 'Escape') return;
     e.preventDefault();
@@ -51,11 +61,12 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} {onkeydowncapture} />
+<svelte:window bind:innerWidth={windowWidth} {onkeydowncapture} {onresize} />
 
 <button
   type="button"
   class="add"
+  class:resizing
   style:left={`${left}px`}
   aria-label="Pick something to read"
   title="Pick something to read"
@@ -103,6 +114,10 @@
     cursor: pointer;
     /* Along with the row (`rowMotion`). */
     transition: left 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .add.resizing {
+    transition: none;
   }
 
   .add:focus-visible {

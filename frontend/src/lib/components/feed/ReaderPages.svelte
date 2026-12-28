@@ -10,7 +10,7 @@
   import BesideList from '$lib/components/beside/BesideList.svelte';
   import type { ReaderLevel, useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { besideStore } from '$lib/stores/beside.svelte';
-  import { deskStore } from '$lib/stores/desk.svelte';
+  import { deskEntryForSave, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
@@ -102,8 +102,13 @@
   // Which spines are drawn, where there isn't room for all, stays as it was when one is
   // moved along: another coming into sight would shift the row under the pointer.
   let inSight = $state.raw<DeskEntry[]>([]);
-  // The Desk's empty place stands after them, when there's room left.
-  let hasEmpty = $derived(!full && deskStore.room > 0 && savesStore.articles.length > 0);
+  // The Desk's empty place stands after them, when there's room left
+  // for it, and on the Desk for one more than the open pages.
+  let hasEmpty = $derived(
+    !full &&
+      savesStore.articles.length > 0 &&
+      deskStore.room > shown.filter((page) => !deskStore.holds(page.entry)).length
+  );
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
@@ -406,8 +411,14 @@
     else openKeyInReader(key, false);
   }
 
-  /** Chosen for the empty place: it opens, and is on the Desk from then on. */
+  /** Chosen for the empty place: it opens, first in the row. */
   function pick(save: SavedItem) {
+    const entry = deskEntryForSave(save);
+    // One read already is on the Desk only if it's put there.
+    if (isFinishedOrArchived(entry) && deskStore.place(entry, 0)) {
+      kept = [entry, ...kept];
+      moves += 1;
+    }
     openBeside({ type: 'saved', item: save, key: savedItemDisplayKey(save) });
   }
 
