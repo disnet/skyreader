@@ -161,6 +161,7 @@ Skyreader on a computer is getting a new look, and you can use it now. Turn on *
 - **Getting around**: Home, Feeds, Queue, Shelf and Highlights move from the sidebar to a bar at the top. Everything else is behind your picture at the right. Feeds keeps a list of your sources and channels at its left.
 - **Home**: your [Desk](#reading-a-few-at-once-the-desk) is at the top, each piece open at the place you left it. **Pick something to read** adds one from your Library.
 - **Reading**: an article opens as a page under the bar, with your notes beside it and the rest of your Desk standing at the right. Choose one to switch to it.
+- **Going through a list as you read**: choose Feeds, Queue, Shelf or Highlights in the bar and it opens as a narrow list beside your page. Pick something there and it takes the page's place. The arrows at the list's top corner leave the page for the whole of that place. If you read Feeds as a list, that list comes along by itself when you open an article from it. This needs a window about 1,100 pixels wide; in a narrower one, the bar takes you to the place.
 - **Leaving an article** puts it on your Desk, so you don't have to. It leaves when you finish or archive it. When the Desk is full, the article you left longest ago makes room; anything you put there yourself stays.
 
 Paged mode, a PDF's original pages and books still fill the window. In a narrow window, and on phones, nothing changes.

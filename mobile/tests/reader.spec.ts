@@ -619,7 +619,6 @@ test('an article is cleaned: no styles or classes of its own, addresses made who
   };
   await expect(page.locator('#content a')).toHaveCount(3);
   expect(await linkTo(0)).toBe('https://example.com/more');
-  expect(await linkTo(1)).toBe('https://youtu.be/abc123');
   expect(await linkTo(2)).toBe('https://example.com/film.mp4');
 });
 
@@ -730,18 +729,187 @@ test('a highlight’s context never holds half an emoji', async () => {
   expect(selector.prefix! + selector.suffix!).not.toMatch(/\p{Surrogate}/u);
 });
 
-test('a footnote is followed in the article, by either kind of address', async ({ page }) => {
-  const filler = '<p>Enough text to be counted as a paragraph.</p>'.repeat(60);
-  for (const href of ['#fn1', 'https://example.com/post#fn1']) {
+const FILLER = '<p>Enough text to be counted as a paragraph.</p>'.repeat(60);
+
+for (const [name, settings] of [
+  ['scrolling', SCROLL],
+  ['pages', PAGES],
+] as const) {
+  test(`a footnote opens beside its marker, ${name}`, async ({ page }) => {
+    const card = page.getByRole('dialog');
+    for (const href of ['#fn1', 'https://example.com/post#fn1']) {
+      await app.open(
+        `<p>A claim made here<sup id="ref1"><a href="${href}">1</a></sup>, and <a href="#later">more</a></p>${FILLER}
+         <h2 id="later">Later</h2><ol><li id="fn1"><p>The note itself, with <a href="https://example.org/x">a source</a>
+         and <a href="#fn2">2</a>. <a href="#ref1" class="footnote-backref">Up</a></p></li><li id="fn2">Another note.</li></ol>`,
+        settings,
+        { url: 'https://example.com/post' }
+      );
+      const before = app.last('place')!;
+      app.clear();
+      const marker = page.locator('#content sup a');
+      await marker.tap();
+      await expect(card).toContainText('The note itself');
+      await expect(card).not.toContainText('Up');
+      expect((await app.next('footnote')).shown).toBe(true);
+      const [at, box] = [(await marker.boundingBox())!, (await card.boundingBox())!];
+      expect(box.y).toBeGreaterThanOrEqual(at.y + at.height - 1);
+      expect(box.y).toBeLessThan(at.y + at.height + 20);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+      // A link in it is the app's, and one to another note opens that in its place.
+      await card.getByRole('link', { name: 'a source' }).tap();
+      expect((await app.next('linkTapped')).url).toBe('https://example.org/x');
+      await card.locator('a', { hasText: '2' }).tap();
+      await expect(card).toContainText('Another note.');
+
+      // A tap beside it does nothing else.
+      await page.locator('#content p').nth(2).tap();
+      await expect(card).toHaveCount(0);
+      await page.waitForTimeout(400);
+      expect(app.all('touched')).toHaveLength(0);
+      expect(app.last('footnote')!.shown).toBe(false);
+      expect(app.last('place')?.place ?? before.place).toEqual(before.place);
+
+      // Nor does a second one on its marker.
+      await marker.tap();
+      await expect(card).toBeVisible();
+      await marker.tap();
+      await expect(card).toHaveCount(0);
+    }
+  });
+
+  test(`a footnote goes when the reader moves on, ${name}`, async ({ page }) => {
     await app.open(
-      `<p>A claim made here<a href="${href}">1</a></p>${filler}<p id="fn1">The note itself, at the end.</p>`,
-      SCROLL,
-      { url: 'https://example.com/post' }
+      `<p>A claim<a href="#fn1">1</a></p>${FILLER}<p id="fn1">The note itself.</p>`,
+      settings
     );
     await page.locator('#content a').tap();
-    await expect(page.locator('#fn1')).toBeInViewport();
-    expect(app.all('linkTapped')).toHaveLength(0);
-  }
+    await expect(page.getByRole('dialog')).toBeVisible();
+    if (settings === PAGES) await app.swipe(-250);
+    else await page.evaluate(() => scrollBy(0, 200));
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test(`a long footnote stays on the screen, ${name}`, async ({ page }) => {
+    const words = 'words upon words '.repeat(150);
+    await app.open(
+      `${'<p>Enough text to be a paragraph.</p>'.repeat(5)}<p>A claim<a href="#fn1">1</a></p>${FILLER}<p id="fn1">${words}</p>`,
+      settings,
+      { top: 40 }
+    );
+    await page.locator('#content a').tap();
+    const box = (await page.getByRole('dialog').boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(40);
+    expect(box.y + box.height).toBeLessThanOrEqual(660);
+    expect(await page.getByRole('dialog').evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(
+      true
+    );
+  });
+
+  test(`a time in a transcript plays from there, and the text keeps up, ${name}`, async ({
+    page,
+  }) => {
+    const lines = Array.from({ length: 60 }, (_, i) => {
+      const time = `${Math.floor(i / 6)}:${String((i % 6) * 10).padStart(2, '0')}`;
+      return `<p><strong><span>${time}</span></strong> · Something said at ${time} or so.</p>`;
+    }).join('');
+    await app.open(
+      `<iframe src="https://www.youtube.com/embed/abc123?start=5"></iframe><p>About the video.</p>
+       <h2>Transcript</h2>${lines}`,
+      settings
+    );
+    await page.locator('#content .media').tap();
+    expect(await app.next('videoTapped')).toMatchObject({ id: 'abc123', start: 5 });
+    app.clear();
+    await page.getByRole('button', { name: 'Play from 0:20' }).tap();
+    expect(await app.next('videoTapped')).toMatchObject({ id: 'abc123', start: 20 });
+    // Making room for the player.
+    await app.send({ type: 'settings', settings, top: 260 });
+    const spoken = page.locator('#content .spoken');
+    const at = (seconds: number, id: string | null = 'abc123') =>
+      app.send({ type: 'videoAt', id, seconds });
+    await at(20);
+    await expect(spoken).toContainText('Something said at 0:20');
+    for (let seconds = 30; seconds <= 110; seconds += 10) {
+      await at(seconds);
+      // As it takes to scroll there, or turn the page.
+      await page.waitForTimeout(400);
+    }
+    await expect(spoken).toContainText('Something said at 1:50');
+    await expect(spoken).toBeInViewport();
+    expect((await spoken.boundingBox())!.y).toBeGreaterThanOrEqual(260);
+
+    // Not while a finger is on it.
+    const words = await app.firstWords();
+    await app.touch('touchstart', 200, 500);
+    await at(400);
+    await page.waitForTimeout(400);
+    expect(await app.firstWords()).toBe(words);
+    await app.touch('touchend', 200, 500);
+
+    // Nor once the reader has gone elsewhere, nor for another video.
+    await app.send({ type: 'goTo', fraction: 0 });
+    await page.waitForTimeout(500);
+    await at(300);
+    await page.waitForTimeout(500);
+    await expect(spoken).not.toBeInViewport();
+    await at(20, 'other');
+    await expect(spoken).toHaveCount(0);
+  });
+}
+
+test('a footnote has room on a phone on its side, under a video', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await app.open(
+    `<p>Enough text to be a paragraph.</p><p>A claim<a href="#fn1">1</a></p>${FILLER}<p id="fn1">${'words upon words '.repeat(150)}</p>`,
+    SCROLL,
+    { top: 200 }
+  );
+  await page.locator('#content a').tap();
+  const box = (await page.getByRole('dialog').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(200);
+  expect(box.y + box.height).toBeLessThanOrEqual(390);
+});
+
+test('a link to a place in the article goes there, and says where from', async ({ page }) => {
+  await app.open(`<p>See <a href="#later">Later</a></p>${FILLER}<h2 id="later">Later</h2>`, SCROLL);
+  app.clear();
+  await page.locator('#content a').tap();
+  await expect(page.locator('#later')).toBeInViewport();
+  const { from } = await app.next('leapt');
+  expect(from.paragraph).toBe(0);
+  expect(app.last('place')!.place.paragraph).toBeGreaterThan(40);
+  expect(app.all('footnote')).toHaveLength(0);
+});
+
+test('a tapped picture is offered, but not an icon or one that leads somewhere', async ({
+  page,
+}) => {
+  const svg = (size: number) =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`)}`;
+  await app.open(
+    `<p>Words to read <img alt="icon" src="${svg(20)}"></p><img alt="A map" src="${svg(200)}">
+     <a href="https://example.com/map.png"><img alt="Its file" src="${svg(200)}"></a>
+     <a href="https://example.com/map"><img alt="Its page" src="${svg(200)}"></a>`,
+    SCROLL
+  );
+  const tap = async (alt: string) => {
+    app.clear();
+    await page.getByAltText(alt).tap();
+    await page.waitForTimeout(400);
+    return app.events.map((e) => e.type).filter((type) => type !== 'place');
+  };
+  expect(await tap('icon')).toEqual(['touched']);
+  expect(await tap('A map')).toEqual(['pictureTapped']);
+  const picture = app.last('pictureTapped')!;
+  expect(picture).toMatchObject({ src: svg(200), alt: 'A map' });
+  expect(picture.box.width).toBe(200);
+  expect(picture.whole).toBeUndefined();
+  expect(await tap('Its file')).toEqual(['pictureTapped']);
+  expect(app.last('pictureTapped')!.whole).toBe('https://example.com/map.png');
+  expect(await tap('Its page')).toEqual(['linkTapped']);
 });
 
 test('a highlight over several blocks keeps its lines', async ({ page }) => {
@@ -781,6 +949,17 @@ test('says the text as it’s to be read aloud, letter for letter', async ({ pag
   // As long as the article's own, so that a distance in one is the same in the other.
   const claim = await page.locator('#content p').first().textContent();
   expect(passages[1].text).toHaveLength(claim!.length);
+});
+
+test('leaves a transcript’s times out of what’s read aloud', async () => {
+  await app.open(
+    `<iframe src="https://www.youtube.com/embed/abc123"></iframe>
+    <p><strong>0:00</strong> · Hello.</p><p><strong>0:05</strong> · Again at <strong>5:00</strong>.</p>`,
+    SCROLL
+  );
+  await app.send({ type: 'speech' });
+  const { passages } = await app.next('speech');
+  expect(passages.map(({ text }) => text.trim())).toEqual(['· Hello.', '· Again at 5:00.']);
 });
 
 for (const [name, settings] of [

@@ -202,8 +202,10 @@
     const root = rootEl;
     if (!body || !root || layout !== 'margin') return;
     const origin = root.getBoundingClientRect();
-    rightSpace = (ground?.end ?? window.innerWidth) - origin.right;
-    leftSpace = origin.left;
+    // On the ground the page slides over for a list: go by where it will be.
+    const slid = ground ? (root.closest('.reader-overlay')?.getBoundingClientRect().left ?? 0) : 0;
+    rightSpace = (ground?.end ?? window.innerWidth) - (origin.right - slid);
+    leftSpace = origin.left - slid;
 
     const paged = pager?.();
     // An earlier reading's marks hidden by the reader take their notes along.

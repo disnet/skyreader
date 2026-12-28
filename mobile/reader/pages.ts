@@ -66,9 +66,12 @@ export function createPages({
   }
 
   function onTouchStart(e: TouchEvent) {
-    // A drag on a highlight's handle isn't a swipe. Nor is one that goes back: it takes the
+    // A drag on a highlight's handle or in a footnote isn't a swipe. Nor is one that goes back: it takes the
     // whole page along, so where it ends means nothing here, and could turn a page on the way.
-    if ((e.target as Element).closest('.handles') || e.touches[0].clientX < BACK_EDGE_PX) {
+    if (
+      (e.target as Element).closest('.handles, .footnote') ||
+      e.touches[0].clientX < BACK_EDGE_PX
+    ) {
       decided = true;
       return;
     }

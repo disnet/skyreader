@@ -443,7 +443,8 @@ shell's card. Below the shell line nothing changes. The plan and what's left are
 `docs/plans/NEW_DESKTOP_DESIGN.md`; until it's the default, a desktop change has to work in both.
 While reading, the page is a card there (18px corners, flat edge to the window's foot), its notes are
 on the ground beside it, and the rest of the Desk stands as spines in six muted cloths, one per
-source: the only place the ground carries color that isn't blue.
+source: the only place the ground carries color that isn't blue. A place opens at its left as a list
+300px wide on a card of its own: titles and one quiet line each, no pictures or actions.
 
 **One structural breakpoint.** The shell line is `1000px`, or `850px` with a mouse
 (`frontend/src/lib/utils/shellMedia.js`; CSS writes `@media (--shell-framed)` /

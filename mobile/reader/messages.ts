@@ -93,7 +93,9 @@ export type ReaderCommand =
    */
   | { type: 'follow'; place: ReaderPlace; atEnd: boolean }
   /** Jump to a share of the way through, from 0 to 1. */
-  | { type: 'goTo'; fraction: number };
+  | { type: 'goTo'; fraction: number }
+  /** The video the app is playing, and where it is. Null once it's closed or over. */
+  | { type: 'videoAt'; id: string | null; seconds: number };
 
 /** Page to app. */
 export type ReaderEvent =
@@ -150,4 +152,15 @@ export type ReaderEvent =
   /** Where the highlights and headings are now, in the same order. */
   | { type: 'shown'; highlights: number[]; headings: number[] }
   /** `url` as the browser spells it, which isn't always as a phone would. */
-  | { type: 'linkTapped'; url: string; text: string; box: ReaderBox };
+  | { type: 'linkTapped'; url: string; text: string; box: ReaderBox }
+  /** A footnote is in a card over the text, or no longer. */
+  | { type: 'footnote'; shown: boolean }
+  /** A link in the text led to another place in it, `from` where the reader was. */
+  | { type: 'leapt'; from: ReaderPlace }
+  /**
+   * A picture to show larger. `src` as the page has it, which may be one of the app's own.
+   * `whole`: the file it links to, which may be a larger one.
+   */
+  | { type: 'pictureTapped'; src: string; whole?: string; alt: string; box: ReaderBox }
+  /** A YouTube video, or a time in its transcript, to play from there. */
+  | { type: 'videoTapped'; id: string; start: number };

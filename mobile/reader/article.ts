@@ -1,7 +1,9 @@
 import DOMPurify from 'dompurify';
 import { sanitizeArticle } from '../../shared/reader/sanitize';
 import { MARGINALIA_ATTR } from '../../shared/reader/textSelector';
+import { markFootnotes } from './footnotes';
 import type { ReaderCommand } from './messages';
+import { youTubeVideo } from './video';
 
 type Open = Extract<ReaderCommand, { type: 'open' }>;
 
@@ -11,10 +13,14 @@ function mediaLink(media: Element): HTMLElement | null {
   if (!src || !/^https?:/.test(src)) return null;
   const link = document.createElement('a');
   link.className = 'media';
-  link.href = src.replace(
-    /^https:\/\/[^/]*youtube[^/]*\/embed\/(?!videoseries)([\w-]+).*/,
-    'https://youtu.be/$1'
-  );
+  const video = media.matches('iframe') ? youTubeVideo(src) : null;
+  link.href = video ? `https://youtu.be/${video.id}` : src;
+  if (video) {
+    // The app plays it.
+    link.dataset.video = video.id;
+    link.dataset.start = String(video.start);
+    link.setAttribute('role', 'button');
+  }
   link.dataset.label = media.matches('audio') ? '▶ Listen' : '▶ Watch the video';
   link.setAttribute('aria-label', link.dataset.label.slice(2));
   return link;
@@ -64,6 +70,7 @@ export function article(command: Open): DocumentFragment {
   const template = document.createElement('template');
   template.innerHTML = sanitizeArticle(DOMPurify, command.html, command.url);
   const { content } = template;
+  markFootnotes(content);
   // The page's own styles go by class, and none of them are the article's to use.
   for (const element of content.querySelectorAll('[class]')) element.removeAttribute('class');
   for (const element of content.querySelectorAll('#viewport, #content'))

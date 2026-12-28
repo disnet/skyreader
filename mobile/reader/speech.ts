@@ -5,9 +5,9 @@ import type { ReaderEvent, ReaderPlace } from './messages';
 const BLOCKS =
   'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, dt, dd, figcaption, caption, td, th, div, section, article, aside, header, footer, summary';
 
-/** What's on the page but isn't said: a footnote's marker, the way back from one, how a word is read. */
+/** On the page but not said: a footnote's marker, the way back from one, how a word is read, a transcript's times. */
 function isUnspoken(element: Element): boolean {
-  if (element.closest('annotation, rt, rp')) return true;
+  if (element.closest('annotation, rt, rp, .time')) return true;
   const link = element.closest('a[data-in-page]');
   const raised = element.closest('sup');
   const marker = raised?.querySelector('a') || raised?.closest('a') ? raised : link;

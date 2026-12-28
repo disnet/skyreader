@@ -90,12 +90,13 @@ enum ReaderCommand: Encodable {
   case marks
   case outline
   case show(FoldedItem, y: Double)
+  case videoAt(id: String?, seconds: Int)
   case speech
   case follow(Place, atEnd: Bool)
 
   private enum Key: CodingKey {
     case type, html, url, pictures, title, byline, highlights, place, settings, top, note, id
-    case highlight, heading, y, atEnd
+    case highlight, heading, y, seconds, atEnd
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -138,6 +139,10 @@ enum ReaderCommand: Encodable {
       case .heading(let number): try message.encode(number, forKey: .heading)
       }
       try message.encode(y, forKey: .y)
+    case .videoAt(let id, let seconds):
+      try message.encode("videoAt", forKey: .type)
+      try message.encode(id, forKey: .id)
+      try message.encode(seconds, forKey: .seconds)
     case .speech:
       try message.encode("speech", forKey: .type)
     case .follow(let place, let atEnd):
@@ -164,10 +169,14 @@ enum ReaderEvent: Decodable {
   case speech(Narration)
   case shown(highlights: [Double], headings: [Double])
   case linkTapped(String, text: String, ReaderBox)
+  case footnote(shown: Bool)
+  case leapt(from: Place)
+  case pictureTapped(String, whole: String?, alt: String, ReaderBox)
+  case videoTapped(id: String, start: Int)
 
   private enum Key: CodingKey {
     case type, ms, place, fraction, atEnd, page, pages, active, highlight, id, box, grow, url, text,
-      drag, at, highlights, headings, passages, total
+      drag, at, highlights, headings, shown, from, src, whole, alt, start, passages, total
   }
 
   init(from decoder: any Decoder) throws {
@@ -214,6 +223,18 @@ enum ReaderEvent: Decodable {
         try message.decode(String.self, forKey: .url),
         text: try message.decode(String.self, forKey: .text),
         try message.decode(ReaderBox.self, forKey: .box))
+    case "footnote": self = .footnote(shown: try message.decode(Bool.self, forKey: .shown))
+    case "leapt": self = .leapt(from: try message.decode(Place.self, forKey: .from))
+    case "pictureTapped":
+      self = .pictureTapped(
+        try message.decode(String.self, forKey: .src),
+        whole: try message.decodeIfPresent(String.self, forKey: .whole),
+        alt: try message.decode(String.self, forKey: .alt),
+        try message.decode(ReaderBox.self, forKey: .box))
+    case "videoTapped":
+      self = .videoTapped(
+        id: try message.decode(String.self, forKey: .id),
+        start: try message.decode(Int.self, forKey: .start))
     case let type:
       throw DecodingError.dataCorruptedError(
         forKey: .type, in: message, debugDescription: "Unknown message \(type)")

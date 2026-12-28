@@ -20,7 +20,9 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    beside it, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
    empty place to pick something for. Still one live reader (`SavedReader`), no longer covering
    the window. Paged view, original PDFs, books and editions open alone. _Built._
-6. **A place beside the page.** Feeds, Queue and the rest as a narrow list while reading.
+6. **A place beside the page.** Feeds, Queue, Shelf and Highlights as a narrow list while reading,
+   opened from the bar; what's chosen there takes the page's place. A page opened from Feeds' List
+   brings that list along; otherwise Feeds is by site. _Built._
 7. **Two pages side by side.** A link opens beside its source; a wide screen keeps the last two.
    `SavedReader` assumes it's the only reader (it locks the page, captures every key and owns
    `?read=`), so this is where it has to share.

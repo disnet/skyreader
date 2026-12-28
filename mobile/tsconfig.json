@@ -10,5 +10,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["reader", "tests", "playwright.config.ts"]
+  "include": ["reader", "player", "tests", "playwright.config.ts"]
 }
