@@ -38,6 +38,7 @@ async function switchOn(page: Page) {
 }
 
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
+const sheets = (page: Page) => desk(page).getByRole('button', { name: /^Read “/ });
 const continueLane = (page: Page) => page.getByRole('region', { name: 'Continue reading' });
 const reader = (page: Page) => page.locator('.reader-overlay');
 
@@ -57,7 +58,7 @@ test.describe('Home as the Desk', () => {
     const sheet = desk(page).getByRole('button', { name: 'Read “Half Read One”' });
     await expect(sheet).toContainText('Paragraph 12 of', { timeout: 15_000 });
     await expect(sheet).not.toContainText('Paragraph 11 of');
-    await expect(desk(page).getByRole('listitem')).toHaveCount(2);
+    await expect(sheets(page)).toHaveCount(2);
     // Not twice on one page.
     await expect(continueLane(page)).toHaveCount(0);
 
@@ -74,7 +75,7 @@ test.describe('Home as the Desk', () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(reader(page)).toHaveCount(0);
-    await expect(desk(page).getByRole('listitem')).toHaveCount(1);
+    await expect(sheets(page)).toHaveCount(1);
     await expect(continueLane(page).getByText('Half Read Two')).toBeVisible();
     await expect(continueLane(page).getByText('Half Read One')).toHaveCount(0);
 
@@ -82,7 +83,7 @@ test.describe('Home as the Desk', () => {
     await page.reload();
     await expect(sheet).toContainText('Paragraph 12 of', { timeout: 15_000 });
     await desk(page).getByRole('button', { name: 'Take “Half Read One” off the Desk' }).click();
-    await expect(desk(page).getByRole('listitem')).toHaveCount(2);
+    await expect(sheets(page)).toHaveCount(2);
   });
 
   test('a finished or archived piece no longer lies there', async ({
@@ -98,7 +99,7 @@ test.describe('Home as the Desk', () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('e');
     await expect(reader(page)).toHaveCount(0);
-    await expect(desk(page)).toHaveCount(0);
+    await expect(sheets(page)).toHaveCount(0);
   });
 
   test('a deleted piece leaves the Desk with its save', async ({ authedPage: page, testUser }) => {
@@ -113,7 +114,7 @@ test.describe('Home as the Desk', () => {
     await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('menuitem', { name: 'Confirm delete?' }).click();
     await expect(reader(page)).toHaveCount(0);
-    await expect(desk(page)).toHaveCount(0);
+    await expect(sheets(page)).toHaveCount(0);
   });
 
   test('a piece this device cannot find says so each time, and closing still works', async ({
@@ -145,7 +146,7 @@ test.describe('Home as the Desk', () => {
     for (let n = 1; n <= 6; n++) await seedPiece(testUser, `Piece ${n}`, 5 + n);
     await switchOn(page);
     await page.goto('/home');
-    await expect(desk(page).getByRole('listitem')).toHaveCount(6);
+    await expect(sheets(page)).toHaveCount(6);
     await desk(page).hover();
     await desk(page).getByRole('button', { name: 'Scroll Your Desk right' }).click();
     await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
@@ -155,7 +156,7 @@ test.describe('Home as the Desk', () => {
     await seedPiece(testUser, 'Half Read One', 12);
     await page.goto('/home');
     await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
-    await expect(desk(page)).toHaveCount(0);
+    await expect(sheets(page)).toHaveCount(0);
   });
 
   test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {

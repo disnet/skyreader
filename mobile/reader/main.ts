@@ -11,7 +11,7 @@ import { createVideo } from './video';
 
 const SCROLL_NOTE_MS = 200;
 // What the app's buttons take of the bottom of the page. (Scrolling text ends above them.)
-const BUTTONS_PX = 64;
+const BUTTONS_PX = 118;
 /** A picture smaller than this is an icon or an emoji, and isn't shown larger. */
 const PICTURE_PX = 48;
 const PICTURE_FILE = /\.(avif|gif|jpe?g|png|svg|webp)(?:[?#]|$)/i;

@@ -177,7 +177,12 @@
 {/snippet}
 
 {#if view === 'grid'}
-  <article class="shelf-card" class:menu-open={menuOpen} class:selected>
+  <article
+    class="shelf-card"
+    data-lies={save.uri || save.itemGuid || save.rkey}
+    class:menu-open={menuOpen}
+    class:selected
+  >
     <!-- The cover repeats the title button below it, so it's one tab stop and
          one name, not two. -->
     <button class="cover-btn" class:selecting onclick={activate} tabindex="-1" aria-hidden="true">
@@ -227,7 +232,12 @@
     </div>
   </article>
 {:else}
-  <article class="row" class:menu-open={menuOpen} class:selected>
+  <article
+    class="row"
+    data-lies={save.uri || save.itemGuid || save.rkey}
+    class:menu-open={menuOpen}
+    class:selected
+  >
     <button class="row-main" onclick={activate} aria-pressed={selecting ? selected : undefined}>
       <span class="row-icon" aria-hidden="true">
         {#if selecting}

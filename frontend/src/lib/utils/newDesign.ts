@@ -1,15 +1,5 @@
-// The new desktop design (docs/plans/NEW_DESKTOP_DESIGN.md): where its switch is
-// offered, and which place of the top bar a page belongs to.
+// The new desktop design (docs/plans/NEW_DESKTOP_DESIGN.md): which place of the top bar a page belongs to.
 import { FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
-
-/**
- * Whether this host offers the switch. Not production yet: the design isn't
- * itself until pages open on the ground, so until then it's for staging and
- * local dev.
- */
-export function newDesignOffered(hostname: string): boolean {
-  return hostname !== 'skyreader.app' && hostname !== 'www.skyreader.app';
-}
 
 export type Place = 'home' | 'feeds' | 'queue' | 'shelf' | 'highlights';
 

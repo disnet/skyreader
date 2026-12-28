@@ -171,7 +171,7 @@ function createSearchStore() {
     },
 
     /**
-     * Open the overlay over the current page (or refocus it if it's up). The
+     * Open the overlay over the current page (or go back to it if it's up). The
      * entry drops any `?read=`: a reader open underneath closes, and Back
      * reopens it.
      */
@@ -186,6 +186,9 @@ function createSearchStore() {
       }
       if (!page.state.searchOpen) {
         pushState(readerUrl(new URL(location.href), null), { searchOpen: true });
+      } else if (page.state.readerDepth) {
+        // A result is open over the results: back to them.
+        history.go(-page.state.readerDepth);
       }
       focusRequest++;
     },

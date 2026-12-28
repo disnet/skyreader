@@ -85,7 +85,12 @@
   import { goto } from '$app/navigation';
   import { laneOpening, type LaneCardVM } from '$lib/components/feed/homeLane';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { deskProgress, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
+  import {
+    deskEntryForSave,
+    deskProgress,
+    deskStore,
+    isFinishedOrArchived,
+  } from '$lib/stores/desk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { DESK_LIMIT } from '$lib/utils/desk';
   import { fetchReaderDocument, resolveReaderItem } from '$lib/utils/readerLink';
@@ -1063,6 +1068,11 @@
     if (!key || !cacheHydrated) return;
     untrack(() => void openDeskKey(key));
   });
+  /** The Desk's empty place: put a save there and read it. */
+  function pickForDesk(save: SavedItem) {
+    const entry = deskEntryForSave(save);
+    if (deskStore.add(entry)) openingDeskKey = entry.key;
+  }
   async function openDeskKey(key: string) {
     const item = itemByKey(key) ?? (await fetchReaderDocument(key, fetchCollectionDoc));
     if (openingDeskKey !== key) return;
@@ -1574,11 +1584,12 @@
       {/if}
     </div>
 
-    {#if deskPieces.length > 0}
+    {#if deskPieces.length > 0 || (newDesign.active && savesStore.articles.length > 0)}
       <HomeDesk
         pieces={deskPieces}
         onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
+        onPick={deskStore.room > 0 ? pickForDesk : undefined}
       />
     {/if}
 

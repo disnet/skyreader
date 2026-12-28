@@ -64,9 +64,8 @@ struct PostScreen: View {
     ReaderStage(
       reader: reader, step: step, save: feeds.library.asSave(post, from: opened.site),
       library: feeds.library, layout: layout, isLifted: isLifted, archive: nil,
-      putAway: reader.putControlsAway, desk: others, page: page
+      putAway: reader.putControlsAway, desk: others, next: next, isMoving: home.isMoving, page: page
     )
-    .overlay(alignment: .bottom) { next }
     .ignoresSafeArea()
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .navigationBarTitleDisplayMode(.inline)
@@ -204,10 +203,9 @@ struct PostScreen: View {
   }
 
   /// At the end of the text, on to the site's next.
-  @ViewBuilder private var next: some View {
-    if reader.isAtEnd, isLifted, !step.isOut, step.along == 0, !home.isMoving,
-      let older = beside.older
-    {
+  private var next: AnyView? {
+    guard let older = beside.older else { return nil }
+    return AnyView(
       Button {
         step.slide(to: 1) { show(older) }
       } label: {
@@ -222,13 +220,8 @@ struct PostScreen: View {
         }
         .padding(.horizontal, 20).frame(minHeight: 52).contentShape(.capsule)
       }
-      .buttonStyle(.plain)
       .floats(in: .capsule)
-      .padding(.horizontal, layout.origin.x + 28)
-      .padding(.bottom, layout.bottom + PageLayout.stripHeight + 14)
-      .transition(.opacity)
-      .accessibilityIdentifier("next-post")
-    }
+      .accessibilityIdentifier("next-post"))
   }
 
   private func show(_ post: SitePost) {

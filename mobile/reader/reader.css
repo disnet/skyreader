@@ -44,8 +44,8 @@ body {
 }
 
 #viewport {
-  /* At the end, room for the app's buttons under the last line. */
-  padding: calc(var(--top) + 16px) var(--side) 96px;
+  /* At the end, room for the app's buttons under the last line, and what's over them. */
+  padding: calc(var(--top) + 16px) var(--side) 160px;
 }
 
 #content {
