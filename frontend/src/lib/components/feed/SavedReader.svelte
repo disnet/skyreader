@@ -790,6 +790,8 @@
     const left = leaving;
     leaving = null;
     if (!left || (left.held && !deskStore.holds(left.entry))) return;
+    // The welcome tour on the Desk would end the first run it's part of.
+    if (isWelcomeKey(left.entry.key)) return;
     // Unsaved while it was open, or never saved (a room's or a shared link's
     // page): there'd be nothing to open it from after a reload.
     if (left.item.type === 'saved' && !isKept(left.item)) return;
