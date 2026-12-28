@@ -136,8 +136,8 @@ Home is under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each p
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
-Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is the highlight
-(`highlightReviewStore.passage`) and what's back again; Home has no Continue reading here. The Shelf's collections are
+Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highlights
+(`highlightReviewStore.passages`) and what's back again; Home has no Continue reading here. The Shelf's collections are
 `ShelfPiles`, reordered in `ShelfCollectionNav`'s list, as there's no sidebar to do it in.
 
 The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in pages, an original

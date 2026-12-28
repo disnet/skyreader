@@ -170,7 +170,7 @@ test.describe('Home as the Desk', () => {
     }
   });
 
-  test('one old highlight at a time, with its note, beside what is back again', async ({
+  test('old highlights at a width to read, with their notes, beside what is back again', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -209,20 +209,27 @@ test.describe('Home as the Desk', () => {
     await expect(from.getByText('The newer')).toBeVisible({ timeout: 15_000 });
     expect((await back.boundingBox())!.y).toBe((await from.boundingBox())!.y);
 
-    await from.getByRole('button', { name: 'Write a note' }).click();
+    // As many as fit beside it, at a width to read.
+    const cards = from.getByRole('group');
+    await expect(cards).toHaveCount(2);
+    const [first, second] = [cards.nth(0), cards.nth(1)];
+    await expect(second).toContainText('The older passage');
+
+    await first.getByRole('button', { name: 'Write a note' }).click();
     await page.getByRole('textbox', { name: /note/i }).fill('Still true.');
     await page.getByRole('button', { name: 'Save note' }).click();
-    await expect(from.getByText('Still true.')).toBeVisible();
+    await expect(first.getByText('Still true.')).toBeVisible();
 
-    await from.getByRole('button', { name: 'Another' }).click();
-    await expect(from.getByText('The older passage')).toBeVisible();
-    // All of them, though the first is set to come back soon.
-    await from.getByRole('button', { name: 'Another' }).click();
-    await expect(from.getByText('The last')).toBeVisible();
-    await from.getByRole('button', { name: 'Another' }).click();
-    await expect(from.getByText('The newer')).toBeVisible();
-    await from.getByRole('button', { name: 'Another' }).click();
-    await expect(from.getByText('The older passage')).toBeVisible();
+    const another = first.getByRole('button', { name: 'Another' });
+    await another.click();
+    await expect(first).toContainText('The last');
+    await expect(another).toBeFocused();
+    await expect(second).toContainText('The older passage');
+    await second.getByRole('button', { name: 'Another' }).click();
+    await expect(second).toContainText('The newer');
+    // All of them, though that one is set to come back soon.
+    await first.getByRole('button', { name: 'Another' }).click();
+    await expect(first).toContainText('The older passage');
     await from.getByRole('button', { name: /The older passage/ }).click();
     await expect(reader(page).locator('.reader-title')).toHaveText('Marked Up');
     await page.keyboard.press('Escape');
@@ -231,6 +238,16 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page).locator('.reader-title')).toHaveText('Wanted Back');
     await page.keyboard.press('Escape');
     await expect(back).toHaveCount(0);
+
+    // With nothing back, the room goes to another passage; with less of it, fewer.
+    await expect(cards).toHaveCount(3);
+    await expect(from.getByRole('button', { name: 'Another' })).toHaveCount(0);
+    await page.setViewportSize({ width: 960, height: 900 });
+    await expect(cards).toHaveCount(2);
+    await expect(another).toBeVisible();
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await expect(cards).toHaveCount(3);
+    expect((await cards.first().boundingBox())!.width).toBeLessThanOrEqual(576);
   });
 
   test('the page behind doesn’t show beside the bar while reading', async ({

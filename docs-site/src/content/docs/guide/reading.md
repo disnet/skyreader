@@ -15,7 +15,7 @@ More lanes wait under **Show more** at the bottom: your daily magazine, links fr
 
 On a computer, what you're partway through is at the top, on your [Desk](#reading-a-few-at-once-the-desk). On a phone, it's in **Continue reading**: anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through.
 
-On a computer, **From your highlights** shows one passage you marked before. Choose it to open the piece it's from, **Write a note** to add what you think of it now, or **Another** for the next one. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside it, under **Back again**. On a phone, Home offers a [review](/guide/saving-and-highlights/#the-review-deck) of a few highlights instead.
+On a computer, **From your highlights** shows a few passages you marked before, up to three on a wide window. Choose one to open the piece it's from, **Write a note** to add what you think of it now, or **Another** to put a different one in its place. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside them, under **Back again**. On a phone, Home offers a [review](/guide/saving-and-highlights/#the-review-deck) of a few highlights instead.
 
 **New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
 

@@ -51,7 +51,9 @@ right above. Pages on a sheet with nothing beside them are 64rem wide at most.
   in on a device that has no Skyreader preferences yet, phones included.
 - A half-read piece that isn't on the Desk is found in the Queue, which shows how far along it is.
 - From your highlights shows what the review deck would deal first, today's included, and Another
-  counts it as reviewed. Back again shows only when something is due.
+  counts the one it replaces as reviewed. Back again shows only when something is due.
+- That row is cards of a width to read, as many as fit up to three, Back again being one of them.
+  With too few to fill it they stop at 36rem and the rest stays empty: a passage never stretches.
 - The number keys stay as they are.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
