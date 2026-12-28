@@ -3,6 +3,7 @@ import {
   DESK_LIMIT,
   EMPTY_DESK,
   addToDesk,
+  leaveOnDesk,
   noteOpened,
   parseDesk,
   placeOnDesk,
@@ -82,6 +83,18 @@ describe('the Desk', () => {
     desk = noteOpened(desk, entry('a', 'The real title'));
     expect(desk.entries[0].title).toBe('The real title');
     expect(desk.recent[0].title).toBe('The real title');
+  });
+
+  it('leaving a page puts it first; when full, the one left longest ago makes room', () => {
+    let desk = addToDesk(EMPTY_DESK, entry('kept'))!;
+    for (const key of ['a', 'b', 'c', 'd', 'e']) desk = leaveOnDesk(desk, entry(key))!;
+    desk = noteOpened(desk, entry('a'));
+    expect(leaveOnDesk(desk, entry('a'))).toBe(desk);
+    desk = leaveOnDesk(desk, entry('f'))!;
+    expect(desk.entries.map((e) => e.key)).toEqual(['f', 'e', 'd', 'c', 'b', 'kept']);
+    // Put on by hand, it stays, and a Desk of only those takes no more.
+    for (const e of desk.entries) desk = addToDesk(desk, entry(e.key))!;
+    expect(leaveOnDesk(desk, entry('g'))).toBeNull();
   });
 
   it('reads back a stored Desk, dropping what is malformed or repeated', () => {

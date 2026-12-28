@@ -26,6 +26,8 @@ export interface DeskEntry {
    * from the Archive), so being done doesn't take it off again.
    */
   stays?: boolean;
+  /** Here because the reader left it, not because they put it here: it makes room when full. */
+  left?: boolean;
 }
 
 const STORAGE_PREFIX = 'skyreader-desk:';
@@ -81,6 +83,22 @@ export function placeOnDesk(state: DeskState, entry: DeskEntry, at: number): Des
   return { ...state, entries };
 }
 
+/**
+ * Leaving a page puts it on the Desk, first, unless it's there already. When the
+ * Desk is full, the piece left longest ago makes room; one the reader put there
+ * never does. Null when there are only those.
+ */
+export function leaveOnDesk(state: DeskState, entry: DeskEntry): DeskState | null {
+  if (state.entries.some((e) => samePiece(e, entry))) return state;
+  let entries = state.entries;
+  if (entries.length >= DESK_LIMIT) {
+    const oldest = entries.findLastIndex((e) => e.left);
+    if (oldest < 0) return null;
+    entries = entries.toSpliced(oldest, 1);
+  }
+  return { ...state, entries: [{ ...entry, left: true }, ...entries] };
+}
+
 export function removeFromDesk(state: DeskState, key: string): DeskState {
   if (!state.entries.some((e) => e.key === key)) return state;
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
@@ -100,7 +118,7 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
   const at = state.entries.findIndex((e) => samePiece(e, entry));
   if (at < 0) return { ...state, recent };
   const entries = state.entries.filter((e, i) => i === at || !samePiece(e, entry));
-  entries[at] = { ...entry, stays: state.entries[at].stays };
+  entries[at] = { ...entry, stays: state.entries[at].stays, left: state.entries[at].left };
   return { entries, recent };
 }
 
@@ -129,7 +147,8 @@ function isEntry(v: unknown): v is DeskEntry {
     typeof e.source === 'string' &&
     Array.isArray(e.progressKeys) &&
     e.progressKeys.every((k) => typeof k === 'string') &&
-    (e.stays === undefined || typeof e.stays === 'boolean')
+    (e.stays === undefined || typeof e.stays === 'boolean') &&
+    (e.left === undefined || typeof e.left === 'boolean')
   );
 }
 

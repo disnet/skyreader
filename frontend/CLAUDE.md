@@ -112,8 +112,7 @@ stores when they have it, else as a stub whose text the reader fetches (`sitesSt
 
 ### The new desktop design
 
-Behind a switch in Settings › Reading (`preferences.newDesign`, device-local), offered everywhere
-but production (`utils/newDesign.ts`). Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
+Behind a switch in Settings › Reading (`preferences.newDesign`, device-local). Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
 is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
 across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), shown on Feeds and
 channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs.
@@ -121,13 +120,23 @@ channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and ed
 
 Home, sites in Feeds, the Queue, the Shelf and Highlights have no card. A page holding `.lies-on-ground` lies on the ground itself:
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
-it around a `SavedReader`. Lists of posts stay on the card, as a page.
+it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts stay on the card, as a page.
 
 Home is under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`. The Shelf's collections are
 `ShelfPiles`, reordered in `ShelfCollectionNav`'s list, as there's no sidebar to do it in.
+
+The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in pages, an original
+PDF, a book or an edition, which cover the window as before. `.reader-overlay` is still the scroller,
+the window wide and see-through: the page is `.reader-sheet`, fixed behind the text, so notes scroll
+with it on the ground beside. `utils/readerPage.ts` lays out page, notes and spines
+(`ReaderSpines`); the places bar stays over it (z-index 65 over 62). Leaving a page puts it on the
+Desk (`deskStore.leave`); when that's full, the piece left longest ago makes room, never one the
+reader put there. A page grows from the card it was opened from and goes back to it
+(`utils/pageGrow.ts`): a card names its piece with `data-lies={item.key}`. Only copies move, never
+the page, so measuring its text is safe while it does.
 
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
