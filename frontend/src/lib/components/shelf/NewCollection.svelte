@@ -1,6 +1,7 @@
 <script lang="ts">
   // Makes a collection: a name is all it asks for. Or brings in one the reader
   // keeps in Semble, Margin or their bookmarks.
+  import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
 
@@ -15,6 +16,8 @@
 
   let creating = $state(false);
   let name = $state('');
+  let busy = $state(false);
+  let addEl = $state<HTMLButtonElement>();
 
   function close() {
     creating = false;
@@ -23,7 +26,10 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (busy) return;
+    busy = true;
     const id = await shelfStore.create(name);
+    busy = false;
     if (!id) return;
     close();
     onCreated(id);
@@ -45,12 +51,18 @@
           if (e.key !== 'Escape') return;
           e.stopPropagation();
           close();
+          void tick().then(() => addEl?.focus());
         }}
       />
-      <button type="submit" class="create" disabled={!name.trim()}>Create</button>
+      <button type="submit" class="create" disabled={busy || !name.trim()}>Create</button>
     </form>
   {:else}
-    <button class="add" onclick={() => (creating = true)} disabled={!shelfStore.canWrite}>
+    <button
+      bind:this={addEl}
+      class="add"
+      onclick={() => (creating = true)}
+      disabled={!shelfStore.canWrite}
+    >
       {#if place}<span class="empty"><Icon name="plus" size={24} /></span>{:else}<Icon
           name="plus"
           size={15}

@@ -64,7 +64,7 @@ function createShelfStore() {
   let orderSend: Promise<unknown> = Promise.resolve();
   let loadedFor = $state<string | null>(null);
   let loading = $state(false);
-  // This account's collections are known, if only as last cached here.
+  // This account's collections are known (if only as last cached here), or can't be.
   let ready = $state(false);
   let inflight: Promise<void> | null = null;
   let loadToken: object | null = null;
@@ -131,7 +131,7 @@ function createShelfStore() {
           const cached = await getMetadata<ShelfCollection[]>(CACHE_KEY).catch(() => null);
           if (loadToken !== token) return;
           collections = Array.isArray(cached) ? sortCollections(cached) : [];
-          ready = true;
+          ready = Array.isArray(cached);
         }
         if (!syncStore.isOnline) {
           loadedFor = did;
@@ -149,6 +149,7 @@ function createShelfStore() {
         if (loadToken === token) {
           inflight = null;
           loading = false;
+          ready = true;
         }
       }
     })();

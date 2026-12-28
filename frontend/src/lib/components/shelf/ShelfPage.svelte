@@ -10,7 +10,7 @@
   // (ShelfPiles), and one opens into a page of its own; what's new and what's
   // under way are on Home. With no collections yet, it's just what's on it.
   import { newDesign } from '$lib/stores/newDesign.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ViewSwitch from '$lib/components/common/ViewSwitch.svelte';
@@ -99,7 +99,11 @@
     }
   }
 
-  let collectionId = $derived(page.url.searchParams.get('collection'));
+  let collectionId = $derived.by(() => {
+    const id = page.url.searchParams.get('collection');
+    // The new design's own two piles; elsewhere, just the Shelf.
+    return !newDesign.active && (id === EVERYTHING || id === LOOSE) ? null : id;
+  });
   let collection = $derived(collectionId ? shelfStore.find(collectionId) : undefined);
 
   // The new design: the piles, or one of them open.
@@ -112,8 +116,13 @@
       : []
   );
   let isEverything = $derived(!collection && !looseOpen && !front);
-  // Not known yet whether there are piles.
-  let waiting = $derived(newDesign.active && !shelfStore.ready && Boolean(auth.user));
+  // Not known yet whether there are piles, or what the one asked for is.
+  let unknown = $derived(
+    Boolean(collectionId) && !collection && collectionId !== EVERYTHING && collectionId !== LOOSE
+  );
+  let waiting = $derived(
+    newDesign.active && Boolean(auth.user) && (!shelfStore.ready || (unknown && shelfStore.loading))
+  );
 
   let kind = $state<ShelfKindFilter>('all');
   let query = $state('');
@@ -149,10 +158,19 @@
   let canSelect = $derived(librarySelection.available);
   let selecting = $derived(librarySelection.active);
 
+  // The piles have no kinds, sort or selection: one from a narrower window, where
+  // the Shelf has them, would have no way out.
+  $effect(() => {
+    if (!front) return;
+    kind = 'all';
+    sortChoice = null;
+    untrack(() => librarySelection.end());
+  });
+
   // Leaving the Shelf ends the selection, so the Queue doesn't open in it.
   $effect(() => () => librarySelection.end());
 
-  function selectCollection(id: string | null) {
+  function selectCollection(id: string | null, replaceState = false) {
     const url = new URL(page.url);
     url.searchParams.delete('read');
     // One-shot params from a permission grant: already acted on, and carried
@@ -161,7 +179,11 @@
     url.searchParams.delete('spaces');
     if (id) url.searchParams.set('collection', id);
     else url.searchParams.delete('collection');
-    return goto(`${url.pathname}${url.search}`, { keepFocus: true, noScroll: true });
+    return goto(`${url.pathname}${url.search}`, {
+      keepFocus: true,
+      noScroll: true,
+      replaceState,
+    });
   }
 
   // A pile spreads into its page, and gathers again on the way back: the covers
@@ -188,6 +210,13 @@
       // The shell starts each page at its top; the piles are where they were left.
       if (!id) appScrollTo({ top: frontTop });
       await tick();
+      // What had the focus is gone, so it goes to what's here now.
+      if (document.activeElement !== document.body) return;
+      const piles = [...document.querySelectorAll<HTMLElement>('.shelf-body .pile')];
+      const next = id
+        ? document.querySelector<HTMLElement>('.shelf-body h1')
+        : piles.find((el) => el.getAttribute('href')?.endsWith(`=${pile}`));
+      next?.focus({ preventScroll: true });
     };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // From what a search found, there's no pile on the page to open.
@@ -196,7 +225,10 @@
     } else {
       moving = pile;
       await tick();
-      await document.startViewTransition(turn).finished.catch(() => {});
+      const transition = document.startViewTransition(turn);
+      // Another one starting first cuts this one short.
+      transition.ready.catch(() => {});
+      await transition.finished.catch(() => {});
       if (moving === pile) moving = null;
     }
   }
@@ -338,7 +370,7 @@
       `Delete the collection “${gone.name}”?\n\nIts items stay in your Library.${kept}`
     );
     if (!ok) return;
-    if (collectionId === gone.id) void selectCollection(null);
+    if (collectionId === gone.id) void selectCollection(null, true);
     await shelfStore.remove(gone.id);
   }
 
@@ -437,9 +469,8 @@
   // A link to a collection that's gone (deleted on another device) drops back
   // to the whole Shelf once collections have loaded.
   $effect(() => {
-    if (newDesign.active && (collectionId === EVERYTHING || collectionId === LOOSE)) return;
-    if (collectionId && !collection && !shelfStore.loading && shelfStore.collections.length) {
-      void selectCollection(null);
+    if (unknown && !shelfStore.loading && shelfStore.collections.length) {
+      void selectCollection(null, true);
     }
   });
 
@@ -540,7 +571,7 @@
         <h1>Shelf</h1>
       {/if}
       <div class="tools">
-        {#if allEntries.length > 0}
+        {#if allEntries.length > 0 && !waiting}
           {@render find('Title or author')}
           <PopoverMenu items={sortMenu} label="Sort and show: {sortLabel}">
             {#snippet trigger()}
@@ -639,7 +670,7 @@
       <h1 class="sr-only">Shelf</h1>
     {:else if !collection && !waiting}
       <div class="everything-head">
-        {#if hasPiles}<h1>{looseOpen ? 'Not in a collection' : 'Everything'}</h1>{/if}
+        {#if hasPiles}<h1 tabindex="-1">{looseOpen ? 'Not in a collection' : 'Everything'}</h1>{/if}
         {#if isEverything}
           <QueueBacking returnPath="/shelf?collection={EVERYTHING}" />
         {/if}
@@ -684,7 +715,7 @@
           </form>
         {:else}
           <div class="collection-title-row">
-            <h1 class="collection-title">{collection.name}</h1>
+            <h1 class="collection-title" tabindex="-1">{collection.name}</h1>
             {#if !newDesign.active}
               <button
                 class="text-btn"
@@ -864,6 +895,11 @@
         <EmptyState
           title="This collection is empty"
           description="Add to it from any item's ⋯ menu, here or in your Queue."
+        />
+      {:else if looseOpen}
+        <EmptyState
+          title="Nothing here"
+          description="Everything on your Shelf is in a collection."
         />
       {:else}
         <EmptyState
@@ -1064,6 +1100,10 @@
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
     letter-spacing: var(--tracking-tight);
+  }
+
+  h1:focus {
+    outline: none;
   }
 
   .everything-head {

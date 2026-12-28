@@ -92,23 +92,29 @@ test('collections are piles, in an order the reader sets', async ({
     '2 pieces',
   ]);
 
-  // By dragging: Maps to just before Birds.
+  // By dragging: Maps to just before Birds, let go between the piles, at the line.
   const dragged = saved();
-  await pile(page, 'Maps')
-    .locator('.pile')
-    .dragTo(pile(page, 'Birds').locator('.pile'), { targetPosition: { x: 10, y: 60 } });
+  const birds = (await pile(page, 'Birds').boundingBox())!;
+  await pile(page, 'Maps').locator('.pile').hover();
+  await page.mouse.down();
+  await page.mouse.move(birds.x + 40, birds.y + 60, { steps: 5 });
+  await page.mouse.move(birds.x + 10, birds.y + 60, { steps: 2 });
+  await page.mouse.move(birds.x - 10, birds.y + 60, { steps: 2 });
+  await page.mouse.up();
   await expect(names).toHaveText([/^Everything/, /Maps/, /Birds/, /Rivers/, /^Not in/]);
   await dragged;
 
-  // And from its menu, which stays open for another.
+  // And from its menu, which stays open, in hand, for another.
   const moved = saved();
   await pile(page, 'Maps').hover();
   await page.getByRole('button', { name: 'More for Maps' }).click();
   await expect(page.getByRole('menuitem', { name: 'Move left' })).toBeDisabled();
-  await page.getByRole('menuitem', { name: 'Move right' }).click();
+  await page.getByRole('menuitem', { name: 'Move right' }).focus();
+  await page.keyboard.press('Enter');
   await expect(names).toHaveText([/^Everything/, /Birds/, /Maps/, /Rivers/, /^Not in/]);
-  await expect(page.getByRole('menuitem', { name: 'Move left' })).toBeEnabled();
   await moved;
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText([/^Everything/, /Birds/, /Rivers/, /Maps/, /^Not in/]);
   await page.keyboard.press('Escape');
 
   // A pinned one leads.
@@ -152,6 +158,13 @@ test('a pile opens into its pieces, and Shelf goes back', async ({
   await expect(title).toHaveText('Birds');
   await expect(cards).toHaveCount(1);
   await expect(page).toHaveURL(/collection=3kshelfpile00/);
+
+  // By keyboard, the focus goes along.
+  await page.locator('.up').focus();
+  await page.keyboard.press('Enter');
+  await expect(pile(page, 'Birds').locator('.pile')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(title).toBeFocused();
 
   // Opened by its address, so is Everything; one that's gone is the piles.
   await page.goto('/shelf?collection=everything');
@@ -210,6 +223,44 @@ test('a pile’s menu edits and deletes its collection', async ({ authedPage: pa
   await expect(page.locator('.pile')).toHaveCount(4);
 });
 
+test('a filter and a selection from a narrow window don’t hide the piles', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedPiles(testUser);
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto('/shelf');
+  await page.getByRole('button', { name: 'Books', exact: true }).click();
+  await expect(page.getByText('Nothing matches')).toBeVisible();
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'PDFs', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.pile')).toHaveCount(5);
+  await expect(page.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
+});
+
+test('the piles wait for the first load, rather than say there are none', async ({
+  authedPage: page,
+  testUser,
+}) => {
+  await seedPiles(testUser);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/shelf/collections', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/shelf');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shelf');
+  // The saves are in, and still nothing is said about collections.
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('button', { name: 'New collection' })).toHaveCount(0);
+  await expect(page.locator('.shelf-card')).toHaveCount(0);
+  answer();
+  await expect(page.locator('.pile')).toHaveCount(5);
+});
+
 test('with no collections yet, the Shelf is what’s on it', async ({
   authedPage: page,
   testUser,
@@ -224,7 +275,13 @@ test('with no collections yet, the Shelf is what’s on it', async ({
   await expect(page.locator('.pile')).toHaveCount(0);
   await page.getByRole('button', { name: 'New collection' }).click();
   await page.getByPlaceholder('Collection name').fill('Birds');
-  await page.getByRole('button', { name: 'Create' }).click();
+  // Twice is once.
+  let made = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/shelf/collections')) made++;
+  });
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Birds');
   await page.locator('.up').click();
   await expect(page.locator('.pile .name')).toHaveText([
@@ -232,6 +289,7 @@ test('with no collections yet, the Shelf is what’s on it', async ({
     'Birds',
     'Not in a collection',
   ]);
+  expect(made).toBe(1);
 });
 
 test('highlights lie in columns that hold when one opens', async ({

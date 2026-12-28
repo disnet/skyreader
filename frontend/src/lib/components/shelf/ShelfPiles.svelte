@@ -3,9 +3,11 @@
   // the reader's own order, the pinned ones first. Everything on the Shelf leads,
   // and what's in no collection comes last. One is dragged to move it, or moved
   // from its menu.
+  import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import { savedCoverUrl } from '$lib/services/api';
+  import { savesStore } from '$lib/stores/saves.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { shelfLinkLabel, type SavedItem, type ShelfCollection } from '$lib/types';
   import { decodeEntities } from '$lib/utils/entities';
@@ -40,7 +42,8 @@
 
   /** What's under a collection's name. */
   function line(c: ShelfCollection): string {
-    const n = shelfStore.itemsIn(c.id).length;
+    // Until the saves arrive, what the collection says it holds.
+    const n = shelfStore.itemsIn(c.id).length || (savesStore.loading ? c.items.length : 0);
     const count = n === 0 ? 'Empty' : pieces(n);
     if (!c.link) return count;
     if (shelfStore.isSyncing(c.id)) return `${count} · Syncing…`;
@@ -63,6 +66,14 @@
     }
   }
 
+  /** `place`, from the menu: the pile moves with its menu, and keeps the focus. */
+  async function step(id: string, target: string, after: boolean) {
+    const held = document.activeElement as HTMLElement | null;
+    place(id, target, after);
+    await tick();
+    held?.focus();
+  }
+
   function menuFor(c: ShelfCollection, i: number): Menu {
     const offline = !shelfStore.canWrite;
     const before = collections[i - 1];
@@ -76,14 +87,14 @@
         icon: 'arrow-left',
         keepOpen: true,
         disabled: offline || !before || !!before.pinned !== !!c.pinned,
-        onclick: () => place(c.id, before.id, false),
+        onclick: () => void step(c.id, before.id, false),
       },
       {
         label: 'Move right',
         icon: 'arrow-right',
         keepOpen: true,
         disabled: offline || !after || !!after.pinned !== !!c.pinned,
-        onclick: () => place(c.id, after.id, true),
+        onclick: () => void step(c.id, after.id, true),
       },
       ...rest,
     ];
@@ -137,12 +148,22 @@
   </span>
 {/snippet}
 
-<ul class="piles" aria-label="Collections">
+<!-- The list takes the drop: the line saying where it goes is between the piles. -->
+<ul
+  class="piles"
+  aria-label="Collections"
+  ondragover={(e) => dragged && over && e.preventDefault()}
+  ondrop={drop}
+>
   <li>
     <a class="pile" href="/shelf?collection={EVERYTHING}" onclick={(e) => open(e, EVERYTHING)}>
       {@render stack(EVERYTHING, shelfStore.items)}
       <span class="name">Everything</span>
-      <span class="count">{pieces(shelfStore.items.length)}</span>
+      <span class="count"
+        >{savesStore.loading && shelfStore.items.length === 0
+          ? 'Loading…'
+          : pieces(shelfStore.items.length)}</span
+      >
     </a>
   </li>
   {#each collections as collection, i (collection.id)}
@@ -153,7 +174,6 @@
       class:after={over?.id === id && over.after}
       class:menu-open={menuOpen === id}
       ondragover={(e) => dragOver(e, id)}
-      ondrop={drop}
     >
       <a
         class="pile"
