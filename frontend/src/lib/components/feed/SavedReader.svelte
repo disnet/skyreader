@@ -1661,7 +1661,12 @@
 
     const keep: ShareMenuItem[] = [];
     if (showSaveControl && saveOpensPanel) {
-      keep.push({ label: saveMenuTitle, icon: 'shelf', onclick: savePanel.press });
+      keep.push({
+        label: saveMenuTitle,
+        hint: isSaved && onShelf ? 'On your Shelf' : undefined,
+        icon: 'shelf',
+        onclick: savePanel.press,
+      });
     }
     keep.push({
       label: 'Tag',

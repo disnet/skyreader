@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { fromMore } from './reader-row';
 import { seedSavedArticle, seedShelfCollection } from './seed';
 
 // The Shelf: the reference half of the Library (the Queue is the other). Books
@@ -276,11 +277,7 @@ test.describe('Shelf', () => {
 
     await authedPage.goto('/saved');
     await authedPage.getByText('Filed From The Reader').first().click({ timeout: 15_000 });
-    const control = authedPage
-      .locator('.reader-overlay')
-      .getByTitle('Saved to your Queue')
-      .filter({ visible: true });
-    await control.click();
+    await fromMore(authedPage, 'Shelf and collections');
 
     const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
     // Non-modal: Escape puts the panel away and leaves the reader open.
@@ -289,7 +286,7 @@ test.describe('Shelf', () => {
     await expect(panel).toBeHidden();
     await expect(authedPage.locator('.reader-overlay')).toBeVisible();
 
-    await control.click();
+    await fromMore(authedPage, 'Shelf and collections');
     await expect(panel.getByRole('checkbox', { name: /Shelf/ })).not.toBeChecked();
     const added = authedPage.waitForResponse(
       (r) => r.url().includes('/items') && r.request().method() === 'POST'
@@ -300,12 +297,13 @@ test.describe('Shelf', () => {
     await expect(panel.getByRole('checkbox', { name: /Shelf/ })).toBeChecked();
     await expect(panel.getByText('In 1 collection')).toBeVisible();
 
-    // Filed, the control says where the article is.
+    // Filed, the menu says where the article is.
     await authedPage.mouse.click(5, 300);
     await expect(panel).toBeHidden();
-    await expect(
-      authedPage.locator('.reader-overlay').getByTitle('On your Shelf').filter({ visible: true })
-    ).toBeVisible();
+    await fromMore(authedPage);
+    await expect(authedPage.getByRole('menuitem', { name: /Shelf and collections/ })).toContainText(
+      'On your Shelf'
+    );
   });
 
   test('a collection is created, filled and survives a reload', async ({

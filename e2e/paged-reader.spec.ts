@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { readInPages } from './reader-row';
 import { liftPage } from './phone-reader';
 import { seedSavedArticle, type TestUser } from './seed';
 import { addToHome } from './home';
@@ -109,7 +110,7 @@ async function switchToPagedView(page: Page) {
     return;
   }
 
-  await page.getByTitle('Switch to paged view').locator('visible=true').click({ timeout: 15_000 });
+  await readInPages(page);
 }
 
 /** Seed one long article, open its reader, and switch to paged mode. */

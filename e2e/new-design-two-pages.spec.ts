@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { fromMore, readInPages } from './reader-row';
 import { seedItemLabel, seedSavedArticle, type TestUser } from './seed';
 
 /**
@@ -373,9 +374,9 @@ test.describe('Two pages side by side', () => {
     await openCard(page, 'Source Piece');
     await openLink(page, 'Source Piece');
     await apart(page);
-    await reader(page, 'Source Piece').getByTitle('Switch to paged view').click();
+    await readInPages(reader(page, 'Source Piece'));
     await expect(titles(page)).toHaveText(['Source Piece']);
-    await reader(page, 'Source Piece').getByTitle('Switch to scroll view').click();
+    await fromMore(reader(page, 'Source Piece'), 'Read by scrolling');
     await expect(titles(page)).toHaveText(['Source Piece', 'Linked Piece']);
   });
 

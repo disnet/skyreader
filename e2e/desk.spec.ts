@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { fromMore, readInPages } from './reader-row';
 import { liftPage } from './phone-reader';
 import { seedSavedArticle } from './seed';
 import type { Page } from '@playwright/test';
@@ -47,23 +48,22 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   await seedPieces(testUser);
   await page.goto('/saved');
   const reader = page.locator('.reader-overlay');
-  const deskButton = reader.locator('.reader-header').getByRole('button', { name: /^Desk/ });
   const panel = reader.getByRole('dialog', { name: 'Desk' });
 
   // Put two pieces on the Desk.
   await openFromQueue(page, PIECES[0].title);
-  await deskButton.click();
+  await fromMore(page, 'Desk');
   await panel.getByRole('button', { name: 'Put this on the Desk' }).click();
-  await expect(deskButton).toHaveText(/Desk · 1/);
+  await expect(panel.locator('.desk-item')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
 
   await openFromQueue(page, PIECES[1].title);
-  await deskButton.click();
+  await fromMore(page, 'Desk');
   await panel.getByRole('button', { name: 'Put this on the Desk' }).click();
-  await expect(deskButton).toHaveText(/Desk · 2/);
+  await expect(panel.locator('.desk-item')).toHaveCount(2);
   await expect(panel.locator('.desk-item.current')).toContainText(PIECES[1].title);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-desktop.png` });
 
@@ -86,10 +86,10 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   // The Desk outlives the reader, and taking a piece off works from the panel.
   await openFromQueue(page, PIECES[2].title);
-  await expect(deskButton).toHaveText(/Desk · 2/);
-  await deskButton.click();
+  await fromMore(page, 'Desk');
+  await expect(panel.locator('.desk-item')).toHaveCount(2);
   await panel.getByRole('button', { name: `Take “${PIECES[0].title}” off the Desk` }).click();
-  await expect(deskButton).toHaveText(/Desk · 1/);
+  await expect(panel.getByRole('button', { name: /off the Desk$/ })).toHaveCount(1);
   // The panel stays up for another.
   await expect(panel).toBeVisible();
 });
@@ -268,11 +268,7 @@ test('switching works in paged mode too', async ({ authedPage: page, testUser })
   await openFromQueue(page, PIECES[0].title);
   await page.keyboard.press('Escape');
   await openFromQueue(page, PIECES[1].title);
-  await page
-    .locator('.reader-header')
-    .getByTitle('Switch to paged view')
-    .filter({ visible: true })
-    .click();
+  await readInPages(page);
   await expect(count).toHaveText(/^Page 1 of/);
   await page.keyboard.press('j');
   await expect(count).not.toHaveText(/^Page 1 of/);
@@ -314,11 +310,7 @@ test('opening a piece in pages records no progress until a page is turned', asyn
     }
   });
   await openFromQueue(page, PIECES[0].title);
-  await page
-    .locator('.reader-header')
-    .getByTitle('Switch to paged view')
-    .filter({ visible: true })
-    .click();
+  await readInPages(page);
   await expect(page.locator('.paged-count')).toHaveText(/^Page 1 of/);
   await page.keyboard.press('Escape');
   await openFromQueue(page, PIECES[1].title);

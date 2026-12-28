@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { readInPages } from './reader-row';
 import type { Page } from '@playwright/test';
 import { seedSavedArticle } from './seed';
 import { addToHome } from './home';
@@ -40,11 +41,7 @@ test('closing right after a page turn keeps the page', async ({ authedPage: page
   const count = page.locator('.paged-count');
 
   await openIt();
-  await page
-    .locator('.reader-header')
-    .getByTitle('Switch to paged view')
-    .filter({ visible: true })
-    .click();
+  await readInPages(page);
   // The whole body is laid out (not yet the description's one page).
   await expect(count).toHaveText(/^Page 1 of (?!1$)\d+$/, { timeout: 15_000 });
   // Listening from before the turns, so a write that beats the close still counts.

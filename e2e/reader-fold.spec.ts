@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { readInPages } from './reader-row';
 import { seedSavedArticle, type TestUser } from './seed';
 
 // The article folded down to its highlights, or to its headings, and back.
@@ -85,7 +86,9 @@ test.describe('on the desktop', () => {
   }) => {
     await open(page, testUser);
     for (const i of [2, 25, 50]) await mark(page, i);
-    await page.getByRole('button', { name: /^Highlights/ }).click();
+    await page.getByRole('button', { name: 'Contents and highlights' }).click();
+    const inside = page.getByRole('dialog', { name: 'Contents and highlights' });
+    await inside.getByRole('button', { name: 'Show only these' }).last().click();
     const row = rows(page).nth(1).locator('.quote');
     await page.waitForTimeout(600);
     const before = (await row.boundingBox())!.y;
@@ -166,7 +169,7 @@ test.describe('on the desktop', () => {
     await expect(page.locator('.reader-fold')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Section 10' })).toBeInViewport();
     // In pages there's nothing to fold: the list, as before.
-    await page.getByTitle('Switch to paged view').filter({ visible: true }).click();
+    await readInPages(page);
     await page.keyboard.press('c');
     await expect(page.locator('.reader-toc-panel')).toBeVisible();
   });
