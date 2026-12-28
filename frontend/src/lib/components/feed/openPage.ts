@@ -29,8 +29,10 @@ export interface OpenPage {
   hidden: boolean;
   /** The reader touched this page, or moved the focus into it. */
   enter: () => void;
-  /** Going back to where history is now closes this page. */
+  /** Going back to where history is now closes the reader, this page with it. */
   leaves: () => boolean;
+  /** The first page open: it grows from its card. Later ones open in the row. */
+  first: () => boolean;
   /** The highlight this piece was opened at, once. */
   headedFor: (keys: string[]) => string | null;
   /** Open another piece: go to its page if that's open, else in this one's place. */
@@ -48,6 +50,8 @@ export interface PageHandle {
   readonly entry: DeskEntry;
   /** All the open piece's keys. */
   readonly keys: string[];
+  /** What's drawn of it on the ground: the paper, and what scrolls over it. */
+  readonly parts: { sheet: HTMLElement; scroller: HTMLElement } | null;
   focus: () => void;
   /** Go to a highlight in it. */
   show: (highlight: string) => void;
@@ -67,6 +71,7 @@ const ALONE: OpenPage = {
   takes: () => true,
   enter: () => {},
   leaves: () => false,
+  first: () => true,
   headedFor: () => null,
   go: () => {},
   goAcross: () => false,
