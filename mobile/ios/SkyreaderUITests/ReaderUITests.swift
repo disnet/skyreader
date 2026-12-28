@@ -647,6 +647,62 @@ final class ReaderUITests: XCTestCase {
     snapshot("picture")
   }
 
+  /// A PDF as printed: what's highlighted in its text is marked there, a link in it can be come
+  /// back from, and it opens where it was left.
+  func testAPDFsOriginalPages() {
+    open("How bark heals")
+    let words = page.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS 'Bark grows over'")).firstMatch
+    XCTAssertTrue(words.waitForExistence(timeout: 10))
+    words.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.25)).press(
+      forDuration: 1,
+      thenDragTo: words.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25)))
+    let grow = app.buttons["highlight.grow"]
+    XCTAssertTrue(grow.waitForExistence(timeout: 5))
+    // The whole sentence, so the link in it is marked too.
+    grow.tap()
+    tapThePage()
+    XCTAssertTrue(grow.waitForNonExistence(timeout: 5))
+    stepBack()
+    snapshot("original-ground")
+    let original = app.buttons["Original"].firstMatch
+    original.tap()
+
+    let number = app.staticTexts["original-page"]
+    func waitForNumber(_ page: Int) {
+      let there = NSPredicate(format: "label == 'Page \(page) of 4'")
+      expectation(for: there, evaluatedWith: number)
+      waitForExpectations(timeout: 10)
+    }
+    XCTAssertTrue(number.waitForExistence(timeout: 10))
+    waitForNumber(1)
+    let backToIt = app.buttons["Back to where you were"]
+    XCTAssertFalse(backToIt.exists)
+    app.swipeUp(velocity: .slow)
+    waitForNumber(2)
+    sleep(1)
+    snapshot("original-marked")
+    app.buttons["Done"].tap()
+    XCTAssertTrue(number.waitForNonExistence(timeout: 5))
+
+    original.tap()
+    XCTAssertTrue(number.waitForExistence(timeout: 10))
+    waitForNumber(2)
+    XCTAssertFalse(backToIt.exists, "it opened there")
+    sleep(1)
+    snapshot("original-again")
+    let link = app.links.firstMatch
+    XCTAssertTrue(link.waitForExistence(timeout: 5), app.debugDescription)
+    link.tap()
+    waitForNumber(1)
+    XCTAssertTrue(backToIt.waitForExistence(timeout: 5))
+    snapshot("original-link")
+    backToIt.tap()
+    waitForNumber(2)
+    app.buttons["Done"].tap()
+    XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+  }
+
   /// What a text brings with it: a footnote, a picture, and a video over its transcript.
   func testAFootnoteAPictureAndAVideo() async throws {
     app.terminate()

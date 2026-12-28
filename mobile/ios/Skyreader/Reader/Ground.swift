@@ -270,7 +270,15 @@ struct Ground: View {
         }
         .disabled(!reader.isDrawn)
       }
-      if save.webURL != nil {
+      if save.kind == .pdf {
+        // Share is with the rest, then: there isn't room for both.
+        Button {
+          reader.showOriginal()
+        } label: {
+          GroundAction("Original", icon: "doc.richtext")
+        }
+        .accessibilityHint("Shows the pages as printed")
+      } else if save.webURL != nil {
         Button {
           open(.share)
         } label: {
@@ -335,6 +343,9 @@ struct Ground: View {
           GroundRow("Contents", icon: "list.bullet") { fold(to: .contents) }
         }
         GroundRow("Edit details", icon: "pencil") { sheet = .details }
+      }
+      if save.kind == .pdf, save.webURL != nil {
+        GroundRow("Share", icon: "square.and.arrow.up") { open(.share) }
       }
       if let discussion = reader.discussion {
         GroundRow(
