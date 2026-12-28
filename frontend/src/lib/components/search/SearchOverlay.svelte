@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
@@ -328,7 +329,11 @@
 </div>
 
 {#if readerItem}
-  <SavedReader {readerItem} onClose={reader.closeReader} />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader readerItem={item} onClose={() => reader.closeItem(item)} />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 <style>

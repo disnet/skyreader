@@ -1,0 +1,295 @@
+<script lang="ts">
+  // The open page or, in the new desktop design, two side by side: a link's page
+  // beside the one it's in, and on a wide window the last two opened. Each is a
+  // whole reader (`SavedReader`). What there's one of however many are open is
+  // here: the ground they lie on, a place standing beside them as a list, the
+  // rest of the Desk as spines, and which page the keys act on.
+  import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
+  import { page as appPage } from '$app/state';
+  import BesideList from '$lib/components/beside/BesideList.svelte';
+  import type { ReaderLevel, useReaderStack } from '$lib/hooks/useReaderStack.svelte';
+  import { besideStore } from '$lib/stores/beside.svelte';
+  import { deskStore } from '$lib/stores/desk.svelte';
+  import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import { keyboardStore } from '$lib/stores/keyboard.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
+  import { preferences } from '$lib/stores/preferences.svelte';
+  import { samePiece } from '$lib/utils/desk';
+  import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
+  import { LIST, keepsTwo, listFits, pageLayout, pairFits } from '$lib/utils/readerPage';
+  import type { OpenPage, PageHandle } from './openPage';
+  import ReaderPage from './ReaderPage.svelte';
+  import ReaderSpines from './ReaderSpines.svelte';
+
+  interface Props {
+    reader: ReturnType<typeof useReaderStack>;
+    /** The reader for a piece, with what its host lets it do. */
+    children: Snippet<[FeedDisplayItem]>;
+  }
+
+  let { reader, children }: Props = $props();
+
+  let windowWidth = $state(window.innerWidth);
+  const handles = new SvelteMap<number, PageHandle>();
+
+  let top = $derived(reader.levels.at(-1));
+  let older = $derived(reader.levels.at(-2));
+  let list = $derived(listFits(windowWidth) ? besideStore.place : null);
+  // Two of the same piece, or two on a phone, have the same reader.
+  let open = $derived.by((): ReaderLevel[] => {
+    if (!top) return [];
+    const both =
+      older &&
+      newDesign.active &&
+      preferences.readerViewMode !== 'paged' &&
+      older.id !== top.id &&
+      older.item.key !== top.item.key &&
+      (top.linked || keepsTwo(windowWidth)) &&
+      pairFits(windowWidth, list !== null);
+    return both ? [older, top] : [top];
+  });
+
+  // A page off the ground (a book, a PDF as printed) has the window to itself
+  // while the reader is in it.
+  let current = $derived(open.find((l) => l.id === reader.currentId) ?? top);
+  const lies = (level?: ReaderLevel) => !!level && !!handles.get(level.id)?.grounded;
+  let grounded = $derived(lies(current));
+  let pair = $derived(open.length === 2 && open.every(lies));
+  $effect(() => {
+    // The page the reader was in has no room any more.
+    if (current && current.id !== reader.currentId) reader.choose(current.id);
+  });
+
+  let shown = $derived((pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || []));
+  let others = $derived(
+    deskStore.entries.filter((e) => !shown.some((page) => samePiece(e, page.entry)))
+  );
+  let layout = $derived(pageLayout(windowWidth, others.length, list !== null, pair));
+
+  // --- The ground ---------------------------------------------------------------
+
+  function barBottom() {
+    return document.querySelector('.shell-places')?.getBoundingClientRect().bottom ?? 0;
+  }
+  let groundTop = $state(barBottom());
+  $effect(() => {
+    if (!grounded) return;
+    document.body.classList.add('reader-on-ground');
+    // Banners over the bar come and go, so the ground starts where the bar ends.
+    const bar = document.querySelector('.shell-places');
+    const measure = () => (groundTop = barBottom());
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (bar?.parentElement) watch.observe(bar.parentElement);
+    return () => {
+      watch.disconnect();
+      document.body.classList.remove('reader-on-ground');
+    };
+  });
+  let groundVars = $derived(`--ground-top:${groundTop}px`);
+
+  let besideFits = $derived(grounded && listFits(windowWidth));
+  $effect(() => {
+    besideStore.offer(besideFits);
+    return () => besideStore.offer(false);
+  });
+  onDestroy(() => besideStore.close());
+
+  // The page behind the reader keeps still, and leaves the keys alone.
+  let releaseListKeys: (() => void) | undefined;
+  onMount(() => {
+    document.body.style.overflow = 'hidden';
+    // The overlay covers the sidebar, so anything that normally centers on the
+    // content column (the share composer) has to center on the viewport while
+    // it's up. This class is that signal.
+    document.body.classList.add('reader-open');
+    releaseListKeys = keyboardStore.coverList();
+  });
+  onDestroy(() => {
+    document.body.style.overflow = '';
+    document.body.classList.remove('reader-open');
+    releaseListKeys?.();
+  });
+
+  // --- Going from piece to piece --------------------------------------------------
+
+  let headed: { key: string; highlight: string } | null = null;
+
+  function enter(level: ReaderLevel) {
+    if (level.id !== reader.currentId) reader.choose(level.id);
+  }
+
+  function goTo(level: ReaderLevel) {
+    enter(level);
+    handles.get(level.id)?.focus();
+  }
+
+  /** The page `key` is open in, if it is. */
+  const pageOf = (key: string) => open.find((l) => handles.get(l.id)?.keys.includes(key));
+
+  function go(key: string) {
+    const at = pageOf(key);
+    if (at) {
+      goTo(at);
+      return;
+    }
+    // What was pressed may go with the page: the keys stay with the reader.
+    if (top) handles.get(top.id)?.flush();
+    if (current) handles.get(current.id)?.focus();
+    if (!grounded || !keepsTwo(windowWidth) || appPage.state.searchOpen) switchKeyInReader(key);
+    else if (reader.levels.length > 1) switchKeyInReader(key, 'keep');
+    else openKeyInReader(key, false);
+  }
+
+  // A link to one of the two goes to it; one in the older opens in the other's place.
+  $effect(() =>
+    provideOpenPages({
+      inOlder: () => pair && current?.id === open[0].id,
+      goTo(key) {
+        const at = pair ? pageOf(key) : undefined;
+        if (at) goTo(at);
+        return !!at;
+      },
+    })
+  );
+
+  /** Chosen in the list beside the page, at a highlight if that's what was chosen. */
+  function openBeside(item: FeedDisplayItem, highlight?: string) {
+    const at = pageOf(item.key);
+    if (at) {
+      goTo(at);
+      if (highlight) handles.get(at.id)?.show(highlight);
+      return;
+    }
+    headed = highlight ? { key: item.key, highlight } : null;
+    deskStore.lend(item);
+    go(item.key);
+  }
+
+  // A page opened beside another takes the focus, and so does the one left when
+  // the other closes.
+  let were = untrack(() => open.map((l) => l.id));
+  $effect(() => {
+    const ids = open.map((l) => l.id);
+    const opened = ids.at(-1) !== were.at(-1);
+    const changed = opened || ids.length !== were.length;
+    were = ids;
+    if (!changed) return;
+    void tick().then(() => {
+      if (opened || document.activeElement === document.body) {
+        if (current) handles.get(current.id)?.focus();
+      }
+    });
+  });
+
+  let pressed: { e: KeyboardEvent; on: number | undefined } | null = null;
+
+  function pageFor(level: ReaderLevel): OpenPage {
+    const { id } = level;
+    return {
+      get place() {
+        const right = pair && open[1]?.id === id;
+        const edge = layout.second === null ? 0 : layout.second - 8;
+        return {
+          left: right ? layout.second! : layout.left,
+          width: layout.width,
+          pad: layout.pad,
+          notesEnd: pair ? null : layout.notesEnd,
+          from: right ? edge : 0,
+          to: pair && !right ? windowWidth - edge : 0,
+          top: groundTop,
+        };
+      },
+      get current() {
+        return current?.id === id;
+      },
+      get hidden() {
+        return !pair && current?.id !== id;
+      },
+      takes(e) {
+        // Both pages hear it, and the first may act on it by going to the other.
+        if (pressed?.e !== e) pressed = { e, on: current?.id };
+        return pressed.on === id;
+      },
+      enter: () => enter(level),
+      leaves: () => reader.leaves(id),
+      headedFor(keys) {
+        const to = headed;
+        headed = null;
+        return to && keys.includes(to.key) ? to.highlight : null;
+      },
+      go,
+      register(handle) {
+        handles.set(id, handle);
+        return () => handles.delete(id);
+      },
+    };
+  }
+</script>
+
+<svelte:window bind:innerWidth={windowWidth} />
+
+{#if grounded}
+  <div class="ground" style={groundVars}></div>
+{/if}
+
+{#each open as level (level.id)}
+  <ReaderPage page={pageFor(level)}>
+    {@render children(level.item)}
+  </ReaderPage>
+{/each}
+
+{#if grounded}
+  <div class="room" style={groundVars}>
+    {#if list && current}
+      <BesideList
+        place={list}
+        left={layout.listLeft}
+        width={LIST}
+        openKey={top?.item.key ?? ''}
+        openKeys={new Set(handles.get(current.id)?.keys)}
+        onopen={openBeside}
+      />
+    {/if}
+    {#if layout.spines > 0}
+      <ReaderSpines
+        pieces={others.slice(0, layout.spines)}
+        left={layout.notesEnd + 12}
+        onopen={go}
+      />
+    {/if}
+  </div>
+{/if}
+
+<style>
+  /* Over the shell's own bars (60) and under the places bar, which AppShell
+     lifts to 65, and the dialogs either can open (100). */
+  .ground {
+    position: fixed;
+    inset: var(--ground-top) 0 0;
+    z-index: 62;
+    background: var(--ground);
+    animation: ground-in 0.25s ease;
+  }
+
+  @keyframes ground-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* And these over the page the reader is in, which is over the other one. */
+  .room {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 64;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ground {
+      animation: none;
+    }
+  }
+</style>

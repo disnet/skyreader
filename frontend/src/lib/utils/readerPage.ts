@@ -14,9 +14,17 @@ const NOTES_MIN = 180;
 export const LIST = 300;
 const LIST_GAP = 20;
 const PAGE_MIN = 540;
+/** Each of two pages side by side, and the gap between them. Their notes go under the text. */
+const PAIR = 640;
+const PAIR_MIN = 520;
+const PAIR_GAP = 16;
+/** From this wide, the last two pages opened stay open; narrower, only a link's page and its source. */
+const KEEPS_TWO = 1700;
 
 export interface PageLayout {
   left: number;
+  /** Where the page beside it starts, if there is one. */
+  second: number | null;
   /** Where the list beside it starts, if there is one. */
   listLeft: number;
   width: number;
@@ -33,9 +41,41 @@ export function listFits(windowWidth: number): boolean {
   return windowWidth >= 2 * PAGE_EDGE + LIST + LIST_GAP + PAGE_MIN + NOTES_MIN;
 }
 
-export function pageLayout(windowWidth: number, others: number, withList = false): PageLayout {
+/** Whether there's room for two pages. */
+export function pairFits(windowWidth: number, withList: boolean): boolean {
+  const list = withList ? LIST + LIST_GAP : 0;
+  return windowWidth >= 2 * PAGE_EDGE + list + 2 * PAIR_MIN + PAIR_GAP;
+}
+
+/** Whether a page just opened stands beside the one before it, whatever it was opened from. */
+export function keepsTwo(windowWidth: number): boolean {
+  return windowWidth >= KEEPS_TWO;
+}
+
+export function pageLayout(
+  windowWidth: number,
+  others: number,
+  withList = false,
+  pair = false
+): PageLayout {
   const list = withList ? LIST + LIST_GAP : 0;
   const room = windowWidth - 2 * PAGE_EDGE - list;
+  if (pair) {
+    const width = Math.min(PAIR, Math.floor((room - PAIR_GAP) / 2));
+    const pages = 2 * width + PAIR_GAP;
+    const spines = Math.max(0, Math.min(others, Math.floor((room - pages) / SPINE)));
+    const listLeft = Math.round((windowWidth - list - pages - spines * SPINE) / 2);
+    const left = listLeft + list;
+    return {
+      left,
+      second: left + width + PAIR_GAP,
+      listLeft,
+      width,
+      pad: 40,
+      notesEnd: left + pages,
+      spines,
+    };
+  }
   const width = Math.min(PAGE, room - NOTES_MIN);
   const beside = room - width;
   const spines = Math.max(0, Math.min(others, Math.floor((beside - NOTES_MIN) / SPINE)));
@@ -44,6 +84,7 @@ export function pageLayout(windowWidth: number, others: number, withList = false
   const left = listLeft + list;
   return {
     left,
+    second: null,
     listLeft,
     width,
     pad: width < 660 ? 40 : 56,

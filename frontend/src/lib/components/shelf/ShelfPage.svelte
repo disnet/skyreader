@@ -14,6 +14,7 @@
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import ReaderPages from '$lib/components/feed/ReaderPages.svelte';
   import SavedReader from '$lib/components/feed/SavedReader.svelte';
   import MobileBottomBar from '$lib/components/feed/MobileBottomBar.svelte';
   import MobileFeedSwitcher from '$lib/components/feed/MobileFeedSwitcher.svelte';
@@ -217,17 +218,15 @@
 
   // Same as the Queue and Home: Archive toggles, and closes the reader. Here the
   // save stays on the Shelf behind it, now marked Archived.
-  function handleReaderArchive() {
-    if (!readerItem) return;
-    const item = readerItem;
-    reader.closeReader();
+  function handleReaderArchive(item: FeedDisplayItem) {
+    reader.closeItem(item);
     void setSavedRowArchived(item, !isSavedRowArchived(item));
   }
 
-  function handleReaderRemove() {
-    if (readerItem?.type !== 'saved') return;
-    const rkey = readerItem.item.rkey;
-    reader.closeReader();
+  function handleReaderRemove(item: FeedDisplayItem) {
+    if (item.type !== 'saved') return;
+    const rkey = item.item.rkey;
+    reader.closeItem(item);
     void savesStore.remove(rkey);
   }
 
@@ -669,12 +668,16 @@
 </div>
 
 {#if readerItem}
-  <SavedReader
-    {readerItem}
-    onClose={reader.closeReader}
-    onArchive={handleReaderArchive}
-    onRemove={handleReaderRemove}
-  />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onArchive={() => handleReaderArchive(item)}
+        onRemove={() => handleReaderRemove(item)}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 <style>

@@ -2,6 +2,7 @@
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { appScrollBy, appViewportRect } from '$lib/utils/appScroll';
   import SavedCard from './SavedCard.svelte';
+  import ReaderPages from './ReaderPages.svelte';
   import SavedReader from './SavedReader.svelte';
   import InfiniteScrollSentinel from '$lib/components/common/InfiniteScrollSentinel.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -146,9 +147,7 @@
 
   function handleArchive(item: FeedDisplayItem) {
     void setSavedRowArchived(item, !isSavedRowArchived(item));
-    if (readerItem?.key === item.key) {
-      closeReader();
-    }
+    reader.closeItem(item);
   }
 
   function handleRemoveBookmark(item: FeedDisplayItem) {
@@ -181,9 +180,7 @@
         }
       );
     }
-    if (readerItem?.key === item.key) {
-      closeReader();
-    }
+    reader.closeItem(item);
   }
 
   function handleSelect(index: number) {
@@ -202,12 +199,16 @@
 </script>
 
 {#if readerItem}
-  <SavedReader
-    {readerItem}
-    onClose={closeReader}
-    onArchive={() => handleArchive(readerItem!)}
-    onRemove={() => handleRemoveBookmark(readerItem!)}
-  />
+  <ReaderPages {reader}>
+    {#snippet children(item)}
+      <SavedReader
+        readerItem={item}
+        onClose={() => reader.closeItem(item)}
+        onArchive={() => handleArchive(item)}
+        onRemove={() => handleRemoveBookmark(item)}
+      />
+    {/snippet}
+  </ReaderPages>
 {/if}
 
 {#if selecting && !readerItem}

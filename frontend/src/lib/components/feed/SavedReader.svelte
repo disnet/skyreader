@@ -17,7 +17,6 @@
   import { linkPageUrl } from '$lib/constants/linkPages';
   import { linkPostContentStore } from '$lib/stores/linkPostContent.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
-  import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { integrationSaveStore } from '$lib/stores/integrationSave.svelte';
   import { sembleConnectionStore } from '$lib/stores/sembleConnection.svelte';
@@ -89,13 +88,10 @@
   import { beforeNavigate } from '$app/navigation';
   import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
-  import { besideStore } from '$lib/stores/beside.svelte';
-  import BesideList from '$lib/components/beside/BesideList.svelte';
-  import ReaderSpines from '$lib/components/feed/ReaderSpines.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
   import { copyPage, growPage, shrinkPage } from '$lib/utils/pageGrow';
-  import { LIST, listFits, pageLayout } from '$lib/utils/readerPage';
+  import { useOpenPage } from './openPage';
   import { useParagraphTracking } from '$lib/hooks/useParagraphTracking.svelte';
   import { useLinkInterception } from '$lib/hooks/useLinkInterception.svelte';
   import { markSavedLinks } from '$lib/utils/savedLinkMarks';
@@ -161,6 +157,9 @@
     onMarkRead?: () => void;
     markedRead?: boolean;
   } = $props();
+
+  // Where this page lies, and whether it's the one the reader is in.
+  const at = useOpenPage();
 
   // The welcome tour lives in the app with no save behind it, wherever it opens
   // (the Desk carries it to other surfaces): its host's Save, Archive and Remove
@@ -800,24 +799,14 @@
   // inside the update that takes the reader away.
   onDestroy(() => setTimeout(putDown));
 
-  // What's chosen in the list beside the page takes the page's place, at a
-  // highlight if that's what was chosen.
-  let headedFor: string | null = null;
-  function openBeside(item: FeedDisplayItem, highlight?: string) {
-    if (item.key === itemKey || deskCurrent.progressKeys.includes(item.key)) {
-      if (highlight && fold.view) fold.unfold({ highlight });
-      else if (highlight) void goToHighlight(highlight);
-      return;
-    }
-    headedFor = highlight ?? null;
-    overlayEl?.focus({ preventScroll: true });
-    deskStore.lend(item);
-    switchDesk(item.key);
+  // Chosen in the list beside the page, at a highlight in this piece.
+  function showHighlight(id: string) {
+    if (fold.view) fold.unfold({ highlight: id });
+    else void goToHighlight(id);
   }
   $effect(() => {
     void itemKey;
-    const highlight = headedFor;
-    headedFor = null;
+    const highlight = untrack(() => at.headedFor([itemKey, ...deskCurrent.progressKeys]));
     if (!highlight) return;
     // Its text comes first, then the reader's own place in it: this one was asked for.
     // A mark still missing a while after the text is there isn't coming.
@@ -837,14 +826,18 @@
     deskPanelOpen = false;
     deskSheetOpen = false;
     if (key === itemKey) return;
-    swapPiece(key, false);
+    if (grounded) at.go(key);
+    else swapPiece(key, false);
+  }
+  /** A place still waiting out its debounce belongs to this piece: write it now,
+   *  before a swap makes it look stale and drops it. */
+  function flushPlace() {
+    flushPagedSave();
+    paragraphTracking.flushPendingSave();
   }
   /** Open another piece over this one, or in its place. */
   function swapPiece(key: string, over: boolean) {
-    // A place still waiting out its debounce belongs to this piece: write it now,
-    // before the swap makes it look stale and drops it.
-    flushPagedSave();
-    paragraphTracking.flushPendingSave();
+    flushPlace();
     if (over) openKeyInReader(key);
     else switchKeyInReader(key);
   }
@@ -1711,6 +1704,8 @@
     grounded && !!document.querySelector('.modal-backdrop, .notif-panel, .account-menu');
 
   function handleKeydown(e: KeyboardEvent) {
+    // The other page's keys.
+    if (!at.takes(e)) return;
     // This runs in the capture phase (so it beats the feed's own shortcuts), which
     // means a textarea's bubble-phase stopPropagation can't shield it — guard here
     // instead. Ignore keystrokes coming from an editable element (e.g. the share
@@ -1856,8 +1851,8 @@
     }
   }
 
-  // Lock body scroll and prevent touch events from bubbling to PullToRefresh
-  // while the reader overlay is open.
+  // Prevent touch events from bubbling to PullToRefresh while the reader overlay
+  // is open.
   function stopTouchPropagation(e: TouchEvent) {
     e.stopPropagation();
   }
@@ -1877,16 +1872,8 @@
     }
   }
 
-  let releaseListKeys: (() => void) | undefined;
-
   onMount(() => {
     installMarginaliaInk();
-    document.body.style.overflow = 'hidden';
-    // The overlay covers the sidebar, so anything that normally centers on the
-    // content column (the share composer) has to center on the viewport while
-    // it's up. This class is that signal.
-    document.body.classList.add('reader-open');
-    releaseListKeys = keyboardStore.coverList();
     document.addEventListener('keydown', handleKeydown, true);
     document.addEventListener('click', handleClickOutside);
     // The reader is a DOM child of PullToRefresh, so touch events bubble up
@@ -1902,13 +1889,10 @@
     });
   });
   onDestroy(() => {
-    document.body.style.overflow = '';
-    document.body.classList.remove('reader-open');
     if (progressRaf != null) {
       cancelAnimationFrame(progressRaf);
       progressRaf = null;
     }
-    releaseListKeys?.();
     document.removeEventListener('keydown', handleKeydown, true);
     document.removeEventListener('click', handleClickOutside);
     overlayEl?.removeEventListener('touchstart', stopTouchPropagation);
@@ -2081,11 +2065,21 @@
   // Room beside the paged spread, measured by PagedView.
   let pagedSideRoom = $state(0);
 
+  /** It scrolls as one page of text, so it folds. */
+  let canFold = $derived(!paged && !showOriginalPdf && !collection);
+  /** The new desktop design: it lies on the ground. */
+  let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
+
   // Where notes live: in the page margin when reading on a wide screen, or
   // unfolded under their paragraph (a gloss) where there is no margin — on
-  // mobile, and in paged mode when the spread leaves no room beside it.
+  // mobile, beside another page, and in paged mode when the spread leaves no
+  // room beside it.
   const marginaliaLayout = $derived<'margin' | 'gloss'>(
-    mobileStore.isMobile || (paged && pagedSideRoom < MIN_MARGIN_ROOM) ? 'gloss' : 'margin'
+    mobileStore.isMobile ||
+      (grounded && at.place.notesEnd === null) ||
+      (paged && pagedSideRoom < MIN_MARGIN_ROOM)
+      ? 'gloss'
+      : 'margin'
   );
   const communityEnabled = $derived(readerItem.type === 'saved' && preferences.communityHighlights);
 
@@ -2434,7 +2428,6 @@
   // --- The page folded down to its highlights or its contents, where it scrolls.
 
   let foldAwayEl = $state<HTMLElement>();
-  let canFold = $derived(!paged && !showOriginalPdf && !collection);
   const fold = useReaderFold({
     page: () => overlayEl,
     text: () => foldAwayEl,
@@ -2496,25 +2489,26 @@
   // --- The new desktop design: the page lies on the ground, with the places bar
   // over it, its notes and the rest of the Desk beside it. Pages turned one by
   // one, an original PDF, a book and an edition have the window to themselves.
-  let windowWidth = $state(window.innerWidth);
-  function barBottom() {
-    return document.querySelector('.shell-places')?.getBoundingClientRect().bottom ?? 0;
-  }
-  let groundTop = $state(barBottom());
-  let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
-  let others = $derived(deskStore.entries.filter((e) => !samePiece(e, deskCurrent)));
-  let besideFits = $derived(grounded && listFits(windowWidth));
-  let beside = $derived(besideFits ? besideStore.place : null);
-  let lies = $derived(pageLayout(windowWidth, others.length, beside !== null));
-  $effect(() => {
-    besideStore.offer(besideFits);
-    return () => besideStore.offer(false);
-  });
-  onDestroy(() => besideStore.close());
-  // The page moves over for the list, and back.
+  onDestroy(
+    at.register({
+      get grounded() {
+        return grounded;
+      },
+      get entry() {
+        return deskCurrent;
+      },
+      get keys() {
+        return [itemKey, ...deskCurrent.progressKeys];
+      },
+      focus: () => overlayEl?.focus({ preventScroll: true }),
+      show: showHighlight,
+      flush: flushPlace,
+    })
+  );
+  // The page moves over for the list or a second page, and back.
   let pageLeft: number | null = null;
   $effect(() => {
-    const to = grounded ? lies.left : null;
+    const to = grounded ? at.place.left : null;
     const by = pageLeft === null || to === null ? 0 : pageLeft - to;
     pageLeft = to;
     if (!by || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2525,27 +2519,16 @@
       });
     }
   });
-  let groundVars = $derived(
-    grounded
-      ? `--ground-top:${groundTop}px;--page-left:${lies.left}px;--page-width:${lies.width}px;--page-pad:${lies.pad}px`
-      : ''
-  );
-  let noteRoom = $derived(grounded ? { inset: lies.pad + 18, end: lies.notesEnd } : undefined);
-  let sheetEl = $state<HTMLElement>();
-  $effect(() => {
-    if (!grounded) return;
-    document.body.classList.add('reader-on-ground');
-    // Banners over the bar come and go, so the ground starts where the bar ends.
-    const bar = document.querySelector('.shell-places');
-    const measure = () => (groundTop = barBottom());
-    measure();
-    const watch = new ResizeObserver(measure);
-    if (bar?.parentElement) watch.observe(bar.parentElement);
-    return () => {
-      watch.disconnect();
-      document.body.classList.remove('reader-on-ground');
-    };
+  let groundVars = $derived.by(() => {
+    if (!grounded) return '';
+    const { top, left, width, pad, from, to } = at.place;
+    return `--ground-top:${top}px;--page-left:${left}px;--page-width:${width}px;--page-pad:${pad}px;--page-from:${from}px;--page-to:${to}px`;
   });
+  let noteRoom = $derived.by(() => {
+    if (!grounded || at.place.notesEnd === null) return undefined;
+    return { inset: at.place.pad + 18, end: at.place.notesEnd };
+  });
+  let sheetEl = $state<HTMLElement>();
 
   // It grows from the card it was opened from, and goes back to where it lies.
   onMount(() => {
@@ -2562,10 +2545,9 @@
     const copy = wasGrounded && sheetEl && content ? copyPage(sheetEl, content) : null;
     leavingPage = copy && { copy, keys: [itemKey, ...deskCurrent.progressKeys] };
   }
-  const readerDepth = page.state.readerDepth ?? 0;
   // Before the reader is taken down, while there's still a page to copy.
   $effect.pre(() => {
-    if ((page.state.readerDepth ?? 0) < readerDepth && !leavingPage) untrack(keepPage);
+    if (at.leaves() && !leavingPage) untrack(keepPage);
   });
   beforeNavigate(({ willUnload }) => {
     if (!willUnload) keepPage();
@@ -2659,6 +2641,15 @@
     const scale = el.getBoundingClientRect().height / el.clientHeight || 1;
     el.scrollTop += (offset() - before) / scale;
   }
+
+  // Making room for another page, or getting it back, reflows the text.
+  let laidAt: number | null = null;
+  $effect.pre(() => {
+    const width = grounded ? at.place.width : null;
+    const moves = laidAt !== null && width !== null && width !== laidAt;
+    laidAt = width;
+    if (moves && untrack(() => !fold.view)) void untrack(() => keepPlace(() => {}));
+  });
 
   let minutesLeft = $derived.by(() => {
     if (isFailedSaveBody(displayContent) || collection || showOriginalPdf) return '';
@@ -3020,16 +3011,15 @@
   />
 {/if}
 
-<svelte:window bind:innerWidth={windowWidth} />
-
 {#if grounded}
-  <div class="reader-ground" style={groundVars}></div>
   <div class="reader-sheet page-on-ground" style={groundVars} bind:this={sheetEl}></div>
 {/if}
 
 <div
   class="reader-overlay"
   class:grounded
+  class:current={at.current}
+  class:hidden-page={at.hidden}
   class:page-on-ground={grounded}
   class:magazine-mode={!!collection}
   class:paged
@@ -3045,6 +3035,8 @@
   inert={stage.level > 0}
   tabindex={grounded ? -1 : undefined}
   bind:this={overlayEl}
+  onpointerdowncapture={at.enter}
+  onfocusincapture={at.enter}
   onscroll={handleScroll}
 >
   <!-- Reading progress, drawing two. A bare One-Blue hairline that stands in for
@@ -3372,7 +3364,9 @@
           savedFrom={sembleSource()}
           onOpenBeside={desk.enabled && !page.state.searchOpen ? desk.openLink : undefined}
           onAddToDesk={desk.fly}
-          room={grounded ? { top: groundTop, right: lies.notesEnd } : undefined}
+          room={grounded
+            ? { top: at.place.top, right: at.place.notesEnd ?? at.place.left + at.place.width }
+            : undefined}
           onClose={linkInterception.closeMenu}
         />
       {/key}
@@ -3494,7 +3488,7 @@
           quoteOf={foldedQuote}
           isPublic={highlightsHook.isOnMargin}
           datedFor={earlierWhen}
-          beside={!mobileStore.isMobile}
+          beside={!mobileStore.isMobile && marginaliaLayout === 'margin'}
           ground={noteRoom}
           tools={mobileStore.isMobile ? undefined : foldBar}
           toolsTop={headerHeight}
@@ -3664,33 +3658,6 @@
   </div>
 </div>
 
-{#if beside}
-  <div class="spine-room" style={groundVars}>
-    <BesideList
-      place={beside}
-      left={lies.listLeft}
-      width={LIST}
-      openKey={itemKey}
-      openKeys={new Set([itemKey, ...deskCurrent.progressKeys])}
-      onopen={openBeside}
-    />
-  </div>
-{/if}
-
-{#if grounded && lies.spines > 0}
-  <div class="spine-room" style={groundVars}>
-    <ReaderSpines
-      pieces={others.slice(0, lies.spines)}
-      left={lies.notesEnd + 12}
-      onopen={(key) => {
-        // The spine goes with the press: the page it opens takes the focus.
-        overlayEl?.focus({ preventScroll: true });
-        switchDesk(key);
-      }}
-    />
-  </div>
-{/if}
-
 {#if mobileStore.isMobile}
   <ReaderLift
     {stage}
@@ -3795,22 +3762,7 @@
   /* On the ground (the new desktop design). The scroller is as wide as the
      window, so it scrolls from anywhere on the ground and the notes beside the
      page go with it; the page itself is a sheet that stays put behind the text.
-     Over the shell's own bars (60) and under the places bar, which AppShell
-     lifts to 65, and the dialogs either can open (100). */
-  .reader-ground {
-    position: fixed;
-    inset: var(--ground-top) 0 0;
-    z-index: 62;
-    background: var(--ground);
-    animation: ground-in 0.25s ease;
-  }
-
-  @keyframes ground-in {
-    from {
-      opacity: 0;
-    }
-  }
-
+     Two pages have a side of the window each. See ReaderPages. */
   .reader-sheet {
     position: fixed;
     top: var(--ground-top);
@@ -3825,23 +3777,36 @@
 
   .reader-overlay.grounded {
     outline: none;
-    top: var(--ground-top);
-    bottom: 16px;
+    inset: var(--ground-top) var(--page-to) 16px var(--page-from);
     z-index: 62;
     background: none;
+  }
+
+  /* What's opened from one of two pages may lie over the other. */
+  .reader-overlay.grounded.current {
+    z-index: 63;
+  }
+
+  .hidden-page {
+    visibility: hidden;
+  }
+
+  /* The keys act on the other page. */
+  .grounded:not(.current) .reader-header-bar {
+    opacity: 0.5;
   }
 
   .reader-overlay.grounded .reader-container.with-margin {
     box-sizing: border-box;
     width: var(--page-width);
     max-width: none;
-    margin-left: var(--page-left);
+    margin-left: calc(var(--page-left) - var(--page-from));
     padding: 0.5rem var(--page-pad) 4rem;
   }
 
   .grounded .reader-header {
     width: var(--page-width);
-    margin-left: var(--page-left);
+    margin-left: calc(var(--page-left) - var(--page-from));
     border-radius: 18px 18px 0 0;
   }
 
@@ -3862,12 +3827,6 @@
     right: auto;
     left: calc(var(--page-left) + 18px);
     width: calc(var(--page-width) - 36px);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .reader-ground {
-      animation: none;
-    }
   }
 
   /* Off its place on a phone (useReaderStage). Styled only while it is: the
