@@ -3,16 +3,12 @@ import { test, expect } from './fixtures';
 import { cleanupFeedItems, seedFeedItems, seedFeedsVisit, seedSubscription } from './seed';
 
 /**
- * The new desktop design, switched on in Settings: a bar of places across the
- * top, and a rail only in Feeds, for sources and channels.
+ * The new desktop design: a bar of places across the top, and a rail only in Feeds, for sources and channels.
  */
-async function switchOn(page: Page, more: Record<string, unknown> = {}) {
+async function setPreferences(page: Page, more: Record<string, unknown>) {
   await page.addInitScript((more) => {
     const prefs = JSON.parse(localStorage.getItem('skyreader-preferences') ?? '{}');
-    localStorage.setItem(
-      'skyreader-preferences',
-      JSON.stringify({ ...prefs, newDesign: true, ...more })
-    );
+    localStorage.setItem('skyreader-preferences', JSON.stringify({ ...prefs, ...more }));
   }, more);
 }
 
@@ -21,23 +17,23 @@ const places = (page: Page) => page.getByRole('navigation', { name: 'Places' });
 test.describe('new desktop design', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('is off until it is switched on in Settings', async ({ authedPage: page }) => {
+  test('is what a reader gets, until they go back in Settings', async ({ authedPage: page }) => {
     await page.goto('/settings/reading');
-    await expect(page.locator('.sidebar')).toBeVisible();
-    await expect(places(page)).toHaveCount(0);
-
-    await page.getByRole('checkbox', { name: 'Use the new desktop design' }).click();
     await expect(places(page)).toBeVisible();
     await expect(page.locator('.sidebar')).toBeHidden();
 
+    await page.getByRole('checkbox', { name: 'Use the new desktop design' }).click();
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await expect(places(page)).toHaveCount(0);
+
     await page.reload();
-    await expect(places(page)).toBeVisible();
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await expect(places(page)).toHaveCount(0);
   });
 
   test('the bar goes to each place, and the rail is only in Feeds', async ({
     authedPage: page,
   }) => {
-    await switchOn(page);
     await page.goto('/home');
     const bar = places(page);
     const rail = page.locator('.sidebar');
@@ -69,7 +65,6 @@ test.describe('new desktop design', () => {
   });
 
   test('what else the sidebar held is a click away', async ({ authedPage: page }) => {
-    await switchOn(page);
     await page.goto('/home');
 
     const account = page.getByRole('button', { name: 'Account and more' });
@@ -112,7 +107,7 @@ test.describe('new desktop design', () => {
       await seedFeedItems(feedUrl, [{ guid: `${feedUrl}/1`, title: 'Just in' }]);
       await seedFeedsVisit(testUser, Date.now() - 2 * 3_600_000);
       try {
-        await switchOn(page, { unreadCounts: counts });
+        await setPreferences(page, { unreadCounts: counts });
         await page.goto('/home');
         const dot = places(page).getByRole('img', { name: 'New since your last visit' });
         await expect(dot).toBeVisible();
@@ -129,7 +124,6 @@ test.describe('new desktop design', () => {
   }
 
   test('a phone-sized window keeps the phone layout', async ({ authedPage: page }) => {
-    await switchOn(page);
     await page.goto('/home');
     await expect(places(page)).toBeVisible();
     await page.setViewportSize({ width: 800, height: 900 });

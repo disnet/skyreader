@@ -1,5 +1,8 @@
 import { test, expect } from './fixtures';
 
+// The sidebar, which the new desktop design does without.
+test.use({ oldDesign: true });
+
 test.describe('Navigation', () => {
   test('sidebar shows all nav items', async ({ authedPage }) => {
     await expect(authedPage.locator('.nav-label', { hasText: 'Feeds' })).toBeVisible({

@@ -158,10 +158,13 @@ interface PreferencesState {
   feedsOnePerSite: boolean;
   // Feeds by site (components/sites): the page shows the sites the reader
   // follows, each with its latest few posts, instead of a list of posts.
-  // Device-local, like List and Expand beside it.
+  // Device-local, like List and Expand beside it. New readers start here; a
+  // reader who was already signed in keeps the list (see `startsBySite`).
   feedsBySite: boolean;
-  // The new desktop design (stores/newDesign.svelte.ts). Device-local.
-  newDesign: boolean;
+  // The desktop design from before stores/newDesign.svelte.ts, for a reader who
+  // went back to it. Device-local. The switch was `newDesign` while the design
+  // was opt-in; a stored `false` there only ever meant "not tried", so it's not read.
+  oldDesign: boolean;
   // "Ask an agent" in the reader's Share menu: the one-tap agent ('off' hides
   // it), and the reader's own new-chat link for 'custom'. Device-local: a phone
   // may hand chats to an app the laptop doesn't have.
@@ -175,6 +178,12 @@ const STORAGE_KEY = 'skyreader-preferences';
 // DID list is only trusted once it's actually a list of strings.
 function didList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((did): did is string => typeof did === 'string') : [];
+}
+
+/** With nothing stored on this device: a reader already signed in here has been
+ *  using the list, so only a new one starts Feeds by site. */
+function startsBySite(): boolean {
+  return localStorage.getItem('skyreader-auth') === null;
 }
 
 function createPreferencesStore() {
@@ -207,7 +216,7 @@ function createPreferencesStore() {
     unreadCounts: null,
     feedsOnePerSite: false,
     feedsBySite: false,
-    newDesign: false,
+    oldDesign: false,
     askAgent: DEFAULT_ASK_AGENT,
     askAgentCustomUrl: '',
   });
@@ -291,7 +300,7 @@ function createPreferencesStore() {
         if (typeof parsed.unreadCounts === 'boolean') state.unreadCounts = parsed.unreadCounts;
         state.feedsOnePerSite = parsed.feedsOnePerSite === true;
         state.feedsBySite = parsed.feedsBySite === true;
-        state.newDesign = parsed.newDesign === true;
+        state.oldDesign = parsed.oldDesign === true;
         state.askAgent = coerceAskAgentChoice(parsed.askAgent);
         if (typeof parsed.askAgentCustomUrl === 'string') {
           state.askAgentCustomUrl = parsed.askAgentCustomUrl.slice(0, 2048);
@@ -299,6 +308,10 @@ function createPreferencesStore() {
       } catch {
         localStorage.removeItem(STORAGE_KEY);
       }
+    } else {
+      // Kept now, or signing in would make a new reader look like an old one.
+      state.feedsBySite = startsBySite();
+      save();
     }
     // app.html already did this before first paint; repeat it so the DOM and
     // the store agree even if that script was blocked.
@@ -543,7 +556,7 @@ function createPreferencesStore() {
   }
 
   function setNewDesign(on: boolean) {
-    state.newDesign = on;
+    state.oldDesign = !on;
     save();
   }
 
@@ -732,7 +745,7 @@ function createPreferencesStore() {
     },
     setFeedsBySite,
     get newDesign() {
-      return state.newDesign;
+      return !state.oldDesign;
     },
     setNewDesign,
     /** Whether unread counts show, with the unknown case resolved (see the state's note). */

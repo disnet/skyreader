@@ -36,9 +36,6 @@ async function seedPiece(user: TestUser, title: string) {
 }
 
 async function goto(page: Page, path: string) {
-  await page.addInitScript(() =>
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ newDesign: true }))
-  );
   await page.goto(path);
 }
 

@@ -1,5 +1,8 @@
 import { test, expect } from './fixtures';
 
+// The sidebar, which the new desktop design does without.
+test.use({ oldDesign: true });
+
 /**
  * The framed shell's navigation rail is drag-resizable. Its width is one
  * variable (--sidebar-width, set on the document from the sidebar store), which

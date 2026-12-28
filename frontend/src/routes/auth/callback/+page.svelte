@@ -4,6 +4,9 @@
   import { page } from '$app/stores';
   import { auth } from '$lib/stores/auth.svelte';
   import { api } from '$lib/services/api';
+  // Loaded before the account is stored, which is how it tells a new reader
+  // from one who was already here (`startsBySite`).
+  import '$lib/stores/preferences.svelte';
   import { registerPeriodicSync } from '$lib/services/backgroundRefresh';
 
   // A returnUrl pointing at a trusted Skyreader origin (e.g. the public linkblog

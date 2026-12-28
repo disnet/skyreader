@@ -1,6 +1,9 @@
 import { test, expect } from './fixtures';
 import { seedShelfCollection } from './seed';
 
+// The sidebar, which the new desktop design does without.
+test.use({ oldDesign: true });
+
 // A long collection list under Library shows five (the pinned ones, topped up
 // from the top) and the open one, with "Show N more" for the rest; the choice holds across
 // reloads and is shared by the sidebar and the mobile switcher.

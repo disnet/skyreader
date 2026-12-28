@@ -1,5 +1,8 @@
 import { test, expect } from './fixtures';
 
+// The sidebar, which the new desktop design does without.
+test.use({ oldDesign: true });
+
 /**
  * Which layout a window gets depends on the pointer as well as the width (see
  * frontend/src/lib/utils/shellMedia.js). A mouse-driven window between 851px and

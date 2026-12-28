@@ -28,9 +28,6 @@ async function seedPiece(user: TestUser, title: string, ...linksTo: string[]) {
 }
 
 async function openCard(page: Page, name: string) {
-  await page.addInitScript(() =>
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ newDesign: true }))
-  );
   await page.goto('/saved');
   await page
     .locator('#app-scroll .bookmark-card', { hasText: name })
