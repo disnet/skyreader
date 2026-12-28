@@ -6,19 +6,35 @@ struct ShelfPage: View {
   let handle: String
   @Environment(LibraryModel.self) private var model
   @State private var opened: [Opened] = []
+  @State private var prompt = CollectionPrompt()
+  @State private var picking = Picking()
 
   var body: some View {
+    let all = model.library.shelf
+    let saves = all.tagged(picking.tags)
     NavigationStack(path: $opened) {
       // Not a Group: what follows would start over when the first collection comes.
       ZStack {
         if model.library.collections.isEmpty {
-          CollectionList(id: nil) { opened = [.save($0.rkey)] }
+          CollectionList(saves: saves, isAll: true, picking: $picking) {
+            opened = [.save($0.rkey)]
+          }
         } else {
           tiles
         }
       }
-      .leadingTitle("Shelf") { $0 }
-      .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(handle: handle) } }
+      .leadingTitle(picking.title(among: saves) ?? "Shelf") { $0 }
+      .toolbar {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          if model.library.collections.isEmpty {
+            ListTools(saves: all, picking: $picking)
+          }
+          if !picking.isOn { AccountMenu(handle: handle) }
+        }
+      }
+      .picks($picking, from: saves)
+      // The first can be made for what's picked, which the tiles don't show.
+      .onChange(of: model.library.collections.isEmpty) { picking = Picking() }
       .opensSaves(of: model, $opened)
     }
   }
@@ -35,17 +51,19 @@ struct ShelfPage: View {
         } label: {
           EverythingTile(count: model.library.shelf.count)
         }
-        CollectionGrid { opened = [.collection($0.id)] }
+        CollectionGrid(prompt: $prompt) { opened = [.collection($0.id)] }
       }
       .buttonStyle(.plain)
       .padding(.horizontal, 16).padding(.vertical, 8)
     }
     .background(Color(.systemGroupedBackground))
     .refreshes(model)
+    .asks($prompt)
   }
 }
 
 private struct CollectionGrid: View {
+  @Binding var prompt: CollectionPrompt
   let open: (ShelfCollection) -> Void
   @Environment(LibraryModel.self) private var model
   /// Two across on a phone, and one when the text is very large.
@@ -62,6 +80,8 @@ private struct CollectionGrid: View {
         } label: {
           CollectionTile(name: collection.name, saves: model.library.saves(in: collection))
         }
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
+        .contextMenu { CollectionActions(collection: collection, prompt: $prompt) }
       }
     }
   }
@@ -131,13 +151,35 @@ struct CollectionScreen: View {
   let id: String?
   @Binding var opened: [Opened]
   @Environment(LibraryModel.self) private var model
+  @State private var picking = Picking()
+  @State private var prompt = CollectionPrompt()
 
   var body: some View {
-    CollectionList(id: id) { opened = [.collection(id), .save($0.rkey)] }
-      .navigationTitle(id.map { model.library.collections[$0]?.name ?? "" } ?? "Everything")
-      .navigationBarTitleDisplayMode(.inline)
-      .onChange(of: isGone) { leaveIfGone() }
-      .onAppear { leaveIfGone() }
+    let collection = id.flatMap { model.library.collections[$0] }
+    let all = collection.map(model.library.saves(in:)) ?? (id == nil ? model.library.shelf : [])
+    let saves = all.tagged(picking.tags)
+    CollectionList(saves: saves, isAll: id == nil, picking: $picking) {
+      opened = [.collection(id), .save($0.rkey)]
+    }
+    .navigationTitle(
+      picking.title(among: saves) ?? (id == nil ? "Everything" : collection?.name ?? "")
+    )
+    .navigationBarTitleDisplayMode(.inline)
+    .navigationBarBackButtonHidden(picking.isOn)
+    .toolbar {
+      ToolbarItemGroup(placement: .topBarTrailing) {
+        ListTools(saves: all, picking: $picking) {
+          if let collection {
+            Divider()
+            CollectionActions(collection: collection, prompt: $prompt)
+          }
+        }
+      }
+    }
+    .picks($picking, from: saves, in: collection)
+    .asks($prompt)
+    .onChange(of: isGone) { leaveIfGone() }
+    .onAppear { leaveIfGone() }
   }
 
   private var isGone: Bool { id.map { model.library.collections[$0] == nil } ?? false }
@@ -149,23 +191,20 @@ struct CollectionScreen: View {
 }
 
 private struct CollectionList: View {
-  let id: String?
+  let saves: [Save]
+  /// Of the whole Shelf.
+  let isAll: Bool
+  var picking: Binding<Picking>?
   let open: (Save) -> Void
-  @Environment(LibraryModel.self) private var model
 
   var body: some View {
-    SaveList(saves: saves, open: open) {
+    SaveList(saves: saves, picking: picking, open: open) {
       SaveCard(save: $0, saysArchived: true)
     } nothing: {
       ContentUnavailableView(
         "Nothing here yet", systemImage: "books.vertical",
-        description: id == nil
+        description: isAll
           ? Text("Swipe right on something to keep it on your Shelf.") : nil)
     }
-  }
-
-  private var saves: [Save] {
-    guard let id else { return model.library.shelf }
-    return model.library.collections[id].map(model.library.saves(in:)) ?? []
   }
 }

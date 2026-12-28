@@ -34,6 +34,8 @@ The article is a web page inside the app; everything around it is native.
 - `reader/`: the page. No framework; plain TypeScript over `../shared/reader/`, which the web app
   uses too (quote selectors, the paginator, growing a passage). `scripts/build.mjs` makes it one
   self-contained HTML file. Literata, which no phone has, goes in it from the web app's files.
+- `player/`: a page of its own for a YouTube video, over the text on the iPhone (`VideoPlayer`). It
+  says where the video is, for the transcript to keep up. Built as the reader is.
 - `reader/messages.ts`: every message between the page and an app. `ReaderMessages.swift` and
   `ReaderMessages.kt` mirror it by hand, so a change to one is a change to all three.
 - `ios/Skyreader/Reader/`, `android/`: the page in an app. A controller (sends commands, keeps what
@@ -45,7 +47,8 @@ The article is a web page inside the app; everything around it is native.
   (sites' icons and covers, for the lists), `Lists` (what each list holds, and tags), `Searching` and `LibraryModel+Search`, `SaveAge`,
   `Home` (what each part of Home holds, by the web app's rules, and how it's arranged),
   `Highlights` (all of them, found and sorted, and what's done to one), `SaveDetails` (editing them, and when a save can come back),
-  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `Feeds` and
+  `Sharing` (saving a shared page), `LibraryModel+Links` (saving one a text links to), `LibraryModel+Upkeep`
+  (the same done to several saves, and files added), `Narration` (a text as it's read aloud), `Feeds` and
   `FeedsModel` (the sites the reader follows, and what they do there), `FindingSites`, `Discussion`
   (what people have said about a page) and `DiscussionNote`.
 - `ios/Skyreader/`: its screens (Apple's tabs, titles and gestures, around a card for each save, and on
@@ -84,6 +87,12 @@ The article is a web page inside the app; everything around it is native.
   archive's texts as well. What only it found goes under the rest, so nothing moves.
 - A page shared goes into the outbox before anything is sent, with its save's rkey already chosen.
   The share sheet sends it if it can, and otherwise the app's next sync does.
+- A link or a PDF or EPUB added in the app goes the same way (`ios/Skyreader/Upkeep/`). A file is
+  copied into the outbox beside its page, and sent apart from the sync (`sendFiles`), which it would hold
+  up. One the server has trouble with is tried once each time the app opens, three times in all: it
+  can be 50 MB.
+- Several saves at once are shown to the collection and tag pickers as one save that has what all of
+  them have (`asOne`), and each change is an action for each of them.
 - The lists' covers are kept small, for as long as the save is (`LibraryStore.cover`). Those of what's to
   read are fetched ahead over Wi-Fi, and any other as it's shown, as are sites' icons (from the service
   the web app uses), kept for all saves at once under `LibraryStore.icons`. An archived book's cover
@@ -166,6 +175,12 @@ The article is a web page inside the app; everything around it is native.
   Switch Control on, it's always lifted, and the text is laid out clear of it.
 - **A pull at the end counts once the text has been still for 0.6 s** (`isDoneScrolling`), or a few
   quick flicks to get there would set it off.
+- **Reading aloud belongs to the text that's open** (`Listening`): it goes on with the screen locked, and
+  ends when that text is left. The page gives all its words at once (`speech`), since it's stopped while
+  the app is off the screen; `Narration` in the kit says which come next. The speech is made with
+  `AVSpeechSynthesizer.write` and played by the app's own audio engine, a little ahead. While it reads,
+  the reader's place is the voice's, and the page goes along (`follow`) until the reader looks elsewhere.
+  Pausing throws the sound away and playing starts afresh from the sentence, whatever stopped it.
 - **Letting go makes the highlight.** Holding a word and dragging is the page's own doing
   (`press.ts`), with the system's selection turned off: no handles, no menu. The highlight comes up
   with its controls, which sit beside it (`highlightAt` says where, whenever it's still).
@@ -173,6 +188,11 @@ The article is a web page inside the app; everything around it is native.
   nothing else but pictures, and no link navigates it. `article.ts` cleans it with the web app's
   sanitizer (`shared/reader/sanitize.ts`), so its words and paragraphs are the same in both, then
   takes its classes off and puts a link in place of a player. No tokens go into the page.
+- **A footnote opens beside its marker**, in the page (`footnotes.ts`), by the web app's rules for what
+  is one (`shared/reader/footnotes.ts`). A link to anywhere else in the text goes there, and the app
+  offers the way back (`leapt`).
+- **Nothing may be over a YouTube player**, or it smaller than 200 points: YouTube's terms. So it
+  moves down for the bar, and is closed from there. The text is laid out again below it (`top`).
 - What the page adds to the article (its title, a video's label) is never text of the article:
   `data-marginalia`, or drawn by CSS.
 - A place counts paragraphs as the web app's reading progress does (`useParagraphTracking`), plus a

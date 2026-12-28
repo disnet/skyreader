@@ -174,6 +174,10 @@ function createDeskStore() {
       items.set(entry.key, item);
       commit(noteOpened(desk, entry));
     },
+    /** An item about to be opened by its key, for one the stores can't resolve. */
+    lend(item: FeedDisplayItem) {
+      items.set(item.key, item);
+    },
     /** The item behind a row this session opened, for keys the stores can't resolve. */
     itemFor(key: string): FeedDisplayItem | undefined {
       return items.get(key);

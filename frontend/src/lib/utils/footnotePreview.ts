@@ -17,12 +17,7 @@
  * when the content it came from is torn down.
  */
 
-/** Elements a note's text is a block of. */
-const BLOCK_SELECTOR =
-  'li, p, aside, div, dd, dt, blockquote, section, footer, figure, figcaption, td, th, article';
-
-/** Past this a "note" is a passage, and the reader is better off going there. */
-const MAX_NOTE_CHARS = 4000;
+import { idsAround, markerLabel, noteContent } from '../../../../shared/reader/footnotes';
 
 /** Gap between the marker and the card, and the card and the screen edge. */
 const GAP = 8;
@@ -36,113 +31,6 @@ const INERT_KEYS = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock'
 
 /** How far the marker may drift (a late image, scroll anchoring) before the card is left behind. */
 const DRIFT = 4;
-
-/** Which link text reads as a way back to the reference rather than part of the note. */
-const BACK_TEXT = /^(?:↩|↑|\^|⤴|⮌|back|return)[\u{FE0E}\u{FE0F}]?$/iu;
-
-/**
- * The block of text a footnote target stands for. A target is often the note
- * itself (`<li id="fn:1">`), but it can be an empty anchor or a number at the
- * start of the note (`<a id="footnote-1">1</a>` in Substack's markup), so climb
- * from an inline element to the block around it — never past `container`.
- */
-export function noteBlock(target: HTMLElement, container: HTMLElement): HTMLElement {
-  if (target.matches(BLOCK_SELECTOR) && (target.textContent ?? '').trim()) return target;
-  const block = target.parentElement?.closest<HTMLElement>(BLOCK_SELECTOR);
-  if (!block || block === container || !container.contains(block)) return target;
-  return block;
-}
-
-/**
- * Whether `link` is the way back from a note to where it's referenced (the ↩
- * at the end of a note), which should keep jumping rather than preview the
- * paragraph it came from.
- */
-export function isBackLink(link: Element): boolean {
-  if (link.matches('[data-footnote-backref], [role="doc-backlink"]')) return true;
-  if (/(?:^|[\s_-])back(?:ref|link)/i.test(link.getAttribute('class') ?? '')) return true;
-  if (link.closest('[class*="backlink"], [class*="backref"]')) return true;
-  return BACK_TEXT.test((link.textContent ?? '').trim());
-}
-
-/**
- * Whether the block a link points at reads as a note to preview, rather than a
- * place to go: not a heading or a chapter (a table of contents), and short.
- */
-export function isPreviewable(block: HTMLElement): boolean {
-  if (block.matches('h1, h2, h3, h4, h5, h6, section[data-epub-chapter]')) return false;
-  if (block.querySelector('h1, h2, h3, h4, h5, h6')) return false;
-  const text = (block.textContent ?? '').trim();
-  return text.length > 0 && text.length <= MAX_NOTE_CHARS;
-}
-
-/**
- * The note's content, safe to show a second time: no ids (they'd duplicate the
- * article's), none of the reader's own decoration (highlight marks, note
- * glyphs, the arrival flash), and no links back to the reference — the reader is
- * already there.
- */
-function noteContent(block: HTMLElement, refIds: Set<string>): DocumentFragment {
-  const clone = block.cloneNode(true) as HTMLElement;
-  for (const el of clone.querySelectorAll('.highlight-note-marker, .community-note-marker')) {
-    el.remove();
-  }
-  for (const a of clone.querySelectorAll<HTMLElement>('a')) {
-    const to = inPageTarget(a);
-    if (isBackLink(a) || (to && refIds.has(to))) a.remove();
-  }
-  // A marker copied in is a button for the note it cites, but no note of its own is showing.
-  for (const a of clone.querySelectorAll('a[aria-expanded][data-note-marker]')) {
-    a.removeAttribute('aria-expanded');
-  }
-  // Wikipedia-style backlink wrappers are left empty by the pass above.
-  for (const el of clone.querySelectorAll('[class*="backlink"], [class*="backref"]')) {
-    if (!(el.textContent ?? '').trim()) el.remove();
-  }
-  for (const mark of clone.querySelectorAll('mark.highlight, mark.community-highlight')) {
-    mark.replaceWith(...mark.childNodes);
-  }
-  for (const el of [clone, ...clone.querySelectorAll<HTMLElement>('[id], .jump-arrival')]) {
-    el.removeAttribute('id');
-    el.classList.remove('jump-arrival');
-  }
-  const fragment = document.createDocumentFragment();
-  // A list item or table cell keeps its children only: on its own it would draw
-  // a bullet or need a table around it.
-  if (clone.matches('li, td, th, dt, dd')) fragment.append(...clone.childNodes);
-  else fragment.append(clone);
-  return fragment;
-}
-
-/** The id an in-page link points at, from the sanitizer's mark or a bare hash. */
-export function inPageTarget(link: Element): string | null {
-  const marked = link.getAttribute('data-in-page');
-  if (marked) return marked;
-  const href = link.getAttribute('href');
-  if (href && href.startsWith('#') && href.length > 1) {
-    try {
-      return decodeURIComponent(href.slice(1));
-    } catch {
-      return href.slice(1);
-    }
-  }
-  return null;
-}
-
-/** The ids at and around a reference, which a note's way-back link points to. */
-function referenceIds(ref: HTMLElement, container: HTMLElement): Set<string> {
-  const ids = new Set<string>();
-  for (let el: HTMLElement | null = ref; el && el !== container; el = el.parentElement) {
-    if (el.id) ids.add(el.id);
-  }
-  return ids;
-}
-
-/** A short label for the card, from the marker's own text: "1", "iv", "*". */
-function markerLabel(ref: HTMLElement): string {
-  const text = (ref.textContent ?? '').replace(/[[\]()]/g, '').trim();
-  return text.length > 0 && text.length <= 4 ? text : '';
-}
 
 export interface FootnotePreviewOptions {
   /**
@@ -223,7 +111,7 @@ function fill(card: HTMLElement, from: HTMLElement, block: HTMLElement, containe
   card.setAttribute('aria-label', label ? `Note ${label}` : 'Note');
   const body = document.createElement('div');
   body.className = 'footnote-preview-body';
-  body.append(noteContent(block, referenceIds(from, container)));
+  body.append(noteContent(block, idsAround(from, container)));
   card.replaceChildren(body);
 }
 

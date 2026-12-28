@@ -220,6 +220,7 @@ extension LibraryModel {
     fetchingTexts?.cancel()
     preparingSearch?.cancel()
     fetchingPictures?.cancel()
+    sendingFiles?.cancel()
     store.closePictures()
   }
 

@@ -47,14 +47,10 @@ extension Library {
   /// there are any.
   public func tags(matching text: String = "") -> [Tag] {
     let words = text.split(whereSeparator: \.isWhitespace).map { String($0).foldedForSearch }
-    var counts: [String: Int] = [:]
-    for save in saves.values { for tag in save.tags { counts[tag, default: 0] += 1 } }
-    return counts.filter { tag, _ in
-      let name = tag.foldedForSearch
+    return Array(saves.values).tagsUsed.filter { tag in
+      let name = tag.name.foldedForSearch
       return words.allSatisfy(name.contains)
     }
-    .map { Tag(name: $0.key, count: $0.value) }
-    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
   /// A collection keeps the order the reader gave it.
@@ -81,6 +77,30 @@ extension Library {
 }
 
 extension [Save] {
+  /// The tags these have, by name.
+  public var tagsUsed: [Tag] {
+    var counts: [String: Int] = [:]
+    for save in self { for tag in save.tags { counts[tag, default: 0] += 1 } }
+    return counts.map { Tag(name: $0.key, count: $0.value) }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  /// Those with any of these tags, as on the web. All of them, for none.
+  public func tagged(_ tags: Set<String>) -> [Save] {
+    tags.isEmpty ? self : filter { !tags.isDisjoint(with: $0.tags) }
+  }
+
+  /// A save that has only the tags and collections all of these do, for the lists of those to
+  /// show them as one.
+  public var asOne: Save? {
+    guard var one = first else { return nil }
+    for save in dropFirst() {
+      one.tags.removeAll { !save.tags.contains($0) }
+      one.collections.removeAll { !save.collections.contains($0) }
+    }
+    return one
+  }
+
   /// The first from each site, up to so many sites.
   public func firstOfEachSite(_ limit: Int) -> [Save] {
     var sites: Set<String> = []

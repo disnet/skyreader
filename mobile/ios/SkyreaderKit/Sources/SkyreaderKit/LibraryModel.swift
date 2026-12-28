@@ -27,6 +27,13 @@ public final class LibraryModel {
   @ObservationIgnored var rkeysOfPosts: [String: String] = [:]
   /// Those whose saving was undone when it may have been too late to stop it.
   @ObservationIgnored var unwanted: Set<String> = []
+  /// What pages and files on their way to the library are called, but for posts.
+  public internal(set) var coming: [String] = []
+  public internal(set) var isSendingFiles = false
+  /// Apart from `sync`, which a long one would hold up.
+  @ObservationIgnored var sendingFiles: Task<Void, Never>?
+  /// Files the server had trouble with, to be tried again when the app is next opened.
+  @ObservationIgnored var heldFiles: Set<String> = []
   public internal(set) var desk = Desk()
   /// The copy on the phone has been read, so an empty library is one.
   public private(set) var isLoaded = false
@@ -98,30 +105,39 @@ public final class LibraryModel {
   var toRead: [Save] { (library.inbox + library.shelf).filter(\.wantsText) }
 
   /// Does it on the phone now, and at the server when there's a connection.
-  public func perform(_ change: Change) {
+  public func perform(_ change: Change) { perform([change]) }
+
+  /// Answers with how many of them couldn't be done.
+  @discardableResult
+  public func perform(_ changes: [Change]) -> Int {
+    let now = Date().milliseconds
     // Never before what it changes, though another device's clock, or the server's, is ahead.
-    let time = max(Date().milliseconds, library.lastTime(of: change))
-    let action = Action(change, at: time)
-    guard library.apply(action) else { return }
+    let actions = library.apply(changes) { max(now, $0) }
+    let refused = changes.count - actions.count
+    guard !actions.isEmpty else { return refused }
     do {
-      try store.enqueue(action)
+      try store.enqueue(actions)
     } catch {
       // Not kept, so it would be gone the next time: better to see that now.
       show()
       refusal = "Your phone couldn’t store that change. It may be out of space."
-      return
+      return refused
     }
-    kept.queue.append(.init(action: action))
-    // Finished with.
-    switch change {
-    case .archive(let rkey, true), .delete(let rkey):
-      changeDesk {
-        $0.take(rkey)
+    kept.queue += actions.map { .init(action: $0) }
+    let finished = actions.compactMap { action -> String? in
+      switch action.change {
+      case .archive(let rkey, true), .delete(let rkey): rkey
+      default: nil
+      }
+    }
+    if !finished.isEmpty {
+      changeDesk { desk in
+        finished.forEach { desk.take($0) }
         return true
       }
-    default: break
     }
     Task { await sync() }
+    return refused
   }
 
   /// Answers with its id.
@@ -155,6 +171,7 @@ public final class LibraryModel {
         do {
           try await syncOnce()
           problem = nil
+          sendFiles()
           if isArtWaiting {
             isArtWaiting = false
             artRound += 1
@@ -165,8 +182,10 @@ public final class LibraryModel {
           problem = nil
         } catch {
           problem = "Couldn’t update your library."
+          sendFiles()
         }
       } while isWantedAgain
+      notePostsComing()
       isSyncing = false
       running = nil
     }
@@ -224,7 +243,7 @@ public final class LibraryModel {
     var saved: [String: String] = [:]
     var refused: [String] = []
     var trouble: SkyreaderError?
-    for rkey in sharedPages.map(\.rkey) where !unwanted.contains(rkey) {
+    for rkey in sharedPages.filter({ $0.file == nil }).map(\.rkey) where !unwanted.contains(rkey) {
       // As it is by now.
       guard let page = sharedPages.first(where: { $0.rkey == rkey }), !page.isBeingSent else {
         continue

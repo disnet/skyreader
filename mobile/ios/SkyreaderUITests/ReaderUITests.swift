@@ -511,6 +511,49 @@ final class ReaderUITests: XCTestCase {
     snapshot("literata")
   }
 
+  private var pageNumber: Int {
+    let words = (position.value as? String)?.split(separator: " ") ?? []
+    return words.count > 1 ? Int(words[1]) ?? 0 : 0
+  }
+
+  /// Read aloud, the page goes along, also once the app is off the screen.
+  func testListening() {
+    open("Walking")
+    stepBack()
+    snapshot("listen")
+    app.buttons["Listen"].tap()
+    let pause = app.buttons["Pause"]
+    XCTAssertTrue(pause.waitForExistence(timeout: 10))
+    XCTAssertTrue(readOn.waitForNonExistence(timeout: 5))
+    snapshot("listening")
+    app.buttons["Speed"].tap()
+    let twice = app.buttons["2×"]
+    XCTAssertTrue(twice.waitForExistence(timeout: 5))
+    twice.tap()
+    XCTAssertEqual(app.buttons["Speed"].value as? String, "2×")
+
+    let forward = app.buttons["Forward 15 seconds"]
+    for _ in 1...4 { forward.tap() }
+    XCTAssertTrue(pause.exists)
+    let turned = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > 1 } }
+    expectation(for: turned, evaluatedWith: nil)
+    waitForExpectations(timeout: 20)
+    let number = pageNumber
+
+    XCUIDevice.shared.press(.home)
+    sleep(45)
+    app.activate()
+    let wentOn = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > number } }
+    expectation(for: wentOn, evaluatedWith: nil)
+    waitForExpectations(timeout: 5)
+    snapshot("listened")
+
+    pause.tap()
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    app.buttons["Stop listening"].tap()
+    XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5))
+  }
+
   private func scrollInsteadOfPages() {
     stepBack()
     app.buttons["Appearance"].tap()
@@ -658,6 +701,55 @@ final class ReaderUITests: XCTestCase {
     waitForNumber(2)
     app.buttons["Done"].tap()
     XCTAssertTrue(readOn.waitForExistence(timeout: 5))
+  }
+
+  /// What a text brings with it: a footnote, a picture, and a video over its transcript.
+  func testAFootnoteAPictureAndAVideo() async throws {
+    app.terminate()
+    app.launchArguments += ["--media"]
+    app.launch()
+    app.tabBars.buttons["Queue"].tap()
+    open("How bark heals")
+    // Neither's a button or a dialog to XCTest.
+    let marker = page.descendants(matching: .any)["Footnote 1"].firstMatch
+    XCTAssertTrue(marker.waitForExistence(timeout: 10))
+    marker.tap()
+    let note = page.descendants(matching: .any)
+      .matching(NSPredicate(format: "label IN {'Note 1', 'Close'}")).firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 5))
+    snapshot("footnote")
+    tapThePage()
+    XCTAssertTrue(note.waitForNonExistence(timeout: 5))
+
+    let picture = page.images["Rings"]
+    for _ in 0..<20 where picture.frame.height <= 100 { try await Task.sleep(for: .seconds(0.5)) }
+    picture.tap()
+    let enlarged = app.descendants(matching: .any).matching(identifier: "enlarged").firstMatch
+    XCTAssertTrue(enlarged.waitForExistence(timeout: 5))
+    try await Task.sleep(for: .seconds(1))
+    snapshot("enlarged")
+    enlarged.doubleTap()
+    try await Task.sleep(for: .seconds(1))
+    snapshot("enlarged-zoomed")
+    enlarged.doubleTap()
+    try await Task.sleep(for: .seconds(1))
+    onScreen(0.5, 0.4).press(forDuration: 0.05, thenDragTo: onScreen(0.5, 0.8))
+    XCTAssertTrue(enlarged.waitForNonExistence(timeout: 5))
+
+    page.buttons["Watch the video"].tap()
+    let player = app.descendants(matching: .any).matching(identifier: "player").firstMatch
+    XCTAssertTrue(player.waitForExistence(timeout: 10), app.debugDescription)
+    // YouTube itself may not answer here, so this only shows whether it did.
+    try await Task.sleep(for: .seconds(12))
+    snapshot("video")
+    onScreen(0.01, 0.6).tap()
+    let close = app.buttons["Close video"]
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    try await Task.sleep(for: .seconds(1))
+    XCTAssertGreaterThanOrEqual(player.frame.minY, close.frame.maxY - 8)
+    snapshot("video-controls")
+    close.tap()
+    XCTAssertTrue(player.waitForNonExistence(timeout: 5))
   }
 
   func testArchivingClosesTheTextAndOneNotHereSaysSo() {

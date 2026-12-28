@@ -20,7 +20,8 @@
   import { searchChannelsStore } from '$lib/stores/searchChannels.svelte';
   import { channelMatchKey } from '$lib/utils/searchChannels';
   import SearchChannelStatus from '$lib/components/feed/SearchChannelStatus.svelte';
-  import { followLinkReadKey, markFollowLinkRead } from '$lib/utils/followLinks';
+  import { followLinkReadKey } from '$lib/utils/followLinks';
+  import { markRowRead } from '$lib/utils/markRowRead';
   import { grantFollowsAccess } from '$lib/utils/followsChannel';
   import { appManager } from '$lib/stores/app.svelte';
   import { articlesStore } from '$lib/stores/articles.svelte';
@@ -329,33 +330,7 @@
   function markItemAsReadByKey(key: string) {
     const items = feedViewStore.currentItems;
     const item = items.find((i) => i.key === key);
-    if (!item) return;
-
-    // Track the item so it stays visible in unread filter until view changes
-    feedViewStore.trackSeenThisSession(item);
-
-    if (item.type === 'article') {
-      const article = item.item;
-      if (itemLabelsStore.isRead(article.guid)) return;
-
-      const sub = subscriptionsStore.byId.get(article.subscriptionId);
-      if (sub) {
-        itemLabelsStore.markAsRead(sub.rkey, article.guid, article.url, article.title);
-      }
-    } else if (item.type === 'document') {
-      const doc = item.item;
-      if (itemLabelsStore.isSocialRead(doc.recordUri)) return;
-
-      itemLabelsStore.markSocialAsRead(
-        'document',
-        doc.recordUri,
-        doc.authorDid,
-        doc.canonicalUrl || '',
-        doc.title
-      );
-    } else if (item.type === 'link') {
-      if (!itemLabelsStore.isRead(item.key)) markFollowLinkRead(item.item);
-    }
+    if (item) markRowRead(item);
   }
 
   // Initialize scroll-to-mark-as-read hook
