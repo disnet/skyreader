@@ -836,7 +836,7 @@
               </span>
             {/if}
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
-            {#if savedFrom && !selecting && !tile}
+            {#if savedFrom && !selecting}
               <a
                 class="meta-from"
                 href={savedFrom.href}
@@ -1196,6 +1196,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .tile .meta-from {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+
+  .tile .bookmark-meta:has(.meta-from) {
+    max-height: 6.875rem;
   }
 
   /* Where the menu was. */

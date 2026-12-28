@@ -301,30 +301,34 @@ test.describe('highlight review', () => {
     await expect(authedPage.getByText(/^Seeded highlight number [123]$/)).toBeVisible();
   });
 
-  test('the nav carries a quiet count that clears when the deck is done', async ({
-    authedPage,
-    testUser,
-  }) => {
-    await seedHighlights(testUser, DECK_SIZE + 2);
+  test.describe('in the old design', () => {
+    test.use({ oldDesign: true });
 
-    await authedPage.goto('/home');
-    // Label + count: today's deck, not the whole corpus (7 highlights seeded).
-    const nav = authedPage.getByRole('link', { name: `Review ${DECK_SIZE}`, exact: true });
-    await expect(nav).toBeVisible({ timeout: 15_000 });
-    await nav.click();
+    test('the nav carries a quiet count that clears when the deck is done', async ({
+      authedPage,
+      testUser,
+    }) => {
+      await seedHighlights(testUser, DECK_SIZE + 2);
 
-    for (let card = 1; card <= DECK_SIZE; card++) {
-      const written = authedPage.waitForResponse(
-        (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
-      );
-      await authedPage
-        .getByRole('button', { name: card === DECK_SIZE ? 'Finish' : 'Next' })
-        .click();
-      await written;
-    }
+      await authedPage.goto('/home');
+      // Label + count: today's deck, not the whole corpus (7 highlights seeded).
+      const nav = authedPage.getByRole('link', { name: `Review ${DECK_SIZE}`, exact: true });
+      await expect(nav).toBeVisible({ timeout: 15_000 });
+      await nav.click();
 
-    // 2 highlights still unreviewed today, so the count shrinks rather than clearing.
-    await expect(authedPage.getByRole('link', { name: 'Review 2', exact: true })).toBeVisible();
+      for (let card = 1; card <= DECK_SIZE; card++) {
+        const written = authedPage.waitForResponse(
+          (res) => res.url().includes('/api/highlights') && res.request().method() === 'POST'
+        );
+        await authedPage
+          .getByRole('button', { name: card === DECK_SIZE ? 'Finish' : 'Next' })
+          .click();
+        await written;
+      }
+
+      // 2 highlights still unreviewed today, so the count shrinks rather than clearing.
+      await expect(authedPage.getByRole('link', { name: 'Review 2', exact: true })).toBeVisible();
+    });
   });
 
   test('the mobile bottom bar is the way off the deck', async ({ authedPage, testUser }) => {

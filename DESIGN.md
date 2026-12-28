@@ -432,7 +432,7 @@ suppressing transitions during the drag) holds sources and channels; the content
 rest. Reading surfaces open as opaque full-screen overlays _above_ the sidebar rather than beside
 it, which is why the reader's chrome frames the viewport instead of tracking the column.
 
-**The new desktop shell (in progress, behind a switch).** With `newDesign.active`
+**The desktop shell.** With `newDesign.active`
 (`frontend/src/lib/stores/newDesign.svelte.ts`) the framed shell has no full sidebar: the reader's
 places are a pill at the top (`PlacesBar`), centred on a tinted ground (`--ground`, the phone
 reader's own), and only Feeds keeps a rail, for its sources and channels. On the ground, quiet text

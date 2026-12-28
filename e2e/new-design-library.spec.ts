@@ -7,12 +7,6 @@ const DAY = 24 * 60 * 60 * 1000;
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test.beforeEach(async ({ authedPage: page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ newDesign: true }))
-  );
-});
-
 const onTheGround = (page: Page) =>
   expect(page.locator('.shell-card')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 

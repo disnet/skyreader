@@ -123,8 +123,6 @@ test("Home keeps a paste box in the masthead once there's something saved", asyn
   await expect(authedPage.getByRole('textbox', { name: 'Article URL' })).toHaveCount(1);
   await expect(masthead.getByRole('textbox', { name: 'Article URL' })).toBeVisible();
   if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/home-masthead-add.png` });
-  await masthead.getByRole('button', { name: 'Add a source, import, or upload' }).click();
-  await expect(authedPage.getByRole('dialog')).toBeVisible();
 });
 
 test('the empty Queue has a paste box', async ({ authedPage }) => {

@@ -31,12 +31,6 @@ async function seedPiece(user: TestUser, title: string, at?: number) {
   });
 }
 
-async function switchOn(page: Page) {
-  await page.addInitScript(() =>
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ newDesign: true }))
-  );
-}
-
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
 const sheets = (page: Page) => desk(page).getByRole('button', { name: /^Read “/ });
 const continueLane = (page: Page) => page.getByRole('region', { name: 'Continue reading' });
@@ -52,7 +46,6 @@ test.describe('Home as the Desk', () => {
     await seedPiece(testUser, 'Half Read One', 12);
     await seedPiece(testUser, 'Half Read Two', 20);
     await seedPiece(testUser, 'Never Opened');
-    await switchOn(page);
     await page.goto('/home');
 
     const sheet = desk(page).getByRole('button', { name: 'Read “Half Read One”' });
@@ -91,7 +84,6 @@ test.describe('Home as the Desk', () => {
     testUser,
   }) => {
     await seedPiece(testUser, 'Read To The End', 12);
-    await switchOn(page);
     await page.goto('/home');
     await desk(page).getByRole('button', { name: 'Read “Read To The End”' }).click();
     await reader(page).getByRole('button', { name: /^Desk/ }).click();
@@ -104,7 +96,6 @@ test.describe('Home as the Desk', () => {
 
   test('a deleted piece leaves the Desk with its save', async ({ authedPage: page, testUser }) => {
     await seedPiece(testUser, 'Not Wanted', 12);
-    await switchOn(page);
     await page.goto('/home');
     await desk(page).getByRole('button', { name: 'Read “Not Wanted”' }).click();
     await reader(page).getByRole('button', { name: /^Desk/ }).click();
@@ -122,7 +113,6 @@ test.describe('Home as the Desk', () => {
     testUser,
   }) => {
     await seedPiece(testUser, 'Half Read One', 12);
-    await switchOn(page);
     await page.addInitScript((did) => {
       const entry = (key: string) => ({ key, title: key, source: 'x', progressKeys: [key] });
       localStorage.setItem(
@@ -144,7 +134,6 @@ test.describe('Home as the Desk', () => {
 
   test('a full Desk can be moved along with a mouse', async ({ authedPage: page, testUser }) => {
     for (let n = 1; n <= 6; n++) await seedPiece(testUser, `Piece ${n}`, 5 + n);
-    await switchOn(page);
     await page.goto('/home');
     await expect(sheets(page)).toHaveCount(6);
     await desk(page).hover();
@@ -152,15 +141,18 @@ test.describe('Home as the Desk', () => {
     await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
   });
 
-  test('the old design keeps its Continue reading lane', async ({ authedPage: page, testUser }) => {
-    await seedPiece(testUser, 'Half Read One', 12);
-    await page.goto('/home');
-    await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
-    await expect(sheets(page)).toHaveCount(0);
+  test.describe('in the old design', () => {
+    test.use({ oldDesign: true });
+
+    test('its Continue reading lane stays', async ({ authedPage: page, testUser }) => {
+      await seedPiece(testUser, 'Half Read One', 12);
+      await page.goto('/home');
+      await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
+      await expect(sheets(page)).toHaveCount(0);
+    });
   });
 
   test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {
-    await switchOn(page);
     await page.goto('/home');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.keyboard.press('g');

@@ -39,8 +39,10 @@ A new account starts nearly empty. Start with what you already do on the web, sa
 
 ## Finding your way around
 
+On a computer, your places are in a bar across the top: **Home**, **Feeds**, **Queue**, **Shelf** and **Highlights**, and [**Search**](/guide/search/) with the Supporter plan. Choose your picture at the right for the rest, like **Rooms**, your **Linkblog** and **Settings**. On a phone, open the switcher in the bar at the bottom.
+
 - **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home.
-- **Feeds** is everything you follow, with the sidebar of sources and channels.
+- **Feeds** is everything you follow: each site with its latest posts, or all of them in one list.
 - **Library** holds everything you've saved, from your feeds or from anywhere on the web. Read it two ways: the **Queue** is what to read next, and the **Shelf** is what you keep and come back to, like books and PDFs. See [Your Library](/guide/your-library/).
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).
 - **Highlights** collects every passage you've highlighted, with a review deck. See [Saving and highlights](/guide/saving-and-highlights/#the-highlights-page).

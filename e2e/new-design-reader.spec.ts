@@ -37,9 +37,6 @@ async function seedPiece(user: TestUser, title: string, at?: number) {
 }
 
 async function openQueue(page: Page) {
-  await page.addInitScript(() =>
-    localStorage.setItem('skyreader-preferences', JSON.stringify({ newDesign: true }))
-  );
   await page.goto('/saved');
 }
 

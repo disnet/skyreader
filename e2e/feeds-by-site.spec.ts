@@ -245,7 +245,7 @@ test('a new site’s older posts are not marked as opened', async ({
   });
   await page.reload();
   await openSites(page);
-  const moss = page.getByRole('link', { name: 'A year of moss' });
+  const moss = card(page, 'Field notes').getByRole('link', { name: 'A year of moss' });
   await expect(moss).not.toHaveClass(/read/);
   await moss.click();
   await page.keyboard.press('Escape');

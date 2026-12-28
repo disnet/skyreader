@@ -60,7 +60,7 @@ test.describe('New from what you follow', () => {
     });
 
     await authedPage.goto('/feeds');
-    const feedsRow = authedPage.locator('.nav-row', { hasText: 'Feeds' }).first();
+    const feedsRow = authedPage.locator('.nav-row', { hasText: 'All sources' });
     await expect(feedsRow.locator('.nav-count')).toBeVisible({ timeout: 20_000 });
     // A source outside any folder carries its own count too.
     const sourceRow = authedPage.locator('.feed-item-wrapper', { hasText: FEED_TITLE });
@@ -81,7 +81,7 @@ test.describe('New from what you follow', () => {
     // With this device's copy gone, the account's answer is what turns them off.
     await authedPage.evaluate(() => localStorage.removeItem('skyreader-preferences'));
     await authedPage.goto('/feeds');
-    await expect(authedPage.locator('.nav-row', { hasText: 'Feeds' }).first()).toBeVisible();
+    await expect(authedPage.locator('.nav-row', { hasText: 'All sources' })).toBeVisible();
     await expect.poll(() => feedsRow.locator('.nav-count').count(), { timeout: 15_000 }).toBe(0);
     await expect(sourceRow).toBeVisible();
     await expect(sourceRow.locator('.nav-count')).toHaveCount(0);
@@ -146,7 +146,7 @@ test.describe('New from what you follow', () => {
       authedPage.getByRole('link', { name: 'Already Read Post', exact: true })
     ).toBeVisible({ timeout: 20_000 });
   });
-  test('unread counts turn off from the Filter menu and back on from the Feeds row', async ({
+  test('unread counts turn off from the Filter menu and back on from All sources', async ({
     authedPage,
     testUser,
   }) => {
@@ -156,7 +156,7 @@ test.describe('New from what you follow', () => {
     });
 
     await authedPage.goto('/feeds');
-    const feedsRow = authedPage.locator('.nav-row', { hasText: 'Feeds' }).first();
+    const feedsRow = authedPage.locator('.nav-row', { hasText: 'All sources' });
     await expect(feedsRow.locator('.nav-count')).toBeVisible({ timeout: 20_000 });
 
     await authedPage.getByRole('button', { name: 'Toggle filters' }).click();
@@ -170,7 +170,7 @@ test.describe('New from what you follow', () => {
     await expect(feedsRow.locator('.nav-count')).toHaveCount(0);
     await authedPage.keyboard.press('Escape');
 
-    await feedsRow.getByRole('button', { name: 'Feeds' }).click({ button: 'right' });
+    await feedsRow.getByRole('button', { name: 'All sources' }).click({ button: 'right' });
     const on = authedPage.waitForResponse(
       (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'
     );
@@ -205,10 +205,11 @@ test.describe('New from what you follow', () => {
 
     // The last look was on another device two days ago: this one has no copy.
     await authedPage.goto('/home');
-    const feedsRow = authedPage.locator('.nav-row', { hasText: 'Feeds' }).first();
-    const dot = feedsRow.getByRole('img', { name: 'New since your last visit' });
+    const feeds = authedPage
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('link', { name: 'Feeds' });
+    const dot = feeds.getByRole('img', { name: 'New since your last visit' });
     await expect(dot).toBeVisible({ timeout: 20_000 });
-    await expect(feedsRow.locator('.nav-count')).toHaveCount(0);
 
     const shared = authedPage.waitForResponse(
       (r) =>
@@ -216,7 +217,7 @@ test.describe('New from what you follow', () => {
         r.request().method() === 'PUT' &&
         (r.request().postData() ?? '').includes('feedsVisit')
     );
-    await feedsRow.getByRole('button', { name: 'Feeds' }).click();
+    await feeds.click();
     const line = authedPage.locator('.visit-line');
     await expect(line).toHaveText('Last visit · 2d ago', { timeout: 20_000 });
     // The line sits between what's new and what came before.

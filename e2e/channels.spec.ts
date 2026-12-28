@@ -10,7 +10,10 @@ import {
 } from './seed';
 import type { TestUser } from './seed';
 
-/** The sidebar's Channels section, which ends in New channel. */
+// Where channels and sources are listed.
+test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
+
+/** The rail's Channels section, which ends in New channel. */
 function channelsGroup(page: Page) {
   return page.locator('.nav-group', {
     has: page.locator('.nav-row .nav-label', { hasText: 'Channels' }),
@@ -36,8 +39,8 @@ async function createChannel(page: Page, name: string) {
 }
 
 test.describe('Channels', () => {
-  test('sidebar shows Feeds section', async ({ authedPage }) => {
-    await expect(authedPage.locator('.nav-label', { hasText: 'Feeds' })).toBeVisible({
+  test('everything together is listed first', async ({ authedPage }) => {
+    await expect(authedPage.locator('.nav-label', { hasText: 'All sources' })).toBeVisible({
       timeout: 15_000,
     });
   });
@@ -198,7 +201,7 @@ test.describe('Channels', () => {
     });
 
     // Navigate away first
-    await authedPage.locator('.nav-label', { hasText: 'Feeds' }).click();
+    await authedPage.locator('.nav-label', { hasText: 'All sources' }).click();
     await expect(authedPage).toHaveURL(/\/feeds/);
 
     // Click the channel to navigate to it
@@ -291,7 +294,8 @@ test.describe('Channels', () => {
   });
 
   test('Manage Sources link navigates to /sources', async ({ authedPage }) => {
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.getByRole('button', { name: 'Account and more' }).click();
+    await authedPage.getByRole('link', { name: 'Manage Sources' }).click();
     await expect(authedPage).toHaveURL(/\/sources/);
   });
 });
@@ -471,49 +475,53 @@ test.describe('Channel order', () => {
     expect(channels.map((c) => c.name)).toEqual(['Third', 'Second', 'First']);
   });
 
-  test('Library collections reorder by drag and from the keyboard', async ({
-    authedPage,
-    testUser,
-  }) => {
-    const names = ['Books', 'Papers', 'Essays'];
-    for (const [i, name] of names.entries()) {
-      await seedShelfCollection(testUser, { id: `3kcollorder00${i}`, name, position: i });
-    }
-    await authedPage.reload();
+  test.describe('in the old sidebar', () => {
+    test.use({ oldDesign: true });
 
-    const rows = authedPage.locator('.collection-item .nav-label');
-    await expect(rows).toHaveText(names, { timeout: 15_000 });
+    test('Library collections reorder by drag and from the keyboard', async ({
+      authedPage,
+      testUser,
+    }) => {
+      const names = ['Books', 'Papers', 'Essays'];
+      for (const [i, name] of names.entries()) {
+        await seedShelfCollection(testUser, { id: `3kcollorder00${i}`, name, position: i });
+      }
+      await authedPage.reload();
 
-    // Drag Essays above Books. The row follows the pointer while the others
-    // slide aside; nothing reorders until the drop.
-    const essays = (await rows.nth(2).boundingBox())!;
-    const books = (await rows.nth(0).boundingBox())!;
-    await authedPage.mouse.move(essays.x + 10, essays.y + essays.height / 2);
-    await authedPage.mouse.down();
-    await authedPage.mouse.move(books.x + 10, books.y + books.height / 2, { steps: 8 });
-    await authedPage.mouse.move(books.x + 10, books.y + 2, { steps: 2 });
-    await expect(rows).toHaveText(names);
-    const lifted = authedPage.locator('.collection-item.lifted');
-    await expect(lifted).toHaveText('Essays');
-    const pushed = authedPage.waitForResponse(
-      (r) => r.url().endsWith('/api/shelf/collections') && r.request().method() === 'PUT'
-    );
-    await authedPage.mouse.up();
-    await pushed;
-    await expect(rows).toHaveText(['Essays', 'Books', 'Papers']);
-    // The drop didn't follow the link.
-    await expect(authedPage).not.toHaveURL(/collection=/);
+      const rows = authedPage.locator('.collection-item .nav-label');
+      await expect(rows).toHaveText(names, { timeout: 15_000 });
 
-    // From the keyboard: Alt+↑ on the focused row.
-    await authedPage.locator('.collection-item', { hasText: 'Papers' }).focus();
-    const pushedAgain = authedPage.waitForResponse(
-      (r) => r.url().endsWith('/api/shelf/collections') && r.request().method() === 'PUT'
-    );
-    await authedPage.keyboard.press('Alt+ArrowUp');
-    await pushedAgain;
-    await expect(rows).toHaveText(['Essays', 'Papers', 'Books']);
+      // Drag Essays above Books. The row follows the pointer while the others
+      // slide aside; nothing reorders until the drop.
+      const essays = (await rows.nth(2).boundingBox())!;
+      const books = (await rows.nth(0).boundingBox())!;
+      await authedPage.mouse.move(essays.x + 10, essays.y + essays.height / 2);
+      await authedPage.mouse.down();
+      await authedPage.mouse.move(books.x + 10, books.y + books.height / 2, { steps: 8 });
+      await authedPage.mouse.move(books.x + 10, books.y + 2, { steps: 2 });
+      await expect(rows).toHaveText(names);
+      const lifted = authedPage.locator('.collection-item.lifted');
+      await expect(lifted).toHaveText('Essays');
+      const pushed = authedPage.waitForResponse(
+        (r) => r.url().endsWith('/api/shelf/collections') && r.request().method() === 'PUT'
+      );
+      await authedPage.mouse.up();
+      await pushed;
+      await expect(rows).toHaveText(['Essays', 'Books', 'Papers']);
+      // The drop didn't follow the link.
+      await expect(authedPage).not.toHaveURL(/collection=/);
 
-    await authedPage.reload();
-    await expect(rows).toHaveText(['Essays', 'Papers', 'Books'], { timeout: 15_000 });
+      // From the keyboard: Alt+↑ on the focused row.
+      await authedPage.locator('.collection-item', { hasText: 'Papers' }).focus();
+      const pushedAgain = authedPage.waitForResponse(
+        (r) => r.url().endsWith('/api/shelf/collections') && r.request().method() === 'PUT'
+      );
+      await authedPage.keyboard.press('Alt+ArrowUp');
+      await pushedAgain;
+      await expect(rows).toHaveText(['Essays', 'Papers', 'Books']);
+
+      await authedPage.reload();
+      await expect(rows).toHaveText(['Essays', 'Papers', 'Books'], { timeout: 15_000 });
+    });
   });
 });

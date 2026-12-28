@@ -7,7 +7,7 @@ Skyreader is a reading app. It brings what you want to read into one calm place:
 
 If you've used a feed reader like Feedly or NetNewsWire, or a read-later app like Pocket or Readwise Reader, Skyreader does both jobs in one place.
 
-![Skyreader's Feeds view: a sidebar of sources and channels beside one chronological stream of articles](../../assets/screenshots/library.png)
+![Skyreader's Feeds: the sites you follow as cards, each with its latest posts](../../assets/screenshots/library.png)
 
 ## How it works
 

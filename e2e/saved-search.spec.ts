@@ -163,7 +163,7 @@ test.describe('Saved search', () => {
 
     // Client-side navigation, deliberately: a full reload would rebuild every
     // store and hide the residual-state bug this covers.
-    await authedPage.getByRole('link', { name: 'Home' }).click();
+    await authedPage.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(authedPage).toHaveURL(/\/home$/);
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
 
@@ -175,11 +175,9 @@ test.describe('Saved search', () => {
     await expect(authedPage.getByRole('listbox')).toHaveCount(0);
 
     // And coming back is a clean list, not the query from last time.
-    await authedPage.getByRole('button', { name: 'Library', exact: true }).first().click();
+    await authedPage.getByRole('link', { name: 'Queue', exact: true }).click();
     await expect(
-      authedPage
-        .getByLabel('Recently saved', { exact: true })
-        .getByRole('button', { name: 'An Afternoon at the Café' })
+      authedPage.locator('.bookmark-card', { hasText: 'An Afternoon at the Café' })
     ).toBeVisible({ timeout: 15_000 });
     await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
   });

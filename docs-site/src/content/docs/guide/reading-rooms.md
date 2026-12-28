@@ -9,7 +9,7 @@ A reading room is a set of articles people read together. It shows who is readin
 
 A room is a public [Semble](https://semble.so) or [Margin](https://margin.at) collection. Any collection in either app can be opened as a room. You can also start a room from Skyreader, which creates the collection for you.
 
-**Rooms** in the sidebar lists the rooms you've joined, the rooms people you follow on Bluesky are reading in, and a few featured rooms.
+**Rooms** (behind your picture at the top right on a computer, or in the switcher on a phone) lists the rooms you've joined, the rooms people you follow on Bluesky are reading in, and a few featured rooms.
 
 ![The Rooms page: an explainer, the open box, then Your rooms, Where people you follow are reading, and Featured rooms, each row with its reading-along count](../../../assets/screenshots/rooms.png)
 

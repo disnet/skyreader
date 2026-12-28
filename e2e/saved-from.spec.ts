@@ -84,37 +84,44 @@ test('a save says where it came from, and the Queue filters to that article', as
   await expect(authedPage.getByText('Something Saved Elsewhere')).toBeVisible();
 });
 
-test('an article lists the links saved from it, and each leads back', async ({
-  authedPage,
-  testUser,
-}) => {
-  await seedSession(testUser);
-  await authedPage.goto('/saved');
-  await authedPage.locator('.bookmark-title', { hasText: SOURCE_TITLE }).click({ timeout: 15_000 });
-  const reader = authedPage.locator('.reader-overlay');
-  await expect(reader).toBeVisible({ timeout: 15_000 });
+test.describe('one page at a time', () => {
+  // Too narrow for two pages side by side.
+  test.use({ viewport: { width: 1080, height: 800 } });
 
-  const list = reader.locator('.saved-from-here');
-  await expect(list.getByRole('heading')).toHaveText(/Links in this article\s*3 · 2 saved/);
-  // Folded, it shows what was saved from here.
-  await expect(list.locator('.row')).toHaveCount(2);
-  await list.scrollIntoViewIfNeeded();
-  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/article-end.png` });
+  test('an article lists the links saved from it, and each leads back', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedSession(testUser);
+    await authedPage.goto('/saved');
+    await authedPage
+      .locator('.bookmark-title', { hasText: SOURCE_TITLE })
+      .click({ timeout: 15_000 });
+    const reader = authedPage.locator('.reader-overlay');
+    await expect(reader).toBeVisible({ timeout: 15_000 });
 
-  // Into one of them, over the article: Back returns.
-  await list.getByRole('link', { name: /The Old Street Names/ }).click();
-  await expect(reader.locator('.reader-title')).toHaveText('The Old Street Names');
-  const from = reader.locator('.reader-saved-from');
-  await expect(from).toHaveText(`From ${SOURCE_TITLE}`);
-  if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/reader-from.png` });
+    const list = reader.locator('.saved-from-here');
+    await expect(list.getByRole('heading')).toHaveText(/Links in this article\s*3 · 2 saved/);
+    // Folded, it shows what was saved from here.
+    await expect(list.locator('.row')).toHaveCount(2);
+    await list.scrollIntoViewIfNeeded();
+    if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/article-end.png` });
 
-  // And back to the article it came from, which is a save of its own.
-  await from.getByRole('link').click();
-  await expect(reader.locator('.reader-title')).toHaveText(SOURCE_TITLE);
-  await authedPage.goBack();
-  await expect(reader.locator('.reader-title')).toHaveText('The Old Street Names');
-  await authedPage.goBack();
-  await expect(reader.locator('.reader-title')).toHaveText(SOURCE_TITLE);
+    // Into one of them, over the article: Back returns.
+    await list.getByRole('link', { name: /The Old Street Names/ }).click();
+    await expect(reader.locator('.reader-title')).toHaveText('The Old Street Names');
+    const from = reader.locator('.reader-saved-from');
+    await expect(from).toHaveText(`From ${SOURCE_TITLE}`);
+    if (SHOTS) await authedPage.screenshot({ path: `${SHOTS}/reader-from.png` });
+
+    // And back to the article it came from, which is a save of its own.
+    await from.getByRole('link').click();
+    await expect(reader.locator('.reader-title')).toHaveText(SOURCE_TITLE);
+    await authedPage.goBack();
+    await expect(reader.locator('.reader-title')).toHaveText('The Old Street Names');
+    await authedPage.goBack();
+    await expect(reader.locator('.reader-title')).toHaveText(SOURCE_TITLE);
+  });
 });
 
 test('the article lists all its links, saved ones marked, and saves one from there', async ({

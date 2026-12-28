@@ -22,7 +22,7 @@ test.describe('Custom Fields', () => {
     await seedSubscription(testUser, { feedUrl: FEED_URL, title: FEED_TITLE });
 
     await authedPage.reload();
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.goto('/sources');
 
     const row = sourceRowByTitle(authedPage, FEED_TITLE);
     await expect(row).toBeVisible({ timeout: 15_000 });
@@ -62,8 +62,8 @@ test.describe('Custom Fields', () => {
     // Reload lands on /sources which doesn't initialize the store — bounce through
     // /feeds to trigger appManager.initialize() and re-sync subscriptions from backend.
     await authedPage.reload();
-    await authedPage.locator('.nav-label', { hasText: 'Feeds' }).click();
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.goto('/feeds');
+    await authedPage.goto('/sources');
     await expect(sourceRowByTitle(authedPage, customTitle)).toBeVisible({
       timeout: 15_000,
     });
@@ -77,7 +77,7 @@ test.describe('Custom Fields', () => {
     });
 
     await authedPage.reload();
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.goto('/sources');
 
     const row = sourceRowByTitle(authedPage, 'Old Custom Title');
     await expect(row).toBeVisible({ timeout: 15_000 });
@@ -107,7 +107,7 @@ test.describe('Custom Fields', () => {
     await seedSubscription(testUser, { feedUrl: FEED_URL, title: FEED_TITLE });
 
     await authedPage.reload();
-    await authedPage.locator('.nav-label', { hasText: 'Manage Sources' }).click();
+    await authedPage.goto('/sources');
 
     const row = sourceRowByTitle(authedPage, FEED_TITLE);
     await expect(row).toBeVisible({ timeout: 15_000 });

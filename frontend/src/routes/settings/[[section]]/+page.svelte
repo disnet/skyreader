@@ -1445,7 +1445,7 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h3>New design</h3>
+            <h3>Desktop design</h3>
           </div>
           <div class="row">
             <SettingToggle
@@ -1453,8 +1453,9 @@
               checked={preferences.newDesign}
               onchange={(on) => preferences.setNewDesign(on)}
             >
-              Your places move to a bar at the top, and what you read opens as a page beside your
-              notes and the rest of your Desk. For wide windows, and only on this device.
+              Your places are in a bar at the top, and what you read opens as a page beside your
+              notes and the rest of your Desk. Turn it off to go back to the sidebar for now. For
+              wide windows, and only on this device.
             </SettingToggle>
           </div>
         </div>

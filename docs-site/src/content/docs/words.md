@@ -21,7 +21,7 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 ## In Skyreader
 
 - **Source**: Anything that brings you things to read: an RSS feed, a standard.site publication, a newsletter, your Bluesky likes or bookmarks, or the links people you follow share. See [Adding sources](/guide/adding-sources/).
-- **Channel**: A saved view over your sources and saves, like "Newsletters" or "Long reads", one click away in the sidebar. See [Reading](/guide/reading/#making-a-channel).
+- **Channel**: A saved view over your sources and saves, like "Newsletters" or "Long reads", one click away in Feeds. See [Reading](/guide/reading/#making-a-channel).
 - **Library**: Everything you've saved. You see it two ways, the Queue and the Shelf. See [Your Library](/guide/your-library/).
 - **Queue**: Your Library as a to-read list, newest first. **Archive** moves something out of the Queue's inbox once you're done with it.
 - **Shelf**: Your Library as a place to keep things you come back to, like books, papers and references. Finishing something doesn't take it off.

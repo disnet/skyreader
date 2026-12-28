@@ -96,3 +96,41 @@ describe('page-turn swipe', () => {
     expect((await freshPreferences()).pageTurnSwipe).toBe('horizontal');
   });
 });
+
+describe('the desktop design and how Feeds starts', () => {
+  const store = (prefs: object) => localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+
+  it('starts a new reader by site, and keeps it once they sign in', async () => {
+    expect((await freshPreferences()).feedsBySite).toBe(true);
+    localStorage.setItem('skyreader-auth', '{}');
+    expect((await freshPreferences()).feedsBySite).toBe(true);
+  });
+
+  it('leaves the list for a reader who was here before', async () => {
+    localStorage.setItem('skyreader-auth', '{}');
+    expect((await freshPreferences()).feedsBySite).toBe(false);
+    localStorage.clear();
+    localStorage.setItem('skyreader-recent-users', '[]');
+    expect((await freshPreferences()).feedsBySite).toBe(false);
+    store({ feedsBySite: false });
+    expect((await freshPreferences()).feedsBySite).toBe(false);
+  });
+
+  it('starts with storage that is full', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect((await freshPreferences()).newDesign).toBe(true);
+    full.mockRestore();
+  });
+
+  it('is the new design for everyone, until they go back', async () => {
+    // What every save wrote while the design was opt-in.
+    store({ newDesign: false });
+    const preferences = await freshPreferences();
+    expect(preferences.newDesign).toBe(true);
+
+    preferences.setNewDesign(false);
+    expect((await freshPreferences()).newDesign).toBe(false);
+  });
+});

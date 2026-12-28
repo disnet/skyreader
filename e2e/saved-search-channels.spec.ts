@@ -11,6 +11,9 @@ import {
   seedSubscription,
 } from './seed';
 
+// Where channels and sources are listed.
+test.beforeEach(({ authedPage }) => authedPage.goto('/feeds'));
+
 // Saved searches: a channel with a query shows what the server matched for it
 // (GET /api/channels/:uuid/items), with the matched words marked, and counts its
 // unread matches in the sidebar. The matcher (the Percolator) runs only when a
