@@ -75,18 +75,18 @@ test.describe('Reading on the ground', () => {
     await expect(spines(page)).toHaveCount(0);
     await leave(page);
     await open(page, 'Second Piece');
-    await expect(spines(page).getByRole('button')).toHaveText([/First Piece/]);
+    await expect(spines(page).locator('[data-spine]')).toHaveText([/First Piece/]);
 
     // The spine is the way to it, at its place, and this one takes its turn there.
     await spines(page)
-      .getByRole('button', { name: /First Piece/ })
+      .getByRole('button', { name: /^First Piece/ })
       .click();
     await expect(reader(page).locator('.reader-title')).toHaveText('First Piece');
     await expect(reader(page)).toBeFocused();
     await expect(
       reader(page).locator('.reader-body p', { hasText: 'Paragraph 12 of' })
     ).toBeInViewport();
-    await expect(spines(page).getByRole('button')).toHaveText([/Second Piece/]);
+    await expect(spines(page).locator('[data-spine]')).toHaveText([/Second Piece/]);
 
     // The places stay in reach, and going to one leaves the page too.
     await places(page).getByRole('link', { name: 'Home' }).click();
@@ -96,10 +96,10 @@ test.describe('Reading on the ground', () => {
     // Something for the empty place, which then opens.
     await page.getByRole('button', { name: 'Pick something to read' }).click();
     const find = page.getByRole('dialog', { name: 'Find something to read' });
-    await expect(find.getByRole('button', { name: /First Piece/ })).toHaveCount(0);
+    await expect(find.getByRole('button', { name: /^First Piece/ })).toHaveCount(0);
     await find.getByRole('button', { name: /Third Piece/ }).click();
     await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
-    await expect(spines(page).getByRole('button')).toHaveCount(2);
+    await expect(spines(page).locator('[data-spine]')).toHaveCount(2);
     await leave(page);
     await expect(sheets(page)).toHaveCount(3);
   });
@@ -114,7 +114,7 @@ test.describe('Reading on the ground', () => {
     await open(page, 'Taken Off');
     await leave(page);
     await open(page, 'Taken Off');
-    await fromMore(page, 'Desk');
+    await fromMore(page, /^Desk/);
     await page.getByRole('button', { name: 'Take this off the Desk' }).click();
     await page.keyboard.press('Escape');
     await leave(page);
@@ -170,7 +170,7 @@ test.describe('Reading on the ground', () => {
         expect(text.x + text.width).toBeLessThan(sheet.x + sheet.width);
         expect(note.x).toBeGreaterThan(sheet.x + sheet.width);
         expect(note.x + note.width).toBeLessThanOrEqual(width);
-        for (const spine of await spines(page).getByRole('button').all()) {
+        for (const spine of await spines(page).locator('[data-spine]').all()) {
           const { x, width: thick } = (await spine.boundingBox())!;
           expect(x + thick <= sheet.x || x >= note.x + note.width).toBe(true);
         }
@@ -256,7 +256,7 @@ test.describe('Reading on the ground', () => {
     // Left to right: the open page among the spines.
     const row = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll('.reader-sheet, nav[aria-label="Your Desk"] button')]
+        [...document.querySelectorAll('.reader-sheet, [data-spine]')]
           .map((el) => ({
             x: el.getBoundingClientRect().x,
             name: el.matches('.reader-sheet') ? 'page' : el.querySelector('.title')?.textContent,
@@ -282,7 +282,7 @@ test.describe('Reading on the ground', () => {
       };
     });
     await spines(page)
-      .getByRole('button', { name: /Second Piece/ })
+      .getByRole('button', { name: /^Second Piece/ })
       .click();
     await expect(reader(page).locator('.reader-title')).toHaveText('Second Piece');
     await expect.poll(row).toEqual(['Third Piece', 'page', 'First Piece']);
@@ -294,9 +294,62 @@ test.describe('Reading on the ground', () => {
     await expect(page.locator('[data-page-copy]')).toHaveCount(0);
 
     await spines(page)
-      .getByRole('button', { name: /First Piece/ })
+      .getByRole('button', { name: /^First Piece/ })
       .click();
     await expect.poll(row).toEqual(['Third Piece', 'Second Piece', 'page']);
+
+    // And once the reader is closed and opened again.
+    await leave(page);
+    await open(page, 'Second Piece');
+    await expect.poll(row).toEqual(['Third Piece', 'page', 'First Piece']);
+  });
+
+  test('a piece is closed from its spine, or from its own page', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const titles = ['First Piece', 'Second Piece', 'Third Piece'];
+    for (const title of titles) await seedPiece(testUser, title);
+    await openQueue(page);
+    for (const title of titles) {
+      await open(page, title);
+      if (title !== 'Third Piece') await leave(page);
+    }
+    const all = spines(page).locator('[data-spine]');
+    await expect(all).toHaveText([/Second Piece/, /First Piece/]);
+    await spines(page).getByRole('button', { name: 'Take “Second Piece” off the Desk' }).click();
+    await expect(all).toHaveText([/First Piece/]);
+    // The page is still open, and has the keys.
+    await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
+    await expect(reader(page)).toBeFocused();
+
+    await fromMore(page, /^Close/);
+    await expect(reader(page)).toHaveCount(0);
+    await places(page).getByRole('link', { name: 'Home' }).click();
+    await expect(sheets(page)).toHaveCount(1);
+    await expect(sheets(page)).toHaveAccessibleName(/First Piece/);
+  });
+
+  test('scrolled down, nothing of the row it had is left at the top', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'First Piece');
+    await openQueue(page);
+    await open(page, 'First Piece');
+    const header = reader(page).locator('.reader-header');
+    await page.mouse.move(600, 500);
+    await expect(async () => {
+      await page.mouse.wheel(0, 200);
+      await expect(header).toHaveClass(/hidden/, { timeout: 300 });
+    }).toPass();
+    const over = () =>
+      header.evaluate(
+        (el) =>
+          el.closest('.reader-overlay')!.getBoundingClientRect().top -
+          el.getBoundingClientRect().bottom
+      );
+    await expect.poll(over).toBeGreaterThanOrEqual(1);
   });
 
   test('the bar works over a page: Escape puts away what it opened, and Search goes back to the results', async ({

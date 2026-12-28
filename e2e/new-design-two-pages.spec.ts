@@ -43,7 +43,9 @@ const reader = (page: Page, name: string) =>
     .filter({ has: page.getByRole('heading', { level: 1, name, exact: true }) });
 const titles = (page: Page) => page.locator('.reader-overlay .reader-title');
 const spine = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Your Desk' }).getByRole('button', { name });
+  page
+    .getByRole('navigation', { name: 'Your Desk' })
+    .getByRole('button', { name: new RegExp(`^${name}`) });
 
 async function openLink(page: Page, from: string, nth = 0) {
   // A page still finding its place scrolls, which puts the menu away.
@@ -428,6 +430,57 @@ test.describe('On a wide window', () => {
     await page.goBack();
     await expect(titles(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/saved$/);
+  });
+
+  test('the pieces keep one order, whichever two are open', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const pieces = ['First Piece', 'Second Piece', 'Third Piece', 'Fourth Piece'];
+    const entries = [];
+    for (const title of pieces) {
+      const key = await seedPiece(testUser, title);
+      entries.push({ key, title, source: 'example.com', progressKeys: [key, url(title)] });
+    }
+    await page.addInitScript(
+      ([key, desk]) => localStorage.setItem(key, desk),
+      [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries, recent: [] })]
+    );
+    await openCard(page, 'First Piece');
+    // Left to right, a page in brackets.
+    const row = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.reader-overlay .reader-title, [data-spine] .title')]
+          .map((el) => {
+            const name = el.textContent!.trim().replace(' Piece', '');
+            return {
+              x: el.getBoundingClientRect().x,
+              name: el.matches('.title') ? name : `[${name}]`,
+            };
+          })
+          .sort((a, b) => a.x - b.x)
+          .map((p) => p.name)
+          .join(' ')
+      );
+    await expect.poll(row).toBe('[First] Second Third Fourth');
+    await spine(page, 'Fourth Piece').click();
+    await expect.poll(row).toBe('[First] Second Third [Fourth]');
+    await spine(page, 'Second Piece').click();
+    await expect.poll(row).toBe('First [Second] Third [Fourth]');
+    await spine(page, 'Third Piece').click();
+    await expect.poll(row).toBe('First [Second] [Third] Fourth');
+    await spine(page, 'First Piece').click();
+    await expect.poll(row).toBe('[First] Second [Third] Fourth');
+
+    // Closed for good, one at a time: neither is kept, and the rest stay in order.
+    await fromMore(reader(page, 'Third Piece'), /^Close/);
+    await expect.poll(row).toBe('[First] Second Fourth');
+    await fromMore(reader(page, 'First Piece'), /^Close/);
+    await expect(titles(page)).toHaveCount(0);
+
+    // Opened again, it's a new one: not back where it stood.
+    await page.locator('.bookmark-title', { hasText: 'Third Piece' }).click();
+    await expect.poll(row).toBe('[Third] Second Fourth');
   });
 
   test('a Desk piece that is gone leaves the open page open', async ({

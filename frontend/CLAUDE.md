@@ -156,6 +156,9 @@ the page, so measuring its text is safe while it does.
 
 Going from piece to piece, each keeps its place in a row while the reader is up (`utils/pieceRow.ts`):
 the page left closes to its spine as the next opens out of its own (`utils/rowMotion.ts`).
+Nothing reorders the row but putting a piece on or off: two open pages stand at their own places with
+spines between them, and the Desk is kept in the same order (`deskStore.setRow`), so it's the same
+when the reader opens again. How long ago a piece was left is its `left` number, not its place.
 `ReaderPages` measures the row before a change is drawn and moves it once, after the Desk has
 settled. The page and spines are laid out where they end up straight away and only drawn moving.
 
@@ -178,7 +181,8 @@ notes use the `gloss` layout.
 list of contents and highlights, full screen, `mainAction`, and ⋯ (`menuItems`, drawn by `ShareMenu`
 with submenus). A new action goes in ⋯, or at the end of the piece (`ReaderEnd`), not in the row.
 Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-full` hides the places
-bar, and the page stands alone in the middle (`fullLayout`). The old design and phones keep theirs.
+bar, and the page stands alone in the middle (`fullLayout`). It's never the browser's own full screen, and
+what covers the window already (pages, a book) has none. The old design and phones keep theirs.
 
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).

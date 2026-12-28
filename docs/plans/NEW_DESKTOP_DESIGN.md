@@ -74,10 +74,14 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
 - Everything, and what's in no collection, are piles too. With no collections yet there are no piles,
   only what's on the Shelf. Piles are dragged into order, or moved from their menus.
 - The number keys stay as they are.
-- Full screen is one page, in the middle: no bar, list, spines or second page, and the browser's full
-  screen where it has one. Escape leaves it before anything else closes.
+- Full screen is one page, in the middle: no bar, list, spines or second page. It keeps to
+  the browser's window, never the browser's own full screen. Escape leaves it before anything else closes.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
 - Leaving a page puts it on the Desk. When that's full, the piece left longest ago makes room, but
   one the reader put there never does.
+- The open pieces keep one order, in the reader and on the Desk, whichever is read next. Two pages
+  side by side stand in their places too, with the pieces between them between them.
+- A spine has an × that takes it off the Desk. ⋯ › Close does it for the page being read; Back leaves
+  it there.
 - A page is only open if the reader opened it: one on most screens, the last two on a wide one.

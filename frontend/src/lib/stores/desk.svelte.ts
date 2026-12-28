@@ -101,6 +101,7 @@ function createDeskStore() {
   const items = new Map<string, FeedDisplayItem>();
   let desk = $state<DeskState>(EMPTY_DESK);
   let open = $state.raw<readonly DeskEntry[]>([]);
+  let row: readonly DeskEntry[] = [];
 
   $effect.root(() => {
     $effect(() => {
@@ -134,7 +135,8 @@ function createDeskStore() {
       const next = addToDesk(
         desk,
         isFinishedOrArchived(entry) ? { ...entry, stays: true } : entry,
-        open
+        open,
+        row
       );
       if (!next) {
         toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
@@ -172,10 +174,20 @@ function createDeskStore() {
     setOpen(entries: readonly DeskEntry[]) {
       open = entries;
     },
+    /**
+     * The order they stand in in the reader (the new desktop design), kept here too.
+     * Returns how to forget it.
+     */
+    setRow(entries: readonly DeskEntry[]): () => void {
+      row = entries;
+      return () => {
+        if (row === entries) row = [];
+      };
+    },
     /** The reader left a page (the new desktop design): it lies here until it's finished. */
     leave(entry: DeskEntry) {
       if (isFinishedOrArchived(entry)) return;
-      const next = leaveOnDesk(desk, entry, open);
+      const next = leaveOnDesk(desk, entry, open, row);
       if (next) commit(next);
     },
     /** The reader opened `entry`: remember it for the toggle. */
@@ -190,6 +202,10 @@ function createDeskStore() {
     /** The item behind a row this session opened, for keys the stores can't resolve. */
     itemFor(key: string): FeedDisplayItem | undefined {
       return items.get(key);
+    },
+    /** The piece opened last. */
+    get latest(): DeskEntry | undefined {
+      return desk.recent[0];
     },
     /** The piece open before `currentKey`, if any. */
     previous(currentKey: string): DeskEntry | null {
