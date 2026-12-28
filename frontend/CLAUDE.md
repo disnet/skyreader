@@ -112,7 +112,9 @@ stores when they have it, else as a stub whose text the reader fetches (`sitesSt
 
 ### The new desktop design
 
-Behind a switch in Settings › Reading (`preferences.newDesign`, device-local). Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
+On for everyone in a framed window. A switch in Settings › Reading goes back to the old sidebar for
+now (`preferences.oldDesign` in storage, device-local; `preferences.newDesign` in code). E2E tests
+get the new design too; one about the sidebar says `test.use({ oldDesign: true })`. Read `newDesign.active` (`stores/newDesign.svelte.ts`), which
 is also false in the phone layout; in CSS, `html.new-design`. `AppShell` then draws `PlacesBar`
 across the top, and `Sidebar` lists only sources and channels (`feedsOnly`), shown on Feeds and
 channels. Elsewhere it's hidden, not unmounted: it hosts the add, channel and edit dialogs.

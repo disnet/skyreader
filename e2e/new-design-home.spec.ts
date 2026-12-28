@@ -141,11 +141,15 @@ test.describe('Home as the Desk', () => {
     await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
   });
 
-  test('the old design keeps its Continue reading lane', async ({ authedPage: page, testUser }) => {
-    await seedPiece(testUser, 'Half Read One', 12);
-    await page.goto('/home');
-    await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
-    await expect(sheets(page)).toHaveCount(0);
+  test.describe('in the old design', () => {
+    test.use({ oldDesign: true });
+
+    test('its Continue reading lane stays', async ({ authedPage: page, testUser }) => {
+      await seedPiece(testUser, 'Half Read One', 12);
+      await page.goto('/home');
+      await expect(continueLane(page).getByText('Half Read One')).toBeVisible({ timeout: 15_000 });
+      await expect(sheets(page)).toHaveCount(0);
+    });
   });
 
   test('the switcher still opens from the keyboard', async ({ authedPage: page }) => {

@@ -27,13 +27,16 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    Both are whole readers. `ReaderPages` holds them and what there's one of: the ground, the list,
    the spines, the lock on the page behind, and which page the keys act on. They're the top two
    levels of the reader's history, so Back closes the last opened, and `?read=` names it. _Built._
-8. **The default.** New readers start on Sites. Docs updated, then the old sidebar removed.
+8. **The default.** On for everyone; new readers start on Sites. Docs updated. _Built._ The old
+   sidebar, and the switch back to it, are removed later.
 
 ## Decisions
 
-- The switch was offered on staging and locally until piece 5, and to everyone since.
+- The switch was offered on staging and locally until piece 5, to everyone from then, and has been
+  on since piece 8. A reader who tried the design and turned it off before that gets it once more.
 - The old design isn't kept as an option for good: it goes a while after piece 8.
-- Readers who use List in Feeds keep it; new readers start on Sites.
+- Readers who use List in Feeds keep it; new readers start on Sites. A new reader is someone signing
+  in on a device that has no Skyreader preferences yet, phones included.
 - The number keys stay as they are.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.

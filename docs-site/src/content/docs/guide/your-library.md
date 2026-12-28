@@ -8,7 +8,7 @@ Your **Library** is everything you've saved. It's one set of saves, seen two way
 - The **Queue** is what to read next, newest first. Read something, choose **Archive**, and it moves from the inbox to the archive. The inbox is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left.
 - The **Shelf** is what you keep and come back to, like books, papers, and references. Finishing something doesn't take it off.
 
-**Library** in the sidebar opens the Queue. Switch with **Queue** and **Shelf** at the top of either.
+On a computer, **Queue** and **Shelf** are both in the bar at the top. On a phone, open your Library and switch between them at the top.
 
 ## The Queue and the Shelf together
 
@@ -38,9 +38,9 @@ A row at the top of the Shelf holds the ones you've pinned and the ones you open
 
 Create one with **New collection** at the bottom of the list, then add items with **Add to collection**, from their **⋯** menu in the Queue or on the Shelf, or tick one in the [Save panel](/guide/saving-and-highlights/#filing-a-save) on an article's card or in the reader, where you can also start a new one. An item can be in more than one collection. A collection keeps its own order (**Move up** and **Move down** in the item menu) and can carry a short description.
 
-Your collections are also listed under **Library** in the sidebar and the feed switcher, so you can open one from anywhere. Each also shows on [Home](/guide/reading/#home) as its own lane; **Customize** there hides or moves it. To change their order, drag one up or down the sidebar. On a phone, press and hold one and choose **Move up** or **Move down**.
+Each collection also shows on [Home](/guide/reading/#home) as its own lane; **Customize** there hides or moves it. To change their order, open **All** on the Shelf and drag one up or down. On a phone, they're listed in the feed switcher too, so you can open one from anywhere: press and hold one and choose **Move up** or **Move down**.
 
-With a long list, the sidebar and the feed switcher show only a few: every collection you've pinned, then the top of the list up to five, plus the one you have open. **Show more** lists the rest, and **Show less** shortens it again; it stays the way you left it. To change the order, show the whole list first.
+With a long list, the feed switcher shows only a few: every collection you've pinned, then the top of the list up to five, plus the one you have open. **Show more** lists the rest, and **Show less** shortens it again; it stays the way you left it. To change the order, show the whole list first.
 
 A collection holds up to 2,000 items. Collections are private to Skyreader unless you link one, and need an account and a connection.
 

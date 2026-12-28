@@ -221,7 +221,7 @@ const READER_BODY = [
 ].map((p) => `<p>${p}</p>`);
 
 /**
- * The sidebar names the signed-in account, and the seeded e2e handle
+ * The account menu names the signed-in account, and the seeded e2e handle
  * (testuser-<timestamp>.test) is not something a docs page should show.
  * Rewrite the stored auth identity before the app boots for the shot.
  */
@@ -257,15 +257,18 @@ async function cleanupLibrary() {
 }
 
 test.describe('Reading', () => {
-  test('library, reader, paged mode', async ({ authedPage, testUser }) => {
+  test('feeds, by site', async ({ authedPage, testUser }) => {
     await seedLibrary(testUser);
     try {
       await prettifyAccount(authedPage);
+      // By site, as a new account finds it (the fixture's reader uses the list).
+      await authedPage.evaluate(() =>
+        localStorage.setItem('skyreader-preferences', JSON.stringify({ feedsBySite: true }))
+      );
       await authedPage.goto('/feeds');
-      const card = authedPage.locator('.article-item-anchor', {
-        has: authedPage.getByText('Annotation is thinking', { exact: true }),
-      });
-      await expect(card).toBeVisible({ timeout: 15_000 });
+      await expect(
+        authedPage.locator('#app-scroll').getByText('Annotation is thinking').first()
+      ).toBeVisible({ timeout: 15_000 });
       await authedPage.evaluate(() => document.fonts.ready);
       await authedPage.screenshot({
         path: join(OUT_DIR, 'library.png'),
@@ -306,7 +309,7 @@ test.describe('Reading', () => {
       });
     }
 
-    await authedPage.goto('/home');
+    await authedPage.goto('/daily');
     const generate = authedPage.getByRole('button', { name: 'Generate issue' });
     await expect(generate).toBeVisible({ timeout: 15_000 });
     await generate.click();
@@ -416,7 +419,7 @@ test.describe('Saving and highlights', () => {
     await authedPage.goto('/saved');
     await expect(authedPage.getByText(saves[0].title)).toBeVisible({ timeout: 15_000 });
 
-    // Into the full-screen reader.
+    // Into the reader.
     await authedPage.getByText(saves[0].title).first().click();
     const reader = authedPage.locator('.reader-overlay');
     await expect(reader).toBeVisible({ timeout: 15_000 });
@@ -450,7 +453,11 @@ test.describe('Saving and highlights', () => {
     // The passage and its note: the region spans the column and the margin.
     const first = body.locator('p').nth(0);
     const last = body.locator('p').nth(2);
-    await first.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // Clear of the bar of places, which the crop would otherwise catch.
+    await first.evaluate((el) => {
+      el.style.scrollMarginTop = '100px';
+      el.scrollIntoView({ block: 'start' });
+    });
     await authedPage.evaluate(() => document.fonts.ready);
     const [a, b, n] = await Promise.all([
       first.boundingBox(),
