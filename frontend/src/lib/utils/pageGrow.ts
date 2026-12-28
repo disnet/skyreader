@@ -18,7 +18,7 @@ export function noteClicked({ target }: Event) {
   clicked = el ? { el, at: performance.now() } : null;
 }
 
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function onScreen(el: HTMLElement): DOMRect | null {
   if (!el.isConnected || el.closest('[data-page-copy]')) return null;

@@ -17,7 +17,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    highlights gathered by piece, in columns. Collections are reordered in the Shelf's "All" list,
    by dragging or Alt+arrows. Search is a panel over any place, so it stays as it is. _Built._
 5. **Reading on the ground.** A page grows from where it lies, the other Desk pieces are spines
-   beside it, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
+   either side of it, each keeping its place as the reader goes from one to another, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
    empty place to pick something for. Still one live reader (`SavedReader`), no longer covering
    the window. Paged view, original PDFs, books and editions open alone. _Built._
 6. **A place beside the page.** Feeds, Queue, Shelf and Highlights as a narrow list while reading,

@@ -15,9 +15,19 @@
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { samePiece } from '$lib/utils/desk';
+  import { samePiece, type DeskEntry } from '$lib/utils/desk';
   import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
-  import { LIST, keepsTwo, listFits, pageLayout, pairFits } from '$lib/utils/readerPage';
+  import { keepRow, spinesAround } from '$lib/utils/pieceRow';
+  import {
+    LIST,
+    SPINE,
+    keepsTwo,
+    listFits,
+    pageLayout,
+    pairFits,
+    withSpinesBefore,
+  } from '$lib/utils/readerPage';
+  import { moveRow, rowBefore, type RowBefore, type RowPage } from '$lib/utils/rowMotion';
   import type { OpenPage, PageHandle } from './openPage';
   import ReaderPage from './ReaderPage.svelte';
   import ReaderSpines from './ReaderSpines.svelte';
@@ -62,10 +72,27 @@
     deskStore.setOpen(shown.map((page) => page.entry));
     return () => deskStore.setOpen([]);
   });
-  let others = $derived(
-    deskStore.entries.filter((e) => !shown.some((page) => samePiece(e, page.entry)))
-  );
-  let layout = $derived(pageLayout(windowWidth, others.length, list !== null, pair));
+
+  // The row they stand in. It outlives what's in it at any one moment.
+  let kept: DeskEntry[] = [];
+  let from: DeskEntry | undefined;
+  let row = $derived.by(() => {
+    const pages = shown.map((page) => page.entry);
+    kept = keepRow(kept, deskStore.entries, pages, from);
+    from = (current && handles.get(current.id)?.entry) ?? from;
+    return kept.filter((e) => [...pages, ...deskStore.entries].some((o) => samePiece(o, e)));
+  });
+  let around = $derived.by(() => {
+    const pages = shown.map((page) => page.entry);
+    const others = row.filter((e) => !pages.some((page) => samePiece(e, page)));
+    const bare = pageLayout(windowWidth, others.length, list !== null, pair);
+    return { bare, ...spinesAround(row, pages, bare.spines) };
+  });
+  let layout = $derived(withSpinesBefore(around.bare, around.before.length));
+  let spines = $derived([
+    ...around.before.map((piece, n) => ({ piece, left: around.bare.left + n * SPINE })),
+    ...around.after.map((piece, n) => ({ piece, left: layout.notesEnd + 12 + n * SPINE })),
+  ]);
 
   // --- The ground ---------------------------------------------------------------
 
@@ -110,6 +137,60 @@
     document.body.style.overflow = '';
     document.body.classList.remove('reader-open');
     releaseListKeys?.();
+  });
+
+  // --- The row moving -------------------------------------------------------------
+
+  let room = $state<HTMLElement>();
+  const pagesNow = (): RowPage[] =>
+    shown.flatMap((page) =>
+      page.grounded && page.parts ? [{ entry: page.entry, ...page.parts }] : []
+    );
+  const spinesNow = (pieces: DeskEntry[]) =>
+    [...(room?.querySelectorAll<HTMLElement>('[data-spine]') ?? [])].flatMap((el) => {
+      const entry = pieces.find((e) => e.key === el.dataset.spine);
+      return entry ? [{ entry, el }] : [];
+    });
+  // What's drawn, until the next change is.
+  let drawn: { pages: RowPage[]; spines: DeskEntry[] } = { pages: [], spines: [] };
+  let moving: RowBefore | null = null;
+  // Everything the row's places come from but the window's width: resizing doesn't move it.
+  let standing = $derived(
+    [
+      grounded,
+      list !== null,
+      ...open.map((l) => `${l.id} ${l.item.key}`),
+      ...shown.map((page) => page.entry.key),
+      ...spines.map((s) => s.piece.key),
+    ].join('\n')
+  );
+  $effect.pre(() => {
+    void standing;
+    // One change to what's open comes as a few to the row (the page left is put on
+    // the Desk after): it moves once, from before the first.
+    if (moving || !grounded) return;
+    untrack(() => {
+      const pages = shown.map((page) => page.entry);
+      moving = rowBefore(
+        drawn.pages,
+        spinesNow(drawn.spines),
+        (e) => !pages.some((page) => samePiece(page, e))
+      );
+      if (moving) void tick().then(tick).then(settle);
+    });
+  });
+  function settle() {
+    const before = moving;
+    moving = null;
+    if (before && grounded && room?.isConnected) {
+      moveRow(before, pagesNow(), spinesNow(spines.map((s) => s.piece)));
+    }
+  }
+  $effect(() => {
+    void standing;
+    untrack(() => {
+      drawn = { pages: grounded ? pagesNow() : [], spines: spines.map((s) => s.piece) };
+    });
   });
 
   // --- Going from piece to piece --------------------------------------------------
@@ -213,7 +294,8 @@
         return pressed.on === id;
       },
       enter: () => enter(level),
-      leaves: () => reader.leaves(id),
+      leaves: () => reader.closing,
+      first: () => drawn.pages.length === 0,
       headedFor(keys) {
         const to = headed;
         headed = null;
@@ -246,7 +328,7 @@
 {/each}
 
 {#if grounded}
-  <div class="room" style={groundVars}>
+  <div class="room" style={groundVars} bind:this={room}>
     {#if list && current}
       <BesideList
         place={list}
@@ -257,12 +339,8 @@
         onopen={openBeside}
       />
     {/if}
-    {#if layout.spines > 0}
-      <ReaderSpines
-        pieces={others.slice(0, layout.spines)}
-        left={layout.notesEnd + 12}
-        onopen={go}
-      />
+    {#if spines.length > 0}
+      <ReaderSpines {spines} onopen={go} />
     {/if}
   </div>
 {/if}

@@ -168,9 +168,11 @@ test.describe('Reading on the ground', () => {
         expect(text.x).toBeGreaterThan(sheet.x);
         expect(text.x + text.width).toBeLessThan(sheet.x + sheet.width);
         expect(note.x).toBeGreaterThan(sheet.x + sheet.width);
-        const spine = spines(page).getByRole('button');
-        const end = (await spine.count()) ? (await spine.first().boundingBox())!.x : width;
-        expect(note.x + note.width).toBeLessThanOrEqual(end);
+        expect(note.x + note.width).toBeLessThanOrEqual(width);
+        for (const spine of await spines(page).getByRole('button').all()) {
+          const { x, width: thick } = (await spine.boundingBox())!;
+          expect(x + thick <= sheet.x || x >= note.x + note.width).toBe(true);
+        }
       }).toPass();
     }
   });
@@ -220,6 +222,63 @@ test.describe('Reading on the ground', () => {
         return back?.width && Math.round(back.width);
       })
       .toBe(Math.round(width));
+  });
+
+  test('each piece keeps its place in the row: one closes to a spine as the next opens', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const titles = ['First Piece', 'Second Piece', 'Third Piece'];
+    for (const title of titles) await seedPiece(testUser, title);
+    await openQueue(page);
+    for (const title of titles) {
+      await open(page, title);
+      if (title !== 'Third Piece') await leave(page);
+    }
+    // Left to right: the open page among the spines.
+    const row = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.reader-sheet, nav[aria-label="Your Desk"] button')]
+          .map((el) => ({
+            x: el.getBoundingClientRect().x,
+            name: el.matches('.reader-sheet') ? 'page' : el.querySelector('.title')?.textContent,
+          }))
+          .sort((a, b) => a.x - b.x)
+          .map((p) => p.name)
+      );
+    await expect.poll(row).toEqual(['page', 'Second Piece', 'First Piece']);
+
+    const width = async () => (await page.locator('.reader-sheet').boundingBox())!.width;
+    await expect.poll(width).toBe(736);
+
+    // Where the closing spine and the opening page set out from.
+    await page.evaluate(() => {
+      const seen = ((window as never as { seen: unknown[] }).seen = []) as unknown[];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, timing) {
+        const first = Array.isArray(frames) ? frames[0] : null;
+        if (first?.width && this.matches('.reader-sheet, [data-spine]')) {
+          seen.push([this.textContent?.trim() ? 'spine' : 'page', parseFloat(String(first.width))]);
+        }
+        return animate.call(this, frames, timing);
+      };
+    });
+    await spines(page)
+      .getByRole('button', { name: /Second Piece/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Second Piece');
+    await expect.poll(row).toEqual(['Third Piece', 'page', 'First Piece']);
+    expect(await page.evaluate(() => (window as never as { seen: unknown[] }).seen)).toEqual([
+      ['spine', 736],
+      ['page', 46],
+    ]);
+    // Nothing of the page that closed is left over it.
+    await expect(page.locator('[data-page-copy]')).toHaveCount(0);
+
+    await spines(page)
+      .getByRole('button', { name: /First Piece/ })
+      .click();
+    await expect.poll(row).toEqual(['Third Piece', 'Second Piece', 'page']);
   });
 
   test('the bar works over a page: Escape puts away what it opened, and Search goes back to the results', async ({

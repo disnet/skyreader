@@ -154,6 +154,11 @@ reader put there. A page grows from the card it was opened from and goes back to
 (`utils/pageGrow.ts`): a card names its piece with `data-lies={item.key}`. Only copies move, never
 the page, so measuring its text is safe while it does.
 
+Going from piece to piece, each keeps its place in a row while the reader is up (`utils/pieceRow.ts`):
+the page left closes to its spine as the next opens out of its own (`utils/rowMotion.ts`).
+`ReaderPages` measures the row before a change is drawn and moves it once, after the Desk has
+settled. The page and spines are laid out where they end up straight away and only drawn moving.
+
 While reading, the bar's Feeds, Queue, Shelf and Highlights open beside the page rather than leaving
 it (`besideStore`, `components/beside/BesideList.svelte`), where `listFits` says there's room. The
 list reads the stores itself, not the page underneath, except over Feeds' List: `FeedListView` sets

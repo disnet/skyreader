@@ -141,7 +141,7 @@ Sometimes one article sends you to another, or you're reading two pieces side by
 
 - **Put something on the Desk**: in the reader, choose **Desk** beside **Back**, then **Put this on the Desk**. Moving on from an article puts it there for you, too. On a phone, you can also turn on **On your Desk** [under **More**](#on-a-phone). It holds up to six.
 - **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to. If you haven't saved it yet, it's saved to your Queue first.
-- **Switch**: choose another piece beside your page, or open **Desk** and choose one there. On a phone, [swipe](#the-desk-on-a-phone).
+- **Switch**: the other pieces stand either side of your page. Choose one and it opens where it is, while the page you leave closes. Or open **Desk** and choose one there. On a phone, [swipe](#the-desk-on-a-phone).
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Back** still closes the reader, however many times you've switched.
 
