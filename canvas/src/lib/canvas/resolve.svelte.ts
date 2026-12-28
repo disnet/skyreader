@@ -13,12 +13,15 @@ import { fetchLinkMeta } from '../links/unfurl';
 import { summarizeEvent, type EventSummary, type EventValue } from '../sources/events';
 import { getBookmark, type BookmarkSummary } from '../sources/bookmarks';
 import { readTask, summarizeBoard, type SkyboardBoard, type SkyboardTask } from '../sources/skyboard';
+import { getNote, getWiki, type LichenWiki } from '../sources/lichen';
 import { summarizeTangled, type TangledItem } from '../sources/tangled';
 import {
   BOOKHIVE_BOOK,
   BOOKMARK,
   BSKY_POST,
   CALENDAR_EVENT,
+  LICHEN_NOTE,
+  LICHEN_WIKI,
   MARGIN_NOTE,
   MARGIN_QUOTES,
   POPFEED_LIST,
@@ -77,6 +80,7 @@ export type View =
   | { type: 'tangled'; item: TangledItem }
   | { type: 'skyboard'; task: SkyboardTask }
   | { type: 'skyboardBoard'; board: SkyboardBoard }
+  | { type: 'lichenWiki'; wiki: LichenWiki }
   | { type: 'article'; article: ArticleSummary }
   | { type: 'book'; book: BookSummary }
   | { type: 'popfeed'; work: PopfeedWork }
@@ -347,6 +351,10 @@ async function load(uri: string): Promise<View> {
       return { type: 'skyboardBoard', board: summarizeBoard(await getPublicRecord(uri)) };
     case SKYBOARD_TASK:
       return { type: 'skyboard', task: await readTask(uri) };
+    case LICHEN_WIKI:
+      return { type: 'lichenWiki', wiki: await getWiki(uri) };
+    case LICHEN_NOTE:
+      return { type: 'article', article: await getNote(uri) };
     default: {
       if (TANGLED_COLLECTIONS.includes(at.collection)) {
         const item = summarizeTangled(at.collection, await getPublicRecord(uri));

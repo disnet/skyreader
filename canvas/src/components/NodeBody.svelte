@@ -652,7 +652,7 @@
     {@const a = v.article}
     <article class="c-card save longform" bind:this={saveEl}>
       {#if large && a.cover}<img class="c-hero" src={a.cover} alt="" draggable="false" />{/if}
-      <KindTag kind="article" aside={relativeTime(a.publishedAt)}>{[a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</KindTag>
+      <KindTag kind={a.wiki ? 'lichen' : 'article'} aside={relativeTime(a.publishedAt)}>{[a.wiki ? 'Lichen note' : a.draft ? 'Draft' : 'Article', a.site].filter(Boolean).join(' · ')}</KindTag>
       {#if a.url}
         <a class="c-title" href={a.url} target="_blank" rel="noreferrer" onpointerdown={(e) => e.stopPropagation()}>{a.title}</a>
       {:else}
@@ -719,6 +719,8 @@
     <SkyboardCard task={v.task} {preset} />
   {:else if v.type === 'skyboardBoard'}
     <CollectionCard {node} name={v.board.name} description={v.board.description} href={boardUrl(v.board.uri)} />
+  {:else if v.type === 'lichenWiki'}
+    <CollectionCard {node} name={v.wiki.name} description={v.wiki.description} href={v.wiki.url} />
   {:else if v.type === 'book'}
     <BookCard book={v.book} {preset} />
   {:else}
@@ -1047,6 +1049,9 @@
     border-radius: 6px;
     padding: 6px 8px;
     margin: 0 0 0.7em;
+  }
+  .longform .fulltext :global(.callout > :last-child) {
+    margin-bottom: 0;
   }
   .longform .fulltext :global(.embed) {
     margin: 0 0 0.7em;

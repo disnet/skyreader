@@ -215,6 +215,7 @@ const COLLECTION_ICON: [test: (c: string) => boolean, icon: IconName][] = [
   [(c) => c.startsWith('community.lexicon.calendar.'), 'calendar'],
   [(c) => c.startsWith('sh.tangled.'), 'tangled'],
   [(c) => c.startsWith('dev.skyboard.'), 'skyboard'],
+  [(c) => c.startsWith('wiki.lichen.'), 'lichen'],
   [(c) => c === N.STANDARD_DOCUMENT || c === N.WHTWND_ENTRY, 'article'],
 ];
 
