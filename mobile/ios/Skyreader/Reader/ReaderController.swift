@@ -1,5 +1,6 @@
 import Observation
 import SkyreaderKit
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -36,6 +37,14 @@ final class ReaderController: NSObject {
       if oldValue == nil { open() } else if top != oldValue { sendSettings() }
     }
   }
+  /// A video from the text, playing above it.
+  private(set) var video: VideoPlayer?
+  /// The room it takes.
+  var videoHeight = 0.0 {
+    didSet { if video != nil, videoHeight != oldValue { sendSettings() } }
+  }
+  /// A picture from the text, over the whole screen.
+  var enlarged: EnlargedPicture?
 
   /// How far through, whenever the page comes to rest.
   private(set) var fraction = 0.0
@@ -65,6 +74,8 @@ final class ReaderController: NSObject {
   /// The highlight whose note is being written.
   var editing: ReaderHighlight?
   var isSelectionTooLong = false
+  /// A footnote is in a card over the text.
+  private(set) var isFootnoteShown = false
   /// A link in the text, tapped.
   var tappedLink: TappedLink?
   /// A page on the web, over the text.
@@ -216,7 +227,7 @@ final class ReaderController: NSObject {
   func redraw() { open() }
 
   private func open() {
-    guard isPageReady, text == .ready, let top else { return }
+    guard isPageReady, text == .ready, let top = textTop else { return }
     openedAt = nil
     lookedFrom = nil
     letGo()
@@ -243,10 +254,14 @@ final class ReaderController: NSObject {
     tappedID = nil
     highlightBox = nil
     nextSize = nil
+    isFootnoteShown = false
   }
 
+  /// Under the clock, and under the video.
+  private var textTop: Double? { top.map { $0 + (video == nil ? 0 : videoHeight) } }
+
   private func sendSettings() {
-    if let top { send(.settings(settings, top: top)) }
+    if let top = textTop { send(.settings(settings, top: top)) }
   }
 
   func goToEarlierPlace() {
@@ -333,7 +348,10 @@ final class ReaderController: NSObject {
   /// Whether pulling up on the text has nothing else to do. Pages don't go that way. Scrolling
   /// text does until its end, and flicks that get there can come a few in a row.
   var isDoneScrolling: Bool {
-    settings.layout == .pages || (isScrolledOut && ContinuousClock.now - scrolledAt > .seconds(0.6))
+    // A long footnote scrolls too.
+    if isFootnoteShown { return false }
+    return settings.layout == .pages
+      || (isScrolledOut && ContinuousClock.now - scrolledAt > .seconds(0.6))
   }
 
   /// As it is now: nothing says so when the text grows, for larger type or a picture.
@@ -372,6 +390,65 @@ final class ReaderController: NSObject {
     showsActions = false
   }
 
+  // MARK: Pictures and video
+
+  private func enlarge(
+    _ address: String, whole: String?, alt: String, _ box: ReaderBox
+  ) async {
+    let configuration = WKSnapshotConfiguration()
+    // As much of it as is on the screen.
+    configuration.rect = box.rect.intersection(webView.bounds)
+    guard !configuration.rect.isEmpty, enlarged == nil else { return }
+    let drawn = await withCheckedContinuation {
+      (answer: CheckedContinuation<UIImage?, Never>) in
+      webView.takeSnapshot(with: configuration) { image, _ in answer.resume(returning: image) }
+    }
+    guard let drawn, enlarged == nil else { return }
+    let picture = EnlargedPicture(
+      drawn, alt: alt, from: webView.convert(configuration.rect, to: nil))
+    show(picture)
+    guard let url = URL(string: address) else { return }
+    if url.scheme == "data" {
+      if let data = try? Data(contentsOf: url) { await picture.sharpen(with: data) }
+    } else if let source = PictureSource(url),
+      let own = await library.picture(source, in: rkey)
+    {
+      await picture.sharpen(with: own.data)
+    }
+    if let file = whole.flatMap({ URL(string: $0) }), PictureSource(url) != .web(file),
+      let larger = await library.picture(.web(file), in: rkey)
+    {
+      await picture.sharpen(with: larger.data)
+    }
+  }
+
+  func closePicture() { show(nil) }
+
+  /// It comes and goes by a movement of its own.
+  private func show(_ picture: EnlargedPicture?) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { enlarged = picture }
+  }
+
+  private func play(_ id: String, from start: Int) {
+    putControlsAway()
+    if let video, video.id == id { return video.play(from: start) }
+    video = VideoPlayer(id: id, start: start) { [weak self] seconds in
+      self?.send(.videoAt(id: seconds == nil ? nil : id, seconds: seconds ?? 0))
+    } onGone: { [weak self] in
+      self?.closeVideo()
+    }
+    sendSettings()
+  }
+
+  func closeVideo() {
+    guard video != nil else { return }
+    video = nil
+    send(.videoAt(id: nil, seconds: 0))
+    sendSettings()
+  }
+
   // MARK: Highlights
 
   func setNote(_ note: String, on id: String) {
@@ -406,11 +483,12 @@ final class ReaderController: NSObject {
 
   func takePicture() {
     guard isDrawn else { return }
-    Task { picture = await makePicture() }
+    Task { if let picture = await makePicture() { self.picture = picture } }
   }
 
   func makePicture() async -> PagePicture? {
-    guard isDrawn else { return nil }
+    // Without the video there would be a hole in it.
+    guard isDrawn, video == nil else { return nil }
     let settings = settings
     let isDark = webView.traitCollection.userInterfaceStyle == .dark
     let image = await withCheckedContinuation { (answer: CheckedContinuation<UIImage?, Never>) in
@@ -570,6 +648,16 @@ final class ReaderController: NSObject {
       if look != nil, landedAt == nil { land(highlights) }
     case .selectionTooLong:
       isSelectionTooLong = true
+    case .footnote(let shown):
+      isFootnoteShown = shown
+      if shown { putControlsAway() } else if isAtEnd { showsActions = true }
+    case .leapt(let from):
+      if look == nil, post == nil, let place, abs(from.paragraph - place.paragraph) > 2 {
+        earlierPlace = from
+      }
+    case .pictureTapped(let address, let whole, let alt, let box):
+      Task { await enlarge(address, whole: whole, alt: alt, box) }
+    case .videoTapped(let id, let start): play(id, from: start)
     case .linkTapped(let url, let text, let box):
       guard let link = URL.ofLink(url) else { return }
       if link.scheme == "mailto" {
@@ -599,6 +687,7 @@ final class ReaderController: NSObject {
 
   private func moved(to place: Place) {
     if isSitting { return }
+    let isSame = place == self.place
     self.place = place
     if post != nil { return }
     if look != nil {
@@ -614,6 +703,11 @@ final class ReaderController: NSObject {
       return
     }
     if !hasMoved, place == openedAt { return }
+    // Said again as the page comes to rest.
+    if hasMoved, isSame {
+      cameFrom = nil
+      return
+    }
     hasMoved = true
     earlierPlace = nil
     if let cameFrom, abs(cameFrom.paragraph - place.paragraph) > 2 { earlierPlace = cameFrom }

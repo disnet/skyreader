@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findTranscript, lineAt, parseTimestamp, videoTranscript } from './video-transcript';
+import { lineAt, parseTimestamp } from '../../../../shared/reader/transcript';
+import { findTranscript, videoTranscript } from './video-transcript';
 import { sanitizeHtml } from '$lib/utils/sanitize';
 
 // What a saved YouTube video's body looks like: Defuddle's YouTube extractor

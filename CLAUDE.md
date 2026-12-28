@@ -23,7 +23,8 @@ Each package has its own CLAUDE.md with detailed guidance.
 frontend, `canvas/` and `mobile/` import by relative path, so they read alike: quote selectors
 (`textSelector.ts`, how a highlight finds its passage), the reading fonts (`fonts.ts`), page
 turning (`paginator.ts`), growing a selection (`selectionSteps.ts`, `selectionUnits.ts`), and, for
-the frontend and `mobile/`, cleaning an article's HTML (`sanitize.ts`), drawing highlights (`highlightMarks.ts`) and dragging a highlight's
+the frontend and `mobile/`, cleaning an article's HTML (`sanitize.ts`), telling footnotes from other
+links (`footnotes.ts`), a video's transcript and player (`transcript.ts`), drawing highlights (`highlightMarks.ts`) and dragging a highlight's
 ends (`endDrag.ts`). Canvas draws highlights with the CSS Custom Highlight API instead. Each app's Vite config allows the folder, and the frontend, canvas and
 mobile workflows run on changes to it.
 

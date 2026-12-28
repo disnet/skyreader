@@ -206,7 +206,7 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
 
   /** Double tap: the whole paragraph, on or off. */
   function toggleParagraph(target: Element | null): boolean {
-    if (!target || target.closest('a')) return false;
+    if (!target || target.closest('a, .time, img')) return false;
     const block = target.closest<HTMLElement>(BLOCK_SELECTORS);
     if (!block || !content.contains(block)) return false;
     const text = articleText(block);
@@ -315,8 +315,8 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
   function tap(e: MouseEvent): boolean {
     if (e.timeStamp - doubleTappedAt < EMULATED_MOUSE_MS) return true;
     const el = (e.target as Element).closest<HTMLElement>('mark.highlight, .note-marker');
-    // A link inside a highlight is still a link.
-    if ((e.target as Element).closest('a') && !el?.matches('.note-marker')) return false;
+    // A link inside a highlight is still a link, and so is a transcript's time.
+    if ((e.target as Element).closest('a, .time') && !el?.matches('.note-marker')) return false;
     const lettingGo = !!selectedId;
     select(el?.dataset.highlightId ?? null);
     return !!el || lettingGo;
@@ -324,6 +324,7 @@ export function createHighlights({ viewport, content, page, turn, send }: Highli
 
   return {
     isPressing: press.isPressing,
+    isSelected: () => !!selectedId,
     setAll,
     setNote,
     remove,
