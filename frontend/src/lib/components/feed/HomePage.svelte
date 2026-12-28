@@ -1589,7 +1589,7 @@
         pieces={deskPieces}
         onOpen={(piece) => (openingDeskKey = piece.key)}
         onRemove={(piece) => deskStore.remove(piece.key)}
-        onPick={deskEntries.length < DESK_LIMIT ? pickForDesk : undefined}
+        onPick={deskStore.room > 0 ? pickForDesk : undefined}
       />
     {/if}
 

@@ -770,9 +770,11 @@
 
   // In the new desktop design, leaving a page puts it on the Desk, unless it was
   // taken off or unsaved while it was open.
-  let leaving: { entry: DeskEntry; item: FeedDisplayItem; held: boolean; saved: boolean } | null =
-    null;
-  const isKept = (item: FeedDisplayItem) => item.type === 'saved' && isSavedItemSaved(item.item);
+  let leaving: { entry: DeskEntry; item: FeedDisplayItem; held: boolean } | null = null;
+  // An upload has neither guid nor address: only its rkey finds it.
+  const isKept = (item: FeedDisplayItem) =>
+    item.type === 'saved' &&
+    (!!savesStore.getByRkey(item.item.rkey) || isSavedItemSaved(item.item));
   $effect(() => {
     if (!canDesk || !newDesign.active) return;
     const entry = deskCurrent;
@@ -780,19 +782,16 @@
     const held = deskStore.holds(entry);
     untrack(() => {
       if (leaving && !samePiece(leaving.entry, entry)) putDown();
-      leaving = {
-        entry,
-        item,
-        held: held || !!leaving?.held,
-        saved: leaving?.saved || isKept(item),
-      };
+      leaving = { entry, item, held: held || !!leaving?.held };
     });
   });
   function putDown() {
     const left = leaving;
     leaving = null;
     if (!left || (left.held && !deskStore.holds(left.entry))) return;
-    if (left.saved && !isKept(left.item)) return;
+    // Unsaved while it was open, or never saved (a room's or a shared link's
+    // page): there'd be nothing to open it from after a reload.
+    if (left.item.type === 'saved' && !isKept(left.item)) return;
     deskStore.leave(left.entry);
   }
   // Once the close has been drawn: the Desk's own list can't take a change from
@@ -1674,6 +1673,9 @@
     return items;
   });
 
+  const barHasKeys = () =>
+    grounded && !!document.querySelector('.modal-backdrop, .notif-panel, .account-menu');
+
   function handleKeydown(e: KeyboardEvent) {
     // This runs in the capture phase (so it beats the feed's own shortcuts), which
     // means a textarea's bubble-phase stopPropagation can't shield it — guard here
@@ -1697,6 +1699,8 @@
     ) {
       return;
     }
+    // On the ground the places bar is in reach: what it opens takes the keys.
+    if (barHasKeys()) return;
     // The details editor floats over the reader: its keys are its own.
     if (savesStore.editing) return;
     // So are the link menu's, and the Save panel it opens: Escape there puts
@@ -2456,7 +2460,10 @@
   // over it, its notes and the rest of the Desk beside it. Pages turned one by
   // one, an original PDF, a book and an edition have the window to themselves.
   let windowWidth = $state(window.innerWidth);
-  let groundTop = $state(0);
+  function barBottom() {
+    return document.querySelector('.shell-places')?.getBoundingClientRect().bottom ?? 0;
+  }
+  let groundTop = $state(barBottom());
   let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
   let others = $derived(deskStore.entries.filter((e) => !samePiece(e, deskCurrent)));
   let lies = $derived(pageLayout(windowWidth, others.length));
@@ -2472,7 +2479,7 @@
     document.body.classList.add('reader-on-ground');
     // Banners over the bar come and go, so the ground starts where the bar ends.
     const bar = document.querySelector('.shell-places');
-    const measure = () => (groundTop = bar?.getBoundingClientRect().bottom ?? 0);
+    const measure = () => (groundTop = barBottom());
     measure();
     const watch = new ResizeObserver(measure);
     if (bar?.parentElement) watch.observe(bar.parentElement);
@@ -2487,9 +2494,14 @@
     if (grounded && sheetEl && overlayEl) growPage(sheetEl, [overlayEl]);
   });
   let leavingPage: { copy: HTMLElement; keys: string[] } | null = null;
+  // By the time the depth has dropped, `grounded` has too.
+  let wasGrounded = false;
+  $effect(() => {
+    wasGrounded = grounded;
+  });
   function keepPage() {
     const content = overlayEl?.querySelector<HTMLElement>('.reader-container');
-    const copy = grounded && sheetEl && content ? copyPage(sheetEl, content) : null;
+    const copy = wasGrounded && sheetEl && content ? copyPage(sheetEl, content) : null;
     leavingPage = copy && { copy, keys: [itemKey, ...deskCurrent.progressKeys] };
   }
   const readerDepth = page.state.readerDepth ?? 0;
@@ -2973,6 +2985,7 @@
   style:transform={desk.loading ? undefined : stage.transform}
   style:border-radius={stage.radius}
   inert={stage.level > 0}
+  tabindex={grounded ? -1 : undefined}
   bind:this={overlayEl}
   onscroll={handleScroll}
 >
@@ -3301,6 +3314,7 @@
           savedFrom={sembleSource()}
           onOpenBeside={desk.enabled && !page.state.searchOpen ? desk.openLink : undefined}
           onAddToDesk={desk.fly}
+          room={grounded ? { top: groundTop, right: lies.notesEnd } : undefined}
           onClose={linkInterception.closeMenu}
         />
       {/key}
@@ -3597,7 +3611,11 @@
     <ReaderSpines
       pieces={others.slice(0, lies.spines)}
       left={lies.notesEnd + 12}
-      onopen={switchDesk}
+      onopen={(key) => {
+        // The spine goes with the press: the page it opens takes the focus.
+        overlayEl?.focus({ preventScroll: true });
+        switchDesk(key);
+      }}
     />
   </div>
 {/if}
@@ -3735,6 +3753,7 @@
   }
 
   .reader-overlay.grounded {
+    outline: none;
     top: var(--ground-top);
     bottom: 16px;
     z-index: 62;

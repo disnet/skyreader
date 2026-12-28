@@ -122,6 +122,10 @@ export function copyPage(page: HTMLElement, content: HTMLElement): HTMLElement |
   const inner = copyInView(content, rect);
   inner.querySelectorAll('iframe, video, audio').forEach((el) => el.remove());
   inner.style.cssText += `;position:absolute;margin:0;left:${at.left - rect.left}px;top:${at.top - rect.top}px;width:${at.width}px`;
+  // Its padding comes from the reader's own rules, which don't reach the copy.
+  const { boxSizing, maxWidth, paddingTop, paddingLeft, paddingRight } = getComputedStyle(content);
+  Object.assign(inner.style, { boxSizing, maxWidth, paddingLeft, paddingRight });
+  inner.style.paddingTop ||= paddingTop;
   const copy = copyAt(rect, inner);
   copy.style.background = 'var(--color-bg)';
   copy.style.borderRadius = getComputedStyle(page).borderRadius;

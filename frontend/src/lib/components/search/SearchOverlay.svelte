@@ -64,8 +64,12 @@
 
   // `/` (or a search button) while already open bumps focusRequest; take focus
   // on each bump.
+  let focused = -1;
   $effect(() => {
-    const _ = searchStore.focusRequest;
+    const request = searchStore.focusRequest;
+    // A result open over the field is on its way out (`open`): wait for it.
+    if (readerItem || request === focused) return;
+    focused = request;
     inputEl?.focus();
     inputEl?.select();
   });

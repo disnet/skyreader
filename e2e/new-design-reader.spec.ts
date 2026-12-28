@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedItemLabel, seedSavedArticle, type TestUser } from './seed';
+import {
+  enableSearchFor,
+  enableSearchSwitch,
+  seedItemLabel,
+  seedSavedArticle,
+  type TestUser,
+} from './seed';
 
 /**
  * Reading in the new desktop design: the page lies on the ground under the
@@ -78,6 +84,7 @@ test.describe('Reading on the ground', () => {
       .getByRole('button', { name: /First Piece/ })
       .click();
     await expect(reader(page).locator('.reader-title')).toHaveText('First Piece');
+    await expect(reader(page)).toBeFocused();
     await expect(
       reader(page).locator('.reader-body p', { hasText: 'Paragraph 12 of' })
     ).toBeInViewport();
@@ -169,6 +176,79 @@ test.describe('Reading on the ground', () => {
         expect(note.x + note.width).toBeLessThanOrEqual(end);
       }).toPass();
     }
+  });
+
+  test('the page grows from its card to where it lies, and goes back to it', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Grown Piece');
+    await openQueue(page);
+    await card(page, 'Grown Piece').waitFor();
+    // Where each animated page is headed, and the copies laid over the window.
+    await page.evaluate(() => {
+      const seen = ((window as never as { seen: unknown[] }).seen = []) as unknown[];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, timing) {
+        const last = Array.isArray(frames) ? frames.at(-1) : null;
+        if (this.matches('.reader-sheet')) seen.push({ sheet: parseFloat(String(last?.top)) });
+        else if (this.parentElement === document.body)
+          seen.push({
+            copy: this.textContent,
+            width: this.querySelector('.reader-body p')?.getBoundingClientRect().width,
+          });
+        return animate.call(this, frames, timing);
+      };
+    });
+    const seen = () =>
+      page.evaluate(
+        () =>
+          (window as never as { seen: { sheet?: number; copy?: string; width?: number }[] }).seen
+      );
+    await open(page, 'Grown Piece');
+    const top = await page
+      .locator('.shell-places')
+      .evaluate((el) => el.getBoundingClientRect().bottom);
+    const landed = (await seen()).find((s) => s.sheet !== undefined);
+    expect(landed?.sheet).toBeGreaterThanOrEqual(top);
+    const before = (await seen()).length;
+    const width = await reader(page)
+      .locator('.reader-body p')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().width);
+    await leave(page);
+    await expect
+      .poll(async () => {
+        const back = (await seen()).slice(before).find((s) => s.copy?.includes('Paragraph 0'));
+        return back?.width && Math.round(back.width);
+      })
+      .toBe(Math.round(width));
+  });
+
+  test('the bar works over a page: Escape puts away what it opened, and Search goes back to the results', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await enableSearchSwitch();
+    await enableSearchFor(testUser);
+    await seedPiece(testUser, 'Barred Piece');
+    await openQueue(page);
+    await open(page, 'Barred Piece');
+    await page.getByRole('button', { name: 'Notifications' }).click();
+    await expect(page.locator('.notif-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.notif-panel')).toHaveCount(0);
+    await expect(reader(page)).toBeVisible();
+
+    const search = places(page).getByRole('button', { name: 'Search' });
+    await search.click();
+    const field = page.getByTestId('search-input');
+    await field.fill('Paragraph');
+    await page.locator('.hit-open').first().click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Barred Piece');
+    await search.click();
+    await expect(reader(page)).toHaveCount(0);
+    await expect(field).toBeFocused();
   });
 
   test('turned page by page, it has the window to itself', async ({

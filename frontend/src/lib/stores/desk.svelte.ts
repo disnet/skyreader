@@ -8,6 +8,7 @@ import {
   DESK_FULL_LINE,
   EMPTY_DESK,
   addToDesk,
+  deskRoom,
   deskStorageKey,
   leaveOnDesk,
   noteOpened,
@@ -119,6 +120,10 @@ function createDeskStore() {
   return {
     get entries(): DeskEntry[] {
       return desk.entries;
+    },
+    /** How many more pieces it can take. */
+    get room(): number {
+      return deskRoom(desk);
     },
     has(key: string): boolean {
       return desk.entries.some((e) => e.key === key);
