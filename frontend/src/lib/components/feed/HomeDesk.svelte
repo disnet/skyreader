@@ -1,11 +1,12 @@
 <script lang="ts">
   // The Desk at the top of Home (the new desktop design): the pieces the reader
   // has open, lying there as pages at the place each was left.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import LaneTrack from '$lib/components/feed/LaneTrack.svelte';
   import DeskSheet from '$lib/components/feed/DeskSheet.svelte';
   import DeskFind from '$lib/components/feed/DeskFind.svelte';
+  import { deskStore } from '$lib/stores/desk.svelte';
   import type { SavedItem } from '$lib/types';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
 
@@ -34,14 +35,20 @@
 
   let { pieces, onOpen, onRemove, onPick }: Props = $props();
 
-  // A page just left lies first: back to the start, to see it land.
+  // The piece read last is in sight, to see its page land.
   let strip = $state<HTMLUListElement>();
-  let first: string | undefined;
+  let lastRead = $derived.by(() => {
+    const key = deskStore.latest?.key;
+    return pieces.some((p) => p.key === key) ? key : undefined;
+  });
   $effect(() => {
-    const key = pieces[0]?.key;
+    const at = untrack(() => pieces.findIndex((p) => p.key === lastRead));
     const track = strip?.parentElement;
-    if (first !== undefined && first !== key && track) track.scrollLeft = 0;
-    first = key;
+    const card = strip?.children[at];
+    if (!lastRead || !track || !card) return;
+    const [seen, lies] = [track.getBoundingClientRect(), card.getBoundingClientRect()];
+    if (lies.left < seen.left) track.scrollLeft += lies.left - seen.left;
+    else if (lies.right > seen.right) track.scrollLeft += lies.right - seen.right;
   });
 
   let picking = $state(false);

@@ -174,9 +174,15 @@ function createDeskStore() {
     setOpen(entries: readonly DeskEntry[]) {
       open = entries;
     },
-    /** The order they stand in in the reader (the new desktop design), kept here too. */
-    setRow(entries: readonly DeskEntry[]) {
+    /**
+     * The order they stand in in the reader (the new desktop design), kept here too.
+     * Returns how to forget it.
+     */
+    setRow(entries: readonly DeskEntry[]): () => void {
       row = entries;
+      return () => {
+        if (row === entries) row = [];
+      };
     },
     /** The reader left a page (the new desktop design): it lies here until it's finished. */
     leave(entry: DeskEntry) {
@@ -196,6 +202,10 @@ function createDeskStore() {
     /** The item behind a row this session opened, for keys the stores can't resolve. */
     itemFor(key: string): FeedDisplayItem | undefined {
       return items.get(key);
+    },
+    /** The piece opened last. */
+    get latest(): DeskEntry | undefined {
+      return desk.recent[0];
     },
     /** The piece open before `currentKey`, if any. */
     previous(currentKey: string): DeskEntry | null {

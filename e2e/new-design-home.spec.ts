@@ -15,7 +15,7 @@ const paragraphs = (title: string) =>
 
 async function seedPiece(user: TestUser, title: string, at?: number) {
   const url = `https://${title.toLowerCase().replace(/\W+/g, '-')}.example/essay`;
-  await seedSavedArticle(user, {
+  const rkey = await seedSavedArticle(user, {
     url,
     title,
     domain: new URL(url).host,
@@ -23,13 +23,15 @@ async function seedPiece(user: TestUser, title: string, at?: number) {
     content: paragraphs(title),
     wordCount: 900,
   });
-  if (at === undefined) return;
+  const key = `at://${user.did}/app.skyreader.feed.saved/${rkey}`;
+  if (at === undefined) return key;
   await seedItemLabel(user, {
     itemKey: url,
     itemType: 'saved',
     label: 'readProgress',
     props: JSON.stringify({ paragraphIndex: at, totalParagraphs: 40, lastReadAt: Date.now() }),
   });
+  return key;
 }
 
 const desk = (page: Page) => page.getByRole('region', { name: 'Your Desk' });
@@ -142,6 +144,34 @@ test.describe('Home as the Desk', () => {
     await desk(page).hover();
     await desk(page).getByRole('button', { name: 'Scroll Your Desk right' }).click();
     await expect(desk(page).getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
+  });
+
+  test('the piece just left is in sight, wherever it stands on the Desk', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const entries = [];
+    for (let n = 1; n <= 6; n++) {
+      const key = await seedPiece(testUser, `Piece ${n}`);
+      entries.push({ key, title: `Piece ${n}`, source: 'x.example', progressKeys: [key] });
+    }
+    await page.addInitScript(
+      ([key, stored]) => localStorage.setItem(key, stored),
+      [`skyreader-desk:${testUser.did}`, JSON.stringify({ entries, recent: [] })]
+    );
+    await page.goto('/home');
+    await expect(sheets(page)).toHaveCount(6);
+    await expect(sheets(page).last()).not.toBeInViewport();
+    await sheets(page).nth(1).click();
+    await page
+      .getByRole('navigation', { name: 'Your Desk' })
+      .getByRole('button', { name: /^Piece 6/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Piece 6');
+    await page.keyboard.press('Escape');
+    await expect(reader(page)).toHaveCount(0);
+    await expect(sheets(page).last()).toHaveAccessibleName(/Piece 6/);
+    await expect(sheets(page).last()).toBeInViewport({ ratio: 0.95 });
   });
 
   test('the page scrolls away under the bar, which stays in reach', async ({

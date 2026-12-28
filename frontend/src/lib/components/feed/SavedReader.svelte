@@ -802,7 +802,8 @@
   /** Leave the page without it going on the Desk, and take it off if it's there. */
   function closeForGood() {
     if (leaving) leaving.held = true;
-    deskStore.remove(itemKey);
+    // It may be there as its save, under another key.
+    for (const e of deskStore.entries) if (samePiece(e, deskCurrent)) deskStore.remove(e.key);
     onClose();
   }
   // Once the close is done, though not yet painted: the Desk's own list can't take a

@@ -89,7 +89,9 @@
   // The Desk lies in the same order, so opening the reader again finds it as it was.
   $effect(() => {
     void row;
-    deskStore.setRow(newDesign.active ? kept : []);
+    const forget = deskStore.setRow(newDesign.active ? kept : []);
+    // Once the pages closing with the reader are on the Desk (`SavedReader`'s `putDown`).
+    return () => void setTimeout(forget);
   });
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);

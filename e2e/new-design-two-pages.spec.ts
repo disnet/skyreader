@@ -471,6 +471,16 @@ test.describe('On a wide window', () => {
     await expect.poll(row).toBe('First [Second] [Third] Fourth');
     await spine(page, 'First Piece').click();
     await expect.poll(row).toBe('[First] Second [Third] Fourth');
+
+    // Closed for good, one at a time: neither is kept, and the rest stay in order.
+    await fromMore(reader(page, 'Third Piece'), /^Close/);
+    await expect.poll(row).toBe('[First] Second Fourth');
+    await fromMore(reader(page, 'First Piece'), /^Close/);
+    await expect(titles(page)).toHaveCount(0);
+
+    // Opened again, it's a new one: not back where it stood.
+    await page.locator('.bookmark-title', { hasText: 'Third Piece' }).click();
+    await expect.poll(row).toBe('[Third] Second Fourth');
   });
 
   test('a Desk piece that is gone leaves the open page open', async ({

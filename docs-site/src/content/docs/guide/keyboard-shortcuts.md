@@ -49,7 +49,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 
 | Key       | Does                                                             |
 | --------- | ---------------------------------------------------------------- |
-| `f`       | full screen, or back (on a computer)                             |
+| `f`       | full screen, or back (on a computer, not in page view)           |
 | `c`       | fold the article down to its **Contents**, or back               |
 | `Shift H` | fold the article down to its **Highlights**, or back             |
 | `` ` ``   | flip to the piece you had open before this one (see **Desk**)    |
