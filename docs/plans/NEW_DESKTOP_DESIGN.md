@@ -10,9 +10,12 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 2. **Home as the Desk.** The open pieces lie at the top as real pages, at the place they were left.
    A piece whose text can't be had shows its picture. Drawn after the rest of Home. With nothing
    on the Desk, what's half read lies there. _Built._
-3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left.
-4. **Queue, Shelf, Highlights, Search** as cards on the ground. The Shelf has to take over
-   reordering collections, which only the old sidebar can do.
+3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left,
+   and Unread or All in its bar. _Built._
+4. **Queue, Shelf, Highlights** on the ground: the Queue as cards with a picture or the first
+   words, each day named over its first; the Shelf's collections as piles of their covers;
+   highlights gathered by piece, in columns. Collections are reordered in the Shelf's "All" list,
+   by dragging or Alt+arrows. Search is a panel over any place, so it stays as it is. _Built._
 5. **Reading on the ground.** A page grows from where it lies, the other Desk pieces are spines
    beside it, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
    empty place to pick something for. Still one live reader (`SavedReader`), no longer covering
@@ -21,7 +24,7 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 7. **Two pages side by side.** A link opens beside its source; a wide screen keeps the last two.
    `SavedReader` assumes it's the only reader (it locks the page, captures every key and owns
    `?read=`), so this is where it has to share.
-8. **The default.** Docs updated, then the old sidebar removed.
+8. **The default.** New readers start on Sites. Docs updated, then the old sidebar removed.
 
 ## Decisions
 

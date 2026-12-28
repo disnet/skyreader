@@ -396,9 +396,6 @@
   // editor) that open from any page, and it keeps its scroll position.
   let noRail = $derived(newDesign.active && placeFor($page.url) !== 'feeds');
 
-  // Home lies on the ground itself, without the card.
-  let onGround = $derived(newDesign.active && placeFor($page.url) === 'home');
-
   // Before the theme-color effect below, which reads the ground this sets.
   $effect(() => {
     document.documentElement.classList.toggle('new-design', newDesign.active);
@@ -619,12 +616,7 @@
 
   <SyncLimitBanner />
 
-  <div
-    class="shell-frame"
-    class:places={newDesign.active}
-    class:no-rail={noRail}
-    class:on-ground={onGround}
-  >
+  <div class="shell-frame" class:places={newDesign.active} class:no-rail={noRail}>
     {#if newDesign.active}
       <div class="shell-places"><PlacesBar /></div>
     {/if}
@@ -919,11 +911,13 @@
       grid-area: 3 / 1;
     }
 
-    .on-ground .shell-toolbar {
+    /* Home's bar is only the switcher, which takes no room. */
+    .places .shell-toolbar:has(:global(.switcher-only)) {
       min-height: 0;
     }
 
-    .on-ground .shell-card {
+    /* A page that lies on the ground itself, without the card. */
+    .places .shell-card:has(:global(.lies-on-ground)) {
       border-color: transparent;
       background: none;
     }
