@@ -84,7 +84,8 @@ test.describe('Two pages side by side', () => {
     // The one just opened has the keys.
     await expect(reader(page, 'Linked Piece')).toBeFocused();
     const scrolled = (name: string) => reader(page, name).evaluate((el) => el.scrollTop);
-    await page.keyboard.press('End');
+    // Not to its end, which would finish it and keep it off the Desk.
+    await page.keyboard.press('PageDown');
     await expect.poll(() => scrolled('Linked Piece')).toBeGreaterThan(300);
     expect(await scrolled('Source Piece')).toBe(0);
 
