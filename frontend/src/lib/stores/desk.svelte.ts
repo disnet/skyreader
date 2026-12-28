@@ -100,6 +100,7 @@ function createDeskStore() {
   // persisted: after a reload such a row says it's unavailable.
   const items = new Map<string, FeedDisplayItem>();
   let desk = $state<DeskState>(EMPTY_DESK);
+  let open = $state.raw<readonly DeskEntry[]>([]);
 
   $effect.root(() => {
     $effect(() => {
@@ -123,14 +124,18 @@ function createDeskStore() {
     },
     /** How many more pieces it can take. */
     get room(): number {
-      return deskRoom(desk);
+      return deskRoom(desk, open);
     },
     has(key: string): boolean {
       return desk.entries.some((e) => e.key === key);
     },
     /** Put a piece on the Desk. False (with a toast) when it's full. */
     add(entry: DeskEntry): boolean {
-      const next = addToDesk(desk, isFinishedOrArchived(entry) ? { ...entry, stays: true } : entry);
+      const next = addToDesk(
+        desk,
+        isFinishedOrArchived(entry) ? { ...entry, stays: true } : entry,
+        open
+      );
       if (!next) {
         toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
         return false;
@@ -141,7 +146,7 @@ function createDeskStore() {
     /** Put a piece at a given place, or move it there. False when it's full. */
     place(entry: DeskEntry, at: number): boolean {
       const done = isFinishedOrArchived(entry);
-      const next = placeOnDesk(desk, done ? { ...entry, stays: true } : entry, at);
+      const next = placeOnDesk(desk, done ? { ...entry, stays: true } : entry, at, open);
       if (next) commit(next);
       return next !== null;
     },
@@ -163,10 +168,14 @@ function createDeskStore() {
     holds(entry: DeskEntry): boolean {
       return desk.entries.some((e) => samePiece(e, entry));
     },
+    /** The pages open side by side: they don't make room for others. */
+    setOpen(entries: readonly DeskEntry[]) {
+      open = entries;
+    },
     /** The reader left a page (the new desktop design): it lies here until it's finished. */
     leave(entry: DeskEntry) {
       if (isFinishedOrArchived(entry)) return;
-      const next = leaveOnDesk(desk, entry);
+      const next = leaveOnDesk(desk, entry, open);
       if (next) commit(next);
     },
     /** The reader opened `entry`: remember it for the toggle. */

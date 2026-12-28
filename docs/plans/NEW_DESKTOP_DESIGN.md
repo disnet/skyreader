@@ -24,8 +24,9 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    opened from the bar; what's chosen there takes the page's place. A page opened from Feeds' List
    brings that list along; otherwise Feeds is by site. _Built._
 7. **Two pages side by side.** A link opens beside its source; a wide screen keeps the last two.
-   `SavedReader` assumes it's the only reader (it locks the page, captures every key and owns
-   `?read=`), so this is where it has to share.
+   Both are whole readers. `ReaderPages` holds them and what there's one of: the ground, the list,
+   the spines, the lock on the page behind, and which page the keys act on. They're the top two
+   levels of the reader's history, so Back closes the last opened, and `?read=` names it. _Built._
 8. **The default.** New readers start on Sites. Docs updated, then the old sidebar removed.
 
 ## Decisions
