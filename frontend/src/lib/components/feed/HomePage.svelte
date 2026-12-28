@@ -1079,7 +1079,6 @@
   });
   let halfRead = $derived.by((): SnapshotCard[] => {
     if (!newDesign.active || deskEntries.length > 0) return [];
-    if (!isSectionVisible(preferences.homeLayout, HOME_SECTION.continue)) return [];
     const items = showSnapshot
       ? (snapshot?.sections.find((s) => s.id === HOME_SECTION.continue)?.lane?.items ?? [])
       : continueItems;
@@ -1181,10 +1180,12 @@
   // happens. Only while the app is still hydrating: a later visit's stores are
   // already warm, and the live lanes are there on the first frame.
   const SNAPSHOT_HOLD_MS = 4000;
+  const ofThisDesign = (kept: HomeSnapshot | null) =>
+    kept && !!kept.newDesign === newDesign.active ? kept : null;
   const snapshotOwner = auth.user?.did ?? null;
   const snapshot: HomeSnapshot | null =
     browser && snapshotOwner && (appManager.phase === 'idle' || appManager.phase === 'hydrating')
-      ? readHomeSnapshot(snapshotOwner)
+      ? ofThisDesign(readHomeSnapshot(snapshotOwner))
       : null;
   // Random picks open on the tiles the snapshot painted.
   if (snapshot && sessionSample === null) sessionSample = snapshot.sample;
@@ -1416,6 +1417,7 @@
     void [
       visibleSectionIds,
       enriched,
+      halfRead,
       passage,
       continueItems,
       recentItems,
@@ -1434,10 +1436,13 @@
         : {
             v: 1,
             savedAt: Date.now(),
+            ...(newDesign.active ? { newDesign: true } : {}),
             sections: [
               ...(halfRead.length > 0 ? [HOME_SECTION.continue] : []),
               ...visibleSectionIds,
             ]
+              // One with nothing to show would stand between two that pair up.
+              .filter((id) => !newDesign.active || laneHasItems(id))
               .map(snapshotSectionFor)
               .filter((section): section is SnapshotSection => section !== null),
             sample: nextSample ?? [],
@@ -1488,7 +1493,7 @@
     />
   {:else if newDesign.active && LOOK_BACK.some((section) => section.id === id)}
     {@const together = lookBackTogether && !hiddenSections.has(id)}
-    {#if !together || id === lookBackFirst}
+    {#if together ? id === lookBackFirst : laneHasItems(id)}
       <HomeLookBack
         passage={together || id === HOME_SECTION.highlights ? passage : undefined}
         due={together || id === HOME_SECTION.backAgain ? backAgainItems : []}
@@ -1751,9 +1756,9 @@
       {#if !hiddenSections.has(HOME_SECTION.welcome)}
         {@render homeSection(HOME_SECTION.welcome)}
       {/if}
-      {#if newDesign.active}
+      {#if newDesign.active && !hiddenSections.has(HOME_SECTION.recent)}
         <HomeLane title="Recently saved" icon="bookmark" items={[]} loading onOpen={() => {}} />
-      {:else if !hiddenSections.has(HOME_SECTION.continue)}
+      {:else if !newDesign.active && !hiddenSections.has(HOME_SECTION.continue)}
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}
       {#if !hiddenSections.has(HOME_SECTION.random)}

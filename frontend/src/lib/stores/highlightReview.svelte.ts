@@ -98,13 +98,22 @@ function createHighlightReviewStore() {
     revisitable.find((entry) => entry.highlight.id === chosenId) ?? firstOf(revisitable)
   );
 
+  // Shown since the app opened, so Another goes through them all before any
+  // comes round again, whatever pace each is set to.
+  const shown = new Set<string>();
+
   /** Seen this one: show the next. */
   function another() {
     const seen = passage;
     if (!seen) return;
     const id = seen.highlight.id;
+    shown.add(id);
+    if (revisitable.every((entry) => shown.has(entry.highlight.id))) {
+      shown.clear();
+      shown.add(id);
+    }
     chosenId =
-      firstOf(revisitable.filter((entry) => entry.highlight.id !== id))?.highlight.id ?? id;
+      firstOf(revisitable.filter((entry) => !shown.has(entry.highlight.id)))?.highlight.id ?? id;
     void itemLabelsStore.markHighlightReviewed(seen.itemKey, id);
   }
 

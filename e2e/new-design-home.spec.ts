@@ -177,8 +177,9 @@ test.describe('Home as the Desk', () => {
     await seedPiece(testUser, 'Marked Up');
     await seedPiece(testUser, 'Wanted Back');
     const day = 24 * 60 * 60 * 1000;
-    const highlight = (id: string, exact: string, ago: number) => ({
+    const highlight = (id: string, exact: string, ago: number, reviewIntent?: string) => ({
       id,
+      reviewIntent,
       createdAt: Date.now() - ago * day,
       selector: { type: 'TextQuoteSelector', exact },
       // One seen before the other, so which comes first is known.
@@ -189,7 +190,11 @@ test.describe('Home as the Desk', () => {
       itemType: 'saved',
       label: 'highlights',
       props: JSON.stringify({
-        highlights: [highlight('one', 'The older passage', 40), highlight('two', 'The newer', 20)],
+        highlights: [
+          highlight('one', 'The older passage', 40),
+          highlight('two', 'The newer', 20, 'soon'),
+          highlight('three', 'The last', 5),
+        ],
       }),
     });
     await seedItemLabel(testUser, {
@@ -201,7 +206,7 @@ test.describe('Home as the Desk', () => {
     await page.goto('/home');
     const from = page.getByRole('region', { name: 'From your highlights' });
     const back = page.getByRole('region', { name: 'Back again' });
-    await expect(from.getByText('The older passage')).toBeVisible({ timeout: 15_000 });
+    await expect(from.getByText('The newer')).toBeVisible({ timeout: 15_000 });
     expect((await back.boundingBox())!.y).toBe((await from.boundingBox())!.y);
 
     await from.getByRole('button', { name: 'Write a note' }).click();
@@ -209,6 +214,11 @@ test.describe('Home as the Desk', () => {
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(from.getByText('Still true.')).toBeVisible();
 
+    await from.getByRole('button', { name: 'Another' }).click();
+    await expect(from.getByText('The older passage')).toBeVisible();
+    // All of them, though the first is set to come back soon.
+    await from.getByRole('button', { name: 'Another' }).click();
+    await expect(from.getByText('The last')).toBeVisible();
     await from.getByRole('button', { name: 'Another' }).click();
     await expect(from.getByText('The newer')).toBeVisible();
     await from.getByRole('button', { name: 'Another' }).click();
@@ -221,6 +231,56 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page).locator('.reader-title')).toHaveText('Wanted Back');
     await page.keyboard.press('Escape');
     await expect(back).toHaveCount(0);
+  });
+
+  test('the switcher opens where the reader is, down the page', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (let n = 1; n <= 12; n++) await seedPiece(testUser, `Piece ${n}`);
+    await page.setViewportSize({ width: 1440, height: 500 });
+    await page.goto('/saved');
+    await expect(page.getByText('Piece 12').first()).toBeVisible();
+    const pane = page.locator('#app-scroll');
+    await pane.evaluate((el) => (el.scrollTop = 300));
+    await page.keyboard.press('g');
+    const search = page.getByPlaceholder('Quick switch...');
+    await expect(search).toBeFocused();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    expect(await pane.evaluate((el) => el.scrollTop)).toBe(300);
+  });
+
+  test('the page behind doesn’t show beside the bar while reading', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (let n = 1; n <= 12; n++) await seedPiece(testUser, `Piece ${n}`);
+    await page.setViewportSize({ width: 1440, height: 500 });
+    await page.goto('/saved');
+    await expect(page.getByText('Piece 12').first()).toBeVisible();
+    await page.locator('#app-scroll').evaluate((el) => (el.scrollTop = 200));
+    await page.locator('.bookmark-card', { hasText: 'Piece 5' }).first().click();
+    await expect(reader(page)).toBeVisible();
+    expect(
+      await page.evaluate(() => !!document.elementFromPoint(300, 30)?.closest('.bookmark-card'))
+    ).toBe(false);
+  });
+
+  test('a first paint is only by the design that shows it', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedPiece(testUser, 'Half Read One', 12);
+    await page.goto('/home');
+    const kept = () =>
+      page.evaluate(() =>
+        Object.entries(localStorage)
+          .find(([k]) => k.startsWith('skyreader-home-snapshot:'))
+          ?.at(1)
+      );
+    await expect.poll(kept).toContain('"newDesign":true');
+    await page.setViewportSize({ width: 420, height: 900 });
+    await expect.poll(kept).not.toContain('"newDesign":true');
   });
 
   test.describe('in the old design', () => {

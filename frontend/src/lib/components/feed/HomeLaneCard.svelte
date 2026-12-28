@@ -4,10 +4,9 @@
   // thin, fast render reused across every lane. Restrained on purpose — a small
   // thumbnail and text, not a magazine cover — per the Reading Room design system.
   import Icon from '$lib/components/Icon.svelte';
-  import { laneOpening } from '$lib/components/feed/homeLane';
+  import { useOwnWords } from '$lib/hooks/useOwnWords.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
-  import { savesStore } from '$lib/stores/saves.svelte';
 
   interface Props {
     /** The reader item it opens, for the page to grow from it (utils/pageGrow.ts). */
@@ -57,20 +56,10 @@
   let showFavicon = $derived(Boolean(faviconUrl) && !faviconFailed);
 
   // The Queue's tiles do the same (SavedCard).
-  let ownWords = $state<string | undefined>();
-  let wantsWords = $derived(newDesign.active && !showCover && !opening);
-  $effect(() => {
-    if (!wantsWords || !rkey) return;
-    let left = false;
-    void savesStore
-      .getContent(rkey, { fromList: true })
-      .then((body) => {
-        if (!left) ownWords = laneOpening(body, title);
-      })
-      .catch(() => {});
-    return () => (left = true);
-  });
-  let words = $derived(opening ?? ownWords);
+  const own = useOwnWords(() =>
+    newDesign.active && !showCover && !opening && rkey ? { rkey, title } : null
+  );
+  let words = $derived(opening ?? own.words);
 
   let progressPct = $derived(
     progress == null ? null : Math.max(2, Math.min(100, Math.round(progress * 100)))

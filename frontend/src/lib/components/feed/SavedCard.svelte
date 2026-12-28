@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { htmlToText } from '$lib/utils/htmlToText';
   import { formatReadTime, formatTimeLeft } from '$lib/utils/readTime';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { formatRelativeDate } from '$lib/utils/date';
@@ -232,28 +233,6 @@
     if (wordCount == null) return null;
     return Math.max(1, Math.round(wordCount / 200));
   });
-
-  // Strip tags and decode entities to plain text. DOMParser handles numeric
-  // entities (e.g. `&#8220;`) that a naive tag-strip would leave visible.
-  function htmlToText(html: string): string {
-    if (!html) return '';
-    // Keep block boundaries from gluing words together (textContent has no
-    // separators), then let DOMParser decode entities (incl. numeric like
-    // `&#8220;`) that a bare tag-strip would leave visible.
-    const spaced = html.replace(
-      /<\/?(p|div|h[1-6]|li|ul|ol|blockquote|section|article|header|footer|tr|br)\b[^>]*>/gi,
-      '$& '
-    );
-    try {
-      const doc = new DOMParser().parseFromString(spaced, 'text/html');
-      return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
-    } catch {
-      return spaced
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-  }
 
   // The preview from the item's own metadata (RSS description / summary).
   let metaSummary = $derived.by(() => {

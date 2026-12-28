@@ -19,6 +19,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
+  import { useOwnWords } from '$lib/hooks/useOwnWords.svelte';
   import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
 
   interface Props {
@@ -45,6 +46,12 @@
   let turn = $state(0);
   let back = $derived(due.length > 0 ? due[turn % due.length] : null);
   let brokenPicture = $state<string | null>(null);
+  let picture = $derived(back?.image && back.image !== brokenPicture ? back.image : null);
+  const own = useOwnWords(() =>
+    back && !picture && !back.opening && back.displayItem?.type === 'saved'
+      ? { rkey: back.displayItem.item.rkey, title: back.title }
+      : null
+  );
 </script>
 
 <div class="look-back" class:pair={passage && back}>
@@ -65,17 +72,20 @@
       </header>
       <div class="paper">
         <div class="words">
-          <button
+          <!-- One from a page that's gone from here, with no address, opens nothing. -->
+          <svelte:element
+            this={live && !live.source.displayItem && !live.source.url ? 'div' : 'button'}
             class="passage"
-            title="Open the piece"
+            role={null}
             onclick={() => live && onOpenSource?.(live.source)}
           >
             <span class="quote" class:long={quote.length > 240}><mark>{quote}</mark></span>
             <span class="source">{from}</span>
-          </button>
+          </svelte:element>
           {#if note}<p class="note">{note}</p>{/if}
         </div>
-        <footer>
+        <!-- On a cold start's first paint there's nothing to act on yet. -->
+        <footer inert={!live}>
           <button
             onclick={(e) =>
               live && (writing = { on: live, anchor: e.currentTarget.getBoundingClientRect() })}
@@ -101,17 +111,14 @@
         onfocusin={() => onHover?.(back)}
       >
         <button class="piece" data-lies={back.key} onclick={() => onOpen(back)}>
-          {#if back.image && back.image !== brokenPicture}
+          {#if picture}
             <span class="top">
-              <img
-                src={back.image}
-                alt=""
-                loading="lazy"
-                onerror={() => (brokenPicture = back.image)}
-              />
+              <img src={picture} alt="" loading="lazy" onerror={() => (brokenPicture = picture)} />
             </span>
-          {:else if back.opening}
-            <span class="top" aria-hidden="true"><span class="opening">{back.opening}</span></span>
+          {:else if back.opening ?? own.words}
+            <span class="top" aria-hidden="true"
+              ><span class="opening">{back.opening ?? own.words}</span></span
+            >
           {/if}
           <span class="title">{back.title}</span>
           <span class="source">{[back.domain, back.metaLabel].filter(Boolean).join(' · ')}</span>
@@ -120,7 +127,7 @@
             You asked to come back to this{asked ? ` in ${asked}` : ''}.
           </span>
         </button>
-        <footer>
+        <footer inert={!onNotYet}>
           <button onclick={() => onNotYet?.(back)}>Not yet</button>
           {#if due.length > 1}
             <button onclick={() => (turn = (turn % due.length) + 1)}>Another</button>
