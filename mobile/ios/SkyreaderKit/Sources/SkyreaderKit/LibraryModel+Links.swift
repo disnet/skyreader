@@ -20,6 +20,9 @@ extension LibraryModel {
     save(address, called: text, from: (post.url ?? "", post.title))
   }
 
+  /// One the reader typed or pasted.
+  public func save(_ address: String) -> Bool { save(address, called: "", from: ("", "")) }
+
   private func save(
     _ address: String, called text: String, from source: (url: String, title: String)
   ) -> Bool {
@@ -31,6 +34,7 @@ extension LibraryModel {
       }
       if !source.url.isEmpty { page.from = .init(url: source.url, title: source.title) }
       do { try shared.outbox.add(page) } catch { return false }
+      notePostsComing()
     }
     Task { await sync() }
     return true

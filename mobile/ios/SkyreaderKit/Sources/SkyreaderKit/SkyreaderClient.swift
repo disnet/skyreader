@@ -22,6 +22,8 @@ public enum SkyreaderError: Error, Equatable, Sendable {
   case signedOut
   /// `message` is the server's own.
   case http(status: Int, message: String?)
+  /// It won't have a file, and says why to the reader.
+  case fileRefused(String)
   /// The page was, as this save.
   case alreadySaved(rkey: String)
   /// An answer the app can't read.
@@ -84,6 +86,13 @@ public struct SkyreaderClient: Sendable {
     try await answer(method, path, query, body: body, type: type, isOnce: isOnce).0
   }
 
+  /// `type` is what the file is. It's too much to send in vain, so it's sent once.
+  func post(
+    file: Data, type: String, to path: String, _ query: [String: String]
+  ) async throws {
+    _ = try await answer("POST", path, query, body: file, type: type, isOnce: true, isFile: true)
+  }
+
   /// `isAhead` of being read: then not over a connection the reader pays for.
   func picture(_ path: String, _ query: [String: String], isAhead: Bool) async throws -> Picture? {
     let (data, response) = try await answer("GET", path, query, body: nil, isAhead: isAhead)
@@ -92,7 +101,8 @@ public struct SkyreaderClient: Sendable {
 
   private func answer(
     _ method: String, _ path: String, _ query: [String: String], body: Data?,
-    type: String = "application/json", isAhead: Bool = false, isOnce: Bool = false
+    type: String = "application/json", isAhead: Bool = false, isOnce: Bool = false,
+    isFile: Bool = false
   ) async throws -> (Data, HTTPURLResponse) {
     var components = URLComponents(
       url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
@@ -114,6 +124,8 @@ public struct SkyreaderClient: Sendable {
     if let body {
       request.setValue(type, forHTTPHeaderField: "Content-Type")
       request.httpBody = body
+      // It's read before there's an answer, and a long one takes a while.
+      if isFile { request.timeoutInterval = 300 }
     }
 
     var delay = Duration.milliseconds(400)
@@ -127,6 +139,7 @@ public struct SkyreaderClient: Sendable {
         signIn()
       case 401: throw SkyreaderError.signedOut
       // The server is refreshing the reader's tokens. They're still signed in.
+      // `isOnce` waits for this alone, which comes before the request is read.
       case 503
       where attempt < 4
         && (isOnce
@@ -137,6 +150,12 @@ public struct SkyreaderClient: Sendable {
       case let status:
         let body = errorBody(data)
         if status == 409, let rkey = body?.rkey { throw SkyreaderError.alreadySaved(rkey: rkey) }
+        if isFile, (400..<500).contains(status), status != 429,
+          body?.error != "scope_upgrade_required",
+          let reason = body?.message
+        {
+          throw SkyreaderError.fileRefused(reason)
+        }
         let message = body?.error
         throw SkyreaderError.http(status: status, message: message)
       }
@@ -162,7 +181,7 @@ private final class SessionID: @unchecked Sendable {
 }
 
 private struct ErrorBody: Decodable {
-  var error, rkey: String?
+  var error, rkey, message: String?
   /// Worth asking again at once. Not when it's something else that's down.
   var retryable: Bool?
 }

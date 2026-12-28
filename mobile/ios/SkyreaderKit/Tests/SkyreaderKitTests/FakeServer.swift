@@ -26,6 +26,9 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
   /// What the server reads at an address; one without an entry it can't.
   var articles: [String: String] = [:]
   private(set) var posted: [[String: JSONValue]] = []
+  /// What a file is answered, in place of being saved.
+  var uploadAnswer: (Int, String)?
+  private(set) var uploads: [(name: String, bytes: Data)] = []
   /// Pictures Skyreader has, by the query that asks for them.
   var pictures: [String: String] = [:]
   /// Each save's text; one without an entry has none.
@@ -85,6 +88,11 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
           request.url!.query!.replacing("+", with: " ").removingPercentEncoding!]
         return (picture == nil ? 404 : 200, Data((picture ?? "").utf8))
       }
+      if let (status, body) = uploadAnswer,
+        ["/api/saved/pdf", "/api/saved/epub"].contains(request.url!.path)
+      {
+        return (status, Data(body.utf8))
+      }
       if request.url!.path == "/api/extract" {
         let url = try JSONDecoder().decode([String: String].self, from: request.httpBody!)["url"]!
         return articles[url].map { (200, Data($0.utf8)) } ?? (502, Data("{}".utf8))
@@ -140,6 +148,13 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
       if !badTexts.isDisjoint(with: rkeys) { return Data("{".utf8) }
       let bodies = rkeys.filter { library.saves[$0] != nil }.map { ($0, texts[$0]) }
       return try JSONEncoder().encode(["bodies": Dictionary(uniqueKeysWithValues: bodies)])
+    case "/api/saved/pdf", "/api/saved/epub":
+      let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
+      let rkey = items.first { $0.name == "rkey" }!.value!
+      uploads.append((items.first { $0.name == "name" }!.value!, request.httpBody!))
+      library.saves[rkey] = .sample(rkey, title: "From the file")
+      log.append(rkey)
+      return Data(#"{"rkey":"\#(rkey)"}"#.utf8)
     case "/api/saved":
       let body = try JSONDecoder().decode([String: JSONValue].self, from: request.httpBody!)
       posted.append(body)

@@ -61,9 +61,13 @@ extension LibraryModel {
     for action in page.then ?? [] { perform(action.change.moved(to: save.rkey)) }
   }
 
-  /// Which posts are on their way to the library, and what's to be done to them there.
+  /// Which posts are on their way to the library, and what's to be done to them there. And what
+  /// else is.
   func notePostsComing() {
-    let pages = sharedPages.filter { $0.post != nil }
+    let all = sharedPages
+    let names = all.filter { $0.post == nil }.map(\.name)
+    if coming != names { coming = names }
+    let pages = all.filter { $0.post != nil }
     let coming = Set(pages.map { $0.post!.id })
     if postsBeingSaved != coming { postsBeingSaved = coming }
     let done = pages.reduce(into: [String: [Action]]()) { $0[$1.post!.id] = $1.then }
@@ -72,9 +76,12 @@ extension LibraryModel {
 }
 
 extension Change {
-  /// The same to another save. Only what can be done to a post is any different.
-  fileprivate func moved(to save: String) -> Change {
+  /// The same to another save. Only what can be done to a post, or to several saves at once, is
+  /// any different.
+  func moved(to save: String) -> Change {
     switch self {
+    case .archive(_, let archived): .archive(save: save, archived)
+    case .delete: .delete(save: save)
     case .shelve(_, let shelved): .shelve(save: save, shelved)
     case .tag(_, let tag, let on): .tag(save: save, tag, on: on)
     case .resurface(_, let at): .resurface(save: save, at: at)
