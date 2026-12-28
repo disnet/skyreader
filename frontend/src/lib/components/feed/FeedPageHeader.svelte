@@ -77,13 +77,13 @@
     intervalId = setInterval(() => {
       tick++;
     }, 60000);
-    document.addEventListener('click', handleClickOutside);
+    document.addEventListener('click', handleClickOutside, true);
     document.addEventListener('keydown', handleKeydown);
   });
 
   onDestroy(() => {
     if (intervalId) clearInterval(intervalId);
-    document.removeEventListener('click', handleClickOutside);
+    document.removeEventListener('click', handleClickOutside, true);
     document.removeEventListener('keydown', handleKeydown);
     // Its menus go with it, or they'd be open on the next page that has them.
     feedViewStore.setFilterToolbarOpen(false);
@@ -139,10 +139,13 @@
   }
 
   function handleClickOutside(e: MouseEvent) {
+    const target = e.target as Element;
+    // The tabs beside them open menus of their own.
+    const isInside = showTabs ? target.closest('.menu-anchor') : headerRef?.contains(target);
     if (
       (styleToolbarOpen || feedViewStore.filterToolbarOpen) &&
       headerRef &&
-      !headerRef.contains(e.target as Node) &&
+      !isInside &&
       document.contains(e.target as Node)
     ) {
       styleToolbarOpen = false;

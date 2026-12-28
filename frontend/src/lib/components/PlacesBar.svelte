@@ -1,7 +1,7 @@
 <script lang="ts">
   // The new desktop design's top bar: the reader's places in a pill, and what
   // else the sidebar held at the right (add, notifications, and the account
-  // menu). Channels and sources stay down the left of Feeds (Sidebar.svelte).
+  // menu). Channels and sources are across the top of Feeds (feed/FeedTabs).
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon, { type IconName } from './Icon.svelte';

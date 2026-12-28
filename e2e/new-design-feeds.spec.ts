@@ -172,6 +172,32 @@ test('a source is edited or left from the list of them', async ({ authedPage: pa
   await expect(page.locator('[data-site]')).toHaveCount(3);
 });
 
+test('leaving a source keeps the channel being read', async ({ authedPage: page, testUser }) => {
+  const config = { mode: 'feed', sourceMode: 'all', sourceKeys: [], readFilter: 'all' };
+  await seedChannel(testUser, { uuid: `keep-${testUser.did}`, name: 'Kept', config });
+  await openFeeds(page, false);
+  await page.getByRole('link', { name: 'Kept' }).click();
+  await expect(page).toHaveURL(/view=/);
+
+  // One menu at a time.
+  await page.getByRole('button', { name: /^Showing / }).click();
+  await expect(page.getByRole('dialog', { name: 'Filter' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose a source' }).click();
+  await expect(page.getByRole('dialog', { name: 'Filter' })).toHaveCount(0);
+
+  const rows = page.locator('.panel .feed-item');
+  await rows.filter({ hasText: 'Small rivers' }).click({ button: 'right' });
+  // Escape closes the menu alone.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(rows).toHaveCount(4);
+  await rows.filter({ hasText: 'Small rivers' }).click({ button: 'right' });
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('menuitem', { name: 'Unsubscribe' }).click();
+  await expect(page.getByText('Small rivers, part 1', { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/view=/);
+});
+
 test('channels that do not fit go under More, but never the open one', async ({
   authedPage: page,
   testUser,
@@ -201,8 +227,18 @@ test('channels that do not fit go under More, but never the open one', async ({
   await expect(page.locator('.feed-tabs [aria-current]')).toContainText(names[8]);
   await expect(page.getByRole('link', { name: names[8] })).toBeVisible();
 
-  // Nothing in the row runs into what's across from it, at any width.
-  for (const width of [900, 1150, 1440]) {
+  // Moving it goes past the ones under More, so the move shows.
+  const order = page.locator('.feed-tabs [data-channel-uuid]:not(.under)');
+  const last = await order.count();
+  await page.getByRole('button', { name: `Change ${names[8]}` }).click();
+  await page.getByRole('menuitem', { name: 'Move left' }).click();
+  await expect(order.nth(last - 2)).toContainText(names[8]);
+  await page.keyboard.press('Escape');
+
+  // Nothing in the row runs into what's across from it, at any width, and offline too.
+  await page.context().setOffline(true);
+  await expect(page.locator('.feed-tabs')).toContainText('Offline');
+  for (const width of [860, 900, 1150, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect
       .poll(async () => {

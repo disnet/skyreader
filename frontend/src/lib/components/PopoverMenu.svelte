@@ -7,6 +7,8 @@
     icon?: string;
     variant?: 'default' | 'danger';
     active?: boolean;
+    /** Listed, so the others keep their places, but does nothing now. */
+    disabled?: boolean;
     keepOpen?: boolean;
     /** Groups consecutive items under a quiet heading (e.g. "Queue", "Shelf"); a
      *  rule separates the group from the ungrouped items after it. */
@@ -90,6 +92,7 @@
 
   function handleItemClick(item: MenuItem, e: MouseEvent) {
     e.stopPropagation();
+    if (item.disabled) return;
     if (!item.keepOpen) {
       open = false;
     }
@@ -118,12 +121,13 @@
   }
 
   onMount(() => {
-    document.addEventListener('click', handleClickOutside);
+    // Before the click is handled: another menu's button keeps its click to itself.
+    document.addEventListener('click', handleClickOutside, true);
     document.addEventListener('keydown', handleKeydown);
   });
 
   onDestroy(() => {
-    document.removeEventListener('click', handleClickOutside);
+    document.removeEventListener('click', handleClickOutside, true);
     document.removeEventListener('keydown', handleKeydown);
   });
 </script>
@@ -165,6 +169,7 @@
           class="menu-item"
           class:danger={item.variant === 'danger'}
           class:active={item.active}
+          aria-disabled={item.disabled}
           onclick={(e) => handleItemClick(item, e)}
           role="menuitem"
         >
@@ -243,6 +248,11 @@
 
   .menu-item:hover {
     background: var(--color-bg-secondary);
+  }
+
+  .menu-item[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .menu-item.active {

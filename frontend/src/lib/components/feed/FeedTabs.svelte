@@ -14,8 +14,8 @@
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { unreadCounts } from '$lib/stores/unreadCounts.svelte';
   import type { FilteredView } from '$lib/types';
-  import { moveChannel } from '$lib/utils/channelSync';
   import { getFaviconUrl } from '$lib/utils/favicon';
+  import { useNewInFeeds } from '$lib/hooks/useNewInFeeds.svelte';
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { isFeedsHome } from '$lib/utils/lastVisit';
   import { channelPath, FEEDS_PATH } from '$lib/utils/viewNav';
@@ -46,6 +46,12 @@
   let showCounts = $derived(preferences.showUnreadCounts);
   let total = $derived(showCounts ? unreadCounts.totalArticles + unreadCounts.totalSocial : 0);
 
+  // With counts off, a dot while something else in Feeds is open (hooks/useNewInFeeds).
+  const feeds = useNewInFeeds(
+    () => $page.url,
+    () => !showCounts
+  );
+
   function countOf(view: FilteredView): number {
     if (view.id == null || !(showCounts || isSavesChannel(view))) return 0;
     return unreadCounts.channelCounts.get(view.id) ?? 0;
@@ -60,6 +66,8 @@
 
   function fit() {
     if (!row) return;
+    // The open tab at its full width, before any giving way.
+    row.classList.add('measuring');
     const width = (el: Element | null) => (el ? (el as HTMLElement).offsetWidth + GAP : 0);
     const tabs = [...row.querySelectorAll<HTMLElement>('[data-channel-uuid]')];
     const more = width(row.querySelector('.more'));
@@ -85,6 +93,7 @@
         if (isFull) hidden.add(tab.dataset.channelUuid!);
       }
     }
+    row.classList.remove('measuring');
     tight = isTight;
     if (hidden.size !== under.size || [...hidden].some((uuid) => !under.has(uuid))) under = hidden;
   }
@@ -103,9 +112,14 @@
   });
 
   async function move(view: FilteredView, by: -1 | 1) {
-    const order = channels.map((v) => v.uuid);
-    const next = moveChannel(order, view.uuid, by);
-    if (next === order) return;
+    const next = channels.map((v) => v.uuid);
+    const at = next.indexOf(view.uuid);
+    // Past the ones under More too: moving among those would show nothing.
+    let to = at + by;
+    while (under.has(next[to])) to += by;
+    to = Math.max(0, Math.min(next.length - 1, to));
+    if (at === -1 || to === at) return;
+    next.splice(to, 0, ...next.splice(at, 1));
     // Moving the tab in the page takes the focus from its menu.
     const from = document.activeElement as HTMLElement | null;
     void filteredViewsStore.reorder(next);
@@ -122,14 +136,15 @@
   function menuFor(view: FilteredView, index: number) {
     const id = view.id;
     if (id == null) return [];
+    // Both always there, so no other takes the place of one that's pressed again.
     const step = (label: string, icon: string, by: -1 | 1) => ({
-      ...{ label, icon, keepOpen: true },
+      ...{ label, icon, keepOpen: true, disabled: !channels[index + by] },
       onclick: () => void move(view, by),
     });
     return [
       { label: 'Edit channel', icon: 'edit', onclick: () => sidebarStore.openChannelModal(id) },
-      ...(index > 0 ? [step('Move left', 'arrow-left', -1)] : []),
-      ...(index < channels.length - 1 ? [step('Move right', 'arrow-right', 1)] : []),
+      step('Move left', 'arrow-left', -1),
+      step('Move right', 'arrow-right', 1),
       {
         label: 'Delete channel',
         icon: 'trash',
@@ -162,7 +177,7 @@
   }
 </script>
 
-<svelte:document onclick={handleClick} onkeydown={handleKeydown} />
+<svelte:document onclickcapture={handleClick} onkeydown={handleKeydown} />
 
 {#snippet chevron()}
   <span class="chevron"><Icon name="chevron-down" size={14} /></span>
@@ -181,7 +196,11 @@
         >
           {#if openChannel || isAll}
             All sources
-            {#if total > 0}<span class="count">{total}</span>{/if}
+            {#if total > 0}
+              <span class="count">{total}</span>
+            {:else if feeds.isNew}
+              <span class="new-dot" role="img" aria-label="New since your last visit"></span>
+            {/if}
           {:else}
             {#if favicon && favicon !== brokenFavicon}
               <img src={favicon} alt="" onerror={() => (brokenFavicon = favicon || null)} />
@@ -316,6 +335,17 @@
     box-shadow: 0 1px 2px rgba(15, 31, 46, 0.12);
   }
 
+  /* With every other channel under More, its name gives way too. */
+  .tab.open,
+  .tab.open > a:not(.back) {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  :global(.measuring) .tab.open {
+    flex-shrink: 0;
+  }
+
   a,
   .tab :global(button:not([role])) {
     display: flex;
@@ -347,6 +377,13 @@
     max-width: 15rem;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .new-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
 
   .count {

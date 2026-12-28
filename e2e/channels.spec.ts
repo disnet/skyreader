@@ -398,7 +398,12 @@ test.describe('Channel order', () => {
       await pushed;
       await expect(all).toHaveText(order);
     }
-    await expect(authedPage.getByRole('menuitem', { name: 'Move left' })).toHaveCount(0);
+    // At the end nothing else takes its place, so pressing on does nothing.
+    const left = authedPage.getByRole('menuitem', { name: 'Move left' });
+    await expect(left).toBeFocused();
+    await expect(left).toHaveAttribute('aria-disabled', 'true');
+    await authedPage.keyboard.press('Enter');
+    await expect(all).toHaveText(['Third', 'First', 'Second']);
 
     // The server holds the new order, so another device gets it.
     const res = await authedPage.request.get('http://127.0.0.1:8787/api/channels');

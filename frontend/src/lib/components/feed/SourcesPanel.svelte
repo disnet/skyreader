@@ -1,6 +1,7 @@
 <script lang="ts">
   // Every source, by folder, opened from the first tab of Feeds (FeedTabs): find
   // one, read one, or a whole folder.
+  import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import ContextMenu from '$lib/components/sidebar/ContextMenu.svelte';
@@ -10,6 +11,7 @@
   import { feedStatusStore } from '$lib/stores/feedStatus.svelte';
   import { feedsVisitStore } from '$lib/stores/feedsVisit.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
+  import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
   import { sitesStore } from '$lib/stores/sites.svelte';
@@ -32,6 +34,9 @@
   }
 
   let { isAll, feedId, folder = null, onEditSource, onRemoveSource, onclose }: Props = $props();
+
+  // Keys pressed here aren't for the list behind.
+  onMount(() => keyboardStore.suspend());
 
   let query = $state('');
   let wanted = $derived(query.trim().toLowerCase());
@@ -68,6 +73,10 @@
     return ids;
   });
 
+  function unreadIn(sources: Subscription[]): number {
+    return sources.reduce((sum, s) => sum + (unreadCounts.feedCounts.get(s.id ?? -1) ?? 0), 0);
+  }
+
   function open(path: string) {
     onclose();
     sitesStore.setArranging(false);
@@ -82,22 +91,29 @@
   }
 
   let menu = $state<{ x: number; y: number; id: number } | null>(null);
+  let menuFrom: HTMLElement | null = null;
   function openMenu(e: MouseEvent, id: number) {
     e.preventDefault();
     // From the keyboard there's no pointer to open it at.
-    const at = (e.currentTarget as Element | null)?.getBoundingClientRect();
+    const from = e.currentTarget as HTMLElement | null;
+    const at = from?.getBoundingClientRect();
+    menuFrom = from;
     menu = { x: e.clientX || (at?.left ?? 0), y: e.clientY || (at?.bottom ?? 0), id };
+    void tick().then(() => document.querySelector<HTMLElement>('.context-menu button')?.focus());
+  }
+
+  // The menu lies outside the panel, which its Escape would close.
+  function closeMenu(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !menu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    menu = null;
+    menuFrom?.focus();
   }
 
   let panelEl = $state<HTMLElement | null>(null);
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && menu) {
-      e.preventDefault();
-      e.stopPropagation();
-      menu = null;
-      return;
-    }
     const rows = [...(panelEl?.querySelectorAll<HTMLElement>('.pick, .feed-item') ?? [])];
     const at = rows.indexOf(document.activeElement as HTMLElement);
     if (e.key === 'Enter' && (e.target as Element).matches('input')) {
@@ -115,6 +131,8 @@
     node.focus({ preventScroll: true });
   }
 </script>
+
+<svelte:document onkeydowncapture={closeMenu} />
 
 {#snippet source(sub: Subscription)}
   {@const status = feedStatusStore.getStatus(sub.feedUrl ?? '')}
@@ -168,12 +186,14 @@
       </div>
     {/if}
     {#each shown.folders as group (group.name)}
+      {@const count = showCounts ? unreadIn(group.sources) : 0}
       <div class="group">
         <button
           class="pick folder"
           class:active={group.name === folder}
           title="Everything in {group.name}"
-          onclick={() => open(categoryPath(group.name))}>{group.name}</button
+          onclick={() => open(categoryPath(group.name))}
+          ><span>{group.name}</span>{#if count > 0}<small>{count}</small>{/if}</button
         >
         {#each group.sources as sub (sub.rkey)}{@render source(sub)}{/each}
       </div>
@@ -295,6 +315,15 @@
     font-size: var(--text-md);
     text-align: left;
     cursor: pointer;
+  }
+
+  .pick span {
+    flex: 1;
+  }
+
+  small {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
   }
 
   .pick.folder {

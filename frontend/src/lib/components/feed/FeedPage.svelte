@@ -537,8 +537,9 @@
 
   async function removeFeed(id = Number(feedViewStore.feedFilter)) {
     if (confirm('Are you sure you want to remove this subscription?')) {
+      const isOpen = id === Number(feedViewStore.feedFilter);
       await subscriptionsStore.remove(id);
-      goto(FEEDS_PATH);
+      if (isOpen) goto(FEEDS_PATH);
     }
   }
 

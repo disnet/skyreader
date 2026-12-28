@@ -33,7 +33,9 @@
     {#if ago}<span class="ago">{ago}</span>{/if}
   </button>
 {:else}
-  <span class="offline">Offline{ago && `, updated ${ago}`}</span>
+  <span class="offline"
+    >Offline{#if ago}<span class="ago">, updated {ago}</span>{/if}</span
+  >
 {/if}
 
 <style>
