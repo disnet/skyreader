@@ -7,6 +7,7 @@ import type { ReaderBox, ReaderCommand, ReaderPlace, ReaderSettings } from './me
 import { createOutline } from './outline';
 import { createPages } from './pages';
 import { createPlaces } from './place';
+import { speech } from './speech';
 import { createVideo } from './video';
 
 const SCROLL_NOTE_MS = 200;
@@ -76,6 +77,8 @@ let held: { element: Element; y: number } | null = null;
 // Where the page last scrolled itself to: coming to rest there isn't the reader moving,
 // and reading the place afresh each time would let it drift.
 let putAt = -1;
+// The page goes along with the voice reading aloud, until the reader moves elsewhere.
+let isFollowing = true;
 // Asked for once, so kept right.
 let areMarksShown = false;
 
@@ -166,12 +169,43 @@ function show({ highlight, heading, y }: Extract<ReaderCommand, { type: 'show' }
   const element = highlight ? outline.highlight(highlight) : outline.headings()[heading ?? -1];
   if (element) {
     untouched = false;
+    isFollowing = false;
     held = { element, y };
     if (paged()) pages.pager.goToElement(element, { instant: true });
     else scrollToHeld();
     notePlace();
   }
   send({ type: 'shown', ...outline.tops() });
+}
+
+/** Whether a place is on the screen, and not about to go under what the app shows there. */
+function isShown(place: ReaderPlace): boolean {
+  const target = places.target(place);
+  if (paged()) return pages.pager.pageOfElement(target) === pages.pager.currentPage;
+  const { top: start, bottom } = target.getBoundingClientRect();
+  return start >= top - 1 && bottom <= innerHeight - BUTTONS_PX;
+}
+
+function follow(spoken: ReaderPlace, atEnd: boolean) {
+  // Nothing moves under a finger, or away from a highlight's controls or a footnote.
+  if (opening || isTouched || highlights.isSelected() || footnotes.isShown()) return;
+  if (isShown(spoken)) isFollowing = true;
+  else if (!isFollowing) return;
+  else {
+    untouched = false;
+    held = null;
+    place = spoken;
+    if (paged()) {
+      pages.pager.goToElement(places.target(spoken));
+      pinPage();
+    } else goToPlace();
+    sendPlace();
+  }
+  if (!atEnd) return;
+  if (paged()) {
+    pages.pager.goToPage(pages.pager.totalPages - 1);
+    notePlace();
+  } else scrollTo(0, root.scrollHeight);
 }
 
 function onPageChange() {
@@ -235,6 +269,7 @@ function open(command: Extract<ReaderCommand, { type: 'open' }>) {
   opening = true;
   untouched = true;
   held = null;
+  isFollowing = true;
   root.classList.add('opening');
   root.lang = command.lang ?? '';
   pages.stop();
@@ -281,6 +316,11 @@ window.skyreaderReceive = (command) => {
       return send(outline.read());
     case 'show':
       return show(command);
+    case 'speech':
+      isFollowing = true;
+      return send(speech(content, places.placeOf));
+    case 'follow':
+      return follow(command.place, command.atEnd);
     case 'videoAt':
       return video.at(command.id, command.seconds);
     case 'goTo':
@@ -394,6 +434,7 @@ root.addEventListener('click', (e) => {
     if (/^(https?|mailto):/.test(link.href)) offer(link, e);
     return;
   }
+  isFollowing = false;
   footnotes.close();
   const from = place;
   if (paged()) pages.pager.goToElement(goal);
@@ -433,7 +474,9 @@ addEventListener(
     if (dragging || Math.hypot(clientX - touchX, clientY - touchY) <= TAP_SLOP_PX) return;
     dragging = true;
     footnotes.close();
-    if (!highlights.isPressing()) send({ type: 'touched', drag: true });
+    if (highlights.isPressing()) return;
+    isFollowing = false;
+    send({ type: 'touched', drag: true });
   },
   { passive: true }
 );
@@ -452,7 +495,10 @@ addEventListener(
   'scroll',
   () => {
     footnotes.settle();
-    if (!paged()) scrollTimer ??= setTimeout(noteScroll, SCROLL_NOTE_MS);
+    if (paged()) return;
+    // Not where the page put itself: the reader, or what's left of their flick.
+    if (Math.abs(scrollY - putAt) >= 1) isFollowing = false;
+    scrollTimer ??= setTimeout(noteScroll, SCROLL_NOTE_MS);
   },
   { passive: true }
 );
