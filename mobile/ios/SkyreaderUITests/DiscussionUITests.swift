@@ -36,6 +36,13 @@ final class DiscussionUITests: XCTestCase {
 
   private var atTheEnd: XCUIElement { app.buttons["end-discussion"] }
 
+  /// By its corner: the system sometimes says the button is as large as the whole list, whose
+  /// middle is someone's post.
+  private func goBack() {
+    app.buttons["ground-back"].coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 24, dy: 22)).tap()
+  }
+
   func testFromTheEndOfATextAndFromUnderThePage() {
     launch()
     openShortText()
@@ -50,7 +57,7 @@ final class DiscussionUITests: XCTestCase {
     more.tap()
     XCTAssertTrue(more.waitForNonExistence(timeout: 5))
     snapshot("discussion-linked")
-    app.buttons["ground-back"].tap()
+    goBack()
     XCTAssertTrue(atTheEnd.waitForExistence(timeout: 5), "back to the text")
 
     app.buttons["Collections and more"].tap()
@@ -60,7 +67,7 @@ final class DiscussionUITests: XCTestCase {
     snapshot("discussion-row")
     row.tap()
     XCTAssertTrue(first.waitForExistence(timeout: 5))
-    app.buttons["ground-back"].tap()
+    goBack()
     XCTAssertTrue(row.waitForExistence(timeout: 5), "back to the ground")
   }
 
