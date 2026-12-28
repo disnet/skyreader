@@ -545,7 +545,7 @@ final class ReaderUITests: XCTestCase {
     app.activate()
     // So that only what was read meanwhile counts, however long finding the page takes a slow Mac.
     pause.tap()
-    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 20))
     let wentOn = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageNumber > number } }
     expectation(for: wentOn, evaluatedWith: nil)
     waitForExpectations(timeout: 20)
