@@ -380,6 +380,49 @@ test.describe('Reading on the ground', () => {
     await expect(sheets(page).first()).toHaveAccessibleName(/First/);
   });
 
+  test('Back leaves a piece on the Desk, and the empty spine opens another', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (const title of ['First Piece', 'Second Piece', 'Third Piece']) {
+      await seedPiece(testUser, title);
+    }
+    await openQueue(page);
+    await open(page, 'First Piece');
+    await reader(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(reader(page)).toHaveCount(0);
+    await open(page, 'Second Piece');
+    const all = spines(page).locator('[data-spine]');
+    await expect(all).toHaveText([/First Piece/]);
+
+    const empty = page.getByRole('button', { name: 'Pick something to read' });
+    const find = page.getByRole('dialog', { name: 'Find something to read' });
+    await empty.click();
+    await expect(find.getByRole('searchbox')).toBeFocused();
+    // Neither the open page nor what's on the Desk is offered.
+    await expect(find.getByRole('button', { name: /Piece/ })).toHaveText([/Third Piece/]);
+    // Its keys are its own: Archive is "e", and Escape closes the page.
+    await find.getByRole('button', { name: /Third Piece/ }).focus();
+    await page.keyboard.press('e');
+    await page.keyboard.press('Escape');
+    await expect(find).toHaveCount(0);
+    await expect(empty).toBeFocused();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Second Piece');
+
+    await empty.click();
+    await reader(page).locator('.reader-title').click();
+    await expect(find).toHaveCount(0);
+    await empty.click();
+    await find.getByRole('button', { name: /Third Piece/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Third Piece');
+    await expect(find).toHaveCount(0);
+    await expect(all).toHaveText([/Second Piece/, /First Piece/]);
+    await reader(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await places(page).getByRole('link', { name: 'Home' }).click();
+    await expect(sheets(page)).toHaveCount(3);
+    await expect(sheets(page).first()).toHaveAccessibleName(/Third Piece/);
+  });
+
   test('in a narrow window, a drag goes past one piece at a time, however fast', async ({
     authedPage: page,
     testUser,

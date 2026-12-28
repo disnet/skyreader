@@ -38,7 +38,7 @@ async function open(page: Page, user: TestUser) {
 test.describe('the short row over a page', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('holds five controls, and its one action follows the piece', async ({
+  test('holds six controls, and its one action follows the piece', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -46,7 +46,7 @@ test.describe('the short row over a page', () => {
     const names = await row(page)
       .getByRole('button')
       .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()));
-    expect(names).toEqual(['Close', 'Contents', 'Full screen', 'Archive', 'More']);
+    expect(names).toEqual(['Back', 'Close', 'Contents', 'Full screen', 'Archive', 'More']);
 
     await row(page).getByRole('button', { name: 'Archive' }).click();
     await expect(reader(page)).toHaveCount(0);

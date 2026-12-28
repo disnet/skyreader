@@ -15,6 +15,9 @@
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { savesStore } from '$lib/stores/saves.svelte';
+  import type { SavedItem } from '$lib/types';
+  import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { samePiece, type DeskEntry } from '$lib/utils/desk';
   import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
   import { keepRow, moveInRow, slotFor, spinesAround, type Drawn } from '$lib/utils/pieceRow';
@@ -31,6 +34,7 @@
   } from '$lib/utils/readerPage';
   import { moveRow, rowBefore, stopRow, type RowBefore, type RowPage } from '$lib/utils/rowMotion';
   import type { OpenPage, PageHandle } from './openPage';
+  import ReaderAddSpine from './ReaderAddSpine.svelte';
   import ReaderPage from './ReaderPage.svelte';
   import ReaderSpines from './ReaderSpines.svelte';
 
@@ -98,16 +102,20 @@
   // Which spines are drawn, where there isn't room for all, stays as it was when one is
   // moved along: another coming into sight would shift the row under the pointer.
   let inSight = $state.raw<DeskEntry[]>([]);
+  // The Desk's empty place stands after them, when there's room left.
+  let hasEmpty = $derived(!full && deskStore.room > 0 && savesStore.articles.length > 0);
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
     const bare = full
       ? fullLayout(windowWidth)
-      : pageLayout(windowWidth, others.length, list !== null, pair);
+      : pageLayout(windowWidth, others.length + (hasEmpty ? 1 : 0), list !== null, pair);
+    const empty = hasEmpty && bare.spines > others.length;
+    const most = bare.spines - (empty ? 1 : 0);
     const same = (list: DeskEntry[], e: DeskEntry) => list.some((o) => samePiece(o, e));
-    const still = inSight.length === bare.spines && inSight.every((e) => same(others, e));
+    const still = inSight.length === most && inSight.every((e) => same(others, e));
     const seen = still ? row.filter((e) => same(pages, e) || same(inSight, e)) : row;
-    return { bare, ...spinesAround(seen, pages, bare.spines) };
+    return { bare, empty, ...spinesAround(seen, pages, most) };
   });
   // Where each stands, whatever is being dragged.
   let layout = $derived(withSpinesBefore(around.bare, around.before.length, around.between.length));
@@ -125,6 +133,10 @@
     })),
     ...around.after.map((piece, n) => ({ piece, left: layout.notesEnd + 12 + n * SPINE })),
   ]);
+
+  let emptyLeft = $derived(
+    around.empty ? layout.notesEnd + 12 + around.after.length * SPINE : null
+  );
 
   // --- The ground ---------------------------------------------------------------
 
@@ -394,6 +406,11 @@
     else openKeyInReader(key, false);
   }
 
+  /** Chosen for the empty place: it opens, and is on the Desk from then on. */
+  function pick(save: SavedItem) {
+    openBeside({ type: 'saved', item: save, key: savedItemDisplayKey(save) });
+  }
+
   function takeOff(key: string) {
     deskStore.remove(key);
     if (current) handles.get(current.id)?.focus();
@@ -551,6 +568,13 @@
         onremove={takeOff}
         ongrab={grab}
         onstep={step}
+      />
+    {/if}
+    {#if emptyLeft !== null}
+      <ReaderAddSpine
+        left={emptyLeft}
+        openKeys={new Set(shown.flatMap((page) => page.keys))}
+        onchoose={pick}
       />
     {/if}
     <p class="said" aria-live="polite">{said}</p>

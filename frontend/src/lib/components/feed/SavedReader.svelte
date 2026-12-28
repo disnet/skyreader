@@ -801,7 +801,7 @@
   }
   /**
    * Close the page. In the new desktop design that takes it off the Desk, as a
-   * spine's × does; going elsewhere with it open is what leaves it there.
+   * spine's × does; Back, or going elsewhere with it open, leaves it there.
    */
   function closePage() {
     if (!short || !canDesk) return onClose();
@@ -3317,6 +3317,16 @@
            thing to do with it. The rest is in ⋯, and at the end of the piece. -->
       <div class="reader-header-bar">
         <div class="reader-actions-left">
+          {#if canDesk}
+            <button
+              class="action-btn"
+              onclick={onClose}
+              aria-label="Back"
+              title="Back, without closing it"
+            >
+              <Icon name="arrow-left" size={16} />
+            </button>
+          {/if}
           <button class="action-btn" onclick={closePage} aria-label="Close" title="Close (Escape)">
             <Icon name="x" size={16} />
           </button>
