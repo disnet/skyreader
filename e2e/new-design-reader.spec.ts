@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { fromMore, readInPages } from './reader-row';
 import {
   enableSearchFor,
   enableSearchSwitch,
@@ -113,7 +114,7 @@ test.describe('Reading on the ground', () => {
     await open(page, 'Taken Off');
     await leave(page);
     await open(page, 'Taken Off');
-    await reader(page).getByRole('button', { name: /^Desk/ }).click();
+    await fromMore(page, 'Desk');
     await page.getByRole('button', { name: 'Take this off the Desk' }).click();
     await page.keyboard.press('Escape');
     await leave(page);
@@ -333,10 +334,10 @@ test.describe('Reading on the ground', () => {
     await open(page, 'In Pages');
     const top = async () => (await reader(page).boundingBox())!.y;
     expect(await top()).toBeGreaterThan(50);
-    await reader(page).getByRole('button', { name: 'Switch to paged view' }).click();
+    await readInPages(page);
     await expect.poll(top).toBe(0);
     await expect(page.locator('.reader-sheet')).toHaveCount(0);
-    await reader(page).getByRole('button', { name: 'Scroll', exact: true }).click();
+    await fromMore(page, 'Read by scrolling');
     await expect.poll(top).toBeGreaterThan(50);
   });
 });

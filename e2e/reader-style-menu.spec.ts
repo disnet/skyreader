@@ -13,6 +13,10 @@ const body = Array.from(
 ).join('');
 
 test.describe('Reader Style menu', () => {
+  // The new desktop design has these at the top of its ⋯ menu instead
+  // (new-design-reader-row.spec.ts).
+  test.use({ oldDesign: true });
+
   test('picks apply in place, and Escape closes the menu, not the reader', async ({
     authedPage: page,
     testUser,

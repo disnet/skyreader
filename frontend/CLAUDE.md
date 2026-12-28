@@ -174,6 +174,12 @@ own through `useOpenPage()` (`feed/openPage.ts`); a new document-level key handl
 callbacks take the item and close with `reader.closeItem(item)`, never "the open one". Side by side,
 notes use the `gloss` layout.
 
+`SavedReader`'s bar is a short row in the new design (`short`, which is `newDesign.active`): Back, the
+list of contents and highlights, full screen, `mainAction`, and ⋯ (`menuItems`, drawn by `ShareMenu`
+with submenus). A new action goes in ⋯, or at the end of the piece (`ReaderEnd`), not in the row.
+Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-full` hides the places
+bar, and the page stands alone in the middle (`fullLayout`). The old design and phones keep theirs.
+
 Every desktop change has to work with the switch on and off until the old shell goes. See
 [the plan](../docs/plans/NEW_DESKTOP_DESIGN.md).
 

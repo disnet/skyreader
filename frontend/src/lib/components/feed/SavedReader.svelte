@@ -36,7 +36,7 @@
   import { imageLightbox } from '$lib/actions/image-lightbox';
   import { noteMarkers } from '$lib/utils/footnoteNav';
   import { videoTranscript } from '$lib/actions/video-transcript';
-  import Icon from '$lib/components/Icon.svelte';
+  import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import {
     api,
     savedAssetUrl,
@@ -61,6 +61,8 @@
   import LinkContextMenu from '$lib/components/feed/LinkContextMenu.svelte';
   import BottomSheet from '$lib/components/common/BottomSheet.svelte';
   import StyleMenu from '$lib/components/feed/StyleMenu.svelte';
+  import StyleOptions from '$lib/components/feed/StyleOptions.svelte';
+  import ReaderEnd from '$lib/components/feed/ReaderEnd.svelte';
   import DeskCards from '$lib/components/feed/DeskCards.svelte';
   import ReaderLift, { type LiftAction } from '$lib/components/feed/ReaderLift.svelte';
   import ReaderGround, {
@@ -976,12 +978,14 @@
     isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'
   );
   let saveBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+  // Where the panel hangs, when it isn't that: the short row's or the end's Saved.
+  let saveAnchorEl = $state<HTMLElement | undefined>(undefined);
   const savePanel = useSavePanel({
     isSaved: () => isSaved,
     shelfSave: () => shelfSave,
     onToggleSave: () => onToggleSave,
     opensPanel: () => saveOpensPanel,
-    focusControl: () => saveBtnEl?.focus(),
+    focusControl: () => (saveAnchorEl ?? saveBtnEl)?.focus(),
   });
 
   // A new article (the reader stack moves in place), or the bar switching
@@ -1367,6 +1371,7 @@
 
   $effect(() => {
     if (articleHighlights.length === 0) highlightsOpen = highlightsSheetOpen = false;
+    if (short && !hasInside) tocOpen = false;
   });
 
   /** Fold the page down to its highlights or contents; the same one again unfolds it. */
@@ -1374,7 +1379,7 @@
     if (fold.view === view) return fold.unfold();
     if (stage.posed) await stage.close();
     if (!canFold) return;
-    deskPanelOpen = deskSheetOpen = false;
+    deskPanelOpen = deskSheetOpen = tocOpen = false;
     controlsVisible = true;
     fold.fold(view);
   }
@@ -1396,7 +1401,7 @@
   async function goToHighlight(id: string) {
     const first = marksOf(id)[0];
     if (!first) return;
-    highlightsOpen = highlightsSheetOpen = false;
+    highlightsOpen = highlightsSheetOpen = tocOpen = false;
     if (stage.posed) await stage.close();
     if (paged && pagedController) pagedController.goToElement(first, { instant: true });
     else first.scrollIntoView({ block: 'center' });
@@ -1412,7 +1417,7 @@
   function postHighlights(ids: string[]) {
     const chosen = chosenHighlights(ids);
     if (!itemUrl || chosen.length === 0) return;
-    highlightsOpen = highlightsSheetOpen = false;
+    highlightsOpen = highlightsSheetOpen = tocOpen = false;
     blueskyComposerStore.open({
       source: { url: itemUrl, title },
       // As recorded: the dialog lists the article's highlights by the same text.
@@ -1600,6 +1605,177 @@
     return Math.max(1, Math.round(wordCount / 200));
   });
 
+  // The new desktop design's bar: four things, whatever the page.
+  let short = $derived(newDesign.active);
+  let hasInside = $derived(hasToc || articleHighlights.length > 0);
+  let insideLabel = $derived(
+    !hasToc ? 'Highlights' : articleHighlights.length > 0 ? 'Contents and highlights' : 'Contents'
+  );
+  function toggleInside() {
+    if (fold.view) return void fold.unfold();
+    deskPanelOpen = highlightsOpen = false;
+    tocCurrent = findTocCurrent();
+    tocOpen = !tocOpen;
+  }
+
+  /** Save what isn't saved yet; Archive (or Mark read, in a room) what is. */
+  let mainAction = $derived.by(
+    ():
+      | (Omit<LiftAction, 'onclick'> & {
+          title: string;
+          toggles?: boolean;
+          onclick: (e: MouseEvent) => void;
+        })
+      | undefined => {
+      if (onArchive && (isSaved || !onToggleSave)) {
+        return {
+          label: isArchived ? 'Inbox' : 'Archive',
+          icon: isArchived ? 'inbox' : 'archive',
+          title: isArchived ? 'Move to inbox (e)' : 'Archive (e)',
+          onclick: () => onArchive(),
+        };
+      }
+      if (onMarkRead || markedRead) {
+        return {
+          label: markedRead ? 'Read' : 'Mark read',
+          icon: 'check',
+          title: markedRead ? 'You read this' : 'Mark as read',
+          active: markedRead,
+          disabled: markedRead,
+          onclick: () => onMarkRead?.(),
+        };
+      }
+      if (!showSaveControl) return undefined;
+      return {
+        label: isSaved ? 'Saved' : 'Save',
+        icon: 'bookmark',
+        title: saveSplit ? saveToggleTitle : saveTitle,
+        active: isSaved,
+        toggles: saveSplit,
+        onclick: (e) => {
+          if (saveSplit) return savePanel.toggle();
+          saveAnchorEl = e.currentTarget as HTMLElement;
+          savePanel.press();
+        },
+      };
+    }
+  );
+
+  let menuItems = $derived.by((): ShareMenuItem[] => {
+    const items: ShareMenuItem[] = [
+      paged
+        ? {
+            label: 'Read by scrolling',
+            icon: 'align-justify',
+            onclick: () => setViewMode('scroll'),
+          }
+        : { label: 'Read in pages', icon: 'book-open', onclick: () => setViewMode('paged') },
+    ];
+
+    const keep: ShareMenuItem[] = [];
+    if (showSaveControl && saveOpensPanel) {
+      keep.push({
+        label: saveMenuTitle,
+        hint: isSaved && onShelf ? 'On your Shelf' : undefined,
+        icon: 'shelf',
+        onclick: () => {
+          saveAnchorEl = undefined;
+          savePanel.press();
+        },
+      });
+    }
+    keep.push({
+      label: 'Tag',
+      hint: itemTags.join(', ') || undefined,
+      icon: 'tag',
+      onclick: () => (tagMenuOpen = true),
+    });
+    if (canComeBack) {
+      keep.push({
+        label: resurfaceMenuLabel(comesBack, Date.now()),
+        icon: 'clock',
+        active: Boolean(comesBack),
+        onclick: openComeBack,
+      });
+    }
+    if (canDesk) {
+      keep.push({
+        label: 'Desk',
+        hint: deskStore.has(itemKey) ? 'This is on it' : undefined,
+        icon: 'layers',
+        onclick: () => {
+          tocOpen = highlightsOpen = false;
+          deskPanelOpen = true;
+        },
+      });
+    }
+
+    const share: ShareMenuItem[] = [
+      { label: 'Copy link', icon: 'link', onclick: handleCopyLink },
+      ...shareItems,
+    ];
+    if (discussionPageUrl) {
+      share.push({
+        label: 'Copy discussion link',
+        icon: 'message-circle',
+        onclick: handleCopyDiscussionLink,
+      });
+    }
+    const pass: ShareMenuItem[] = [
+      { label: 'Share', icon: 'share', active: sharedNow, submenu: share },
+    ];
+    if (canRecommend) {
+      pass.push({
+        label: isRecommended ? 'Recommended' : 'Recommend',
+        hint: isRecommended ? 'Publicly. Choose to take it back' : 'Publicly',
+        icon: 'thumbs-up',
+        active: isRecommended,
+        onclick: toggleRecommend,
+      });
+    }
+    if (itemUrl) {
+      pass.push({ label: 'Open in browser', icon: 'external-link', onclick: handleOpenUrl });
+    }
+
+    const rest: ShareMenuItem[] = [];
+    if (canSaveToIntegration) {
+      rest.push(
+        { label: 'Save to Semble', icon: 'semble', onclick: saveToSemble },
+        { label: 'Save to Margin', icon: 'margin', onclick: saveToMargin },
+        { label: 'Connect on Semble', icon: 'link', onclick: connectOnSemble }
+      );
+    }
+    if (workspaceItem) {
+      const item = workspaceItem;
+      rest.push({ label: 'Send to…', icon: 'send', onclick: () => offerToWorkspace(item) });
+    }
+    if (liveSave) {
+      const { rkey } = liveSave;
+      rest.push({
+        label: 'Edit details',
+        icon: 'edit',
+        onclick: () => savesStore.openEditor(rkey),
+      });
+    }
+    if (onRemove) {
+      rest.push({
+        label: deleteConfirming ? 'Confirm delete?' : 'Delete',
+        icon: 'trash',
+        danger: true,
+        keepOpen: !deleteConfirming,
+        onclick: handleDeleteClick,
+      });
+    }
+
+    for (const group of [keep, pass]) {
+      items.push(...group.map((item, i) => (i === 0 ? { ...item, rule: true } : item)));
+    }
+    if (rest.length) {
+      items.push({ label: 'More', icon: 'more-horizontal', rule: true, submenu: rest });
+    }
+    return items;
+  });
+
   let overflowItems = $derived.by(() => {
     const items: {
       label: string;
@@ -1757,6 +1933,17 @@
     if (target?.closest('.style-options') && !(stage.level > 0 && e.key === 'Escape')) return;
     // Escape puts the Save panel away (it listens for it), not the reader.
     if (savePanel.open && e.key === 'Escape') return;
+    // The short row's ⋯, and Share: their keys are their own.
+    // Escape puts the menu away wherever focus has got to.
+    if (short && (overflowMenuOpen || shareMenuOpen)) {
+      if (e.key === 'Escape' && !target?.closest('.share-menu')) {
+        e.preventDefault();
+        e.stopPropagation();
+        (overflowMenuOpen ? saveBtnEl : shareBtnEl)?.focus();
+        overflowMenuOpen = shareMenuOpen = false;
+      }
+      return;
+    }
     const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
     if (e.key === 'Escape' && deskPanelOpen) {
       e.preventDefault();
@@ -1802,6 +1989,10 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
+    } else if ((e.key === 'f' && noMod && canFull) || (e.key === 'Escape' && at.full)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) at.setFull(!at.full);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -2072,6 +2263,8 @@
   let canFold = $derived(!paged && !showOriginalPdf && !collection);
   /** The new desktop design: it lies on the ground. */
   let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
+  // In pages it has the window already: only the browser's own is left to take.
+  let canFull = $derived(short && (at.full || grounded || document.fullscreenEnabled));
 
   // Where notes live: in the page margin when reading on a wide screen, or
   // unfolded under their paragraph (a gloss) where there is no margin — on
@@ -2967,6 +3160,32 @@
   />
 {/snippet}
 
+{#snippet comeBack()}
+  <ComeBackLater
+    at={comesBack?.at ?? null}
+    onOpen={openComeBack}
+    watch={canWatch
+      ? {
+          watching,
+          // Watching is online-only (the store keeps no offline queue).
+          disabled: !savedWatchesStore.loaded || watchSaving || !syncStore.isOnline,
+          onToggle: toggleWatch,
+        }
+      : undefined}
+  />
+{/snippet}
+
+{#snippet barTitle()}
+  <!-- Takes over from the article's H1 once that scrolls away. Decorative:
+           the heading itself is the accessible name for the article. -->
+  <div class="reader-bar-title" class:visible={titleVisible} aria-hidden="true">
+    <span class="reader-bar-title-text">{title}</span>
+    {#if sourceLabel}
+      <span class="reader-bar-title-source">{sourceLabel}</span>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet foldTools(strip: boolean)}
   <FoldTools
     {fold}
@@ -3059,214 +3278,307 @@
     bind:this={headerRef}
     bind:offsetHeight={headerHeight}
   >
-    <div class="reader-header-bar">
-      <div class="reader-actions-left">
-        <button class="action-btn" onclick={onClose} title="Back (Escape)">
-          <Icon name="arrow-left" size={16} />
-          <span class="action-label">Back</span>
-        </button>
-        {#if hasToc}
-          <button
-            class="action-btn"
-            class:active={tocOpen || fold.view === 'contents'}
-            aria-expanded={canFold ? undefined : tocOpen}
-            aria-pressed={canFold ? fold.view === 'contents' : undefined}
-            onclick={toggleToc}
-            title="Contents (c)"
-          >
-            <Icon name="list" size={16} />
-            <span class="action-label">Contents</span>
+    {#if short}
+      <!-- The new desktop design: leaving, finding your way in it, and the one
+           thing to do with it. The rest is in ⋯, and at the end of the piece. -->
+      <div class="reader-header-bar">
+        <div class="reader-actions-left">
+          <button class="action-btn" onclick={onClose} aria-label="Back" title="Back (Escape)">
+            <Icon name="arrow-left" size={16} />
           </button>
-        {/if}
-        {#if articleHighlights.length > 0}
-          <button
-            class="action-btn"
-            class:active={highlightsOpen || fold.view === 'highlights'}
-            aria-haspopup={canFold ? undefined : 'dialog'}
-            aria-expanded={canFold ? undefined : highlightsOpen}
-            aria-pressed={canFold ? fold.view === 'highlights' : undefined}
-            onclick={toggleHighlights}
-            title="Highlights in this article (Shift+H)"
-          >
-            <Icon name="highlighter" size={16} />
-            <span class="action-label">Highlights · {articleHighlights.length}</span>
-          </button>
-        {/if}
-        {#if canDesk}
-          <button
-            class="action-btn"
-            class:active={deskPanelOpen}
-            aria-haspopup="dialog"
-            aria-expanded={deskPanelOpen}
-            onclick={() => {
-              tocOpen = false;
-              highlightsOpen = false;
-              deskPanelOpen = !deskPanelOpen;
-            }}
-            title="Desk: what you're reading now (` for the last piece)"
-          >
-            <Icon name="layers" size={16} />
-            <span class="action-label"
-              >Desk{deskStore.entries.length > 0 ? ` · ${deskStore.entries.length}` : ''}</span
+          {#if hasInside}
+            <button
+              class="action-btn"
+              class:active={tocOpen || fold.view}
+              aria-haspopup="dialog"
+              aria-expanded={tocOpen}
+              onclick={toggleInside}
+              aria-label={insideLabel}
+              title={fold.view ? 'Back to the text' : insideLabel}
             >
+              <Icon name="list" size={16} />
+            </button>
+          {/if}
+        </div>
+
+        {@render barTitle()}
+
+        <div class="reader-actions-right">
+          {#if canFull}
+            <button
+              class="action-btn"
+              class:active={at.full}
+              aria-pressed={at.full}
+              onclick={() => at.setFull(!at.full)}
+              aria-label="Full screen"
+              title={at.full ? 'Leave full screen (f)' : 'Full screen (f)'}
+            >
+              <Icon name={at.full ? 'minimize' : 'maximize'} size={16} />
+            </button>
+          {/if}
+          {#if mainAction}
+            <button
+              class="action-btn main-action"
+              class:active={mainAction.active}
+              aria-pressed={mainAction.toggles ? mainAction.active : undefined}
+              disabled={mainAction.disabled}
+              onclick={mainAction.onclick}
+              title={mainAction.title}
+            >
+              <Icon name={mainAction.icon} size={16} />
+              <span>{mainAction.label}</span>
+            </button>
+          {/if}
+          <div class="overflow-menu-wrapper" bind:this={overflowRef}>
+            <button
+              class="action-btn"
+              class:active={overflowMenuOpen}
+              aria-haspopup="menu"
+              aria-expanded={overflowMenuOpen}
+              onclick={() => (overflowMenuOpen = !overflowMenuOpen)}
+              aria-label="More"
+              title="Text, tags, sharing and more"
+              bind:this={saveBtnEl}
+            >
+              <Icon name="more-horizontal" size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
+    {:else}
+      <div class="reader-header-bar">
+        <div class="reader-actions-left">
+          <button class="action-btn" onclick={onClose} title="Back (Escape)">
+            <Icon name="arrow-left" size={16} />
+            <span class="action-label">Back</span>
           </button>
-        {/if}
-      </div>
+          {#if hasToc}
+            <button
+              class="action-btn"
+              class:active={tocOpen || fold.view === 'contents'}
+              aria-expanded={canFold ? undefined : tocOpen}
+              aria-pressed={canFold ? fold.view === 'contents' : undefined}
+              onclick={toggleToc}
+              title="Contents (c)"
+            >
+              <Icon name="list" size={16} />
+              <span class="action-label">Contents</span>
+            </button>
+          {/if}
+          {#if articleHighlights.length > 0}
+            <button
+              class="action-btn"
+              class:active={highlightsOpen || fold.view === 'highlights'}
+              aria-haspopup={canFold ? undefined : 'dialog'}
+              aria-expanded={canFold ? undefined : highlightsOpen}
+              aria-pressed={canFold ? fold.view === 'highlights' : undefined}
+              onclick={toggleHighlights}
+              title="Highlights in this article (Shift+H)"
+            >
+              <Icon name="highlighter" size={16} />
+              <span class="action-label">Highlights · {articleHighlights.length}</span>
+            </button>
+          {/if}
+          {#if canDesk}
+            <button
+              class="action-btn"
+              class:active={deskPanelOpen}
+              aria-haspopup="dialog"
+              aria-expanded={deskPanelOpen}
+              onclick={() => {
+                tocOpen = false;
+                highlightsOpen = false;
+                deskPanelOpen = !deskPanelOpen;
+              }}
+              title="Desk: what you're reading now (` for the last piece)"
+            >
+              <Icon name="layers" size={16} />
+              <span class="action-label"
+                >Desk{deskStore.entries.length > 0 ? ` · ${deskStore.entries.length}` : ''}</span
+              >
+            </button>
+          {/if}
+        </div>
 
-      <!-- Takes over from the article's H1 once that scrolls away. Decorative:
-           the heading itself is the accessible name for the article. -->
-      <div class="reader-bar-title" class:visible={titleVisible} aria-hidden="true">
-        <span class="reader-bar-title-text">{title}</span>
-        {#if sourceLabel}
-          <span class="reader-bar-title-source">{sourceLabel}</span>
-        {/if}
-      </div>
+        {@render barTitle()}
 
-      <div class="reader-actions-right">
-        <button
-          class="action-btn"
-          class:active={styleMenuOpen}
-          aria-haspopup="dialog"
-          aria-expanded={styleMenuOpen}
-          onclick={() => (styleMenuOpen = !styleMenuOpen)}
-          title="Font and text size"
-          bind:this={styleBtnEl}
-        >
-          <Icon name="type" size={16} />
-          <span class="action-label">Style</span>
-          <span class="save-caret" aria-hidden="true"><Icon name="chevron-down" size={12} /></span>
-        </button>
-
-        <button
-          class="action-btn"
-          class:active={paged}
-          onclick={() => setViewMode(viewMode === 'paged' ? 'scroll' : 'paged')}
-          title={paged ? 'Switch to scroll view' : 'Switch to paged view'}
-        >
-          <Icon name={paged ? 'align-justify' : 'book-open'} size={16} />
-          <span class="action-label">{paged ? 'Scroll' : 'Pages'}</span>
-        </button>
-
-        <span class="action-separator"></span>
-
-        {#if showShareMenu}
+        <div class="reader-actions-right">
           <button
             class="action-btn"
-            class:active={sharedNow || shareMenuOpen}
-            aria-haspopup="menu"
-            aria-expanded={shareMenuOpen}
-            onclick={() => (shareMenuOpen = !shareMenuOpen)}
-            title="Share to your linkblog, Bluesky, or the discussion page"
-            bind:this={shareBtnEl}
+            class:active={styleMenuOpen}
+            aria-haspopup="dialog"
+            aria-expanded={styleMenuOpen}
+            onclick={() => (styleMenuOpen = !styleMenuOpen)}
+            title="Font and text size"
+            bind:this={styleBtnEl}
           >
-            <Icon name="share" size={16} />
-            <span class="action-label">{shareLabel}</span>
-            <!-- More than one place to send it: the caret says it opens a menu. -->
+            <Icon name="type" size={16} />
+            <span class="action-label">Style</span>
             <span class="save-caret" aria-hidden="true"><Icon name="chevron-down" size={12} /></span
             >
           </button>
-        {/if}
 
-        {#if canRecommend}
           <button
             class="action-btn"
-            class:active={isRecommended}
-            aria-pressed={isRecommended}
-            onclick={toggleRecommend}
-            title={isRecommended
-              ? 'You recommended this publicly. Tap to take it back'
-              : 'Recommend publicly. Anyone can see it'}
+            class:active={paged}
+            onclick={() => setViewMode(viewMode === 'paged' ? 'scroll' : 'paged')}
+            title={paged ? 'Switch to scroll view' : 'Switch to paged view'}
           >
-            <Icon name="thumbs-up" size={16} />
-            <span class="action-label">{isRecommended ? 'Recommended' : 'Recommend'}</span>
+            <Icon name={paged ? 'align-justify' : 'book-open'} size={16} />
+            <span class="action-label">{paged ? 'Scroll' : 'Pages'}</span>
           </button>
-        {/if}
 
-        {#if onArchive}
-          <button
-            class="action-btn"
-            onclick={() => onArchive()}
-            title={isArchived ? 'Move to inbox' : 'Archive (e)'}
-          >
-            <Icon name={isArchived ? 'inbox' : 'archive'} size={16} />
-            <span class="action-label">{isArchived ? 'Inbox' : 'Archive'}</span>
-          </button>
-        {/if}
+          <span class="action-separator"></span>
 
-        {#if saveSplit}
-          <div class="save-split">
+          {#if showShareMenu}
             <button
-              class="action-btn save-toggle"
-              class:active={isSaved}
-              aria-label="Save"
-              aria-pressed={isSaved}
-              onclick={savePanel.toggle}
-              title={saveToggleTitle}
+              class="action-btn"
+              class:active={sharedNow || shareMenuOpen}
+              aria-haspopup="menu"
+              aria-expanded={shareMenuOpen}
+              onclick={() => (shareMenuOpen = !shareMenuOpen)}
+              title="Share to your linkblog, Bluesky, or the discussion page"
+              bind:this={shareBtnEl}
             >
-              <!-- Saved, not "On Shelf": this unsaves outright, Shelf and all,
-                   so it doesn't read as just taking it off the Shelf. The
-                   arrow's title says where it is. -->
-              <Icon name="bookmark" size={16} />
-              <span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
-            </button>
-            {#if saveOpensPanel}
-              <button
-                class="action-btn save-menu-btn"
-                class:active={isSaved}
-                aria-haspopup="dialog"
-                aria-expanded={savePanel.open}
-                aria-label={saveMenuTitle}
-                onclick={savePanel.press}
-                title={saveMenuTitle}
-                bind:this={saveBtnEl}
-              >
-                <Icon name="chevron-down" size={14} />
-              </button>
-            {/if}
-          </div>
-        {:else if showSaveControl}
-          <button
-            class="action-btn"
-            class:active={isSaved}
-            aria-haspopup={saveOpensPanel ? 'dialog' : undefined}
-            aria-expanded={saveOpensPanel ? savePanel.open : undefined}
-            onclick={savePanel.press}
-            title={saveTitle}
-            bind:this={saveBtnEl}
-          >
-            <Icon name={onShelf ? 'shelf' : 'bookmark'} size={16} />
-            <span class="action-label">{!isSaved ? 'Save' : onShelf ? 'On Shelf' : 'Saved'}</span>
-            <!-- More than a toggle: it opens the Shelf and collections. -->
-            {#if saveOpensPanel}
+              <Icon name="share" size={16} />
+              <span class="action-label">{shareLabel}</span>
+              <!-- More than one place to send it: the caret says it opens a menu. -->
               <span class="save-caret" aria-hidden="true"
                 ><Icon name="chevron-down" size={12} /></span
               >
-            {/if}
-          </button>
-        {/if}
+            </button>
+          {/if}
 
-        {#if onMarkRead || markedRead}
-          <button
-            class="action-btn"
-            class:active={markedRead}
-            disabled={markedRead}
-            onclick={onMarkRead}
-            title={markedRead ? 'You read this' : 'Mark as read'}
-          >
-            <Icon name="check" size={16} />
-            <span class="action-label">{markedRead ? 'Read' : 'Mark read'}</span>
-          </button>
-        {/if}
+          {#if canRecommend}
+            <button
+              class="action-btn"
+              class:active={isRecommended}
+              aria-pressed={isRecommended}
+              onclick={toggleRecommend}
+              title={isRecommended
+                ? 'You recommended this publicly. Tap to take it back'
+                : 'Recommend publicly. Anyone can see it'}
+            >
+              <Icon name="thumbs-up" size={16} />
+              <span class="action-label">{isRecommended ? 'Recommended' : 'Recommend'}</span>
+            </button>
+          {/if}
 
-        <div class="overflow-menu-wrapper" bind:this={overflowRef}>
-          <PopoverMenu items={overflowItems} bind:open={overflowMenuOpen} />
+          {#if onArchive}
+            <button
+              class="action-btn"
+              onclick={() => onArchive()}
+              title={isArchived ? 'Move to inbox' : 'Archive (e)'}
+            >
+              <Icon name={isArchived ? 'inbox' : 'archive'} size={16} />
+              <span class="action-label">{isArchived ? 'Inbox' : 'Archive'}</span>
+            </button>
+          {/if}
+
+          {#if saveSplit}
+            <div class="save-split">
+              <button
+                class="action-btn save-toggle"
+                class:active={isSaved}
+                aria-label="Save"
+                aria-pressed={isSaved}
+                onclick={savePanel.toggle}
+                title={saveToggleTitle}
+              >
+                <!-- Saved, not "On Shelf": this unsaves outright, Shelf and all,
+                   so it doesn't read as just taking it off the Shelf. The
+                   arrow's title says where it is. -->
+                <Icon name="bookmark" size={16} />
+                <span class="action-label">{isSaved ? 'Saved' : 'Save'}</span>
+              </button>
+              {#if saveOpensPanel}
+                <button
+                  class="action-btn save-menu-btn"
+                  class:active={isSaved}
+                  aria-haspopup="dialog"
+                  aria-expanded={savePanel.open}
+                  aria-label={saveMenuTitle}
+                  onclick={savePanel.press}
+                  title={saveMenuTitle}
+                  bind:this={saveBtnEl}
+                >
+                  <Icon name="chevron-down" size={14} />
+                </button>
+              {/if}
+            </div>
+          {:else if showSaveControl}
+            <button
+              class="action-btn"
+              class:active={isSaved}
+              aria-haspopup={saveOpensPanel ? 'dialog' : undefined}
+              aria-expanded={saveOpensPanel ? savePanel.open : undefined}
+              onclick={savePanel.press}
+              title={saveTitle}
+              bind:this={saveBtnEl}
+            >
+              <Icon name={onShelf ? 'shelf' : 'bookmark'} size={16} />
+              <span class="action-label">{!isSaved ? 'Save' : onShelf ? 'On Shelf' : 'Saved'}</span>
+              <!-- More than a toggle: it opens the Shelf and collections. -->
+              {#if saveOpensPanel}
+                <span class="save-caret" aria-hidden="true"
+                  ><Icon name="chevron-down" size={12} /></span
+                >
+              {/if}
+            </button>
+          {/if}
+
+          {#if onMarkRead || markedRead}
+            <button
+              class="action-btn"
+              class:active={markedRead}
+              disabled={markedRead}
+              onclick={onMarkRead}
+              title={markedRead ? 'You read this' : 'Mark as read'}
+            >
+              <Icon name="check" size={16} />
+              <span class="action-label">{markedRead ? 'Read' : 'Mark read'}</span>
+            </button>
+          {/if}
+
+          <div class="overflow-menu-wrapper" bind:this={overflowRef}>
+            <PopoverMenu items={overflowItems} bind:open={overflowMenuOpen} />
+          </div>
         </div>
       </div>
-    </div>
+    {/if}
 
     <!-- Contents: floats over the page under the bar's left end, where its
          button is. -->
-    {#if tocOpen && !mobileStore.isMobile}
+    {#if tocOpen && short}
+      <div class="reader-toc-panel reader-inside" role="dialog" aria-label={insideLabel}>
+        {#if hasToc}
+          <div class="inside-head">
+            <h2>Contents</h2>
+            {#if canFold}
+              <button type="button" onclick={() => foldTo('contents')} title="Fold the page (c)"
+                >Show only these</button
+              >
+            {/if}
+          </div>
+          <div class="inside-contents">
+            <ReaderToc entries={tocEntries} current={tocCurrent} onselect={goToTocEntry} />
+          </div>
+        {/if}
+        {#if articleHighlights.length > 0}
+          <div class="inside-head">
+            <h2>Highlights</h2>
+            {#if canFold}
+              <button
+                type="button"
+                onclick={() => foldTo('highlights')}
+                title="Fold the page (Shift+H)">Show only these</button
+              >
+            {/if}
+          </div>
+          {@render highlightsList()}
+        {/if}
+      </div>
+    {:else if tocOpen && !mobileStore.isMobile}
       <div class="reader-toc-panel">
         <ReaderToc entries={tocEntries} current={tocCurrent} onselect={goToTocEntry} />
       </div>
@@ -3279,7 +3591,7 @@
     {/if}
 
     {#if deskPanelOpen && canDesk && !mobileStore.isMobile}
-      <div class="reader-toc-panel" role="dialog" aria-label="Desk">
+      <div class="reader-toc-panel" class:at-end={short} role="dialog" aria-label="Desk">
         <ReaderDesk current={deskCurrent} showShortcut onswitch={switchDesk} />
       </div>
     {/if}
@@ -3314,15 +3626,33 @@
     <StyleMenu anchorEl={styleBtnEl} onClose={() => (styleMenuOpen = false)} />
   {/if}
 
+  {#if overflowMenuOpen && short}
+    <ShareMenu
+      label="More"
+      items={menuItems}
+      anchorEl={saveBtnEl}
+      alignEnd
+      keepKeys
+      onClose={() => (overflowMenuOpen = false)}
+    >
+      {#snippet header()}<StyleOptions variant="short" />{/snippet}
+    </ShareMenu>
+  {/if}
+
   {#if shareMenuOpen && showShareMenu && !mobileStore.isMobile}
-    <ShareMenu items={shareItems} anchorEl={shareBtnEl} onClose={() => (shareMenuOpen = false)} />
+    <ShareMenu
+      items={shareItems}
+      anchorEl={shareBtnEl}
+      keepKeys={short}
+      onClose={() => (shareMenuOpen = false)}
+    />
   {/if}
 
   {#if savePanel.open && !mobileStore.isMobile}
     <SaveToLibraryPanel
       save={shelfSave}
       landingKey={itemKey || itemUrl}
-      anchorEl={saveBtnEl}
+      anchorEl={saveAnchorEl ?? saveBtnEl}
       onUnsave={onToggleSave ? savePanel.unsave : undefined}
       onClose={savePanel.close}
     />
@@ -3505,7 +3835,7 @@
         </p>
       {/if}
 
-      {#if onMarkRead || markedRead}
+      {#if (onMarkRead || markedRead) && !short}
         <div class="reader-mark-read">
           {#if markedRead}
             <span class="reader-mark-read-done">
@@ -3527,19 +3857,18 @@
            mode and flows onto the final page(s) when paged. -->
       <ReaderDiscussion {readerItem} eager>
         {#snippet before()}
-          {#if canComeBack}
-            <ComeBackLater
-              at={comesBack?.at ?? null}
-              onOpen={openComeBack}
-              watch={canWatch
-                ? {
-                    watching,
-                    // Watching is online-only (the store keeps no offline queue).
-                    disabled: !savedWatchesStore.loaded || watchSaving || !syncStore.isOnline,
-                    onToggle: toggleWatch,
-                  }
-                : undefined}
-            />
+          {#if short}
+            <ReaderEnd
+              main={mainAction}
+              onshare={showShareMenu ? () => (shareMenuOpen = !shareMenuOpen) : undefined}
+              shareOpen={shareMenuOpen}
+              bind:shareEl={shareBtnEl}
+              recommend={canRecommend ? { on: isRecommended, onclick: toggleRecommend } : undefined}
+            >
+              {#if canComeBack}{@render comeBack()}{/if}
+            </ReaderEnd>
+          {:else if canComeBack}
+            {@render comeBack()}
           {/if}
           {#if rereading && tallies.length > 1}
             <ThenAndNow {tallies} markedAgain={rereading.markedAgain.size} />
@@ -4303,7 +4632,50 @@
     }
   }
 
-  .reader-highlights-panel {
+  .main-action {
+    color: var(--color-text);
+    font-size: var(--text-md);
+  }
+
+  .reader-toc-panel.at-end {
+    right: 0.75rem;
+    left: auto;
+  }
+
+  .inside-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0.375rem 1rem 0.125rem;
+  }
+
+  .inside-head h2 {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .inside-head button {
+    padding: 0.25rem 0;
+    border: 0;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  /* A long one leaves room to see there are highlights under it. */
+  .inside-contents:not(:last-child) {
+    max-height: 18rem;
+    margin-bottom: 0.5rem;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .reader-highlights-panel,
+  .reader-inside {
     width: min(26rem, calc(100vw - 2rem));
   }
 

@@ -21,9 +21,9 @@ Saves are **private** by default. Where your Atmosphere account supports it, Sky
 
 ### Filing a save
 
-On an article's card or in the reader, **Save** puts the article in your Library, and that's all it does. To file it as well, press the small arrow beside **Save** instead: it saves the article if it isn't saved yet and opens a panel. If you want to come back to it, tick **Shelf**, or tick one of your [collections](/guide/your-library/#collections) (that puts it on the Shelf too). You can start a new collection there as well. You don't have to wait for the save to finish: anything you tick while it's saving is filed as soon as it lands. When you're done, click anywhere else, scroll, or press Escape. In the reader on a phone, collections are [under the page](/guide/reading/#on-a-phone) instead: tap or pull up the strip along the bottom.
+On an article's card or in the reader, **Save** puts the article in your Library, and that's all it does. To file it as well, press the small arrow beside **Save** on a card, or choose **Save to the Shelf or a collection** from the reader's **⋯** menu: it saves the article if it isn't saved yet and opens a panel. If you want to come back to it, tick **Shelf**, or tick one of your [collections](/guide/your-library/#collections) (that puts it on the Shelf too). You can start a new collection there as well. You don't have to wait for the save to finish: anything you tick while it's saving is filed as soon as it lands. When you're done, click anywhere else, scroll, or press Escape. In the reader on a phone, collections are [under the page](/guide/reading/#on-a-phone) instead: tap or pull up the strip along the bottom.
 
-Once an article is saved, the button reads **Saved**, and pressing it again unsaves it, which also takes it off your Shelf and out of any collections. **Remove** in the panel does the same, and so does the **s** key on an article from one of your sources. In the reader, on something you opened from your Library, Save is a single button (**Saved**, or **On Shelf**) that opens the panel, and the same goes for a save shown in a channel; to delete it from there, use **Delete** in the reader's **⋯** menu.
+Once an article is saved, the button reads **Saved**, and pressing it again unsaves it, which also takes it off your Shelf and out of any collections. **Remove** in the panel does the same, and so does the **s** key on an article from one of your sources. In the reader, once an article you opened from your Library is saved, **Archive** takes Save's place. The panel is under **Shelf and collections** in the **⋯** menu, and to delete the save, choose **More**, then **Delete** there.
 
 ### When a site won't let Skyreader read it
 
@@ -49,7 +49,7 @@ When Skyreader couldn't get the text at all, the note in its place links to the 
 
 ### Editing a save's details
 
-When a save's title or author came through wrong, or a PDF arrived as "untitled", fix it: choose **Edit details** from its **⋯** menu, in your Queue, on the Shelf, or while you're reading it. You can change the title, the author (separate several with a semicolon), the date it was published, and the summary. Your changes show everywhere the save does, including search and exports, and saving the page again later keeps them. They stay in Skyreader: a save backed by Semble or Margin keeps the card as it was there.
+When a save's title or author came through wrong, or a PDF arrived as "untitled", fix it: choose **Edit details** from its **⋯** menu, in your Queue, on the Shelf, or while you're reading it (under **More**). You can change the title, the author (separate several with a semicolon), the date it was published, and the summary. Your changes show everywhere the save does, including search and exports, and saving the page again later keeps them. They stay in Skyreader: a save backed by Semble or Margin keeps the card as it was there.
 
 <span id="saving-a-pdf"></span><span id="saving-an-epub"></span><span id="saving-a-youtube-video"></span>
 
@@ -115,7 +115,7 @@ Click or tap a highlight for everything else: a note, publishing it, posting it 
 
 ### All of an article's highlights
 
-Once an article has highlights, you can fold it down to just those. Choose **Highlights** at the top of the reader (or press `Shift H`); on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
+Once an article has highlights, you can fold it down to just those. Press `Shift H`, or choose the list button beside **Back**, then **Show only these** by **Highlights**; on a phone, tap the highlighter in the strip under the page. Everything you didn't highlight folds away, and your highlights stay in order with their notes. Use it to go back over a long read, or to gather what you marked for something you're writing.
 
 - **To see what's around a highlight**, choose the line between two highlights. It says how many words are folded there, and opens them in place. **You are here** marks where you were reading.
 - **To go to a highlight in the article**, click or tap it.
@@ -126,7 +126,7 @@ Once an article has highlights, you can fold it down to just those. Choose **Hig
 
 Highlights are yours alone until you publish them. Tick the ones you want and choose **Publish to Margin** (**Publish** on a phone) to put them, with their notes, on [Margin](https://margin.at), an Atmospheric app for highlights and notes on web pages. **Anyone can see them there.** **Make private** takes them back. You need to be signed in, and the article needs a web address, so highlights in an uploaded PDF or EPUB can't be published.
 
-When you read in pages, or look at a PDF's original pages, **Highlights** opens a list instead. It has the same actions, and a switch on each highlight for publishing it.
+When you read in pages, or look at a PDF's original pages, there's nothing to fold, so the list is where you'll find them. It has the same actions, and a switch on each highlight for publishing it.
 
 ### Notes in the margin
 

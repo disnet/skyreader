@@ -20,6 +20,8 @@
   import { keepRow, spinesAround } from '$lib/utils/pieceRow';
   import {
     LIST,
+    PAGE_EDGE,
+    fullLayout,
     SPINE,
     keepsTwo,
     listFits,
@@ -45,7 +47,9 @@
 
   let top = $derived(reader.levels.at(-1));
   let older = $derived(reader.levels.at(-2));
-  let list = $derived(listFits(windowWidth) ? besideStore.place : null);
+  // Full screen: the page the reader is in, and its notes, with nothing around them.
+  let full = $state(false);
+  let list = $derived(!full && listFits(windowWidth) ? besideStore.place : null);
   // Without room for both, or with pages turned one by one, it's the one the
   // reader is in.
   let open = $derived.by((): ReaderLevel[] => {
@@ -66,7 +70,7 @@
   let current = $derived(open.find((l) => l.id === reader.currentId) ?? top);
   const lies = (level?: ReaderLevel) => !!level && !!handles.get(level.id)?.grounded;
   let grounded = $derived(lies(current));
-  let pair = $derived(open.length === 2 && open.every(lies));
+  let pair = $derived(!full && open.length === 2 && open.every(lies));
   let shown = $derived((pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || []));
   $effect(() => {
     deskStore.setOpen(shown.map((page) => page.entry));
@@ -84,8 +88,10 @@
   });
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
-    const others = row.filter((e) => !pages.some((page) => samePiece(e, page)));
-    const bare = pageLayout(windowWidth, others.length, list !== null, pair);
+    const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
+    const bare = full
+      ? fullLayout(windowWidth)
+      : pageLayout(windowWidth, others.length, list !== null, pair);
     return { bare, ...spinesAround(row, pages, bare.spines) };
   });
   let layout = $derived(withSpinesBefore(around.bare, around.before.length));
@@ -99,13 +105,14 @@
   function barBottom() {
     return document.querySelector('.shell-places')?.getBoundingClientRect().bottom ?? 0;
   }
-  let groundTop = $state(barBottom());
+  let barEnds = $state(barBottom());
+  let groundTop = $derived(full ? PAGE_EDGE : barEnds);
   $effect(() => {
     if (!grounded) return;
     document.body.classList.add('reader-on-ground');
     // Banners over the bar come and go, so the ground starts where the bar ends.
     const bar = document.querySelector('.shell-places');
-    const measure = () => (groundTop = barBottom());
+    const measure = () => (barEnds = barBottom());
     measure();
     const watch = new ResizeObserver(measure);
     if (bar?.parentElement) watch.observe(bar.parentElement);
@@ -118,10 +125,41 @@
 
   let besideFits = $derived(grounded && listFits(windowWidth));
   $effect(() => {
-    besideStore.offer(besideFits);
+    besideStore.offer(besideFits && !full);
     return () => besideStore.offer(false);
   });
   onDestroy(() => besideStore.close());
+
+  async function setFull(on: boolean) {
+    full = on;
+    try {
+      if (on) await document.documentElement.requestFullscreen?.();
+      // Left again before the browser got there, which is when it can be undone.
+      if (!full && document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      // Not allowed here: the page still has the window to itself.
+    }
+  }
+  // A phone's width, or the old design, has no such thing.
+  $effect(() => {
+    if (full && !newDesign.active) void setFull(false);
+  });
+  $effect(() => {
+    if (!full) return;
+    document.body.classList.add('reader-full');
+    // Escape, or the browser's own way out, leaves it without telling the page.
+    const left = () => {
+      if (!document.fullscreenElement) full = false;
+    };
+    document.addEventListener('fullscreenchange', left);
+    return () => {
+      document.removeEventListener('fullscreenchange', left);
+      document.body.classList.remove('reader-full');
+    };
+  });
+  onDestroy(() => {
+    if (full) void setFull(false);
+  });
 
   // The page behind the reader keeps still, and leaves the keys alone.
   let releaseListKeys: (() => void) | undefined;
@@ -307,6 +345,10 @@
         return pressed.on === id;
       },
       enter: () => enter(level),
+      get full() {
+        return full;
+      },
+      setFull: (on) => void setFull(on),
       leaves: () => reader.closing,
       first: () => drawn.pages.length === 0,
       headedFor(keys) {
@@ -331,7 +373,7 @@
 <svelte:window bind:innerWidth={windowWidth} />
 
 {#if grounded}
-  <div class="ground" style={groundVars}></div>
+  <div class="ground" class:full style={groundVars}></div>
 {/if}
 
 {#each open as level (level.id)}
@@ -368,6 +410,10 @@
     z-index: 62;
     background: var(--ground);
     animation: ground-in 0.25s ease;
+  }
+
+  .ground.full {
+    top: 0;
   }
 
   @keyframes ground-in {

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { fromMore } from './reader-row';
 import { seedSavedArticle, type SeedSavedArticleOpts, type TestUser } from './seed';
 import { appScrollTo, appScrollTop } from './appScroll';
 
@@ -42,7 +43,7 @@ function readParam(page: Page): string | null {
  * viewport isn't using, so two buttons carry the title but only one is on
  * screen. Match the one the reader is actually showing.
  */
-function saveControl(page: Page, title: 'Saved to your Queue' | 'Save to your Library (s)') {
+function saveControl(page: Page, title: 'Save to your Library (s)') {
   return reader(page).getByTitle(title).filter({ visible: true });
 }
 
@@ -157,16 +158,14 @@ test.describe('Reader URLs', () => {
 
     // Restored from a URL the item is the save it already is, not the feed
     // article — the reader's Save control has to know that and still act. Its
-    // arrow opens the Library panel; the button itself unsaves.
-    const saved = saveControl(authedPage, 'Saved to your Queue');
-    await expect(saved).toBeVisible();
-    const arrow = reader(authedPage)
-      .getByRole('button', { name: 'Shelf and collections' })
-      .filter({ visible: true });
-    await arrow.click();
+    // ⋯ menu opens the Library panel; the button itself unsaves.
+    const saved = reader(authedPage)
+      .locator('.reader-header')
+      .getByRole('button', { name: 'Saved' });
+    await expect(saved).toHaveAttribute('aria-pressed', 'true');
+    await fromMore(reader(authedPage), 'Shelf and collections');
     const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
     await expect(panel).toBeVisible();
-    await expect(arrow).toHaveAttribute('aria-expanded', 'true');
     await authedPage.keyboard.press('Escape');
     await expect(panel).toBeHidden();
 

@@ -7,7 +7,7 @@ Sharing in Skyreader means posting a link, with your commentary, to your **linkb
 
 ## Recommending
 
-**Recommend** is the quick version: one tap, no note. It says "this is worth reading" and nothing more. Tap it again to take it back. On a phone or in a narrow window, an article card keeps Recommend in its **⋯** menu.
+**Recommend** is the quick version: one tap, no note. It says "this is worth reading" and nothing more. Tap it again to take it back. On a phone or in a narrow window, an article card keeps Recommend in its **⋯** menu. In the reader on a computer, it's at the end of the article, and in the **⋯** menu.
 
 A recommend is a public record in your PDS, so anyone can see it, and other Atmospheric apps can read it. When the article is itself published on standard.site (in Leaflet, for example), the recommend also reaches its author through standard.site.
 
@@ -15,7 +15,7 @@ Recommends don't appear on your linkblog. When you have something to say about a
 
 ## The composer
 
-On an article's card or in the reader, **Share** opens a short menu: share to your linkblog, post to Bluesky, or open the article's discussion page. Posting to Bluesky can carry up to four of your highlights on the article as images (see [Posting a highlight to Bluesky](/guide/saving-and-highlights/#posting-a-highlight-to-bluesky)). Sharing to your linkblog opens the composer, a card docked at the bottom of the screen. The article stays readable behind it, so you can draft on one side and gather quotes with the other, and you can minimize the composer to a slim bar while you read.
+On an article's card, at the end of an article, or in the reader's **⋯** menu, **Share** opens a short menu: share to your linkblog, post to Bluesky, or open the article's discussion page. Posting to Bluesky can carry up to four of your highlights on the article as images (see [Posting a highlight to Bluesky](/guide/saving-and-highlights/#posting-a-highlight-to-bluesky)). Sharing to your linkblog opens the composer, a card docked at the bottom of the screen. The article stays readable behind it, so you can draft on one side and gather quotes with the other, and you can minimize the composer to a slim bar while you read.
 
 ![The share composer docked over an article, holding a quoted passage and a line of commentary in one box, the article's link card below them, and an optional "Posted from skyreader.app" line](../../../assets/screenshots/linkblog-composer.png)
 
@@ -68,7 +68,7 @@ Every article has a public page showing what people across the Atmosphere said a
 You can also reach it from wherever you are:
 
 - **On an article's card**, choose **Open discussion page** from the **Share** menu.
-- **In the reader**, choose **Open discussion page** from the **Share** menu or the article's menu, choose **Copy discussion link** from the article's menu, or open **Public page** next to the Discussion heading.
+- **In the reader**, open **Share** in the **⋯** menu (under the page on a phone) and choose **Open discussion page** or **Copy discussion link**, or open **Public page** next to the Discussion heading.
 - **In the browser extension**, choose **See the conversation** in its popup, or right-click any link or page.
 - **On a linkblog post**, follow **See the conversation across the Atmosphere**.
 - **With a bookmarklet**, in any browser: drag <a href="javascript:void(window.open('https://read.skyreader.app/'+location.href.split('#')[0]))">See the conversation</a> to your bookmarks bar, then click it on any article.

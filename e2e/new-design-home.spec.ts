@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { fromMore } from './reader-row';
 import { seedItemLabel, seedSavedArticle, type TestUser } from './seed';
 
 /**
@@ -64,7 +65,7 @@ test.describe('Home as the Desk', () => {
     ).toBeInViewport();
 
     // Put on the Desk, it lies there alone. The other is with the rest of what's saved.
-    await reader(page).getByRole('button', { name: /^Desk/ }).click();
+    await fromMore(page, 'Desk');
     await page.getByRole('button', { name: 'Put this on the Desk' }).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -87,7 +88,7 @@ test.describe('Home as the Desk', () => {
     await seedPiece(testUser, 'Read To The End', 12);
     await page.goto('/home');
     await desk(page).getByRole('button', { name: 'Read “Read To The End”' }).click();
-    await reader(page).getByRole('button', { name: /^Desk/ }).click();
+    await fromMore(page, 'Desk');
     await page.getByRole('button', { name: 'Put this on the Desk' }).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('e');
@@ -99,11 +100,10 @@ test.describe('Home as the Desk', () => {
     await seedPiece(testUser, 'Not Wanted', 12);
     await page.goto('/home');
     await desk(page).getByRole('button', { name: 'Read “Not Wanted”' }).click();
-    await reader(page).getByRole('button', { name: /^Desk/ }).click();
+    await fromMore(page, 'Desk');
     await page.getByRole('button', { name: 'Put this on the Desk' }).click();
     await page.keyboard.press('Escape');
-    await reader(page).locator('.reader-header .popover-menu > button').last().click();
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await fromMore(page, 'More', 'Delete');
     await page.getByRole('menuitem', { name: 'Confirm delete?' }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page)).toHaveCount(0);
@@ -161,7 +161,13 @@ test.describe('Home as the Desk', () => {
         .poll(() => pane.evaluate((el) => (el.scrollTop = 200) && el.scrollTop))
         .toBeGreaterThan(80);
       await expect(places).toBeInViewport({ ratio: 1 });
-      if (path === '/home') await expect(heading).not.toBeInViewport();
+      // Home may still have been filling in, too short to scroll this far.
+      if (path === '/home') {
+        await expect(async () => {
+          await pane.evaluate((el) => (el.scrollTop = 200));
+          await expect(heading).not.toBeInViewport({ timeout: 300 });
+        }).toPass({ timeout: 10_000 });
+      }
       // What shows beside the bar can be pressed: the bar takes only its own.
       const hit = await page.evaluate(
         () => !!document.elementFromPoint(300, 30)?.closest('#app-scroll')

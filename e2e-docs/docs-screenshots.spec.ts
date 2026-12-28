@@ -11,6 +11,7 @@ import {
   seedItemLabel,
   seedShelfCollection,
 } from '../e2e/seed';
+import { fromMore, readInPages } from '../e2e/reader-row';
 
 // Screenshots for docs.skyreader.app, captured from the real app against the
 // e2e stack (seeded user, stubbed PDS-dependent endpoints). Each test writes a
@@ -130,9 +131,7 @@ test.describe('Sharing and your linkblog', () => {
     const reader = authedPage.locator('.reader-overlay');
     await expect(reader).toBeVisible({ timeout: 15_000 });
 
-    await reader.getByTitle('Share to your linkblog').filter({ visible: true }).click();
-    // Share opens a menu now; the linkblog is its first entry.
-    await authedPage.getByRole('menuitem', { name: 'Share to your linkblog' }).click();
+    await fromMore(reader, 'Share', 'Share to your linkblog');
     const composer = authedPage.locator('section.composer');
     await expect(composer).toBeVisible();
 
@@ -473,17 +472,15 @@ test.describe('Saving and highlights', () => {
     await authedPage.screenshot({ path: join(OUT_DIR, 'reader.png'), animations: 'disabled' });
 
     // Paged mode: the same article as page turns, then back to scroll.
-    await reader.getByTitle('Switch to paged view').filter({ visible: true }).click();
-    await expect(
-      reader.getByTitle('Switch to scroll view').filter({ visible: true })
-    ).toBeVisible();
+    await readInPages(reader);
+    await expect(authedPage.locator('.paged-count')).toBeVisible();
     await authedPage.waitForTimeout(500);
     await authedPage.screenshot({
       path: join(OUT_DIR, 'paged-reader.png'),
       animations: 'disabled',
     });
-    await reader.getByTitle('Switch to scroll view').filter({ visible: true }).click();
-    await expect(reader.getByTitle('Switch to paged view').filter({ visible: true })).toBeVisible();
+    await fromMore(reader, 'Read by scrolling');
+    await expect(authedPage.locator('.paged-count')).toHaveCount(0);
 
     // A highlight: double-click the second paragraph, then write a note beside
     // it by clicking its bracket in the margin.

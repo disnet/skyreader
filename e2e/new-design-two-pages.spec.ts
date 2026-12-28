@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { fromMore, readInPages } from './reader-row';
 import { seedItemLabel, seedSavedArticle, type TestUser } from './seed';
 
 /**
@@ -83,7 +84,8 @@ test.describe('Two pages side by side', () => {
     // The one just opened has the keys.
     await expect(reader(page, 'Linked Piece')).toBeFocused();
     const scrolled = (name: string) => reader(page, name).evaluate((el) => el.scrollTop);
-    await page.keyboard.press('End');
+    // Not to its end, which would finish it and keep it off the Desk.
+    await page.keyboard.press('PageDown');
     await expect.poll(() => scrolled('Linked Piece')).toBeGreaterThan(300);
     expect(await scrolled('Source Piece')).toBe(0);
 
@@ -373,9 +375,9 @@ test.describe('Two pages side by side', () => {
     await openCard(page, 'Source Piece');
     await openLink(page, 'Source Piece');
     await apart(page);
-    await reader(page, 'Source Piece').getByTitle('Switch to paged view').click();
+    await readInPages(reader(page, 'Source Piece'));
     await expect(titles(page)).toHaveText(['Source Piece']);
-    await reader(page, 'Source Piece').getByTitle('Switch to scroll view').click();
+    await fromMore(reader(page, 'Source Piece'), 'Read by scrolling');
     await expect(titles(page)).toHaveText(['Source Piece', 'Linked Piece']);
   });
 

@@ -50,6 +50,12 @@ The Shelf then lost what was left of the old one: the row of collections with it
 lanes that Home has too. It opens on piles of covers, and a pile opens into its pieces, drawn as the
 Queue's cards.
 
+Then the reading page lost most of its bar. What stays over the page is a short row: Back, one list
+of its contents and highlights, full screen, the one thing to do with the piece (Save, or Archive for
+something opened from the Library),
+and ⋯. The rest is in ⋯, most used first, and what you'd want once you've read it stands at the
+end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
+
 ## Decisions
 
 - The switch was offered on staging and locally until piece 5, to everyone from then, and has been
@@ -68,6 +74,8 @@ Queue's cards.
 - Everything, and what's in no collection, are piles too. With no collections yet there are no piles,
   only what's on the Shelf. Piles are dragged into order, or moved from their menus.
 - The number keys stay as they are.
+- Full screen is one page, in the middle: no bar, list, spines or second page, and the browser's full
+  screen where it has one. Escape leaves it before anything else closes.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
 - Leaving a page puts it on the Desk. When that's full, the piece left longest ago makes room, but

@@ -230,8 +230,14 @@ test.describe('Timeline refresh', () => {
       .toBeLessThan(down);
 
     // List keys stand down while the reader covers the list: `f` used to stack
-    // a second reader, which one Escape would leave open.
+    // a second reader. It's the reader's own now: full screen, and Escape leaves
+    // that before the reader.
     await authedPage.keyboard.press('f');
+    await expect(authedPage.locator('body')).toHaveClass(/reader-full/);
+    await expect(overlay).toHaveCount(1);
+    await authedPage.keyboard.press('Escape');
+    await expect(authedPage.locator('body')).not.toHaveClass(/reader-full/);
+    await expect(overlay).toBeVisible();
 
     // The keys belonged to the reader: the list's selection never moved.
     await authedPage.keyboard.press('Escape');

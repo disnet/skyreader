@@ -103,3 +103,12 @@ export function withSpinesBefore(layout: PageLayout, before: number): PageLayout
     notesEnd: layout.notesEnd + by,
   };
 }
+
+/** Full screen: the page in the middle of the window, where that leaves its notes room. */
+export function fullLayout(windowWidth: number): PageLayout {
+  const bare = pageLayout(windowWidth, 0);
+  const left = Math.round((windowWidth - bare.width) / 2);
+  const end = Math.min(left + bare.width + NOTES, windowWidth - PAGE_EDGE);
+  if (end - left - bare.width < NOTES_MIN) return bare;
+  return { ...bare, left, listLeft: left, notesEnd: end };
+}

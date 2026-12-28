@@ -22,7 +22,7 @@ Because they're the same saves, an item can be in both, and what you do in one d
 
 ## Putting things on the Shelf
 
-Books and PDFs go on the Shelf as soon as you save them. To put anything else there, choose **Add to Shelf** from its **⋯** menu, or, while you're reading it, press the arrow beside **Saved** and tick **Shelf**. **Take off Shelf** removes it, and the save stays in your Queue.
+Books and PDFs go on the Shelf as soon as you save them. To put anything else there, choose **Add to Shelf** from its **⋯** menu, or, while you're reading it, choose **Shelf and collections** from the reader's **⋯** menu and tick **Shelf** (on a phone, turn on **On your Shelf** [under **More**](/guide/reading/#on-a-phone)). **Take off Shelf** removes it, and the save stays in your Queue.
 
 ## Finding your way around the Shelf
 
@@ -107,7 +107,7 @@ The article's discussion also starts on **Connections**, with the new ones marke
 
 Some things you save keep moving after you've read them: people discuss them, and papers get cited. Turn on **Watch for updates** for a save and Skyreader keeps an eye on it for you.
 
-To watch something, open it, choose **On Shelf** (or **Save**), and tick **Watch for updates**. Or, when you reach the end of the article, tap **Watch for updates** beside **Come back**; a feed post you haven't saved is saved first. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
+To watch something, open it, choose **Shelf and collections** from the **⋯** menu, and tick **Watch for updates**. Or, when you reach the end of the article, tap **Watch for updates** beside **Come back**; a feed post you haven't saved is saved first. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
 
 What you'll hear about:
 

@@ -109,14 +109,17 @@ leaving content out. Members-only sections stay on their publication.
 
 ![The reader on a computer: an article as a page under the bar of places](../../../assets/screenshots/reader.png)
 
-- **Font and size**: change the reading font and the text size from the reader's appearance controls.
-- **Paged mode**: a toggle in the reader switches from scrolling to page turns, one page at a time, or two columns side by side on a wide screen. On a phone, it's **Pages** under [**Appearance**](#on-a-phone): swipe left for the next page and right to go back. If you'd rather swipe up and down, tap the up and down arrows there.
-- **Contents**: an article with sections, a PDF or a book lists them under **Contents**: beside **Back** on a wide screen, under **More** [on a phone](#on-a-phone), or press **c**. The article folds down to its headings, with how long each section takes and how many highlights you have in it. The section you're in is marked; choose another to go there, or press **Esc** to go back to where you were. (In pages, or on a PDF's original pages, it's a list instead.) A PDF or a book lists its own table of contents where it has one, in either view of a PDF.
-- **Highlights**: once you've highlighted an article, **Highlights** lists every passage, to go back to one or act on several together. See [All of an article's highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights).
+- **The row at the top**: on a computer, a short row stands over the page: **Back**, a list of what's in the article, full screen, and one thing to do with it: **Save**, or **Archive** if you opened it from your Library. Everything else is in **⋯** at the end of the row. The row slips away as you read down, and comes back when you scroll up a little.
+- **Font and size**: on a computer, they're at the top of the **⋯** menu, which stays open while you try them. On a phone, they're under [**Appearance**](#on-a-phone).
+- **Full screen**: on a computer, press **f**, or choose the arrows in the row, to have just the page and your notes. Press it again, or **Esc**, to come back.
+- **Paged mode**: choose **Read in pages** from the **⋯** menu to turn pages instead of scrolling, one page at a time, or two columns side by side on a wide screen. On a phone, it's **Pages** under [**Appearance**](#on-a-phone): swipe left for the next page and right to go back. If you'd rather swipe up and down, tap the up and down arrows there.
+- **Contents**: an article with sections, a PDF or a book lists them. On a computer, choose the list button beside **Back** and go straight to a section. To fold the article down to its headings, choose **Show only these** there or press **c**; on a phone, choose **Contents** under [**More**](#on-a-phone). Folded, you see them all in order, with how long each section takes and how many highlights you have in it. The section you're in is marked; choose another to go there, or press **Esc** to go back to where you were. (In pages, or on a PDF's original pages, there's only the list.) A PDF or a book lists its own table of contents where it has one, in either view of a PDF.
+- **Highlights**: once you've highlighted an article, they're in the same list on a computer, and behind the highlighter on a phone, to go back to one or act on several together. See [All of an article's highlights](/guide/saving-and-highlights/#all-of-an-articles-highlights).
 - **Footnotes**: a footnote's number shows as a small button. Tap it, or tab to it and press **Enter**, to read the note beside it without losing your place. Tap anywhere else, or press **Esc**, to put it away. A note that points to another note opens that one in the same spot. A link to a section further on still takes you there.
 - **Light and dark**: Skyreader follows your device's setting. To keep it light or dark regardless, pick a theme in **Settings → Reading → Appearance**, or under **Appearance** in the reader on a phone.
 - **Highlighting**: double-click a paragraph or select text, then grow it to the whole sentence or paragraph if you like. See [Saving and highlights](/guide/saving-and-highlights/).
 - **Images**: click an image to see it full screen. Click again or press **Esc** to close it.
+- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Archive**, **Share**, **Recommend**, and coming back to it later.
 
 ![Paged mode: the same article flowed into two side-by-side columns, turned a page at a time](../../../assets/screenshots/paged-reader.png)
 
@@ -139,9 +142,9 @@ If you haven't saved the article, you'll see **Save** instead, and the collectio
 
 Sometimes one article sends you to another, or you're reading two pieces side by side in your head. The **Desk** holds the few things you're reading right now, so you can flip between them without going back to a list. Each one opens where you left off.
 
-- **Put something on the Desk**: in the reader, choose **Desk** beside **Back**, then **Put this on the Desk**. Moving on from an article puts it there for you, too. On a phone, you can also turn on **On your Desk** [under **More**](#on-a-phone). It holds up to six.
+- **Put something on the Desk**: in the reader, choose **Desk** from the **⋯** menu, then **Put this on the Desk**. Moving on from an article puts it there for you, too. On a phone, you can also turn on **On your Desk** [under **More**](#on-a-phone). It holds up to six.
 - **Put a link on the Desk**: tap a link in an article and choose **Add to Desk** to line up the page it goes to. If you haven't saved it yet, it's saved to your Queue first.
-- **Switch**: the other pieces stand either side of your page. Choose one and it opens where it is, while the page you leave closes. Or open **Desk** and choose one there. On a phone, [swipe](#the-desk-on-a-phone).
+- **Switch**: the other pieces stand either side of your page. Choose one and it opens where it is, while the page you leave closes. Or choose **Desk** from the **⋯** menu and pick one there. On a phone, [swipe](#the-desk-on-a-phone).
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Back** still closes the reader, however many times you've switched.
 
