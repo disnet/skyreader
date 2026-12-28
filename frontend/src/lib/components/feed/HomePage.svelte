@@ -293,28 +293,31 @@
     }
     return dueFirst(candidates, now);
   });
-  // From your highlights: one passage, and where it's from.
-  let passage = $derived.by((): Passage | undefined => {
-    const entry = newDesign.active ? highlightReviewStore.passage : null;
-    if (!entry) return undefined;
-    const source = resolveHighlightSource(
-      entry.itemKey,
-      entry.itemType,
-      buildHighlightSourceLookups(
-        articlesStore.allArticles,
-        socialStore.documents,
-        savesStore.articles
-      ),
-      entry.highlight
+  // From your highlights: a few passages, and where they're from.
+  let passages = $derived.by((): Passage[] => {
+    const entries = newDesign.active ? highlightReviewStore.passages : [];
+    if (entries.length === 0) return [];
+    const lookups = buildHighlightSourceLookups(
+      articlesStore.allArticles,
+      socialStore.documents,
+      savesStore.articles
     );
-    return {
-      quote: highlightQuote(entry.highlight),
-      from: `${source.title} · Highlighted ${formatRelativeTime(entry.highlight.createdAt)}`,
-      note: entry.highlight.note,
-      live: { entry, source },
-    };
+    return entries.map((entry) => {
+      const source = resolveHighlightSource(
+        entry.itemKey,
+        entry.itemType,
+        lookups,
+        entry.highlight
+      );
+      return {
+        quote: highlightQuote(entry.highlight),
+        from: `${source.title} · Highlighted ${formatRelativeTime(entry.highlight.createdAt)}`,
+        note: entry.highlight.note,
+        live: { entry, source },
+      };
+    });
   });
-  /** It as a snapshot's tile, and back. */
+  /** One as a snapshot's tile, and back. */
   const passageTile = ({ quote, from, note }: Passage): LaneCardVM => ({
     key: HOME_SECTION.highlights,
     title: from,
@@ -325,8 +328,11 @@
     progress: null,
     opening: quote.slice(0, 1000),
   });
-  const paintedPassage = (tile?: SnapshotCard): Passage | undefined =>
-    tile && { quote: tile.opening ?? '', from: tile.title, note: tile.metaLabel ?? undefined };
+  const paintedPassage = (tile: SnapshotCard): Passage => ({
+    quote: tile.opening ?? '',
+    from: tile.title,
+    note: tile.metaLabel ?? undefined,
+  });
 
   function askedWhen(key: string): string | null {
     const entry = backAgainEntries.find((e) => displayKey(e.save) === key);
@@ -940,7 +946,7 @@
         return magazineStore.magazines.length > 0 || savesStore.articles.length > 0;
       // What HighlightReviewCard itself waits for.
       case HOME_SECTION.highlights:
-        if (newDesign.active) return passage !== undefined;
+        if (newDesign.active) return passages.length > 0;
         return highlightReviewStore.status === 'available' && highlightReviewStore.dueCount > 0;
       case HOME_SECTION.continue:
         return continueItems.length > 0;
@@ -964,7 +970,7 @@
         return roomLaneById.has(id) || collectionLaneById.has(id) || channelLaneById.has(id);
     }
   }
-  // The passage and what's back stand side by side when nothing on Home is between them.
+  // The passages and what's back stand side by side when nothing on Home is between them.
   let lookBackFirst = $derived(
     visibleSectionIds.find((id) => LOOK_BACK.some((section) => section.id === id))
   );
@@ -1327,12 +1333,7 @@
     switch (id) {
       case HOME_SECTION.highlights:
         if (!newDesign.active) return { id };
-        return snapshotLane(
-          id,
-          'From your highlights',
-          'highlighter',
-          passage ? [passageTile(passage)] : []
-        );
+        return snapshotLane(id, 'From your highlights', 'highlighter', passages.map(passageTile));
       case HOME_SECTION.welcome:
       case HOME_SECTION.magazine:
       case HOME_SECTION.connections:
@@ -1418,7 +1419,7 @@
       visibleSectionIds,
       enriched,
       halfRead,
-      passage,
+      passages,
       continueItems,
       recentItems,
       shelfItems,
@@ -1495,7 +1496,7 @@
     {@const together = lookBackTogether && !hiddenSections.has(id)}
     {#if together ? id === lookBackFirst : laneHasItems(id)}
       <HomeLookBack
-        passage={together || id === HOME_SECTION.highlights ? passage : undefined}
+        passages={together || id === HOME_SECTION.highlights ? passages : []}
         due={together || id === HOME_SECTION.backAgain ? backAgainItems : []}
         {askedWhen}
         onOpenSource={openHighlightSource}
@@ -1732,7 +1733,7 @@
                 : [section]}
               {@const kept = (id: string) => shown.find((s) => s.id === id)?.lane?.items ?? []}
               <HomeLookBack
-                passage={paintedPassage(kept(HOME_SECTION.highlights)[0])}
+                passages={kept(HOME_SECTION.highlights).map(paintedPassage)}
                 due={kept(HOME_SECTION.backAgain)}
                 {askedWhen}
                 onOpen={(vm) => openSnapshotItem(HOME_SECTION.backAgain, vm)}

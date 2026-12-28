@@ -13,18 +13,18 @@
 </script>
 
 <script lang="ts">
-  // One old thing at a time, near the top of Home in the new desktop design: a
-  // passage the reader highlighted, and beside it a save they asked to come back
-  // to, once its day has come (stores/resurface). Either fills the row alone.
+  // Old things, near the top of Home in the new desktop design: passages the
+  // reader highlighted, and beside them a save they asked to come back to, once
+  // its day has come (stores/resurface). Cards of a width to read, as many as fit.
   import Icon from '$lib/components/Icon.svelte';
   import HighlightPopover from '$lib/components/feed/HighlightPopover.svelte';
   import type { LaneCardVM } from '$lib/components/feed/homeLane';
   import { useOwnWords } from '$lib/hooks/useOwnWords.svelte';
-  import { highlightReviewStore } from '$lib/stores/highlightReview.svelte';
+  import { HOME_PASSAGES, highlightReviewStore } from '$lib/stores/highlightReview.svelte';
 
   interface Props {
-    /** Absent when there's none to show. */
-    passage?: Passage;
+    /** As many as are showing get a card each. */
+    passages: Passage[];
     /** Saves whose day has come, the longest-waiting first. */
     due: LaneCardVM[];
     /** When the reader asked for a save back: "October". */
@@ -36,7 +36,7 @@
     onNotYet?: (vm: LaneCardVM) => void;
   }
 
-  let { passage, due, askedWhen, onOpenSource, onSaveNote, onOpen, onHover, onNotYet }: Props =
+  let { passages, due, askedWhen, onOpenSource, onSaveNote, onOpen, onHover, onNotYet }: Props =
     $props();
 
   // The passage the note is for, whatever stands there by the time it's saved.
@@ -52,12 +52,21 @@
       ? { rkey: back.displayItem.item.rkey, title: back.title }
       : null
   );
+
+  // Narrower than this a passage reads as a ribbon.
+  const CARD_MIN = 304;
+  const GAP = 24;
+  let width = $state(0);
+  let fits = $derived(Math.max(1, Math.floor((width + GAP) / (CARD_MIN + GAP))));
+  let showing = $derived(
+    passages.slice(0, Math.max(1, Math.min(fits, HOME_PASSAGES) - (back ? 1 : 0)))
+  );
+  let columns = $derived(Math.min(fits, showing.length + (back ? 1 : 0)));
 </script>
 
-<div class="look-back" class:pair={passage && back}>
-  {#if passage}
-    {@const { quote, from, note, live } = passage}
-    <section aria-label="From your highlights">
+<div class="look-back" style:--columns={columns} bind:clientWidth={width}>
+  {#if showing.length > 0}
+    <section aria-label="From your highlights" style:--span={Math.min(columns, showing.length)}>
       <header>
         <h2>From your highlights</h2>
         {#if highlightReviewStore.dueCount > 0}
@@ -70,31 +79,38 @@
           <a href="/highlights">All highlights</a>
         {/if}
       </header>
-      <div class="paper">
-        <div class="words">
-          <!-- One from a page that's gone from here, with no address, opens nothing. -->
-          <svelte:element
-            this={live && !live.source.displayItem && !live.source.url ? 'div' : 'button'}
-            class="passage"
-            role={null}
-            onclick={() => live && onOpenSource?.(live.source)}
-          >
-            <span class="quote" class:long={quote.length > 240}><mark>{quote}</mark></span>
-            <span class="source">{from}</span>
-          </svelte:element>
-          {#if note}<p class="note">{note}</p>{/if}
-        </div>
-        <!-- On a cold start's first paint there's nothing to act on yet. -->
-        <footer inert={!live}>
-          <button
-            onclick={(e) =>
-              live && (writing = { on: live, anchor: e.currentTarget.getBoundingClientRect() })}
-            >{note ? 'Edit note' : 'Write a note'}</button
-          >
-          {#if highlightReviewStore.hasAnother}
-            <button onclick={() => highlightReviewStore.another()}>Another</button>
-          {/if}
-        </footer>
+      <div class="passages">
+        <!-- By place, not by passage, so Another keeps the focus it was pressed with. -->
+        {#each showing as { quote, from, note, live }}
+          <div class="paper" role="group" aria-label={from}>
+            <div class="words">
+              <!-- One from a page that's gone from here, with no address, opens nothing. -->
+              <svelte:element
+                this={live && !live.source.displayItem && !live.source.url ? 'div' : 'button'}
+                class="passage"
+                role={null}
+                onclick={() => live && onOpenSource?.(live.source)}
+              >
+                <span class="quote" class:short={quote.length <= 120}><mark>{quote}</mark></span>
+                <span class="source">{from}</span>
+              </svelte:element>
+              {#if note}<p class="note">{note}</p>{/if}
+            </div>
+            <!-- On a cold start's first paint there's nothing to act on yet. -->
+            <footer inert={!live}>
+              <button
+                onclick={(e) =>
+                  live && (writing = { on: live, anchor: e.currentTarget.getBoundingClientRect() })}
+                >{note ? 'Edit note' : 'Write a note'}</button
+              >
+              {#if live && highlightReviewStore.passageCount > showing.length}
+                <button onclick={() => highlightReviewStore.another(live.entry, showing.length)}
+                  >Another</button
+                >
+              {/if}
+            </footer>
+          </div>
+        {/each}
       </div>
     </section>
   {/if}
@@ -153,23 +169,23 @@
 <style>
   .look-back {
     display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 36rem));
     gap: 1.5rem;
     margin-bottom: 2.25rem;
-  }
-
-  .look-back.pair {
-    grid-template-columns: minmax(0, 1.7fr) minmax(17rem, 1fr);
   }
 
   section {
     display: flex;
     flex-direction: column;
+    grid-column: span var(--span, 1);
     min-width: 0;
   }
 
-  /* By itself, a save doesn't need the whole row. */
-  .look-back:not(.pair) section:has(.piece) {
-    max-width: 26rem;
+  .passages {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(var(--span), minmax(0, 1fr));
+    gap: 1.5rem;
   }
 
   header {
@@ -231,18 +247,20 @@
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 7;
-    line-clamp: 7;
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
     font-family: var(--article-font);
-    font-size: var(--text-3xl);
-    line-height: var(--leading-normal);
+    font-size: var(--text-xl);
+    line-height: var(--leading-relaxed);
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }
 
-  .quote.long {
-    font-size: var(--text-xl);
-    line-height: var(--leading-relaxed);
+  /* A line or two would leave its card mostly blank at that size. */
+  .quote.short {
+    font-size: var(--text-3xl);
+    line-height: var(--leading-normal);
+    text-wrap: balance;
   }
 
   .quote mark {
@@ -261,6 +279,7 @@
   }
 
   .passage .source {
+    text-wrap: pretty;
     margin-top: 0.875rem;
   }
 

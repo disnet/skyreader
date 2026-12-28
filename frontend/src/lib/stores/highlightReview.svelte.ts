@@ -18,6 +18,9 @@ import {
  * its own. Deriving it once here keeps every entry point showing the same number
  * and pays for the scan once.
  */
+/** The most passages Home has room for in its row. */
+export const HOME_PASSAGES = 3;
+
 function createHighlightReviewStore() {
   // The deck is scoped to the local calendar day, but a `$derived` recomputes
   // only when something it read changes, and the wall clock is not something it
@@ -83,46 +86,57 @@ function createHighlightReviewStore() {
       .cards
   );
 
-  // One passage at a time, for the new design's Home: the one the deck would deal
-  // first, ones seen today included, so there's always one. It stays until the
-  // reader asks for another.
+  // Passages for the new design's Home: the ones the deck would deal first, ones
+  // seen today included, so there are always some. Once the reader asks for
+  // another they all stay put but the one it replaces.
   let revisitable = $derived(
     itemLabelsStore.allHighlights.filter(
       (entry) => entry.itemKey !== WELCOME_KEY && isReviewable(entry.highlight)
     )
   );
-  let chosenId = $state<string | null>(null);
-  const firstOf = (entries: HighlightEntry[]) =>
-    buildHighlightDeck(entries, 1, reviewNow(), { includeReviewedToday: true }).cards[0] ?? null;
-  let passage = $derived(
-    revisitable.find((entry) => entry.highlight.id === chosenId) ?? firstOf(revisitable)
-  );
+  const ranked = (entries: HighlightEntry[], count: number) =>
+    buildHighlightDeck(entries, count, reviewNow(), { includeReviewedToday: true }).cards;
+  let heldIds = $state<string[]>([]);
+  let passages = $derived.by(() => {
+    const byId = new Map(revisitable.map((entry) => [entry.highlight.id, entry]));
+    const held = heldIds.flatMap((id) => byId.get(id) ?? []);
+    const missing = HOME_PASSAGES - held.length;
+    if (missing <= 0) return held;
+    const rest = revisitable.filter((entry) => !held.includes(entry));
+    return [...held, ...ranked(rest, missing)];
+  });
 
   // Shown since the app opened, so Another goes through them all before any
   // comes round again, whatever pace each is set to.
-  const shown = new Set<string>();
+  const seen = new Set<string>();
 
-  /** Seen this one: show the next. */
-  function another() {
-    const seen = passage;
-    if (!seen) return;
-    const id = seen.highlight.id;
-    shown.add(id);
-    if (revisitable.every((entry) => shown.has(entry.highlight.id))) {
-      shown.clear();
-      shown.add(id);
+  /** Seen this one: put the next in its place. `showing` is how many there's room for. */
+  function another(entry: HighlightEntry, showing: number) {
+    const ids = passages.map((p) => p.highlight.id);
+    const id = entry.highlight.id;
+    const up = ids.slice(0, showing);
+    const waiting = () =>
+      revisitable.filter((e) => !up.includes(e.highlight.id) && !seen.has(e.highlight.id));
+    seen.add(id);
+    if (waiting().length === 0) {
+      seen.clear();
+      seen.add(id);
     }
-    chosenId =
-      firstOf(revisitable.filter((entry) => !shown.has(entry.highlight.id)))?.highlight.id ?? id;
-    void itemLabelsStore.markHighlightReviewed(seen.itemKey, id);
+    const next = ranked(waiting(), 1)[0]?.highlight.id;
+    if (next) {
+      // One that was next in line, out of sight, swaps places with it.
+      heldIds = ids.map((held) => (held === id ? next : held === next ? id : held));
+    }
+    void itemLabelsStore.markHighlightReviewed(entry.itemKey, id);
   }
 
   return {
-    get passage() {
-      return passage;
+    get passages() {
+      return passages;
     },
-    get hasAnother() {
-      return revisitable.length > 1;
+    /** How many Another goes through. */
+    get passageCount() {
+      return revisitable.length;
     },
     another,
     get status() {
