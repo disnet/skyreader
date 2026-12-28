@@ -6,6 +6,11 @@
     icon: IconName;
     /** Lit: already done here (e.g. shared to the linkblog). */
     active?: boolean;
+    danger?: boolean;
+    /** Starts a new group: a rule above it. */
+    rule?: boolean;
+    /** Stays up when chosen (Delete, which asks again). */
+    keepOpen?: boolean;
     onclick?: () => void;
     /** Opens these in the menu's place instead (e.g. Ask another agent). */
     submenu?: ShareMenuItem[];
@@ -14,10 +19,11 @@
 
 <script lang="ts">
   // The reader's Share button opens this: the places a piece can go from here
-  // (your linkblog, Bluesky, its public discussion page). Non-modal, like the
+  // (your linkblog, Bluesky, its public discussion page). So does ⋯ in the new
+  // desktop design, for everything the short row leaves out. Non-modal, like the
   // Save panel: a click outside, a scroll gesture or Escape puts it away.
   // It hangs under the button. (On a phone the reader's own are on its ground.)
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { outsideDismiss } from '$lib/utils/outsideDismiss';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
 
@@ -25,14 +31,21 @@
     items: ShareMenuItem[];
     anchorEl: HTMLElement | null | undefined;
     onClose: () => void;
+    label?: string;
+    /** Over the items, but not in a submenu. */
+    header?: Snippet;
+    /** Line its right edge up with the button's, not its left. */
+    alignEnd?: boolean;
   }
 
-  let { items, anchorEl, onClose }: Props = $props();
+  let { items, anchorEl, onClose, label = 'Share', header, alignEnd = false }: Props = $props();
 
   let menuEl = $state<HTMLDivElement | null>(null);
-  // A submenu opened from one of the items, shown in the menu's place.
-  let subItems = $state<ShareMenuItem[] | null>(null);
-  let shown = $derived(subItems ?? items);
+  // Submenus opened from the items, by label, each shown in the menu's place.
+  let path = $state<string[]>([]);
+  let shown = $derived(
+    path.reduce((list, at) => list.find((i) => i.label === at)?.submenu ?? [], items)
+  );
 
   function close(refocus = false) {
     onClose();
@@ -56,12 +69,15 @@
     const width = menuEl.offsetWidth;
     const height = menuEl.offsetHeight;
     // Left edge under the button's, kept on screen.
-    const left = Math.min(Math.max(gap, rect.left), window.innerWidth - width - gap);
+    const from = alignEnd ? rect.right - width : rect.left;
+    const left = Math.min(Math.max(gap, from), window.innerWidth - width - gap);
     // A button low on the screen (a feed card's action bar) opens it upward
     // instead, when there's room there and not below.
     const fitsBelow = rect.bottom + gap + height <= window.innerHeight - gap;
     const fitsAbove = rect.top - gap - height >= gap;
     menuEl.style.top = `${!fitsBelow && fitsAbove ? rect.top - gap - height : rect.bottom + gap}px`;
+    menuEl.style.maxHeight =
+      !fitsBelow && fitsAbove ? '' : `calc(100vh - ${rect.bottom + 2 * gap}px)`;
     menuEl.style.left = `${Math.max(gap, left)}px`;
   }
 
@@ -69,18 +85,26 @@
     return Array.from(menuEl?.querySelectorAll<HTMLButtonElement>('.share-item') ?? []);
   }
 
+  /** Out of a submenu, to the item it came from. */
+  function stepBack() {
+    const from = path.at(-1);
+    path = path.slice(0, -1);
+    void tick().then(() => {
+      position();
+      const at = shown.findIndex((i) => i.label === from);
+      menuEl
+        ?.querySelectorAll<HTMLButtonElement>('.share-item:not(.back)')
+        [at]?.focus({ preventScroll: true });
+    });
+  }
+
   function onKeydown(e: KeyboardEvent) {
+    const inHeader = (e.target as HTMLElement).closest('.share-header');
     // In a submenu, Escape and ← step back out to the menu it came from.
-    if (subItems && (e.key === 'Escape' || e.key === 'ArrowLeft')) {
+    if (path.length && (e.key === 'Escape' || e.key === 'ArrowLeft')) {
       e.preventDefault();
       e.stopPropagation();
-      subItems = null;
-      void tick().then(() => {
-        position();
-        itemButtons()
-          .find((b) => b.getAttribute('aria-haspopup'))
-          ?.focus({ preventScroll: true });
-      });
+      stepBack();
       return;
     }
     if (e.key === 'Escape') {
@@ -89,7 +113,7 @@
       close(true);
       return;
     }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (inHeader || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
     const buttons = itemButtons();
     if (buttons.length === 0) return;
     e.preventDefault();
@@ -103,15 +127,15 @@
 
   function choose(item: ShareMenuItem) {
     if (item.submenu) {
-      subItems = item.submenu;
+      path = [...path, item.label];
       // Same anchor, new height: settle it again and keep the keys in the menu.
       void tick().then(() => {
         position();
-        itemButtons()[0]?.focus({ preventScroll: true });
+        itemButtons()[path.length ? 1 : 0]?.focus({ preventScroll: true });
       });
       return;
     }
-    onClose();
+    if (!item.keepOpen) onClose();
     item.onclick?.();
   }
 
@@ -131,33 +155,39 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_interactive_supports_focus -->
-<div
-  class="share-menu"
-  role="menu"
-  aria-label="Share"
-  bind:this={menuEl}
-  onkeydown={onKeydown}
-  onfocusout={dismiss.onFocusOut}
->
-  {#each shown as item (item.label)}
-    <button
-      class="share-item"
-      class:active={item.active}
-      role="menuitem"
-      aria-haspopup={item.submenu ? 'menu' : undefined}
-      onclick={() => choose(item)}
-    >
-      <span class="share-icon"><Icon name={item.icon} size={18} /></span>
-      <span class="share-text">
-        <span class="share-label">{item.label}</span>
-        {#if item.hint}<span class="share-hint">{item.hint}</span>{/if}
-      </span>
-      {#if item.submenu}
-        <span class="share-more" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
-      {/if}
-    </button>
-  {/each}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="share-menu" bind:this={menuEl} onkeydown={onKeydown} onfocusout={dismiss.onFocusOut}>
+  {#if header && !path.length}
+    <div class="share-header">{@render header()}</div>
+  {/if}
+  <div role="menu" aria-label={path.at(-1) ?? label}>
+    {#if path.length}
+      <button class="share-item back" role="menuitem" onclick={stepBack}>
+        <span class="share-icon"><Icon name="chevron-left" size={18} /></span>
+        <span class="share-label">{path.at(-1)}</span>
+      </button>
+    {/if}
+    {#each shown as item, i (i)}
+      {#if item.rule && i > 0}<div class="share-rule" role="separator"></div>{/if}
+      <button
+        class="share-item"
+        class:active={item.active}
+        class:danger={item.danger}
+        role="menuitem"
+        aria-haspopup={item.submenu ? 'menu' : undefined}
+        onclick={() => choose(item)}
+      >
+        <span class="share-icon"><Icon name={item.icon} size={18} /></span>
+        <span class="share-text">
+          <span class="share-label">{item.label}</span>
+          {#if item.hint}<span class="share-hint">{item.hint}</span>{/if}
+        </span>
+        {#if item.submenu}
+          <span class="share-more" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
+        {/if}
+      </button>
+    {/each}
+  </div>
 </div>
 
 <style>
@@ -167,6 +197,8 @@
     width: max-content;
     min-width: 220px;
     max-width: min(320px, calc(100vw - 16px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.25rem;
     background: var(--color-bg);
     color: var(--color-text);
@@ -206,6 +238,27 @@
 
   .share-item.active .share-icon {
     color: var(--color-primary);
+  }
+
+  .share-item.danger,
+  .share-item.danger .share-icon {
+    color: var(--color-error);
+  }
+
+  .share-header,
+  .share-item.back {
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .share-item.back {
+    border-radius: 6px 6px 0 0;
+    font-weight: var(--weight-semibold);
+  }
+
+  .share-rule {
+    margin: 0.25rem 0.375rem;
+    border-top: 1px solid var(--color-border);
   }
 
   .share-text {

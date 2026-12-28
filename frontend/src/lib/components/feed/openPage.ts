@@ -29,6 +29,9 @@ export interface OpenPage {
   hidden: boolean;
   /** The reader touched this page, or moved the focus into it. */
   enter: () => void;
+  /** Only this page, over the whole window (and screen, where the browser can). */
+  readonly full: boolean;
+  setFull: (on: boolean) => void;
   /** Going back to where history is now closes the reader, this page with it. */
   leaves: () => boolean;
   /** The first page open: it grows from its card. Later ones open in the row. */
@@ -70,6 +73,8 @@ const ALONE: OpenPage = {
   hidden: false,
   takes: () => true,
   enter: () => {},
+  full: false,
+  setFull: () => {},
   leaves: () => false,
   first: () => true,
   headedFor: () => null,

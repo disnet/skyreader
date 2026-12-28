@@ -26,8 +26,9 @@
   } from '$lib/stores/preferences.svelte';
 
   interface Props {
-    /** Card rows (the floating menu) or bordered rows on a sheet. */
-    variant?: 'menu' | 'sheet';
+    /** Card rows (the floating menu), bordered rows on a sheet, or two short rows
+     *  at the top of another menu. */
+    variant?: 'menu' | 'sheet' | 'short';
   }
 
   let { variant = 'menu' }: Props = $props();
@@ -62,7 +63,7 @@
   }
 </script>
 
-<div class="style-options" class:sheet={variant === 'sheet'}>
+<div class="style-options" class:sheet={variant === 'sheet'} class:short={variant === 'short'}>
   <div class="style-heading" id="{uid}-font">Font</div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div
@@ -244,6 +245,34 @@
     font-weight: var(--weight-semibold);
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Side by side: each font's name under its specimen, no hint. */
+  .style-options.short .style-heading,
+  .style-options.short .style-hint,
+  .style-options.short .style-check {
+    display: none;
+  }
+
+  .style-options.short .style-fonts {
+    flex-direction: row;
+  }
+
+  .style-options.short .style-font {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.375rem 0.125rem;
+    font-size: var(--text-xs);
+  }
+
+  .style-options.short .style-font.checked {
+    color: var(--color-primary);
+  }
+
+  .style-options.short .style-size {
+    margin-top: 0;
+    border-top: 0;
   }
 
   /* On the phone's sheet: the same rows, in the bordered list the sheet's

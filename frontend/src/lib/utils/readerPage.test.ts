@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_EDGE, keepsTwo, listFits, pageLayout, pairFits } from './readerPage';
+import { PAGE_EDGE, fullLayout, keepsTwo, listFits, pageLayout, pairFits } from './readerPage';
 
 describe('pageLayout', () => {
   it('keeps the page, its notes and the spines inside the window', () => {
@@ -39,6 +39,15 @@ describe('pageLayout', () => {
     // A window that keeps two has room for them with a list beside.
     expect(keepsTwo(1699)).toBe(false);
     expect(pairFits(1700, true)).toBe(true);
+  });
+
+  it('puts a full screen page in the middle, once its notes fit beside it there', () => {
+    expect(fullLayout(1440)).toMatchObject({ left: 352, width: 736, notesEnd: 1358 });
+    for (let w = 851; w <= 2600; w += 7) {
+      const l = fullLayout(w);
+      expect(l.notesEnd - l.left - l.width).toBeGreaterThanOrEqual(180);
+      expect(l.notesEnd).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
+    }
   });
 
   it('makes room for a place beside it, on a window wide enough', () => {

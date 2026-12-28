@@ -915,6 +915,11 @@
       z-index: 65;
     }
 
+    /* Reading in full screen (ReaderPages). */
+    :global(body.reader-full) .shell-places {
+      visibility: hidden;
+    }
+
     /* No rail: what it lists is in the bar and at the top of Feeds. */
     .places .shell-rail,
     .places .shell-resizer {
