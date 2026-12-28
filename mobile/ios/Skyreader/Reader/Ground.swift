@@ -2,7 +2,7 @@ import SkyreaderKit
 import SwiftUI
 
 /// What the ground under the page shows.
-enum GroundPanel { case all, appearance, collections, tags }
+enum GroundPanel { case all, appearance, collections, tags, share }
 
 /// A finger on the ground, which may be moving it rather than pressing what's on it.
 @MainActor @Observable
@@ -82,6 +82,15 @@ struct Ground: View {
           title("Tags")
         } list: { rows in
           list { rows }
+        }
+        .transition(.opacity)
+      case .share:
+        VStack(spacing: 0) {
+          title("Share")
+          list {
+            SharePanel(reader: reader, save: save, library: library)
+              .padding(.horizontal, backdrop.sides)
+          }
         }
         .transition(.opacity)
       }
@@ -246,8 +255,12 @@ struct Ground: View {
           GroundAction("Original", icon: "doc.richtext")
         }
         .accessibilityHint("Shows the pages as printed")
-      } else if let url = save.webURL {
-        ShareLink(item: url) { GroundAction("Share", icon: "square.and.arrow.up") }
+      } else if save.webURL != nil {
+        Button {
+          open(.share)
+        } label: {
+          GroundAction("Share", icon: "square.and.arrow.up")
+        }
       }
       if let archive {
         Button(action: archive) {
@@ -308,9 +321,8 @@ struct Ground: View {
         }
         GroundRow("Edit details", icon: "pencil") { sheet = .details }
       }
-      if save.kind == .pdf, let url = save.webURL {
-        ShareLink(item: url) { GroundRowLabel("Share", icon: "square.and.arrow.up") }
-          .overlay(alignment: .top) { Color(.groundLine).frame(height: 1) }
+      if save.kind == .pdf, save.webURL != nil {
+        GroundRow("Share", icon: "square.and.arrow.up") { open(.share) }
       }
       if let url = save.webURL {
         GroundRow("Open web page", icon: "globe") { reader.webPage = WebPage(url: url) }
@@ -362,7 +374,7 @@ extension GroundAction where Icon == AnyView {
   }
 }
 
-private struct GroundRow<Trailing: View>: View {
+struct GroundRow<Trailing: View>: View {
   let title: LocalizedStringKey
   let icon: String
   let detail: String?
@@ -382,27 +394,17 @@ private struct GroundRow<Trailing: View>: View {
 
   var body: some View {
     Button(action: action) {
-      GroundRowLabel(title, icon: icon, detail: detail) { trailing }
+      GroundRowLabel(title: title, icon: icon, detail: detail, trailing: trailing)
     }
     .overlay(alignment: .top) { Color(.groundLine).frame(height: 1) }
   }
 }
 
-private struct GroundRowLabel<Trailing: View>: View {
+struct GroundRowLabel<Trailing: View>: View {
   let title: LocalizedStringKey
   let icon: String
-  let detail: String?
+  var detail: String?
   let trailing: Trailing
-
-  init(
-    _ title: LocalizedStringKey, icon: String, detail: String? = nil,
-    @ViewBuilder trailing: () -> Trailing = { EmptyView() }
-  ) {
-    self.title = title
-    self.icon = icon
-    self.detail = detail
-    self.trailing = trailing()
-  }
 
   var body: some View {
     HStack(spacing: 14) {

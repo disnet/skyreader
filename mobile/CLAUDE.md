@@ -88,7 +88,7 @@ The article is a web page inside the app; everything around it is native.
   waits for its text, which only comes when it's opened.
 - A place is kept to the letter on the phone, and shared as a paragraph when the reader leaves the
   text. The phone's own is used until the library's says something else.
-- A public highlight's Margin note is deleted before the highlight is (`marginNote(removedBy:)`).
+- A public highlight's Margin note is deleted before the highlight is (`updateMargin(for:)`).
 - Raise `LibraryStore.version` when a `Save` or `ShelfCollection` gets a new field: the library is
   then fetched anew, and the queue kept.
 
@@ -113,6 +113,11 @@ The article is a web page inside the app; everything around it is native.
   most once the page is back, and the rest once it's in the corner. Appearance opens while the page
   is still large enough to show each change; the lists open in the corner. Dragging a button moves
   the ground (`GroundTouch`), so its buttons ignore a finger that did.
+- **What goes public goes now or not at all.** Everything else waits for a connection; a recommend,
+  a linkblog post, a Bluesky post and a highlight on Margin (`PublicSharing` in the kit,
+  `PublicActs` in the app) are done while the reader looks on, or fail and say so. The panel under
+  Share says that anyone can see them. A permission belongs to a session, so one that's missing means
+  signing in again with `features` (`Session.allow`), and the new session takes the old one's place.
 - **Beside the page is the Desk** (`Desk` in the kit, `DeskCards`): up to six saves open in one
   sitting, by the web app's rules, kept on the phone. One screen shows them all in turn, each with a
   `ReaderController` of its own; the last few stay loaded. What's open but not on it is shown as if

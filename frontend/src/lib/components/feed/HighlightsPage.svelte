@@ -1,5 +1,7 @@
 <script lang="ts">
   import { marginPublishQueue } from '$lib/stores/marginPublishQueue.svelte';
+  import { packCards } from '$lib/actions/pack-cards';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
   import NavigationDropdown from '$lib/components/NavigationDropdown.svelte';
@@ -604,7 +606,7 @@
   </span>
 {/snippet}
 
-<div class="highlights-page">
+<div class="highlights-page" class:lies-on-ground={newDesign.active}>
   <header class="highlights-header" use:shellToolbar>
     <div class="header-inner">
       <NavigationDropdown currentTitle="Highlights" />
@@ -819,7 +821,7 @@
           {/if}
         {/if}
 
-        <div class="highlight-list">
+        <div class="highlight-list packed" use:packCards={22}>
           {#each groups as { source, rows: sourceRows } (source.itemKey)}
             {@const count = countBySource.get(source.itemKey)}
             {@const pinnedCount = pinnedBySource.get(source.itemKey)}
@@ -1374,6 +1376,38 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
+  }
+
+  /* On the ground, as many columns of cards as fit, and a passage starts with a
+     few lines rather than one. */
+  :global(html.new-design) .library {
+    max-width: 1440px;
+  }
+
+  :global(html.new-design) .source-card,
+  :global(html.new-design) .pinned-card {
+    border-color: transparent;
+    border-radius: 14px;
+    box-shadow: var(--shadow-ground);
+  }
+
+  :global(html.new-design) .source-header {
+    border-bottom-color: transparent;
+    border-radius: 14px;
+    background: var(--color-bg);
+  }
+
+  :global(html.new-design) .quote {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    font-family: var(--article-font);
+    white-space: normal;
+  }
+
+  :global(html.new-design) .highlight-row.open .quote {
+    display: block;
   }
 
   .source-card {

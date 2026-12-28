@@ -1,29 +1,53 @@
-/** The grid's row height. Firefox stops at 10,000 rows, so not 1px. */
-const ROW = 4;
+/** Between cards, both ways: `.packed` in app.css has it too. */
+const GAP = 16;
 
 /**
- * Pack a grid's cards under each other whatever their heights, in reading
- * order: each one spans the rows it covers, with `gap` below it. The grid needs
- * 4px rows, no row gap, and `align-items: start`.
+ * Pack cards of different heights into as many columns as fit, for the new
+ * desktop design (`.packed` in app.css draws it; elsewhere this changes nothing).
+ * Each card goes to the shortest column, so they read across the page, and keeps
+ * its column when one grows (a passage opened, a site given more room) or more
+ * are added at the end. Placed by hand, as a grid's rows run out in Firefox.
  */
-export function packCards(grid: HTMLElement, gap: number) {
-  const cards = () => [...grid.children] as HTMLElement[];
+export function packCards(list: HTMLElement, minWidthRem: number) {
+  let placed: { columns: number; cards: HTMLElement[]; at: number[] } | null = null;
 
   function pack() {
     // Behind the reader the page is another width, and it's what's measured on
     // the way back: keep what it had.
-    if (getComputedStyle(grid).visibility === 'hidden') return;
-    const all = cards();
-    const heights = all.map((card) => card.offsetHeight);
-    all.forEach((card, i) => {
-      card.style.gridRowEnd = `span ${Math.ceil((heights[i] + gap) / ROW)}`;
+    if (getComputedStyle(list).visibility === 'hidden') return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const columns = Math.max(1, Math.floor((list.clientWidth + GAP) / (minWidthRem * rem + GAP)));
+    list.style.setProperty('--columns', String(columns));
+    const cards = [...list.children] as HTMLElement[];
+    const heights = cards.map((card) => card.getBoundingClientRect().height);
+    const kept =
+      placed?.columns === columns && placed.cards.every((card, i) => card === cards[i])
+        ? placed.at
+        : [];
+    const ends: number[] = Array(columns).fill(0);
+    const at = cards.map((card, i) => {
+      const column = kept[i] ?? ends.indexOf(Math.min(...ends));
+      card.style.setProperty('--column', String(column));
+      card.style.setProperty('--top', `${ends[column]}px`);
+      ends[column] += heights[i] + GAP;
+      return column;
     });
+    list.style.setProperty('--height', `${Math.max(...ends)}px`);
+    placed = { columns, cards, at };
   }
 
   const sizes = new ResizeObserver(pack);
-  const watch = () => cards().forEach((card) => sizes.observe(card));
-  const added = new MutationObserver(watch);
-  added.observe(grid, { childList: true });
+  const watch = () => {
+    sizes.disconnect();
+    sizes.observe(list);
+    for (const card of list.children) sizes.observe(card);
+  };
+  // Cards added, taken away or put in another order.
+  const changes = new MutationObserver(() => {
+    watch();
+    pack();
+  });
+  changes.observe(list, { childList: true });
   watch();
   // At once, so that a scroll restored on the way back has the page's height.
   pack();
@@ -31,7 +55,7 @@ export function packCards(grid: HTMLElement, gap: number) {
   return {
     destroy() {
       sizes.disconnect();
-      added.disconnect();
+      changes.disconnect();
     },
   };
 }

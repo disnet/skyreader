@@ -94,7 +94,7 @@ public struct SharedPage: Codable, Equatable, Sendable {
   /// A Bluesky thread is more than its page shows, and the server reads all of it.
   var isPost: Bool { url.contains(/^https:\/\/(www\.)?bsky\.app\/profile\/[^\/]+\/post\//) }
 
-  static func newRkey() -> String {
+  public static func newRkey() -> String {
     let alphabet = Array("234567abcdefghijklmnopqrstuvwxyz")
     let microseconds = UInt64(Date().timeIntervalSince1970 * 1_000_000)
     // A TID, as frontend/src/lib/utils/tid.ts makes them.

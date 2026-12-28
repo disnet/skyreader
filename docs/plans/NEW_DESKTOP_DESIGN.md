@@ -12,8 +12,10 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
    on the Desk, what's half read lies there. _Built._
 3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left,
    and Unread or All in its bar. _Built._
-4. **Queue, Shelf, Highlights, Search** as cards on the ground. The Shelf has to take over
-   reordering collections, which only the old sidebar can do.
+4. **Queue, Shelf, Highlights** on the ground: the Queue as cards with a picture or the first
+   words, each day named over its first; the Shelf's collections as piles of their covers;
+   highlights gathered by piece, in columns. Collections are reordered in the Shelf's "All" list,
+   by dragging or Alt+arrows. Search is a panel over any place, so it stays as it is. _Built._
 5. **Reading on the ground.** A page grows from where it lies, the other Desk pieces are spines
    beside it, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
    empty place to pick something for. Still one live reader (`SavedReader`), no longer covering
