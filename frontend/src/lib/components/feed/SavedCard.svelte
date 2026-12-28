@@ -5,6 +5,7 @@
   import { getFaviconUrl } from '$lib/utils/favicon';
   import { subscriptionsStore } from '$lib/stores/subscriptions.svelte';
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
+  import { savedCoverUrl } from '$lib/services/api';
   import { feedViewStore, searchHaystack } from '$lib/stores/feedView.svelte';
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
@@ -52,12 +53,15 @@
     onArchive,
     onRemove,
     onHover,
+    tile = false,
     matchSnippet,
     selecting = false,
     checked = false,
     onToggleSelect,
   }: {
     displayItem: FeedDisplayItem;
+    /** Drawn as a card: its picture, or its first words, over the title. */
+    tile?: boolean;
     /** A saved search's match: the passage it matched on, matches marked. */
     matchSnippet?: SearchSnippetSegment[];
     selected?: boolean;
@@ -86,6 +90,12 @@
         }
       : null
   );
+
+  function documentCover(doc: { authorDid: string; coverImageCid?: string }): string | null {
+    return doc.coverImageCid
+      ? `https://cdn.bsky.app/img/feed_fullsize/plain/${doc.authorDid}/${doc.coverImageCid}@jpeg`
+      : null;
+  }
 
   // Normalize data across item types
   let itemKey = $derived(displayItem.key);
@@ -315,6 +325,14 @@
     return text.length > 200 ? text.slice(0, 200) + '...' : text;
   });
 
+  let picture = $derived.by((): string | null => {
+    if (!tile) return null;
+    if (displayItem.type === 'saved') return savedCoverUrl(displayItem.item);
+    if (displayItem.type === 'article') return displayItem.item.imageUrl ?? null;
+    return documentCover(displayItem.item);
+  });
+  let brokenPicture = $state<string | null>(null);
+
   // --- Search presentation ---------------------------------------------------
   // Why an item matched decides what the card shows: a metadata hit highlights
   // the title in place, a body-only hit swaps the preview line for a snippet
@@ -378,7 +396,7 @@
         // Best effort — fall back to the plain "matches article text" caption.
       }
       if (cancelled) return;
-      searchSnippet = body ? makeSnippet(htmlToText(body), terms) : null;
+      searchSnippet = body ? makeSnippet(htmlToText(body), terms, tile ? 20 : undefined) : null;
     })();
     return () => {
       cancelled = true;
@@ -523,9 +541,7 @@
       };
     }
     const d = displayItem.item;
-    const image = d.coverImageCid
-      ? `https://cdn.bsky.app/img/feed_fullsize/plain/${d.authorDid}/${d.coverImageCid}@jpeg`
-      : undefined;
+    const image = documentCover(d) ?? undefined;
     return {
       article: {
         subscriptionId: 0,
@@ -722,6 +738,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
 <article
   class="bookmark-card"
+  class:tile
   class:selected
   class:checked={selecting && checked}
   class:unselectable={selecting && !shelfSave}
@@ -755,7 +772,16 @@
           activate();
         }}
       >
-        <span class="row-icon" aria-hidden="true">
+        {#if tile}
+          <div class="top" aria-hidden="true">
+            {#if picture && picture !== brokenPicture}
+              <img src={picture} alt="" loading="lazy" onerror={() => (brokenPicture = picture)} />
+            {:else}
+              <p>{summaryText}</p>
+            {/if}
+          </div>
+        {/if}
+        <span class="row-icon" class:choosing={selecting} aria-hidden="true">
           {#if selecting && shelfSave}
             <SelectCheck {checked} />
           {:else if kindLabel}
@@ -784,13 +810,15 @@
             </p>
           {:else if bodyMatchOnly}
             <p class="bookmark-summary match-caption">Matches article text</p>
-          {:else if summaryText}
+          {:else if summaryText && !tile}
             <p class="bookmark-summary">{summaryText}</p>
           {/if}
           <div class="bookmark-meta">
             {#if kindLabel}<span class="meta-kind">{kindLabel}</span>{/if}
             {#if source}<span class="meta-source">{source}</span>{/if}
-            {#if author && author !== source}<span class="meta-author">{author}</span>{/if}
+            {#if author && author !== source && !(tile && source)}<span class="meta-author"
+                >{author}</span
+              >{/if}
             {#if progress !== null}
               <span class="meta-progress">
                 <span class="spine" aria-hidden="true">
@@ -807,7 +835,7 @@
               </span>
             {/if}
             <span class="meta-date">{formatRelativeDate(publishedAt)}</span>
-            {#if savedFrom && !selecting}
+            {#if savedFrom && !selecting && !tile}
               <a
                 class="meta-from"
                 href={savedFrom.href}
@@ -1078,8 +1106,118 @@
     gap: 0.25rem;
   }
 
+  /* --- A card on the ground: the picture, or the first words, then the title --- */
+  .tile {
+    height: 17rem;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
+  .bookmark-card.tile.selected {
+    background: var(--color-bg);
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+  }
+
+  .bookmark-card.tile.checked {
+    outline: 2px solid var(--color-primary);
+  }
+
+  .tile .swipe-track,
+  .tile .bookmark-inner,
+  .tile .bookmark-content {
+    height: 100%;
+  }
+
+  .tile .bookmark-inner {
+    padding: 0;
+  }
+
+  .tile .bookmark-content {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .top {
+    flex: 1;
+    align-self: stretch;
+    min-height: 0;
+    overflow: hidden;
+    /* The card stops clipping while its menu is open. */
+    border-radius: 14px 14px 0 0;
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+
+  .top img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .top p {
+    margin: 0;
+    padding: 1rem 2.5rem 0 1rem;
+    font-family: var(--article-font);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+  }
+
+  .tile .row-text {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.5rem 1rem 0.875rem;
+  }
+
+  .tile .bookmark-title {
+    padding-right: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .tile .bookmark-meta {
+    column-gap: 0.5rem;
+    max-height: 2.75rem;
+    overflow: hidden;
+  }
+
+  .tile .row-icon {
+    display: none;
+  }
+
+  /* A line of its own, so a long one doesn't push the rest off the card. */
+  .tile .meta-source {
+    flex: 0 0 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Where the menu was. */
+  .tile .row-icon.choosing {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: inline-flex;
+  }
+
+  .tile .card-actions {
+    border-radius: 8px;
+    background: var(--color-bg);
+  }
+
+  @media (hover: hover) {
+    .tile:not(:hover, :focus-within, .menu-open, .selected) .card-actions {
+      opacity: 0;
+    }
+  }
+
   @media (prefers-color-scheme: dark) {
-    .bookmark-card:hover {
+    .bookmark-card:not(:where(.tile)):hover {
       background-color: var(--color-bg-hover, rgba(255, 255, 255, 0.05));
     }
 

@@ -160,6 +160,9 @@ interface PreferencesState {
   // follows, each with its latest few posts, instead of a list of posts.
   // Device-local, like List and Expand beside it.
   feedsBySite: boolean;
+  // The new desktop design (stores/newDesign.svelte.ts). Device-local, and only
+  // offered where newDesign.offered says so.
+  newDesign: boolean;
   // "Ask an agent" in the reader's Share menu: the one-tap agent ('off' hides
   // it), and the reader's own new-chat link for 'custom'. Device-local: a phone
   // may hand chats to an app the laptop doesn't have.
@@ -205,6 +208,7 @@ function createPreferencesStore() {
     unreadCounts: null,
     feedsOnePerSite: false,
     feedsBySite: false,
+    newDesign: false,
     askAgent: DEFAULT_ASK_AGENT,
     askAgentCustomUrl: '',
   });
@@ -288,6 +292,7 @@ function createPreferencesStore() {
         if (typeof parsed.unreadCounts === 'boolean') state.unreadCounts = parsed.unreadCounts;
         state.feedsOnePerSite = parsed.feedsOnePerSite === true;
         state.feedsBySite = parsed.feedsBySite === true;
+        state.newDesign = parsed.newDesign === true;
         state.askAgent = coerceAskAgentChoice(parsed.askAgent);
         if (typeof parsed.askAgentCustomUrl === 'string') {
           state.askAgentCustomUrl = parsed.askAgentCustomUrl.slice(0, 2048);
@@ -538,6 +543,11 @@ function createPreferencesStore() {
     save();
   }
 
+  function setNewDesign(on: boolean) {
+    state.newDesign = on;
+    save();
+  }
+
   let unreadCountsGeneration = 0;
 
   function setUnreadCounts(shown: boolean) {
@@ -722,6 +732,10 @@ function createPreferencesStore() {
       return state.feedsBySite;
     },
     setFeedsBySite,
+    get newDesign() {
+      return state.newDesign;
+    },
+    setNewDesign,
     /** Whether unread counts show, with the unknown case resolved (see the state's note). */
     get showUnreadCounts() {
       return state.unreadCounts ?? true;

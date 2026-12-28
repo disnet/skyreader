@@ -287,6 +287,13 @@
     cursor: pointer;
   }
 
+  :global(html.new-design) .cover-btn {
+    border-color: transparent;
+    border-radius: 12px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
   .cover-btn:focus-visible,
   .card-title:focus-visible,
   .row-main:focus-visible {

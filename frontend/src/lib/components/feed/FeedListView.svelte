@@ -18,6 +18,7 @@
   import { itemLabelsStore } from '$lib/stores/itemLabels.svelte';
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useFeedsVisit } from '$lib/hooks/useFeedsVisit.svelte';
   import { toggleSavedItemSave } from '$lib/utils/readerSave';
@@ -98,8 +99,9 @@
     return marker === null ? '' : `Last visit · ${formatRelativeTime(marker)}`;
   });
 
-  // Only while counts are off: with them on, there's no line or dot to keep up.
-  useFeedsVisit(() => isFeedsHome(page.url) && !preferences.showUnreadCounts);
+  // Only while something shows it: the line and the sidebar's dot are for counts off,
+  // the new design's dot for both.
+  useFeedsVisit(() => isFeedsHome(page.url) && (!preferences.showUnreadCounts || newDesign.active));
 
   // The fullscreen reader as a navigation stack (shared with the saved list), so
   // a curated Collection piece opens on top of the edition and Back returns to it.

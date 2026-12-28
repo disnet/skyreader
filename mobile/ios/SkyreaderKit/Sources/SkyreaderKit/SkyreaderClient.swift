@@ -33,7 +33,13 @@ public enum SkyreaderError: Error, Equatable, Sendable {
 /// Talks to the backend, as the reader whose session it has.
 public struct SkyreaderClient: Sendable {
   public var baseURL: URL
-  public var sessionID: String?
+  /// One for all its copies: when the reader signs in again for a permission, whatever is under
+  /// way goes on with the new one.
+  public var sessionID: String? {
+    get { session.id }
+    nonmutating set { session.id = newValue }
+  }
+  private let session: SessionID
   private let transport: any HTTPTransport
   let wait: @Sendable (Duration) async throws -> Void
 
@@ -42,7 +48,7 @@ public struct SkyreaderClient: Sendable {
     wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) {
     self.baseURL = baseURL
-    self.sessionID = sessionID
+    session = SessionID(sessionID)
     self.transport = transport
     self.wait = wait
   }
@@ -63,7 +69,7 @@ public struct SkyreaderClient: Sendable {
     try await decode(send("POST", path, [:], body: JSONEncoder().encode(body)))
   }
 
-  private func decode<T: Decodable>(_ data: Data) throws -> T {
+  func decode<T: Decodable>(_ data: Data) throws -> T {
     do {
       return try JSONDecoder().decode(T.self, from: data)
     } catch {
@@ -71,18 +77,20 @@ public struct SkyreaderClient: Sendable {
     }
   }
 
+  /// `isOnce` for what mustn't be done twice, when it may have been done though it failed.
   @discardableResult
-  func send(_ method: String, _ path: String, _ query: [String: String] = [:], body: Data?)
-    async throws -> Data
-  {
-    try await answer(method, path, query, body: body).0
+  func send(
+    _ method: String, _ path: String, _ query: [String: String] = [:], body: Data?,
+    type: String = "application/json", isOnce: Bool = false
+  ) async throws -> Data {
+    try await answer(method, path, query, body: body, type: type, isOnce: isOnce).0
   }
 
-  /// `type` is what the file is.
+  /// `type` is what the file is. It's too much to send in vain, so it's sent once.
   func post(
     file: Data, type: String, to path: String, _ query: [String: String]
   ) async throws {
-    _ = try await answer("POST", path, query, body: file, fileType: type)
+    _ = try await answer("POST", path, query, body: file, type: type, isOnce: true, isFile: true)
   }
 
   /// `isAhead` of being read: then not over a connection the reader pays for.
@@ -92,8 +100,9 @@ public struct SkyreaderClient: Sendable {
   }
 
   private func answer(
-    _ method: String, _ path: String, _ query: [String: String], body: Data?, isAhead: Bool = false,
-    fileType: String? = nil
+    _ method: String, _ path: String, _ query: [String: String], body: Data?,
+    type: String = "application/json", isAhead: Bool = false, isOnce: Bool = false,
+    isFile: Bool = false
   ) async throws -> (Data, HTTPURLResponse) {
     var components = URLComponents(
       url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
@@ -107,14 +116,16 @@ public struct SkyreaderClient: Sendable {
     if isAhead { request.waitForFreeConnection() }
     // The session is in the header; a cookie would only be a second one, out of date.
     request.httpShouldHandleCookies = false
-    if let sessionID {
-      request.setValue("Bearer \(sessionID)", forHTTPHeaderField: "Authorization")
+    var session = sessionID
+    func signIn() {
+      if let session { request.setValue("Bearer \(session)", forHTTPHeaderField: "Authorization") }
     }
+    signIn()
     if let body {
-      request.setValue(fileType ?? "application/json", forHTTPHeaderField: "Content-Type")
+      request.setValue(type, forHTTPHeaderField: "Content-Type")
       request.httpBody = body
       // It's read before there's an answer, and a long one takes a while.
-      if fileType != nil { request.timeoutInterval = 300 }
+      if isFile { request.timeoutInterval = 300 }
     }
 
     var delay = Duration.milliseconds(400)
@@ -122,20 +133,24 @@ public struct SkyreaderClient: Sendable {
       let (data, response) = try await transport.send(request)
       switch response.statusCode {
       case 200..<300: return (data, response)
+      // The session it was sent with has been replaced.
+      case 401 where sessionID != session:
+        session = sessionID
+        signIn()
       case 401: throw SkyreaderError.signedOut
       // The server is refreshing the reader's tokens. They're still signed in.
-      // A file waits for this alone, which comes before it's read. It's too much to send in vain.
+      // `isOnce` waits for this alone, which comes before the request is read.
       case 503
       where attempt < 4
-        && (fileType == nil
-          ? Self.message(in: data) != Self.planEnded
-          : Self.message(in: data) == "session_refresh_pending"):
+        && (isOnce
+          ? errorBody(data)?.error == "session_refresh_pending"
+          : errorBody(data)?.error != Self.planEnded):
         try await wait(delay)
         delay *= 2
       case let status:
-        let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+        let body = errorBody(data)
         if status == 409, let rkey = body?.rkey { throw SkyreaderError.alreadySaved(rkey: rkey) }
-        if fileType != nil, (400..<500).contains(status), status != 429,
+        if isFile, (400..<500).contains(status), status != 429,
           body?.error != "scope_upgrade_required",
           let reason = body?.message
         {
@@ -148,8 +163,20 @@ public struct SkyreaderClient: Sendable {
     throw SkyreaderError.unreadable
   }
 
-  private static func message(in data: Data) -> String? {
-    (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
+  private func errorBody(_ data: Data) -> ErrorBody? {
+    try? JSONDecoder().decode(ErrorBody.self, from: data)
+  }
+}
+
+private final class SessionID: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value: String?
+
+  init(_ value: String?) { self.value = value }
+
+  var id: String? {
+    get { lock.withLock { value } }
+    set { lock.withLock { value = newValue } }
   }
 }
 
@@ -197,11 +224,15 @@ public enum SignInCallback: Equatable, Sendable {
 
 extension SkyreaderClient {
   /// The page to sign in on. `challenge` is the SHA-256 (base64url) of a secret the app
-  /// keeps until `session(for:verifier:)`.
-  public func signInURL(handle: String, challenge: String) async throws -> URL {
+  /// keeps until `session(for:verifier:)`. `features` are permissions to ask for on top of
+  /// what every reader gives (`ScopeFeature` in `backend/src/config/scopes.ts`).
+  public func signInURL(
+    handle: String, challenge: String, features: [String] = []
+  ) async throws -> URL {
     struct Answer: Decodable { var authUrl: URL }
-    let answer: Answer = try await get(
-      "/api/auth/login", ["handle": handle, "native_challenge": challenge])
+    var query = ["handle": handle, "native_challenge": challenge]
+    if !features.isEmpty { query["features"] = features.joined(separator: ",") }
+    let answer: Answer = try await get("/api/auth/login", query)
     return answer.authUrl
   }
 
@@ -294,4 +325,15 @@ struct MarginNote: Encodable {
   var prefix: String?
   var suffix: String?
   var note: String?
+
+  /// Nil for one that has no page to be on.
+  init?(_ highlight: JSONValue, in save: Save) {
+    source = highlight["sourceUrl"]?.string ?? save.url
+    guard !source.isEmpty, let exact = highlight["selector"]?["exact"]?.string else { return nil }
+    self.exact = exact
+    title = (highlight["sourceTitle"]?.string ?? save.title)?.decodingEntities
+    prefix = highlight["selector"]?["prefix"]?.string
+    suffix = highlight["selector"]?["suffix"]?.string
+    note = highlight["note"]?.string
+  }
 }

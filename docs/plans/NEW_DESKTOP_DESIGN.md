@@ -1,0 +1,37 @@
+# The new desktop design
+
+The desktop app takes after the iPhone app: you arrive at the Desk, on a tinted ground, and pages
+open in columns. Phones and touch tablets keep the layout they have. No backend changes.
+
+It ships in pieces behind a switch (Settings › Reading), each leaving the app usable:
+
+1. **The ground and the top bar.** Places in a pill (`PlacesBar`), the rest of the sidebar in the
+   account menu, and a rail only in Feeds. _Built._
+2. **Home as the Desk.** The open pieces lie at the top as real pages, at the place they were left.
+   A piece whose text can't be had shows its picture. Drawn after the rest of Home. With nothing
+   on the Desk, what's half read lies there. _Built._
+3. **Feeds.** Sites as cards on the ground; the list with sources and channels at its left,
+   and Unread or All in its bar. _Built._
+4. **Queue, Shelf, Highlights** on the ground: the Queue as cards with a picture or the first
+   words, each day named over its first; the Shelf's collections as piles of their covers;
+   highlights gathered by piece, in columns. Collections are reordered in the Shelf's "All" list,
+   by dragging or Alt+arrows. Search is a panel over any place, so it stays as it is. _Built._
+5. **Reading on the ground.** A page grows from where it lies, the other Desk pieces are spines
+   beside it, notes are beside the text. Leaving a page puts it on the Desk, and the Desk gets an
+   empty place to pick something for. Still one live reader (`SavedReader`), no longer covering
+   the window. Paged view, original PDFs, books and editions open alone.
+6. **A place beside the page.** Feeds, Queue and the rest as a narrow list while reading.
+7. **Two pages side by side.** A link opens beside its source; a wide screen keeps the last two.
+   `SavedReader` assumes it's the only reader (it locks the page, captures every key and owns
+   `?read=`), so this is where it has to share.
+8. **The default.** New readers start on Sites. Docs updated, then the old sidebar removed.
+
+## Decisions
+
+- The switch is offered on staging and locally until piece 5, then to everyone.
+- The old design isn't kept as an option for good: it goes a while after piece 8.
+- Readers who use List in Feeds keep it; new readers start on Sites.
+- The number keys stay as they are.
+- Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
+  is a button on Highlights. Collections are on the Shelf.
+- A page is only open if the reader opened it: one on most screens, the last two on a wide one.
