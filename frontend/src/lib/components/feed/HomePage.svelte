@@ -14,7 +14,15 @@
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { shellToolbar } from '$lib/actions/shell-toolbar';
   import { appScrollTo } from '$lib/utils/appScroll';
-  import { domainFromUrl } from '$lib/utils/highlightSource';
+  import {
+    buildHighlightSourceLookups,
+    domainFromUrl,
+    highlightQuote,
+    resolveHighlightSource,
+    type HighlightSource,
+  } from '$lib/utils/highlightSource';
+  import type { HighlightEntry } from '$lib/utils/highlightReview';
+  import { updateHighlightNoteOnMargin } from '$lib/services/marginHighlights';
   // The Home view: the default landing surface. Not a feed — a composition of
   // lanes drawn from the reader's saved pile (Continue reading / From your saved
   // / Recently saved, then one lane per room, Shelf collection and saved
@@ -51,8 +59,9 @@
   import NewConnections from '$lib/components/library/NewConnections.svelte';
   import WatchedUpdates from '$lib/components/library/WatchedUpdates.svelte';
   import BackAgain from '$lib/components/library/BackAgain.svelte';
+  import HomeLookBack, { type Passage } from '$lib/components/feed/HomeLookBack.svelte';
   import { resurfaceStore } from '$lib/stores/resurface.svelte';
-  import { dueFirst, type ResurfaceProps } from '$lib/utils/resurface';
+  import { dueFirst, formatAskedWhen, type ResurfaceProps } from '$lib/utils/resurface';
   import MagazineRail from '$lib/components/feed/MagazineRail.svelte';
   import HighlightReviewCard from '$lib/components/feed/HighlightReviewCard.svelte';
   import HomeCustomizeDialog from '$lib/components/feed/HomeCustomizeDialog.svelte';
@@ -121,6 +130,7 @@
   import { useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { useScrollDirection } from '$lib/hooks/useScrollDirection.svelte';
   import { getFaviconUrl } from '$lib/utils/favicon';
+  import { formatRelativeTime } from '$lib/utils/date';
   import { decodeEntities } from '$lib/utils/entities';
   import {
     compareSavedNewestFirst,
@@ -283,6 +293,65 @@
     }
     return dueFirst(candidates, now);
   });
+  // From your highlights: one passage, and where it's from.
+  let passage = $derived.by((): Passage | undefined => {
+    const entry = newDesign.active ? highlightReviewStore.passage : null;
+    if (!entry) return undefined;
+    const source = resolveHighlightSource(
+      entry.itemKey,
+      entry.itemType,
+      buildHighlightSourceLookups(
+        articlesStore.allArticles,
+        socialStore.documents,
+        savesStore.articles
+      ),
+      entry.highlight
+    );
+    return {
+      quote: highlightQuote(entry.highlight),
+      from: `${source.title} · Highlighted ${formatRelativeTime(entry.highlight.createdAt)}`,
+      note: entry.highlight.note,
+      live: { entry, source },
+    };
+  });
+  /** It as a snapshot's tile, and back. */
+  const passageTile = ({ quote, from, note }: Passage): LaneCardVM => ({
+    key: HOME_SECTION.highlights,
+    title: from,
+    domain: null,
+    image: null,
+    faviconUrl: '',
+    metaLabel: note ?? null,
+    progress: null,
+    opening: quote.slice(0, 1000),
+  });
+  const paintedPassage = (tile?: SnapshotCard): Passage | undefined =>
+    tile && { quote: tile.opening ?? '', from: tile.title, note: tile.metaLabel ?? undefined };
+
+  function askedWhen(key: string): string | null {
+    const entry = backAgainEntries.find((e) => displayKey(e.save) === key);
+    return entry ? formatAskedWhen(entry.resurface.setAt, now) : null;
+  }
+
+  function askAgain(vm: LaneCardVM) {
+    if (vm.displayItem?.type === 'saved') resurfaceStore.openFor(vm.displayItem.item);
+  }
+
+  function openHighlightSource(source: HighlightSource) {
+    if (source.displayItem) reader.openReader(source.displayItem);
+    else if (source.url) window.open(source.url, '_blank', 'noopener,noreferrer');
+  }
+
+  async function saveHighlightNote(entry: HighlightEntry, source: HighlightSource, note: string) {
+    await itemLabelsStore.setHighlightNote(entry.itemKey, entry.highlight.id, note);
+    const updated = itemLabelsStore
+      .getHighlights(entry.itemKey)
+      .find((h) => h.id === entry.highlight.id);
+    if (updated?.marginRkey) {
+      await updateHighlightNoteOnMargin(entry.itemKey, updated, source.url, source.title);
+    }
+  }
+
   let backAgainItems = $derived(backAgainEntries.map((e) => toVM(e.save, null)));
 
   // Continue reading: only items actually started in the reader and not yet
@@ -648,6 +717,7 @@
         metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
         progress: null,
         read: itemLabelsStore.isRead(pick.key),
+        opening: newDesign.active ? laneOpening(a.summary, a.title) : undefined,
       };
     }
     const d = pick.item;
@@ -665,6 +735,7 @@
       metaLabel: minutes ? `${formatReadTime(minutes)} read` : null,
       progress: null,
       read: itemLabelsStore.isSocialRead(pick.key),
+      opening: newDesign.active ? laneOpening(d.description || d.textContent, d.title) : undefined,
     };
   }
   let followedItems = $derived(followedPicks.map(followedVM));
@@ -770,6 +841,10 @@
   }
 
   // --- Layout: which sections show, and in what order ---
+  const LOOK_BACK: HomeSectionOption[] = [
+    { id: HOME_SECTION.highlights, label: 'From your highlights', icon: 'highlighter' },
+    { id: HOME_SECTION.backAgain, label: 'Back again', icon: 'clock' },
+  ];
   // Every section Home can show right now, in its built-in order. Rooms,
   // collections and channels are listed even while empty (their lanes still
   // hide then), so the reader can place one before it has anything in it.
@@ -777,12 +852,16 @@
   // rest of what they have. Skyreader's own suggestions (magazine, follows, random picks, the
   // Shelf) are off until added (utils/homeLayout.ts's isSectionOnByDefault) and
   // wait under "Show more"; their place here is where they land once added.
+  // The new design has no Continue reading, which its Desk is, and looks back
+  // before the lanes (HomeLookBack).
   let builtInSections = $derived.by((): HomeSectionOption[] => [
     { id: HOME_SECTION.welcome, label: 'Welcome tour', icon: 'book-open' },
-    { id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' },
+    ...(newDesign.active
+      ? LOOK_BACK
+      : [{ id: HOME_SECTION.continue, label: 'Continue reading', icon: 'clock' as const }]),
     { id: HOME_SECTION.recent, label: 'Recently saved', icon: 'bookmark' },
     { id: HOME_SECTION.followed, label: 'New from what you follow', icon: 'rss' },
-    { id: HOME_SECTION.backAgain, label: 'Back again', icon: 'clock' },
+    ...(newDesign.active ? [] : [LOOK_BACK[1]]),
     ...(auth.isAuthenticated
       ? [
           { id: HOME_SECTION.connections, label: 'New connections', icon: 'semble' as const },
@@ -793,7 +872,15 @@
           },
         ]
       : []),
-    { id: HOME_SECTION.highlights, label: 'Revisit your highlights', icon: 'highlighter' },
+    ...(newDesign.active
+      ? []
+      : [
+          {
+            id: HOME_SECTION.highlights,
+            label: 'Revisit your highlights',
+            icon: 'highlighter' as const,
+          },
+        ]),
     { id: HOME_SECTION.magazine, label: 'Daily magazine', icon: 'newspaper' },
     ...(auth.isAuthenticated
       ? [
@@ -853,9 +940,10 @@
         return magazineStore.magazines.length > 0 || savesStore.articles.length > 0;
       // What HighlightReviewCard itself waits for.
       case HOME_SECTION.highlights:
+        if (newDesign.active) return passage !== undefined;
         return highlightReviewStore.status === 'available' && highlightReviewStore.dueCount > 0;
       case HOME_SECTION.continue:
-        return offDesk(id, { items: continueItems }).items.length > 0;
+        return continueItems.length > 0;
       case HOME_SECTION.backAgain:
         return backAgainEntries.length > 0;
       case HOME_SECTION.connections:
@@ -876,6 +964,16 @@
         return roomLaneById.has(id) || collectionLaneById.has(id) || channelLaneById.has(id);
     }
   }
+  // The passage and what's back stand side by side when nothing on Home is between them.
+  let lookBackFirst = $derived(
+    visibleSectionIds.find((id) => LOOK_BACK.some((section) => section.id === id))
+  );
+  let lookBackTogether = $derived.by(() => {
+    const showing = visibleSectionIds.filter(laneHasItems);
+    const [a, b] = LOOK_BACK.map((section) => showing.indexOf(section.id));
+    return a >= 0 && b >= 0 && Math.abs(a - b) === 1;
+  });
+
   // "Show more": what isn't on Home but has something to show, in Home's order,
   // each previewed with a way to add it. A section the reader hid lands here
   // too, so a dismissed welcome tour can be found again.
@@ -974,7 +1072,6 @@
 
   // --- The Desk at the top (the new desktop design) ---
   // What's on the Desk; with nothing on it, the pieces left half read lie there.
-  // Those then leave Continue reading, which keeps the rest.
   // Finished in the reader that just closed: off the Desk itself, or the next
   // cold start shows it until the labels are in.
   $effect(() => {
@@ -982,25 +1079,11 @@
   });
   let halfRead = $derived.by((): SnapshotCard[] => {
     if (!newDesign.active || deskEntries.length > 0) return [];
-    if (hiddenSections.has(HOME_SECTION.continue)) return [];
     const items = showSnapshot
-      ? (snapshotSections.find((s) => s.id === HOME_SECTION.continue)?.lane?.items ?? [])
+      ? (snapshot?.sections.find((s) => s.id === HOME_SECTION.continue)?.lane?.items ?? [])
       : continueItems;
     return items.slice(0, DESK_LIMIT);
   });
-
-  /** A lane without what already lies on the Desk above it. */
-  function offDesk<T extends { items: SnapshotCard[] }>(id: string, lane: T): T {
-    if (id !== HOME_SECTION.continue || !newDesign.active) return lane;
-    const lying = new Set([
-      ...deskEntries.flatMap((entry) => [entry.key, ...entry.progressKeys]),
-      ...halfRead.map((vm) => vm.key),
-    ]);
-    const lies = (vm: LaneCardVM) =>
-      lying.has(vm.key) ||
-      (vm.displayItem?.type === 'saved' && keysFor(vm.displayItem.item).some((k) => lying.has(k)));
-    return { ...lane, items: lane.items.filter((vm) => !lies(vm)) };
-  }
 
   /** The paragraph a piece was left at; null when that was a page of an original PDF. */
   function placeIn(keys: string[]): number | null {
@@ -1097,10 +1180,12 @@
   // happens. Only while the app is still hydrating: a later visit's stores are
   // already warm, and the live lanes are there on the first frame.
   const SNAPSHOT_HOLD_MS = 4000;
+  const ofThisDesign = (kept: HomeSnapshot | null) =>
+    kept && !!kept.newDesign === newDesign.active ? kept : null;
   const snapshotOwner = auth.user?.did ?? null;
   const snapshot: HomeSnapshot | null =
     browser && snapshotOwner && (appManager.phase === 'idle' || appManager.phase === 'hydrating')
-      ? readHomeSnapshot(snapshotOwner)
+      ? ofThisDesign(readHomeSnapshot(snapshotOwner))
       : null;
   // Random picks open on the tiles the snapshot painted.
   if (snapshot && sessionSample === null) sessionSample = snapshot.sample;
@@ -1125,7 +1210,14 @@
   let snapshotReleased = $state(false);
   let showSnapshot = $derived(snapshot !== null && !snapshotReleased);
   let snapshotSections = $derived(
-    snapshot ? snapshot.sections.filter((section) => !hiddenSections.has(section.id)) : []
+    snapshot
+      ? snapshot.sections.filter(
+          (section) =>
+            !hiddenSections.has(section.id) &&
+            // Kept for the empty Desk alone (halfRead).
+            !(newDesign.active && section.id === HOME_SECTION.continue)
+        )
+      : []
   );
 
   $effect(() => {
@@ -1233,8 +1325,15 @@
   // Keep in step with homeSection below: the snapshot is that, as data.
   function snapshotSectionFor(id: string): SnapshotSection | null {
     switch (id) {
-      case HOME_SECTION.welcome:
       case HOME_SECTION.highlights:
+        if (!newDesign.active) return { id };
+        return snapshotLane(
+          id,
+          'From your highlights',
+          'highlighter',
+          passage ? [passageTile(passage)] : []
+        );
+      case HOME_SECTION.welcome:
       case HOME_SECTION.magazine:
       case HOME_SECTION.connections:
       case HOME_SECTION.watching:
@@ -1318,6 +1417,8 @@
     void [
       visibleSectionIds,
       enriched,
+      halfRead,
+      passage,
       continueItems,
       recentItems,
       shelfItems,
@@ -1335,7 +1436,13 @@
         : {
             v: 1,
             savedAt: Date.now(),
-            sections: visibleSectionIds
+            ...(newDesign.active ? { newDesign: true } : {}),
+            sections: [
+              ...(halfRead.length > 0 ? [HOME_SECTION.continue] : []),
+              ...visibleSectionIds,
+            ]
+              // One with nothing to show would stand between two that pair up.
+              .filter((id) => !newDesign.active || laneHasItems(id))
               .map(snapshotSectionFor)
               .filter((section): section is SnapshotSection => section !== null),
             sample: nextSample ?? [],
@@ -1384,6 +1491,20 @@
       onOpen={openWelcome}
       onDismiss={hiddenSections.has(id) ? undefined : () => toggleSection(id)}
     />
+  {:else if newDesign.active && LOOK_BACK.some((section) => section.id === id)}
+    {@const together = lookBackTogether && !hiddenSections.has(id)}
+    {#if together ? id === lookBackFirst : laneHasItems(id)}
+      <HomeLookBack
+        passage={together || id === HOME_SECTION.highlights ? passage : undefined}
+        due={together || id === HOME_SECTION.backAgain ? backAgainItems : []}
+        {askedWhen}
+        onOpenSource={openHighlightSource}
+        onSaveNote={saveHighlightNote}
+        onOpen={openLaneItem}
+        onHover={handlePrefetch}
+        onNotYet={askAgain}
+      />
+    {/if}
   {:else if id === HOME_SECTION.highlights}
     <HighlightReviewCard />
   {:else if id === HOME_SECTION.magazine}
@@ -1394,12 +1515,11 @@
       onOpen={(rkey) => goto(`/daily?id=${rkey}`)}
     />
   {:else if id === HOME_SECTION.continue}
-    {@const items = offDesk(id, { items: continueItems }).items}
-    {#if items.length > 0}
+    {#if continueItems.length > 0}
       <HomeLane
         title="Continue reading"
         icon="clock"
-        {items}
+        items={continueItems}
         onOpen={openLaneItem}
         onHover={handlePrefetch}
       />
@@ -1598,8 +1718,25 @@
            snapshot above). Sections that draw themselves render live. -->
       {#each snapshotSections as section (section.id)}
         {#if section.lane}
-          {@const lane = offDesk(section.id, section.lane)}
-          {#if lane.items.length > 0}
+          {@const lane = section.lane}
+          {#if newDesign.active && LOOK_BACK.some((o) => o.id === section.id)}
+            {@const at = snapshotSections.indexOf(section)}
+            {@const isBeside = (other?: SnapshotSection) =>
+              LOOK_BACK.some((o) => o.id === other?.id)}
+            <!-- The first of a pair draws both. -->
+            {#if !isBeside(snapshotSections[at - 1])}
+              {@const shown = isBeside(snapshotSections[at + 1])
+                ? [section, snapshotSections[at + 1]]
+                : [section]}
+              {@const kept = (id: string) => shown.find((s) => s.id === id)?.lane?.items ?? []}
+              <HomeLookBack
+                passage={paintedPassage(kept(HOME_SECTION.highlights)[0])}
+                due={kept(HOME_SECTION.backAgain)}
+                {askedWhen}
+                onOpen={(vm) => openSnapshotItem(HOME_SECTION.backAgain, vm)}
+              />
+            {/if}
+          {:else if lane.items.length > 0}
             <HomeLane
               title={lane.title}
               icon={lane.icon}
@@ -1619,7 +1756,9 @@
       {#if !hiddenSections.has(HOME_SECTION.welcome)}
         {@render homeSection(HOME_SECTION.welcome)}
       {/if}
-      {#if !hiddenSections.has(HOME_SECTION.continue)}
+      {#if newDesign.active && !hiddenSections.has(HOME_SECTION.recent)}
+        <HomeLane title="Recently saved" icon="bookmark" items={[]} loading onOpen={() => {}} />
+      {:else if !newDesign.active && !hiddenSections.has(HOME_SECTION.continue)}
         <HomeLane title="Continue reading" icon="clock" items={[]} loading onOpen={() => {}} />
       {/if}
       {#if !hiddenSections.has(HOME_SECTION.random)}

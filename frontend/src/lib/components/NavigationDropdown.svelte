@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { isSavesChannel } from '$lib/utils/savesChannel';
   import { goto } from '$app/navigation';
@@ -487,8 +488,18 @@
     sidebarStore.toggleNavigationDropdown();
     // Focus search input after opening
     requestAnimationFrame(() => {
-      searchInputEl?.focus();
+      searchInputEl?.focus({ preventScroll: true });
     });
+  }
+
+  // In the new design this bar scrolls away with the page, and the panel can still
+  // be asked for (g): it opens in the window, no higher than under the places.
+  function underBar(panel: HTMLElement) {
+    const at = panel.parentElement?.getBoundingClientRect();
+    const bar = document.querySelector('.shell-places')?.getBoundingClientRect();
+    if (!at) return;
+    panel.style.left = `${at.left}px`;
+    panel.style.top = `${Math.max(at.bottom, bar?.bottom ?? 0)}px`;
   }
 
   function toggle() {
@@ -513,7 +524,7 @@
       searchQuery = '';
       highlightedIndex = 0;
       requestAnimationFrame(() => {
-        searchInputEl?.focus();
+        searchInputEl?.focus({ preventScroll: true });
       });
     }
   });
@@ -699,7 +710,12 @@
   {#if isOpen && !isMobile}
     <!-- Desktop dropdown (absolute positioned within container) -->
     <button class="backdrop" onclick={handleBackdropClick} aria-label="Close navigation"></button>
-    <div class="dropdown-panel" role="listbox">
+    <div
+      class="dropdown-panel"
+      class:floating={newDesign.active}
+      role="listbox"
+      {@attach newDesign.active && underBar}
+    >
       <div class="search-container">
         <input
           bind:this={searchInputEl}
@@ -1061,6 +1077,10 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  .dropdown-panel.floating {
+    position: fixed;
   }
 
   :global(.mobile-portal .dropdown-panel.mobile) {

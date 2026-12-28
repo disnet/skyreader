@@ -92,6 +92,18 @@
     pane.scrollTop = restored ?? 0;
   });
 
+  // The toolbar strip is one element, since pages put their bars in it
+  // (shell-toolbar.ts). In the new design it goes to the top of the page itself,
+  // to scroll away with it under the bar of places.
+  let toolbarEl = $state<HTMLElement>();
+  let scrollEl = $state<HTMLElement>();
+  let railEl = $state<HTMLElement>();
+  $effect.pre(() => {
+    if (!toolbarEl || !scrollEl || !railEl) return;
+    if (newDesign.active) scrollEl.prepend(toolbarEl);
+    else railEl.before(toolbarEl);
+  });
+
   // Helper function for feed cycling
   function cycleFeeds(direction: 1 | -1) {
     // Use sorted feed IDs from sidebar store (matches visual order)
@@ -638,9 +650,9 @@
          above the card. Pages move their bar in here with the `shellToolbar`
          action; the slot is empty until they do. Over the rail the strip is the
          rail's own top — the account row heads it (see .shell-rail). -->
-    <div class="shell-toolbar" id={SHELL_TOOLBAR_ID}></div>
+    <div class="shell-toolbar" id={SHELL_TOOLBAR_ID} bind:this={toolbarEl}></div>
 
-    <div class="shell-rail">
+    <div class="shell-rail" bind:this={railEl}>
       <Sidebar feedsOnly={newDesign.active} />
     </div>
 
@@ -674,8 +686,8 @@
     </button>
 
     <div class="shell-card">
-      <main id={APP_SCROLL_ID} class="shell-scroll">
-        {@render children()}
+      <main id={APP_SCROLL_ID} class="shell-scroll" bind:this={scrollEl}>
+        <div class="shell-page">{@render children()}</div>
       </main>
     </div>
   </div>
@@ -875,22 +887,30 @@
     }
   }
 
-  /* The new design: the places bar gets a row of its own above the frame, and
-     without a rail the card takes the whole width. */
+  .shell-page {
+    display: contents;
+  }
+
+  /* The new design: the bar of places floats at the top of the window, and the
+     page, with its own control bar, scrolls away under it. */
   @media (--shell-framed) {
     .shell-frame.places {
-      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-rows: var(--places-bar-height) minmax(0, 1fr);
+      padding: var(--safe-area-top) var(--safe-area-right) 0
+        calc(var(--shell-gap) + var(--safe-area-left));
     }
 
-    .shell-frame.places .shell-toolbar,
-    .shell-frame.places .shell-rail {
+    .places .shell-toolbar,
+    .places .shell-rail {
       --color-text-secondary: var(--ground-dim);
     }
 
+    /* Only what's in it takes the pointer: the page shows on either side. */
     .shell-places {
       grid-area: 1 / 1 / 2 / -1;
       position: relative;
       z-index: 61;
+      pointer-events: none;
       --color-text-secondary: var(--ground-dim);
     }
 
@@ -901,19 +921,57 @@
 
     .places .shell-rail,
     .places .shell-resizer {
-      grid-area: 2 / 1 / 4 / 2;
+      grid-area: 2 / 1;
     }
 
-    .places .shell-toolbar {
-      grid-area: 2 / 2;
+    .places .shell-rail {
+      margin-bottom: calc(var(--shell-gap) + var(--safe-area-bottom));
     }
 
     .places .shell-card {
-      grid-area: 3 / 2;
+      grid-area: 1 / 2 / -1 / -1;
+      border: 0;
+      border-radius: 0;
+      background: none;
+    }
+
+    /* The padding is what sticky parts of a page stop under. */
+    .places .shell-scroll {
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      padding: calc(var(--places-bar-height) + 0.5rem) 0.5rem
+        calc(var(--shell-gap) + var(--safe-area-bottom));
+      scroll-padding-top: var(--places-bar-height);
+    }
+
+    .places .shell-toolbar {
+      flex: none;
+      margin-top: -0.5rem;
+    }
+
+    /* A page on a sheet of its own. */
+    .places .shell-page {
+      display: block;
+      flex: 1 0 auto;
+      box-sizing: border-box;
+      min-width: 0;
+      padding: 0.5rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--shell-radius);
+      background: var(--color-bg);
+    }
+
+    /* One that lies on the ground itself. */
+    .places .shell-page:has(:global(.lies-on-ground)) {
+      padding: 0;
+      border: 0;
+      background: none;
     }
 
     .shell-frame.no-rail {
       grid-template-columns: minmax(0, 1fr);
+      padding-left: var(--safe-area-left);
     }
 
     .no-rail .shell-rail,
@@ -921,23 +979,13 @@
       display: none;
     }
 
-    .no-rail .shell-toolbar {
-      grid-area: 2 / 1;
-    }
-
     .no-rail .shell-card {
-      grid-area: 3 / 1;
+      grid-area: 1 / 1 / -1 / -1;
     }
 
     /* Home's bar is only the switcher, which takes no room. */
     .places .shell-toolbar:has(:global(.switcher-only)) {
       min-height: 0;
-    }
-
-    /* A page that lies on the ground itself, without the card. */
-    .places .shell-card:has(:global(.lies-on-ground)) {
-      border-color: transparent;
-      background: none;
     }
   }
 

@@ -13,6 +13,7 @@
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '$lib/components/Icon.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import HomeLane from '$lib/components/feed/HomeLane.svelte';
   import LinkContextMenu from '$lib/components/feed/LinkContextMenu.svelte';
   import type { LinkMenuState } from '$lib/hooks/useLinkInterception.svelte';
@@ -200,6 +201,15 @@
   }
 </script>
 
+{#snippet title(vm: LaneCardVM, save: SavedItem)}
+  <button class="save" data-tile-title onclick={() => onOpen(save)}>
+    {#if save.url && isArticle(save)}
+      <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
+    {/if}
+    <span class="save-title">{vm.title}</span>
+  </button>
+{/snippet}
+
 {#snippet tile(vm: LaneCardVM)}
   {@const entry = byKey.get(vm.key)}
   {#if entry}
@@ -216,12 +226,7 @@
       onpointerenter={() => onHover?.(save)}
       onfocusin={() => onHover?.(save)}
     >
-      <button class="save" data-tile-title onclick={() => onOpen(save)}>
-        {#if save.url && isArticle(save)}
-          <img class="favicon" src={getFaviconUrl(save.url)} alt="" loading="lazy" />
-        {/if}
-        <span class="save-title">{vm.title}</span>
-      </button>
+      {#if !newDesign.active}{@render title(vm, save)}{/if}
 
       {#if connections.length > 0}
         <ul class="edges" id="edges-{save.rkey}">
@@ -279,6 +284,8 @@
         {/if}
       {/if}
 
+      <!-- The news first, then whose it is, as a card on the ground reads. -->
+      {#if newDesign.active}{@render title(vm, save)}{/if}
       <span class="meta">
         <span class="meta-text">
           {#if shelfByline(save)}<span class="site">{shelfByline(save)}</span><span
@@ -619,5 +626,61 @@
       background-color: var(--color-bg-hover, rgba(0, 0, 0, 0.04));
       color: var(--color-text);
     }
+  }
+
+  /* On the new design's ground: a card like the Queue's, the news where a
+     picture would be. No heavier than the rules above it. */
+  :global(html.new-design .lies-on-ground) .tile {
+    min-height: 17rem;
+    box-sizing: border-box;
+    gap: 0.25rem;
+    padding: 1rem;
+    border: 0;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
+  :global(html.new-design .lies-on-ground) .save {
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .favicon {
+    display: none;
+  }
+
+  :global(html.new-design .lies-on-ground) .meta {
+    margin-top: 0;
+    font-size: var(--text-sm);
+  }
+
+  :global(html.new-design .lies-on-ground) .edges {
+    gap: 0.875rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .avatar {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .edge {
+    gap: 0.625rem;
+  }
+
+  /* Someone's own words. */
+  :global(html.new-design .lies-on-ground) .note {
+    font-family: var(--article-font);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+  }
+
+  :global(html.new-design .lies-on-ground) .note:not(.short, .open) {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+
+  :global(html.new-design .lies-on-ground) .type {
+    font-family: var(--font-sans-serif);
   }
 </style>

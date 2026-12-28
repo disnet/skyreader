@@ -8,7 +8,7 @@ const DAY = 24 * 60 * 60 * 1000;
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const onTheGround = (page: Page) =>
-  expect(page.locator('.shell-card')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  expect(page.locator('.shell-page')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
 test('the Queue is cards, each day named over its first', async ({
   authedPage: page,

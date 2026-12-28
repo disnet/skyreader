@@ -7,13 +7,17 @@ Skyreader gives you two ways into your reading. **Home** is a calm front page th
 
 ## Home
 
-**Home** gathers what you're in the middle of: pick up where you left off, recent saves, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
+**Home** gathers what you're in the middle of: pick up where you left off, recent saves, something you highlighted a while ago, and pieces you asked to [come back to](/guide/your-library/#coming-back-to-a-piece). It draws on your [Library](/guide/your-library/), and each lane links to where it comes from.
 
 More lanes wait under **Show more** at the bottom: your daily magazine, links from people you follow, random picks, and a few things from your Shelf. Each previews there; choose **Add to Home** to keep it. Any lane you take off Home waits there too, and a long list opens a few lanes at a time. Home opens with a two-minute tour. Dismiss it with **×** and it's gone on your other devices too. It waits under **Show more** if you want it back.
 
 **New from what you follow** brings the sites and blogs you follow to Home without turning them into an inbox. It shows one recent post from each, the newest you haven't read from the past week, up to six. A site that posts ten times a day gets one tile, like a site that posts once a month. Nothing piles up: a post drops out after a week whether you read it or not, and there's no count to clear. **Open Feeds** shows everything they've posted.
 
-**Continue reading** shows anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through. **New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
+On a computer, what you're partway through is at the top, on your [Desk](#reading-a-few-at-once-the-desk). On a phone, it's in **Continue reading**: anything you've started and not finished, leaving out what you've archived. The Shelf's own Continue reading still includes a book you archived halfway through.
+
+On a computer, **From your highlights** shows one passage you marked before. Choose it to open the piece it's from, **Write a note** to add what you think of it now, or **Another** for the next one. Highlights you haven't seen in a while come first. When something you asked to [come back to](/guide/your-library/#coming-back-to-a-piece) is due, it's beside it, under **Back again**. On a phone, Home offers a [review](/guide/saving-and-highlights/#the-review-deck) of a few highlights instead.
+
+**New connections** appears when someone on Semble connects something to one of your saves, as it does on the Shelf.
 
 Each of your [collections](/guide/your-library/#collections) gets a lane of its own, in the collection's order, with **Open collection** to see the rest. A collection with nothing in it has no lane until you add something.
 
@@ -141,7 +145,7 @@ Sometimes one article sends you to another, or you're reading two pieces side by
 - **Back to the last one**: press `` ` `` to flip to the piece you had open before this one, whether or not it's on the Desk. Press it again to flip back. The Desk lists that piece under **Last open** too.
 - **Back** still closes the reader, however many times you've switched.
 
-A piece leaves the Desk when you finish it or archive it, or when you take it off with its **×**. The Desk is for one sitting, not for keeping: your [Queue and Shelf](/guide/your-library/) are where things stay, and **Continue reading** on Home lists everything you've started. On a computer, your Desk is also at the top of **Home**, each piece open at the place you left it, and **Pick something to read** adds one from your Library. The Desk is private, and it stays on the device you made it on.
+A piece leaves the Desk when you finish it or archive it, or when you take it off with its **×**. The Desk is for one sitting, not for keeping: your [Queue and Shelf](/guide/your-library/) are where things stay, and the Queue shows how much is left of each piece you've started. On a computer, your Desk is also at the top of **Home**, each piece open at the place you left it, and **Pick something to read** adds one from your Library. The Desk is private, and it stays on the device you made it on.
 
 #### The Desk on a phone
 

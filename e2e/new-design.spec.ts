@@ -61,7 +61,7 @@ test.describe('new desktop design', () => {
     // The card starts where the page's own controls do, beside the rail.
     const left = (sel: string) =>
       page.locator(sel).evaluate((el) => el.getBoundingClientRect().left);
-    expect(await left('.shell-card')).toBe(await left('#shell-toolbar'));
+    expect(await left('.shell-page')).toBe(await left('#shell-toolbar'));
   });
 
   test('what else the sidebar held is a click away', async ({ authedPage: page }) => {

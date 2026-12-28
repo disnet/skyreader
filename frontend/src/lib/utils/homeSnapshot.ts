@@ -44,6 +44,8 @@ export interface SnapshotSection {
 export interface HomeSnapshot {
   v: typeof VERSION;
   savedAt: number;
+  /** Painted by the new desktop design, whose Home has other sections. */
+  newDesign?: boolean;
   sections: SnapshotSection[];
   /** Random picks' rkeys for the next cold start, so the live lane draws the
    *  same tiles the snapshot painted. */

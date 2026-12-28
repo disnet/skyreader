@@ -37,7 +37,7 @@ test('sites are cards on the ground, newest first across the page', async ({
   await openFeeds(page, true);
   const cards = page.locator('[data-site]');
   await expect(cards).toHaveCount(4);
-  await expect(page.locator('.shell-card')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.shell-page')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await expect
     .poll(async () => {
@@ -78,7 +78,7 @@ test('the list says Unread or All in its bar', async ({ authedPage: page }) => {
   const show = page.getByRole('group', { name: 'Posts to show' });
   await expect(show.getByRole('button', { name: 'All' })).toBeVisible();
   await expect(page.getByText('Field notes, part 1', { exact: true })).toBeVisible();
-  await expect(page.locator('.shell-card')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.shell-page')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await show.getByRole('button', { name: 'All' }).click();
   await expect(show.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');

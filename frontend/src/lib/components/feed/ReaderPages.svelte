@@ -272,7 +272,8 @@
      lifts to 65, and the dialogs either can open (100). */
   .ground {
     position: fixed;
-    inset: var(--ground-top) 0 0;
+    /* From the top of the bar: the page behind would show beside it. */
+    inset: calc(var(--ground-top) - var(--places-bar-height)) 0 0;
     z-index: 62;
     background: var(--ground);
     animation: ground-in 0.25s ease;

@@ -177,7 +177,11 @@
     padding: 4px;
     border-radius: 999px;
     background: var(--ground-card);
-    box-shadow: var(--shadow-ground);
+    /* The line keeps it apart from cards passing under it, in the dark too. */
+    box-shadow:
+      var(--shadow-ground),
+      0 0 0 1px color-mix(in srgb, var(--ground-dim) 25%, transparent);
+    pointer-events: auto;
   }
 
   .place {
@@ -222,6 +226,14 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--ground-card);
+    /* The line keeps it apart from cards passing under it, in the dark too. */
+    box-shadow:
+      var(--shadow-ground),
+      0 0 0 1px color-mix(in srgb, var(--ground-dim) 25%, transparent);
+    pointer-events: auto;
   }
 
   .account {
@@ -238,7 +250,7 @@
     border: none;
     border-radius: 50%;
     overflow: hidden;
-    background: var(--ground-card);
+    background: none;
     color: var(--color-text);
     cursor: pointer;
   }

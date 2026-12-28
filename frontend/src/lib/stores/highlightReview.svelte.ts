@@ -4,6 +4,7 @@ import { WELCOME_KEY } from '$lib/content/welcome';
 import { preferences } from './preferences.svelte';
 import {
   buildHighlightDeck,
+  type HighlightEntry,
   isReviewable,
   startOfLocalDay,
   summarizeHighlightDeck,
@@ -82,7 +83,48 @@ function createHighlightReviewStore() {
       .cards
   );
 
+  // One passage at a time, for the new design's Home: the one the deck would deal
+  // first, ones seen today included, so there's always one. It stays until the
+  // reader asks for another.
+  let revisitable = $derived(
+    itemLabelsStore.allHighlights.filter(
+      (entry) => entry.itemKey !== WELCOME_KEY && isReviewable(entry.highlight)
+    )
+  );
+  let chosenId = $state<string | null>(null);
+  const firstOf = (entries: HighlightEntry[]) =>
+    buildHighlightDeck(entries, 1, reviewNow(), { includeReviewedToday: true }).cards[0] ?? null;
+  let passage = $derived(
+    revisitable.find((entry) => entry.highlight.id === chosenId) ?? firstOf(revisitable)
+  );
+
+  // Shown since the app opened, so Another goes through them all before any
+  // comes round again, whatever pace each is set to.
+  const shown = new Set<string>();
+
+  /** Seen this one: show the next. */
+  function another() {
+    const seen = passage;
+    if (!seen) return;
+    const id = seen.highlight.id;
+    shown.add(id);
+    if (revisitable.every((entry) => shown.has(entry.highlight.id))) {
+      shown.clear();
+      shown.add(id);
+    }
+    chosenId =
+      firstOf(revisitable.filter((entry) => !shown.has(entry.highlight.id)))?.highlight.id ?? id;
+    void itemLabelsStore.markHighlightReviewed(seen.itemKey, id);
+  }
+
   return {
+    get passage() {
+      return passage;
+    },
+    get hasAnother() {
+      return revisitable.length > 1;
+    },
+    another,
     get status() {
       return summary.status;
     },
@@ -103,9 +145,7 @@ function createHighlightReviewStore() {
     get hasHighlights() {
       // The welcome tour asks for a practice highlight: one there doesn't make
       // a library (it would end first-run Home on the tour's first exercise).
-      return itemLabelsStore.allHighlights.some(
-        (entry) => entry.itemKey !== WELCOME_KEY && isReviewable(entry.highlight)
-      );
+      return revisitable.length > 0;
     },
   };
 }

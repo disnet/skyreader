@@ -4,6 +4,8 @@
   // thin, fast render reused across every lane. Restrained on purpose — a small
   // thumbnail and text, not a magazine cover — per the Reading Room design system.
   import Icon from '$lib/components/Icon.svelte';
+  import { useOwnWords } from '$lib/hooks/useOwnWords.svelte';
+  import { newDesign } from '$lib/stores/newDesign.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
 
   interface Props {
@@ -21,6 +23,8 @@
     read?: boolean;
     /** Its first words: a phone's tile shows them when there's no picture. */
     opening?: string;
+    /** The save it is, whose text says the first words when nothing else does. */
+    rkey?: string;
     onOpen?: () => void;
     onHover?: () => void;
   }
@@ -35,6 +39,7 @@
     progress,
     read = false,
     opening,
+    rkey,
     onOpen,
     onHover,
   }: Props = $props();
@@ -50,6 +55,12 @@
   let showCover = $derived(Boolean(image) && !imageFailed);
   let showFavicon = $derived(Boolean(faviconUrl) && !faviconFailed);
 
+  // The Queue's tiles do the same (SavedCard).
+  const own = useOwnWords(() =>
+    newDesign.active && !showCover && !opening && rkey ? { rkey, title } : null
+  );
+  let words = $derived(opening ?? own.words);
+
   let progressPct = $derived(
     progress == null ? null : Math.max(2, Math.min(100, Math.round(progress * 100)))
   );
@@ -63,7 +74,7 @@
   onclick={() => onOpen?.()}
   onmouseenter={() => onHover?.()}
 >
-  <span class="thumb" class:has-cover={showCover} class:has-opening={!showCover && opening}>
+  <span class="thumb" class:has-cover={showCover} class:has-opening={!showCover && words}>
     {#if showCover}
       <img src={image} alt="" loading="lazy" onerror={() => (imageFailed = true)} />
     {:else if showFavicon}
@@ -79,8 +90,8 @@
     {/if}
   </span>
 
-  {#if !showCover && opening}
-    <span class="opening" aria-hidden="true">{opening}</span>
+  {#if !showCover && words}
+    <span class="opening" aria-hidden="true">{words}</span>
   {/if}
 
   <span class="body">
@@ -124,13 +135,6 @@
     transition:
       background-color 0.15s ease,
       border-color 0.15s ease;
-  }
-
-  /* No heavier than .lane-card, so hover and focus below still win. */
-  :global(:where(html.new-design .lies-on-ground)) .lane-card {
-    border-color: transparent;
-    background-color: var(--color-bg);
-    box-shadow: var(--shadow-ground);
   }
 
   @media (hover: hover) {
@@ -371,5 +375,87 @@
     .lane-card:hover {
       background-color: var(--color-bg-hover, rgba(255, 255, 255, 0.03));
     }
+  }
+
+  /* On the new design's ground: the Queue's tile (SavedCard). The picture, or
+     the first words, fading out over the title. */
+  :global(html.new-design .lies-on-ground) .lane-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    height: var(--lane-card-h, 17rem);
+    aspect-ratio: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 14px;
+    background: var(--color-bg);
+    box-shadow: var(--shadow-ground);
+  }
+
+  :global(html.new-design .lies-on-ground) .lane-card:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  :global(html.new-design .lies-on-ground) .thumb,
+  :global(html.new-design .lies-on-ground) .opening {
+    display: block;
+    flex: 1;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 0;
+    background: none;
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+
+  :global(html.new-design .lies-on-ground) .thumb:not(.has-cover) {
+    display: flex;
+  }
+
+  :global(html.new-design .lies-on-ground) .thumb.has-opening {
+    display: none;
+  }
+
+  :global(html.new-design .lies-on-ground) .opening {
+    padding: 1rem 1rem 0;
+    font-family: var(--article-font);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+  }
+
+  :global(html.new-design .lies-on-ground) .body {
+    flex: none;
+    gap: 0.25rem;
+    padding: 0.5rem 1rem 0.875rem;
+  }
+
+  :global(html.new-design .lies-on-ground) .title {
+    font-size: var(--text-md);
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  :global(html.new-design .lies-on-ground) .meta {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+    font-size: var(--text-sm);
+  }
+
+  :global(html.new-design .lies-on-ground) .domain {
+    flex: 0 0 100%;
+  }
+
+  :global(html.new-design .lies-on-ground) .dot {
+    display: none;
+  }
+
+  :global(html.new-design .lies-on-ground) .progress {
+    left: 1rem;
+    right: 1rem;
+    bottom: 0.375rem;
   }
 </style>

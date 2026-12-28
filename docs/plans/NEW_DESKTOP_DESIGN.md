@@ -30,6 +30,11 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 8. **The default.** On for everyone; new readers start on Sites. Docs updated. _Built._ The old
    sidebar, and the switch back to it, are removed later.
 
+After Tim's first look at it whole: the bar floats and a page scrolls away under it, with its own
+control bar; Home's tiles are the Queue's; one old highlight and what's back again stand under the
+Desk; Continue reading is gone from Home, being the Desk; New connections and Updates on what
+you're watching read news first, then the piece it's about.
+
 ## Decisions
 
 - The switch was offered on staging and locally until piece 5, to everyone from then, and has been
@@ -37,6 +42,9 @@ It ships in pieces behind a switch (Settings › Reading), each leaving the app 
 - The old design isn't kept as an option for good: it goes a while after piece 8.
 - Readers who use List in Feeds keep it; new readers start on Sites. A new reader is someone signing
   in on a device that has no Skyreader preferences yet, phones included.
+- A half-read piece that isn't on the Desk is found in the Queue, which shows how far along it is.
+- From your highlights shows what the review deck would deal first, today's included, and Another
+  counts it as reviewed. Back again shows only when something is due.
 - The number keys stay as they are.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
