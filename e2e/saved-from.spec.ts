@@ -84,8 +84,9 @@ test('a save says where it came from, and the Queue filters to that article', as
   await expect(authedPage.getByText('Something Saved Elsewhere')).toBeVisible();
 });
 
-test.describe('in the old design', () => {
-  test.use({ oldDesign: true });
+test.describe('one page at a time', () => {
+  // Too narrow for two pages side by side.
+  test.use({ viewport: { width: 1080, height: 800 } });
 
   test('an article lists the links saved from it, and each leads back', async ({
     authedPage,

@@ -39,7 +39,7 @@ A new account starts nearly empty. Start with what you already do on the web, sa
 
 ## Finding your way around
 
-On a computer, your places are in a bar across the top: **Home**, **Feeds**, **Queue**, **Shelf**, **Highlights** and **Search**. Choose your picture at the right for the rest, like **Rooms**, your **Linkblog** and **Settings**. On a phone, open the switcher in the bar at the bottom.
+On a computer, your places are in a bar across the top: **Home**, **Feeds**, **Queue**, **Shelf** and **Highlights**, and [**Search**](/guide/search/) with the Supporter plan. Choose your picture at the right for the rest, like **Rooms**, your **Linkblog** and **Settings**. On a phone, open the switcher in the bar at the bottom.
 
 - **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home.
 - **Feeds** is everything you follow: each site with its latest posts, or all of them in one list.

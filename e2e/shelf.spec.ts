@@ -366,6 +366,22 @@ test.describe('Shelf', () => {
     await expect(authedPage).toHaveURL(/[?&]read=/);
   });
 
+  test.describe('in the old sidebar', () => {
+    test.use({ oldDesign: true });
+
+    test('a collection opens from anywhere', async ({ authedPage, testUser }) => {
+      await seedShelfCollection(testUser, {
+        id: '3shelfsidebar',
+        name: 'Course reading',
+        position: 0,
+      });
+      await authedPage.goto('/feeds');
+      await authedPage.locator('.collection-item', { hasText: 'Course reading' }).click();
+      await expect(authedPage).toHaveURL(/\/shelf\?collection=/);
+      await expect(authedPage.getByRole('heading', { name: 'Course reading' })).toBeVisible();
+    });
+  });
+
   test('select all in the Queue files many saves at once; Remove takes some back out', async ({
     authedPage,
     testUser,

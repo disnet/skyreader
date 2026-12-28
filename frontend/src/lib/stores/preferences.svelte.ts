@@ -180,10 +180,12 @@ function didList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((did): did is string => typeof did === 'string') : [];
 }
 
-/** With nothing stored on this device: a reader already signed in here has been
- *  using the list, so only a new one starts Feeds by site. */
+/** With nothing stored on this device: someone who has signed in here before
+ *  has been using the list, so only a new reader starts Feeds by site. */
 function startsBySite(): boolean {
-  return localStorage.getItem('skyreader-auth') === null;
+  return ['skyreader-auth', 'skyreader-recent-users'].every(
+    (key) => localStorage.getItem(key) === null
+  );
 }
 
 function createPreferencesStore() {
@@ -311,7 +313,11 @@ function createPreferencesStore() {
     } else {
       // Kept now, or signing in would make a new reader look like an old one.
       state.feedsBySite = startsBySite();
-      save();
+      try {
+        save();
+      } catch {
+        // Storage is full or refuses writes: the choice lasts this visit.
+      }
     }
     // app.html already did this before first paint; repeat it so the DOM and
     // the store agree even if that script was blocked.

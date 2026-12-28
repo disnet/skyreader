@@ -1204,7 +1204,7 @@
   }
 
   .tile .bookmark-meta:has(.meta-from) {
-    max-height: 4.125rem;
+    max-height: 6.875rem;
   }
 
   /* Where the menu was. */

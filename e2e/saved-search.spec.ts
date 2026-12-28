@@ -146,46 +146,40 @@ test.describe('Saved search', () => {
     await expect(authedPage.getByText('Sourdough Notes')).toBeVisible();
   });
 
-  test.describe('in the old design', () => {
-    test.use({ oldDesign: true });
+  test('leaving Saved hands "/" back to the navigation switcher', async ({
+    authedPage,
+    testUser,
+  }) => {
+    await seedLibrary(testUser);
+    await authedPage.goto('/saved');
+    await expect(authedPage.getByText('Gardening Basics')).toBeVisible({ timeout: 15_000 });
 
-    test('leaving Saved hands "/" back to the navigation switcher', async ({
-      authedPage,
-      testUser,
-    }) => {
-      await seedLibrary(testUser);
-      await authedPage.goto('/saved');
-      await expect(authedPage.getByText('Gardening Basics')).toBeVisible({ timeout: 15_000 });
+    // Search on Saved, then leave the surface with the query still applied.
+    await authedPage.locator('body').press('/');
+    const input = authedPage.getByTestId('saved-search-input');
+    await expect(input).toBeFocused();
+    await input.fill('gardening');
+    await expect(authedPage.getByText('An Afternoon at the Café')).not.toBeVisible();
 
-      // Search on Saved, then leave the surface with the query still applied.
-      await authedPage.locator('body').press('/');
-      const input = authedPage.getByTestId('saved-search-input');
-      await expect(input).toBeFocused();
-      await input.fill('gardening');
-      await expect(authedPage.getByText('An Afternoon at the Café')).not.toBeVisible();
+    // Client-side navigation, deliberately: a full reload would rebuild every
+    // store and hide the residual-state bug this covers.
+    await authedPage.getByRole('link', { name: 'Home', exact: true }).click();
+    await expect(authedPage).toHaveURL(/\/home$/);
+    await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
 
-      // Client-side navigation, deliberately: a full reload would rebuild every
-      // store and hide the residual-state bug this covers.
-      await authedPage.getByRole('link', { name: 'Home' }).click();
-      await expect(authedPage).toHaveURL(/\/home$/);
-      await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
+    // Off the saved surface, "/" is the switcher again.
+    await authedPage.locator('body').press('/');
+    await expect(authedPage.getByRole('listbox')).toBeVisible();
+    await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
+    await authedPage.keyboard.press('Escape');
+    await expect(authedPage.getByRole('listbox')).toHaveCount(0);
 
-      // Off the saved surface, "/" is the switcher again.
-      await authedPage.locator('body').press('/');
-      await expect(authedPage.getByRole('listbox')).toBeVisible();
-      await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
-      await authedPage.keyboard.press('Escape');
-      await expect(authedPage.getByRole('listbox')).toHaveCount(0);
-
-      // And coming back is a clean list, not the query from last time.
-      await authedPage.getByRole('button', { name: 'Library', exact: true }).first().click();
-      await expect(
-        authedPage
-          .getByLabel('Recently saved', { exact: true })
-          .getByRole('button', { name: 'An Afternoon at the Café' })
-      ).toBeVisible({ timeout: 15_000 });
-      await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
-    });
+    // And coming back is a clean list, not the query from last time.
+    await authedPage.getByRole('link', { name: 'Queue', exact: true }).click();
+    await expect(
+      authedPage.locator('.bookmark-card', { hasText: 'An Afternoon at the Café' })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(authedPage.getByTestId('saved-search-input')).toHaveCount(0);
   });
 
   test.describe('on a mobile viewport', () => {

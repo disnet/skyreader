@@ -91,3 +91,18 @@ test('the list says Unread or All in its bar', async ({ authedPage: page }) => {
   await page.getByRole('button', { name: 'Sites view' }).click();
   await expect(show).toHaveCount(0);
 });
+
+test('someone new to this browser signs in to Feeds by site', async ({ authedPage: page }) => {
+  // Back to a browser nobody has used, but for the session that sign-in just set.
+  await page.goto('/terms');
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/auth/callback?returnUrl=/feeds');
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => JSON.parse(localStorage.getItem('skyreader-preferences') ?? '{}').feedsBySite
+      )
+    )
+    .toBe(true);
+});

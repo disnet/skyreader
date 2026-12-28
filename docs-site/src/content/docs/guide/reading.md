@@ -3,7 +3,7 @@ title: Reading
 description: Home, feeds, channels, the reader, discussion, the daily magazine, and offline reading.
 ---
 
-Skyreader gives you two ways into your reading. **Home** is a calm front page that picks up where you left off. **Feeds** is everything you follow, in one stream, with channels to slice it.
+Skyreader gives you two ways into your reading. **Home** is a calm front page that picks up where you left off. **Feeds** is everything you follow, by site or in one stream, with channels to slice it.
 
 ## Home
 
@@ -28,6 +28,8 @@ To change Home, choose **Customize** at the top of it. Pick where the app opens 
 ![Feeds on a computer: the bar of places across the top, channels and sources at the left, and the sites you follow as cards with their latest posts](../../../assets/screenshots/library.png)
 
 ### Choosing what shows
+
+These are for the stream: **List**, or **Expand**, which shows each post's text. In **Sites**, see [Feeds by site](#feeds-by-site) instead.
 
 Choose **Filter** at the top of the page to sort newest or oldest first, show only unread or everything, and pick sources and tags. Feeds opens on unread only while [unread counts](#unread-counts) are on, and on everything recent when they're off, so it reads as what's new rather than what's left. On a phone, **View options** in the bottom bar has the same choices, apart from tags. Its **Sources** section lists everything that brings you things to read, grouped:
 
@@ -58,7 +60,7 @@ Rooms and hidden posts belong to your account, so they're the same on your other
 
 ### Unread counts
 
-The numbers beside **All sources**, each source and each channel count what you haven't read. If you'd rather not keep score, choose **Hide unread counts** under **Filter** (on a phone, **View options**), or right-click **All sources** at the left of Feeds and choose it there. It's also **Show unread counts** in **Settings → Reading**. Either way, the numbers go from Feeds, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
+The numbers beside **All sources**, each source and each channel count what you haven't read. If you'd rather not keep score, turn off **Show unread counts** in **Settings → Reading**. You can also right-click **All sources** at the left of Feeds and choose **Hide unread counts**. In **List** and **Expand** it's under **Filter** too (on a phone, **View options**). Either way, the numbers go from Feeds, the feed switcher and the browser tab, and so does the dot that marks a post unread. Posts you've read still dim. A new account starts with them off, so turn them on the same way if you miss them from another feed reader; accounts that already had them keep them. The choice belongs to your account, so it follows you to your other devices. A channel of your saves still shows how many are waiting.
 
 With the numbers off, Feeds shows what's new another way. Come back after a while away and a line marked **Last visit** sits in the list where you left off: everything above it was posted since. While you're elsewhere, a small dot beside **Feeds** in the bar says something unread has arrived since you last looked. Both count from when you last had Feeds open, on any of your devices, and the line shows in Feeds itself, newest first.
 

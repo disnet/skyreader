@@ -109,8 +109,19 @@ describe('the desktop design and how Feeds starts', () => {
   it('leaves the list for a reader who was here before', async () => {
     localStorage.setItem('skyreader-auth', '{}');
     expect((await freshPreferences()).feedsBySite).toBe(false);
+    localStorage.clear();
+    localStorage.setItem('skyreader-recent-users', '[]');
+    expect((await freshPreferences()).feedsBySite).toBe(false);
     store({ feedsBySite: false });
     expect((await freshPreferences()).feedsBySite).toBe(false);
+  });
+
+  it('starts with storage that is full', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect((await freshPreferences()).newDesign).toBe(true);
+    full.mockRestore();
   });
 
   it('is the new design for everyone, until they go back', async () => {
