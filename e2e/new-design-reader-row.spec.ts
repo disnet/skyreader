@@ -4,7 +4,7 @@ import { fromMore, readInPages } from './reader-row';
 import { seedSavedArticle, seedShelfCollection, type TestUser } from './seed';
 
 /**
- * The reading page in the new desktop design: one short row over it (Back, a list
+ * The reading page in the new desktop design: one short row over it (Close, a list
  * of what's in it, full screen, the one thing to do with it, ⋯), the rest in ⋯ and
  * at the end of the piece.
  */
@@ -46,7 +46,7 @@ test.describe('the short row over a page', () => {
     const names = await row(page)
       .getByRole('button')
       .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()));
-    expect(names).toEqual(['Back', 'Contents', 'Full screen', 'Archive', 'More']);
+    expect(names).toEqual(['Close', 'Contents', 'Full screen', 'Archive', 'More']);
 
     await row(page).getByRole('button', { name: 'Archive' }).click();
     await expect(reader(page)).toHaveCount(0);
@@ -229,10 +229,10 @@ test.describe('the short row over a page', () => {
     await expect(reader(page)).toBeVisible();
     await expect(full).toHaveAttribute('aria-pressed', 'false');
 
-    // Going back from full screen leaves both.
+    // Closing it from full screen leaves both.
     await full.click();
     await expect(places(page)).toBeHidden();
-    await row(page).getByRole('button', { name: 'Back' }).click();
+    await row(page).getByRole('button', { name: 'Close' }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(places(page)).toBeVisible();
   });

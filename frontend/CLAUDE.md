@@ -138,7 +138,8 @@ saved place. That place is an index into `utils/readerParagraphs.ts`, so count w
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
 Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highlights
-(`highlightReviewStore.passages`) and what's back again; Home has no Continue reading here. The Shelf opens on its
+(`highlightReviewStore.passages`) and what's back again. What's half read has no lane here: it stands after
+the Desk's empty place while the Desk is clear, under its own heading. The Shelf opens on its
 collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one opens into its own
 page at `?collection=<id>`, or `everything` / `loose` (`shelf/pile.ts`), which only this design
 knows. With no collections it's just the saves. New connections, watched updates and what's half
@@ -148,8 +149,9 @@ The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in 
 PDF, a book or an edition, which cover the window as before. `.reader-overlay` is still the scroller,
 the window wide and see-through: the page is `.reader-sheet`, fixed behind the text, so notes scroll
 with it on the ground beside. `utils/readerPage.ts` lays out page, notes and spines
-(`ReaderSpines`); the places bar stays over it (z-index 65 over 62). Leaving a page puts it on the
-Desk (`deskStore.leave`); when that's full, the piece left longest ago makes room, never one the
+(`ReaderSpines`); the places bar stays over it (z-index 65 over 62). Going on from a page, or leaving the
+reader with it open, puts it on the Desk (`deskStore.leave`), while its × and Escape close it, which takes
+it off (`closePage`). When that's full, the piece left longest ago makes room, never one the
 reader put there. A page grows from the card it was opened from and goes back to it
 (`utils/pageGrow.ts`): a card names its piece with `data-lies={item.key}`. Only copies move, never
 the page, so measuring its text is safe while it does.
@@ -177,7 +179,7 @@ own through `useOpenPage()` (`feed/openPage.ts`); a new document-level key handl
 callbacks take the item and close with `reader.closeItem(item)`, never "the open one". Side by side,
 notes use the `gloss` layout.
 
-`SavedReader`'s bar is a short row in the new design (`short`, which is `newDesign.active`): Back, the
+`SavedReader`'s bar is a short row in the new design (`short`, which is `newDesign.active`): close, the
 list of contents and highlights, full screen, `mainAction`, and ⋯ (`menuItems`, drawn by `ShareMenu`
 with submenus). A new action goes in ⋯, or at the end of the piece (`ReaderEnd`), not in the row.
 Full screen belongs to `ReaderPages` (`at.full`, `at.setFull`): `body.reader-full` hides the places

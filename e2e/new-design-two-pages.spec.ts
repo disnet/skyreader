@@ -154,7 +154,7 @@ test.describe('Two pages side by side', () => {
     await expect(titles(page)).toHaveText(['Linked Piece']);
     await expect(page).toHaveURL(/read=/);
     const open = page.url();
-    await expect(spine(page, 'Source Piece')).toBeVisible();
+    await expect(spine(page, 'Source Piece')).toHaveCount(0);
 
     // What's left is one page over the Queue, and reopens as itself.
     await page.reload();
@@ -473,9 +473,9 @@ test.describe('On a wide window', () => {
     await expect.poll(row).toBe('[First] Second [Third] Fourth');
 
     // Closed for good, one at a time: neither is kept, and the rest stay in order.
-    await fromMore(reader(page, 'Third Piece'), /^Close/);
+    await reader(page, 'Third Piece').getByRole('button', { name: 'Close', exact: true }).click();
     await expect.poll(row).toBe('[First] Second Fourth');
-    await fromMore(reader(page, 'First Piece'), /^Close/);
+    await reader(page, 'First Piece').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(titles(page)).toHaveCount(0);
 
     // Opened again, it's a new one: not back where it stood.

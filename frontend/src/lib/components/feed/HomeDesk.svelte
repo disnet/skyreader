@@ -35,6 +35,10 @@
 
   let { pieces, onOpen, onRemove, onPick }: Props = $props();
 
+  // Nothing on the Desk: what's half read stands after its empty place, under a name
+  // of its own, so that a piece just closed doesn't look as if it were still there.
+  let clear = $derived(!pieces.some((p) => p.onDesk));
+
   // The piece read last is in sight, to see its page land.
   let strip = $state<HTMLUListElement>();
   let lastRead = $derived.by(() => {
@@ -45,7 +49,7 @@
     const at = untrack(() => pieces.findIndex((p) => p.key === lastRead));
     const track = strip?.parentElement;
     const card = strip?.children[at];
-    if (!lastRead || !track || !card) return;
+    if (clear || !lastRead || !track || !card) return;
     const [seen, lies] = [track.getBoundingClientRect(), card.getBoundingClientRect()];
     if (lies.left < seen.left) track.scrollLeft += lies.left - seen.left;
     else if (lies.right > seen.right) track.scrollLeft += lies.right - seen.right;
@@ -63,11 +67,38 @@
   }
 </script>
 
+{#snippet emptyPlace()}
+  {#if onPick}
+    <li>
+      {#if clear}<h2>Your Desk is clear</h2>{/if}
+      {#if picking}
+        <div class="place find" role="dialog" aria-label="Find something to read">
+          <DeskFind
+            bind:input
+            onchoose={(save) => {
+              picking = false;
+              onPick(save);
+            }}
+            onclose={stopPicking}
+          />
+        </div>
+      {:else}
+        <button type="button" class="place" bind:this={empty} onclick={() => (picking = true)}>
+          <Icon name="plus" size={22} />
+          Pick something to read
+        </button>
+      {/if}
+    </li>
+  {/if}
+{/snippet}
+
 <section aria-label="Your Desk">
   <LaneTrack label="Your Desk" signature={pieces.map((p) => p.key).join('|')} resetOnChange={false}>
-    <ul class="strip" bind:this={strip}>
-      {#each pieces as piece (piece.key)}
+    <ul class="strip" class:clear bind:this={strip}>
+      {#if clear}{@render emptyPlace()}{/if}
+      {#each pieces as piece, n (piece.key)}
         <li>
+          {#if clear && n === 0}<h2>Continue reading</h2>{/if}
           <DeskSheet
             pieceKey={piece.key}
             title={piece.title}
@@ -95,27 +126,7 @@
           </span>
         </li>
       {/each}
-      {#if onPick}
-        <li>
-          {#if picking}
-            <div class="place find" role="dialog" aria-label="Find something to read">
-              <DeskFind
-                bind:input
-                onchoose={(save) => {
-                  picking = false;
-                  onPick(save);
-                }}
-                onclose={stopPicking}
-              />
-            </div>
-          {:else}
-            <button type="button" class="place" bind:this={empty} onclick={() => (picking = true)}>
-              <Icon name="plus" size={22} />
-              Pick something to read
-            </button>
-          {/if}
-        </li>
-      {/if}
+      {#if !clear}{@render emptyPlace()}{/if}
     </ul>
   </LaneTrack>
 </section>
@@ -134,6 +145,20 @@
     flex: none;
     width: 20rem;
     scroll-snap-align: start;
+  }
+
+  .clear li {
+    padding-top: 2.5rem;
+  }
+
+  h2 {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-snug);
   }
 
   .place {

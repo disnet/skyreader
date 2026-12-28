@@ -799,8 +799,12 @@
     if (left.item.type === 'saved' && !isKept(left.item)) return;
     deskStore.leave(left.entry);
   }
-  /** Leave the page without it going on the Desk, and take it off if it's there. */
-  function closeForGood() {
+  /**
+   * Close the page. In the new desktop design that takes it off the Desk, as a
+   * spine's × does; going elsewhere with it open is what leaves it there.
+   */
+  function closePage() {
+    if (!short || !canDesk) return onClose();
     if (leaving) leaving.held = true;
     // It may be there as its save, under another key.
     for (const e of deskStore.entries) if (samePiece(e, deskCurrent)) deskStore.remove(e.key);
@@ -1715,12 +1719,6 @@
           deskPanelOpen = true;
         },
       });
-      keep.push({
-        label: 'Close',
-        hint: 'And don’t keep it on your Desk',
-        icon: 'x',
-        onclick: closeForGood,
-      });
     }
 
     const share: ShareMenuItem[] = [
@@ -2009,7 +2007,7 @@
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      closePage();
     } else if (e.key === 'e' && noMod && onArchive) {
       e.preventDefault();
       e.stopPropagation();
@@ -3296,8 +3294,8 @@
            thing to do with it. The rest is in ⋯, and at the end of the piece. -->
       <div class="reader-header-bar">
         <div class="reader-actions-left">
-          <button class="action-btn" onclick={onClose} aria-label="Back" title="Back (Escape)">
-            <Icon name="arrow-left" size={16} />
+          <button class="action-btn" onclick={closePage} aria-label="Close" title="Close (Escape)">
+            <Icon name="x" size={16} />
           </button>
           {#if hasInside}
             <button
