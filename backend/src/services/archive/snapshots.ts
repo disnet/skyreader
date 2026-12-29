@@ -187,9 +187,12 @@ export async function captureSnapshot(env: Env, input: CaptureInput): Promise<Sn
       reportError(error, { tags: { op: 'snapshot_images' } });
     }
     // The save may have been deleted while this ran (a capture runs after the
-    // response). Its snapshots went with it, so this one must too.
+    // response). Its snapshots went with it, so this one must too. In the trash
+    // it still has them all.
     const save = await env.DB.prepare(
-      'SELECT 1 AS x FROM saved_articles WHERE user_did = ? AND rkey = ?'
+      `SELECT 1 AS x FROM saved_articles WHERE user_did = ?1 AND rkey = ?2
+       UNION ALL
+       SELECT 1 FROM saved_trash WHERE user_did = ?1 AND rkey = ?2`
     )
       .bind(did, saveRkey)
       .first();

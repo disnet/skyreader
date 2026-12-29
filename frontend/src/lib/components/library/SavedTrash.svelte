@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { api } from '$lib/services/api';
   import { savesStore } from '$lib/stores/saves.svelte';
+  import { shelfStore } from '$lib/stores/shelf.svelte';
   import { syncStore } from '$lib/stores/sync.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import { RESTORE_BATCH } from '$lib/utils/deleteSaves';
@@ -43,7 +44,10 @@
             : `${result.alreadySaved.length} are already in your saves again, so they're left here.`;
       }
       // Brings the restored saves onto this device.
-      if (result.restored.length > 0) void savesStore.loadRestored(result.restored);
+      if (result.restored.length > 0) {
+        void savesStore.loadRestored(result.restored);
+        void shelfStore.load(true);
+      }
     } catch {
       note = "Couldn't put them back. Try again in a moment.";
     } finally {

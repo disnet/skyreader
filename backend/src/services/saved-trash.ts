@@ -76,8 +76,8 @@ export async function trashSavesStatement(
 
 /**
  * Delete saves the reader asked to: into the trash, and out of the list. One
- * batch, so the trash holds exactly the rows deleted. Their places in
- * collections are kept with them; the caller takes them out of the collections.
+ * batch, so the trash holds exactly the rows deleted, and their places in
+ * collections go with them.
  */
 export async function trashSaves(
   env: Env,
@@ -93,6 +93,10 @@ export async function trashSaves(
       env.DB.prepare(
         `DELETE FROM saved_articles
           WHERE user_did = ? AND rkey IN (SELECT value FROM json_each(?))`
+      ).bind(did, list),
+      env.DB.prepare(
+        `DELETE FROM shelf_collection_items
+          WHERE user_did = ? AND saved_rkey IN (SELECT value FROM json_each(?))`
       ).bind(did, list)
     );
   }
@@ -116,13 +120,9 @@ export async function listSavedTrash(
   env: Env,
   did: string
 ): Promise<{ saves: TrashedSave[]; total: number }> {
-  // Back already: another app wrote the record again and the pull took it in, or
-  // the reader has saved the page again.
+  // Back already (another app wrote the record again, and the pull took it in).
   const notBack = `NOT EXISTS (SELECT 1 FROM saved_articles s
-                    WHERE s.user_did = saved_trash.user_did AND s.rkey = saved_trash.rkey)
-               AND NOT EXISTS (SELECT 1 FROM saved_articles s
-                    WHERE s.user_did = saved_trash.user_did AND s.url = saved_trash.url
-                      AND s.url <> '')`;
+                    WHERE s.user_did = saved_trash.user_did AND s.rkey = saved_trash.rkey)`;
   const [rows, count] = await env.DB.batch([
     env.DB.prepare(
       `SELECT rkey, url, title, saved_at, trashed_at FROM saved_trash

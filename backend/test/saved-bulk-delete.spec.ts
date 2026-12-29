@@ -1,6 +1,7 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import worker from '../src/index';
+import * as mirror from '../src/services/spaces/mirror';
 import * as write from '../src/services/backing/write';
 import { runJob, runJobs, MAX_ATTEMPTS, type Job } from '../src/services/jobs';
 import { listSavedTrash, restoreSavedTrash, trashSaves } from '../src/services/saved-trash';
@@ -154,6 +155,13 @@ describe('POST /api/saved/delete', () => {
       .bind(DID)
       .all<{ saved_rkey: string }>();
     expect(back.results.map((i) => i.saved_rkey)).toEqual([R1, R3]);
+  });
+
+  it('takes a small selection out of the private space at once', async () => {
+    const retract = vi.spyOn(mirror, 'mirrorDeleteFromSpace').mockResolvedValue();
+    await insertSave(DID, R1);
+    await call({ rkeys: [R1] });
+    expect(retract).toHaveBeenCalledWith(expect.anything(), expect.anything(), [R1]);
   });
 
   it('trashes more saves than one statement takes', async () => {

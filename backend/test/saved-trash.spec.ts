@@ -129,18 +129,6 @@ describe('saved trash routes', () => {
     ).toEqual({ user_did: DID, title: 'Gone' });
   });
 
-  it('lists nothing for a page the reader has saved again', async () => {
-    await trash('3ltrash000001', 10);
-    await env.DB.prepare(
-      `INSERT INTO saved_articles (user_did, rkey, url, source, saved_at, created_at)
-       VALUES (?, '3lagain000000', 'https://a.test/3ltrash000001', 'url', 1, 1)`
-    )
-      .bind(DID)
-      .run();
-    const res = await handleSavedTrash(new Request('https://x/api/saved/trash'), env, session, ctx);
-    expect(await res.json()).toEqual({ saves: [], total: 0 });
-  });
-
   it('deletes for good only what was asked, with its file, and never a save put back', async () => {
     for (const rkey of ['3ltrash000001', '3ltrash000002', '3ltrash000003']) await trash(rkey, 10);
     await env.DB.prepare('DELETE FROM saved_files WHERE user_did = ?').bind(DID).run();

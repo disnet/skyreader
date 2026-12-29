@@ -4,7 +4,7 @@ import { hasRequiredScopes, insufficientScopesResponse } from './auth';
 import { createPDSClient } from '../services/pds-client';
 import { savedUrlKey } from '../services/semble-connections';
 import { isValidRkey, invalidRkeyResponse } from '../utils/validation';
-import { removeSavedFromCollections, linkedChanged } from './shelf';
+import { linkedChanged, linkedCollectionsHolding, removeSavedFromCollections } from './shelf';
 import { getUserTierLimits } from '../services/user-tier';
 import { getUserSettings, type SaveBacking } from './settings';
 import {
@@ -1876,6 +1876,22 @@ export async function handleUpdateSaved(request: Request, env: Env): Promise<Res
   }
 }
 
+/**
+ * Delete saves to the trash, where the reader can put them back
+ * (services/saved-trash.ts), and out of their Shelf collections.
+ */
+async function deleteToTrash(
+  env: Env,
+  session: Session,
+  ctx: ExecutionContext,
+  rkeys: string[]
+): Promise<void> {
+  // Read first: the trash takes their places.
+  const linked = await linkedCollectionsHolding(env, session.did, rkeys);
+  await trashSaves(env, session.did, rkeys);
+  if (linked.length > 0) await linkedChanged(env, session, ctx, linked);
+}
+
 // DELETE /api/saved/:rkey — delete a saved item
 export async function handleDeleteSaved(
   request: Request,
@@ -1924,8 +1940,7 @@ export async function handleDeleteSaved(
 
     const settings = await getUserSettings(env, session.did);
     if (settings.backing.provider === 'skyreader') {
-      // To the trash, where the reader can put it back (services/saved-trash.ts).
-      await trashSaves(env, session.did, [rkey]);
+      await deleteToTrash(env, session, ctx, [rkey]);
     } else {
       await env.DB.prepare('DELETE FROM saved_articles WHERE user_did = ? AND rkey = ?')
         .bind(session.did, rkey)
@@ -1933,9 +1948,8 @@ export async function handleDeleteSaved(
       // An uploaded PDF's original goes with it, and so do its snapshots.
       await deleteSavedFile(env, session.did, rkey);
       await deleteSnapshots(env, session.did, [rkey]);
+      await removeSavedFromCollections(env, session.did, [rkey], { session, ctx });
     }
-    // It leaves its Shelf collections either way.
-    await removeSavedFromCollections(env, session.did, [rkey], { session, ctx });
 
     // Spike: retract the mirrored space record. Flag-gated, best-effort.
     ctx.waitUntil(mirrorDeleteFromSpace(env, session, rkey));
@@ -2017,15 +2031,14 @@ export async function handleDeleteSavedByGuid(
     const rkeys = rows.map((r) => r.rkey);
     const settings = await getUserSettings(env, session.did);
     if (settings.backing.provider === 'skyreader') {
-      // To the trash, where the reader can put it back (services/saved-trash.ts).
-      await trashSaves(env, session.did, rkeys);
+      await deleteToTrash(env, session, ctx, rkeys);
     } else {
       await env.DB.prepare('DELETE FROM saved_articles WHERE user_did = ? AND item_guid = ?')
         .bind(session.did, guid)
         .run();
       await deleteSnapshots(env, session.did, rkeys);
+      await removeSavedFromCollections(env, session.did, rkeys, { session, ctx });
     }
-    await removeSavedFromCollections(env, session.did, rkeys, { session, ctx });
 
     // Spike: retract the mirrored space records (keyed by the rows' rkeys, which
     // are the space records' rkeys too) in one task. Flag-gated, best-effort.
@@ -2051,6 +2064,8 @@ export async function handleDeleteSavedByGuid(
 
 /** Most saves one bulk delete takes (the Library sends a big selection in chunks). */
 export const MAX_BULK_DELETE = 500;
+/** Most a bulk delete takes out of the private space itself. */
+const MAX_MIRRORED_DELETES = 50;
 
 // POST /api/saved/delete {rkeys} — the Library's bulk delete. Every listed save
 // leaves D1 in this request, along with its places in Shelf collections and, in a
@@ -2100,10 +2115,19 @@ export async function handleDeleteSavedMany(
 
     // A backed Library's members for these saves, read before they're removed.
     const settings = await getUserSettings(env, did);
-    const backing = settings.backing.provider !== 'skyreader' ? settings.backing : null;
+    if (settings.backing.provider === 'skyreader') {
+      await deleteToTrash(env, session, ctx, rkeys);
+      // Out of the private space now, as a single delete is. A big selection is
+      // left to that space's next pass, one PDS write a save being too many here.
+      if (rkeys.length <= MAX_MIRRORED_DELETES) {
+        ctx.waitUntil(mirrorDeleteFromSpace(env, session, rkeys));
+      }
+      return Response.json({ deleted: rkeys.length });
+    }
+    const backing = settings.backing;
     const urls = [...new Set(found.flatMap((r) => (r.url_normalized ? [r.url_normalized] : [])))];
     const members =
-      backing && urls.length > 0
+      urls.length > 0
         ? ((
             await env.DB.prepare(
               `SELECT url_normalized, external_link_uri FROM backed_collection_members
@@ -2115,28 +2139,7 @@ export async function handleDeleteSavedMany(
           ).results ?? [])
         : [];
     const memberUrls = JSON.stringify(members.map((m) => m.url_normalized));
-    // Linked Shelf collections that hold any of them owe their link a reconcile.
-    const linked = await env.DB.prepare(
-      `SELECT DISTINCT i.collection_id FROM shelf_collection_items i
-         JOIN shelf_collections c ON c.user_did = i.user_did AND c.id = i.collection_id
-        WHERE i.user_did = ? AND c.link_uri IS NOT NULL
-          AND i.saved_rkey IN (SELECT value FROM json_each(?))`
-    )
-      .bind(did, rkeyList)
-      .all<{ collection_id: string }>();
-    const linkedIds = (linked.results ?? []).map((r) => r.collection_id);
-    if (!backing) {
-      await trashSaves(env, did, rkeys);
-      await env.DB.prepare(
-        `DELETE FROM shelf_collection_items
-          WHERE user_did = ? AND saved_rkey IN (SELECT value FROM json_each(?))`
-      )
-        .bind(did, rkeyList)
-        .run();
-      if (linkedIds.length > 0) await linkedChanged(env, session, ctx, linkedIds);
-      return Response.json({ deleted: rkeys.length });
-    }
-
+    const linkedIds = await linkedCollectionsHolding(env, did, rkeys);
     // Their kept originals. The rows go now, so the space is the reader's again
     // at once; the bytes go in the job.
     const files = (

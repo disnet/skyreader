@@ -9,6 +9,7 @@ import { deskStore } from '$lib/stores/desk.svelte';
 import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
 import { savesStore } from '$lib/stores/saves.svelte';
 import { shelfStore } from '$lib/stores/shelf.svelte';
+import { syncStore } from '$lib/stores/sync.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import type { SavedItem } from '$lib/types';
 
@@ -61,32 +62,41 @@ export async function deleteSavesWithUndo(rkeys: string[]): Promise<void> {
 
 async function undoDelete(rows: SavedItem[], placeBack: (rkeys: Set<string>) => void) {
   const toast = toastStore.add(rows.length === 1 ? 'Putting it back…' : 'Putting them back…');
+  const rkeys = rows.map((r) => r.rkey);
   const back = new Set<string>();
-  let failed = false;
+  // Not in the trash, nor saved again: nowhere to be found.
+  let lost = 0;
   try {
-    // A delete still queued (offline) is dropped; the server never saw it.
-    const queued = await syncQueue.pendingSavedRkeys('delete');
-    const unsent = rows.map((r) => r.rkey).filter((r) => queued.has(r));
-    if (unsent.length > 0) await syncQueue.clearSavedDeletes(unsent);
-    for (const rkey of unsent) back.add(rkey);
-    const trashed = rows.map((r) => r.rkey).filter((r) => !queued.has(r));
-    for (let i = 0; i < trashed.length; i += RESTORE_BATCH) {
-      const result = await api.restoreSavedTrash(trashed.slice(i, i + RESTORE_BATCH));
+    // A delete still queued is dropped. The server may have taken it all the same
+    // (its answer lost on the way), so it's asked about those too.
+    const waiting = await syncQueue.pendingSavedRkeys('delete');
+    const queued = new Set(rkeys.filter((r) => waiting.has(r)));
+    if (queued.size > 0) await syncQueue.clearSavedDeletes([...queued]);
+    const ask = syncStore.isOnline ? rkeys : rkeys.filter((r) => !queued.has(r));
+    for (const rkey of rkeys) if (!ask.includes(rkey)) back.add(rkey);
+    for (let i = 0; i < ask.length; i += RESTORE_BATCH) {
+      const result = await api.restoreSavedTrash(ask.slice(i, i + RESTORE_BATCH));
       for (const rkey of result.restored) back.add(rkey);
+      for (const rkey of result.missing) {
+        if (queued.has(rkey)) back.add(rkey);
+        else lost++;
+      }
     }
   } catch (err) {
     console.error('Failed to put deleted saves back:', err);
-    failed = true;
+    lost++;
   }
   if (back.size > 0) {
     await savesStore.putBack(rows.filter((r) => back.has(r.rkey)));
     placeBack(back);
   }
-  if (failed) {
-    toastStore.update(toast, 'error', "Couldn't put everything back", {
-      label: 'Recently deleted',
-      href: '/settings/library#saved',
-    });
+  if (lost > 0) {
+    toastStore.update(
+      toast,
+      'error',
+      rows.length === 1 ? "Couldn't put it back" : "Couldn't put them all back",
+      { label: 'Recently deleted', href: '/settings/library#saved' }
+    );
   } else if (back.size === 0) {
     toastStore.update(toast, 'success', 'Already in your saves');
   } else {

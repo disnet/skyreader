@@ -58,7 +58,7 @@ To file many items at once, choose **Select** above the Queue or the Shelf (it's
 
 Deleted the wrong thing? Choose **Undo** in the message that appears for a few seconds afterwards. It comes back as it was, with its text, in the same collections.
 
-If the message has gone, open **Settings → Library & privacy → Saved articles**. Under **Recently deleted** is everything you've deleted in the last 30 days, on any device. Choose **Put back** beside the one you want. An article you've since saved again isn't in the list.
+If the message has gone, open **Settings → Library & privacy → Saved articles**. Under **Recently deleted** is everything you've deleted in the last 30 days, on any device. Choose **Put back** beside the one you want.
 
 If you've linked all your saves to Semble or Margin, deleting one also takes it out of that collection, and it can't be undone.
 

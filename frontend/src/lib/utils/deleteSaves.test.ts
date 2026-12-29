@@ -4,6 +4,7 @@ import type { SavedItem } from '$lib/types';
 const save = (rkey: string, uri = `at://x/${rkey}`) => ({ rkey, uri }) as SavedItem;
 let rows: SavedItem[] = [];
 let queued = new Set<string>();
+let online = true;
 let provider: string | null = 'skyreader';
 
 const savesStore = {
@@ -24,6 +25,13 @@ vi.mock('$lib/services/api', () => ({ api }));
 vi.mock('$lib/services/sync-queue', () => ({ syncQueue }));
 vi.mock('$lib/stores/saves.svelte', () => ({ savesStore }));
 vi.mock('$lib/stores/shelf.svelte', () => ({ shelfStore: { forgetSaves: () => placed } }));
+vi.mock('$lib/stores/sync.svelte', () => ({
+  syncStore: {
+    get isOnline() {
+      return online;
+    },
+  },
+}));
 vi.mock('$lib/stores/desk.svelte', () => ({ deskStore: { rememberSaves: () => onDesk } }));
 vi.mock('$lib/stores/saveBacking.svelte', () => ({
   saveBackingStore: {
@@ -51,6 +59,7 @@ describe('deleteSavesWithUndo', () => {
     toasts.length = 0;
     queued = new Set();
     provider = 'skyreader';
+    online = true;
     api.restoreSavedTrash.mockImplementation(async (rkeys: string[]) => ({
       restored: rkeys,
       alreadySaved: [],
@@ -75,13 +84,39 @@ describe('deleteSavesWithUndo', () => {
     expect(last().message).toBe('Put back 60 items');
   });
 
-  it('drops a delete that never left the queue, without asking the server', async () => {
+  it('drops a queued delete, asking the server only when it can', async () => {
     rows = [save('a')];
     queued = new Set(['a']);
+    online = false;
     await deleteThenUndo(['a']);
     expect(syncQueue.clearSavedDeletes).toHaveBeenCalledWith(['a']);
     expect(api.restoreSavedTrash).not.toHaveBeenCalled();
     expect(savesStore.putBack).toHaveBeenCalledWith(rows);
+  });
+
+  it.each(['restored', 'missing'])(
+    'asks about a queued delete whose answer was lost: %s, it comes back',
+    async (answer) => {
+      rows = [save('a')];
+      queued = new Set(['a']);
+      api.restoreSavedTrash.mockResolvedValue({
+        restored: [],
+        alreadySaved: [],
+        missing: [],
+        [answer]: ['a'],
+      });
+      await deleteThenUndo(['a']);
+      expect(api.restoreSavedTrash).toHaveBeenCalledWith(['a']);
+      expect(savesStore.putBack).toHaveBeenCalledWith(rows);
+      expect(last().message).toBe('Put back');
+    }
+  );
+
+  it('says so when one is nowhere to be found', async () => {
+    rows = [save('a')];
+    api.restoreSavedTrash.mockResolvedValue({ restored: [], alreadySaved: [], missing: ['a'] });
+    await deleteThenUndo(['a']);
+    expect(last().state).toBe('error');
   });
 
   it('puts back what it could, and points to the rest, when the server fails', async () => {

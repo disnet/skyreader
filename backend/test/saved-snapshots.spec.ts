@@ -4,7 +4,7 @@ import worker from '../src/index';
 import { GRANULAR_SCOPES } from '../src/config/scopes';
 import { sha256Hex } from '../src/utils/sha256';
 import { fillExtractedContent } from '../src/services/saved-content';
-import { MAX_SNAPSHOTS_PER_SAVE } from '../src/services/archive/snapshots';
+import { captureSnapshot, MAX_SNAPSHOTS_PER_SAVE } from '../src/services/archive/snapshots';
 import { emptyTrash } from './helpers/empty-trash';
 
 // A save keeps what it captured: each new body becomes an immutable snapshot in
@@ -212,6 +212,24 @@ describe('save snapshots', () => {
       .first<{ n: number }>();
     expect(left!.n).toBe(0);
     expect(await env.SAVED_FILES.head(row!.r2_key)).toBeNull();
+  });
+
+  it('a capture that outlasts a delete leaves the trashed save its snapshots', async () => {
+    await call(
+      request('/api/saved', 'POST', { url: URL, rkey: 'aaaaaaaaaaaaa', content: '<p>x</p>' })
+    );
+    await call(request('/api/saved/aaaaaaaaaaaaa', 'DELETE'));
+    await captureSnapshot(env, {
+      did: DID,
+      saveRkey: 'aaaaaaaaaaaaa',
+      url: URL,
+      body: '<p>y</p>',
+      method: 'save',
+    } as Parameters<typeof captureSnapshot>[1]);
+    const left = await env.DB.prepare('SELECT 1 FROM saved_snapshots WHERE user_did = ?')
+      .bind(DID)
+      .all();
+    expect(left.results).toHaveLength(2);
   });
 
   it('at the cap, keeps the first captures and replaces the newest', async () => {

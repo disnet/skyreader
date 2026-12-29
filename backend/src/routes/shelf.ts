@@ -579,6 +579,23 @@ async function reorderItems(
   return json({ success: true });
 }
 
+/** The linked collections that hold any of these saves: they owe their link a reconcile. */
+export async function linkedCollectionsHolding(
+  env: Env,
+  did: string,
+  rkeys: string[]
+): Promise<string[]> {
+  const held = await env.DB.prepare(
+    `SELECT DISTINCT i.collection_id FROM shelf_collection_items i
+       JOIN shelf_collections c ON c.user_did = i.user_did AND c.id = i.collection_id
+      WHERE i.user_did = ? AND c.link_uri IS NOT NULL
+        AND i.saved_rkey IN (SELECT value FROM json_each(?))`
+  )
+    .bind(did, JSON.stringify(rkeys))
+    .all<{ collection_id: string }>();
+  return held.results.map((r) => r.collection_id);
+}
+
 /**
  * Drop a save from every collection. Called when the save itself is deleted, so
  * a collection never carries a member nothing can open. With `link`, a linked
@@ -593,30 +610,14 @@ export async function removeSavedFromCollections(
   if (rkeys.length === 0) return;
   // As one JSON list, not a bound parameter each (a statement takes at most 100).
   const list = JSON.stringify(rkeys);
-  const held = link
-    ? await env.DB.prepare(
-        `SELECT DISTINCT i.collection_id FROM shelf_collection_items i
-           JOIN shelf_collections c ON c.user_did = i.user_did AND c.id = i.collection_id
-          WHERE i.user_did = ? AND c.link_uri IS NOT NULL
-            AND i.saved_rkey IN (SELECT value FROM json_each(?))`
-      )
-        .bind(did, list)
-        .all<{ collection_id: string }>()
-    : null;
+  const held = link ? await linkedCollectionsHolding(env, did, rkeys) : [];
   await env.DB.prepare(
     `DELETE FROM shelf_collection_items
       WHERE user_did = ? AND saved_rkey IN (SELECT value FROM json_each(?))`
   )
     .bind(did, list)
     .run();
-  if (link && held && held.results.length > 0) {
-    await linkedChanged(
-      env,
-      link.session,
-      link.ctx,
-      held.results.map((r) => r.collection_id)
-    );
-  }
+  if (link && held.length > 0) await linkedChanged(env, link.session, link.ctx, held);
 }
 
 function syncView(result: ReconcileResult) {

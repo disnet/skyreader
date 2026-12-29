@@ -152,9 +152,13 @@
   }
 
   function handleRemoveBookmark(item: FeedDisplayItem) {
-    // A feed article or document here is the save of it, listed under its guid.
-    const save = item.type === 'saved' ? item.item : savesStore.getByGuid(item.key);
-    if (save) void deleteSavesWithUndo([save.rkey]);
+    // A feed article or document here is the save of it, listed under its guid
+    // (or saves: two devices may each have made one).
+    const saves =
+      item.type === 'saved'
+        ? [item.item]
+        : savesStore.articles.filter((s) => s.itemGuid === item.key);
+    void deleteSavesWithUndo(saves.map((s) => s.rkey));
     reader.closeItem(item);
   }
 
