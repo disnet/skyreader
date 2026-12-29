@@ -150,6 +150,14 @@ struct LibraryScreen: View {
         do {
           try await model.load()
           await model.sync()
+          #if DEBUG
+            if CommandLine.arguments.contains("--desk") {
+              model.changeDesk {
+                $0.put("3ksaveaaaaaaa")
+                $0.put("3ksaveddddddd")
+              }
+            }
+          #endif
           await model.fetchForOffline()
         } catch {
           prompts.loadFailed = true

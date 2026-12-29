@@ -4,24 +4,20 @@ import SwiftUI
 /// The Desk with one of its pieces open.
 @MainActor
 struct DeskAround {
-  static let full = "The Desk holds \(Desk.limit). Take one off first."
-
   let library: LibraryModel
   let open: String
   /// The open one with those on the Desk, from left to right.
   let pieces: [Save]
-  /// Whether the open one is on the Desk, rather than only beside it.
-  let isOpenOnIt: Bool
-  /// There's a place for one more, with the open one on it.
-  let hasRoom: Bool
   /// How a piece looked when it was left, if that's known.
   let picture: (String) -> PagePicture?
   let show: (String) -> Void
   let choose: (String) -> Void
-  let toggle: () -> Void
+  /// Has the open one stay on the Desk, or lets the next one opened take its place.
+  let keep: (Bool) -> Void
   /// They're a site's posts instead, which have a page and a ground but no Desk.
   var isOfPosts = false
 
+  var hasEmptyPlace: Bool { !isOfPosts }
   var count: Int { pieces.count }
   var index: Int? { pieces.firstIndex { $0.rkey == open } }
   var opened: Save? { beside(0) }
@@ -29,6 +25,10 @@ struct DeskAround {
   var after: Save? { beside(1) }
 
   func go(_ side: Int) { if let next = beside(side) { show(next.rkey) } }
+
+  /// The next one opened takes its place.
+  func isLoose(_ save: Save) -> Bool { !isOfPosts && library.desk.loose == save.rkey }
+  var isOpenKept: Bool { library.desk.pieces.contains(open) && library.desk.loose != open }
 
   private func beside(_ side: Int) -> Save? {
     guard let place = index.map({ $0 + side }), pieces.indices.contains(place) else { return nil }
@@ -77,13 +77,26 @@ struct EmptyPlace: View {
   }
 }
 
+extension Desk {
+  /// How a loose one lies, in degrees.
+  static let tilt = -2.0
+}
+
 struct DeskDots: View {
   let desk: DeskAround
 
   var body: some View {
-    HStack(spacing: 6) {
-      ForEach(Array(desk.pieces.enumerated()), id: \.element.rkey) { index, _ in
-        Circle().fill(index == desk.index ? .primary : .tertiary).frame(width: 6, height: 6)
+    Group {
+      // More than that is no longer seen at a glance, nor does it fit.
+      if desk.count > 14 {
+        Text("\((desk.index ?? 0) + 1) of \(desk.count)").font(.caption2.monospacedDigit())
+          .foregroundStyle(.secondary)
+      } else {
+        HStack(spacing: 6) {
+          ForEach(Array(desk.pieces.enumerated()), id: \.element.rkey) { index, _ in
+            Circle().fill(index == desk.index ? .primary : .tertiary).frame(width: 6, height: 6)
+          }
+        }
       }
     }
     .allowsHitTesting(false)

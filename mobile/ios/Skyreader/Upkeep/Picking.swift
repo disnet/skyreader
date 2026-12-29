@@ -151,7 +151,6 @@ private struct PickedActions: ViewModifier {
           model.perform(.archive(save: "", areArchived), toAll: rkeys)
           model.changeDesk { desk in
             for (place, rkey) in places { desk.put(rkey, at: place) }
-            return true
           }
         }
       }

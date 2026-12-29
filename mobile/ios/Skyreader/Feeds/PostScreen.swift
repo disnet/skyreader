@@ -192,14 +192,14 @@ struct PostScreen: View {
       return piece
     }
     return DeskAround(
-      library: feeds.library, open: post.id, pieces: pieces, isOpenOnIt: false, hasRoom: false,
+      library: feeds.library, open: post.id, pieces: pieces,
       picture: { _ in nil },
       show: { id in
         if let next = [beside.newer, beside.older].compactMap({ $0 }).first(where: { $0.id == id })
         {
           show(next)
         }
-      }, choose: { _ in }, toggle: {}, isOfPosts: true)
+      }, choose: { _ in }, keep: { _ in }, isOfPosts: true)
   }
 
   /// At the end of the text, on to the site's next.

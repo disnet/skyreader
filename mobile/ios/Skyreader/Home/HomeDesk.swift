@@ -7,9 +7,11 @@ struct HomeDesk: View {
   static let cornerRadius = 18.0
 
   let pieces: [Save]
-  let hasRoom: Bool
+  let loose: String?
   @Bindable var home: HomeReading
+  @Environment(LibraryModel.self) private var model
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
   private var layout: PageLayout { home.layout }
   private var width: Double { max(1, min(0.62 * layout.width, 520)) }
@@ -19,7 +21,7 @@ struct HomeDesk: View {
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: 16) {
         ForEach(pieces) { piece($0) }
-        if hasRoom { emptyPlace.id("empty") }
+        emptyPlace.id("empty")
       }
       .scrollTargetLayout()
     }
@@ -41,9 +43,13 @@ struct HomeDesk: View {
         face(save).spot(.desk(save.rkey), in: home)
         Text(save.displayTitle).font(.headline)
           .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).padding(.top, 11)
-        if let time = save.time {
-          Text(time).font(.subheadline).foregroundStyle(.secondary)
-            .accessibilityLabel(save.spokenTime ?? time)
+        let isLoose = save.rkey == loose
+        let time = [isLoose ? "Loose" : nil, save.time].compactMap { $0 }
+        if !time.isEmpty {
+          Text(time.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            .accessibilityLabel(
+              [isLoose ? "Loose" : nil, save.spokenTime ?? save.time].compactMap { $0 }
+                .joined(separator: ", "))
         }
       }
       .frame(width: width)
@@ -51,6 +57,28 @@ struct HomeDesk: View {
     }
     .contextMenu { HomeActions(save: save) }
     .accessibilityIdentifier("home-piece")
+    .overlay(alignment: .topTrailing) {
+      if save.rkey == loose, !home.isOut(.desk(save.rkey)) { pin(save) }
+    }
+  }
+
+  /// Over the foot of the page, where nothing moves when it goes.
+  private func pin(_ save: Save) -> some View {
+    Button {
+      model.changeDesk { $0.keep(save.rkey) }
+      AccessibilityNotification.Announcement("Kept on your Desk").post()
+    } label: {
+      Label("Keep", systemImage: "pin").font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.capsule)
+    }
+    .floats(in: .capsule)
+    .accessibilityLabel("Keep “\(save.displayTitle)” on your Desk")
+    .accessibilityHint("Or the next one you open takes its place")
+    .accessibilityIdentifier("home-keep")
+    .padding(.trailing, 10)
+    .frame(height: height - 14, alignment: .bottom)
+    .transition(.opacity)
   }
 
   private func face(_ save: Save) -> some View {
@@ -59,6 +87,9 @@ struct HomeDesk: View {
     let picture = kept.flatMap { $0.pose.layout == layout ? $0.picture.image : nil }
     let scale = width / max(1, layout.width)
     let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+    let isOut = home.isOut(.desk(save.rkey))
+    // The page lands there straight, and then lies loose.
+    let tilt = save.rkey == loose && !isOut ? Desk.tilt : 0
     return ZStack {
       PieceFace(save: save, picture: nil, layout: layout)
       if picture != nil {
@@ -86,7 +117,9 @@ struct HomeDesk: View {
     .overlay(alignment: .topTrailing) { ticks(kept?.marks ?? []) }
     .clipShape(shape)
     .background { shape.fill(Color(.page)).shadow(color: .black.opacity(0.17), radius: 12, y: 6) }
-    .opacity(home.isOut(.desk(save.rkey)) ? 0 : 1)
+    .rotationEffect(.degrees(tilt))
+    .animation(reducesMotion || isOut ? nil : .easeOut(duration: 0.25), value: tilt)
+    .opacity(isOut ? 0 : 1)
     .accessibilityHidden(true)
   }
 
@@ -161,20 +194,21 @@ struct HomeActions: View {
 
   var body: some View {
     let place = model.desk.pieces.firstIndex(of: save.rkey)
+    if model.desk.loose == save.rkey {
+      Button("Keep on your Desk", systemImage: "pin") {
+        model.changeDesk { $0.keep(save.rkey) }
+      }
+    }
     if let place {
       Button("Take off your Desk", systemImage: "rectangle.stack.badge.minus") {
         take()
         prompts.done = Done("Off your Desk") { put(at: place) }
       }
     } else {
-      Button(
-        model.desk.isFull ? "Your Desk is full" : "Put on your Desk",
-        systemImage: "rectangle.stack.badge.plus"
-      ) {
+      Button("Put on your Desk", systemImage: "rectangle.stack.badge.plus") {
         put(at: 0)
         prompts.done = Done("On your Desk") { take() }
       }
-      .disabled(model.desk.isFull)
     }
     if save.isArchived {
       Button("Move to Inbox", systemImage: "tray.and.arrow.up") {
@@ -201,9 +235,6 @@ struct HomeActions: View {
   private func put(at place: Int) { model.changeDesk { $0.put(save.rkey, at: place) } }
 
   private func take() {
-    model.changeDesk {
-      $0.take(save.rkey)
-      return true
-    }
+    model.changeDesk { $0.take(save.rkey) }
   }
 }

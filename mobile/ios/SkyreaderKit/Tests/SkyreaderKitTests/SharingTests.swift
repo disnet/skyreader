@@ -126,7 +126,7 @@ final class SharingTests: XCTestCase {
     let source = Save.sample("source", savedAt: "2026-12-01T00:00:00.000Z")
     server.set(source)
     await model.sync()
-    XCTAssertTrue(model.changeDesk { $0.put("source") })
+    model.changeDesk { $0.put("source") }
     server.isOffline = true
     XCTAssertTrue(model.putOnDesk("https://example.com/walks", called: "", from: source))
     await model.sync()

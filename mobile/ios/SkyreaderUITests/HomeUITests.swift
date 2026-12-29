@@ -11,11 +11,13 @@ final class HomeUITests: XCTestCase {
 
   override func tearDown() async throws { snapshot("home-end") }
 
-  private func launch(_ more: String...) {
+  /// With "Walking" and "A notebook" on the Desk, or nothing.
+  private func launch(hasDesk: Bool = true, _ more: String...) {
     // As they come, whatever a test before left.
-    app.launchArguments = ["--sample-library", "--home", "-reader", "0"] + more
+    app.launchArguments =
+      ["--sample-library", "--home", "-reader", "0"] + (hasDesk ? ["--desk"] : []) + more
     app.launch()
-    XCTAssertTrue(piece("Walking").waitForExistence(timeout: 30))
+    XCTAssertTrue((hasDesk ? piece("Walking") : row("Walking")).waitForExistence(timeout: 30))
   }
 
   private func snapshot(_ name: String) {
@@ -97,7 +99,7 @@ final class HomeUITests: XCTestCase {
 
   /// Seeing the text around a highlight isn't reading, until the reader goes on from there.
   func testAHighlightOpensInItsText() {
-    launch()
+    launch(hasDesk: false)
     let highlight = app.buttons["home-highlight"]
     scroll(to: highlight)
     XCTAssertTrue(highlight.label.hasPrefix("In my walks"), highlight.label)
@@ -107,7 +109,7 @@ final class HomeUITests: XCTestCase {
     sleep(1)
     snapshot("home-looked-at")
     swipeBack()
-    XCTAssertTrue(app.descendants(matching: .any)["Left half read"].firstMatch.exists)
+    XCTAssertFalse(piece("Walking").exists)
 
     // Home still knows where everything is after another tab.
     app.tabBars.buttons["Queue"].tap()
@@ -121,8 +123,7 @@ final class HomeUITests: XCTestCase {
     at(0.8, 0.5).press(forDuration: 0.01, thenDragTo: at(0.2, 0.5))
     sleep(1)
     swipeBack()
-    XCTAssertTrue(
-      app.descendants(matching: .any)["Your Desk"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(piece("Walking").waitForExistence(timeout: 5))
 
     scroll(to: app.buttons["Write a note"])
     app.buttons["Write a note"].tap()
@@ -141,6 +142,39 @@ final class HomeUITests: XCTestCase {
     highlight.tap()
     waitForPage()
     swipeBack()
+  }
+
+  /// What's opened lies loose on the Desk, and the next takes its place, unless it's kept.
+  func testOneLiesLooseUntilTheNext() {
+    launch(hasDesk: false)
+    let keep = app.buttons["home-keep"]
+    XCTAssertFalse(keep.exists)
+    lookInto("Walking")
+    XCTAssertTrue(piece("Walking").waitForExistence(timeout: 5))
+    XCTAssertTrue(keep.waitForExistence(timeout: 5))
+    sleep(1)
+    snapshot("home-loose")
+    lookInto("How bark heals")
+    XCTAssertTrue(piece("How bark heals").waitForExistence(timeout: 5))
+    XCTAssertFalse(piece("Walking").exists)
+
+    keep.tap()
+    XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
+    lookInto("Walking")
+    XCTAssertTrue(piece("Walking").waitForExistence(timeout: 5))
+    XCTAssertTrue(piece("How bark heals").exists)
+    sleep(1)
+    snapshot("home-loose-and-kept")
+  }
+
+  /// From the Queue, and back to Home.
+  private func lookInto(_ title: String) {
+    app.tabBars.buttons["Queue"].tap()
+    XCTAssertTrue(row(title).waitForExistence(timeout: 5))
+    row(title).tap()
+    waitForPage()
+    swipeBack()
+    app.tabBars.buttons["Home"].tap()
   }
 
   func testFindingAPieceAndPuttingOneAway() {
