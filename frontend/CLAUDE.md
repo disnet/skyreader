@@ -133,7 +133,7 @@ Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page 
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
 it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts and settings are on a sheet (`.shell-page`) that scrolls with them.
 
-Home is under the Desk (`HomeDesk`), whose pages `deskPageText` cuts from each piece's text at its
+Home is under the Desk (`HomeDesk`: as many pieces as fit, between the same two ends), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
@@ -149,10 +149,9 @@ The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in 
 PDF, a book or an edition, which cover the window as before. `.reader-overlay` is still the scroller,
 the window wide and see-through: the page is `.reader-sheet`, fixed behind the text, so notes scroll
 with it on the ground beside. `utils/readerPage.ts` lays out page, notes and spines
-(`ReaderSpines`, then `ReaderAddSpine`, the Desk's empty place); the places bar stays over it (z-index 65 over 62). Going on from a page, or leaving the
-reader with it open, puts it on the Desk (`deskStore.leave`), as does its Back, while its × and Escape close it, which takes
-it off (`closePage`). When that's full, the piece left longest ago makes room, never one the
-reader put there. A page grows from the card it was opened from and goes back to it
+(`ReaderSpines`, between the Desk's two ends, a `DeskTile` each: its empty place first, and the pieces there's no room for last, `shareSlots`); the places bar stays over it (z-index 65 over 62). Going on from a page, or leaving the
+reader with it open, puts it on the Desk (`putDown`), as does its Back, while its × and Escape close it, which takes
+it off (`closePage`). A page grows from the card it was opened from and goes back to it
 (`utils/pageGrow.ts`): a card names its piece with `data-lies={item.key}`. Only copies move, never
 the page, so measuring its text is safe while it does.
 
@@ -162,7 +161,7 @@ A piece newly opened goes first, a link's page after the one it's in (`keepRow`)
 reorders the row but putting a piece on or off, or dragging one along: `ReaderPages` has the drag, of a
 spine or of a page by its top row, and moves the row as it passes the others (`slotFor`). Two open pages stand at their own places with
 spines between them, and the Desk is kept in the same order (`deskStore.setRow`), so it's the same
-when the reader opens again. How long ago a piece was left is its `left` number, not its place.
+when the reader opens again.
 `ReaderPages` measures the row before a change is drawn and moves it once, after the Desk has
 settled. The page and spines are laid out where they end up straight away and only drawn moving.
 
@@ -645,7 +644,7 @@ page would have no reader stack to receive it and would sit there inert.
 
 #### The Desk
 
-The few pieces a reader has open in one sitting, flipped between from inside the reader
+The pieces a reader has open, flipped between from inside the reader
 (`stores/desk.svelte.ts`, pure list logic in `utils/desk.ts`, UI in `feed/ReaderDesk.svelte`).
 Per device and per account, in `localStorage['skyreader-desk:<did>']`: no server state. It also
 remembers the last two pieces opened, which is the `` ` `` toggle. A switch is
@@ -654,8 +653,10 @@ remembers the last two pieces opened, which is the `` ` `` toggle. A switch is
 while `searchOpen`, else the page's) swaps its top level to match (`useReaderStack`'s
 `swapTop`). Replacing, not pushing, so flipping doesn't pile up history and Back still closes the
 reader. `SavedReader` resets scroll and the pager's page when its item changes, then restores the
-new piece's own place; a page turn still in its debounce is flushed before a switch. Pieces read
-through or archived leave the Desk the next time the reader opens something (`tidy`).
+new piece's own place; a page turn still in its debounce is flushed before a switch. A piece
+stays, finished or not, until it's taken off, archived or unsaved, and there's no limit. One archived
+from elsewhere goes the next time the reader opens something (`tidy`), unless it was archived
+already when it was put there (`stays`).
 
 On a phone the Desk is on either side of the page (`hooks/useReaderDesk.svelte.ts`, drawn by
 `feed/DeskCards.svelte` and `feed/DeskPicker.svelte`). There's one reader, so only the middle is a
@@ -663,7 +664,7 @@ real page and the rest are cards. A move brings a card to the middle, swaps the 
 underneath, and lifts the card off once the text is at its place; until then the overlay is
 `arriving` (unseen, and not scaled, so restoring a place measures it as it's read). The open piece
 counts as first while it isn't on the Desk, and joins when the reader moves on from it, unless it's
-finished. A link's piece is pushed (Back returns), a neighbour swapped; both go through `swapPiece`.
+archived. A link's piece is pushed (Back returns), a neighbour swapped; both go through `swapPiece`.
 In Pages only the strip moves along, since the text's own sideways swipe turns the page.
 
 ## Common Tasks

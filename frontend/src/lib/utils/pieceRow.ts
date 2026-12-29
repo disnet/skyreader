@@ -2,7 +2,7 @@
 // Desk keeps its place in it while the reader is up, open as a page or closed as a
 // spine, so going from one to another closes this one and opens that one where
 // they stand. Pure: `ReaderPages` keeps the row.
-import { samePiece, type DeskEntry } from './desk';
+import { pieceKeys, samePiece, type DeskEntry } from './desk';
 
 /**
  * The row as it is now. One seen before keeps its place, even off the Desk for a
@@ -15,14 +15,37 @@ export function keepRow(
   open: readonly DeskEntry[],
   from?: DeskEntry
 ): DeskEntry[] {
-  const fresh = (e: DeskEntry) => [...open, ...desk].find((o) => samePiece(o, e)) ?? e;
-  const next = row.map(fresh);
-  const place = (e: DeskEntry) => next.findIndex((o) => samePiece(o, e));
-  for (const entry of desk) if (place(entry) < 0) next.push(entry);
-  for (const entry of open) {
-    if (place(entry) < 0) next.splice(from ? place(from) + 1 : 0, 0, entry);
+  // Looked up by key: a Desk can hold hundreds.
+  const known = new Map<string, DeskEntry>();
+  const find = (e: DeskEntry) => pieceKeys(e).flatMap((k) => known.get(k) ?? [])[0];
+  const learn = (e: DeskEntry) => pieceKeys(e).forEach((k) => known.has(k) || known.set(k, e));
+  for (const entry of [...open, ...desk]) if (!find(entry)) learn(entry);
+  const next = row.map((e) => find(e) ?? e);
+
+  // One put on the Desk goes where it lies there: before the one after it.
+  const placed = new Set(next);
+  const before = new Map<DeskEntry, DeskEntry[]>();
+  let waiting: DeskEntry[] = [];
+  for (const entry of desk) {
+    const here = find(entry) ?? entry;
+    if (!placed.has(here)) waiting.push(here);
+    else if (waiting.length) {
+      before.set(here, [...(before.get(here) ?? []), ...waiting]);
+      waiting = [];
+    }
   }
-  return next.filter((e, i) => place(e) === i);
+  const all = [...next.flatMap((e) => [...(before.get(e) ?? []), e]), ...waiting];
+
+  const place = (e: DeskEntry) => all.findIndex((o) => samePiece(o, e));
+  for (const entry of open) {
+    if (place(entry) < 0) all.splice(from ? place(from) + 1 : 0, 0, entry);
+  }
+  const seen = new Set<string>();
+  return all.filter((e) => {
+    const again = pieceKeys(e).some((k) => seen.has(k));
+    pieceKeys(e).forEach((k) => seen.add(k));
+    return !again;
+  });
 }
 
 /** Something drawn in the row, px from the window's left. */
@@ -57,8 +80,8 @@ export function moveInRow(
 }
 
 /**
- * The spines either side of what's open, and between two open pages, at most
- * `most`: the furthest go first, and those between last.
+ * The spines either side of what's open, and between two open pages: the first
+ * `most` of the row. The rest are out of sight, past its end.
  */
 export function spinesAround(
   row: readonly DeskEntry[],
@@ -66,16 +89,28 @@ export function spinesAround(
   most: number
 ): { before: DeskEntry[]; between: DeskEntry[]; after: DeskEntry[] } {
   const isOpen = (e: DeskEntry) => open.some((o) => samePiece(o, e));
+  const shown = row.filter((e) => !isOpen(e)).slice(0, most);
   const first = row.findIndex(isOpen);
-  if (first < 0) return { before: [], between: [], after: row.slice(0, most) };
-  const before = row.slice(0, first);
   const last = row.findLastIndex(isOpen);
-  const between = row.slice(first, last).filter((e) => !isOpen(e));
-  const after = row.slice(last + 1);
-  while (before.length + between.length + after.length > most) {
-    if (before.length > after.length) before.shift();
-    else if (after.length) after.pop();
-    else between.pop();
-  }
-  return { before, between, after };
+  const from = (a: number, b: number) => row.slice(a, b).filter((e) => shown.includes(e));
+  return {
+    before: from(0, Math.max(0, first)),
+    between: from(Math.max(0, first), last + 1),
+    after: from(last + 1, row.length),
+  };
+}
+
+/**
+ * What stands in the `slots` beside the page, with `others` pieces for them: the
+ * empty place before them all, as many as fit, and past them the rest in one.
+ */
+export function shareSlots(
+  slots: number,
+  others: number,
+  withEmpty: boolean
+): { empty: boolean; pieces: number; rest: boolean } {
+  const empty = withEmpty && slots > (others > 0 ? 1 : 0);
+  const room = slots - (empty ? 1 : 0);
+  if (others <= room) return { empty, pieces: others, rest: false };
+  return { empty, pieces: Math.max(0, room - 1), rest: room > 0 };
 }

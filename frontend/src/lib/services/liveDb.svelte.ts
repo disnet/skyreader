@@ -291,15 +291,19 @@ class LiveDatabase {
     // sorted newest-first, which computeArticleLimitDeletions relies on.
     // Items carrying a tag or a highlight are exempt alongside starred ones:
     // evicting them would leave the annotation in the label store with nothing
-    // to attach it to. Imported lazily to keep this module free of the label
-    // store's import cycle.
+    // to attach it to. So are those on the Desk, which could no longer be opened.
+    // Imported lazily to keep this module free of the stores' import cycle.
     const { itemLabelsStore } = await import('$lib/stores/itemLabels.svelte');
+    const { deskStore } = await import('$lib/stores/desk.svelte');
     const { ids, dropByFeed } = computeArticleLimitDeletions(
       this._articles,
       affected,
       savedGuids,
       undefined,
-      (guid) => itemLabelsStore.hasLabel(guid, 'tagged') || itemLabelsStore.hasHighlights(guid)
+      (guid) =>
+        itemLabelsStore.hasLabel(guid, 'tagged') ||
+        itemLabelsStore.hasHighlights(guid) ||
+        deskStore.has(guid)
     );
     if (ids.length > 0) {
       // One delete from IndexedDB.

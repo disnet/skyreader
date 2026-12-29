@@ -72,6 +72,10 @@
     desk: ReaderDeskHook;
   } = $props();
 
+  // The pieces nearest the open one, where there are more than the strip has room for.
+  const DOTS = 9;
+  let firstDot = $derived(Math.max(0, Math.min(desk.index - 4, desk.row.length - DOTS)));
+
   // How lifted the page looks; stepping back takes over from it.
   let k = $derived(lifted ? 1 - Math.min(1, Math.max(0, stage.p)) : 0);
   let stripShown = $derived(lifted && (!stage.posed || stage.sliding));
@@ -179,7 +183,9 @@
     {/if}
     {#if desk.enabled && desk.row.length > 1}
       <span class="dots" aria-hidden="true">
-        {#each desk.row as entry, i (entry.key)}<i class:at={i === desk.index}></i>{/each}
+        {#each desk.row.slice(firstDot, firstDot + DOTS) as entry (entry.key)}
+          <i class:at={entry === desk.row[desk.index]}></i>
+        {/each}
       </span>
     {/if}
   </div>

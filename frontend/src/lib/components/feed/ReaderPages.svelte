@@ -7,10 +7,11 @@
   import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { page as appPage } from '$app/state';
+  import Icon from '$lib/components/Icon.svelte';
   import BesideList from '$lib/components/beside/BesideList.svelte';
   import type { ReaderLevel, useReaderStack } from '$lib/hooks/useReaderStack.svelte';
   import { besideStore } from '$lib/stores/beside.svelte';
-  import { deskEntryForSave, deskStore, isFinishedOrArchived } from '$lib/stores/desk.svelte';
+  import { deskStore } from '$lib/stores/desk.svelte';
   import type { FeedDisplayItem } from '$lib/stores/feedView.svelte';
   import { keyboardStore } from '$lib/stores/keyboard.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
@@ -18,9 +19,16 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import type { SavedItem } from '$lib/types';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
-  import { samePiece, type DeskEntry } from '$lib/utils/desk';
+  import { pieceKeys, samePiece, type DeskEntry } from '$lib/utils/desk';
   import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
-  import { keepRow, moveInRow, slotFor, spinesAround, type Drawn } from '$lib/utils/pieceRow';
+  import {
+    keepRow,
+    moveInRow,
+    shareSlots,
+    slotFor,
+    spinesAround,
+    type Drawn,
+  } from '$lib/utils/pieceRow';
   import {
     LIST,
     PAGE_EDGE,
@@ -34,7 +42,9 @@
   } from '$lib/utils/readerPage';
   import { moveRow, rowBefore, stopRow, type RowBefore, type RowPage } from '$lib/utils/rowMotion';
   import type { OpenPage, PageHandle } from './openPage';
-  import ReaderAddSpine from './ReaderAddSpine.svelte';
+  import DeskFind from './DeskFind.svelte';
+  import DeskRest from './DeskRest.svelte';
+  import DeskTile from './DeskTile.svelte';
   import ReaderPage from './ReaderPage.svelte';
   import ReaderSpines from './ReaderSpines.svelte';
 
@@ -76,10 +86,6 @@
   let grounded = $derived(lies(current));
   let pair = $derived(!full && open.length === 2 && open.every(lies));
   let shown = $derived((pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || []));
-  $effect(() => {
-    deskStore.setOpen(shown.map((page) => page.entry));
-    return () => deskStore.setOpen([]);
-  });
 
   // The row they stand in. It outlives what's in it at any one moment.
   let kept: DeskEntry[] = [];
@@ -90,7 +96,15 @@
     const pages = shown.map((page) => page.entry);
     kept = keepRow(kept, deskStore.entries, pages, top?.linked ? from : undefined);
     from = (current && handles.get(current.id)?.entry) ?? from;
-    return kept.filter((e) => [...pages, ...deskStore.entries].some((o) => samePiece(o, e)));
+    const here = new Set([...pages, ...deskStore.entries].flatMap(pieceKeys));
+    return kept.filter((e) => pieceKeys(e).some((k) => here.has(k)));
+  });
+  // One taken off has no place to come back to. Not at once: a page left is put on the
+  // Desk a moment after.
+  $effect(() => {
+    const here = row;
+    const settled = setTimeout(() => (kept = here));
+    return () => clearTimeout(settled);
   });
   // The Desk lies in the same order, so opening the reader again finds it as it was.
   $effect(() => {
@@ -101,29 +115,32 @@
   });
   // Which spines are drawn, where there isn't room for all, stays as it was when one is
   // moved along: another coming into sight would shift the row under the pointer.
-  let inSight = $state.raw<DeskEntry[]>([]);
-  // The Desk's empty place stands after them, when there's room left
-  // for it, and on the Desk for one more than the open pages.
-  let hasEmpty = $derived(
-    !full &&
-      savesStore.articles.length > 0 &&
-      deskStore.room > shown.filter((page) => !deskStore.holds(page.entry)).length
-  );
+  let inSight = $state.raw<{ pieces: DeskEntry[]; beside: string } | null>(null);
+  // For as long as the same pages are open.
+  let openNow = $derived(shown.map((page) => page.entry.key).join('\n'));
+  // The Desk's empty place stands before them all, where what's opened comes in,
+  // and the ones there's no room for are in one past the last.
+  let hasEmpty = $derived(!full && savesStore.articles.length > 0);
   let around = $derived.by(() => {
     const pages = shown.map((page) => page.entry);
     const others = full ? [] : row.filter((e) => !pages.some((page) => samePiece(e, page)));
     const bare = full
       ? fullLayout(windowWidth)
       : pageLayout(windowWidth, others.length + (hasEmpty ? 1 : 0), list !== null, pair);
-    const empty = hasEmpty && bare.spines > others.length;
-    const most = bare.spines - (empty ? 1 : 0);
+    const { empty, pieces: most, rest } = shareSlots(bare.spines, others.length, hasEmpty);
     const same = (list: DeskEntry[], e: DeskEntry) => list.some((o) => samePiece(o, e));
-    const still = inSight.length === most && inSight.every((e) => same(others, e));
-    const seen = still ? row.filter((e) => same(pages, e) || same(inSight, e)) : row;
-    return { bare, empty, ...spinesAround(seen, pages, most) };
+    const stay = inSight?.beside === openNow ? inSight.pieces : [];
+    const still = stay.length === most && stay.every((e) => same(others, e));
+    const seen = still ? row.filter((e) => same(pages, e) || same(stay, e)) : row;
+    const drawn = spinesAround(seen, pages, most);
+    const all = [...drawn.before, ...drawn.between, ...drawn.after];
+    return { bare, empty, ...drawn, rest: rest ? others.filter((e) => !same(all, e)) : [] };
   });
   // Where each stands, whatever is being dragged.
-  let layout = $derived(withSpinesBefore(around.bare, around.before.length, around.between.length));
+  let lead = $derived(around.empty ? 1 : 0);
+  let layout = $derived(
+    withSpinesBefore(around.bare, lead + around.before.length, around.between.length)
+  );
   // Two pages stand as their pieces do in the row, whichever was opened last.
   let rightId = $derived.by(() => {
     if (!pair) return null;
@@ -131,7 +148,7 @@
     return (b < a ? open[0] : open[1]).id;
   });
   let spines = $derived([
-    ...around.before.map((piece, n) => ({ piece, left: around.bare.left + n * SPINE })),
+    ...around.before.map((piece, n) => ({ piece, left: around.bare.left + (lead + n) * SPINE })),
     ...around.between.map((piece, n) => ({
       piece,
       left: layout.left + layout.width + 12 + n * SPINE,
@@ -139,9 +156,18 @@
     ...around.after.map((piece, n) => ({ piece, left: layout.notesEnd + 12 + n * SPINE })),
   ]);
 
-  let emptyLeft = $derived(
-    around.empty ? layout.notesEnd + 12 + around.after.length * SPINE : null
-  );
+  let restLeft = $derived(layout.notesEnd + 12 + around.after.length * SPINE);
+  /** A panel opened at `left` is held inside the window. */
+  const PANEL = 320;
+  const shiftFor = (left: number) => Math.min(0, windowWidth - PANEL - 16 - left);
+  // The row doesn't slide as the window is resized, so neither do its ends.
+  let resizing = $state(false);
+  let resized: ReturnType<typeof setTimeout> | undefined;
+  function onresize() {
+    resizing = true;
+    clearTimeout(resized);
+    resized = setTimeout(() => (resizing = false), 150);
+  }
 
   // --- The ground ---------------------------------------------------------------
 
@@ -226,6 +252,7 @@
       ...open.map((l) => `${l.id} ${l.item.key}`),
       ...shown.map((page) => page.entry.key),
       ...spines.map((s) => s.piece.key),
+      lead,
       around.before.length,
       around.between.length,
       rightId,
@@ -299,7 +326,7 @@
 
   /** Put a piece at a place among the others drawn. */
   function putAt(piece: DeskEntry, others: Drawn[], slot: number) {
-    inSight = spines.map((s) => s.piece);
+    inSight = { pieces: spines.map((s) => s.piece), beside: openNow };
     kept = moveInRow(
       kept,
       piece,
@@ -413,12 +440,6 @@
 
   /** Chosen for the empty place: it opens, first in the row. */
   function pick(save: SavedItem) {
-    const entry = deskEntryForSave(save);
-    // One read already is on the Desk only if it's put there.
-    if (isFinishedOrArchived(entry) && deskStore.place(entry, 0)) {
-      kept = [entry, ...kept];
-      moves += 1;
-    }
     openBeside({ type: 'saved', item: save, key: savedItemDisplayKey(save) });
   }
 
@@ -537,6 +558,7 @@
 
 <svelte:window
   bind:innerWidth={windowWidth}
+  {onresize}
   onpointermove={drag}
   onpointerup={(e) => drop(false, e)}
   onpointercancel={(e) => drop(true, e)}
@@ -571,6 +593,29 @@
         onopen={openBeside}
       />
     {/if}
+    {#if around.empty}
+      {@const left = around.bare.left}
+      <div class="end" class:resizing style:left={`${left}px`}>
+        <DeskTile
+          label="Pick something to read"
+          dialog="Find something to read"
+          shift={shiftFor(left)}
+          dashed
+        >
+          <Icon name="plus" size={18} />
+          {#snippet panel(close)}
+            <DeskFind
+              openKeys={new Set(shown.flatMap((page) => page.keys))}
+              onchoose={(save) => {
+                close(false);
+                pick(save);
+              }}
+              onclose={close}
+            />
+          {/snippet}
+        </DeskTile>
+      </div>
+    {/if}
     {#if spines.length > 0}
       <ReaderSpines
         spines={spines.map((s) => (held && isHeld(s.piece) ? { ...s, left: held.x } : s))}
@@ -581,12 +626,26 @@
         onstep={step}
       />
     {/if}
-    {#if emptyLeft !== null}
-      <ReaderAddSpine
-        left={emptyLeft}
-        openKeys={new Set(shown.flatMap((page) => page.keys))}
-        onchoose={pick}
-      />
+    {#if around.rest.length > 0}
+      <div class="end" class:resizing style:left={`${restLeft}px`}>
+        <DeskTile
+          label={`${around.rest.length} more on your Desk`}
+          dialog="More on your Desk"
+          shift={shiftFor(restLeft)}
+        >
+          <span class="count">{around.rest.length} more</span>
+          {#snippet panel(close)}
+            <DeskRest
+              pieces={around.rest}
+              ongone={() => current && handles.get(current.id)?.focus()}
+              onopen={(key) => {
+                close(false);
+                go(key);
+              }}
+            />
+          {/snippet}
+        </DeskTile>
+      </div>
     {/if}
     <p class="said" aria-live="polite">{said}</p>
   </div>
@@ -614,6 +673,28 @@
     }
   }
 
+  .end {
+    position: fixed;
+    /* A panel opens over the spines. */
+    z-index: 63;
+    top: var(--ground-top);
+    bottom: 16px;
+    width: 46px;
+    /* Along with the row (`rowMotion`). */
+    transition: left 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .end.resizing {
+    transition: none;
+  }
+
+  .count {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+  }
+
   .said {
     position: absolute;
     width: 1px;
@@ -634,6 +715,10 @@
   @media (prefers-reduced-motion: reduce) {
     .ground {
       animation: none;
+    }
+
+    .end {
+      transition: none;
     }
   }
 </style>

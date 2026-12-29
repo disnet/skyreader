@@ -98,7 +98,7 @@
         </span>
       </button>
     {/each}
-    {#if desk.free && slotAt <= 2}
+    {#if slotAt <= 2}
       <button
         type="button"
         class="card slot"

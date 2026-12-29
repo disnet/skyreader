@@ -78,13 +78,15 @@ end of the piece (`ReaderEnd`). The daily magazine's reader keeps its own bar.
   the browser's window, never the browser's own full screen. Escape leaves it before anything else closes.
 - Rooms, Linkblog, Discover, Manage Sources, Settings and Feedback are in the account menu. Review
   is a button on Highlights. Collections are on the Shelf.
-- Going on from a page, or leaving the reader with it open, puts it on the Desk. When that's full, the piece left longest ago makes room, but
-  one the reader put there never does.
+- Going on from a page, or leaving the reader with it open, puts it on the Desk. It stays,
+  finished or not, until the reader closes, archives or unsaves it. There's no limit.
 - The open pieces keep one order, in the reader and on the Desk, whichever is read next. Two pages
   side by side stand in their places too, with the pieces between them between them.
 - The page and each spine have an × that closes the piece: it leaves the Desk, whoever put it there.
   Escape is the page's. The ← beside it, the browser's Back and the places in the bar leave it on the Desk.
-- The Desk's empty place stands after the spines too, and opens out into the same picker as on Home.
+- The Desk's empty place is at its left end, where what's opened comes in, on Home and beside the
+  page. As many pieces as fit follow it, from the left, and the rest are in a "4 more" tile at the
+  right end, which can clear them. On Home the piece read last is always among those shown.
 - The Desk is only what the reader opened. Home names it, and has no Continue reading, clear or not.
 - A piece newly opened goes to the front of the Desk; a link's page goes right after the one it's in.
   The reader puts them in another order by dragging a spine, or a page by its top row.

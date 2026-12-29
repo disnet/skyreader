@@ -38,7 +38,7 @@
   import { saveLimitLine } from '$lib/utils/limitCopy';
   import { failedSaveLine, blockedSaveAction, extensionCanHelp } from '$lib/utils/saveAnywhere';
   import { deskEntryForSave, deskStore } from '$lib/stores/desk.svelte';
-  import { DESK_FULL_LINE } from '$lib/utils/desk';
+  import type { DeskEntry } from '$lib/utils/desk';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
   import { openKeyInReader } from '$lib/utils/openInReader';
   import { readerUrl } from '$lib/utils/readerLink';
@@ -61,6 +61,8 @@
     onOpenBeside?: (save: Saved) => void;
     /** It's going on the Desk, from this place on screen. */
     onAddToDesk?: (title: string, from: DOMRect) => void;
+    /** The piece the link is in: it goes on the Desk right after it. */
+    deskAfter?: DeskEntry;
     /** Where the window's own edges aren't the limit: below `top`, left of `right`. */
     room?: { top: number; right: number };
     onClose: () => void;
@@ -75,6 +77,7 @@
     connectLabel = 'Connect on Semble…',
     onOpenBeside,
     onAddToDesk,
+    deskAfter,
     room,
     onClose,
   }: Props = $props();
@@ -188,7 +191,6 @@
     return (save && deskStore.entryForSave(save)?.key) ?? null;
   });
   let onDesk = $derived(deskKey !== null);
-  let deskFull = $derived(!onDesk && deskStore.room === 0);
 
   // A connection is written from the reader's account, as every other way into
   // the dialog requires; between two web pages (a document can fall back to a
@@ -320,18 +322,15 @@
       closePanel();
       return;
     }
-    if (deskFull) {
-      toastStore.update(toastStore.add(''), 'error', DESK_FULL_LINE);
-      return;
-    }
     const saveUrl = url;
     const source = host;
+    const after = deskAfter;
     const existing = savesStore.find(saveUrl);
     onAddToDesk?.(label || host, anchorRect);
     if (existing) {
-      const added = deskStore.add(deskEntryForSave(existing, source));
+      deskStore.add(deskEntryForSave(existing, source), after);
       closePanel();
-      if (added) toastStore.update(toastStore.add(''), 'success', 'Added to your Desk');
+      toastStore.update(toastStore.add(''), 'success', 'Added to your Desk');
       return;
     }
     const title = titleHint(linkText);
@@ -343,7 +342,7 @@
     (waiting ?? savesStore.saveFromUrl(saveUrl, { title, from }))
       .then((saved) => {
         const row = savesStore.find(saveUrl) ?? (saved.url ? saved : undefined);
-        const added = row ? deskStore.add(deskEntryForSave(row, source)) : false;
+        if (row) deskStore.add(deskEntryForSave(row, source), after);
         if (saved.fetchFailed) {
           toastStore.update(
             id,
@@ -355,7 +354,7 @@
           toastStore.update(
             id,
             'success',
-            added ? 'Saved and added to your Desk' : 'Saved to your Queue'
+            row ? 'Saved and added to your Desk' : 'Saved to your Queue'
           );
         }
       })
@@ -654,8 +653,6 @@
           <span>{onDesk ? 'On your Desk' : 'Add to Desk'}</span>
           {#if onDesk}
             <span class="hint">Take off</span>
-          {:else if deskFull}
-            <span class="hint">Full</span>
           {/if}
         </button>
         <!-- With the other things to do with this page, not after the chips:

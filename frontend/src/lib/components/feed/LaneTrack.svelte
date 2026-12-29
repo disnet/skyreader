@@ -1,6 +1,6 @@
 <script lang="ts">
   // A sideways-scrolling row: hidden scrollbar, edges that fade where there's
-  // more, and hover chevrons for a mouse. Home's lanes and its Desk are in one.
+  // more, and hover chevrons for a mouse. Home's lanes are in one.
   import { onMount, type Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
 
