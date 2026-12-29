@@ -55,8 +55,8 @@ Home's lanes follow it in CSS (`HomeLaneCard`). `HomeLookBack` is a few highligh
 (`highlightReviewStore.passages`) and what's back again. What's half read has no lane here: the Desk is
 only what was opened. The Shelf opens on its
 collections as piles (`ShelfPiles`: dragged, or moved from their menus), and one opens into its own
-page at `?collection=<id>`, or `everything` / `loose` (`shelf/pile.ts`), which only this design
-knows. With no collections it's just the saves. New connections, watched updates and what's half
+page at `?collection=<id>`, or `everything` / `kept` (`shelf/pile.ts`; the old design has Kept too, as a chip).
+With no collections and nothing in Kept it's just the saves. New connections, watched updates and what's half
 read are on Home only.
 
 The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in pages, an original

@@ -78,7 +78,7 @@ test.describe('Feed card Save and Share menus', () => {
     const arrow = card.getByRole('button', { name: 'Queue and collections' });
     await expect(arrow).toHaveAttribute('aria-haspopup', 'dialog');
     await arrow.click();
-    const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
+    const panel = authedPage.getByRole('dialog', { name: 'Save options' });
     await expect(panel.getByText('Saved', { exact: true })).toBeVisible();
     await expect(arrow).toHaveAttribute('aria-expanded', 'true');
 
@@ -134,7 +134,7 @@ test.describe('Feed card Save and Share menus', () => {
     await expect(save).toHaveAttribute('aria-pressed', 'true');
     await save.click();
     await expect(save).toHaveAttribute('aria-pressed', 'false');
-    await expect(authedPage.getByRole('dialog', { name: 'Save to Library' })).toHaveCount(0);
+    await expect(authedPage.getByRole('dialog', { name: 'Save options' })).toHaveCount(0);
   });
 
   // On a phone the row leads with Save, labeled, and the rest are full-size

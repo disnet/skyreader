@@ -103,7 +103,7 @@
       const provider = saveBackingStore.backing?.provider;
       const backedBy = provider && provider !== 'skyreader' ? integrationLabel(provider) : null;
       const ok = confirm(
-        `Delete ${what} from your Library?` +
+        `Delete ${what} from your saves?` +
           (backedBy
             ? `\n\n${n === 1 ? 'It also comes' : 'They also come'} out of your ${backedBy} collection.`
             : '') +

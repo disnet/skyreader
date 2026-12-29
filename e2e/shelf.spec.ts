@@ -258,7 +258,7 @@ test.describe('Shelf', () => {
     await authedPage.getByText('Filed From The Reader').first().click({ timeout: 15_000 });
     await fromMore(authedPage, 'Queue and collections');
 
-    const panel = authedPage.getByRole('dialog', { name: 'Save to Library' });
+    const panel = authedPage.getByRole('dialog', { name: 'Save options' });
     // Non-modal: Escape puts the panel away and leaves the reader open.
     await expect(panel).toBeFocused();
     await authedPage.keyboard.press('Escape');

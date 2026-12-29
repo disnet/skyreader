@@ -1,32 +1,42 @@
 ---
 title: Your Library
-description: Where your saves live. Read through them in the Queue, keep what lasts on the Shelf, and group it into collections.
+description: Where your saves live. The Shelf has everything you've saved, the Queue is what's still to read, and collections group it.
 ---
 
-Your **Library** is everything you've saved. It's one set of saves, seen two ways:
+Your **Library** is everything you've saved. There are two places to look for it:
 
-- The **Queue** is what to read next, newest first. Read something, choose **Archive**, and it moves from the inbox to the archive. The inbox is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left. To see the archive, or put the oldest first, choose **Inbox · Newest** above the list on a computer, or tap **Queue** at the top of the page on a phone.
-- The **Shelf** is what you keep and come back to, like books, papers, and references. Finishing something doesn't take it off.
+- The **Shelf** has all of it, read or not.
+- The **Queue** is the part you still mean to read, newest first.
+
+So when you finish something, choose **Done**. It leaves the Queue, and it's still on your Shelf. Nothing you've read goes missing, and your Queue stays a list of what's left.
 
 **Queue** and **Shelf** are both in the bar of places: at the top on a computer, at the bottom on a phone.
 
-## The Queue and the Shelf together
+## The Queue
 
-Because they're the same saves, an item can be in both, and what you do in one doesn't change the other:
+Everything you save starts here. The list is divided by when you saved things, from **Today** to **More than a year ago**, and anything you're partway through shows how much is left. To put the oldest first, choose **Newest** above the list on a computer, or tap **Queue** at the top of the page on a phone.
 
-- **Archiving** clears an item from the Queue's inbox. If it's on your Shelf, it stays there, marked **Archived**.
-- In the Queue, an item that's also on your Shelf is marked **On Shelf**.
-- Each item's **⋯** menu shows both side by side: **Archive** under Queue, **Add to Shelf** under Shelf.
+**Done** is in each item's **⋯** menu, in the reader, and on the `e` key. A note says where the piece went, with **Undo**, and **Show** to go and see it.
+
+If you change your mind later, find the piece on your Shelf and choose **Put back in the Queue** from its **⋯** menu.
+
+## The Shelf
 
 ![The Shelf on a computer: each collection is a pile of its covers, with Everything first](../../../assets/screenshots/shelf.png)
 
-## Putting things on the Shelf
+Everything you save is on your Shelf from the moment you save it: articles, books, PDFs and videos. There's nothing to add or move. Each piece says whether it's **In your Queue** or **✓ Done**.
 
-Books and PDFs go on the Shelf as soon as you save them. To put anything else there, choose **Add to Shelf** from its **⋯** menu, or, while you're reading it, choose **Shelf and collections** from the reader's **⋯** menu and tick **Shelf** (on a phone, turn on **On your Shelf** [under **More**](/guide/reading/#on-a-phone)). **Take off Shelf** removes it, and the save stays in your Queue.
+Open **Everything**, or one of your collections, and choose **All**, **To read** or **Done** to see just that part.
+
+To take something off the Shelf, you delete it: choose **Delete** from its **⋯** menu.
+
+:::note[If you've used Skyreader for a while]
+Finished pieces used to go to an **Archive** in the Queue, and the Shelf held only books, PDFs and what you put there yourself. Now what you archived is on the Shelf, under **Done**. What you'd put on the Shelf by hand, outside any collection, waits together under **Kept**, at the end of your piles. Add those to a collection, or choose **Take out of Kept** from their **⋯** menu, and Kept goes away once it's empty.
+:::
 
 ## Finding your way around the Shelf
 
-The Shelf opens on your [collections](#collections), each one a pile of its covers. **Everything** comes first, and **Not in a collection** comes last, so nothing you keep is out of sight. Choose a pile to open it, and **Shelf** at the top left to go back. If you haven't made a collection yet, you see everything on your Shelf straight away.
+The Shelf opens on your [collections](#collections), each one a pile of its covers. **Everything** comes first. Choose a pile to open it, and **Shelf** at the top left to go back. If you haven't made a collection yet, you see everything you've saved straight away.
 
 **Find on your Shelf** looks through your collections' names and every title and author at once. Inside a pile, the field at the top looks through just that one.
 
@@ -36,7 +46,7 @@ Either way, you can see a pile or the whole Shelf as covers or as a list. Show o
 
 ## What you saved from one article
 
-When you save links from inside an article, each save remembers that article and shows **From** with its name on its card. Choose it to see everything you saved from that article in one list, archived saves included. See [Where a save came from](/guide/saving-and-highlights/#where-a-save-came-from).
+When you save links from inside an article, each save remembers that article and shows **From** with its name on its card. Choose it to see everything you saved from that article in one list, the ones you're done with included. See [Where a save came from](/guide/saving-and-highlights/#where-a-save-came-from).
 
 ## Collections
 
@@ -52,7 +62,7 @@ A collection holds up to 2,000 items. Collections are private to Skyreader unles
 
 ### Working on many at once
 
-To file many items at once, choose **Select** above the Queue or the Shelf (it's in the **⋯** menu once a pile is open on a computer, and behind the name **Queue** on a phone), tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue's Inbox, **Archive** archives the selected items. **Delete** deletes the selected items from your Library, after you confirm.
+To file many items at once, choose **Select** above the Queue or the Shelf (it's in the **⋯** menu once a pile is open on a computer, and behind the name **Queue** on a phone), tap the items you want (or **Select all**), then **Add to collection**. In a collection, **Remove** takes the selected items out of it. In the Queue, **Done** takes the selected items out of it. **Delete** deletes the selected items from your Library, after you confirm.
 
 ### Linking a collection to the Atmosphere
 
@@ -69,7 +79,7 @@ Either way, **a linked collection is public**. Open the collection on the Shelf 
 
 A collection can stay in step with one of your [Semble](https://semble.so) or [Margin](https://margin.at) collections. **A linked collection is public**, because Semble and Margin collections are. Uploaded PDFs and EPUBs stay private and aren't copied over, and your highlights and notes stay in Skyreader. Before you link, Skyreader tells you how many articles go across and how many uploads stay behind, and a linked collection keeps saying how many uploads stay. A collection of only uploads can still be linked; it has nothing to add there until you add an article. The collection's order is kept in Skyreader. **Unlink** stops the syncing; both collections keep what they hold.
 
-To link one, open it on the Shelf and choose **Link to the Atmosphere**, then **Atmospheric collection**. Your Semble and Margin collections are listed together, under each app's name: pick one, or let Skyreader make a new one with the same name, in the app you choose beside it. From then on, adding or removing an item in either place does the same in the other. Something added in Semble or Margin becomes a save in your Library and joins the collection. It goes straight to the Shelf, filed in your Queue's Archive rather than its inbox; an article you'd already saved stays where it was. Changes made there come in when you open the collection. To link all your saves, not one collection, open **Everything** and choose **Link to Semble or Margin** there: see [Where your saves live](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin).
+To link one, open it on the Shelf and choose **Link to the Atmosphere**, then **Atmospheric collection**. Your Semble and Margin collections are listed together, under each app's name: pick one, or let Skyreader make a new one with the same name, in the app you choose beside it. From then on, adding or removing an item in either place does the same in the other. Something added in Semble or Margin becomes a save in your Library and joins the collection. It's on your Shelf marked **✓ Done**, so linking a big collection doesn't fill your Queue; an article you'd already saved stays as it was. Changes made there come in when you open the collection. To link all your saves, not one collection, open **Everything** and choose **Link to Semble or Margin** there: see [Where your saves live](/guide/saving-and-highlights/#backing-your-saves-with-semble-or-margin).
 
 To bring in a collection you already keep in Semble or Margin, choose **Import from the Atmosphere** on the Shelf, then **Atmospheric collection**, and pick it. It comes in as a new collection with the same name, already linked; its items show up over the next few moments (the collection says **Syncing…** meanwhile) and then stay in step. Deleting a linked collection here leaves the Semble or Margin one as it is.
 
@@ -83,7 +93,7 @@ Atmospheric bookmarks are links kept in your Atmosphere account in a format seve
 
 To link one, open the collection on the Shelf, choose **Link to the Atmosphere**, then **Atmospheric bookmarks**, and pick one of your tags (they're listed with how many bookmarks carry each) or type a new one. Tags match without regard to capitals, so `ToRead` and `toread` are the same tag. The first time, Skyreader asks for permission to change tags on your bookmarks. From then on:
 
-- A bookmark you tag elsewhere becomes a save and joins the collection, filed in your Queue's Archive like anything else that comes in from a linked collection. Take the tag off, or delete the bookmark, and it leaves the collection; the save stays in your Library.
+- A bookmark you tag elsewhere becomes a save and joins the collection, marked **✓ Done** like anything else that comes in from a linked collection. Take the tag off, or delete the bookmark, and it leaves the collection; the save stays in your Library.
 - An article you add here gets the tag. If you already have a bookmark for it, Skyreader adds the tag to that bookmark; if not, it makes a new bookmark with just that tag.
 - An article you take out here loses the tag. Its other tags stay, and so does the bookmark, unless Skyreader made the bookmark and it has no tags left.
 
@@ -103,7 +113,7 @@ The article's discussion also starts on **Connections**, with the new ones marke
 
 Some things you save keep moving after you've read them: people discuss them, and papers get cited. Turn on **Watch for updates** for a save and Skyreader keeps an eye on it for you.
 
-To watch something, open it, choose **Shelf and collections** from the **⋯** menu, and tick **Watch for updates**. Or, when you reach the end of the article, tap **Watch for updates** beside **Come back**; a feed post you haven't saved is saved first. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
+To watch something, open it, choose **Queue and collections** from the **⋯** menu, and tick **Watch for updates**. Or, when you reach the end of the article, tap **Watch for updates** beside **Come back**; a feed post you haven't saved is saved first. You can also choose **Watch for updates** from an item's menu in the Queue or on the Shelf, or select several and choose **Watch**. Uploaded files have no web page to watch, so they can't be watched.
 
 What you'll hear about:
 

@@ -536,13 +536,13 @@
           {#if locked}
             <span class="backing-pill">
               <Icon name="bookmark" size={11} />
-              Library
+              Your saves
             </span>
           {/if}
         </span>
         {#if locked}
           <span class="collection-desc">
-            Managed by your Library. {checked
+            Kept in step with your saves. {checked
               ? 'Unsave the article to remove it.'
               : 'Save the article to add it.'}
           </span>

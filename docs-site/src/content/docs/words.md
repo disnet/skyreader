@@ -22,12 +22,12 @@ Skyreader borrows a few words from the open network it runs on, and has a few of
 
 - **Source**: Anything that brings you things to read: an RSS feed, a standard.site publication, a newsletter, your Bluesky likes or bookmarks, or the links people you follow share. See [Adding sources](/guide/adding-sources/).
 - **Channel**: A saved view over your sources and saves, like "Newsletters" or "Long reads", one click away in Feeds. See [Reading](/guide/reading/#making-a-channel).
-- **Library**: Everything you've saved. You see it two ways, the Queue and the Shelf. See [Your Library](/guide/your-library/).
-- **Queue**: Your Library as a to-read list, newest first. **Archive** moves something out of the Queue's inbox once you're done with it.
-- **Shelf**: Your Library as a place to keep things you come back to, like books, papers and references. Finishing something doesn't take it off.
+- **Library**: Everything you've saved. It's all on the Shelf, and what's still to read is in the Queue. See [Your Library](/guide/your-library/).
+- **Queue**: What you've saved and still mean to read, newest first. **Done** takes something out of it once you've finished, and it's still on your Shelf.
+- **Shelf**: Everything you've saved, read or not, and the collections you group it into.
 - **Collection**: A group of things on your Shelf, like a course's readings. Private unless you [link it to the Atmosphere](/guide/your-library/#linking-a-collection-to-the-atmosphere).
 - **Watch**: A switch on a save that tells you when people share it or, for a paper, when it's cited. Private. See [Watching for updates](/guide/your-library/#watching-for-updates).
-- **Desk**: The pieces you're reading right now, to flip between from inside the reader. The last one you opened lies there loose, and the next takes its place unless you **keep** it. Private, and on one device. See [Reading](/guide/reading/#reading-a-few-at-once-the-desk).
+- **Desk**: The pieces you're reading right now, to flip between from inside the reader. The next piece you open takes the place of the last one, unless you **pin** it. Private, and on one device. See [Reading](/guide/reading/#reading-a-few-at-once-the-desk).
 - **Daily**: A magazine issue Skyreader builds from your saves, sized to the time you have. See [Reading](/guide/reading/#the-daily-magazine).
 - **Discussion**: The section at the end of an article that gathers what people across the Atmosphere have said about it. See [Reading](/guide/reading/#discussion).
 - **Review deck**: A small handful of your old highlights at a time, so they come back to you. See [The review deck](/guide/saving-and-highlights/#the-review-deck).

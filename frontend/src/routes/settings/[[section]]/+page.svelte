@@ -1802,7 +1802,7 @@
             </div>
             <p class="row-desc">
               Your saves are private unless you link them to a Semble or Margin collection, which is
-              public. Link them from the Library, on the Queue or the Shelf's Everything.
+              public. Link them from the Queue, or from Everything on the Shelf.
               {@render docsLink('saveBacking')}
             </p>
           </div>
@@ -1827,7 +1827,7 @@
               {/if}
             </div>
             <div class="button-row">
-              <a class="btn btn-secondary" href="/saved?backing">Change in Library</a>
+              <a class="btn btn-secondary" href="/saved?backing">Change in the Queue</a>
             </div>
           </div>
           {#if auth.user}
@@ -1835,8 +1835,8 @@
               <div class="row-text">
                 <span class="row-label">Import from another app</span>
                 <span class="row-desc">
-                  Saves, tags, archive and highlights from Pocket, Omnivore, Instapaper, Readwise
-                  Reader, Matter or Wallabag, and book highlights from Kindle.
+                  Saves, tags and highlights from Pocket, Omnivore, Instapaper, Readwise Reader,
+                  Matter or Wallabag, and book highlights from Kindle.
                   {@render docsLink('importLibrary')}
                 </span>
               </div>
@@ -2174,7 +2174,7 @@
               <div class="row stack">
                 <p class="row-desc">
                   Syncing to Obsidian and Zotero is part of the Supporter plan. Downloading a copy,
-                  under Library above, is on every plan.
+                  under Library &amp; privacy, is on every plan.
                 </p>
                 <div class="button-row">
                   <a href="/supporter" class="btn btn-primary">Become a Supporter</a>

@@ -123,9 +123,13 @@
         </button>
       </span>
       {#if saved}
-        <span class="saved" class:archived title={archived ? 'Archived' : 'In your Queue'}>
-          <Icon name={archived ? 'archive' : 'inbox'} size={14} />
-          <span class="visually-hidden">{archived ? 'Archived' : 'In your Queue'}</span>
+        <span
+          class="saved"
+          class:archived
+          title={archived ? 'Done, on your Shelf' : 'In your Queue'}
+        >
+          <Icon name={archived ? 'check' : 'inbox'} size={14} />
+          <span class="visually-hidden">{archived ? 'Done, on your Shelf' : 'In your Queue'}</span>
         </span>
       {/if}
       <time

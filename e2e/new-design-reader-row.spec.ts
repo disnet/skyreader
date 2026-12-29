@@ -89,7 +89,7 @@ test.describe('the short row over a page', () => {
     await seedShelfCollection(testUser, { id: '3readerrow0001', name: 'Field notes', position: 0 });
     await open(page, testUser);
     await fromMore(page, 'Queue and collections');
-    const panel = page.getByRole('dialog', { name: 'Save to Library' });
+    const panel = page.getByRole('dialog', { name: 'Save options' });
     const added = page.waitForResponse(
       (r) => r.url().includes('/items') && r.request().method() === 'POST'
     );

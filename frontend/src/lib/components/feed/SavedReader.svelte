@@ -992,14 +992,16 @@
   // (saving first if need be). Without one, the one button opens the panel. It
   // shows wherever there's a save to file, or a way to make one.
   let saveTitle = $derived(
-    !isSaved ? 'Save (s)' : isArchived ? 'On your Shelf' : 'Saved to your Queue'
+    !isSaved ? 'Save to your Queue (s)' : isArchived ? 'On your Shelf' : 'Saved to your Queue'
   );
   // Saved with no row to file is the one case Save stays a plain toggle: the
   // panel would have nothing to show (yet), so no caret, no popup.
   let saveOpensPanel = $derived(!(isSaved && !shelfSave));
   let showSaveControl = $derived(Boolean(onToggleSave) || Boolean(shelfSave));
   let saveSplit = $derived(Boolean(onToggleSave));
-  let saveToggleTitle = $derived(isSaved ? `${saveTitle}. Click to remove it (s)` : 'Save (s)');
+  let saveToggleTitle = $derived(
+    isSaved ? `${saveTitle}. Click to remove it (s)` : 'Save to your Queue (s)'
+  );
   let saveMenuTitle = $derived(isSaved ? 'Queue and collections' : 'Save to a collection');
   let saveBtnEl = $state<HTMLButtonElement | undefined>(undefined);
   // Where the panel hangs, when it isn't that: the short row's or the end's Saved.

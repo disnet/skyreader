@@ -1,6 +1,6 @@
 ---
 title: Importing your library
-description: Bring your saved articles, tags, archive, and highlights from Pocket, Omnivore, Instapaper, Readwise Reader, Matter, or Wallabag, and your book highlights from Kindle or Readwise.
+description: Bring your saved articles, tags, and highlights from Pocket, Omnivore, Instapaper, Readwise Reader, Matter, or Wallabag, and your book highlights from Kindle or Readwise.
 ---
 
 Coming from another read-later app? Bring your library with you. Open **Settings → Library & privacy → Saved articles** and choose **Import saves**, then pick the export file your app gave you.
@@ -10,7 +10,7 @@ Highlighted books on a Kindle? Those come across too: see [Books from Kindle or 
 ## What comes across
 
 - **Your saves**, dated when you saved them in the other app.
-- **Your archive.** Anything you'd archived there goes straight to your Archive here, so your Queue holds only what you still meant to read. You can change this before you import (see below).
+- **What you'd already read.** Anything you'd archived there comes in as **Done**: it's on your Shelf, and your Queue holds only what you still meant to read. You can change this before you import (see below).
 - **Tags**, as tags (up to ten an article).
 - **Highlights and their notes**, attached to their articles, wherever the export includes them.
 - **A collection on your [Shelf](/guide/your-library/)** holding everything you import, named for the app it came from, such as “Imported from Pocket”. A collection holds up to 2,000 articles, so a bigger library continues in “Imported from Pocket (2)”.
@@ -19,15 +19,15 @@ Highlighted books on a Kindle? Those come across too: see [Books from Kindle or 
 
 Once Skyreader has read your file, it lists every article it found, all ticked. Untick any you'd rather leave behind, or untick **All articles** and tick just the few you want. An export from more than one app is listed app by app, each with its own tick box. Articles you've already saved in Skyreader are marked **Already saved**, and **Untick the ones already saved** leaves them all out.
 
-Below the list, choose where the articles land in your [Queue](/guide/your-library/), the list of what to read next:
+Everything you import goes on your [Shelf](/guide/your-library/). Below the list, choose what goes in your **Queue** too, the list of what's still to read:
 
-- **As in Pocket** (or whichever app): unread articles go to your Inbox and archived ones to your Archive, the way you left them. This is the default, and shows only when your export has both.
-- **Inbox**: every new article lands unread, ready to read next.
-- **Archive, Shelf only** (just **Archive** if you untick the Shelf box below): every new article goes straight to your Archive, so your Inbox stays as it was, and the articles wait in their Shelf collection until you go looking.
+- **As in Pocket** (or whichever app): unread articles go in your Queue, and archived ones are marked **Done**, the way you left them. This is the default, and shows only when your export has both.
+- **To read**: every new article goes in your Queue.
+- **Done**: none of them do. Your Queue stays as it was, and the articles wait on your Shelf until you go looking.
 
-**Also put them on your Shelf** files what you import in the “Imported from …” collection. It's on by default; untick it if you'd rather not have the collection. The articles are in your Library and searchable either way.
+**Put them in a collection** files what you import in the “Imported from …” collection. It's on by default; untick it if you'd rather not have the collection. The articles are on your Shelf either way.
 
-Articles already in your Library join the collection too (unless you untick the Shelf box). They keep their tags and archive state, and take the export's highlights only if you haven't highlighted them in Skyreader. Importing the same file twice adds nothing new, so if an import stops partway, run it again.
+Articles already in your Library join the collection too (unless you untick that box). They keep their tags and stay in or out of your Queue, and take the export's highlights only if you haven't highlighted them in Skyreader. Importing the same file twice adds nothing new, so if an import stops partway, run it again.
 
 When the import finishes, Skyreader lists the sites that show up most in what you brought over: three or more articles from a site you don't follow yet. Choose **Follow**, and its new posts come to you in Feeds. **×** stops suggesting that site, here and on Home.
 

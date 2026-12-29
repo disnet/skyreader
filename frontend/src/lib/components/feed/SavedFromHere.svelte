@@ -198,7 +198,7 @@
         </span>
       </h2>
       {#if saves.length > 0}
-        <a class="library" href={savedFromLibraryHref(url)}>In your Library</a>
+        <a class="library" href={savedFromLibraryHref(url)}>See your saves</a>
       {/if}
     </header>
 

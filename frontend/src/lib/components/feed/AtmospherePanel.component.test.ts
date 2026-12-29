@@ -922,7 +922,7 @@ describe('AtmospherePanel Cited by', () => {
       'cited-by'
     );
     const items = target.querySelectorAll('.cited-by-list li');
-    expect(items[0].textContent).toContain('In your Library');
+    expect(items[0].textContent).toContain('Saved');
     expect(items[0].querySelector('.connection-save')).toBeNull();
     items[0].querySelector<HTMLAnchorElement>('a')!.click();
     expect(opened).toEqual(['at://saved/1']);

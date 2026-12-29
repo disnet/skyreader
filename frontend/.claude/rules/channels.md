@@ -16,16 +16,16 @@ paths:
 
 Every channel lists under the sidebar's one **Channels** section (and the phone switcher's and the
 dropdown's), whatever it reads from. A feed-mode channel can also take in the Library through
-`FilteredView.librarySources` (`'saves'` every save, `'shelf'` just the Shelf), picked under "From
+`FilteredView.librarySources` (`'saves'` every save, `'shelf'` books, PDFs and what's in collections), picked under "From
 your Library" in `SourcePicker`; a new channel defaults to both (not a seeded one).
 `feedView`'s `libraryItems` merges those saves into `combinedAll` as `{type: 'saved'}` rows dated
 by `savedAt`, dropping a save of a page the river already shows (by guid or url); an archived save
 counts as read, so the unread filter shows the Queue. In a saved search the server matches saves
-instead (`'saves'` only; the Shelf alone isn't searched), served as `kind: 'save'` matches that
+instead (`'saves'` only; `'shelf'` alone isn't searched), served as `kind: 'save'` matches that
 `matchToRow` turns into this device's save (none if it isn't here), read once archived. Plain
 channels' unread counts don't include saves. A channel of saves alone (`utils/savesChannel.ts`'s
 `isSavesChannel`: `'saves'`, no feeds, no query or rule) opens as the Library does, under `/saved`,
-with Inbox / Archive and the save filters (`savedSourceFilter`, `savedDateFilter`,
+with To read / Done and the save filters (`savedSourceFilter`, `savedDateFilter`,
 `savedReadingLength`, `savedDomainFilter`) and orders, in the toolbar and in the editor's **Which
 saves**; it counts its unarchived saves and gets a Home lane. That's what the old `mode: 'saved'`
 channels became: `filteredViewsStore` folds one (`foldSavedChannel`) as it loads or syncs in. The

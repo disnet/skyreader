@@ -296,7 +296,7 @@
       {#if otherViewCount > 0}
         <p class="foot"><button type="button" onclick={searchOther}>{otherMatches}</button></p>
       {/if}
-    {:else if !feedViewStore.isSavedChannel}
+    {:else if !feedViewStore.isSavedChannel && !feedViewStore.savedFromFilter}
       <p class="foot">What you're done with is <a href={DONE_PATH}>on your Shelf</a>.</p>
     {/if}
   {/if}
