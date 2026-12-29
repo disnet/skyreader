@@ -9,8 +9,7 @@ This frontend is a Progressive Web App that provides:
 - **RSS Reading**: Subscribe to and read RSS/Atom feeds
 - **Offline Support**: IndexedDB caching via Dexie.js for offline reading
 - **Social Features**: See what articles people you follow are sharing
-- **AT Protocol Integration**: All data stored in your Bluesky PDS
-- **Real-time Updates**: WebSocket connection for live updates
+- **AT Protocol Integration**: Sign in with your Atmosphere account; share highlights and links from it
 
 ## Prerequisites
 

@@ -45,10 +45,10 @@ line and move on — never open a PR for it.
 | Confirm org / project slugs | `find_organizations`, `find_projects`   |
 | The issue list              | `search_issues` (grouped issues)        |
 | One issue in depth          | `get_sentry_resource` (issue id or URL) |
-| Counts, rates, time series  | `search_events`                         |
+| Counts, rates, time series  | `search_errors`                         |
 | Root cause you can't derive | `analyze_issue_with_seer`               |
 
-`search_issues` returns grouped issues; `search_events` returns individual events
+`search_issues` returns grouped issues; `search_errors` returns individual events
 and aggregations. Reaching for the wrong one is the usual way to get a confusing
 answer. Reach for `analyze_issue_with_seer` only when the stack trace and the code
 genuinely do not explain the failure — it takes minutes, and on a well-instrumented
@@ -138,24 +138,28 @@ is a message and not an exception on purpose, `documents_cap_saturated` has a
 tuned threshold with a history in the pruning log. Do not "fix" a deliberate
 design decision.
 
-## Standing state (baseline as of 2026-09-17)
+## Standing state (baseline as of 2026-12-29)
 
 The production stream already carries long-running issues. They are listed so a
-daily pass does not re-diagnose them from scratch every morning — **not** so it
-skips them. Treat a jump in rate, or a reappearance after quiet, as new.
+daily pass does not re-diagnose them from scratch every morning, **not** so it
+skips them. Treat a jump in rate, or a reappearance after quiet, as new. If this
+baseline is more than two months old, say so in the report and suggest new numbers.
 
-| Issue                                               | Shape                          | Read                                                                                            |
-| --------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `TimeoutError` in `recordProxyStats`                | ~528 events / 29d, the loudest | Cron's proxy-stats fetch timing out. RUNBOOK §4d. Not user-facing.                              |
-| `preload_recovery_failed` (client)                  | ~44 events / 12d               | The **only** condition wired to page (§2). A rate change here matters.                          |
-| `D1_ERROR: D1 DB is overloaded`                     | Several groupings, same cause  | Cloudflare-side saturation. Infrastructure bucket unless it correlates with a deploy.           |
-| `JetstreamPoller alarm overdue by Ns; re-armed`     | ~20 events / 6d                | The 2026-09-10 pruning-log fix _working_ — it re-arms and reports. Self-healing, not an outage. |
-| `Actively read document authors past re-list floor` | ~115 events / 16d              | The threshold tuned on 2026-09-03 (pruning log). Check the log before touching it.              |
-| `unread counts diverged on N/M feeds` (client)      | Recurring, low volume          | Client-reported divergence. Forgeable endpoint — needs a cluster, not one event.                |
+| Issue                                               | Events in 30 days        | Read                                                                                                        |
+| --------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `D1_ERROR: D1 DB is overloaded`                     | ~330, in many groupings  | Saturation, in bursts. Infrastructure unless it lines up with a deploy or one client's storm of requests.   |
+| `TimeoutError` in `listGraph`                       | 76                       | A PDS that hangs during the Atmosphere follow import. #985 backs off; none since Dec 26. More of it is new. |
+| `unread counts diverged on N/M feeds` (client)      | 76                       | Reported by one browser. Forgeable endpoint: it needs a cluster, not one event.                             |
+| `Document stream lag above 15m`                     | 61                       | RUNBOOK "documents_stream_lag_high". Fixed twice in early December; a long run of it is news.               |
+| `R2 item-body writes failing`                       | 17                       | RUNBOOK "item_body_put_failed". Long posts fall back to extraction.                                         |
+| `TimeoutError` in `recordProxyStats`                | 13                       | The cron's proxy-stats fetch timing out. RUNBOOK §4d. Not user-facing.                                      |
+| `preload_recovery_failed` (client)                  | Rare, last seen Dec 17   | The **only** condition wired to page (§2). A rate change here matters.                                      |
+| `JetstreamPoller alarm overdue by Ns; re-armed`     | Not in the top this time | The 2026-09-10 pruning-log fix _working_: it re-arms and reports.                                           |
+| `Actively read document authors past re-list floor` | Not in the top this time | The threshold tuned on 2026-09-03 (pruning log). Check the log before touching it.                          |
 
-The bottom four are **documented, deliberate behavior with history in the §8
-pruning log**. Do not "fix" them. If one is firing without action available, the
-correct output is a pruning recommendation, not a patch.
+The last two are **deliberate behavior with history in the §8 pruning log**. Do not
+"fix" them. If one is firing without action available, the correct output is a
+pruning recommendation, not a patch.
 
 ## Proposing fixes
 

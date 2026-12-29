@@ -169,14 +169,6 @@ Reads are served from D1. The Fly.io feed proxy (`FEED_PROXY_URL`) is the crawle
 | `/api/social/share-read`          | POST   | Bearer | (Legacy) Mark share as read       |
 | `/api/social/share-read/:id`      | DELETE | Bearer | (Legacy) Mark share as unread     |
 
-### Shares (`src/routes/shares.ts`)
-
-| Endpoint          | Method | Auth        | Description                 |
-| ----------------- | ------ | ----------- | --------------------------- |
-| `/api/shares/my`  | GET    | None/Bearer | Get user's own shares       |
-| `/api/shares`     | POST   | Bearer      | Create a share (+ PDS sync) |
-| `/api/shares/:id` | DELETE | Bearer      | Delete a share (+ PDS sync) |
-
 ### Subscriptions (`src/routes/subscriptions.ts`)
 
 | Endpoint                         | Method | Auth   | Description                      |
@@ -270,21 +262,9 @@ Reads are served from D1. The Fly.io feed proxy (`FEED_PROXY_URL`) is the crawle
 
 Proxies feed requests to the Fly.io feed proxy service. Authenticates with `FEED_PROXY_SECRET`.
 
-### Feed Parser (`src/services/feed-parser.ts`)
-
-**Supported formats:**
-
-- RSS 2.0 (`<channel><item>`)
-- Atom 1.0 (`<feed><entry>`)
-- RDF 1.0 (`<rdf:RDF><item>`)
-
 ### PDS Client (`src/services/pds-client.ts`)
 
 Client for interacting with user PDS instances. Used by sync, subscription, and share operations.
-
-### Share Sync (`src/services/share-sync.ts`)
-
-Pushes and deletes share records to/from the user's PDS.
 
 ### Subscription Sync (`src/services/subscription-sync.ts`)
 
@@ -323,15 +303,14 @@ Single instance (`idFromName('main-v2')`) that maintains a long-running WebSocke
 
 **Subscribed collections:**
 
-- `app.skyreader.social.share` - Share events
-- `app.skyreader.feed.subscription` - Subscription events
-- `app.skyreader.feed.readPosition` - Read position events
-- `app.skyreader.feed.saved` - Saved article events
-- `site.standard.document` - Document records from follows
+- `app.skyreader.feed.subscription` - Feed subscriptions made public
+- `network.cosmik.connection` - Semble connections that touch someone's save
+- `site.standard.graph.subscription` - Follows made in other Atmospheric apps
+- `site.standard.document` and `app.standard-reader.collection` - Documents from followed authors
 
 **Processing:**
 
-For each Jetstream event, the poller inserts/updates/deletes the corresponding records in D1 tables (shares, subscriptions_cache, saved_articles, documents, etc.) and updates the cursor.
+For each Jetstream event, the poller inserts/updates/deletes the corresponding records in D1 (`subscriptions_cache`, `semble_connections`, `documents_v2` and their bookkeeping) and updates the cursor.
 
 ---
 
