@@ -644,7 +644,7 @@
 {/snippet}
 
 {#snippet aboutKept()}
-  <p class="collection-desc">
+  <p class="collection-desc about">
     What you put on your Shelf by hand. Everything you save is on it now, so these are here until
     you add them to a collection, or take them out of Kept.
   </p>
@@ -1444,6 +1444,11 @@
     line-height: var(--leading-normal);
     color: var(--color-text-secondary);
     white-space: pre-line;
+  }
+
+  /* Ours, so it has no line breaks of the reader's to keep. */
+  .collection-desc.about {
+    white-space: normal;
   }
 
   .edit-form {
