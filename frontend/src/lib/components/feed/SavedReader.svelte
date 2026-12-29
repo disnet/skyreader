@@ -2333,6 +2333,16 @@
     highlightsHook.closeNote();
     communityHighlightsHook.closePopover();
     linkInterception.closeMenu();
+    // Nor should it play on with nothing in sight to stop it.
+    for (const el of readerBodyEl?.querySelectorAll<HTMLMediaElement>('audio, video') ?? []) {
+      el.pause();
+    }
+    for (const el of readerBodyEl?.querySelectorAll<HTMLIFrameElement>(
+      'iframe[src*="enablejsapi=1"]'
+    ) ?? []) {
+      const pause = { event: 'command', func: 'pauseVideo', args: [] };
+      el.contentWindow?.postMessage(JSON.stringify(pause), new URL(el.src).origin);
+    }
     at.fold();
   }
 

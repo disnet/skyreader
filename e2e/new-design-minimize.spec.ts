@@ -15,9 +15,9 @@ const text = (page: Page, i: number) =>
   page.locator('.reader-overlay:visible .reader-body p', { hasText: `Essay ${i} line 0 ` });
 const minimize = (page: Page) => page_(page).getByRole('button', { name: 'Minimize' });
 
-async function seed(user: TestUser) {
+async function seed(user: TestUser, titles: string[]) {
   const entries: object[] = [];
-  for (const [i, title] of TITLES.entries()) {
+  for (const [i, title] of titles.entries()) {
     const url = `https://ex${i}.test/essay`;
     const rkey = await seedSavedArticle(user, {
       url,
@@ -38,9 +38,9 @@ async function seed(user: TestUser) {
   return entries;
 }
 
-/** Open the second of three on the Desk. */
-async function open(page: Page, user: TestUser) {
-  const entries = await seed(user);
+/** Open the second on the Desk. */
+async function open(page: Page, user: TestUser, titles = TITLES) {
+  const entries = await seed(user, titles);
   await page.addInitScript(
     ([key, desk]) =>
       sessionStorage.getItem('put') ??
@@ -55,6 +55,15 @@ async function open(page: Page, user: TestUser) {
 
 const left = async (page: Page, title: string) =>
   (await row(page).locator('.spine', { hasText: title }).boundingBox())!.x;
+
+/** The link in the open page, beside it. */
+async function openLink(page: Page) {
+  await expect(async () => {
+    await page_(page).getByRole('link', { name: 'the next' }).click({ timeout: 1000 });
+    await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click({ timeout: 1000 });
+  }).toPass();
+  await expect(page_(page)).toHaveCount(2);
+}
 
 const deskTitles = (page: Page, user: TestUser) =>
   page.evaluate(
@@ -111,11 +120,7 @@ test.describe('minimizing the page', () => {
   }) => {
     await open(page, testUser);
     // A link's page, then another in its place: Back would go to the first.
-    await expect(async () => {
-      await page_(page).getByRole('link', { name: 'the next' }).click({ timeout: 1000 });
-      await page.getByRole('menuitem', { name: 'Open in Skyreader' }).click({ timeout: 1000 });
-    }).toPass();
-    await expect(page_(page)).toHaveCount(2);
+    await openLink(page);
     await spine(page, TITLES[0]).click();
     await expect(text(page, 0)).toBeVisible();
     await expect(page_(page)).toHaveCount(1);
@@ -130,6 +135,59 @@ test.describe('minimizing the page', () => {
     await page.keyboard.press('Escape');
     await expect(row(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/saved$/);
+  });
+
+  test('one gone on from is open when it is gone back to', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await minimize(page).click();
+    await spine(page, TITLES[2]).click();
+    await expect(text(page, 2)).toBeVisible();
+    await spine(page, TITLES[1]).click();
+    await expect(text(page, 1)).toBeVisible();
+    await expect(page_(page)).toBeFocused();
+  });
+
+  test('a double-click closes it, and leaves the row alone', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    const titles = [...TITLES, 'A Closed Library'];
+    await open(page, testUser, titles);
+    await spine(page, titles[0]).click();
+    await expect(text(page, 0)).toBeVisible();
+    // Where the last piece's × comes to stand.
+    const at = (await minimize(page).boundingBox())!;
+    const x = (await page.locator('.reader-sheet').boundingBox())!.x + 3 * 58 + 23;
+    expect(x).toBeGreaterThan(at.x);
+    await page.mouse.dblclick(x, at.y + 8, { delay: 60 });
+    await expect(page_(page)).toHaveCount(0);
+    await expect(row(page).locator('.spine .title')).toHaveText(titles);
+    await expect(spine(page, titles[0])).toBeFocused();
+    expect(await deskTitles(page, testUser)).toEqual(titles);
+  });
+
+  test('the older of two, closed with no room for both, goes on to any piece', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await open(page, testUser);
+    await openLink(page);
+    await page.keyboard.press('`');
+    await page.setViewportSize({ width: 1050, height: 900 });
+    await expect(page_(page)).toHaveCount(1);
+    await expect(text(page, 1)).toBeVisible();
+    await page.keyboard.press('-');
+    await expect(page_(page)).toHaveCount(0);
+    // The one it was beside.
+    await spine(page, TITLES[2]).click();
+    await expect(text(page, 2)).toBeVisible();
+    await page.keyboard.press('-');
+    await expect(page_(page)).toHaveCount(0);
+    await spine(page, TITLES[0]).click();
+    await expect(text(page, 0)).toBeVisible();
   });
 
   test('one taken off while closed goes back on when it is opened again', async ({

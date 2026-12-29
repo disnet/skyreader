@@ -73,7 +73,7 @@
   // reader is in.
   let open = $derived.by((): ReaderLevel[] => {
     if (!top) return [];
-    const closed = [older, top].find(isFolded);
+    const closed = [older, top].find((l) => l?.id === reader.currentId && isFolded(l));
     if (closed) return [closed];
     // One reader for every level, in the old design and on phones.
     if (!older || older.id === top.id) return [top];
@@ -93,6 +93,12 @@
   let grounded = $derived(lies(current));
   let pair = $derived(!full && open.length === 2 && open.every(lies));
   let folded = $derived(grounded && isFolded(current));
+  // Gone on from, it's open when the reader comes back to it.
+  $effect(() => {
+    if (foldedAt && !isFolded(reader.levels.find((l) => l.id === reader.currentId))) {
+      foldedAt = null;
+    }
+  });
   let shown = $derived(
     (folded ? [] : pair ? open : [current]).flatMap((l) => (l && handles.get(l.id)) || [])
   );
@@ -456,11 +462,26 @@
   /** Close the page to its spine. The one beside it, if there is one, stays open. */
   function fold() {
     if (!current) return;
+    ignoreSecondClick();
     full = false;
     if (pair) return reader.closeItem(current.item);
     const at = handles.get(current.id)?.entry;
     foldedAt = { id: current.id, key: current.item.key };
     void tick().then(() => focusSpine(at));
+  }
+
+  /** The row closes up under the pointer: a double-click would land on another piece's ×. */
+  function ignoreSecondClick() {
+    const ignore = (e: MouseEvent) => {
+      if (e.detail < 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const presses = ['mousedown', 'click'] as const;
+    for (const press of presses) window.addEventListener(press, ignore, { capture: true });
+    setTimeout(() => {
+      for (const press of presses) window.removeEventListener(press, ignore, { capture: true });
+    }, 600);
   }
 
   function focusSpine(piece?: DeskEntry) {
@@ -490,6 +511,12 @@
     const at = pageOf(key);
     if (at) {
       goTo(at);
+      return;
+    }
+    // Open too, out of sight behind the one closed to its spine.
+    const behind = folded && [older, top].find((l) => l && l !== current && l.item.key === key);
+    if (behind) {
+      enter(behind);
       return;
     }
     // What was pressed may go with the page: the keys stay with the reader.
