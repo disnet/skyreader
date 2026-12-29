@@ -185,7 +185,8 @@
     gap: 14px;
     /* Out to the screen's edges, past Home's own padding. */
     margin-inline: -0.75rem;
-    padding: 0.75rem calc((100vw - var(--page)) / 2) 1rem;
+    /* On a tablet the first starts where the page does. */
+    padding: 0.75rem min((100vw - var(--page)) / 2, 3rem) 1rem;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;

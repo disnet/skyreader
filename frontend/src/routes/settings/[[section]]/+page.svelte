@@ -1445,7 +1445,7 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h3>Desktop design</h3>
+            <h3>Design</h3>
           </div>
           <div class="row">
             <SettingToggle
