@@ -346,6 +346,23 @@ html.new-design {
   }
 }
 
+/* Tells iOS Safari what to paint behind its address bar. Safari takes that from
+   the fixed element at the screen's bottom edge, so this says it, over the bar
+   there. It draws nothing (the colour is clipped to text it doesn't have),
+   and must be over 10px tall to count. */
+.screen-edge {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  height: 12px;
+  background-color: var(--ground);
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+}
+
 /* A page of the new design that lies on the ground instead of in the shell's
    card: its surfaces are the ground's cards, its lines and quiet text the
    ground's own. Around a reader, `.page-on-ground`, and only where its page lies there too:

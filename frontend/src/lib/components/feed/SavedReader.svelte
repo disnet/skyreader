@@ -4444,23 +4444,13 @@
     }
   }
 
-  /* Tells iOS Safari what to paint behind its address bar. Safari takes that
-     from the fixed element at the screen's bottom edge, but keeps its last
-     colour when that element fills the screen, as the overlay does: after a lift
-     that was the ground's. So this says it, over everything else there. It draws
-     nothing (the colour is clipped to text it doesn't have), and must be over
-     10px tall to count. */
+  /* What the overlay needs `.screen-edge` (app.css) for: Safari keeps its last
+     colour when the element at the edge fills the screen, and after a lift that
+     was the ground's. Over the page's own, which comes later when the reader is
+     opened from search. */
   .screen-edge {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
     z-index: 100;
-    height: 12px;
     background-color: var(--mag-bg, var(--color-bg, #fff));
-    -webkit-background-clip: text;
-    background-clip: text;
-    pointer-events: none;
   }
 
   .screen-edge.ground {

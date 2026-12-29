@@ -19,7 +19,7 @@ switch (the new desktop design's bar does that instead); a Queue card on the She
 leaves out archived saves (the Shelf's lane keeps them). The two halves share a layout: a Queue row
 (`feed/SavedCard`) has the Shelf list row's anatomy (an icon beside the title; the kind for a book or
 PDF, then source and author), and the Queue's Inbox / Archive and sort share one menu on the
-switch's row (`library/QueueControls`), where the Shelf keeps its own controls. The inbox, while
+switch's row (`library/QueueControls`; on a phone in the new design, behind the page's name), where the Shelf keeps its own controls. The inbox, while
 it's in saved order and not searched, gets a heading where `utils/saveAge.ts` changes its answer
 (the iPhone app's `SaveAge` rule). The header keeps only
 Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.

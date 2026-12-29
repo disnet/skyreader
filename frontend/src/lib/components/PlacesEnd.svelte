@@ -10,6 +10,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { mobileStore } from '$lib/stores/mediaQuery.svelte';
   import { preferences } from '$lib/stores/preferences.svelte';
+  import { savedSearchStore } from '$lib/stores/savedSearch.svelte';
   import { searchStore } from '$lib/stores/search.svelte';
   import { canUseSearch } from '$lib/utils/search';
 
@@ -55,8 +56,18 @@
 <svelte:window onpointerdown={onPointerDown} onkeydowncapture={onKeydown} />
 
 <div class="bar-end">
-  {#if mobileStore.isMobile && canUseSearch(auth.user)}
+  <!-- Offline, full search hands over to saved search, which this then closes. -->
+  {#if mobileStore.isMobile && canUseSearch(auth.user) && !savedSearchStore.open}
     <button class="search" aria-label="Search" onclick={() => searchStore.open()}>
+      <Icon name="search" size={18} />
+    </button>
+  {:else if mobileStore.isMobile && savedSearchStore.available}
+    <button
+      class="search"
+      aria-label="Search saved items"
+      aria-pressed={savedSearchStore.open}
+      onclick={() => savedSearchStore.toggle()}
+    >
       <Icon name="search" size={18} />
     </button>
   {/if}
@@ -204,6 +215,10 @@
       border-radius: 50%;
       background: none;
       color: var(--color-text);
+    }
+
+    .search[aria-pressed='true'] {
+      color: var(--color-primary);
     }
 
     .account {
