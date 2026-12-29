@@ -130,7 +130,7 @@ final class FeedsUITests: XCTestCase {
     XCTAssertTrue(room.waitForExistence(timeout: 5))
     snapshot("feeds-folded")
     room.buttons["None"].tap()
-    let isAway = app.staticTexts["The long way isn’t shown in Feeds now"]
+    let isAway = app.staticTexts["The long way isn’t shown now"]
     XCTAssertTrue(isAway.waitForExistence(timeout: 5))
     app.buttons["Unfold"].tap()
     XCTAssertTrue(post("What the owls were saying").waitForExistence(timeout: 5))

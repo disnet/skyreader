@@ -298,7 +298,7 @@ extension FeedsModel {
     let before = site.room
     withAnimation(.snappy) { give(site, room) }
     guard room == .none, before != .none else { return }
-    prompts.done = Done("\(site.title) isn’t shown in Feeds now") { [self] in
+    prompts.done = Done("\(site.title) isn’t shown now") { [self] in
       withAnimation(.snappy) { give(site, before) }
     }
   }
