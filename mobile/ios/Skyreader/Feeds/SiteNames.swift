@@ -25,10 +25,11 @@ struct SiteNames: View {
           .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 10))
         }
       } header: {
+        // In the order of the buttons, which have no names here.
         Text(
           """
-          How much of each one to show in Feeds. A line is its newest title, Some is three, \
-          and Lots adds a picture and opening lines.
+          How much of each one to show in Feeds: nothing, its newest title, its three newest, \
+          or three with a picture and opening lines.
           """
         )
         .font(.subheadline)
