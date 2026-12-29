@@ -54,9 +54,10 @@
     onlibrarychange,
   }: Props = $props();
 
+  // `shelf` is from when the Shelf held only what was put on it, and still means that.
   const LIBRARY_LABELS: Record<LibrarySource, { label: string; icon: IconName }> = {
     saves: { label: 'Your saves', icon: 'bookmark' },
-    shelf: { label: 'Your Shelf', icon: 'shelf' },
+    shelf: { label: 'Books, PDFs and collections', icon: 'shelf' },
   };
 
   function toggleLibrary(source: LibrarySource) {

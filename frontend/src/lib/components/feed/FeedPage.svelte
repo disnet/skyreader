@@ -322,13 +322,6 @@
   let queueChoices = $derived.by(() => {
     if (!mobileStore.isMobile || feedViewStore.isSavedChannel) return undefined;
     const oldest = feedViewStore.currentSortOrder === 'oldest';
-    const view = (value: 'inbox' | 'archive', label: string) => ({
-      section: 'Show',
-      icon: value,
-      label,
-      active: feedViewStore.savedView === value,
-      onclick: () => feedViewStore.setSavedView(value),
-    });
     const order = (label: string, icon: string, active: boolean) => ({
       section: 'Sort',
       icon,
@@ -339,15 +332,13 @@
       },
     });
     return [
-      view('inbox', 'Inbox'),
-      view('archive', 'Archive'),
       order('Newest first', 'arrow-down', !oldest),
       order('Oldest first', 'arrow-up', oldest),
       ...(librarySelection.available
         ? [
             {
               icon: 'check',
-              label: librarySelection.active ? 'Done selecting' : 'Select',
+              label: librarySelection.active ? 'Stop selecting' : 'Select',
               onclick: () =>
                 librarySelection.active ? librarySelection.end() : librarySelection.start(),
             },
@@ -900,9 +891,7 @@
           {:else}
             <div class="lies-on-ground">
               <PageTitle
-                title={queueChoices && feedViewStore.savedView === 'archive'
-                  ? 'Archive'
-                  : pageTitle}
+                title={pageTitle}
                 note={feedViewStore.isSavedChannel ? undefined : backing}
                 choices={queueChoices}
                 onopen={feedViewStore.isSavedChannel ? openSwitcher : undefined}

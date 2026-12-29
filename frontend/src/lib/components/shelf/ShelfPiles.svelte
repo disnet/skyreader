@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Shelf in the new desktop design: each collection a pile of its covers, in
-  // the reader's own order, the pinned ones first. Everything on the Shelf leads,
-  // and what's in no collection comes last. One is dragged to move it, or moved
+  // the reader's own order, the pinned ones first. Everything leads, and what
+  // was kept by hand and never filed comes last, while there is any. One is dragged to move it, or moved
   // from its menu.
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
@@ -13,13 +13,11 @@
   import { decodeEntities } from '$lib/utils/entities';
   import { pinnedFirst } from '$lib/utils/shelf';
   import NewCollection from './NewCollection.svelte';
-  import { EVERYTHING, LOOSE, coverName, pileCovers } from './pile';
+  import { EVERYTHING, KEPT, coverName, pileCovers } from './pile';
 
   type Menu = Parameters<typeof PopoverMenu>[1]['items'];
 
   interface Props {
-    /** What's in no collection. */
-    loose: SavedItem[];
     /** What a collection's menu offers, but for its place among the others. */
     menu: (collection: ShelfCollection) => Menu;
     /** The pile opening or closing, whose covers move to and from their places. */
@@ -28,7 +26,7 @@
     onImport: () => void;
   }
 
-  let { loose, menu, moving, onOpen, onImport }: Props = $props();
+  let { menu, moving, onOpen, onImport }: Props = $props();
 
   let collections = $derived(pinnedFirst(shelfStore.collections));
   let menuOpen = $state<string | null>(null);
@@ -212,12 +210,12 @@
       </div>
     </li>
   {/each}
-  {#if loose.length > 0}
+  {#if shelfStore.kept.length > 0}
     <li>
-      <a class="pile" href="/shelf?collection={LOOSE}" onclick={(e) => open(e, LOOSE)}>
-        {@render stack(LOOSE, loose)}
-        <span class="name">Not in a collection</span>
-        <span class="count">{pieces(loose.length)}</span>
+      <a class="pile" href="/shelf?collection={KEPT}" onclick={(e) => open(e, KEPT)}>
+        {@render stack(KEPT, shelfStore.kept)}
+        <span class="name">Kept</span>
+        <span class="count">{pieces(shelfStore.kept.length)}</span>
       </a>
     </li>
   {/if}

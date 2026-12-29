@@ -569,14 +569,14 @@
             class="chip"
             class:active={readFilter !== 'read'}
             aria-pressed={readFilter !== 'read'}
-            onclick={() => (readFilter = 'unread')}>Inbox</button
+            onclick={() => (readFilter = 'unread')}>To read</button
           >
           <button
             type="button"
             class="chip"
             class:active={readFilter === 'read'}
             aria-pressed={readFilter === 'read'}
-            onclick={() => (readFilter = 'read')}>Archive</button
+            onclick={() => (readFilter = 'read')}>Done</button
           >
         {:else}
           <button
@@ -673,7 +673,7 @@
         {/if}
       </p>
       {#if trimmedQuery && librarySources.includes('shelf') && !librarySources.includes('saves')}
-        <p class="hint">A saved search looks through all your saves, not the Shelf alone.</p>
+        <p class="hint">A saved search looks through all your saves, not only these.</p>
       {/if}
       {#if trimmedQuery && hasSearchableTerm(trimmedQuery)}
         <SearchQueryPreview

@@ -175,7 +175,7 @@ function itemUrl(item: FeedDisplayItem): string | null {
  * left those rows with no save to read from, so they fell back to the publish
  * date and sorted into the middle of a list that claims to be newest-saved.
  */
-function saveBehind(item: FeedDisplayItem): SavedItem | undefined {
+export function saveBehind(item: FeedDisplayItem): SavedItem | undefined {
   if (item.type === 'saved') return item.item;
   const byKey = savesStore.find(item.key);
   if (byKey) return byKey;
@@ -201,11 +201,12 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 }
 
 export function isSavedRowArchived(item: FeedDisplayItem): boolean {
-  // The row's own key first: it's a map hit, and it's the alias most archives
-  // land under, so the common case never pays for resolving the save.
-  if (itemLabelsStore.isArchived(item.key)) return true;
+  // The save decides, not the feed's copy of it: a label left under the copy's own
+  // key would keep out of the Queue what the Shelf says is in it.
   const save = saveBehind(item);
-  return save ? isSavedItemArchived(save, itemLabelsStore.isArchived) : false;
+  return save
+    ? isSavedItemArchived(save, itemLabelsStore.isArchived)
+    : itemLabelsStore.isArchived(item.key);
 }
 
 /** Set one saved-pile row's complete alias set to the requested archive state. */
@@ -427,7 +428,8 @@ function createFeedViewStore() {
   // Saved channel: domain filter (list of domains to include)
   let toolbarDomainFilter = $state<string[]>([]);
 
-  // Bookmarks view sub-filter (inbox vs archive)
+  // A saved channel's sub-filter: what's to read (inbox), or done (archive). The
+  // Queue itself is always the inbox, but for a search's matches among the done.
   let savedView = $state<'inbox' | 'archive'>('inbox');
 
   // Identity of the saved surface the current search belongs to (`saved` param
@@ -1096,7 +1098,7 @@ function createFeedViewStore() {
     // The server matched and deduped these against the channel's other matches.
     if (isSearchChannel) return sources.has('saves') ? searchSaves.filter(shown) : [];
     const candidates = savesStore.articles.filter((save) => {
-      if (!sources.has('saves') && !(sources.has('shelf') && shelfStore.isOnShelf(save))) {
+      if (!sources.has('saves') && !(sources.has('shelf') && shelfStore.isReference(save))) {
         return false;
       }
       return shown(save);
@@ -1497,7 +1499,8 @@ function createFeedViewStore() {
   // search empty state — the thing that keeps "I know I saved it" findable once
   // it's been archived. Only computed while a search is active.
   let savedSearchOtherViewCount = $derived.by((): number => {
-    if (!isSavedView || !savedSearchStore.active) return 0;
+    // From one piece, the list has what's done and what isn't already.
+    if (!isSavedView || !savedSearchStore.active || savedFromFilter) return 0;
     return computeSavedItems(savedView !== 'archive').length;
   });
 
@@ -2350,6 +2353,10 @@ function createFeedViewStore() {
       cancelPendingView();
       savedView = view;
       loadedArticleCount = initialPageSize();
+    },
+    /** The Queue's own view, once a search among what's done is over. */
+    showStillToRead() {
+      savedView = 'inbox';
     },
     openTagMenu(itemKey: string) {
       tagMenuItemKey = itemKey;

@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { fromMore } from './reader-row';
 import { seedSavedArticle } from './seed';
 
 // Settings → Import saves, end to end: a Pocket CSV goes in, its unread save
@@ -62,13 +63,14 @@ test.describe('Import saves', () => {
     await expect(authedPage.getByText('Imported Unread Article')).toBeVisible({ timeout: 15_000 });
     await expect(authedPage.getByText('Imported Archived Article')).toHaveCount(0);
 
-    await authedPage.getByRole('button', { name: 'Showing Inbox, newest first' }).click();
-    await authedPage.getByRole('button', { name: 'Archive', exact: true }).click();
-    await expect(authedPage.getByText('Imported Archived Article')).toBeVisible();
-    await expect(authedPage.getByText('history')).toBeVisible();
+    await authedPage.goto('/shelf?collection=everything&show=done');
+    await expect(authedPage.getByText('Imported Archived Article').first()).toBeVisible();
+    await authedPage.getByText('Imported Archived Article').first().click();
+    await fromMore(authedPage);
+    await expect(authedPage.getByRole('menuitem', { name: /^Tag/ })).toContainText('history');
   });
 
-  test('imports only the ticked articles, all to the Inbox, off the Shelf', async ({
+  test('imports only the ticked articles, all to read, in no collection', async ({
     authedPage,
   }) => {
     await authedPage.goto('/settings/library');
@@ -80,9 +82,9 @@ test.describe('Import saves', () => {
     });
 
     await authedPage.getByRole('checkbox', { name: /Imported Unread Article/ }).uncheck();
-    await authedPage.getByText('All of them, to read next').click();
-    await expect(authedPage.getByRole('radio', { name: /^Inbox/ })).toBeChecked();
-    await authedPage.getByRole('checkbox', { name: /Also put them on your Shelf/ }).uncheck();
+    await authedPage.getByText('All of them, in your Queue').click();
+    await expect(authedPage.getByRole('radio', { name: /^To read/ })).toBeChecked();
+    await authedPage.getByRole('checkbox', { name: /Put them in a collection/ }).uncheck();
 
     const done = authedPage.waitForResponse((r) => r.url().includes('/api/saved/import'));
     await authedPage.getByRole('button', { name: 'Import 1 article' }).click();

@@ -28,11 +28,10 @@
   let previousOffDesk = $derived(previous && !deskStore.has(previous.key) ? previous : null);
 
   function status(entry: DeskEntry): string {
-    const lies = entry.loose && 'Loose';
-    if (entry.key === current.key) return ['Reading now', lies].filter(Boolean).join(' · ');
+    if (entry.key === current.key) return 'Reading now';
     const fraction = deskProgress(entry);
     const where = fraction === null ? 'Not started' : `${Math.round(fraction * 100)}%`;
-    return [lies, entry.source, where].filter(Boolean).join(' · ');
+    return [entry.source, where].filter(Boolean).join(' · ');
   }
 </script>
 
@@ -93,7 +92,7 @@
     onclick={() => (onDesk && !loose ? deskStore.remove(current.key) : deskStore.keep(current))}
   >
     <Icon name={loose ? 'pin' : onDesk ? 'minus' : 'plus'} size={14} />
-    {loose ? 'Keep this on the Desk' : onDesk ? 'Take this off the Desk' : 'Put this on the Desk'}
+    {loose ? 'Pin this to the Desk' : onDesk ? 'Take this off the Desk' : 'Put this on the Desk'}
   </button>
 </div>
 

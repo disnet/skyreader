@@ -89,7 +89,7 @@ test.describe('Home as the Desk', () => {
     await expect(sheet).not.toContainText('Paragraph 11 of');
 
     // Kept, the next goes in front of it; one there already stays where it is.
-    await desk(page).getByRole('button', { name: 'Keep “Half Read One” on the Desk' }).click();
+    await desk(page).getByRole('button', { name: 'Pin “Half Read One” to the Desk' }).click();
     await openFromLane('Half Read Two');
     const names = [/Half Read Two/, /Half Read One/];
     for (const [i, name] of names.entries()) {

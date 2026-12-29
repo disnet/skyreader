@@ -166,10 +166,7 @@
     </aside>
   </div>
 
-  <p class="capture">
-    Captured on November 20, 2026 at 7:54 PM, fetched by Skyreader.
-    <span class="hash">SHA-256 64583bbd203c…</span>
-  </p>
+  <p class="capture">Captured on November 20, 2026 at 7:54 PM, fetched by Skyreader.</p>
 
   <ReaderAfterword>
     <SavedFromHere url={ARTICLE_URL} title="Riding the dragon" html={showLinks ? html : ''} />
@@ -233,11 +230,6 @@
     border-top: 1px solid var(--color-border);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-  }
-
-  .hash {
-    font-family: ui-monospace, monospace;
-    white-space: nowrap;
   }
 
   .share-cta {

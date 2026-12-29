@@ -38,11 +38,11 @@ vi.mock('$lib/stores/shelf.svelte', () => ({
     canWrite: true,
     loading: false,
     load: () => Promise.resolve(),
-    isOnShelf: () => false,
+    isDone: () => false,
     collectionIdsFor: () => [],
     roomIn: () => 10,
     addItems: vi.fn(() => Promise.resolve()),
-    setOnShelf: vi.fn(() => Promise.resolve()),
+    setDone: vi.fn(() => Promise.resolve()),
     removeItem: vi.fn(() => Promise.resolve()),
     create: vi.fn(() => Promise.resolve('c3')),
   },
@@ -58,7 +58,7 @@ describe('SaveToLibraryPanel while the save is landing', () => {
     component = undefined;
     rows.clear();
     vi.mocked(shelfStore.addItems).mockClear();
-    vi.mocked(shelfStore.setOnShelf).mockClear();
+    vi.mocked(shelfStore.setDone).mockClear();
     vi.mocked(shelfStore.create).mockReset();
     document.body.innerHTML = '';
   });
@@ -97,8 +97,8 @@ describe('SaveToLibraryPanel while the save is landing', () => {
     box('Field notes').click();
     flushSync();
     expect(box('Field notes').checked).toBe(true);
-    // A collection member is on the Shelf.
-    expect(box('Shelf').checked).toBe(true);
+    // Still to read, all the same.
+    expect(box('In your Queue').checked).toBe(true);
     expect(shelfStore.addItems).not.toHaveBeenCalled();
 
     rows.set(URL_, { rkey: 'r1', url: URL_ });
@@ -106,28 +106,28 @@ describe('SaveToLibraryPanel while the save is landing', () => {
     await vi.waitFor(() =>
       expect(shelfStore.addItems).toHaveBeenCalledWith('c1', [{ rkey: 'r1', url: URL_ }])
     );
-    expect(shelfStore.setOnShelf).not.toHaveBeenCalled();
+    expect(shelfStore.setDone).not.toHaveBeenCalled();
   });
 
-  it('keeps it on the Shelf when only the Shelf was ticked', async () => {
+  it('takes it out of the Queue when that was unticked', async () => {
     open();
-    box('Shelf').click();
+    box('In your Queue').click();
     flushSync();
     rows.set(URL_, { rkey: 'r1', url: URL_ });
     flushSync();
     await vi.waitFor(() =>
-      expect(shelfStore.setOnShelf).toHaveBeenCalledWith({ rkey: 'r1', url: URL_ }, true)
+      expect(shelfStore.setDone).toHaveBeenCalledWith({ rkey: 'r1', url: URL_ }, true)
     );
   });
 
-  it('unticking the Shelf drops the collection picks too', () => {
+  it('unticking the Queue leaves the collection picks', () => {
     open();
     box('Field notes').click();
     flushSync();
-    box('Shelf').click();
+    box('In your Queue').click();
     flushSync();
-    expect(box('Field notes').checked).toBe(false);
-    expect(box('Shelf').checked).toBe(false);
+    expect(box('Field notes').checked).toBe(true);
+    expect(box('In your Queue').checked).toBe(false);
   });
 
   it('files the picks when the save lands after the panel has closed', async () => {

@@ -35,7 +35,7 @@ Tapping a link lets you save the article to Skyreader to read later. Try it on t
 - [An app can be a home-cooked meal](https://www.robinsloan.com/notes/home-cooked-app/)
 - [From Users to Sense-Makers](https://blog.cosmik.network/change-world-tft)
 
-Saved articles wait in your Queue with their full text. You can even read them offline. When you're done with one, archive it. If you want to organize your reading material you can also create collections in the Shelf.
+Saved articles wait in your Queue with their full text. You can even read them offline. When you're done with one, choose Done. It leaves the Queue and stays on your Shelf, where everything you've saved is. If you want to organize your reading material you can also create collections there.
 
 ## Saving from anywhere
 

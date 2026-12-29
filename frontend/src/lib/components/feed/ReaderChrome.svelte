@@ -273,10 +273,10 @@
         <button
           class="action-btn"
           onclick={onArchive}
-          title={isArchived ? 'Move to inbox' : 'Archive (e)'}
+          title={isArchived ? 'Put back in the Queue' : 'Done (e)'}
         >
-          <Icon name={isArchived ? 'inbox' : 'archive'} size={16} />
-          <span class="action-label">{isArchived ? 'Inbox' : 'Archive'}</span>
+          <Icon name={isArchived ? 'inbox' : 'check'} size={16} />
+          <span class="action-label">{isArchived ? 'Put back' : 'Done'}</span>
         </button>
       {/if}
       {#if onToggleSave}

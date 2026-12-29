@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The Shelf: what a reader keeps and comes back to (see stores/shelf.svelte.ts).
-  // Saved is the queue; this is the reference shelf — no inbox, no archive, and
-  // finishing something doesn't take it away. Collections narrow it
+  // The Shelf: everything saved (see stores/shelf.svelte.ts). The Queue is the part
+  // still to read, and finishing something leaves it here. `?show=` narrows to
+  // what's to read or what's done, and collections narrow it
   // (ShelfCollectionNav; `?collection=` so a reload or a link lands on the same
-  // one), a "Continue reading" row picks up what's in progress, and the
+  // one). A "Continue reading" row picks up what's in progress, and the
   // grid/list toggle is remembered per device.
   //
   // In the new desktop design it opens on its collections instead, as piles
@@ -31,7 +31,7 @@
   import ShelfCollectionNav from './ShelfCollectionNav.svelte';
   import ShelfPiles from './ShelfPiles.svelte';
   import NewCollection from './NewCollection.svelte';
-  import { EVERYTHING, LOOSE, coverName, pileCovers } from './pile';
+  import { EVERYTHING, KEPT, coverName, pileCovers } from './pile';
   import PopoverMenu from '$lib/components/PopoverMenu.svelte';
   import { formatRelativeTime } from '$lib/utils/date';
   import LibraryIntro from '$lib/components/library/LibraryIntro.svelte';
@@ -50,11 +50,8 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import { savedConnectionsStore } from '$lib/stores/savedConnections.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
-  import {
-    isSavedRowArchived,
-    setSavedRowArchived,
-    type FeedDisplayItem,
-  } from '$lib/stores/feedView.svelte';
+  import { type FeedDisplayItem } from '$lib/stores/feedView.svelte';
+  import { setDone, toggleDone } from '$lib/services/finish';
   import { auth } from '$lib/stores/auth.svelte';
   import { ownCollectionHref } from '$lib/services/rooms';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -101,28 +98,50 @@
 
   let collectionId = $derived.by(() => {
     const id = page.url.searchParams.get('collection');
-    // The new design's own two piles; elsewhere, just the Shelf.
-    return !newDesign.on && (id === EVERYTHING || id === LOOSE) ? null : id;
+    // The new design's own pile; elsewhere, just the Shelf.
+    return !newDesign.on && id === EVERYTHING ? null : id;
   });
   let collection = $derived(collectionId ? shelfStore.find(collectionId) : undefined);
 
   // The new design: the piles, or one of them open.
-  let hasPiles = $derived(newDesign.on && shelfStore.collections.length > 0);
-  let front = $derived(hasPiles && !collectionId);
-  let looseOpen = $derived(hasPiles && collectionId === LOOSE);
-  let loose = $derived(
-    hasPiles
-      ? shelfStore.items.filter((save) => shelfStore.collectionIdsFor(save).length === 0)
-      : []
+  let hasPiles = $derived(
+    newDesign.on &&
+      // Kept stays a page of its own once its last piece is out.
+      (shelfStore.collections.length > 0 || shelfStore.kept.length > 0 || collectionId === KEPT)
   );
-  let isEverything = $derived(!collection && !looseOpen && !front);
+  let front = $derived(hasPiles && !collectionId);
+  let keptOpen = $derived(collectionId === KEPT);
+  let isEverything = $derived(!collection && !keptOpen && !front);
   // Not known yet whether there are piles, or what the one asked for is.
   let unknown = $derived(
-    Boolean(collectionId) && !collection && collectionId !== EVERYTHING && collectionId !== LOOSE
+    Boolean(collectionId) && !collection && collectionId !== EVERYTHING && collectionId !== KEPT
   );
   let waiting = $derived(
     newDesign.on && Boolean(auth.user) && (!shelfStore.ready || (unknown && shelfStore.loading))
   );
+
+  // All of it, or what's to read, or done. In the URL, so other pages can link to it.
+  type Show = 'all' | 'queue' | 'done';
+  const SHOWS: { value: Show; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'queue', label: 'To read' },
+    { value: 'done', label: 'Done' },
+  ];
+  let show = $derived.by((): Show => {
+    const asked = page.url.searchParams.get('show');
+    return !front && (asked === 'queue' || asked === 'done') ? asked : 'all';
+  });
+  function setShow(next: Show) {
+    const url = new URL(page.url);
+    if (next === 'all') url.searchParams.delete('show');
+    else url.searchParams.set('show', next);
+    loadedCount = PAGE_SIZE;
+    void goto(`${url.pathname}${url.search}`, {
+      keepFocus: true,
+      noScroll: true,
+      replaceState: true,
+    });
+  }
 
   let kind = $state<ShelfKindFilter>('all');
   let query = $state('');
@@ -173,6 +192,7 @@
   function selectCollection(id: string | null, replaceState = false) {
     const url = new URL(page.url);
     url.searchParams.delete('read');
+    url.searchParams.delete('show');
     // One-shot params from a permission grant: already acted on, and carried
     // into the next URL they'd act again (reopening the backing dialog).
     url.searchParams.delete('backing');
@@ -194,8 +214,8 @@
     const items =
       moving === EVERYTHING
         ? shelfStore.items
-        : moving === LOOSE
-          ? loose
+        : moving === KEPT
+          ? shelfStore.kept
           : shelfStore.itemsIn(moving);
     return new Set(pileCovers(items).map((save) => save.rkey));
   });
@@ -244,15 +264,33 @@
   }
 
   let baseSaves = $derived(
-    collection ? shelfStore.itemsIn(collection.id) : looseOpen ? loose : shelfStore.items
+    collection ? shelfStore.itemsIn(collection.id) : keptOpen ? shelfStore.kept : shelfStore.items
   );
   let allEntries = $derived(baseSaves.map(entryFor));
-  let entries = $derived(sortShelf(filterShelf(allEntries, kind, query), sort));
+  let found = $derived(filterShelf(allEntries, kind, query));
+  let finished = $derived(new Set(found.filter((e) => shelfStore.isDone(e.save))));
+  let counts = $derived<Record<Show, number>>({
+    all: found.length,
+    queue: found.length - finished.size,
+    done: finished.size,
+  });
+  let shown = $derived.by(() => {
+    if (show === 'all') return found;
+    if (show === 'queue') return found.filter((e) => !finished.has(e));
+    // Finishing one counts as reading it, so the last one done is first.
+    return [...finished].map((e) => ({
+      ...e,
+      lastActivityAt: Math.max(e.lastActivityAt, shelfStore.doneAt(e.save)),
+    }));
+  });
+  let entries = $derived(sortShelf(shown, sort));
   let entrySaves = $derived(entries.map((e) => e.save));
+  let filtering = $derived(kind !== 'all' || show !== 'all' || query.trim().length > 0);
   let inProgress = $derived(
-    !collection && kind === 'all' && !query.trim() ? continueReading(allEntries) : []
+    isEverything && !filtering
+      ? continueReading(allEntries.filter((e) => !shelfStore.isDone(e.save)))
+      : []
   );
-  let filtering = $derived(kind !== 'all' || query.trim().length > 0);
   let foundCollections = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return front && q ? shelfStore.collections.filter((c) => c.name.toLowerCase().includes(q)) : [];
@@ -286,20 +324,20 @@
     })
   );
 
-  // New connections: saves anywhere in the Library — Queue or Shelf — that other
+  // New connections: saves that other
   // people drew Semble connections off since the reader last looked, newest
   // first, each with who connected it to what. Semble's notification feed,
   // grouped by the thing it's about. A save leaves the lane once the reader
   // marks its connections seen.
   let connectedSaves = $derived.by(() => {
-    if (collection || kind !== 'all' || query.trim()) return [];
+    if (!isEverything || filtering) return [];
     return savedConnectionsStore.unseenFor(savesStore.articles);
   });
 
   // Updates on what you're watching: saves the reader switched Watch on, with
   // new mentions or citations since they last looked.
   let watchedSaves = $derived.by(() => {
-    if (collection || kind !== 'all' || query.trim()) return [];
+    if (!isEverything || filtering) return [];
     return savedWatchesStore.unseenFor(savesStore.articles);
   });
 
@@ -322,11 +360,16 @@
     reader.openReader(displayItemFor(save));
   }
 
-  // Same as the Queue and Home: Archive toggles, and closes the reader. Here the
-  // save stays on the Shelf behind it, now marked Archived.
+  // Same as the Queue and Home: Done toggles, and closes the reader.
   function handleReaderArchive(item: FeedDisplayItem) {
+    toggleDone(item);
     reader.closeItem(item);
-    void setSavedRowArchived(item, !isSavedRowArchived(item));
+  }
+
+  async function deleteSave(save: SavedItem) {
+    if (!confirm(`Delete “${shelfTitle(save)}”?\n\nThis can't be undone.`)) return;
+    await savesStore.remove(save.rkey);
+    shelfStore.forgetSaves([save.rkey]);
   }
 
   function handleReaderRemove(item: FeedDisplayItem) {
@@ -588,16 +631,33 @@
           />
         {/if}
         {#if selecting}
-          <button class="select-btn" onclick={() => librarySelection.end()}>Done</button>
+          <button class="select-btn" onclick={() => librarySelection.end()}>Cancel</button>
         {:else if pageMenu.length > 0}
           <PopoverMenu
             items={pageMenu}
-            label="More for {collection?.name ??
-              (looseOpen ? 'Not in a collection' : 'Everything')}"
+            label="More for {collection?.name ?? (keptOpen ? 'Kept' : 'Everything')}"
           />
         {/if}
       </div>
     {/if}
+  </div>
+{/snippet}
+
+{#snippet aboutKept()}
+  <p class="collection-desc about">
+    What you put on your Shelf by hand. Everything you save is on it now, so these are here until
+    you add them to a collection, or take them out of Kept.
+  </p>
+{/snippet}
+
+{#snippet shows()}
+  <div class="shows" role="group" aria-label="Show">
+    {#each SHOWS as option (option.value)}
+      <button aria-pressed={show === option.value} onclick={() => setShow(option.value)}>
+        {option.label}
+        <span>{counts[option.value].toLocaleString()}</span>
+      </button>
+    {/each}
   </div>
 {/snippet}
 
@@ -607,7 +667,7 @@
       class="select-btn"
       aria-pressed={selecting}
       onclick={() => (selecting ? librarySelection.end() : librarySelection.start())}
-      >{selecting ? 'Done' : 'Select'}</button
+      >{selecting ? 'Cancel' : 'Select'}</button
     >
   {/if}
 {/snippet}
@@ -669,7 +729,8 @@
       {#if !mobileStore.isMobile}<h1 class="sr-only">Shelf</h1>{/if}
     {:else if !collection && !waiting}
       <div class="everything-head">
-        {#if hasPiles}<h1 tabindex="-1">{looseOpen ? 'Not in a collection' : 'Everything'}</h1>{/if}
+        {#if hasPiles}<h1 tabindex="-1">{keptOpen ? 'Kept' : 'Everything'}</h1>{/if}
+        {#if keptOpen}{@render aboutKept()}{/if}
         {#if isEverything}
           <QueueBacking returnPath="/shelf?collection={EVERYTHING}" />
         {/if}
@@ -678,6 +739,8 @@
         {/if}
       </div>
     {/if}
+
+    {#if keptOpen && !newDesign.on}<div class="about-kept">{@render aboutKept()}</div>{/if}
 
     {#if collection}
       <section class="collection-head">
@@ -863,6 +926,10 @@
       </div>
     {/if}
 
+    {#if allEntries.length > 0 && !front && !waiting}
+      {@render shows()}
+    {/if}
+
     {#if foundCollections.length > 0}
       <h2 class="section-label">Collections</h2>
       <div class="found">
@@ -879,7 +946,6 @@
       <!-- A moment, while its collections are read. -->
     {:else if front && !filtering}
       <ShelfPiles
-        {loose}
         {moving}
         menu={collectionMenu}
         onOpen={turnTo}
@@ -889,21 +955,33 @@
       <!-- What was looked for is a collection. -->
     {:else if entries.length === 0}
       {#if filtering}
-        <EmptyState title="Nothing matches" description="Try another word, or show every kind." />
+        {#if query.trim() || kind !== 'all'}
+          <EmptyState title="Nothing matches" description="Try another word, or show every kind." />
+        {:else if show === 'done'}
+          <EmptyState
+            title="Nothing done yet"
+            description="Choose Done when you've read something. It stays here, out of your Queue."
+          />
+        {:else}
+          <EmptyState
+            title="Nothing left to read"
+            description="You're done with everything here."
+          />
+        {/if}
       {:else if collection}
         <EmptyState
           title="This collection is empty"
           description="Add to it from any item's ⋯ menu, here or in your Queue."
         />
-      {:else if looseOpen}
+      {:else if keptOpen}
         <EmptyState
-          title="Nothing here"
-          description="Everything on your Shelf is in a collection."
+          title="Nothing kept here"
+          description="Everything you save is still on your Shelf."
         />
       {:else}
         <EmptyState
           title="Your Shelf is empty"
-          description="Books and PDFs land here when you save them. Add anything else from its ⋯ menu in your Queue."
+          description="Everything you save is here, before you read it and after."
         />
       {/if}
     {:else}
@@ -924,8 +1002,9 @@
             isFirst={index === 0}
             isLast={index === entries.length - 1}
             onOpen={() => open(entry.save)}
-            onToggleArchive={(archived) =>
-              void setSavedRowArchived(displayItemFor(entry.save), archived)}
+            inKept={keptOpen}
+            onSetDone={(done) => setDone(displayItemFor(entry.save), done, { fly: false })}
+            onDelete={() => void deleteSave(entry.save)}
             {selecting}
             selected={selecting && librarySelection.has(entry.save.rkey)}
             onToggleSelect={() => librarySelection.toggle(entry.save.rkey)}
@@ -1355,12 +1434,21 @@
     text-decoration: none;
   }
 
+  .about-kept {
+    margin-bottom: 0.75rem;
+  }
+
   .collection-desc {
     margin: 0.375rem 0 0;
     font-size: var(--text-md);
     line-height: var(--leading-normal);
     color: var(--color-text-secondary);
     white-space: pre-line;
+  }
+
+  /* Ours, so it has no line breaks of the reader's to keep. */
+  .collection-desc.about {
+    white-space: normal;
   }
 
   .edit-form {
@@ -1559,6 +1647,47 @@
     .kind-btn {
       flex: 1;
     }
+  }
+
+  .shows {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .shows button {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    padding: 0.375rem 0.75rem;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .shows button:hover {
+    color: var(--color-text);
+  }
+
+  .shows button[aria-pressed='true'] {
+    background: var(--color-sidebar-active);
+    color: var(--color-primary);
+    font-weight: var(--weight-medium);
+  }
+
+  .shows button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .shows span {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    opacity: 0.8;
   }
 
   /* --- Items --- */
