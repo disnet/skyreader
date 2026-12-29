@@ -386,7 +386,7 @@
   class="save-panel"
   class:inline
   role="dialog"
-  aria-label="Save to Library"
+  aria-label="Save options"
   tabindex="-1"
   bind:this={panelEl}
   onfocusout={inline ? undefined : dismiss.onFocusOut}

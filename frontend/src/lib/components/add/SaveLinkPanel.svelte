@@ -161,7 +161,7 @@
       {#if !inline}
         <p class="modal-desc">
           {canSavePdf
-            ? 'Paste a link to an article, PDF, or EPUB to save it to your Library, ready to read and highlight.'
+            ? 'Paste a link to an article, PDF, or EPUB to save it to your Queue, ready to read and highlight.'
             : 'Paste a link to save the article to your Queue, ready to read.'}
         </p>
       {/if}

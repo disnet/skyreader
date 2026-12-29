@@ -366,9 +366,7 @@
         ? ' Your bookmarks keep their tags.'
         : ` The ${shelfLinkLabel(gone.link)} collection stays as it is.`
       : '';
-    const ok = confirm(
-      `Delete the collection “${gone.name}”?\n\nIts items stay in your Library.${kept}`
-    );
+    const ok = confirm(`Delete the collection “${gone.name}”?\n\nIts items stay saved.${kept}`);
     if (!ok) return;
     if (collectionId === gone.id) void selectCollection(null, true);
     await shelfStore.remove(gone.id);

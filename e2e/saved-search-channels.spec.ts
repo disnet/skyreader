@@ -169,7 +169,7 @@ test.describe('Saved searches', () => {
     // The save is the same card as the feed's match, marked as from the Library.
     await expect(
       cards.filter({ hasText: 'Notes on our heat pump install' }).filter({
-        hasText: 'From your Library',
+        hasText: 'From your saves',
       })
     ).toBeVisible();
     await expect(authedPage.locator('.feed-tabs .tab', { hasText: 'heat pump' })).toBeVisible();

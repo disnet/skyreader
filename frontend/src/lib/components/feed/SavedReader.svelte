@@ -996,7 +996,7 @@
   // (saving first if need be). Without one, the one button opens the panel. It
   // shows wherever there's a save to file, or a way to make one.
   let saveTitle = $derived(
-    !isSaved ? 'Save to your Library (s)' : onShelf ? 'On your Shelf' : 'Saved to your Queue'
+    !isSaved ? 'Save to your Queue (s)' : onShelf ? 'On your Shelf' : 'Saved to your Queue'
   );
   // Saved with no row to file is the one case Save stays a plain toggle: the
   // panel would have nothing to show (yet), so no caret, no popup.
@@ -1004,7 +1004,7 @@
   let showSaveControl = $derived(Boolean(onToggleSave) || Boolean(shelfSave));
   let saveSplit = $derived(Boolean(onToggleSave));
   let saveToggleTitle = $derived(
-    isSaved ? `${saveTitle}. Click to remove it (s)` : 'Save to your Library (s)'
+    isSaved ? `${saveTitle}. Click to remove it (s)` : 'Save to your Queue (s)'
   );
   let saveMenuTitle = $derived(
     isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'
@@ -3041,7 +3041,7 @@
     // Where the round button is something else, saving is a row.
     if (onToggleSave && (onArchive || onMarkRead || markedRead)) {
       rows.push({
-        label: 'In your Library',
+        label: 'Saved',
         icon: 'bookmark',
         on: isSaved,
         onclick: savePanel.toggle,

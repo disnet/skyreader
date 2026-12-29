@@ -321,7 +321,7 @@
       {/if}
     {:else}
       {#if onlibrarychange}
-        <div class="section-label">From your Library</div>
+        <div class="section-label">What you've saved</div>
         {#each LIBRARY_SOURCES as source (source)}
           {@const meta = LIBRARY_LABELS[source]}
           <div class="source-row" style:--indent={0}>

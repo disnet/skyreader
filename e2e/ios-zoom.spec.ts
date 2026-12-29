@@ -187,7 +187,7 @@ test('the Desk’s find field is at least 16px', async ({ authedPage: page, test
   await seedSavedArticle(testUser, { url: 'https://example.com/ios-zoom/desk', title: 'A Save' });
   await page.goto('/home');
   await page.getByRole('button', { name: 'Find something to read' }).tap({ timeout: 15_000 });
-  await expect(page.getByRole('searchbox', { name: 'Search your Library' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search your saves' })).toBeVisible();
   await expectNoZoomingFields(page, 'the Desk’s find field');
 });
 

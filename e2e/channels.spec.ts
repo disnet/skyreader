@@ -215,7 +215,7 @@ test.describe('Channels', () => {
       await authedPage.goto(`/feeds?view=${uuid}`);
       const card = authedPage.locator('.article-item', { hasText: 'A page I saved' });
       await expect(card).toBeVisible({ timeout: 15_000 });
-      await expect(card).toContainText('From your Library');
+      await expect(card).toContainText('From your saves');
 
       // Expand shows the kept body inline, as it shows a feed post's.
       await authedPage.getByRole('button', { name: 'Expanded view' }).click();

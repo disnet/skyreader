@@ -199,7 +199,7 @@
       <li>
         You can make your feed list public, or stop publishing it, at any time in settings (what's
         already published stays on your PDS), and choose where your saves live (private, or a Semble
-        or Margin collection) at any time from the Library.
+        or Margin collection) at any time from the Queue.
       </li>
       <li>
         You can export your data, since your synced records live in your own PDS and are portable.
