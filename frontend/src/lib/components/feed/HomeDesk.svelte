@@ -37,19 +37,7 @@
   let scroll = $derived(layout.scroll);
   let closed = $derived(pieces.slice(layout.open));
 
-  // The piece read last is in sight, for its page to close to.
   let strip = $state<HTMLElement>();
-  let shelf = $state<HTMLElement>();
-  let last = $derived(deskStore.latest?.key);
-  $effect(() => {
-    if (!shelf || scroll === null || !last) return;
-    const spine = shelf.querySelector<HTMLElement>(`[data-lies="${CSS.escape(last)}"]`);
-    if (!spine) return;
-    const past = spine.offsetLeft + spine.offsetWidth - shelf.clientWidth;
-    if (shelf.scrollLeft < past) shelf.scrollLeft = past;
-    if (shelf.scrollLeft > spine.offsetLeft) shelf.scrollLeft = spine.offsetLeft;
-  });
-
   /** The button goes with its spine: the next piece has the focus, open by now or not. */
   function takeOff(n: number) {
     const next = closed[n + 1] ?? closed[n - 1];
@@ -59,6 +47,11 @@
       const button = there ? there.closest('li')?.querySelector<HTMLElement>('.off') : null;
       (button ?? strip?.querySelector<HTMLElement>('.end button'))?.focus();
     });
+  }
+
+  function clear() {
+    deskStore.clear(closed.map((p) => p.key));
+    void tick().then(() => strip?.querySelector<HTMLElement>('.end button')?.focus());
   }
 </script>
 
@@ -70,7 +63,7 @@
         type="button"
         class="quiet"
         title="Take the closed ones off your Desk"
-        onclick={() => deskStore.clear(closed.map((p) => p.key))}
+        onclick={clear}
       >
         Clear the closed ones
       </button>
@@ -131,7 +124,6 @@
           class:scrolls={scroll !== null}
           aria-label="Closed on your Desk"
           style:width={scroll === null ? undefined : `${scroll}px`}
-          bind:this={shelf}
         >
           {#each closed as piece, n (piece.key)}
             <li data-lies={piece.key}>

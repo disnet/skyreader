@@ -31,10 +31,20 @@ function onScreen(el: HTMLElement): DOMRect | null {
   return el.checkVisibility({ visibilityProperty: true }) ? r : null;
 }
 
+/** A row of spines may have been scrolled away from this one. */
+function scrollToSpine(el: HTMLElement) {
+  const row = el.parentElement;
+  if (!row || el.offsetWidth > SPINE_MAX) return;
+  const [at, view] = [el.getBoundingClientRect(), row.getBoundingClientRect()];
+  row.scrollLeft += Math.min(0, at.left - view.left) + Math.max(0, at.right - view.right);
+}
+
 function cardFor(keys: string[]): HTMLElement | undefined {
-  return [...document.querySelectorAll<HTMLElement>('[data-lies]')].find(
-    (el) => keys.includes(el.dataset.lies!) && onScreen(el)
-  );
+  return [...document.querySelectorAll<HTMLElement>('[data-lies]')].find((el) => {
+    if (!keys.includes(el.dataset.lies!)) return false;
+    scrollToSpine(el);
+    return onScreen(el);
+  });
 }
 
 function copyAt(rect: DOMRect, content: Node): HTMLElement {
@@ -74,7 +84,10 @@ export function growPage(page: HTMLElement, content: HTMLElement[]) {
   for (const el of content) {
     el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }], timing);
   }
-  const copy = copyAt(card, from.el.cloneNode(true));
+  const inner = from.el.cloneNode(true) as HTMLElement;
+  // A spine is as big as the shelf it was in makes it.
+  if (card.width <= SPINE_MAX) inner.style.cssText += ';width:100%;height:100%';
+  const copy = copyAt(card, inner);
   document.body.append(copy);
   const scale = card.width > SPINE_MAX ? to.width / card.width : 1;
   copy

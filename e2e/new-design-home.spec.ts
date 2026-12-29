@@ -243,7 +243,7 @@ test.describe('Home as the Desk', () => {
     await expect(spines).toHaveCount(5);
     await expect(closed.getByRole('button', { name: 'Take “Piece 6” off the Desk' })).toBeFocused();
 
-    // Narrower, they're thinner; then they scroll, to the one read last.
+    // Narrower, they're thinner; then they scroll.
     await page.setViewportSize({ width: 1060, height: 900 });
     await expect.poll(() => width(0)).toBeLessThan(46);
     await expect(sheets(page)).toHaveCount(2);
@@ -251,11 +251,22 @@ test.describe('Home as the Desk', () => {
     await expect(clear).toHaveCount(0);
     await page.setViewportSize({ width: 1000, height: 900 });
     await expect(clear).toBeVisible();
-    await expect(spines.nth(4)).toContainText('Piece 8');
-    await expect(spines.nth(4)).toBeInViewport({ ratio: 1 });
     await expect(emptyPlace(page)).toBeInViewport({ ratio: 1 });
-    await clear.click();
+
+    // One out of sight there is in sight once it has been read.
+    await expect(spines.nth(5)).toContainText('Piece 9');
+    await expect(spines.nth(5)).not.toBeInViewport();
+    await recentLane(page)
+      .getByRole('button', { name: /Piece 9/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Piece 9');
+    await page.goBack();
+    await expect(reader(page)).toHaveCount(0);
+    await expect(spines.nth(5)).toBeInViewport({ ratio: 1 });
+
+    await clear.press('Enter');
     await expect(closed).toHaveCount(0);
+    await expect(emptyPlace(page)).toBeFocused();
     await expect(sheets(page)).toHaveCount(2);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(spines).toHaveCount(6);
