@@ -55,7 +55,9 @@
   <button
     type="button"
     class="open"
-    title={loose ? `${piece.title} (loose: the next piece you open takes its place)` : piece.title}
+    title={loose
+      ? `${piece.title} (not pinned: the next piece you open takes its place)`
+      : piece.title}
     aria-keyshortcuts={onstep && 'Shift+ArrowLeft Shift+ArrowRight'}
     onclick={onopen}
     onpointerdown={ongrab}

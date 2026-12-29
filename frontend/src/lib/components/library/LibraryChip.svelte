@@ -1,7 +1,5 @@
 <script lang="ts">
-  // Where a save sits in the other half of the Library: "On Shelf" on a Queue
-  // row, "Archived" on a Shelf item. One quiet chip for both, so the same fact
-  // reads the same way on either side.
+  // Whether a piece on the Shelf is still in the Queue, or done.
   interface Props {
     label: string;
     title?: string;

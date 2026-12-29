@@ -43,7 +43,7 @@ Your places are in a bar, across the top on a computer and along the bottom on a
 
 - **Home** is the front page: your reading, resumable where you left off. On a new account, it starts with a box to paste a link to save, then the links people you follow are sharing. After that, the box stays at the top of Home on a computer; on a phone, use **+**.
 - **Feeds** is everything you follow: each site with its latest posts, or all of them in one list.
-- **Library** holds everything you've saved, from your feeds or from anywhere on the web. Read it two ways: the **Queue** is what to read next, and the **Shelf** is what you keep and come back to, like books and PDFs. See [Your Library](/guide/your-library/).
+- **Library** holds everything you've saved, from your feeds or from anywhere on the web. It's all on your **Shelf**, and the **Queue** is the part you still have to read. See [Your Library](/guide/your-library/).
 - **Daily** is your magazine, built from your saves. See [The daily magazine](/guide/reading/#the-daily-magazine).
 - **Highlights** collects every passage you've highlighted, with a review deck. See [Saving and highlights](/guide/saving-and-highlights/#the-highlights-page).
 - **Rooms** lists the reading rooms you've joined and ones people you follow are in. See [Reading rooms](/guide/reading-rooms/).

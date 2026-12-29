@@ -52,6 +52,40 @@ test.describe('Undo a delete', () => {
     await expect(card(1)).toBeVisible({ timeout: 15_000 });
   });
 
+  test('Delete in a menu on the Shelf asks nothing, and Undo puts it back as it was', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    await seedSavedArticle(testUser, {
+      url: 'https://example.com/shelved',
+      title: 'Shelved Piece',
+    });
+    let asked = false;
+    page.on('dialog', (d) => {
+      asked = true;
+      void d.dismiss();
+    });
+
+    await page.goto('/saved');
+    const queued = page.locator('.bookmark-card', { hasText: 'Shelved Piece' });
+    await expect(queued).toBeVisible({ timeout: 15_000 });
+    await queued.hover();
+    await queued.getByRole('button').first().click();
+    await page.getByRole('menuitem', { name: 'Done' }).click();
+    await page.getByRole('status').getByRole('button', { name: 'Show' }).click();
+
+    const card = page.locator('.shelf-card', { hasText: 'Shelved Piece' });
+    await expect(card).toContainText('✓ Done');
+    await card.hover();
+    await card.locator('.menu-trigger').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(card).toHaveCount(0);
+    const deleted = page.getByRole('status').filter({ hasText: 'Deleted' });
+    await deleted.getByRole('button', { name: 'Undo' }).click();
+    await expect(card).toContainText('✓ Done');
+    expect(asked).toBe(false);
+  });
+
   test('Settings lists what was deleted, to put back or delete for good', async ({
     authedPage: page,
     testUser,

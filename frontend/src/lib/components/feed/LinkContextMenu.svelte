@@ -136,7 +136,7 @@
     if (!savedRow) return '';
     const n = shelfStore.collectionIdsFor(savedRow).length;
     if (n > 0) return `In ${collectionCount(n)}`;
-    return shelfStore.isOnShelf(savedRow) ? 'On your Shelf' : 'In your Queue';
+    return shelfStore.isDone(savedRow) ? 'On your Shelf' : 'In your Queue';
   });
   // Closed (the host is clearing its state, so the props throw from here on)
   // or gone.

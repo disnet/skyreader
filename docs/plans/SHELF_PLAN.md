@@ -1,5 +1,10 @@
 # The Shelf: reference material alongside the Saved queue
 
+> **Since December 2026 the Shelf holds every save**, on the web. Readers couldn't tell the Queue, its
+> Archive and the Shelf apart, so the Archive went: Done takes a save out of the Queue and leaves it on
+> the Shelf. What puts a save on the Shelf, below, is how it was, and how the iPhone app and the
+> server's `shelved` still work. See `frontend/.claude/rules/library.md`.
+
 ## Why
 
 Saved is built as a **to-read queue**: Inbox → read → Archive, newest first. That works for an

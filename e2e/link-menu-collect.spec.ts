@@ -64,7 +64,7 @@ test('the link menu files a saved link into a collection', async ({ authedPage, 
   await authedPage.getByRole('menuitem', { name: 'Edit save…' }).click();
 
   const panel = authedPage.getByRole('dialog', { name: 'Save options' });
-  await expect(panel.getByText('Saved to your Queue')).toBeVisible();
+  await expect(panel.getByText('Saved', { exact: true })).toBeVisible();
   await expect(authedPage.getByRole('menu', { name: 'Link actions' })).toBeHidden();
 
   const added = authedPage.waitForResponse(
@@ -72,7 +72,7 @@ test('the link menu files a saved link into a collection', async ({ authedPage, 
   );
   await panel.getByRole('checkbox', { name: /Field notes/ }).check();
   expect((await added).status()).toBe(200);
-  await expect(panel.getByRole('checkbox', { name: /Shelf/ })).toBeChecked();
+  await expect(panel.getByRole('checkbox', { name: 'In your Queue' })).toBeChecked();
 
   // Back to the link's actions, which now say where it's kept.
   await panel.getByRole('button', { name: 'Back to link actions' }).click();

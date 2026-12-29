@@ -27,7 +27,9 @@ function isArchivedKey(key: string): boolean {
   return fixtures.archived.includes(key);
 }
 
-vi.mock('./shelf.svelte', () => ({ shelfStore: { isOnShelf: () => false } }));
+vi.mock('./shelf.svelte', () => ({
+  shelfStore: { isReference: () => false },
+}));
 vi.mock('./saves.svelte', () => ({
   savesStore: {
     get articles() {
@@ -201,9 +203,8 @@ describe('the Saved list and Home draw the same pile', () => {
     });
     fixtures.saves = [item];
     fixtures.articles = [row];
-    // This is the key the old row action wrote, but it is not one of the
-    // resolved save record's own aliases.
-    fixtures.archived = [row.guid];
+    // Done from the feed's row: the save's own keys, and the row's.
+    fixtures.archived = [item.url, row.guid];
 
     const displayRow = { type: 'article' as const, item: row, key: row.guid };
     expect(isSavedRowArchived(displayRow)).toBe(true);
@@ -211,6 +212,10 @@ describe('the Saved list and Home draw the same pile', () => {
     await setSavedRowArchived(displayRow, false);
 
     expect(fixtures.archived).toEqual([]);
+    expect(isSavedRowArchived(displayRow)).toBe(false);
+
+    // The Shelf goes by the save alone, so what's left under the row's key says nothing.
+    fixtures.archived = [row.guid];
     expect(isSavedRowArchived(displayRow)).toBe(false);
   });
 

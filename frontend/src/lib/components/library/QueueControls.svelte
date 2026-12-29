@@ -1,16 +1,16 @@
 <script lang="ts">
-  // The Queue's own controls, sharing a row with the Library switch: one menu
-  // button on the right that carries both the view (Inbox / Archive) and the
-  // sort order, so a phone fits the whole row without shrinking anything to
-  // icons. The button names what's showing ("Inbox · Newest").
+  // The Queue's own controls, sharing a row with the Library switch: Select, and
+  // one menu button on the right naming what's showing. For the Queue that's its
+  // order. A saved channel brings its own order (set in its channel editor), and
+  // shows either what's still to read or what's done.
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { feedViewStore } from '$lib/stores/feedView.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
 
   const VIEWS = [
-    { value: 'inbox', label: 'Inbox' },
-    { value: 'archive', label: 'Archive' },
+    { value: 'inbox', label: 'To read' },
+    { value: 'archive', label: 'Done' },
   ] as const;
 
   const ORDERS = [
@@ -20,11 +20,10 @@
 
   // Anything but 'oldest' shows as newest (see feedViewStore.toggleSortOrder).
   let order = $derived(feedViewStore.currentSortOrder === 'oldest' ? 'oldest' : 'newest');
-  // A saved channel brings its own sort (set in its channel editor), so only the view is here.
   let showSort = $derived(!feedViewStore.isSavedChannel);
 
   let viewLabel = $derived(
-    VIEWS.find((v) => v.value === feedViewStore.savedView)?.label ?? 'Inbox'
+    VIEWS.find((v) => v.value === feedViewStore.savedView)?.label ?? 'To read'
   );
   let orderOption = $derived(ORDERS.find((o) => o.value === order)!);
 
@@ -72,7 +71,7 @@
       class="trigger select"
       aria-pressed={librarySelection.active}
       onclick={() => (librarySelection.active ? librarySelection.end() : librarySelection.start())}
-      >{librarySelection.active ? 'Done' : 'Select'}</button
+      >{librarySelection.active ? 'Cancel' : 'Select'}</button
     >
   {/if}
   <div class="menu-wrap" bind:this={wrapper}>
@@ -80,37 +79,32 @@
       class="trigger"
       aria-haspopup="true"
       aria-expanded={open}
-      aria-label={showSort
-        ? `Showing ${viewLabel}, ${orderOption.label.toLowerCase()}`
-        : `Showing ${viewLabel}`}
+      aria-label={showSort ? `Sorted ${orderOption.label.toLowerCase()}` : `Showing ${viewLabel}`}
       onclick={() => (open = !open)}
     >
-      <span>{viewLabel}</span>
-      {#if showSort}
-        <span class="dot" aria-hidden="true">·</span>
-        <span class="order">{orderOption.short}</span>
-      {/if}
+      <span>{showSort ? orderOption.short : viewLabel}</span>
       <Icon name="chevron-down" size={14} />
     </button>
 
     {#if open}
       <div class="menu">
-        <div class="group" role="group" aria-label="Show">
-          <div class="group-label" aria-hidden="true">Show</div>
-          {#each VIEWS as option (option.value)}
-            <button
-              class="item"
-              aria-pressed={feedViewStore.savedView === option.value}
-              onclick={() => setView(option.value)}
-            >
-              {option.label}
-              {#if feedViewStore.savedView === option.value}
-                <Icon name="check" size={14} />
-              {/if}
-            </button>
-          {/each}
-        </div>
-        {#if showSort}
+        {#if !showSort}
+          <div class="group" role="group" aria-label="Show">
+            <div class="group-label" aria-hidden="true">Show</div>
+            {#each VIEWS as option (option.value)}
+              <button
+                class="item"
+                aria-pressed={feedViewStore.savedView === option.value}
+                onclick={() => setView(option.value)}
+              >
+                {option.label}
+                {#if feedViewStore.savedView === option.value}
+                  <Icon name="check" size={14} />
+                {/if}
+              </button>
+            {/each}
+          </div>
+        {:else}
           <div class="group" role="group" aria-label="Sort">
             <div class="group-label" aria-hidden="true">Sort</div>
             {#each ORDERS as option (option.value)}
@@ -185,11 +179,6 @@
 
   .trigger.select[aria-pressed='true'] {
     color: var(--color-primary);
-  }
-
-  .dot,
-  .order {
-    color: var(--color-text-secondary);
   }
 
   .menu {

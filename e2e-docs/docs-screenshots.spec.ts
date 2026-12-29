@@ -407,13 +407,11 @@ test.describe('Saving and highlights', () => {
     await prettifyAccount(authedPage);
     await authedPage.goto('/saved');
     await expect(authedPage.getByText(saves[0].title)).toBeVisible({ timeout: 15_000 });
-    await expect(
-      authedPage.locator('.bookmark-card', { hasText: 'Middlemarch' }).getByText('On Shelf')
-    ).toBeVisible();
+    await expect(authedPage.locator('.bookmark-card', { hasText: 'Middlemarch' })).toBeVisible();
     await authedPage.evaluate(() => document.fonts.ready);
     await authedPage.screenshot({ path: join(OUT_DIR, 'saved.png'), animations: 'disabled' });
 
-    // The Shelf: what's kept, in piles.
+    // The Shelf: every save, and the collections, in piles.
     const shelf: Record<string, { title: string; image?: string; description?: string }[]> = {
       'Book club': [
         { title: 'To the Lighthouse', image: bookCover('#2c5282', '#ebf4ff', 'To the Lighthouse') },
@@ -455,7 +453,9 @@ test.describe('Saving and highlights', () => {
       await seedShelfCollection(testUser, { id: `3docsshelf00${position}`, name, position, items });
     }
     await authedPage.goto('/shelf');
-    await expect(authedPage.locator('.pile')).toHaveCount(6, { timeout: 15_000 });
+    await expect(authedPage.locator('.pile')).toHaveCount(5, { timeout: 15_000 });
+    // Their covers wait for the saves just seeded.
+    await expect(authedPage.locator('.pile img').first()).toBeVisible({ timeout: 15_000 });
     await authedPage.evaluate(() => document.fonts.ready);
     await authedPage.screenshot({ path: join(OUT_DIR, 'shelf.png'), animations: 'disabled' });
 

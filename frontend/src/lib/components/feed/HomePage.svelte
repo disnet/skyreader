@@ -138,6 +138,7 @@
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { isInProgress, progressFraction, sortShelf } from '$lib/utils/shelf';
+  import { toggleDone } from '$lib/services/finish';
   import { collectionPath, FEEDS_PATH, SAVED_PATH, SHELF_PATH } from '$lib/utils/viewNav';
   import { articlesStore } from '$lib/stores/articles.svelte';
   import { socialStore } from '$lib/stores/social.svelte';
@@ -146,9 +147,7 @@
   import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import {
     datePresetToMs,
-    isSavedRowArchived,
     matchesReadingLength,
-    setSavedRowArchived,
     type FeedDisplayItem,
   } from '$lib/stores/feedView.svelte';
   import type { FilteredView, FollowLink, RoomItem, SavedItem, SortOrder } from '$lib/types';
@@ -395,12 +394,12 @@
     ).map((s) => toVM(s, null))
   );
 
-  // From your Shelf: the top of the Shelf in its own default order (what was
-  // read last), less what's at the top already. Archived saves are
-  // included — finishing something in the Queue doesn't take it off the Shelf.
+  // From your Shelf: what's there to come back to (books, PDFs, what's in a
+  // collection), in the Shelf's own default order (what was read last), less what's
+  // at the top already. Done or not.
   let shelfItems = $derived.by(() => {
-    const entries = shelfStore.items
-      .filter((s) => !shownAbove.has(s.rkey))
+    const entries = savesStore.articles
+      .filter((s) => !shownAbove.has(s.rkey) && shelfStore.isReference(s))
       .map((s) => {
         const activity = itemLabelsStore.getReadActivity(keysFor(s));
         return {
@@ -1065,7 +1064,7 @@
     open.type !== 'saved' && followedPickByKey.has(open.key);
 
   function handleArchive(item: FeedDisplayItem) {
-    void setSavedRowArchived(item, !isSavedRowArchived(item));
+    toggleDone(item);
     reader.closeItem(item);
   }
 

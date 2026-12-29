@@ -35,8 +35,8 @@
   import { shelfStore } from '$lib/stores/shelf.svelte';
   import { SHELF_KIND_LABEL, isInProgress, progressFraction, shelfKind } from '$lib/utils/shelf';
   import { savedItemLabelKeys } from '$lib/utils/savedPile';
-  import LibraryChip from '$lib/components/library/LibraryChip.svelte';
   import ConnectionsBadge from '$lib/components/library/ConnectionsBadge.svelte';
+  import LibraryChip from '$lib/components/library/LibraryChip.svelte';
   import WatchBadge from '$lib/components/library/WatchBadge.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { resurfaceStore } from '$lib/stores/resurface.svelte';
@@ -589,7 +589,6 @@
     const fraction = progressFraction(itemLabelsStore.getReadActivity(keys)?.progress);
     return isInProgress(fraction) ? fraction : null;
   });
-  let onShelf = $derived(shelfSave ? shelfStore.isOnShelf(shelfSave) : false);
   let newConnections = $derived(shelfSave ? savedConnectionsStore.unseen(shelfSave.rkey) : 0);
   let watchUpdates = $derived(shelfSave ? savedWatchesStore.unseen(shelfSave.rkey) : 0);
   let watching = $derived(shelfSave ? savedWatchesStore.isWatched(shelfSave.rkey) : false);
@@ -604,12 +603,10 @@
       onclick: () => void;
       section?: string;
     }[] = [
-      // Queue and Shelf are independent: archiving leaves the queue and keeps
-      // the Shelf, so the two sit side by side under their own headings.
+      // Done takes it out of the Queue, and only that: it's on the Shelf either way.
       {
-        label: isArchived ? 'Move to inbox' : 'Archive',
-        icon: isArchived ? 'inbox' : 'archive',
-        section: 'Queue',
+        label: isArchived ? 'Put back in the Queue' : 'Done',
+        icon: isArchived ? 'inbox' : 'check',
         onclick: () => {
           onArchive?.();
         },
@@ -617,20 +614,10 @@
     ];
     if (shelfSave) {
       const save = shelfSave;
-      items.push({
-        label: onShelf ? 'Take off Shelf' : 'Add to Shelf',
-        icon: 'shelf',
-        active: onShelf,
-        section: 'Shelf',
-        onclick: () => {
-          void shelfStore.setOnShelf(save, !onShelf);
-        },
-      });
       if (auth.user) {
         items.push({
           label: 'Add to collection',
           icon: 'folder-plus',
-          section: 'Shelf',
           onclick: () => shelfStore.openPicker(save),
         });
       }
@@ -830,8 +817,10 @@
             {#if watchUpdates > 0}
               <WatchBadge count={watchUpdates} />
             {/if}
-            {#if onShelf}
-              <LibraryChip label="On Shelf" title="Also on your Shelf" />
+            {#if comesBack}
+              <span class="comes-back">
+                <LibraryChip label={resurfaceMenuLabel(comesBack, Date.now())} />
+              </span>
             {/if}
             {#each tags as tag}
               <span class="tag-chip">{tag}</span>
@@ -1177,12 +1166,17 @@
     white-space: nowrap;
   }
 
+  .comes-back {
+    display: inline-flex;
+  }
+
   .tile .meta-from {
     flex: 0 0 100%;
     max-width: 100%;
   }
 
-  .tile .bookmark-meta:has(.meta-from) {
+  /* The day it comes back shows too, on a line more. */
+  .tile .bookmark-meta:has(.meta-from, .comes-back) {
     max-height: 6.875rem;
   }
 
@@ -1241,7 +1235,7 @@
 
     /* The card grows with it, so all of it shows. */
     .tile .bookmark-meta,
-    .tile .bookmark-meta:has(.meta-from) {
+    .tile .bookmark-meta:has(.meta-from, .comes-back) {
       max-height: none;
     }
   }

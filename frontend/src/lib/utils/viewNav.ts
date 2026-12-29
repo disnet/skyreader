@@ -7,8 +7,10 @@ import { filteredViewsStore } from '$lib/stores/filteredViews.svelte';
 
 export const FEEDS_PATH = '/feeds';
 export const SAVED_PATH = '/saved';
-/** The Library's other half: Queue is `SAVED_PATH`, the Shelf is this. */
+/** Everything saved, and its collections; the Queue (`SAVED_PATH`) is what's still to read. */
 export const SHELF_PATH = '/shelf';
+/** What the reader is done with (ShelfPage's `show`). */
+export const DONE_PATH = `${SHELF_PATH}?collection=everything&show=done`;
 
 /** One Shelf collection. */
 export function collectionPath(id: string): string {

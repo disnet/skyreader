@@ -92,7 +92,7 @@ vi.mock('$lib/stores/shelf.svelte', () => ({
     canWrite: true,
     loading: false,
     load: () => Promise.resolve(),
-    isOnShelf: () => false,
+    isDone: () => false,
     collectionIdsFor: () => [],
     roomIn: () => 10,
   },
@@ -276,7 +276,7 @@ describe('LinkContextMenu', () => {
     item('Edit save…')!.click();
     flushSync();
     expect(savesStore.saveFromUrl).not.toHaveBeenCalled();
-    expect(document.querySelector('.save-panel')?.textContent).toContain('Saved to your Queue');
+    expect(document.querySelector('.save-panel')?.textContent).toContain('In your Queue');
 
     (document.querySelector('.save-panel .unsave') as HTMLButtonElement).click();
     expect(onClose).toHaveBeenCalledTimes(1);
