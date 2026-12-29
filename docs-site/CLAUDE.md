@@ -45,38 +45,16 @@ it. A new screenshot means a new test in `e2e-docs/docs-screenshots.spec.ts` tha
 
 ## Writing rules (these are load-bearing)
 
-The docs are user-facing copy. Everything in the root CLAUDE.md "Copy & Voice" section applies,
+The docs are user-facing copy. Everything in the root CLAUDE.md "Copy and voice" section applies,
 plus:
 
 - **Voice:** calm, terse, reading-first. Short clauses. Let the user act; never oversell. No
   exclamation points, no marketing superlatives.
-- **"Your private space", not "private backup"**: the spaces are private data kept in a place the
-  reader controls, a part of their Atmosphere account. Define it once per page in plain words.
 - **No em-dashes** in copy. Restructure the sentence instead.
-- **Atmosphere framing:** the AT Protocol ecosystem is "the Atmosphere". Publishing the feed list
-  to the PDS is a **public feed list** (the switch: "Make my feed list public"; formerly "Atmospheric
-  sync"). Lead with what's public and what's portable, not protocol jargon. `PDS` is fine as a concrete noun
-  once the framing is established.
-- **Data accuracy (never get this wrong):**
-  - By default everything is stored privately on Skyreader's servers.
-  - A public feed list covers **subscriptions only**, and makes them backed up, portable, and
-    **publicly visible**. Always surface the public-visibility tradeoff.
-    With it off, where the PDS has Spaces, the feed list is kept in the reader's **private space**
-    instead (two ways, like the saves one). Call it private, never public.
-  - **Saves are never published to the PDS.** They are private unless the user backs them with
-    Semble or Margin, which makes the whole Library (their saves) a public collection. Where the
-    reader's PDS has Spaces, Skyreader also keeps them in the reader's **private space** (each
-    save's link, title, author, description, picture and when it was saved, in a space only they
-    and apps they allow can read; other apps' changes there come back into Skyreader).
-    Call it private; never call it public or say saves are on the PDS for anyone to see.
-    Their **article text** goes there too, as `app.skyreader.archive.snapshot` records with the
-    HTML as a blob: each save's first and latest capture, up to 100 MB a reader, newest saves first.
-    Pictures stay on Skyreader. **PDFs and EPUBs** (uploaded or saved by link) go there only when
-    the reader adds them in Settings (`app.skyreader.archive.file`, the file as a blob, up to 250 MB
-    a reader); **Remove them** deletes them from the space. Skyreader keeps its own copy either way.
-  - **Highlights and notes** are kept in the private space too (a separate space, two
-    ways, only highlights on a page with a web address). Private like the saves one; publishing a
-    highlight to Margin is still the only way one becomes public.
+- **What's private and what's public** (never get this wrong): the root CLAUDE.md, "Copy and voice", has
+  the words to use and what's true. Define the private space and the PDS in plain words the first time a
+  page uses them. The full account, with its limits, is
+  `src/content/docs/your-data.md`; other pages link to it rather than repeat it.
 - **Docs ride feature PRs.** A behavior change and its doc change belong in the same PR. When a
   feature described here changes, update the page in the same commit.
 - Pages the app links to (via the frontend's help-link constants) must keep their URLs stable;
