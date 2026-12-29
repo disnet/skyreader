@@ -156,7 +156,7 @@ final class UpkeepTests: XCTestCase {
         403, #"{"error":"pdf_upgrade_required","message":"A Supporter feature."}"#,
         "A Supporter feature.", false
       ),
-      (409, #"{"error":"already_saved","rkey":"3k"}"#, "already in your Library", false),
+      (409, #"{"error":"already_saved","rkey":"3k"}"#, "already saved", false),
       (413, "", "couldn’t read it", false),
       (409, #"{"error":"rkey already in use"}"#, nil, false),
       (502, #"{"error":"pdf_unreadable","message":"x"}"#, nil, true),

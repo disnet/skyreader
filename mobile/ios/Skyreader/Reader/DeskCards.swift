@@ -126,7 +126,7 @@ struct DeskPicker: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      FindField("Search your Library", text: $sought, id: "find-piece")
+      FindField("Search your saves", text: $sought, id: "find-piece")
         .padding(.horizontal, 12).padding(.top, 12)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -138,7 +138,7 @@ struct DeskPicker: View {
           if found.isEmpty {
             Text(
               sought.isEmpty
-                ? "Nothing else in your Queue." : "Nothing in your Library matches that."
+                ? "Nothing else in your Queue." : "Nothing you’ve saved matches that."
             )
             .foregroundStyle(.secondary).padding(.vertical, 16)
           }

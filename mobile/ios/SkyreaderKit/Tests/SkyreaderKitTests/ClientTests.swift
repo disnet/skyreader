@@ -100,15 +100,22 @@ final class ClientTests: XCTestCase {
     var library = Library()
     var old = Save.sample("a", savedAt: "2026-01-01T00:00:00.000Z")
     old.shelved = true
+    old.collections = ["trees"]
     old.progress = .init(paragraphIndex: 4, totalParagraphs: 10, lastReadAt: 5)
     var new = Save.sample("b", savedAt: "2026-02-01T00:00:00.000Z")
     new.shelved = true
     var archived = Save.sample("c", savedAt: "2026-03-01T00:00:00.000Z")
     archived.archivedAt = 5
-    for save in [old, new, archived] { library.saves[save.rkey] = save }
+    var book = Save.sample("d", savedAt: "2025-01-01T00:00:00.000Z")
+    book.contentType = "epub"
+    book.shelved = true
+    book.archivedAt = 9
+    for save in [old, new, archived, book] { library.saves[save.rkey] = save }
     XCTAssertEqual(library.inbox.map(\.rkey), ["b", "a"])
-    XCTAssertEqual(library.archive.map(\.rkey), ["c"])
-    XCTAssertEqual(library.shelf.map(\.rkey), ["a", "b"])
+    XCTAssertEqual(library.shelf.map(\.rkey), ["a", "c", "b", "d"], "everything")
+    XCTAssertEqual(library.shelf.only(.toRead).map(\.rkey), ["a", "b"])
+    XCTAssertEqual(library.shelf.only(.done).map(\.rkey), ["d", "c"], "the last one done first")
+    XCTAssertEqual(library.kept.map(\.rkey), ["b"], "by hand, and in no collection")
     XCTAssertEqual(old.fractionRead, 0.5)
     XCTAssertEqual(
       Save.sample("d", title: "Salt &amp; &#8220;light&#x201d; &nope;").displayTitle,

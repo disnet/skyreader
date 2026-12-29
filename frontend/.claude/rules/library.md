@@ -45,7 +45,7 @@ Collections are private, ordered groups held server-side (`/api/shelf/collection
 online and account-only, and roll back with a toast instead of queueing. See `docs/plans/SHELF_PLAN.md`.
 
 **The `kept` label** is from when the Shelf held only what was put on it: books and PDFs by default, others by
-hand. The iPhone app and the server's `shelved` still go by it, so it still arrives. Here it's read across every
+hand. The server's `shelved` still goes by it, and the iPhone app picks by that whose texts to keep. Here it's read across every
 alias (`itemLabelsStore.getKeptState`) for two things: `shelfStore.isReference`, the old rule, which Home's
 From your Shelf lane and a channel's `'shelf'` source (**Books, PDFs and collections**) go by; and
 `shelfStore.kept`, what was put there by hand and is in no collection, shown as **Kept** while there is any.

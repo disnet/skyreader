@@ -131,7 +131,7 @@ struct ShareView: View {
     switch sharing.state {
     case .saving: "Saving to Skyreader…"
     case .saved: "Saved to Skyreader"
-    case .wasThere: "Already in your Library"
+    case .wasThere: "You’ve already saved this"
     case .kept: "Kept on this phone. It’s saved the next time you open Skyreader."
     case .failed(let reason): reason
     }

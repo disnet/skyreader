@@ -195,7 +195,7 @@ final class HomeUITests: XCTestCase {
     snapshot("home-desk")
 
     piece("How bark heals").press(forDuration: 1)
-    let archive = app.buttons["Archive"].firstMatch
+    let archive = app.buttons["Done"].firstMatch
     XCTAssertTrue(archive.waitForExistence(timeout: 5))
     snapshot("home-held")
     archive.tap()

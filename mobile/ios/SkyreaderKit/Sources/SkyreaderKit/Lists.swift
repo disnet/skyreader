@@ -18,14 +18,13 @@ extension Library {
   /// Still to read, newest first.
   public var inbox: [Save] { newestFirst { !$0.isArchived } }
 
-  public var archive: [Save] { newestFirst { $0.isArchived } }
+  /// Everything. What was read last comes first, then the newest.
+  public var shelf: [Save] { newestFirst { _ in true }.latestFirst(\.lastReadAt) }
 
-  /// What was read last comes first, then the newest.
-  public var shelf: [Save] {
-    let onShelf = newestFirst { $0.shelved }
-    return onShelf.enumerated().sorted { a, b in
-      (b.element.lastReadAt, a.offset) < (a.element.lastReadAt, b.offset)
-    }.map(\.element)
+  /// What the reader put on the Shelf by hand while it held only that, and filed nowhere since.
+  /// Books and PDFs were always there.
+  public var kept: [Save] {
+    newestFirst { $0.shelved && $0.kind == .article && $0.collections.isEmpty }
   }
 
   /// The pinned ones first, as on the web, and each lot in the reader's order.
@@ -76,7 +75,27 @@ extension Library {
   }
 }
 
+/// All of the Shelf, or what's in the Queue, or what the reader is done with.
+public enum ShelfPart: String, CaseIterable, Sendable { case all, toRead, done }
+
 extension [Save] {
+  /// The last one done comes first in what's done: finishing it counts as reading it. The rest
+  /// stay as they are.
+  public func only(_ part: ShelfPart) -> [Save] {
+    switch part {
+    case .all: self
+    case .toRead: filter { !$0.isArchived }
+    case .done:
+      filter(\.isArchived).latestFirst { Swift.max($0.lastReadAt, $0.archivedAt ?? 0) }
+    }
+  }
+
+  fileprivate func latestFirst(_ time: (Save) -> Milliseconds) -> [Save] {
+    enumerated().sorted { a, b in
+      (time(b.element), a.offset) < (time(a.element), b.offset)
+    }.map(\.element)
+  }
+
   /// The tags these have, by name.
   public var tagsUsed: [Tag] {
     var counts: [String: Int] = [:]

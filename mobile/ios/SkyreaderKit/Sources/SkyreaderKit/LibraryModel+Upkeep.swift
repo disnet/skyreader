@@ -115,7 +115,7 @@ extension SkyreaderClient {
         ["rkey": rkey, "name": file.name])
     } catch SkyreaderError.alreadySaved {
       // Nothing new will show, so that has to be said.
-      throw SkyreaderError.fileRefused("It’s already in your Library.")
+      throw SkyreaderError.fileRefused("You’ve already saved it.")
     } catch SkyreaderError.http(status: 409, _) {
       // It got there the last time, and the answer didn't.
     } catch SkyreaderError.http(let status, let message)

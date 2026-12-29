@@ -45,13 +45,9 @@ struct HomeDesk: View {
         face(save).spot(.desk(save.rkey), in: home)
         Text(save.displayTitle).font(.headline)
           .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).padding(.top, 11)
-        let isLoose = save.rkey == loose
-        let time = [isLoose ? "Loose" : nil, save.time].compactMap { $0 }
-        if !time.isEmpty {
-          Text(time.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-            .accessibilityLabel(
-              [isLoose ? "Loose" : nil, save.spokenTime ?? save.time].compactMap { $0 }
-                .joined(separator: ", "))
+        if let time = save.time {
+          Text(time).font(.subheadline).foregroundStyle(.secondary)
+            .accessibilityLabel(save.spokenTime ?? time)
         }
       }
       .frame(width: width)
@@ -68,14 +64,14 @@ struct HomeDesk: View {
   private func pin(_ save: Save) -> some View {
     Button {
       model.changeDesk { $0.keep(save.rkey) }
-      AccessibilityNotification.Announcement("Kept on your Desk").post()
+      AccessibilityNotification.Announcement("Pinned to your Desk").post()
     } label: {
-      Label("Keep", systemImage: "pin").font(.subheadline.weight(.semibold))
+      Label("Pin", systemImage: "pin").font(.subheadline.weight(.semibold))
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.capsule)
     }
     .floats(in: .capsule)
-    .accessibilityLabel("Keep “\(save.displayTitle)” on your Desk")
+    .accessibilityLabel("Pin “\(save.displayTitle)” to your Desk")
     .accessibilityHint("Or the next one you open takes its place")
     .accessibilityIdentifier("home-keep")
     .padding(.trailing, 10)
@@ -198,7 +194,7 @@ struct HomeActions: View {
     let place = model.desk.pieces.firstIndex(of: save.rkey)
     let isLoose = model.desk.loose == save.rkey
     if isLoose {
-      Button("Keep on your Desk", systemImage: "pin") {
+      Button("Pin to your Desk", systemImage: "pin") {
         model.changeDesk { $0.keep(save.rkey) }
       }
     }
@@ -213,25 +209,12 @@ struct HomeActions: View {
         prompts.done = Done("On your Desk") { take() }
       }
     }
-    if save.isArchived {
-      Button("Move to Inbox", systemImage: "tray.and.arrow.up") {
-        model.perform(.archive(save: save.rkey, false))
-      }
-    } else {
-      Button("Archive", systemImage: "archivebox") {
-        let rkey = save.rkey
-        let time = save.resurfaceAt
-        model.perform(.archive(save: rkey, true))
-        // Or it would stay where it's waiting.
-        model.cameBack(rkey)
-        prompts.done = Done("Archived") {
-          model.perform(.archive(save: rkey, false))
-          if model.library.saves[rkey]?.resurfaceAt != time {
-            model.perform(.resurface(save: rkey, at: time))
-          }
-          if let place { putBack(at: place, loose: isLoose) }
-        }
-      }
+    Button(
+      save.isArchived ? "Put back in the Queue" : "Done",
+      systemImage: save.isArchived ? "tray.and.arrow.up" : "checkmark"
+    ) {
+      // Or it would stay where it's waiting.
+      prompts.setDone(save, !save.isArchived, in: model, hasComeBack: true)
     }
   }
 

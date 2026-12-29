@@ -1,32 +1,42 @@
 import SkyreaderKit
 import SwiftUI
 
-/// What the reader keeps: a tile for each collection, or simply a list until there are any.
+/// Everything saved: a tile for all of it and one for each collection, or simply a list until
+/// there are any.
 struct ShelfPage: View {
   let handle: String
   @Environment(LibraryModel.self) private var model
   @State private var opened: [Opened] = []
   @State private var prompt = CollectionPrompt()
   @State private var picking = Picking()
+  @State private var part = ShelfPart.all
+  @Environment(LibraryPrompts.self) private var prompts
+
+  private var hasTiles: Bool {
+    !model.library.collections.isEmpty || !model.library.kept.isEmpty
+  }
 
   var body: some View {
     let all = model.library.shelf
-    let saves = all.tagged(picking.tags)
+    let tagged = all.tagged(picking.tags)
+    let saves = tagged.only(part)
     NavigationStack(path: $opened) {
       // Not a Group: what follows would start over when the first collection comes.
       ZStack {
-        if model.library.collections.isEmpty {
-          CollectionList(saves: saves, isAll: true, picking: $picking) {
+        if hasTiles {
+          tiles
+        } else {
+          CollectionList(
+            list: .everything, saves: saves, counts: tagged.counts, part: $part, picking: $picking
+          ) {
             opened = [.save($0.rkey)]
           }
-        } else {
-          tiles
         }
       }
       .leadingTitle(picking.title(among: saves) ?? "Shelf") { $0 }
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
-          if model.library.collections.isEmpty {
+          if !hasTiles {
             ListTools(saves: all, picking: $picking)
           }
           if !picking.isOn { AccountMenu(handle: handle) }
@@ -34,8 +44,22 @@ struct ShelfPage: View {
       }
       .picks($picking, from: saves)
       // The first can be made for what's picked, which the tiles don't show.
-      .onChange(of: model.library.collections.isEmpty) { picking = Picking() }
+      .onChange(of: hasTiles) { picking = Picking() }
+      // At once too: this tab may not have been open before.
+      .onChange(of: prompts.isShowingDone, initial: true) { showDone() }
       .opensSaves(of: model, $opened)
+    }
+  }
+
+  private func showDone() {
+    guard prompts.isShowingDone else { return }
+    prompts.isShowingDone = false
+    picking = Picking()
+    if hasTiles {
+      opened = [.done]
+    } else {
+      part = .done
+      opened = []
     }
   }
 
@@ -49,9 +73,18 @@ struct ShelfPage: View {
         Button {
           opened = [.collection(nil)]
         } label: {
-          EverythingTile(count: model.library.shelf.count)
+          WideTile(
+            name: "Everything", icon: "books.vertical", count: model.library.saves.count)
         }
         CollectionGrid(prompt: $prompt) { opened = [.collection($0.id)] }
+        let kept = model.library.kept
+        if !kept.isEmpty {
+          Button {
+            opened = [.kept]
+          } label: {
+            WideTile(name: "Kept", icon: "tray.full", count: kept.count)
+          }
+        }
       }
       .buttonStyle(.plain)
       .padding(.horizontal, 16).padding(.vertical, 8)
@@ -87,14 +120,16 @@ private struct CollectionGrid: View {
   }
 }
 
-private struct EverythingTile: View {
+private struct WideTile: View {
+  let name: LocalizedStringKey
+  let icon: String
   let count: Int
 
   var body: some View {
     HStack(spacing: 12) {
-      Image(systemName: "books.vertical").foregroundStyle(Color.accentColor)
+      Image(systemName: icon).foregroundStyle(Color.accentColor)
         .accessibilityHidden(true)
-      Text("Everything").font(.headline)
+      Text(name).font(.headline)
       Spacer()
       Text(count, format: .number).foregroundStyle(.secondary)
       Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
@@ -145,30 +180,55 @@ private struct CollectionTile: View {
   }
 }
 
-/// A collection opened from its tile.
+/// A list opened from its tile.
 struct CollectionScreen: View {
-  /// Nil for all that's on the Shelf.
-  let id: String?
+  enum List: Equatable {
+    case everything, kept
+    case collection(String)
+  }
+
+  let list: List
+  @State var part = ShelfPart.all
   @Binding var opened: [Opened]
   @Environment(LibraryModel.self) private var model
   @State private var picking = Picking()
   @State private var prompt = CollectionPrompt()
 
-  var body: some View {
-    let collection = id.flatMap { model.library.collections[$0] }
-    let all = collection.map(model.library.saves(in:)) ?? (id == nil ? model.library.shelf : [])
-    let saves = all.tagged(picking.tags)
-    CollectionList(saves: saves, isAll: id == nil, picking: $picking) {
-      opened = [.collection(id), .save($0.rkey)]
+  private var collection: ShelfCollection? {
+    if case .collection(let id) = list { model.library.collections[id] } else { nil }
+  }
+
+  private var all: [Save] {
+    switch list {
+    case .everything: model.library.shelf
+    case .kept: model.library.kept
+    case .collection: collection.map(model.library.saves(in:)) ?? []
     }
-    .navigationTitle(
-      picking.title(among: saves) ?? (id == nil ? "Everything" : collection?.name ?? "")
-    )
+  }
+
+  private var title: String {
+    switch list {
+    case .everything: "Everything"
+    case .kept: "Kept"
+    case .collection: collection?.name ?? ""
+    }
+  }
+
+  var body: some View {
+    let all = all
+    let tagged = all.tagged(picking.tags)
+    let saves = tagged.only(part)
+    CollectionList(
+      list: list, saves: saves, counts: tagged.counts, part: $part, picking: $picking
+    ) {
+      opened = opened.prefix(1) + [Opened.save($0.rkey)]
+    }
+    .navigationTitle(picking.title(among: saves) ?? title)
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(picking.isOn)
     .toolbar {
       ToolbarItemGroup(placement: .topBarTrailing) {
-        ListTools(saves: all, picking: $picking) {
+        ListTools(saves: all.only(part), picking: $picking) {
           if let collection {
             Divider()
             CollectionActions(collection: collection, prompt: $prompt)
@@ -182,29 +242,56 @@ struct CollectionScreen: View {
     .onAppear { leaveIfGone() }
   }
 
-  private var isGone: Bool { id.map { model.library.collections[$0] == nil } ?? false }
+  private var isGone: Bool {
+    if case .collection = list { collection == nil } else { false }
+  }
 
   /// Deleted on another device. Not out of a save that's being read, but on coming back.
   private func leaveIfGone() {
-    if isGone, opened.last == .collection(id) { opened = [] }
+    if isGone, case .collection = opened.last { opened = [] }
   }
 }
 
 private struct CollectionList: View {
+  let list: CollectionScreen.List
   let saves: [Save]
-  /// Of the whole Shelf.
-  let isAll: Bool
+  let counts: [ShelfPart: Int]
+  @Binding var part: ShelfPart
   var picking: Binding<Picking>?
   let open: (Save) -> Void
 
+  private var nothing: LocalizedStringKey {
+    switch part {
+    case .all: "Nothing here yet"
+    case .toRead: "Nothing left to read"
+    case .done: "Nothing done yet"
+    }
+  }
+
   var body: some View {
-    SaveList(saves: saves, picking: picking, open: open) {
-      SaveCard(save: $0, saysArchived: true)
+    SaveList(
+      saves: saves, picking: picking,
+      note: list == .kept
+        ? """
+        What you put on your Shelf by hand. Everything you save is on it now, so these are here \
+        until you add them to a collection, or take them out of Kept.
+        """
+        : nil,
+      part: $part, counts: counts, isKept: list == .kept, open: open
+    ) {
+      SaveCard(save: $0, saysDone: true)
     } nothing: {
       ContentUnavailableView(
-        "Nothing here yet", systemImage: "books.vertical",
-        description: isAll
-          ? Text("Swipe right on something to keep it on your Shelf.") : nil)
+        nothing, systemImage: "books.vertical",
+        description: list == .everything && part == .all
+          ? Text("Everything you save is here, read or not.") : nil)
     }
+  }
+}
+
+extension [Save] {
+  fileprivate var counts: [ShelfPart: Int] {
+    let done = count(where: \.isArchived)
+    return [.all: count, .toRead: count - done, .done: done]
   }
 }

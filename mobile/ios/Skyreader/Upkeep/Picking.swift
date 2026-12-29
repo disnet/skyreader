@@ -23,7 +23,7 @@ struct Picking {
 }
 
 /// Beside a list's title: picking several of its saves, showing only some tags, and what else
-/// can be done there. While picking, all of them or none, and Done.
+/// can be done there. While picking, all of them or none, and Cancel.
 struct ListTools<More: View>: View {
   /// All of the list, whatever tags it's narrowed to.
   let saves: [Save]
@@ -38,7 +38,7 @@ struct ListTools<More: View>: View {
         picking.picked = hasAll ? [] : Set(shown.map(\.rkey))
       }
       .accessibilityLabel(hasAll ? "Select none" : "Select all")
-      Button("Done") { picking.picked = nil }.fontWeight(.semibold)
+      Button("Cancel") { picking.picked = nil }
     } else {
       Menu {
         Button("Select", systemImage: "checkmark.circle") { picking.picked = [] }
@@ -118,7 +118,7 @@ private struct PickedActions: ViewModifier {
       }
       .sheet(item: $filing) { FilingSheet(filing: $0) }
       .confirmationDialog(
-        "Delete \(picked.counted) from your Library?", isPresented: $isDeleting,
+        "Delete \(picked.counted)?", isPresented: $isDeleting,
         titleVisibility: .visible
       ) {
         Button("Delete \(picked.counted)", role: .destructive) {
@@ -135,18 +135,17 @@ private struct PickedActions: ViewModifier {
   @ViewBuilder private func actions(_ picked: [Save]) -> some View {
     let rkeys = picked.map(\.rkey)
     let areArchived = !picked.isEmpty && picked.allSatisfy(\.isArchived)
-    let areShelved = !picked.isEmpty && picked.allSatisfy(\.shelved)
     Group {
       Button(
-        areArchived ? "Move to Inbox" : "Archive",
-        systemImage: areArchived ? "tray.and.arrow.up" : "archivebox"
+        areArchived ? "Put back in the Queue" : "Done",
+        systemImage: areArchived ? "tray.and.arrow.up" : "checkmark"
       ) {
         // Not those that were already, or undoing it would bring them back too.
         let rkeys = picked.filter { $0.isArchived == areArchived }.map(\.rkey)
         let places = model.desk.pieces.enumerated().filter { rkeys.contains($0.element) }
         let loose = model.desk.loose
         let model = model
-        finish(areArchived ? "Moved to Inbox" : "Archived", rkeys) {
+        finish(areArchived ? "Back in your Queue" : "Done", rkeys) {
           .archive(save: $0, !areArchived)
         } undo: {
           model.perform(.archive(save: "", areArchived), toAll: rkeys)
@@ -166,25 +165,8 @@ private struct PickedActions: ViewModifier {
             model.perform(undo)
           }
         }
-      } else {
-        Button(
-          areShelved ? "Take off Shelf" : "Add to Shelf",
-          systemImage: areShelved ? "books.vertical.fill" : "books.vertical"
-        ) {
-          let rkeys = picked.filter { $0.shelved == areShelved }.map(\.rkey)
-          // Off the Shelf is out of its collections as well.
-          let undo =
-            rkeys.map { Change.shelve(save: $0, areShelved) }
-            + (areShelved ? refiling(rkeys, in: Array(model.library.collections.values)) : [])
-          let model = model
-          finish(areShelved ? "Off your Shelf" : "On your Shelf", rkeys) {
-            .shelve(save: $0, !areShelved)
-          } undo: {
-            model.perform(undo)
-          }
-        }
+        Spacer()
       }
-      Spacer()
       Button("Collections", systemImage: "folder.badge.plus") {
         filing = Filing(kind: .collections, rkeys: rkeys)
       }
@@ -219,7 +201,7 @@ private struct PickedActions: ViewModifier {
 }
 
 extension [Save] {
-  fileprivate var counted: String { count == 1 ? "1 save" : "\(count.formatted()) saves" }
+  var counted: String { count == 1 ? "1 save" : "\(count.formatted()) saves" }
 }
 
 struct Filing: Identifiable {
@@ -231,7 +213,7 @@ struct Filing: Identifiable {
 
 /// The collections or tags of several saves at once. What's ticked, all of them have; a tap gives
 /// it to all of them, or takes it from all.
-private struct FilingSheet: View {
+struct FilingSheet: View {
   let filing: Filing
   @Environment(LibraryModel.self) private var model
   @Environment(\.dismiss) private var dismiss
