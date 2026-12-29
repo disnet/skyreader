@@ -730,7 +730,7 @@
       </div>
     {/if}
 
-    {#if keptOpen && !newDesign.on}{@render aboutKept()}{/if}
+    {#if keptOpen && !newDesign.on}<div class="about-kept">{@render aboutKept()}</div>{/if}
 
     {#if collection}
       <section class="collection-head">
@@ -1422,6 +1422,10 @@
 
   .collection-link a.text-btn {
     text-decoration: none;
+  }
+
+  .about-kept {
+    margin-bottom: 0.75rem;
   }
 
   .collection-desc {

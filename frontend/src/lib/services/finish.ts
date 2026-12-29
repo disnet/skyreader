@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import {
   isSavedRowArchived,
+  saveBehind,
   setSavedRowArchived,
   type FeedDisplayItem,
 } from '$lib/stores/feedView.svelte';
@@ -34,7 +35,9 @@ export function setDone(
   /** `place`: where it lay, when it's off the Desk by now. `fly: false` where the page has flown off itself. */
   { place = deskPlace(item.key), fly = true }: { place?: DeskPlace; fly?: boolean } = {}
 ): void {
-  if (done && fly) flyToShelf(item.key);
+  // A post that was put on the Desk without being saved isn't on the Shelf.
+  const shelved = done && !!saveBehind(item);
+  if (shelved && fly) flyToShelf(item.key);
   void setSavedRowArchived(item, done);
 
   if (toast !== null) toastStore.remove(toast);
@@ -47,14 +50,19 @@ export function setDone(
     // As it was, unless another is loose by now.
     if (entry.loose && !deskStore.entries.some((e) => e.loose)) deskStore.loosen(entry);
   };
-  toastStore.update(id, 'success', done ? "Done. It's on your Shelf" : 'Back in your Queue', {
-    label: 'Undo',
-    run: undo,
-    also:
-      done && page.url.pathname !== SHELF_PATH
-        ? { label: 'Show', run: () => void goto(DONE_PATH) }
-        : undefined,
-  });
+  toastStore.update(
+    id,
+    'success',
+    shelved ? "Done. It's on your Shelf" : done ? 'Done' : 'Back in your Queue',
+    {
+      label: 'Undo',
+      run: undo,
+      also:
+        shelved && page.url.pathname !== SHELF_PATH
+          ? { label: 'Show', run: () => void goto(DONE_PATH) }
+          : undefined,
+    }
+  );
 }
 
 export function toggleDone(item: FeedDisplayItem): void {

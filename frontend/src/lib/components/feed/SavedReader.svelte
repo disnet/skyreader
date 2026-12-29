@@ -1657,7 +1657,11 @@
         return {
           label: isArchived ? 'Put back' : 'Done',
           icon: isArchived ? 'inbox' : 'check',
-          title: isArchived ? 'Put back in the Queue (e)' : 'Done. It stays on your Shelf (e)',
+          title: isArchived
+            ? 'Put back in the Queue (e)'
+            : isSaved
+              ? 'Done. It stays on your Shelf (e)'
+              : 'Done (e)',
           onclick: () => onArchive(),
         };
       }

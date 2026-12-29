@@ -12,6 +12,8 @@ import { urlKey } from '$lib/utils/urlKey';
 import { auth } from './auth.svelte';
 import { itemLabelsStore } from './itemLabels.svelte';
 import { savesStore } from './saves.svelte';
+import { socialStore } from './social.svelte';
+import { liveDb } from '$lib/services/liveDb.svelte';
 import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
 
@@ -586,10 +588,9 @@ function createShelfStore() {
     return membership.get(save.rkey) ?? [];
   }
 
-  /** The explicit kept state, falling back to the save's kind. */
+  /** By its kind, or by hand. A book once taken off the Shelf counts again: nothing takes one off now. */
   function isKept(save: SavedItem): boolean {
-    const explicit = itemLabelsStore.getKeptState(savedItemLabelKeys(save));
-    return explicit ?? isReferenceKind(save);
+    return isReferenceKind(save) || itemLabelsStore.getKeptState(savedItemLabelKeys(save)) === true;
   }
 
   /** Out of the Queue. */
@@ -597,11 +598,28 @@ function createShelfStore() {
     return isSavedItemArchived(save, itemLabelsStore.isArchived);
   }
 
+  /** The keys the feed's own copies of a save were done under (`setSavedRowArchived`). */
+  function rowKeysDone(save: SavedItem): string[] {
+    const copies = [
+      ...liveDb.articles.map((a) => ({ key: a.guid, url: a.url })),
+      ...socialStore.documents.map((d) => ({ key: d.recordUri, url: d.canonicalUrl })),
+    ];
+    return copies
+      .filter(
+        ({ key, url }) => itemLabelsStore.isArchived(key) && !!url && savesStore.find(url) === save
+      )
+      .map(({ key }) => key);
+  }
+
   async function setDone(save: SavedItem, done: boolean) {
-    await setSavedItemArchived(save, done, (key, desired) =>
-      desired
-        ? itemLabelsStore.archiveItem(key, 'saved')
-        : itemLabelsStore.unarchiveItem(key, 'saved')
+    await setSavedItemArchived(
+      save,
+      done,
+      (key, desired) =>
+        desired
+          ? itemLabelsStore.archiveItem(key, 'saved')
+          : itemLabelsStore.unarchiveItem(key, 'saved'),
+      done ? [] : rowKeysDone(save)
     );
   }
 

@@ -175,7 +175,7 @@ function itemUrl(item: FeedDisplayItem): string | null {
  * left those rows with no save to read from, so they fell back to the publish
  * date and sorted into the middle of a list that claims to be newest-saved.
  */
-function saveBehind(item: FeedDisplayItem): SavedItem | undefined {
+export function saveBehind(item: FeedDisplayItem): SavedItem | undefined {
   if (item.type === 'saved') return item.item;
   const byKey = savesStore.find(item.key);
   if (byKey) return byKey;
@@ -1498,7 +1498,8 @@ function createFeedViewStore() {
   // search empty state — the thing that keeps "I know I saved it" findable once
   // it's been archived. Only computed while a search is active.
   let savedSearchOtherViewCount = $derived.by((): number => {
-    if (!isSavedView || !savedSearchStore.active) return 0;
+    // From one piece, the list has what's done and what isn't already.
+    if (!isSavedView || !savedSearchStore.active || savedFromFilter) return 0;
     return computeSavedItems(savedView !== 'archive').length;
   });
 
