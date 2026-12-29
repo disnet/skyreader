@@ -2,7 +2,7 @@
 // Desk keeps its place in it while the reader is up, open as a page or closed as a
 // spine, so going from one to another closes this one and opens that one where
 // they stand. Pure: `ReaderPages` keeps the row.
-import { samePiece, type DeskEntry } from './desk';
+import { pieceKeys, samePiece, type DeskEntry } from './desk';
 
 /**
  * The row as it is now. One seen before keeps its place, even off the Desk for a
@@ -15,20 +15,37 @@ export function keepRow(
   open: readonly DeskEntry[],
   from?: DeskEntry
 ): DeskEntry[] {
-  const fresh = (e: DeskEntry) => [...open, ...desk].find((o) => samePiece(o, e)) ?? e;
-  const next = row.map(fresh);
-  const place = (e: DeskEntry) => next.findIndex((o) => samePiece(o, e));
-  // One put on the Desk goes where it lies there: after the one before it.
-  for (const [n, entry] of desk.entries()) {
-    if (place(entry) >= 0) continue;
-    const follows = n > 0 ? place(desk[n - 1]) + 1 : 0;
-    const ahead = desk.slice(n + 1).find((e) => place(e) >= 0);
-    next.splice(follows || (ahead ? place(ahead) : next.length), 0, entry);
+  // Looked up by key: a Desk can hold hundreds.
+  const known = new Map<string, DeskEntry>();
+  const find = (e: DeskEntry) => pieceKeys(e).flatMap((k) => known.get(k) ?? [])[0];
+  const learn = (e: DeskEntry) => pieceKeys(e).forEach((k) => known.has(k) || known.set(k, e));
+  for (const entry of [...open, ...desk]) if (!find(entry)) learn(entry);
+  const next = row.map((e) => find(e) ?? e);
+
+  // One put on the Desk goes where it lies there: before the one after it.
+  const placed = new Set(next);
+  const before = new Map<DeskEntry, DeskEntry[]>();
+  let waiting: DeskEntry[] = [];
+  for (const entry of desk) {
+    const here = find(entry) ?? entry;
+    if (!placed.has(here)) waiting.push(here);
+    else if (waiting.length) {
+      before.set(here, [...(before.get(here) ?? []), ...waiting]);
+      waiting = [];
+    }
   }
+  const all = [...next.flatMap((e) => [...(before.get(e) ?? []), e]), ...waiting];
+
+  const place = (e: DeskEntry) => all.findIndex((o) => samePiece(o, e));
   for (const entry of open) {
-    if (place(entry) < 0) next.splice(from ? place(from) + 1 : 0, 0, entry);
+    if (place(entry) < 0) all.splice(from ? place(from) + 1 : 0, 0, entry);
   }
-  return next.filter((e, i) => place(e) === i);
+  const seen = new Set<string>();
+  return all.filter((e) => {
+    const again = pieceKeys(e).some((k) => seen.has(k));
+    pieceKeys(e).forEach((k) => seen.add(k));
+    return !again;
+  });
 }
 
 /** Something drawn in the row, px from the window's left. */

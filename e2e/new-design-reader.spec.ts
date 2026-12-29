@@ -530,8 +530,34 @@ test.describe('Reading on the ground', () => {
     await list.getByRole('button', { name: 'Clear these' }).click();
     await expect(more).toHaveCount(0);
     await expect(all).toHaveText([/New One/, /Alpha/]);
+    await expect(reader(page)).toBeFocused();
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(more).toHaveAccessibleName('4 more on your Desk');
+
+    // One moved along: what's in sight is still the first of the row for the next page.
+    await all
+      .last()
+      .getByRole('button', { name: /^Alpha/ })
+      .focus();
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(all).toHaveText([/Alpha/, /New One/]);
+    await more.click();
+    await list.getByRole('button', { name: /^Golf/ }).click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('Golf');
+    await expect(all).toHaveText([/Alpha/, /New One/]);
+
+    // Taken off and picked again, it comes in where any other does.
+    await spines(page).getByRole('button', { name: 'Take “New One” off the Desk' }).click();
+    await expect(all).toHaveText([/Alpha/, /Bravo/]);
+    await empty.click();
+    await page
+      .getByRole('dialog', { name: 'Find something to read' })
+      .getByRole('button', { name: /^New One/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText('New One');
+    await expect
+      .poll(async () => (await x(page.locator('.reader-sheet'))) < (await x(all.first())))
+      .toBe(true);
   });
 
   test('a piece stays on the Desk however it was left, finished or archived already', async ({

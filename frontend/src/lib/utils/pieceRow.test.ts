@@ -41,6 +41,19 @@ describe('keepRow', () => {
     expect(keys(keepRow(row, [a, b, d, e], [c]))).toBe('cabde');
   });
 
+  it('has a link put on the Desk from an open page right after it', () => {
+    // c is open beside a, whose link it is, and isn't on the Desk itself yet.
+    expect(keys(keepRow([a, c, b], [a, d, b], [a, c]))).toBe('acdb');
+  });
+
+  it('is quick with hundreds on the Desk', () => {
+    const many = Array.from({ length: 1000 }, (_, n) => piece(`p${n}`, `u${n}`, `g${n}`));
+    const start = performance.now();
+    const row = keepRow([], many, [many[500]]);
+    expect(keepRow(row, many, [a])).toHaveLength(1001);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
   it('leaves two open pages where they stand, whichever was opened last', () => {
     const row = keepRow([], [a, b, c, d], [c]);
     expect(keys(keepRow(row, [a, b, c, d], [c, a], c))).toBe('abcd');

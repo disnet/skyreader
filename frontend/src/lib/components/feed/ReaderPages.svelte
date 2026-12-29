@@ -19,7 +19,7 @@
   import { savesStore } from '$lib/stores/saves.svelte';
   import type { SavedItem } from '$lib/types';
   import { savedItemDisplayKey } from '$lib/utils/dailyMagazine';
-  import { samePiece, type DeskEntry } from '$lib/utils/desk';
+  import { pieceKeys, samePiece, type DeskEntry } from '$lib/utils/desk';
   import { openKeyInReader, provideOpenPages, switchKeyInReader } from '$lib/utils/openInReader';
   import {
     keepRow,
@@ -96,7 +96,15 @@
     const pages = shown.map((page) => page.entry);
     kept = keepRow(kept, deskStore.entries, pages, top?.linked ? from : undefined);
     from = (current && handles.get(current.id)?.entry) ?? from;
-    return kept.filter((e) => [...pages, ...deskStore.entries].some((o) => samePiece(o, e)));
+    const here = new Set([...pages, ...deskStore.entries].flatMap(pieceKeys));
+    return kept.filter((e) => pieceKeys(e).some((k) => here.has(k)));
+  });
+  // One taken off has no place to come back to. Not at once: a page left is put on the
+  // Desk a moment after.
+  $effect(() => {
+    const here = row;
+    const settled = setTimeout(() => (kept = here));
+    return () => clearTimeout(settled);
   });
   // The Desk lies in the same order, so opening the reader again finds it as it was.
   $effect(() => {
@@ -107,7 +115,9 @@
   });
   // Which spines are drawn, where there isn't room for all, stays as it was when one is
   // moved along: another coming into sight would shift the row under the pointer.
-  let inSight = $state.raw<DeskEntry[]>([]);
+  let inSight = $state.raw<{ pieces: DeskEntry[]; beside: string } | null>(null);
+  // For as long as the same pages are open.
+  let openNow = $derived(shown.map((page) => page.entry.key).join('\n'));
   // The Desk's empty place stands before them all, where what's opened comes in,
   // and the ones there's no room for are in one past the last.
   let hasEmpty = $derived(!full && savesStore.articles.length > 0);
@@ -119,8 +129,9 @@
       : pageLayout(windowWidth, others.length + (hasEmpty ? 1 : 0), list !== null, pair);
     const { empty, pieces: most, rest } = shareSlots(bare.spines, others.length, hasEmpty);
     const same = (list: DeskEntry[], e: DeskEntry) => list.some((o) => samePiece(o, e));
-    const still = inSight.length === most && inSight.every((e) => same(others, e));
-    const seen = still ? row.filter((e) => same(pages, e) || same(inSight, e)) : row;
+    const stay = inSight?.beside === openNow ? inSight.pieces : [];
+    const still = stay.length === most && stay.every((e) => same(others, e));
+    const seen = still ? row.filter((e) => same(pages, e) || same(stay, e)) : row;
     const drawn = spinesAround(seen, pages, most);
     const all = [...drawn.before, ...drawn.between, ...drawn.after];
     return { bare, empty, ...drawn, rest: rest ? others.filter((e) => !same(all, e)) : [] };
@@ -315,7 +326,7 @@
 
   /** Put a piece at a place among the others drawn. */
   function putAt(piece: DeskEntry, others: Drawn[], slot: number) {
-    inSight = spines.map((s) => s.piece);
+    inSight = { pieces: spines.map((s) => s.piece), beside: openNow };
     kept = moveInRow(
       kept,
       piece,
@@ -626,6 +637,7 @@
           {#snippet panel(close)}
             <DeskRest
               pieces={around.rest}
+              ongone={() => current && handles.get(current.id)?.focus()}
               onopen={(key) => {
                 close(false);
                 go(key);

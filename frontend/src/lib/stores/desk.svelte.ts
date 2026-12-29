@@ -11,6 +11,7 @@ import {
   deskStorageKey,
   noteOpened,
   parseDesk,
+  pieceKeys,
   placeOnDesk,
   previousPiece,
   putBack,
@@ -86,12 +87,12 @@ export function isArchived(entry: DeskEntry): boolean {
 
 /** Archived since it was put here, so it goes. */
 export function isPutAway(entry: DeskEntry): boolean {
-  return !entry.stays && isArchived(entry);
+  return !entry.fromArchive && isArchived(entry);
 }
 
 /** One archived already when it's put here is wanted here all the same. */
 const asPut = (entry: DeskEntry): DeskEntry =>
-  isArchived(entry) ? { ...entry, stays: true } : entry;
+  isArchived(entry) ? { ...entry, fromArchive: true } : entry;
 
 export function isFinishedOrArchived(entry: DeskEntry): boolean {
   const fraction = deskProgress(entry);
@@ -105,7 +106,7 @@ function createDeskStore() {
   // room's extracted page), so a switch back to one needs the item itself. Not
   // persisted: after a reload such a row says it's unavailable.
   const items = new Map<string, FeedDisplayItem>();
-  let desk = $state<DeskState>(EMPTY_DESK);
+  let desk = $state.raw<DeskState>(EMPTY_DESK);
   let row: readonly DeskEntry[] = [];
 
   $effect.root(() => {
@@ -116,6 +117,13 @@ function createDeskStore() {
       items.clear();
       desk = next ? readStored(next) : EMPTY_DESK;
     });
+  });
+
+  // Taken out of the Library, from wherever that was done.
+  savesStore.onRemoved((saves) => {
+    const gone = new Set(saves.flatMap(savedItemLabelKeys));
+    const entries = desk.entries.filter((e) => !pieceKeys(e).some((k) => gone.has(k)));
+    if (entries.length < desk.entries.length) commit({ ...desk, entries });
   });
 
   function commit(next: DeskState) {
@@ -160,12 +168,12 @@ function createDeskStore() {
     clear(keys: readonly string[]) {
       const gone = desk.entries.filter((e) => keys.includes(e.key));
       if (!gone.length) return;
-      const from = owner;
+      const [from, before] = [owner, desk.entries];
       commit({ ...desk, entries: desk.entries.filter((e) => !gone.includes(e)) });
       toastStore.update(toastStore.add(''), 'success', `Took ${gone.length} off your Desk`, {
         label: 'Undo',
         run: () => {
-          if (owner === from) commit(putBack(desk, gone));
+          if (owner === from) commit(putBack(desk, gone, before));
         },
       });
     },

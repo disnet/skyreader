@@ -9,9 +9,11 @@
   interface Props {
     pieces: DeskEntry[];
     onopen: (key: string) => void;
+    /** There's room for what's left, so this went, and the focus with it. */
+    ongone: () => void;
   }
 
-  let { pieces, onopen }: Props = $props();
+  let { pieces, onopen, ongone }: Props = $props();
 
   let list = $state<HTMLElement>();
 
@@ -24,9 +26,15 @@
   function takeOff(key: string, n: number) {
     deskStore.remove(key);
     void tick().then(() => {
-      const rows = list?.querySelectorAll<HTMLElement>('.off');
-      rows?.[Math.min(n, rows.length - 1)]?.focus();
+      if (!list?.isConnected) return ongone();
+      const rows = list.querySelectorAll<HTMLElement>('.off');
+      rows[Math.min(n, rows.length - 1)]?.focus();
     });
+  }
+
+  function clear() {
+    deskStore.clear(pieces.map((p) => p.key));
+    void tick().then(ongone);
   }
 </script>
 
@@ -49,9 +57,7 @@
     </li>
   {/each}
 </ul>
-<button type="button" class="clear" onclick={() => deskStore.clear(pieces.map((p) => p.key))}>
-  Clear these
-</button>
+<button type="button" class="clear" onclick={clear}> Clear these </button>
 
 <style>
   ul {

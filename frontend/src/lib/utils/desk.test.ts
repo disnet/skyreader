@@ -25,12 +25,12 @@ const keys = (d: DeskState) => d.entries.map((e) => e.key).join('');
 describe('the Desk', () => {
   it('takes the order of the row, with what is not in it last', () => {
     const desk = {
-      entries: [{ ...entry('a'), stays: true }, entry('b'), entry('c'), entry('d')],
+      entries: [{ ...entry('a'), fromArchive: true }, entry('b'), entry('c'), entry('d')],
       recent: [],
     };
     const next = arrangeDesk(desk, [entry('c'), entry('x'), entry('a')]);
     expect(next.entries.map((e) => e.key).join('')).toBe('cabd');
-    expect(next.entries[1].stays).toBe(true);
+    expect(next.entries[1].fromArchive).toBe(true);
     expect(arrangeDesk(next, [entry('c'), entry('a')])).toBe(next);
   });
 
@@ -51,6 +51,9 @@ describe('the Desk', () => {
     desk = addToDesk(desk, entry('l'), [], entry('a'));
     expect(keys(desk)).toBe('alb');
     expect(keys(addToDesk(desk, entry('m'), [], entry('gone')))).toBe('malb');
+    // Open, but not there itself yet: where it stands in the row.
+    const row = ['a', 'l', 'o', 'b'].map((k) => entry(k));
+    expect(keys(addToDesk(desk, entry('m'), row, entry('o')))).toBe('almb');
     // One there already keeps its place.
     expect(keys(addToDesk(desk, entry('b'), [], entry('a')))).toBe('alb');
   });
@@ -63,10 +66,14 @@ describe('the Desk', () => {
     expect(keys(placeOnDesk(desk, entry('c'), 2))).toBe('abc');
   });
 
-  it('puts back what was cleared, last, but for one there again since', () => {
-    const desk = addToDesk(addToDesk(EMPTY_DESK, entry('b')), entry('a'));
-    expect(keys(putBack(desk, [entry('c'), entry('b'), entry('d')]))).toBe('abcd');
-    expect(putBack(desk, [entry('a')])).toBe(desk);
+  it('puts back what was cleared where it was, after what has come since', () => {
+    const before = ['a', 'b', 'c', 'd', 'e'].map((k) => entry(k));
+    const gone = [before[1], before[3]];
+    const left = { entries: ['n', 'a', 'c', 'e'].map((k) => entry(k)), recent: [] };
+    expect(keys(putBack(left, gone, before))).toBe('nabcde');
+    // One taken off since stays off, and one there again isn't there twice.
+    const since = { entries: ['b', 'a', 'c'].map((k) => entry(k)), recent: [] };
+    expect(keys(putBack(since, gone, before))).toBe('abcd');
   });
 
   it('removes, and leaves the state alone when the key is not there', () => {
@@ -135,11 +142,11 @@ describe('the Desk', () => {
   });
 
   it('keeps a piece archived already when it was put here marked to stay', () => {
-    let desk = addToDesk(EMPTY_DESK, { ...entry('a'), stays: true });
+    let desk = addToDesk(EMPTY_DESK, { ...entry('a'), fromArchive: true });
     desk = noteOpened(desk, entry('a', 'Fresh title'));
-    expect(desk.entries[0]).toMatchObject({ title: 'Fresh title', stays: true });
-    expect(parseDesk(JSON.parse(JSON.stringify(desk))).entries[0].stays).toBe(true);
+    expect(desk.entries[0]).toMatchObject({ title: 'Fresh title', fromArchive: true });
+    expect(parseDesk(JSON.parse(JSON.stringify(desk))).entries[0].fromArchive).toBe(true);
     // Out of the Archive again, it's as any other.
-    expect(addToDesk(desk, entry('a')).entries[0].stays).toBeUndefined();
+    expect(addToDesk(desk, entry('a')).entries[0].fromArchive).toBeUndefined();
   });
 });

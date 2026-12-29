@@ -36,6 +36,7 @@
   const GAP = 24;
 
   let width = $state(0);
+  let strip = $state<HTMLUListElement>();
   // As many as fit between the ends. The rest are in the last one, but for the piece
   // read last: that's in sight wherever it lies, to see its page land.
   let shown = $derived.by(() => {
@@ -51,7 +52,7 @@
 
 <section aria-label="Your Desk">
   <h2>The Desk</h2>
-  <ul class="strip" bind:clientWidth={width}>
+  <ul class="strip" bind:clientWidth={width} bind:this={strip}>
     {#if onPick}
       <li class="end" class:only={pieces.length === 0}>
         <DeskTile label="Pick something to read" dialog="Find something to read" dashed>
@@ -107,6 +108,7 @@
           {#snippet panel(close)}
             <DeskRest
               pieces={rest}
+              ongone={() => strip?.querySelector<HTMLElement>('.end button')?.focus()}
               onopen={(key) => {
                 close(false);
                 onOpen(key);

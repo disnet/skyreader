@@ -19,7 +19,7 @@ export interface DeskEntry {
    * Here though it was archived already (working from the Archive), so being
    * archived doesn't take it off.
    */
-  stays?: boolean;
+  fromArchive?: boolean;
 }
 
 const STORAGE_PREFIX = 'skyreader-desk:';
@@ -39,6 +39,9 @@ export function clearStoredDesks() {
     // No storage to clear.
   }
 }
+
+/** Every key that says which piece it is. */
+export const pieceKeys = (e: DeskEntry): string[] => [e.key, ...e.progressKeys];
 
 export interface DeskState {
   /** Pieces on the Desk, the newest first unless the reader arranged them. */
@@ -84,9 +87,8 @@ export function addToDesk(
 ): DeskState {
   const at = state.entries.findIndex((e) => samePiece(e, entry));
   if (at >= 0) return { ...state, entries: state.entries.with(at, entry) };
-  const place = after
-    ? state.entries.findIndex((e) => samePiece(e, after)) + 1
-    : Math.max(0, placeInRow(state.entries, entry, row));
+  const on = after ? state.entries.findIndex((e) => samePiece(e, after)) : -1;
+  const place = on >= 0 ? on + 1 : Math.max(0, placeInRow(state.entries, after ?? entry, row));
   return { ...state, entries: state.entries.toSpliced(place, 0, entry) };
 }
 
@@ -111,10 +113,16 @@ export function removeFromDesk(state: DeskState, key: string): DeskState {
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
 }
 
-/** Put pieces taken off back, last, but for any there again since. */
-export function putBack(state: DeskState, gone: readonly DeskEntry[]): DeskState {
-  const back = gone.filter((e) => !state.entries.some((o) => samePiece(o, e)));
-  return back.length ? { ...state, entries: [...state.entries, ...back] } : state;
+/** Put `gone` back where they were `before` they were taken off, after what's come since. */
+export function putBack(
+  state: DeskState,
+  gone: readonly DeskEntry[],
+  before: readonly DeskEntry[]
+): DeskState {
+  const now = (e: DeskEntry) => state.entries.find((o) => samePiece(o, e));
+  const were = before.flatMap((e) => now(e) ?? (gone.includes(e) ? [e] : []));
+  const since = state.entries.filter((e) => !were.includes(e));
+  return { ...state, entries: [...since, ...were] };
 }
 
 /**
@@ -131,7 +139,7 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
   const at = state.entries.findIndex((e) => samePiece(e, entry));
   if (at < 0) return { ...state, recent };
   const entries = state.entries.filter((e, i) => i === at || !samePiece(e, entry));
-  entries[at] = { ...entry, stays: state.entries[at].stays };
+  entries[at] = { ...entry, fromArchive: state.entries[at].fromArchive };
   return { entries, recent };
 }
 
@@ -160,7 +168,7 @@ function isEntry(v: unknown): v is DeskEntry {
     typeof e.source === 'string' &&
     Array.isArray(e.progressKeys) &&
     e.progressKeys.every((k) => typeof k === 'string') &&
-    (e.stays === undefined || typeof e.stays === 'boolean')
+    (e.fromArchive === undefined || typeof e.fromArchive === 'boolean')
   );
 }
 

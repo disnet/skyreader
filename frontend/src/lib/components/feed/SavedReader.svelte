@@ -88,7 +88,7 @@
   import { openKeyInReader, switchKeyInReader } from '$lib/utils/openInReader';
   import { page } from '$app/state';
   import { beforeNavigate } from '$app/navigation';
-  import { deskEntryFor, deskStore } from '$lib/stores/desk.svelte';
+  import { deskEntryFor, deskStore, isArchived as isArchivedPiece } from '$lib/stores/desk.svelte';
   import ReaderDesk from '$lib/components/feed/ReaderDesk.svelte';
   import { newDesign } from '$lib/stores/newDesign.svelte';
   import { samePiece } from '$lib/utils/desk';
@@ -167,14 +167,7 @@
   // (the Desk carries it to other surfaces): its host's Save, Archive and Remove
   // would act on a save that doesn't exist, or make one, so it gets none.
   let isWelcome = $derived(isWelcomeKey(readerItem.key));
-  let onArchive = $derived.by(() => {
-    const act = onArchiveProp;
-    if (isWelcome || !act) return undefined;
-    return () => {
-      if (leaving) leaving.archived = !isArchived;
-      act();
-    };
-  });
+  let onArchive = $derived(isWelcome ? undefined : onArchiveProp);
   let onRemove = $derived(isWelcome ? undefined : onRemoveProp);
   let onToggleSave = $derived(isWelcome ? undefined : onToggleSaveProp);
 
@@ -784,7 +777,8 @@
     entry: DeskEntry;
     item: FeedDisplayItem;
     held: boolean;
-    archived?: boolean;
+    /** It was archived already when it was opened. */
+    fromArchive: boolean;
   } | null = null;
   // An upload has neither guid nor address: only its rkey finds it.
   const isKept = (item: FeedDisplayItem) =>
@@ -795,16 +789,21 @@
     const entry = deskCurrent;
     const item = readerItem;
     const held = deskStore.holds(entry);
+    const archived = isArchivedPiece(entry);
+    const labelsIn = !itemLabelsStore.isLoading;
     untrack(() => {
       if (leaving && !samePiece(leaving.entry, entry)) putDown();
-      leaving = { ...leaving, entry, item, held: held || !!leaving?.held };
+      const fromArchive = archived && (!leaving || leaving.fromArchive || !labelsIn);
+      leaving = { entry, item, held: held || !!leaving?.held, fromArchive };
     });
   });
   function putDown() {
     const left = leaving;
     leaving = null;
-    if (left?.archived) takeOffDesk(left.entry);
-    if (!left || left.archived || (left.held && !deskStore.holds(left.entry))) return;
+    if (!left) return;
+    // Archived while it was open, here or anywhere else.
+    if (isArchivedPiece(left.entry) && !left.fromArchive) return takeOffDesk(left.entry);
+    if (left.held && !deskStore.holds(left.entry)) return;
     // The welcome tour on the Desk would end the first run it's part of.
     if (isWelcomeKey(left.entry.key)) return;
     // Unsaved while it was open, or never saved (a room's or a shared link's

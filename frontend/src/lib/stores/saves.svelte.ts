@@ -594,6 +594,12 @@ function createSavesStore() {
     for (const set of loadRemovals) set.add(rkey);
   }
 
+  // Told of what the reader takes out of their Library (the Desk lets go of it).
+  const onRemovedFns: ((saves: SavedItem[]) => void)[] = [];
+  function tellRemoved(saves: SavedItem[]) {
+    if (saves.length) for (const fn of onRemovedFns) fn(saves);
+  }
+
   // The list with a new save on top, once: a refresh that ran while the server
   // was answering may have listed it already.
   function prependSaved(item: SavedItem): SavedItem[] {
@@ -1640,6 +1646,7 @@ function createSavesStore() {
     articles = articles.filter((a) => a.itemGuid !== guid);
     rebuildMaps();
     savedSearchStore.remove(item.rkey, guid);
+    tellRemoved([item]);
     await db.saved.where('itemGuid').equals(guid).delete();
 
     if (canReachBackend()) {
@@ -1671,6 +1678,7 @@ function createSavesStore() {
     rebuildMaps();
     contentCache.delete(rkey);
     savedSearchStore.remove(rkey, item?.itemGuid);
+    if (item) tellRemoved([item]);
     await db.saved.delete(rkey);
     await deleteOnServer(rkey, item);
   }
@@ -1712,6 +1720,7 @@ function createSavesStore() {
     }
     articles = articles.filter((a) => !gone.has(a.rkey));
     rebuildMaps();
+    tellRemoved([...items.values()]);
     await db.saved.bulkDelete([...gone]).catch((err) => {
       console.error('Failed to delete saved items locally:', err);
     });
@@ -2066,6 +2075,7 @@ function createSavesStore() {
     getByUri,
     getByUrl,
     getByGuid,
+    onRemoved: (fn: (saves: SavedItem[]) => void) => void onRemovedFns.push(fn),
     getByRkey,
     getContent,
     prefetchContent,

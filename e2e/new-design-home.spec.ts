@@ -143,6 +143,37 @@ test.describe('Home as the Desk', () => {
     await page.getByRole('menuitem', { name: 'Confirm delete?' }).click();
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page)).toHaveCount(0);
+
+    // Deleted from the Queue, too.
+    const other = 'Nor This';
+    await seedPiece(testUser, other);
+    await page.goto('/home');
+    await recentLane(page)
+      .getByRole('button', { name: /Nor This/ })
+      .click();
+    await expect(reader(page).locator('.reader-title')).toHaveText(other);
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('link', { name: 'Home' })
+      .click();
+    await expect(sheets(page)).toHaveCount(1);
+    await page.goto('/saved');
+    const card = page.locator('.bookmark-title', { hasText: other });
+    await expect(card).toBeVisible();
+    page.on('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.getByRole('button', { name: /^Select all/ }).click();
+    await page
+      .getByRole('toolbar', { name: 'Selection' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(card).toHaveCount(0);
+    const stored = () =>
+      page.evaluate(
+        (k) => JSON.parse(localStorage.getItem(k)!).entries,
+        `skyreader-desk:${testUser.did}`
+      );
+    await expect.poll(stored).toEqual([]);
   });
 
   test('a piece this device cannot find says so each time, and closing still works', async ({
