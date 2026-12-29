@@ -133,7 +133,7 @@ Home, sites in Feeds, the Queue, the Shelf and Highlights have no sheet. A page 
 `app.css` re-points the surface tokens inside it, so its own surfaces need a background. Never put
 it around a `SavedReader`, whose page has `.page-on-ground` while it lies there. Lists of posts and settings are on a sheet (`.shell-page`) that scrolls with them.
 
-Home is under the Desk (`HomeDesk`: as many pieces as fit, between the same two ends), whose pages `deskPageText` cuts from each piece's text at its
+Home is under the Desk (`HomeDesk`: as many pieces as fit lie open and the rest are closed to spines, `utils/homeDesk.ts`, with the empty place last), whose pages `deskPageText` cuts from each piece's text at its
 saved place. That place is an index into `utils/readerParagraphs.ts`, so count with that. Sites and
 highlights pack into columns but stay in reading order in the DOM (`actions/pack-cards.ts`), which
 `j` / `k` follow. The Queue's cards are `SavedCard` with `tile`, and
@@ -149,7 +149,7 @@ The reader lies on the ground too (`grounded` in `SavedReader`), unless it's in 
 PDF, a book or an edition, which cover the window as before. `.reader-overlay` is still the scroller,
 the window wide and see-through: the page is `.reader-sheet`, fixed behind the text, so notes scroll
 with it on the ground beside. `utils/readerPage.ts` lays out page, notes and spines
-(`ReaderSpines`, between the Desk's two ends, a `DeskTile` each: its empty place first, and the pieces there's no room for last, `shareSlots`); the places bar stays over it (z-index 65 over 62). Going on from a page, or leaving the
+(`ReaderSpines`, thinner when there are many, then a `DeskTile` each for the pieces there's still no room for and the Desk's empty place, `shareSlots`); the places bar stays over it (z-index 65 over 62). Going on from a page, or leaving the
 reader with it open, puts it on the Desk (`putDown`), as does its Back, while its × and Escape close it, which takes
 it off (`closePage`). A page grows from the card it was opened from and goes back to it
 (`utils/pageGrow.ts`): a card names its piece with `data-lies={item.key}`. Only copies move, never

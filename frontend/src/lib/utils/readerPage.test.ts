@@ -7,6 +7,7 @@ import {
   listFits,
   pageLayout,
   pairFits,
+  spineWidth,
   withSpinesBefore,
 } from './readerPage';
 
@@ -15,7 +16,7 @@ describe('pageLayout', () => {
     for (let w = 851; w <= 2600; w += 7) {
       for (let others = 0; others <= 5; others++) {
         const l = pageLayout(w, others);
-        const end = l.notesEnd + l.spines * 58;
+        const end = l.notesEnd + l.spines * l.pitch;
         expect(l.left).toBeGreaterThanOrEqual(PAGE_EDGE - 1);
         expect(end).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
         expect(l.notesEnd - l.left - l.width).toBeGreaterThanOrEqual(180);
@@ -25,8 +26,16 @@ describe('pageLayout', () => {
 
   it('shows the whole Desk on a laptop, and gives the spines up first when narrow', () => {
     expect(pageLayout(1440, 5)).toMatchObject({ width: 736, spines: 5 });
-    expect(pageLayout(1000, 5)).toMatchObject({ width: 736, spines: 0 });
+    expect(pageLayout(980, 5)).toMatchObject({ width: 736, spines: 0 });
     expect(pageLayout(860, 5)).toMatchObject({ width: 632, spines: 0, pad: 40 });
+  });
+
+  it('thins the spines when there are many, before it leaves any out', () => {
+    expect(pageLayout(1440, 8)).toMatchObject({ spines: 8, pitch: 58 });
+    expect(pageLayout(1440, 12)).toMatchObject({ spines: 12, pitch: 39 });
+    expect(pageLayout(1440, 40)).toMatchObject({ spines: 13, pitch: 36 });
+    expect(spineWidth(58)).toBe(46);
+    expect(spineWidth(36)).toBe(28);
   });
 
   it('lays two pages side by side, whole, wherever they fit', () => {
@@ -41,7 +50,7 @@ describe('pageLayout', () => {
           expect(l.width).toBeGreaterThanOrEqual(520);
           expect(l.second! - l.left - l.width).toBe(16);
           expect(l.notesEnd).toBe(l.second! + l.width);
-          expect(l.notesEnd + l.spines * 58).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
+          expect(l.notesEnd + l.spines * l.pitch).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
         }
       }
     }
@@ -76,7 +85,7 @@ describe('pageLayout', () => {
       expect(l.listLeft).toBeGreaterThanOrEqual(PAGE_EDGE - 1);
       expect(l.left - l.listLeft).toBe(320);
       expect(l.width).toBeGreaterThanOrEqual(540);
-      expect(l.notesEnd + l.spines * 58).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
+      expect(l.notesEnd + l.spines * l.pitch).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
     }
   });
 });
@@ -90,7 +99,7 @@ describe('foldedLayout', () => {
           const open = pageLayout(w, others - 1, list);
           expect(l).toMatchObject({ left: open.left, listLeft: open.listLeft, width: open.width });
           expect(l.spines).toBeGreaterThanOrEqual(Math.min(others, open.spines + 1));
-          expect(l.left + l.spines * 58 - 12).toBeLessThanOrEqual(w - PAGE_EDGE);
+          expect(l.left + l.spines * l.pitch - 12).toBeLessThanOrEqual(w - PAGE_EDGE);
         }
       }
     }

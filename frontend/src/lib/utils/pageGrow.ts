@@ -11,6 +11,8 @@ const GROW_MS = 460;
 const CLICK_MS = 4000;
 /** How long the page beneath gets to show the card a page goes back to. */
 const FIND_MS = 300;
+/** A card this narrow is a piece closed to its spine: a page closes to it, and doesn't shrink. */
+const SPINE_MAX = 60;
 
 let clicked: { el: HTMLElement; at: number } | null = null;
 
@@ -74,7 +76,7 @@ export function growPage(page: HTMLElement, content: HTMLElement[]) {
   }
   const copy = copyAt(card, from.el.cloneNode(true));
   document.body.append(copy);
-  const scale = to.width / card.width;
+  const scale = card.width > SPINE_MAX ? to.width / card.width : 1;
   copy
     .animate(
       [
@@ -145,7 +147,7 @@ export async function shrinkPage(copy: HTMLElement, keys: string[]) {
     await new Promise((done) => requestAnimationFrame(done));
   }
   const to = card && onScreen(card);
-  const scale = to ? to.width / from.width : 1;
+  const scale = to && to.width > SPINE_MAX ? to.width / from.width : 1;
   const motion = to
     ? copy.animate(
         [
@@ -153,7 +155,7 @@ export async function shrinkPage(copy: HTMLElement, keys: string[]) {
           { opacity: 1, offset: 0.6 },
           {
             transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${scale})`,
-            clipPath: `inset(0 0 ${Math.max(0, from.height - to.height / scale)}px 0 round ${14 / scale}px)`,
+            clipPath: `inset(0 ${Math.max(0, from.width - to.width / scale)}px ${Math.max(0, from.height - to.height / scale)}px 0 round ${14 / scale}px)`,
             opacity: 0,
           },
         ],

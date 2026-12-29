@@ -199,7 +199,7 @@ test.describe('minimizing the page', () => {
     await row(page)
       .getByRole('button', { name: `Take “${TITLES[1]}”` })
       .click();
-    await page.getByRole('button', { name: 'Pick something to read' }).last().click();
+    await page.getByRole('button', { name: 'Find something to read' }).last().click();
     await page
       .getByRole('dialog', { name: 'Find something' })
       .getByRole('button', { name: TITLES[1] })

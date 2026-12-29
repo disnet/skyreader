@@ -6,7 +6,11 @@
 export const PAGE_EDGE = 24;
 const PAGE = 736;
 /** A spine, with the gap before it. */
-export const SPINE = 58;
+const SPINE = 58;
+/** Thinner when there are many, down to where a title still reads. */
+const SPINE_THIN = 36;
+const SPINE_GAP = 12;
+const THINNEST = 28;
 /** Room for notes: what they'd like, and what they can do with. */
 const NOTES = 270;
 const NOTES_MIN = 180;
@@ -32,8 +36,20 @@ export interface PageLayout {
   pad: number;
   /** Where the room for notes ends, and the spines after the page begin. */
   notesEnd: number;
-  /** How many spines there's room for. */
+  /** How many spines there's room for, and how far apart they stand. */
   spines: number;
+  pitch: number;
+}
+
+/** How many of `others` stand in `room`, thinner when they don't all fit. */
+function shelve(others: number, room: number): { spines: number; pitch: number } {
+  const pitch = Math.max(SPINE_THIN, Math.min(SPINE, Math.floor(room / Math.max(1, others))));
+  return { spines: Math.max(0, Math.min(others, Math.floor(room / pitch))), pitch };
+}
+
+/** How wide a spine is, with the next one `pitch` along. */
+export function spineWidth(pitch: number): number {
+  return Math.max(THINNEST, pitch - SPINE_GAP);
 }
 
 /** Whether there's room for a place beside the page. */
@@ -63,8 +79,8 @@ export function pageLayout(
   if (pair) {
     const width = Math.min(PAIR, Math.floor((room - PAIR_GAP) / 2));
     const pages = 2 * width + PAIR_GAP;
-    const spines = Math.max(0, Math.min(others, Math.floor((room - pages) / SPINE)));
-    const listLeft = Math.round((windowWidth - list - pages - spines * SPINE) / 2);
+    const { spines, pitch } = shelve(others, room - pages);
+    const listLeft = Math.round((windowWidth - list - pages - spines * pitch) / 2);
     const left = listLeft + list;
     return {
       left,
@@ -74,13 +90,14 @@ export function pageLayout(
       pad: 40,
       notesEnd: left + pages,
       spines,
+      pitch,
     };
   }
   const width = Math.min(PAGE, room - NOTES_MIN);
   const beside = room - width;
-  const spines = Math.max(0, Math.min(others, Math.floor((beside - NOTES_MIN) / SPINE)));
-  const notes = Math.min(NOTES, beside - spines * SPINE);
-  const listLeft = Math.round((windowWidth - list - width - notes - spines * SPINE) / 2);
+  const { spines, pitch } = shelve(others, beside - NOTES_MIN);
+  const notes = Math.min(NOTES, beside - spines * pitch);
+  const listLeft = Math.round((windowWidth - list - width - notes - spines * pitch) / 2);
   const left = listLeft + list;
   return {
     left,
@@ -90,27 +107,28 @@ export function pageLayout(
     pad: width < 660 ? 40 : 56,
     notesEnd: left + width + notes,
     spines,
+    pitch,
   };
 }
 
 /** The same with `before` of the spines standing before the page, and `between` between two. */
 export function withSpinesBefore(layout: PageLayout, before: number, between = 0): PageLayout {
-  const by = before * SPINE;
+  const by = before * layout.pitch;
   return {
     ...layout,
     left: layout.left + by,
-    second: layout.second === null ? null : layout.second + by + between * SPINE,
-    notesEnd: layout.notesEnd + by + between * SPINE,
+    second: layout.second === null ? null : layout.second + by + between * layout.pitch,
+    notesEnd: layout.notesEnd + by + between * layout.pitch,
   };
 }
 
 /** The open page closed to its spine: only the row, starting where it did with the page in it. */
 export function foldedLayout(windowWidth: number, others: number, withList = false): PageLayout {
   const open = pageLayout(windowWidth, others - 1, withList);
-  const spines = Math.floor((windowWidth - PAGE_EDGE - open.left) / SPINE);
   // As if a page ended a gap before the first of them. It keeps its width, out of sight:
   // its text doesn't reflow.
-  return { ...open, notesEnd: open.left - 12, spines: Math.min(others, spines) };
+  const row = shelve(others, windowWidth - PAGE_EDGE - open.left);
+  return { ...open, notesEnd: open.left - SPINE_GAP, ...row };
 }
 
 /** Full screen: the page in the middle of the window, where that leaves its notes room. */
