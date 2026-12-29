@@ -140,12 +140,23 @@ test('room: lots has the first lines, a line has one post, none is off the page'
 
   await give('Seldom', 'None');
   await expect(card(page, 'Seldom')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Seldom has no room here' }).click();
-  const room = page.getByRole('group', { name: 'Room for Seldom' });
+  await page.getByRole('button', { name: 'Seldom isn’t shown here' }).click();
+  const room = page.getByRole('group', { name: 'How much of Seldom to show' });
   await expect(room.getByRole('button', { name: 'None' })).toHaveAttribute('aria-pressed', 'true');
   await room.getByRole('button', { name: 'Some' }).click();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(card(page, 'Seldom')).toBeVisible();
+});
+
+test('a site’s own page says what each amount shows', async ({ authedPage: page }) => {
+  await openSites(page);
+  await card(page, 'Field notes').getByRole('link', { name: 'Field notes' }).click();
+  await expect(page.getByRole('heading', { name: 'How much to show in Feeds' })).toBeVisible();
+  await expect(page.getByText('Its three newest titles.')).toBeVisible();
+  await page.getByRole('button', { name: 'A line' }).click();
+  await expect(page.getByText('Its newest title.')).toBeVisible();
+  await page.getByRole('button', { name: 'None' }).click();
+  await expect(page.getByText('You still follow it')).toBeVisible();
 });
 
 test('hides a post, then every one like it', async ({ authedPage: page }) => {

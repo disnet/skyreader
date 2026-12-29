@@ -184,3 +184,11 @@ export function postAge(at: number, now = Date.now()): string {
 
 /** By `Room`. */
 export const ROOM_NAMES = ['None', 'A line', 'Some', 'Lots'];
+
+/** What each shows, in words: by `Room`, and as `postsInRoom` and SiteCard have it. */
+export const ROOM_MEANINGS = [
+  'Nothing. You still follow it, and List still shows its posts.',
+  'Its newest title.',
+  'Its three newest titles.',
+  'Its newest post with its picture and opening lines, then two more titles.',
+];

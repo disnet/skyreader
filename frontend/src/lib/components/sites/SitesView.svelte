@@ -126,9 +126,9 @@
   let awayLine = $derived.by(() => {
     const names = away.map((s) => s.title);
     if (names.length === 0) return null;
-    if (names.length === 1) return `${names[0]} has no room here`;
-    if (names.length > 3) return `${names.length} sites have no room here`;
-    return `${new Intl.ListFormat('en').format(names)} have no room here`;
+    if (names.length === 1) return `${names[0]} isn’t shown here`;
+    if (names.length > 3) return `${names.length} sites aren’t shown here`;
+    return `${new Intl.ListFormat('en').format(names)} aren’t shown here`;
   });
 
   // Started here, or from the list of sources over the page (feed/SourcesPanel).
@@ -253,7 +253,7 @@
     const landed = await sitesStore.setRoom(of.rkey, room);
     // In the list of names it's still there to change back.
     if (!landed || room !== 0 || folded || rkey !== null) return;
-    say(`${of.title} is off your page`, {
+    say(`${of.title} isn’t shown here now`, {
       label: 'Undo',
       run: () => void sitesStore.setRoom(of.rkey, of.room),
     });
@@ -279,7 +279,7 @@
     menu: (from) => [
       ...ROOM_NAMES.map((label, room) => ({
         label,
-        section: 'Room on your page',
+        section: 'How much to show',
         active: from.room === room,
         onclick: () => {
           if (from.room !== room) void setRoom(from, room as Room);
@@ -393,7 +393,7 @@
     site={hidingSite}
     onclose={() => (hidingSome = null)}
     onhide={(rules) => {
-      if (hidingSite) void addRules(hidingSite, rules, 'Hidden from your page');
+      if (hidingSite) void addRules(hidingSite, rules, 'Hidden, and any that come');
       hidingSome = null;
     }}
   />

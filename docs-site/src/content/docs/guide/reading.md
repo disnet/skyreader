@@ -54,13 +54,13 @@ A stream suits a handful of blogs. Follow a news site too, and the friend who po
 
 There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
 
-**Give a site more or less room.** Choose **⋯** on a site for **None**, **A line** (its newest title), **Some** (three titles, where every site starts) or **Lots** (the newest with its picture and opening lines, then two more). To go through them all at once, choose **Arrange sites**: it's under the arrow on **All sources** (on a phone, at the top of the page). A site with no room is off the page but still followed, and that's where to find it again.
+**Show more or less of a site.** A site's own page, which opens when you add it in **Feeds**, has **How much to show in Feeds** at the top. You don't have to choose: every site starts on **Some**, its three newest titles. For a site that posts all day, **A line** shows only its newest title. For a favorite, **Lots** shows its newest post with its picture and opening lines, then two more titles. **None** shows nothing, and you still follow it. You can change it whenever you like: choose **⋯** on the site. To go through them all at once, choose **Arrange sites**: it's under the arrow on **All sources** (on a phone, at the top of the page). That's also where to find a site you've set to **None**.
 
 **Hide what you don't read.** Point at a post for **Save** and **Hide**, or on a touch screen swipe it right to save it and left to hide it. If others start the same way, like a weekly "Open thread:", you can hide every one of them, now and later. For anything else, choose **⋯**, then **Hide some posts…**, and pick words in the title or a length. The posts it catches are crossed out as you type.
 
 Choose a site's name for its own page: everything it has posted, with hidden posts crossed out and the reason beside each, so you can always bring one back.
 
-Rooms and hidden posts belong to your account, so they're the same on your other devices. They only change **Sites**: **List**, **Expand** and your channels still show every post. Links from people you follow aren't sites, so they stay in the stream too.
+How much you show of each site, and what you hide, belong to your account, so they're the same on your other devices. They only change **Sites**: **List**, **Expand** and your channels still show every post. Links from people you follow aren't sites, so they stay in the stream too.
 
 ### Unread counts
 
