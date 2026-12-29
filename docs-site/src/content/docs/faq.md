@@ -5,7 +5,7 @@ description: Common questions about accounts, cost, feeds, saving, privacy, and 
 
 ## Do I need a Bluesky account?
 
-You need an Atmosphere account, and a Bluesky account is one (the most common one). Any AT Protocol provider works. If you don't have an account, the sign-in page can create one with a provider of your choice. If you used to read as a guest, see [Getting started](/getting-started/#if-you-read-as-a-guest-before) to bring that reading with you.
+No. You need an Atmosphere account, from any provider. If you use Bluesky, you already have one. If you don't, choose **Create an Atmosphere account** on the sign-in page and pick a provider. It's free, and you never have to post. If you used to read as a guest, see [Getting started](/getting-started/#if-you-read-as-a-guest-before) to bring that reading with you.
 
 ## Is Skyreader free?
 
@@ -44,6 +44,10 @@ They're other Atmospheric apps for collecting and annotating links in public. Yo
 ## A saved article came in truncated. Can I get the full text?
 
 Often, yes. The [Chrome](https://chromewebstore.google.com/detail/skyreader/kdefpnnpmajcclfepekgdkcdiklfooed) or [Firefox](https://addons.mozilla.org/firefox/addon/skyreader/) extension reads the page in your own browser, where you may have access the server doesn't. Open the article on its site, then use the extension's **Save this page**; if you'd saved it before, re-saving upgrades the stored copy with the full text.
+
+## I deleted a save by mistake. Can I get it back?
+
+Yes, for 30 days. Open **Settings → Library & privacy → Saved articles** and choose **Put back** beside it under **Recently deleted**. The exception is saves you've linked to Semble or Margin. [More about it](/guide/your-library/#getting-back-something-you-deleted)
 
 ## What works offline?
 

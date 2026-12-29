@@ -7,7 +7,13 @@ import {
   savedItemLabelKeys,
   setSavedItemArchived,
 } from '$lib/utils/savedPile';
-import type { SavedItem, ShelfCollection, ShelfLinkProvider, ShelfLinkSync } from '$lib/types';
+import type {
+  SavedItem,
+  ShelfCollection,
+  ShelfCollectionItem,
+  ShelfLinkProvider,
+  ShelfLinkSync,
+} from '$lib/types';
 import { urlKey } from '$lib/utils/urlKey';
 import { auth } from './auth.svelte';
 import { itemLabelsStore } from './itemLabels.svelte';
@@ -349,18 +355,30 @@ function createShelfStore() {
   /**
    * Forget deleted saves' places in every collection, locally: the server drops
    * them itself when a save is deleted (removeSavedFromCollections), so this
-   * only keeps the counts here honest until the next load.
+   * only keeps the counts here honest until the next load. Returns how to put
+   * some of them back where they were, for an Undo.
    */
-  function forgetSaves(rkeys: string[]) {
+  function forgetSaves(rkeys: string[]): (back: Set<string>) => void {
     const gone = new Set(rkeys);
-    let changed = false;
+    const before = new Map<string, ShelfCollectionItem[]>();
     for (const c of collections) {
       if (c.items.some((i) => gone.has(i.rkey))) {
+        before.set(c.id, $state.snapshot(c.items));
         c.items = c.items.filter((i) => !gone.has(i.rkey));
-        changed = true;
       }
     }
-    if (changed) void persist();
+    if (before.size > 0) void persist();
+    return (back) => {
+      for (const [id, items] of before) {
+        const c = find(id);
+        if (!c) continue;
+        const now = new Set(c.items.map((i) => i.rkey));
+        const were = items.filter((i) => now.has(i.rkey) || (gone.has(i.rkey) && back.has(i.rkey)));
+        const kept = new Set(were.map((i) => i.rkey));
+        c.items = [...were, ...c.items.filter((i) => !kept.has(i.rkey))];
+      }
+      if (before.size > 0) void persist();
+    };
   }
 
   /** Move a member one place up (-1) or down (+1). */

@@ -23,7 +23,7 @@ Saves are **private** by default. Where your Atmosphere account supports it, Sky
 
 On an article's card or in the reader, **Save** puts the article in your Library, and that's all it does. To file it as well, press the small arrow beside **Save** on a card, or choose **Save to a collection** from the reader's **⋯** menu: it saves the article if it isn't saved yet and opens a panel. Tick one of your [collections](/guide/your-library/#collections), or start a new one there. If you've read the article already, untick **In your Queue**. It's on your Shelf either way. You don't have to wait for the save to finish: anything you tick while it's saving is filed as soon as it lands. When you're done, click anywhere else, scroll, or press Escape. In the reader on a phone, collections are [under the page](/guide/reading/#on-a-phone) instead: tap or pull up the strip along the bottom.
 
-Once an article is saved, the button reads **Saved**, and pressing it again unsaves it, which also takes it off your Shelf and out of any collections. **Remove** in the panel does the same, and so does the **s** key on an article from one of your sources. In the reader, once an article you opened from your Library is saved, **Done** takes Save's place. The panel is under **Queue and collections** in the **⋯** menu, and to delete the save, choose **More**, then **Delete** there.
+Once an article is saved, the button reads **Saved**, and pressing it again unsaves it, which also takes it off your Shelf and out of any collections. **Remove** in the panel does the same, and so does the **s** key on an article from one of your sources. In the reader, once an article you opened from your Library is saved, **Done** takes Save's place. The panel is under **Queue and collections** in the **⋯** menu, and to delete the save, choose **More**, then **Delete** there. Deleted one by mistake? [You can get it back](/guide/your-library/#getting-back-something-you-deleted) for 30 days.
 
 ### When a site won't let Skyreader read it
 
@@ -111,7 +111,13 @@ While reading, double-click a paragraph or select text to highlight it. A select
 
 Selecting text brings up **Words · Sentence · Paragraph** and **Highlight** (plus a quote button while you're writing a [linkblog post](/guide/sharing-and-your-linkblog/)). To highlight a whole sentence or paragraph without dragging across it, select a word or two inside it and choose **Sentence** or **Paragraph**; **Words** takes you back to what you selected. On a computer, `e` grows the selection one step, `Shift E` shrinks it, and `h` highlights it. On a phone, the same choices sit in a bar near the bottom of the screen, and letting go of a selection (tapping elsewhere) also highlights it.
 
-Click or tap a highlight for everything else: a note, publishing it, posting it to Bluesky, saving it as an image, or connecting it on Semble. Drag the handles at either end of a highlight to adjust what it covers.
+Click or tap a highlight for everything else:
+
+- **Note** adds your own thoughts beside it.
+- **Share** lists the places you can send it: publish it to Margin, connect the article on Semble, post the passage to Bluesky, or download it as an image. The first three are public, and each says so. Opening **Share** doesn't send anything; you choose from the list first.
+- The trash can removes the highlight.
+
+A highlight you've published says **Public** beside **Note**. Drag the handles at either end of a highlight to adjust what it covers.
 
 ### All of an article's highlights
 
@@ -142,13 +148,13 @@ Saved the same paper twice, say its arXiv page and then its PDF? When you save t
 
 Highlights are private and sync across your devices. Where your account supports it, Skyreader also keeps them in your private space, which only you, and apps you allow, can read: see [Your data](/your-data/#highlights-and-notes). Skyreader connects to [Margin](https://margin.at), an Atmospheric app for highlights and notes on web pages, in three ways:
 
-- **Publish** puts a single highlight, and its note, on [Margin](https://margin.at), where anyone can see it. It's per-highlight and explicit; nothing is published unless you choose it.
+- **Publish to Margin**, in a highlight's **Share**, puts that highlight, and its note, on [Margin](https://margin.at), where anyone can see it. It's per-highlight and explicit; nothing is published unless you choose it.
 - **Your Margin highlights show up here.** If you also use Margin, the highlights you make there appear in Skyreader on their own, and edits or deletes there carry over. They're the same public highlights, so deleting one here deletes it from Margin too. The first time you change one here, Skyreader asks for permission to write to Margin.
 - **Community highlights** (**Settings → Library & privacy → Highlights**) shows passages other readers highlighted on Margin while you read saved articles. For a paper, that includes what they highlighted on its other versions (its doi.org link, or the arXiv page and PDF), wherever the same passage appears in what you're reading.
 
 ### Posting a highlight to Bluesky
 
-Choose **Post to Bluesky** on a highlight (in the reader, the **⋯** menu on the **Highlights** page, or the review deck) to post it from your own account. The first time, Skyreader asks for permission to post for you.
+Choose **Post to Bluesky** on a highlight (under **Share** in the reader, the **⋯** menu on the **Highlights** page, or the review deck) to post it from your own account. The first time, Skyreader asks for permission to post for you.
 
 The passage goes out as an image (a text shot): the quote set in the article's type, its paragraphs and list items kept as they read in the article, signed with the article's title and site, with the quote itself as the image's description. Your note becomes the post's text, which you can edit before posting; the article's link rides in the text, and #hashtags and @mentions in it work as they do on Bluesky. Switch **Quote as** to **Text** to quote the passage in the text instead, with the article's link card. Either way the post holds 300 characters; a ring appears as you near the limit. Its text ends with a link to the article's discussion page, where anyone can see who else wrote about it, and that link counts toward the 300.
 
@@ -158,13 +164,13 @@ Once posted, it's a public Bluesky post like any other: manage it in Bluesky.
 
 ### Saving a highlight as an image
 
-To share a passage somewhere other than Bluesky (a group chat, Mastodon, a slide), choose **Download as image** on a highlight: in the reader, the **⋯** menu on the **Highlights** page, or the review deck. You get the same picture a Bluesky post carries: the quote in a book serif on white, signed with the article's title and site. Your note isn't on it. On a computer it downloads, named after the article. On most phones the share sheet opens, so you can save it to your photos or send it straight on; if it doesn't open right away, tap **Share** on the message that appears, and if it still can't open, the image downloads instead.
+To share a passage somewhere other than Bluesky (a group chat, Mastodon, a slide), choose **Download as image** on a highlight: under **Share** in the reader, the **⋯** menu on the **Highlights** page, or the review deck. You get the same picture a Bluesky post carries: the quote in a book serif on white, signed with the article's title and site. Your note isn't on it. On a computer it downloads, named after the article. On most phones the share sheet opens, so you can save it to your photos or send it straight on; if it doesn't open right away, tap **Share** on the message that appears, and if it still can't open, the image downloads instead.
 
 Nothing is posted or published; the image is yours to use as you like. Very long passages are cut short with an ellipsis, as they are on Bluesky.
 
 ### Connecting from a passage
 
-Click a highlight in the reader and choose **Connect on Semble** to connect the article to another one on Semble. The passage is quoted at the start of the connection's note, followed by your highlight's note if it has one, so the connection says why. Connections are public on Semble.
+Click a highlight in the reader and choose **Share**, then **Connect on Semble**, to connect the article to another one on Semble. The passage is quoted at the start of the connection's note, followed by your highlight's note if it has one, so the connection says why. Connections are public on Semble.
 
 ## The Highlights page
 

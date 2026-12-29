@@ -65,10 +65,12 @@ Key tables:
   nothing; kept 90 days
 - `saved_rekeys` - Old rkeys of saves given a new one, and what each goes by now. Kept by a trigger
   (migration 0145), for actions an app queued under the old one
-- `saved_trash` - Saves another app deleted from the reader's private space (the space pull's
-  settle phase), each row whole as JSON with its collection places, kept 30 days for the reader to
-  put back (`GET /api/saved/trash`, `POST /api/saved/trash/restore`); the hourly cron then deletes
-  it with its files and snapshots (`services/saved-trash.ts`)
+- `saved_trash` - Saves the reader deleted (`trashSaves`, from every delete route), or another app
+  removed from their private space (the space pull's settle phase): each row whole as JSON with its
+  collection places, kept 30 days for the reader to put back (`GET /api/saved/trash`, `POST
+/api/saved/trash/restore`) or delete for good (`POST /api/saved/trash/delete`). The hourly cron
+  deletes what's older, with its files and snapshots (`services/saved-trash.ts`). Saves backed by
+  Semble or Margin skip it: their delete is for good
 - `saved_snapshots` - One row per capture of a save's body (hash, URL, time, method); the body is
   in R2 (`SAVED_FILES`). Deleted with the save. See `docs/plans/ARCHIVE_RECORDS.md` § Snapshots
 - `saved_snapshot_images` - One row per picture a snapshot kept (address, type, hash, store); the

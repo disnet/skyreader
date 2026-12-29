@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onMount, onDestroy, type Snippet } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import { appScrollElement } from '$lib/utils/appScroll';
 
   interface MenuItem {
     label: string;
+    /** A quiet second line saying what it is or does. */
+    hint?: string;
     icon?: string;
     variant?: 'default' | 'danger';
     active?: boolean;
@@ -34,6 +37,7 @@
     bottom?: number;
     left?: number;
     right?: number;
+    maxHeight?: number;
   }>({});
 
   function updateMenuPosition() {
@@ -47,16 +51,20 @@
     const position: typeof menuPosition = {};
 
     // Vertical positioning: prefer below the button, but flip above if it would overflow
-    const menuHeight = menuRect.height;
+    const menuHeight = menuRef.scrollHeight;
     const spaceBelow = viewportHeight - buttonRect.bottom - 4;
-    const spaceAbove = buttonRect.top - 4;
+    // The pane the page scrolls in cuts off what goes over its top.
+    const paneTop = appScrollElement()?.getBoundingClientRect().top ?? 0;
+    const spaceAbove = buttonRect.top - Math.max(0, paneTop) - 4;
 
     if (menuHeight > spaceBelow && spaceAbove > spaceBelow) {
       // Position above the button
       position.bottom = buttonRef.offsetHeight + 4;
+      position.maxHeight = spaceAbove - 8;
     } else {
       // Position below the button (default)
       position.top = buttonRef.offsetHeight + 4;
+      position.maxHeight = spaceBelow - 8;
     }
 
     // Horizontal positioning: left-align menu with button by default
@@ -158,7 +166,11 @@
         ? `bottom: ${menuPosition.bottom}px;`
         : ''} {menuPosition.left !== undefined
         ? `left: ${menuPosition.left}px;`
-        : ''} {menuPosition.right !== undefined ? `right: ${menuPosition.right}px;` : ''}"
+        : ''} {menuPosition.right !== undefined
+        ? `right: ${menuPosition.right}px;`
+        : ''} {menuPosition.maxHeight !== undefined
+        ? `max-height: ${menuPosition.maxHeight}px;`
+        : ''}"
     >
       {#each items as item, i}
         {@const prev = items[i - 1]}
@@ -179,7 +191,11 @@
           {#if item.icon}
             <span class="item-icon"><Icon name={item.icon as any} size={16} /></span>
           {/if}
-          {item.label}
+          {#if item.hint}
+            <span class="item-text">{item.label}<span class="item-hint">{item.hint}</span></span>
+          {:else}
+            {item.label}
+          {/if}
         </button>
       {/each}
     </div>
@@ -231,7 +247,9 @@
     border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     z-index: 9999;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .menu-item {
@@ -284,6 +302,17 @@
   .menu-rule {
     margin: 0.25rem 0;
     border-top: 1px solid var(--color-border);
+  }
+
+  .item-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .item-hint {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
   .item-icon {

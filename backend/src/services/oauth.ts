@@ -224,8 +224,7 @@ export async function resolveHandle(handle: string): Promise<string> {
   }
 
   throw new Error(
-    `Could not resolve handle: ${normalizedHandle}. ` +
-      `Please ensure this is a valid Bluesky handle.`
+    `Couldn’t find an account with the handle ${normalizedHandle}. Check it and try again.`
   );
 }
 

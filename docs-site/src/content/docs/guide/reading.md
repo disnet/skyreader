@@ -54,13 +54,13 @@ A stream suits a handful of blogs. Follow a news site too, and the friend who po
 
 There's nothing to clear. Posts from since your last visit are in bold, ones you've opened go gray, and the page has an end. **List** or **Expand** takes you back to the stream, and your choice stays on that device.
 
-**Give a site more or less room.** Choose **⋯** on a site for **None**, **A line** (its newest title), **Some** (three titles, where every site starts) or **Lots** (the newest with its picture and opening lines, then two more). To go through them all at once, choose **Arrange sites**: it's under the arrow on **All sources** (on a phone, at the top of the page). A site with no room is off the page but still followed, and that's where to find it again.
+**Show more or less of a site.** Choose a site's name in **Sites**, and **How much to show in Feeds** is at the top of its page. You'll see it after you add a site there, too. You don't have to choose: every site starts on **Some**, its three newest titles. For a site that posts all day, **A line** shows only its newest title. For a favorite, **Lots** shows its newest post with its picture and opening lines, then two more titles. **None** shows nothing, and you still follow it. You can change it whenever you like: choose **⋯** on the site. To go through them all at once, choose **Arrange sites**: it's under the arrow on **All sources** (on a phone, at the top of the page). That's also where to find a site you've set to **None**.
 
 **Hide what you don't read.** Point at a post for **Save** and **Hide**, or on a touch screen swipe it right to save it and left to hide it. If others start the same way, like a weekly "Open thread:", you can hide every one of them, now and later. For anything else, choose **⋯**, then **Hide some posts…**, and pick words in the title or a length. The posts it catches are crossed out as you type.
 
 Choose a site's name for its own page: everything it has posted, with hidden posts crossed out and the reason beside each, so you can always bring one back.
 
-Rooms and hidden posts belong to your account, so they're the same on your other devices. They only change **Sites**: **List**, **Expand** and your channels still show every post. Links from people you follow aren't sites, so they stay in the stream too.
+How much you show of each site, and what you hide, belong to your account, so they're the same on your other devices. They only change **Sites**: **List**, **Expand** and your channels still show every post. Links from people you follow aren't sites, so they stay in the stream too.
 
 ### Unread counts
 
@@ -119,13 +119,13 @@ leaving content out. Members-only sections stay on their publication.
 - **Light and dark**: Skyreader follows your device's setting. To keep it light or dark regardless, pick a theme in **Settings → Reading → Appearance**, or while you're reading: at the top of the article's **⋯** menu on a computer, or under **Appearance** on a phone.
 - **Highlighting**: double-click a paragraph or select text, then grow it to the whole sentence or paragraph if you like. See [Saving and highlights](/guide/saving-and-highlights/).
 - **Images**: click an image to see it full screen. Click again or press **Esc** to close it.
-- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Done**, **Share**, **Recommend**, and coming back to it later.
+- **When you've finished**: under the article on a computer are the things you're likely to want next: **Save** or **Done**, **Share**, **Recommend**, and coming back to it later. On a phone, it's **Done**, if you opened the article from your Library.
 
 ![Paged mode: the same article flowed into two side-by-side columns, turned a page at a time](../../../assets/screenshots/paged-reader.png)
 
 ### On a phone
 
-While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Done**. Scroll on, or tap again, and it settles back.
+At the top of an article, **Back** is above its title. While you read, the page fills the screen. Tap the text, or scroll back up a little, and the page lifts to show **Back** at the top and a strip along the bottom: the collections the article is in, how long is left, your highlights once you have some, and **Done**. Scroll on, or tap again, and it settles back. It also lifts by itself when you scroll to the end of an article.
 
 Everything else is under the page. Tap the strip, or pull it up, and the page steps back to make room. You can also pinch the page, or keep pulling up when you're at the end of an article.
 
@@ -197,9 +197,16 @@ To hear when a paper you saved gets new citations, turn on [Watch for updates](/
 
 ### Adding yours
 
-To add yours, use the buttons under **Add yours**. **Bluesky** writes a post from your own account, with the article's link card under your words; it's public like any Bluesky post.
+To add yours, use the buttons under **Add yours publicly**. Anyone can see what you add there.
 
-To connect an article to another one on Semble, choose **Connect this to something** (or **Draw the first connection**), then pick how they relate. The other end can be any link: paste one, or search your library.
+- **Your linkblog**, in the reader, shares the article on [your public page of links](/guide/sharing-and-your-linkblog/), with a note if you like.
+- **Bluesky** writes a post from your own account, with the article's link card under your words.
+- **Margin** saves the article to [Margin](https://margin.at), an app for notes on web pages.
+- **Semble** saves the article to [Semble](https://semble.so), an app for collecting links and connecting one to another.
+
+You don't need Margin or Semble to use Skyreader. If you'd like to try them, your Atmosphere account, the one you sign in to Skyreader with, works there too. **What are these?**, beside the buttons, says the same in the app.
+
+To connect an article to another one on Semble, choose **Connect this to another article on Semble**, then pick how they relate. The other end can be any link: paste one, or search your library.
 
 You don't have to go looking for the article you just finished. At the end of an article, above the Discussion, **Connect this to something you've read** shows your last few reads as cards. Tap one to connect the two, then pick how they relate. The same cards sit under the search field when you open the connect window. They show what you read on this device, plus saves you've read on any device.
 

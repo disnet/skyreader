@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as jobs from '../src/services/jobs';
+import * as trash from '../src/services/saved-trash';
 import * as link from '../src/services/shelf-link';
 import { label, save, setUp } from './library-helpers';
 
@@ -165,7 +165,7 @@ describe('when something goes wrong', () => {
       act('tag', { tag: 't', on: true }),
       act('delete', { save: A }),
     ];
-    const failing = vi.spyOn(jobs, 'enqueueJobs').mockRejectedValue(new Error('down'));
+    const failing = vi.spyOn(trash, 'trashSaves').mockRejectedValue(new Error('down'));
     expect((await app.send(actions)).status).toBe(500);
     failing.mockRestore();
     await app.call('PATCH', `/api/saved/${A}`, { title: 'Web' });

@@ -1,6 +1,7 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../src/index';
+import { listSavedTrash } from '../src/services/saved-trash';
 import * as write from '../src/services/backing/write';
 import * as read from '../src/services/backing/read';
 import * as sync from '../src/services/backing/sync';
@@ -667,6 +668,36 @@ describe('POST /api/saved — backed save routing', () => {
     // A new body brings its own type.
     expect((await save(resaveUrl, { content: '<p>Web page</p>' })).status).toBe(200);
     expect(await row()).toEqual({ content: '<p>Web page</p>', content_type: 'webpage' });
+  });
+});
+
+describe('DELETE /api/saved — a private library', () => {
+  beforeEach(() => reset());
+
+  it.each([
+    ['one save', '/api/saved/3kdelete00001'],
+    ['by feed item', `/api/saved/by-guid/${encodeURIComponent('guid-1')}`],
+  ])('puts %s in the trash, with its captures', async (_, path) => {
+    await env.DB.prepare('DELETE FROM saved_trash WHERE user_did = ?').bind(DID).run();
+    await env.DB.prepare('DELETE FROM saved_snapshots WHERE user_did = ?').bind(DID).run();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO saved_articles (user_did, rkey, url, item_guid, source, saved_at, created_at)
+         VALUES (?, '3kdelete00001', 'https://a.test/x', 'guid-1', 'url', 100, 100)`
+      ).bind(DID),
+      env.DB.prepare(
+        `INSERT INTO saved_snapshots
+           (user_did, rkey, save_rkey, captured_at, url, content_type, sha256, size, r2_key, method)
+         VALUES (?, '3ksnap0000001', '3kdelete00001', 1, 'https://a.test/x', 'text/html', 'h', 1, 'snap/1', 'save')`
+      ).bind(DID),
+    ]);
+    const { status } = await call(post(path, undefined, 'DELETE'));
+    expect(status).toBe(200);
+    expect((await listSavedTrash(env, DID)).saves.map((t) => t.rkey)).toEqual(['3kdelete00001']);
+    const kept = await env.DB.prepare('SELECT rkey FROM saved_snapshots WHERE user_did = ?')
+      .bind(DID)
+      .all();
+    expect(kept.results).toHaveLength(1);
   });
 });
 

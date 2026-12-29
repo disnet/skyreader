@@ -361,7 +361,7 @@
       return;
     }
     // A menu over the page: its keys are its own.
-    if (target?.closest('.share-menu, .style-options')) return;
+    if (target?.closest('.share-menu, .style-options, .highlight-popover.share-view')) return;
     // The page is set aside (a phone's, stepped back): these are for what's up.
     if (contentEl?.closest('[inert]')) return;
     let handled = true;

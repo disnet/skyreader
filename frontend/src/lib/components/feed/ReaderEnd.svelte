@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The end of a piece in the new desktop design: what there is to do with it now
-  // it's read, so it needn't all stand over the page the whole way there.
+  // The end of a piece: what there is to do with it now it's read, so it needn't
+  // all stand over the page the whole way there. All of it in the new desktop
+  // design; on a phone, where the rest is on the ground, only the first button.
   import type { Snippet } from 'svelte';
   import Icon, { type IconName } from '$lib/components/Icon.svelte';
 
@@ -16,8 +17,8 @@
     /** Absent with nowhere to share it. The reader has the menu: in pages, the
      *  text is moved about, and would take a menu inside it along. */
     onshare?: () => void;
-    shareOpen: boolean;
-    shareEl: HTMLButtonElement | null;
+    shareOpen?: boolean;
+    shareEl?: HTMLButtonElement | null;
     /** Absent when it can't be recommended. */
     recommend?: { on: boolean; onclick: () => void };
     /** Under the buttons: coming back to it. */
@@ -27,7 +28,7 @@
   let {
     main,
     onshare,
-    shareOpen,
+    shareOpen = false,
     shareEl = $bindable(null),
     recommend,
     children,

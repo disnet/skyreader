@@ -66,7 +66,7 @@ export const LANE_META: Record<
   },
   margin: {
     icon: 'margin',
-    label: 'margin.at',
+    label: 'Margin',
     verb: 'saved',
     noun: 'save',
     createLabel: 'Save to Margin',

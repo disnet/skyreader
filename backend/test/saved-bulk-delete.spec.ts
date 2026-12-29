@@ -1,13 +1,16 @@
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import worker from '../src/index';
+import * as mirror from '../src/services/spaces/mirror';
 import * as write from '../src/services/backing/write';
-import { runJob, runJobs, MAX_ATTEMPTS, JOB_DELAY_SECONDS, type Job } from '../src/services/jobs';
+import { runJob, runJobs, MAX_ATTEMPTS, type Job } from '../src/services/jobs';
+import { listSavedTrash, restoreSavedTrash, trashSaves } from '../src/services/saved-trash';
 import { searchNudgeFor } from '../src/services/search-index';
 
 // POST /api/saved/delete: the Library's bulk delete removes every listed save
 // from D1 in the request (with its collection places and a backed Library's
-// membership), and queues the slow cleanup as jobs.
+// membership). They go to the trash; a backed Library's go for good, with the slow
+// cleanup queued as jobs.
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 
@@ -66,6 +69,7 @@ describe('POST /api/saved/delete', () => {
   beforeEach(async () => {
     for (const table of [
       'saved_articles',
+      'saved_trash',
       'saved_files',
       'shelf_collection_items',
       'shelf_collections',
@@ -99,7 +103,7 @@ describe('POST /api/saved/delete', () => {
     vi.restoreAllMocks();
   });
 
-  it('deletes the listed saves and their collection places, and queues their cleanup', async () => {
+  it('deletes the listed saves and their collection places, and can put them back', async () => {
     for (const r of [R1, R2, R3]) await insertSave(DID, r);
     await insertSave(OTHER_DID, R1);
     await env.DB.prepare(
@@ -135,30 +139,43 @@ describe('POST /api/saved/delete', () => {
       .bind(DID)
       .all<{ saved_rkey: string }>();
     expect(items.results.map((i) => i.saved_rkey)).toEqual([R3]);
-    // The file's row goes now, so its space is free; its bytes go in the job.
+    // In the trash, whole: the file stays with it, and nothing is cleaned up yet.
     const files = await env.DB.prepare('SELECT rkey FROM saved_files WHERE user_did = ?')
       .bind(DID)
       .all();
-    expect(files.results).toEqual([]);
-    expect(sent).toEqual([
-      {
-        type: 'saved.cleanup',
-        did: DID,
-        rkeys: [R1, R2],
-        files: [
-          {
-            rkey: R1,
-            ref: { storage: 'r2', r2Key: 'files/r1', blobCid: null, recordUri: null },
-          },
-        ],
-      },
-    ]);
-    expect(env.JOBS.sendBatch).toHaveBeenCalledWith(expect.any(Array), {
-      delaySeconds: JOB_DELAY_SECONDS,
-    });
+    expect(files.results).toEqual([{ rkey: R1 }]);
+    expect(sent).toEqual([]);
+    expect((await listSavedTrash(env, DID)).saves.map((t) => t.rkey)).toEqual([R1, R2]);
+
+    expect((await restoreSavedTrash(env, DID, [R1, R2])).restored).toEqual([R1, R2]);
+    expect(await remaining()).toEqual([R1, R2, R3]);
+    const back = await env.DB.prepare(
+      'SELECT saved_rkey FROM shelf_collection_items WHERE user_did = ? ORDER BY saved_rkey'
+    )
+      .bind(DID)
+      .all<{ saved_rkey: string }>();
+    expect(back.results.map((i) => i.saved_rkey)).toEqual([R1, R3]);
+  });
+
+  it('takes a small selection out of the private space at once', async () => {
+    const retract = vi.spyOn(mirror, 'mirrorDeleteFromSpace').mockResolvedValue();
+    await insertSave(DID, R1);
+    await call({ rkeys: [R1] });
+    expect(retract).toHaveBeenCalledWith(expect.anything(), expect.anything(), [R1]);
+  });
+
+  it('trashes more saves than one statement takes', async () => {
+    const rkeys = Array.from({ length: 120 }, (_, i) => `3kbulkmany${String(i).padStart(3, '0')}`);
+    for (const r of rkeys) await insertSave(DID, r);
+    expect((await call({ rkeys })).body).toEqual({ deleted: 120 });
+    expect(await remaining()).toEqual([]);
+    expect((await listSavedTrash(env, DID)).total).toBe(120);
   });
 
   it('deletes nothing when the jobs queue is unavailable, so the caller retries', async () => {
+    await env.DB.prepare(`INSERT INTO user_settings (user_did, backing) VALUES (?, ?)`)
+      .bind(DID, `semble:${COLLECTION}`)
+      .run();
     await insertSave(DID, R1);
     vi.mocked(env.JOBS.sendBatch).mockRejectedValueOnce(new Error('queue down'));
 
@@ -214,6 +231,14 @@ describe('POST /api/saved/delete', () => {
     expect(tombs.results.map((t) => t.url_normalized)).toEqual([`https://example.com/${R1}`]);
     // Held past the poll's 10-minute purge, for as long as the job may retry.
     expect(tombs.results[0].created_at).toBeGreaterThan(Date.now() + 30 * 60_000);
+    // For good: there's no putting back its place in the collection from here.
+    expect((await env.DB.prepare('SELECT 1 FROM saved_trash').all()).results).toEqual([]);
+    expect(sent).toContainEqual({
+      type: 'saved.cleanup',
+      did: DID,
+      rkeys: [R1],
+      files: [],
+    });
     expect(sent).toContainEqual({
       type: 'backing.removeMembers',
       did: DID,
@@ -244,6 +269,7 @@ describe('jobs', () => {
   beforeEach(async () => {
     await env.DB.prepare('DELETE FROM saved_articles').run();
     await env.DB.prepare('DELETE FROM saved_files').run();
+    await env.DB.prepare('DELETE FROM saved_trash').run();
   });
 
   afterEach(() => {
@@ -267,6 +293,24 @@ describe('jobs', () => {
 
     expect(await env.SAVED_FILES.head(`files/${R1}`)).toBeNull();
     expect(await env.SAVED_FILES.head(`files/${R2}`)).not.toBeNull();
+  });
+
+  it('saved.cleanup leaves a save that is still in the trash', async () => {
+    await env.SAVED_FILES.put('files/trashed', 'bytes');
+    await insertSave(DID, R1);
+    await trashSaves(env, DID, [R1]);
+    await runJob(env, {
+      type: 'saved.cleanup',
+      did: DID,
+      rkeys: [R1],
+      files: [
+        {
+          rkey: R1,
+          ref: { storage: 'r2', r2Key: 'files/trashed', blobCid: null, recordUri: null },
+        },
+      ],
+    });
+    expect(await env.SAVED_FILES.head('files/trashed')).not.toBeNull();
   });
 
   it('saved.cleanup leaves a file that moved to a new rkey with its save', async () => {

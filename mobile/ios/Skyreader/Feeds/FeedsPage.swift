@@ -170,9 +170,9 @@ struct FeedsPage: View {
     let away = sites.byName.filter { $0.room == .none }.map(\.title)
     switch away.count {
     case 0: return nil
-    case 1: return "\(away[0]) has no room here"
-    case 2...3: return "\(away.formatted(.list(type: .and))) have no room here"
-    default: return "\(away.count) sites have no room here"
+    case 1: return "\(away[0]) isn’t shown here"
+    case 2...3: return "\(away.formatted(.list(type: .and))) aren’t shown here"
+    default: return "\(away.count) sites aren’t shown here"
     }
   }
 

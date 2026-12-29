@@ -11,6 +11,7 @@
     hiddenBy,
     MAX_RULES,
     postAge,
+    ROOM_MEANINGS,
     ruleName,
     sameRule,
     type Site,
@@ -69,16 +70,17 @@
   </header>
 
   <section class="setting">
-    <h3>Room on your page</h3>
+    <h3>How much to show in Feeds</h3>
     <RoomControl
       room={site.room}
       site={site.title}
       onchange={(room) => actions.setRoom(site, room)}
     />
+    <p class="note" aria-live="polite">{ROOM_MEANINGS[site.room]}</p>
   </section>
 
   <section class="setting">
-    <h3>Hidden here</h3>
+    <h3>Hidden posts</h3>
     <div class="rules">
       {#each site.rules as rule (ruleName(rule))}
         <span class="rule">
@@ -213,6 +215,12 @@
     gap: 0.5rem 1rem;
     padding: 0.625rem 0;
     border-top: 1px solid var(--color-border);
+  }
+
+  /* Under the choices, so its length never moves them. */
+  .setting .note {
+    flex-basis: 100%;
+    margin: 0;
   }
 
   .rules {

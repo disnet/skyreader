@@ -87,6 +87,9 @@ function announceOtherVersion(saved: SavedItem, all: SavedItem[]) {
   });
 }
 
+/** Most deleted saves held in memory with their text, for an Undo. */
+const ROWS_WITH_TEXT = 20;
+
 function createSavesStore() {
   let articles = $state<SavedItem[]>([]);
   let loading = $state(false);
@@ -1755,6 +1758,32 @@ function createSavesStore() {
     }
   }
 
+  /** These saves as stored here, text and all: what `putBack` takes. */
+  async function rowsFor(rkeys: string[]): Promise<SavedItem[]> {
+    const wanted = new Set(rkeys);
+    const listed = articles.filter((a) => wanted.has(a.rkey));
+    // A few with their text, so one put back still opens offline. Many without:
+    // it's fetched again.
+    if (listed.length > ROWS_WITH_TEXT) return listed;
+    const stored = await db.saved.bulkGet(listed.map((a) => a.rkey)).catch(() => []);
+    return listed.map((a, i) => stored[i] ?? a);
+  }
+
+  /** Saves deleted here a moment ago are on the server again (or never left it). */
+  async function putBack(rows: SavedItem[]): Promise<void> {
+    for (const { rkey } of rows) {
+      removedRkeys.delete(rkey);
+      for (const set of loadRemovals) set.delete(rkey);
+    }
+    await addListed(rows);
+  }
+
+  /** Saves put back from the trash in Settings: list them again, even ones deleted here. */
+  function loadRestored(rkeys: string[]): Promise<void> {
+    for (const rkey of rkeys) removedRkeys.delete(rkey);
+    return load();
+  }
+
   // The reader's own edit of a save's title, author, description or date.
   // Applied here at once; the server keeps it over any later re-extraction of
   // the same save. A rejected edit (an empty title, say) is put back and
@@ -2070,6 +2099,9 @@ function createSavesStore() {
     unsaveByGuid,
     remove,
     removeMany,
+    rowsFor,
+    putBack,
+    loadRestored,
     isSaved,
     find,
     getByUri,

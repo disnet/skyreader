@@ -167,8 +167,8 @@ async function fetchImage(url: string, deadline: number): Promise<Fetched> {
 /**
  * Bytes a reader keeps against their plan's storage for saved files: every kept
  * original (saved_files) plus every distinct picture their snapshots kept. A
- * save in the trash (services/saved-trash.ts) doesn't count: another app took
- * it away, and the reader can't free its room before it's deleted.
+ * save in the trash (services/saved-trash.ts) doesn't count: deleting a file
+ * frees its room at once.
  */
 export async function storedFileBytes(env: Env, did: string): Promise<number> {
   const row = await env.DB.prepare(

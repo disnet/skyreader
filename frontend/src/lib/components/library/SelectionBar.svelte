@@ -12,11 +12,11 @@
   import Icon from '$lib/components/Icon.svelte';
   import { librarySelection } from '$lib/stores/librarySelection.svelte';
   import { shelfStore } from '$lib/stores/shelf.svelte';
-  import { savesStore } from '$lib/stores/saves.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { saveBackingStore } from '$lib/stores/saveBacking.svelte';
   import { savedWatchesStore } from '$lib/stores/savedWatches.svelte';
   import { auth } from '$lib/stores/auth.svelte';
+  import { deleteSavesWithUndo } from '$lib/utils/deleteSaves';
   import type { SavedItem, ShelfCollection } from '$lib/types';
   import { integrationLabel } from '$lib/types';
 
@@ -107,18 +107,14 @@
           (backedBy
             ? `\n\n${n === 1 ? 'It also comes' : 'They also come'} out of your ${backedBy} collection.`
             : '') +
-          `\n\nThis can't be undone.`
+          (provider === 'skyreader'
+            ? `\n\nYou can put ${n === 1 ? 'it' : 'them'} back from Settings for 30 days.`
+            : `\n\nThis can't be undone.`)
       );
       if (!ok) return;
-      const toast = toastStore.add(`Deleting ${what}…`);
-      await savesStore.removeMany(rkeys, (done) => {
-        if (n > 1)
-          toastStore.update(toast, 'pending', `Deleting ${what}… ${done.toLocaleString()} done`);
-      });
-      shelfStore.forgetSaves(rkeys);
+      await deleteSavesWithUndo(rkeys);
       // Only what was deleted: the reader may have started another selection.
       librarySelection.deselect(rkeys);
-      toastStore.update(toast, 'success', n === 1 ? 'Deleted 1 item' : `Deleted ${what}`);
     } finally {
       busy = false;
     }

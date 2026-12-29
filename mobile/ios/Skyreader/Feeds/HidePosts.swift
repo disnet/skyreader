@@ -64,7 +64,7 @@ struct HidePosts: View {
   private func hide(_ rules: [SiteRule], _ count: Int) -> some View {
     Button {
       let undo = withAnimation(.snappy) { feeds.add(rules, to: site) }
-      prompts.done = Done("Hidden from your page") { withAnimation(.snappy) { undo() } }
+      prompts.done = Done("Hidden, and any that come") { withAnimation(.snappy) { undo() } }
       dismiss()
     } label: {
       Text(

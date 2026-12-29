@@ -41,6 +41,7 @@ test.describe('Queue backing line', () => {
 
     const line = page.locator('.queue-backing');
     await expect(line).not.toContainText('Private');
+    await expect(line).toContainText('Keeps your saves in a public collection there');
     await line.getByRole('button', { name: 'Link to Semble or Margin' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Link to Semble or Margin' });
@@ -53,6 +54,28 @@ test.describe('Queue backing line', () => {
       'This will make your saves public on your Atmosphere account.'
     );
     await expect(dialog.getByRole('button', { name: 'Link collection' })).toBeEnabled();
+  });
+
+  test('holds its place on a phone while it loads', async ({ authedPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The Shelf's Everything shows the line on a phone; the Queue has it in a menu.
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    await stubBacking(page, false);
+    await page.route('**/api/settings', async (route) => {
+      await asked;
+      await route.fallback();
+    });
+    await page.goto('/shelf?collection=everything');
+
+    const height = () => page.locator('.queue-backing').evaluate((line) => line.clientHeight);
+    const waiting = page.locator('[aria-hidden="true"] > .queue-backing');
+    await expect(waiting).toBeAttached({ timeout: 15_000 });
+    const before = await height();
+    answer();
+    await expect(waiting).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Link to Semble or Margin' })).toBeVisible();
+    expect(await height()).toBe(before);
   });
 
   test('linking turns the backing on and copies the saves in', async ({ authedPage: page }) => {

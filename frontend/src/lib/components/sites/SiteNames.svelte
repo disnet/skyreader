@@ -15,7 +15,10 @@
   let { sites, now, actions }: Props = $props();
 </script>
 
-<p>How much room each one gets on your page.</p>
+<p>
+  How much of each one to show in Feeds. A line is its newest title, Some is three, and Lots adds a
+  picture and opening lines.
+</p>
 <ul>
   {#each sitesByName(sites) as site (site.rkey)}
     {@const latest = visiblePosts(site)[0]}

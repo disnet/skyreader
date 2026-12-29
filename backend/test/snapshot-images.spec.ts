@@ -12,6 +12,7 @@ import {
   snapshotImageUrls,
   storedFileBytes,
 } from '../src/services/archive/snapshot-images';
+import { emptyTrash } from './helpers/empty-trash';
 
 // A snapshot keeps the pictures its body shows, so a save's images outlive the
 // site that hosted them (services/archive/snapshot-images.ts).
@@ -233,6 +234,8 @@ describe('snapshot pictures', () => {
     expect(await imageObjects()).toHaveLength(2);
 
     expect((await call(request('/api/saved/aaaaaaaaaaaaa', 'DELETE'))).status).toBe(200);
+    expect(await imageObjects()).toHaveLength(2);
+    await emptyTrash(DID);
     expect(await imageRows()).toEqual([]);
     expect(await imageObjects()).toEqual([]);
   });
