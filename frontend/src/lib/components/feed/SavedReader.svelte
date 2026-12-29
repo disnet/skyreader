@@ -308,6 +308,9 @@
   // down when reading on. Travel is added up, so a slow scroll counts the same
   // as a flick; `turn` is how far this way since the last change of direction.
   let turn = 0;
+  // The page ends in blank room, more than the strip needs. Stopping anywhere in
+  // the rest of it is the end: nothing shows there's further to go.
+  const END_ROOM = 38;
   function liftOnScroll(el: HTMLElement) {
     if (stage.posed) return;
     const end = el.scrollHeight - el.clientHeight;
@@ -317,7 +320,7 @@
     if (!delta) return;
     lastScrollY = currentY;
     turn = Math.sign(turn) === Math.sign(delta) ? turn + delta : delta;
-    if (turn < -24 || currentY >= end - 2) controlsVisible = true;
+    if (turn < -24 || currentY >= end - END_ROOM) controlsVisible = true;
     else if (turn > 10) controlsVisible = false;
   }
 
@@ -3804,8 +3807,27 @@
 
     <!-- The article header + body, shared verbatim between scroll and paged modes
          (same DOM element, so `readerBodyEl` + hooks bind identically either way). -->
+    <!-- On a phone, the way out before the page has lifted. It lies on the page and
+         scrolls off with it, and isn't on the small page or a Desk card. Hidden
+         from screen readers: ReaderLift's is always there. -->
+    {#snippet pageBack()}
+      {#if mobileStore.isMobile}
+        <button
+          type="button"
+          class="page-back"
+          class:away={lifted || stage.posed || desk.over}
+          tabindex="-1"
+          aria-hidden="true"
+          onclick={onClose}
+        >
+          <Icon name="chevron-left" size={20} />
+          Back
+        </button>
+      {/if}
+    {/snippet}
     {#snippet articleContent()}
       <div class="reader-article-header" bind:this={articleHeaderEl}>
+        {@render pageBack()}
         <h1 class="reader-title">{title}</h1>
         <div class="reader-meta">
           {#if faviconUrl}
@@ -3971,6 +3993,10 @@
             >
               {#if canComeBack}{@render comeBack()}{/if}
             </ReaderEnd>
+          {:else if mobileStore.isMobile && onArchive && !isArchived}
+            <ReaderEnd main={liftAction}>
+              {#if canComeBack}{@render comeBack()}{/if}
+            </ReaderEnd>
           {:else if canComeBack}
             {@render comeBack()}
           {/if}
@@ -4032,6 +4058,7 @@
            hook so its popover and writes serve both views. -->
       <article class="reader-article">
         <div class="reader-article-header" bind:this={articleHeaderEl}>
+          {@render pageBack()}
           <h1 class="reader-title">{title}</h1>
           {#if readerItem.type === 'saved'}
             <OtherVersions save={readerItem.item} place="header" />
@@ -5197,7 +5224,30 @@
 
     /* Room for Back, which floats over the lifted page's top corner. */
     .reader-article-header {
+      position: relative;
       padding-top: calc(3.75rem + env(safe-area-inset-top, 0px));
+    }
+
+    /* Level with ReaderLift's Back, and in line with the title. */
+    .page-back {
+      position: absolute;
+      top: calc(max(26px, env(safe-area-inset-top, 0px) + 6px) - 1rem);
+      left: -6px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      height: 44px;
+      padding: 0 16px 0 0;
+      border: 0;
+      background: none;
+      color: var(--reader-chrome-fg, var(--color-text-secondary));
+      font: inherit;
+      font-weight: var(--weight-semibold);
+      cursor: pointer;
+    }
+
+    .page-back.away {
+      visibility: hidden;
     }
 
     /* Pinching steps the page back, so the browser's own zoom stands aside.
