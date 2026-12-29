@@ -309,8 +309,8 @@
           class:unread={!isRead}
           title={isLibrarySave
             ? isRead
-              ? 'Move back to Inbox'
-              : 'Archive'
+              ? 'Put back in the Queue'
+              : 'Done'
             : isRead
               ? 'Mark unread'
               : 'Mark read'}
@@ -643,8 +643,8 @@
               <button
                 class="action-btn save-menu-btn"
                 class:saved={isSaved}
-                aria-label={isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'}
-                title={isSaved ? 'Shelf and collections' : 'Save to the Shelf or a collection'}
+                aria-label={isSaved ? 'Queue and collections' : 'Save to a collection'}
+                title={isSaved ? 'Queue and collections' : 'Save to a collection'}
                 aria-haspopup="dialog"
                 aria-expanded={saveExpanded}
                 onclick={(e) => {

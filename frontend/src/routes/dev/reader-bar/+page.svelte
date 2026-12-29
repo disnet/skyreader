@@ -6,9 +6,9 @@
   // The bar follows the window (its label breakpoints are viewport media
   // queries), so resize the window to see it collapse, or narrow it to a phone
   // for the bottom bar. The app's CSP forbids framing, so there's no
-  // side-by-side gallery. ?actions=all crowds the bar: Archive, Mark read and a
-  // signed-in user (Share, Recommend, Semble/Margin); ?shelf=1 opens with the
-  // save already on the Shelf; ?collections=1 signs in with a few collections
+  // side-by-side gallery. ?actions=all crowds the bar: Done, Mark read and a
+  // signed-in user (Share, Recommend, Semble/Margin); ?done=1 opens with the
+  // save already done; ?collections=1 signs in with a few collections
   // to file into (stubbed, nothing leaves the page).
   import { onDestroy, onMount } from 'svelte';
   import { page } from '$app/state';
@@ -22,7 +22,7 @@
   import type { SavedItem, ShelfCollection } from '$lib/types';
 
   const allActions = page.url.searchParams.get('actions') === 'all';
-  const startOnShelf = page.url.searchParams.get('shelf') === '1';
+  const startDone = page.url.searchParams.get('done') === '1';
   const withCollections = page.url.searchParams.get('collections') === '1';
 
   // A fresh save per load, so two open tabs never share (or delete) one row.
@@ -31,8 +31,8 @@
 
   const paragraphs = [
     'A reading app earns its chrome the way a room earns its furniture: by what it lets you forget. The bar along the top is the whole of it, and it should leave the words the room they need.',
-    'Some saves are for now and some are for keeps. The Shelf is where the keepers go: the reference half of Saved, a view over the same pile rather than a second one.',
-    'So the bar offers to keep a piece on the Shelf when there is room to say so plainly, and tucks the offer into the menu when there is not. Either way it is one tap.',
+    'Some saves are for now and some are for keeps. The Shelf has them all, and the Queue only what is still to read, so finishing a piece never means losing it.',
+    'So the bar offers Done when there is room to say so plainly, and tucks the offer into the menu when there is not. Either way it is one tap.',
   ];
   const content = Array.from({ length: 12 }, (_, i) => `<p>${paragraphs[i % 3]}</p>`).join('');
 
@@ -111,8 +111,8 @@
     await savesStore.load();
     await db.saved.delete(RKEY);
     const live = savesStore.find(save.url);
-    if (live && shelfStore.isOnShelf(live) !== startOnShelf) {
-      await shelfStore.setOnShelf(live, startOnShelf);
+    if (live && shelfStore.isDone(live) !== startDone) {
+      await shelfStore.setDone(live, startDone);
     }
     ready = true;
   });

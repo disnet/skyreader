@@ -53,7 +53,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   // Put two pieces on the Desk.
   await openFromQueue(page, PIECES[0].title);
   await fromMore(page, /^Desk/);
-  await panel.getByRole('button', { name: 'Keep this on the Desk' }).click();
+  await panel.getByRole('button', { name: 'Pin this to the Desk' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
@@ -62,7 +62,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   await openFromQueue(page, PIECES[1].title);
   await fromMore(page, /^Desk/);
-  await panel.getByRole('button', { name: 'Keep this on the Desk' }).click();
+  await panel.getByRole('button', { name: 'Pin this to the Desk' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(2);
   await expect(panel.locator('.desk-item.current')).toContainText(PIECES[1].title);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-desktop.png` });
@@ -237,7 +237,7 @@ test.describe('on a phone', () => {
     await openFromQueue(page, PIECES[0].title);
     await pullUp();
     await expect(switcher).toHaveCount(0);
-    const kept = page.getByRole('switch', { name: /Keep on your Desk/ });
+    const kept = page.getByRole('switch', { name: /Pin to your Desk/ });
     await expect(kept).not.toBeChecked();
     await kept.click();
     await expect(kept).toBeChecked();
@@ -252,7 +252,7 @@ test.describe('on a phone', () => {
     const row = page.locator('.desk-item', { hasText: PIECES[0].title });
     await expect(row).toBeVisible();
     const onDesk = page.locator('.desk-list').first().locator('.desk-item');
-    await expect(onDesk).toHaveText([/Loose/, new RegExp(PIECES[0].title)]);
+    await expect(onDesk).toHaveText([new RegExp(PIECES[2].title), new RegExp(PIECES[0].title)]);
     if (SHOTS) {
       await page.waitForTimeout(500); // the sheet slides up
       await page.screenshot({ path: `${SHOTS}/desk-phone.png` });

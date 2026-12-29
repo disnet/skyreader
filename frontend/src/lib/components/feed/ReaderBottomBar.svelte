@@ -118,10 +118,10 @@
       <button
         class="bar-btn"
         onclick={onArchive}
-        aria-label={isArchived ? 'Move to inbox' : 'Archive'}
-        title={isArchived ? 'Move to inbox' : 'Archive (e)'}
+        aria-label={isArchived ? 'Put back in the Queue' : 'Done'}
+        title={isArchived ? 'Put back in the Queue' : 'Done (e)'}
       >
-        <Icon name={isArchived ? 'inbox' : 'archive'} size={20} />
+        <Icon name={isArchived ? 'inbox' : 'check'} size={20} />
       </button>
     {/if}
 

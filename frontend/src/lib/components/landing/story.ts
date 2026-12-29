@@ -53,7 +53,7 @@ export const STORY_BEATS: StoryBeat[] = [
     id: 'queue',
     place: 'Queue',
     title: 'It waits for you in your queue.',
-    body: 'Your Queue holds what you saved, with its full text, on every device. Ready to read, online and off, when you have time. When you’re done, archive it.',
+    body: 'Your Queue holds what you saved, with its full text, on every device. Ready to read, online and off, when you have time. When you’re done, it leaves the Queue and stays on your Shelf.',
   },
   {
     id: 'mark',

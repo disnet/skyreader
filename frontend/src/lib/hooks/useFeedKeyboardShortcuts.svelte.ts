@@ -1,3 +1,4 @@
+import { toggleDone } from '$lib/services/finish';
 import { onDestroy } from 'svelte';
 import { tick } from 'svelte';
 import { keyboardStore } from '$lib/stores/keyboard.svelte';
@@ -372,16 +373,16 @@ export function useFeedKeyboardShortcuts(params: KeyboardShortcutsParams) {
       condition: () => auth.isAuthenticated && !!feedViewStore.feedFilter && !sites(),
     });
 
-    // Bookmarks-specific: archive item (works for all item types)
+    // The Queue: done with it (works for all item types)
     keyboardStore.register({
       key: 'e',
       listOnly: true,
-      description: 'Archive/unarchive saved item',
+      description: 'Done with a save, or back in the Queue',
       category: 'Article',
       action: () => {
         const item = getSelectedItem();
         if (!item || item.type === 'link') return;
-        void setSavedRowArchived(item, !isSavedRowArchived(item));
+        toggleDone(item);
       },
       condition: () => hasSelected() && !!feedViewStore.savedFilter,
     });

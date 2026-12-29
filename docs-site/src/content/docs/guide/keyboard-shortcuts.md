@@ -37,7 +37,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | Key       | Does                                                                    |
 | --------- | ----------------------------------------------------------------------- |
 | `s`       | save, or unsave                                                         |
-| `e`       | archive a save, or bring it back to the inbox                           |
+| `e`       | done with a save, or put it back in the Queue                           |
 | `m`       | mark read, or unread                                                    |
 | `Shift A` | mark everything in the feed you're looking at read                      |
 | `t`       | tag the item                                                            |
@@ -52,7 +52,7 @@ On a computer, most of Skyreader works from the keyboard. Press `?` anywhere to 
 | `f`                   | full screen, or back (on a computer, not in page view)           |
 | `c`                   | fold the article down to its **Contents**, or back               |
 | `Shift H`             | fold the article down to its **Highlights**, or back             |
-| `-`                   | minimize the article, keeping it on your Desk (on a computer)    |
+| `-`                   | minimize the article, pinning it to your Desk (on a computer)    |
 | `` ` ``               | flip to the piece you had open before this one (see **Desk**)    |
 | `e`                   | with text selected, grow it to the sentence, then the paragraph  |
 | `Shift E`             | with text selected, shrink it back a step                        |

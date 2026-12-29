@@ -35,7 +35,7 @@ Yes. Many feeds send only the opening of each article. At the end of a short one
 
 ## What's the difference between the Queue and the Shelf?
 
-They're two views of the same saves. The **Queue** is what to read next: archive something when you're done and it leaves. The **Shelf** is what you keep and return to, like books and references: finishing something doesn't take it off. See [Your Library](/guide/your-library/).
+The **Shelf** has everything you've saved. The **Queue** is the part you haven't read yet. When you finish something, choose **Done**: it leaves the Queue and stays on the Shelf. See [Your Library](/guide/your-library/).
 
 ## What are Semble and Margin? Do I need them?
 

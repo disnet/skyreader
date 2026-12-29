@@ -1,15 +1,17 @@
 import { test, expect } from './fixtures';
 import { fromMore } from './reader-row';
-import { seedSavedArticle, seedShelfCollection } from './seed';
+import {
+  seedFeedItems,
+  seedItemLabel,
+  seedSavedArticle,
+  seedShelfCollection,
+  seedSubscription,
+} from './seed';
 
-// The Shelf: the reference half of the Library (the Queue is the other). Books
-// and PDFs are on it by default, anything else is kept from its menu, and
-// collections group what's there.
+// The Shelf: everything saved, read or not (the Queue is the part still to read),
+// and the collections that group it.
 test.describe('Shelf', () => {
-  test('books and PDFs are on the Shelf by default; a webpage is kept from the Queue', async ({
-    authedPage,
-    testUser,
-  }) => {
+  test('everything saved is on the Shelf, narrowed by kind', async ({ authedPage, testUser }) => {
     await seedSavedArticle(testUser, {
       url: 'https://example.com/book.epub',
       title: 'A Shelved Book',
@@ -36,25 +38,9 @@ test.describe('Shelf', () => {
     await expect(
       authedPage.getByRole('button', { name: 'A Shelved Paper', exact: true })
     ).toBeVisible();
-    await expect(authedPage.getByText('A Plain Webpage')).toHaveCount(0);
-
-    // Keep the webpage from its Queue menu.
-    await authedPage.goto('/saved');
-    const card = authedPage.locator('.bookmark-card', { hasText: 'A Plain Webpage' });
-    await expect(card).toBeVisible({ timeout: 15_000 });
-    const keep = authedPage.waitForResponse(
-      (r) => r.url().includes('/api/labels') && r.request().method() === 'POST'
-    );
-    await card.locator('.menu-trigger').click();
-    await authedPage.getByRole('menuitem', { name: 'Add to Shelf' }).click();
-    await keep;
-
-    await authedPage.goto('/shelf');
     await expect(
       authedPage.getByRole('button', { name: 'A Plain Webpage', exact: true })
-    ).toBeVisible({
-      timeout: 15_000,
-    });
+    ).toBeVisible();
 
     // Narrowing by kind.
     await authedPage.getByRole('button', { name: /^Sort and show/ }).click();
@@ -67,7 +53,68 @@ test.describe('Shelf', () => {
     ).toHaveCount(0);
   });
 
-  test('archiving in the Queue keeps a save on the Shelf, marked Archived', async ({
+  test('a piece done from its feed post goes back in the Queue from the Shelf', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const feedUrl = `https://put-back-${testUser.did.split(':').pop()}.example/feed`;
+    const url = feedUrl.replace('/feed', '/post');
+    const guid = `${url}/`;
+    await seedSubscription(testUser, { feedUrl, title: 'Put Back' });
+    await seedFeedItems(feedUrl, [{ guid, url: guid, title: 'Finished Post' }]);
+    // The save answers to its own address, the feed's copy to the guid. Labelled
+    // by each, as Done on the feed's copy does.
+    const rkey = await seedSavedArticle(testUser, { url, title: 'Finished Post' });
+    for (const itemKey of [guid, rkey]) {
+      await seedItemLabel(testUser, { itemKey, itemType: 'saved', label: 'archived' });
+    }
+
+    await authedPage.goto('/feeds');
+    await expect(authedPage.getByText('Finished Post').first()).toBeVisible({ timeout: 15_000 });
+    await authedPage.goto('/shelf?show=done');
+    await authedPage.getByRole('button', { name: 'Finished Post', exact: true }).click();
+    const reader = authedPage.locator('.reader-overlay');
+    await expect(reader.getByRole('button', { name: /^Put back/ }).first()).toBeVisible();
+    const cleared = authedPage.waitForResponse(
+      (res) => res.request().method() === 'DELETE' && res.url().endsWith('/api/labels')
+    );
+    await authedPage.keyboard.press('e');
+    await expect(authedPage.locator('.toast-container')).toContainText('Back in your Queue');
+    await cleared;
+    await authedPage.goto('/saved');
+    await expect(authedPage.locator('.bookmark-card')).toHaveText(/Finished Post/);
+  });
+
+  test('Done on the Shelf can be undone, and what was finished last is first', async ({
+    authedPage,
+    testUser,
+  }) => {
+    const day = 86_400_000;
+    for (const [i, title] of ['Newer One', 'Newer Two', 'Old One'].entries()) {
+      const url = `https://example.com/order-${i}`;
+      await seedSavedArticle(testUser, { url, title, savedAt: Date.now() - (i + 2) * day });
+      if (i < 2)
+        await seedItemLabel(testUser, { itemKey: url, itemType: 'saved', label: 'archived' });
+    }
+    await authedPage.goto('/shelf?show=queue');
+    const card = authedPage.locator('.shelf-card');
+    const finish = async () => {
+      await card.filter({ hasText: 'Old One' }).hover();
+      await card.filter({ hasText: 'Old One' }).locator('.menu-trigger').click();
+      await authedPage.getByRole('menuitem', { name: 'Done', exact: true }).click();
+      await expect(authedPage.getByRole('status')).toContainText("Done. It's on your Shelf");
+      await expect(card).toHaveCount(0);
+    };
+    await finish();
+    await authedPage.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await expect(card).toHaveCount(1);
+    await finish();
+    await authedPage.getByRole('button', { name: /^Done/ }).click();
+    await expect(card).toHaveCount(3);
+    await expect(card.first()).toContainText('Old One');
+  });
+
+  test('Done in the Queue leaves a save on the Shelf, marked done', async ({
     authedPage,
     testUser,
   }) => {
@@ -77,28 +124,27 @@ test.describe('Shelf', () => {
       contentType: 'pdf',
     });
 
-    // In the Queue, a PDF says it's also on the Shelf.
     await authedPage.goto('/saved');
     const card = authedPage.locator('.bookmark-card', { hasText: 'A Finished Paper' });
     await expect(card).toBeVisible({ timeout: 15_000 });
-    await expect(card.getByText('On Shelf')).toBeVisible();
 
-    const archive = authedPage.waitForResponse(
+    const done = authedPage.waitForResponse(
       (r) => r.url().includes('/api/labels') && r.request().method() === 'POST'
     );
     await card.locator('.menu-trigger').click();
-    await authedPage.getByRole('menuitem', { name: 'Archive', exact: true }).click();
-    await archive;
+    await authedPage.getByRole('menuitem', { name: 'Done', exact: true }).click();
+    await done;
     await expect(card).toHaveCount(0);
 
-    // It's still on the Shelf, and says where it sits in the Queue.
+    // Nothing left to read, and the page says where it went.
+    await expect(authedPage.getByText('Nothing left to read')).toBeVisible();
     await authedPage
       .getByRole('navigation', { name: 'Places' })
       .getByRole('link', { name: 'Shelf' })
       .click();
     const item = authedPage.locator('.shelf-card', { hasText: 'A Finished Paper' });
     await expect(item).toBeVisible({ timeout: 15_000 });
-    await expect(item.getByText('Archived', { exact: true })).toBeVisible();
+    await expect(item.getByText('✓ Done')).toBeVisible();
   });
 
   test.describe('in the old design', () => {
@@ -264,7 +310,7 @@ test.describe('Shelf', () => {
     ).toHaveAttribute('href', /^\/shelf\?collection=/);
   });
 
-  test("the reader's Save panel files a save into a collection, which puts it on the Shelf", async ({
+  test("the reader's Save panel files a save into a collection, and takes it out of the Queue", async ({
     authedPage,
     testUser,
   }) => {
@@ -277,7 +323,7 @@ test.describe('Shelf', () => {
 
     await authedPage.goto('/saved');
     await authedPage.getByText('Filed From The Reader').first().click({ timeout: 15_000 });
-    await fromMore(authedPage, 'Shelf and collections');
+    await fromMore(authedPage, 'Queue and collections');
 
     const panel = authedPage.getByRole('dialog', { name: 'Save options' });
     // Non-modal: Escape puts the panel away and leaves the reader open.
@@ -286,23 +332,25 @@ test.describe('Shelf', () => {
     await expect(panel).toBeHidden();
     await expect(authedPage.locator('.reader-overlay')).toBeVisible();
 
-    await fromMore(authedPage, 'Shelf and collections');
-    await expect(panel.getByRole('checkbox', { name: /Shelf/ })).not.toBeChecked();
+    await fromMore(authedPage, 'Queue and collections');
+    const inQueue = panel.getByRole('checkbox', { name: 'In your Queue' });
+    await expect(inQueue).toBeChecked();
     const added = authedPage.waitForResponse(
       (r) => r.url().includes('/items') && r.request().method() === 'POST'
     );
     await panel.getByRole('checkbox', { name: /Field notes/ }).check();
     expect((await added).status()).toBe(200);
-    // A collection member is on the Shelf by definition.
-    await expect(panel.getByRole('checkbox', { name: /Shelf/ })).toBeChecked();
-    await expect(panel.getByText('In 1 collection')).toBeVisible();
+    // The one doesn't change the other.
+    await expect(inQueue).toBeChecked();
+    await inQueue.uncheck();
+    await expect(panel.getByRole('checkbox', { name: /Field notes/ })).toBeChecked();
 
-    // Filed, the menu says where the article is.
+    // Done, the menu says where the article is.
     await authedPage.mouse.click(5, 300);
     await expect(panel).toBeHidden();
     await fromMore(authedPage);
-    await expect(authedPage.getByRole('menuitem', { name: /Shelf and collections/ })).toContainText(
-      'On your Shelf'
+    await expect(authedPage.getByRole('menuitem', { name: /Queue and collections/ })).toContainText(
+      'Done'
     );
   });
 

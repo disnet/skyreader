@@ -1,6 +1,6 @@
 ---
 title: Importing your library
-description: Bring your saved articles, tags, archive, and highlights from Pocket, Omnivore, Instapaper, Readwise Reader, Matter, or Wallabag, and your book highlights from Kindle or Readwise.
+description: Bring your saved articles, tags, and highlights from Pocket, Omnivore, Instapaper, Readwise Reader, Matter, or Wallabag, and your book highlights from Kindle or Readwise.
 ---
 
 Coming from another read-later app? Bring your library with you. Open **Settings → Library & privacy → Saved articles** and choose **Import saves**, then pick the export file your app gave you.
@@ -10,7 +10,7 @@ Highlighted books on a Kindle? Those come across too: see [Books from Kindle or 
 ## What comes across
 
 - **Your saves**, dated when you saved them in the other app.
-- **Your archive.** Anything you'd archived there goes straight to your Archive here, so your Queue holds only what you still meant to read. You can change this before you import (see below).
+- **What you'd already read.** Anything you'd archived there comes in as **Done**: it's on your Shelf, and your Queue holds only what you still meant to read. You can change this before you import (see below).
 - **Tags**, as tags (up to ten an article).
 - **Highlights and their notes**, attached to their articles, wherever the export includes them.
 - **A collection on your [Shelf](/guide/your-library/)** holding everything you import, named for the app it came from, such as “Imported from Pocket”. A collection holds up to 2,000 articles, so a bigger library continues in “Imported from Pocket (2)”.
@@ -19,15 +19,15 @@ Highlighted books on a Kindle? Those come across too: see [Books from Kindle or 
 
 Once Skyreader has read your file, it lists every article it found, all ticked. Untick any you'd rather leave behind, or untick **All articles** and tick just the few you want. An export from more than one app is listed app by app, each with its own tick box. Articles you've already saved in Skyreader are marked **Already saved**, and **Untick the ones already saved** leaves them all out.
 
-Below the list, choose where the articles land in your [Queue](/guide/your-library/), the list of what to read next:
+Everything you import goes on your [Shelf](/guide/your-library/). Below the list, choose what goes in your **Queue** too, the list of what's still to read:
 
-- **As in Pocket** (or whichever app): unread articles go to your Inbox and archived ones to your Archive, the way you left them. This is the default, and shows only when your export has both.
-- **Inbox**: every new article lands unread, ready to read next.
-- **Archive, Shelf only** (just **Archive** if you untick the Shelf box below): every new article goes straight to your Archive, so your Inbox stays as it was, and the articles wait in their Shelf collection until you go looking.
+- **As in Pocket** (or whichever app): unread articles go in your Queue, and archived ones are marked **Done**, the way you left them. This is the default, and shows only when your export has both.
+- **To read**: every new article goes in your Queue.
+- **Done**: none of them do. Your Queue stays as it was, and the articles wait on your Shelf until you go looking.
 
-**Also put them on your Shelf** files what you import in the “Imported from …” collection. It's on by default; untick it if you'd rather not have the collection. The articles are in your Library and searchable either way.
+**Put them in a collection** files what you import in the “Imported from …” collection. It's on by default; untick it if you'd rather not have the collection. The articles are on your Shelf either way.
 
-Articles already in your Library join the collection too (unless you untick the Shelf box). They keep their tags and archive state, and take the export's highlights only if you haven't highlighted them in Skyreader. Importing the same file twice adds nothing new, so if an import stops partway, run it again.
+Articles already in your Library join the collection too (unless you untick that box). They keep their tags and stay in or out of your Queue, and take the export's highlights only if you haven't highlighted them in Skyreader. Importing the same file twice adds nothing new, so if an import stops partway, run it again.
 
 When the import finishes, Skyreader lists the sites that show up most in what you brought over: three or more articles from a site you don't follow yet. Choose **Follow**, and its new posts come to you in Feeds. **×** stops suggesting that site, here and on Home.
 
@@ -47,7 +47,7 @@ An export carries links, not articles. Skyreader fetches the text of your newest
 
 Your book highlights can live here alongside your articles, so they turn up in your [review deck](/guide/saving-and-highlights/#the-review-deck), in search, and in your [Highlights](/guide/saving-and-highlights/#highlights) list. Import them the same way, with **Import saves**.
 
-**What a book looks like here.** Skyreader doesn't have the book itself, only what you highlighted. Each book becomes one item on your [Shelf](/guide/your-library/), with its title and author. Open it and you see your highlighted passages, one after another in the order they come in the book, each highlighted, with your notes in the margin. Books go to your Archive, so they sit on your Shelf rather than in your Inbox; choose **Inbox** before you import if you'd rather have them there.
+**What a book looks like here.** Skyreader doesn't have the book itself, only what you highlighted. Each book becomes one item on your [Shelf](/guide/your-library/), with its title and author. Open it and you see your highlighted passages, one after another in the order they come in the book, each highlighted, with your notes in the margin. Books come in as **Done**, so they're on your Shelf and not in your Queue; choose **To read** before you import if you'd rather have them there.
 
 **Which file to choose:**
 
@@ -78,7 +78,7 @@ Choose the file as your app sent it: a zip is fine, and so are several files at 
 | Omnivore        | The zip from Omnivore's export. Its highlights come across with their notes.                                                                                                                                                                                                                                        |
 | Instapaper      | The CSV (or HTML) export from Instapaper's settings. Folders other than Unread and Archive become tags. Instapaper doesn't include highlights in its export.                                                                                                                                                        |
 | Readwise Reader | The CSV from Reader's library export. Articles new to Skyreader from your Shortlist come across with a `shortlist` tag, so you can still find them in your Queue. To bring highlights, add the CSV from [readwise.io/export](https://readwise.io/export) alongside it; highlights are matched to articles by title. |
-| Matter          | The `Archive.zip` from Matter's export. Articles you'd finished (out of your queue) go to your Archive. Highlights don't come across from Matter yet.                                                                                                                                                               |
+| Matter          | The `Archive.zip` from Matter's export. Articles you'd finished (out of your queue) come in as **Done**. Highlights don't come across from Matter yet.                                                                                                                                                              |
 | Wallabag        | The JSON export from **All entries** (an export from Unread holds only your unread articles). Annotations come across as highlights, with their notes.                                                                                                                                                              |
 | Kindle          | `My Clippings.txt` from the `documents` folder of your Kindle e-reader. See [Books from Kindle or Readwise](#books-from-kindle-or-readwise).                                                                                                                                                                        |
 

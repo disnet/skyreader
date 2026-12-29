@@ -11,18 +11,21 @@ paths:
 
 # The Library: Queue and Shelf
 
-The **Library** is the saves read two ways: the **Queue** (`/saved`, Inbox / Archive) and the
-**Shelf** (`/shelf`). `components/library/LibraryIntro.svelte` opens both with a Queue | Shelf
-switch (the new desktop design's bar does that instead); a Queue card on the Shelf says **On Shelf**, a Shelf item archived in the Queue says
-**Archived** (one `library/LibraryChip` for both), and both item menus group their actions under Queue / Shelf headings
-(`PopoverMenu`'s `section`). Home's Continue reading shares the Shelf's `isInProgress` rule but
-leaves out archived saves (the Shelf's lane keeps them). The two halves share a layout: a Queue row
-(`feed/SavedCard`) has the Shelf list row's anatomy (an icon beside the title; the kind for a book or
-PDF, then source and author), and the Queue's Inbox / Archive and sort share one menu on the
-switch's row (`library/QueueControls`; on a phone in the new design, behind the page's name), where the Shelf keeps its own controls. The inbox, while
-it's in saved order and not searched, gets a heading where `utils/saveAge.ts` changes its answer
-(the iPhone app's `SaveAge` rule). The header keeps only
-Search and Add. See `docs/plans/SHELF_PLAN.md` § The Library.
+The **Shelf** (`/shelf`) is every save. The **Queue** (`/saved`) is the part still to read: **Done** (the
+`archived` label underneath) takes a save out of it, and it's still on the Shelf. The words are Done and
+**Put back in the Queue**, never archive or inbox, though the code keeps those names. Anything that finishes a
+piece from a page goes through `services/finish.ts` (`setDone`, `toggleDone`): one toast, with Undo and the way to
+the Shelf, and the piece seen flying there (`utils/flyToShelf.ts`). Only the Save panel's box, which says so
+itself, is `shelfStore.setDone`.
+
+The Queue has no view of what's done, only its search looks there too (`feedViewStore.savedView`, back to `inbox`
+when the search ends), and its foot links to `DONE_PATH`. A saved channel still has both views, **To read** and
+**Done**. `ShelfPage`'s `?show=queue|done` narrows Everything or a collection. The Queue's sort is in
+`library/QueueControls` (on a phone in the new design, behind the page's name). While it's in saved order
+and not searched, it gets a heading where `utils/saveAge.ts` changes its answer (the iPhone app's `SaveAge` rule).
+
+`components/library/LibraryIntro.svelte` opens both with a Queue | Shelf switch (the new design's bar does that
+instead). Home's Continue reading shares the Shelf's `isInProgress` rule but leaves out what's done.
 
 **Where saves live** (all of them) is linked from one line, `library/QueueBacking`, with the
 controls a Shelf collection has for its own link: under the switch on the Queue, and on
@@ -37,11 +40,13 @@ Atmospheric backup (`backing.provider` `'skyreader'`) has no off switch; its pro
 (opens the dialog when unlinked). `settings/SaveBackingPicker` is now only the first-run empty
 state's choice.
 
-`/shelf` is the reference half of the Library: a view over the same saves, not a second pile
-(`stores/shelf.svelte.ts`, `components/shelf/`). A save is on it when its `kept` label says so
-(`props.kept` true/false, read across every alias via `itemLabelsStore.getKeptState`), else by kind
-(PDFs and EPUBs default on, webpages off), or when it's in a collection. Collections are private,
-ordered groups held server-side (`/api/shelf/collections`), keyed by the save's **rkey**, fetched
-whole once per account after boot and cached in Dexie `metadata`. Their writes are optimistic,
-online and account-only, and roll back with a toast instead of queueing. Taking a save off the Shelf
-also removes it from its collections. See `docs/plans/SHELF_PLAN.md`.
+Collections are private, ordered groups held server-side (`/api/shelf/collections`), keyed by the save's
+**rkey**, fetched whole once per account after boot and cached in Dexie `metadata`. Their writes are optimistic,
+online and account-only, and roll back with a toast instead of queueing. See `docs/plans/SHELF_PLAN.md`.
+
+**The `kept` label** is from when the Shelf held only what was put on it: books and PDFs by default, others by
+hand. The iPhone app and the server's `shelved` still go by it, so it still arrives. Here it's read across every
+alias (`itemLabelsStore.getKeptState`) for two things: `shelfStore.isReference`, the old rule, which Home's
+From your Shelf lane and a channel's `'shelf'` source (**Books, PDFs and collections**) go by; and
+`shelfStore.kept`, what was put there by hand and is in no collection, shown as **Kept** while there is any.
+Nothing on the web writes it but `letGo`, which clears it.

@@ -3,10 +3,10 @@ import { seedItemLabel, seedSavedArticle } from './seed';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// The Queue's inbox is divided by when each piece was saved, and a piece that's
+// The Queue is divided by when each piece was saved, and a piece that's
 // been started says how much is left.
 test.describe('Queue by date', () => {
-  test('headings follow when each was saved, in the inbox only', async ({
+  test('headings follow when each was saved, and what is done is on the Shelf', async ({
     authedPage,
     testUser,
   }) => {
@@ -33,15 +33,14 @@ test.describe('Queue by date', () => {
     await expect(headings).toHaveText(['Today', '1 day ago', '3 months ago'], { timeout: 15_000 });
 
     // Oldest first is still by date.
-    await authedPage.getByRole('button', { name: 'Showing Inbox, newest first' }).click();
+    await authedPage.getByRole('button', { name: 'Sorted newest first' }).click();
     await authedPage.getByRole('button', { name: 'Oldest first', exact: true }).click();
     await expect(headings).toHaveText(['3 months ago', '1 day ago', 'Today']);
 
-    // The archive isn't something to work through, so it stays one list.
-    await authedPage.getByRole('button', { name: 'Showing Inbox, oldest first' }).click();
-    await authedPage.getByRole('button', { name: 'Archive', exact: true }).click();
-    await expect(authedPage.getByText('Read and put away')).toBeVisible();
-    await expect(headings).toHaveCount(0);
+    // What's done isn't here, and the foot of the list says where it is.
+    await expect(authedPage.getByText('Read and put away')).toHaveCount(0);
+    await authedPage.getByRole('link', { name: 'on your Shelf' }).click();
+    await expect(authedPage.locator('.shelf-card')).toHaveText([/Read and put away/]);
   });
 
   test('a started piece says how much is left', async ({ authedPage, testUser }) => {

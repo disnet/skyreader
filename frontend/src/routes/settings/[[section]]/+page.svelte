@@ -1867,8 +1867,8 @@
               <div class="row-text">
                 <span class="row-label">Import from another app</span>
                 <span class="row-desc">
-                  Saves, tags, archive and highlights from Pocket, Omnivore, Instapaper, Readwise
-                  Reader, Matter or Wallabag, and book highlights from Kindle.
+                  Saves, tags and highlights from Pocket, Omnivore, Instapaper, Readwise Reader,
+                  Matter or Wallabag, and book highlights from Kindle.
                   {@render docsLink('importLibrary')}
                 </span>
               </div>
