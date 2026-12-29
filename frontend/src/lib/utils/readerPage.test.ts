@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PAGE_EDGE,
+  foldedLayout,
   fullLayout,
   keepsTwo,
   listFits,
@@ -76,6 +77,22 @@ describe('pageLayout', () => {
       expect(l.left - l.listLeft).toBe(320);
       expect(l.width).toBeGreaterThanOrEqual(540);
       expect(l.notesEnd + l.spines * 58).toBeLessThanOrEqual(w - PAGE_EDGE + 1);
+    }
+  });
+});
+
+describe('foldedLayout', () => {
+  it('starts the row where it was with the page open, inside the window', () => {
+    for (let w = 851; w <= 2600; w += 7) {
+      for (const list of [false, listFits(w)]) {
+        for (let others = 1; others <= 40; others += 3) {
+          const l = foldedLayout(w, others, list);
+          const open = pageLayout(w, others - 1, list);
+          expect(l).toMatchObject({ left: open.left, listLeft: open.listLeft, width: open.width });
+          expect(l.spines).toBeGreaterThanOrEqual(Math.min(others, open.spines + 1));
+          expect(l.left + l.spines * 58 - 12).toBeLessThanOrEqual(w - PAGE_EDGE);
+        }
+      }
     }
   });
 });

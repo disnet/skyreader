@@ -10,6 +10,8 @@ export interface PagePlace {
   width: number;
   /** Between the page's edge and its text. */
   pad: number;
+  /** Where the free ground before it starts: its own edge, with something standing there. */
+  notesStart: number;
   /** Where the room for notes beside it ends, or null when it has none. */
   notesEnd: number | null;
   /** The part of the window that scrolls it: its left edge, and px from the right. */
@@ -32,6 +34,8 @@ export interface OpenPage {
   /** Only this page, over the whole window. */
   readonly full: boolean;
   setFull: (on: boolean) => void;
+  /** Close the page to its spine, leaving it on the Desk. The Desk holds it by now. */
+  fold: () => void;
   /** Going back to where history is now closes the reader, this page with it. */
   leaves: () => boolean;
   /** The first page open: it grows from its card. Later ones open in the row. */
@@ -72,13 +76,14 @@ export const useOpenPage = () => getContext<OpenPage | undefined>(KEY) ?? ALONE;
 
 /** A reader with nothing holding it (the dev pages). */
 const ALONE: OpenPage = {
-  place: { left: 0, width: 0, pad: 0, notesEnd: null, from: 0, to: 0, top: 0 },
+  place: { left: 0, width: 0, pad: 0, notesStart: 0, notesEnd: null, from: 0, to: 0, top: 0 },
   current: true,
   hidden: false,
   takes: () => true,
   enter: () => {},
   full: false,
   setFull: () => {},
+  fold: () => {},
   leaves: () => false,
   first: () => true,
   headedFor: () => null,

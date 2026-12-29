@@ -28,7 +28,9 @@
    *   highlight gets a bracket, so a page's annotations can be scanned the way
    *   a book's can. Other readers' notes (Margin community highlights) sit in
    *   the left margin in pencil — or, where the left margin is too narrow to
-   *   write in, as bare brackets that open the community popover.
+   *   write in, as bare brackets that open the community popover. On the ground
+   *   (the new desktop design) the rest of the Desk stands there, so notes go in
+   *   the right margin among your own.
    * - `margin` in paged reading: the rails hang beside the page window and
    *   carry only the page in view. A two-column spread writes each column's
    *   notes in its outer margin, as a book would; other readers' marks stay
@@ -54,9 +56,10 @@
     datedFor?: (highlightId: string) => string | null;
     /**
      * The page is a card on the ground, so notes are on the ground beside it:
-     * how far from the text they start, and where they stop (px in the window).
+     * how far from the text they start, and where the free ground either side of
+     * it starts and ends (px in the window).
      */
-    ground?: { inset: number; end: number };
+    ground?: { inset: number; start: number; end: number };
   }
 
   let {
@@ -205,7 +208,7 @@
     // On the ground the page slides over for a list: go by where it will be.
     const slid = ground ? (root.closest('.reader-overlay')?.getBoundingClientRect().left ?? 0) : 0;
     rightSpace = (ground?.end ?? window.innerWidth) - (origin.right - slid);
-    leftSpace = origin.left - slid;
+    leftSpace = origin.left - slid - (ground?.start ?? 0);
 
     const paged = pager?.();
     // An earlier reading's marks hidden by the reader take their notes along.
@@ -252,6 +255,7 @@
     void community.version;
     void layout;
     void communityEnabled;
+    void ground?.start;
     void ground?.end;
     // A page turn brings other passages into view.
     void pager?.()?.currentPage;
@@ -350,15 +354,46 @@
 
   // Bracket geometry is derived apart from the notes' stacking, which also
   // reads note heights: a note growing as it's typed shouldn't re-lay brackets.
-  const rightBrackets = $derived(bracketed(own.filter((item) => item.side === 'right')));
+  // Without room on the left of a page on the ground, other readers' notes share the
+  // right margin. Their marks are counted apart from yours, so where the two stand in
+  // the text isn't compared.
+  const hasNote = (item: CommunityItem) => item.group.people.some((p) => p.note);
+  const crossed = $derived(!!ground && !leftWritable);
+  const rightBrackets = $derived.by(() => {
+    const mine: (OwnItem | CommunityItem)[] = own.filter((item) => item.side === 'right');
+    const theirs = crossed ? comm.filter(hasNote) : [];
+    return bracketed(
+      [...mine, ...theirs.map((item) => ({ ...item, first: undefined, last: undefined }))].sort(
+        (a, b) => a.top - b.top
+      )
+    );
+  });
+  const isTheirs = (item: OwnItem | CommunityItem) => 'group' in item;
   const leftBrackets = $derived(bracketed(own.filter((item) => item.side === 'left')));
-  const rightOwn = $derived(ownRail('right', rightBrackets));
-  const leftOwn = $derived(ownRail('left', leftBrackets));
-  const commPlaced = $derived(bracketed(comm));
-  const writtenComm = $derived(
-    leftWritable ? commPlaced.filter((item) => item.group.people.some((p) => p.note)) : []
+  const rightComm = $derived(
+    rightBrackets.filter((item): item is Inked<CommunityItem> => isTheirs(item))
   );
+  const rightOwn = $derived.by(() => {
+    const rail = ownRail(
+      'right',
+      rightBrackets.filter((item): item is Inked<OwnItem> => !isTheirs(item))
+    );
+    if (!rightComm.length) return rail;
+    const notes = [...rail.written, ...rightComm].sort((a, b) => a.ink.top - b.ink.top);
+    return { ...rail, y: stack(notes) };
+  });
+  const leftOwn = $derived(ownRail('left', leftBrackets));
+  const leftComm = $derived(bracketed(crossed ? comm.filter((item) => !hasNote(item)) : comm));
+  const writtenComm = $derived(leftWritable ? leftComm.filter(hasNote) : []);
   const commY = $derived(stack(writtenComm));
+
+  /** Someone's note stands where this highlight's "add a note" would show. */
+  function crowded(item: Inked<OwnItem>): boolean {
+    return rightComm.some((c) => {
+      const y = rightOwn.y.get(c.id) ?? c.top;
+      return y < item.ink.top + 32 && item.ink.top - 8 < y + (heights[c.id] ?? 40);
+    });
+  }
 
   function firstNote(group: CommunityHighlightGroup) {
     return group.people.find((p) => p.note) ?? group.people[0];
@@ -481,6 +516,21 @@
   }
 </script>
 
+<!-- Ties a note that had to move down back to its bracket. -->
+{#snippet leader(item: Inked<Span & { id: string }>, y: number | undefined)}
+  {@const by = (y ?? item.ink.top) - (item.ink.top - 2)}
+  {#if Math.abs(by) > 8}
+    {@const x = GUTTER + item.lane * LANE}
+    {@const h = item.ink.bottom - item.ink.top + 4}
+    {@const beakX = h < 34 ? 6 : 8.4}
+    <path
+      class="leader"
+      transform="translate({beakX} {h / 2})"
+      d={leaderPath(item.id, NOTE_INSET - x - beakX - 4, by - h / 2 + 11)}
+    />
+  {/if}
+{/snippet}
+
 {#snippet ownRailView(r: OwnRail, width: number)}
   {@const mirrored = r.side === 'left'}
   <aside
@@ -506,18 +556,7 @@
             : `translate(${x} ${item.ink.top - 2})`}
         >
           <path d={bracketPath(item.id, h)} />
-          {#if r.y.has(item.id) && Math.abs(r.y.get(item.id)! - (item.ink.top - 2)) > 8}
-            {@const beakX = h < 34 ? 6 : 8.4}
-            <path
-              class="leader"
-              transform="translate({beakX} {h / 2})"
-              d={leaderPath(
-                item.id,
-                NOTE_INSET - x - beakX - 4,
-                r.y.get(item.id)! - (item.ink.top - 2) - h / 2 + 11
-              )}
-            />
-          {/if}
+          {@render leader(item, r.y.get(item.id))}
         </g>
       {/each}
     </svg>
@@ -526,6 +565,7 @@
       {@const written = !!item.highlight.note?.trim()}
       {@const editing = highlights.editingId === item.id}
       {@const inset = GUTTER + item.lane * LANE - 6}
+      {@const bare = !written && !editing && !crowded(item)}
       <!-- Unwritten, the hit area reaches past the bracket over the ghost
            "add a note" so the invitation holds as the pointer drifts to it. -->
       <button
@@ -536,14 +576,14 @@
         style:height={`${item.ink.bottom - item.ink.top + (written ? 8 : 16)}px`}
         style:left={mirrored ? undefined : `${inset}px`}
         style:right={mirrored ? `${inset}px` : undefined}
-        style:width={written || editing ? undefined : `${NOTE_INSET - inset + GHOST_WIDTH}px`}
+        style:width={bare ? `${NOTE_INSET - inset + GHOST_WIDTH}px` : undefined}
         tabindex={written ? -1 : 0}
         aria-label={written ? 'Edit note' : 'Add a note'}
         onclick={() => highlights.openNote(item.id)}
         onmouseenter={() => highlights.setActive(item.id)}
         onmouseleave={() => highlights.setActive(null)}
       >
-        {#if !written && !editing}
+        {#if bare}
           <span
             class="ghost"
             style:left={mirrored ? undefined : `${NOTE_INSET - inset}px`}
@@ -567,6 +607,71 @@
   </aside>
 {/snippet}
 
+{#snippet communityRailView(
+  side: Side,
+  items: Inked<CommunityItem>[],
+  written: Inked<CommunityItem>[],
+  y: Map<string, number>,
+  width: number
+)}
+  {@const right = side === 'right'}
+  <aside
+    class="rail"
+    class:rail-left={!right}
+    class:rail-right={right}
+    aria-label={right ? "Other readers' notes" : "Other readers' highlights"}
+    style:--rail={`${width}px`}
+  >
+    <svg class="rail-ink" width={width + NOTE_INSET} height={rootHeight} aria-hidden="true">
+      {#each items as item (item.id)}
+        {@const x = GUTTER + item.lane * LANE}
+        {@const h = item.ink.bottom - item.ink.top + 4}
+        <g
+          class="bracket pencil"
+          transform={right
+            ? `translate(${x} ${item.ink.top - 2})`
+            : `translate(${width + NOTE_INSET - x} ${item.ink.top - 2}) scale(-1 1)`}
+        >
+          <path d={bracketPath(`c:${item.id}`, h)} />
+          {#if right}{@render leader(item, y.get(item.id))}{/if}
+        </g>
+      {/each}
+    </svg>
+    {#each items as item (item.id)}
+      {@const inset = `${GUTTER + item.lane * LANE - 6}px`}
+      <button
+        class="bracket-hit pencil"
+        style:top={`${item.ink.top - 4}px`}
+        style:height={`${item.ink.bottom - item.ink.top + 8}px`}
+        style:left={right ? inset : undefined}
+        style:right={right ? undefined : inset}
+        aria-label="Highlighted by {names(item.group)}"
+        onclick={(e) => community.open(item.id, e.currentTarget)}
+        onmouseenter={() => community.setActive(item.id)}
+        onmouseleave={() => community.setActive(null)}
+      ></button>
+    {/each}
+    {#each written as item (item.id)}
+      {@const person = firstNote(item.group)}
+      <div
+        class="rail-slot"
+        style:transform={`translateY(${y.get(item.id) ?? item.top}px)`}
+        bind:offsetHeight={heights[item.id]}
+      >
+        <button
+          class="community-note"
+          onclick={(e) => community.open(item.id, e.currentTarget)}
+          onmouseenter={() => community.setActive(item.id)}
+          onmouseleave={() => community.setActive(null)}
+        >
+          <span class="community-text">{person?.note}</span>
+          <span class="community-by">{names(item.group)}</span>
+        </button>
+      </div>
+    {/each}
+  </aside>
+{/snippet}
+
 <div
   class="marginalia"
   class:on-ground={!!ground}
@@ -581,63 +686,11 @@
     {@render ownRailView(leftOwn, leftRail)}
   {/if}
   {#if layout === 'margin' && rightRail >= MIN_RAIL - 40}
-    {#if comm.length > 0}
-      <aside
-        class="rail rail-left"
-        class:ticks-only={!leftWritable}
-        aria-label="Other readers' highlights"
-        style:--rail={`${Math.max(leftRail, 0)}px`}
-      >
-        <svg
-          class="rail-ink"
-          width={Math.max(leftRail, 0) + NOTE_INSET}
-          height={rootHeight}
-          aria-hidden="true"
-        >
-          {#each commPlaced as item (item.id)}
-            {@const h = item.ink.bottom - item.ink.top + 4}
-            <g
-              class="bracket pencil"
-              transform="translate({Math.max(leftRail, 0) +
-                NOTE_INSET -
-                GUTTER -
-                item.lane * LANE} {item.ink.top - 2}) scale(-1 1)"
-            >
-              <path d={bracketPath(`c:${item.id}`, h)} />
-            </g>
-          {/each}
-        </svg>
-        {#each commPlaced as item (item.id)}
-          <button
-            class="bracket-hit pencil"
-            style:top={`${item.ink.top - 4}px`}
-            style:height={`${item.ink.bottom - item.ink.top + 8}px`}
-            style:right={`${GUTTER + item.lane * LANE - 6}px`}
-            aria-label="Highlighted by {names(item.group)}"
-            onclick={(e) => community.open(item.id, e.currentTarget)}
-            onmouseenter={() => community.setActive(item.id)}
-            onmouseleave={() => community.setActive(null)}
-          ></button>
-        {/each}
-        {#each writtenComm as item (item.id)}
-          {@const person = firstNote(item.group)}
-          <div
-            class="rail-slot"
-            style:transform={`translateY(${commY.get(item.id) ?? item.top}px)`}
-            bind:offsetHeight={heights[item.id]}
-          >
-            <button
-              class="community-note"
-              onclick={(e) => community.open(item.id, e.currentTarget)}
-              onmouseenter={() => community.setActive(item.id)}
-              onmouseleave={() => community.setActive(null)}
-            >
-              <span class="community-text">{person?.note}</span>
-              <span class="community-by">{names(item.group)}</span>
-            </button>
-          </div>
-        {/each}
-      </aside>
+    {#if leftComm.length > 0}
+      {@render communityRailView('left', leftComm, writtenComm, commY, Math.max(leftRail, 0))}
+    {/if}
+    {#if rightComm.length > 0}
+      {@render communityRailView('right', rightComm, rightComm, rightOwn.y, rightRail)}
     {/if}
   {/if}
 </div>
@@ -819,6 +872,11 @@
     cursor: pointer;
     opacity: 0.85;
     transition: opacity 0.18s ease;
+  }
+
+  .rail-right .community-note {
+    align-items: flex-start;
+    text-align: left;
   }
 
   .community-note:hover,

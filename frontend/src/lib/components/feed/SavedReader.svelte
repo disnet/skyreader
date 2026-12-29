@@ -2025,6 +2025,10 @@
       e.preventDefault();
       e.stopPropagation();
       switchToPrevious();
+    } else if (e.key === '-' && noMod && folds) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) foldPage();
     } else if ((e.key === 'f' && noMod && grounded) || (e.key === 'Escape' && full)) {
       e.preventDefault();
       e.stopPropagation();
@@ -2302,6 +2306,16 @@
   let grounded = $derived(newDesign.active && canDesk && canFold && !epubSave);
   // In pages, or a book, it has the window already.
   let full = $derived(grounded && at.full);
+
+  // One that wouldn't stay on the Desk (`putDown`) has no spine to close to.
+  let folds = $derived(grounded && isKept(readerItem) && !isWelcomeKey(itemKey));
+  /** Close the page to its spine: it stays on the Desk, where it is. */
+  function foldPage() {
+    if (!folds) return;
+    deskStore.add(deskCurrent);
+    flushPlace();
+    at.fold();
+  }
 
   // Where notes live: in the page margin when reading on a wide screen, or
   // unfolded under their paragraph (a gloss) where there is no margin — on
@@ -2749,7 +2763,11 @@
   });
   let noteRoom = $derived.by(() => {
     if (!grounded || at.place.notesEnd === null) return undefined;
-    return { inset: at.place.pad + 18, end: at.place.notesEnd };
+    return {
+      inset: at.place.pad + 18,
+      start: at.place.notesStart,
+      end: at.place.notesEnd,
+    };
   });
   let sheetEl = $state<HTMLElement>();
 
@@ -3264,6 +3282,7 @@
   <div
     class="reader-sheet page-on-ground"
     class:current={at.current}
+    class:hidden-page={at.hidden}
     style={groundVars}
     bind:this={sheetEl}
   ></div>
@@ -3320,7 +3339,11 @@
     class:movable={grounded && at.movable}
     onpointerdown={(e) => {
       const on = e.target as HTMLElement;
-      if (grounded && on.closest('.reader-header-bar') && !on.closest('button, a, input, [role]')) {
+      if (
+        grounded &&
+        on.closest('.reader-header-bar') &&
+        (on.closest('.reader-bar-fold') || !on.closest('button, a, input, [role]'))
+      ) {
         at.grab(e);
       }
     }}
@@ -3360,7 +3383,18 @@
           {/if}
         </div>
 
-        {@render barTitle()}
+        {#if folds}
+          <button
+            class="reader-bar-fold"
+            onclick={foldPage}
+            aria-label="Minimize"
+            title="Minimize, leaving it on your Desk (-)"
+          >
+            {@render barTitle()}
+          </button>
+        {:else}
+          {@render barTitle()}
+        {/if}
 
         <div class="reader-actions-right">
           {#if grounded}
@@ -4531,6 +4565,43 @@
 
   .reader-bar-title.visible {
     opacity: 1;
+  }
+
+  /* The empty part of the row, title and all: pressed it closes the page to its
+     spine, dragged it moves it along. */
+  .reader-bar-fold {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: var(--radius-md, 6px);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .reader-bar-fold:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .reader-bar-fold:focus-visible .reader-bar-title {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .reader-bar-fold:hover {
+      background: color-mix(in srgb, currentColor 5%, transparent);
+    }
+
+    .reader-bar-fold:hover .reader-bar-title {
+      opacity: 1;
+    }
   }
 
   .reader-bar-title-text {
