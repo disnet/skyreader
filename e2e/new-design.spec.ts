@@ -133,13 +133,18 @@ test.describe('new desktop design', () => {
     });
   }
 
-  test('a phone-sized window keeps the phone layout', async ({ authedPage: page }) => {
+  test('in a phone-sized window the places go to the foot of the page', async ({
+    authedPage: page,
+  }) => {
     await page.goto('/home');
+    const foot = page.locator('.mobile-bottom-bar');
     await expect(places(page)).toBeVisible();
+    await expect(foot).toHaveCount(0);
     await page.setViewportSize({ width: 800, height: 900 });
-    await expect(places(page)).toHaveCount(0);
-    expect(
-      await page.evaluate(() => document.documentElement.classList.contains('new-design'))
-    ).toBe(false);
+    await expect(foot.getByRole('navigation', { name: 'Places' })).toBeVisible();
+    await expect(places(page)).toHaveCount(1);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(foot).toHaveCount(0);
+    await expect(places(page)).toBeVisible();
   });
 });

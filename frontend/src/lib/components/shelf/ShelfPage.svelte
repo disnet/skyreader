@@ -1140,8 +1140,6 @@
     .tools > :global(.view-switch) {
       margin-left: auto;
     }
-
-    /* 16px, or iOS zooms the page to the field. */
   }
 
   h1:focus {
