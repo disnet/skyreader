@@ -101,8 +101,8 @@ export function spinesAround(
 }
 
 /**
- * What stands in the `slots` beside the page, with `others` pieces for them: the
- * empty place before them all, as many as fit, and past them the rest in one.
+ * What stands in the `slots` beside the page, with `others` pieces for them: as many
+ * as fit, past them the rest in one, and the empty place after them all.
  */
 export function shareSlots(
   slots: number,

@@ -5,7 +5,7 @@ import { seedItemLabel, seedSavedArticle, type TestUser } from './seed';
 
 /**
  * Home in the new desktop design: the Desk's pieces lie at the top as pages, at
- * the place each was left. With nothing on it, what's half read lies there.
+ * the place each was left.
  */
 const paragraphs = (title: string) =>
   Array.from(
@@ -59,7 +59,7 @@ const reader = (page: Page) => page.locator('.reader-overlay');
 test.describe('Home as the Desk', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the Desk is what was opened, the newest first, and nothing else', async ({
+  test('the Desk is what was opened, the newest first and loose, and nothing else', async ({
     authedPage: page,
     testUser,
   }) => {
@@ -88,7 +88,8 @@ test.describe('Home as the Desk', () => {
     await expect(sheet).toContainText('Paragraph 12 of', { timeout: 15_000 });
     await expect(sheet).not.toContainText('Paragraph 11 of');
 
-    // The next goes in front of it; one there already stays where it is.
+    // Kept, the next goes in front of it; one there already stays where it is.
+    await desk(page).getByRole('button', { name: 'Keep “Half Read One” on the Desk' }).click();
     await openFromLane('Half Read Two');
     const names = [/Half Read Two/, /Half Read One/];
     for (const [i, name] of names.entries()) {
@@ -102,14 +103,16 @@ test.describe('Home as the Desk', () => {
     await expect(reader(page)).toHaveCount(0);
     await expect(sheets(page).first()).toHaveAccessibleName(/Half Read Two/);
 
-    // Still there on the next start, and closed or taken off, they're gone from it.
+    // Still there on the next start, and when it's left again. Taken off, it's gone.
     await page.reload();
     await expect(sheet).toContainText('Paragraph 12 of', { timeout: 15_000 });
     await desk(page).getByRole('button', { name: 'Take “Half Read Two” off the Desk' }).click();
     await expect(sheets(page)).toHaveCount(1);
     await sheet.click();
-    await reader(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await reader(page).getByRole('button', { name: 'Back', exact: true }).click();
     await expect(reader(page)).toHaveCount(0);
+    await expect(sheets(page)).toHaveCount(1);
+    await desk(page).getByRole('button', { name: 'Take “Half Read One” off the Desk' }).click();
     await expect(sheets(page)).toHaveCount(0);
     await expect(emptyPlace(page)).toBeInViewport();
   });

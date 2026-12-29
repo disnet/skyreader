@@ -223,8 +223,21 @@ test('a link opens beside its page, and Back returns to it', async ({
   await settled(page);
   await page.goBack();
   await expect(title(page)).toHaveText(NAMES[0]);
+  // The page was kept as it was gone on from. The link's is loose still: the next takes its place.
+  const desk = () =>
+    page.evaluate(
+      (key) =>
+        JSON.parse(localStorage.getItem(key)!).entries.map(
+          (e: { title: string; loose?: boolean }) => `${e.loose ? '~' : ''}${e.title}`
+        ),
+      `skyreader-desk:${testUser.did}`
+    );
+  await expect.poll(desk).toEqual([NAMES[0], `~${NAMES[1]}`]);
   await page.goBack();
   await expect(overlay(page)).toHaveCount(0);
+  await page.locator('.bookmark-title', { hasText: NAMES[2] }).click();
+  await expect(title(page)).toHaveText(NAMES[2]);
+  await expect.poll(desk).toEqual([`~${NAMES[2]}`, NAMES[0]]);
 });
 
 test('Back while a linked piece is being archived archives only that one', async ({

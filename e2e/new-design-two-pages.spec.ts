@@ -154,7 +154,7 @@ test.describe('Two pages side by side', () => {
     await expect(titles(page)).toHaveText(['Linked Piece']);
     await expect(page).toHaveURL(/read=/);
     const open = page.url();
-    await expect(spine(page, 'Source Piece')).toHaveCount(0);
+    await expect(spine(page, 'Source Piece')).toBeVisible();
 
     // What's left is one page over the Queue, and reopens as itself.
     await page.reload();
@@ -277,10 +277,9 @@ test.describe('Two pages side by side', () => {
     const list = page.getByRole('region', { name: /beside your page$/ });
     await list.getByRole('button', { name: /^Third Piece/ }).click();
     await expect(titles(page)).toHaveText(['Third Piece']);
-    // With room for no spine but the empty one, both are past it.
-    await page.getByRole('button', { name: '2 more on your Desk' }).click();
-    const more = page.getByRole('dialog', { name: 'More on your Desk' });
-    await expect(more.getByRole('listitem')).toHaveText([/Source Piece/, /Linked Piece/]);
+    // The page gone on from was kept; the link's was loose, and made way.
+    await expect(spine(page, 'Source Piece')).toBeVisible();
+    await expect(page.locator('[data-spine]')).toHaveCount(1);
   });
 
   test('three deep: a link finds its place, and closing the older page brings back the one before', async ({
@@ -435,7 +434,8 @@ test.describe('On a wide window', () => {
     await apart(page);
     await list.getByRole('button', { name: /^Third Piece/ }).click();
     await expect(titles(page)).toHaveText(['Second Piece', 'Third Piece']);
-    await expect(spine(page, 'First Piece')).toBeVisible();
+    // Moving it kept the second. The first made way.
+    await expect(spine(page, 'First Piece')).toHaveCount(0);
 
     // One that's open already is gone to, not opened twice.
     await list.getByRole('button', { name: /^Second Piece/ }).click();
@@ -490,15 +490,46 @@ test.describe('On a wide window', () => {
     await spine(page, 'First Piece').click();
     await expect.poll(row).toBe('[First] Second [Third] Fourth');
 
-    // Closed for good, one at a time: neither is kept, and the rest stay in order.
-    await reader(page, 'Third Piece').getByRole('button', { name: 'Close', exact: true }).click();
-    await expect.poll(row).toBe('[First] Second Fourth');
-    await reader(page, 'First Piece').getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(titles(page)).toHaveCount(0);
+    // Closed one at a time, each to its spine.
+    await reader(page, 'Third Piece').getByRole('button', { name: 'Back', exact: true }).click();
+    await expect.poll(row).toBe('[First] Second Third Fourth');
 
-    // Opened again, it's a new one: not back where it stood.
+    // Taken off and opened again, it's a new one: not back where it stood.
+    await page.getByRole('button', { name: 'Take “Third Piece” off the Desk' }).click();
+    await reader(page, 'First Piece').getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(titles(page)).toHaveCount(0);
     await page.locator('.bookmark-title', { hasText: 'Third Piece' }).click();
-    await expect.poll(row).toBe('[Third] Second Fourth');
+    await expect.poll(row).toBe('[Third] First Second Fourth');
+  });
+
+  test('of two looked through from a list, the one left last lies on the Desk', async ({
+    authedPage: page,
+    testUser,
+  }) => {
+    for (const t of ['First Piece', 'Second Piece']) await seedPiece(testUser, t);
+    const desk = () =>
+      page.evaluate(
+        (key) =>
+          JSON.parse(localStorage.getItem(key)!).entries.map(
+            (e: { title: string; loose?: boolean }) => `${e.loose ? '~' : ''}${e.title}`
+          ),
+        `skyreader-desk:${testUser.did}`
+      );
+    await openCard(page, 'First Piece');
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('link', { name: 'Queue' })
+      .click();
+    const list = page.getByRole('region', { name: /beside your page$/ });
+    await list.getByRole('button', { name: /^Second Piece/ }).click();
+    await expect(titles(page)).toHaveText(['First Piece', 'Second Piece']);
+    await expect.poll(desk).toEqual(['~Second Piece']);
+    await reader(page, 'First Piece').getByText('Paragraph 3 of').click();
+    await expect.poll(desk).toEqual(['~First Piece']);
+    // Keeping one leaves the place to the other.
+    await reader(page, 'First Piece').getByRole('button', { name: 'Keep', exact: true }).click();
+    await reader(page, 'Second Piece').getByText('Paragraph 3 of').click();
+    await expect.poll(desk).toEqual(['~Second Piece', 'First Piece']);
   });
 
   test('a Desk piece that is gone leaves the open page open', async ({

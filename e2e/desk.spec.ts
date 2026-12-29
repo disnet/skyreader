@@ -53,7 +53,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   // Put two pieces on the Desk.
   await openFromQueue(page, PIECES[0].title);
   await fromMore(page, /^Desk/);
-  await panel.getByRole('button', { name: 'Put this on the Desk' }).click();
+  await panel.getByRole('button', { name: 'Keep this on the Desk' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
@@ -62,7 +62,7 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
 
   await openFromQueue(page, PIECES[1].title);
   await fromMore(page, /^Desk/);
-  await panel.getByRole('button', { name: 'Put this on the Desk' }).click();
+  await panel.getByRole('button', { name: 'Keep this on the Desk' }).click();
   await expect(panel.locator('.desk-item')).toHaveCount(2);
   await expect(panel.locator('.desk-item.current')).toContainText(PIECES[1].title);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-desktop.png` });
@@ -87,9 +87,9 @@ test('pieces go on the Desk and switch in place; Back still closes the reader', 
   // The Desk outlives the reader, and taking a piece off works from the panel.
   await openFromQueue(page, PIECES[2].title);
   await fromMore(page, /^Desk/);
-  await expect(panel.locator('.desk-item')).toHaveCount(2);
+  await expect(panel.locator('.desk-item')).toHaveCount(3);
   await panel.getByRole('button', { name: `Take “${PIECES[0].title}” off the Desk` }).click();
-  await expect(panel.getByRole('button', { name: /off the Desk$/ })).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: /^Take “.*off the Desk$/ })).toHaveCount(2);
   // The panel stays up for another.
   await expect(panel).toBeVisible();
 });
@@ -237,16 +237,22 @@ test.describe('on a phone', () => {
     await openFromQueue(page, PIECES[0].title);
     await pullUp();
     await expect(switcher).toHaveCount(0);
-    const onDesk = page.getByRole('switch', { name: /On your Desk/ });
-    await onDesk.click();
-    await expect(onDesk).toBeChecked();
+    const kept = page.getByRole('switch', { name: /Keep on your Desk/ });
+    await expect(kept).not.toBeChecked();
+    await kept.click();
+    await expect(kept).toBeChecked();
     await page.goBack();
 
+    // One not kept makes way for the next.
+    await openFromQueue(page, PIECES[1].title);
+    await page.goBack();
     await openFromQueue(page, PIECES[2].title);
     await pullUp();
     await switcher.click();
     const row = page.locator('.desk-item', { hasText: PIECES[0].title });
     await expect(row).toBeVisible();
+    const onDesk = page.locator('.desk-list').first().locator('.desk-item');
+    await expect(onDesk).toHaveText([/Loose/, new RegExp(PIECES[0].title)]);
     if (SHOTS) {
       await page.waitForTimeout(500); // the sheet slides up
       await page.screenshot({ path: `${SHOTS}/desk-phone.png` });

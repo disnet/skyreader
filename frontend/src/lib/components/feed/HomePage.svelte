@@ -1129,10 +1129,10 @@
     if (!key || !cacheHydrated) return;
     untrack(() => void openDeskKey(key));
   });
-  /** The Desk's empty place: read a save, which goes to the front as any newly opened one does. */
+  /** The Desk's empty place: a save picked takes it, and opens. */
   function pickForDesk(save: SavedItem) {
     const entry = deskStore.entryForSave(save) ?? deskEntryForSave(save);
-    deskStore.add(entry);
+    if (!deskStore.holds(entry)) deskStore.place(entry, deskStore.entries.length);
     openingDeskKey = entry.key;
   }
   async function openDeskKey(key: string) {

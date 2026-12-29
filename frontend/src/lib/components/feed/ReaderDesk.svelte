@@ -23,14 +23,16 @@
   } = $props();
 
   let onDesk = $derived(deskStore.has(current.key));
+  let loose = $derived(deskStore.isLoose(current));
   let previous = $derived(deskStore.previous(current.key));
   let previousOffDesk = $derived(previous && !deskStore.has(previous.key) ? previous : null);
 
   function status(entry: DeskEntry): string {
-    if (entry.key === current.key) return 'Reading now';
+    const lies = entry.loose && 'Loose';
+    if (entry.key === current.key) return ['Reading now', lies].filter(Boolean).join(' · ');
     const fraction = deskProgress(entry);
     const where = fraction === null ? 'Not started' : `${Math.round(fraction * 100)}%`;
-    return entry.source ? `${entry.source} · ${where}` : where;
+    return [lies, entry.source, where].filter(Boolean).join(' · ');
   }
 </script>
 
@@ -88,10 +90,10 @@
   <button
     type="button"
     class="desk-toggle"
-    onclick={() => (onDesk ? deskStore.remove(current.key) : deskStore.add(current))}
+    onclick={() => (onDesk && !loose ? deskStore.remove(current.key) : deskStore.keep(current))}
   >
-    <Icon name={onDesk ? 'minus' : 'plus'} size={14} />
-    {onDesk ? 'Take this off the Desk' : 'Put this on the Desk'}
+    <Icon name={loose ? 'pin' : onDesk ? 'minus' : 'plus'} size={14} />
+    {loose ? 'Keep this on the Desk' : onDesk ? 'Take this off the Desk' : 'Put this on the Desk'}
   </button>
 </div>
 

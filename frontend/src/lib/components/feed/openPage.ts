@@ -42,6 +42,8 @@ export interface OpenPage {
   leave: () => void;
   /** Going back to where history is now closes the reader, this page with it. */
   leaves: () => boolean;
+  /** The page this one was opened from a link in, as a Desk row. */
+  source: () => DeskEntry | undefined;
   /** The first page open: it grows from its card. Later ones open in the row. */
   first: () => boolean;
   /** The highlight this piece was opened at, once. */
@@ -91,6 +93,7 @@ const ALONE: OpenPage = {
   folded: false,
   leave: () => {},
   leaves: () => false,
+  source: () => undefined,
   first: () => true,
   headedFor: () => null,
   go: () => {},

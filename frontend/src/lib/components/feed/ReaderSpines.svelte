@@ -3,6 +3,7 @@
   // new desktop design): a spine each, as many as there's room for. The rest are in
   // the page's own Desk list. They're moved by `rowMotion`, and by dragging one along.
   import Icon from '$lib/components/Icon.svelte';
+  import { deskStore } from '$lib/stores/desk.svelte';
   import type { DeskEntry } from '$lib/utils/desk';
 
   interface Props {
@@ -37,17 +38,21 @@
 
 <nav class="spines" aria-label="Your Desk">
   {#each spines as { piece, left } (piece.key)}
+    {@const loose = deskStore.isLoose(piece)}
     <div
       class="spine"
+      class:loose
       class:held={held?.key === piece.key}
       data-spine={piece.key}
       style:left={`${left}px`}
-      style:background={cloth(piece.source || piece.title)}
+      style:background={loose ? undefined : cloth(piece.source || piece.title)}
     >
       <button
         type="button"
         class="open"
-        title={piece.title}
+        title={loose
+          ? `${piece.title} (loose: the next piece you open takes its place)`
+          : piece.title}
         aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
         onclick={() => onopen(piece.key)}
         onpointerdown={(e) => ongrab(e, piece)}
@@ -88,6 +93,13 @@
     color: #fff;
     overflow: hidden;
     transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Only paper, and not set straight: the next piece opened takes its place. */
+  .spine.loose {
+    background: var(--color-bg);
+    color: var(--color-text);
+    rotate: -0.7deg;
   }
 
   .spine.held {
@@ -149,6 +161,10 @@
     .off:hover {
       background: rgba(255, 255, 255, 0.2);
       opacity: 1;
+    }
+
+    .loose .off:hover {
+      background: var(--color-bg-secondary);
     }
   }
 

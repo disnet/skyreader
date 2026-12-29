@@ -20,6 +20,11 @@ export interface DeskEntry {
    * archived doesn't take it off.
    */
   fromArchive?: boolean;
+  /**
+   * Opened, and not kept yet: the next piece opened takes its place. There's one at
+   * most. The rest stay until they're taken off.
+   */
+  loose?: boolean;
 }
 
 const STORAGE_PREFIX = 'skyreader-desk:';
@@ -77,7 +82,8 @@ function placeInRow(
 
 /**
  * Add `entry` right after the piece `after`, or where it stands in `row`, or
- * first. One there already keeps its place, and is refreshed.
+ * first. One there already keeps its place, and is refreshed. It's kept, unless
+ * `entry` says it's loose.
  */
 export function addToDesk(
   state: DeskState,
@@ -108,6 +114,29 @@ export function arrangeDesk(state: DeskState, row: readonly DeskEntry[]): DeskSt
   return entries.every((e, i) => e === state.entries[i]) ? state : { ...state, entries };
 }
 
+/** Lay down a piece just opened: loose, in place of the loose one before it. */
+export function layOnDesk(
+  state: DeskState,
+  entry: DeskEntry,
+  row: readonly DeskEntry[] = [],
+  after?: DeskEntry
+): DeskState {
+  if (state.entries.some((e) => samePiece(e, entry))) return state;
+  const kept = { ...state, entries: state.entries.filter((e) => !e.loose) };
+  return addToDesk(kept, { ...entry, loose: true }, row, after);
+}
+
+/** Make a piece there the loose one, in place of any other. */
+export function loosenOnDesk(state: DeskState, entry: DeskEntry): DeskState {
+  const entries = state.entries
+    .filter((e) => !e.loose || samePiece(e, entry))
+    .map((e) => (samePiece(e, entry) ? { ...e, loose: true } : e));
+  return { ...state, entries };
+}
+
+/** One put back stays: another may be loose by now. */
+export const asKept = ({ loose: _, ...entry }: DeskEntry): DeskEntry => entry;
+
 export function removeFromDesk(state: DeskState, key: string): DeskState {
   if (!state.entries.some((e) => e.key === key)) return state;
   return { ...state, entries: state.entries.filter((e) => e.key !== key) };
@@ -120,7 +149,7 @@ export function putBack(
   before: readonly DeskEntry[]
 ): DeskState {
   const now = (e: DeskEntry) => state.entries.find((o) => samePiece(o, e));
-  const were = before.flatMap((e) => now(e) ?? (gone.includes(e) ? [e] : []));
+  const were = before.flatMap((e) => now(e) ?? (gone.includes(e) ? [asKept(e)] : []));
   const since = state.entries.filter((e) => !were.includes(e));
   return { ...state, entries: [...since, ...were] };
 }
@@ -138,8 +167,13 @@ export function noteOpened(state: DeskState, entry: DeskEntry): DeskState {
   );
   const at = state.entries.findIndex((e) => samePiece(e, entry));
   if (at < 0) return { ...state, recent };
+  const same = state.entries.filter((e) => samePiece(e, entry));
   const entries = state.entries.filter((e, i) => i === at || !samePiece(e, entry));
-  entries[at] = { ...entry, fromArchive: state.entries[at].fromArchive };
+  entries[at] = {
+    ...asKept(entry),
+    fromArchive: state.entries[at].fromArchive,
+    ...(same.every((e) => e.loose) && { loose: true }),
+  };
   return { entries, recent };
 }
 
@@ -168,7 +202,8 @@ function isEntry(v: unknown): v is DeskEntry {
     typeof e.source === 'string' &&
     Array.isArray(e.progressKeys) &&
     e.progressKeys.every((k) => typeof k === 'string') &&
-    (e.fromArchive === undefined || typeof e.fromArchive === 'boolean')
+    (e.fromArchive === undefined || typeof e.fromArchive === 'boolean') &&
+    (e.loose === undefined || typeof e.loose === 'boolean')
   );
 }
 
@@ -179,8 +214,11 @@ export function parseDesk(raw: unknown): DeskState {
   const entries = Array.isArray(r.entries) ? r.entries.filter(isEntry) : [];
   const recent = Array.isArray(r.recent) ? r.recent.filter(isEntry) : [];
   const seen = new Set<string>();
+  const loose = entries.find((e) => e.loose);
   return {
-    entries: entries.filter((e) => !seen.has(e.key) && (seen.add(e.key), true)),
+    entries: entries
+      .filter((e) => !seen.has(e.key) && (seen.add(e.key), true))
+      .map((e) => (e.loose && e !== loose ? asKept(e) : e)),
     recent: recent.slice(0, RECENT_LIMIT),
   };
 }

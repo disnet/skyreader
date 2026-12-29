@@ -30,14 +30,14 @@
 
   let { pieces, onOpen, onPick }: Props = $props();
 
-  // A piece, its ends (the empty place, and the rest in one), and between them. Pixels.
+  // A piece, the ends (the rest in one, and the empty place), and between them. Pixels.
   const PIECE = 320;
   const END = 112;
   const GAP = 24;
 
   let width = $state(0);
   let strip = $state<HTMLUListElement>();
-  // As many as fit between the ends. The rest are in the last one, but for the piece
+  // As many as fit before the ends. The rest are in the last one, but for the piece
   // read last: that's in sight wherever it lies, to see its page land.
   let shown = $derived.by(() => {
     const room = width + GAP - (onPick ? END + GAP : 0);
@@ -53,25 +53,8 @@
 <section aria-label="Your Desk">
   <h2>The Desk</h2>
   <ul class="strip" bind:clientWidth={width} bind:this={strip}>
-    {#if onPick}
-      <li class="end" class:only={pieces.length === 0}>
-        <DeskTile label="Pick something to read" dialog="Find something to read" dashed>
-          <Icon name="plus" size={22} />
-          <span>Pick something to read</span>
-          {#snippet panel(close)}
-            <DeskFind
-              onchoose={(save) => {
-                close(false);
-                onPick(save);
-              }}
-              onclose={close}
-            />
-          {/snippet}
-        </DeskTile>
-      </li>
-    {/if}
     {#each shown as piece (piece.key)}
-      <li>
+      <li class:loose={piece.loose}>
         <DeskSheet
           pieceKey={piece.key}
           title={piece.title}
@@ -91,10 +74,26 @@
         >
           <Icon name="x" size={14} />
         </button>
-        <span class="title">{piece.title}</span>
-        <span class="meta">
-          {[piece.source, piece.meta].filter(Boolean).join(' · ')}
-        </span>
+        <div class="caption">
+          <div>
+            <span class="title">{piece.title}</span>
+            <span class="meta">
+              {[piece.loose && 'Loose', piece.source, piece.meta].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+          {#if piece.loose}
+            <button
+              type="button"
+              class="keep"
+              aria-label={`Keep “${piece.title}” on the Desk`}
+              title="Keep it on your Desk, or the next piece you open takes its place"
+              onclick={() => deskStore.keep(piece)}
+            >
+              <Icon name="pin" size={14} />
+              Keep
+            </button>
+          {/if}
+        </div>
       </li>
     {/each}
     {#if rest.length > 0}
@@ -113,6 +112,23 @@
                 close(false);
                 onOpen(key);
               }}
+            />
+          {/snippet}
+        </DeskTile>
+      </li>
+    {/if}
+    {#if onPick}
+      <li class="end" class:only={pieces.length === 0}>
+        <DeskTile label="Pick something to read" dialog="Find something to read" dashed>
+          <Icon name="plus" size={22} />
+          <span>Pick something to read</span>
+          {#snippet panel(close)}
+            <DeskFind
+              onchoose={(save) => {
+                close(false);
+                onPick(save);
+              }}
+              onclose={close}
             />
           {/snippet}
         </DeskTile>
@@ -161,8 +177,44 @@
     white-space: nowrap;
   }
 
-  .title {
+  /* Not set straight: the next piece opened takes its place. */
+  .loose :global(.sheet) {
+    rotate: -2deg;
+    transition:
+      translate 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      rotate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .caption {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
     margin-top: 0.75rem;
+  }
+
+  .caption > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .keep {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+  }
+
+  .title {
     font-weight: var(--weight-semibold);
   }
 
@@ -204,9 +256,14 @@
     .off:hover {
       color: var(--color-text);
     }
+
+    .keep:hover {
+      background: var(--ground-rule);
+      color: var(--color-text);
+    }
   }
 
-  .off:focus-visible {
+  :is(.off, .keep):focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
