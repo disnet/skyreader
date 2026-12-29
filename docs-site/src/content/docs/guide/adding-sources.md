@@ -86,7 +86,7 @@ With your feed list public, a feed's or blog's folder goes along with it to your
 
 Feeds you already follow are skipped. If some you're reading have no folder yet (parked feeds aside), the import offers to put them into the file's folders, so importing the same file again fills in folders that didn't come across the first time. It never moves a feed out of a folder you chose.
 
-**Export OPML** hands your whole subscription list back at any time, folders included. It's at the top of **Manage Sources** (just **Export** on a phone), and in **Settings → Library & privacy**. Your feeds are never locked in.
+**Export OPML** hands your whole subscription list back at any time, folders included. It's at the top of **Manage Sources**, and in **Settings → Library & privacy**. Your feeds are never locked in.
 
 ## Save and subscribe from anywhere
 

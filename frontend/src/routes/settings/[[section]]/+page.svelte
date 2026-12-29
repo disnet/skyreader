@@ -45,7 +45,7 @@
   import StaticPageChrome from '$lib/components/feed/StaticPageChrome.svelte';
   import { myLinkblogStore } from '$lib/stores/myLinkblog.svelte';
   import { linkblogStore } from '$lib/stores/linkblog.svelte';
-  import { downloadOPML } from '$lib/utils/opml-exporter';
+  import { downloadOPML, inOPML } from '$lib/utils/opml-exporter';
   import { downloadLibraryExport, type LibraryExportFormat } from '$lib/utils/libraryExport';
   import {
     api,
@@ -1818,7 +1818,7 @@
               <button
                 class="btn btn-secondary"
                 onclick={() => downloadOPML(subscriptionsStore.subscriptions)}
-                disabled={subscriptionsStore.subscriptions.length === 0}
+                disabled={!subscriptionsStore.subscriptions.some(inOPML)}
               >
                 Export OPML
               </button>

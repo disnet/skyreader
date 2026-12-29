@@ -32,7 +32,8 @@
   }
 
   function pick(choice: ResurfaceChoice) {
-    choose(resurfaceAtFor(choice, Date.now()));
+    // The day the button showed, though midnight may have passed since.
+    choose(resurfaceAtFor(choice, now));
   }
 
   function pickDay(e: SubmitEvent) {

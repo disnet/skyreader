@@ -40,7 +40,7 @@
   import BlueskySavesSourceRows from '$lib/components/sources/BlueskySavesSourceRows.svelte';
   import LimitNotice from '$lib/components/LimitNotice.svelte';
   import { feedLimitLine } from '$lib/utils/limitCopy';
-  import { downloadOPML } from '$lib/utils/opml-exporter';
+  import { downloadOPML, inOPML } from '$lib/utils/opml-exporter';
 
   import type { Subscription, BlueskyProfile } from '$lib/types';
 
@@ -803,13 +803,9 @@
         />
       {/if}
       <span class="scope-gap"></span>
-      {#if !selecting}
-        <button
-          class="scope-action"
-          aria-label="Export OPML"
-          onclick={() => downloadOPML(subscriptionsStore.subscriptions)}
-        >
-          Export&nbsp;<span class="opml">OPML</span>
+      {#if !selecting && subscriptionsStore.subscriptions.some(inOPML)}
+        <button class="scope-action" onclick={() => downloadOPML(subscriptionsStore.subscriptions)}>
+          Export OPML
         </button>
       {/if}
       {#if canSelect}
@@ -1112,10 +1108,14 @@
     margin-left: auto;
   }
 
-  /* On a phone the kinds of source need the room. */
+  /* On a phone the kinds of source get a line of their own. */
   @media (max-width: 640px) {
-    .opml {
-      display: none;
+    .scope-bar {
+      flex-wrap: wrap;
+    }
+
+    .scope-bar > :global([role='tablist']) {
+      flex-basis: 100%;
     }
   }
 
