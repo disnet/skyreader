@@ -29,6 +29,9 @@ back in the label delta, and what's still to be sent is laid over it. Fields are
 so any new per-highlight field reaches D1 and syncs across devices with no migration. `utils/highlightSource.ts` is the shared resolver both the list and the deck use so
 they degrade identically. See [`docs/plans/HIGHLIGHT_REVIEW.md`](../../../docs/plans/HIGHLIGHT_REVIEW.md).
 
+On a highlight's toolbar (`HighlightPopover`), anything that sends the passage somewhere goes in Share's
+list, in words, and says "Public" if it is. Nothing public is an icon beside Note.
+
 ## Selecting and re-bounding in paged mode
 
 Paged mode has no scroller, so a native selection used to stop at the page edge.

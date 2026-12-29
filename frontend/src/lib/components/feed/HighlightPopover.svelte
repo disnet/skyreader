@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import Icon from '$lib/components/Icon.svelte';
+  import Icon, { type IconName } from '$lib/components/Icon.svelte';
   import { tooltip } from '$lib/actions/tooltip';
   import { followAnchor, positionFloating } from '$lib/utils/floating';
   import SelectionSteps from '$lib/components/feed/SelectionSteps.svelte';
@@ -88,10 +88,11 @@
 
   let menuEl = $state<HTMLDivElement | null>(null);
   let textareaEl = $state<HTMLTextAreaElement | null>(null);
-  // 'toolbar' shows the action buttons; 'note' shows the floating text box.
+  // 'toolbar' shows the action buttons; 'note' shows the floating text box;
+  // 'share' lists where the passage can go.
   // These seed from props once at mount; later prop changes shouldn't reset the
   // open view or clobber what the user is typing, so the reads are untracked.
-  let view = $state<'toolbar' | 'note'>(untrack(() => initialView));
+  let view = $state<'toolbar' | 'note' | 'share'>(untrack(() => initialView));
   let noteText = $state(untrack(() => (initialView === 'note' ? (existingNote ?? '') : '')));
   let scrollArmed = false;
   let scrollArmTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,7 +100,7 @@
 
   function handleScroll() {
     // Don't dismiss while the user is editing a note (e.g. mobile keyboard scroll).
-    if (scrollArmed && view === 'toolbar') onClose();
+    if (scrollArmed && view !== 'note') onClose();
   }
 
   /** The passage's current position, falling back to where it was at open. */
@@ -163,6 +164,66 @@
     else void openNoteEditor();
   }
 
+  // Everything that sends the passage somewhere. Most of it is public, so it's
+  // behind Share, in words that say so: beside Note, as icons, one click from
+  // publishing worried people who only meant to add a note.
+  interface ShareChoice {
+    label: string;
+    hint: string;
+    icon: IconName;
+    run: () => void;
+  }
+  let shareChoices = $derived.by(() => {
+    const choices: ShareChoice[] = [];
+    const publish = mode === 'create' ? onHighlightToMargin : onSaveToMargin;
+    if (publish && !marginSaved)
+      choices.push({
+        label: 'Publish to Margin',
+        hint: 'Public. An app for notes on web pages',
+        icon: 'margin',
+        run: () => publish(),
+      });
+    if (onConnectOnSemble)
+      choices.push({
+        label: 'Connect on Semble',
+        hint: 'Public. Links this article to another',
+        icon: 'semble',
+        run: onConnectOnSemble,
+      });
+    if (onPostToBluesky)
+      choices.push({
+        label: 'Post to Bluesky',
+        hint: 'Public. A post from your account',
+        icon: 'bluesky',
+        run: onPostToBluesky,
+      });
+    if (onSendTo)
+      choices.push({
+        label: 'Send to another app',
+        hint: 'In your workspace',
+        icon: 'send',
+        run: onSendTo,
+      });
+    if (onDownloadImage && mode !== 'create')
+      choices.push({
+        label: 'Download as image',
+        hint: 'A picture file. Nothing is posted',
+        icon: 'download',
+        run: onDownloadImage,
+      });
+    return choices;
+  });
+
+  async function showShare(open: boolean) {
+    view = open ? 'share' : 'toolbar';
+    await tick();
+    positionMenu();
+    // The list itself, not its first choice: a held Enter, or a Space meant to
+    // scroll, would publish.
+    const to = open ? menuEl : menuEl?.querySelector<HTMLElement>('.share-btn');
+    to?.focus({ preventScroll: true });
+  }
+
   // A step moves the passage (and may grow it onto more lines): follow it.
   $effect(() => {
     void selectionUnit;
@@ -173,7 +234,10 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      // Held, it steps back once.
+      if (e.repeat) return;
+      if (view === 'share') void showShare(false);
+      else onClose();
     }
   }
 
@@ -195,7 +259,7 @@
         edge: EDGE,
         align: 'center',
         onLost: () => {
-          if (view === 'toolbar') onClose();
+          if (view !== 'note') onClose();
         },
       });
     } else {
@@ -232,17 +296,38 @@
   });
 </script>
 
+{#snippet shareButton()}
+  {#if shareChoices.length > 0}
+    <button
+      class="popover-btn labeled share-btn"
+      aria-label="Share this passage"
+      onclick={() => showShare(true)}
+    >
+      <Icon name="share" size={20} />
+      <span class="btn-label">Share</span>
+    </button>
+  {/if}
+{/snippet}
+
 <div
   class="highlight-popover"
   class:note-view={view === 'note'}
   class:read-view={view === 'toolbar' && mode === 'view'}
   class:with-steps={view === 'toolbar' && mode === 'create' && !!onSelectionUnit}
+  class:share-view={view === 'share'}
   class:edit-toolbar={view === 'toolbar' && mode === 'remove'}
   class:compact
   style="position: fixed; z-index: 200;"
   bind:this={menuEl}
   onclick={(e) => e.stopPropagation()}
   onmousedown={(e) => e.stopPropagation()}
+  role={view === 'share' ? 'group' : undefined}
+  aria-label={view === 'share' ? 'Share this passage' : undefined}
+  tabindex={view === 'share' ? -1 : undefined}
+  onkeydown={(e) => {
+    // The list's keys are its own, not the page's behind it.
+    if (view === 'share' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation();
+  }}
 >
   {#if view === 'note'}
     <textarea
@@ -292,6 +377,38 @@
         </button>
       {/if}
     </div>
+  {:else if view === 'share'}
+    <!-- A list opened by a click can land under the pointer: the second click of
+         a double click is not a choice. -->
+    <button
+      class="share-choice back"
+      aria-label="Back from Share"
+      onclick={(e) => e.detail <= 1 && showShare(false)}
+    >
+      <Icon name="chevron-left" size={18} />
+      <span class="share-text">
+        <span class="share-label">Share</span>
+        <span class="share-hint">
+          {marginSaved ? 'Public on Margin' : 'Nothing is sent until you choose'}
+        </span>
+      </span>
+    </button>
+    {#each shareChoices as choice (choice.label)}
+      <button
+        class="share-choice"
+        onclick={(e) => {
+          if (e.detail > 1) return;
+          choice.run();
+          onClose();
+        }}
+      >
+        <Icon name={choice.icon} size={18} />
+        <span class="share-text">
+          <span class="share-label">{choice.label}</span>
+          <span class="share-hint">{choice.hint}</span>
+        </span>
+      </button>
+    {/each}
   {:else if mode === 'create' && onSelectionUnit}
     <!-- A selection in the article body: settle what it covers, then mark it,
          as the touch bar does. Note, publish and share are on the highlight's
@@ -359,58 +476,7 @@
         <Icon name="quote" size={20} />
       </button>
     {/if}
-    {#if onHighlightToMargin}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Publish highlight (public, on margin.at)'}
-        aria-label="Publish highlight"
-        onclick={() => {
-          onHighlightToMargin?.();
-          onClose();
-        }}
-      >
-        <Icon name="margin" size={20} />
-      </button>
-    {/if}
-    {#if onConnectOnSemble}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Connect on Semble (public)'}
-        aria-label="Connect on Semble"
-        onclick={() => {
-          onConnectOnSemble?.();
-          onClose();
-        }}
-      >
-        <Icon name="semble" size={20} />
-      </button>
-    {/if}
-    {#if onPostToBluesky}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Post to Bluesky'}
-        aria-label="Post to Bluesky"
-        onclick={() => {
-          onPostToBluesky?.();
-          onClose();
-        }}
-      >
-        <Icon name="bluesky" size={20} />
-      </button>
-    {/if}
-    {#if onSendTo}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Send to another app'}
-        aria-label="Send to another app"
-        onclick={() => {
-          onSendTo?.();
-          onClose();
-        }}
-      >
-        <Icon name="send" size={20} />
-      </button>
-    {/if}
+    {@render shareButton()}
   {:else if mode === 'view'}
     <p class="note-read">{existingNote}</p>
     <div class="note-actions">
@@ -432,7 +498,7 @@
   {:else}
     {#if onSaveNote}
       <button
-        class="popover-btn labeled"
+        class="popover-btn labeled note-action"
         use:tooltip={existingNote ? 'Edit note' : 'Add a note'}
         aria-label={existingNote ? 'Edit note' : 'Add a note'}
         onclick={handleNote}
@@ -454,86 +520,14 @@
         <Icon name="quote" size={20} />
       </button>
     {/if}
-    {#if onSaveToMargin}
-      {#if marginSaved}
-        <!-- Published: the mark with a check badge, so the state doesn't rest
-             on the tooltip alone. -->
-        <span
-          class="popover-status icon-only"
-          use:tooltip={'Published on margin.at'}
-          aria-label="Published"
-          role="img"
-        >
-          <Icon name="margin" size={20} />
-          <span class="status-check"><Icon name="check" size={10} /></span>
-        </span>
-      {:else}
-        <button
-          class="popover-btn icon-only"
-          use:tooltip={'Publish highlight (public, on margin.at)'}
-          aria-label="Publish highlight"
-          onclick={() => {
-            onSaveToMargin?.();
-            onClose();
-          }}
-        >
-          <Icon name="margin" size={20} />
-        </button>
-      {/if}
+    {#if marginSaved}
+      <span class="popover-status" use:tooltip={'Public on Margin'}>
+        <Icon name="globe" size={20} />
+        <span class="btn-label">Public</span>
+      </span>
     {/if}
-    {#if onConnectOnSemble}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Connect on Semble (public)'}
-        aria-label="Connect on Semble"
-        onclick={() => {
-          onConnectOnSemble?.();
-          onClose();
-        }}
-      >
-        <Icon name="semble" size={20} />
-      </button>
-    {/if}
-    {#if onPostToBluesky}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Post to Bluesky'}
-        aria-label="Post to Bluesky"
-        onclick={() => {
-          onPostToBluesky?.();
-          onClose();
-        }}
-      >
-        <Icon name="bluesky" size={20} />
-      </button>
-    {/if}
-    {#if onSendTo}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Send to another app'}
-        aria-label="Send to another app"
-        onclick={() => {
-          onSendTo?.();
-          onClose();
-        }}
-      >
-        <Icon name="send" size={20} />
-      </button>
-    {/if}
-    {#if onDownloadImage}
-      <button
-        class="popover-btn icon-only"
-        use:tooltip={'Download as image'}
-        aria-label="Download as image"
-        onclick={() => {
-          onDownloadImage?.();
-          onClose();
-        }}
-      >
-        <Icon name="download" size={20} />
-      </button>
-    {/if}
-    {#if onSaveNote || onQuoteToShare || onSaveToMargin || onPostToBluesky || onConnectOnSemble || onSendTo || onDownloadImage}
+    {@render shareButton()}
+    {#if onSaveNote || onQuoteToShare || marginSaved || shareChoices.length > 0}
       <span class="divider" aria-hidden="true"></span>
     {/if}
     <!-- Trash, not ✕: an ✕ on a floating bar reads as "close this bar". -->
@@ -698,12 +692,12 @@
     }
   }
 
-  .highlight-popover.compact .popover-btn.labeled {
+  .highlight-popover.compact .note-action {
     width: var(--btn-size);
     padding: 0;
   }
 
-  .highlight-popover.compact .btn-label {
+  .highlight-popover.compact .note-action .btn-label {
     display: none;
   }
 
@@ -814,14 +808,13 @@
     box-shadow: 0 0 0 2px var(--color-primary);
   }
 
-  .popover-btn.icon-only,
-  .popover-status.icon-only {
+  .popover-btn.icon-only {
     width: var(--btn-size);
     height: var(--btn-size);
     padding: 0;
   }
 
-  /* The bar's lead action carries a word; everything after it is a glyph. */
+  /* What makes or shares something carries a word; the rest are glyphs. */
   .popover-btn.labeled {
     height: var(--btn-size);
     padding: 0 0.75rem 0 0.5625rem;
@@ -861,13 +854,16 @@
     color: var(--color-error);
   }
 
+  /* Published: said, not pressed. */
   .popover-status {
-    position: relative;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: var(--btn-size);
+    gap: 0.375rem;
     height: var(--btn-size);
+    padding: 0 0.5rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    white-space: nowrap;
   }
 
   .popover-status :global(svg) {
@@ -875,24 +871,65 @@
     height: var(--icon-size);
   }
 
-  .status-check {
-    position: absolute;
-    right: calc(50% - var(--icon-size) / 2 - 0.3125rem);
-    bottom: calc(50% - var(--icon-size) / 2 - 0.25rem);
-    display: grid;
-    place-items: center;
-    width: 0.875rem;
-    height: 0.875rem;
-    border-radius: 50%;
-    background: var(--color-success);
-    color: #fff;
-    box-shadow: 0 0 0 2px var(--color-bg);
+  /* Where the passage can go: the look of the reader's Share menu. */
+  .highlight-popover.share-view {
+    flex-direction: column;
+    gap: 0;
+    width: max-content;
+    max-width: min(20rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline: none;
   }
 
-  .popover-status .status-check :global(svg) {
-    width: 0.625rem;
-    height: 0.625rem;
-    stroke-width: 3;
+  .share-choice {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.625rem;
+    border: none;
+    border-radius: var(--btn-radius);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-md);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .share-choice :global(svg) {
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .share-choice:hover {
+    background: var(--color-bg-secondary);
+  }
+
+  .share-choice:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .share-choice.back {
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: var(--btn-radius) var(--btn-radius) 0 0;
+    font-weight: 600;
+  }
+
+  .share-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .share-hint {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 400;
   }
 
   .note-input {
@@ -1003,6 +1040,10 @@
 
     .note-btn {
       min-height: 2.75rem;
+    }
+
+    .share-choice {
+      min-height: 3rem;
     }
   }
 
